@@ -231,3 +231,125 @@ describe('a page opened on a deep address', () => {
     }
   });
 });
+
+describe('a case at an address of its own', () => {
+  const own = {
+    root: 'alia',
+    routes: {
+      alia: [],
+      c: [{ label: 'id', type: 'String' }],
+      gemie: [{ label: 'username', type: 'String' }],
+      gemieDetails: [{ label: 'username', type: 'String' }],
+    },
+    paths: { gemie: '/@:username', gemieDetails: '/@:username/details' },
+    tabs: [],
+  };
+
+  it('is drawn at it, with its `@` as written and its values encoded', () => {
+    installRoutes(own);
+    expect(routePath({ kind: 'gemie', username: 'pepe' })).toBe('/@pepe');
+    expect(routePath({ kind: 'gemieDetails', username: 'pepe' })).toBe('/@pepe/details');
+    expect(routePath({ kind: 'gemie', username: 'a b' })).toBe('/@a%20b');
+    // A case with no address of its own is as it was.
+    expect(routePath({ kind: 'c', id: 'preview-alia' })).toBe('/c/preview-alia');
+  });
+
+  it('is found by its address, however it was typed, and by the case name still', () => {
+    installRoutes(own);
+    expect(routeOfPath('/@pepe')).toEqual({ kind: 'gemie', username: 'pepe' });
+    expect(routeOfPath('/@pepe/details')).toEqual({ kind: 'gemieDetails', username: 'pepe' });
+    expect(routeOfPath('/@a%20b')).toEqual({ kind: 'gemie', username: 'a b' });
+    expect(routeOfPath('/%40pepe')).toEqual({ kind: 'gemie', username: 'pepe' });
+    expect(routeOfPath('/%40pepe/details')).toEqual({ kind: 'gemieDetails', username: 'pepe' });
+    expect(routeOfPath('/c/preview-alia')).toEqual({ kind: 'c', id: 'preview-alia' });
+    expect(routeOfPath('/@pepe/other')).toBeUndefined();
+    expect(routeOfPath('/@')).toBeUndefined();
+    expect(routeOfPath('/')).toEqual({ kind: 'alia' });
+  });
+
+  it('follows the browser: a push writes the address, a reload at it draws the same screen', async () => {
+    installRoutes(own);
+    const host = document.body.appendChild(document.createElement('div'));
+    window.history.replaceState(null, '', '/@mira/details');
+    const dispose = mount(
+      () =>
+        navigationRoot([], [], undefined, (route: { kind: string; [k: string]: unknown }) =>
+          m$title(VStack(Text(`${route.kind}:${String(route.username ?? '')}`)), route.kind),
+        ),
+      host,
+    );
+    try {
+      await settle();
+      expect(host.textContent).toContain('gemieDetails:mira');
+      navigationPush({ kind: 'gemie', username: 'pepe' });
+      await settle();
+      expect(window.location.pathname).toBe('/@pepe');
+      expect(host.textContent).toContain('gemie:pepe');
+    } finally {
+      dispose();
+      host.remove();
+      window.history.replaceState(null, '', '/');
+    }
+  });
+});
+
+describe('which case an address names', () => {
+  const table = {
+    root: 'alia',
+    routes: {
+      alia: [],
+      settings: [],
+      agents: [],
+      // Declared before the static routes it could swallow, and still tried after them.
+      anything: [{ label: 'slug', type: 'String' }],
+      c: [{ label: 'id', type: 'String' }],
+      gemie: [{ label: 'handle', type: 'String' }],
+      gemieDetails: [{ label: 'handle', type: 'String' }],
+      agentNew: [],
+      agent: [{ label: 'id', type: 'Int' }],
+      search: [{ label: 'query', type: 'String?' }],
+      plan: [{ label: 'tier', type: 'String', oneOf: ['free', 'pro'] }],
+    },
+    paths: {
+      anything: '/:slug',
+      gemie: '/@:handle',
+      gemieDetails: '/@:handle/details',
+      agentNew: '/agents/new',
+      agent: '/agents/:id',
+      plan: '/plans/:tier',
+    },
+    tabs: [],
+  };
+
+  it('tries a fixed first segment, then a prefix and a value, then a bare value', () => {
+    installRoutes(table);
+    // A static route wins over the bare value that would take it.
+    expect(routeOfPath('/settings')).toEqual({ kind: 'settings' });
+    expect(routeOfPath('/c/42')).toEqual({ kind: 'c', id: '42' });
+    // A literal segment of a path wins over a value in the same place.
+    expect(routeOfPath('/agents/new')).toEqual({ kind: 'agentNew' });
+    expect(routeOfPath('/agents/7')).toEqual({ kind: 'agent', id: 7 });
+    expect(routeOfPath('/agents/seven')).toBeUndefined();
+    // `@` is never a static route's: `/@pepe` is the handle, whatever the bare value would say.
+    expect(routeOfPath('/@pepe')).toEqual({ kind: 'gemie', handle: 'pepe' });
+    expect(routeOfPath('/@pepe/details')).toEqual({ kind: 'gemieDetails', handle: 'pepe' });
+    // What no static or prefixed route takes is the bare value's.
+    expect(routeOfPath('/whatever')).toEqual({ kind: 'anything', slug: 'whatever' });
+    // An enum with raw values takes its raw values only: `/plans/gold` names no case (the bare value is one segment, not two).
+    expect(routeOfPath('/plans/pro')).toEqual({ kind: 'plan', tier: 'pro' });
+    expect(routeOfPath('/plans/gold')).toBeUndefined();
+    // A handle with a dot is a handle, not a file.
+    expect(routeOfPath('/@john.doe')).toEqual({ kind: 'gemie', handle: 'john.doe' });
+  });
+
+  it('draws the address of each, an Optional last value left off when it is none', () => {
+    installRoutes(table);
+    expect(routePath({ kind: 'agentNew' })).toBe('/agents/new');
+    expect(routePath({ kind: 'agent', id: 7 })).toBe('/agents/7');
+    expect(routePath({ kind: 'gemie', handle: 'john.doe' })).toBe('/@john.doe');
+    expect(routePath({ kind: 'search', query: 'a b' })).toBe('/search/a%20b');
+    expect(routePath({ kind: 'search' })).toBe('/search');
+    expect(routeOfPath('/search')).toEqual({ kind: 'search' });
+    expect(routeOfPath('/search/cats')).toEqual({ kind: 'search', query: 'cats' });
+  });
+});

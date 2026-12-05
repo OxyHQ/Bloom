@@ -33,18 +33,18 @@ fn a_deep_link_opens_the_route_its_path_names() {
     let kt: String = files.iter().map(|f| f.text.clone()).collect();
     for want in [
         "override val routeTable: RouteTable? get() = Companion",
-        "if (segments.size == 1 && segments[0] == \"home\") {\n        return Home\n",
-        "if (segments.size == 2 && segments[0] == \"post\") {\n        val v0 = segments[1]\n        return Post(v0)\n",
-        "val v0 = segments[1].toLongOrNull() ?: return null\n        return Page(v0)",
-        "if (segments.size == 1) entries.firstOrNull { routeSegment(it.name) == segments[0] } else null",
+        "run {\n        if (segments.size == 1 && segments[0] == \"home\") {\n          return Home\n",
+        "if (segments.size == 2 && segments[0] == \"post\") {\n          val v0 = segments[1]\n          if (v0 != null) return Post(v0)\n",
+        "val v0 = segments[1].toLongOrNull()\n          if (v0 != null) return Page(v0)",
+        "entries.firstOrNull { it.routeSegments == segments }",
         // The one list both route tables hold to (bloomc's navigation tests, routing.ts's): a
         // case's segment is its kebab name, and an Optional last value may be left off.
         "data object TrendGraph : Route { override val routeSegments: List<String> get() = listOf(\"trend-graph\") }",
-        "if (segments.size == 1 && segments[0] == \"trend-graph\") {\n        return TrendGraph\n",
-        "get() = listOf(\"search\") + listOfNotNull(query?.toString())",
-        "if ((segments.size == 1 || segments.size == 2) && segments[0] == \"search\") {\n        val v0 = segments.getOrNull(1)\n        return Search(v0)\n",
-        "get() = listOf(\"live-room\", id.toString()) + listOfNotNull(tab?.toString())",
-        "if ((segments.size == 2 || segments.size == 3) && segments[0] == \"live-room\") {\n        val v0 = segments[1]\n        val v1 = segments.getOrNull(2)\n        return LiveRoom(v0, v1)\n",
+        "if (segments.size == 1 && segments[0] == \"trend-graph\") {\n          return TrendGraph\n",
+        "get() = listOf(\"search\") + listOfNotNull(query?.let { \"${it}\" })",
+        "if ((segments.size == 1 || segments.size == 2) && segments[0] == \"search\") {\n          val v0 = if (segments.size < 2) null else segments[1]\n          return Search(v0)\n",
+        "get() = listOf(\"live-room\", \"${id}\") + listOfNotNull(tab?.let { \"${it}\" })",
+        "if ((segments.size == 2 || segments.size == 3) && segments[0] == \"live-room\") {\n          val v0 = segments[1]\n          val v1 = if (segments.size < 3) null else segments[2]\n          if (v0 != null) return LiveRoom(v0, v1)\n",
     ] {
         assert!(kt.contains(want), "{want}\n{kt}");
     }

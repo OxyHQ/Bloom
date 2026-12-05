@@ -3,6 +3,12 @@ import { bind, el, insert, type Child } from './core';
 import { Button, Icon, type BloomElement } from './nodes';
 import { $r, $signal, $v, effect, type Value } from './reactive';
 
+/** A mark on a tab (`Tab(...).badge(.dot)`): a dot when `count` is 0, else a number; `tone` is the colour's role (the accent by default). */
+export interface TabBadgeValue {
+  readonly count?: number;
+  readonly tone?: string;
+}
+
 /** The glyph name of a tab that is the reader's avatar, not an icon of Bloom's set. */
 const AVATAR_TAB = 'avatar';
 
@@ -11,6 +17,7 @@ interface Destination {
   route: Value<string>;
   glyph: string;
   active: string;
+  badge?: TabBadgeValue | null;
 }
 type Selection = readonly [Value<string>, (route: string) => unknown];
 
@@ -19,8 +26,15 @@ export function barTab(
   route: Value<string>,
   glyph: string,
   active = glyph,
+  badge?: TabBadgeValue | null,
 ): Destination {
-  return { title, route, glyph, active };
+  return { title, route, glyph, active, badge };
+}
+
+/** What a screen reader says of a tab that has a badge: the tab's name, then that something is new there. */
+export function badgeAnnouncement(badge: TabBadgeValue): string {
+  const count = badge.count ?? 0;
+  return count > 0 ? `${count > 99 ? '99+' : count} new` : 'New activity';
 }
 
 export function FAB(...content: Child[]): BloomElement {
@@ -40,7 +54,10 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     const button = el('button', 'bl-bottom-tab');
     button.type = 'button';
     button.setAttribute('role', 'tab');
-    bind(tab.title, (name) => button.setAttribute('aria-label', name));
+    const badge = tab.badge;
+    bind(tab.title, (name) =>
+      button.setAttribute('aria-label', badge ? `${name}, ${badgeAnnouncement(badge)}` : name),
+    );
     const current = () => {
       const external = selection();
       return $v(external ? external[0] : local()) === $v(tab.route);
@@ -53,6 +70,18 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
       button.appendChild(disc);
     } else {
       button.appendChild(Icon($r(() => (current() ? tab.active : tab.glyph))));
+    }
+    if (badge) {
+      // The dot (or the number) hangs from the glyph's top end, over a cut in the glyph (a ring of the tab's own background).
+      const mark = el('span', 'bl-bottom-tab-badge');
+      mark.setAttribute('aria-hidden', 'true');
+      mark.dataset.tone = badge.tone || 'accent';
+      const count = badge.count ?? 0;
+      if (count > 0) {
+        mark.dataset.count = 'true';
+        mark.textContent = count > 99 ? '99+' : String(count);
+      }
+      button.appendChild(mark);
     }
     effect(() => {
       const selected = current();

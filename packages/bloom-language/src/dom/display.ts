@@ -5,11 +5,14 @@
 // draws the node).
 
 import { bind, bindClass, type Child, doc, el, insert, variant } from './core';
-import { AGENT_PORTRAITS } from './agent-portraits.generated';
+import { AVATAR_SIZES } from './agent-avatar';
 import { RiCloseLine, RiVerifiedBadgeFill } from './glyphs.generated';
 import { Icon, type BloomElement } from './nodes';
 import { $v, type Value } from './reactive';
 import * as tokens from './tokens.generated';
+
+/** The namespace of an SVG element (a `Sparkline`'s curve). */
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 function own(e: BloomElement, handlers: Record<string, (...args: never[]) => void>): BloomElement {
   e.$own = { ...e.$own, ...handlers };
@@ -262,9 +265,6 @@ export function EmptyState(
 
 // ---- Avatar ---------------------------------------------------------------------------------------
 
-/** The rungs of Bloom's avatar (`AVATAR_SIZES`), in px. */
-const AVATAR_SIZES: Readonly<Record<string, number>> = { xs: 20, sm: 24, md: 32, lg: 36, xl: 40 };
-
 /** The tint a name draws (`avatarTintForName`): JS's 32-bit string hash over UTF-16 units. */
 export function avatarTintForName(name: string): string {
   let hash = 0;
@@ -382,71 +382,7 @@ function initialsSize(d: number): string {
 
 // ---- AgentAvatar ----------------------------------------------------------------------------------
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-let portraits = 0;
-
-/** What `AgentAvatar` is given: the preset of its character (a character that paints a part is not drawn). */
-interface AgentCharacter {
-  readonly preset?: string | null;
-}
-
-/**
- * `AgentAvatar({ preset: "blue_beret" }).size(.xl).label("Alia")`: the still portrait of a preset, Bloom's
- * own renderer's paths (`agent-portraits.generated.ts`, the Kotlin runtime's copy) at 64 px unless
- * `.size` says. A preset the runtime has no portrait for draws an empty box; `.mood`, `.paused` and
- * `.interactive` are the live character's, which the web draws as its portrait.
- */
-export function AgentAvatar(character?: Value<AgentCharacter | null | undefined>): BloomElement {
-  const e: BloomElement = el('span', 'bl-agent-avatar');
-  e.setAttribute('role', 'img');
-  bind(character as Value<AgentCharacter | null | undefined>, (given) => {
-    const portrait = AGENT_PORTRAITS[given?.preset ?? ''];
-    if (!portrait) {
-      e.replaceChildren();
-      return;
-    }
-    const id = `bl-ap${portraits++}`;
-    const svg = doc().createElementNS(SVG_NS, 'svg');
-    const [x, y, w, h] = portrait.box;
-    svg.setAttribute('viewBox', `${x} ${y} ${w} ${h}`);
-    svg.setAttribute('width', '100%');
-    svg.setAttribute('height', '100%');
-    svg.setAttribute('aria-hidden', 'true');
-    if (portrait.clips.length > 0) {
-      const defs = doc().createElementNS(SVG_NS, 'defs');
-      portrait.clips.forEach((d, i) => {
-        const clip = doc().createElementNS(SVG_NS, 'clipPath');
-        clip.setAttribute('id', `${id}-${i}`);
-        const path = doc().createElementNS(SVG_NS, 'path');
-        path.setAttribute('d', d);
-        clip.appendChild(path);
-        defs.appendChild(clip);
-      });
-      svg.appendChild(defs);
-    }
-    for (const [d, fill, opacity, evenOdd, clip] of portrait.layers) {
-      const path = doc().createElementNS(SVG_NS, 'path');
-      path.setAttribute('d', d);
-      path.setAttribute('fill', fill);
-      if (opacity !== 1) path.setAttribute('fill-opacity', String(opacity));
-      if (evenOdd) path.setAttribute('fill-rule', 'evenodd');
-      if (clip >= 0) path.setAttribute('clip-path', `url(#${id}-${clip})`);
-      svg.appendChild(path);
-    }
-    e.replaceChildren(svg);
-  });
-  return own(e, {
-    size: (v: Value<string | number>) =>
-      bind(v, (s) => {
-        const px = typeof s === 'number' ? s : (AVATAR_SIZES[s] ?? (Number(s) || 64));
-        e.style.setProperty('--bl-avatar', `${px}px`);
-      }),
-    mood: () => {},
-    paused: () => {},
-    interactive: () => {},
-    portrait: () => {},
-  });
-}
+export { AgentAvatar } from './agent-avatar';
 
 // ---- Card -----------------------------------------------------------------------------------------
 

@@ -1,0 +1,24 @@
+// A case's own address (`@route`): `/@pepe` is `gemie(handle: "pepe")`, a literal first segment wins over a bare value, an enum with raw values is a value a
+// path holds, and an Optional last value may be left off. The table tries the cases by how fixed their first segment is.
+public enum Tier: String {
+  case free
+  case pro = "professional"
+}
+
+public enum Route: Routable {
+  case home
+  case settings
+  @route("/agents/new")
+  case agentNew
+  @route("/agents/:id")
+  case agent(id: Int)
+  @route("/@:handle")
+  case gemie(handle: String)
+  @route("/@:handle/details")
+  case gemieDetails(handle: String)
+  @route("/plans/:tier")
+  case plan(tier: Tier)
+  case search(query: String?)
+  @route("/:slug")
+  case anything(slug: String)
+}

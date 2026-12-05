@@ -9,6 +9,7 @@ import {
   installRoutes,
   m$navigationBarBackButtonHidden,
   m$offset,
+  m$frame,
   m$lines,
   m$onBack,
   m$replacesBottomBar,
@@ -64,6 +65,47 @@ describe('the tab bar', () => {
     dispose();
   });
 
+  it('marks a tab with a dot or a count and names it, the glyph in front filled', async () => {
+    const marked = [
+      { route: { kind: 'home' }, title: 'Home', icon: 'home' },
+      {
+        route: { kind: 'chat' },
+        title: 'Chat',
+        icon: 'chat',
+        marker: { count: 0, tone: 'accent' },
+      },
+      {
+        route: { kind: 'home' },
+        title: 'Alerts',
+        icon: 'home',
+        marker: { count: 120, tone: 'danger' },
+      },
+    ];
+    const dispose = mount(
+      (() =>
+        m$tabBarStyle(
+          navigationRoot(marked, [], undefined, (route: string) => VStack(Text(route))),
+          'bare',
+        )) as never,
+      document.body,
+    );
+    await settle();
+    const buttons = [...document.querySelectorAll<HTMLElement>('.bl-bottom-tab')];
+    // A tab with no badge draws none; one with a badge is announced as having new activity, or its count (99+ past 99).
+    expect(buttons[0]!.querySelector('.bl-bottom-tab-badge')).toBeNull();
+    expect(buttons[0]!.getAttribute('aria-label')).toBe('Home');
+    expect(buttons[1]!.getAttribute('aria-label')).toBe('Chat, New activity');
+    const dot = buttons[1]!.querySelector<HTMLElement>('.bl-bottom-tab-badge')!;
+    expect(dot.hasAttribute('data-count')).toBe(false);
+    expect(dot.dataset.tone).toBe('accent');
+    expect(dot.getAttribute('aria-hidden')).toBe('true');
+    expect(buttons[2]!.getAttribute('aria-label')).toBe('Alerts, 99+ new');
+    const count = buttons[2]!.querySelector<HTMLElement>('.bl-bottom-tab-badge')!;
+    expect(count.textContent).toBe('99+');
+    expect(count.dataset.tone).toBe('danger');
+    dispose();
+  });
+
   it('steps aside while the screen in front replaces it, and returns with the next one', async () => {
     const dispose = mount(
       (() =>
@@ -100,7 +142,84 @@ describe('a pushed screen', () => {
     navigationPush('detail');
     await settle();
     expect(document.body.textContent).toContain('detail');
+    // The screen that asks for none holds its toolbar's Back, and the stylesheet does not draw it (`[data-no-back] .bl-top-toolbar-back`).
+    const back = document.querySelector('.bl-top-toolbar-back');
+    expect(back === null || back.closest('[data-no-back]') !== null).toBe(true);
+    dispose();
+  });
+
+  it('tells its screen whether the toolbar has only Back or something of its own (data-toolbar)', async () => {
+    const dispose = mount(
+      (() =>
+        navigationRoot([], [], undefined, (route: string) =>
+          route === 'detail'
+            ? m$title(VStack(Text('a')), 'Detail')
+            : route === 'bare'
+              ? m$title(VStack(Text('b')), '')
+              : m$title(VStack(Text(route)), route),
+        )) as never,
+      document.body,
+    );
+    await settle();
+    navigationPush('detail');
+    await settle();
+    await Promise.resolve();
+    expect(document.querySelector('.bl-top-toolbar-screen')?.getAttribute('data-toolbar')).toBe('content');
+    navigationPush('bare');
+    await settle();
+    await Promise.resolve();
+    expect(document.querySelector('.bl-top-toolbar-screen')?.getAttribute('data-toolbar')).toBe('back');
+    dispose();
+  });
+
+  it('gives the Back of a pushed screen to the toolbar drawn deep in its view, not to a wrapper', async () => {
+    const dispose = mount(
+      (() =>
+        navigationRoot([], [], undefined, (route: string) =>
+          route === 'detail'
+            ? VStack(m$title(VStack(Text('detail')), 'Detail'))
+            : m$title(VStack(Text(route)), route),
+        )) as never,
+      document.body,
+    );
+    await settle();
     expect(document.querySelector('.bl-top-toolbar-back')).toBeNull();
+    navigationPush('detail');
+    await settle();
+    const back = document.querySelector('.bl-top-toolbar-back');
+    expect(back).not.toBeNull();
+    expect(back?.closest('.bl-top-toolbar-leading')).not.toBeNull();
+    dispose();
+  });
+});
+
+describe('a toolbar as wide as the column', () => {
+  it('takes .frame(maxWidth:) as the width of its row, in the middle of the screen', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount((() => m$frame(TopToolbar('Mira'), { maxWidth: 620 })) as never, host);
+    const row = host.querySelector('.bl-top-toolbar-row') as HTMLElement;
+    expect(row.style.maxWidth).toBe('620px');
+    expect(row.style.marginInline).toBe('auto');
+    // the width is the bar's whole, its padding included: the bar is as wide as the column
+    expect(row.style.boxSizing).toBe('border-box');
+    dispose();
+  });
+
+  it('follows a value that changes, and leaves the row alone without one', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const [width, setWidth] = $signal<number | undefined>(480);
+    const dispose = mount(
+      (() => m$frame(TopToolbar('Mira'), $r(() => ({ maxWidth: width() })) as never)) as never,
+      host,
+    );
+    const row = host.querySelector('.bl-top-toolbar-row') as HTMLElement;
+    expect(row.style.maxWidth).toBe('480px');
+    setWidth(undefined);
+    await settle();
+    expect(row.style.maxWidth).toBe('');
+    expect(row.style.marginInline).toBe('');
     dispose();
   });
 });
@@ -156,6 +275,19 @@ describe('a title action', () => {
     dispose();
   });
 
+  it('runs the trailing closure when the label is computed (a getter is a function too), and follows the label', async () => {
+    const [name, rename] = $signal('Open Mira');
+    const pressed = jest.fn();
+    const { title, dispose } = mountTitle([$r(() => name()), pressed]);
+    expect(title.getAttribute('aria-label')).toBe('Open Mira');
+    title.click();
+    expect(pressed).toHaveBeenCalledTimes(1);
+    rename('Open Pepe');
+    await Promise.resolve();
+    expect(title.getAttribute('aria-label')).toBe('Open Pepe');
+    dispose();
+  });
+
   it('is pressed with Enter and Space too, and is named by its own text when it has no label', () => {
     const pressed = jest.fn();
     const { title, dispose } = mountTitle([pressed]);
@@ -164,6 +296,42 @@ describe('a title action', () => {
     title.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
     title.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
     expect(pressed).toHaveBeenCalledTimes(2);
+    dispose();
+  });
+});
+
+describe('a fractional bound', () => {
+  const frame = (f: Record<string, string>) => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount((() => m$frame(Text('a message'), f as never)) as never, host);
+    const e = host.firstElementChild as HTMLElement;
+    return { e, dispose };
+  };
+
+  it('hugs the content up to its share of the parent: max-width as a percentage and fit-content, not the stretching flexible frame', () => {
+    for (const bound of ['4/5', '80%']) {
+      const { e, dispose } = frame({ maxWidth: bound });
+      expect(e.style.maxWidth).toBe('80%');
+      expect(e.classList.contains('bl-max-frac')).toBe(true);
+      expect(e.classList.contains('bl-max-w')).toBe(false);
+      dispose();
+    }
+  });
+
+  it('keeps the flexible frame for a length in points, and for the full width', () => {
+    const points = frame({ maxWidth: '480' });
+    expect(points.e.classList.contains('bl-max-w')).toBe(true);
+    expect(points.e.classList.contains('bl-max-frac')).toBe(false);
+    points.dispose();
+    const full = frame({ maxWidth: 'full' });
+    expect(full.e.classList.contains('bl-max-w')).toBe(true);
+    full.dispose();
+  });
+
+  it('takes a fractional minimum too', () => {
+    const { e, dispose } = frame({ minWidth: '1/2', maxWidth: '4/5' });
+    expect(e.style.minWidth).toBe('50%');
     dispose();
   });
 });

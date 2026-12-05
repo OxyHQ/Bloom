@@ -1,10 +1,10 @@
 // A screen owns the scroller; the top toolbar is its sibling, so its material can sample
 // content and its controls never inherit the scroll or the material's mask.
 import { bind, el, insert, type Child, type Node } from './core';
-import { ownCall } from './environment';
+import { $env, environmentValues, ownCall } from './environment';
 import { RiArrowLeftLine } from './glyphs.generated';
 import { Button, Icon, type BloomElement } from './nodes';
-import { onCleanup, type Value } from './reactive';
+import { isGetter, onCleanup, untrack, type Value } from './reactive';
 
 // Chrome is outside the scroller. Publish its size only on layout changes; scrolling needs no JS.
 export function measureReadingEdge(chrome: HTMLElement, side: 'top' | 'bottom') {
@@ -30,8 +30,13 @@ export function TopToolbar(title?: Child): BloomElement {
   heading.setAttribute('aria-level', '1');
   // The title's text is its own element: a capsule is drawn round the text, and a visual (an avatar) sits over or beside it.
   const text = el('span', 'bl-top-toolbar-title-text');
+  // The title is a line of it and the subtitle (`.subtitle`: a handle, a state) another, under it and in the same capsule.
+  const line = el('span', 'bl-top-toolbar-title-line');
+  const subtitle = el('span', 'bl-top-toolbar-subtitle');
+  subtitle.hidden = true;
+  text.append(line, subtitle);
   heading.appendChild(text);
-  insert(text, title);
+  insert(line, title);
   row.append(leading, heading, trailing);
   topToolbar.appendChild(row);
   // A toolbar with nothing in it (no control, no title, no visual: a docked sidebar's screen has no menu button) draws no veil, blur or fade:
@@ -42,6 +47,14 @@ export function TopToolbar(title?: Child): BloomElement {
         !row.querySelector('button, a, input, [role="button"], .bl-top-toolbar-visual') &&
         !(text.textContent ?? '').trim();
       topToolbar.toggleAttribute('data-empty', empty);
+      // What the screen's toolbar has to draw: nothing, only Back (the one the navigator gives a pushed screen) or something of its own. A view that
+      // wraps another screen's view does not stack its toolbar on it: one of the two is the screen (`nodes.css`, one screen, one chrome).
+      const own =
+        (text.textContent ?? '').trim() !== '' ||
+        row.querySelector(
+          'button:not(.bl-top-toolbar-back), a, input, [role="button"], .bl-top-toolbar-visual',
+        ) !== null;
+      topToolbar.parentElement?.setAttribute('data-toolbar', empty ? 'none' : own ? 'content' : 'back');
     };
     const watch = new MutationObserver(sync);
     watch.observe(row, { childList: true, subtree: true, characterData: true });
@@ -53,9 +66,23 @@ export function TopToolbar(title?: Child): BloomElement {
   let backLabel = 'Back';
   topToolbar.$own = {
     title: (value: Child) => {
-      text.replaceChildren();
-      insert(text, value);
+      line.replaceChildren();
+      insert(line, value);
     },
+    subtitle: (v: Value<string | null | undefined>) =>
+      bind(v, (value) => {
+        subtitle.textContent = value ?? '';
+        subtitle.hidden = !value;
+      }),
+    // `.frame(maxWidth: mainWidth)`: the bar is as wide as the column under it and sits in the middle of the scroller, so its title is centred on the
+    // column (a screen whose scroller is the window's width has a centred column), not on the window. Content, toolbar and composer name the same width.
+    frame: (v: Value<{ maxWidth?: string | number }>) =>
+      bind(v, (f) => {
+        const max = typeof f === 'object' && f !== null ? f.maxWidth : undefined;
+        row.style.maxWidth = max === undefined ? '' : typeof max === 'number' ? `${max}px` : String(max);
+        row.style.marginInline = max === undefined ? '' : 'auto';
+        row.style.boxSizing = max === undefined ? '' : 'border-box';
+      }),
     titleDisplay: (v: Value<string>) =>
       bind(v, (value) => {
         topToolbar.dataset.titleDisplay = value;
@@ -73,9 +100,16 @@ export function TopToolbar(title?: Child): BloomElement {
     },
     // `.titleAction(action)`: the whole title (the visual and the text, in the capsule or not) is one button: a role, a place in the tab order, Enter and Space
     // to press it, named by its label, or by its own text when the program gives none.
-    titleAction: (labelOrAction: string | (() => void) | undefined, given?: () => void) => {
-      const action = typeof labelOrAction === 'function' ? labelOrAction : given;
-      const label = typeof labelOrAction === 'string' ? labelOrAction : undefined;
+    titleAction: (
+      labelOrAction: Value<string | undefined> | (() => void) | undefined,
+      given?: () => void,
+    ) => {
+      // The label of a program that computes it is a getter (`$r(() => name)`), which is a function too: it names the button, it is not
+      // what the button does (the trailing closure is).
+      const named = typeof labelOrAction === 'string' || isGetter(labelOrAction as Value<string>);
+      const action =
+        typeof labelOrAction === 'function' && !named ? (labelOrAction as () => void) : given;
+      const label = named ? (labelOrAction as Value<string | undefined>) : undefined;
       const on = action !== undefined;
       heading.classList.toggle('bl-top-toolbar-title-action', on);
       if (!on) {
@@ -88,7 +122,11 @@ export function TopToolbar(title?: Child): BloomElement {
       }
       heading.setAttribute('role', 'button');
       heading.setAttribute('tabindex', '0');
-      if (label !== undefined) heading.setAttribute('aria-label', label);
+      if (label !== undefined)
+        bind(label, (value) => {
+          if (value) heading.setAttribute('aria-label', value);
+          else heading.removeAttribute('aria-label');
+        });
       heading.onclick = () => action();
       heading.onkeydown = (event: KeyboardEvent) => {
         if (event.key === 'Enter' || event.key === ' ') {
@@ -102,6 +140,14 @@ export function TopToolbar(title?: Child): BloomElement {
     presentation: (v: Value<string>) =>
       bind(v, (value) => {
         topToolbar.dataset.presentation = value;
+        // `content`: the bar is the app's own view (a drawer's header), not a heading: no title role, and CSS draws it across the row.
+        if (value === 'content') {
+          heading.removeAttribute('role');
+          heading.removeAttribute('aria-level');
+        } else {
+          heading.setAttribute('role', 'heading');
+          heading.setAttribute('aria-level', '1');
+        }
       }),
     scrollEdge: (v: Value<string>) =>
       bind(v, (value) => {
@@ -111,7 +157,8 @@ export function TopToolbar(title?: Child): BloomElement {
       bind(v, (value) => topToolbar.toggleAttribute('data-safe-area', value)),
     titleAlign: (v: Value<string>) =>
       bind(v, (value) => {
-        heading.style.textAlign = value;
+        heading.style.textAlign = value === 'start' ? 'start' : value;
+        topToolbar.dataset.titleAlign = value;
       }),
     headingLevel: (v: Value<number>) =>
       bind(v, (value) => heading.setAttribute('aria-level', String(value))),
@@ -140,6 +187,9 @@ export function TopToolbar(title?: Child): BloomElement {
       leading.prepend(back);
     },
   };
+  // A toolbar drawn in a screen pushed over another has its Back (the navigator gives it, `navigationBack`): a later `.onBack` replaces or removes it.
+  const pushedBack = untrack($env(environmentValues.navigationBack));
+  if (pushedBack) (topToolbar.$own.onBack as (action: () => void) => void)(pushedBack);
   return topToolbar;
 }
 
@@ -148,8 +198,13 @@ export function attachTopToolbar(node: Node, value: Child | true): BloomElement 
   const host = el('div', 'bl-top-toolbar-screen');
   const viewport = el('div', 'bl-top-toolbar-viewport');
   insert(viewport, node);
-  if (node instanceof HTMLElement && node.dataset.topToolbarPlacement) {
-    host.dataset.topToolbarPlacement = node.dataset.topToolbarPlacement;
+  // The placement is set on the content (`.topToolbarPlacement(.overlay)`), which a later modifier may have wrapped (`.underlay(…)` puts
+  // the content in a box of its own): look through the wrapper, or the content would start under the toolbar's row instead of under it.
+  if (node instanceof HTMLElement) {
+    const content = (node as BloomElement).$control instanceof HTMLElement ? (node as BloomElement).$control! : node;
+    const placement =
+      node.dataset.topToolbarPlacement ?? (content as HTMLElement).dataset.topToolbarPlacement;
+    if (placement) host.dataset.topToolbarPlacement = placement;
   }
   host.appendChild(viewport);
   if (value === true || typeof value === 'string') {

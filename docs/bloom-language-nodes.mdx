@@ -7,7 +7,7 @@ description: Every node of the Bloom language: its constructors, the token sets 
 
 # Bloom language nodes
 
-Every node kind the language has (444), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
+Every node kind the language has (445), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
 
 The root, `@oxy.so/bloom-language`, holds the language's views, modifiers and values; each family of nodes is an entry of its own (`@oxy.so/bloom-language/<family>`), so an app's bundle carries only the families it imports. Each node names the module it is imported from.
 
@@ -228,6 +228,7 @@ This page is generated from `packages/bloom-language/spec/language.json` and the
 | [toolbarSpacer](#toolbarspacer) | `ToolbarSpacer` | `@oxy.so/bloom-language/toolbar-group` |
 | [confirmationDialog](#confirmationdialog) | `ConfirmationDialog` | `@oxy.so/bloom-language/confirmation-dialog` |
 | [agentAvatar](#agentavatar) | `AgentAvatar` | `@oxy.so/bloom-language/agent-avatar` |
+| [agentAvatarSelection](#agentavatarselection) | `AgentAvatarSelection` | `@oxy.so/bloom-language/agent-avatar` |
 | [chatComposer](#chatcomposer) | `ChatComposer` | `@oxy.so/bloom-language/chat-composer` |
 | [compactComposer](#compactcomposer) | `CompactComposer` | `@oxy.so/bloom-language/chat-composer` |
 | [composerBanner](#composerbanner) | `ComposerBanner` | `@oxy.so/bloom-language/chat-composer` |
@@ -669,7 +670,7 @@ Imported from `@oxy.so/bloom-language`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 - `.tint()`: [tone](bloom-language-tokens.mdx#tone), `'neutral'`, `'accent'`, `'vivid'`, `'support'`, `'action'`, `'success'`, `'warning'`, `'danger'`, `'info'`
 - `.style()`: [loadingStyle](bloom-language-tokens.mdx#loadingstyle), `'spinner'`, `'top'`, `'inline'`
 
@@ -757,7 +758,7 @@ Imported from `@oxy.so/bloom-language`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 - `.tint()`: [tone](bloom-language-tokens.mdx#tone), `'neutral'`, `'accent'`, `'vivid'`, `'support'`, `'action'`, `'success'`, `'warning'`, `'danger'`, `'info'`
 - `.style()`: [buttonStyle](bloom-language-tokens.mdx#buttonstyle), `'solid'`, `'subtle'`, `'outline'`, `'plain'`, `'glass'`, `'glassProminent'`
 - `.shape()`: [buttonShape](bloom-language-tokens.mdx#buttonshape), `'circle'`, `'pill'`, `'fit'`
@@ -783,6 +784,7 @@ Modifiers:
 - [`.loadingIndicator()`](bloom-language-modifiers.mdx#loadingindicator) `(value: ViewNode | null)`: Its spinner while loading: a view, or `null` for none, the label or glyph staying (Bloom's `loadingIndicator`).
 - [`.decoration()`](bloom-language-modifiers.mdx#decoration) `(value: ViewNode)`: A noninteractive layer behind the label, sized by and moving with the button.
 - [`.hoverForeground()`](bloom-language-modifiers.mdx#hoverforeground) `(value: ColorToken | undefined)`: Its ink under the pointer, a colour role (Bloom's `hoverColor`); its ink at rest is `.foreground(role)` (Bloom's `color`); `undefined` is Bloom's own.
+- [`.iconOnly()`](bloom-language-modifiers.mdx#icononly)
 
 And every universal modifier.
 
@@ -813,7 +815,7 @@ Imported from `@oxy.so/bloom-language`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 
 Modifiers:
 
@@ -832,7 +834,7 @@ Imported from `@oxy.so/bloom-language`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 - `.tint()`: [tone](bloom-language-tokens.mdx#tone), `'neutral'`, `'accent'`, `'vivid'`, `'support'`, `'action'`, `'success'`, `'warning'`, `'danger'`, `'info'`
 - `.style()`: [appearance](bloom-language-tokens.mdx#appearance), `'solid'`, `'subtle'`, `'outline'`, `'plain'`
 - `.shape()`: [fabShape](bloom-language-tokens.mdx#fabshape), `'circle'`, `'rounded'`, `'squircle'`
@@ -1057,6 +1059,7 @@ Modifiers:
 - [`.backLabel()`](bloom-language-modifiers.mdx#backlabel) `(value: string | undefined)`: The back button's name for assistive technology; Bloom's "Back" by default.
 - [`.inPage()`](bloom-language-modifiers.mdx#inpage) `(value?: boolean)`: Bloom's `TopToolbar` on iOS too, even in a native stack (no system bar).
 - [`.safeArea()`](bloom-language-modifiers.mdx#safearea) `(value?: boolean)`: Pads its top by the safe-area inset (Bloom's default: on native, not on the web).
+- [`.frame()`](bloom-language-modifiers.mdx#frame) `(value: FrameSpec)`
 - [`.titleAlign()`](bloom-language-modifiers.mdx#titlealign) `(value: TitleAlign)`: The title after the back button (`start`, the default) or centred on the bar.
 - [`.titleVisual()`](bloom-language-modifiers.mdx#titlevisual) `(...value: Child[])`: An avatar or a cluster of them, drawn with the label: beside it, or above it with `titleLayout('stacked')`.
 - [`.titleAction()`](bloom-language-modifiers.mdx#titleaction) `(label: string | (() => void) | undefined, action?: () => void)`: The whole title (its visual, its capsule and its label) is one button of at least 44 points, named by the title. The native hosts and the DOM draw it.
@@ -1136,7 +1139,7 @@ Imported from `@oxy.so/bloom-language`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 - `.tint()`: [engagementBarTone](bloom-language-tokens.mdx#engagementbartone), `'default'`, `'onImage'`
 
 Modifiers:
@@ -1256,7 +1259,7 @@ Imported from `@oxy.so/bloom-language/containers`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 - `.density()`: `'comfortable'`, `'compact'`
 
 Modifiers:
@@ -1387,7 +1390,7 @@ Imported from `@oxy.so/bloom-language/containers`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 - `.style()`: [admonitionStyle](bloom-language-tokens.mdx#admonitionstyle), `'info'`, `'tip'`, `'warning'`, `'error'`, `'apology'`
 
 Modifiers:
@@ -1624,7 +1627,7 @@ Imported from `@oxy.so/bloom-language/inputs`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 
 Modifiers:
 
@@ -1664,7 +1667,7 @@ Imported from `@oxy.so/bloom-language/inputs`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 
 Modifiers:
 
@@ -1729,7 +1732,7 @@ Imported from `@oxy.so/bloom-language/inputs`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 - `.tint()`: [tone](bloom-language-tokens.mdx#tone), `'neutral'`, `'accent'`, `'vivid'`, `'support'`, `'action'`, `'success'`, `'warning'`, `'danger'`, `'info'`
 
 Modifiers:
@@ -1747,7 +1750,7 @@ Imported from `@oxy.so/bloom-language/inputs`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 - `.tint()`: [tone](bloom-language-tokens.mdx#tone), `'neutral'`, `'accent'`, `'vivid'`, `'support'`, `'action'`, `'success'`, `'warning'`, `'danger'`, `'info'`
 
 Modifiers:
@@ -1768,7 +1771,7 @@ Imported from `@oxy.so/bloom-language/inputs`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 - `.tint()`: [tone](bloom-language-tokens.mdx#tone), `'neutral'`, `'accent'`, `'vivid'`, `'support'`, `'action'`, `'success'`, `'warning'`, `'danger'`, `'info'`
 - `.style()`: [radioStyle](bloom-language-tokens.mdx#radiostyle), `'default'`, `'card'`, `'chip'`, `'swatch'`
 
@@ -1788,7 +1791,7 @@ Imported from `@oxy.so/bloom-language/inputs`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 - `.style()`: [segmentedStyle](bloom-language-tokens.mdx#segmentedstyle), `'solid'`, `'plain'`
 
 Modifiers:
@@ -1807,7 +1810,7 @@ Imported from `@oxy.so/bloom-language/inputs`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 
 Modifiers:
 
@@ -1847,7 +1850,7 @@ Imported from `@oxy.so/bloom-language/inputs`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 
 Modifiers:
 
@@ -2344,7 +2347,7 @@ Imported from `@oxy.so/bloom-language`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 
 Modifiers:
 
@@ -2545,7 +2548,7 @@ Imported from `@oxy.so/bloom-language/settings`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 
 Modifiers:
 
@@ -3149,7 +3152,7 @@ Imported from `@oxy.so/bloom-language/slider`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 - `.tint()`: [tone](bloom-language-tokens.mdx#tone), `'neutral'`, `'accent'`, `'vivid'`, `'support'`, `'action'`, `'success'`, `'warning'`, `'danger'`, `'info'`
 
 Modifiers:
@@ -3178,7 +3181,7 @@ Imported from `@oxy.so/bloom-language/slider`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 - `.tint()`: [tone](bloom-language-tokens.mdx#tone), `'neutral'`, `'accent'`, `'vivid'`, `'support'`, `'action'`, `'success'`, `'warning'`, `'danger'`, `'info'`
 
 Modifiers:
@@ -3208,7 +3211,7 @@ Imported from `@oxy.so/bloom-language/accordion`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 
 Modifiers:
 
@@ -3392,7 +3395,7 @@ Imported from `@oxy.so/bloom-language/breadcrumb`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 
 Modifiers:
 
@@ -3411,7 +3414,7 @@ Imported from `@oxy.so/bloom-language/breadcrumb`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 
 Modifiers:
 
@@ -3453,7 +3456,7 @@ Imported from `@oxy.so/bloom-language/tag-field`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 - `.tint()`: [accentTone](bloom-language-tokens.mdx#accenttone), `'default'`, `'primary'`, `'vivid'`, `'secondary'`, `'tertiary'`, `'success'`, `'warning'`, `'error'`, `'info'`
 
 Modifiers:
@@ -3855,7 +3858,7 @@ Imported from `@oxy.so/bloom-language/phone-input`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 
 Modifiers:
 
@@ -3964,7 +3967,7 @@ Imported from `@oxy.so/bloom-language/input-group`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 
 Modifiers:
 
@@ -4308,6 +4311,25 @@ Modifiers:
 
 And every universal modifier.
 
+### `agentAvatarSelection`
+
+- `AgentAvatarSelection(character: AvatarCharacter, isOn: Binding<boolean>, label?: string)`: `AgentAvatarSelection({ preset: "purple_heart", color: "pink" }, $selected, "Select Mira")`: the character that is also a checkbox. `label` names the checkbox for assistive technology.
+
+Imported from `@oxy.so/bloom-language/agent-avatar`.
+
+Token sets:
+
+- `.size()`: [avatarSize](bloom-language-tokens.mdx#avatarsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
+
+Modifiers:
+
+- [`.size()`](bloom-language-modifiers.mdx#size) `(value: AvatarSizeToken)`: Its edge: an avatar rung or an app token; 36 when none.
+- [`.selecting()`](bloom-language-modifiers.mdx#selecting) `(value?: boolean)`: The list is in selection mode: every avatar shows its mark, selected or not.
+- [`.revealOnHover()`](bloom-language-modifiers.mdx#revealonhover) `(value?: boolean)`: With a pointer, hovering the avatar shows its mark (the web; a touch screen has no hover).
+- [`.onToggle()`](bloom-language-modifiers.mdx#ontoggle) `(value: ((selected: boolean) => void) | undefined)`: Runs with the new state when a press turns it on or off (the binding is set first).
+
+And every universal modifier.
+
 ### `chatComposer`
 
 - `ChatComposer(text: Binding<string>, options: ChatComposerOptions = {})`: Bloom `ChatComposer`, writing the text the binding holds.
@@ -4372,7 +4394,7 @@ Imported from `@oxy.so/bloom-language/chat-composer`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 
 Modifiers:
 
@@ -4417,7 +4439,7 @@ Imported from `@oxy.so/bloom-language/chat-composer`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 
 Modifiers:
 
@@ -5702,7 +5724,7 @@ Imported from `@oxy.so/bloom-language/media`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 
 Modifiers:
 
@@ -6376,7 +6398,7 @@ Imported from `@oxy.so/bloom-language/places`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 
 Modifiers:
 
@@ -7127,7 +7149,7 @@ Imported from `@oxy.so/bloom-language/address`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 - `.density()`: `'comfortable'`, `'compact'`
 
 Modifiers:
@@ -7145,7 +7167,7 @@ Imported from `@oxy.so/bloom-language/address`.
 
 Token sets:
 
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 - `.style()`: [choiceListStyle](bloom-language-tokens.mdx#choiceliststyle), `'list'`, `'picker'`
 - `.density()`: `'comfortable'`, `'compact'`
 

@@ -12,7 +12,8 @@ type Style = Parameters<typeof Paint.resolveButtonPalette>[0] | 'glass' | 'glass
 export interface DomPaintSpec {
   readonly buttonStyle: readonly Style[];
   readonly tone: readonly BloomTone[];
-  readonly controlSize: readonly ButtonResolvedSize[];
+  /** The control scale: Bloom's four rungs and the language's `xl` (56), which Bloom's React components do not have. */
+  readonly controlSize: readonly (ButtonResolvedSize | 'xl')[];
 }
 interface Options {
   readonly spec: DomPaintSpec;
@@ -442,7 +443,12 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
   buttonRules = false;
   // Button sizes: Bloom's geometry (a pointer's; the touch target is the hit area, not the paint).
   for (const size of options.spec.controlSize) {
-    const g = resolveButtonGeometry(size);
+    // `xl` (56) is the language's rung above `lg`: the large button's type on a taller button with more side room (the circle buttons of a
+    // profile: a glyph over a label). Bloom's own buttons stop at `lg`.
+    const g =
+      size === 'xl'
+        ? { ...resolveButtonGeometry('lg'), height: 56, paddingHorizontal: 16 }
+        : resolveButtonGeometry(size);
     needs(
       ['bl-button', size],
       `.bl-button-${size}{height:${g.height}px;padding:0 ${g.paddingHorizontal}px;gap:${g.gap}px;font-size:${g.fontSize}px;line-height:${g.lineHeight}px;font-weight:${g.fontWeight};letter-spacing:${g.letterSpacing ? `${g.letterSpacing}px` : 'normal'};--bl-btn-label-pad:${g.labelPaddingHorizontal}px}`,
@@ -621,7 +627,10 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
   // material composited onto that surface (`SurfacePaint composite`), as an admonition's; its quiet
   // placeholder reads the material's body at the size's own inset; its plain buttons (the reveal
   // eye, the clear ✕) are a neutral plain button's palette a surface up (`Button.web.tsx`).
-  const TEXT_FIELD_SIZES = options.spec.controlSize;
+  // (A text field has no `xl`: Bloom's fields stop at `lg`.)
+  const TEXT_FIELD_SIZES = options.spec.controlSize.filter(
+    (size): size is ButtonResolvedSize => size !== 'xl',
+  );
   const textFieldPaint = (step: Step): Record<string, string> => {
     const geometry = textField.TEXT_FIELD_GEOMETRY;
     const insetOf = (size: keyof typeof geometry) =>

@@ -23,7 +23,7 @@ type S = {
   "padding": "1" | "3" | "6" | "10" | "14" | "28" | "30" | "36" | "38" | "44" | "48" | "56" | "64" | "72" | "76" | "80" | "96" | "120" | "128" | "140" | "160" | "192" | "200" | "224" | "240" | "256" | "260" | "280" | "288" | "300" | "320" | "360" | "380" | "384" | "400" | "420" | "422" | "440" | "448" | "480" | "512" | "520" | "540" | "560" | "640" | "672" | "720" | "768" | "1200" | "none" | "2xs" | "xs" | "sm" | "md" | "lg" | "xl" | "2xl" | "3xl" | "4xl" | "5xl" | "-1" | "-3" | "-6" | "-10" | "-14" | "-28" | "-30" | "-36" | "-38" | "-44" | "-48" | "-56" | "-64" | "-72" | "-76" | "-80" | "-96" | "-120" | "-128" | "-140" | "-160" | "-192" | "-200" | "-224" | "-240" | "-256" | "-260" | "-280" | "-288" | "-300" | "-320" | "-360" | "-380" | "-384" | "-400" | "-420" | "-422" | "-440" | "-448" | "-480" | "-512" | "-520" | "-540" | "-560" | "-640" | "-672" | "-720" | "-768" | "-1200" | "-none" | "-2xs" | "-xs" | "-sm" | "-md" | "-lg" | "-xl" | "-2xl" | "-3xl" | "-4xl" | "-5xl";
   "edgeDistance": "1" | "3" | "6" | "10" | "14" | "28" | "30" | "36" | "38" | "44" | "48" | "56" | "64" | "72" | "76" | "80" | "96" | "120" | "128" | "140" | "160" | "192" | "200" | "224" | "240" | "256" | "260" | "280" | "288" | "300" | "320" | "360" | "380" | "384" | "400" | "420" | "422" | "440" | "448" | "480" | "512" | "520" | "540" | "560" | "640" | "672" | "720" | "768" | "1200" | "none" | "2xs" | "xs" | "sm" | "md" | "lg" | "xl" | "2xl" | "3xl" | "4xl" | "5xl" | "-1" | "-3" | "-6" | "-10" | "-14" | "-28" | "-30" | "-36" | "-38" | "-44" | "-48" | "-56" | "-64" | "-72" | "-76" | "-80" | "-96" | "-120" | "-128" | "-140" | "-160" | "-192" | "-200" | "-224" | "-240" | "-256" | "-260" | "-280" | "-288" | "-300" | "-320" | "-360" | "-380" | "-384" | "-400" | "-420" | "-422" | "-440" | "-448" | "-480" | "-512" | "-520" | "-540" | "-560" | "-640" | "-672" | "-720" | "-768" | "-1200" | "-none" | "-2xs" | "-xs" | "-sm" | "-md" | "-lg" | "-xl" | "-2xl" | "-3xl" | "-4xl" | "-5xl" | "25%" | "100%";
   "margin": "1" | "3" | "6" | "10" | "14" | "28" | "30" | "36" | "38" | "44" | "48" | "56" | "64" | "72" | "76" | "80" | "96" | "120" | "128" | "140" | "160" | "192" | "200" | "224" | "240" | "256" | "260" | "280" | "288" | "300" | "320" | "360" | "380" | "384" | "400" | "420" | "422" | "440" | "448" | "480" | "512" | "520" | "540" | "560" | "640" | "672" | "720" | "768" | "1200" | "none" | "2xs" | "xs" | "sm" | "md" | "lg" | "xl" | "2xl" | "3xl" | "4xl" | "5xl" | "-1" | "-3" | "-6" | "-10" | "-14" | "-28" | "-30" | "-36" | "-38" | "-44" | "-48" | "-56" | "-64" | "-72" | "-76" | "-80" | "-96" | "-120" | "-128" | "-140" | "-160" | "-192" | "-200" | "-224" | "-240" | "-256" | "-260" | "-280" | "-288" | "-300" | "-320" | "-360" | "-380" | "-384" | "-400" | "-420" | "-422" | "-440" | "-448" | "-480" | "-512" | "-520" | "-540" | "-560" | "-640" | "-672" | "-720" | "-768" | "-1200" | "-none" | "-2xs" | "-xs" | "-sm" | "-md" | "-lg" | "-xl" | "-2xl" | "-3xl" | "-4xl" | "-5xl" | "auto";
-  "length": "1" | "3" | "6" | "10" | "14" | "28" | "30" | "36" | "38" | "44" | "48" | "56" | "64" | "72" | "76" | "80" | "96" | "120" | "128" | "140" | "160" | "192" | "200" | "224" | "240" | "256" | "260" | "280" | "288" | "300" | "320" | "360" | "380" | "384" | "400" | "420" | "422" | "440" | "448" | "480" | "512" | "520" | "540" | "560" | "640" | "672" | "720" | "768" | "1200" | "none" | "2xs" | "xs" | "sm" | "md" | "lg" | "xl" | "2xl" | "3xl" | "4xl" | "5xl" | "full" | "1/2" | "1/3" | "2/3" | "1/4" | "3/4" | "1/5" | "2/5" | "3/5" | "90%" | "31%" | "fit" | "auto";
+  "length": "1" | "3" | "6" | "10" | "14" | "28" | "30" | "36" | "38" | "44" | "48" | "56" | "64" | "72" | "76" | "80" | "96" | "120" | "128" | "140" | "160" | "192" | "200" | "224" | "240" | "256" | "260" | "280" | "288" | "300" | "320" | "360" | "380" | "384" | "400" | "420" | "422" | "440" | "448" | "480" | "512" | "520" | "540" | "560" | "640" | "672" | "720" | "768" | "1200" | "none" | "2xs" | "xs" | "sm" | "md" | "lg" | "xl" | "2xl" | "3xl" | "4xl" | "5xl" | "full" | "1/2" | "1/3" | "2/3" | "1/4" | "3/4" | "1/5" | "2/5" | "3/5" | "4/5" | "80%" | "90%" | "31%" | "fit" | "auto";
   "zIndex": "2" | "3" | "4" | "5" | "6" | "7" | "20" | "30" | "50" | "60" | "1000" | "base" | "raised" | "floating" | "dropdown" | "-1" | "auto";
   "shadow": "s" | "m" | "floating" | "0 1px rgb(0 0 0 / 0.05)" | "0 1px 2px 0 rgb(0 0 0 / 0.05)" | "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)" | "0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)" | "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)" | "0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)" | "0 25px 50px -12px rgb(0 0 0 / 0.25)";
   "textShadow": "0 1px 2px rgb(0 0 0 / 0.8)" | "0 1px 3px rgb(0 0 0 / 0.8)";
@@ -70,7 +70,7 @@ type S = {
   "appearance": "solid" | "subtle" | "outline" | "plain";
   "tone": "neutral" | "accent" | "vivid" | "support" | "action" | "success" | "warning" | "danger" | "info";
   "engagementTone": "primary" | "vivid" | "secondary" | "tertiary" | "success" | "warning" | "error" | "info";
-  "controlSize": "xs" | "sm" | "md" | "lg";
+  "controlSize": "xs" | "sm" | "md" | "lg" | "xl";
   "glassMaterial": "regular" | "clear";
   "glassTransition": "matchedGeometry" | "materialize";
   "buttonStyle": "solid" | "subtle" | "outline" | "plain" | "glass" | "glassProminent";
@@ -86,7 +86,7 @@ type S = {
   "ringExtra": "none";
   "condition": "sm" | "md" | "lg" | "xl" | "2xl" | "dark" | "hovered" | "focused" | "pressed" | "disabled" | "web" | "native" | "ios" | "android";
   "overlayAlignment": "center" | "top" | "bottom" | "leading" | "trailing" | "top-leading" | "top-trailing" | "bottom-leading" | "bottom-trailing";
-  "topToolbarPresentation": "floating" | "bar" | "navigation";
+  "topToolbarPresentation": "floating" | "bar" | "navigation" | "content";
   "settingsPresentation": "bar" | "floating";
   "topToolbarTone": "default" | "onImage";
   "scrimFalloff": "smooth" | "linear";
@@ -1750,6 +1750,12 @@ type agentAvatarChecks = [
   Expect<"agentAvatar.size(size: avatarSize)", Ok<At<View<'AgentAvatar'>['size'], '0'>, S['avatarSize']>>,
   Expect<"agentAvatar.size(size: avatarSize) takes AppToken<'avatarSize'>", Takes<At<View<'AgentAvatar'>['size'], '0'>, AppToken<'avatarSize'>>>,
   Expect<"agentAvatar.mood(agentMood)", Ok<At<View<'AgentAvatar'>['mood'], '0'>, S['agentMood']>>,
+];
+
+type agentAvatarSelectionChecks = [
+  Expect<'agentAvatarSelection: the universal modifiers', Universal<View<'AgentAvatarSelection'>>>,
+  Expect<"agentAvatarSelection.size(size: avatarSize)", Ok<At<View<'AgentAvatarSelection'>['size'], '0'>, S['avatarSize']>>,
+  Expect<"agentAvatarSelection.size(size: avatarSize) takes AppToken<'avatarSize'>", Takes<At<View<'AgentAvatarSelection'>['size'], '0'>, AppToken<'avatarSize'>>>,
 ];
 
 type chatComposerChecks = [

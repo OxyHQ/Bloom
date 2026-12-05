@@ -11,6 +11,8 @@ public struct TopToolbar {
   private(set) var leading: [AnyView] = []
   private(set) var trailing: [AnyView] = []
   private(set) var searchField: Search?
+  /// `.frame(maxWidth:)`: the column's width. The system navigation bar owns its width, so it is kept and not applied.
+  private(set) var maxWidth: Double?
 
   public init(_ title: String = "") { self.title = title }
 
@@ -24,6 +26,10 @@ public struct TopToolbar {
 
   public func bloomScrollEdge(_ edge: Tokens.ScrollEdge) -> Self {
     var copy = self; copy.edge = edge; return copy
+  }
+
+  public func bloomFrame(minWidth: Double? = nil, maxWidth: Double? = nil, minHeight: Double? = nil, maxHeight: Double? = nil) -> Self {
+    var copy = self; copy.maxWidth = maxWidth; return copy
   }
 
   public func search(_ field: Search) -> Self {

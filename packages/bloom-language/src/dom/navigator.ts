@@ -6,7 +6,18 @@
 // The DOM build gives the entry the route table (`installRoutes`, from the enum), as the Android build
 // gives its router its own. A route is the value the compiler emits for a case: `{ kind: "detail", id }`.
 import { el, insert, type Node } from './core';
-import { barTab, BottomBar, FAB } from './bottom-bar';
+import { $provide, environmentValues } from './environment';
+import { scrollPlaces } from './scroll-restoration';
+import {
+  matchSlots,
+  type Params,
+  parsePattern,
+  pathOf,
+  rank,
+  type Slot,
+  valueCount,
+} from './route-pattern';
+import { barTab, BottomBar, FAB, type TabBadgeValue } from './bottom-bar';
 import { Icon, type BloomElement } from './nodes';
 import { $derive, $r, $signal, effect, onCleanup, untrack } from './reactive';
 
@@ -16,9 +27,9 @@ export type Route = { readonly kind: string; readonly [label: string]: unknown }
 /** The app's routes: the root case, each case's associated values in order, and the tab bar's pages. */
 export interface RouteTable {
   readonly root: string;
-  readonly routes: Readonly<
-    Record<string, readonly { readonly label: string; readonly type: string }[]>
-  >;
+  /** Cases that live at an address of their own (`gemie: "/@:handle"`, their `@route`): `:label` is that value, the rest is as written. */
+  readonly paths?: Readonly<Record<string, string>>;
+  readonly routes: Readonly<Record<string, Params>>;
   readonly tabs: readonly {
     readonly case: string;
     readonly title: string;
@@ -31,6 +42,8 @@ export interface TabValue {
   readonly route: Route;
   readonly title: string;
   readonly icon: string;
+  /** `.badge(.dot)`: a mark on the tab that something new is there. */
+  readonly marker?: TabBadgeValue | null;
 }
 
 /** An icon's glyph paths by name: the outline, and the filled one a selected tab draws. */
@@ -82,6 +95,17 @@ export function routePath(route: Route): string {
   return base === '/' || route.kind === NOT_FOUND ? path : `${base.slice(0, -1)}${path}`;
 }
 
+/** A case's slots: its own address, else its name and its values (`/c/:id`). */
+function slotsOf(kind: string): Slot[] {
+  const own = installed().paths?.[kind];
+  if (own !== undefined) return parsePattern(own);
+  const params = installed().routes[kind] ?? [];
+  return [
+    { prefix: routeSegment(kind) },
+    ...params.map(({ label }) => ({ prefix: '', param: label })),
+  ];
+}
+
 function routePathInApp(route: Route): string {
   // The address of a page that is not found stays what was typed.
   if (route.kind === NOT_FOUND) return String(route.path ?? '/');
@@ -90,41 +114,34 @@ function routePathInApp(route: Route): string {
   const values = params.map(({ label }) => route[label]);
   while (values.length > 0 && values[values.length - 1] === undefined) values.pop();
   if (route.kind === root && values.length === 0) return '/';
-  return `/${[routeSegment(route.kind), ...values.map((v) => encodeURIComponent(String(v)))].join('/')}`;
+  return pathOf(slotsOf(route.kind), route);
 }
 
-/** The route a path names (`/c/42`), or `undefined` when it names none of the app's. */
+/** The route a path names (`/c/42`, `/@pepe`), or `undefined` when it names none of the app's. */
 export function routeOfPath(path: string): Route | undefined {
   const { root, routes } = installed();
   const segments = path.split('/').filter((s) => s !== '');
   if (segments.length === 0) return { kind: root };
-  const [name, ...rest] = segments as [string, ...string[]];
-  const kind = Object.keys(routes).find((c) => routeSegment(c) === name);
-  if (kind === undefined) return undefined;
-  const params = routes[kind] as readonly { label: string; type: string }[];
-  const required = params.filter(
-    (p, i) => !(i === params.length - 1 && p.type.endsWith('?')),
-  ).length;
-  if (rest.length < required || rest.length > params.length) return undefined;
-  const route: Record<string, unknown> = { kind };
-  params.forEach(({ label, type }, index) => {
-    const raw = rest[index];
-    if (raw === undefined) return;
-    const text = decodeURIComponent(raw);
-    const base = type.replace(/\?$/, '');
-    route[label] =
-      base === 'Int' || base === 'Double' || base === 'Float'
-        ? Number(text)
-        : base === 'Bool'
-          ? text === 'true'
-          : text;
-  });
-  return route as Route;
+  const tried = Object.keys(routes)
+    .map((kind, index) => ({ kind, index, slots: slotsOf(kind) }))
+    .sort(
+      (a, b) =>
+        rank(a.slots) - rank(b.slots) ||
+        valueCount(a.slots) - valueCount(b.slots) ||
+        a.index - b.index,
+    );
+  for (const { kind, slots } of tried) {
+    const named = matchSlots(kind, slots, segments, routes[kind] ?? []);
+    if (named) return named as Route;
+  }
+  return undefined;
 }
 
 interface Navigator {
   stack(): readonly Route[];
   set(next: readonly Route[]): void;
+  /** The screen in front is about to be left: keep where it was scrolled to (`scroll-restoration.ts`). */
+  leave(): void;
 }
 
 let current: Navigator | undefined;
@@ -165,6 +182,7 @@ function stackAt(state: unknown): readonly Route[] {
 
 export function navigationPush<R>(route: R): void {
   const navigator = front();
+  navigator.leave();
   const next = [...navigator.stack(), asRoute(route)];
   globalThis.history?.pushState({ bloomStack: next }, '', routePath(asRoute(route)));
   navigator.set(next);
@@ -172,6 +190,7 @@ export function navigationPush<R>(route: R): void {
 
 export function navigationReplace<R>(route: R): void {
   const navigator = front();
+  navigator.leave();
   const next = [...navigator.stack().slice(0, -1), asRoute(route)];
   globalThis.history?.replaceState({ bloomStack: next }, '', routePath(asRoute(route)));
   navigator.set(next);
@@ -207,15 +226,22 @@ export function navigationRoot<R>(
   tabs = tabs.map((tab) => ({ ...tab, route: asRoute(tab.route) }));
   action = action && { ...action, route: asRoute(action.route) };
   const [stack, setStack] = $signal<readonly Route[]>(stackAt(globalThis.history?.state));
+  // Where each screen was left, by the route that draws it: written back when it is drawn again (`scroll-restoration.ts`).
+  const screens = el('div', 'bl-navigation-screens');
+  const places = scrollPlaces();
+  let drawn: string | undefined;
   globalThis.history?.replaceState(
-    { bloomStack: stack() },
+    { ...(globalThis.history.state as object | null), bloomStack: stack() },
     '',
     routePath(stack()[stack().length - 1]!),
   );
-  const navigator: Navigator = { stack, set: setStack };
+  const navigator: Navigator = { stack, set: setStack, leave: () => places.leave(screens, drawn) };
   const previous = current;
   current = navigator;
-  const follow = (event: PopStateEvent) => setStack(stackAt(event.state));
+  const follow = (event: PopStateEvent) => {
+    navigator.leave();
+    setStack(stackAt(event.state));
+  };
   globalThis.addEventListener?.('popstate', follow);
   onCleanup(() => {
     globalThis.removeEventListener?.('popstate', follow);
@@ -228,20 +254,30 @@ export function navigationRoot<R>(
     setReplaced(screen instanceof HTMLElement && screen.hasAttribute('data-replaces-bottom-bar'));
   // What changes the screen: the front route and how deep it is.
   const key = $derive(() => `${stack().length}:${JSON.stringify(stack()[stack().length - 1])}`);
-  const screens = el('div', 'bl-navigation-screens');
+  const hide = () => places.persist(screens, drawn);
+  globalThis.addEventListener?.('pagehide', hide);
+  onCleanup(() => globalThis.removeEventListener?.('pagehide', hide));
   insert(
     screens,
     $r(() => {
-      key();
+      const here = key();
       return untrack(() => {
+        drawn = here;
         const routes = stack();
         const front = routes[routes.length - 1]!;
-        const screen =
+        const draw = () =>
           front.kind === NOT_FOUND
             ? notFoundScreen(String(front.path ?? ''))
             : destination((plainRoutes() ? front.kind : front) as R);
-        if (routes.length > 1) giveBack(screen);
+        // A screen pushed over another gets Back: every top toolbar drawn in it takes it (`navigationBack`), so the one that is drawn has
+        // it, whichever level of the screen's own view declared that toolbar.
+        const screen =
+          routes.length > 1
+            ? $provide([[environmentValues.navigationBack, navigationBack]], draw)
+            : draw();
         replacing(screen);
+        // The box holds the screen in front alone: its place is read from, and written to, what it holds (the screen may only be a region until it is inserted).
+        places.enter(screens, here);
         return screen;
       });
     }),
@@ -284,7 +320,7 @@ function tabBar(tabs: readonly TabValue[], action: TabValue | undefined): BloomE
   const bar = BottomBar(
     ...tabs.map((tab) => {
       const [line, filled] = icon(tab.icon);
-      return barTab(tab.title, tab.route.kind, line, filled ?? line);
+      return barTab(tab.title, tab.route.kind, line, filled ?? line, tab.marker);
     }),
   );
   const navigator = front();
@@ -294,6 +330,7 @@ function tabBar(tabs: readonly TabValue[], action: TabValue | undefined): BloomE
       const route = tabs.find((tab) => tab.route.kind === kind)?.route;
       if (!route) return;
       const next = [route];
+      navigator.leave();
       globalThis.history?.replaceState({ bloomStack: next }, '', routePath(route));
       navigator.set(next);
     },
@@ -306,18 +343,4 @@ function tabBar(tabs: readonly TabValue[], action: TabValue | undefined): BloomE
     (bar.$own?.action as (content: Node) => void)(button);
   }
   return bar;
-}
-
-/** Back in the top toolbar of a screen pushed over another, unless the screen drew its own. */
-function giveBack(screen: Node): void {
-  if (!(screen instanceof HTMLElement) || !screen.classList.contains('bl-top-toolbar-screen'))
-    return;
-  const toolbar = screen.querySelector<BloomElement>(':scope > .bl-top-toolbar');
-  if (
-    !toolbar ||
-    toolbar.querySelector('.bl-top-toolbar-back') ||
-    screen.hasAttribute('data-no-back')
-  )
-    return;
-  (toolbar.$own?.onBack as ((action: () => void) => void) | undefined)?.(navigationBack);
 }

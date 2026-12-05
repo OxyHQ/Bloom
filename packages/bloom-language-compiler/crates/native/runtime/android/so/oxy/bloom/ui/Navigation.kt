@@ -97,8 +97,14 @@ fun interface RouteTable {
   fun route(segments: List<String>): Any?
 }
 
-/** A tab of a `NavigationStack`: its route, title and icon name. */
-class Tab<T>(val route: T, val title: String, val icon: String)
+/**
+ * A tab of a `NavigationStack`: its route, title and icon name. `out T`: a tab of one case (`Route.Notifications`, a subtype of the sealed `Route` an enum
+ * with associated values becomes) is a tab of the route type, so `Tab(route: Route.notifications, …).badge(.dot)` fits the stack's `[Tab<Route>]` beside the others.
+ */
+class Tab<out T>(val route: T, val title: String, val icon: String, val marker: TabBadge? = null) {
+  /** `Tab(...).badge(.dot)`: the tab with a badge on it (`null` takes it off). */
+  fun badge(badge: TabBadge?): Tab<T> = Tab(route, title, icon, badge)
+}
 
 /** A screen on the stack: its route, the key its saved state is held by, and how far it is out. */
 @Stable
@@ -209,7 +215,8 @@ class Navigator internal constructor(
   fun href(route: Any): String {
     if (route == root || (tabs.isNotEmpty() && route == tabs.first().route)) return "/"
     val segments = (route as? Routable)?.routeSegments ?: listOf(route.toString())
-    return segments.joinToString("/", prefix = "/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+    // An `@` is the address's own (`/@pepe`, a case's `@route("/@:handle")`), not an escape: `@` stays what it is.
+    return segments.joinToString("/", prefix = "/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20").replace("%40", "@") }
   }
 
   internal companion object {
@@ -245,12 +252,15 @@ object Navigation {
     return nav.open(segments)
   }
 
-  /** A link's path, its segments decoded; a custom scheme's host is its first (`mention://post/42`). */
+  /**
+   * A link's path, its segments decoded; a custom scheme's authority is its first (`mention://post/42`, `gemies://@pepe`: the authority is
+   * `@pepe`, which `Uri.getHost()` would read as the user info's empty name and the host `pepe`, losing the `@`).
+   */
   fun segments(uri: android.net.Uri): List<String> {
     val path = uri.pathSegments.orEmpty()
     val scheme = uri.scheme?.lowercase()
-    val host = uri.host
-    return if (scheme != "https" && scheme != "http" && !host.isNullOrEmpty()) listOf(host) + path else path
+    val authority = uri.authority
+    return if (scheme != "https" && scheme != "http" && !authority.isNullOrEmpty()) listOf(authority) + path else path
   }
 }
 
@@ -547,7 +557,7 @@ private fun <T : Any> TabPages(
         }
       }
     }
-    val items = remember(tabs) { tabs.map { tab -> barItem(tab.title, tab.icon) } }
+    val items = remember(tabs) { tabs.map { tab -> barItem(tab.title, tab.icon, tab.marker) } }
     val bar = remember(action) {
       action?.let { a -> BarAction(a.title, Icons.named(a.icon).first) { nav.push(a.route) } }
     }
@@ -568,25 +578,25 @@ private fun <T : Any> TabPages(
  * A tab's item: its glyph by name (its filled form when selected), or `"avatar"`: the reader's
  * avatar in the glyph's place (Mention's Profile tab), Bloom's empty avatar until there is one.
  */
-private fun barItem(title: String, icon: String): BarItem {
+private fun barItem(title: String, icon: String, badge: TabBadge? = null): BarItem {
   if (icon == "avatar") {
-    return BarItem(title, null, null) { selected ->
+    return BarItem(title, null, null, badge = badge, glyph = { selected ->
       Box(
         Modifier
           .fillMaxSize()
           .clip(androidx.compose.foundation.shape.CircleShape)
           .background(if (selected) Colors.primary else Colors.mutedFill),
       )
-    }
+    })
   }
   val (line, fill) = Icons.named(icon)
-  return BarItem(title, line, fill)
+  return BarItem(title, line, fill, badge = badge)
 }
 
 /** An embedded navigation bar sharing the capsule, gesture and tab descriptors of NavigationStack. */
 @Composable
 fun BottomBar(tabs: List<Tab<String>>, selection: so.oxy.bloom.std.Binding<String>?, appearance: BottomBarStyle, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
-  val items = remember(tabs) { tabs.map { barItem(it.title, it.icon) } }
+  val items = remember(tabs) { tabs.map { barItem(it.title, it.icon, it.marker) } }
   if (items.isEmpty() && action == null) return
   val selected = tabs.indexOfFirst { it.route == selection?.value }
   val bare = appearance == BottomBarStyle.bare

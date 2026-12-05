@@ -112,7 +112,8 @@ internal fun length(value: Any?): Dp? = when (value) {
 /**
  * `.frame(width:height:minWidth:maxWidth:minHeight:maxHeight:)`: each a token or points.
  * `Length.full` fills the parent; `Length.auto` is the content's own; a width's or a height's
- * `LengthFraction` is that fraction of the parent (a bound's is not drawn: Compose has none).
+ * `LengthFraction` is that fraction of the parent; as a bound (`minWidth`, `maxWidth`, `minHeight`, `maxHeight`) it is that fraction of
+ * what the parent offers (its incoming constraint), and the view still hugs its content up to it: a bubble's `.frame(maxWidth: "4/5")`.
  */
 fun Modifier.bloomFrame(
   width: Any? = null,
@@ -138,8 +139,14 @@ fun Modifier.bloomFrame(
   val maxW = length(maxWidth) ?: Dp.Unspecified
   val minH = length(minHeight) ?: Dp.Unspecified
   val maxH = length(maxHeight) ?: Dp.Unspecified
-  if (listOf(gw, gh, minW, maxW, minH, maxH).any { it != Dp.Unspecified }) {
-    m = m.gridFrame(gw, gh, minW, maxW, minH, maxH)
+  val fractions = floatArrayOf(
+    (minWidth as? LengthFraction)?.fraction ?: Float.NaN,
+    (maxWidth as? LengthFraction)?.fraction ?: Float.NaN,
+    (minHeight as? LengthFraction)?.fraction ?: Float.NaN,
+    (maxHeight as? LengthFraction)?.fraction ?: Float.NaN,
+  )
+  if (listOf(gw, gh, minW, maxW, minH, maxH).any { it != Dp.Unspecified } || fractions.any { !it.isNaN() }) {
+    m = m.gridFrame(gw, gh, minW, maxW, minH, maxH, fractions[0], fractions[1], fractions[2], fractions[3])
   }
   return m
 }

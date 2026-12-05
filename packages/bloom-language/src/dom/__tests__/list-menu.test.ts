@@ -127,6 +127,52 @@ describe('VirtualList', () => {
     host.remove();
   });
 
+  it('asks for more when an observer says the end is near, and reads no size or scroll position to know it', async () => {
+    const seen: IntersectionObserverCallback[] = [];
+    const original = (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
+    (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
+      constructor(callback: IntersectionObserverCallback) {
+        seen.push(callback);
+      }
+      observe() {}
+      disconnect() {}
+    };
+    try {
+      const [items, setItems] = $signal(['a', 'b']);
+      const more = jest.fn();
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const dispose = mount(
+        (() =>
+          m$onEndReached(
+            VirtualList(items, ({ item }) => Text(item)),
+            more,
+          )) as never,
+        host,
+      );
+      await flush();
+      const list = host.querySelector('.bl-vlist') as HTMLElement;
+      expect(list.querySelector('.bl-vlist-end')).not.toBeNull();
+      const reads = jest.spyOn(list, 'scrollHeight', 'get');
+      const say = (isIntersecting: boolean) => seen[0]?.([{ isIntersecting } as IntersectionObserverEntry], {} as IntersectionObserver);
+      say(false);
+      list.dispatchEvent(new Event('scroll'));
+      expect(more).not.toHaveBeenCalled();
+      say(true);
+      say(true);
+      expect(more).toHaveBeenCalledTimes(1);
+      setItems(['a', 'b', 'c']);
+      await flush();
+      say(true);
+      expect(more).toHaveBeenCalledTimes(2);
+      expect(reads).not.toHaveBeenCalled();
+      dispose();
+      host.remove();
+    } finally {
+      (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = original;
+    }
+  });
+
   it('scrolls to the row whose id is written, then writes none back', async () => {
     const [position, setPosition] = $signal<string | null>(null);
     const host = document.createElement('div');
@@ -142,11 +188,14 @@ describe('VirtualList', () => {
       host,
     );
     await flush();
-    const list = host.querySelector('.bl-vlist') as HTMLElement;
-    list.scrollTo = jest.fn() as never;
+    const scrollIntoView = jest.fn();
+    HTMLElement.prototype.scrollIntoView = scrollIntoView as never;
     setPosition('b');
     await flush();
-    expect(list.scrollTo).toHaveBeenCalledTimes(1);
+    // the browser finds the place, in the scroller that holds the row (the document's, or the list's own)
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView.mock.instances[0]).toBe(host.querySelector('[data-bl-id="b"]'));
+    delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
     expect(position()).toBe(null);
     dispose();
     host.remove();
@@ -199,5 +248,32 @@ describe('Submenu', () => {
     expect(host.querySelector('button')?.getAttribute('aria-expanded')).toBe('false');
     dispose();
     host.remove();
+  });
+});
+
+describe('a VirtualList built inside a reactive child', () => {
+  it('does not depend on its own start, so a screen drawn by a member function is built once', async () => {
+    const { $r, m$headerContent, VStack } = await import('../index');
+    let built = 0;
+    const dispose = mount(
+      () =>
+        VStack(
+          $r(() => {
+            built += 1;
+            return m$headerContent(
+              VirtualList(['a', 'b'], ({ item }) => Text(String(item))),
+              Text('Notice'),
+            );
+          }),
+        ),
+      document.body,
+    );
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(built).toBe(1);
+      expect(document.querySelectorAll('.bl-vlist-row')).toHaveLength(2);
+    } finally {
+      dispose();
+    }
   });
 });

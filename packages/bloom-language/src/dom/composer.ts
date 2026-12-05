@@ -26,7 +26,14 @@ interface PillStates {
 type Options = Partial<
   Omit<
     PortableComposerProps,
-    'draft' | 'sendLabel' | 'stopLabel' | 'microphoneLabel' | 'above' | 'outside' | 'recordingRow'
+    | 'draft'
+    | 'sendLabel'
+    | 'stopLabel'
+    | 'microphoneLabel'
+    | 'above'
+    | 'outside'
+    | 'recordingRow'
+    | 'hasAttachments'
   > &
     PillStates
 >;
@@ -146,6 +153,11 @@ export function Composer(
           ? ComposerSuggestionRows(rows, read('onSelectSuggestion'))
           : undefined;
       },
+      // With files waiting the action is send, even while the draft is empty.
+      get hasAttachments() {
+        const tiles = read('attachments');
+        return !!tiles && tiles.length > 0;
+      },
       get recordingRow() {
         if (!read('recording')) return undefined;
         return ComposerRecordingRow(read('levels') ?? [], {
@@ -161,6 +173,10 @@ export function Composer(
 
 /** `ChatComposer($draft, { onSend, onMicPress, placeholder, maxLines })`: the chat bar, which is the composer in its `chat` layout. */
 export const ChatComposer = Composer;
+
+/** When a composer that was open was taken down (performance.now), for the one that replaces it. */
+let openComposerLeftAt = -Infinity;
+const HANDOFF_MS = 500;
 
 /** A single editor, accessory and submit slot. CSS owns the interruptible layout animation.
  * Only the intrinsic action geometry is observed, which also covers font scaling and Stop. */
@@ -185,6 +201,44 @@ export function ComposerFocusLayout(
   // The pill's start (the add button) stays at the foot of the pill, folded or focused, as in the React pill: the field
   // makes room for it while folded and takes the whole line above the toolbar row once focus enters, where the mode
   // control (the accessory) fades in after it.
+  // The composer is open while the focus is in it, and also while a menu it opened holds the focus (the mode control's list is in the
+  // overlay layer, so the focus leaves the composer without the person having left it). A popup of its own is a control with
+  // `aria-expanded="true"` inside it. Held is decided after the focus has landed; it ends with a click outside, the end of the
+  // menu with the focus gone, or Escape, and not with the focus going to the menu.
+  let held = false;
+  const setHeld = (next: boolean) => {
+    if (held === next) return;
+    held = next;
+    root.toggleAttribute('data-held', held);
+    reveal.inert = !held;
+    if (collapsed !== undefined) {
+      field.style.paddingInlineStart = held
+        ? '0px'
+        : 'calc(var(--bl-composer-start-width, 0px) + 10px)';
+    }
+  };
+  const owns = () =>
+    root.contains(root.ownerDocument.activeElement) ||
+    root.querySelector('[aria-expanded="true"]') !== null;
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  let popup = false;
+  const popupOpen = () => root.querySelector('[aria-expanded="true"]') !== null;
+  const settle = () => {
+    clearTimeout(pending);
+    pending = setTimeout(() => {
+      const was = popup;
+      popup = popupOpen();
+      const doc = root.ownerDocument;
+      // A menu of the composer closed and its control went with it (choosing the mode rebuilds the control), so the focus fell to the
+      // page: it goes back to the field, where the person was typing, and the composer never lets go. A press on the page leaves the
+      // focus where the press put it.
+      if (was && !popup && held && (!doc.activeElement || doc.activeElement === doc.body)) {
+        root.querySelector<HTMLElement>('textarea, input, [contenteditable="true"]')?.focus({ preventScroll: true });
+        if (root.contains(doc.activeElement)) return;
+      }
+      setHeld(owns());
+    }, 0);
+  };
   if (collapsed !== undefined) {
     const start = el('div', 'bl-focus-composer-start');
     start.style.cssText =
@@ -194,17 +248,7 @@ export function ComposerFocusLayout(
       'padding-inline-start 200ms ease-out, padding-inline-end 200ms ease-out';
     insert(start, collapsed);
     root.append(start);
-    const open = (focused: boolean) => {
-      field.style.paddingInlineStart = focused
-        ? '0px'
-        : 'calc(var(--bl-composer-start-width, 0px) + 10px)';
-    };
-    open(false);
-    root.addEventListener('focusin', () => open(true));
-    root.addEventListener('focusout', (event) => {
-      if (!(event.relatedTarget instanceof globalThis.Node) || !root.contains(event.relatedTarget))
-        open(false);
-    });
+    field.style.paddingInlineStart = 'calc(var(--bl-composer-start-width, 0px) + 10px)';
     if (typeof ResizeObserver !== 'undefined') {
       const size = new ResizeObserver(([entry]) => {
         if (entry)
@@ -214,15 +258,55 @@ export function ComposerFocusLayout(
       onCleanup(() => size.disconnect());
     }
   }
-  // The fading row stops accepting keyboard or accessibility focus as soon as focus leaves.
+  // The fading row stops accepting keyboard or accessibility focus as soon as the composer is let go.
   reveal.inert = true;
   root.addEventListener('focusin', () => {
-    reveal.inert = false;
+    clearTimeout(pending);
+    setHeld(true);
   });
   root.addEventListener('focusout', (event) => {
-    if (!(event.relatedTarget instanceof globalThis.Node) || !root.contains(event.relatedTarget))
-      reveal.inert = true;
+    if (event.relatedTarget instanceof globalThis.Node && root.contains(event.relatedTarget)) return;
+    settle();
   });
+  // Escape (with no menu of the composer open: that one takes it) lets the composer go.
+  root.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    if (root.querySelector('[aria-expanded="true"]')) return;
+    const active = root.ownerDocument.activeElement;
+    if (active instanceof HTMLElement && root.contains(active)) {
+      active.blur();
+      settle();
+    }
+  }, true);
+  // A menu of the composer closing hands the focus back to its trigger; with the focus nowhere (a click on the page), it lets go.
+  if (typeof MutationObserver !== 'undefined') {
+    const popups = new MutationObserver(settle);
+    popups.observe(root, {
+      attributes: true,
+      attributeFilter: ['aria-expanded'],
+      childList: true,
+      subtree: true,
+    });
+    onCleanup(() => popups.disconnect());
+  }
+  // A composer rebuilt in place while it was open (choosing the mode rebuilds it) hands its being open and its focus to the one that
+  // replaces it: the new one starts open, with the field focused, instead of folding under the person's hand.
+  onCleanup(() => {
+    clearTimeout(pending);
+    if (held) openComposerLeftAt = performance.now();
+  });
+  const inherits = () => performance.now() - openComposerLeftAt < HANDOFF_MS;
+  if (inherits()) setHeld(true);
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => {
+      if (!root.isConnected || !inherits()) return;
+      openComposerLeftAt = -Infinity;
+      setHeld(true);
+      const doc = root.ownerDocument;
+      if (!doc.activeElement || doc.activeElement === doc.body)
+        root.querySelector<HTMLElement>('textarea, input, [contenteditable="true"]')?.focus({ preventScroll: true });
+    });
+  }
   clip.append(toolbar);
   reveal.append(clip);
   root.append(field, reveal, submit);

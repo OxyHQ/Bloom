@@ -137,6 +137,8 @@ export function m$margin(node: Node, a: Value<unknown>, b?: Value<unknown>): Blo
 
 export function m$spacing(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
+  // An avatar group's own: the gap of its row layout, not the CSS gap.
+  if (ownCall(e.$control ?? e, 'spacing', [v])) return e;
   bindStyle(e, v, (s) => ({ gap: space(s) }));
   return e;
 }
@@ -214,7 +216,10 @@ export function m$frame(
     }
     // A flexible frame (`maxWidth` with no width) is as wide as its parent offers up to its maximum, and sits in the middle of
     // what is left, as SwiftUI places it: the content column of a wide screen is centred.
-    e.classList.toggle('bl-max-w', f.maxWidth !== undefined && f.width === undefined);
+    // A fractional maximum (`"4/5"`, `"80%"`) is the other flexible frame: the view hugs its content up to that share of its parent (a bubble).
+    const fractional = typeof f.maxWidth === 'string' && f.maxWidth !== 'full' && /%$/.test(length(f.maxWidth) ?? '');
+    e.classList.toggle('bl-max-w', f.maxWidth !== undefined && f.width === undefined && !fractional);
+    e.classList.toggle('bl-max-frac', fractional && f.width === undefined);
     // `maxWidth: .full` or `maxHeight: .full` is a view that fills what it is in: in a ZStack, which centres what it holds, it stretches.
     e.classList.toggle(
       'bl-fill-w',
@@ -229,10 +234,17 @@ export function m$frame(
   return e;
 }
 
+/** A child that grows marks itself, so the stack that holds it can fill the room its parent gives (a SwiftUI stack with a flexible child does). */
+function markGrows(e: HTMLElement, grow: unknown) {
+  const n = Number.parseFloat(String(grow));
+  e.toggleAttribute('data-grows', Number.isFinite(n) && n > 0);
+}
+
 export function m$flex(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
   bindStyle(e, v, (f) => {
     const known = tokens.flex[String(f)];
+    markGrows(e, known ? known[0] : f);
     if (known)
       return {
         'flex-grow': String(known[0]),
@@ -246,7 +258,10 @@ export function m$flex(node: Node, v: Value<string | number>): BloomElement {
 
 export function m$grow(node: Node, v: Value<number | string> = 1): BloomElement {
   const e = element(node);
-  bindStyle(e, v, (g) => ({ 'flex-grow': String(g) }));
+  bindStyle(e, v, (g) => {
+    markGrows(e, g);
+    return { 'flex-grow': String(g) };
+  });
   return e;
 }
 
@@ -801,6 +816,57 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
   return e;
 }
 
+/**
+ * `.onHover(enter, leave)`: the pointer is over the view, or the keyboard's focus is inside it (what `:hover` and `:focus-within` answer on
+ * the web: a row's actions are there to a mouse and to a keyboard alike). A finger hovers nothing, so a touch never calls it.
+ */
+export function m$onHover(
+  node: Node,
+  enter: Value<(() => unknown) | undefined | null> = undefined,
+  leave: Value<(() => unknown) | undefined | null> = undefined,
+): BloomElement {
+  const e = element(node);
+  // A view's own nodes get a box here to hear the pointer; it fills the room its parent gives across it, as the nodes it holds did.
+  if (!(node instanceof HTMLElement)) e.style.alignSelf = 'stretch';
+  let pointer = false;
+  let focus = false;
+  let over = false;
+  const settle = () => {
+    const now = pointer || focus;
+    if (now === over) return;
+    over = now;
+    const run = $v(now ? enter : leave);
+    if (run) void run();
+  };
+  e.addEventListener('pointerenter', (event) => {
+    if (event.pointerType === 'touch') return;
+    pointer = true;
+    settle();
+  });
+  e.addEventListener('pointerleave', () => {
+    pointer = false;
+    settle();
+  });
+  e.addEventListener('focusin', () => {
+    focus = true;
+    settle();
+  });
+  e.addEventListener('focusout', (event) => {
+    const next = event.relatedTarget as Element | null;
+    if (next && e.contains(next)) return;
+    focus = false;
+    settle();
+  });
+  return e;
+}
+
+/** `.allowsHitTesting(false)`: the pointer passes through the view (its children too), to what is under it. */
+export function m$allowsHitTesting(node: Node, value: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  bindStyle(e, value, (on) => ({ 'pointer-events': on ? undefined : 'none' }));
+  return e;
+}
+
 // A descendant that accepts a hold owns this pointer sequence. Ancestors still receive raw events.
 const ownedHoldStarts = new WeakSet<PointerEvent>();
 
@@ -856,6 +922,15 @@ export function m$onLongPress(
     doc.addEventListener('pointercancel', finish, true);
     doc.addEventListener('pointermove', move, true);
     doc.defaultView?.addEventListener('blur', cancel);
+  });
+  // A mouse's right click is the hold of a desktop: the same action, and the browser's own menu stays shut. (A touch browser sends the
+  // `contextmenu` of its long press too: that one is the hold above, which has run already.)
+  e.addEventListener('contextmenu', (event) => {
+    const current = $v(action);
+    if (!current || e.getAttribute('aria-disabled') === 'true' || event.defaultPrevented) return;
+    event.preventDefault();
+    if ((event as PointerEvent).pointerType === 'touch' || held) return;
+    void current();
   });
   // Touch browsers hit-test again for their compatibility click. A menu opened by
   // the hold can then receive that click on its backdrop instead of on this node.
@@ -1138,6 +1213,7 @@ export const m$titleReveal = /* @__PURE__ */ ownModifier('titleReveal');
 export const m$titleLayout = /* @__PURE__ */ ownModifier('titleLayout');
 export const m$titleAppearance = /* @__PURE__ */ ownModifier('titleAppearance');
 export const m$titleVisual = /* @__PURE__ */ ownModifier('titleVisual');
+export const m$subtitle = /* @__PURE__ */ ownModifier('subtitle');
 export const m$titleAction = /* @__PURE__ */ topToolbarModifier('titleAction');
 export const m$title = /* @__PURE__ */ topToolbarModifier('title');
 export const m$description = /* @__PURE__ */ ownModifier('description');
@@ -1283,6 +1359,15 @@ export const m$mood = /* @__PURE__ */ ownModifier('mood');
 export const m$paused = /* @__PURE__ */ ownModifier('paused');
 export const m$interactive = /* @__PURE__ */ ownModifier('interactive');
 export const m$portrait = /* @__PURE__ */ ownModifier('portrait');
+// An avatar group's and an agent avatar selection's own.
+export const m$total = /* @__PURE__ */ ownModifier('total');
+export const m$overflow = /* @__PURE__ */ ownModifier('overflow');
+export const m$ringColor = /* @__PURE__ */ ownModifier('ringColor');
+export const m$initials = /* @__PURE__ */ ownModifier('initials');
+export const m$variant = /* @__PURE__ */ ownModifier('variant');
+export const m$selecting = /* @__PURE__ */ ownModifier('selecting');
+export const m$onToggle = /* @__PURE__ */ ownModifier('onToggle');
+export const m$revealOnHover = /* @__PURE__ */ ownModifier('revealOnHover');
 export const m$groupPosition = /* @__PURE__ */ ownModifier('groupPosition');
 export const m$mediaFit = /* @__PURE__ */ ownModifier('mediaFit');
 export const m$tail = /* @__PURE__ */ ownModifier('tail');

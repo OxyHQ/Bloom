@@ -31,6 +31,10 @@ packages/bloom-language-compiler/crates/native/tests/chat-sidebar-option/.bloom/
 packages/bloom-language-compiler/crates/native/tests/menu-device/.bloom/
 packages/bloom-language-compiler/crates/native/tests/edge-pushed/.bloom/
 packages/bloom-language-compiler/crates/native/tests/tab-bar-style/.bloom/
+packages/bloom-language-compiler/crates/native/tests/drawer-toolbars/.bloom/
+packages/bloom-language-compiler/crates/native/tests/circle-buttons/.bloom/
+packages/bloom-language-compiler/crates/native/tests/composer-islands/.bloom/
+packages/bloom-language-compiler/crates/native/tests/route-override/.bloom/
 packages/bloom-language-compiler/crates/native/tests/host-nodes/.bloom/
 packages/bloom-language-compiler/crates/native/tests/menu-composer/.bloom/
 packages/bloom-language-compiler/crates/native/tests/page-color/.bloom/

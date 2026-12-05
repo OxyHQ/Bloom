@@ -1933,6 +1933,20 @@ impl<'s, 'i> Parser<'s, 'i> {
                     continue;
                 }
                 let start = self.span();
+                // `@route("/@:handle")`: the path of the case that follows (a `Routable` enum's).
+                let mut route = None;
+                while matches!(self.tok(), Tok::P(P::At))
+                    && matches!(self.nth(1), Tok::Ident(n) if n == "route")
+                    && matches!(self.nth(2), Tok::P(P::LParen))
+                {
+                    self.bump();
+                    let _ = self.ident("an attribute");
+                    self.in_attribute = true;
+                    let args = self.args().0;
+                    self.in_attribute = false;
+                    route = args.into_iter().next().map(|a| a.value);
+                    self.skip_newlines();
+                }
                 // A member (2.0): `var title: String { … }`, `func`, `static let`.
                 if self.member_ahead() {
                     if let Some(member) = self.type_member() {
@@ -1981,6 +1995,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                     name: variant_name,
                     payload,
                     raw,
+                    route,
                     span: start.to(Span::new(self.prev_end(), self.prev_end())),
                 });
                 if !self.eat(P::Comma) {

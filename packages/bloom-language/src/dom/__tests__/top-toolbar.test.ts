@@ -1,7 +1,10 @@
 /** @jest-environment jsdom */
 import {
+  $r,
   $signal,
   Button,
+  m$subtitle,
+  m$title,
   Search,
   m$search,
   m$collapsible,
@@ -14,6 +17,8 @@ import {
   m$topToolbar,
   m$topToolbarPlacement,
   m$headingLevel,
+  m$titleAlign,
+  m$underlay,
   m$onBack,
   m$presentation,
   m$scrollEdge,
@@ -143,4 +148,111 @@ test('the soft scroll edge is a smoothstep in the safe areas, on a touch window 
   expect(css).toMatch(
     /@media \(pointer: fine\) \{[^@]*data-scroll-edge="soft"[^@]*linear-gradient\(#000, #000\)/,
   );
+});
+
+test('a content top toolbar is the app view across the row, with no heading role, and the stylesheet draws it without islands or veil', async () => {
+  const header = document.createElement('div');
+  header.className = 'drawer-header';
+  header.append(Button('Search'), Button('Catalog'), Button('New'));
+  const bar = m$presentation(TopToolbar(header as never), 'content');
+  const panel = m$topToolbarPlacement(
+    m$topToolbar(ScrollView(Text('Chat 0')), m$scrollEdge(bar, 'softToolbar')),
+    'overlay',
+  );
+  document.body.append(panel);
+  await Promise.resolve();
+  const toolbar = panel.querySelector<HTMLElement>('header')!;
+  expect(toolbar.dataset.presentation).toBe('content');
+  // The view is in the bar as it is: its three buttons in one place, under a title element that is not a heading.
+  const title = toolbar.querySelector<HTMLElement>('.bl-top-toolbar-title')!;
+  expect(title.contains(header)).toBe(true);
+  expect(title.hasAttribute('role')).toBe(false);
+  expect(toolbar.querySelector('[role=heading]')).toBeNull();
+  expect(header.querySelectorAll('button')).toHaveLength(3);
+  expect(toolbar.dataset.scrollEdge).toBe('softToolbar');
+  // Turning it back into a floating bar gives the heading back.
+  m$presentation(bar, 'floating');
+  expect(title.getAttribute('role')).toBe('heading');
+  panel.remove();
+  const css = (await import('../styles.generated')).STYLESHEET;
+  // (The stylesheet is minified: the quotes of an attribute value may be gone.)
+  expect(css).toMatch(
+    /\.bl-top-toolbar\[data-presentation=\\?"?content\\?"?\] \.bl-top-toolbar-title\{/,
+  );
+  expect(css).toMatch(
+    /\.bl-top-toolbar\[data-presentation=\\?"?content\\?"?\]::before\{display:none/,
+  );
+});
+
+test('a centred title is centred over the toolbar by three equal columns, with nothing measured', () => {
+  const bar = m$titleAlign(TopToolbar('Muse'), 'center');
+  expect(bar.dataset.titleAlign).toBe('center');
+  expect(m$titleAlign(TopToolbar('Muse'), 'start').dataset.titleAlign).toBe('start');
+  const css = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '../nodes.css'),
+    'utf8',
+  ) as string;
+  const grid =
+    css.match(
+      /\[data-title-align="center"\] \.bl-top-toolbar-row:not\(:has\(> \.bl-top-toolbar-search\)\) \{([^}]*)\}/,
+    )?.[1] ?? '';
+  expect(grid).toContain('display: grid');
+  expect(grid).toContain('grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr)');
+  // Nothing is measured to do it.
+  expect(css).not.toContain('--bl-toolbar-side');
+  // Symmetric padding: the middle is the panel's middle.
+  expect(grid).toContain('padding-inline: 12px');
+  // The controls hang from the top line, so a stacked title does not move them.
+  expect(grid).toContain('align-items: start');
+});
+
+test('an overlay placement set on the content holds when `.underlay` wrapped the content before the toolbar was attached', () => {
+  const list = m$topToolbarPlacement(ScrollView(Text('First message')), 'overlay');
+  const screen = m$topToolbar(m$underlay(list, Text('Ambient')), TopToolbar('Muse'));
+  expect(screen.classList.contains('bl-top-toolbar-screen')).toBe(true);
+  expect(screen.dataset.topToolbarPlacement).toBe('overlay');
+});
+
+test('`.scrollEdge(.softToolbar)` fades the content over the 56px above each toolbar, on the soft edge\'s 17-stop smoothstep, for any pointer', () => {
+  const css = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '../nodes.css'),
+    'utf8',
+  ) as string;
+  const top = css.slice(css.indexOf('[data-scroll-edge="softToolbar"]\n  )\n  > .bl-top-toolbar-viewport {'));
+  const topBlock = top.slice(0, top.indexOf('\n}\n'));
+  expect(topBlock).toContain('--bl-soft-from: max(0px, calc(var(--bl-reading-top, 0px) - 56px))');
+  const stops = [...topBlock.matchAll(/rgba\(0, 0, 0, ([0-9.]+)\) /g)].map((m) => Number(m[1]));
+  expect(stops).toHaveLength(17);
+  expect(stops[0]).toBe(0);
+  expect(stops[16]).toBe(1);
+  expect(stops[8]).toBeCloseTo(0.5, 3);
+  expect(stops[4]).toBeCloseTo(3 * 0.25 ** 2 - 2 * 0.25 ** 3, 3);
+  expect(css).toMatch(/data-bottom-toolbar-scroll-edge="softToolbar"\]\s*> \.bl-bottom-toolbar-viewport \{\s*--bl-soft-from: max\(0px, calc\(var\(--bl-reading-bottom/);
+  // Not under a media query: a docked sidebar on a desktop fades too. No blur under it, and the list clears each bar.
+  expect(css.indexOf('--bl-soft-from')).toBeGreaterThan(css.lastIndexOf('@media (pointer: fine) {'));
+  expect(css).toContain('[data-scroll-edge="softToolbar"]\n)::before');
+  expect(css).toContain('padding-block-start: var(--bl-reading-top, 0px)');
+  expect(css).toContain('padding-block-end: var(--bl-reading-bottom, 0px)');
+});
+
+test('a title that is a button takes the pointer back from the toolbar strip that lets it through', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../nodes.css'), 'utf8') as string;
+  expect(css).toMatch(/\.bl-top-toolbar \{[^}]*pointer-events: none/);
+  expect(css).toMatch(/\.bl-top-toolbar-title-action \{\s*pointer-events: auto;/);
+});
+
+test('a subtitle is the title\'s second line, in the same capsule, and the title keeps its line', async () => {
+  const [handle, setHandle] = $signal<string | undefined>('@pepe');
+  const bar = (m$subtitle as never as (...a: unknown[]) => HTMLElement)(TopToolbar('Pepe'), $r(() => handle()));
+  const text = bar.querySelector('.bl-top-toolbar-title-text')!;
+  expect(text.querySelector('.bl-top-toolbar-title-line')?.textContent).toBe('Pepe');
+  const sub = text.querySelector<HTMLElement>('.bl-top-toolbar-subtitle')!;
+  expect(sub.textContent).toBe('@pepe');
+  expect(sub.hidden).toBe(false);
+  (m$title as never as (...a: unknown[]) => HTMLElement)(bar, 'Mira');
+  expect(text.querySelector('.bl-top-toolbar-title-line')?.textContent).toBe('Mira');
+  expect(sub.textContent).toBe('@pepe');
+  setHandle(undefined);
+  await Promise.resolve();
+  expect(sub.hidden).toBe(true);
 });

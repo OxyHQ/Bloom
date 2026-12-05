@@ -80,7 +80,7 @@ fn navigation_is_the_runtimes_stack_over_routable_routes() {
     for want in [
         "sealed interface Route : Routable {",
         "data object Home : Route { override val routeSegments: List<String> get() = listOf(\"home\") }",
-        "data class Post(val id: String) : Route { override val routeSegments: List<String> get() = listOf(\"post\", id.toString()) }",
+        "data class Post(val id: String) : Route { override val routeSegments: List<String> get() = listOf(\"post\", \"${id}\") }",
         "NavigationStack<Route>(root = Route.Home, sheets = listOf(Route.Settings), modifier = modifier) { route ->",
         "push(Route.Post(id = \"42\"))",
         "dismiss()",

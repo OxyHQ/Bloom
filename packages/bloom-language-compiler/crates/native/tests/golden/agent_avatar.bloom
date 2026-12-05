@@ -1,11 +1,17 @@
-// An agent's avatar is the still portrait of its preset: a literal, or a preset the app computes.
+// An agent's avatar is its preset's character in the paint and accessory the app names, alive unless it is a portrait:
+// a literal or a computed preset, a colour (a Bloom name or a hex), an accessory, and the keys that play its reaction
+// and its work.
 public struct Team: View {
   let preset: String
+  let accent: String?
+  let reaction: Int
 
   public var body: some View {
     HStack {
       AgentAvatar({ preset: "blue_beret" }).size(.xl).label("Gemie").portrait()
-      AgentAvatar({ preset: preset })
+      AgentAvatar({ preset: preset, color: "violet", accessory: "crown" })
+      AgentAvatar({ preset: "purple_heart", bodyColor: "#00b1ff" }, { reactionKey: reaction, workingKey: reaction }).interactive()
+      AgentAvatar({ preset: "gus", color: accent, accountColor: accent }).paused(true)
     }
   }
 }

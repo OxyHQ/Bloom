@@ -69,7 +69,7 @@ fun Checkbox(
     ControlSize.xs -> 12.dp
     ControlSize.sm -> 14.dp
     ControlSize.md -> 16.dp
-    ControlSize.lg -> 20.dp
+    ControlSize.lg, ControlSize.xl -> 20.dp
   }
   val gap = when (size) {
     ControlSize.xs -> 4.dp
@@ -80,7 +80,7 @@ fun Checkbox(
     ControlSize.xs -> Font.caption1Medium to Font.caption1Regular
     ControlSize.sm -> Font.body2Medium to Font.body2Regular
     ControlSize.md -> Font.bodyMedium to Font.bodyRegular
-    ControlSize.lg -> Font.headlineMedium to Font.bodyRegular
+    ControlSize.lg, ControlSize.xl -> Font.headlineMedium to Font.bodyRegular
   }
   val name = label.ifEmpty { field?.label ?: "" }
   val state = when {

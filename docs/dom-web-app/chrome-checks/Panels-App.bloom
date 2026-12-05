@@ -1,0 +1,30 @@
+import Bloom
+
+/// One panel: a screen with its own top toolbar, its own scroll and its own soft edge.
+struct Panel: View {
+  public let name: String
+  public var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: .none) {
+        for i in 0..<60 {
+          Text("\(name) row \(i)").frame(width: .full, height: .xl).background(.primary)
+        }
+      }
+    }
+    .topToolbar(TopToolbar(name).scrollEdge(.softToolbar))
+  }
+}
+
+/// Two panels side by side, the second split in two, one over the other: each its own viewport.
+public struct App: View {
+  public var body: some View {
+    HStack(spacing: .md) {
+      Panel(name: "A").grow()
+      VStack(spacing: .md) {
+        Panel(name: "B").grow()
+        Panel(name: "C").grow()
+      }.grow()
+    }
+    .frame(maxHeight: .full)
+  }
+}

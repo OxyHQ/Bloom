@@ -17,6 +17,7 @@ import {
   capsuleInset,
   controlEdge,
   controlSize,
+  islandEdge,
   outerDiscEdge,
   outerDiscSize,
 } from '../composer-bar.generated';
@@ -102,7 +103,7 @@ it('exposes only available actions and keeps the binding editable while a reques
   }
 });
 
-it('keeps the editor, selection and live actions when the pill opts into focus expansion', () => {
+it('keeps the editor, selection and live actions when the pill opts into focus expansion', async () => {
   const [draft, write] = $signal('a draft');
   const accessory = jest.fn();
   const send = jest.fn();
@@ -135,6 +136,7 @@ it('keeps the editor, selection and live actions when the pill opts into focus e
     expect(accessory).toHaveBeenCalledTimes(1);
     expect(send.mock.calls).toEqual([['a draft']]);
     submit.blur();
+    await new Promise((resolve) => setTimeout(resolve, 5));
     expect(toolbar.inert).toBe(true);
     expect(capsule.querySelector('textarea')).toBe(field);
     expect([field.selectionStart, field.selectionEnd]).toEqual([2, 5]);
@@ -178,7 +180,10 @@ describe.each(['chat', 'pill'])('the composer bar geometry, %s layout', (layout)
     );
     try {
       await Promise.resolve();
-      const expected = layout === 'chat' ? outerDiscEdge : controlEdge;
+      // The chat's islands: the action is a circle of the capsule's height (`islandEdge`, 52), the pill's own controls `controlEdge`.
+
+      // The chat layout is the pill taken apart (the islands): its action is the pill's end cap, `islandEdge` high.
+      const expected = layout === 'chat' ? islandEdge : controlEdge;
       const [microphone] = Array.from(document.querySelectorAll('button'));
       expect(microphone?.getAttribute('aria-label')).toBe('Voice message');
       expect(edgeOf(microphone!)).toEqual([`${expected}px`, `${expected}px`]);
@@ -199,4 +204,56 @@ it('derives the outside disc from the control and the capsule inset', () => {
   expect(outerDiscSize).toBe(controlSize + 2 * capsuleInset);
   expect(outerDiscEdge).toBe(outerDiscSize);
   expect(controlEdge).toBe(controlSize);
+});
+
+
+it('stays open while a menu of its own holds the focus, hands its openness to the composer that replaces it, and folds on Escape', async () => {
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 80));
+  const [draft, write] = $signal('');
+  const dispose = mount(
+    () =>
+      Composer([draft, write], {
+        layout: 'pill',
+        expandOnFocus: true,
+        accessoryLabel: 'Tools',
+        onAccessory: () => {},
+      }),
+    document.body,
+  );
+  try {
+    const capsule = document.querySelector('.bl-focus-composer')!;
+    const field = capsule.querySelector('textarea')!;
+    const toolbar = capsule.querySelector<HTMLElement>('.bl-focus-composer-reveal')!;
+    const outside = document.body.appendChild(document.createElement('button'));
+    field.focus();
+    expect(capsule.hasAttribute('data-held')).toBe(true);
+    // A control of the composer opens a menu in the overlay layer: the focus goes there, and the composer stays open.
+    const control = capsule.querySelector('.bl-focus-composer-start button') as HTMLButtonElement;
+    control.setAttribute('aria-expanded', 'true');
+    outside.focus();
+    await tick();
+    expect(capsule.hasAttribute('data-held')).toBe(true);
+    expect(toolbar.inert).toBe(false);
+    // The menu closes and the focus is nowhere: it goes back to the field.
+    outside.blur();
+    control.setAttribute('aria-expanded', 'false');
+    await tick();
+    await tick();
+    expect(document.activeElement).toBe(field);
+    expect(capsule.hasAttribute('data-held')).toBe(true);
+    // Escape lets it go.
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await tick();
+    expect(capsule.hasAttribute('data-held')).toBe(false);
+    expect(toolbar.inert).toBe(true);
+    // A press on the page (the focus lands on a control of it) lets it go too.
+    field.focus();
+    await tick();
+    outside.focus();
+    await tick();
+    expect(capsule.hasAttribute('data-held')).toBe(false);
+    outside.remove();
+  } finally {
+    dispose();
+  }
 });
