@@ -109,6 +109,7 @@ export interface PortableComposerProps {
 	readonly onMicrophone: (() => void) | undefined;
 	readonly leading: Node | undefined;
 	readonly modeControl: Node | undefined;
+	readonly compactModeControl: Node | undefined;
 	readonly trailing: Node | undefined;
 	readonly emptyAction: Node | undefined;
 }
@@ -118,6 +119,9 @@ export function PortableComposer(props: PortableComposerProps): Node {
 			const $t5 = $derive(() => props.leading);
 			const $t6 = $derive(() => props.onAccessory);
 			const $t7 = $derive(() => props.modeControl);
+			const $t8 = $derive(() => props.leading);
+			const $t9 = $derive(() => props.onAccessory);
+			const $t10 = $derive(() => props.compactModeControl);
 			return m$frame(m$glass(m$corner(m$padding(ComposerFocusLayout(PortableMessageEditor({
 				get draft() {
 					return props.draft;
@@ -160,13 +164,13 @@ export function PortableComposer(props: PortableComposerProps): Node {
 				get emptyAction() {
 					return props.emptyAction;
 				}
-			})), "all", "xs"), "xl")), { width: "full" });
+			}), m$spacing(m$align(HStack($switch(() => $t8() != null ? 0 : $t9() != null ? 1 : 2, [() => $r(() => $t8()!), () => m$onPress(m$style(Button($r(() => props.accessoryLabel)), "plain"), () => $t9()!())]), $switch(() => $t10() != null ? 0 : 1, [() => $r(() => $t10()!)])), "center"), "xs")), "all", "xs"), "xl")), { width: "full" });
 		},
 		() => {
-			const $t8 = $derive(() => props.leading);
-			const $t9 = $derive(() => props.onAccessory);
-			const $t10 = $derive(() => props.modeControl);
-			const $t11 = $derive(() => props.trailing);
+			const $t11 = $derive(() => props.leading);
+			const $t12 = $derive(() => props.onAccessory);
+			const $t13 = $derive(() => props.modeControl);
+			const $t14 = $derive(() => props.trailing);
 			return m$frame(m$glass(m$corner(m$padding(m$spacing(m$align(VStack(m$frame(PortableMessageEditor({
 				get draft() {
 					return props.draft;
@@ -177,7 +181,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 				get lineLimit() {
 					return props.autoGrow && props.maxLines > 1 ? props.maxLines : 1;
 				}
-			}), { width: "full" }), m$frame(m$spacing(m$align(HStack($switch(() => $t8() != null ? 0 : $t9() != null ? 1 : 2, [() => $r(() => $t8()!), () => m$onPress(m$style(Button($r(() => props.accessoryLabel)), "plain"), () => $t9()!())]), $switch(() => $t10() != null ? 0 : 1, [() => $r(() => $t10()!)]), Spacer(), $switch(() => $t11() != null ? 0 : 1, [() => $r(() => $t11()!)]), PortableMessageAction({
+			}), { width: "full" }), m$frame(m$spacing(m$align(HStack($switch(() => $t11() != null ? 0 : $t12() != null ? 1 : 2, [() => $r(() => $t11()!), () => m$onPress(m$style(Button($r(() => props.accessoryLabel)), "plain"), () => $t12()!())]), $switch(() => $t13() != null ? 0 : 1, [() => $r(() => $t13()!)]), Spacer(), $switch(() => $t14() != null ? 0 : 1, [() => $r(() => $t14()!)]), PortableMessageAction({
 				get message() {
 					return $v(props.draft[0]);
 				},
@@ -212,7 +216,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 			})), "center"), "xs"), { width: "full" })), "start"), "none"), "all", "xs"), "xl")), { width: "full" });
 		},
 		() => {
-			const $t12 = $derive(() => props.trailing);
+			const $t15 = $derive(() => props.trailing);
 			return m$frame(m$glass(m$corner(m$padding(m$spacing(m$align(HStack(m$shrink(m$grow(PortableMessageEditor({
 				get draft() {
 					return props.draft;
@@ -223,7 +227,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 				get lineLimit() {
 					return props.autoGrow && props.maxLines > 1 ? props.maxLines : 1;
 				}
-			})), "normal"), $switch(() => $t12() != null ? 0 : 1, [() => $r(() => $t12()!)]), PortableMessageAction({
+			})), "normal"), $switch(() => $t15() != null ? 0 : 1, [() => $r(() => $t15()!)]), PortableMessageAction({
 				get message() {
 					return $v(props.draft[0]);
 				},
@@ -258,9 +262,9 @@ export function PortableComposer(props: PortableComposerProps): Node {
 			})), "end"), "xs"), "all", "xs"), "full")), { width: "full" });
 		},
 		() => {
-			const $t13 = $derive(() => props.leading);
-			const $t14 = $derive(() => props.trailing);
-			return m$frame(m$spacing(m$align(HStack(m$shrink(m$grow(m$frame(m$glass(m$corner(m$padding(m$spacing(m$align(HStack($switch(() => $t13() != null ? 0 : 1, [() => $r(() => $t13()!)]), m$shrink(m$grow(PortableMessageEditor({
+			const $t16 = $derive(() => props.leading);
+			const $t17 = $derive(() => props.trailing);
+			return m$frame(m$spacing(m$align(HStack(m$shrink(m$grow(m$frame(m$glass(m$corner(m$padding(m$spacing(m$align(HStack($switch(() => $t16() != null ? 0 : 1, [() => $r(() => $t16()!)]), m$shrink(m$grow(PortableMessageEditor({
 				get draft() {
 					return props.draft;
 				},
@@ -270,7 +274,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 				get lineLimit() {
 					return props.autoGrow && props.maxLines > 1 ? props.maxLines : 1;
 				}
-			})), "normal"), $switch(() => $t14() != null ? 0 : 1, [() => $r(() => $t14()!)])), "end"), "xs"), "all", "xs"), "full")), { minHeight: outerDiscEdge })), "normal"), PortableMessageAction({
+			})), "normal"), $switch(() => $t17() != null ? 0 : 1, [() => $r(() => $t17()!)])), "end"), "xs"), "all", "xs"), "full")), { minHeight: outerDiscEdge })), "normal"), PortableMessageAction({
 				get message() {
 					return $v(props.draft[0]);
 				},

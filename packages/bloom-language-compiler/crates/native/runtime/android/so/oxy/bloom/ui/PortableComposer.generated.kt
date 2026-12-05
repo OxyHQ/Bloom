@@ -73,7 +73,7 @@ fun PortableMessageAction(message: String, sendLabel: String, stopLabel: String,
 }
 
 @Composable
-fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, expandOnFocus: Boolean, maxLines: Long, placeholder: String, sendLabel: String, stopLabel: String, disabled: Boolean, busy: Boolean, onSubmit: ((String) -> Unit)?, onStop: (() -> Unit)?, accessoryLabel: String, onAccessory: (() -> Unit)?, microphoneLabel: String, onMicrophone: (() -> Unit)?, leading: (@Composable () -> Unit)?, modeControl: (@Composable () -> Unit)?, trailing: (@Composable () -> Unit)?, emptyAction: (@Composable () -> Unit)?, modifier: Modifier = Modifier) {
+fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, expandOnFocus: Boolean, maxLines: Long, placeholder: String, sendLabel: String, stopLabel: String, disabled: Boolean, busy: Boolean, onSubmit: ((String) -> Unit)?, onStop: (() -> Unit)?, accessoryLabel: String, onAccessory: (() -> Unit)?, microphoneLabel: String, onMicrophone: (() -> Unit)?, leading: (@Composable () -> Unit)?, modeControl: (@Composable () -> Unit)?, compactModeControl: (@Composable () -> Unit)?, trailing: (@Composable () -> Unit)?, emptyAction: (@Composable () -> Unit)?, modifier: Modifier = Modifier) {
   if (layout == "pill" && expandOnFocus) {
     ComposerFocusLayout({
       PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L))
@@ -99,6 +99,26 @@ fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, 
       }
     }, {
       PortableMessageAction(draft.value, sendLabel, stopLabel, microphoneLabel, disabled, busy, controlEdge, onSubmit, onStop, onMicrophone, emptyAction)
+    }, {
+      HStack(alignment = VAlign.center, spacing = Space.xs) {
+        run {
+          val leading = leading
+          if (leading != null) {
+            leading()
+          } else run {
+            val accessory = onAccessory
+            if (accessory != null) {
+              Button(accessoryLabel, style = ButtonStyle.plain, onPress = { accessory() })
+            }
+          }
+        }
+        run {
+          val compact = compactModeControl
+          if (compact != null) {
+            compact()
+          }
+        }
+      }
     }, modifier = modifier.bloomFrame(width = Length.full).bloomGlass(corner = Corner.xl).bloomCorner(Corner.xl).bloomPadding(Edge.all, Space.xs))
   } else if (layout == "pill" && (onAccessory != null || leading != null || modeControl != null)) {
     VStack(alignment = HAlign.start, spacing = Space.none, modifier = modifier.bloomFrame(width = Length.full).bloomGlass(corner = Corner.xl).bloomCorner(Corner.xl).bloomPadding(Edge.all, Space.xs)) {

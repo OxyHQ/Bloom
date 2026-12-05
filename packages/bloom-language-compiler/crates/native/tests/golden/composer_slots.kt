@@ -24,6 +24,11 @@ inline fun AddButton(noinline onPress: () -> Unit, modifier: Modifier = Modifier
 }
 
 @Composable
+inline fun PowerIcon(modifier: Modifier = Modifier) {
+  Icon(Icons.sparkling, modifier = modifier)
+}
+
+@Composable
 inline fun EmojiButton(modifier: Modifier = Modifier) {
   Icon(Icons.emotionLine, modifier = modifier)
 }
@@ -42,21 +47,23 @@ fun Ask(modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     PortableComposer(draft = Binding({ draft }, { draft = it }), layout = "pill", autoGrow = true, expandOnFocus = true, maxLines = 8L, placeholder = "Ask me", sendLabel = "Send message", stopLabel = "Stop generating", disabled = false, busy = false, onSubmit = ::send, onStop = null, accessoryLabel = "Add", onAccessory = ::voice, microphoneLabel = "Voice message", onMicrophone = ::dictate, leading = null, modeControl = {
       Text("High")
+    }, compactModeControl = {
+      PowerIcon()
     }, trailing = null, emptyAction = {
       VoiceButton(::voice)
     })
     PortableComposer(draft = Binding({ draft }, { draft = it }), layout = "chat", autoGrow = true, expandOnFocus = false, maxLines = 8L, placeholder = "Message", sendLabel = "Send message", stopLabel = "Stop generating", disabled = false, busy = false, onSubmit = ::send, onStop = null, accessoryLabel = "", onAccessory = null, microphoneLabel = "Voice message", onMicrophone = null, leading = {
       AddButton(::voice)
-    }, modeControl = null, trailing = {
+    }, modeControl = null, compactModeControl = null, trailing = {
       EmojiButton()
     }, emptyAction = null)
   }
 }
 
 
-/** `{ layout: String, expandOnFocus: Bool, placeholder: String, onSubmit: (String) -> Unit, onMicrophone: () -> Unit, onAccessory: () -> Unit, accessoryLabel: String, modeControl: View, emptyAction: View }` */
+/** `{ layout: String, expandOnFocus: Bool, placeholder: String, onSubmit: (String) -> Unit, onMicrophone: () -> Unit, onAccessory: () -> Unit, accessoryLabel: String, modeControl: View, compactModeControl: View, emptyAction: View }` */
 @Immutable
-data class Record_layout_expandOnFocus_placeholder_onSubmit_a3b461(
+data class Record_layout_expandOnFocus_placeholder_onSubmit_396fd5(
   val layout: String,
   val expandOnFocus: Boolean,
   val placeholder: String,
@@ -65,6 +72,7 @@ data class Record_layout_expandOnFocus_placeholder_onSubmit_a3b461(
   val onAccessory: Any?,
   val accessoryLabel: String,
   val modeControl: Any?,
+  val compactModeControl: Any?,
   val emptyAction: Any?,
 )
 

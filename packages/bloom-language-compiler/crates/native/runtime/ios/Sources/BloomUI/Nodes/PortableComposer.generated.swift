@@ -138,7 +138,7 @@ struct PortableMessageAction<EmptyAction: View>: View {
   }
 }
 
-public struct PortableComposer<Leading: View, ModeControl: View, Trailing: View, EmptyAction: View>: View {
+public struct PortableComposer<Leading: View, ModeControl: View, CompactModeControl: View, Trailing: View, EmptyAction: View>: View {
   @Binding var draft: String
   let layout: String
   let autoGrow: Bool
@@ -157,6 +157,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, Trailing: View,
   let onMicrophone: (() -> Void)?
   let leading: Leading?
   let modeControl: ModeControl?
+  let compactModeControl: CompactModeControl?
   let trailing: Trailing?
   let emptyAction: EmptyAction?
 
@@ -173,7 +174,18 @@ public struct PortableComposer<Leading: View, ModeControl: View, Trailing: View,
           if let mode = modeControl {
             mode
           }
-        }, PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction))
+        }, PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction), HStack(alignment: .center, spacing: .xs) {
+          if let leading = leading {
+            leading
+          } else if let accessory = onAccessory {
+            Button(accessoryLabel)
+            .style(.plain)
+            .bloomOnPress { accessory() }
+          }
+          if let compact = compactModeControl {
+            compact
+          }
+        })
       .bloomPadding(.all, .xs)
       .bloomGlass()
       .bloomCorner(.xl)
@@ -244,9 +256,10 @@ public struct PortableComposer<Leading: View, ModeControl: View, Trailing: View,
     }
   }
 
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?) {
+  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?) {
     self.leading = leading()
     self.modeControl = modeControl()
+    self.compactModeControl = compactModeControl()
     self.trailing = trailing()
     self.emptyAction = emptyAction()
     self._draft = draft
@@ -267,9 +280,10 @@ public struct PortableComposer<Leading: View, ModeControl: View, Trailing: View,
     self.onMicrophone = onMicrophone
   }
 
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?) where Leading == EmptyView {
+  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?) where Leading == EmptyView {
     self.leading = nil
     self.modeControl = modeControl()
+    self.compactModeControl = compactModeControl()
     self.trailing = trailing()
     self.emptyAction = emptyAction()
     self._draft = draft
@@ -290,9 +304,10 @@ public struct PortableComposer<Leading: View, ModeControl: View, Trailing: View,
     self.onMicrophone = onMicrophone
   }
 
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, @ViewBuilder leading: () -> Leading?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?) where ModeControl == EmptyView {
+  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, @ViewBuilder leading: () -> Leading?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?) where ModeControl == EmptyView {
     self.leading = leading()
     self.modeControl = nil
+    self.compactModeControl = compactModeControl()
     self.trailing = trailing()
     self.emptyAction = emptyAction()
     self._draft = draft
@@ -313,9 +328,34 @@ public struct PortableComposer<Leading: View, ModeControl: View, Trailing: View,
     self.onMicrophone = onMicrophone
   }
 
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder emptyAction: () -> EmptyAction?) where Trailing == EmptyView {
+  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?) where CompactModeControl == EmptyView {
     self.leading = leading()
     self.modeControl = modeControl()
+    self.compactModeControl = nil
+    self.trailing = trailing()
+    self.emptyAction = emptyAction()
+    self._draft = draft
+    self.layout = layout
+    self.autoGrow = autoGrow
+    self.expandOnFocus = expandOnFocus
+    self.maxLines = maxLines
+    self.placeholder = placeholder
+    self.sendLabel = sendLabel
+    self.stopLabel = stopLabel
+    self.disabled = disabled
+    self.busy = busy
+    self.onSubmit = onSubmit
+    self.onStop = onStop
+    self.accessoryLabel = accessoryLabel
+    self.onAccessory = onAccessory
+    self.microphoneLabel = microphoneLabel
+    self.onMicrophone = onMicrophone
+  }
+
+  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder emptyAction: () -> EmptyAction?) where Trailing == EmptyView {
+    self.leading = leading()
+    self.modeControl = modeControl()
+    self.compactModeControl = compactModeControl()
     self.trailing = nil
     self.emptyAction = emptyAction()
     self._draft = draft
@@ -336,9 +376,10 @@ public struct PortableComposer<Leading: View, ModeControl: View, Trailing: View,
     self.onMicrophone = onMicrophone
   }
 
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder trailing: () -> Trailing?) where EmptyAction == EmptyView {
+  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?) where EmptyAction == EmptyView {
     self.leading = leading()
     self.modeControl = modeControl()
+    self.compactModeControl = compactModeControl()
     self.trailing = trailing()
     self.emptyAction = nil
     self._draft = draft

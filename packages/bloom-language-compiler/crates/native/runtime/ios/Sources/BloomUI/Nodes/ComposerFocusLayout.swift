@@ -11,18 +11,26 @@ extension FocusedValues {
 
 /// Only the placement changes. The field, keyboard selection and submit remain in the same
 /// SwiftUI subtree when the focused item moves between the field and its toolbar.
-public struct ComposerFocusLayout<Editor: View, Accessory: View, Action: View>: View {
+public struct ComposerFocusLayout<Editor: View, Accessory: View, Action: View, Collapsed: View>: View {
   private let editor: Editor
   private let accessory: Accessory
   private let action: Action
+  /// What the folded pill shows at the start of the field's line (the add button, the mode control's icon): it fades
+  /// out as the field takes the line and the toolbar row below takes its own.
+  private let collapsed: Collapsed
   @Namespace private var scope
   @FocusedValue(\.bloomComposerScope) private var current
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  public init(_ editor: Editor, _ accessory: Accessory, _ action: Action) {
+  public init(_ editor: Editor, _ accessory: Accessory, _ action: Action, _ collapsed: Collapsed) {
     self.editor = editor
     self.accessory = accessory
     self.action = action
+    self.collapsed = collapsed
+  }
+
+  public init(_ editor: Editor, _ accessory: Accessory, _ action: Action) where Collapsed == EmptyView {
+    self.init(editor, accessory, action, EmptyView())
   }
 
   public var body: some View {
@@ -32,6 +40,7 @@ public struct ComposerFocusLayout<Editor: View, Accessory: View, Action: View>: 
       accessory.opacity(active ? 1 : 0).disabled(!active)
         .allowsHitTesting(active).accessibilityHidden(!active)
       action
+      collapsed.opacity(active ? 0 : 1).allowsHitTesting(!active).accessibilityHidden(active)
     }
     .clipped()
     .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: active)
@@ -47,16 +56,17 @@ private struct ComposerPlacement: Layout {
   }
 
   private func measure(_ width: CGFloat?, _ children: Subviews) ->
-    (width: CGFloat, height: CGFloat, field: CGSize, accessory: CGSize, action: CGSize) {
+    (width: CGFloat, height: CGFloat, field: CGSize, accessory: CGSize, action: CGSize, start: CGSize) {
     let action = children[2].sizeThatFits(.unspecified)
-    let available = width ?? (children[0].sizeThatFits(.unspecified).width + action.width)
-    let fieldWidth = max(0, available - action.width * (1 - progress))
+    let start = children[3].sizeThatFits(.unspecified)
+    let available = width ?? (children[0].sizeThatFits(.unspecified).width + action.width + start.width)
+    let fieldWidth = max(0, available - action.width * (1 - progress) - start.width * (1 - progress))
     let field = children[0].sizeThatFits(.init(width: fieldWidth, height: nil))
     let accessory = children[1].sizeThatFits(.init(width: max(0, available - action.width), height: nil))
-    let compact = max(field.height, action.height)
+    let compact = max(field.height, action.height, start.height)
     let expanded = field.height + max(action.height, accessory.height)
     return (available, compact + (expanded - compact) * progress,
-            CGSize(width: fieldWidth, height: field.height), accessory, action)
+            CGSize(width: fieldWidth, height: field.height), accessory, action, start)
   }
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -66,7 +76,9 @@ private struct ComposerPlacement: Layout {
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
     let size = measure(bounds.width, subviews)
-    subviews[0].place(at: bounds.origin, proposal: .init(size.field))
+    let compact = max(size.field.height, size.action.height, size.start.height)
+    subviews[0].place(at: CGPoint(x: bounds.minX + size.start.width * (1 - progress), y: bounds.minY), proposal: .init(size.field))
+    subviews[3].place(at: CGPoint(x: bounds.minX, y: bounds.minY + compact - size.start.height), proposal: .init(size.start))
     subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY + size.field.height), proposal: .init(size.accessory))
     subviews[2].place(at: CGPoint(x: bounds.maxX - size.action.width, y: bounds.maxY - size.action.height), proposal: .init(size.action))
   }

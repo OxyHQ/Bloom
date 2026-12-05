@@ -18,6 +18,7 @@ pub const OPTIONS: &[&str] = &[
     "onMicrophone",
     "leading",
     "modeControl",
+    "compactModeControl",
     "trailing",
     "emptyAction",
 ];
@@ -126,6 +127,7 @@ pub fn native_call_with(original: &Expr, extras: bool) -> Result<Expr, String> {
         ("onMicrophone", ExprKind::None),
         ("leading", ExprKind::None),
         ("modeControl", ExprKind::None),
+        ("compactModeControl", ExprKind::None),
         ("trailing", ExprKind::None),
         ("emptyAction", ExprKind::None),
     ];

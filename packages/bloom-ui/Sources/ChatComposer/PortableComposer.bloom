@@ -83,10 +83,12 @@ public struct PortableComposer: View {
   let onMicrophone: (() -> Void)?
   // The app's own parts of the bar, as the React composer's slots: `leading` takes the place of the
   // accessory button, `modeControl` is the mode or power control beside it (`Composer(modeControl:)`),
-  // `trailing` sits between the field and the action (an emoji button), `emptyAction` is drawn where send
-  // would be while the draft is empty.
+  // `compactModeControl` is the mode control as the folded pill draws it (its icon, beside the add button), where
+  // `modeControl` is the one of the focused card's row; `trailing` sits between the field and the action (an emoji
+  // button), `emptyAction` is drawn where send would be while the draft is empty.
   let leading: View?
   let modeControl: View?
+  let compactModeControl: View?
   let trailing: View?
   let emptyAction: View?
 
@@ -104,7 +106,18 @@ public struct PortableComposer: View {
             mode
           }
         },
-        PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction)
+        PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction),
+        // The folded pill: the add button and the mode control's icon at the start of the field's line.
+        HStack(alignment: .center, spacing: .xs) {
+          if let leading = leading {
+            leading
+          } else if let accessory = onAccessory {
+            Button(accessoryLabel).style(.plain).onPress { accessory() }
+          }
+          if let compact = compactModeControl {
+            compact
+          }
+        }
       ).padding(.all, .xs).corner(.xl).glass().frame(width: .full)
     } else if layout == "pill" && (onAccessory != nil || leading != nil || modeControl != nil) {
       VStack(alignment: .leading, spacing: .none) {

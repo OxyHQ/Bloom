@@ -1,7 +1,9 @@
 // A `Composer` of the app's own parts, as the React composer's slots: the mode or power control beside the
 // add button (`modeControl`, in the card the field expands into on focus), an add button of its own
 // (`leading`), a view between the field and the action (`trailing`) and the voice action that takes send's
-// place while the draft is empty (`emptyAction`, the microphone staying beside it).
+// place while the draft is empty (`emptyAction`, the microphone staying beside it). The folded pill draws the add
+// button and `compactModeControl` (the mode control's icon) at the start of its line; the focused card moves the
+// add button to its toolbar row and shows `modeControl` there.
 // A view of the app's own in a slot is written as a view: the options are a record, whose fields
 // have no expected type for an implicit `.name` to resolve against.
 struct VoiceButton: View {
@@ -13,6 +15,9 @@ struct VoiceButton: View {
 struct AddButton: View {
   let onPress: () -> Void
   var body: some View { Button(Icon(.add)).style(.plain).label("Add").onPress { onPress() } }
+}
+struct PowerIcon: View {
+  var body: some View { Icon(.sparkling) }
 }
 struct EmojiButton: View {
   var body: some View { Icon(.emotionLine) }
@@ -37,6 +42,7 @@ public struct Ask: View {
         onAccessory: voice,
         accessoryLabel: "Add",
         modeControl: Text("High"),
+        compactModeControl: PowerIcon(),
         emptyAction: VoiceButton(onPress: voice)
       })
       ChatComposer($draft, {

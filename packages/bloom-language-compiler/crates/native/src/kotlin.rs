@@ -7528,7 +7528,7 @@ impl<'a> Emitter<'a> {
                 }
                 // A composer's own parts (`leading`, `modeControl`, `trailing`, `emptyAction`): a view held as a
                 // composable lambda, or `null` when the option is not given.
-                ("PortableComposer", Some(slot @ ("leading" | "modeControl" | "trailing" | "emptyAction"))) => {
+                ("PortableComposer", Some(slot @ ("leading" | "modeControl" | "compactModeControl" | "trailing" | "emptyAction"))) => {
                     if matches!(a.value.kind, ExprKind::None) {
                         args.push(format!("{slot} = null"));
                     } else {
