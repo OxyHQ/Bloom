@@ -119,6 +119,11 @@ function staticRelativeSpecifiers(text: string): string[] {
   for (const match of stripped.matchAll(/^\s*import\s+['"]([^'"]+)['"]/gm)) {
     if (match[1]?.startsWith('.')) out.push(match[1]);
   }
+  // A part loaded with `import()` (an interaction-only part, out of the boot
+  // bundle) is still linked: its module-scope effects run when it loads.
+  for (const match of stripped.matchAll(/\bimport\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+    if (match[1]?.startsWith('.')) out.push(match[1]);
+  }
   return out;
 }
 
