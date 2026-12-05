@@ -94,7 +94,13 @@ function draw(target: Element | null): void {
   const m = [s.marginTop, s.marginRight, s.marginBottom, s.marginLeft].map(px);
   const p = [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].map(px);
   const b = [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth].map(px);
-  box(margin, rect.left - m[3]!, rect.top - m[0]!, rect.width + m[1]! + m[3]!, rect.height + m[0]! + m[2]!);
+  box(
+    margin,
+    rect.left - m[3]!,
+    rect.top - m[0]!,
+    rect.width + m[1]! + m[3]!,
+    rect.height + m[0]! + m[2]!,
+  );
   box(padding, rect.left, rect.top, rect.width, rect.height);
   box(
     content,
@@ -108,7 +114,9 @@ function draw(target: Element | null): void {
   tag.textContent = '';
   tag.append(
     make('b', { color: '#93c5fd' }, `<${view}>`),
-    document.createTextNode(`  ${origin}  ·  ${Math.round(rect.width)} × ${Math.round(rect.height)}`),
+    document.createTextNode(
+      `  ${origin}  ·  ${Math.round(rect.width)} × ${Math.round(rect.height)}`,
+    ),
   );
   const spacing = (label: string, v: number[]) =>
     v.some((n) => n) ? `  ·  ${label} ${v.map((n) => Math.round(n)).join(' ')}` : '';
@@ -122,7 +130,8 @@ function draw(target: Element | null): void {
 
 function show(value: unknown, depth = 0): string {
   if (value === null || value === undefined) return String(value);
-  if (typeof value === 'string') return JSON.stringify(value.length > 120 ? `${value.slice(0, 120)}…` : value);
+  if (typeof value === 'string')
+    return JSON.stringify(value.length > 120 ? `${value.slice(0, 120)}…` : value);
   if (typeof value === 'function') return 'ƒ';
   if (typeof value !== 'object') return String(value);
   if (value instanceof Element) return `<${value.tagName.toLowerCase()}>`;

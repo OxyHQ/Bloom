@@ -67,7 +67,10 @@ const owners = new WeakMap<Element, Instance[]>();
 let swapping = false;
 
 /** The lowest index of `name` no live sibling holds: stable as branches come and go. */
-const take = (used: Map<string, Set<number>>, name: string): { set: Set<number>; index: number } => {
+const take = (
+  used: Map<string, Set<number>>,
+  name: string,
+): { set: Set<number>; index: number } => {
   let set = used.get(name);
   if (!set) {
     set = new Set();
@@ -117,10 +120,7 @@ export function $devView<P>(
   return entry.wrapper as (props?: P) => unknown;
 }
 
-export function $devState<T>(
-  key: string,
-  init: T,
-): readonly [Getter<T>, (next: T) => void] {
+export function $devState<T>(key: string, init: T): readonly [Getter<T>, (next: T) => void] {
   const instance = (context() as { dev?: Instance } | null)?.dev;
   if (!instance) return $signal(init);
   const full = `${instance.path}#${key}`;
@@ -240,8 +240,12 @@ function rebuild(instance: Instance): boolean {
   old.replaceWith(node);
   // The views that share this element (a view whose body is another view) now share the new one.
   const sharing = owners.get(old) ?? [];
-  for (const other of sharing) if (other !== instance && other.element === old) other.element = node;
-  owners.set(node, [...(owners.get(node) ?? []), ...sharing.filter((o) => o !== instance && o.alive)]);
+  for (const other of sharing)
+    if (other !== instance && other.element === old) other.element = node;
+  owners.set(node, [
+    ...(owners.get(node) ?? []),
+    ...sharing.filter((o) => o !== instance && o.alive),
+  ]);
   owners.delete(old);
   previous?.();
   reinstate(node, kept);
@@ -281,7 +285,8 @@ export function applyUpdate(): Applied {
       }
       todo = new Set();
       for (const instance of failed) {
-        if (!instance.parent) return { ok: false, reason: `${instance.entry.name} is not one element` };
+        if (!instance.parent)
+          return { ok: false, reason: `${instance.entry.name} is not one element` };
         todo.add(instance.parent);
       }
     }
@@ -366,4 +371,9 @@ export const instanceOf = (element: Element | null): Inspected | null => {
   return first ? inspect(first) : null;
 };
 
-(globalThis as { __bloomDev?: unknown }).__bloomDev = { applyUpdate, viewTree, instanceOf, viewsOf };
+(globalThis as { __bloomDev?: unknown }).__bloomDev = {
+  applyUpdate,
+  viewTree,
+  instanceOf,
+  viewsOf,
+};

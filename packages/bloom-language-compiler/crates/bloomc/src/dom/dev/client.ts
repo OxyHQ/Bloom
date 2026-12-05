@@ -187,8 +187,12 @@ async function update(message: Extract<Message, { type: 'update' }>): Promise<vo
     }
     hideProblems();
     const ms = Math.round(performance.now() - started);
-    say(`Updated ${applied.rebuilt} view${applied.rebuilt === 1 ? '' : 's'} · ${message.ms + ms} ms`);
-    console.info(`[bloom] updated ${applied.rebuilt} view(s): server ${message.ms} ms, page ${ms} ms`);
+    say(
+      `Updated ${applied.rebuilt} view${applied.rebuilt === 1 ? '' : 's'} · ${message.ms + ms} ms`,
+    );
+    console.info(
+      `[bloom] updated ${applied.rebuilt} view(s): server ${message.ms} ms, page ${ms} ms`,
+    );
     document.documentElement.dataset.bloomRev = String(message.rev);
   } catch (error) {
     const text = error instanceof Error ? error.message : String(error);
