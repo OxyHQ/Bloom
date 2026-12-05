@@ -1712,7 +1712,9 @@ never a memo dependency.
 
 ### 7.4 Environment
 
-`@env x = key` reads a value set above with `.environment(key, value)`. Keys are made with
+`@env x = key` reads a value set above with `.environment(key, value)`, or `.environment(\.key, value)` as
+`@Environment(\.key)` names it: `\.key` is the key a file declares or imports (B0202 when there is none), not a
+field of a struct, and the value is checked against the type the key holds. Keys are made with
 `defineEnvironment` (embedded language) and imported. Text traits (`foreground`, `font`, …)
 inherit as in the embedded language.
 

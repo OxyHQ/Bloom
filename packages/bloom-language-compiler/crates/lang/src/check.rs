@@ -427,6 +427,9 @@ pub struct CheckResult {
     pub mutations: HashMap<ExprId, AssignRes>,
     /// Key path literals used as functions (`posts.map(\.title)`): each one is `(S) -> V`.
     pub key_path_fns: HashSet<ExprId>,
+    /// `.environment(\.k, v)`'s key path (by its expression): the environment key `k` in scope it
+    /// names, read as the key itself, never as a field of a struct.
+    pub env_key_paths: HashMap<ExprId, LocalId>,
     /// An `any P` receiver of a protocol extension's member, opened: the call passes its value
     /// (`item.self`) and its witness (`item.w`, [`WitnessArg::Opened`]).
     pub opened: HashSet<ExprId>,
@@ -3800,6 +3803,20 @@ impl<'o> Checker<'o> {
     /// `@Environment(\.k)`: the built-in value `k` (`disabled`, `controlSize`,
     /// `buttonStyle`, `locale`, `pathname`, `safeAreaInsets`, `contentInsets`), or the environment key named `k` in scope (an
     /// app's own value).
+    /// The type of the value an environment key in scope holds: a key of this file, the type of its
+    /// default; another module's, its TS type's.
+    pub(crate) fn environment_value_ty(&mut self, local: LocalId) -> Option<Ty> {
+        self.key_values.get(&local).cloned().or_else(|| {
+            match self.resolve(&self.out.locals[local].ty.clone()) {
+                Ty::Foreign(text) => text
+                    .strip_prefix("import(\"@oxy.so/bloom-language\").EnvironmentKey<")
+                    .and_then(|t| t.strip_suffix('>'))
+                    .map(|t| self.named_ts(t)),
+                _ => None,
+            }
+        })
+    }
+
     fn environment_key(&mut self, state: &StateDecl, key: &Ident, declared: Option<Ty>) -> Ty {
         let builtin = match key.name.as_str() {
             "disabled" => Some(Ty::Bool),
@@ -3902,17 +3919,7 @@ impl<'o> Checker<'o> {
         match self.lookup(&key.name) {
             Some(local) => {
                 self.out.env_keys.insert(state.span, Some(local));
-                // A key of this file: the type of its default; another module's: its TS type's.
-                let value = self.key_values.get(&local).cloned().or_else(|| {
-                    match self.resolve(&self.out.locals[local].ty.clone()) {
-                        Ty::Foreign(text) => text
-                            .strip_prefix("import(\"@oxy.so/bloom-language\").EnvironmentKey<")
-                            .and_then(|t| t.strip_suffix('>'))
-                            .map(|t| self.named_ts(t)),
-                        _ => None,
-                    }
-                });
-                declared.or(value).unwrap_or_else(|| Ty::Foreign("".into()))
+                declared.or(self.environment_value_ty(local)).unwrap_or_else(|| Ty::Foreign("".into()))
             }
             None => {
                 self.report(
