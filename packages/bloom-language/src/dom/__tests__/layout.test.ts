@@ -72,3 +72,19 @@ test('document flow is the default: the frame is fixed behind the content, the c
   // the deck's timeline is the root's
   expect(sheet).toMatch(/scroll-timeline: --bloom-deck block;\s*scroll-snap-type: y mandatory;/);
 });
+
+test('the document does not stretch at the end of its scroll, a panel inside it may', () => {
+  const file = (name: string) =>
+    require('node:fs').readFileSync(require('node:path').join(__dirname, '..', name), 'utf8') as string;
+  // html and body: no rubber band, no glow, no pull-to-refresh
+  expect(file('page.css')).toMatch(/html,\s*body \{[^}]*overscroll-behavior: none;/);
+  const sheet = css();
+  // a scroller of a panel bounces natively and the sidebar keeps its scroll to itself
+  expect(sheet).toMatch(/\.bl-scroll \{[^}]*overscroll-behavior: auto;/);
+  expect(sheet).toMatch(/\.bl-vlist \{[^}]*overscroll-behavior: auto;/);
+  expect(sheet).toMatch(/\.bl-chat-nav \{[^}]*overscroll-behavior: contain;/);
+  // the lists in floating boxes and the dialog's body keep theirs to themselves
+  expect(file('menu.css')).toMatch(/\.bl-menu-list \{[^}]*overscroll-behavior: contain;/);
+  expect(file('listbox.css')).toMatch(/\.bl-listbox-list \{[^}]*overscroll-behavior: contain;/);
+  expect(file('dialog.css')).toMatch(/\.bl-dialog-body \{[^}]*overscroll-behavior: contain;/);
+});

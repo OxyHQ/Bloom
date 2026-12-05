@@ -76,6 +76,7 @@
 .bl-scroll {
   display: flex;
   flex-direction: column;
+  overscroll-behavior: auto;
   overflow-y: auto;
   height: 100%;
   -webkit-overflow-scrolling: touch;
@@ -1586,6 +1587,8 @@ body:has(> #root > .bl-chat-shell) {
   overflow: clip;
 }
 .bl-chat-nav {
+  /* The sidebar's own scroll stays in the sidebar: at its end it does not hand the wheel to the page. */
+  overscroll-behavior: contain;
   grid-area: 1 / 1;
   inline-size: var(--bl-chat-nav-width);
   min-height: 0;
@@ -2874,6 +2877,7 @@ body:has(> #root > .bl-chat-shell) {
 .bl-vlist {
   display: flex;
   flex-direction: column;
+  overscroll-behavior: auto;
   overflow-y: auto;
   box-sizing: border-box;
   min-height: 0;

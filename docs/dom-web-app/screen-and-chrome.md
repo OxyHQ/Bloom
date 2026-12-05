@@ -107,6 +107,21 @@ the soft-edge mask, so the mask is fixed to the panel) and its own bar; the docu
 
 A screen whose scroller is the window's width with a centred column inside it (`Column` harness) works in this mode: the wheel on the margins scrolls it, the bar is at the window's edge.
 
+### Overscroll: the document does not stretch, a panel may
+
+`html, body { overscroll-behavior: none }` (`page.css`): at the end of the page there is no rubber band (macOS, in Safari 16+ and Chrome), no glow and no pull-to-refresh on a phone. This holds in document flow too,
+where the scroller IS the document, so the page does not bounce at its start or its end: the owner's request. Inside it:
+
+- **`auto`** on `.bl-scroll` and `.bl-vlist`: a bounded panel's scroller (a deck panel, a list, a split cell) bounces natively where the browser does that for a scroller, and at its end the scroll chains to a document that does
+  not stretch, so it just stops.
+- **`contain`** on the docked sidebar (`.bl-chat-nav`), the menu and listbox lists and the dialog and sheet body (`.bl-dialog-body`): at its end the wheel does not go on to scroll the page behind.
+
+Pull-to-refresh: `none` turns it off on Android Chrome (`contain` would too). The DOM has none to lose: `.refreshable()` on a list is a no-op in the DOM runtime and Gemies does not use one. An app that needs it
+has to opt out of `none` for its page (no declarative switch exists yet, so none was added). Safari before 16 does not know `overscroll-behavior` and still bounces; there is no CSS-only fix and none was made with JS.
+
+Checked in Chrome (`govs.mjs`: computed `overscroll-behavior-y` of `html`, `body`, the sidebar and the three bounded panels' scrollers) and in the unit test of the sheet (`layout.test.ts`: the rules in `page.css`,
+`nodes.css`, `menu.css`, `listbox.css`, `dialog.css`). Not checked: the real bounce of macOS (Safari or Chrome with a trackpad) and pull-to-refresh on a device.
+
 ### A toolbar as wide as the column: `TopToolbar(…).frame(maxWidth:)`
 
 A screen names its column once (`public var mainWidth: Double = 620.0`) and three things use it: the content (`.frame(maxWidth: mainWidth)` on the view inside the scroller), the top toolbar
@@ -132,5 +147,6 @@ DOM: the bar's row takes `max-width` (its whole width, padding included) and `ma
   and the sidebar, toolbar and composer keep their place, the bars' edge is a blur under a mask (`::before` computed), the last message clears the composer at the end.
 - `chrome-checks/gfill.mjs`: every Gemies route at 1280x800, 390x844 and 390x700: one chrome, the composer at the window's bottom less the frame's gap, no sideways scroll, and with the drawer open the page does not scroll.
 - `chrome-checks/grestore.mjs`: the browser puts the page back on back, forward and reload. `gdeck.mjs`: the deck on the document's scroll. `gtab.mjs`, `gtoolbar.mjs`: the tab bar and the title (centred on the card).
+- `chrome-checks/govs.mjs`: overscroll, computed (`BASE`, and `PANELS` for the harness).
 - `chrome-checks/gpanels.mjs` (harness `Panels` on :4395): bounded panels, one split in two. `gcolumn.mjs` (harness `Column` on :4397): the wide scroller, the toolbar and composer as wide as the column. `gab.mjs`, `ginset.mjs`.
 - Jest (`layout.test.ts`, `app-chrome.test.ts`, `scroll-restoration.test.ts`, `list-menu.test.ts`) and the Rust tests (`dom`, `standalone_web`, `route_override`).
