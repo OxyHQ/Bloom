@@ -1146,18 +1146,22 @@ open class IconData(val paths: List<String>, val width: Float, val height: Float
   val parsed: List<Path> by lazy { paths.map { PathParser().parsePathString(it).toPath() } }
 }
 
-/** `Icon(.name)`: a glyph of Bloom's set; `.label("…")` is what a screen reader says for it. */
+/**
+ * `Icon(.name)`: a glyph of Bloom's set; `.label("…")` is what a screen reader says for it. Its size is its own (`.size(.lg)`) when it names one; else the
+ * control's glyph size in scope ([LocalIconSize]: a toolbar's control, an icon-only button's rung, `iconButtonGlyph`), else `sm` (16). As on the DOM, where
+ * an icon's own `--bl-icon` wins over its button's.
+ */
 @Composable
-fun Icon(icon: IconData, size: IconSize = IconSize.sm, foreground: Color? = null, modifier: Modifier = Modifier, label: String? = null) {
+fun Icon(icon: IconData, size: IconSize? = null, foreground: Color? = null, modifier: Modifier = Modifier, label: String? = null) {
   val color = foreground ?: currentForeground
   @Suppress("NAME_SHADOWING")
   val modifier = if (label == null) modifier else modifier.semantics { contentDescription = label }
-  // In a top toolbar's control, the control's glyph size (Bloom's floating controls).
+  val side = size?.dp ?: LocalIconSize.current ?: IconSize.sm.dp
   if (icon is PaintedIcon) {
-    icon.Draw(LocalIconSize.current ?: size.dp, modifier)
+    icon.Draw(side, modifier)
     return
   }
-  Canvas(modifier.size(LocalIconSize.current ?: size.dp)) {
+  Canvas(modifier.size(side)) {
     val s = this.size.width / icon.width
     scale(s, s, pivot = Offset.Zero) {
       for (p in icon.parsed) {
@@ -1350,7 +1354,7 @@ fun ProgressView(size: ControlSize = ControlSize.md, foreground: Color? = null, 
     ControlSize.xs -> 12.dp
     ControlSize.sm -> 16.dp
     ControlSize.md -> 24.dp
-    ControlSize.lg -> 32.dp
+    ControlSize.lg, ControlSize.xl -> 32.dp
   }
   val turn by rememberInfiniteTransition("spin").animateFloat(
     0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), "turn",
@@ -1438,7 +1442,7 @@ fun Button(
 private fun buttonType(size: ControlSize) = when (size) {
   ControlSize.xs -> Font.caption1 to androidx.compose.ui.text.font.FontWeight.SemiBold
   ControlSize.sm, ControlSize.md -> Font.body to androidx.compose.ui.text.font.FontWeight.Medium
-  ControlSize.lg -> Font.headline to androidx.compose.ui.text.font.FontWeight.Medium
+  ControlSize.lg, ControlSize.xl -> Font.headline to androidx.compose.ui.text.font.FontWeight.Medium
 }
 
 /**
@@ -1534,11 +1538,14 @@ fun Button(
     ControlSize.sm -> 32.dp to 10.dp
     ControlSize.md -> 36.dp to 12.dp
     ControlSize.lg -> 44.dp to 16.dp
+    ControlSize.xl -> 56.dp to 20.dp
   }
   // Every style but plain paints through the material, as Button's SurfacePaint does: the body and
   // the native edge; the glass styles are glass (regular, or tinted by the button's tone), pressed
   // with the lens engine's jelly.
-  val outline = RoundedCornerShape(h / 2)
+  // The radius follows the box the button is given (a capsule: half the smaller side), not the rung's height: a `.frame(width: 56, height: 56)` on
+  // a 44 dp circle, or a 64, is a circle still, as `.size(.xl)` is one of 56.
+  val outline = RoundedCornerShape(50)
   val square = iconOnly || shape == ButtonShape.circle
   val geometry = when {
     square -> Modifier.size(h)
@@ -1548,8 +1555,8 @@ fun Button(
   val material = when (style) {
     // A plain button has no surface: on, its fill is the tone's wash alone.
     ButtonStyle.plain -> if (on) Modifier.background(bg, outline) else Modifier
-    ButtonStyle.glass -> Modifier.bloomGlass(GlassValue.regular.interactive(), h / 2)
-    ButtonStyle.glassProminent -> Modifier.bloomGlass(GlassValue.regular.tint(tint.color).interactive(), h / 2)
+    ButtonStyle.glass -> Modifier.bloomGlass(GlassValue.regular.interactive())
+    ButtonStyle.glassProminent -> Modifier.bloomGlass(GlassValue.regular.tint(tint.color).interactive())
     ButtonStyle.outline -> Modifier.bloomMaterial(outline, fill = null).border(1.dp, Colors.border, outline)
     else -> Modifier.bloomMaterial(outline, bg)
   }
@@ -1604,6 +1611,7 @@ private fun iconButtonGlyph(size: ControlSize) = when (size) {
   ControlSize.xs -> 14.dp
   ControlSize.sm -> 16.dp
   ControlSize.md, ControlSize.lg -> 20.dp
+  ControlSize.xl -> 24.dp
 }
 
 private fun glassy(style: ButtonStyle) = style == ButtonStyle.glass || style == ButtonStyle.glassProminent
@@ -1894,7 +1902,7 @@ private fun engagementLook(size: ControlSize, axis: Axis, tint: EngagementBarTon
       ControlSize.xs -> IconSize.sm
       ControlSize.sm -> IconSize._18
       ControlSize.md -> IconSize.md
-      ControlSize.lg -> IconSize.xl
+      ControlSize.lg, ControlSize.xl -> IconSize.xl
     },
     countSize = when (size) {
       ControlSize.xs -> Font.xs.fontSize
@@ -2289,6 +2297,7 @@ fun FollowButton(
     ControlSize.sm -> 32.dp to 10.dp
     ControlSize.md -> 36.dp to 12.dp
     ControlSize.lg -> 44.dp to 16.dp
+    ControlSize.xl -> 56.dp to 20.dp
   }
   val shape = RoundedCornerShape(h / 2)
   val (font, weight) = buttonType(size)

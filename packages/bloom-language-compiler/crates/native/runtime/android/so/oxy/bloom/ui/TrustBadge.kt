@@ -39,6 +39,7 @@ internal fun trustBadgeSide(size: ControlSize): Int = when (size) {
   ControlSize.sm -> 16
   ControlSize.md -> 18
   ControlSize.lg -> 22
+  ControlSize.xl -> 28
 }
 
 /**

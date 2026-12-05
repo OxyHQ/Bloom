@@ -18,7 +18,7 @@ fun Ask(modifier: Modifier = Modifier) {
   fun dictate() {
   }
   VStack(modifier = modifier) {
-    PortableComposer(draft = Binding({ draft }, { draft = it }), layout = "chat", autoGrow = true, expandOnFocus = false, maxLines = 4L, placeholder = "Ask", sendLabel = "Send message", stopLabel = "Stop generating", disabled = false, busy = false, onSubmit = ::send, onStop = null, accessoryLabel = "", onAccessory = null, microphoneLabel = "Voice message", onMicrophone = ::dictate, leading = null, modeControl = null, compactModeControl = null, trailing = null, emptyAction = null, above = null, outside = null, recordingRow = null)
+    PortableComposer(draft = Binding({ draft }, { draft = it }), layout = "chat", autoGrow = true, expandOnFocus = false, maxLines = 4L, placeholder = "Ask", sendLabel = "Send message", stopLabel = "Stop generating", disabled = false, busy = false, onSubmit = ::send, onStop = null, accessoryLabel = "", onAccessory = null, microphoneLabel = "Voice message", onMicrophone = ::dictate, leading = null, modeControl = null, compactModeControl = null, trailing = null, emptyAction = null, above = null, outside = null, recordingRow = null, hasAttachments = false)
   }
 }
 

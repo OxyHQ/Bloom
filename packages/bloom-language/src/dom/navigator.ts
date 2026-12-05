@@ -6,7 +6,7 @@
 // The DOM build gives the entry the route table (`installRoutes`, from the enum), as the Android build
 // gives its router its own. A route is the value the compiler emits for a case: `{ kind: "detail", id }`.
 import { el, insert, type Node } from './core';
-import { barTab, BottomBar, FAB } from './bottom-bar';
+import { barTab, BottomBar, FAB, type TabBadgeValue } from './bottom-bar';
 import { Icon, type BloomElement } from './nodes';
 import { $derive, $r, $signal, effect, onCleanup, untrack } from './reactive';
 
@@ -31,6 +31,8 @@ export interface TabValue {
   readonly route: Route;
   readonly title: string;
   readonly icon: string;
+  /** `.badge(.dot)`: a mark on the tab that something new is there. */
+  readonly marker?: TabBadgeValue | null;
 }
 
 /** An icon's glyph paths by name: the outline, and the filled one a selected tab draws. */
@@ -284,7 +286,7 @@ function tabBar(tabs: readonly TabValue[], action: TabValue | undefined): BloomE
   const bar = BottomBar(
     ...tabs.map((tab) => {
       const [line, filled] = icon(tab.icon);
-      return barTab(tab.title, tab.route.kind, line, filled ?? line);
+      return barTab(tab.title, tab.route.kind, line, filled ?? line, tab.marker);
     }),
   );
   const navigator = front();

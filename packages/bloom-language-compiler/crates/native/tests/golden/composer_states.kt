@@ -48,7 +48,7 @@ fun Ask(modifier: Modifier = Modifier) {
 }, onSend = { 
     recording = false
 })
-      }) else null))
+      }) else null), hasAttachments = files.isNotEmpty())
   }
 }
 

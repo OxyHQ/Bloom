@@ -131,7 +131,7 @@ fun <T> SettingsSelect(
     ControlSize.xs -> SelectGeometry.xs
     ControlSize.sm -> SelectGeometry.sm
     ControlSize.md -> SelectGeometry.md
-    ControlSize.lg -> SelectGeometry.lg
+    ControlSize.lg, ControlSize.xl -> SelectGeometry.lg
   }
   val show = { open = true }
   val ink = if (enabled) Colors.foreground else Colors.textTertiary

@@ -17,6 +17,7 @@ import {
   capsuleInset,
   controlEdge,
   controlSize,
+  islandEdge,
   outerDiscEdge,
   outerDiscSize,
 } from '../composer-bar.generated';
@@ -178,7 +179,8 @@ describe.each(['chat', 'pill'])('the composer bar geometry, %s layout', (layout)
     );
     try {
       await Promise.resolve();
-      const expected = layout === 'chat' ? outerDiscEdge : controlEdge;
+      // The chat's islands: the action is a circle of the capsule's height (`islandEdge`, 52), the pill's own controls `controlEdge`.
+      const expected = layout === 'chat' ? islandEdge : controlEdge;
       const [microphone] = Array.from(document.querySelectorAll('button'));
       expect(microphone?.getAttribute('aria-label')).toBe('Voice message');
       expect(edgeOf(microphone!)).toEqual([`${expected}px`, `${expected}px`]);

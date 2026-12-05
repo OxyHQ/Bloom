@@ -43,7 +43,7 @@ fun Conversation(modifier: Modifier = Modifier) {
     ChatComposerStack(banner = {
       ComposerBanner(kind = BannerKind.edit, title = "Editing")
     }, attachments = { ComposerAttachments(files.map { ComposerAttachment(id = it.id, name = it.name, caption = it.caption) }, onRemove = ::drop) }, suggestions = { SuggestionList(SuggestionKind.mention, people.map { ComposerSuggestion(id = it.id, label = it.label, handle = it.handle) }, onSelect = { id -> val at = people.indexOfFirst { it.id == id }; if (at >= 0) (::pick)(people[at], at.toLong()) }) }) {
-      PortableComposer(draft = Binding({ draft }, { draft = it }), layout = "chat", autoGrow = true, expandOnFocus = false, maxLines = 8L, placeholder = "Message", sendLabel = "Send message", stopLabel = "Stop generating", disabled = false, busy = false, onSubmit = ::send, onStop = null, accessoryLabel = "", onAccessory = null, microphoneLabel = "Voice message", onMicrophone = null, leading = null, modeControl = null, compactModeControl = null, trailing = null, emptyAction = null, above = null, outside = null, recordingRow = null)
+      PortableComposer(draft = Binding({ draft }, { draft = it }), layout = "chat", autoGrow = true, expandOnFocus = false, maxLines = 8L, placeholder = "Message", sendLabel = "Send message", stopLabel = "Stop generating", disabled = false, busy = false, onSubmit = ::send, onStop = null, accessoryLabel = "", onAccessory = null, microphoneLabel = "Voice message", onMicrophone = null, leading = null, modeControl = null, compactModeControl = null, trailing = null, emptyAction = null, above = null, outside = null, recordingRow = null, hasAttachments = files.isNotEmpty())
     }
   }
 }

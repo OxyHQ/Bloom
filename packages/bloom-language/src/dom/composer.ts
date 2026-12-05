@@ -26,7 +26,14 @@ interface PillStates {
 type Options = Partial<
   Omit<
     PortableComposerProps,
-    'draft' | 'sendLabel' | 'stopLabel' | 'microphoneLabel' | 'above' | 'outside' | 'recordingRow'
+    | 'draft'
+    | 'sendLabel'
+    | 'stopLabel'
+    | 'microphoneLabel'
+    | 'above'
+    | 'outside'
+    | 'recordingRow'
+    | 'hasAttachments'
   > &
     PillStates
 >;
@@ -145,6 +152,11 @@ export function Composer(
         return rows && rows.length > 0
           ? ComposerSuggestionRows(rows, read('onSelectSuggestion'))
           : undefined;
+      },
+      // With files waiting the action is send, even while the draft is empty.
+      get hasAttachments() {
+        const tiles = read('attachments');
+        return !!tiles && tiles.length > 0;
       },
       get recordingRow() {
         if (!read('recording')) return undefined;
