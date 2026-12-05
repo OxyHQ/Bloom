@@ -54,6 +54,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("card-frame.ts", include_str!("../../../../bloom-language/src/dom/card-frame.ts")),
     ("actions.ts", include_str!("../../../../bloom-language/src/dom/actions.ts")),
     ("video.ts", include_str!("../../../../bloom-language/src/dom/video.ts")),
+    ("deck.ts", include_str!("../../../../bloom-language/src/dom/deck.ts")),
     ("variants.ts", include_str!("../../../../bloom-language/src/dom/variants.ts")),
     ("variant-properties.ts", include_str!("../../../../bloom-language/src/dom/variant-properties.ts")),
     ("environment.ts", include_str!("../../../../bloom-language/src/dom/environment.ts")),

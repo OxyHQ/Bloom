@@ -1,0 +1,304 @@
+// Deck: several different panels side by side, each a screen of its own with its own history (docs/adr/0008-deck.md).
+//
+//     @State private var deck = DeckState(
+//       key: "mention.deck",
+//       defaults: [DeckPanelState(id: "deck-0", source: "/explore"), DeckPanelState(id: "deck-1", source: "/feeds/view?descriptor=trending")],
+//     )
+//
+//     AppShell(style: .docked, presentation: .framed, sidebar: …, main: routedScreen, deck: Deck(
+//       state: deck,
+//       title: { panel in sourceTitle(panel.source) },
+//       screen: { panel in NavigationStack(root: Route.home) { route in RouteScreen(route: route) } },
+//       add: DeckAddButton(onPress: { deck.add("/explore") }),
+//     ))
+//
+// What the app declares: the panels' sources (paths of its own routes), what draws a panel (a `NavigationStack`, which keeps the panel's own
+// history because it is inside a panel), and the add action. What the Deck owns: the state (`DeckState`: the panels in order, their widths and
+// histories, the active one, saved under its key), the row that scrolls along itself, the cards (the frame Gemies' shell draws), the header of
+// each panel (grip, title, menu, close), the dividers (drag or keys resize), reordering (drag or keys), and a new panel scrolled into view.
+
+/// The most panels a Deck holds.
+public let DECK_MAX_PANELS = 24
+/// A panel's width when it is made, and the range it can be resized between, in points.
+public let DECK_PANEL_WIDTH = 390.0
+public let DECK_MIN_WIDTH = 300.0
+public let DECK_MAX_WIDTH = 620.0
+
+/// One panel as it is saved: what it shows, how wide, and where its own history has been.
+public struct DeckPanelRecord: Codable, Equatable {
+  public var id: String
+  public var source: String
+  public var width: Double = 390.0
+  public var resizable: Bool = true
+  public var flexible: Bool = true
+  public var entries: [String] = []
+}
+
+/// What a Deck saves under its key.
+public struct DeckSnapshot: Codable, Equatable {
+  public var panels: [DeckPanelRecord]
+  public var active: String? = none
+  public var next: Int = 0
+}
+
+/// A panel of the Deck: observable, so a width or a history changes only what reads it, and the panel's screen is never drawn again for it.
+@Observable
+public final class DeckPanelState {
+  public let id: String
+  /// The path its screen starts from (`/explore`): the root of the panel's own history.
+  public var source: String
+  public var width: Double
+  public var resizable: Bool
+  /// Whether it takes its share of the room that is left, up to the Deck's widest; a panel that was resized, or is made fixed, keeps its width.
+  public var flexible: Bool
+  /// The paths of the screens the panel has been through, the front one last; empty is its source alone.
+  public var entries: [String]
+
+  public init(id: String, source: String, width: Double = 390.0, resizable: Bool = true, flexible: Bool = true, entries: [String] = []) {
+    self.id = id
+    self.source = source
+    self.width = width
+    self.resizable = resizable
+    self.flexible = flexible
+    self.entries = entries
+  }
+
+  func record() -> DeckPanelRecord {
+    DeckPanelRecord(id: id, source: source, width: width, resizable: resizable, flexible: flexible, entries: entries)
+  }
+}
+
+/// The Deck's state: its panels in order, the active one, and the room for one more. Saved under `key` on every change, and read back when it is made.
+@Observable
+public final class DeckState {
+  public let key: String
+  public var panels: [DeckPanelState]
+  /// The panel navigation goes to (it wears a ring); the one last added or pressed.
+  public var active: String? = none
+  /// A panel to scroll into view: `revealId`, once for each `revealKey`.
+  public var revealId: String? = none
+  public var revealKey: String? = none
+  public let limit: Int
+  public let minWidth: Double
+  public let maxWidth: Double
+  public let panelWidth: Double
+  private let defaults: [DeckPanelState]
+  private var counter: Int = 0
+
+  public init(
+    key: String,
+    defaults: [DeckPanelState],
+    limit: Int = 24,
+    minWidth: Double = 300.0,
+    maxWidth: Double = 620.0,
+    panelWidth: Double = 390.0,
+  ) {
+    self.key = key
+    self.limit = limit
+    self.minWidth = minWidth
+    self.maxWidth = maxWidth
+    self.panelWidth = panelWidth
+    self.defaults = defaults
+    self.panels = defaults
+    self.active = defaults.first?.id
+    if let saved = KeyValueStore(name: "bloom.deck").value(DeckSnapshot.self, for: key) {
+      let kept = saved.panels.map { r in
+        DeckPanelState(id: r.id, source: r.source, width: min(maxWidth, max(minWidth, r.width)), resizable: r.resizable, flexible: r.flexible, entries: r.entries)
+      }
+      if !kept.isEmpty {
+        self.panels = kept
+        self.active = kept.contains { p in p.id == saved.active } ? saved.active : kept.first?.id
+        self.counter = saved.next
+      }
+    }
+  }
+
+  /// Saves the Deck under its key.
+  public func save() {
+    let snapshot = DeckSnapshot(panels: panels.map { p in p.record() }, active: active, next: counter)
+    KeyValueStore(name: "bloom.deck").setValue(DeckSnapshot.self, snapshot, for: key)
+  }
+
+  public var canAdd: Bool { panels.count < limit }
+
+  /// The last panel stays: a Deck is never empty.
+  public var canRemove: Bool { panels.count > 1 }
+
+  public func find(_ id: String) -> DeckPanelState? { panels.first { p in p.id == id } }
+
+  /// A new panel at the end, showing `source`, active and scrolled into view. Nothing at the limit.
+  public func add(_ source: String) {
+    if !canAdd { return }
+    // An id nothing holds: the saved counter may be behind panels the app made itself.
+    while panels.contains(where: { p in p.id == "deck-\(counter)" }) { counter = counter + 1 }
+    let id = "deck-\(counter)"
+    counter = counter + 1
+    panels = panels + [DeckPanelState(id: id, source: source, width: panelWidth)]
+    active = id
+    revealId = id
+    revealKey = id
+    save()
+  }
+
+  /// Takes the panel away; the active one passes to the first that is left.
+  public func remove(_ id: String) {
+    if !canRemove { return }
+    let rest = panels.filter { p in p.id != id }
+    panels = rest
+    if active == id { active = rest.first?.id }
+    save()
+  }
+
+  /// Moves the panel to place `index` (0 is the first); the others keep their order.
+  public func move(_ id: String, to index: Int) {
+    guard let from = panels.firstIndex(where: { p in p.id == id }) else { return }
+    let to = min(panels.count - 1, max(0, index))
+    if from == to { return }
+    var order = panels
+    let moved = order.remove(at: from)
+    order.insert(moved, at: to)
+    panels = order
+    save()
+  }
+
+  /// The panel's width, within the range.
+  public func resize(_ id: String, to width: Double) {
+    guard let panel = find(id) else { return }
+    panel.width = min(maxWidth, max(minWidth, width))
+    panel.flexible = false
+    save()
+  }
+
+  /// The panel's own history changed: the paths of its screens.
+  public func navigate(_ id: String, _ entries: [String]) {
+    guard let panel = find(id) else { return }
+    panel.entries = entries
+    save()
+  }
+
+  public func activate(_ id: String) {
+    if active == id { return }
+    active = id
+    save()
+  }
+
+  /// The panel as it was made: its width and its history gone.
+  public func reset(_ id: String) {
+    guard let panel = find(id) else { return }
+    panel.width = panelWidth
+    panel.flexible = true
+    panel.entries = []
+    save()
+  }
+}
+
+/// The history a panel gives the `NavigationStack` drawn in it (the DOM reads it by its name, `deckPanel`).
+public struct DeckPanelHistory {
+  public let source: String
+  public let entries: [String]
+  public let change: ([String]) -> Unit
+}
+
+public let deckPanelHistory = EnvironmentKey(
+  "deckPanel",
+  default: DeckPanelHistory(source: "/", entries: [], change: { e in }),
+)
+
+/// A panel's own controls: its grip (drag, or the arrow keys, to move it), and its menu (move, reset, close). They sit at the end of the toolbar of the
+/// panel's screens (`deckPanelActions`), where the original has them; or in `DeckPanelBar` when the screens draw no toolbar.
+public struct DeckPanelActions: View {
+  public let state: DeckState
+  public let panel: DeckPanelState
+  public let title: String
+
+  public var body: some View {
+    HStack(spacing: .xs) {
+      DeckHandle().panelId(panel.id).label(title).onMove { index in state.move(panel.id, to: index) }
+      Menu(Icon(.settings3).size(.md).padding(.sm).role(.button).label("Panel settings")) {
+        Item("Move to the start").onPress { state.move(panel.id, to: 0) }
+        Item("Move to the end").onPress { state.move(panel.id, to: state.panels.count - 1) }
+        Item("Reset width and history").onPress { state.reset(panel.id) }
+        Item("Close panel").destructive().disabled(!state.canRemove).onPress { state.remove(panel.id) }
+      }
+    }
+  }
+}
+
+/// The controls a panel's screens put in their toolbars: a builder, so each toolbar of the panel (a pushed screen's too) makes its own.
+public let deckPanelActions = EnvironmentKey(
+  "deckPanelActions",
+  default: { DeckNoActions() },
+)
+
+/// What a toolbar outside a Deck's panel gets: nothing.
+public struct DeckNoActions: View {
+  public var body: some View { EmptyView() }
+}
+
+/// A header of the panel's own, for screens that draw no toolbar: its title and its controls.
+public struct DeckPanelBar: View {
+  public let state: DeckState
+  public let panel: DeckPanelState
+  public let title: String
+
+  public var body: some View {
+    HStack(spacing: .xs) {
+      Text(title).font(.md).weight(.semibold).lineLimit(1).grow().shrink(.normal)
+      DeckPanelActions(state: state, panel: panel, title: title)
+    }
+    .padding(.horizontal, .md)
+    .frame(width: .full, height: "56")
+  }
+}
+
+/// The Deck: its panels in a row that scrolls along itself, each a card of its own width with a header and its screen, a divider after each that can be resized,
+/// and `add` (the app's "add a panel") at the end. `screen` draws what a panel shows (give it a `NavigationStack`: the panel's own history); `title` names it.
+public struct Deck: View {
+  public let state: DeckState
+  public let title: (DeckPanelState) -> String
+  public let screen: (DeckPanelState) -> View
+  public var add: View? = none
+  /// Whether the Deck draws a header bar of its own on each panel; by default the grip and the menu go into the toolbars of the panel's screens.
+  public var bar: Bool = false
+  /// The room between the panels and from the window's edge, and the panels' corner radius, in points.
+  public var gap: Double = 8.0
+  public var radius: Double = 28.0
+  /// Whether the panels come to rest at the row's start edge when a scroll ends near one.
+  public var snap: Bool = false
+
+  public var body: some View {
+    DeckRow {
+      for panel in state.panels {
+        DeckPanel {
+          VStack(spacing: .none) {
+            if bar { DeckPanelBar(state: state, panel: panel, title: title(panel)) }
+            screen(panel)
+              .environment(deckPanelHistory, DeckPanelHistory(source: panel.source, entries: panel.entries, change: { e in state.navigate(panel.id, e) }))
+              .environment(deckPanelActions, { DeckPanelActions(state: state, panel: panel, title: title(panel)) })
+              .grow()
+              .shrink(.normal)
+          }
+          .frame(width: .full, height: .full)
+        }
+        .panelId(panel.id)
+        .panelWidth(panel.width)
+        .panelGrow(panel.flexible)
+        .resizeRange(state.minWidth, state.maxWidth)
+        .deckActive(state.active == panel.id)
+        .label(title(panel))
+        .id(panel.id)
+        DeckSeparator()
+          .resizeRange(state.minWidth, state.maxWidth)
+          .label("Resize \(title(panel))")
+          .onResize { width in state.resize(panel.id, to: width) }
+          .id("\(panel.id)-separator")
+      }
+      if let add { add.shrink(.never) }
+    }
+    .revealPanel(state.revealId, state.revealKey)
+    .deckGap(gap)
+    .deckRadius(radius)
+    .deckSnap(snap)
+    .label("Deck")
+  }
+}

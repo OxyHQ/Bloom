@@ -1,50 +1,61 @@
 import Bloom
 import AppShell
+import Deck
 
-/// One panel's screen: its own top toolbar, its own scroll and its own soft edge.
-struct DeckScreen: View {
-  public let name: String
+public enum Route: Routable {
+  case home
+  case list
+  case detail(id: String)
+}
+
+/// A screen of a panel: its own top toolbar, scroll and soft edge, and a way to go deeper.
+struct Page: View {
+  public let route: Route
+
+  func title() -> String {
+    switch route {
+    case .home: "Home"
+    case .list: "List"
+    case let .detail(id): "Detail \(id)"
+    }
+  }
+
   public var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: .none) {
+        Button("Open detail").onPress { push(Route.detail(id: title())) }
         for i in 0..<60 {
-          Text("\(name) row \(i)").frame(width: .full, height: .xl).background(.primary)
+          Text("\(title()) row \(i)").frame(width: .full, height: .xl).background(.primary)
         }
       }
     }
-    .topToolbar(TopToolbar(name).scrollEdge(.softToolbar))
+    .topToolbar(TopToolbar(title()).scrollEdge(.softToolbar))
   }
 }
 
-/// A Deck of three panels (the second has a second screen beside its own), the sidebar docked, a slot after the last panel.
 public struct App: View {
   @State private var open = false
-  @State private var names: [String] = ["Home", "Explore", "Profile"]
-  @State private var active: String? = "Home"
-
-  func add() {
-    names = names + ["Panel\(names.count)"]
-  }
-
-  func panels() -> [ShellPanel] {
-    names.map { name in
-      if name == "Explore" {
-        ShellPanel(id: name, content: DeckScreen(name: name), secondary: DeckScreen(name: "Detail"))
-      } else {
-        ShellPanel(id: name, content: DeckScreen(name: name))
-      }
-    }
-  }
+  private let deck = DeckState(
+    key: "check.deck",
+    defaults: [
+      DeckPanelState(id: "deck-0", source: "/"),
+      DeckPanelState(id: "deck-1", source: "/list"),
+      DeckPanelState(id: "deck-2", source: "/list"),
+    ],
+  )
 
   public var body: some View {
     AppShell(
       style: .docked,
       presentation: .framed,
-      sidebar: DeckScreen(name: "Nav"),
-      main: DeckScreen(name: "Main"),
-      deck: panels(),
-      activePanel: active,
-      deckAdd: Button("Add panel").onPress { add() }.frame(width: "120"),
+      sidebar: Page(route: Route.list),
+      main: Page(route: Route.home),
+      deck: Deck(
+        state: deck,
+        title: { panel in panel.id },
+        screen: { panel in NavigationStack(root: Route.home) { route in Page(route: route) } },
+        add: Button("Add panel").onPress { deck.add("/list") }.frame(width: "120").padding(.top, .md),
+      ),
       bar: HStack(spacing: .lg) { Text("Tab Home"); Text("Tab Clips") }.padding(.md).background(.surface),
       drawerOpen: $open
     )

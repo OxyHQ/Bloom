@@ -22,12 +22,10 @@
 //   bounded, each card is a clipped box that holds its screen's scroller. The same card Gemies' shell draws (`--bl-panel-*`).
 // - **Slots** (the extension point, no fork): `sidebar`, `main`, `context` (`none` for none) and `bar` (`none` for none); each a
 //   screen, or a stack of screens.
-// - **Deck** (`deck`: a list of `ShellPanel`): several different panels side by side, in the room beside the sidebar, from `lg`. Each
-//   is a card (`.framed`) of a width of its own (`panelWidth` by default) that holds a screen with its own toolbar, scroller and soft
-//   edge; when they do not fit the deck scrolls across, and the page has no vertical bar. `activePanel` is the panel navigation goes
-//   to (a ring), `deckAdd` is the slot after the last one (the app's "add a panel"), and a panel may hold a `secondary` screen
-//   beside its own, a vertical divider between them. There is no context panel in a Deck. Below `lg` there is no Deck: `main`
-//   (the app hands it the active panel's screen) is the screen, as the compact window always is.
+// - **Deck** (`deck`: BloomUI's `Deck`, docs/adr/0008-deck.md): several different panels side by side. From `lg` it takes the place of `main`, in the room
+//   beside the sidebar (which keeps its width), and the page has no vertical bar: each panel is a card that holds its own screen, scroller and soft edge, and
+//   the Deck scrolls across when they do not fit. There is no context panel with a Deck. Below `lg` there is no Deck: `main` is the screen, as the
+//   compact window always is.
 
 /// How the shell is presented: where its columns sit. The behaviour is the same in each.
 public enum ShellStyle {
@@ -53,20 +51,6 @@ public enum ShellScroll {
   case bounded
 }
 
-/// One panel of a Deck: a screen in its own card, with its own toolbar and scroller.
-public struct ShellPanel {
-  /// Who the panel is: the key it keeps while panels come and go.
-  public let id: String
-  /// The panel's screen.
-  public let content: View
-  /// The panel's width, in points; `none` is the shell's `panelWidth`.
-  public var width: Double? = none
-  /// A second screen beside the first (a list and its detail), a vertical divider between them; `none` for none.
-  public var secondary: View? = none
-  /// The second screen's width, in points.
-  public var secondaryWidth: Double = 320.0
-}
-
 public struct AppShell: View {
   public var style: ShellStyle = .docked
   /// Plain columns, or each panel a card (Mention's `framed`).
@@ -81,14 +65,8 @@ public struct AppShell: View {
   public var context: View? = none
   /// The compact tabs, at the bottom of a window narrower than `lg`; `none` for none.
   public var bar: View? = none
-  /// The Deck's panels, side by side from `lg`; empty is no Deck.
-  public var deck: [ShellPanel] = []
-  /// The Deck's active panel (the one navigation goes to), by `id`; it wears a ring.
-  public var activePanel: String? = none
-  /// The Deck's slot after its last panel (an "add a panel" action); `none` for none.
-  public var deckAdd: View? = none
-  /// A Deck panel's default width, in points.
-  public var panelWidth: Double = 390.0
+  /// BloomUI's `Deck`: from `lg` it takes the place of `main` (a Deck of panels, each with its own screen); `none` for none.
+  public var deck: View? = none
   /// Whether the compact drawer is open (the sidebar over the screen).
   @Binding var drawerOpen: Bool
   /// The sidebar's width, in points.
@@ -102,7 +80,7 @@ public struct AppShell: View {
 
   /// Whether the panels are bounded viewports: only when asked for (a Deck, a split).
   func bounded() -> Bool {
-    if !deck.isEmpty { true } else if let scroll { scroll == .bounded } else { false }
+    if deck != none { true } else if let scroll { scroll == .bounded } else { false }
   }
 
   /// A side column: out of the compact window, in flow from `lg`. Bounded, a cell the height of the window holding a screen;
@@ -156,65 +134,15 @@ public struct AppShell: View {
     }
   }
 
-  /// The Deck: the panels in a row that scrolls across when they do not fit, out of the compact window. Each is a card of its own width
-  /// (a bounded box that holds its screen's scroller); the active one wears a ring. A panel's `secondary` screen sits beside its own.
-  func deckColumns() -> View {
-    ScrollArea {
-      HStack(spacing: .none) {
-        for panel in deck {
-          if presentation == .framed {
-            Card {
-              HStack(spacing: .none) {
-                panel.content.grow().shrink(.normal)
-                if let second = panel.secondary {
-                  Divider().axis(.vertical)
-                  VStack(spacing: .none) { second.grow() }.frame(width: panel.secondaryWidth).shrink(.never)
-                }
-              }
-              .frame(width: .full, height: .full)
-            }
-            .pinned(false)
-            .clipped()
-            .elevation(.none)
-            .outline(panel.id == activePanel ? .medium : .none)
-            .frame(width: panel.width ?? panelWidth)
-            .shrink(.never)
-            .id(panel.id)
-          } else {
-            HStack(spacing: .none) {
-              panel.content.grow().shrink(.normal)
-              if let second = panel.secondary {
-                Divider().axis(.vertical)
-                VStack(spacing: .none) { second.grow() }.frame(width: panel.secondaryWidth).shrink(.never)
-              }
-            }
-            .frame(width: panel.width ?? panelWidth)
-            .shrink(.never)
-            .id(panel.id)
-          }
-        }
-        if let deckAdd { deckAdd.shrink(.never) }
-      }
-      .alignSelf(.stretch)
-    }
-    .axis(.horizontal)
-    .scrollbar(.never)
-    .grow()
-    .shrink(.normal)
-    .frame(height: .full)
-    .hidden()
-    .when(.lg) { v in v.hidden(false) }
-  }
-
   /// The columns of a window from `lg`; in a compact one only the main panel shows. A shell of the main panel alone adds
   /// no column: the screen draws its own.
   func columns() -> View {
-    if !deck.isEmpty {
-      HStack(spacing: gap) {
+    if let deck {
+      HStack(spacing: .none) {
         if let sidebar { column(sidebar, navWidth) }
-        // Compact: the main panel alone; from `lg` the Deck takes its place (a hidden panel is never shown again by the page, only by the width).
+        // Compact: the main panel alone. From `lg` the Deck takes its place and the room that is left (it scrolls across inside it).
         panel().when(.lg) { v in v.hidden() }
-        deckColumns()
+        VStack(spacing: .none) { deck.grow() }.grow().shrink(.normal).hidden().when(.lg) { v in v.hidden(false) }
       }
       .frame(width: .full)
       .grow()

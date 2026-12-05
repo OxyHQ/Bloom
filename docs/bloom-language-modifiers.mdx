@@ -7,7 +7,7 @@ description: Every modifier of the Bloom language: its parameters and their toke
 
 # Bloom language modifiers
 
-Every modifier the language has (707). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its TypeScript signature where the package declares it, and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
+Every modifier the language has (718). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its TypeScript signature where the package declares it, and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
 
 ## Universal modifiers
 
@@ -783,7 +783,7 @@ Web: the pointer over this view is what `group-hover:` styles inside it answer (
 - Category: `accessibility`, what assistive technology reads, and test ids
 - Parameters: a value
 - Signature: `.label(value: string | undefined)`
-- Taken by: every node (universal), and [dialog](bloom-language-nodes.mdx#dialog), [popover](bloom-language-nodes.mdx#popover), [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem), [bottomSheet](bloom-language-nodes.mdx#bottomsheet), [sidebar](bloom-language-nodes.mdx#sidebar), [panel](bloom-language-nodes.mdx#panel), [destination](bloom-language-nodes.mdx#destination), [autoHideBar](bloom-language-nodes.mdx#autohidebar), [resizeHandle](bloom-language-nodes.mdx#resizehandle), [fact](bloom-language-nodes.mdx#fact), [dataColumn](bloom-language-nodes.mdx#datacolumn)
+- Taken by: every node (universal), and [dialog](bloom-language-nodes.mdx#dialog), [popover](bloom-language-nodes.mdx#popover), [deckRow](bloom-language-nodes.mdx#deckrow), [deckPanel](bloom-language-nodes.mdx#deckpanel), [deckSeparator](bloom-language-nodes.mdx#deckseparator), [deckHandle](bloom-language-nodes.mdx#deckhandle), [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem), [bottomSheet](bloom-language-nodes.mdx#bottomsheet), [sidebar](bloom-language-nodes.mdx#sidebar), [panel](bloom-language-nodes.mdx#panel), [destination](bloom-language-nodes.mdx#destination), [autoHideBar](bloom-language-nodes.mdx#autohidebar), [resizeHandle](bloom-language-nodes.mdx#resizehandle), [fact](bloom-language-nodes.mdx#fact), [dataColumn](bloom-language-nodes.mdx#datacolumn)
 
 ### `hint`
 
@@ -1799,6 +1799,72 @@ Clips what it draws to its bounds, rounded by its corner (SwiftUI's `clipped()`)
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Taken by: [card](bloom-language-nodes.mdx#card)
+
+### `panelId`
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Taken by: [deckPanel](bloom-language-nodes.mdx#deckpanel), [deckHandle](bloom-language-nodes.mdx#deckhandle)
+
+### `panelWidth`
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Taken by: [deckPanel](bloom-language-nodes.mdx#deckpanel)
+
+### `resizeRange`
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value; a value
+- Taken by: [deckPanel](bloom-language-nodes.mdx#deckpanel), [deckSeparator](bloom-language-nodes.mdx#deckseparator)
+
+### `deckActive`
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value (optional)
+- Taken by: [deckPanel](bloom-language-nodes.mdx#deckpanel)
+
+### `onResize`
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Taken by: [deckSeparator](bloom-language-nodes.mdx#deckseparator)
+
+### `onMove`
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Taken by: [deckHandle](bloom-language-nodes.mdx#deckhandle)
+
+### `revealPanel`
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value; a value
+- Taken by: [deckRow](bloom-language-nodes.mdx#deckrow)
+
+### `panelGrow`
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value (optional)
+- Taken by: [deckPanel](bloom-language-nodes.mdx#deckpanel)
+
+### `deckGap`
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Taken by: [deckRow](bloom-language-nodes.mdx#deckrow)
+
+### `deckRadius`
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Taken by: [deckRow](bloom-language-nodes.mdx#deckrow)
+
+### `deckSnap`
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value (optional)
+- Taken by: [deckRow](bloom-language-nodes.mdx#deckrow)
 
 ### `leadingView`
 

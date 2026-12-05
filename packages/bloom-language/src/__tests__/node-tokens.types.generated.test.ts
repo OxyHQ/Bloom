@@ -711,6 +711,22 @@ type actionChecks = [
   Expect<"action.tint(tint: engagementTone)", Ok<At<View<'Action'>['tint'], '0'>, S['engagementTone']>>,
 ];
 
+type deckRowChecks = [
+  Expect<'deckRow: the universal modifiers', Universal<View<'DeckRow'>, "label">>,
+];
+
+type deckPanelChecks = [
+  Expect<'deckPanel: the universal modifiers', Universal<View<'DeckPanel'>, "label">>,
+];
+
+type deckSeparatorChecks = [
+  Expect<'deckSeparator: the universal modifiers', Universal<View<'DeckSeparator'>, "label">>,
+];
+
+type deckHandleChecks = [
+  Expect<'deckHandle: the universal modifiers', Universal<View<'DeckHandle'>, "label">>,
+];
+
 type actionBarChecks = [
   Expect<'actionBar: the universal modifiers', Universal<View<'ActionBar'>>>,
   Expect<"actionBar.size(size: controlSize)", Ok<At<View<'ActionBar'>['size'], '0'>, S['controlSize']>>,

@@ -7,7 +7,7 @@ description: Every node of the Bloom language: its constructors, the token sets 
 
 # Bloom language nodes
 
-Every node kind the language has (445), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
+Every node kind the language has (449), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
 
 The root, `@oxy.so/bloom-language`, holds the language's views, modifiers and values; each family of nodes is an entry of its own (`@oxy.so/bloom-language/<family>`), so an app's bundle carries only the families it imports. Each node names the module it is imported from.
 
@@ -53,6 +53,10 @@ This page is generated from `packages/bloom-language/spec/language.json` and the
 | [bottomBar](#bottombar) | `BottomBar` | `@oxy.so/bloom-language` |
 | [tab](#tab) | `Tab` | `@oxy.so/bloom-language` |
 | [action](#action) | `Action` | `@oxy.so/bloom-language` |
+| [deckRow](#deckrow) | `DeckRow` |  |
+| [deckPanel](#deckpanel) | `DeckPanel` |  |
+| [deckSeparator](#deckseparator) | `DeckSeparator` |  |
+| [deckHandle](#deckhandle) | `DeckHandle` |  |
 | [actionBar](#actionbar) | `ActionBar` | `@oxy.so/bloom-language` |
 | [actionGroup](#actiongroup) | `ActionGroup` | `@oxy.so/bloom-language` |
 | [lottie](#lottie) | `Lottie` | `@oxy.so/bloom-language` |
@@ -1128,6 +1132,55 @@ Modifiers:
 - [`.count()`](bloom-language-modifiers.mdx#count) `(value: number | null | undefined)`
 - [`.active()`](bloom-language-modifiers.mdx#active) `(value: boolean | undefined)`
 - [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: EngagementTone)`
+
+And every universal modifier.
+
+### `deckRow`
+
+- `DeckRow(…)`
+
+Modifiers:
+
+- [`.revealPanel()`](bloom-language-modifiers.mdx#revealpanel)
+- [`.deckGap()`](bloom-language-modifiers.mdx#deckgap)
+- [`.deckRadius()`](bloom-language-modifiers.mdx#deckradius)
+- [`.deckSnap()`](bloom-language-modifiers.mdx#decksnap)
+
+And every universal modifier.
+
+### `deckPanel`
+
+- `DeckPanel(…)`
+
+Modifiers:
+
+- [`.panelId()`](bloom-language-modifiers.mdx#panelid)
+- [`.panelWidth()`](bloom-language-modifiers.mdx#panelwidth)
+- [`.panelGrow()`](bloom-language-modifiers.mdx#panelgrow)
+- [`.resizeRange()`](bloom-language-modifiers.mdx#resizerange)
+- [`.deckActive()`](bloom-language-modifiers.mdx#deckactive)
+
+And every universal modifier.
+
+### `deckSeparator`
+
+- `DeckSeparator(…)`
+
+Modifiers:
+
+- [`.resizeRange()`](bloom-language-modifiers.mdx#resizerange)
+- [`.onResize()`](bloom-language-modifiers.mdx#onresize)
+
+And every universal modifier.
+
+### `deckHandle`
+
+- `DeckHandle(…)`
+
+Modifiers:
+
+- [`.panelId()`](bloom-language-modifiers.mdx#panelid)
+- [`.onMove()`](bloom-language-modifiers.mdx#onmove)
 
 And every universal modifier.
 

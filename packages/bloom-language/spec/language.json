@@ -1778,6 +1778,17 @@
     "outline": ["cardBorder"],
     "clipped": ["value?"],
     "pinned": ["value?"],
+    "panelId": ["value"],
+    "panelWidth": ["value"],
+    "resizeRange": ["value", "value"],
+    "deckActive": ["value?"],
+    "onResize": ["value"],
+    "onMove": ["value"],
+    "revealPanel": ["value", "value"],
+    "panelGrow": ["value?"],
+    "deckGap": ["value"],
+    "deckRadius": ["value"],
+    "deckSnap": ["value?"],
     "leadingView": ["children"],
     "selected": ["value?"],
     "highlighted": ["value?"],
@@ -2954,6 +2965,26 @@
       "constructors": ["Action"],
       "modifiers": ["count", "active", "tint"],
       "tint": "engagementTone"
+    },
+    "deckRow": {
+      "constructors": ["DeckRow"],
+      "signature": ["...children"],
+      "modifiers": ["revealPanel", "deckGap", "deckRadius", "deckSnap", "label"]
+    },
+    "deckPanel": {
+      "constructors": ["DeckPanel"],
+      "signature": ["...children"],
+      "modifiers": ["panelId", "panelWidth", "panelGrow", "resizeRange", "deckActive", "label"]
+    },
+    "deckSeparator": {
+      "constructors": ["DeckSeparator"],
+      "signature": [],
+      "modifiers": ["resizeRange", "onResize", "label"]
+    },
+    "deckHandle": {
+      "constructors": ["DeckHandle"],
+      "signature": [],
+      "modifiers": ["panelId", "onMove", "label"]
     },
     "actionBar": {
       "constructors": ["ActionBar"],
@@ -5516,6 +5547,10 @@
     "BottomBar": ["...children"],
     "Tab": ["string", "icon"],
     "Action": ["icon", "string", "value?"],
+    "DeckRow": ["...children"],
+    "DeckPanel": ["...children"],
+    "DeckSeparator": [],
+    "DeckHandle": [],
     "ActionBar": ["...children"],
     "ActionGroup": ["...children"],
     "Lottie": ["string"],
@@ -5958,6 +5993,8 @@
     "contentGrows",
     "count",
     "coverFill",
+    "deckActive",
+    "deckSnap",
     "detached",
     "disabled",
     "divider",
@@ -6030,6 +6067,7 @@
     "opaque",
     "ownScreen",
     "page",
+    "panelGrow",
     "peek",
     "pinned",
     "portrait",
@@ -6045,6 +6083,7 @@
     "resetKey",
     "resizable",
     "revealOnHover",
+    "revealPanel",
     "revealsOnAppear",
     "role",
     "round",

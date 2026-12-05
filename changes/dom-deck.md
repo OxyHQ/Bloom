@@ -1,0 +1,18 @@
+---
+package: '@oxy.so/bloom-language'
+bump: minor
+section: Added
+---
+
+- BloomUI's `Deck` (ADR 0008): several different panels side by side, each a card of the shared frame with its own screen, scroller and soft edge, in a row
+  that scrolls along itself (the document has no vertical bar). The panels share the room that is left up to the widest (a panel that was resized keeps its
+  width), `DeckState` holds them (their order, widths and histories, the active one) and saves them under a key. The DOM nodes `DeckRow`, `DeckPanel`,
+  `DeckSeparator` (`role="separator"`, a drag or the arrow keys resize the panel before it, within its range) and `DeckHandle` (a drag moves a panel while the
+  others make way, or the arrow keys, Home and End; announced through a live region) and their modifiers (`.panelId`, `.panelWidth`, `.panelGrow`,
+  `.resizeRange`, `.deckActive`, `.onResize`, `.onMove`, `.revealPanel`, `.deckGap`, `.deckRadius`, `.deckSnap`). A new panel is scrolled into view once.
+- A top toolbar drawn in a Deck's panel carries the panel's controls (`deckPanelActions`: its grip and its settings menu) at the end of its actions.
+- `AppShell(deck:)`: a Deck takes the place of `main` from `lg`, in the room beside the sidebar, which keeps its width; below `lg` there is no Deck.
+- `Tabs` is a row that scrolls along itself when it does not fit: no bar, its ends fade where there is more (a scroll-driven mask), and the chosen tab is
+  brought into view when it changes.
+- A scroll region is never larger than its cell (`.bl-scroll { max-width: 100% }`): a ZStack's centred cell gave a scroller the width of its longest row.
+- A sticky panel card (`Card.pinned().sticky()`) is held its gap from the window's edge, as its frame is.

@@ -49,19 +49,38 @@ fn the_app_shell_draws_on_the_dom() {
     assert!(out.code.contains("m$pinned(Card(m$grow("), "{}", out.code);
 }
 
+const DECK: &str = include_str!("../../../../bloom-ui/Sources/Deck/Deck.bloom");
+
+/// BloomUI's `Deck` (ADR 0008): the row, a card for each panel at its width, the divider and the grip, with the panel's own history and toolbar controls.
 #[test]
-fn the_deck_is_a_row_of_cards_that_scrolls_across() {
+fn the_deck_draws_its_row_panels_dividers_and_grips() {
     let root = package("deck");
-    let path = root.join("Sources/Shell/AppShell.bloom");
+    std::fs::write(root.join("Sources/Shell/Deck.bloom"), DECK).unwrap();
+    let path = root.join("Sources/Shell/Deck.bloom");
     let options =
         Options { renderer: Renderer::Dom, platform: Some(bloom_lang::Platform::Web), ..Options::default() };
-    let out = compiled(path, options);
+    let out = std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(move || compile(DECK, &path.to_string_lossy(), &options))
+        .unwrap()
+        .join()
+        .unwrap();
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    // The panels sit in a horizontal scroller, each a clipped (not pinned) card of its own width that never shrinks, keyed by its id.
-    assert!(out.code.contains("m$axis(ScrollArea("), "{}", out.code);
-    assert!(out.code.contains("\"horizontal\""), "{}", out.code);
-    assert!(out.code.contains("m$pinned(Card("), "{}", out.code);
-    assert!(out.code.contains("m$outline("), "the active panel's ring: {}", out.code);
-    // A panel's second screen is beside the first, a vertical divider between them.
-    assert!(out.code.contains("Divider("), "{}", out.code);
+    for part in [
+        "DeckRow(",
+        "DeckPanel(",
+        "DeckSeparator(",
+        "DeckHandle(",
+        "m$panelWidth(",
+        "m$panelGrow(",
+        "m$resizeRange(",
+        "m$onResize(",
+        "m$onMove(",
+        "m$revealPanel(",
+        "m$deckSnap(",
+        "\"deckPanel\"",
+        "\"deckPanelActions\"",
+    ] {
+        assert!(out.code.contains(part), "{part}: {}", out.code);
+    }
 }

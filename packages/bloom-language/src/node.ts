@@ -913,6 +913,17 @@ export interface ValueModifiers {
   outline: CardBorder;
   clipped: boolean;
   pinned: boolean;
+  panelId: string;
+  panelWidth: number;
+  resizeRange: readonly [number, number];
+  deckActive: boolean;
+  onResize: (width: number) => void;
+  onMove: (index: number) => void;
+  revealPanel: readonly [string | undefined, string | undefined];
+  panelGrow: boolean;
+  deckGap: number;
+  deckRadius: number;
+  deckSnap: boolean;
   leadingView: readonly Child[];
   selected: boolean | AnyBinding;
   highlighted: boolean;
@@ -3799,6 +3810,50 @@ export class Node {
   }
   pinned(value = true): Node {
     return this.set('pinned', value);
+  }
+  /** A Deck panel's key (`DeckPanel`, `DeckHandle`): the DOM's panels and grips find each other by it. */
+  panelId(value: string): Node {
+    return this.set('panelId', value);
+  }
+  /** A Deck panel's width, in points. */
+  panelWidth(value: number): Node {
+    return this.set('panelWidth', value);
+  }
+  /** The widths a Deck panel may be resized between, in points. */
+  resizeRange(min: number, max: number): Node {
+    return this.set('resizeRange', [min, max] as const);
+  }
+  /** A Deck's active panel: the one that is ringed. */
+  deckActive(value = true): Node {
+    return this.set('deckActive', value);
+  }
+  /** A Deck divider's drag or key resized the panel before it: its new width. */
+  onResize(value: (width: number) => void): Node {
+    return this.set('onResize', value);
+  }
+  /** A Deck panel's grip moved it: the place it goes to. */
+  onMove(value: (index: number) => void): Node {
+    return this.set('onMove', value);
+  }
+  /** A Deck panel takes its share of the room that is left (up to the widest), until it is resized. */
+  panelGrow(value = true): Node {
+    return this.set('panelGrow', value);
+  }
+  /** The room between a Deck's panels and from the window's edge, in points. */
+  deckGap(value: number): Node {
+    return this.set('deckGap', value);
+  }
+  /** A Deck's panels' corner radius, in points. */
+  deckRadius(value: number): Node {
+    return this.set('deckRadius', value);
+  }
+  /** A Deck's panels come to rest at the row's start edge. */
+  deckSnap(value = true): Node {
+    return this.set('deckSnap', value);
+  }
+  /** A Deck row brings the panel `id` into view once for each different `key`. */
+  revealPanel(id: string | undefined, key: string | undefined): Node {
+    return this.set('revealPanel', [id, key] as const);
   }
   leadingView(...value: Child[]): Node {
     return this.set('leadingView', value);

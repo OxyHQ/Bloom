@@ -4,7 +4,7 @@ import { bind, el, insert, type Child, type Node } from './core';
 import { $env, environmentValues, ownCall } from './environment';
 import { RiArrowLeftLine } from './glyphs.generated';
 import { Button, Icon, type BloomElement } from './nodes';
-import { isGetter, onCleanup, untrack, type Value } from './reactive';
+import { $v, context, isGetter, onCleanup, untrack, type Value } from './reactive';
 
 // Chrome is outside the scroller. Publish its size only on layout changes; scrolling needs no JS.
 export function measureReadingEdge(chrome: HTMLElement, side: 'top' | 'bottom') {
@@ -190,6 +190,13 @@ export function TopToolbar(title?: Child): BloomElement {
   // A toolbar drawn in a screen pushed over another has its Back (the navigator gives it, `navigationBack`): a later `.onBack` replaces or removes it.
   const pushedBack = untrack($env(environmentValues.navigationBack));
   if (pushedBack) (topToolbar.$own.onBack as (action: () => void) => void)(pushedBack);
+  // A toolbar drawn in a Deck's panel carries the panel's own controls (its grip, its menu): the Deck gives a builder, `deckPanelActions`, and each toolbar of the
+  // panel (the screen's, a pushed screen's) builds its own set at the end of its actions, so the controls are in the header as the panel's screens draw it.
+  const panelActions = context()?.env?.get('deckPanelActions');
+  if (panelActions !== undefined) {
+    const build = $v(panelActions) as (() => Child) | undefined;
+    if (typeof build === 'function') insert(trailing, untrack(build));
+  }
   return topToolbar;
 }
 
