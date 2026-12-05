@@ -2974,9 +2974,16 @@ impl<'a> Emitter<'a> {
                     }
                 }
             }
+            // An Optional last value the pattern does not name is `none` in every path that opens the case
+            // (`@route("/@:username")` for `profile(username:, tab: String?)`): there is no segment to read it from.
+            let unnamed_optional = optional_at.filter(|i| !pattern.params().contains(&labels[*i].as_str()));
+            if let Some(i) = unnamed_optional {
+                values[i] = Some("null".into());
+            }
             if !convertible || values.iter().any(|v| v.is_none()) {
                 continue;
             }
+            let optional_last = optional_last && unnamed_optional.is_none();
             let full = pattern.segments.len();
             let size = if absent_ok
                 || (optional_last && pattern.segments.last().is_some_and(|s| s.prefix.is_empty()))
@@ -2998,7 +3005,7 @@ impl<'a> Emitter<'a> {
                 .collect();
             let cond = std::iter::once(size).chain(conds).collect::<Vec<_>>().join(" && ");
             let _ = writeln!(out, "      run {{\n        if ({cond}) {{");
-            let optional_index = optional_at;
+            let optional_index = optional_at.filter(|_| optional_last);
             for (i, value) in values.iter().enumerate() {
                 let mut value = value.clone().unwrap_or_default();
                 if optional_index == Some(i) {
@@ -3009,7 +3016,7 @@ impl<'a> Emitter<'a> {
             }
             // A value that did not convert (`"abc".toLongOrNull()`) is no match: the next case is tried.
             let required: Vec<String> =
-                (0..n).filter(|i| optional_index != Some(*i)).map(|i| format!("v{i} != null")).collect();
+                (0..n).filter(|i| optional_at != Some(*i)).map(|i| format!("v{i} != null")).collect();
             let guard =
                 if required.is_empty() { String::new() } else { format!("if ({}) ", required.join(" && ")) };
             let args: Vec<String> = (0..n).map(|i| format!("v{i}")).collect();
