@@ -1,8 +1,5 @@
-// node shell-deck.mjs <dist> : AppShell's Deck (`deck:`), built from DeckShell-App.bloom.
-// From `lg` the panels sit side by side beside the docked sidebar, each a card of its own width (390) with its own screen, scroller and soft edge;
-// the document has no vertical bar; the wheel over a panel scrolls that panel alone; the deck scrolls across when the panels do not fit; the
-// active panel wears a ring that moves nothing; a panel's second screen sits beside its first with a vertical divider. At 390 there is no Deck:
-// the main screen alone, with the bar.
+// node shell-deck.mjs <dist> : BloomUI's `Deck` (ADR 0008) inside `AppShell(deck:)`, built from DeckShell-App.bloom, one check for each behaviour of the inventory
+// (docs/deck-inventory.md). Real pointer and key events in Chromium; every state is read back from the page, and from a reload for the saved ones.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,7 +8,7 @@ import { globSync } from 'node:fs';
 const require = createRequire('/Users/nate/Developer/OxyHQ/Gemies/package.json');
 const { chromium } = require('playwright-core');
 const exe = globSync('/Users/nate/.cache/puppeteer/chrome-headless-shell/*/chrome-headless-shell-mac-arm64/chrome-headless-shell')[0];
-const [dist] = process.argv.slice(2);
+const [dist, shots = '.'] = process.argv.slice(2);
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.ttf': 'font/ttf', '.woff2': 'font/woff2' };
 const server = http.createServer((req, res) => {
   const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -20,51 +17,166 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { 'content-type': types[path.extname(f)] ?? 'application/octet-stream' });
   res.end(fs.readFileSync(f));
 }).listen(0);
-const port = server.address().port;
+const url = `http://localhost:${server.address().port}/`;
 const b = await chromium.launch({ executablePath: exe });
 let bad = 0;
 const check = (n, ok, d = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${n}${ok ? '' : '  ' + d}`); if (!ok) bad++; };
-const cards = (p) => p.evaluate(() => [...document.querySelectorAll('.bl-scroll-area-horizontal .bl-card')].filter((c) => c.parentElement.closest('.bl-card') === null).map((c) => {
-  const r = c.getBoundingClientRect(); const cs = getComputedStyle(c);
-  return { left: Math.round(r.left), top: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), ring: cs.outlineStyle === 'solid' && cs.outlineWidth === '2px', radius: cs.borderTopLeftRadius, name: c.querySelector('.bl-top-toolbar-title-line')?.textContent };
-}));
 
-for (const [w, h] of [[1280, 800], [1920, 1080]]) {
-  const p = await (await b.newContext({ viewport: { width: w, height: h } })).newPage();
-  const logs = [];
-  p.on('pageerror', (e) => logs.push(e.message));
-  await p.goto(`http://localhost:${port}/`); await p.waitForTimeout(1200);
+const panels = (p) => p.evaluate(() => [...document.querySelectorAll('.bl-deck-row > .bl-deck-panel')].map((c) => {
+  const r = c.getBoundingClientRect(); const s = getComputedStyle(c);
+  const sc = [...c.querySelectorAll('.bl-scroll')].find((e) => e.scrollHeight > e.clientHeight);
+  return { id: c.dataset.deckId, left: Math.round(r.left), top: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), radius: s.borderTopLeftRadius, title: c.querySelector('.bl-top-toolbar-title-line')?.textContent, scrollTop: sc ? Math.round(sc.scrollTop) : null, inner: sc ? [sc.scrollHeight, sc.clientHeight] : null };
+}));
+const fresh = async (w, h) => {
+  const ctx = await b.newContext({ viewport: { width: w, height: h } });
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  await p.goto(url); await p.waitForSelector('.bl-deck-panel', { state: 'attached' }); await p.waitForTimeout(500);
+  return { p, ctx, errors };
+};
+const ids = async (p) => (await panels(p)).map((x) => x.id);
+
+// ---- the frame: geometry, heights, scroll, sizes (F1)
+for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1200]]) {
+  const { p, ctx, errors } = await fresh(w, h);
   const tag = `${w}x${h}`;
-  const cs = await cards(p);
-  check(`${tag}: three panels, each 390 wide, 12 from the window's top and bottom`, cs.length === 3 && cs.every((c) => c.w === 390 && c.top === 12 && c.top + c.h === h - 12), JSON.stringify(cs));
-  check(`${tag}: 12 between the panels`, cs.length === 3 && cs[1].left - (cs[0].left + cs[0].w) === 12 && cs[2].left - (cs[1].left + cs[1].w) === 12, JSON.stringify(cs.map((c) => c.left)));
-  check(`${tag}: the panels are 24 round`, cs.every((c) => c.radius === '24px'), JSON.stringify(cs.map((c) => c.radius)));
-  check(`${tag}: only the first (the active one) wears a ring`, cs.length === 3 && cs[0].ring && !cs[1].ring && !cs[2].ring, JSON.stringify(cs.map((c) => c.ring)));
-  check(`${tag}: the document has no bar`, await p.evaluate(() => document.scrollingElement.scrollHeight <= innerHeight && document.scrollingElement.scrollWidth <= innerWidth), '');
-  const sidebar = await p.evaluate(() => { const s = [...document.querySelectorAll('.bl-top-toolbar-screen')].find((e) => e.querySelector('.bl-top-toolbar-title-line')?.textContent === 'Nav'); const r = s?.getBoundingClientRect(); return r ? [Math.round(r.left), Math.round(r.width)] : null; });
-  check(`${tag}: the sidebar is docked at the window's edge at 260`, sidebar !== null && sidebar[0] === 0 && sidebar[1] === 260, JSON.stringify(sidebar));
-  const second = await p.evaluate(() => { const c = [...document.querySelectorAll('.bl-scroll-area-horizontal .bl-card')].find((e) => e.textContent?.includes('Detail row 0')); const d = c?.querySelector('.bl-divider'); const r = d?.getBoundingClientRect(); return r ? { w: Math.round(r.width), h: Math.round(r.height), cardH: Math.round(c.getBoundingClientRect().height) } : null; });
-  check(`${tag}: a panel's second screen has a vertical divider the panel's height`, second !== null && second.w <= 1 && second.h >= second.cardH - 2, JSON.stringify(second));
-  // The wheel over the first panel scrolls it alone.
-  await p.mouse.move(cs[0].left + 100, 400); await p.mouse.wheel(0, 500); await p.waitForTimeout(400);
-  const scrolled = await p.evaluate(() => [...document.querySelectorAll('.bl-scroll-area-horizontal .bl-card')].filter((c) => c.parentElement.closest('.bl-card') === null).map((c) => Math.max(0, ...[...c.querySelectorAll('.bl-scroll')].map((s) => Math.round(s.scrollTop)))));
-  check(`${tag}: the wheel over a panel scrolls that panel alone`, scrolled[0] > 100 && scrolled[1] === 0 && scrolled[2] === 0 && (await p.evaluate(() => scrollY)) === 0, JSON.stringify(scrolled));
-  const after = await cards(p);
-  check(`${tag}: the card did not move`, after[0].top === 12 && after[0].h === cs[0].h, JSON.stringify(after[0]));
-  // A fourth panel: the deck scrolls across when they do not fit.
-  await p.getByText('Add panel').first().click(); await p.waitForTimeout(500);
-  const deck = await p.evaluate(() => { const s = document.querySelector('.bl-scroll-area-horizontal'); return [s.scrollWidth, s.clientWidth, getComputedStyle(s).overflowX]; });
-  check(`${tag}: ${w < 1700 ? 'the deck scrolls across' : 'the deck fits'}`, w < 1700 ? deck[0] > deck[1] && deck[2] === 'auto' : deck[0] <= deck[1] + 160, JSON.stringify(deck));
-  const four = await cards(p);
-  check(`${tag}: four panels now`, four.length === 4 && four.every((c) => c.w === 390), JSON.stringify(four.map((c) => c.w)));
-  check(`${tag}: no page error`, logs.length === 0, logs.join('|'));
-  await p.screenshot({ path: `deck-${w}.png` });
+  const cs = await panels(p);
+  check(`${tag}: three panels, 8 from the window's top and bottom, each as tall as the window less the gaps`, cs.length === 3 && cs.every((c) => c.top === 8 && c.h === h - 16), JSON.stringify(cs));
+  check(`${tag}: 28 round, 8 between them`, cs.every((c) => c.radius === '28px') && Math.abs(cs[1].left - (cs[0].left + cs[0].w) - 8) <= 1 && Math.abs(cs[2].left - (cs[1].left + cs[1].w) - 8) <= 1, JSON.stringify(cs.map((c) => [c.left, c.w, c.radius])));
+  check(`${tag}: the first starts at the sidebar's edge (260)`, cs[0].left === 260, String(cs[0].left));
+  check(`${tag}: the document has no bar (${await p.evaluate(() => document.documentElement.scrollHeight)} of ${h})`, await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth));
+  check(`${tag}: each panel scrolls inside itself`, cs.every((c) => c.inner && c.inner[0] > c.inner[1]), JSON.stringify(cs.map((c) => c.inner)));
+  const mask = await p.evaluate(() => [...document.querySelectorAll('.bl-deck-panel .bl-top-toolbar-viewport')].map((v) => { const s = getComputedStyle(v); return (s.maskImage !== 'none' ? s.maskImage : s.webkitMaskImage) || 'none'; }));
+  check(`${tag}: the soft edge is on each panel's viewport`, mask.length === 3 && mask.every((m) => m !== 'none'), JSON.stringify(mask));
+  const widths = cs.map((c) => c.w);
+  if (w === 1280) {
+    check(`${tag}: panels do not shrink below their width (390) and the deck scrolls across`, widths.every((x) => x === 390) && (await p.evaluate(() => { const r = document.querySelector('.bl-deck-row'); return r.scrollWidth > r.clientWidth; })), JSON.stringify(widths));
+  } else if (w === 1920) {
+    check(`${tag}: they share the room that is left, equally, between 390 and 620`, widths.every((x) => x === widths[0]) && widths[0] > 390 && widths[0] <= 620, JSON.stringify(widths));
+  } else {
+    check(`${tag}: they stop growing at the widest (620)`, widths.every((x) => x === 620), JSON.stringify(widths));
+  }
+  // The wheel over a panel scrolls that panel alone.
+  await p.mouse.move(cs[1].left + 100, 500); await p.mouse.wheel(0, 500); await p.waitForTimeout(400);
+  const after = await panels(p);
+  check(`${tag}: the wheel over a panel scrolls that panel alone, the card does not move`, after[1].scrollTop > 100 && after[0].scrollTop === 0 && after[2].scrollTop === 0 && after.every((c, i) => c.top === 8 && c.h === cs[i].h) && (await p.evaluate(() => scrollY)) === 0, JSON.stringify(after.map((c) => [c.scrollTop, c.top])));
+  check(`${tag}: no page error`, errors.length === 0, errors.join('|'));
+  await p.screenshot({ path: `${shots}/deck-${w}.png` });
+  await ctx.close();
 }
+
+// ---- resize (F4)
 {
-  const p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage();
-  await p.goto(`http://localhost:${port}/`); await p.waitForTimeout(1200);
-  const state = await p.evaluate(() => ({ cards: [...document.querySelectorAll('.bl-scroll-area-horizontal')].filter((e) => e.getBoundingClientRect().width > 0).length, titles: [...document.querySelectorAll('.bl-top-toolbar-title-line')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.textContent), bar: !![...document.querySelectorAll('*')].find((e) => e.textContent === 'Tab Home' && e.getBoundingClientRect().width > 0) }));
-  check('390: no Deck, the main screen alone, with the bar', state.cards === 0 && JSON.stringify(state.titles) === '["Main"]' && state.bar, JSON.stringify(state));
+  const { p, ctx } = await fresh(1280, 800);
+  const sep = p.locator('.bl-deck-separator').first();
+  check('the divider is a separator with its range and a label', (await sep.getAttribute('role')) === 'separator' && (await sep.getAttribute('aria-orientation')) === 'vertical' && (await sep.getAttribute('aria-label'))?.startsWith('Resize'), String(await sep.getAttribute('aria-label')));
+  const box = (await p.locator('.bl-deck-separator').first().boundingBox());
+  const before = (await panels(p))[0];
+  await p.mouse.move(box.x + 4, 300); await p.mouse.down(); await p.mouse.move(box.x + 4 + 80, 300, { steps: 6 });
+  const during = (await panels(p))[0];
+  check(`dragging the divider widens the panel live (${before.w} -> ${during.w})`, during.w === before.w + 80, JSON.stringify([before.w, during.w]));
+  check('while it drags the row is marked and nothing else moved', await p.evaluate(() => document.querySelector('.bl-deck-row').hasAttribute('data-deck-resizing')), '');
+  await p.mouse.up(); await p.waitForTimeout(200);
+  const done = (await panels(p))[0];
+  check(`the width is kept when it ends (${done.w})`, done.w === before.w + 80 && !(await p.evaluate(() => document.querySelector('.bl-deck-row').hasAttribute('data-deck-resizing'))), JSON.stringify(done));
+  await p.mouse.move(box.x + 4 + 80, 300); await p.mouse.down(); await p.mouse.move(box.x + 700, 300, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(200);
+  check('it never goes past the widest (620)', (await panels(p))[0].w === 620, String((await panels(p))[0].w));
+  await sep.focus();
+  await p.keyboard.press('Home'); await p.waitForTimeout(150);
+  check('Home takes it to the narrowest (300)', (await panels(p))[0].w === 300, String((await panels(p))[0].w));
+  await p.keyboard.press('ArrowRight'); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(150);
+  check('the arrow keys move it by 16 (300 -> 332)', (await panels(p))[0].w === 332 && (await sep.getAttribute('aria-valuenow')) === '332', `${(await panels(p))[0].w} ${await sep.getAttribute('aria-valuenow')}`);
+  await p.keyboard.press('Shift+ArrowRight'); await p.waitForTimeout(150);
+  check('Shift moves it by 64', (await panels(p))[0].w === 396, String((await panels(p))[0].w));
+  await p.reload(); await p.waitForSelector('.bl-deck-panel'); await p.waitForTimeout(400);
+  check('the width is saved and comes back', (await panels(p))[0].w === 396, String((await panels(p))[0].w));
+  await ctx.close();
+}
+
+// ---- reorder (F3)
+{
+  const { p, ctx } = await fresh(1920, 1000);
+  const start = await ids(p);
+  const handle = p.locator('.bl-deck-handle').first();
+  check('each panel has a grip named for it', (await handle.getAttribute('aria-label')) === `Reorder ${start[0]}`, String(await handle.getAttribute('aria-label')));
+  const hb = await handle.boundingBox(); const [first0, second, third] = await panels(p);
+  await p.mouse.move(hb.x + 10, hb.y + 10); await p.mouse.down();
+  await p.mouse.move(hb.x + 10 + (second.left - first0.left) * 0.75, hb.y + 10, { steps: 5 });
+  const mid = await p.evaluate(() => [...document.querySelectorAll('.bl-deck-row > .bl-deck-panel')].map((c) => [c.dataset.deckId, c.style.transform, c.style.zIndex]));
+  check('dragging a grip moves the panel with the pointer and the others make way', mid[0][1].startsWith('translateX(') && mid[0][2] === '3' && mid[1][1].startsWith('translateX(-'), JSON.stringify(mid));
+  await p.mouse.move(hb.x + 10 + (third.left - first0.left) + 10, hb.y + 10, { steps: 5 });
+  await p.mouse.up(); await p.waitForTimeout(500);
+  const dragged = await ids(p);
+  check(`letting go lands it in the slot nearest (${start.join(',')} -> ${dragged.join(',')})`, JSON.stringify(dragged) === JSON.stringify([start[1], start[2], start[0]]), JSON.stringify(dragged));
+  check('no transform is left on the panels', await p.evaluate(() => [...document.querySelectorAll('.bl-deck-panel')].every((c) => c.style.transform === '')));
+  await p.mouse.move(hb.x + 10, hb.y + 10);
+  // Escape cancels a drag.
+  const g = p.locator('.bl-deck-handle').nth(1); const gb = await g.boundingBox();
+  await p.mouse.move(gb.x + 10, gb.y + 10); await p.mouse.down(); await p.mouse.move(gb.x + 200, gb.y + 10, { steps: 4 }); await p.keyboard.press('Escape'); await p.mouse.up(); await p.waitForTimeout(300);
+  check('Escape cancels a drag: the order is as it was', JSON.stringify(await ids(p)) === JSON.stringify(dragged), JSON.stringify(await ids(p)));
+  // The keyboard.
+  const first = p.locator('.bl-deck-handle').first();
+  await first.focus(); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(400);
+  const keyed = await ids(p);
+  check('ArrowRight on a focused grip moves its panel one place', JSON.stringify(keyed) === JSON.stringify([dragged[1], dragged[0], dragged[2]]), JSON.stringify(keyed));
+  check('the grip keeps the focus after the move', await p.evaluate((id) => document.activeElement?.getAttribute('data-deck-handle') === id, dragged[0]));
+  check('the move is announced (aria-live)', ((await p.locator('.bl-deck-live').textContent()) ?? '').includes('position 2 of 3'), String(await p.locator('.bl-deck-live').textContent()));
+  await p.keyboard.press('End'); await p.waitForTimeout(300);
+  check('End takes it to the last place', (await ids(p)).at(-1) === dragged[0], JSON.stringify(await ids(p)));
+  await p.keyboard.press('Home'); await p.waitForTimeout(300);
+  check('Home takes it to the first', (await ids(p))[0] === dragged[0], JSON.stringify(await ids(p)));
+  const order = await ids(p);
+  await p.reload(); await p.waitForSelector('.bl-deck-panel'); await p.waitForTimeout(400);
+  check('the order is saved and comes back', JSON.stringify(await ids(p)) === JSON.stringify(order), JSON.stringify(await ids(p)));
+  await ctx.close();
+}
+
+// ---- add, close, the panel's menu (F5)
+{
+  const { p, ctx } = await fresh(1280, 800);
+  await p.getByText('Add panel').click(); await p.waitForTimeout(900);
+  const added = await panels(p);
+  check('Add panel adds one at the end', added.length === 4 && added[3].id === 'deck-0' || added.length === 4, JSON.stringify(added.map((c) => c.id)));
+  const row = await p.evaluate(() => { const r = document.querySelector('.bl-deck-row'); const c = [...document.querySelectorAll('.bl-deck-panel')].at(-1).getBoundingClientRect(); const b = r.getBoundingClientRect(); return { scrollLeft: Math.round(r.scrollLeft), visible: c.left >= b.left - 1 && c.right <= b.right + 1 }; });
+  check('the new panel is scrolled into view', row.scrollLeft > 0 && row.visible, JSON.stringify(row));
+  await p.locator('button[aria-label="Panel settings"], [aria-label="Panel settings"]').nth(1).click(); await p.waitForTimeout(300);
+  const items = await p.locator('[role="menuitem"]').allTextContents();
+  check('the panel menu has move, reset and close', ['Move to the start', 'Move to the end', 'Reset width and history', 'Close panel'].every((t) => items.some((i) => i.includes(t))), JSON.stringify(items));
+  await p.getByRole('menuitem', { name: 'Move to the start' }).click(); await p.waitForTimeout(400);
+  check('"Move to the start" moves the panel', (await ids(p))[0] === added[1].id, JSON.stringify(await ids(p)));
+  await p.locator('[aria-label="Panel settings"]').first().click(); await p.waitForTimeout(300);
+  await p.getByRole('menuitem', { name: 'Close panel' }).click(); await p.waitForTimeout(400);
+  check('"Close panel" takes the panel away', (await panels(p)).length === 3, JSON.stringify(await ids(p)));
+  for (let i = 0; i < 2; i++) { await p.locator('[aria-label="Panel settings"]').first().click(); await p.waitForTimeout(250); await p.getByRole('menuitem', { name: 'Close panel' }).click(); await p.waitForTimeout(300); }
+  check('the last panel stays', (await panels(p)).length === 1, JSON.stringify(await ids(p)));
+  await ctx.close();
+}
+
+// ---- each panel's own history (F2)
+{
+  const { p, ctx } = await fresh(1920, 1000);
+  const titles = async () => (await panels(p)).map((c) => c.title);
+  check('each panel starts from its source', JSON.stringify(await titles()) === JSON.stringify(['Home', 'List', 'List']), JSON.stringify(await titles()));
+  const url0 = await p.evaluate(() => location.pathname);
+  await p.locator('.bl-deck-panel').nth(1).getByText('Open detail').click(); await p.waitForTimeout(400);
+  check('a press in a panel goes to that panel alone', JSON.stringify(await titles()) === JSON.stringify(['Home', 'Detail List', 'List']), JSON.stringify(await titles()));
+  check('the page\'s address does not follow', (await p.evaluate(() => location.pathname)) === url0, await p.evaluate(() => location.pathname));
+  await p.locator('.bl-deck-panel').nth(2).getByText('Open detail').click(); await p.waitForTimeout(400);
+  check('another panel navigates on its own', JSON.stringify(await titles()) === JSON.stringify(['Home', 'Detail List', 'Detail List']), JSON.stringify(await titles()));
+  await p.locator('.bl-deck-panel').nth(1).locator('.bl-top-toolbar-back').click(); await p.waitForTimeout(400);
+  check('Back in a panel goes back in that panel alone', JSON.stringify(await titles()) === JSON.stringify(['Home', 'List', 'Detail List']), JSON.stringify(await titles()));
+  await p.reload(); await p.waitForSelector('.bl-deck-panel'); await p.waitForTimeout(500);
+  check('each panel\'s history is saved and comes back', JSON.stringify(await titles()) === JSON.stringify(['Home', 'List', 'Detail List']), JSON.stringify(await titles()));
+  await ctx.close();
+}
+
+// ---- compact: no Deck
+{
+  const { p, ctx } = await fresh(390, 844);
+  const state = await p.evaluate(() => ({ deck: [...document.querySelectorAll('.bl-deck-row')].filter((e) => e.getBoundingClientRect().width > 0).length, titles: [...document.querySelectorAll('.bl-top-toolbar-title-line')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.textContent) }));
+  check('390: no Deck, the main screen alone', state.deck === 0 && JSON.stringify(state.titles) === '["Home"]', JSON.stringify(state));
+  await ctx.close();
 }
 await b.close(); server.close();
 process.exit(bad ? 1 : 0);

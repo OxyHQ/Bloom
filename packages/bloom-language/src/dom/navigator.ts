@@ -19,7 +19,7 @@ import {
 } from './route-pattern';
 import { barTab, BottomBar, FAB, type TabBadgeValue } from './bottom-bar';
 import { Icon, type BloomElement } from './nodes';
-import { $derive, $r, $signal, effect, type Getter, onCleanup, untrack } from './reactive';
+import { $derive, $r, $signal, $v, context, effect, type Getter, onCleanup, untrack } from './reactive';
 
 /** A route as the DOM emits a case: its name as `kind`, its associated values by label. */
 export type Route = { readonly kind: string; readonly [label: string]: unknown };
@@ -138,6 +138,8 @@ export function routeOfPath(path: string): Route | undefined {
 }
 
 interface Navigator {
+  /** A panel's stack (`PanelHistory`): the page's history is not its own. */
+  readonly panel?: boolean;
   stack(): readonly Route[];
   set(next: readonly Route[]): void;
   /** The screen in front is about to be left: keep where it was scrolled to (`scroll-restoration.ts`). */
@@ -145,6 +147,39 @@ interface Navigator {
 }
 
 let current: Navigator | undefined;
+
+/**
+ * A panel's own history (BloomUI's `Deck`): the environment value `deckPanel` a panel gives the stack drawn inside it. The stack then keeps its
+ * routes in the panel's state (`entries` are paths, as the app's routes name them, so they persist), starts from them (or from the panel's
+ * `source` path), and never touches the browser's history or the page's pathname: the page's history is the main panel's.
+ */
+export interface PanelHistory {
+  /** The panel's root: the path its stack starts from when it has no entries. */
+  readonly source: string;
+  /** The paths of the panel's screens, the front one last. */
+  readonly entries: readonly string[];
+  /** The stack changed: its screens' paths, the front one last. */
+  readonly change: (entries: string[]) => void;
+}
+
+/** The stacks of panels, by the element that draws each: a push comes from an element, and goes to the stack that holds it. */
+const panelStacks = new WeakMap<Element, Navigator>();
+/** Where the person last pressed, typed or focused: the panel a `push(...)` from a handler belongs to. */
+let lastInteraction: EventTarget | null = null;
+if (typeof document !== 'undefined') {
+  for (const type of ['pointerdown', 'keydown', 'focusin'] as const)
+    document.addEventListener(type, (event) => (lastInteraction = event.target), { capture: true, passive: true });
+}
+
+/** The stack a navigation goes to: the panel's that holds what the person last used, else the page's. */
+function stackOfInteraction(): Navigator | undefined {
+  const target = lastInteraction instanceof Element ? lastInteraction : null;
+  for (let e = target?.closest('.bl-navigation-stack'); e; e = e.parentElement?.closest('.bl-navigation-stack') ?? null) {
+    const panel = panelStacks.get(e);
+    if (panel) return e.isConnected ? panel : undefined;
+  }
+  return undefined;
+}
 
 /** The page's path without the app's base (`/@nate`), what `@Environment(\.pathname)` reads: it follows every push, replace, back and forward. */
 const [pathname, setPathname] = $signal<string>('/');
@@ -156,6 +191,8 @@ export function $pathname(): Getter<string> {
 }
 
 function front(): Navigator {
+  const panel = stackOfInteraction();
+  if (panel) return panel;
   if (!current) throw new Error('Bloom: no NavigationStack is mounted');
   return current;
 }
@@ -189,11 +226,18 @@ function stackAt(state: unknown): readonly Route[] {
   return table?.tabs.some((tab) => tab.case === named.kind) ? [named] : [{ kind: root }, named];
 }
 
+/** A panel's stack: the screens its entries name, else its source's, else the app's root. */
+function panelStackAt(history: PanelHistory): readonly Route[] {
+  const named = history.entries.map((path) => routeOfPath(withoutBase(path))).filter((r): r is Route => r !== undefined);
+  if (named.length > 0) return named;
+  return [routeOfPath(withoutBase(history.source)) ?? { kind: installed().root }];
+}
+
 export function navigationPush<R>(route: R): void {
   const navigator = front();
   navigator.leave();
   const next = [...navigator.stack(), asRoute(route)];
-  globalThis.history?.pushState({ bloomStack: next }, '', routePath(asRoute(route)));
+  if (!navigator.panel) globalThis.history?.pushState({ bloomStack: next }, '', routePath(asRoute(route)));
   navigator.set(next);
 }
 
@@ -201,18 +245,22 @@ export function navigationReplace<R>(route: R): void {
   const navigator = front();
   navigator.leave();
   const next = [...navigator.stack().slice(0, -1), asRoute(route)];
-  globalThis.history?.replaceState({ bloomStack: next }, '', routePath(asRoute(route)));
+  if (!navigator.panel) globalThis.history?.replaceState({ bloomStack: next }, '', routePath(asRoute(route)));
   navigator.set(next);
 }
 
-/** Back to the screen under this one: the browser's own back, which `popstate` follows. */
+/** Back to the screen under this one: the browser's own back, which `popstate` follows; in a panel, its own stack's. */
 export function navigationBack(): void {
   const navigator = front();
-  if (navigator.stack().length > 1) globalThis.history?.back();
+  if (navigator.stack().length <= 1) return;
+  if (navigator.panel) {
+    navigator.leave();
+    navigator.set(navigator.stack().slice(0, -1));
+  } else globalThis.history?.back();
 }
 
 export function navigationCanGoBack(): boolean {
-  return (current?.stack().length ?? 0) > 1;
+  return (stackOfInteraction() ?? current)?.stack().length! > 1;
 }
 
 export function navigationHref<R>(route: R): string {
@@ -234,37 +282,46 @@ export function navigationRoot<R>(
 ): Node {
   tabs = tabs.map((tab) => ({ ...tab, route: asRoute(tab.route) }));
   action = action && { ...action, route: asRoute(action.route) };
-  const [stack, setStack] = $signal<readonly Route[]>(stackAt(globalThis.history?.state));
+  // A stack in a Deck's panel keeps its screens in the panel's state and leaves the page's history to the main panel.
+  const panelEnv = context()?.env?.get('deckPanel');
+  const history = panelEnv === undefined ? undefined : ($v(panelEnv) as PanelHistory | undefined);
+  const [stack, setStack] = $signal<readonly Route[]>(
+    history ? panelStackAt(history) : stackAt(globalThis.history?.state),
+  );
   // Where each screen was left, by the route that draws it: written back when it is drawn again (`scroll-restoration.ts`).
   const screens = el('div', 'bl-navigation-screens');
   const places = scrollPlaces();
   let drawn: string | undefined;
-  globalThis.history?.replaceState(
-    { ...(globalThis.history.state as object | null), bloomStack: stack() },
-    '',
-    routePath(stack()[stack().length - 1]!),
-  );
+  if (!history)
+    globalThis.history?.replaceState(
+      { ...(globalThis.history.state as object | null), bloomStack: stack() },
+      '',
+      routePath(stack()[stack().length - 1]!),
+    );
   const navigator: Navigator = {
+    panel: history !== undefined,
     stack,
     set: (next) => {
       setStack(next);
-      setPathname(currentPath());
+      if (history) history.change(next.map(routePath));
+      else setPathname(currentPath());
     },
     leave: () => places.leave(screens, drawn),
   };
-  setPathname(currentPath());
+  if (!history) setPathname(currentPath());
   const previous = current;
-  current = navigator;
+  if (!history) current = navigator;
   const follow = (event: PopStateEvent) => {
     navigator.leave();
     navigator.set(stackAt(event.state));
   };
-  globalThis.addEventListener?.('popstate', follow);
+  if (!history) globalThis.addEventListener?.('popstate', follow);
   onCleanup(() => {
     globalThis.removeEventListener?.('popstate', follow);
-    current = previous;
+    if (!history) current = previous;
   });
   const host: BloomElement = el('div', 'bl-navigation-stack');
+  if (history) panelStacks.set(host, navigator);
   // Whether the screen in front takes the tab bar's place (`.replacesBottomBar()`): the bar steps aside while it is.
   const [replaced, setReplaced] = $signal(false);
   const replacing = (screen: Node) =>
