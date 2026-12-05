@@ -139,3 +139,29 @@ screen every 33 ms while it does (above), which is the number to check on a phon
 
 For the integrator: the app (`packages/native` of Gemies) can now write `AvatarGroup(gemies).layout(.conversation).size(...)` with members of a struct that has `preset`, `color` and `accessory` fields, `AgentAvatar({ preset, color:
 accessory })` with `{ reactionKey:, workingKey: }`, and `AgentAvatarSelection`. The hand-made `DrawerGroupMark` can go.
+
+## 5. Follow-up (2026-12-05): a big group cut by its slot, and the drawer's group at small sizes
+
+Found when the app adopted `AvatarGroup` (the header's 80 dp group inside `TopToolbar(...).titleVisual(...)`, `titleLayout(.stacked)`, `titleAppearance(.capsule)`).
+
+**1. The cut.** The mechanism, reproduced on the emulator with an 80 dp group in a 48 dp frame (`tests/avatars-header`, node `trap-group`): a conversation or stack
+group that has transparent gaps is drawn in an offscreen layer, and the layer is the size of the group's node, which Compose clamps to the room the parent offers; so
+the group was cut to that room, top-aligned (only the top half of an 80 dp group showed in a 44 dp slot). Reproducing the toolbar alone did not cut it (the
+stacked title is measured with unbounded height and hangs from the row's top; both repro variants, with a plain visual and wrapped in `.role(.button).onPress` and an `HStack`,
+drew the whole group), so the clamp came from a parent in the app's composition. The fix is in the group, not the toolbar: `AvatarGroup` is as big as its `size`
+whatever room it is offered (`wrapContentSize(Alignment.TopStart, unbounded = true)`): in a smaller slot it hangs below it, as the stacked title hangs below the row. Checked
+by `scripts/avatars-header-device.mjs`: the toolbar's 80 dp group reaches 73.9 and 75.0 dp of its 80 (the lowest faces), its cyan face is 34.3 dp tall (34 expected), and in the 48 dp frame
+the same. Not reproduced here: the app's composition; if a toolbar of the merged chrome still cuts it, the node that cuts is a parent that clips (`clipToBounds`, `.clipped()`), which the group does not decide.
+
+**DOM:** nothing clips it. `.bl-avatar-group`, `.bl-top-toolbar-visual` and the row have no overflow rule, the title block (`overflow: hidden` only for its text) grows with the visual and the
+row's `min-height: 56px` grows with it; the same groups drawn in Chrome headless (a hand-bundled page of the runtime and the repro app's generated TypeScript, 390 px wide at 4x) show the
+80 px group whole above the capsule and whole in a 48 px frame; a jest check keeps those rules free of `overflow` and `height`.
+
+**2. Geometry at small sizes.** Measured side by side with `gemies-sidebar-movil.png` (Codex's row group: `size = 36`, `AvatarGroup layout="conversation"`, three members): the bottom faces
+14.0 dp apart, each face 16.2, 16.3 and 14.2 across (the heart and the diamond are narrower), the top face's box (with its beret) 14.1 above the bottom faces' centres. Kotlin at 36 dp (box
+colours measured on a capture, so without anti-aliased edges, which add a half dp to a capture of Codex's): 13.9 apart, 15.6, 15.6 and 13.7 across. The DOM at 36 (Chrome, 4x): 14.0 apart, 15.5, 16.0 and 14.0. The
+formula gives 13 between the bubbles' centres (`size - (round(size * 0.55) + 2 * 1.5)`) and the silhouettes' boxes are 14 apart because a heart and a diamond are not symmetric: Codex's own numbers, from the same
+formula, with the same ring. The ring is 1.5 dp under 40 and 2 from 40, as `AvatarGroupBase` chooses it (`size >= 40 ? 2 : 1.5`): Bloom has no smaller ring to take. At 32 and 24 dp the faces scale with
+the box (12.2 and 9.0 apart, faces 14.1 and 9.9 across) and the overlap stays proportional (a face is 79 % of the 0.55 share of the box it is drawn in, which is what Bloom draws). So no difference was
+found to correct; a group in the app that looks more overlapped than Codex's is smaller than Codex's 36 (`.size(.lg)`, not `.md` = 32 or `.sm` = 24), or has 4 members: use `.lg` for the drawer's row. The device
+test asserts the drawer sizes (24, 32, 36) against the layout and the 36 against Codex's measures, and a jest test pins the DOM's layout to Bloom's `computeConversationLayout` at 20, 24, 28, 32, 36, 40, 48, 72 and 80.

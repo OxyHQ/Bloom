@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -117,6 +118,27 @@ fun AvatarGroup(
   initials: Boolean = false,
   ringColor: Color? = null,
   motion: AvatarMotion = AvatarMotion.auto,
+  modifier: Modifier = Modifier,
+) {
+  // A group is as big as it says, whatever room its parent offers: a header's 80 dp identity in a 44 dp slot hangs below it
+  // (top-aligned, as the toolbar hangs a stacked visual) instead of being cut to the slot by the layer its gap is cut in.
+  Box(modifier.wrapContentSize(Alignment.TopStart, unbounded = true)) {
+    AvatarGroupBody(items, size, layout, max, total, spacing, overflow, initials, ringColor, motion)
+  }
+}
+
+@Composable
+private fun AvatarGroupBody(
+  items: List<AvatarFace>,
+  size: Dp,
+  layout: AvatarGroupLayout,
+  max: Long,
+  total: Long?,
+  spacing: Dp?,
+  overflow: AvatarGroupOverflow?,
+  initials: Boolean,
+  ringColor: Color?,
+  motion: AvatarMotion,
   modifier: Modifier = Modifier,
 ) {
   val conversation = layout == AvatarGroupLayout.conversation
