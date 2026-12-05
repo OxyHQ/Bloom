@@ -44,11 +44,17 @@ fn the_locale_is_observed_like_the_localised_strings() {
     let out = build("locale", source);
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     assert!(
-        out.code.contains("const locale$id = $observe(($prev, $onChange) => observeLocalization($onChange, $prev));"),
+        out.code.contains(
+            "const locale$id = $observe(($prev, $onChange) => observeLocalization($onChange, $prev));"
+        ),
         "{}",
         out.code
     );
-    assert!(out.code.contains("const locale = $derive(() => ({ identifier: locale$id() }));"), "{}", out.code);
+    assert!(
+        out.code.contains("const locale = $derive(() => ({ identifier: locale$id() }));"),
+        "{}",
+        out.code
+    );
     assert!(out.code.contains("Text($r(() => locale().identifier))"), "{}", out.code);
     assert!(out.code.contains("LocaleObservation.bloom\""), "{}", out.code);
 }
@@ -85,7 +91,11 @@ fn a_model_that_is_a_rows_item_is_observed() {
     );
     let out = build("row", &source);
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    assert!(out.code.contains("(m, $index) => { const $t0 = $observed(() => m(), [\"count\"]);"), "{}", out.code);
+    assert!(
+        out.code.contains("(m, $index) => { const $t0 = $observed(() => m(), [\"count\"]);"),
+        "{}",
+        out.code
+    );
 }
 
 /// A model only a handler reads (a method's `if let`) is read when it runs: nothing to subscribe, no error.

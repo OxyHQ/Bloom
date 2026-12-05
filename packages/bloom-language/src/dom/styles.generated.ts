@@ -610,6 +610,12 @@ html,body{margin:0;min-height:100%;background:var(--background);color:var(--fore
 
 /*needs:bl-capped*/.bl-capped{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}.bl-capped>[hidden]{display:none!important}.bl-capped>.bl-chip{max-width:100%}.bl-capped-more{cursor:pointer;font:inherit;font-size:var(--bl-chip-font);color:var(--foreground)}/*end*/
 
+/*needs:bl-fade*/.bl-fade{transition:opacity 150ms ease-out}.bl-fade:is(.bl-pressable,button,a):active:not(:disabled,[aria-disabled=true]){opacity:var(--bl-fade, 0.2);transition:none}@media(prefers-reduced-motion:reduce){.bl-fade{transition:none}}/*end*/
+
+/*needs:bl-inverted*/:root .bl-button.bl-button.bl-inverted{--bl-btn-bg: var(--foreground);--bl-btn-fg: var(--background);--bl-btn-bd: transparent;--bl-btn-bw: 0px;--bl-btn-sh: none;--bl-btn-h: color-mix(in srgb, var(--foreground) 88%, var(--background));--bl-btn-a: color-mix(in srgb, var(--foreground) 76%, var(--background));--bl-btn-d: color-mix(in srgb, var(--foreground) 40%, var(--background));--bl-btn-dfg: color-mix(in srgb, var(--background) 70%, var(--foreground))}/*end*/
+
+/*needs:bl-linked*/@supports (animation-timeline: scroll()){@keyframes bl-linked{to{translate:var(--bl-linked-x, 0px) var(--bl-linked-y, 0px);scale:var(--bl-linked-scale, 1);opacity:var(--bl-linked-opacity, 1)}}.bl-linked{animation:bl-linked linear both;animation-timeline:scroll(nearest);animation-range:var(--bl-linked-from, 0px) var(--bl-linked-to, 0px);transform-origin:var(--bl-linked-origin, center)}}/*end*/
+
 .bl-text{font-family:var(--bl-text-face,var(--bloom-font-sans,Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif))}
 [data-bl-font="large-title"]{--bl-text-face:var(--bloom-font-display,BlomusModernus, Georgia, "Times New Roman", serif);--bl-text-size:var(--bl-ramp-size);--bl-ramp-size:64px;--bl-ramp-leading:80px;--bl-medium-leading:0px;--bl-semibold-leading:0px;--bl-bold-leading:0px;--bl-ramp-tracking:0px}
 [data-bl-font="display-1"]{--bl-text-face:var(--bloom-font-display,BlomusModernus, Georgia, "Times New Roman", serif);--bl-text-size:var(--bl-ramp-size);--bl-ramp-size:56px;--bl-ramp-leading:72px;--bl-medium-leading:0px;--bl-semibold-leading:0px;--bl-bold-leading:0px;--bl-ramp-tracking:0px}
