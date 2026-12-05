@@ -115,8 +115,12 @@ async function once(apk, route) {
   const field = nodes().find((n) => /EditText/.test(n.cls ?? ''));
   if (!field) throw new Error('no text field to type in');
   resetFrames();
-  adb('shell', 'input', 'tap', String(Math.round((field.box[0] + field.box[2]) / 2)), String(Math.round((field.box[1] + field.box[3]) / 2)));
-  await sleep(1500);
+  // A first tap may not focus the field (the page is still settling): tap again until the keyboard is up.
+  for (let tries = 0; tries < 4; tries++) {
+    adb('shell', 'input', 'tap', String(Math.round((field.box[0] + field.box[2]) / 2)), String(Math.round((field.box[1] + field.box[3]) / 2)));
+    await sleep(1500);
+    if (/mInputShown=true/.test(adb('shell', 'dumpsys', 'input_method'))) break;
+  }
   for (let i = 0; i < 5; i++) {
     adb('shell', 'input', 'text', 'a%sline%sof%stext%sthat%sfills%sthe%scomposer%sfield%sacross%sseveral%slines%s');
     await sleep(300);
