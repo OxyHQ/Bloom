@@ -1,14 +1,32 @@
 ---
 title: Bloom
-description: Shared UI component library for the Oxy ecosystem. React Native + Expo + Web.
+description: Bloom is a declarative programming language for apps: Android (Compose) and web (DOM) today. The React Native kit @oxy.so/bloom is a legacy runtime.
 order: 0
 ---
 
 # Bloom
 
-Shared UI component library for the Oxy ecosystem. Built for React Native + Expo + Web.
+Bloom is a declarative programming language for apps. You write screens in `.bloom` files and the
+`bloom` compiler builds them for Android (Jetpack Compose) and the web (the DOM, without React).
+BloomUI is its declarative UI framework. iOS and OxyOS come later.
 
 <Badge>Breathe License 1.0</Badge>
+
+## Start with the language
+
+- [The toolchain](/docs/bloom/main/bloom-toolchain): `Package.bloom`, modules and the `bloom` command (`new`, `check`, `build`, `run`, `test`).
+- [Getting started](/docs/bloom/main/bloom-language-getting-started), [the language guide](/docs/bloom/main/bloom-language-guide) and [the specification](/docs/bloom/main/bloom-lang-spec).
+- [The standard library](/docs/bloom/main/bloom-stdlib), [modifiers](/docs/bloom/main/bloom-language-modifiers), [nodes](/docs/bloom/main/bloom-language-nodes) and [tokens](/docs/bloom/main/bloom-language-tokens).
+- [Building Android and iOS apps](/docs/bloom/main/bloom-build-ios). What the native build still lacks is in the repository's `docs/native-gaps-2026-12-04.md`.
+- [Writing Bloom as an agent](/docs/bloom/main/bloom-language-for-agents).
+
+## The rest of this site: the legacy React kit
+
+Everything below documents the React Native UI kit published as `@oxy.so/bloom`. It is a **legacy
+runtime**: the parity oracle the compiler is checked against and the compatibility path for apps that
+still have a React host (Mention, Gemies RN). It is still published and maintained for them, and it
+goes when they leave the compiler's `react` target (the plan is in the repository, `docs/react-library-removal-plan-2026-12.md`).
+New apps start with the language above.
 
 ## Choose by task
 
