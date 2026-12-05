@@ -46,7 +46,8 @@ function frame(now: number): void {
   handle = 0;
   const delta = last === undefined ? 0 : Math.max(0, Math.min(MAX_FRAME_SECONDS, (now - last) / 1000));
   last = now;
-  for (const t of [...tickers]) if (!t.tick(delta)) tickers.delete(t);
+  // A Set may be added to and deleted from while it is walked (a ticker that stops leaves, one that is woken joins the next frame): no copy.
+  for (const t of tickers) if (!t.tick(delta)) tickers.delete(t);
   if (tickers.size > 0) handle = globalThis.requestAnimationFrame(frame);
   else last = undefined;
 }

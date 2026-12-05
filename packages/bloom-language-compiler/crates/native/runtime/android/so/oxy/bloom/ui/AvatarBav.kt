@@ -23,7 +23,17 @@ internal class BavSlot(
 )
 
 /** A clip's frames on its grid: each grid slot names the stored frame it shows. */
-internal class BavClip(val duration: Float, val count: Int, val frames: Array<BavFrame>, val grid: IntArray)
+internal class BavClip(val duration: Float, val count: Int, val frames: Array<BavFrame>, val grid: IntArray) {
+  /**
+   * For each grid slot, the next slot (up to [count], the end of the clip) that shows another stored frame: a character that holds a
+   * pose for three seconds is woken once for it, not thirty times a second.
+   */
+  val change = IntArray(count).also { change ->
+    for (g in count - 1 downTo 0) {
+      change[g] = if (g + 1 >= count) count else if (grid[g + 1] != grid[g]) g + 1 else change[g + 1]
+    }
+  }
+}
 
 /** A frame is `[slot, outline, clip, opacity]` for each path, bottom first; an outline or clip of 0 is none. */
 internal const val BavEntryInts = 4
@@ -34,6 +44,8 @@ internal const val BavEntryInts = 4
  * drawn every loop by every avatar of the preset (the GPU keeps what it makes of one).
  */
 internal class BavFrame(val entries: IntArray) {
+  /** The file whose slots and shapes the entries name (set when the file is read). */
+  lateinit var file: BavFile
   val size: Int get() = entries.size / BavEntryInts
   private var outlines: Array<Path>? = null
   private var clips: Array<Path?>? = null
@@ -68,6 +80,15 @@ internal class BavFile private constructor(
   val clips = arrayOfNulls<BavClip>(3)
   /** The still of each accessory (its index in [AvatarAccessories]), as a frame, of a still file. */
   val stills = HashMap<Int, BavFrame>()
+
+  /**
+   * Makes every path of every frame of the file now: the outlines, the clips and the silhouettes. Done once, off the main thread, when the
+   * file is read, so that drawing a frame never decodes one.
+   */
+  fun warm() {
+    for (clip in clips) clip?.frames?.forEach { it.outlines(this); it.clips(this); it.silhouette(this) }
+    for (frame in stills.values) { frame.outlines(this); frame.clips(this); frame.silhouette(this) }
+  }
 
   /** Shape `index` (1 based) into [path], preceded by the frame-sized rectangle a clip subtracts from. */
   fun shape(index: Int, path: Path, clipRect: Boolean) {
@@ -190,6 +211,7 @@ internal class BavFile private constructor(
           frames.add(r.frame())
           repeat(repeats) { if (g < count) grid[g++] = frames.size - 1 }
         }
+        frames.forEach { it.file = file }
         file.clips[id] = BavClip(duration, count, frames.toTypedArray(), grid)
       }
       return file
@@ -201,7 +223,7 @@ internal class BavFile private constructor(
       val r = Reader(bytes, file.sections)
       repeat(r.varint()) {
         val accessory = r.varint()
-        file.stills[accessory] = r.frame()
+        file.stills[accessory] = r.frame().also { it.file = file }
       }
       return file
     }
@@ -211,10 +233,11 @@ internal class BavFile private constructor(
 /** The accessories in the order the generator indexes them (Bloom's `AVATAR_ACCESSORIES` without the retired `orb`). */
 internal val AvatarAccessories = listOf("none", "headphones", "bow", "beanie", "hat", "beret", "three_lobe", "crown", "felipe_beret")
 
-/** The files of the characters, read once from the app's assets. */
+/** The files of the characters, read and decoded once, off the main thread, and kept. */
 internal object AgentAvatarFiles {
-  private val stills = HashMap<String, BavFile?>()
-  private val loops = HashMap<String, BavFile?>()
+  private val stills = java.util.concurrent.ConcurrentHashMap<String, BavFile>()
+  private val loops = java.util.concurrent.ConcurrentHashMap<String, BavFile>()
+  private val missing = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
   private fun read(context: Context, name: String): ByteArray? =
     try {
@@ -223,15 +246,39 @@ internal object AgentAvatarFiles {
       null
     }
 
-  /** The preset's still (the portrait, and each accessory's); null for a preset the app does not pack. */
-  fun still(context: Context, preset: String): BavFile? = synchronized(stills) {
-    stills.getOrPut(preset) { read(context, "$preset.still.bav")?.let(BavFile::parseStill) }
+  /** The preset's still if it has been read (null before, and for a preset the app does not pack). */
+  fun peekStill(preset: String): BavFile? = stills[preset]
+
+  /** Whether the app does not pack [preset]. */
+  fun isMissing(preset: String): Boolean = preset in missing
+
+  /** Reads the preset's still (the portrait and each accessory's) and makes its paths: call it off the main thread. */
+  fun loadStill(context: Context, preset: String): BavFile? {
+    stills[preset]?.let { return it }
+    synchronized(stills) {
+      stills[preset]?.let { return it }
+      val file = read(context, "$preset.still.bav")?.let(BavFile::parseStill)
+      if (file == null) missing.add(preset) else {
+        file.warm()
+        stills[preset] = file
+      }
+      return file
+    }
   }
 
-  /** The preset's clips; read the first time it animates (about 1 MiB), so call it off the main thread. */
-  fun loops(context: Context, preset: String): BavFile? = synchronized(loops) {
-    loops.getOrPut(preset) { read(context, "$preset.loops.bav")?.let(BavFile::parseLoops) }
-  }
+  fun peekLoops(preset: String): BavFile? = loops[preset]
 
-  fun peekLoops(preset: String): BavFile? = synchronized(loops) { loops[preset] }
+  /** Reads the preset's clips (about 1 MiB) and makes every path of them: call it off the main thread. */
+  fun loadLoops(context: Context, preset: String): BavFile? {
+    loops[preset]?.let { return it }
+    synchronized(loops) {
+      loops[preset]?.let { return it }
+      val file = read(context, "$preset.loops.bav")?.let(BavFile::parseLoops)
+      if (file != null) {
+        file.warm()
+        loops[preset] = file
+      }
+      return file
+    }
+  }
 }
