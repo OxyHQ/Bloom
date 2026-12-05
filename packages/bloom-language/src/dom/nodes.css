@@ -4731,3 +4731,55 @@ body:has(> #root > .bl-chat-shell) {
   opacity: 0.85;
 }
 /*end*/
+/* `.pressFade(n)`: the view's own press shows at `--bl-fade` (0.2 without a value) while it is pressed, and fades
+   back (React Native's TouchableOpacity). */
+/*needs:bl-fade*/
+.bl-fade {
+  transition: opacity 150ms ease-out;
+}
+.bl-fade:is(.bl-pressable, button, a):active:not(:disabled, [aria-disabled='true']) {
+  opacity: var(--bl-fade, 0.2);
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-fade {
+    transition: none;
+  }
+}
+/*end*/
+/* `.inverted()` on a Button: the theme's text colour as the fill and its background as the label (Bloom's
+   `inverted`), at every state. The selector outweighs the palette's own (`.bl-button-<style>.bl-tone-<tone>`). */
+/*needs:bl-inverted*/
+:root .bl-button.bl-button.bl-inverted {
+  --bl-btn-bg: var(--foreground);
+  --bl-btn-fg: var(--background);
+  --bl-btn-bd: transparent;
+  --bl-btn-bw: 0px;
+  --bl-btn-sh: none;
+  --bl-btn-h: color-mix(in srgb, var(--foreground) 88%, var(--background));
+  --bl-btn-a: color-mix(in srgb, var(--foreground) 76%, var(--background));
+  --bl-btn-d: color-mix(in srgb, var(--foreground) 40%, var(--background));
+  --bl-btn-dfg: color-mix(in srgb, var(--background) 70%, var(--foreground));
+}
+/*end*/
+/* `.scrollLinked(over:scale:x:y:opacity:anchor:)`: the view's transform and opacity as the nearest enclosing scroll
+   moves through `over`, each value the one at the range's end, linear from the identity at its start and clamped.
+   A scroll-driven animation: the browser runs it off the main thread. Where there is none, a view stays at the
+   identity (without the timeline an animation would run once, in time, to its end). */
+/*needs:bl-linked*/
+@supports (animation-timeline: scroll()) {
+  @keyframes bl-linked {
+    to {
+      translate: var(--bl-linked-x, 0px) var(--bl-linked-y, 0px);
+      scale: var(--bl-linked-scale, 1);
+      opacity: var(--bl-linked-opacity, 1);
+    }
+  }
+  .bl-linked {
+    animation: bl-linked linear both;
+    animation-timeline: scroll(nearest);
+    animation-range: var(--bl-linked-from, 0px) var(--bl-linked-to, 0px);
+    transform-origin: var(--bl-linked-origin, center);
+  }
+}
+/*end*/

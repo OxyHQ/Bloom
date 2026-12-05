@@ -176,12 +176,25 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "lines",
     "tracking",
     "textCase",
+    "underline",
+    "strikethrough",
+    "italic",
+    "textShadow",
+    // A wrapping stack's gaps, a pinned view, a view that follows the scroll.
+    "horizontalSpacing",
+    "verticalSpacing",
+    "position",
+    "scrollLinked",
     // Interaction and accessibility.
     "onPress",
     "onLongPress",
+    "onDoubleTap",
     "hitSlop",
     "onHover",
     "allowsHitTesting",
+    "pressFade",
+    "cursor",
+    "inverted",
     "disabled",
     "role",
     "label",
@@ -809,7 +822,8 @@ impl Emitter<'_> {
         let mut drawn = Frag::of("null");
         let mut kids = self.dom_children(&v.body.stmts);
         let left: Vec<LocalId> = {
-            let mut left: Vec<LocalId> = self.dom.as_ref().expect("the view").unbound.keys().copied().collect();
+            let mut left: Vec<LocalId> =
+                self.dom.as_ref().expect("the view").unbound.keys().copied().collect();
             left.sort_unstable();
             left
         };
@@ -1065,9 +1079,7 @@ impl Emitter<'_> {
         read: Option<String>,
     ) -> Option<(String, String)> {
         let fields = self.dom.as_mut()?.unbound.remove(&local)?;
-        let read = read
-            .or_else(|| self.dom_local(local))
-            .unwrap_or_else(|| self.bound_local_name(local));
+        let read = read.or_else(|| self.dom_local(local)).unwrap_or_else(|| self.bound_local_name(local));
         let observation = match name {
             Some(name) => format!("{name}$observed"),
             None => self.temp(),
@@ -1624,7 +1636,9 @@ impl Emitter<'_> {
                             self.dom.as_mut().expect("the view").getters.insert(local);
                         }
                         // A model it binds is observed: its reads go through the subscription.
-                        if let Some((observation, line)) = self.dom_observe_bound(local, None, Some(format!("{temp}()"))) {
+                        if let Some((observation, line)) =
+                            self.dom_observe_bound(local, None, Some(format!("{temp}()")))
+                        {
                             self.push_stmt(Frag::of(line));
                             self.aliases.insert(local, format!("{observation}()!"));
                         }

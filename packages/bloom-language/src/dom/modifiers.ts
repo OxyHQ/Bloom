@@ -562,6 +562,229 @@ export function m$lines(node: Node, v: Value<number>): BloomElement {
   return e;
 }
 
+// ---- text: its line and its slant ---------------------------------------------------
+
+/** The lines a text carries (`underline`, `line-through`): `.underline().strikethrough()` draws both. */
+const DECORATIONS = new WeakMap<HTMLElement, Set<string>>();
+
+function decorate(node: Node, line: 'underline' | 'line-through'): BloomElement {
+  const e = element(node);
+  const lines = DECORATIONS.get(e) ?? new Set<string>();
+  lines.add(line);
+  DECORATIONS.set(e, lines);
+  e.style.textDecorationLine = [...lines].join(' ');
+  return e;
+}
+
+/** `.underline()`: the text's own line (a link's), as the spans of an inline text carry it. */
+export function m$underline(node: Node): BloomElement {
+  return decorate(node, 'underline');
+}
+
+/** `.strikethrough()`: a line through the text. */
+export function m$strikethrough(node: Node): BloomElement {
+  return decorate(node, 'line-through');
+}
+
+/** `.italic()`: the text slanted (an inline run of a post's text). */
+export function m$italic(node: Node): BloomElement {
+  const e = element(node);
+  e.style.fontStyle = 'italic';
+  return e;
+}
+
+/**
+ * `.textShadow("0 1px 3px rgb(0 0 0 / 0.8)")`: the text's own shadow, each token its exact CSS `text-shadow`
+ * (the captions apps write over video).
+ */
+export function m$textShadow(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (shadow) => ({ 'text-shadow': shadow }));
+  return e;
+}
+
+// ---- layout: a wrapping stack's gaps, a pinned view ----------------------------------
+
+/** `.horizontalSpacing(.lg)`: the gap between the items of a line, a wrapping stack's (`.spacing` is both gaps). */
+export function m$horizontalSpacing(node: Node, v: Value<string | number>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (s) => ({ 'column-gap': space(s) }));
+  return e;
+}
+
+/** `.verticalSpacing(.xs)`: the gap between the lines of a wrapping stack. */
+export function m$verticalSpacing(node: Node, v: Value<string | number>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (s) => ({ 'row-gap': space(s) }));
+  return e;
+}
+
+/** A distance from an edge: a space token, a number of points, either negative (`-sm` pulls it past the edge). */
+function distance(v: string | number | null | undefined): string | undefined {
+  if (typeof v === 'string' && v.startsWith('-') && tokens.space[v.slice(1)] !== undefined) {
+    const t = space(v.slice(1));
+    return t === undefined ? undefined : `calc(${t} * -1)`;
+  }
+  return space(v);
+}
+
+const PINNED: Record<string, readonly string[]> = {
+  top: ['top'],
+  bottom: ['bottom'],
+  leading: ['inset-inline-start'],
+  trailing: ['inset-inline-end'],
+  left: ['left'],
+  right: ['right'],
+  horizontal: ['inset-inline-start', 'inset-inline-end'],
+  vertical: ['top', 'bottom'],
+};
+
+/**
+ * `.position({ top: .none, leading: .none })`: pinned to its parent's edges, out of the flow, as React
+ * Native lays out an absolute view. A stack is positioned (`.bl-v`), so its pinned children are measured from
+ * it; `leading`/`trailing` follow the writing direction, `left`/`right` do not, `horizontal` and `vertical` are
+ * both sides of the axis, and a named side wins over its axis.
+ */
+export function m$position(
+  node: Node,
+  edges: Value<Record<string, string | number>>,
+): BloomElement {
+  const e = element(node);
+  bindStyle(e, edges, (pins) => {
+    const css: Css = { position: 'absolute' };
+    for (const key of [
+      'horizontal',
+      'vertical',
+      'leading',
+      'trailing',
+      'left',
+      'right',
+      'top',
+      'bottom',
+    ]) {
+      const at = pins[key];
+      if (at === undefined) continue;
+      for (const side of PINNED[key]!) css[side] = distance(at);
+    }
+    return css;
+  });
+  return e;
+}
+
+interface ScrollLinked {
+  readonly over: { readonly lowerBound: number; readonly upperBound: number };
+  readonly scale?: number;
+  readonly x?: number;
+  readonly y?: number;
+  readonly opacity?: string | number;
+  readonly anchor?: string;
+}
+
+/**
+ * `.scrollLinked(over: 0...120, scale: 0.45, y: 16)`: the view's transform and opacity as the nearest enclosing
+ * scroll moves its offset through `over`, each value the one at the range's end, linear from the identity at its
+ * start and clamped outside it. A CSS scroll-driven animation (`animation-timeline: scroll(nearest)`), so the
+ * browser runs it off the main thread and nothing here reads a scroll position; where the browser has none
+ * the view stays at the identity. The rule is `nodes.css`'s (`.bl-linked`).
+ */
+export function m$scrollLinked(node: Node, spec: Value<ScrollLinked>): BloomElement {
+  const e = element(node);
+  e.classList.add('bl-linked');
+  bind(spec, (s) => {
+    const set = (name: string, value: string | undefined) =>
+      value === undefined
+        ? e.style.removeProperty(`--bl-linked-${name}`)
+        : e.style.setProperty(`--bl-linked-${name}`, value);
+    set('from', `${s.over.lowerBound}px`);
+    set('to', `${s.over.upperBound}px`);
+    set('x', s.x === undefined ? undefined : `${s.x}px`);
+    set('y', s.y === undefined ? undefined : `${s.y}px`);
+    set('scale', s.scale === undefined ? undefined : String(s.scale));
+    set(
+      'opacity',
+      s.opacity === undefined ? undefined : String(tokens.opacity[s.opacity] ?? s.opacity),
+    );
+    set('origin', s.anchor === undefined ? undefined : String(tokens.anchor[s.anchor] ?? s.anchor));
+  });
+  return e;
+}
+
+/** `.cursor(.pointer)`: the pointer over the view, one of the spec's names (CSS's own). */
+export function m$cursor(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (cursor) => ({ cursor: String(cursor) }));
+  return e;
+}
+
+/**
+ * `.pressFade("70")`: the view's own press shows at that opacity while it is pressed (React Native's
+ * `TouchableOpacity`; its 0.2 without a value), then fades back. The rule is `nodes.css`'s (`.bl-fade`).
+ */
+export function m$pressFade(node: Node, v?: Value<string | number>): BloomElement {
+  const e = element(node);
+  e.classList.add('bl-fade');
+  if (v !== undefined)
+    bind(v, (o) => e.style.setProperty('--bl-fade', String(tokens.opacity[o] ?? o)));
+  return e;
+}
+
+/**
+ * `.inverted()`: the theme's text colour as the fill and its background as the label, a high-contrast action
+ * (Bloom's `inverted`: a signed-out banner's "Create account"). The paint is `nodes.css`'s (`.bl-inverted`).
+ */
+export function m$inverted(node: Node, v: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  bind(v, (on) => e.classList.toggle('bl-inverted', !!on));
+  return e;
+}
+
+/**
+ * `.onDoubleTap { }`: a second tap within the platform's double-tap window. With a `.onPress` on the same view
+ * the two are one gesture: its tap waits out the window (as React Native's deferred single tap does) and runs when
+ * no second one came; a double tap alone runs at once. The browser counts the taps (`click`'s `detail`).
+ */
+export function m$onDoubleTap(
+  node: Node,
+  action: Value<(() => unknown) | undefined | null>,
+): BloomElement {
+  const e = element(node);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let replaying = false;
+  e.addEventListener(
+    'click',
+    (event) => {
+      if (replaying || e.getAttribute('aria-disabled') === 'true') return;
+      if (event.detail >= 2) {
+        clearTimeout(timer);
+        timer = undefined;
+        event.stopImmediatePropagation();
+        const run = $v(action);
+        if (run) void run();
+        return;
+      }
+      // The first tap of a view that has a press waits for the window; one with none has nothing to wait for.
+      if (!e.$press) return;
+      event.stopImmediatePropagation();
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = undefined;
+        replaying = true;
+        try {
+          e.click();
+        } finally {
+          replaying = false;
+        }
+      }, DOUBLE_TAP_WINDOW);
+    },
+    { capture: true },
+  );
+  onCleanup(() => clearTimeout(timer));
+  return e;
+}
+
+/** The window two taps are one double tap in, in ms (Android's `ViewConfiguration.getDoubleTapTimeout`). */
+const DOUBLE_TAP_WINDOW = 300;
+
 // ---- interaction and accessibility --------------------------------------------------
 
 const FOCUSABLE = new Set(['BUTTON', 'A', 'INPUT', 'SELECT', 'TEXTAREA']);
@@ -571,6 +794,7 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
   const e = element(node);
   if (ownCall(e, 'onPress', [action]) || !action) return e;
   ownCall(e, 'didAddPress', []);
+  e.$press = true;
   e.addEventListener('click', (event) => {
     if (e.getAttribute('aria-disabled') === 'true') return;
     // The innermost pressable takes the press, as a native nested press does.
