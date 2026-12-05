@@ -3079,6 +3079,76 @@ impl<'o> Checker<'o> {
         }
     }
 
+    /// `@route("/@:handle")` on the cases of a `Routable` enum (`route.rs`): a string literal path whose parameters are the case's labels, of
+    /// types a path segment holds (text, numbers, `Bool`, an enum with raw values, an Optional last one).
+    fn check_routes(&mut self, e: &EnumDecl, variants: &[VariantDef]) {
+        let routable = e
+            .conformances
+            .iter()
+            .any(|c| matches!(&c.kind, TypeKind::Named { name, .. } if name.name == "Routable"));
+        for (variant, def) in e.variants.iter().zip(variants) {
+            let Some(written) = &variant.route else { continue };
+            let report = |me: &mut Self, message: String, label: &str| {
+                me.report(
+                    Diagnostic::error("B0106", written.span, message)
+                        .label(label.to_string())
+                        .help("write it as `@route(\"/@:handle\")`: a path of literal and `:label` segments, over a `Routable` enum's case")
+                        .spec("45-enums-option-and-result"),
+                );
+            };
+            if !routable {
+                report(self, format!("`@route` is for a case of a `Routable` enum, and `{}` is not", e.name.name), "this enum is not `Routable`");
+                continue;
+            }
+            let text = match &written.kind {
+                ExprKind::Str { parts, .. } if parts.iter().all(|p| matches!(p, StrPart::Text(_))) => plain_text(parts),
+                _ => {
+                    report(self, "a route is a string literal".to_string(), "not a plain string");
+                    continue;
+                }
+            };
+            let pattern = match crate::route::parse(&text) {
+                Ok(pattern) => pattern,
+                Err(why) => {
+                    report(self, format!("the route `{text}` of `{}`: {why}", variant.name.name), "not a route");
+                    continue;
+                }
+            };
+            let mut labels = Vec::new();
+            let mut named = true;
+            for (p, (_, ty)) in variant.payload.iter().zip(&def.payload) {
+                let Some(label) = &p.name else {
+                    named = false;
+                    continue;
+                };
+                labels.push((label.name.clone(), matches!(ty, Ty::Option(_))));
+                let base = match ty {
+                    Ty::Option(inner) => inner.as_ref(),
+                    other => other,
+                };
+                let holds = match base {
+                    Ty::Int | Ty::Float | Ty::Bool | Ty::Str => true,
+                    Ty::Adt(id, _) => self.out.defs[*id].variants().first().is_some_and(|v| v.raw.is_some()),
+                    _ => false,
+                };
+                if !holds {
+                    report(
+                        self,
+                        format!("`{}` of `{}` is no value a path segment holds", label.name, variant.name.name),
+                        "a route's values are text, numbers, `Bool` or an enum with raw values",
+                    );
+                }
+            }
+            if !named {
+                report(self, format!("the values of `{}` need labels: they are its route's parameters", variant.name.name), "an unlabelled value");
+                continue;
+            }
+            if let Err(why) = pattern.check(&labels) {
+                report(self, format!("the route `{text}` of `{}`: {why}", variant.name.name), "the path and the case's values differ");
+            }
+        }
+    }
+
     fn enum_variants(&mut self, e: &EnumDecl, unknown: Option<String>) {
         let Some(TypeName::Def(def)) = self.type_names.get(&e.name.name).cloned() else { return };
         self.record_type_bounds(def, &e.generics, &e.constraints);
@@ -3179,6 +3249,7 @@ impl<'o> Checker<'o> {
             let unknown = unknown.as_deref() == Some(variant.name.name.as_str());
             variants.push(VariantDef { name: variant.name.name.clone(), payload, raw, unknown });
         }
+        self.check_routes(e, &variants);
         // An enum with payloads is a TS union tagged by `kind` (or its `@jsTag`): no payload
         // label may be the tag's field.
         if e.variants.iter().any(|v| !v.payload.is_empty()) {
