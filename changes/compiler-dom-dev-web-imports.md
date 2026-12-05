@@ -13,3 +13,4 @@ section: Fixed
 - The DOM runtime's own TypeScript is erasable (`bloom dev web` serves it through the eraser, which has no parameter
   properties): `agent-avatar-bav.ts` and `video.ts` declare their fields.
 - A view whose props all have a default is drawn with `()` without crashing (`Cannot read properties of undefined (reading 'showBorder')`): its function takes `{}` when it is given nothing.
+- `deck-drop.ts` declares its fields (no parameter property), and a jest guard (`erasable.test.ts`) fails when any file of the DOM runtime has one: `bloom dev web` serves the runtime through an eraser that has none.

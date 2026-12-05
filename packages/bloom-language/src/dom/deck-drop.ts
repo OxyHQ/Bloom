@@ -91,10 +91,13 @@ export class DropZones {
   active: DropEdge | undefined;
   private near: DropEdge | undefined;
 
-  constructor(
-    readonly panel: HTMLElement,
-    private readonly rtl: boolean,
-  ) {
+  readonly panel: HTMLElement;
+  private readonly rtl: boolean;
+
+  // Fields declared and assigned, not parameter properties: `bloom dev web` serves this file through an eraser that has none (`erasableSyntaxOnly`).
+  constructor(panel: HTMLElement, rtl: boolean) {
+    this.panel = panel;
+    this.rtl = rtl;
     this.layer = el('div', 'bl-deck-zones');
     this.layer.setAttribute('aria-hidden', 'true');
     for (const edge of ['start', 'end', 'top', 'bottom'] as const) {
