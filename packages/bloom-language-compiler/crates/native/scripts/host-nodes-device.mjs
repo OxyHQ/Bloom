@@ -69,6 +69,24 @@ const fixed = nodes().filter((n) => n.checkable && !n.text);
 tap(fixed[0] ?? agree());
 await sleep(400);
 check(nodes().filter((n) => n.checkable && !n.text).length === fixed.length, 'a read-only checkbox takes no press');
+// A context menu: a tap on its view opens nothing, a long press opens its rows beside it, a row runs and closes it, Back closes it.
+const press = find('Press and hold');
+tap(press);
+await sleep(900);
+check(!find('Copy') && Boolean(find('Held: Tapped')), "a tap on a context menu view opens nothing, and is the view's own press");
+const [px, py] = [Math.round(press.x), Math.round(press.y)];
+adb('shell', 'input', 'swipe', String(px), String(py), String(px), String(py), '900');
+await sleep(1300);
+check(Boolean(find('Copy')) && Boolean(find('Reply')), 'a long press opens its rows');
+adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
+await sleep(1200);
+check(!find('Copy'), 'Back closes it');
+adb('shell', 'input', 'swipe', String(px), String(py), String(px), String(py), '900');
+await sleep(1300);
+tap(find('Reply'));
+await sleep(1200);
+check(Boolean(find('Held: Reply')) && !find('Copy'), 'a row of a context menu runs and closes it');
+
 // `.underlay(view)`: a layer behind the whole screen, under the top toolbar too (a screenshot's pixel in the toolbar's band and
 // one in the content are the underlay's red), and read as a picture: it is in no accessibility tree.
 const shot = decode(execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }));

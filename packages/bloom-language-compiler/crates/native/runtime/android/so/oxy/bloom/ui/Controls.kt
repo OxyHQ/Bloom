@@ -117,7 +117,7 @@ fun Menu(
   // The engine's glass menu where the device draws it (API 33, animators on): the panel grows out of the trigger. Else the
   // anchored panel below; `.menuStyle(.sheet)` is the sheet by name.
   if (menuStyle != MenuStyle.sheet && supportsGlassMenu()) {
-    GlassMenu(trigger, presented, label, modifier, content)
+    GlassMenu(trigger, presented, label, modifier, content = content)
     return
   }
   var own by remember { mutableStateOf(false) }
@@ -143,6 +143,33 @@ fun Menu(
   if (menuStyle == MenuStyle.sheet) {
     BloomSheet(maxWidth = SheetGeometry.pickerWidth, open = open, onOpenChange = setOpen, gap = MenuGeometry.rowGap) {
       CompositionLocalProvider(LocalMenuDismiss provides { setOpen(false) }, LocalInMenu provides true) {
+        MenuRows(content)
+      }
+    }
+  }
+}
+
+/**
+ * `ContextMenu(view, Item(…), Item(…))`: a long press on `view` opens the rows (Bloom `ContextMenu`): the engine's glass menu
+ * growing out of the press where the device draws it (API 33, animators on), else the anchored panel under the view. A press
+ * that is not held is the view's own. The view keeps its place in its stack (the menu is its box, not a trigger at the start).
+ */
+@Composable
+fun ContextMenu(
+  trigger: @Composable () -> Unit,
+  vararg rows: @Composable () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val content: @Composable () -> Unit = { for (row in rows) row() }
+  if (supportsGlassMenu()) {
+    GlassMenu(trigger, null, null, modifier, longPress = true, content = content)
+    return
+  }
+  var open by remember { mutableStateOf(false) }
+  Box(modifier.onHeld { open = true }) {
+    trigger()
+    AnchoredMenu(open, { open = it }, null) {
+      CompositionLocalProvider(LocalMenuDismiss provides { open = false }, LocalInMenu provides true) {
         MenuRows(content)
       }
     }

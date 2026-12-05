@@ -15,7 +15,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.semantics.contentDescription
@@ -26,6 +31,7 @@ import so.oxy.bloom.glassmenu.GlassMenuEvents
 import so.oxy.bloom.glassmenu.GlassMenuAnchorFrame
 import so.oxy.bloom.glassmenu.records.GlassMenuConfigRecord
 import so.oxy.bloom.glassmenu.records.GlassMenuItem
+import so.oxy.bloom.glassmenu.records.GlassTriggerConfigRecord
 import so.oxy.bloom.std.Binding
 
 /**
@@ -134,6 +140,35 @@ internal val LocalMenuCollector = staticCompositionLocalOf<MenuCollector?> { nul
  */
 internal val LocalMenuPass = androidx.compose.runtime.compositionLocalOf { 0 }
 
+/**
+ * A press held for the long-press time without moving: [action] runs, and from then on the press is the action's (what it still
+ * does does not reach the view: its click, its own long press). Watched before the view's own handlers see it and consuming
+ * nothing until it is held, so a view that is pressed too keeps its tap.
+ */
+internal fun Modifier.onHeld(action: () -> Unit): Modifier = pointerInput(Unit) {
+  awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+    val ended = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+      var holding = true
+      while (holding) {
+        val event = awaitPointerEvent(PointerEventPass.Initial)
+        val change = event.changes.firstOrNull { it.id == down.id }
+        holding = change != null && change.pressed && !change.isConsumed &&
+          (change.position - down.position).getDistance() <= viewConfiguration.touchSlop
+      }
+    }
+    if (ended == null) {
+      action()
+      var anyDown = true
+      while (anyDown) {
+        val event = awaitPointerEvent(PointerEventPass.Initial)
+        event.changes.forEach { it.consume() }
+        anyDown = event.changes.any { it.pressed }
+      }
+    }
+  }
+}
+
 /** Whether the device draws the engine's glass menu (the lens needs API 33, and the springs need animators). */
 internal fun supportsGlassMenu() = supportsGlassPresentation()
 
@@ -146,6 +181,8 @@ internal fun GlassMenu(
   presented: Binding<Boolean>?,
   label: String?,
   modifier: Modifier,
+  // A context menu: held down, not tapped, and it grows out of the press, in the place the view is (not at the start of a stack).
+  longPress: Boolean = false,
   content: @Composable () -> Unit,
 ) {
   val collector = remember { MenuCollector() }
@@ -183,7 +220,7 @@ internal fun GlassMenu(
     }
   }
   var anchor by remember { mutableStateOf<GlassMenuAnchorFrame?>(null) }
-  Box(modifier.bloomAlignSelf(SelfAlign.start)) {
+  Box(if (longPress) modifier else modifier.bloomAlignSelf(SelfAlign.start)) {
     // The rows: the menu's content composed with the collector in scope, drawing nothing (no size, no pixels).
     Box(Modifier.size(0.dp)) {
       CompositionLocalProvider(
@@ -211,7 +248,13 @@ internal fun GlassMenu(
               setParentCompositionContext(parent)
               setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
               setContent {
-                CompositionLocalProvider(LocalTriggerPress provides { anchor?.core?.open(null, null, null, null) }) { currentTrigger() }
+                CompositionLocalProvider(LocalTriggerPress provides { anchor?.core?.open(null, null, null, null) }) {
+                  if (longPress) {
+                    Box(Modifier.onHeld { anchor?.core?.open(null, null, null, null) }) { currentTrigger() }
+                  } else {
+                    currentTrigger()
+                  }
+                }
               }
             },
           )
@@ -220,6 +263,8 @@ internal fun GlassMenu(
       },
       update = { view ->
         view.core.items = items
+        view.core.openOnTap = !longPress
+        if (longPress && view.core.triggerConfig.morphOrigin != "press") view.core.triggerConfig = GlassTriggerConfigRecord(morphOrigin = "press")
         view.core.config = config
         view.core.colorScheme = if (dark) "dark" else "light"
         // The panel keeps a gap from the control it grew out of, above it when the window has no room below.

@@ -615,6 +615,7 @@ const NODES: &[&str] = &[
     "SuggestionStack",
     "PortableComposer",
     "Menu",
+    "ContextMenu",
     "Row",
     "Card",
     "ListItem",

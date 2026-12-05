@@ -3,6 +3,7 @@ public struct App: View {
   @State private var agreed = false
   @State private var partial = false
   @State private var always = true
+  @State private var held = "Nothing"
   public var body: some View {
     VStack(spacing: .lg) {
       HStack(spacing: .lg) {
@@ -15,6 +16,12 @@ public struct App: View {
       Checkbox(Binding(get: partial, set: { value in partial = value }), "Some").indeterminate().size(.lg).tint(.success)
       Checkbox(Binding(get: always, set: { _ in })).readOnly()
       Text(agreed ? "Agreed" : "Not agreed")
+      ContextMenu(
+        Text("Press and hold").padding(.md).onPress { held = "Tapped" },
+        Item("Copy").icon(.fileCopy).onPress { held = "Copy" },
+        Item("Reply").icon(.replyLine).onPress { held = "Reply" },
+      )
+      Text("Held: \(held)")
       Spacer()
     }
     .padding(.top, "80")

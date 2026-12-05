@@ -29,3 +29,12 @@ fn an_underlay_is_the_screens_layer() {
     assert!(text.contains("underlay = {"), "{text}");
     assert!(!text.contains("bloomUnderlay"), "{text}");
 }
+
+/// `ContextMenu(view, Item(…), …)` is a node of the runtime: the view and then each row as its own lambda.
+#[test]
+fn a_context_menu_is_a_view_and_its_rows() {
+    let text = emitted();
+    assert!(text.contains("ContextMenu({"), "{text}");
+    assert!(text.contains("Item(\"Copy\", icon = Icons.fileCopy"), "{text}");
+    assert!(text.contains("Item(\"Reply\", icon = Icons.replyLine"), "{text}");
+}

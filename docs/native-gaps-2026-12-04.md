@@ -158,6 +158,13 @@ Reported by the Gemies native app (`docs/native-migration.md` there), closed one
   standalone `BottomBar` node, not to the stack's bar; the stack's bar does not minimise on scroll. No harness case against the
   captures: they are crops of a bar over a composer, not whole screens; `scripts/tab-bar-device.mjs` checks the three tabs, no labels,
   a tap, the floating name and the choice on release on an emulator.
+* **65, `ContextMenu(view, Item(…), …)`**: a node of the runtime. A long press on the view (held without moving for the platform's
+  long-press time, and watched before the view's own handlers, so a view that is pressed too keeps its tap) opens the rows as the
+  engine's glass menu growing out of the press where the device draws it (API 33, animators on), else as the anchored panel under
+  the view; the rest of that press is the menu's (no click reaches the view). The view keeps its place in its stack. Not done:
+  `.actions(…)` and `.presentedAt(…)` of the node, and the `.contextMenu(…)` modifier of `ListItem` and `MailRow` (still reported
+  as unsupported: a row's own press and a long press would have to be one gesture of the row, which is a change of `ListItem`'s own
+  gesture, not of the menu); a bubble takes the node (`ContextMenu(Bubble(…), rows)`).
 * **66, `.reply` and `.replyLine`**: `.reply` is Bloom's own speech-bubble outline (`ReplyIcon`), the same on the web; the arrow the web
   SDK draws for "Reply" is Remix `reply-line`, which Bloom's set lacked. It is in the set now (`RiReplyLine`, with its Kotlin
   and Swift glyphs, the DOM table and the SF symbol `arrowshape.turn.up.left`), written `.replyLine`.
