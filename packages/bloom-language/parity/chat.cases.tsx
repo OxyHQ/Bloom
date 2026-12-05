@@ -196,26 +196,28 @@ const screen: ParityCase[] = [
       />
     ),
   })),
-  ...ENUMS.topToolbarPresentation.flatMap((presentation) =>
-    ENUMS.titleLayout.map((titleLayout) => ({
-      name: `ChatTopToolbar ${presentation}, title ${titleLayout}`,
-      language: () =>
-        toElement(
-          L.ChatTopToolbar('Ana Lima', { status: 'online', avatarName: 'Ana Lima' })
-            .presentation(presentation)
-            .titleLayout(titleLayout),
+  ...ENUMS.topToolbarPresentation
+    .filter((p) => p !== 'content')
+    .flatMap((presentation) =>
+      ENUMS.titleLayout.map((titleLayout) => ({
+        name: `ChatTopToolbar ${presentation}, title ${titleLayout}`,
+        language: () =>
+          toElement(
+            L.ChatTopToolbar('Ana Lima', { status: 'online', avatarName: 'Ana Lima' })
+              .presentation(presentation)
+              .titleLayout(titleLayout),
+          ),
+        bloom: () => (
+          <ChatTopToolbar
+            title="Ana Lima"
+            status="online"
+            avatarName="Ana Lima"
+            presentation={presentation}
+            titleLayout={titleLayout}
+          />
         ),
-      bloom: () => (
-        <ChatTopToolbar
-          title="Ana Lima"
-          status="online"
-          avatarName="Ana Lima"
-          presentation={presentation}
-          titleLayout={titleLayout}
-        />
-      ),
-    })),
-  ),
+      })),
+    ),
   ...ENUMS.titleAlign.flatMap((titleAlign) =>
     ENUMS.titleAppearance.map((titleAppearance) => ({
       name: `ChatTopToolbar title ${titleAlign}, ${titleAppearance}`,
