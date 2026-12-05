@@ -849,7 +849,9 @@ let api = HTTPClient(baseURL: base)
 An authorizer that answers `none` leaves the request as the client's headers have it; one that answers a value
 replaces the client's `Authorization` header (the stale one is what it is for). On a 401, `whenUnauthorized`
 runs once: when it answers `true` the request is sent again with the authorizer asked anew, and whatever that
-answers (a second 401 too) is the result; when it answers `false`, the 401 is the `HTTPError`. `send` and
+answers (a second 401 too) is the result; when it answers `false`, the 401 is the `HTTPError`. The refresh is one at a
+time: when several requests get a 401 together, `whenUnauthorized` runs once, the others wait for that answer and each sends
+again once; a request whose 401 comes after a refresh already succeeded (it was sent before) does not refresh again. `send` and
 `stream` retry (a 401 `stream` has delivered no chunk); `upload` takes the authorizer but never retries,
 since its body is a file already sent.
 

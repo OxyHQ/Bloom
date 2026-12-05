@@ -10,6 +10,7 @@ import java.net.HttpURLConnection
 import java.net.URI
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
@@ -209,6 +210,52 @@ internal suspend fun requestUpload(
 
 /** The `HTTPError` an error is (`as? HTTPError`, `catch let e as HTTPError`), or `null`. */
 internal fun httpErrorFrom(error: Throwable): HTTPError? = (error as? BloomError)?.value as? HTTPError
+
+private class RefreshFlight {
+  var generation = 0L
+  var running: CompletableDeferred<Boolean>? = null
+}
+
+private val refreshFlights = java.util.WeakHashMap<Any, RefreshFlight>()
+
+/** How many refreshes of `owner` have succeeded: a request notes it before it is sent. */
+internal fun flightGeneration(owner: Any): Long = synchronized(refreshFlights) { refreshFlights[owner]?.generation ?: 0L }
+
+/**
+ * `HTTPClient`'s refresh after a 401, one at a time per authorization: the first caller runs `work`, whoever comes while it runs
+ * waits for that same answer, and a caller whose request was sent before the last successful refresh (`seen` is older) needs none.
+ * A refresh that answers `false`, or whose caller is cancelled, is shared the same way (a cancelled one answers `false` to the others).
+ */
+internal suspend fun singleFlight(owner: Any, seen: Long, work: suspend () -> Boolean): Boolean {
+  var mine: CompletableDeferred<Boolean>? = null
+  var done = false
+  val shared = synchronized(refreshFlights) {
+    val flight = refreshFlights.getOrPut(owner) { RefreshFlight() }
+    if (flight.generation > seen) {
+      done = true
+      null
+    } else {
+      flight.running ?: CompletableDeferred<Boolean>().also {
+        flight.running = it
+        mine = it
+      }
+    }
+  }
+  if (done) return true
+  val leader = mine ?: return shared!!.await()
+  var ok = false
+  try {
+    ok = work()
+  } finally {
+    synchronized(refreshFlights) {
+      val flight = refreshFlights.getValue(owner)
+      if (ok) flight.generation += 1
+      flight.running = null
+    }
+    leader.complete(ok)
+  }
+  return ok
+}
 
 /** `error.httpStatus`: an `HTTPError`'s status, or `null`. */
 internal fun errorStatus(error: Throwable): Long? = httpErrorFrom(error)?.status
