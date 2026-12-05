@@ -91,3 +91,30 @@ it('opens only the innermost enabled hold when controls are nested', () => {
     jest.useRealTimers();
   }
 });
+
+it("takes a mouse's right click as the hold, once, and only for the innermost", () => {
+  const host = document.body.appendChild(document.createElement('div'));
+  const outer = jest.fn();
+  const inner = jest.fn();
+  const remove = mount(() => {
+    const root = m$onLongPress(ZStack(), outer);
+    root.append(m$onLongPress(ZStack(), inner));
+    return root;
+  }, host);
+  try {
+    const child = host.firstElementChild!.firstElementChild!;
+    const event = new Event('contextmenu', { bubbles: true, cancelable: true });
+    child.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(inner).toHaveBeenCalledTimes(1);
+    expect(outer).not.toHaveBeenCalled();
+    // A touch browser's own contextmenu after its long press is not a second run.
+    const touch = new Event('contextmenu', { bubbles: true, cancelable: true });
+    Object.defineProperty(touch, 'pointerType', { value: 'touch' });
+    child.dispatchEvent(touch);
+    expect(inner).toHaveBeenCalledTimes(1);
+  } finally {
+    remove();
+    host.remove();
+  }
+});

@@ -392,26 +392,22 @@ export function SuggestionStack(
   column.appendChild(stage);
   e.append(home, column);
 
-  // The wheel: one turn takes the opening to its end in one smooth scroll, and the turns that follow it (a notch's tail, a trackpad's
-  // momentum) are held until it lands. Touch and the keyboard go through the CSS snap (`nodes.css`), which rests on the same two ends.
+  // Where the CSS snap puts the stage: its top less its scroll margin and the viewport's scroll padding (a toolbar's room).
+  const stopTop = () => {
+    const edge =
+      (parseFloat(getComputedStyle(stage).scrollMarginTop) || 0) +
+      (parseFloat(getComputedStyle(e).scrollPaddingTop) || 0);
+    return stage.getBoundingClientRect().top - e.getBoundingClientRect().top + e.scrollTop - edge;
+  };
+  // The opening is the browser's own smooth scroll: it runs off the main thread, ends on the CSS snap point (`nodes.css`) and takes no
+  // script per frame; under `prefers-reduced-motion` it is instant. `gliding` holds the turns of a wheel that follow the first (a notch's
+  // tail, a trackpad's momentum) until the scroll has ended.
   let gliding = false;
-  e.addEventListener(
-    'wheel',
-    (event) => {
-      if (event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY) || stage.hidden) return;
-      if (gliding) {
-        event.preventDefault();
-        return;
-      }
-      // Where the CSS snap puts the stage: its top less its scroll margin and the viewport's scroll padding (a toolbar's room).
-      const edge =
-        (parseFloat(getComputedStyle(stage).scrollMarginTop) || 0) +
-        (parseFloat(getComputedStyle(e).scrollPaddingTop) || 0);
-      const stopAt =
-        stage.getBoundingClientRect().top - e.getBoundingClientRect().top + e.scrollTop - edge;
-      const to = deckWheelTarget(e.scrollTop, event.deltaY, stopAt);
-      if (to === null) return;
-      event.preventDefault();
+  const glide = (to: number | 'stop') => {
+    const reduced =
+      typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const behavior = (reduced ? 'instant' : 'smooth') as ScrollBehavior;
+    if (!reduced) {
       gliding = true;
       const land = () => {
         gliding = false;
@@ -420,14 +416,31 @@ export function SuggestionStack(
       };
       const timer = setTimeout(land, 700);
       e.addEventListener('scrollend', land);
-      const reduced =
-        typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-      e.scrollTo({ top: to, behavior: reduced ? ('instant' as ScrollBehavior) : 'smooth' });
+    }
+    // The stop is where the stage's own snap and scroll margin put it: the browser finds it, the script measures nothing.
+    if (to === 'stop') stop.scrollIntoView({ block: 'start', behavior });
+    else e.scrollTo({ top: to, behavior });
+  };
+  // The wheel: one turn takes the opening to its end in one glide, and the turns that follow it (a notch's tail, a trackpad's momentum)
+  // are held until it lands. Touch and the keyboard go through the CSS snap (`nodes.css`), which rests on the same two ends.
+  e.addEventListener(
+    'wheel',
+    (event) => {
+      if (event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY) || stage.hidden) return;
+      if (gliding) {
+        event.preventDefault();
+        return;
+      }
+      const to = deckWheelTarget(e.scrollTop, event.deltaY, stopTop());
+      if (to === null) return;
+      event.preventDefault();
+      glide(to);
     },
     { passive: false },
   );
   const choose = (id: string) => void $v(options).onSelect(id);
-  const open = () => stop.scrollIntoView({ block: 'start', behavior: 'instant' as ScrollBehavior });
+  // A press on the first cover opens the deck the same way.
+  const open = () => glide('stop');
   bind(options, (given) => {
     title.textContent = given.greeting;
     subtitle.textContent = given.subtitle ?? '';
@@ -494,5 +507,15 @@ export function SuggestionStack(
       list.appendChild(row);
     });
   });
+  return e;
+}
+
+// ---- EmptyView ------------------------------------------------------------------------------------
+
+/** `EmptyView()`: a view that draws nothing (a branch with nothing to show, a closure that must return a view). It takes no room, and no gap in its stack. */
+export function EmptyView(): BloomElement {
+  const e: BloomElement = el('div', 'bl-empty-view');
+  e.hidden = true;
+  e.setAttribute('aria-hidden', 'true');
   return e;
 }

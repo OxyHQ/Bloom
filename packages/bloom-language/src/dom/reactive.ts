@@ -89,17 +89,35 @@ function schedule(c: Computation): void {
   }
 }
 
+/** More runs than this in one flush is a computation that schedules itself again and again: the page would freeze. */
+const FLUSH_LIMIT = 200_000;
+
 function flush(): void {
   scheduled = false;
+  let runs = 0;
+  const stuck = (batch: Computation[]): never => {
+    queue.clear();
+    userQueue.length = 0;
+    throw new Error(
+      `A reactive computation keeps scheduling itself (${runs} runs in one flush): ${batch
+        .slice(0, 3)
+        .map((c) => String(c.fn).replace(/\s+/g, ' ').slice(0, 240))
+        .join(' || ')}`,
+    );
+  };
   while (queue.size > 0 || userQueue.length > 0) {
     while (queue.size > 0) {
       const batch = [...queue].sort((a, b) => a.id - b.id);
       queue.clear();
-      for (const c of batch) if (!c.disposed) run(c);
+      for (const c of batch) {
+        if ((runs += 1) > FLUSH_LIMIT) stuck(batch);
+        if (!c.disposed) run(c);
+      }
     }
     if (userQueue.length > 0) {
       const batch = userQueue.splice(0).sort((a, b) => a.id - b.id);
       for (const c of batch) {
+        if ((runs += 1) > FLUSH_LIMIT) stuck(batch);
         c.queued = false;
         if (!c.disposed) run(c);
       }

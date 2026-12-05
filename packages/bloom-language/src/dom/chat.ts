@@ -76,11 +76,14 @@ export function TypingBubble(label?: Value<string | null | undefined>): BloomEle
   const e: BloomElement = el('div', 'bl-typing');
   e.setAttribute('role', 'status');
   e.setAttribute('aria-label', 'Typing');
+  // The bubble is its own box inside the node, so that the node's `.padding` is room around it (as in SwiftUI), not the bubble's inside.
+  const pill = el('span', 'bl-typing-pill');
   for (let dot = 0; dot < 3; dot++) {
     const d = el('span', 'bl-typing-dot');
     d.style.animationDelay = `${dot * 150}ms`;
-    e.appendChild(d);
+    pill.appendChild(d);
   }
+  e.appendChild(pill);
   bind(label as Value<string | null | undefined>, (l) => {
     if (l) e.setAttribute('aria-label', l);
   });

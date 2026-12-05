@@ -11,6 +11,7 @@ import {
   AiChatUserMessage,
   AmbientField,
   ContextMenu,
+  EmptyView,
   Image,
   Item,
   LinearGradient,
@@ -216,5 +217,16 @@ describe('Image', () => {
     const sources = [...h.querySelectorAll('img')].map((img) => img.getAttribute('src'));
     expect(sources).toEqual(['resources/welcome.webp', 'https://example.com/a.png', 'unknown']);
     delete (globalThis as { __bloomApp?: unknown }).__bloomApp;
+  });
+});
+
+describe('EmptyView', () => {
+  it('draws nothing: hidden, so it takes no room and no gap', () => {
+    const h = host();
+    mount((() => ZStack(EmptyView(), Text('after'))) as never, h);
+    const empty = h.querySelector('.bl-empty-view') as HTMLElement;
+    expect(empty.hidden).toBe(true);
+    expect(empty.getAttribute('aria-hidden')).toBe('true');
+    expect(empty.childNodes).toHaveLength(0);
   });
 });
