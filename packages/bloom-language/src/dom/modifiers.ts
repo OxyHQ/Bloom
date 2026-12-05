@@ -905,6 +905,10 @@ export function m$controlSize(node: Node, _size?: unknown): BloomElement {
 }
 export const m$style = /* @__PURE__ */ ownModifier('style');
 export const m$tint = /* @__PURE__ */ ownModifier('tint');
+export const m$trackTint = /* @__PURE__ */ ownModifier('trackTint');
+export const m$thickness = /* @__PURE__ */ ownModifier('thickness');
+export const m$rangeLabels = /* @__PURE__ */ ownModifier('rangeLabels');
+export const m$filled = /* @__PURE__ */ ownModifier('filled');
 /** `.color(…)`: an `EdgeScrim`'s colour. */
 export const m$color = /* @__PURE__ */ ownModifier('color');
 export const m$shape = /* @__PURE__ */ ownModifier('shape');

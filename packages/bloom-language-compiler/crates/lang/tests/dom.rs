@@ -1356,6 +1356,49 @@ fn alia_light_is_drawn_round_the_view_with_its_corner_and_its_pause() {
 
 /// The display and chat nodes are the DOM runtime's: a view that draws each compiles with no B0960 and
 /// calls the runtime's function with the arguments the program wrote (a record stays a record).
+/// Mention's G11: the bars, the trend line and the capped row of pills are DOM nodes (no B0960).
+#[test]
+fn the_meter_nodes_are_drawn() {
+    let source = r#"public struct Meters: View {
+      let series: [Double]
+      let links: [String]
+      var body: some View {
+        VStack {
+          StatBar("Storage", 40.0, 100.0).tint(.success).thickness(.sm).rangeLabels("0", "100").trailing(Text("40%"))
+          SplitBar("Flow", 62.0, "In", "Out").trackTint(.border)
+          Sparkline(series, { width: 50, height: 24 }).shape(.sharp).tint(.positive).filled(false)
+          CappedChipRow {
+            for link in links {
+              Chip(link)
+            }
+          }
+          .lines(2)
+          .spacing(.sm)
+        }
+      }
+    }"#;
+    let root = package("meters", &[("Package.bloom", MANIFEST), ("Sources/Settings/Meters.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Meters.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for call in [
+        "StatBar(",
+        "SplitBar(",
+        "Sparkline(",
+        "CappedChipRow(",
+        "m$tint(",
+        "m$trackTint(",
+        "m$thickness(",
+        "m$rangeLabels(",
+        "m$trailing(",
+        "m$shape(",
+        "m$filled(",
+        "m$lines(",
+        "m$spacing(",
+    ] {
+        assert!(out.code.contains(call), "no `{call}` in:\n{}", out.code);
+    }
+}
+
 #[test]
 fn the_display_and_chat_nodes_are_drawn() {
     let source = r#"public struct Gallery: View {

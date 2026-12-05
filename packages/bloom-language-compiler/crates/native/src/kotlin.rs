@@ -643,6 +643,10 @@ const NODES: &[&str] = &[
     "Badge",
     "Chip",
     "EmptyState",
+    "StatBar",
+    "SplitBar",
+    "Sparkline",
+    "CappedChipRow",
     "AmbientField",
     "AiChatUserMessage",
     "AiChatAssistantMessage",
@@ -768,6 +772,12 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Chip", "style") => "ChipStyle",
         ("EmptyState", "style") => "EmptyStateStyle",
         ("EmptyState", "media") => "EmptyStateMedia",
+        // A meter's colours are the theme's roles, its thickness a rung of the space scale; a
+        // sparkline's tone and curve are the runtime's own enums.
+        ("StatBar" | "SplitBar", "tint" | "trackTint") => "Colors",
+        ("StatBar" | "SplitBar", "thickness") => "Space",
+        ("Sparkline", "tint") => "SparklineTone",
+        ("Sparkline", "shape") => "ChartShape",
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
         ("Button", "linkTone") => "LinkTone",
@@ -7988,6 +7998,34 @@ impl<'a> Emitter<'a> {
                     }
                     continue;
                 }
+                // `Sparkline(series, { width: 50, height: 24 })`: its size, a rung of the space scale or points.
+                ("Sparkline", None) if positional == 1 => {
+                    positional += 1;
+                    let ExprKind::Record(fields) = &a.value.kind else {
+                        self.unsupported(a.value.span, "sparkline options that are not a record literal");
+                        continue;
+                    };
+                    for field in fields {
+                        match field {
+                            RecordEntry::Field { key, value }
+                                if matches!(key.name.as_str(), "width" | "height") =>
+                            {
+                                let length = self.length_arg(value);
+                                args.push(format!("{} = {length}", key.name));
+                            }
+                            RecordEntry::Field { key, value } if key.name == "accessibilityLabel" => {
+                                args.push(format!("label = {}", self.expr(value)));
+                            }
+                            RecordEntry::Field { key, .. } => {
+                                self.unsupported(key.span, format!("the sparkline option `{}`", key.name));
+                            }
+                            RecordEntry::Spread(value) => {
+                                self.unsupported(value.span, "a spread sparkline option");
+                            }
+                        }
+                    }
+                    continue;
+                }
                 // `Chip("Swift")`: the label; any views (`Chip(Icon(.star), Text("Swift"))`) its content.
                 ("Chip", None) if matches!(self.ty_of(&a.value), Some(Ty::Str)) => {
                     positional += 1;
@@ -8553,6 +8591,24 @@ impl<'a> Emitter<'a> {
                 self.unsupported(m.callee.span, format!("{node}'s `.{name}`"));
                 continue;
             }
+            // `.rangeLabels("0", "100")`: the labels under a progress bar's ends.
+            if node == "StatBar" && *name == "rangeLabels" {
+                if let Some(min) = m.args.first() {
+                    args.push(format!("minLabel = {}", self.expr(&min.value)));
+                }
+                if let Some(max) = m.args.get(1) {
+                    args.push(format!("maxLabel = {}", self.expr(&max.value)));
+                }
+                continue;
+            }
+            // `.thickness(.sm)`: the bar's height, a rung of the space scale or points.
+            if matches!(node, "StatBar" | "SplitBar") && *name == "thickness" {
+                if let Some(a) = arg {
+                    let length = self.length_arg(&a.value);
+                    args.push(format!("thickness = {length}"));
+                }
+                continue;
+            }
             // `.onClose { remove() }`, `.onClose(remove, "Remove tag")`: a remove button and its name.
             if node == "Chip" && *name == "onClose" {
                 let action = match m.trailing.as_deref() {
@@ -8941,6 +8997,35 @@ impl<'a> Emitter<'a> {
             ("Row", None) => format!("{p}ItemRow({})\n", args.join(", ")),
             ("PowerSelector", None) => format!("{p}PortablePowerSelector({})\n", args.join(", ")),
             (_, None) => format!("{p}{node}({})\n", args.join(", ")),
+        }
+    }
+
+    /// A `Dp`: a rung of the space scale, a number of points written out (`24`, `"8"`), or a number
+    /// the program computes.
+    fn length_arg(&mut self, e: &Expr) -> String {
+        let dp = |n: f64| format!("androidx.compose.ui.unit.Dp({}f)", kotlin_number(n));
+        match &e.kind {
+            ExprKind::Int(n) => return dp(*n as f64),
+            ExprKind::Float(n) => return dp(*n),
+            _ => {}
+        }
+        let token = self.file.checked.swift_tokens.get(&e.id).cloned().or(match &e.kind {
+            ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+            ExprKind::Str { parts, .. } => match parts.as_slice() {
+                [StrPart::Text(t)] => Some(t.clone()),
+                _ => None,
+            },
+            _ => None,
+        });
+        if let Some(token) = token {
+            return match token.parse::<f64>() {
+                Ok(n) => dp(n),
+                Err(_) => format!("Space.{}", token_name(&token)),
+            };
+        }
+        match self.ty_of(e) {
+            Some(Ty::Int | Ty::Float) => format!("androidx.compose.ui.unit.Dp(({}).toFloat())", self.expr(e)),
+            _ => self.expr(e),
         }
     }
 

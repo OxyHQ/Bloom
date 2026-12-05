@@ -1,0 +1,27 @@
+// The meters and the lines: a labelled bar, a split bar, a sparkline and a capped row of chips.
+public struct MeterNodes: View {
+  @State private var on = false
+  let series: [Double]
+  let links: [String]
+
+  public var body: some View {
+    VStack {
+      StatBar("Storage", 40.0, 100.0)
+        .tint(.success)
+        .thickness(.sm)
+        .rangeLabels("0 GB", "100 GB")
+      StatBar("Votes", Double(30), 100.0)
+        .trailing(Text("30%"))
+      SplitBar("Flow", 62.0, "In 620", "Out 380").tint(.primary).trackTint(.muted)
+      Sparkline(series, { width: 50, height: 24 }).shape(.sharp).tint(.positive).filled(false)
+      Sparkline(series)
+      CappedChipRow {
+        for link in links {
+          Chip(link)
+        }
+      }
+      .lines(2)
+      .spacing(.sm)
+    }
+  }
+}
