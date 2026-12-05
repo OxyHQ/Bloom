@@ -347,6 +347,10 @@ type Lengths<F> = Signatures<F> extends infer T ? (T extends readonly unknown[] 
 type Lead<F> = Signatures<F> extends infer T ? (T extends readonly [infer E, unknown] ? E : never) : never;
 
 type IsAny<T> = 0 extends 1 & T ? true : false;
+/** The tokens only the new Bloom has. */
+type LanguageOnly = 'xl' | 'content';
+/** `E` without a language-only token the parameter `P` does not take. */
+type Held<P, E> = E extends LanguageOnly ? (E extends Extract<P, string> ? E : never) : E;
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 type Identical<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 /** A token parameter: not `any` or `unknown`, no free number, its strings exactly `E`. */
@@ -466,7 +470,7 @@ type UniversalChecks = [
   Expect<"colorScope(colorScopeMode)", Ok<At<Any['colorScope'], '0'>, S['colorScopeMode']>>,
   Expect<"keyboardAvoiding(flex)", Ok<At<Any['keyboardAvoiding'], '0'>, S['flex']>>,
   Expect<"glassTransition(glassTransition)", Ok<At<Any['glassTransition'], '0'>, S['glassTransition']>>,
-  Expect<"controlSize(controlSize)", Ok<At<Any['controlSize'], '0'>, S['controlSize']>>,
+  Expect<"controlSize(controlSize)", Ok<At<Any['controlSize'], '0'>, Held<At<Any['controlSize'], '0'>, S['controlSize']>>>,
   Expect<"buttonStyle(buttonStyle)", Ok<At<Any['buttonStyle'], '0'>, S['buttonStyle']>>,
 ];
 
@@ -558,7 +562,7 @@ type iconCircleChecks = [
 type loadingChecks = [
   Expect<'loading: the universal modifiers', Universal<View<'Loading'>>>,
   Expect<"loading.style(style: loadingStyle)", Ok<At<View<'Loading'>['style'], '0'>, S['loadingStyle']>>,
-  Expect<"loading.size(size: controlSize)", Ok<At<View<'Loading'>['size'], '0'>, S['controlSize']>>,
+  Expect<"loading.size(size: controlSize)", Ok<At<View<'Loading'>['size'], '0'>, Held<At<View<'Loading'>['size'], '0'>, S['controlSize']>>>,
   Expect<"loading.tint(tint: tone)", Ok<At<View<'Loading'>['tint'], '0'>, S['tone']>>,
 ];
 
@@ -598,7 +602,7 @@ type buttonChecks = [
   Expect<'button: the universal modifiers', Universal<View<'Button'>, "disabled">>,
   Expect<"button.style(style: buttonStyle)", Ok<At<View<'Button'>['style'], '0'>, S['buttonStyle']>>,
   Expect<"button.shape(shape: buttonShape)", Ok<At<View<'Button'>['shape'], '0'>, S['buttonShape']>>,
-  Expect<"button.size(size: controlSize)", Ok<At<View<'Button'>['size'], '0'>, S['controlSize']>>,
+  Expect<"button.size(size: controlSize)", Ok<At<View<'Button'>['size'], '0'>, Held<At<View<'Button'>['size'], '0'>, S['controlSize']>>>,
   Expect<"button.tint(tint: tone)", Ok<At<View<'Button'>['tint'], '0'>, S['tone']>>,
   Expect<"button.colors(color)", Ok<At<View<'Button'>['colors'], '0'>, S['color'] | AtOpacity>>,
   Expect<"button.colors(color)", Ok<At<View<'Button'>['colors'], '1'>, S['color'] | AtOpacity>>,
@@ -622,14 +626,14 @@ type shapeChecks = [
 type buttonGroupChecks = [
   Expect<'buttonGroup: the universal modifiers', Universal<View<'ButtonGroup'>>>,
   Expect<"buttonGroup.axis(axis)", Ok<At<View<'ButtonGroup'>['axis'], '0'>, S['axis']>>,
-  Expect<"buttonGroup.size(size: controlSize)", Ok<At<View<'ButtonGroup'>['size'], '0'>, S['controlSize']>>,
+  Expect<"buttonGroup.size(size: controlSize)", Ok<At<View<'ButtonGroup'>['size'], '0'>, Held<At<View<'ButtonGroup'>['size'], '0'>, S['controlSize']>>>,
 ];
 
 type fabChecks = [
   Expect<'fab: the universal modifiers', Universal<View<'FAB'>, "disabled">>,
   Expect<"fab.style(style: appearance)", Ok<At<View<'FAB'>['style'], '0'>, S['appearance']>>,
   Expect<"fab.shape(shape: fabShape)", Ok<At<View<'FAB'>['shape'], '0'>, S['fabShape']>>,
-  Expect<"fab.size(size: controlSize)", Ok<At<View<'FAB'>['size'], '0'>, S['controlSize']>>,
+  Expect<"fab.size(size: controlSize)", Ok<At<View<'FAB'>['size'], '0'>, Held<At<View<'FAB'>['size'], '0'>, S['controlSize']>>>,
   Expect<"fab.tint(tint: tone)", Ok<At<View<'FAB'>['tint'], '0'>, S['tone']>>,
 ];
 
@@ -692,7 +696,7 @@ type connectionStatusChecks = [
 type topToolbarChecks = [
   Expect<"topToolbar.titleDisplay(titleDisplay)", Ok<At<View<'TopToolbar'>['titleDisplay'], '0'>, S['titleDisplay']>>,
   Expect<"topToolbar.scrollEdge(scrollEdge)", Ok<At<View<'TopToolbar'>['scrollEdge'], '0'>, S['scrollEdge']>>,
-  Expect<"topToolbar.presentation(topToolbarPresentation)", Ok<At<View<'TopToolbar'>['presentation'], '0'>, S['topToolbarPresentation']>>,
+  Expect<"topToolbar.presentation(topToolbarPresentation)", Ok<At<View<'TopToolbar'>['presentation'], '0'>, Held<At<View<'TopToolbar'>['presentation'], '0'>, S['topToolbarPresentation']>>>,
   Expect<"topToolbar.titleAlign(titleAlign)", Ok<At<View<'TopToolbar'>['titleAlign'], '0'>, S['titleAlign']>>,
   Expect<"topToolbar.titleLayout(titleLayout)", Ok<At<View<'TopToolbar'>['titleLayout'], '0'>, S['titleLayout']>>,
   Expect<"topToolbar.titleAppearance(titleAppearance)", Ok<At<View<'TopToolbar'>['titleAppearance'], '0'>, S['titleAppearance']>>,
@@ -713,7 +717,7 @@ type actionChecks = [
 
 type actionBarChecks = [
   Expect<'actionBar: the universal modifiers', Universal<View<'ActionBar'>>>,
-  Expect<"actionBar.size(size: controlSize)", Ok<At<View<'ActionBar'>['size'], '0'>, S['controlSize']>>,
+  Expect<"actionBar.size(size: controlSize)", Ok<At<View<'ActionBar'>['size'], '0'>, Held<At<View<'ActionBar'>['size'], '0'>, S['controlSize']>>>,
   Expect<"actionBar.axis(axis)", Ok<At<View<'ActionBar'>['axis'], '0'>, S['axis']>>,
   Expect<"actionBar.tint(tint: engagementBarTone)", Ok<At<View<'ActionBar'>['tint'], '0'>, S['engagementBarTone']>>,
 ];
@@ -754,7 +758,7 @@ type cardFooterChecks = [
 
 type rowChecks = [
   Expect<'row: the universal modifiers', Universal<View<'Row'>, "subtitle" | "disabled">>,
-  Expect<"row.size(size: controlSize)", Ok<At<View<'Row'>['size'], '0'>, S['controlSize']>>,
+  Expect<"row.size(size: controlSize)", Ok<At<View<'Row'>['size'], '0'>, Held<At<View<'Row'>['size'], '0'>, S['controlSize']>>>,
   Expect<"row.density(density)", Ok<At<View<'Row'>['density'], '0'>, "comfortable" | "compact">>,
 ];
 
@@ -803,7 +807,7 @@ type emptyStateChecks = [
 type admonitionChecks = [
   Expect<'admonition: the universal modifiers', Universal<View<'Admonition'>>>,
   Expect<"admonition.style(style: admonitionStyle)", Ok<At<View<'Admonition'>['style'], '0'>, S['admonitionStyle']>>,
-  Expect<"admonition.size(size: controlSize)", Ok<At<View<'Admonition'>['size'], '0'>, S['controlSize']>>,
+  Expect<"admonition.size(size: controlSize)", Ok<At<View<'Admonition'>['size'], '0'>, Held<At<View<'Admonition'>['size'], '0'>, S['controlSize']>>>,
 ];
 
 type tabsChecks = [
@@ -892,7 +896,7 @@ type appLayoutChecks = [
 
 type textFieldChecks = [
   Expect<'textField: the universal modifiers', Universal<View<'TextField'>, "disabled">>,
-  Expect<"textField.size(size: controlSize)", Ok<At<View<'TextField'>['size'], '0'>, S['controlSize']>>,
+  Expect<"textField.size(size: controlSize)", Ok<At<View<'TextField'>['size'], '0'>, Held<At<View<'TextField'>['size'], '0'>, S['controlSize']>>>,
   Expect<"textField.keyboard(keyboard)", Ok<At<View<'TextField'>['keyboard'], '0'>, S['keyboard']>>,
   Expect<"textField.inputMode(inputMode)", Ok<At<View<'TextField'>['inputMode'], '0'>, S['inputMode']>>,
   Expect<"textField.autocapitalize(autocapitalize)", Ok<At<View<'TextField'>['autocapitalize'], '0'>, S['autocapitalize']>>,
@@ -903,7 +907,7 @@ type textFieldChecks = [
 
 type textEditorChecks = [
   Expect<'textEditor: the universal modifiers', Universal<View<'TextEditor'>, "disabled">>,
-  Expect<"textEditor.size(size: controlSize)", Ok<At<View<'TextEditor'>['size'], '0'>, S['controlSize']>>,
+  Expect<"textEditor.size(size: controlSize)", Ok<At<View<'TextEditor'>['size'], '0'>, Held<At<View<'TextEditor'>['size'], '0'>, S['controlSize']>>>,
   Expect<"textEditor.resize(textareaResize)", Ok<At<View<'TextEditor'>['resize'], '0'>, S['textareaResize']>>,
   Expect<"textEditor.keyboard(keyboard)", Ok<At<View<'TextEditor'>['keyboard'], '0'>, S['keyboard']>>,
   Expect<"textEditor.inputMode(inputMode)", Ok<At<View<'TextEditor'>['inputMode'], '0'>, S['inputMode']>>,
@@ -921,32 +925,32 @@ type labelChecks = [
 
 type toggleChecks = [
   Expect<'toggle: the universal modifiers', Universal<View<'Toggle'>, "disabled">>,
-  Expect<"toggle.size(size: controlSize)", Ok<At<View<'Toggle'>['size'], '0'>, S['controlSize']>>,
+  Expect<"toggle.size(size: controlSize)", Ok<At<View<'Toggle'>['size'], '0'>, Held<At<View<'Toggle'>['size'], '0'>, S['controlSize']>>>,
   Expect<"toggle.tint(tint: tone)", Ok<At<View<'Toggle'>['tint'], '0'>, S['tone']>>,
 ];
 
 type checkboxChecks = [
   Expect<'checkbox: the universal modifiers', Universal<View<'Checkbox'>, "disabled">>,
-  Expect<"checkbox.size(size: controlSize)", Ok<At<View<'Checkbox'>['size'], '0'>, S['controlSize']>>,
+  Expect<"checkbox.size(size: controlSize)", Ok<At<View<'Checkbox'>['size'], '0'>, Held<At<View<'Checkbox'>['size'], '0'>, S['controlSize']>>>,
   Expect<"checkbox.tint(tint: tone)", Ok<At<View<'Checkbox'>['tint'], '0'>, S['tone']>>,
 ];
 
 type radioGroupChecks = [
   Expect<'radioGroup: the universal modifiers', Universal<View<'RadioGroup'>, "disabled">>,
   Expect<"radioGroup.style(style: radioStyle)", Ok<At<View<'RadioGroup'>['style'], '0'>, S['radioStyle']>>,
-  Expect<"radioGroup.size(size: controlSize)", Ok<At<View<'RadioGroup'>['size'], '0'>, S['controlSize']>>,
+  Expect<"radioGroup.size(size: controlSize)", Ok<At<View<'RadioGroup'>['size'], '0'>, Held<At<View<'RadioGroup'>['size'], '0'>, S['controlSize']>>>,
   Expect<"radioGroup.tint(tint: tone)", Ok<At<View<'RadioGroup'>['tint'], '0'>, S['tone']>>,
 ];
 
 type segmentedChecks = [
   Expect<'segmented: the universal modifiers', Universal<View<'Segmented'>, "disabled">>,
   Expect<"segmented.style(style: segmentedStyle)", Ok<At<View<'Segmented'>['style'], '0'>, S['segmentedStyle']>>,
-  Expect<"segmented.size(size: controlSize)", Ok<At<View<'Segmented'>['size'], '0'>, S['controlSize']>>,
+  Expect<"segmented.size(size: controlSize)", Ok<At<View<'Segmented'>['size'], '0'>, Held<At<View<'Segmented'>['size'], '0'>, S['controlSize']>>>,
 ];
 
 type pickerChecks = [
   Expect<'picker: the universal modifiers', Universal<View<'Picker'>, "disabled">>,
-  Expect<"picker.size(size: controlSize)", Ok<At<View<'Picker'>['size'], '0'>, S['controlSize']>>,
+  Expect<"picker.size(size: controlSize)", Ok<At<View<'Picker'>['size'], '0'>, Held<At<View<'Picker'>['size'], '0'>, S['controlSize']>>>,
 ];
 
 type optionChecks = [
@@ -957,7 +961,7 @@ type optionChecks = [
 
 type searchChecks = [
   Expect<'search: the universal modifiers', Universal<View<'Search'>, "disabled">>,
-  Expect<"search.size(size: controlSize)", Ok<At<View<'Search'>['size'], '0'>, S['controlSize']>>,
+  Expect<"search.size(size: controlSize)", Ok<At<View<'Search'>['size'], '0'>, Held<At<View<'Search'>['size'], '0'>, S['controlSize']>>>,
   Expect<"search.keyboard(keyboard)", Ok<At<View<'Search'>['keyboard'], '0'>, S['keyboard']>>,
   Expect<"search.inputMode(inputMode)", Ok<At<View<'Search'>['inputMode'], '0'>, S['inputMode']>>,
   Expect<"search.autocapitalize(autocapitalize)", Ok<At<View<'Search'>['autocapitalize'], '0'>, S['autocapitalize']>>,
@@ -1080,7 +1084,7 @@ type destinationChecks = [
 ];
 
 type toolbarViewChecks = [
-  Expect<"toolbarView.size(size: controlSize)", Ok<At<View<'Toolbar'>['size'], '0'>, S['controlSize']>>,
+  Expect<"toolbarView.size(size: controlSize)", Ok<At<View<'Toolbar'>['size'], '0'>, Held<At<View<'Toolbar'>['size'], '0'>, S['controlSize']>>>,
 ];
 
 type bottomToolbarChecks = [
@@ -1168,7 +1172,7 @@ type settingsValueChecks = [
 
 type settingsSelectChecks = [
   Expect<'settingsSelect: the universal modifiers', Universal<View<'SettingsSelect'>, "disabled">>,
-  Expect<"settingsSelect.size(size: controlSize)", Ok<At<View<'SettingsSelect'>['size'], '0'>, S['controlSize']>>,
+  Expect<"settingsSelect.size(size: controlSize)", Ok<At<View<'SettingsSelect'>['size'], '0'>, Held<At<View<'SettingsSelect'>['size'], '0'>, S['controlSize']>>>,
   Expect<"settingsSelect.width arity", Same<Lengths<View<'SettingsSelect'>['width']>, 1>>,
   Expect<"settingsSelect.width(space)", Ok<At<View<'SettingsSelect'>['width'], '0'>, S['space']>>,
   Expect<"settingsSelect.width(space) takes AppToken<'space'>", Takes<At<View<'SettingsSelect'>['width'], '0'>, AppToken<'space'>>>,
@@ -1389,7 +1393,7 @@ type markdownChecks = [
 
 type sliderChecks = [
   Expect<'slider: the universal modifiers', Universal<View<'Slider'>, "disabled">>,
-  Expect<"slider.size(size: controlSize)", Ok<At<View<'Slider'>['size'], '0'>, S['controlSize']>>,
+  Expect<"slider.size(size: controlSize)", Ok<At<View<'Slider'>['size'], '0'>, Held<At<View<'Slider'>['size'], '0'>, S['controlSize']>>>,
   Expect<"slider.tint(tint: tone)", Ok<At<View<'Slider'>['tint'], '0'>, S['tone']>>,
   Expect<"slider.thickness(space)", Ok<At<View<'Slider'>['thickness'], '0'>, S['space']>>,
   Expect<"slider.thickness(space) takes AppToken<'space'>", Takes<At<View<'Slider'>['thickness'], '0'>, AppToken<'space'>>>,
@@ -1402,7 +1406,7 @@ type sliderChecks = [
 
 type rangeSliderChecks = [
   Expect<'rangeSlider: the universal modifiers', Universal<View<'RangeSlider'>, "disabled">>,
-  Expect<"rangeSlider.size(size: controlSize)", Ok<At<View<'RangeSlider'>['size'], '0'>, S['controlSize']>>,
+  Expect<"rangeSlider.size(size: controlSize)", Ok<At<View<'RangeSlider'>['size'], '0'>, Held<At<View<'RangeSlider'>['size'], '0'>, S['controlSize']>>>,
   Expect<"rangeSlider.tint(tint: tone)", Ok<At<View<'RangeSlider'>['tint'], '0'>, S['tone']>>,
   Expect<"rangeSlider.thickness(space)", Ok<At<View<'RangeSlider'>['thickness'], '0'>, S['space']>>,
   Expect<"rangeSlider.thickness(space) takes AppToken<'space'>", Takes<At<View<'RangeSlider'>['thickness'], '0'>, AppToken<'space'>>>,
@@ -1415,7 +1419,7 @@ type rangeSliderChecks = [
 
 type accordionChecks = [
   Expect<'accordion: the universal modifiers', Universal<View<'Accordion'>>>,
-  Expect<"accordion.size(size: controlSize)", Ok<At<View<'Accordion'>['size'], '0'>, S['controlSize']>>,
+  Expect<"accordion.size(size: controlSize)", Ok<At<View<'Accordion'>['size'], '0'>, Held<At<View<'Accordion'>['size'], '0'>, S['controlSize']>>>,
   Expect<"accordion.revealMotion(timedMotion)", Ok<At<View<'Accordion'>['revealMotion'], '0'>, S['timedMotion']>>,
   Expect<"accordion.revealMotion(timedMotion) takes SurfaceTransition", Takes<At<View<'Accordion'>['revealMotion'], '0'>, SurfaceTransition>>,
 ];
@@ -1477,12 +1481,12 @@ type appShellMenuButtonChecks = [
 
 type breadcrumbChecks = [
   Expect<'breadcrumb: the universal modifiers', Universal<View<'Breadcrumb'>>>,
-  Expect<"breadcrumb.size(size: controlSize)", Ok<At<View<'Breadcrumb'>['size'], '0'>, S['controlSize']>>,
+  Expect<"breadcrumb.size(size: controlSize)", Ok<At<View<'Breadcrumb'>['size'], '0'>, Held<At<View<'Breadcrumb'>['size'], '0'>, S['controlSize']>>>,
 ];
 
 type breadcrumbItemChecks = [
   Expect<'breadcrumbItem: the universal modifiers', Universal<View<'BreadcrumbItem'>, "disabled">>,
-  Expect<"breadcrumbItem.size(size: controlSize)", Ok<At<View<'BreadcrumbItem'>['size'], '0'>, S['controlSize']>>,
+  Expect<"breadcrumbItem.size(size: controlSize)", Ok<At<View<'BreadcrumbItem'>['size'], '0'>, Held<At<View<'BreadcrumbItem'>['size'], '0'>, S['controlSize']>>>,
 ];
 
 type activityHeatmapChecks = [
@@ -1497,7 +1501,7 @@ type activityHeatmapChecks = [
 type tagFieldChecks = [
   Expect<'tagField: the universal modifiers', Universal<View<'TagField'>, "disabled">>,
   Expect<"tagField.tint(tint: accentTone)", Ok<At<View<'TagField'>['tint'], '0'>, S['accentTone']>>,
-  Expect<"tagField.size(size: controlSize)", Ok<At<View<'TagField'>['size'], '0'>, S['controlSize']>>,
+  Expect<"tagField.size(size: controlSize)", Ok<At<View<'TagField'>['size'], '0'>, Held<At<View<'TagField'>['size'], '0'>, S['controlSize']>>>,
 ];
 
 type fileUploadChecks = [
@@ -1619,7 +1623,7 @@ type compositionBarChecks = [
 
 type phoneInputChecks = [
   Expect<'phoneInput: the universal modifiers', Universal<View<'PhoneInput'>, "disabled">>,
-  Expect<"phoneInput.size(size: controlSize)", Ok<At<View<'PhoneInput'>['size'], '0'>, S['controlSize']>>,
+  Expect<"phoneInput.size(size: controlSize)", Ok<At<View<'PhoneInput'>['size'], '0'>, Held<At<View<'PhoneInput'>['size'], '0'>, S['controlSize']>>>,
 ];
 
 type mediaFlightHostChecks = [
@@ -1652,7 +1656,7 @@ type avatarAnchorChecks = [
 
 type inputGroupChecks = [
   Expect<'inputGroup: the universal modifiers', Universal<View<'InputGroup'>, "disabled">>,
-  Expect<"inputGroup.size(size: controlSize)", Ok<At<View<'InputGroup'>['size'], '0'>, S['controlSize']>>,
+  Expect<"inputGroup.size(size: controlSize)", Ok<At<View<'InputGroup'>['size'], '0'>, Held<At<View<'InputGroup'>['size'], '0'>, S['controlSize']>>>,
 ];
 
 type inputGroupAddonChecks = [
@@ -1784,7 +1788,7 @@ type composerIconButtonChecks = [
 
 type suggestionListChecks = [
   Expect<'suggestionList: the universal modifiers', Universal<View<'SuggestionList'>>>,
-  Expect<"suggestionList.size(size: controlSize)", Ok<At<View<'SuggestionList'>['size'], '0'>, S['controlSize']>>,
+  Expect<"suggestionList.size(size: controlSize)", Ok<At<View<'SuggestionList'>['size'], '0'>, Held<At<View<'SuggestionList'>['size'], '0'>, S['controlSize']>>>,
 ];
 
 type voiceRecorderChecks = [
@@ -1798,7 +1802,7 @@ type attachmentMenuChecks = [
 
 type emojiPickerChecks = [
   Expect<'emojiPicker: the universal modifiers', Universal<View<'EmojiPicker'>>>,
-  Expect<"emojiPicker.size(size: controlSize)", Ok<At<View<'EmojiPicker'>['size'], '0'>, S['controlSize']>>,
+  Expect<"emojiPicker.size(size: controlSize)", Ok<At<View<'EmojiPicker'>['size'], '0'>, Held<At<View<'EmojiPicker'>['size'], '0'>, S['controlSize']>>>,
 ];
 
 type reactionPickerChecks = [
@@ -2079,7 +2083,7 @@ type chatEmptyStateChecks = [
 type chatTopToolbarChecks = [
   Expect<'chatTopToolbar: the universal modifiers', Universal<View<'ChatTopToolbar'>>>,
   Expect<"chatTopToolbar.tint(tint: chatStatusTone)", Ok<At<View<'ChatTopToolbar'>['tint'], '0'>, S['chatStatusTone']>>,
-  Expect<"chatTopToolbar.presentation(topToolbarPresentation)", Ok<At<View<'ChatTopToolbar'>['presentation'], '0'>, S['topToolbarPresentation']>>,
+  Expect<"chatTopToolbar.presentation(topToolbarPresentation)", Ok<At<View<'ChatTopToolbar'>['presentation'], '0'>, Held<At<View<'ChatTopToolbar'>['presentation'], '0'>, S['topToolbarPresentation']>>>,
   Expect<"chatTopToolbar.titleAlign(titleAlign)", Ok<At<View<'ChatTopToolbar'>['titleAlign'], '0'>, S['titleAlign']>>,
   Expect<"chatTopToolbar.titleLayout(titleLayout)", Ok<At<View<'ChatTopToolbar'>['titleLayout'], '0'>, S['titleLayout']>>,
   Expect<"chatTopToolbar.titleAppearance(titleAppearance)", Ok<At<View<'ChatTopToolbar'>['titleAppearance'], '0'>, S['titleAppearance']>>,
@@ -2280,7 +2284,7 @@ type subscriptionPriceChecks = [
 
 type trustBadgeChecks = [
   Expect<'trustBadge: the universal modifiers', Universal<View<'TrustBadge'>>>,
-  Expect<"trustBadge.size(size: controlSize)", Ok<At<View<'TrustBadge'>['size'], '0'>, S['controlSize']>>,
+  Expect<"trustBadge.size(size: controlSize)", Ok<At<View<'TrustBadge'>['size'], '0'>, Held<At<View<'TrustBadge'>['size'], '0'>, S['controlSize']>>>,
 ];
 
 type userHoverCardChecks = [
@@ -2537,7 +2541,7 @@ type directionsStepsChecks = [
 
 type placePickerChecks = [
   Expect<'placePicker: the universal modifiers', Universal<View<'PlacePicker'>, "disabled">>,
-  Expect<"placePicker.size(size: controlSize)", Ok<At<View<'PlacePicker'>['size'], '0'>, S['controlSize']>>,
+  Expect<"placePicker.size(size: controlSize)", Ok<At<View<'PlacePicker'>['size'], '0'>, Held<At<View<'PlacePicker'>['size'], '0'>, S['controlSize']>>>,
 ];
 
 type mailComposeSurfaceChecks = [
@@ -2803,13 +2807,13 @@ type progressiveBlurChecks = [
 
 type addressRowChecks = [
   Expect<'addressRow: the universal modifiers', Universal<View<'AddressRow'>, "disabled">>,
-  Expect<"addressRow.size(size: controlSize)", Ok<At<View<'AddressRow'>['size'], '0'>, S['controlSize']>>,
+  Expect<"addressRow.size(size: controlSize)", Ok<At<View<'AddressRow'>['size'], '0'>, Held<At<View<'AddressRow'>['size'], '0'>, S['controlSize']>>>,
   Expect<"addressRow.density(density)", Ok<At<View<'AddressRow'>['density'], '0'>, "comfortable" | "compact">>,
 ];
 
 type addressListChecks = [
   Expect<'addressList: the universal modifiers', Universal<View<'AddressList'>>>,
-  Expect<"addressList.size(size: controlSize)", Ok<At<View<'AddressList'>['size'], '0'>, S['controlSize']>>,
+  Expect<"addressList.size(size: controlSize)", Ok<At<View<'AddressList'>['size'], '0'>, Held<At<View<'AddressList'>['size'], '0'>, S['controlSize']>>>,
   Expect<"addressList.style(style: choiceListStyle)", Ok<At<View<'AddressList'>['style'], '0'>, S['choiceListStyle']>>,
   Expect<"addressList.density(density)", Ok<At<View<'AddressList'>['density'], '0'>, "comfortable" | "compact">>,
 ];

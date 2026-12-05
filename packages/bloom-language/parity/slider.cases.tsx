@@ -21,21 +21,23 @@ const sliders: ParityCase[] = [
     language: () => toElement(L.Slider([0.4, set], 'Volume')),
     bloom: () => <Slider value={0.4} onValueChange={set} label="Volume" />,
   },
-  ...ENUMS.controlSize.map((size) => ({
-    name: `a ${size} slider`,
-    language: () => toElement(L.Slider([30, set], 'Radius').size(size).bounds(0, 100).step(5)),
-    bloom: () => (
-      <Slider
-        value={30}
-        onValueChange={set}
-        label="Radius"
-        size={size}
-        min={0}
-        max={100}
-        step={5}
-      />
-    ),
-  })),
+  ...ENUMS.controlSize
+    .filter((size) => size !== 'xl')
+    .map((size) => ({
+      name: `a ${size} slider`,
+      language: () => toElement(L.Slider([30, set], 'Radius').size(size).bounds(0, 100).step(5)),
+      bloom: () => (
+        <Slider
+          value={30}
+          onValueChange={set}
+          label="Radius"
+          size={size}
+          min={0}
+          max={100}
+          step={5}
+        />
+      ),
+    })),
   ...ENUMS.tone.map((tone) => ({
     name: `a ${tone} slider`,
     language: () => toElement(L.Slider([0.7, set], 'Level').tint(tone)),

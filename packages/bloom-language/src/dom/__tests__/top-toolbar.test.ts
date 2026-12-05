@@ -14,10 +14,14 @@ import {
   m$topToolbar,
   m$topToolbarPlacement,
   m$headingLevel,
+  m$titleAlign,
+  m$underlay,
   m$onBack,
   m$presentation,
   m$scrollEdge,
   m$toolbar,
+  m$subtitle,
+  m$titleReveal,
   ScrollView,
   Text,
 } from '../index';
@@ -177,4 +181,109 @@ test('a content top toolbar is the app view across the row, with no heading role
   expect(css).toMatch(
     /\.bl-top-toolbar\[data-presentation=\\?"?content\\?"?\]::before\{display:none/,
   );
+});
+
+test('a centred title is centred over the toolbar by three equal columns, with nothing measured', () => {
+  const bar = m$titleAlign(TopToolbar('Muse'), 'center');
+  expect(bar.dataset.titleAlign).toBe('center');
+  expect(m$titleAlign(TopToolbar('Muse'), 'start').dataset.titleAlign).toBe('start');
+  const css = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '../nodes.css'),
+    'utf8',
+  ) as string;
+  const grid =
+    css.match(
+      /\[data-title-align="center"\] \.bl-top-toolbar-row:not\(:has\(> \.bl-top-toolbar-search\)\) \{([^}]*)\}/,
+    )?.[1] ?? '';
+  expect(grid).toContain('display: grid');
+  expect(grid).toContain('grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr)');
+  // Nothing is measured to do it.
+  expect(css).not.toContain('--bl-toolbar-side');
+  // Symmetric padding: the middle is the panel's middle.
+  expect(grid).toContain('padding-inline: 12px');
+  // The controls hang from the top line, so a stacked title does not move them.
+  expect(grid).toContain('align-items: start');
+});
+
+test('an overlay placement set on the content holds when `.underlay` wrapped the content before the toolbar was attached', () => {
+  const list = m$topToolbarPlacement(ScrollView(Text('First message')), 'overlay');
+  const screen = m$topToolbar(m$underlay(list, Text('Ambient')), TopToolbar('Muse'));
+  expect(screen.classList.contains('bl-top-toolbar-screen')).toBe(true);
+  expect(screen.dataset.topToolbarPlacement).toBe('overlay');
+});
+
+test("`.scrollEdge(.softToolbar)` fades the content over the 56px above each toolbar, on the soft edge's 17-stop smoothstep, for any pointer", () => {
+  const css = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '../nodes.css'),
+    'utf8',
+  ) as string;
+  const top = css.slice(
+    css.indexOf(
+      '.bl-top-toolbar-screen.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])\n  > .bl-top-toolbar-viewport {',
+    ),
+  );
+  const topBlock = top.slice(0, top.indexOf('\n}\n'));
+  expect(topBlock).toContain('--bl-soft-from: max(0px, calc(var(--bl-reading-top, 0px) - 56px))');
+  const stops = [...topBlock.matchAll(/rgba\(0, 0, 0, ([0-9.]+)\)/g)].map((m) => Number(m[1]));
+  expect(stops).toHaveLength(17);
+  expect(stops[0]).toBe(0);
+  expect(stops[16]).toBe(1);
+  expect(stops[8]).toBeCloseTo(0.5, 3);
+  expect(stops[4]).toBeCloseTo(3 * 0.25 ** 2 - 2 * 0.25 ** 3, 3);
+  expect(css).toMatch(
+    /data-bottom-toolbar-scroll-edge="softToolbar"\]\s*> \.bl-bottom-toolbar-viewport \{\s*--bl-soft-from: max\(0px, calc\(var\(--bl-reading-bottom/,
+  );
+  // Not under a media query: a docked sidebar on a desktop fades too. No blur under it, and the list clears each bar.
+  expect(css.indexOf('--bl-soft-from')).toBeGreaterThan(
+    css.lastIndexOf('@media (pointer: fine) {'),
+  );
+  expect(css).toContain('[data-scroll-edge="softToolbar"]\n)::before');
+  expect(css).toContain('padding-block-start: var(--bl-reading-top, 0px)');
+  expect(css).toContain('padding-block-end: var(--bl-reading-bottom, 0px)');
+});
+
+test('a title that is a button takes the pointer back from the toolbar strip that lets it through', () => {
+  const css = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '../nodes.css'),
+    'utf8',
+  ) as string;
+  expect(css).toMatch(/\.bl-top-toolbar \{[^}]*pointer-events: none/);
+  expect(css).toMatch(/\.bl-top-toolbar-title-action \{\s*pointer-events: auto;/);
+});
+
+test("a title's second line opens with a status, changes its text alone, closes keeping the text, and is polite", async () => {
+  const [status, setStatus] = $signal<string | undefined>(undefined);
+  const toolbar = m$titleReveal(
+    m$subtitle(m$titleAlign(TopToolbar('Pepe'), 'center'), status),
+    'always',
+  );
+  document.body.append(toolbar);
+  const name = toolbar.querySelector('.bl-top-toolbar-title-name')!;
+  const line = toolbar.querySelector('.bl-top-toolbar-title-subtitle')!;
+  const text = toolbar.querySelector('.bl-top-toolbar-title-subtitle-line')!;
+  const capsule = toolbar.querySelector('.bl-top-toolbar-title-text')!;
+  // The second line lives in the capsule, under the name, and is a polite live region that is out of the tree while it is closed.
+  expect(capsule.children[0]).toBe(name);
+  expect(capsule.children[1]).toBe(line);
+  expect(line.getAttribute('aria-live')).toBe('polite');
+  expect(line.hasAttribute('data-open')).toBe(false);
+  expect(line.getAttribute('aria-hidden')).toBe('true');
+  const nameNode = name.firstChild;
+  setStatus('Thinking…');
+  await Promise.resolve();
+  expect(text.textContent).toBe('Thinking…');
+  expect(line.hasAttribute('data-open')).toBe(true);
+  expect(line.hasAttribute('aria-hidden')).toBe(false);
+  setStatus('Typing…');
+  await Promise.resolve();
+  expect(text.textContent).toBe('Typing…');
+  // Only the line's text changed: the bar, the capsule and the name are the same nodes.
+  expect(toolbar.querySelector('.bl-top-toolbar-title-name')).toBe(name);
+  expect(name.firstChild).toBe(nameNode);
+  expect(toolbar.dataset.titleReveal).toBe('always');
+  setStatus(undefined);
+  await Promise.resolve();
+  expect(line.hasAttribute('data-open')).toBe(false);
+  expect(text.textContent).toBe('Typing…');
+  toolbar.remove();
 });

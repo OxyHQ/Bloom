@@ -198,6 +198,19 @@ describe('a title action', () => {
     dispose();
   });
 
+  it('runs the trailing closure when the label is computed (a getter is a function too), and follows the label', async () => {
+    const [name, rename] = $signal('Open Mira');
+    const pressed = jest.fn();
+    const { title, dispose } = mountTitle([$r(() => name()), pressed]);
+    expect(title.getAttribute('aria-label')).toBe('Open Mira');
+    title.click();
+    expect(pressed).toHaveBeenCalledTimes(1);
+    rename('Open Pepe');
+    await Promise.resolve();
+    expect(title.getAttribute('aria-label')).toBe('Open Pepe');
+    dispose();
+  });
+
   it('is pressed with Enter and Space too, and is named by its own text when it has no label', () => {
     const pressed = jest.fn();
     const { title, dispose } = mountTitle([pressed]);

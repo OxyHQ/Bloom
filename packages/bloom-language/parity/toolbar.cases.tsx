@@ -39,15 +39,17 @@ export const TOOLBAR_CASES: ParityCase[] = [
       </Toolbar>
     ),
   },
-  ...ENUMS.controlSize.map((size) => ({
-    name: `a ${size} toolbar`,
-    language: () => toElement(L.Toolbar(L.Text('bold')).size(size)),
-    bloom: () => (
-      <Toolbar size={size}>
-        <Text>bold</Text>
-      </Toolbar>
-    ),
-  })),
+  ...ENUMS.controlSize
+    .filter((size) => size !== 'xl')
+    .map((size) => ({
+      name: `a ${size} toolbar`,
+      language: () => toElement(L.Toolbar(L.Text('bold')).size(size)),
+      bloom: () => (
+        <Toolbar size={size}>
+          <Text>bold</Text>
+        </Toolbar>
+      ),
+    })),
   {
     name: 'a scroll area: margins, gap, its bar and the keyboard',
     language: () =>

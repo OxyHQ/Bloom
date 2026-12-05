@@ -186,7 +186,9 @@ public struct PortableComposer: View {
           outside
         }
         if let recordingRow = recordingRow {
-          recordingRow.padding(.all, pillInset).corner(.xxxl).glass().frame(width: .full, minHeight: Double(compactInputHeight))
+          VStack(alignment: .leading, spacing: .none) {
+            recordingRow
+          }.padding(.all, pillInset).corner(.xxxl).glass().frame(width: .full, minHeight: Double(compactInputHeight))
         } else {
           HStack(alignment: .bottom, spacing: .xs) {
             VStack(alignment: .leading, spacing: .none) {

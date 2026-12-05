@@ -140,6 +140,16 @@ export function navigationPush<R>(route: R): void {
   installed().driver.push(route as Route);
 }
 
+/**
+ * `NavigationLink(route) { … }`: the DOM and the native host draw it (an `<a href>`, a pressable that pushes). This renderer draws no link
+ * of its own: a `Button` whose action is `push(route)` is its stand-in.
+ */
+export function navigationLink<R>(_route: R, _content: unknown): never {
+  throw new Error(
+    'Bloom: NavigationLink is drawn by the DOM and the native host; on this renderer use a Button that calls push(route)',
+  );
+}
+
 export function navigationReplace<R>(route: R): void {
   installed().driver.replace(route as Route);
 }

@@ -1,0 +1,37 @@
+// `NavigationLink(route) { content }` (`scripts/navigation-link-device.mjs`, `navigation-link-web.mjs`): a link to a screen. A library module's `Logo` takes
+// the route it links to as a parameter and knows nothing of `Route`.
+import Shell
+
+public enum Route: Routable {
+  case home
+  case c(id: String)
+  @route("/@:handle")
+  case gemie(handle: String)
+}
+
+struct Page: View {
+  let title: String
+  var body: some View {
+    VStack(spacing: .md) {
+      Logo(home: Route.home)
+      Text(title).label("page")
+      NavigationLink(Route.c(id: "42")) { Text("Open chat 42").label("link-chat") }
+      NavigationLink(Route.gemie(handle: "pepe")) { Text("Open Pepe").label("link-pepe") }
+      Text("href \(href(Route.c(id: "42"))) \(href(Route.gemie(handle: "pepe")))").label("hrefs")
+    }
+    .padding(.top, "80")
+    .title(title)
+  }
+}
+
+public struct App: View {
+  public var body: some View {
+    NavigationStack(root: Route.home) { route in
+      switch route {
+      case .home: Page(title: "home")
+      case .c(let id): Page(title: "chat \(id)")
+      case .gemie(let handle): Page(title: "gemie \(handle)")
+      }
+    }
+  }
+}

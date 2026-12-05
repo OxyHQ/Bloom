@@ -17,6 +17,13 @@
 //     NavigationLink(Route.post(id: post.id)) { PostRow(post: post) }
 //     Button("Settings") { push(Route.settings) }
 //
+// `NavigationLink(route) { content }` is a link to a screen: on the web a real `<a href>` (the route's address, which the
+// browser opens in a new tab on a middle click or ⌘/Ctrl-click and a plain click follows in place, over the history), on Android
+// a pressable that pushes the route, announced as a button. It takes any route, so a library view that does not know the
+// app's enum takes the route it links to as a `Routable` parameter and passes it on:
+// `struct Logo: View { let home: Routable; var body: some View { NavigationLink(home) { Text("Gemies") } } }`, which the
+// app draws as `Logo(home: Route.feed)`.
+//
 // The routes are the enum's cases: `bloom build` reads the enum from the module graph and
 // writes the router's route table from it (each case a route, its associated values the
 // route's typed parameters, `sheets:` presented over the stack, `tabs:` the tab bar's
@@ -24,6 +31,33 @@
 // `destination` draws for `Route.post(id: "42")`. A case's path segment is its name in
 // kebab-case (`case trendGraph` is `/trend-graph`), and an Optional last value may be left
 // off (`case search(query: String?)` is `/search` and `/search/<query>`).
+//
+// A case can be served at an address of its own with `@route` above it, as the URLs of a product already are
+// (`https://gemies.ai/@pepe`):
+//
+//     public enum Route: Routable {
+//       case home
+//       @route("/@:handle")                 // /@pepe        is gemie(handle: "pepe")
+//       case gemie(handle: String)
+//       @route("/@:handle/details")         // /@pepe/details
+//       case gemieDetails(handle: String)
+//       @route("/agents/new")               // a case with no values, at a path of its own
+//       case agentNew
+//       @route("/agents/:id")               // /agents/7     is agent(id: 7)
+//       case agent(id: Int)
+//       @route("/plans/:tier")              // a value is text, a number, a `Bool` or an enum with raw values
+//       case plan(tier: Tier)               //   (`/plans/pro`; `/plans/gold` is no route)
+//     }
+//
+// The pattern is a path: segments between `/`, each a literal (`details`), a value (`:id`) or a literal prefix and a value (`@:handle`:
+// `:` ends the prefix and starts the value's label). Every `:label` is one of the case's labels, once; every label is in the path, except
+// an Optional last one, which a path may leave off (not after a prefix). A case's address is its pattern, the `@` written as it is (never
+// `%40`), the values percent-encoded; a link written `%40pepe` is read as `@pepe`. A path names the case that matches it, the cases tried by how
+// fixed their first segment is: a literal one (`settings`, `agents/:id`) first, then a prefix and a value (`@:handle`), then a bare value
+// (`/:slug`), fewer values first, then as declared. So a static route wins over a dynamic one and `/@pepe` is never taken for a static
+// route (a case's name has no `@`). It is read by the native Kotlin host (`Navigation.open`, `href`, `gemies://@pepe` and `https://gemies.ai/@pepe`
+// links: `App(schemes:, links:)`'s filters admit every path) and the DOM's navigator (the address bar, `pushState`, `popstate`, a reload).
+// The React router (`--with-expo`, the React Native build) does not read it, and `bloom build` says so.
 
 extern module "./routing" {
   private func navigationRoot<R>(_ tabs: [Tab<R>], _ sheets: [R], _ action: Tab<R>?, _ destination: (R) -> View) -> View
@@ -32,6 +66,7 @@ extern module "./routing" {
   private func navigationBack()
   private func navigationCanGoBack() -> Bool
   private func navigationHref<R>(_ route: R) -> String
+  private func navigationLink<R>(_ route: R, _ content: View) -> View
 }
 
 /// An enum whose cases are the app's screens: `NavigationStack`'s routes.
@@ -95,3 +130,12 @@ public func canDismiss() -> Bool { navigationCanGoBack() }
 
 /// The address of `route` (`"/post/42"`): what a deep link or a web URL to it reads.
 public func href<R>(_ route: R) -> String { navigationHref(route) }
+
+/// A link to `route`: `content`, which goes to the route's screen when it is pressed (a push, as `push(route)`). On the web it is an `<a>` whose
+/// `href` is the route's address (`href(route)`: `/post/42`, `/@pepe` for a case with `@route("/@:handle")`), so the keyboard reaches it (Tab, Enter),
+/// ⌘/Ctrl-click and a middle click open it in a new tab, and a plain click goes there without a reload; focus, hover and a press show as a
+/// button's do. On Android it is a pressable of the same look as a toolbar button's (a small scale and dimming while it is held), read to a screen reader
+/// as a button, that pushes the route. `route` is any route (`Route.post(id: "42")`, or a `Routable` a library view was given): that view needs not know the app's enum.
+public func NavigationLink<R>(_ route: R, _ content: () -> View) -> View {
+  navigationLink(route, content())
+}

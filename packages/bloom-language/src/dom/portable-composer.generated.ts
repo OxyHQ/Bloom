@@ -294,7 +294,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 		() => {
 			const $t19 = $derive(() => props.outside);
 			const $t20 = $derive(() => props.recordingRow);
-			return m$frame(m$spacing(m$align(VStack($switch(() => $t19() != null ? 0 : 1, [() => $r(() => $t19()!)]), $switch(() => $t20() != null ? 0 : 1, [() => m$frame(m$glass(m$corner(m$padding($r(() => $t20()!), "all", pillInset), "3xl")), {
+			return m$frame(m$spacing(m$align(VStack($switch(() => $t19() != null ? 0 : 1, [() => $r(() => $t19()!)]), $switch(() => $t20() != null ? 0 : 1, [() => m$frame(m$glass(m$corner(m$padding(m$spacing(m$align(VStack($r(() => $t20()!)), "start"), "none"), "all", pillInset), "3xl")), {
 				width: "full",
 				minHeight: compactInputHeight
 			}), () => {

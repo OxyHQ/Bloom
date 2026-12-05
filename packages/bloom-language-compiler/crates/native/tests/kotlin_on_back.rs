@@ -130,5 +130,7 @@ fn on_back_follows_the_stacks_predictive_gesture() {
         "an action that does not take the screen away brings it back: {follow}"
     );
     let chrome = runtime("Chrome.kt");
-    assert!(chrome.contains("onBack ?: if (pushed && !backHidden) ::dismiss else null"), "{chrome}");
+    // The stack's Back, unless the toolbar or the screen around it hides it (`.navigationBarBackButtonHidden`).
+    assert!(chrome.contains("val hidden = backHidden || LocalBackHidden.current"), "{chrome}");
+    assert!(chrome.contains("onBack ?: if (pushed && !hidden) ::dismiss else null"), "{chrome}");
 }

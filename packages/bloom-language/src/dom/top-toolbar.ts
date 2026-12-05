@@ -4,7 +4,7 @@ import { bind, el, insert, type Child, type Node } from './core';
 import { ownCall } from './environment';
 import { RiArrowLeftLine } from './glyphs.generated';
 import { Button, Icon, type BloomElement } from './nodes';
-import { onCleanup, type Value } from './reactive';
+import { isGetter, onCleanup, type Value } from './reactive';
 
 // Chrome is outside the scroller. Publish its size only on layout changes; scrolling needs no JS.
 export function measureReadingEdge(chrome: HTMLElement, side: 'top' | 'bottom') {
@@ -29,9 +29,18 @@ export function TopToolbar(title?: Child): BloomElement {
   heading.setAttribute('role', 'heading');
   heading.setAttribute('aria-level', '1');
   // The title's text is its own element: a capsule is drawn round the text, and a visual (an avatar) sits over or beside it.
+  // Inside it the name, and under the name the second line (`.subtitle`): a status that changes ("Typing…") or a handle, which opens and closes
+  // in height and is a polite live region. A change of it touches that line's text and nothing else of the bar.
   const text = el('span', 'bl-top-toolbar-title-text');
+  const name = el('span', 'bl-top-toolbar-title-name');
+  const subtitle = el('span', 'bl-top-toolbar-title-subtitle');
+  const subtitleLine = el('span', 'bl-top-toolbar-title-subtitle-line');
+  subtitle.setAttribute('aria-live', 'polite');
+  subtitle.setAttribute('aria-hidden', 'true');
+  subtitle.appendChild(subtitleLine);
+  text.append(name, subtitle);
   heading.appendChild(text);
-  insert(text, title);
+  insert(name, title);
   row.append(leading, heading, trailing);
   topToolbar.appendChild(row);
   // A toolbar with nothing in it (no control, no title, no visual: a docked sidebar's screen has no menu button) draws no veil, blur or fade:
@@ -40,7 +49,7 @@ export function TopToolbar(title?: Child): BloomElement {
     const sync = () => {
       const empty =
         !row.querySelector('button, a, input, [role="button"], .bl-top-toolbar-visual') &&
-        !(text.textContent ?? '').trim();
+        !(name.textContent ?? '').trim();
       topToolbar.toggleAttribute('data-empty', empty);
     };
     const watch = new MutationObserver(sync);
@@ -53,9 +62,26 @@ export function TopToolbar(title?: Child): BloomElement {
   let backLabel = 'Back';
   topToolbar.$own = {
     title: (value: Child) => {
-      text.replaceChildren();
-      insert(text, value);
+      name.replaceChildren();
+      insert(name, value);
     },
+    // `.subtitle(text)`: the line under the name, in the capsule. A string (or a getter of one) opens it and sets its text; none closes it, the
+    // last text staying until it has left. A view is drawn there as it is.
+    subtitle: (v: Value<Child | undefined>) =>
+      bind(v, (value) => {
+        if (value === undefined || value === null || value === '') {
+          subtitle.removeAttribute('data-open');
+          subtitle.setAttribute('aria-hidden', 'true');
+          return;
+        }
+        if (typeof value === 'string') subtitleLine.textContent = value;
+        else {
+          subtitleLine.replaceChildren();
+          insert(subtitleLine, value);
+        }
+        subtitle.setAttribute('data-open', '');
+        subtitle.removeAttribute('aria-hidden');
+      }),
     titleDisplay: (v: Value<string>) =>
       bind(v, (value) => {
         topToolbar.dataset.titleDisplay = value;
@@ -73,9 +99,16 @@ export function TopToolbar(title?: Child): BloomElement {
     },
     // `.titleAction(action)`: the whole title (the visual and the text, in the capsule or not) is one button: a role, a place in the tab order, Enter and Space
     // to press it, named by its label, or by its own text when the program gives none.
-    titleAction: (labelOrAction: string | (() => void) | undefined, given?: () => void) => {
-      const action = typeof labelOrAction === 'function' ? labelOrAction : given;
-      const label = typeof labelOrAction === 'string' ? labelOrAction : undefined;
+    titleAction: (
+      labelOrAction: Value<string | undefined> | (() => void) | undefined,
+      given?: () => void,
+    ) => {
+      // The label of a program that computes it is a getter (`$r(() => name)`), which is a function too: it names the button, it is not
+      // what the button does (the trailing closure is).
+      const named = typeof labelOrAction === 'string' || isGetter(labelOrAction as Value<string>);
+      const action =
+        typeof labelOrAction === 'function' && !named ? (labelOrAction as () => void) : given;
+      const label = named ? (labelOrAction as Value<string | undefined>) : undefined;
       const on = action !== undefined;
       heading.classList.toggle('bl-top-toolbar-title-action', on);
       if (!on) {
@@ -88,7 +121,11 @@ export function TopToolbar(title?: Child): BloomElement {
       }
       heading.setAttribute('role', 'button');
       heading.setAttribute('tabindex', '0');
-      if (label !== undefined) heading.setAttribute('aria-label', label);
+      if (label !== undefined)
+        bind(label, (value) => {
+          if (value) heading.setAttribute('aria-label', value);
+          else heading.removeAttribute('aria-label');
+        });
       heading.onclick = () => action();
       heading.onkeydown = (event: KeyboardEvent) => {
         if (event.key === 'Enter' || event.key === ' ') {
@@ -119,7 +156,8 @@ export function TopToolbar(title?: Child): BloomElement {
       bind(v, (value) => topToolbar.toggleAttribute('data-safe-area', value)),
     titleAlign: (v: Value<string>) =>
       bind(v, (value) => {
-        heading.style.textAlign = value;
+        heading.style.textAlign = value === 'start' ? 'start' : value;
+        topToolbar.dataset.titleAlign = value;
       }),
     headingLevel: (v: Value<number>) =>
       bind(v, (value) => heading.setAttribute('aria-level', String(value))),
@@ -156,8 +194,16 @@ export function attachTopToolbar(node: Node, value: Child | true): BloomElement 
   const host = el('div', 'bl-top-toolbar-screen');
   const viewport = el('div', 'bl-top-toolbar-viewport');
   insert(viewport, node);
-  if (node instanceof HTMLElement && node.dataset.topToolbarPlacement) {
-    host.dataset.topToolbarPlacement = node.dataset.topToolbarPlacement;
+  // The placement is set on the content (`.topToolbarPlacement(.overlay)`), which a later modifier may have wrapped (`.underlay(…)` puts
+  // the content in a box of its own): look through the wrapper, or the content would start under the toolbar's row instead of under it.
+  if (node instanceof HTMLElement) {
+    const content =
+      (node as BloomElement).$control instanceof HTMLElement
+        ? (node as BloomElement).$control!
+        : node;
+    const placement =
+      node.dataset.topToolbarPlacement ?? (content as HTMLElement).dataset.topToolbarPlacement;
+    if (placement) host.dataset.topToolbarPlacement = placement;
   }
   host.appendChild(viewport);
   if (value === true || typeof value === 'string') {

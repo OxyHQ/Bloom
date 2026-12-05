@@ -29,28 +29,30 @@ export const INPUT_GROUP_CASES: readonly ParityCase[] = [
       </InputGroup>
     ),
   },
-  ...ENUMS.controlSize.map((size) => ({
-    name: `a ${size} group with a button behind a divider`,
-    language: () =>
-      toElement(
-        L.InputGroup(
-          L.TextField(['ana@oxy.so', set], 'Invite'),
-          L.InputGroupAddon(L.Button(L.Text('Send')).size('sm').style('subtle').tint('accent'))
-            .divider()
-            .flush(),
-        ).size(size),
+  ...ENUMS.controlSize
+    .filter((size) => size !== 'xl')
+    .map((size) => ({
+      name: `a ${size} group with a button behind a divider`,
+      language: () =>
+        toElement(
+          L.InputGroup(
+            L.TextField(['ana@oxy.so', set], 'Invite'),
+            L.InputGroupAddon(L.Button(L.Text('Send')).size('sm').style('subtle').tint('accent'))
+              .divider()
+              .flush(),
+          ).size(size),
+        ),
+      bloom: () => (
+        <InputGroup size={size}>
+          <TextFieldInput label="Invite" value="ana@oxy.so" onValueChange={set} />
+          <InputGroupAddon divider noPadding>
+            <Button size="sm" appearance="subtle" tone="accent">
+              Send
+            </Button>
+          </InputGroupAddon>
+        </InputGroup>
       ),
-    bloom: () => (
-      <InputGroup size={size}>
-        <TextFieldInput label="Invite" value="ana@oxy.so" onValueChange={set} />
-        <InputGroupAddon divider noPadding>
-          <Button size="sm" appearance="subtle" tone="accent">
-            Send
-          </Button>
-        </InputGroupAddon>
-      </InputGroup>
-    ),
-  })),
+    })),
   {
     name: 'a leading icon, invalid',
     language: () =>

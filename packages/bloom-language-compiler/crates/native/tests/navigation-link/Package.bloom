@@ -1,0 +1,13 @@
+let package = Package(
+  name: "NavLink",
+  platforms: [.iOS(17), .android(26), .web],
+  dependencies: [
+    .package("Bloom", from: "24.5.0"),
+  ],
+  app: App(id: "so.bloom.navlink", version: "0.1.0", build: 1, displayName: "NavLink", schemes: ["navlink"]),
+  targets: [
+    .app("NavLink", dependencies: ["Shell"]),
+    // A reusable module: it knows no `Route` of the app's, the route it links to is the parameter.
+    .module("Shell"),
+  ]
+)

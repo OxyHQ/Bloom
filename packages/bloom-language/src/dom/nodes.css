@@ -53,6 +53,11 @@
 .bl-h {
   flex-direction: row;
 }
+/* A stack that grows (`.grow()`, `.flex(…)`) is flexible both ways, as Compose's `weight` is: it also gives way when its parent is narrower than its
+   content, so a bubble capped at a fraction of it (`.frame(maxWidth: "4/5")`) is a fraction of the room there is, not of its own text's length. */
+:is(.bl-v, .bl-h)[data-grows] {
+  flex-shrink: 1;
+}
 .bl-z {
   display: grid;
   place-items: center;
@@ -499,6 +504,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  /* A section fills the column it is in, however the column aligns its other children (a page of a gemie's information was 140px wide). */
+  align-self: stretch;
 }
 .bl-ss-head {
   display: flex;
@@ -1058,7 +1065,9 @@
   > .bl-top-toolbar-viewport {
   grid-row: 1 / -1;
 }
-.bl-top-toolbar-screen:not([data-top-toolbar-placement="overlay"]):has(> .bl-top-toolbar)
+.bl-top-toolbar-screen:not([data-top-toolbar-placement="overlay"]):not(
+    :has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
+  ):has(> .bl-top-toolbar)
   > .bl-top-toolbar-viewport
   > :is(.bl-scroll, .bl-vlist) {
   box-sizing: border-box;
@@ -1076,7 +1085,8 @@
   grid-area: 2 / 1;
 }
 .bl-top-toolbar-screen:not(:has(> .bl-top-toolbar)),
-.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"] {
+.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"],
+.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"]) {
   grid-template-rows: minmax(0, 1fr);
 }
 /* A viewport that starts under the toolbar (content that is not a scroll) has nothing to fade at its top: the fade is for
@@ -1096,7 +1106,9 @@
 }
 /* With no toolbar, or one floating over the content, the viewport is the whole screen. */
 .bl-top-toolbar-screen:not(:has(> .bl-top-toolbar)) > .bl-top-toolbar-viewport,
-.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"] > .bl-top-toolbar-viewport {
+.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"] > .bl-top-toolbar-viewport,
+.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
+  > .bl-top-toolbar-viewport {
   grid-row: 1 / -1;
 }
 .bl-bottom-bar,
@@ -1371,10 +1383,12 @@
 .bl-top-toolbar:not(
   [data-presentation="bar"],
   [data-presentation="navigation"],
-  [data-scroll-edge="none"]
+  [data-scroll-edge="none"],
+  [data-scroll-edge="softToolbar"]
 )::before,
 .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"]:not(
-    [data-bottom-toolbar-scroll-edge="none"]
+    [data-bottom-toolbar-scroll-edge="none"],
+    [data-bottom-toolbar-scroll-edge="softToolbar"]
   )
   > .bl-screen-bottom-toolbar::before {
   content: "";
@@ -1391,7 +1405,8 @@
   isolation: isolate;
 }
 .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"]:not(
-    [data-bottom-toolbar-scroll-edge="none"]
+    [data-bottom-toolbar-scroll-edge="none"],
+    [data-bottom-toolbar-scroll-edge="softToolbar"]
   )
   > .bl-screen-bottom-toolbar::before {
   inset: calc(-1 * var(--bl-reading-transition)) 0 0;
@@ -1579,7 +1594,21 @@ body:has(> #root > .bl-chat-shell) {
 }
 @media (min-width: 768px) {
   .bl-chat-shell {
-    grid-template-columns: 260px minmax(0, 1fr);
+    grid-template-columns: var(--bl-chat-dock-width, 260px) minmax(0, 1fr);
+    transition: grid-template-columns 200ms ease-out;
+  }
+  /* A folded sidebar (the option `sidebarCollapsed`): its column is what `collapsedSidebarWidth` leaves (none by default) and the panel
+     takes the rest, with the page's gutter on its side; the sidebar is out of sight and of the tab order (`inert`) until unfolded. */
+  .bl-chat-shell[data-collapsed="true"] {
+    --bl-chat-dock-width: var(--bl-chat-collapsed-width, 0px);
+  }
+  .bl-chat-shell[data-collapsed="true"] > .bl-chat-nav {
+    overflow: hidden;
+    visibility: hidden;
+    transition: visibility 0s linear 200ms;
+  }
+  .bl-chat-shell[data-collapsed="true"] > .bl-chat-pane {
+    margin-inline-start: var(--bl-chat-pane-gap);
   }
   /* Docked, the sidebar is the navigation: the bottom tab bar is the compact width's. */
   .bl-chat-shell .bl-bottom-bar {
@@ -1588,6 +1617,8 @@ body:has(> #root > .bl-chat-shell) {
   .bl-chat-nav {
     visibility: visible;
     inline-size: 100%;
+    /* Folding moves the column, not the sidebar's layout: its rows keep their width and slide under the panel. */
+    min-inline-size: 260px;
   }
   .bl-chat-shell > .bl-chat-pane {
     grid-area: 1 / 2;
@@ -1600,6 +1631,7 @@ body:has(> #root > .bl-chat-shell) {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .bl-chat-shell,
   .bl-chat-pane {
     transition: none;
   }
@@ -1624,7 +1656,7 @@ body:has(> #root > .bl-chat-shell) {
 .bl-screen-bottom-toolbar {
   grid-area: 2 / 1;
   min-width: 0;
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: max(env(safe-area-inset-bottom), 12px);
 }
 .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"] > .bl-bottom-toolbar-viewport {
   grid-row: 1 / -1;
@@ -1713,7 +1745,7 @@ body:has(> #root > .bl-chat-shell) {
   padding-inline-end: var(--bl-composer-action-width);
   transition: padding-inline-end 200ms ease-out;
 }
-.bl-focus-composer:focus-within .bl-focus-composer-field {
+.bl-focus-composer:is(:focus-within, [data-held]) .bl-focus-composer-field {
   padding-inline-end: 0;
 }
 .bl-focus-composer-reveal {
@@ -1726,7 +1758,7 @@ body:has(> #root > .bl-chat-shell) {
     opacity 200ms ease-out,
     visibility 0s linear 200ms;
 }
-.bl-focus-composer:focus-within .bl-focus-composer-reveal {
+.bl-focus-composer:is(:focus-within, [data-held]) .bl-focus-composer-reveal {
   grid-template-rows: 1fr;
   opacity: 1;
   visibility: visible;
@@ -2597,8 +2629,22 @@ body:has(> #root > .bl-chat-shell) {
   line-height: 16px;
   color: var(--muted-foreground);
 }
-.bl-md-codescroll {
+/* A code block or a table scrolls inside its own box and takes no part in its container's width (`contain: inline-size`: its width is the room
+   it is given, never the length of its longest line), so a 200-character line cannot push a reply out of the column or the screen. A block that
+   is the only thing in a shrink-wrapped box keeps a width worth reading (`min-width`). */
+.bl-md-codescroll,
+.bl-md-tablescroll {
   overflow-x: auto;
+  contain: inline-size;
+  min-width: 0;
+}
+.bl-md-codeblock {
+  min-width: 16rem;
+  max-width: 100%;
+}
+.bl-md img {
+  max-width: 100%;
+  height: auto;
 }
 .bl-md-pre {
   margin: 0;
@@ -2661,9 +2707,6 @@ body:has(> #root > .bl-chat-shell) {
 }
 .bl-md-task .bl-icon {
   --bl-icon: 12px;
-}
-.bl-md-tablescroll {
-  overflow-x: auto;
 }
 .bl-md-table {
   display: flex;
@@ -2757,10 +2800,14 @@ body:has(> #root > .bl-chat-shell) {
   }
 }
 .bl-typing {
+  display: flex;
+  align-self: flex-start;
+  box-sizing: border-box;
+}
+.bl-typing-pill {
   display: inline-flex;
   flex-direction: row;
   align-items: center;
-  align-self: flex-start;
   gap: 4px;
   box-sizing: border-box;
   padding: 14px;
@@ -2783,6 +2830,12 @@ body:has(> #root > .bl-chat-shell) {
 }
 /*end*/
 /*needs:bl-vlist*/
+/* The mark at the foot of a list that asks for more (`.onEndReached`): an observer watches it, so nothing is measured on a scroll. */
+.bl-vlist-end {
+  flex: none;
+  height: 1px;
+  pointer-events: none;
+}
 .bl-vlist {
   display: flex;
   flex-direction: column;
@@ -2866,6 +2919,10 @@ body:has(> #root > .bl-chat-shell) {
   flex: 1 1 0;
   margin-inline: 0;
 }
+/* ...but beside a Spacer it is as wide as it needs, up to its maximum (a bubble in a row), and the Spacer takes the rest. */
+.bl-h:has(> .bl-spacer) > .bl-max-w {
+  flex: 0 1 auto;
+}
 /* A stack with a Spacer fills the ZStack it is in along its axis (SwiftUI's greedy spacer), where a ZStack centres what it holds. */
 .bl-z > .bl-v:has(> .bl-spacer),
 .bl-z > .bl-h:has(.bl-v > .bl-spacer) {
@@ -2909,7 +2966,10 @@ body:has(> #root > .bl-chat-shell) {
 /*end*/
 
 /* `.titleAction`: the whole title is one button, 44 each way at least, pressed like the toolbar's own buttons (a small scale and dimming). */
+/* The strip of a toolbar lets the pointer through to the content (`pointer-events: none`) and gives it back to its controls: a title that is a
+   button is one of them, or a press on the portrait and the name goes to the list behind. */
 .bl-top-toolbar-title-action {
+  pointer-events: auto;
   cursor: pointer;
   min-block-size: 44px;
   min-inline-size: 44px;
@@ -2952,6 +3012,96 @@ body:has(> #root > .bl-chat-shell) {
   padding: 6px 14px;
   font-weight: 600;
   box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+}
+
+/* A centred title is centred over the toolbar's width (the panel's), never between whatever the two sides hold: three columns, the side
+   ones equal (`1fr` each, `min-width: 0`), so the title sits on the middle whatever the sides hold, with nothing measured. It
+   shortens (an ellipsis) before it reaches a control. The controls sit on the first 56px line, centred there, and so does an inline title; a
+   stacked title (the portrait over the name) hangs from the top of the toolbar, as the sides' tops do, so the circles keep one line. */
+.bl-top-toolbar[data-title-align="center"] .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search)) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
+  align-items: start;
+  padding-inline: 12px;
+}
+.bl-top-toolbar[data-title-align="center"]
+  .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search))
+  > :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing) {
+  min-height: 56px;
+}
+.bl-top-toolbar[data-title-align="center"]
+  .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search))
+  > .bl-top-toolbar-leading {
+  grid-column: 1;
+  justify-self: start;
+}
+.bl-top-toolbar[data-title-align="center"]
+  .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search))
+  > .bl-top-toolbar-trailing {
+  grid-column: 3;
+  justify-self: end;
+}
+.bl-top-toolbar[data-title-align="center"]
+  .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search))
+  > .bl-top-toolbar-title {
+  grid-column: 2;
+  justify-self: center;
+  min-height: 56px;
+  text-align: center;
+}
+.bl-top-toolbar[data-title-align="center"][data-title-layout="stacked"] .bl-top-toolbar-title {
+  padding-block: 6px 8px;
+  min-height: 0;
+  box-sizing: border-box;
+}
+/* A title's second line (`.subtitle`): the name's status or handle in the capsule, under the name, smaller and muted. It opens and closes in height
+   (a grid row from 0 to 1fr, with a fade) and keeps its last text while it closes; it is a polite live region. */
+.bl-top-toolbar-title-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.bl-top-toolbar-title-name {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bl-top-toolbar-title-subtitle {
+  display: grid;
+  grid-template-rows: 0fr;
+  max-width: 100%;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows 160ms ease-out,
+    opacity 160ms ease-out,
+    visibility 0s linear 160ms;
+}
+.bl-top-toolbar-title-subtitle[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.bl-top-toolbar-title-subtitle-line {
+  min-height: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+  color: var(--muted-foreground);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-top-toolbar-title-subtitle {
+    transition: none;
+  }
 }
 
 /* A ZStack's `.alignment(…)`: where what it holds sits in the cell (`overlayAlignment`; leading and trailing follow the writing direction). */
@@ -3810,7 +3960,7 @@ body:has(> #root > .bl-chat-shell) {
 .bl-v > .bl-scroll {
   align-self: stretch;
 }
-.bl-v > .bl-h:has(> [style*="flex-grow"]) {
+.bl-v > .bl-h:has(> [style*="flex-grow"], > [data-grows]) {
   align-self: stretch;
 }
 /* A stack holding a view that fills the width (`.frame(width: .full)`) fills the column it is in, as a flexible child does in SwiftUI. */
@@ -3839,7 +3989,7 @@ body:has(> #root > .bl-chat-shell) {
   padding-block-end: 0;
 }
 .bl-navigation-tabs .bl-screen-bottom-toolbar {
-  padding-bottom: calc(env(safe-area-inset-bottom) + var(--bl-tab-bar, 0px));
+  padding-bottom: calc(max(env(safe-area-inset-bottom), 12px) + var(--bl-tab-bar, 0px));
 }
 .bl-navigation-tabs .bl-scroll {
   padding-block-end: var(--bl-tab-bar, 0px);
@@ -4103,6 +4253,121 @@ body:has(> #root > .bl-chat-shell) {
     > .bl-bottom-toolbar-viewport {
     --bl-foreground-bottom-mask: linear-gradient(#000, #000);
   }
+}
+
+/* `.scrollEdge(.softToolbar)`: the content fades into the page over the 56px above the toolbar's foot (Kotlin's `SOFT_EDGE_TOOLBAR`): clear
+   from the window's edge to there, whole at the foot, on the same 17-stop smoothstep as `.soft`, and it holds for a fine pointer as for a touch
+   (it follows the toolbar, not the safe area), so a docked sidebar fades under its header and its footer. The toolbar paints no fill, line or
+   blur; the list starts and ends clear of it (its padding is the toolbar's height). The bottom is the top mirrored, from the bottom toolbar's top. */
+.bl-top-toolbar-screen.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
+  > .bl-top-toolbar-viewport {
+  --bl-soft-from: max(0px, calc(var(--bl-reading-top, 0px) - 56px));
+  --bl-soft-to: var(--bl-reading-top, 0px);
+  --bl-foreground-top-mask: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) var(--bl-soft-from),
+    rgba(0, 0, 0, 0.0112)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.0625),
+    rgba(0, 0, 0, 0.043)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.125),
+    rgba(0, 0, 0, 0.0923)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.1875),
+    rgba(0, 0, 0, 0.1562)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.25),
+    rgba(0, 0, 0, 0.2319)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.3125),
+    rgba(0, 0, 0, 0.3164)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.375),
+    rgba(0, 0, 0, 0.4067)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.4375),
+    rgba(0, 0, 0, 0.5) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.5),
+    rgba(0, 0, 0, 0.5933)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.5625),
+    rgba(0, 0, 0, 0.6836)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.625),
+    rgba(0, 0, 0, 0.7681)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.6875),
+    rgba(0, 0, 0, 0.8438)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.75),
+    rgba(0, 0, 0, 0.9077)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.8125),
+    rgba(0, 0, 0, 0.957)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.875),
+    rgba(0, 0, 0, 0.9888)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.9375),
+    rgba(0, 0, 0, 1) var(--bl-soft-to)
+  );
+}
+.bl-bottom-toolbar-screen.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scroll-edge="softToolbar"]
+  > .bl-bottom-toolbar-viewport {
+  --bl-soft-from: max(0px, calc(var(--bl-reading-bottom, 0px) - 56px));
+  --bl-soft-to: var(--bl-reading-bottom, 0px);
+  --bl-foreground-bottom-mask: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0) var(--bl-soft-from),
+    rgba(0, 0, 0, 0.0112)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.0625),
+    rgba(0, 0, 0, 0.043)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.125),
+    rgba(0, 0, 0, 0.0923)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.1875),
+    rgba(0, 0, 0, 0.1562)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.25),
+    rgba(0, 0, 0, 0.2319)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.3125),
+    rgba(0, 0, 0, 0.3164)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.375),
+    rgba(0, 0, 0, 0.4067)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.4375),
+    rgba(0, 0, 0, 0.5) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.5),
+    rgba(0, 0, 0, 0.5933)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.5625),
+    rgba(0, 0, 0, 0.6836)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.625),
+    rgba(0, 0, 0, 0.7681)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.6875),
+    rgba(0, 0, 0, 0.8438)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.75),
+    rgba(0, 0, 0, 0.9077)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.8125),
+    rgba(0, 0, 0, 0.957)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.875),
+    rgba(0, 0, 0, 0.9888)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.9375),
+    rgba(0, 0, 0, 1) var(--bl-soft-to)
+  );
+}
+.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
+  > .bl-top-toolbar-viewport
+  > :is(.bl-scroll, .bl-vlist),
+.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
+  > .bl-top-toolbar-viewport
+  > .bl-underlaid
+  > :is(.bl-scroll, .bl-vlist),
+.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
+  > .bl-top-toolbar-viewport
+  > .bl-bottom-toolbar-screen
+  > .bl-bottom-toolbar-viewport
+  > :is(.bl-scroll, .bl-vlist) {
+  box-sizing: border-box;
+  padding-block-start: var(--bl-reading-top, 0px);
+  scroll-padding-block-start: var(--bl-reading-top, 0px);
+}
+.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scroll-edge="softToolbar"]
+  > .bl-bottom-toolbar-viewport
+  > .bl-scroll,
+.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scroll-edge="softToolbar"]
+  > .bl-bottom-toolbar-viewport
+  > .bl-underlaid
+  > .bl-scroll,
+.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scroll-edge="softToolbar"]
+  > .bl-bottom-toolbar-viewport
+  > .bl-top-toolbar-screen
+  > .bl-top-toolbar-viewport
+  > .bl-scroll {
+  box-sizing: border-box;
+  padding-block-end: var(--bl-reading-bottom, 0px);
+  scroll-padding-block-end: var(--bl-reading-bottom, 0px);
 }
 
 /*needs:bl-composer-tiles*/
@@ -4396,5 +4661,53 @@ body:has(> #root > .bl-chat-shell) {
   font: inherit;
   font-size: var(--bl-chip-font);
   color: var(--foreground);
+}
+
+/*needs:bl-empty-view*/
+/* EmptyView: nothing. */
+.bl-empty-view {
+  display: none !important;
+}
+/*end*/
+
+/* A screen whose body is a ZStack (a thread with something laid over it) is the screen's size, not its content's: the stack is one cell of the
+   screen's height and what it holds stretches to it, so a long list scrolls inside it and the bars stay on the screen. */
+.bl-navigation-screens > .bl-z {
+  height: 100%;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+.bl-z > :is(.bl-bottom-toolbar-screen, .bl-top-toolbar-screen) {
+  align-self: stretch;
+  justify-self: stretch;
+  min-height: 0;
+}
+
+/*needs:bl-nav-link*/
+/* `NavigationLink`: an `<a>` that is the content it wraps, with the look of a button's states (no underline, the colour it is in; a focus ring only
+   for the keyboard; a small scale and fade while it is pressed). It is a block, so a row in a stack is tappable across, and a flex item is its content's size. */
+.bl-nav-link {
+  display: block;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.bl-nav-link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bl-nav-link {
+    transition:
+      scale 120ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      opacity 120ms ease-out;
+  }
+}
+.bl-nav-link:active {
+  scale: 0.98;
+  opacity: 0.85;
 }
 /*end*/

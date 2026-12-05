@@ -5,10 +5,19 @@
 //
 // The DOM build gives the entry the route table (`installRoutes`, from the enum), as the Android build
 // gives its router its own. A route is the value the compiler emits for a case: `{ kind: "detail", id }`.
-import { el, insert, type Node } from './core';
+import { bind, el, insert, type Node } from './core';
+import {
+  matchSlots,
+  type Params,
+  parsePattern,
+  pathOf,
+  rank,
+  type Slot,
+  valueCount,
+} from './route-pattern';
 import { barTab, BottomBar, FAB, type TabBadgeValue } from './bottom-bar';
 import { Icon, type BloomElement } from './nodes';
-import { $derive, $r, $signal, effect, onCleanup, untrack } from './reactive';
+import { $derive, $r, $signal, effect, onCleanup, untrack, type Value } from './reactive';
 
 /** A route as the DOM emits a case: its name as `kind`, its associated values by label. */
 export type Route = { readonly kind: string; readonly [label: string]: unknown };
@@ -16,9 +25,9 @@ export type Route = { readonly kind: string; readonly [label: string]: unknown }
 /** The app's routes: the root case, each case's associated values in order, and the tab bar's pages. */
 export interface RouteTable {
   readonly root: string;
-  readonly routes: Readonly<
-    Record<string, readonly { readonly label: string; readonly type: string }[]>
-  >;
+  /** Cases that live at an address of their own (`gemie: "/@:handle"`, their `@route`): `:label` is that value, the rest is as written. */
+  readonly paths?: Readonly<Record<string, string>>;
+  readonly routes: Readonly<Record<string, Params>>;
   readonly tabs: readonly {
     readonly case: string;
     readonly title: string;
@@ -84,6 +93,17 @@ export function routePath(route: Route): string {
   return base === '/' || route.kind === NOT_FOUND ? path : `${base.slice(0, -1)}${path}`;
 }
 
+/** A case's slots: its own address, else its name and its values (`/c/:id`). */
+function slotsOf(kind: string): Slot[] {
+  const own = installed().paths?.[kind];
+  if (own !== undefined) return parsePattern(own);
+  const params = installed().routes[kind] ?? [];
+  return [
+    { prefix: routeSegment(kind) },
+    ...params.map(({ label }) => ({ prefix: '', param: label })),
+  ];
+}
+
 function routePathInApp(route: Route): string {
   // The address of a page that is not found stays what was typed.
   if (route.kind === NOT_FOUND) return String(route.path ?? '/');
@@ -92,36 +112,27 @@ function routePathInApp(route: Route): string {
   const values = params.map(({ label }) => route[label]);
   while (values.length > 0 && values[values.length - 1] === undefined) values.pop();
   if (route.kind === root && values.length === 0) return '/';
-  return `/${[routeSegment(route.kind), ...values.map((v) => encodeURIComponent(String(v)))].join('/')}`;
+  return pathOf(slotsOf(route.kind), route);
 }
 
-/** The route a path names (`/c/42`), or `undefined` when it names none of the app's. */
+/** The route a path names (`/c/42`, `/@pepe`), or `undefined` when it names none of the app's. */
 export function routeOfPath(path: string): Route | undefined {
   const { root, routes } = installed();
   const segments = path.split('/').filter((s) => s !== '');
   if (segments.length === 0) return { kind: root };
-  const [name, ...rest] = segments as [string, ...string[]];
-  const kind = Object.keys(routes).find((c) => routeSegment(c) === name);
-  if (kind === undefined) return undefined;
-  const params = routes[kind] as readonly { label: string; type: string }[];
-  const required = params.filter(
-    (p, i) => !(i === params.length - 1 && p.type.endsWith('?')),
-  ).length;
-  if (rest.length < required || rest.length > params.length) return undefined;
-  const route: Record<string, unknown> = { kind };
-  params.forEach(({ label, type }, index) => {
-    const raw = rest[index];
-    if (raw === undefined) return;
-    const text = decodeURIComponent(raw);
-    const base = type.replace(/\?$/, '');
-    route[label] =
-      base === 'Int' || base === 'Double' || base === 'Float'
-        ? Number(text)
-        : base === 'Bool'
-          ? text === 'true'
-          : text;
-  });
-  return route as Route;
+  const tried = Object.keys(routes)
+    .map((kind, index) => ({ kind, index, slots: slotsOf(kind) }))
+    .sort(
+      (a, b) =>
+        rank(a.slots) - rank(b.slots) ||
+        valueCount(a.slots) - valueCount(b.slots) ||
+        a.index - b.index,
+    );
+  for (const { kind, slots } of tried) {
+    const named = matchSlots(kind, slots, segments, routes[kind] ?? []);
+    if (named) return named as Route;
+  }
+  return undefined;
 }
 
 interface Navigator {
@@ -142,7 +153,12 @@ function front(): Navigator {
  * every route as the second and gives the program the form its enum has.
  */
 function asRoute(route: unknown): Route {
-  return typeof route === 'string' ? { kind: route } : (route as Route);
+  if (typeof route === 'string') return { kind: route };
+  // A route a library view took as a `Routable` (it knows no enum of the app's) is the compiler's existential box, `{ self, w }`: the route is its `self`.
+  const boxed = route as { self?: unknown; w?: unknown } | null;
+  if (boxed && typeof boxed === 'object' && 'self' in boxed && 'w' in boxed)
+    return asRoute(boxed.self);
+  return route as Route;
 }
 
 /** Whether the app's route enum is a union of names: no case holds a value. */
@@ -191,6 +207,37 @@ export function navigationCanGoBack(): boolean {
 
 export function navigationHref<R>(route: R): string {
   return routePath(asRoute(route));
+}
+
+/**
+ * `NavigationLink(route) { content }`: a real link. An `<a>` whose `href` is the route's address (under the page's base), so the keyboard reaches
+ * it (Tab, Enter), the browser opens it in a new tab on a middle click or ⌘/Ctrl/Shift-click and shows its address on hover; a plain click is the
+ * stack's push (the history's `pushState`, no reload). A click the browser should handle (another button, a modifier, a `target`) is left alone.
+ * Its look is a button's: a focus ring, and a small press scale and fade (`.bl-nav-link`).
+ */
+export function navigationLink<R>(route: Value<R>, content: Node): Node {
+  const link: BloomElement = el('a', 'bl-nav-link');
+  let held!: R;
+  bind(route, (value) => {
+    held = value;
+    link.setAttribute('href', navigationHref(value));
+  });
+  insert(link, content);
+  link.addEventListener('click', (event) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      (link.getAttribute('target') ?? '_self') !== '_self'
+    )
+      return;
+    event.preventDefault();
+    navigationPush(held);
+  });
+  return link;
 }
 
 /**
