@@ -95,3 +95,10 @@ test('the document does not stretch at the end of its scroll, a panel inside it 
   expect(file('listbox.css')).toMatch(/\.bl-listbox-list \{[^}]*overscroll-behavior: contain;/);
   expect(file('dialog.css')).toMatch(/\.bl-dialog-body \{[^}]*overscroll-behavior: contain;/);
 });
+
+test('more tabs than the room: the strip scrolls along itself, with no bar, and keeps the line under it inside its box', () => {
+  const sheet = css();
+  expect(sheet).toMatch(/\.bl-tabs \{[^}]*max-width: 100%;[^}]*overflow-x: auto;[^}]*scrollbar-width: none;/);
+  expect(sheet).toMatch(/\.bl-tabs::-webkit-scrollbar \{\s*display: none;/);
+  expect(sheet).toMatch(/\.bl-tabs-underline \{[^}]*box-shadow: inset 0 -1px 0 var\(--border\);/);
+});
