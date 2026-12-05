@@ -11,6 +11,7 @@ public enum Route: Routable {
   case pushed
   case nested
   case soft
+  case softfeed
 }
 
 public struct App: View {
@@ -21,7 +22,8 @@ public struct App: View {
       case .veil: Feed(canPush: false).title("Veil")
       case .pushed: Feed(canPush: false).title("Pushed").scrollEdge(.none)
       case .nested: Nested()
-      case .soft: Feed(canPush: false).title("Soft").scrollEdge(.soft)
+      case .soft: Solid().title("Soft").scrollEdge(.soft)
+      case .softfeed: Feed(canPush: false).title("Soft feed").scrollEdge(.soft)
       }
     }
   }
@@ -67,5 +69,18 @@ struct Nested: View {
   var body: some View {
     NestedThread()
       .bottomToolbar(ChatComposer($draft, { onSend: send }), { placement: "overlay", scrollEdge: "none" })
+  }
+}
+
+// One tall block of a solid colour and no composer: the column of pixels under each edge is the mask and nothing else.
+struct Solid: View {
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .none) {
+        ForEach(Array(0..<14), id: \.self) { i in
+          VStack {}.background(.primary).frame(width: .full, height: "300")
+        }
+      }
+    }
   }
 }

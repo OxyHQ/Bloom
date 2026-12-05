@@ -94,38 +94,56 @@ for (const route of ['behind', 'pushed', 'nested']) {
   writeFileSync(join(dir, `${route}.png`), execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }));
 }
 
-// `.scrollEdge(.soft)`: the content fades into the page under the toolbar and the status bar: none of it over the status bar, all of it below the toolbar's foot,
-// the page's own colour in the strip (no veil, no band of another colour), and no line across the fade.
+// `.scrollEdge(.soft)`: Apple's soft edge in the safe areas of both edges. A screen of one solid block scrolled under both: the pixels of a column
+// are the mask itself. At the top the block is clear at the window's edge and whole from the inset (the status bar and the cutout) plus the extension
+// (40 dp), with nothing faded over the toolbar below; at the foot it is clear at the window's edge and whole from the gesture bar plus the extension. The
+// curve is a smoothstep: no step between two pixels over 2 levels of 255, and no slope where it starts and where it ends.
 await open('soft');
 await scroll(1, 900, 900);
 {
   const soft = shot();
-  const status0 = status.bottom;
-  const strip = rows(soft, 0, Math.max(cutoutTop, status0));
-  check(strip === 0, `soft: no row shows over the status bar (${strip} px of rows in 0..${Math.max(cutoutTop, status0)})`);
-  // The page's colour: a pixel between two rows far down the page.
-  let page = null;
-  for (let y = Math.round(soft.height * 0.5); y < Math.round(soft.height * 0.5) + 400 && !page; y++) if (!isRow(pixel(soft, 15, y))) page = pixel(soft, 15, y);
-  const over = pixel(soft, 15, 10);
-  check(page !== null && over.every((v, i) => Math.abs(v - page[i]) <= 8), `soft: the status bar strip is the page's own colour (${over.join(',')} against ${page?.join(',')})`);
-  const low = Math.round(soft.height * 0.3);
-  check(rows(soft, low, low + 200) > 0, 'soft: the content is whole below the fade');
-  // The fade is gradual: the share of row ink grows with the depth, never a step of more than a third of a row's colour at once.
-  const strength = (y) => {
-    const [r, g, b] = pixel(soft, 15, y);
-    return Math.max(0, (b - g) / 150);
-  };
-  // A row's ink, as the most of a 24 px window (rows are 21 px apart: a gap between two would read as an edge).
-  const window = (y) => {
-    let most = 0;
-    for (let k = 0; k < 24; k++) most = Math.max(most, strength(y + k));
-    return most;
-  };
-  const profile = [];
-  for (let y = 0; y < Math.round(soft.height * 0.2); y += 24) profile.push(window(y));
-  const biggest = Math.max(...profile.slice(1).map((v, i) => Math.abs(v - profile[i])));
-  check(biggest < 0.45, `soft: no hard edge across the fade (the biggest step is ${biggest.toFixed(2)} of a row's colour: ${profile.map((v) => v.toFixed(1)).join(' ')})`);
+  const density = Number(adb('shell', 'wm', 'density').match(/(\d+)\s*$/m)[1]) / 160;
+  const extension = Math.round(40 * density);
+  const inset = Math.max(cutoutTop, status.bottom);
+  const foot = soft.height - nav.top;
+  const page = pixel(soft, 15, 2);
+  const block = pixel(soft, 15, Math.round(soft.height / 2));
+  const channel = [0, 1, 2].reduce((best, i) => (Math.abs(block[i] - page[i]) > Math.abs(block[best] - page[best]) ? i : best), 0);
+  const level = (y) => pixel(soft, 15, y)[channel];
+  const alpha = (y) => (level(y) - page[channel]) / (block[channel] - page[channel]);
+  check(Math.abs(block[channel] - page[channel]) > 100, `soft: the block and the page differ enough to read the mask (${block.join(',')} on ${page.join(',')})`);
+  check(alpha(2) < 0.02, `soft: the block is clear at the window's top (alpha ${alpha(2).toFixed(2)})`);
+  const topEnd = inset + extension;
+  check(alpha(topEnd + 6) > 0.98, `soft: it is whole ${extension} px past the inset (${inset} + ${extension}: alpha ${alpha(topEnd + 6).toFixed(2)})`);
+  let faded = 1;
+  for (let y = topEnd + 6; y < nav.top - 200; y += 8) faded = Math.min(faded, alpha(y));
+  check(faded > 0.98, `soft: nothing fades below it, over the toolbar and the page (the lowest alpha is ${faded.toFixed(2)})`);
+  const steps = [];
+  for (let y = 0; y < topEnd + 6; y++) steps.push(Math.abs(level(y + 1) - level(y)));
+  const mean = (list) => list.reduce((sum, v) => sum + v, 0) / list.length;
+  // The mask is 8 bits: over a contrast of 200 levels (this block on this page) one step of its alpha is a level, so a single pixel jumps by one to three
+  // levels whatever the curve (its steepest is 1.3 a pixel at the top and 1.8 at the foot). The slope is read over four pixels and must stay under 2.5; under 2 a pixel would
+  // need a fade of about 380 px.
+  const slope = (list) => Math.max(...list.slice(0, -4).map((_, i) => (list[i] + list[i + 1] + list[i + 2] + list[i + 3]) / 4));
+  check(slope(steps) < 2.5, `soft top: the slope never passes 2.5 levels of 255 a pixel, read over four (${slope(steps).toFixed(2)}; the biggest single step is ${Math.max(...steps)})`);
+  check(mean(steps.slice(0, 8)) < 0.5, `soft top: no slope where it starts (the first 8 steps average ${mean(steps.slice(0, 8)).toFixed(2)})`);
+  check(mean(steps.slice(topEnd - 8, topEnd)) < 0.5, `soft top: no slope where it ends (the last 8 steps average ${mean(steps.slice(topEnd - 8, topEnd)).toFixed(2)})`);
+  const bottomStart = soft.height - (foot + extension);
+  check(alpha(soft.height - 3) < 0.02, `soft: the block is clear at the window's foot (alpha ${alpha(soft.height - 3).toFixed(2)})`);
+  check(alpha(bottomStart - 6) > 0.98, `soft: it is whole above the gesture bar and the extension (${foot} + ${extension}: alpha ${alpha(bottomStart - 6).toFixed(2)})`);
+  const down = [];
+  for (let y = bottomStart - 6; y < soft.height - 2; y++) down.push(Math.abs(level(y + 1) - level(y)));
+  check(slope(down) < 2.5, `soft bottom: the slope never passes 2.5 levels of 255 a pixel, read over four (${slope(down).toFixed(2)}; the biggest single step is ${Math.max(...down)})`);
+  check(mean(down.slice(0, 14)) < 0.5, `soft bottom: no slope where it starts (${mean(down.slice(0, 14)).toFixed(2)})`);
+  check(mean(down.slice(-8)) < 0.5, `soft bottom: no slope where it ends (${mean(down.slice(-8)).toFixed(2)})`);
+  writeFileSync(join(tmpdir(), 'soft-solid.png'), execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }));
 }
+// The same with rows of text under both edges, for the eye: the pictures are left in the temporary directory.
+await open('softfeed');
+await scroll(1, 900, 900);
+writeFileSync(join(tmpdir(), 'soft-feed.png'), execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }));
+console.log(`soft pictures: ${join(tmpdir(), 'soft-solid.png')}, ${join(tmpdir(), 'soft-feed.png')}`);
+
 
 // Bloom's scroll edge kept: the page's colour solid over the status bar once the page is scrolled.
 await open('veil');

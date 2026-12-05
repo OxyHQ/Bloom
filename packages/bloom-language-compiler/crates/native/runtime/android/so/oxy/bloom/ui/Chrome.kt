@@ -134,38 +134,62 @@ enum class TitleReveal { auto, always, onScroll, onDock }
 /**
  * `.scrollEdge(…)`: the floating top toolbar's scrim over the content scrolled under it, the page's
  * colour solid over the status bar and fading across the top toolbar's row (Bloom's `EdgeScrim`).
- * `auto` fades it in over the first 20 of scroll, `always` keeps it, `none` draws none. `soft` is Apple's scroll edge effect:
- * no veil and no colour over the status bar, but the content itself fades out into the page under the controls, over the last
- * [SOFT_EDGE_FADE] above the toolbar's foot (an alpha mask on the content). It is the default of a top toolbar whose screen
- * says `.topToolbarPlacement(.overlay)`.
+ * `auto` fades it in over the first 20 of scroll, `always` keeps it, `none` draws none.
+ *
+ * `soft` is Apple's soft scroll edge, in the safe areas of both edges: no veil, no colour and no band, the content itself
+ * goes to transparent at the window's top and bottom, over the status bar and cutout above and the gesture bar below, and
+ * is whole from [SOFT_EDGE_EXTENSION] past each inset, so the page shows through and the toolbars and the composer, which have
+ * their own glass, sit over whole content. The profile is a smoothstep (no slope where it starts and where it ends). `softToolbar`
+ * is the same curve over the [SOFT_EDGE_TOOLBAR] above the top toolbar's foot instead (the first version). `soft` is the default
+ * of a top toolbar whose screen says `.topToolbarPlacement(.overlay)`.
  */
-enum class ScrollEdge { auto, always, none, soft }
+enum class ScrollEdge { auto, always, none, soft, softToolbar }
 
-/** The length over which `ScrollEdge.soft` takes the content to nothing: Apple's soft edge is 44 to 60 points. */
-val SOFT_EDGE_FADE = 56.dp
+/** How far past each safe-area inset the soft edge keeps fading (the fade is the inset plus this: about 100 dp on a Pixel's cutout). */
+val SOFT_EDGE_EXTENSION = 40.dp
+
+/** The length of `softToolbar`'s fade above the top toolbar's foot. */
+val SOFT_EDGE_TOOLBAR = 56.dp
 
 /** The placement of the screen's top toolbar, for a top toolbar that has no `.scrollEdge` of its own to choose its default by. */
 internal val LocalTopToolbarPlacement = staticCompositionLocalOf { ChromePlacement.inset }
 
-/** Set by the top toolbar when its edge is `soft`: the screen's chrome fades the content under it ([softTopEdge]). */
-internal val LocalSoftEdge = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
+/** Set by the top toolbar to its edge when that is `soft` or `softToolbar`: the screen's chrome fades the content ([softEdges]). */
+internal val LocalSoftEdge = staticCompositionLocalOf<androidx.compose.runtime.MutableState<ScrollEdge?>?> { null }
+
+private fun smoothstep(t: Float): Float {
+  val x = t.coerceIn(0f, 1f)
+  return x * x * (3f - 2f * x)
+}
 
 /**
- * The content taken to transparent at the top, fully opaque from [full] down and clear over the [fade] above it: what the
- * page's own colour shows through, with no band of another colour (Apple's soft scroll edge).
+ * The content taken to transparent at the top ([topFrom] to [topTo]: clear above `from`, whole below `to`) and at the bottom
+ * ([bottomLength] up from the window's foot), on a smoothstep sampled at 17 stops, so that neither end has a slope: what the
+ * page's own colour shows through, with no band of another colour (Apple's soft scroll edge). A null edge is left alone.
  */
-internal fun Modifier.softTopEdge(on: Boolean, full: Dp, fade: Dp): Modifier =
-  if (!on) this
+internal fun Modifier.softEdges(topFrom: Dp?, topTo: Dp?, bottomLength: Dp?): Modifier =
+  if (topTo == null && bottomLength == null) this
   else graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
     drawContent()
-    val end = full.toPx()
-    val start = (end - fade.toPx()).coerceAtLeast(0f)
+    val h = size.height
+    if (h <= 0f) return@drawWithContent
+    val stops = ArrayList<Pair<Float, Color>>()
+    val steps = 16
+    if (topTo != null) {
+      val from = (topFrom ?: 0.dp).toPx().coerceIn(0f, h)
+      val to = topTo.toPx().coerceIn(from + 1f, h)
+      for (i in 0..steps) stops.add(((from + (to - from) * i / steps) / h) to Color.Black.copy(alpha = smoothstep(i.toFloat() / steps)))
+    } else stops.add(0f to Color.Black)
+    if (bottomLength != null) {
+      val length = bottomLength.toPx().coerceIn(1f, h)
+      val last = stops.last().first
+      for (i in 0..steps) {
+        val at = ((h - length) + length * i / steps) / h
+        stops.add(maxOf(at, last) to Color.Black.copy(alpha = 1f - smoothstep(i.toFloat() / steps)))
+      }
+    } else stops.add(1f to Color.Black)
     drawRect(
-      brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-        colorStops = arrayOf(0f to Color.Transparent, 1f to Color.Black),
-        startY = start,
-        endY = maxOf(end, start + 1f),
-      ),
+      brush = androidx.compose.ui.graphics.Brush.verticalGradient(colorStops = stops.toTypedArray(), startY = 0f, endY = h),
       blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
     )
   }
@@ -529,11 +553,11 @@ fun TopToolbar(
   val edge = scrollEdge ?: if (LocalTopToolbarPlacement.current == ChromePlacement.overlay) ScrollEdge.soft else ScrollEdge.auto
   val softEdge = LocalSoftEdge.current
   androidx.compose.runtime.DisposableEffect(softEdge, edge, floating) {
-    softEdge?.value = floating && edge == ScrollEdge.soft
-    onDispose { softEdge?.value = false }
+    softEdge?.value = if (floating && (edge == ScrollEdge.soft || edge == ScrollEdge.softToolbar)) edge else null
+    onDispose { softEdge?.value = null }
   }
   val progressive = floating && edge == ScrollEdge.auto
-  if (scroll != null && (docking || !floating || (edge != ScrollEdge.none && edge != ScrollEdge.soft))) {
+  if (scroll != null && (docking || !floating || (edge != ScrollEdge.none && edge != ScrollEdge.soft && edge != ScrollEdge.softToolbar))) {
     val status = WindowInsets.statusBars.union(WindowInsets.displayCutout).exclude(LocalAppConsumedInsets.current).asPaddingValues().calculateTopPadding()
     val fill = Colors.surfaceFill
     Box(
@@ -997,7 +1021,7 @@ private fun ScreenChromeBody(
   // The edge veil and all optical chrome sample the same content layer. The content
   // itself never receives this reference, so glass cannot record itself recursively.
   val api = android.os.Build.VERSION.SDK_INT
-  val opticalBottomToolbar = overlaysBottomToolbar && bottomToolbarScrollEdge != ScrollEdge.none
+  val opticalBottomToolbar = overlaysBottomToolbar && bottomToolbarScrollEdge != ScrollEdge.none && bottomToolbarScrollEdge != ScrollEdge.soft && bottomToolbarScrollEdge != ScrollEdge.softToolbar
   val followsIme = overlaysBottomToolbar && keyboardPolicy == BottomToolbarKeyboard.follow
   val needsSource = (api >= 31 && ((progressiveTopToolbar && topToolbar != null) || opticalBottomToolbar)) ||
     (api >= 33 && (topToolbar != null || showsBottomToolbar))
@@ -1007,8 +1031,21 @@ private fun ScreenChromeBody(
     remember(layer, base) { ScreenBackdrop(layer, base) }
   } else null
   // Whether the top toolbar says `soft`: the content fades into the page under it (`LocalSoftEdge`, set by the top toolbar).
-  val softEdge = remember { mutableStateOf(false) }
-  val fadeContent = topToolbar != null && softEdge.value
+  val softEdge = remember { mutableStateOf<ScrollEdge?>(null) }
+  val topSoft = if (topToolbar != null) softEdge.value else null
+  // Both edges, in the safe areas: the bottom's too when the bottom toolbar asks for `soft`, or the top's is `soft`.
+  val bottomSoft = bottomToolbarScrollEdge == ScrollEdge.soft || topSoft == ScrollEdge.soft || topSoft == ScrollEdge.softToolbar
+  val insetTop = if (behindStatus) WindowInsets.statusBars.union(WindowInsets.displayCutout).exclude(LocalAppConsumedInsets.current).asPaddingValues().calculateTopPadding() else null
+  val insetBottom = bottomSystem.asPaddingValues().calculateBottomPadding()
+  val reachesFoot = !(showsBottomToolbar && !overlaysBottomToolbar)
+  val maskFrom = if (topSoft == ScrollEdge.softToolbar) (top - SOFT_EDGE_TOOLBAR).coerceAtLeast(0.dp) else 0.dp
+  val maskTo = when {
+    topSoft == ScrollEdge.softToolbar -> top
+    topSoft == ScrollEdge.soft && insetTop != null -> insetTop + SOFT_EDGE_EXTENSION
+    else -> null
+  }
+  val maskBottom = if (bottomSoft && reachesFoot) insetBottom + SOFT_EDGE_EXTENSION else null
+  val edgeMask = Modifier.softEdges(maskFrom, maskTo, maskBottom)
   Box(screen.fillMaxSize()) {
     CompositionLocalProvider(
       LocalSoftEdge provides softEdge,
@@ -1029,9 +1066,9 @@ private fun ScreenChromeBody(
     ) {
       if (showsBottomToolbar || backdrop != null) {
         val viewport = if (showsBottomToolbar && !overlaysBottomToolbar) Modifier.padding(bottom = bottomToolbarRoom + BOTTOM_TOOLBAR_CLEARANCE) else Modifier
-        Box(Modifier.fillMaxSize().softTopEdge(fadeContent, top, SOFT_EDGE_FADE).recordScreenBackdrop(backdrop).then(viewport)) { content() }
+        Box(Modifier.fillMaxSize().then(edgeMask).recordScreenBackdrop(backdrop).then(viewport)) { content() }
       } else {
-        Box(Modifier.fillMaxSize().softTopEdge(fadeContent, top, SOFT_EDGE_FADE)) { content() }
+        Box(Modifier.fillMaxSize().then(edgeMask)) { content() }
       }
     }
     CompositionLocalProvider(LocalScreenScroll provides scroll, LocalScreenBackdrop provides backdrop, LocalSoftEdge provides softEdge, LocalTopToolbarPlacement provides topToolbarPlacement) {

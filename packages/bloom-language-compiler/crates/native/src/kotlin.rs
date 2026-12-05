@@ -6510,7 +6510,7 @@ impl<'a> Emitter<'a> {
                                         "placement" => {
                                             ("bottomToolbarPlacement", "ChromePlacement", &["overlay", "inset"])
                                         }
-                                        "scrollEdge" => ("bottomToolbarScrollEdge", "ScrollEdge", &["auto", "none"]),
+                                        "scrollEdge" => ("bottomToolbarScrollEdge", "ScrollEdge", &["auto", "none", "soft"]),
                                         "keyboard" => (
                                             "bottomToolbarKeyboard",
                                             "BottomToolbarKeyboard",
@@ -6761,7 +6761,7 @@ impl<'a> Emitter<'a> {
                     "TopToolbarPresentation.floating",
                     &["TopToolbarPresentation.bar", "TopToolbarPresentation.navigation"][..],
                 ),
-                (edge_mode, "ScrollEdge.auto", &["ScrollEdge.none", "ScrollEdge.always", "ScrollEdge.soft"][..]),
+                (edge_mode, "ScrollEdge.auto", &["ScrollEdge.none", "ScrollEdge.always", "ScrollEdge.soft", "ScrollEdge.softToolbar"][..]),
             ] {
                 if let Some(value) = value
                     && value != expected

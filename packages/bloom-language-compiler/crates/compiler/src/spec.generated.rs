@@ -95,7 +95,7 @@ pub const TOKEN_SETS: &[(&str, &[&str])] = &[
     ("scrimFalloff", &["smooth", "linear"]),
     ("titleReveal", &["auto", "always", "onScroll", "onDock"]),
     ("titleDisplay", &["large", "inline"]),
-    ("scrollEdge", &["auto", "always", "none", "soft"]),
+    ("scrollEdge", &["auto", "always", "none", "soft", "softToolbar"]),
     ("textStyle", &["title", "subtitle", "h1", "h2", "h3", "h4", "h5", "h6", "paragraph", "lead", "large", "small", "muted", "blockquote"]),
     ("truncation", &["head", "middle", "tail", "clip"]),
     ("textAlign", &["start", "center", "end", "justify", "left", "right"]),

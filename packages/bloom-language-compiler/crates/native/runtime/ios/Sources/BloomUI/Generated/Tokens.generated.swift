@@ -2923,12 +2923,13 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .scroll }
   }
 
-  /// `scrollEdge`: 4 token(s).
+  /// `scrollEdge`: 5 token(s).
   public enum ScrollEdge: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case auto = "auto"
     case always = "always"
     case none = "none"
     case soft = "soft"
+    case softToolbar = "softToolbar"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .auto }

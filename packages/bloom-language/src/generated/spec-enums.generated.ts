@@ -239,7 +239,8 @@ export const ENUMS = {
     "auto",
     "always",
     "none",
-    "soft"
+    "soft",
+    "softToolbar"
   ],
   "textStyle": [
     "title",
