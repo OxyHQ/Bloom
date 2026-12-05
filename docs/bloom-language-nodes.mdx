@@ -857,6 +857,7 @@ Modifiers:
 
 - [`.actions()`](bloom-language-modifiers.mdx#actions) `(value: MenuActionsView)`: What its tagged rows do: an `actions()` view, whose body (it may call hooks) runs only when a row is chosen. The rows stay plain data, which every platform can present before the menu opens.
 - [`.menuStyle()`](bloom-language-modifiers.mdx#menustyle) `(value: MenuStyle)`: `dropdown`: Bloom's own DropdownMenu on every platform (its panel and rows, as an app's `<DropdownMenu>` draws them), not the platform's menu (the lens menu on Android and OxyOS, SwiftUI's on iOS). `platform` is the default.
+- [`.menuWidth()`](bloom-language-modifiers.mdx#menuwidth) `(value: number)`: The panel's width in points, where the content's own is not the design's (Bloom's add menu is 361): the lens menu of the native hosts and the DOM's panel take it; React Native's menus size themselves.
 - [`.presented()`](bloom-language-modifiers.mdx#presented) `(value: Binding<boolean>)`: The menu open through a binding, SwiftUI's `isPresented`: the app opens it (setting `true`) as its trigger's press does, and hears it close (`false`). The system menu on iOS opens only from its trigger, so a presented menu is Bloom's menu there.
 
 And every universal modifier.

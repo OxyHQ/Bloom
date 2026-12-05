@@ -40,7 +40,7 @@ struct AddMenu: View {
         Item("Contact").onPress { onPick("Contact") }
         Item("Location").onPress { onPick("Location") }
       }.icon(.share)
-    }
+    }.menuWidth(361)
   }
 }
 

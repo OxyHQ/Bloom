@@ -38,3 +38,14 @@ fn a_context_menu_is_a_view_and_its_rows() {
     assert!(text.contains("Item(\"Copy\", icon = Icons.fileCopy"), "{text}");
     assert!(text.contains("Item(\"Reply\", icon = Icons.replyLine"), "{text}");
 }
+
+/// `.menuWidth(361)` is the glass panel's own width (Bloom's add menu is 361 wide), an option of `Menu`.
+#[test]
+fn a_menu_takes_the_width_of_its_panel() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/menu-composer");
+    let app = bloom_native::load(&root).unwrap_or_else(|problems| panic!("{}", problems[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|file| file.text.as_str()).collect();
+    assert!(text.contains("menuWidth = 361"), "{text}");
+}

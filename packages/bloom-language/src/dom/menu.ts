@@ -376,5 +376,7 @@ export function Menu(trigger: Child, ...rows: Child[]): BloomElement {
     testID: (v: Value<string>) => bind(v, (id) => panel.setAttribute('data-testid', id)),
     // `.menuStyle(.dropdown)`: on the web every menu is Bloom's dropdown.
     menuStyle: () => {},
+    // `.menuWidth(361)`: the panel's own width, in place of its content's.
+    menuWidth: (v: Value<number>) => bind(v, (w) => { panel.style.width = `${w}px`; }),
   });
 }

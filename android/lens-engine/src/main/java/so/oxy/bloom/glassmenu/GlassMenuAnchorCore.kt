@@ -22,6 +22,7 @@ import so.oxy.bloom.glassmenu.overlay.GlassMenuOverlay
 import so.oxy.bloom.glassmenu.records.GlassMenuConfigRecord
 import so.oxy.bloom.glassmenu.records.GlassMember
 import so.oxy.bloom.glassmenu.records.GlassMenuItem
+import so.oxy.bloom.glassmenu.records.GlassMenuLook
 import so.oxy.bloom.glassmenu.records.GlassTriggerConfigRecord
 import so.oxy.bloom.glassmenu.render.GlassRenderer
 import so.oxy.bloom.glassmenu.render.GlassSurfaceState
@@ -208,6 +209,8 @@ class GlassMenuAnchorCore(
       refreshDrawing()
     }
   var menuWidth: Float? = null
+  /** The panel's own measures, where the host's design is not the lens menu's (see [GlassMenuLook]). */
+  var look: GlassMenuLook = GlassMenuLook()
   var fontFamily: String? = null
   // Vertical extent of the content to keep visible, measured outward from this
   // trigger in dp. Its own bounds remain the source of the Lens animation.

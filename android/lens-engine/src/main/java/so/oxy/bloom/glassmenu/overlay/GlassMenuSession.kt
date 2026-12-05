@@ -42,7 +42,12 @@ internal class GlassMenuSession(
   insets: Rect,
 ) {
   private val motion = GlassMotion()
-  private val content = GlassMenuContent(overlay.context, density) { slot -> anchor.iconView(slot) }
+  private val content = GlassMenuContent(overlay.context, density) { slot -> anchor.iconView(slot) }.also {
+    it.titleSize = anchor.look.titleSize
+    it.rowHeight = anchor.look.rowHeight
+    it.separatorBlock = anchor.look.separatorBlock
+    it.headingHeight = anchor.look.headingHeight
+  }
   private val target = RectF()
   private val source = RectF()
   private val throughRect = RectF()
@@ -144,7 +149,7 @@ internal class GlassMenuSession(
     updateCaptureBounds()
 
     motion.initialize(
-      source, target, CornerRadius * density, density, throughRect, anchor.followsPress,
+      source, target, anchor.look.panelRadius * density, density, throughRect, anchor.followsPress,
       GlassMorphTuning(anchor.triggerConfig.shrink, anchor.triggerConfig.absorb))
     motion.retarget(true)
     plateAlpha.reset(0f)
@@ -172,7 +177,7 @@ internal class GlassMenuSession(
       val top = clampMenuTop(if (opensAbove) target.bottom - height else target.top, height)
       target.set(left, top, left + content.width, top + height)
       updateCaptureBounds()
-      motion.updateTarget(target, CornerRadius * density)
+      motion.updateTarget(target, anchor.look.panelRadius * density)
       animating = true
     }
     overlay.rowsChanged()
@@ -600,6 +605,10 @@ internal class GlassMenuSession(
         it.dark = content.dark
         it.ink = content.ink
         it.forceCheckColumn = content.reservesCheckColumn
+        it.titleSize = anchor.look.titleSize
+        it.rowHeight = anchor.look.rowHeight
+        it.separatorBlock = anchor.look.separatorBlock
+        it.headingHeight = anchor.look.headingHeight
       },
       if (supportsGlass) RenderNode("GlassMenu.submenu.rows") else null,
       if (supportsGlass) RenderNode("GlassMenu.submenu.plate") else null,

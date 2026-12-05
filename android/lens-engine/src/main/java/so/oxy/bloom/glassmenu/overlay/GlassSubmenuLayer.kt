@@ -124,7 +124,7 @@ internal class GlassSubmenuLayer(
     val p = progress.value.coerceIn(0f, 1f)
     lerp(row, target, p, shown)
     val rowRadius = min(row.width(), row.height()) / 2f
-    val panelRadius = CornerRadius * density
+    val panelRadius = anchor.look.panelRadius * density
     val radius = min(lerpF(rowRadius, panelRadius, p), min(shown.width(), shown.height()) / 2f)
     state.incoming.set(shown)
     state.captureBounds.set(captureBounds)

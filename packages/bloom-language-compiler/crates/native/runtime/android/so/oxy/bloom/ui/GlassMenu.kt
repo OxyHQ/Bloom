@@ -31,6 +31,8 @@ import so.oxy.bloom.glassmenu.GlassMenuEvents
 import so.oxy.bloom.glassmenu.GlassMenuAnchorFrame
 import so.oxy.bloom.glassmenu.records.GlassMenuConfigRecord
 import so.oxy.bloom.glassmenu.records.GlassMenuItem
+import so.oxy.bloom.glassmenu.records.GlassMenuLook
+import so.oxy.bloom.glassmenu.content.GlassHostHooks
 import so.oxy.bloom.glassmenu.records.GlassTriggerConfigRecord
 import so.oxy.bloom.std.Binding
 
@@ -169,6 +171,32 @@ internal fun Modifier.onHeld(action: () -> Unit): Modifier = pointerInput(Unit) 
   }
 }
 
+/** The measures of Bloom's web menu (`DropdownMenu`): titles 16, rows 46, a 24 corner, a thin separator and a 24 heading. */
+private val WebMenuLook = GlassMenuLook(titleSize = 16f, rowHeight = 46f, panelRadius = 24f, separatorBlock = 8f, headingHeight = 24f)
+
+/** The font family name the glass menu is told to draw in: Inter at 600, which [installMenuFonts] answers for. */
+private const val WebMenuFont = "bloom:600"
+
+/**
+ * Answers the engine's request for [WebMenuFont]: the variable Inter the app packs (`App(fonts:)`), at the weight the name says.
+ * With no such file the engine's own typeface is used.
+ */
+private fun installMenuFonts() {
+  if (menuFontsInstalled) return
+  menuFontsInstalled = true
+  GlassHostHooks.typeface = { context, family ->
+    val weight = family.removePrefix("bloom:").toIntOrNull()
+    val assets = context.applicationContext.assets
+    val path = listOf("fonts/InterVariable.ttf", "fonts/Inter.ttf").firstOrNull { runCatching { assets.open(it).close() }.isSuccess }
+    if (weight == null || path == null) null
+    else runCatching {
+      android.graphics.Typeface.Builder(assets, path).setFontVariationSettings("'wght' $weight").build()
+    }.getOrNull()
+  }
+}
+
+@Volatile private var menuFontsInstalled = false
+
 /** Whether the device draws the engine's glass menu (the lens needs API 33, and the springs need animators). */
 internal fun supportsGlassMenu() = supportsGlassPresentation()
 
@@ -183,6 +211,7 @@ internal fun GlassMenu(
   modifier: Modifier,
   // A context menu: held down, not tapped, and it grows out of the press, in the place the view is (not at the start of a stack).
   longPress: Boolean = false,
+  menuWidth: Float? = null,
   content: @Composable () -> Unit,
 ) {
   val collector = remember { MenuCollector() }
@@ -264,6 +293,11 @@ internal fun GlassMenu(
       update = { view ->
         view.core.items = items
         view.core.openOnTap = !longPress
+        // Bloom's web menu: 16 semibold rows of 46 on a 24 corner, in Inter where the app packs it.
+        view.core.look = WebMenuLook
+        view.core.fontFamily = WebMenuFont
+        installMenuFonts()
+        view.core.menuWidth = menuWidth
         if (longPress && view.core.triggerConfig.morphOrigin != "press") view.core.triggerConfig = GlassTriggerConfigRecord(morphOrigin = "press")
         view.core.config = config
         view.core.colorScheme = if (dark) "dark" else "light"

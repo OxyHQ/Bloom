@@ -111,13 +111,15 @@ fun Menu(
   menuStyle: MenuStyle = MenuStyle.platform,
   presented: Binding<Boolean>? = null,
   label: String? = null,
+  // `.menuWidth(361)`: the glass panel's own width in dp, in place of its content's.
+  menuWidth: Number? = null,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
   // The engine's glass menu where the device draws it (API 33, animators on): the panel grows out of the trigger. Else the
   // anchored panel below; `.menuStyle(.sheet)` is the sheet by name.
   if (menuStyle != MenuStyle.sheet && supportsGlassMenu()) {
-    GlassMenu(trigger, presented, label, modifier, content = content)
+    GlassMenu(trigger, presented, label, modifier, menuWidth = menuWidth?.toFloat(), content = content)
     return
   }
   var own by remember { mutableStateOf(false) }

@@ -217,6 +217,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "tag",
     "selection",
     "menuStyle",
+    "menuWidth",
     // A dialog's own (`Dialog`): its alert content.
     "message",
     "buttons",

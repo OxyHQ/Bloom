@@ -4629,6 +4629,7 @@ export type NodeModifiers = {
     "phases",
     "actions",
     "menuStyle",
+    "menuWidth",
     "presented"
   ],
   "menuItem": [

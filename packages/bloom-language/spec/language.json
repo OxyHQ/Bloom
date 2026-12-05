@@ -1906,6 +1906,7 @@
     "contentClearance": ["space"],
     "navigationScope": ["navigationScope"],
     "tabBarStyle": ["bottomBarStyle"],
+    "menuWidth": ["number"],
     "contentMargins": ["edge?", "space"],
     "contentGrows": ["value?"],
     "refreshable": ["refresh", "refreshTint?"],
@@ -2782,7 +2783,7 @@
     },
     "menu": {
       "constructors": ["Menu"],
-      "modifiers": ["actions", "menuStyle", "presented"]
+      "modifiers": ["actions", "menuStyle", "menuWidth", "presented"]
     },
     "menuItem": {
       "constructors": ["Item"],

@@ -826,6 +826,7 @@ export const m$tag = /* @__PURE__ */ ownModifier('tag');
 export const m$action = /* @__PURE__ */ ownModifier('action');
 export const m$selection = /* @__PURE__ */ ownModifier('selection');
 export const m$menuStyle = /* @__PURE__ */ ownModifier('menuStyle');
+export const m$menuWidth = /* @__PURE__ */ ownModifier('menuWidth');
 export const m$message = /* @__PURE__ */ ownModifier('message');
 export const m$buttons = /* @__PURE__ */ ownModifier('buttons');
 

@@ -399,6 +399,12 @@ const ENGINE: &[(&str, &str)] = &[
         ),
     ),
     (
+        "so/oxy/bloom/glassmenu/records/GlassMenuLook.kt",
+        include_str!(
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/records/GlassMenuLook.kt"
+        ),
+    ),
+    (
         "so/oxy/bloom/glassmenu/GlassMenuAnchorFrame.kt",
         include_str!(
             "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/GlassMenuAnchorFrame.kt"

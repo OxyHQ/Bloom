@@ -7,7 +7,7 @@ description: Every modifier of the Bloom language: its parameters and their toke
 
 # Bloom language modifiers
 
-Every modifier the language has (698). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its TypeScript signature where the package declares it, and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
+Every modifier the language has (699). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its TypeScript signature where the package declares it, and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
 
 ## Universal modifiers
 
@@ -2983,6 +2983,15 @@ The style of the tab bar a `NavigationStack(tabs:)` draws on the native hosts: `
 - Signature: `.tabBarStyle(value: 'glass' | 'bare')`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
 - `bottomBarStyle` tokens: `'glass'`, `'bare'`
+
+### `menuWidth`
+
+The panel's width in points, where the content's own is not the design's (Bloom's add menu is 361): the lens menu of the native hosts and the DOM's panel take it; React Native's menus size themselves.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: `number`
+- Signature: `.menuWidth(value: number)`
+- Taken by: [menu](bloom-language-nodes.mdx#menu)
 
 ### `contentMargins`
 

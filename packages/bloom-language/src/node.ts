@@ -1218,6 +1218,8 @@ export interface ValueModifiers {
   pressOpenTab: PressOpenTab;
   /** Which menu a `Menu` is: the platform's (the default) or Bloom's dropdown everywhere. */
   menuStyle: MenuStyle;
+  /** A menu's panel width in points (the native hosts' lens menu): its own, not the content's. */
+  menuWidth: number;
   /** A button's spinner while loading: a view, or `null` for none (Bloom's `loadingIndicator`). */
   decoration: ViewNode;
   loadingIndicator: ViewNode | null;
@@ -4548,6 +4550,9 @@ export class Node {
   menuStyle(value: MenuStyle): Node {
     return this.set('menuStyle', value);
   }
+  menuWidth(value: number): Node {
+    return this.set('menuWidth', value);
+  }
   pressOpenTab(value: PressOpenTab): Node {
     return this.set('pressOpenTab', value);
   }
@@ -5691,6 +5696,11 @@ export interface MenuView extends ViewModifiers<MenuView> {
    * default.
    */
   menuStyle(value: MenuStyle): MenuView;
+  /**
+   * The panel's width in points, where the content's own is not the design's (Bloom's add menu is 361): the lens menu of the
+   * native hosts and the DOM's panel take it; React Native's menus size themselves.
+   */
+  menuWidth(value: number): MenuView;
   /**
    * The menu open through a binding, SwiftUI's `isPresented`: the app opens it
    * (setting `true`) as its trigger's press does, and hears it close (`false`).

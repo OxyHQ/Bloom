@@ -5,12 +5,15 @@ public struct MenuOpenCase: View {
       Spacer()
       HStack(spacing: .md) {
         Menu(Icon("add").size(.md).padding(.md)) {
-          Item("Files")
-          Divider()
-          Item("Poll")
-          Item("Contact")
-          Item("Location")
-        }
+          Section {
+            Item("Files").icon(.fileText)
+          }.title("Add")
+          Section {
+            Item("Poll").icon(.barChartBox)
+            Item("Contact").icon(.user)
+            Item("Location").icon(.mapPin)
+          }.title("Share")
+        }.menuWidth(361)
         Text("Message").foregroundStyle(.muted)
         Spacer()
       }.padding(.horizontal, .md).padding(.bottom, .md)

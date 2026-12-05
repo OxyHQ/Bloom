@@ -134,7 +134,18 @@ Expo adapter's `GlassMenuAndroidView` is a bridge of props, events, React's font
 it owns. Checked by compiling the React Native app of Gemies (`:app:assembleLocalPreview`) and opening its glass menu on an
 emulator (it opens and Back closes it), and by compiling the engine into the standalone Android host. **Stage 2 is done:** the host's `Menu` is the engine's glass menu (`GlassMenu.kt`: the trigger is Compose in a
 `GlassMenuAnchorFrame`, the rows are the menu's own `Item`s, `Section`s and dividers, read as data by composing the content once with a
-collector in scope), on a device that draws it (API 33, animators on); the anchored panel below remains for older ones. **Stage 3 is done:** `SettingsSelect` draws its choices on the glass menu, the current one
+collector in scope), on a device that draws it (API 33, animators on); the anchored panel below remains for older ones. **Parity with the web's attach menu (`gemies-menu-web-gemies.png`), 2026-12-05:** the host's glass menu takes `.menuWidth(361)` (the
+web's `ADD_PANEL_WIDTH`), draws its rows 16 semibold (Inter at 600 where the app packs its font) of 46 on a 24 corner, a
+8 separator block and a 24 heading row (the engine's own are 17, 42, 34, 21 and 30, which React Native's lens menu keeps: the
+measures are a `GlassMenuLook` the host sets). Measured on the case `menu-open` (the case now has the design's two sections, icons
+and width): the rows' pitch (107 px at the capture's scale), the separator's distance from the row above (62 against 63) and from the
+heading under it (38 against 37) and the heading's from the first row (84 against 82) agree. What still differs, and is not a
+measure of the menu: the panel's translucent tint over the chat behind it (the case draws no chat), the glyphs (the case's are the
+language's `fileText`, `barChartBox`, `user` and `mapPin`, the design's are the web's attachment, bar chart, contact book and pin),
+and the weight, where the case's app packs no Inter. The pixel difference of the whole screen stays about 95% for those
+reasons. No handle: the panel draws none.
+
+**Stage 3 is done:** `SettingsSelect` draws its choices on the glass menu, the current one
 checked (a row that is `.checked`, or a section's selection, is a checked row of the engine's menu); Back closes the menu. **Stage 4 is done:** `Submenu("Share") { Item(…) … }` is a row with a chevron whose rows replace the menu's (one level deep, the
 engine's own submenu layer; its header returns); a menu that is not the glass (a device without the lens) has no second level and draws the submenu's rows
 under its title, as a section.

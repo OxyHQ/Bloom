@@ -697,6 +697,7 @@ fn node_owns(node: &str, name: &str) -> bool {
             | ("GroupedSectionItem", "disabled")
             // A menu's `.label` names it (not the screen's chrome); a menu row's `.subtitle` is its own.
             | ("Menu", "label")
+            | ("Menu", "menuWidth")
             | ("Item", "subtitle")
             // The style of the tab bar a stack draws: the stack's own option.
             | ("NavigationStack", "tabBarStyle")

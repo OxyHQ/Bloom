@@ -258,7 +258,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("MediaPoster", &["contentFit"]),
     ("MediaSurface", &["contentFit", "nativeControls", "surfaceType", "flightId", "videoSlot"]),
     ("MeetingScheduler", &["bounds", "unavailable", "weekStart", "locale", "labels", "timeSlots", "hourFormat", "onTimezonePress", "triggerTitle", "disabled", "presented"]),
-    ("Menu", &["actions", "menuStyle", "presented"]),
+    ("Menu", &["actions", "menuStyle", "menuWidth", "presented"]),
     ("MenuItemOptions", &["disabled", "value", "quantity"]),
     ("MenuItemRow", &["density", "quantity"]),
     ("Menubar", &["openMenu", "actions"]),

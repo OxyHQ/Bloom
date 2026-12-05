@@ -51,6 +51,11 @@ internal class GlassMenuContent(
   private val density: Float,
   private val iconView: (Int) -> View?,
 ) {
+  /** A row's title size and height, in dp: the host's ([so.oxy.bloom.glassmenu.records.GlassMenuLook]), set before the items. */
+  var titleSize = Metrics.TitleSize
+  var rowHeight = Metrics.RowHeight
+  var separatorBlock = Metrics.SeparatorBlock
+  var headingHeight = Metrics.HeadingHeight
   private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
   private val subtitlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
   private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -88,7 +93,7 @@ internal class GlassMenuContent(
     val fontScale = min(context.resources.configuration.fontScale, 1.35f)
     titlePaint.typeface = typeface
     subtitlePaint.typeface = typeface
-    titlePaint.textSize = Metrics.TitleSize * density * fontScale * FontFit
+    titlePaint.textSize = titleSize * density * fontScale * FontFit
     subtitlePaint.textSize = Metrics.SubtitleSize * density * fontScale * FontFit
     titlePaint.letterSpacing = TitleTracking
     subtitlePaint.letterSpacing = 0f
@@ -139,10 +144,10 @@ internal class GlassMenuContent(
         continue
       }
       val rowHeight = when {
-        row.isSeparator -> Metrics.SeparatorBlock
-        row.isHeading -> Metrics.HeadingHeight * rowScale
-        row.item.subtitle != null -> (Metrics.RowHeight + Metrics.SubtitleExtra) * rowScale
-        else -> Metrics.RowHeight * rowScale
+        row.isSeparator -> separatorBlock
+        row.isHeading -> headingHeight * rowScale
+        row.item.subtitle != null -> (rowHeight + Metrics.SubtitleExtra) * rowScale
+        else -> rowHeight * rowScale
       } * density
       row.rect.set(Metrics.PlateInsetX * density, y, width - Metrics.PlateInsetX * density, y + rowHeight)
       y += rowHeight
