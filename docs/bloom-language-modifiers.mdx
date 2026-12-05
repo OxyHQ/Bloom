@@ -1040,7 +1040,7 @@ What the view is to assistive technology (`accessibilityRole`, or a web role as 
 
 ### `hitSlop`
 
-How far beyond its bounds a press reaches: Bloom's `sm` `md` `lg`, `none`, or an exact slop (`'4'` `'5'`). With a side first (`top`, `bottom`, `horizontal`, `vertical`, `left`, `right`: physical, as React Native's insets are) only that side; a later one of a side replaces the earlier.
+How far beyond its bounds a press reaches: Bloom's `sm` `md` `lg`, `none`, or an exact slop (`'4'` `'5'`). With a side first (`top`, `bottom`, `horizontal`, `vertical`, `left`, `right`: physical, as React Native's insets are) only that side; a later one of a side replaces the earlier. On the web the press reaches exactly that far (a pseudo-element, no layout); on Android Compose widens every press to 48 dp around its view whatever the slop says (its minimum touch target, centred, no layout), which a slop of the control scale asks for, and reaches no further: pad a view that needs more.
 
 - Category: `interaction`, presses, hovers, gestures and hit testing
 - Parameters: [physicalEdge](bloom-language-tokens.mdx#physicaledge) (optional); [hitSlop](bloom-language-tokens.mdx#hitslop)
