@@ -1218,6 +1218,8 @@ export interface ValueModifiers {
   mood: AgentMood;
   interactive: boolean;
   portrait: boolean;
+  revealOnHover: boolean;
+  onToggle: ((selected: boolean) => void) | undefined;
 
   /** A press that goes no further than this view on the web (Bloom's `stopPropagation`). */
   stopPropagation: boolean;
@@ -4549,6 +4551,12 @@ export class Node {
   }
   portrait(value = true): Node {
     return this.set('portrait', value);
+  }
+  revealOnHover(value = true): Node {
+    return this.set('revealOnHover', value);
+  }
+  onToggle(value: ((selected: boolean) => void) | undefined): Node {
+    return this.set('onToggle', value);
   }
 
   // Chat composer (controls/chat-composer.tsx)
