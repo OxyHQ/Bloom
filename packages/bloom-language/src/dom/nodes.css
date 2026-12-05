@@ -1010,12 +1010,12 @@
   min-height: 0;
   isolation: isolate;
 }
-.bl-top-toolbar-screen:has(> .bl-top-toolbar-viewport > .bl-scroll) > .bl-top-toolbar-viewport {
+.bl-top-toolbar-screen:has(> .bl-top-toolbar-viewport > :is(.bl-scroll, .bl-vlist)) > .bl-top-toolbar-viewport {
   grid-row: 1 / -1;
 }
 .bl-top-toolbar-screen:not([data-top-toolbar-placement="overlay"]):has(> .bl-top-toolbar)
   > .bl-top-toolbar-viewport
-  > .bl-scroll {
+  > :is(.bl-scroll, .bl-vlist) {
   box-sizing: border-box;
   padding-block-start: var(--bl-top-toolbar-inset, 56px);
   scroll-padding-block-start: var(--bl-top-toolbar-inset, 56px);
@@ -1034,24 +1034,21 @@
 .bl-top-toolbar-screen[data-top-toolbar-placement="overlay"] {
   grid-template-rows: minmax(0, 1fr);
 }
-.bl-top-toolbar-screen:not(:has(> .bl-top-toolbar)) > .bl-top-toolbar-viewport,
-.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"]
-  > .bl-top-toolbar-screen:has(> .bl-top-toolbar-viewport > .bl-scroll)
+/* A viewport that starts under the toolbar (content that is not a scroll) has nothing to fade at its top: the fade is for
+   content that runs under the toolbar, which only a viewport that spans the screen does. */
+.bl-top-toolbar-screen:not([data-top-toolbar-placement="overlay"]):not(:has(> .bl-top-toolbar-viewport > :is(.bl-scroll, .bl-vlist)))
   > .bl-top-toolbar-viewport {
+  --bl-foreground-top-mask: linear-gradient(#000, #000);
+}
+/* ...and the toolbar's blur does not reach below its row: there is no content under it to blur. */
+.bl-top-toolbar-screen:not([data-top-toolbar-placement="overlay"]):not(:has(> .bl-top-toolbar-viewport > :is(.bl-scroll, .bl-vlist)))
+  > .bl-top-toolbar {
+  --bl-reading-transition: 0px;
+}
+/* With no toolbar, or one floating over the content, the viewport is the whole screen. */
+.bl-top-toolbar-screen:not(:has(> .bl-top-toolbar)) > .bl-top-toolbar-viewport,
+.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"] > .bl-top-toolbar-viewport {
   grid-row: 1 / -1;
-}
-.bl-top-toolbar-screen:not([data-top-toolbar-placement="overlay"]):has(> .bl-top-toolbar)
-  > .bl-top-toolbar-viewport
-  > .bl-scroll {
-  box-sizing: border-box;
-  padding-block-start: var(--bl-top-toolbar-inset, 56px);
-  scroll-padding-block-start: var(--bl-top-toolbar-inset, 56px);
-}
-.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-safe-area]) {
-  --bl-top-toolbar-inset: calc(56px + env(safe-area-inset-top));
-}
-.bl-top-toolbar-viewport {
-  grid-row: 1;
 }
 .bl-bottom-bar, .bl-bottom-tabs {
   display: flex;
@@ -1314,3 +1311,225 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 .bl-alia-light-rotor {
   position: absolute;
 }
+
+/* The display nodes (`display.ts`; Kotlin's `ui/Display.kt`): Skeleton, Badge, Chip, EmptyState, Avatar. A tone
+   is its solid fill (`--bl-t`), the ink on it (`--bl-t-on`) and its own ink on the page (`--bl-t-text`). */
+/*needs:bl-skeleton*/
+@keyframes bl-skeleton-pulse { from { opacity: 1 } to { opacity: 0.4 } }
+.bl-skeleton { display: block; flex: none; box-sizing: border-box; background: var(--muted); border-radius: 8px; animation: bl-skeleton-pulse 750ms linear infinite alternate }
+.bl-skeleton-circle { border-radius: 9999px }
+.bl-skeleton-pill { border-radius: 9999px }
+.bl-skeleton-text { border-radius: 4px; height: 1lh }
+.bl-skeleton-group { display: flex; flex-direction: column; box-sizing: border-box; min-width: 0 }
+@media (prefers-reduced-motion: reduce) { .bl-skeleton { animation: none; opacity: 0.7 } }
+/*end*/
+/*needs:bl-badge*/
+.bl-badge { --bl-t: var(--primary); --bl-t-on: var(--primary-foreground); --bl-t-text: var(--primary-text); --bl-badge-h: 20px; --bl-badge-pad: 6px; --bl-badge-font: 12px; display: inline-flex; flex: none; align-items: center; justify-content: center; align-self: flex-start; gap: 3px; box-sizing: border-box; min-height: var(--bl-badge-h); min-width: var(--bl-badge-h); padding: 0 var(--bl-badge-pad); border-radius: 9999px; border: 1px solid transparent; font-size: var(--bl-badge-font); line-height: calc(var(--bl-badge-font) + 4px); font-weight: 600; white-space: nowrap }
+.bl-badge.bl-tone-neutral { --bl-t: var(--foreground); --bl-t-on: var(--background); --bl-t-text: var(--foreground) }
+.bl-badge.bl-tone-accent, .bl-badge.bl-tone-vivid { --bl-t: var(--primary); --bl-t-on: var(--primary-foreground); --bl-t-text: var(--primary-text) }
+.bl-badge.bl-tone-support { --bl-t: var(--secondary); --bl-t-on: var(--secondary-foreground); --bl-t-text: var(--secondary-text) }
+.bl-badge.bl-tone-action { --bl-t: var(--tertiary); --bl-t-on: var(--tertiary-foreground); --bl-t-text: var(--tertiary-text) }
+.bl-badge.bl-tone-success { --bl-t: var(--success); --bl-t-on: #fff; --bl-t-text: var(--success-text) }
+.bl-badge.bl-tone-warning { --bl-t: var(--warning); --bl-t-on: #fff; --bl-t-text: var(--warning-text) }
+.bl-badge.bl-tone-danger { --bl-t: var(--error); --bl-t-on: var(--error-foreground); --bl-t-text: var(--error-text) }
+.bl-badge.bl-tone-info { --bl-t: var(--info); --bl-t-on: #fff; --bl-t-text: var(--info-text) }
+.bl-badge-solid { background: var(--bl-t); color: var(--bl-t-on) }
+.bl-badge-subtle { background: color-mix(in srgb, var(--bl-t) 16%, transparent); color: var(--bl-t-text) }
+.bl-badge-outlined { border-color: var(--bl-t); color: var(--bl-t-text) }
+.bl-badge-onMedia { background: rgb(0 0 0 / 0.55); color: #fff }
+.bl-badge-xs { --bl-badge-h: 14px; --bl-badge-pad: 4px; --bl-badge-font: 10px }
+.bl-badge-sm { --bl-badge-h: 16px; --bl-badge-pad: 5px; --bl-badge-font: 11px }
+.bl-badge-md { --bl-badge-h: 20px; --bl-badge-pad: 6px; --bl-badge-font: 12px }
+.bl-badge-lg { --bl-badge-h: 24px; --bl-badge-pad: 8px; --bl-badge-font: 14px }
+.bl-badge-label-small { --bl-badge-h: 20px; --bl-badge-pad: 8px; --bl-badge-font: 12px }
+.bl-badge-label-medium { --bl-badge-h: 24px; --bl-badge-pad: 10px; --bl-badge-font: 14px }
+.bl-badge-dot { width: calc(var(--bl-badge-h) / 2); height: calc(var(--bl-badge-h) / 2); min-height: 0; min-width: 0; padding: 0 }
+.bl-badge-dot > * { display: none }
+.bl-badge-icon { display: inline-flex }
+.bl-badge-icon[hidden], .bl-badge-label[hidden] { display: none }
+.bl-badge-icon .bl-icon { --bl-icon: 12px }
+/*end*/
+/*needs:bl-chip*/
+.bl-chip { --bl-t: var(--primary); --bl-t-on: var(--primary-foreground); --bl-t-text: var(--primary-text); --bl-chip-h: 32px; --bl-chip-pad: 12px; --bl-chip-font: 14px; display: inline-flex; flex: none; align-items: center; align-self: flex-start; gap: 6px; box-sizing: border-box; min-height: var(--bl-chip-h); padding: 0 var(--bl-chip-pad); border-radius: 9999px; border: 1px solid transparent; font-size: var(--bl-chip-font); line-height: calc(var(--bl-chip-font) + 6px); font-weight: 500; white-space: nowrap; background: var(--muted); color: var(--foreground); outline: none }
+.bl-chip[role="checkbox"] { cursor: pointer }
+.bl-chip:focus-visible { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--ring) }
+.bl-chip.bl-tone-neutral { --bl-t: var(--foreground); --bl-t-on: var(--background); --bl-t-text: var(--foreground) }
+.bl-chip.bl-tone-accent, .bl-chip.bl-tone-vivid { --bl-t: var(--primary); --bl-t-on: var(--primary-foreground); --bl-t-text: var(--primary-text) }
+.bl-chip.bl-tone-support { --bl-t: var(--secondary); --bl-t-on: var(--secondary-foreground); --bl-t-text: var(--secondary-text) }
+.bl-chip.bl-tone-action { --bl-t: var(--tertiary); --bl-t-on: var(--tertiary-foreground); --bl-t-text: var(--tertiary-text) }
+.bl-chip.bl-tone-success { --bl-t: var(--success); --bl-t-on: #fff; --bl-t-text: var(--success-text) }
+.bl-chip.bl-tone-warning { --bl-t: var(--warning); --bl-t-on: #fff; --bl-t-text: var(--warning-text) }
+.bl-chip.bl-tone-danger { --bl-t: var(--error); --bl-t-on: var(--error-foreground); --bl-t-text: var(--error-text) }
+.bl-chip.bl-tone-info { --bl-t: var(--info); --bl-t-on: #fff; --bl-t-text: var(--info-text) }
+.bl-chip-subtle.bl-chip-tinted { background: color-mix(in srgb, var(--bl-t) 16%, transparent); color: var(--bl-t-text) }
+.bl-chip-solid { background: var(--foreground); color: var(--background) }
+.bl-chip-solid.bl-chip-tinted { background: var(--bl-t); color: var(--bl-t-on) }
+.bl-chip-inverted { background: var(--foreground); color: var(--background) }
+.bl-chip-outline { background: transparent; border-color: var(--border) }
+.bl-chip-outline.bl-chip-tinted { border-color: var(--bl-t); color: var(--bl-t-text) }
+.bl-chip-plain { background: transparent }
+.bl-chip-plain.bl-chip-tinted { color: var(--bl-t-text) }
+.bl-chip.bl-chip-on { background: var(--bl-t); color: var(--bl-t-on); border-color: transparent }
+.bl-chip.bl-disabled { opacity: 0.5; pointer-events: none }
+.bl-chip-xs { --bl-chip-h: 24px; --bl-chip-pad: 8px; --bl-chip-font: 11px }
+.bl-chip-sm { --bl-chip-h: 28px; --bl-chip-pad: 10px; --bl-chip-font: 12px }
+.bl-chip-md { --bl-chip-h: 32px; --bl-chip-pad: 12px; --bl-chip-font: 14px }
+.bl-chip-lg { --bl-chip-h: 36px; --bl-chip-pad: 14px; --bl-chip-font: 14px }
+.bl-chip-xl { --bl-chip-h: 40px; --bl-chip-pad: 16px; --bl-chip-font: 16px }
+.bl-chip-2xl { --bl-chip-h: 48px; --bl-chip-pad: 20px; --bl-chip-font: 16px }
+.bl-chip-label { display: inline-flex; align-items: center; gap: 6px; min-width: 0 }
+.bl-chip-label > .bl-text { font: inherit; color: inherit; white-space: nowrap }
+.bl-chip-close { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; border-radius: 9999px; color: inherit; cursor: pointer }
+.bl-chip-close .bl-icon { --bl-icon: 12px }
+/*end*/
+/*needs:bl-empty*/
+.bl-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; align-self: stretch; box-sizing: border-box; text-align: center; padding: 32px 24px; gap: 12px }
+.bl-empty-compact { padding: 16px; gap: 8px }
+.bl-empty > [hidden] { display: none }
+.bl-empty-media { display: flex; align-items: center; justify-content: center; color: var(--muted-foreground) }
+.bl-empty-media .bl-icon { --bl-icon: 40px }
+.bl-empty-compact .bl-empty-media .bl-icon { --bl-icon: 32px }
+.bl-empty-circle { width: 64px; height: 64px; border-radius: 9999px; background: var(--muted) }
+.bl-empty-compact .bl-empty-circle { width: 48px; height: 48px }
+.bl-empty-circle .bl-icon { --bl-icon: 32px }
+.bl-empty-compact .bl-empty-circle .bl-icon { --bl-icon: 24px }
+.bl-empty-art { flex-direction: column }
+.bl-empty-title { font-size: 20px; line-height: 25px; font-weight: 600; color: var(--foreground) }
+.bl-empty-compact .bl-empty-title { font-size: 16px; line-height: 22px }
+.bl-empty-description { font-size: 15px; line-height: 20px; color: var(--muted-foreground); max-width: 360px; white-space: pre-wrap }
+.bl-empty-content { display: contents }
+.bl-empty-actions, .bl-empty-caption { display: flex; flex-direction: column; align-items: center; gap: 8px }
+/*end*/
+/*needs:bl-avatar*/
+.bl-avatar { --bl-avatar: 40px; position: relative; display: inline-flex; flex: none; width: var(--bl-avatar); height: var(--bl-avatar); box-sizing: border-box }
+.bl-avatar-disc { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; overflow: hidden; border-radius: 9999px; background: var(--surface); color: var(--muted-foreground); font-weight: 600; line-height: 1; user-select: none }
+.bl-avatar-disc > img { width: 100%; height: 100%; object-fit: cover; display: block }
+.bl-avatar-squircle .bl-avatar-disc { border-radius: var(--bl-avatar-radius, 30%) }
+.bl-avatar-square .bl-avatar-disc { border-radius: var(--bl-avatar-radius, 12%) }
+.bl-avatar-neutral { background: color-mix(in oklab, var(--foreground) 14%, var(--background)); color: color-mix(in oklab, var(--foreground) 60%, var(--background)) }
+.bl-avatar-blue { background: var(--primary-subtle); color: var(--primary-text) }
+.bl-avatar-lime { background: var(--success-subtle); color: var(--success-text) }
+.bl-avatar-pink { background: var(--error-subtle); color: var(--error-text) }
+.bl-avatar-verified { position: absolute; right: -2px; bottom: -2px; display: flex; color: var(--primary); background: var(--background); border-radius: 9999px }
+.bl-avatar-verified .bl-icon { --bl-icon: 14px }
+.bl-avatar-presence { position: absolute; right: 0; bottom: 0; width: max(8px, 25%); height: max(8px, 25%); border-radius: 9999px; border: 2px solid var(--background); box-sizing: border-box; background: var(--muted-foreground) }
+.bl-avatar-presence-online { background: var(--success) }
+.bl-avatar-presence-busy { background: var(--error) }
+.bl-avatar-presence-away { background: var(--warning) }
+/*end*/
+/*needs:bl-agent-avatar*/
+.bl-agent-avatar { --bl-avatar: 64px; display: inline-flex; flex: none; width: var(--bl-avatar); height: var(--bl-avatar); box-sizing: border-box }
+.bl-agent-avatar > svg { display: block }
+/*end*/
+/*needs:bl-card*/
+.bl-card { --bl-card-radius: 20px; display: flex; flex-direction: column; align-items: stretch; flex-shrink: 0; box-sizing: border-box; min-width: 0; position: relative; border-radius: var(--bl-card-radius); background: var(--card); color: var(--card-foreground); border: 0 solid var(--border) }
+.bl-card-row { flex-direction: row }
+.bl-card-solid { box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.08) }
+.bl-card-outline { border-width: 1px }
+.bl-card-plain { background: transparent }
+.bl-card-clipped { overflow: hidden }
+.bl-card[data-elevation="none"] { box-shadow: none }
+.bl-card[data-elevation="s"] { box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.08) }
+.bl-card[data-elevation="m"] { box-shadow: 0 4px 6px rgb(0 0 0 / 0.12), 0 2px 4px rgb(0 0 0 / 0.08) }
+.bl-card[data-elevation="floating"] { box-shadow: 0 8px 24px rgb(0 0 0 / 0.16), 0 2px 6px rgb(0 0 0 / 0.1) }
+.bl-card[data-outline="hairline"] { border-width: 0.5px }
+.bl-card[data-outline="thin"] { border-width: 1px }
+.bl-card[data-outline="medium"] { border-width: 2px }
+/*end*/
+/*needs:bl-image*/
+.bl-image { display: block; position: relative; overflow: hidden; flex: none; box-sizing: border-box }
+.bl-image > img { display: block; width: 100%; height: 100%; object-fit: cover }
+/*end*/
+/*needs:bl-md*/
+/* Markdown (`markdown.ts`; `src/markdown/MarkdownBlocks.tsx`): the ramp of `.size`, a block gap, a list's hanging marker. */
+.bl-md { --bl-md-size: 14px; --bl-md-line: 20px; --bl-md-gap: 12px; display: block; min-width: 0; color: var(--foreground); font-size: var(--bl-md-size); line-height: var(--bl-md-line); overflow-wrap: anywhere }
+.bl-md-sm { --bl-md-size: 13px; --bl-md-line: 18px; --bl-md-gap: 8px }
+.bl-md-md { --bl-md-size: 14px; --bl-md-line: 20px; --bl-md-gap: 12px }
+.bl-md-lg { --bl-md-size: 16px; --bl-md-line: 28px; --bl-md-gap: 16px }
+.bl-md-blocks { display: flex; flex-direction: column; gap: var(--bl-md-gap); min-width: 0 }
+.bl-md-tight { gap: 4px }
+.bl-md-p { margin: 0; white-space: pre-wrap }
+.bl-md-h { font-weight: 600; font-size: 14px; line-height: 20px }
+.bl-md-md .bl-md-h1 { font-size: 24px; line-height: 34px }
+.bl-md-md .bl-md-h2 { font-size: 20px; line-height: 26px }
+.bl-md-md .bl-md-h3 { font-size: 18px; line-height: 26px }
+.bl-md-md .bl-md-h4 { font-size: 16px; line-height: 22px }
+.bl-md-sm .bl-md-h { font-size: 13px; line-height: 18px }
+.bl-md-sm .bl-md-h1 { font-size: 20px; line-height: 26px }
+.bl-md-sm .bl-md-h2 { font-size: 18px; line-height: 26px }
+.bl-md-sm .bl-md-h3, .bl-md-sm .bl-md-h4 { font-size: 16px; line-height: 22px }
+.bl-md-sm .bl-md-h5 { font-size: 14px; line-height: 20px }
+.bl-md-lg .bl-md-h { font-size: 16px; line-height: 22px }
+.bl-md-lg .bl-md-h1 { font-size: 18px; line-height: 26px }
+.bl-md-link { color: var(--primary); text-decoration: underline; cursor: pointer }
+.bl-md-code { font-family: var(--bloom-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 0.92em; background: var(--muted); border-radius: 4px; padding: 1px 4px }
+.bl-md-codeblock { display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; padding: 12px; border-radius: 8px; background: var(--muted); min-width: 0 }
+.bl-md-codelang { font-size: 12px; line-height: 16px; color: var(--muted-foreground) }
+.bl-md-codescroll { overflow-x: auto }
+.bl-md-pre { margin: 0; font-family: var(--bloom-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 13px; line-height: 19px; white-space: pre; color: var(--foreground) }
+.bl-md-quote { margin: 0; padding: 0 0 0 12px; border-inline-start: 3px solid var(--border) }
+.bl-md-rule { height: 1px; background: var(--border) }
+.bl-md-list { display: flex; flex-direction: column; gap: 4px }
+.bl-md-item { display: flex; flex-direction: row; align-items: flex-start }
+.bl-md-marker { flex: none; box-sizing: border-box; width: 18px; min-width: 18px; margin-inline-end: 6px; height: var(--bl-md-line); display: flex; align-items: center; justify-content: flex-end; color: var(--muted-foreground); font-variant-numeric: tabular-nums }
+.bl-md-item > .bl-md-blocks { flex: 1; min-width: 0 }
+.bl-md-task { box-sizing: border-box; width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--border); display: flex; align-items: center; justify-content: center }
+.bl-md-task-on { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground) }
+.bl-md-task .bl-icon { --bl-icon: 12px }
+.bl-md-tablescroll { overflow-x: auto }
+.bl-md-table { display: flex; flex-direction: column; box-sizing: border-box; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; flex-grow: 1 }
+.bl-md-row { display: flex; flex-direction: row; border-top: 1px solid var(--border) }
+.bl-md-head { background: var(--surface); border-top: 0; font-weight: 600 }
+.bl-md-cell { flex: 1; min-width: 96px; box-sizing: border-box; padding: 6px 10px }
+/*end*/
+/*needs:bl-msg*/
+.bl-msg { display: flex; flex-direction: row; align-self: stretch; box-sizing: border-box; min-width: 0 }
+.bl-msg-incoming { justify-content: flex-start }
+.bl-msg-outgoing { justify-content: flex-end }
+.bl-bubble { box-sizing: border-box; max-width: 80%; min-width: 0; padding: 8px 12px; border-radius: 18px; background: var(--muted); color: var(--foreground); font-size: 14px; line-height: 20px; overflow-wrap: anywhere }
+.bl-msg-outgoing .bl-bubble { background: var(--primary); color: var(--primary-foreground) }
+.bl-msg-incoming.bl-msg-single .bl-bubble, .bl-msg-incoming.bl-msg-last .bl-bubble { border-bottom-left-radius: 4px }
+.bl-msg-outgoing.bl-msg-single .bl-bubble, .bl-msg-outgoing.bl-msg-last .bl-bubble { border-bottom-right-radius: 4px }
+.bl-bubble-text { white-space: pre-wrap }
+.bl-bubble-link { color: inherit; text-decoration: underline }
+.bl-bubble > .bl-md { color: inherit }
+.bl-bubble .bl-md-link { color: inherit }
+/*end*/
+/*needs:bl-typing*/
+@keyframes bl-typing-rise { 0%, 100% { opacity: 0.35 } 25% { opacity: 1 } 50% { opacity: 0.35 } }
+.bl-typing { display: inline-flex; flex-direction: row; align-items: center; align-self: flex-start; gap: 4px; box-sizing: border-box; padding: 14px; border-radius: 18px 18px 18px 4px; background: var(--muted) }
+.bl-typing-dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--muted-foreground); opacity: 0.35; animation: bl-typing-rise 1200ms linear infinite }
+@media (prefers-reduced-motion: reduce) { .bl-typing-dot { animation: none; opacity: 0.7 } }
+/*end*/
+/*needs:bl-vlist*/
+.bl-vlist { display: flex; flex-direction: column; overflow-y: auto; box-sizing: border-box; min-height: 0; min-width: 0; flex: 1 1 auto; -webkit-overflow-scrolling: touch }
+.bl-vlist-body { display: flex; flex-direction: column; flex: none; min-width: 0 }
+.bl-vlist-body > * { content-visibility: auto; contain-intrinsic-size: auto var(--bl-vlist-item, 64px) }
+.bl-vlist [hidden] { display: none }
+/*end*/
+/* `.underlay(view)`: a view behind a page, over its whole box, that does not scroll with it. */
+.bl-underlaid { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; box-sizing: border-box }
+.bl-underlay { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; display: flex; flex-direction: column }
+.bl-underlay > * { flex: 1 1 auto }
+.bl-underlaid > :not(.bl-underlay) { position: relative; z-index: 1; flex: 1 1 auto; min-height: 0 }
+/* A flexible frame (`.frame(maxWidth: "640")`): as wide as its parent offers up to its maximum, centred in what is left. */
+.bl-max-w { width: 100%; margin-inline: auto; box-sizing: border-box }
+.bl-h > .bl-max-w { width: auto; flex: 1 1 0; margin-inline: 0 }
+/* A stack with a Spacer fills the ZStack it is in along its axis (SwiftUI's greedy spacer), where a ZStack centres what it holds. */
+.bl-z > .bl-v:has(> .bl-spacer),
+.bl-z > .bl-h:has(.bl-v > .bl-spacer) {
+  align-self: stretch;
+}
+.bl-z > .bl-h:has(> .bl-spacer),
+.bl-z > .bl-v:has(.bl-h > .bl-spacer) {
+  justify-self: stretch;
+}
+.bl-z > .bl-fill-w { justify-self: stretch }
+.bl-z > .bl-fill-h { align-self: stretch }
+/*needs:bl-camera*/
+/* The live camera (`camera-surface.ts`): the video fills its box cropped, the front camera's preview mirrored. */
+.bl-camera { position: relative; flex: 1 1 auto; width: 100%; min-width: 0; min-height: 0; overflow: hidden; background: #000 }
+.bl-z > .bl-camera { align-self: stretch; justify-self: stretch }
+.bl-camera-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover }
+.bl-camera-mirrored { transform: scaleX(-1) }
+/*end*/

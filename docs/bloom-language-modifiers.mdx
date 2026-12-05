@@ -3003,15 +3003,6 @@ The panel's width in points, where the content's own is not the design's (Bloom'
 - Signature: `.menuWidth(value: number)`
 - Taken by: [menu](bloom-language-nodes.mdx#menu)
 
-### `edgeToEdge`
-
-The body runs to the window's edges: no padding and no width limit (a camera's panel). The native hosts draw it.
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value (optional)
-- Signature: `.edgeToEdge(value?: boolean)`
-- Taken by: [bottomSheet](bloom-language-nodes.mdx#bottomsheet)
-
 ### `presentationCornerRadius`
 
 The top corners' radius in points, in place of the sheet's 20. The native hosts draw it.
@@ -3131,6 +3122,15 @@ Bloom's optical `surface` (default) or the plain backing fill (`flat`).
 - Signature: `.sizing(value: SheetSizing)`
 - Taken by: [bottomSheet](bloom-language-nodes.mdx#bottomsheet)
 - `sheetSizing` tokens: `'content'`, `'fill'`
+
+### `bleed`
+
+The body runs to the window's edges, under the safe area: no padding and no width limit (a camera's panel). The native hosts and the DOM draw it.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value (optional)
+- Signature: `.bleed(value?: boolean)`
+- Taken by: [bottomSheet](bloom-language-nodes.mdx#bottomsheet)
 
 ### `interactiveDismissDisabled`
 

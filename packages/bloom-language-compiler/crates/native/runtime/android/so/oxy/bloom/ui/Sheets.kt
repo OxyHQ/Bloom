@@ -129,12 +129,12 @@ fun BloomSheet(
   material: SheetMaterial = SheetMaterial.surface,
   detached: Boolean = true,
   showDragIndicator: Boolean = true,
+  /** `.presentationCornerRadius(34)`: the card's corner (its top ones when it is attached). */
+  cornerRadius: Dp = SheetGeometry.corner,
+  /** `.bleed()`: the content runs to the window's edges: no body padding, no width limit, down under the navigation bar (a camera's panel, a map). */
+  bleed: Boolean = false,
   bodyPadding: PaddingValues = PaddingValues(SheetGeometry.bodyPadding),
   maxWidth: Dp = SheetGeometry.maxWidth,
-  // `.edgeToEdge()`: the body runs to the window's edges (no padding, no width limit); a camera's panel.
-  edgeToEdge: Boolean = false,
-  // `.presentationCornerRadius(40)`: the sheet's own corner, in place of the geometry's 20.
-  cornerRadius: Number? = null,
   // `.presentationBackground(.card)`: the sheet's own fill, in place of its material.
   background: Color? = null,
   sourceID: String? = null,
@@ -246,7 +246,7 @@ fun BloomSheet(
     val navigation = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val keyboard = with(density) { WindowInsets.ime.getBottom(this).toDp() }
     val bottomGap = if (detached) maxOf(navigation, keyboard) + SheetGeometry.edgeGap else keyboard
-    val navigationPadding = if (!detached && keyboard < navigation) navigation - keyboard else 0.dp
+    val navigationPadding = if (!detached && !bleed && keyboard < navigation) navigation - keyboard else 0.dp
     val sideGap = if (detached) SheetGeometry.sideGap else 0.dp
     val size = LocalWindowInfo.current.containerSize
     val screenHeight = size.height.toFloat()
@@ -290,15 +290,14 @@ fun BloomSheet(
         .bloomBackdrop(SheetGeometry.DIM, backdropProgress),
     ) {
       Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { close() } })
-      val corner = cornerRadius?.toFloat()?.dp ?: SheetGeometry.corner
-      val shape = sheetShape(corner, detached)
+      val shape = sheetShape(cornerRadius, detached)
       // Screen-space glass samples the card's resting layout. A compositor-only slide can
       // otherwise leave its cached render node clipped to the screen's last few pixels.
       var glassOrigin by remember { mutableStateOf<Offset?>(null) }
       val position = Modifier
         .align(Alignment.BottomCenter)
         .padding(start = sideGap, end = sideGap, bottom = bottomGap, top = topGap)
-        .widthIn(max = if (edgeToEdge) Dp.Infinity else maxWidth)
+        .widthIn(max = if (bleed) Dp.Infinity else maxWidth)
         .heightIn(max = maxHeight)
         .fillMaxWidth()
         .onSizeChanged { height = it.height.toFloat() }
@@ -317,7 +316,7 @@ fun BloomSheet(
           .clip(shape)
           .then(
             if (background != null) Modifier.background(background, shape)
-            else if (material == SheetMaterial.surface) Modifier.bloomSheetGlass(presenter, corner, detached) { glassOrigin }
+            else if (material == SheetMaterial.surface) Modifier.bloomSheetGlass(presenter, cornerRadius, detached) { glassOrigin }
             else Modifier.background(Colors.background, shape)
           )
           .semantics {
@@ -326,7 +325,7 @@ fun BloomSheet(
           },
         ) {
           Column(
-            Modifier.fillMaxWidth().padding(bottom = navigationPadding).padding(if (edgeToEdge) PaddingValues(0.dp) else bodyPadding),
+            Modifier.fillMaxWidth().padding(bottom = navigationPadding).padding(if (bleed) PaddingValues(0.dp) else bodyPadding),
             verticalArrangement = Arrangement.spacedBy(gap),
           ) {
             CompositionLocalProvider(LocalSheetContent provides true, LocalSheetPresented provides open, content = content)

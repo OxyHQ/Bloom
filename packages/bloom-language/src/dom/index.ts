@@ -29,12 +29,12 @@ export { $navigate, routeHref } from './navigate';
 export { TopToolbar } from './top-toolbar';
 export { barTab, BottomBar, FAB } from './bottom-bar';
 export { bottomToolbarControlEnvironment, BottomToolbar, ToolbarGroup } from './bottom-toolbar';
-export { Composer, ComposerFocusLayout } from './composer';
+export { ChatComposer, Composer, ComposerFocusLayout } from './composer';
 export { Search, SecureField, TextEditor, TextField, type TextBinding } from './text-field';
 export { openURLAction } from './open-url';
 export { Navigation, type Navigate, setNavigator } from './navigation';
 export { installRoutes, type RouteTable } from './navigator';
-export { Item, Menu, Section } from './menu';
+export { Item, Menu, Section, Submenu } from './menu';
 export * from './modifiers';
 export { BottomSheet, m$sheet } from './sheet';
 export {
@@ -61,6 +61,20 @@ export {
   VStack,
   ZStack,
 } from './nodes';
+export {
+  AgentAvatar,
+  Avatar,
+  Badge,
+  Card,
+  Chip,
+  EmptyState,
+  Image,
+  Skeleton,
+  SkeletonGroup,
+} from './display';
+export { MessageBubble, TypingBubble } from './chat';
+export { Markdown } from './markdown';
+export { VirtualList } from './list';
 export { Observable } from './observable';
 export {
   $derive,

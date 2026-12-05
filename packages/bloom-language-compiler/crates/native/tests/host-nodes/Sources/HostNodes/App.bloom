@@ -33,7 +33,7 @@ public struct App: View {
         VStack { Text("A panel to the edges") }.frame(width: .full, height: "300")
       }
       .dragIndicator(.hidden)
-      .edgeToEdge()
+      .bleed()
       .presentationCornerRadius(40)
       .presentationBackground(.card)
     }

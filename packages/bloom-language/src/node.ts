@@ -1227,8 +1227,8 @@ export interface ValueModifiers {
   menuStyle: MenuStyle;
   /** A menu's panel width in points (the native hosts' lens menu): its own, not the content's. */
   menuWidth: number;
-  /** A sheet's body runs to the window's edges: no padding, no width limit. */
-  edgeToEdge: boolean;
+  /** A sheet's body runs to the window's edges: no padding, no width limit, under the safe area. */
+  bleed: boolean;
   /** A sheet's own top corner, in points. */
   presentationCornerRadius: number;
   /** A sheet's own fill, a colour role, in place of its material. */
@@ -4569,8 +4569,8 @@ export class Node {
   menuWidth(value: number): Node {
     return this.set('menuWidth', value);
   }
-  edgeToEdge(value = true): Node {
-    return this.set('edgeToEdge', value);
+  bleed(value = true): Node {
+    return this.set('bleed', value);
   }
   presentationCornerRadius(value: number): Node {
     return this.set('presentationCornerRadius', value);
@@ -6089,8 +6089,8 @@ export interface BottomSheetView extends ViewNode {
   detached(value?: boolean): BottomSheetView;
   /** The drag handle at its top: `visible` (default) or `hidden`. */
   dragIndicator(value: DragIndicator): BottomSheetView;
-  /** The body runs to the window's edges: no padding and no width limit (a camera's panel). The native hosts draw it. */
-  edgeToEdge(value?: boolean): BottomSheetView;
+  /** The body runs to the window's edges, under the safe area: no padding and no width limit (a camera's panel). The native hosts and the DOM draw it. */
+  bleed(value?: boolean): BottomSheetView;
   /** The top corners' radius in points, in place of the sheet's 20. The native hosts draw it. */
   presentationCornerRadius(value: number): BottomSheetView;
   /** The sheet's own fill, a colour role, in place of its material (SwiftUI's `presentationBackground`). The native hosts draw it. */

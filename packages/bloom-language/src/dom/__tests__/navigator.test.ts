@@ -153,3 +153,27 @@ describe('the tab bar', () => {
     }
   });
 });
+
+describe('an enum of names', () => {
+  it('gives the program its routes as the names the compiler emits for a case that holds no value', async () => {
+    installRoutes({ root: 'index', routes: { index: [], detail: [] }, tabs: [] });
+    history.replaceState(null, '', '/');
+    const seen: unknown[] = [];
+    const dispose = mount(
+      (() =>
+        navigationRoot([], [], undefined, (route: unknown) => {
+          seen.push(route);
+          return Text(String(route));
+        })) as never,
+      document.body,
+    );
+    await settle();
+    expect(seen).toEqual(['index']);
+    navigationPush('detail');
+    await settle();
+    expect(seen).toEqual(['index', 'detail']);
+    expect(location.pathname).toBe('/detail');
+    expect(navigationHref('detail')).toBe('/detail');
+    dispose();
+  });
+});

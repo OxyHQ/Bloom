@@ -267,3 +267,40 @@ fn the_dom_build_declares_the_fonts_the_app_packs() {
     }
     fs::remove_dir_all(dir).unwrap();
 }
+
+/// The display, chat and list nodes build into a page with no React and no install, and the page carries the
+/// rules of the nodes it draws (and not the ones it does not).
+#[test]
+fn the_dom_build_draws_the_display_and_chat_nodes_and_ships_only_their_rules() {
+    let dir = std::env::temp_dir().join(format!("bloom-dom-display-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let new = bloom(&dir, &["new", "Gallery"]);
+    assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
+    let app = dir.join("Gallery");
+    fs::remove_dir_all(app.join("Tests")).ok();
+    let manifest = fs::read_to_string(app.join("Package.bloom")).unwrap();
+    let kept: Vec<&str> = manifest.lines().filter(|l| !l.contains(".tests(")).collect();
+    fs::write(app.join("Package.bloom"), kept.join("\n") + "\n").unwrap();
+    fs::write(
+        app.join("Sources/Gallery/App.bloom"),
+        "public struct App: View {\n  public var body: some View {\n    VStack {\n      Avatar(\"\", { name: \"Nate\" })\n      Badge(\"3\").tint(.success)\n      Chip(\"Swift\")\n      EmptyState(\"Nothing\").icon(.chat3)\n      MessageBubble(\"incoming\", Markdown(\"**hi**\")).groupPosition(.last)\n      TypingBubble()\n    }\n  }\n}\n",
+    )
+    .unwrap();
+    let build = bloom(&app, &["build", "web", "--renderer", "dom", "--release"]);
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    let dist = app.join(".bloom/dist/web");
+    let js = fs::read_to_string(dist.join("entry.js")).unwrap();
+    let css = fs::read_to_string(dist.join("bloom.css")).unwrap();
+    for word in ["bl-avatar", "bl-badge", "bl-chip", "bl-empty", "bl-msg", "bl-typing", "bl-md"] {
+        assert!(css.contains(word), "the page's stylesheet has no `{word}` rules");
+    }
+    for word in ["bl-skeleton", "bl-vlist-body", "bl-card", "bl-agent-avatar", "bl-md-codeblock-unused"] {
+        assert!(!css.contains(word), "the page carries `{word}` rules of a node it does not draw");
+    }
+    assert!(!js.contains("react-dom") && !js.contains("react/jsx"), "the bundle names React");
+    // The portraits (330 KB of paths) ship only with an `AgentAvatar`.
+    assert!(!js.contains("blue_beret"), "the portraits are in a page that draws no AgentAvatar");
+    assert!(!app.join("node_modules").exists());
+    fs::remove_dir_all(dir).unwrap();
+}

@@ -16,6 +16,8 @@
 // else Gemies' or Bloom's node_modules), an Android emulator (never a phone in use), and to build the app,
 // `bloom` (BLOOM), Gradle, a JDK and the Android SDK as `bloom build android` needs.
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { extname } from 'node:path';
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, cpSync, globSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -106,13 +108,48 @@ function staticReference(c, width, shots) {
   }
 }
 
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png' };
+
+/**
+ * The web side that is the same `.bloom`: a case with `web.dom` is built with `bloom build web --renderer dom`, in an app the
+ * cases of one group share (as the Android app is), served from a loopback port, and opened at its case's path.
+ */
+async function serveDom(cases) {
+  const servers = [];
+  const urls = new Map();
+  for (const group of groupsOf(cases.filter((c) => c.web.dom))) {
+    const dir = join(options.out, `${group.name}-dom`);
+    writeApp(group.members, dir, group.scope);
+    log(`building the DOM app of ${group.members.map((c) => c.name).join(', ')}`);
+    const built = spawnSync(options.bloom, ['build', 'web', '--renderer', 'dom'], { cwd: dir, stdio: 'inherit', env: process.env });
+    if (built.status !== 0) throw new Error('bloom build web --renderer dom failed');
+    const dist = join(dir, '.bloom/dist/web');
+    const server = createServer((request, response) => {
+      const path = decodeURIComponent(new URL(request.url, 'http://x').pathname);
+      let file = join(dist, path);
+      if (!existsSync(file) || !extname(file)) file = join(dist, 'index.html');
+      response.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' });
+      response.end(readFileSync(file));
+    });
+    await new Promise((done) => server.listen(0, '127.0.0.1', done));
+    servers.push(server);
+    for (const c of group.members) urls.set(c.name, `http://127.0.0.1:${server.address().port}/${c.name}`);
+  }
+  return { urls, close: () => servers.forEach((server) => server.close()) };
+}
+
 async function captureWeb(cases) {
   const shots = new Map();
   for (const c of cases.filter((c) => c.web.image || c.web.images)) for (const width of c.widths) staticReference(c, width, shots);
   cases = cases.filter((c) => !c.web.image && !c.web.images);
   if (cases.length === 0) return shots;
   const { chromium } = loadPlaywright();
-  const browser = await chromium.launch({ executablePath: chromePath(), args: ['--no-sandbox'] });
+  const dom = await serveDom(cases);
+  // Chrome's own fake camera answers `getUserMedia` (a test pattern), and its permission prompt is accepted.
+  const browser = await chromium.launch({
+    executablePath: chromePath(),
+    args: ['--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+  });
   try {
     for (const c of cases) {
       for (const width of c.widths) {
@@ -122,9 +159,10 @@ async function captureWeb(cases) {
           isMobile: width < 600,
           hasTouch: width < 600,
           colorScheme: c.scheme ?? 'light',
+          permissions: ['camera'],
         });
         const page = await ctx.newPage();
-        const url = c.web.url.replace('{storybook}', options.storybook);
+        const url = (c.web.dom ? dom.urls.get(c.name) : c.web.url).replace('{storybook}', options.storybook);
         await page.goto(url, { waitUntil: 'networkidle', timeout: 60000 }).catch(() => {});
         await page.waitForTimeout(c.web.wait ?? 1500);
         let t0 = Date.now();
@@ -148,6 +186,7 @@ async function captureWeb(cases) {
     }
   } finally {
     await browser.close();
+    dom.close();
   }
   return shots;
 }
@@ -271,6 +310,8 @@ async function captureAndroid(cases, apk) {
         const steps = c.native.steps ?? [{ shot: 'rest' }];
         setScale(steps.some((s) => s.after !== undefined) ? options.animationScale : 1);
         adb('shell', 'am', 'force-stop', PACKAGE);
+        // A permission the case needs is the person's earlier answer (`native.grant`).
+        for (const permission of c.native.grant ?? []) adb('shell', 'pm', 'grant', PACKAGE, permission);
         adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', `parity://${c.name}`, PACKAGE);
         await sleep(c.native.wait ?? 3000);
         let t0 = Date.now();

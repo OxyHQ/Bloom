@@ -1,0 +1,15 @@
+{
+  "name": "camera-panel",
+  "description": "The composer's Camera item: the live camera in a bottom panel over the dimmed screen (the owner's capture 2026-12-05 05.22: top corners 34, the preview full-bleed under the gesture bar, a back chevron, the shutter and the more button over it). CameraPreview on CameraX (Android) and getUserMedia (the DOM build, Chrome's fake camera), in a BottomSheet that is attached, has no handle, rounds its top corners to 34 and bleeds. The preview's frames are the cameras' own (the emulator's virtual scene, Chrome's test pattern), so only the panel's frame, the dimmed background and the controls are comparable.",
+  "widths": [390],
+  "height": 844,
+  "scheme": "dark",
+  "preset": "gemies",
+  "web": { "dom": true, "wait": 2500 },
+  "native": { "wait": 5000, "grant": ["android.permission.CAMERA"] },
+  "regions": [
+    { "name": "background", "x": 0, "y": 0, "w": 390, "h": 300 },
+    { "name": "panel-edge", "x": 0, "y": 300, "w": 390, "h": 80 },
+    { "name": "controls", "x": 0, "y": 700, "w": 390, "h": 144 }
+  ]
+}

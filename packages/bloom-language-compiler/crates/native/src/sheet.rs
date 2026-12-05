@@ -11,13 +11,14 @@ pub(crate) struct Presentation<'a> {
     /// Absent uses the raw sheet's attached layout. An omitted argument to `.detached()` means true.
     pub detached: Option<Option<&'a Expr>>,
     pub show_drag_indicator: bool,
+    /// `.presentationCornerRadius(34)`: the panel's corner, in points.
+    pub corner_radius: Option<&'a Expr>,
+    /// `.bleed()`: the content runs to the window's edges (no body padding, no width limit) and under the safe area (a camera's
+    /// panel). An omitted argument means true.
+    pub bleed: Option<Option<&'a Expr>>,
     pub material: Option<&'a str>,
     pub glass_id: Option<(&'a Expr, &'a Expr)>,
     pub glass_transition: Option<&'a str>,
-    /// `.edgeToEdge()`: no body padding, no width limit.
-    pub edge_to_edge: bool,
-    /// `.presentationCornerRadius(40)`: the top corners, in points.
-    pub corner_radius: Option<&'a Expr>,
     /// `.presentationBackground(.card)`: the sheet's own fill.
     pub background: Option<&'a Expr>,
 }
@@ -57,11 +58,11 @@ impl<'a> Presentation<'a> {
             on_dismiss: None,
             detached: None,
             show_drag_indicator: true,
+            corner_radius: None,
+            bleed: None,
             material: None,
             glass_id: None,
             glass_transition: None,
-            edge_to_edge: false,
-            corner_radius: None,
             background: None,
         };
         match options {
@@ -111,11 +112,9 @@ impl<'a> Presentation<'a> {
                     Some("hidden") => sheet.show_drag_indicator = false,
                     _ => return Err("a native sheet drag indicator other than visible or hidden".into()),
                 },
-                "edgeToEdge" => {
-                    sheet.edge_to_edge = !matches!(first.map(|e| &e.kind), Some(ExprKind::Bool(false)))
-                }
                 "presentationCornerRadius" => sheet.corner_radius = first,
                 "presentationBackground" => sheet.background = first,
+                "bleed" => sheet.bleed = Some(first),
                 other => return Err(format!("BottomSheet.{other} on a native target")),
             }
         }

@@ -23,13 +23,13 @@ Cost: S a day or less, M a few days, L about a week, XL more than that.
 | `Button` | 76 | shared | pill shapes of the sidebar (below) | S | not measured |
 | `Text`, `Muted` and the typography | 120 | shared | the fonts are packed on Android and on the web (`App(fonts:)`, measured on both: `app-files-device.mjs`, `web-fonts-chrome.mjs`) | M | **fonts measured** |
 | `TextFieldInput`, `Textarea` | 24 | shared (`TextField`, `TextEditor`) | focus in a bottom toolbar was broken on Android (fixed) | done | checked on a device |
-| `AgentAvatar`, `AvatarCharacter` | 29 | Kotlin only | DOM node | M | not measured |
+| `AgentAvatar`, `AvatarCharacter` | 29 | shared (the preset's still portrait; DOM 2026-12-05) | the live character on both | M | not measured |
 | `Dialog` | 14 | shared (DOM `Dialog`, Kotlin host) | none known | S | not measured |
-| `Badge`, `Chip`, `ChipRow` | 28 | Kotlin only | DOM nodes | S | not measured |
-| `EmptyState` | 11 | Kotlin only | DOM node | S | not measured |
+| `Badge`, `Chip`, `ChipRow` | 28 | `Badge`, `Chip` shared (DOM 2026-12-05) | `ChipRow` | S | not measured |
+| `EmptyState` | 11 | shared (DOM 2026-12-05) | `.suggestions` on both | S | not measured |
 | `TopToolbar` | 11 | shared (chrome modifiers) | edge to edge behind the status bar on pushed screens (below) | M | not measured |
 | `Switch`, `Checkbox` | 15 | `Toggle` and `Checkbox` shared (2026-12-05) | none | S | not measured |
-| `Card`, `CardHeader`, `CardBody` | 26 | Kotlin only | DOM node; the web's rounded content card is the reveal drawer's | M | **drawer card measured** |
+| `Card`, `CardHeader`, `CardBody` | 26 | `Card` shared (DOM 2026-12-05) | `CardHeader`, `CardBody`; the web's rounded content card is the reveal drawer's | M | **drawer card measured** |
 | `DropdownMenu*`, `Item` | 41 | shared (`Menu`, `Item`) | none known | S | not measured |
 | `ListItem`, `Item`, `GroupedSection*` | 30 | shared | none known | S | not measured |
 | `SegmentedControl*`, `Tabs` | 12 | `Tabs` shared (DOM bar drawn 2026-12-05) | none known | S | not measured |
@@ -39,9 +39,14 @@ Cost: S a day or less, M a few days, L about a week, XL more than that.
 | `AiChat*` (bubbles, thread, composer) | 20 | Kotlin: `AiChatUserMessage`, `AiChatAssistantMessage`, `AiChatMessageLine`, `MessageBubble`, `TypingBubble`, `Markdown`, `ChatEmptyState`, `PortableComposer` (slots: `leading`, `modeControl`, `compactModeControl`, `trailing`, `emptyAction`); DOM: `Composer` | DOM nodes for the turns, bubbles and markdown | L | **measured**, below |
 | `Avatar`, `AvatarGroup` | 3 | Kotlin only | DOM node | S | not measured |
 | `Skeleton`, `SkeletonGroup` | 5 | Kotlin only | DOM node | S | not measured |
+
+| `AiChat*` (bubbles, thread, composer) | 20 | shared: `MessageBubble`, `TypingBubble`, `Markdown`, `Composer`/`ChatComposer` (DOM 2026-12-05); Kotlin only: `ChatEmptyState` | the three `AiChat*` message nodes | L | not measured |
+| `Avatar`, `AvatarGroup` | 3 | `Avatar` shared (DOM 2026-12-05) | `AvatarGroup` on the DOM | S | not measured |
+| `Skeleton`, `SkeletonGroup` | 5 | shared (DOM 2026-12-05) | none known | S | not measured |
 | `Select`, `Field`, `Admonition` | 13 | shared | none known | S | not measured |
 | `VirtualList` / `List`, `ResponsiveGrid` | 8 | Kotlin; the DOM draws a scroll | DOM list | M | not measured |
-| `Markdown` / `ReplyMarkdown` | 6 | Kotlin only | DOM node | M | not measured |
+| `CameraPreview` (the composer's `+` menu Camera item; `ImagePicker.launchCameraAsync` in the RN app) | 1 | shared (2026-12-05: CameraX on Android, `getUserMedia` on the DOM) | the app's panel (`BottomSheet` attached, `.presentationCornerRadius(34)`, `.bleed()`); case `camera-panel` | M | not measured |
+| `Markdown` / `ReplyMarkdown` | 6 | `Markdown` shared (DOM 2026-12-05, the React parsers) | highlighted code on both | M | not measured |
 | `RecordView`, `Store`, `ActionView` (`bloom-data`) | 19 | React only | out of this document's scope: data, not drawing | XL | n/a |
 
 ## Target: the design's own screens (Codex session, with fixtures)
@@ -180,3 +185,15 @@ from just past the system's Back strip (`systemGestures`), not from the strip it
 card edge is the web's ambient gradient behind the page and the hero art, which the case does not draw.
 
 Back closing the drawer, the card position and the drag zones are held by `drawer-behaviour.mjs` on a device.
+
+### Measured: the same `.bloom` on the DOM and on Android (`display-nodes`, `camera-panel`), 2026-12-05
+
+A case with `web: { dom: true }` builds the web side from the case's own `.bloom` (`bloom build web --renderer dom`, Chrome headless
+at 390 and 1280) and draws the Android side from the same file on an emulator (`emulator-5580`: 5575's adb port is taken by another
+emulator's), at the same dp and 420 dpi.
+
+| Case | Width | Differing pixels | Mean error | What differs |
+| --- | --- | --- | --- | --- |
+| `display-nodes` (Avatar, AgentAvatar, Badge, Chip, Skeleton, EmptyState, MessageBubble, TypingBubble, Markdown, Card) | 390 | 14.6 % | 3.0 % | text (Chrome's Inter against Android's), the skeletons' pulse phase, the empty state's glyph weight |
+| `display-nodes` | 1280 | 10.5 % | 1.9 % | the same, and the column centred at 640 on both (the Android window is 21 px shorter) |
+| `camera-panel` (the owner's capture) | 390 | 61 % | 21.7 % | the cameras' own frames (the emulator's virtual scene, Chrome's test pattern): the dimmed background differs by 0 % and the panel's corners, edge and controls sit where the capture has them on both |

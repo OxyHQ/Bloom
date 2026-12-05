@@ -7,6 +7,9 @@ type Options = Partial<
   Omit<PortableComposerProps, 'draft' | 'sendLabel' | 'stopLabel' | 'microphoneLabel'>
 >;
 
+/** What a `ChatComposer`'s options call the standalone composer's `onSubmit` and `onMicrophone`. */
+const CHAT_ALIASES: Readonly<Record<string, string>> = { onSubmit: 'onSend', onMicrophone: 'onMicPress' };
+
 /** Bind a public Composer to the standalone view. Only the option that changes invalidates its
  * consumers. The editable textarea keeps its native selection when text and options are updated. */
 export function Composer(
@@ -22,7 +25,10 @@ export function Composer(
   const [overrides, setOverrides] = $signal<Overrides>({});
   function read<K extends keyof Options>(key: K): Options[K] {
     const fromModifier = overrides()[key] as Value<Options[K]> | undefined;
-    return fromModifier === undefined ? $v(options)?.[key] : $v<Options[K]>(fromModifier);
+    if (fromModifier !== undefined) return $v<Options[K]>(fromModifier);
+    const given = $v(options) as Record<string, unknown> | undefined;
+    // A `ChatComposer`'s handlers are named `onSend` and `onMicPress` (`portable_composer::canonical`).
+    return (given?.[key] ?? (CHAT_ALIASES[key] === undefined ? undefined : given?.[CHAT_ALIASES[key]!])) as Options[K];
   }
   const override = <K extends keyof Options>(key: K, value: Value<Options[K]>) => {
     setOverrides({ ...overrides(), [key]: value });
@@ -80,6 +86,9 @@ export function Composer(
   );
   return root;
 }
+
+/** `ChatComposer($draft, { onSend, onMicPress, placeholder, maxLines })`: the chat bar, which is the composer in its `chat` layout. */
+export const ChatComposer = Composer;
 
 /** A single editor, accessory and submit slot. CSS owns the interruptible layout animation.
  * Only the intrinsic action geometry is observed, which also covers font scaling and Stop. */

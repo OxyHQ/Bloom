@@ -2026,12 +2026,12 @@ Modifiers:
 - [`.glassTransition()`](bloom-language-modifiers.mdx#glasstransition) `(value: GlassTransition)`: Match the control's frame or present this sheet in place.
 - [`.detached()`](bloom-language-modifiers.mdx#detached) `(value?: boolean)`: Inset from the screen's edges with every corner rounded; full width with a rounded top by default.
 - [`.dragIndicator()`](bloom-language-modifiers.mdx#dragindicator) `(value: DragIndicator)`: The drag handle at its top: `visible` (default) or `hidden`.
-- [`.edgeToEdge()`](bloom-language-modifiers.mdx#edgetoedge) `(value?: boolean)`: The body runs to the window's edges: no padding and no width limit (a camera's panel). The native hosts draw it.
 - [`.presentationCornerRadius()`](bloom-language-modifiers.mdx#presentationcornerradius) `(value: number)`: The top corners' radius in points, in place of the sheet's 20. The native hosts draw it.
 - [`.presentationBackground()`](bloom-language-modifiers.mdx#presentationbackground) `(value: ColorToken)`: The sheet's own fill, a colour role, in place of its material (SwiftUI's `presentationBackground`). The native hosts draw it.
 - [`.material()`](bloom-language-modifiers.mdx#material) `(value: SheetMaterial)` (here: [sheetMaterial](bloom-language-tokens.mdx#sheetmaterial)): Bloom's optical `surface` (default) or the plain backing fill (`flat`).
 - [`.scrollable()`](bloom-language-modifiers.mdx#scrollable) `(value?: boolean)`: The body scrolls inside the sheet (default); `false` when the body owns its own list.
 - [`.sizing()`](bloom-language-modifiers.mdx#sizing) `(value: SheetSizing)`: `content` (default) fits the body's height; `fill` gives a list a bounded viewport.
+- [`.bleed()`](bloom-language-modifiers.mdx#bleed) `(value?: boolean)`: The body runs to the window's edges, under the safe area: no padding and no width limit (a camera's panel). The native hosts and the DOM draw it.
 - [`.interactiveDismissDisabled()`](bloom-language-modifiers.mdx#interactivedismissdisabled) `(value?: boolean)`: A drag down does not dismiss it.
 - [`.onDismissAttempt()`](bloom-language-modifiers.mdx#ondismissattempt) `(value: () => boolean)`: Asked before the reader's dismissal (back, the backdrop, Escape, a drag); `false` keeps it open.
 - [`.manualActivation()`](bloom-language-modifiers.mdx#manualactivation) `(value?: boolean)`: The body's drag starts only at the top of its scroll and past 8 down (for scrolling content on Android).

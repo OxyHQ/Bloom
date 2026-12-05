@@ -97,7 +97,7 @@ check(red(pixel(Math.round(shot.width * 0.7), Math.round(band))), "the underlay 
 check(red(pixel(Math.round(shot.width * 0.7), Math.round(shot.height * 0.7))), "the underlay is behind the content");
 // Under the status bar and the display cutout: the activity draws edge to edge, and the screen's underlay is across the whole window.
 check(red(pixel(Math.round(shot.width * 0.7), 20)) && red(pixel(Math.round(shot.width * 0.5), 20)), "the underlay is drawn under the status bar and the camera's cutout");
-// A sheet: a round icon-only button (`.corner(.full)`) opens it; `.edgeToEdge()`, `.dragIndicator(.hidden)`, `.presentationCornerRadius(40)`
+// A sheet: a round icon-only button (`.corner(.full)`) opens it; `.bleed()`, `.dragIndicator(.hidden)`, `.presentationCornerRadius(40)`
 // and `.presentationBackground(.card)` make it a panel across the whole width, to the edges, with only its top corners
 // round, no handle and a fill of its own.
 const opener = find('Open the sheet');

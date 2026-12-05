@@ -17,6 +17,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.getValue
@@ -535,6 +538,23 @@ fun Modifier.bloomOnDoubleTap(action: () -> Unit): Modifier = composed {
 /** `.zIndex(n)`: the view's place in its siblings' drawing order (higher over lower). */
 fun Modifier.bloomZIndex(value: Long): Modifier = zIndex(value.toFloat())
 fun Modifier.bloomZIndex(value: Double): Modifier = zIndex(value.toFloat())
+
+/**
+ * `.safeAreaPadding(.bottom)`: the view's [edge] (`all`, `top`, `bottom`, `horizontal`, `vertical`, `left`, `right`) keeps clear of the
+ * system bars and the display's cutout, as the web's `env(safe-area-inset-*)` does: a camera's controls above the gesture bar.
+ */
+fun Modifier.bloomSafeAreaPadding(edge: String): Modifier = composed {
+  val sides = when (edge) {
+    "top" -> WindowInsetsSides.Top
+    "bottom" -> WindowInsetsSides.Bottom
+    "horizontal" -> WindowInsetsSides.Horizontal
+    "vertical" -> WindowInsetsSides.Vertical
+    "left" -> WindowInsetsSides.Left
+    "right" -> WindowInsetsSides.Right
+    else -> WindowInsetsSides.Vertical + WindowInsetsSides.Horizontal
+  }
+  Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(sides))
+}
 
 /**
  * Where the view last pressed through `.onPress` is in its window (px), and when: what a host

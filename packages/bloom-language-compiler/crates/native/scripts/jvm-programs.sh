@@ -45,14 +45,14 @@ cp "$HERE/tests/jvm/behaviour/"*.bloom "$OUT/behaviour-pkg/Sources/Behaviour/"
 mkdir -p "$OUT/regex-pkg/Sources/RegexSwift"
 printf 'let package = Package(\n  name: "RegexJvm",\n  platforms: [.android(26)],\n  targets: [.module("RegexSwift")]\n)\n' > "$OUT/regex-pkg/Package.bloom"
 cp "$C/test/packages/format-app/Sources/App/RegexSwift.bloom" "$OUT/regex-pkg/Sources/RegexSwift/"
-for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance traps:TrapsConformance logger:LoggerConformance main-actor:MainActorConformance regex:RegexConformance codable:CodableConformance dialogs:DialogsConformance http-stream:HttpStreamConformance; do
+for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance traps:TrapsConformance logger:LoggerConformance main-actor:MainActorConformance regex:RegexConformance codable:CodableConformance dialogs:DialogsConformance http-stream:HttpStreamConformance websocket:WebSocketConformance; do
   dir=${program%%:*}; harness=${program##*:}
   # PROGRAM=http-stream runs that program alone.
   [ -n "${PROGRAM:-}" ] && [ "$dir" != "$PROGRAM" ] && continue
   src="$HERE/tests/jvm/$dir"
   [ "$dir" = behaviour ] && src="$OUT/behaviour-pkg"
   [ "$dir" = regex ] && src="$OUT/regex-pkg"
-  std=(); extra=(); stubs=JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,StdStubs,TimeStubs,MathStubs
+  deps=""; std=(); extra=(); stubs=JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,StdStubs,TimeStubs,MathStubs
   if [ "$dir" = actor-reentrancy ]; then
     rm -rf "$OUT/actor-pkg" && cp -r "$src" "$OUT/actor-pkg" && src="$OUT/actor-pkg"
     std=(--std Concurrency); extra=("$STD/ConcurrencyExterns.kt")
@@ -87,16 +87,23 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
     std=(--std HTTP); extra=("$STD/Externs.kt" "$STD/CharacterKinds.kt" "$STD/LoggerExterns.kt" "$STD/ConcurrencyExterns.kt" "$STD/HttpExterns.kt")
     stubs=JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,MathStubs,CodableStubs
   fi
+  # websocket: the standard library's WebSocket beside its externs (WebSocketExterns.kt, over OkHttp, whose jars the harness
+  # runs with), against a server that speaks RFC 6455 on the loopback (the harness starts it).
+  if [ "$dir" = websocket ]; then
+    std=(--std JSON,Core,URL,Time,Localization,Logger,Concurrency,WebSocket); extra=("$STD/Externs.kt" "$STD/CharacterKinds.kt" "$STD/LoggerExterns.kt" "$STD/ConcurrencyExterns.kt" "$STD/WebSocketExterns.kt")
+    stubs=JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,MathStubs,CodableStubs
+    deps=":$(jar com.squareup.okhttp3/okhttp/4.12.0):$(jar com.squareup.okio/okio-jvm/3.6.0)"
+  fi
   # dialogs: the standard library's Dialogs beside its externs (DialogsExterns.kt) and the host's
   # requests (DialogQueue.kt, what DialogHost draws), answered by the harness.
   if [ "$dir" = dialogs ]; then
     std=(--std Dialogs); extra=("$STD/DialogsExterns.kt" "$STD/DialogQueue.kt")
   fi
   "$BLOOM_NATIVE" emit --target kotlin-compose "$src" ${std[@]+"${std[@]}"} --out "$OUT/$dir/src"
-  java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES" -d "$OUT/$dir/classes" \
+  java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES$deps" -d "$OUT/$dir/classes" \
     $(find "$OUT/$dir/src" -name '*.kt') "$STD/Std.kt" "$STD/Builtins.kt" "$STD/InPlace.kt" "$STD/KeyPaths.kt" "$STD/Tuples.kt" ${extra[@]+"${extra[@]}"} \
     $(eval echo "$HERE/tests/jvm/{$stubs,$harness}.kt") 2>&1 | grep -v "^warning" || true
-  java -cp "$OUT/$dir/classes:$STDLIB:$COROUTINES" "${harness}Kt" || status=1
+  java -cp "$OUT/$dir/classes:$STDLIB:$COROUTINES$deps" "${harness}Kt" || status=1
   # An actor's order must not depend on the runner's load: on one CPU, an actor that started
   # before its caller's turn ended changed both traces in half the runs (core22, 2026-11-30).
   if [ "$dir" = actor-reentrancy ] && command -v taskset >/dev/null; then
