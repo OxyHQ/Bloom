@@ -16,7 +16,8 @@ const server = Bun.serve({
   // load: no `text/html` in what it accepts) of a kind the build writes is a 404 when the file is missing.
   fetch: (request) => {
     const page = (request.headers.get('accept') ?? '').includes('text/html');
-    const asset = /\.(js|mjs|css|map|json|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|mp3|mp4|webm|wasm|txt)$/i;
+    const asset =
+      /\.(js|mjs|css|map|json|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|mp3|mp4|webm|wasm|txt)$/i;
     return !page && asset.test(new URL(request.url).pathname)
       ? new Response('Not found', { status: 404 })
       : new Response(Bun.file('index.html'));
