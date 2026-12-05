@@ -45,6 +45,7 @@ smallest reproduction and the shape of the fix, so the next person starts from i
 
 "Gradle compile" is `gradle :app:compileDebugKotlin` of the generated project of a package that uses
 the feature (Gradle 9.4.1, JDK 17, SDK 37, offline).
+| The composer's slots (owner, 2026-12-05: the power control inside the composer, Alia's voice button) | `Composer($draft, { layout: "pill", expandOnFocus: true, modeControl: …, leading: …, trailing: …, emptyAction: … })` and the same on `ChatComposer`: views of the app held as composable lambdas by the one compiled composer (`PortableComposer.bloom`). `modeControl` sits beside the add button, in the card the field expands into on focus; `emptyAction` takes send's place while the draft is empty and the microphone stays beside it (React's `composerAction`, `emptyWithMicrophone`). A view of the app in a slot is written as a view (a `struct` or a `func`): the options are a record, whose fields have no expected type for an implicit `.name` to resolve against. | `composer_slots` golden; `composer_backend::a_composer_draws_the_apps_own_parts_in_its_slots`. **Not run on a device.** |
 
 ## Open
 

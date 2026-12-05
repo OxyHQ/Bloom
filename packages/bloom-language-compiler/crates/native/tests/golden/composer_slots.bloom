@@ -1,0 +1,50 @@
+// A `Composer` of the app's own parts, as the React composer's slots: the mode or power control beside the
+// add button (`modeControl`, in the card the field expands into on focus), an add button of its own
+// (`leading`), a view between the field and the action (`trailing`) and the voice action that takes send's
+// place while the draft is empty (`emptyAction`, the microphone staying beside it).
+// A view of the app's own in a slot is written as a view: the options are a record, whose fields
+// have no expected type for an implicit `.name` to resolve against.
+struct VoiceButton: View {
+  let onPress: () -> Void
+  var body: some View {
+    Button(Icon(.sparkling)).style(.solid).tint(.action).shape(.circle).label("Voice").onPress { onPress() }
+  }
+}
+struct AddButton: View {
+  let onPress: () -> Void
+  var body: some View { Button(Icon(.add)).style(.plain).label("Add").onPress { onPress() } }
+}
+struct EmojiButton: View {
+  var body: some View { Icon(.emotionLine) }
+}
+
+public struct Ask: View {
+  @State private var draft = ""
+  @State private var level = 1
+
+  func send(_ text: String) { draft = "" }
+  func dictate() {}
+  func voice() {}
+
+  public var body: some View {
+    VStack {
+      Composer($draft, {
+        layout: "pill",
+        expandOnFocus: true,
+        placeholder: "Ask me",
+        onSubmit: send,
+        onMicrophone: dictate,
+        onAccessory: voice,
+        accessoryLabel: "Add",
+        modeControl: Text("High"),
+        emptyAction: VoiceButton(onPress: voice)
+      })
+      ChatComposer($draft, {
+        placeholder: "Message",
+        onSend: send,
+        leading: AddButton(onPress: voice),
+        trailing: EmojiButton()
+      })
+    }
+  }
+}

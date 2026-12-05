@@ -16,7 +16,14 @@ inline fun PortableMessageEditor(draft: Binding<String>, placeholder: String, li
 }
 
 @Composable
-fun PortableMessageAction(message: String, sendLabel: String, stopLabel: String, microphoneLabel: String, disabled: Boolean, busy: Boolean, edge: Double, onSubmit: ((String) -> Unit)?, onStop: (() -> Unit)?, onMicrophone: (() -> Unit)?, modifier: Modifier = Modifier) {
+inline fun PortableMicrophone(label: String, disabled: Boolean, edge: Double, noinline onPress: () -> Unit, modifier: Modifier = Modifier) {
+  Button({
+    Icon(Icons.mic)
+  }, style = ButtonStyle.glass, shape = ButtonShape.circle, label = label, onPress = { onPress() }, iconOnly = true, modifier = modifier.bloomFrame(width = edge, height = edge).bloomDisabled(disabled))
+}
+
+@Composable
+fun PortableMessageAction(message: String, sendLabel: String, stopLabel: String, microphoneLabel: String, disabled: Boolean, busy: Boolean, edge: Double, onSubmit: ((String) -> Unit)?, onStop: (() -> Unit)?, onMicrophone: (() -> Unit)?, emptyAction: (@Composable () -> Unit)?, modifier: Modifier = Modifier) {
   run if1@{
     if (busy) {
       val stop = onStop
@@ -30,20 +37,35 @@ fun PortableMessageAction(message: String, sendLabel: String, stopLabel: String,
     }
     run if2@{
       if (message.isEmpty()) {
-        val microphone = onMicrophone
-        if (microphone != null) {
-          Button({
-            Icon(Icons.mic)
-          }, style = ButtonStyle.glass, shape = ButtonShape.circle, label = microphoneLabel, onPress = { microphone() }, iconOnly = true, modifier = modifier.bloomFrame(width = edge, height = edge).bloomDisabled(disabled || busy))
+        val empty = emptyAction
+        if (empty != null) {
+          HStack(alignment = VAlign.center, spacing = Space.xs, modifier = modifier) {
+            run {
+              val microphone = onMicrophone
+              if (microphone != null) {
+                PortableMicrophone(microphoneLabel, disabled || busy, edge, microphone)
+              }
+            }
+            empty()
+          }
           return@if2
         }
       }
-      run {
-        val send = onSubmit
-        if (send != null) {
-          Button({
-            Icon(Icons.arrowUp)
-          }, style = ButtonStyle.glass, shape = ButtonShape.circle, label = sendLabel, onPress = { send(message) }, iconOnly = true, modifier = modifier.bloomFrame(width = edge, height = edge).bloomDisabled(disabled || busy || message.isEmpty()))
+      run if3@{
+        if (message.isEmpty()) {
+          val microphone = onMicrophone
+          if (microphone != null) {
+            PortableMicrophone(microphoneLabel, disabled || busy, edge, microphone, modifier = modifier)
+            return@if3
+          }
+        }
+        run {
+          val send = onSubmit
+          if (send != null) {
+            Button({
+              Icon(Icons.arrowUp)
+            }, style = ButtonStyle.glass, shape = ButtonShape.circle, label = sendLabel, onPress = { send(message) }, iconOnly = true, modifier = modifier.bloomFrame(width = edge, height = edge).bloomDisabled(disabled || busy || message.isEmpty()))
+          }
         }
       }
     }
@@ -51,49 +73,93 @@ fun PortableMessageAction(message: String, sendLabel: String, stopLabel: String,
 }
 
 @Composable
-fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, expandOnFocus: Boolean, maxLines: Long, placeholder: String, sendLabel: String, stopLabel: String, disabled: Boolean, busy: Boolean, onSubmit: ((String) -> Unit)?, onStop: (() -> Unit)?, accessoryLabel: String, onAccessory: (() -> Unit)?, microphoneLabel: String, onMicrophone: (() -> Unit)?, modifier: Modifier = Modifier) {
+fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, expandOnFocus: Boolean, maxLines: Long, placeholder: String, sendLabel: String, stopLabel: String, disabled: Boolean, busy: Boolean, onSubmit: ((String) -> Unit)?, onStop: (() -> Unit)?, accessoryLabel: String, onAccessory: (() -> Unit)?, microphoneLabel: String, onMicrophone: (() -> Unit)?, leading: (@Composable () -> Unit)?, modeControl: (@Composable () -> Unit)?, trailing: (@Composable () -> Unit)?, emptyAction: (@Composable () -> Unit)?, modifier: Modifier = Modifier) {
   if (layout == "pill" && expandOnFocus) {
     ComposerFocusLayout({
       PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L))
     }, {
-      HStack() {
+      HStack(alignment = VAlign.center, spacing = Space.xs) {
         run {
-          val accessory = onAccessory
-          if (accessory != null) {
-            Button(accessoryLabel, style = ButtonStyle.plain, onPress = { accessory() })
+          val leading = leading
+          if (leading != null) {
+            leading()
+          } else run {
+            val accessory = onAccessory
+            if (accessory != null) {
+              Button(accessoryLabel, style = ButtonStyle.plain, onPress = { accessory() })
+            }
+          }
+        }
+        run {
+          val mode = modeControl
+          if (mode != null) {
+            mode()
           }
         }
       }
     }, {
-      PortableMessageAction(draft.value, sendLabel, stopLabel, microphoneLabel, disabled, busy, controlEdge, onSubmit, onStop, onMicrophone)
+      PortableMessageAction(draft.value, sendLabel, stopLabel, microphoneLabel, disabled, busy, controlEdge, onSubmit, onStop, onMicrophone, emptyAction)
     }, modifier = modifier.bloomFrame(width = Length.full).bloomGlass(corner = Corner.xl).bloomCorner(Corner.xl).bloomPadding(Edge.all, Space.xs))
-  } else run if3@{
-    if (layout == "pill") {
-      val accessory = onAccessory
-      if (accessory != null) {
-        VStack(alignment = HAlign.start, spacing = Space.none, modifier = modifier.bloomFrame(width = Length.full).bloomGlass(corner = Corner.xl).bloomCorner(Corner.xl).bloomPadding(Edge.all, Space.xs)) {
-          PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L), modifier = Modifier.bloomFrame(width = Length.full))
-          HStack(alignment = VAlign.center, spacing = Space.xs, modifier = Modifier.bloomFrame(width = Length.full)) {
-            Button(accessoryLabel, style = ButtonStyle.plain, onPress = { accessory() })
-            Spacer()
-            PortableMessageAction(draft.value, sendLabel, stopLabel, microphoneLabel, disabled, busy, controlEdge, onSubmit, onStop, onMicrophone)
+  } else if (layout == "pill" && (onAccessory != null || leading != null || modeControl != null)) {
+    VStack(alignment = HAlign.start, spacing = Space.none, modifier = modifier.bloomFrame(width = Length.full).bloomGlass(corner = Corner.xl).bloomCorner(Corner.xl).bloomPadding(Edge.all, Space.xs)) {
+      PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L), modifier = Modifier.bloomFrame(width = Length.full))
+      HStack(alignment = VAlign.center, spacing = Space.xs, modifier = Modifier.bloomFrame(width = Length.full)) {
+        run {
+          val leading = leading
+          if (leading != null) {
+            leading()
+          } else run {
+            val accessory = onAccessory
+            if (accessory != null) {
+              Button(accessoryLabel, style = ButtonStyle.plain, onPress = { accessory() })
+            }
           }
         }
-        return@if3
+        run {
+          val mode = modeControl
+          if (mode != null) {
+            mode()
+          }
+        }
+        Spacer()
+        run {
+          val extra = trailing
+          if (extra != null) {
+            extra()
+          }
+        }
+        PortableMessageAction(draft.value, sendLabel, stopLabel, microphoneLabel, disabled, busy, controlEdge, onSubmit, onStop, onMicrophone, emptyAction)
       }
     }
-    if (layout == "pill") {
-      HStack(alignment = VAlign.end, spacing = Space.xs, modifier = modifier.bloomFrame(width = Length.full).bloomGlass(corner = Corner.full).bloomCorner(Corner.full).bloomPadding(Edge.all, Space.xs)) {
-        PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L), modifier = Modifier.weight(1f))
-        PortableMessageAction(draft.value, sendLabel, stopLabel, microphoneLabel, disabled, busy, controlEdge, onSubmit, onStop, onMicrophone)
-      }
-    } else {
-      HStack(alignment = VAlign.end, spacing = Space.xs, modifier = modifier.bloomFrame(width = Length.full)) {
-        HStack(modifier = Modifier.weight(1f).bloomFrame(minHeight = outerDiscEdge).bloomGlass(corner = Corner.full).bloomCorner(Corner.full).bloomPadding(Edge.all, Space.xs)) {
-          PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L), modifier = Modifier.weight(1f))
+  } else if (layout == "pill") {
+    HStack(alignment = VAlign.end, spacing = Space.xs, modifier = modifier.bloomFrame(width = Length.full).bloomGlass(corner = Corner.full).bloomCorner(Corner.full).bloomPadding(Edge.all, Space.xs)) {
+      PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L), modifier = Modifier.weight(1f))
+      run {
+        val extra = trailing
+        if (extra != null) {
+          extra()
         }
-        PortableMessageAction(draft.value, sendLabel, stopLabel, microphoneLabel, disabled, busy, outerDiscEdge, onSubmit, onStop, onMicrophone)
       }
+      PortableMessageAction(draft.value, sendLabel, stopLabel, microphoneLabel, disabled, busy, controlEdge, onSubmit, onStop, onMicrophone, emptyAction)
+    }
+  } else {
+    HStack(alignment = VAlign.end, spacing = Space.xs, modifier = modifier.bloomFrame(width = Length.full)) {
+      HStack(alignment = VAlign.end, spacing = Space.xs, modifier = Modifier.weight(1f).bloomFrame(minHeight = outerDiscEdge).bloomGlass(corner = Corner.full).bloomCorner(Corner.full).bloomPadding(Edge.all, Space.xs)) {
+        run {
+          val leading = leading
+          if (leading != null) {
+            leading()
+          }
+        }
+        PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L), modifier = Modifier.weight(1f))
+        run {
+          val extra = trailing
+          if (extra != null) {
+            extra()
+          }
+        }
+      }
+      PortableMessageAction(draft.value, sendLabel, stopLabel, microphoneLabel, disabled, busy, outerDiscEdge, onSubmit, onStop, onMicrophone, emptyAction)
     }
   }
 }

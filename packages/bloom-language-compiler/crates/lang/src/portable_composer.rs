@@ -16,6 +16,10 @@ pub const OPTIONS: &[&str] = &[
     "onAccessory",
     "microphoneLabel",
     "onMicrophone",
+    "leading",
+    "modeControl",
+    "trailing",
+    "emptyAction",
 ];
 
 /// The options of a `ChatComposer` that are views and data around the bar, not the bar: a backend that
@@ -120,6 +124,10 @@ pub fn native_call_with(original: &Expr, extras: bool) -> Result<Expr, String> {
         ("onAccessory", ExprKind::None),
         ("microphoneLabel", string("Voice message")),
         ("onMicrophone", ExprKind::None),
+        ("leading", ExprKind::None),
+        ("modeControl", ExprKind::None),
+        ("trailing", ExprKind::None),
+        ("emptyAction", ExprKind::None),
     ];
     let chat = matches!(&base.callee.kind, ExprKind::Name(name) if name == "ChatComposer");
     let fields = option_fields(base, chat, extras)?;
