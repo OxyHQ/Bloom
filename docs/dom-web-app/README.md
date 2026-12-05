@@ -35,3 +35,18 @@ Playwright scripts against a served build (`gtoolbar`, `gcollapse`, `ghover`, `g
 - `CHAT_BUBBLE_MAX = 304` is a phone value used on every width and for Alia's plain replies; Codex's bubble is 80 % of the column.
 - The "Preview" badge is centred on the window (x 640 at 1280) and not on the panel (764), touches the panel's top edge, and overlaps the portrait at 390.
 - The selected pinned tile is a lime disc with no check glyph; in selection mode the drawer header has two close buttons (the docked one should be the collapse glyph).
+
+## Merged build (branch `claude/web-app4`: web-app3 + chrome-match + avatars + composer-islands + frame-fraction)
+
+Builds `claude/gemies-native-next` at `460ebfdb8` (v79). Conflicts were in generated files (regenerated: `generate.mjs`, `scripts/dom/generate.ts`,
+`generate-portable-composer.mjs` with `BLOOMC`/`BLOOM_NATIVE`) and in `PortableComposer.bloom` (the pill keeps `hasAttachments`, the chat layout is the islands).
+
+| Area | Change |
+| --- | --- |
+| `defineTokens` | The DOM resolves `@oxy.so/bloom-language/core` to `app-tokens.ts` (a table of values): the app's `GemieMark.bloom` declares its avatar sizes with it. |
+| Tabs | `Tab(…).badge(…)` is still the table's tab (its icon's glyph was left empty, so the Activity tab drew nothing). |
+| Drawer | A top toolbar with `.scrollEdge(.softToolbar)` floats over its list whatever the placement says: the viewport is the screen, the list starts below the toolbar's real height, and the list fades over it. |
+| Stacks | A stack that grows also shrinks, so a bubble capped at `"4/5"` is 4/5 of the room there is (it overflowed the screen at 390). |
+
+Patch `gemies-web-check6.patch`: the web patches of `gemies-web-check4.patch` reconciled with v79, and a new `SidebarHover.web.bloom` (the sidebar's rows hover through `.onHover`).
+New checks: `gdrsoft.mjs` (the real drawer's fades), `gtab.mjs` (the bar and the Activity badge).

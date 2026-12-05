@@ -14,7 +14,7 @@ for (const width of [1280, 390]) for (const route of ['/gemie/p2', '/c/preview-p
   await p.addInitScript(() => localStorage.setItem('bloom.kv:gemies.preferences:previewSession', 'true'));
   await p.goto('http://localhost:4317' + route); await p.waitForTimeout(2500);
   const sample = () => p.evaluate(() => {
-    const bar = [...document.querySelectorAll('.bl-top-toolbar')].find((t) => !t.hasAttribute('data-empty') && t.getBoundingClientRect().height > 0);
+    const bar = [...document.querySelectorAll('.bl-chat-pane .bl-top-toolbar')].find((t) => !t.hasAttribute('data-empty') && t.getBoundingClientRect().height > 0);
     if (!bar) return null;
     const box = (e) => { const r = e.getBoundingClientRect(); return { top: r.top, cy: r.top + r.height / 2, cx: r.left + r.width / 2, w: r.width, h: r.height }; };
     const controls = [...bar.querySelectorAll('.bl-top-toolbar-leading button, .bl-top-toolbar-trailing button')].map(box).filter((c) => c.w > 0);
@@ -37,7 +37,7 @@ for (const width of [1280, 390]) for (const route of ['/gemie/p2', '/c/preview-p
   // Transparent and floating: no fill, line or shadow on the strip, the list runs under it from the panel's top, and a point in a gap
   // of the strip belongs to the content (so a scroll or a click there reaches it).
   const under = await p.evaluate(() => {
-    const bar = [...document.querySelectorAll('.bl-top-toolbar')].find((t) => !t.hasAttribute('data-empty') && t.getBoundingClientRect().height > 0);
+    const bar = [...document.querySelectorAll('.bl-chat-pane .bl-top-toolbar')].find((t) => !t.hasAttribute('data-empty') && t.getBoundingClientRect().height > 0);
     const screen = bar.closest('.bl-top-toolbar-screen'); const list = screen.querySelector('.bl-vlist');
     const row = bar.querySelector('.bl-top-toolbar-row').getBoundingClientRect();
     const c = getComputedStyle(bar); const r = getComputedStyle(bar.querySelector('.bl-top-toolbar-row'));
