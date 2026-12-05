@@ -237,6 +237,46 @@ await startFrom('open');
 // A fling from the open deck that carries into the opening ends on an end (it lands between and is caught by the magnet).
 await gesture('a long fast fling back from the open deck', () => swipe(900, 2000, 120));
 
+// The top card keeps its text while it is visible: with a finger held at points of the opening, the rows of its cover-high band (cover
+// text, detail title, or both cross-fading) hold ink at every point, never a card with its text gone half way. The ink is the count of
+// pixels darker than the card's fill in the band under the card's top edge (found at the card's left, where the fill is near white), as a
+// share of what the folded cover has.
+const ink = (shot) => {
+  const at = (x, y) => shot.data.slice((y * shot.width + x) * 4, (y * shot.width + x) * 4 + 3);
+  let top = -1;
+  for (let y = 380; y < 2150 && top < 0; y++) {
+    const [r, g] = at(70, y);
+    if (r >= 254 && g >= 247) top = y;
+  }
+  if (top < 0) return { top, count: 0 };
+  let count = 0;
+  for (let y = top + 8; y < top + 8 + 180; y++) {
+    for (let x = 90; x < 1000; x++) {
+      const [r, g, b] = at(x, y);
+      if (0.3 * r + 0.59 * g + 0.11 * b < 215) count++;
+    }
+  }
+  return { top, count };
+};
+const series = [];
+for (const hold of [0, 50, 90, 130, 170, 210, 250, 290, 330, 380]) {
+  await startFrom('folded');
+  motionEvent('DOWN', 1900);
+  for (let dy = 20; dy <= hold; dy += 20) motionEvent('MOVE', 1900 - dy);
+  if (hold) motionEvent('MOVE', 1900 - hold);
+  await sleep(900);
+  const t = here_().t;
+  const shot = decode(execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }));
+  series.push({ hold, t, ...ink(shot) });
+  motionEvent('UP', 1900 - hold);
+  await quiet();
+}
+const rest = series[0].count;
+console.log(`     title ink by progress (share of the folded cover's): ${series.map((p) => `${p.t.toFixed(2)}:${Math.round((100 * p.count) / rest)}%`).join(' ')}`);
+const least = Math.min(...series.map((p) => p.count / rest));
+check(series.every((p) => p.top > 0), 'the top card is found at every point');
+check(least > 0.6, `the top card keeps its text at every point of the opening (least ${Math.round(100 * least)} % of the folded cover's ink)`);
+
 check(!adb('logcat', '-d', '-s', 'AndroidRuntime:E').includes('FATAL EXCEPTION'), 'the app did not stop');
 rmSync(dir, { recursive: true, force: true });
 process.exit(failures.length ? 1 : 0);
