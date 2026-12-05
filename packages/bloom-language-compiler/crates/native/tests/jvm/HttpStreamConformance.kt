@@ -2,6 +2,12 @@
 // runtime's `HttpExterns.kt` over a real socket: the chunks reach the program while the server is still
 // writing, a character split across two chunks is whole, lines are whole across chunks, a status outside
 // 200–299 is an `HTTPError` with its body, and a cancelled call closes the connection.
+import bloom.httpjvm.streams.AuthSession
+import bloom.httpjvm.streams.authEquality
+import bloom.httpjvm.streams.authGet
+import bloom.httpjvm.streams.authPlain
+import bloom.httpjvm.streams.authPost
+import bloom.httpjvm.streams.authStream
 import bloom.httpjvm.streams.failure
 import bloom.httpjvm.streams.readChunks
 import bloom.httpjvm.streams.readLines
@@ -158,6 +164,71 @@ fun main() {
     check("the cancelled call is cancelled", cancelled, true)
     check("the server sees the client leave", disconnected.await(3, TimeUnit.SECONDS), true)
   }
+
+  // 6. `authorizing` and `whenUnauthorized` (format-app's HttpAuth.bloom, the TypeScript test's program): a server that only accepts
+  // `Bearer fresh`. The authorizer is asked on every request (over the static header), a 401 asks the hook once and sends the request
+  // again, a refused refresh or a second 401 is the result.
+  class Seen(val url: String, val auth: String?, val app: String?, val body: String)
+  val seen = java.util.Collections.synchronizedList(mutableListOf<Seen>())
+  val authServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+  authServer.createContext("/") { exchange ->
+    val auth = exchange.requestHeaders.getFirst("Authorization")
+    val body = exchange.requestBody.readBytes().toString(Charsets.UTF_8)
+    val url = exchange.requestURI.path
+    seen.add(Seen(url, auth, exchange.requestHeaders.getFirst("X-App"), body))
+    val (status, reply) = when {
+      url == "/plain" -> 200 to "auth=$auth"
+      url == "/always401" || auth != "Bearer fresh" -> 401 to """{"error":"expired"}"""
+      url == "/stream" -> 200 to "one\ntwo"
+      url == "/p" -> 200 to """{"ok":"POST"}"""
+      else -> 200 to "ok ${exchange.requestMethod}"
+    }
+    val bytes = reply.toByteArray()
+    exchange.sendResponseHeaders(status, bytes.size.toLong())
+    exchange.responseBody.use { it.write(bytes) }
+  }
+  authServer.start()
+  val authBase = "http://127.0.0.1:${authServer.address.port}/"
+  runBlocking {
+    var session = AuthSession("fresh", "fresh", true)
+    check("an authorized request", authGet(authBase, session, "a"), "200 ok GET")
+    check("the authorizer's value replaces the static header", seen.last().auth, "Bearer fresh")
+    check("the other headers go along", seen.last().app, "mention")
+    check("the authorizer was told the verb", session.asked, listOf("GET"))
+    session.token = "fresh"
+    check("a rotated token reaches the next request", authGet(authBase, session, "b"), "200 ok GET")
+    check("no 401, no refresh", session.refreshed, 0L)
+    check("a client with no authorizer is unchanged", authPlain(authBase, "plain"), "auth=Bearer static")
+    seen.clear()
+    session = AuthSession("stale", "fresh", true)
+    check("a 401 refreshes and retries", authGet(authBase, session, "a"), "200 ok GET")
+    check("the hook ran once", session.refreshed, 1L)
+    check("the retry carries the refreshed token", seen.map { it.auth }, listOf("Bearer stale", "Bearer fresh"))
+    check("the next request needs no refresh", authGet(authBase, session, "a"), "200 ok GET")
+    check("still one refresh", session.refreshed, 1L)
+    seen.clear()
+    session = AuthSession("stale", "fresh", true)
+    check("a JSON body is sent again as it was", authPost(authBase, session, "p"), "200 POST")
+    check("both attempts carry the body", seen.map { it.body }, listOf("""{"a":1}""", """{"a":1}"""))
+    seen.clear()
+    session = AuthSession("stale", "fresh", false)
+    check("a refused refresh is the 401", authGet(authBase, session, "a"), """401 {"error":"expired"}""")
+    check("and sends nothing again", seen.size, 1)
+    seen.clear()
+    session = AuthSession("stale", "fresh", true)
+    check("a second 401 is the result", authGet(authBase, session, "always401"), """401 {"error":"expired"}""")
+    check("the hook ran once", session.refreshed, 1L)
+    check("the request went twice", seen.size, 2)
+    session = AuthSession("stale", "fresh", true)
+    check("a streamed GET refused with a 401 goes again", authStream(authBase, session, "stream"), "one\ntwo")
+    check("its hook ran once", session.refreshed, 1L)
+    session = AuthSession("", "fresh", false)
+    seen.clear()
+    check("none leaves the client's own header", authGet(authBase, session, "a"), """401 {"error":"expired"}""")
+    check("the static Authorization went", seen.first().auth, "Bearer static")
+    check("a client is equal to its copy that keeps its authorization, not to another's", authEquality(authBase, session), listOf(true, false, false, true))
+  }
+  authServer.stop(0)
   server.stop(0)
   println("http-stream (Kotlin backend, JVM): $failed failure(s)")
   if (failed > 0) kotlin.system.exitProcess(1)
