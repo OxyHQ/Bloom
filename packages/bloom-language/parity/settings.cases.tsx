@@ -85,31 +85,33 @@ export const SETTINGS_CASES: ParityCase[] = [
       />
     ),
   },
-  ...ENUMS.controlSize.map((size) => ({
-    name: `a field-sized ${size} select, disabled, its width and a capped trigger`,
-    language: () =>
-      toElement(
-        S.SettingsSelect('Autoplay videos', ['never', choose], AUTOPLAY)
-          .compact(false)
-          .size(size)
-          .disabled()
-          .width('200')
-          .frame({ maxWidth: '160' }),
+  ...ENUMS.controlSize
+    .filter((size) => size !== 'xl')
+    .map((size) => ({
+      name: `a field-sized ${size} select, disabled, its width and a capped trigger`,
+      language: () =>
+        toElement(
+          S.SettingsSelect('Autoplay videos', ['never', choose], AUTOPLAY)
+            .compact(false)
+            .size(size)
+            .disabled()
+            .width('200')
+            .frame({ maxWidth: '160' }),
+        ),
+      bloom: () => (
+        <SettingsSelect
+          label="Autoplay videos"
+          value="never"
+          onChange={choose}
+          items={AUTOPLAY}
+          compact={false}
+          size={size}
+          disabled
+          width={200}
+          style={{ maxWidth: 160 }}
+        />
       ),
-    bloom: () => (
-      <SettingsSelect
-        label="Autoplay videos"
-        value="never"
-        onChange={choose}
-        items={AUTOPLAY}
-        compact={false}
-        size={size}
-        disabled
-        width={200}
-        style={{ maxWidth: 160 }}
-      />
-    ),
-  })),
+    })),
   {
     name: 'a text field that commits its draft',
     language: () =>

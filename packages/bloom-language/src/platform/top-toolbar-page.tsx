@@ -86,7 +86,8 @@ export function TopToolbarPageHost({ node, render, palette }: NodeHostProps) {
     title: isNode(topToolbar.title) ? render(topToolbar.title) : topToolbar.title,
     titleVariant: topToolbar.display === 'large' ? LARGE_TITLE : undefined,
     subtitle: isNode(topToolbar.subtitle) ? render(topToolbar.subtitle) : topToolbar.subtitle,
-    presentation: topToolbar.presentation,
+    // The React kit has no `content` presentation (an app view across the row): it draws that bar floating.
+    presentation: topToolbar.presentation === 'content' ? 'floating' : topToolbar.presentation,
     scrim: topToolbar.scrollEdge,
     scrollY: topToolbar.scrollY,
     onBack: topToolbar.onBack,

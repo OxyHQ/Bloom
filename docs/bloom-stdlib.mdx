@@ -1840,13 +1840,35 @@ off (`case search(query: String?)` is `/search` and `/search/<query>`).
 
 An enum whose cases are the app's screens: `NavigationStack`'s routes.
 
+### `enum TabBadgeTone`
+
+The colour of a tab's badge, by the role it speaks for (the app's accent by default).
+
+- `case accent`
+- `case success`
+- `case warning`
+- `case danger`
+- `case info`
+
+### `struct TabBadge: Equatable`
+
+A mark on a tab that something new is there: a dot (a reply has arrived), or a number (3 unread). `Tab(...).badge(.dot)`.
+
+- `let count: Int`: What the badge says: 0 is a dot, a positive number is drawn in the badge.
+- `let tone: TabBadgeTone`
+- `static var dot: TabBadge`: A dot, 7 points across, at the top end of the tab's glyph.
+- `static func count(_ count: Int) -> TabBadge`: A number (a count above 99 reads `99+`; 0 or less is no badge, a dot).
+- `func tinted(_ tone: TabBadgeTone) -> TabBadge`: The same badge in another tone.
+
 ### `struct Tab<R>`
 
-A page of the tab bar: its route (a case without associated values), its title and its icon (a Bloom icon name, `"home"`, `"settings"`).
+A page of the tab bar: its route (a case without associated values), its title and its icon (a Bloom icon name, `"home"`, `"settings"`). `.badge(.dot)` marks it with something new there (announced as "New activity").
 
 - `let route: R`
 - `let title: String`
 - `let icon: String`
+- `var marker: TabBadge?`
+- `func badge(_ badge: TabBadge?) -> Tab<R>`: The tab with a badge on it (`none` takes it off).
 
 ### `func NavigationStack<R>(root: R, tabs: [Tab<R>] = [], sheets: [R] = [], action: Tab<R>? = none, destination: (R) -> View) -> View`
 

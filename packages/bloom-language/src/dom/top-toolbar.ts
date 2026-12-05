@@ -102,6 +102,14 @@ export function TopToolbar(title?: Child): BloomElement {
     presentation: (v: Value<string>) =>
       bind(v, (value) => {
         topToolbar.dataset.presentation = value;
+        // `content`: the bar is the app's own view (a drawer's header), not a heading: no title role, and CSS draws it across the row.
+        if (value === 'content') {
+          heading.removeAttribute('role');
+          heading.removeAttribute('aria-level');
+        } else {
+          heading.setAttribute('role', 'heading');
+          heading.setAttribute('aria-level', '1');
+        }
       }),
     scrollEdge: (v: Value<string>) =>
       bind(v, (value) => {

@@ -83,3 +83,100 @@ fn the_camera_panel_glyphs_are_in_the_set() {
         assert!(icons.contains(&format!("\"{name}\" -> {name} to {name}")), "{name} is not in Icons.named");
     }
 }
+
+/// The glyphs of a gemie's chat toolbar (ChatGPT's call button and the vertical "more"): the outlined handset, which is Remix's `phone-line`
+/// (`phoneFill` stays the end-call handset), and the vertical three dots, Remix's `more-2-line` under the name `moreVertical`.
+#[test]
+fn the_chat_toolbar_glyphs_are_in_the_set() {
+    let icons = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui/Icons.kt"),
+    )
+    .expect("Icons.kt");
+    for (name, component) in [
+        ("phone", "RiPhoneLine"),
+        ("moreVertical", "RiMore2Line"),
+        ("phoneFill", "RiPhoneFill"),
+        ("more", "RiMoreLine"),
+    ] {
+        let line = icons
+            .lines()
+            .find(|l| l.trim_start().starts_with(&format!("val {name} ")))
+            .unwrap_or_else(|| panic!("{name} is not in Icons.kt"));
+        assert!(!line.contains("listOf()"), "{name} has no path in Icons.kt");
+        assert!(icons.contains(&format!("/** `.{name}`: {component}. */")), "{name} is not {component}");
+    }
+    assert!(
+        icons.contains("\"phone\" -> phone to phoneFill"),
+        "a tab named phone is selected as the filled handset"
+    );
+    assert!(icons.contains("\"moreVertical\" -> moreVertical to moreVertical"));
+}
+
+/// `Icon(.phone)` and `Icon(.moreVertical)` draw their own glyphs on Android: neither was a name of the set (`.moreVertical` has no Remix
+/// component of that name, so it is an alias of `more-2`), and the DOM imports the same Remix components.
+#[test]
+fn the_chat_toolbar_glyphs_are_named_in_a_program() {
+    let root = std::env::temp_dir().join(format!("bloom-native-toolbar-glyphs-{}", std::process::id()));
+    let module = root.join("Sources/Glyphs");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Glyphs\",\n  platforms: [.android(26)],\n  targets: [.module(\"Glyphs\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("Glyphs.bloom"),
+        "public struct Bar: View {\n  public var body: some View {\n    HStack {\n      Icon(.phone)\n      Icon(.moreVertical)\n    }\n  }\n}\n",
+    )
+    .expect("source");
+    let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|f| f.text.as_str()).collect();
+    assert!(text.contains("Icons.phone"), "{text}");
+    assert!(text.contains("Icons.moreVertical"), "{text}");
+}
+
+/// Every tab icon of the set that has a filled form in Bloom's icon sources selects as it: the bar swaps a tab's outline for the fill when
+/// it comes to the front (ChatGPT's does, for all three of its tabs), so a glyph with a Remix `Fill` twin must not map to itself. The few
+/// that do are controls, not tabs (a plus, a check, a chevron, a cross, a microphone), where an outline is the right selected form too.
+#[test]
+fn every_tab_glyph_with_a_filled_twin_selects_as_it() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let icons =
+        std::fs::read_to_string(root.join("runtime/android/so/oxy/bloom/ui/Icons.kt")).expect("Icons.kt");
+    let remix = root.join("../../../../src/icons/remix");
+    let controls = ["add", "arrowDownS", "check", "closeCircle", "mic2", "micOff", "verifiedBadgeLine"];
+    let mut plain = Vec::new();
+    for line in icons.lines() {
+        let Some(rest) = line.trim_start().strip_prefix('"') else { continue };
+        let Some((name, mapping)) = rest.split_once("\" -> ") else { continue };
+        let Some((line_form, fill_form)) = mapping.split_once(" to ") else { continue };
+        if name.ends_with("Fill") || line_form != fill_form || controls.contains(&name) {
+            continue;
+        }
+        let base: String = name
+            .strip_suffix("Line")
+            .unwrap_or(name)
+            .chars()
+            .enumerate()
+            .map(|(i, c)| if i == 0 { c.to_ascii_uppercase() } else { c })
+            .collect();
+        if remix.join(format!("Ri{base}Fill.tsx")).is_file() {
+            plain.push(name.to_string());
+        }
+    }
+    assert!(plain.is_empty(), "these tab glyphs have a filled twin and select as their outline: {plain:?}");
+    // The ones a tab bar draws: the sparkle, the robot, the bell, the house and a chat each select as their fill.
+    for pair in [
+        "sparkling\" -> sparkling to sparklingFill",
+        "robot2\" -> robot2 to robot2Fill",
+        "notification3\" -> notification3 to notification3Fill",
+        "home\" -> home to homeFill",
+        "chat3\" -> chat3 to chat3Fill",
+        "user\" -> user to userFill",
+    ] {
+        assert!(icons.contains(pair), "{pair}");
+    }
+}

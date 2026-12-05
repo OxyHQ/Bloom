@@ -2636,20 +2636,27 @@ impl<'a> Emitter<'a> {
         if !info.has_payload() {
             // `enum Tab: String` / `enum Level: Int` (Swift's raw values): each case holds its
             // `rawValue`, which `Tab(rawValue:)` finds it by.
-            let raws: Vec<Option<String>> =
-                match self.file.checked.defs.iter().find(|d| d.name == *name).map(|d| &d.kind) {
-                    Some(bloom_lang::backend::DefKind::Enum(variants)) => variants
-                        .iter()
-                        .map(|v| match &v.raw {
-                            Some(bloom_lang::backend::RawValue::Str(s)) => {
-                                Some(format!("{s:?}").replace('$', "\\$"))
-                            }
-                            Some(bloom_lang::backend::RawValue::Int(n)) => Some(format!("{n}L")),
-                            _ => None,
-                        })
-                        .collect(),
-                    _ => Vec::new(),
-                };
+            // (The enum by its name and kind: a struct of the standard library of the same name, `Tab`, is not it.)
+            let raws: Vec<Option<String>> = match self
+                .file
+                .checked
+                .defs
+                .iter()
+                .find(|d| d.name == *name && matches!(d.kind, bloom_lang::backend::DefKind::Enum(_)))
+                .map(|d| &d.kind)
+            {
+                Some(bloom_lang::backend::DefKind::Enum(variants)) => variants
+                    .iter()
+                    .map(|v| match &v.raw {
+                        Some(bloom_lang::backend::RawValue::Str(s)) => {
+                            Some(format!("{s:?}").replace('$', "\\$"))
+                        }
+                        Some(bloom_lang::backend::RawValue::Int(n)) => Some(format!("{n}L")),
+                        _ => None,
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            };
             let raw_ty = match self
                 .file
                 .checked
@@ -5776,6 +5783,8 @@ impl<'a> Emitter<'a> {
                     };
                     if chain.name == "Composer" {
                         self.composer_slots = self.composer_pill_slots(chain.call, indent + 1);
+                    } else if let Some(held) = self.composer_attachments_held(chain.call) {
+                        self.composer_slots.insert("hasAttachments".into(), held);
                     }
                     if extras.is_empty() {
                         let drawn = self.view_expr(&view, indent, outer);
@@ -5783,6 +5792,7 @@ impl<'a> Emitter<'a> {
                         drawn
                     } else {
                         let bar = self.view_expr(&view, indent + 1, outer);
+                        self.composer_slots.clear();
                         // Suggestions, a banner and the attachments over the bar, as one stack.
                         let p = pad(indent);
                         Some(format!(
@@ -6509,6 +6519,7 @@ impl<'a> Emitter<'a> {
         // viewport: a stack at its root scrolls in a `ScrollView`, which keeps the chrome's room at
         // either end (a list at the root scrolls itself). `content` and `none` leave it as it is.
         let mut scrolls = root == "VStack";
+        let mut scroll_asked = false;
         // The screen's own arguments (not its top toolbar's): `.ownScreen()` and `.screenBackground(…)`.
         let mut own: Vec<String> = Vec::new();
         for (name, call) in mods {
@@ -6547,7 +6558,7 @@ impl<'a> Emitter<'a> {
                                         "scrollEdge" => (
                                             "bottomToolbarScrollEdge",
                                             "ScrollEdge",
-                                            &["auto", "none", "soft"],
+                                            &["auto", "none", "soft", "softToolbar"],
                                         ),
                                         "keyboard" => (
                                             "bottomToolbarKeyboard",
@@ -6616,6 +6627,7 @@ impl<'a> Emitter<'a> {
                     }
                 }
                 "screenScroll" => {
+                    scroll_asked = true;
                     scrolls = root == "VStack"
                         && match call.args.first().map(|a| &a.value.kind) {
                             Some(ExprKind::ImplicitMember(m)) => m.name.as_str() == "auto",
@@ -6846,7 +6858,17 @@ impl<'a> Emitter<'a> {
                 args.join(", ")
             )
         };
-        let drawn = if scrolls {
+        // A root stack that holds a scroll that grows (`VStack { Header(); ScrollView { … }.grow() }`) is already the screen's canvas: the list
+        // takes what the header leaves, and wrapped in a second vertical scroll it would have no height (it draws nothing). A list without
+        // `.grow()` under other views is the screen's scroll as before (`virtual_list_in_screen`). `.screenScroll(.auto)` asks for the wrapper by name.
+        let holds_scroll = !scroll_asked && {
+            let child = pad(indent + 1);
+            drawn.lines().any(|l| {
+                l.strip_prefix(child.as_str())
+                    .is_some_and(|rest| rest.starts_with("ScrollView(") && rest.contains("weight("))
+            })
+        };
+        let drawn = if scrolls && !holds_scroll {
             let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
             format!("{p}ScrollView {{\n{inner}{p}}}\n")
         } else {
@@ -7778,6 +7800,13 @@ impl<'a> Emitter<'a> {
                 ("AiChatMessageLine", None) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
                     positional += 1;
                     children.push(&a.value);
+                    continue;
+                }
+                // Whether the composer holds files to send (the `attachments` option, non-empty): the action is then send even with an
+                // empty draft. The slots hold it as the Kotlin condition; with no `attachments` option it is `false`.
+                ("PortableComposer", Some("hasAttachments")) => {
+                    let held = self.composer_slots.get("hasAttachments").cloned();
+                    args.push(format!("hasAttachments = {}", held.unwrap_or_else(|| "false".to_string())));
                     continue;
                 }
                 // A composer's own parts (`leading`, `modeControl`, `trailing`, `emptyAction`): a view held as a
@@ -8885,8 +8914,11 @@ impl<'a> Emitter<'a> {
         }
         // `Button(Icon(.more))`: an icon-only button, React's square (`isSquare`, the icon
         // variant): as wide as it is high, with the icon button's glyph.
+        // The button holds one icon, or one view that is one (`Button(MyGlyph(kind))` with `MyGlyph`'s body an `Icon`), or says it is (`.iconOnly()`, which is
+        // already an argument above and is not repeated).
         if node == "Button"
-            && matches!(call.args.as_slice(), [a] if a.label.is_none() && unwind(&a.value).is_some_and(|c| c.name == "Icon"))
+            && !args.iter().any(|a| a.starts_with("iconOnly = "))
+            && matches!(call.args.as_slice(), [a] if a.label.is_none() && unwind(&a.value).is_some_and(|c| c.name == "Icon" || self.decls.icon_views.contains(c.name)))
         {
             args.push("iconOnly = true".into());
         }
@@ -9136,6 +9168,17 @@ impl<'a> Emitter<'a> {
         out
     }
 
+    /// Whether a composer's `attachments` option holds files, as a Kotlin condition (`attachments.isNotEmpty()`), or `None` when the
+    /// composer has no such option: what makes its action send while the draft is empty.
+    fn composer_attachments_held(&mut self, call: &Call) -> Option<String> {
+        let Some(ExprKind::Record(fields)) = call.args.get(1).map(|a| &a.value.kind) else { return None };
+        let files = fields.iter().find_map(|f| match f {
+            RecordEntry::Field { key, value } if key.name == "attachments" => Some(value),
+            _ => None,
+        })?;
+        Some(format!("{}.isNotEmpty()", wrap_postfix(&self.expr(files))))
+    }
+
     /// The slots a pill `Composer`'s options draw: `attachments` (the app's list of structs, with `onRemoveAttachment`) as the
     /// tile row in the card, `suggestions` (with `onSelectSuggestion`) over the card, and `recording` (a Bool, with `levels` and
     /// `onCancelRecording`, `onStopRecording`, `onSendRecording`) as the row that takes the field's place.
@@ -9153,6 +9196,9 @@ impl<'a> Emitter<'a> {
             })
         };
         let p = pad(indent);
+        if let Some(held) = self.composer_attachments_held(call) {
+            slots.insert("hasAttachments".into(), held);
+        }
         if let Some(files) = find("attachments") {
             let rows = self.struct_list(files, "ComposerTile", &["id", "name", "kind", "src"], "attachments");
             let remove = find("onRemoveAttachment").map(|r| self.handler(r));

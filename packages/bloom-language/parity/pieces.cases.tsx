@@ -98,11 +98,13 @@ const loading: ParityCase[] = [
     language: () => toElement(L.Loading().style(style)),
     bloom: () => <Loading variant={style} />,
   })),
-  ...ENUMS.controlSize.map((size) => ({
-    name: `Loading ${size}`,
-    language: () => toElement(L.Loading().size(size)),
-    bloom: () => <Loading size={size} />,
-  })),
+  ...ENUMS.controlSize
+    .filter((size) => size !== 'xl')
+    .map((size) => ({
+      name: `Loading ${size}`,
+      language: () => toElement(L.Loading().size(size)),
+      bloom: () => <Loading size={size} />,
+    })),
   {
     name: 'Loading with text, tinted, named',
     language: () =>

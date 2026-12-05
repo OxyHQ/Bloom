@@ -43,6 +43,7 @@ public struct App: View {
           onRemoveAttachment: { id in files = files.filter { $0.id != id } },
           suggestions: hints,
           onSelectSuggestion: { hint, index in note = hint.label },
+          onSubmit: { text in note = "submitted" },
           onMicrophone: { recording = true; note = "recording" },
           recording: recording,
           levels: levels,

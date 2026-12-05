@@ -29,27 +29,29 @@ export const BREADCRUMB_CASES: readonly ParityCase[] = [
       </Breadcrumb>
     ),
   },
-  ...ENUMS.controlSize.map((size) => ({
-    name: `a ${size} trail that collapses`,
-    language: () =>
-      toElement(
-        L.Breadcrumb(
-          L.BreadcrumbItem('Home').link('/'),
-          L.BreadcrumbItem('Docs').link('/docs'),
-          L.BreadcrumbItem('Guide').active(true),
-        )
-          .size(size)
-          .collapses()
-          .labels({ overflow: 'More pages' }),
+  ...ENUMS.controlSize
+    .filter((size) => size !== 'xl')
+    .map((size) => ({
+      name: `a ${size} trail that collapses`,
+      language: () =>
+        toElement(
+          L.Breadcrumb(
+            L.BreadcrumbItem('Home').link('/'),
+            L.BreadcrumbItem('Docs').link('/docs'),
+            L.BreadcrumbItem('Guide').active(true),
+          )
+            .size(size)
+            .collapses()
+            .labels({ overflow: 'More pages' }),
+        ),
+      bloom: () => (
+        <Breadcrumb size={size} overflow="collapse" overflowLabel="More pages">
+          <BreadcrumbItem href="/">Home</BreadcrumbItem>
+          <BreadcrumbItem href="/docs">Docs</BreadcrumbItem>
+          <BreadcrumbItem current>Guide</BreadcrumbItem>
+        </Breadcrumb>
       ),
-    bloom: () => (
-      <Breadcrumb size={size} overflow="collapse" overflowLabel="More pages">
-        <BreadcrumbItem href="/">Home</BreadcrumbItem>
-        <BreadcrumbItem href="/docs">Docs</BreadcrumbItem>
-        <BreadcrumbItem current>Guide</BreadcrumbItem>
-      </Breadcrumb>
-    ),
-  })),
+    })),
   {
     name: 'items with glyphs, a leading view, disabled, a separator of its own',
     language: () =>

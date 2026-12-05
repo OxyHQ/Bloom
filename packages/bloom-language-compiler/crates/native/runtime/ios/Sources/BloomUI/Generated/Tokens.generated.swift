@@ -1161,12 +1161,13 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .off }
   }
 
-  /// `controlSize`: 4 token(s).
+  /// `controlSize`: 5 token(s).
   public enum ControlSize: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case xs = "xs"
     case sm = "sm"
     case md = "md"
     case lg = "lg"
+    case xl = "xl"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .xs }
@@ -3644,11 +3645,12 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .sm }
   }
 
-  /// `topToolbarPresentation`: 3 token(s).
+  /// `topToolbarPresentation`: 4 token(s).
   public enum TopToolbarPresentation: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case floating = "floating"
     case bar = "bar"
     case navigation = "navigation"
+    case content = "content"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .floating }

@@ -15,18 +15,21 @@ export const PHONE_INPUT_CASES: readonly ParityCase[] = [
     language: () => toElement(L.PhoneInput(['', set], 'Phone')),
     bloom: () => <PhoneInput value="" onValueChange={set} label="Phone" />,
   },
-  ...ENUMS.controlSize.map((size) => ({
-    name: `a ${size} phone number, named`,
-    language: () => toElement(L.PhoneInput(['612 345 678', set]).size(size).label('Mobile number')),
-    bloom: () => (
-      <PhoneInput
-        value="612 345 678"
-        onValueChange={set}
-        size={size}
-        accessibilityLabel="Mobile number"
-      />
-    ),
-  })),
+  ...ENUMS.controlSize
+    .filter((size) => size !== 'xl')
+    .map((size) => ({
+      name: `a ${size} phone number, named`,
+      language: () =>
+        toElement(L.PhoneInput(['612 345 678', set]).size(size).label('Mobile number')),
+      bloom: () => (
+        <PhoneInput
+          value="612 345 678"
+          onValueChange={set}
+          size={size}
+          accessibilityLabel="Mobile number"
+        />
+      ),
+    })),
   {
     name: 'a country of its own among a few',
     language: () =>

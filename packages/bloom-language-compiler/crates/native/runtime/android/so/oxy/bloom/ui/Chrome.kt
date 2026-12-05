@@ -75,6 +75,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -122,8 +124,13 @@ enum class TitleLayout { inline, stacked }
 /** `.titleAppearance(…)`: the label as plain text or in a glass capsule (over the visual's foot when stacked and centred). */
 enum class TitleAppearance { plain, capsule }
 
-/** The floating islands or a full-width navigation bar. */
-enum class TopToolbarPresentation { floating, bar, navigation }
+/**
+ * The floating islands, a full-width navigation bar, or `content`: a bar that is the view's own (`TopToolbar(Header()).presentation(.content)`), with
+ * no islands, no title and no capsule, the view across the whole row below the status bar (a drawer's logo, title and row of buttons). It takes the room
+ * its content measures, over which the page's content scrolls (`.scrollEdge(.softToolbar)` fades it into the bar); its `scrollEdge` is `none`,
+ * `soft` or `softToolbar` (a veil under it has no row to follow).
+ */
+enum class TopToolbarPresentation { floating, bar, navigation, content }
 
 /**
  * `TopToolbar(…).titleReveal(…)`: when the top toolbar's title shows. `always` and `auto` (a top toolbar with no
@@ -153,6 +160,9 @@ val SOFT_EDGE_EXTENSION = 40.dp
 /** The length of `softToolbar`'s fade above the top toolbar's foot. */
 val SOFT_EDGE_TOOLBAR = 56.dp
 
+/** Set by the screen's chrome for a `content` top toolbar to tell the room it measured (the screen starts its content's rows below it). */
+internal val LocalTopToolbarContentHeight = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Dp>?> { null }
+
 /** The placement of the screen's top toolbar, for a top toolbar that has no `.scrollEdge` of its own to choose its default by. */
 internal val LocalTopToolbarPlacement = staticCompositionLocalOf { ChromePlacement.inset }
 
@@ -163,10 +173,10 @@ internal val LocalSoftEdge = staticCompositionLocalOf<androidx.compose.runtime.M
 
 /**
  * The content taken to transparent at the top ([topFrom] to [topTo]: clear above `from`, whole below `to`) and at the bottom
- * ([bottomLength] up from the window's foot), on a smoothstep sampled at 17 stops, so that neither end has a slope: what the
+ * ([bottomLength] up from [bottomHold] above the window's foot, all clear below that), on a smoothstep sampled at 17 stops, so that neither end has a slope: what the
  * page's own colour shows through, with no band of another colour (Apple's soft scroll edge). A null edge is left alone.
  */
-internal fun Modifier.softEdges(topFrom: Dp?, topTo: Dp?, bottomLength: Dp?): Modifier =
+internal fun Modifier.softEdges(topFrom: Dp?, topTo: Dp?, bottomLength: Dp?, bottomHold: Dp = 0.dp): Modifier =
   if (topTo == null && bottomLength == null) this
   else graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
     drawContent()
@@ -180,10 +190,12 @@ internal fun Modifier.softEdges(topFrom: Dp?, topTo: Dp?, bottomLength: Dp?): Mo
       for (i in 0..steps) stops.add(((from + (to - from) * i / steps) / h) to Color.Black.copy(alpha = smoothstep(i.toFloat() / steps)))
     } else stops.add(0f to Color.Black)
     if (bottomLength != null) {
-      val length = bottomLength.toPx().coerceIn(1f, h)
+      // Whole above `h - hold - length`, clear from `h - hold` down (the hold is the bar's room the fade does not need: all of it clear).
+      val hold = bottomHold.toPx().coerceIn(0f, h - 1f)
+      val length = bottomLength.toPx().coerceIn(1f, h - hold)
       val last = stops.last().first
       for (i in 0..steps) {
-        val at = ((h - length) + length * i / steps) / h
+        val at = ((h - hold - length) + length * i / steps) / h
         stops.add(maxOf(at, last) to Color.Black.copy(alpha = 1f - smoothstep(i.toFloat() / steps)))
       }
     } else stops.add(1f to Color.Black)
@@ -233,12 +245,29 @@ object ChromeMetrics {
   val highlightInset = 4.dp
   /** `ROW_PAD_H`: the tabs' row, in from the capsule's ends. */
   val rowPad = 4.dp
-  /** `MAX_EXPANDED_ITEM_WIDTH`: a tab's comfortable width. */
-  val bareCellWidth = 108.dp
+  /**
+   * The bare bar (`.tabBarStyle(.bare)`), measured against ChatGPT's on a 420 dpi screen (1080 px wide, 2.625 px per dp): the plate behind the tab in
+   * front is 201 x 131 px (76.5 x 50 dp), the tabs' centres 311 px apart (118.5 dp), the plate's foot 127.5 px above the window's foot with the
+   * gesture area at 24 dp (so 24.6 dp above the bar's gap), and what sits over the bar (the composer) clears the plate by 30.5 px (11.6 dp).
+   * `bareCellWidth` is a tab's width, `bareHighlightWidth` and `bareHighlightHeight` the plate's (its height is the rail's), `bareBottomGap` the
+   * room under the rail past [barBottomGap], `bareContentGap` the room the content keeps above the plate, `bareIcon` the glyph (its visible shape
+   * is 61 px across in ChatGPT's inactive tab), `bareBadge` the dot of [TabBadge.dot] and `bareBadgeRing` the cut round it that keeps the glyph from touching it.
+   */
+  val bareCellWidth = 118.5.dp
   val bareRailHeight = 50.dp
-  val bareHighlightWidth = 70.dp
-  val bareHighlightHeight = 46.dp
-  val bareBottomGap = 6.dp
+  val bareHighlightWidth = 76.5.dp
+  val bareHighlightHeight = 50.dp
+  val bareBottomGap = 24.6.dp
+  val bareContentGap = 11.6.dp
+  val bareIcon = 24.dp
+  val bareBadge = 6.5.dp
+  val bareBadgeRing = 1.5.dp
+  /**
+   * The plate's fill: opaque and neutral, whatever the page behind it (an ambient glow, a tinted page) is. Dark is ChatGPT's measured `#1f1f1f`;
+   * light is the same weight of black over white (12 %), not measured against a capture.
+   */
+  val barePlateDark = Color(0xFF1F1F1F)
+  val barePlateLight = Color(0xFFE0E0E0)
   val maxItem = 88.dp
   /** `ICON_SIZE` and `LABEL_FONT_SIZE`, `LABEL_HEIGHT`, `ITEM_GAP`. */
   val tabIcon = 21.dp
@@ -281,6 +310,8 @@ class BarItem(
   val icon: IconData?,
   val activeIcon: IconData?,
   val glyph: (@Composable (selected: Boolean) -> Unit)? = null,
+  /** `Tab(...).badge(...)`: a dot or a count on the glyph, announced as new activity. */
+  val badge: TabBadge? = null,
 )
 
 enum class BottomBarStyle { glass, bare }
@@ -295,11 +326,12 @@ fun barBottomGap(): Dp {
   return max(inset, ChromeMetrics.edgeGap)
 }
 
-/** What the bar covers above the window's bottom edge (its gap and its height; the bare bar's rail is its own, with a gap more). */
+/** What the bar covers above the window's bottom edge (its gap and its height), and with the bare bar the room its plate keeps from the content over it. */
 @Composable
 fun barFootprint(appearance: BottomBarStyle = BottomBarStyle.glass): Dp =
-  if (appearance == BottomBarStyle.bare) barBottomGap() + ChromeMetrics.bareBottomGap + ChromeMetrics.bareRailHeight
-  else barBottomGap() + ChromeMetrics.barHeight
+  if (appearance == BottomBarStyle.bare) {
+    barBottomGap() + ChromeMetrics.bareBottomGap + ChromeMetrics.bareRailHeight + ChromeMetrics.bareContentGap
+  } else barBottomGap() + ChromeMetrics.barHeight
 
 /**
  * Bloom's floating bottom bar: the tabs in one glass capsule (the window's lens: the content shows
@@ -385,20 +417,23 @@ internal fun TabCapsule(items: List<BarItem>, selected: Int, onSelect: (Int) -> 
     if (selected >= 0 || drag != null) {
       val highlightWidth = if (bare) min(item, m.bareHighlightWidth) else item
       val shade = if (LocalDark.current) 0.3f else 0.1f
+      // The bare plate is opaque and neutral: the field behind a screen (an ambient glow) never tints it.
+      val fill = if (bare) (if (LocalDark.current) m.barePlateDark else m.barePlateLight) else Color.Black.copy(alpha = shade)
       Box(
         Modifier
           .offset(x = m.rowPad + item * slide + (item - highlightWidth) / 2, y = (railHeight - highlightHeight) / 2)
           .width(highlightWidth)
           .height(highlightHeight)
           .clip(RoundedCornerShape(50))
-          .background(Color.Black.copy(alpha = shade)),
+          .background(fill),
       )
     }
     Row(Modifier.fillMaxSize().padding(horizontal = m.rowPad), verticalAlignment = Alignment.CenterVertically) {
       for ((index, tab) in items.withIndex()) {
         val on = index == (drag?.roundToInt() ?: selected)
-        // The tab in front is the accent's, on its plate or in its capsule (the Codex captures: violet, purple, green).
-        val tint = if (on) Colors.primary else Colors.foreground
+        // The tab in front: the accent's in the glass capsule; on the bare bar's plate, the foreground, as ChatGPT draws it (its filled glyph, white).
+        val tint = if (on && !bare) Colors.primary else Colors.foreground
+        val iconSize = if (bare) m.bareIcon else m.tabIcon
         Column(
           Modifier
             .width(item)
@@ -408,18 +443,20 @@ internal fun TabCapsule(items: List<BarItem>, selected: Int, onSelect: (Int) -> 
               onSelect(index)
             }
             .semantics {
-              contentDescription = tab.title
+              // A badge says that something is new there: heard after the tab's name. (Not as a state description: that would
+              // replace "selected", which a screen reader says of a tab.)
+              contentDescription = tab.badge?.let { "${tab.title}, ${it.announcement()}" } ?: tab.title
               role = Role.Tab
               this.selected = index == selected
             },
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.Center,
         ) {
-          Box(Modifier.size(m.tabIcon), contentAlignment = Alignment.Center) {
+          TabGlyphBox(tab.badge, iconSize, if (bare) m.bareBadge else 6.dp) { cut ->
             val glyph = tab.glyph
             when {
               glyph != null -> glyph(on)
-              else -> (if (on) tab.activeIcon ?: tab.icon else tab.icon)?.let { GlyphOf(it, m.tabIcon, tint) }
+              else -> (if (on) tab.activeIcon ?: tab.icon else tab.icon)?.let { GlyphOf(it, iconSize, tint, cut) }
             }
           }
           if (!bare) {
@@ -455,6 +492,79 @@ internal fun TabCapsule(items: List<BarItem>, selected: Int, onSelect: (Int) -> 
   }
 }
 
+/** The tone of a tab's badge, by the role it speaks for. */
+enum class TabBadgeTone { accent, success, warning, danger, info }
+
+/** A mark on a tab that something new is there: a dot ([TabBadge.dot]) or a number ([TabBadge.count]), in a tone. */
+class TabBadge(val count: Long = 0, val tone: TabBadgeTone = TabBadgeTone.accent) {
+  /** The same badge in another tone. */
+  fun tinted(tone: TabBadgeTone): TabBadge = TabBadge(count, tone)
+
+  /** What a screen reader says of a tab that has it. */
+  fun announcement(): String = if (count > 0) "${if (count > 99) "99+" else count.toString()} new" else "New activity"
+}
+
+/** `TabBadge.dot`: the standard library's static members are top-level here, named `Type__member` (as `Double__pi`). */
+val TabBadge__dot: TabBadge get() = TabBadge()
+
+/** `TabBadge.count(3)`. */
+fun TabBadge__count(count: Long): TabBadge = TabBadge(count)
+
+@Composable
+private fun TabBadgeTone.color(): Color = when (this) {
+  TabBadgeTone.accent -> Colors.primary
+  TabBadgeTone.success -> Colors.success
+  TabBadgeTone.warning -> Colors.warning
+  TabBadgeTone.danger -> Colors.error
+  TabBadgeTone.info -> Colors.info
+}
+
+/** Where a badge sits on its glyph and what it cuts out of it: the badge's box, in dp from the glyph's top left, and the ring left clear round it. */
+internal class BadgeCut(val left: Dp, val top: Dp, val width: Dp, val height: Dp, val ring: Dp)
+
+/**
+ * A tab's glyph box ([size] square) with its [badge] at the glyph's top end: a dot [dot] across (ChatGPT's, 17 px on a 420 dpi screen) or a
+ * number in a pill, over a cut in the glyph a ring wide ([ChromeMetrics.bareBadgeRing]) so that the dot never touches it. With no badge, the box alone.
+ * The box keeps the glyph's own size in the tab's layout; the badge hangs from its corner (drawn, not clipped, outside the box). [glyph] is told
+ * where to leave the cut. (No layer and no custom layout: either one made the tab's merged semantics lose "selected".)
+ */
+@Composable
+private fun TabGlyphBox(badge: TabBadge?, size: Dp, dot: Dp, glyph: @Composable (BadgeCut?) -> Unit) {
+  if (badge == null) {
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) { glyph(null) }
+    return
+  }
+  val tone = badge.tone.color()
+  val ring = ChromeMetrics.bareBadgeRing
+  val pill = badge.count > 0
+  val label = if (badge.count > 99) "99+" else badge.count.toString()
+  // ChatGPT's dot sits with its centre 26 px (about 10 dp) right of and above the glyph's centre, on a 23 dp glyph: 0.86 of the glyph's half.
+  val reach = size / 2 * 0.86f
+  // A number's pill is 16 high and as wide as its digits ask (a comfortable estimate: the cut must be known before the text is measured).
+  val width = if (!pill) dot else when (label.length) { 1 -> 16.dp; 2 -> 22.dp; else -> 30.dp }
+  val height = if (pill) 16.dp else dot
+  val cut = BadgeCut(size / 2 + reach - width / 2, size / 2 - reach - height / 2, width, height, ring)
+  val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+  val numberStyle = Font.caption2.copy(fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, color = Colors.onPrimary, fontFamily = BloomFonts.sans())
+  // The badge is drawn over the glyph and adds no semantics node of its own: the tab's description names it, and a child node would split the
+  // tab's merged node (its role, its "selected" and its description) in two.
+  Box(
+    Modifier.size(size).drawWithContent {
+      drawContent()
+      val w = width.toPx()
+      val h = height.toPx()
+      val left = (size / 2 + reach).toPx() - w / 2
+      val top = (size / 2 - reach).toPx() - h / 2
+      drawRoundRect(tone, Offset(left, top), Size(w, h), androidx.compose.ui.geometry.CornerRadius(h / 2, h / 2))
+      if (pill) {
+        val text = measurer.measure(label, numberStyle, maxLines = 1)
+        drawText(text, topLeft = Offset(left + (w - text.size.width) / 2, top + (h - text.size.height) / 2))
+      }
+    },
+    contentAlignment = Alignment.Center,
+  ) { glyph(cut) }
+}
+
 /** The action beside the bar: a squircle of the bar's height, the accent's glass, its glyph on it. */
 @Composable
 private fun BarActionButton(action: BarAction) {
@@ -480,17 +590,34 @@ fun FAB(modifier: Modifier = Modifier, label: String? = null, onPress: (() -> Un
 
 /** A glyph at a size in dp (the icon scale's sizes are tokens; the chrome's are Bloom's numbers). */
 @Composable
-internal fun GlyphOf(icon: IconData, size: Dp, color: Color) {
+internal fun GlyphOf(icon: IconData, size: Dp, color: Color, cut: BadgeCut? = null) {
   Canvas(Modifier.size(size)) {
     val s = this.size.width / icon.width
-    scale(s, s, pivot = Offset.Zero) {
-      for (p in icon.parsed) {
-        if (icon.stroke != null) {
-          drawPath(p, color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = icon.stroke))
-        } else {
-          drawPath(p, color)
+    val draw: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = {
+      scale(s, s, pivot = Offset.Zero) {
+        for (p in icon.parsed) {
+          if (icon.stroke != null) {
+            drawPath(p, color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = icon.stroke))
+          } else {
+            drawPath(p, color)
+          }
         }
       }
+    }
+    if (cut == null) {
+      draw()
+    } else {
+      // A badge on the glyph leaves a ring of the page round itself: the glyph is drawn but for the badge's box grown by the ring.
+      val grow = cut.ring.toPx()
+      val hole = Path().apply {
+        addRoundRect(
+          androidx.compose.ui.geometry.RoundRect(
+            cut.left.toPx() - grow, cut.top.toPx() - grow, (cut.left + cut.width).toPx() + grow, (cut.top + cut.height).toPx() + grow,
+            androidx.compose.ui.geometry.CornerRadius(cut.height.toPx() / 2 + grow),
+          ),
+        )
+      }
+      clipPath(hole, androidx.compose.ui.graphics.ClipOp.Difference) { draw() }
     }
   }
 }
@@ -549,13 +676,25 @@ fun TopToolbar(
   // Behind the islands, from the window's top (over the status bar) to the top toolbar's foot: the
   // scrim (`.scrollEdge`), fading out as the top toolbar docks, and the docked top toolbar's opaque fill.
   val floating = presentation == TopToolbarPresentation.floating
+  // A bar that is the view's own (`.presentation(.content)`): no islands, no title, no veil; its edge is the soft fade or none.
+  val free = presentation == TopToolbarPresentation.content
   val stackedVisual = titleVisual != null && titleLayout == TitleLayout.stacked
   // A top toolbar over an overlay screen fades the content into the page by default (`soft`); the others keep the veil (`auto`).
-  val edge = scrollEdge ?: if (LocalTopToolbarPlacement.current == ChromePlacement.overlay) ScrollEdge.soft else ScrollEdge.auto
+  val edge = scrollEdge ?: if (free) ScrollEdge.none else if (LocalTopToolbarPlacement.current == ChromePlacement.overlay) ScrollEdge.soft else ScrollEdge.auto
   val softEdge = LocalSoftEdge.current
-  androidx.compose.runtime.DisposableEffect(softEdge, edge, floating) {
-    softEdge?.value = if (floating && (edge == ScrollEdge.soft || edge == ScrollEdge.softToolbar)) edge else null
+  androidx.compose.runtime.DisposableEffect(softEdge, edge, floating, free) {
+    softEdge?.value = if ((floating || free) && (edge == ScrollEdge.soft || edge == ScrollEdge.softToolbar)) edge else null
     onDispose { softEdge?.value = null }
+  }
+  if (free) {
+    // The view across the row, as it is: the bar's room is what it measures (told to the screen, whose content starts below it).
+    val room = LocalTopToolbarContentHeight.current
+    val density = LocalDensity.current
+    androidx.compose.runtime.DisposableEffect(room) { onDispose { room?.value = 0.dp } }
+    Box(
+      modifier.fillMaxWidth().onSizeChanged { size -> room?.value = with(density) { size.height.toDp() } },
+    ) { titleView?.invoke() }
+    return
   }
   val progressive = floating && edge == ScrollEdge.auto
   if (scroll != null && (docking || !floating || (edge != ScrollEdge.none && edge != ScrollEdge.soft && edge != ScrollEdge.softToolbar))) {
@@ -1088,11 +1227,19 @@ private fun ScreenChromeLayers(
   val pushed = LocalPushedScreen.current
   val band = if (pushed) ChromeMetrics.pushedLift + ChromeMetrics.topToolbarBand + ChromeMetrics.pushedFoot else ChromeMetrics.topToolbarBand
   val statusTop = if (behindStatus) WindowInsets.statusBars.union(WindowInsets.displayCutout).exclude(LocalAppConsumedInsets.current).asPaddingValues().calculateTopPadding() else 0.dp
-  val top = if (topToolbar != null) outer.top + statusTop + band else outer.top
+  // A `content` top toolbar (`.presentation(.content)`) tells the room its own view measured: that is its band.
+  val contentBand = remember { mutableStateOf(0.dp) }
+  val top = if (topToolbar != null) outer.top + statusTop + (if (contentBand.value > 0.dp) contentBand.value else band) else outer.top
   // The edge veil and all optical chrome sample the same content layer. The content
   // itself never receives this reference, so glass cannot record itself recursively.
   val api = android.os.Build.VERSION.SDK_INT
-  val opticalBottomToolbar = overlaysBottomToolbar && bottomToolbarScrollEdge != ScrollEdge.none && bottomToolbarScrollEdge != ScrollEdge.soft && bottomToolbarScrollEdge != ScrollEdge.softToolbar
+  // Whether the top toolbar says `soft` or `softToolbar`: the content fades into the page under it (`LocalSoftEdge`, set by the top toolbar).
+  val softEdge = remember { mutableStateOf<ScrollEdge?>(null) }
+  val topSoft = if (drawnTopToolbar != null) softEdge.value else null
+  // The bottom toolbar's edge: its own option, or, when it names none (`auto`), the screen's `.scrollEdge(.softToolbar)`, which fades the content
+  // into both bars.
+  val bottomEdge = if (bottomToolbarScrollEdge == ScrollEdge.auto && topSoft == ScrollEdge.softToolbar) ScrollEdge.softToolbar else bottomToolbarScrollEdge
+  val opticalBottomToolbar = overlaysBottomToolbar && bottomEdge != ScrollEdge.none && bottomEdge != ScrollEdge.soft && bottomEdge != ScrollEdge.softToolbar
   val followsIme = overlaysBottomToolbar && keyboardPolicy == BottomToolbarKeyboard.follow
   val needsSource = (api >= 31 && ((progressiveTopToolbar && drawnTopToolbar != null) || opticalBottomToolbar)) ||
     (api >= 33 && (drawnTopToolbar != null || showsBottomToolbar))
@@ -1101,11 +1248,8 @@ private fun ScreenChromeLayers(
     val base = background ?: LocalBacking.current ?: Colors.page
     remember(layer, base) { ScreenBackdrop(layer, base) }
   } else null
-  // Whether the top toolbar says `soft`: the content fades into the page under it (`LocalSoftEdge`, set by the top toolbar).
-  val softEdge = remember { mutableStateOf<ScrollEdge?>(null) }
-  val topSoft = if (drawnTopToolbar != null) softEdge.value else null
   // Both edges, in the safe areas: the bottom's too when the bottom toolbar asks for `soft`, or the top's is `soft`.
-  val bottomSoft = bottomToolbarScrollEdge == ScrollEdge.soft || topSoft == ScrollEdge.soft || topSoft == ScrollEdge.softToolbar
+  val bottomSoft = bottomEdge == ScrollEdge.soft || topSoft == ScrollEdge.soft || topSoft == ScrollEdge.softToolbar
   val insetTop = if (behindStatus) WindowInsets.statusBars.union(WindowInsets.displayCutout).exclude(LocalAppConsumedInsets.current).asPaddingValues().calculateTopPadding() else null
   val insetBottom = bottomSystem.asPaddingValues().calculateBottomPadding()
   val reachesFoot = !(showsBottomToolbar && !overlaysBottomToolbar)
@@ -1115,8 +1259,16 @@ private fun ScreenChromeLayers(
     topSoft == ScrollEdge.soft && insetTop != null -> insetTop + SOFT_EDGE_EXTENSION
     else -> null
   }
-  val maskBottom = if (bottomSoft && reachesFoot) insetBottom + SOFT_EDGE_EXTENSION else null
-  val edgeMask = Modifier.softEdges(maskFrom, maskTo, maskBottom)
+  // `softToolbar` at the bottom is the top's fade turned over: the content is whole at the bar's top edge and clear [SOFT_EDGE_TOOLBAR] into it
+  // (the whole bar, when it is shorter), so the rows go behind the bar and its own controls sit over a clear field.
+  val bottomSoftToolbar = showsBottomToolbar && overlaysBottomToolbar && bottomEdge == ScrollEdge.softToolbar
+  val bottomRamp = min(SOFT_EDGE_TOOLBAR, bottomToolbarRoom)
+  val maskBottom = when {
+    bottomSoftToolbar -> bottomRamp.coerceAtLeast(1.dp)
+    bottomSoft && reachesFoot -> insetBottom + SOFT_EDGE_EXTENSION
+    else -> null
+  }
+  val edgeMask = Modifier.softEdges(maskFrom, maskTo, maskBottom, if (bottomSoftToolbar) (bottomToolbarRoom - bottomRamp).coerceAtLeast(0.dp) else 0.dp)
   Box(screen.fillMaxSize()) {
     CompositionLocalProvider(
       LocalSoftEdge provides softEdge,
@@ -1142,7 +1294,7 @@ private fun ScreenChromeLayers(
         Box(Modifier.fillMaxSize().then(edgeMask)) { content() }
       }
     }
-    CompositionLocalProvider(LocalScreenScroll provides scroll, LocalScreenBackdrop provides backdrop, LocalSoftEdge provides softEdge, LocalTopToolbarPlacement provides topToolbarPlacement) {
+    CompositionLocalProvider(LocalScreenScroll provides scroll, LocalScreenBackdrop provides backdrop, LocalSoftEdge provides softEdge, LocalTopToolbarPlacement provides topToolbarPlacement, LocalTopToolbarContentHeight provides contentBand) {
       if (drawnTopToolbar != null && behindStatus) {
         Box(Modifier.windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))) { drawnTopToolbar() }
       } else {
@@ -1241,7 +1393,7 @@ object AppGlyphs {
 
 /** `Icon("name")`: a glyph by name ([AppGlyphs]). */
 @Composable
-fun Icon(name: String, size: IconSize = IconSize.sm, foreground: Color? = null, modifier: Modifier = Modifier, label: String? = null) =
+fun Icon(name: String, size: IconSize? = null, foreground: Color? = null, modifier: Modifier = Modifier, label: String? = null) =
   Icon(AppGlyphs.named(name), size, foreground, modifier, label)
 
 /** The agent's likeness, painted (see [agentAvatar]). */

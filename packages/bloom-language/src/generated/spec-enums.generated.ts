@@ -116,7 +116,8 @@ export const ENUMS = {
     "xs",
     "sm",
     "md",
-    "lg"
+    "lg",
+    "xl"
   ],
   "glassMaterial": [
     "regular",
@@ -211,7 +212,8 @@ export const ENUMS = {
   "topToolbarPresentation": [
     "floating",
     "bar",
-    "navigation"
+    "navigation",
+    "content"
   ],
   "settingsPresentation": [
     "bar",
