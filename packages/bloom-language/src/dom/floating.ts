@@ -16,8 +16,11 @@
 //   panel alone (a menu inside a dialog keeps the dialog), never during an IME composition; Tab
 //   closes it and hands focus back to its trigger. Focus inside the panel goes back to the trigger
 //   when it closes.
-// - **Motion**: 150ms `ease-out` between the resting panel and `opacity 0, scale .95, blur 2px`,
-//   from the side it opens on; closing, it takes no presses.
+// - **Motion**: the panel is one surface that goes from its trigger's rectangle and corner to its own (`surfaceMorph`
+//   of the Compose runtime): one interpolation of the box, a critically damped feel over 340ms to open and 300ms to
+//   close, the trigger fading in place over the first third (under the surface), the rows entering over `0.45..0.85` of
+//   the way (and leaving first on close). Closing, it takes no presses. With reduced motion, or `morph: false`, it is
+//   150ms `ease-out` between the resting panel and `opacity 0, scale .95, blur 2px`, from the side it opens on.
 
 import { doc, el } from './core';
 import { acquireRank, containingLayer, followPortalPalette, mountSurface, rankZ, releaseRank } from './overlay';
@@ -36,6 +39,8 @@ export interface FloatingOptions {
   readonly dismiss: () => void;
   /** Controlled menus also release their presentation when the surrounding modal goes away. */
   readonly closeWithOwner?: (dismissed: boolean) => void;
+  /** Opens as one surface from the anchor's rectangle (the default); `false` is the plain fade. */
+  readonly morph?: boolean;
 }
 
 /** An open panel. */
@@ -52,6 +57,25 @@ const OFFSET = 4;
 const GUTTER = 8;
 /** `MENU_MOTION_DURATION`. */
 const EXIT_MS = 150;
+/** The morph's durations (`GlassMotion`'s surface spring: 0.34 s to open, 0.30 s to close). */
+const MORPH_OPEN_MS = 340;
+const MORPH_CLOSE_MS = 300;
+const MORPH_EASE = 'cubic-bezier(0.2, 0.9, 0.2, 1)';
+
+/** The rows' own progress along the way: they enter over `0.45..0.85` and, closing, are gone by the time the surface is half back. */
+function rowsKeyframes(opening: boolean): Keyframe[] {
+  return opening
+    ? [{ opacity: 0, offset: 0 }, { opacity: 0, offset: 0.45 }, { opacity: 1, offset: 0.85 }, { opacity: 1, offset: 1 }]
+    : [{ opacity: 1, offset: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 0, offset: 1 }];
+}
+
+/** The trigger's corner, which the surface starts from. */
+function cornerOf(trigger: HTMLElement): string {
+  const radius = parseFloat(globalThis.getComputedStyle?.(trigger).borderTopLeftRadius ?? '') || 8;
+  const box = trigger.getBoundingClientRect();
+  // A pill's or a circle's corner (9999px) is half its shortest side.
+  return `${Math.min(radius, Math.min(box.width, box.height) / 2)}px`;
+}
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 /** `RiCheckLine` (`icons/remix`): a select's and a menu's check. */
@@ -131,7 +155,42 @@ export function openFloating(o: FloatingOptions): Floating {
     panel.style.transformOrigin = side === 'bottom' ? 'top left' : 'bottom left';
   };
   place();
-  panel.classList.add('bl-floating-in');
+  const morphs =
+    o.morph !== false &&
+    typeof panel.animate === 'function' &&
+    !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const triggerBox = anchor.getBoundingClientRect();
+  const triggerCorner = cornerOf(o.trigger);
+  let triggerFade: Animation | undefined;
+  /** The box goes from the trigger's to the panel's (or back), the rows and the trigger fade on their own schedules. */
+  const morph = (opening: boolean) => {
+    // `minWidth` goes with the box: the panel's floor would keep it as wide as a menu from the first frame.
+    const to = { left: panel.style.left, top: panel.style.top, width: `${panel.offsetWidth}px`, height: `${panel.offsetHeight}px`, minWidth: panel.style.minWidth };
+    const from = { left: `${triggerBox.left}px`, top: `${triggerBox.top}px`, width: `${triggerBox.width}px`, height: `${triggerBox.height}px`, minWidth: '0px' };
+    const panelCorner = globalThis.getComputedStyle(panel).borderTopLeftRadius;
+    const frames: Keyframe[] = [
+      { ...from, borderRadius: triggerCorner },
+      { ...to, borderRadius: panelCorner },
+    ];
+    if (!opening) frames.reverse();
+    panel.style.overflow = 'hidden';
+    const box = panel.animate(frames, { duration: opening ? MORPH_OPEN_MS : MORPH_CLOSE_MS, easing: MORPH_EASE });
+    box.finished.then(() => { if (opening) panel.style.overflow = ''; }).catch(() => {});
+    const rows = panel.querySelector<HTMLElement>('.bl-menu-list, .bl-listbox-list, .bl-menu-level');
+    rows?.animate(rowsKeyframes(opening), { duration: opening ? MORPH_OPEN_MS : MORPH_CLOSE_MS, easing: 'linear' });
+    if (opening) {
+      triggerFade = o.trigger.animate([{ opacity: 1 }, { opacity: 0 }], { duration: MORPH_OPEN_MS / 3, fill: 'forwards', easing: 'ease-out' });
+    } else if (triggerFade) {
+      // Closing ends at the trigger: it comes back over the last third, under the surface that is arriving.
+      const fade = triggerFade;
+      o.trigger.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MORPH_CLOSE_MS / 3, delay: (MORPH_CLOSE_MS * 2) / 3, easing: 'ease-in' }).finished.then(() => fade.cancel()).catch(() => fade.cancel());
+    }
+  };
+  if (morphs) {
+    panel.classList.add('bl-floating-morph');
+    panel.classList.add('bl-floating-in');
+    morph(true);
+  } else panel.classList.add('bl-floating-in');
 
   // Escape and Tab close this panel alone, wherever focus is (in the panel, or still on the trigger
   // after a press opened it): on the document, before the window's listeners that would dismiss a
@@ -172,12 +231,14 @@ export function openFloating(o: FloatingOptions): Floating {
     panel.classList.remove('bl-floating-in');
     panel.classList.add('bl-floating-out');
     panel.style.pointerEvents = 'none';
+    if (morphs) morph(false);
     exits.set(
       panel,
       setTimeout(() => {
         exits.delete(panel);
+        panel.classList.remove('bl-floating-morph');
         panel.remove();
-      }, EXIT_MS),
+      }, morphs ? MORPH_CLOSE_MS : EXIT_MS),
     );
   };
   return { place, close };
