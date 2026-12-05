@@ -40,7 +40,7 @@ function nodes() {
     const attr = Object.fromEntries([...m[1].matchAll(/([\w-]+)="([^"]*)"/g)].map((a) => [a[1], a[2]]));
     const text = attr.text || attr['content-desc'];
     const box = attr.bounds?.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
-    if (text && box) out.push({ text, x: (+box[1] + +box[3]) / 2, y: (+box[2] + +box[4]) / 2 });
+    if (text && box) out.push({ text, checked: attr.checked === 'true', x: (+box[1] + +box[3]) / 2, y: (+box[2] + +box[4]) / 2 });
   }
   return out;
 }
@@ -81,6 +81,7 @@ check(!find('Sheet row'), 'Back closes the sheet');
 tap(find('Language'));
 await sleep(1200);
 check(Boolean(find('English')) && Boolean(find('Français')), 'the select opens its choices under the control');
+check(find('Español')?.checked === true && find('English')?.checked === false, 'the current choice is the one checked');
 adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
 await sleep(1200);
 check(!find('English'), 'Back closes the select');

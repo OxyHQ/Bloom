@@ -135,35 +135,49 @@ fun <T> SettingsSelect(
   }
   val show = { open = true }
   val ink = if (enabled) Colors.foreground else Colors.textTertiary
+  // The pill: on the glass menu the menu's own anchor takes the tap, so it is not a button of its own there.
+  val pill: @Composable (Boolean) -> Unit = { interactive ->
+    Row(
+      Modifier
+        .shadow(if (enabled) 1.dp else 0.dp, CircleShape)
+        .background(Colors.surface, CircleShape)
+        .border(1.dp, Colors.input, CircleShape)
+        .clip(CircleShape)
+        .clearAndSetSemantics {
+          role = Role.Button
+          contentDescription = label
+          stateDescription = display
+          if (enabled) onClick { show(); true } else markDisabled()
+        }
+        .then(if (interactive) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = show) else Modifier)
+        .heightIn(min = 44.dp)
+        .padding(horizontal = geometry.side.dp, vertical = if (compact) 5.dp else geometry.block.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else geometry.gap.dp),
+    ) {
+      BasicText(
+        display,
+        modifier = Modifier.weight(1f, fill = false),
+        style = rampStyle(geometry.font, ink),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      SelectChevron(geometry.glyph.dp, Colors.muted)
+    }
+  }
+  // The engine's glass menu where the device draws it: the current choice checked, the panel grown out of the control.
+  if (enabled && menuStyle != MenuStyle.sheet && items.size <= AnchoredMenuGeometry.LONG && supportsGlassMenu()) {
+    GlassMenu(trigger = { pill(false) }, presented = null, label = label, modifier = modifier) {
+      for (item in items) {
+        val option = itemValue(item)
+        Item(itemLabel(item), checked = option == value, onPress = { selection.set(option) })
+      }
+    }
+    return
+  }
   // The menu is placed against this box: the control's.
   Box(modifier) {
-  Row(
-    Modifier
-      .shadow(if (enabled) 1.dp else 0.dp, CircleShape)
-      .background(Colors.surface, CircleShape)
-      .border(1.dp, Colors.input, CircleShape)
-      .clip(CircleShape)
-      .clearAndSetSemantics {
-        role = Role.Button
-        contentDescription = label
-        stateDescription = display
-        if (enabled) onClick { show(); true } else markDisabled()
-      }
-      .clickable(enabled = enabled, role = Role.Button, onClick = show)
-      .heightIn(min = 44.dp)
-      .padding(horizontal = geometry.side.dp, vertical = if (compact) 5.dp else geometry.block.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else geometry.gap.dp),
-  ) {
-    BasicText(
-      display,
-      modifier = Modifier.weight(1f, fill = false),
-      style = rampStyle(geometry.font, ink),
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-    )
-    SelectChevron(geometry.glyph.dp, Colors.muted)
-  }
+  pill(true)
   // A short list is a menu under the control (Apple's picker in menu mode): the current choice checked, grown out of the
   // control, closed by Back or a press outside. A long list is a sheet to scroll.
   if (menuStyle != MenuStyle.sheet && items.size <= AnchoredMenuGeometry.LONG) {

@@ -118,7 +118,8 @@ Expo adapter's `GlassMenuAndroidView` is a bridge of props, events, React's font
 it owns. Checked by compiling the React Native app of Gemies (`:app:assembleLocalPreview`) and opening its glass menu on an
 emulator (it opens and Back closes it), and by compiling the engine into the standalone Android host. **Stage 2 is done:** the host's `Menu` is the engine's glass menu (`GlassMenu.kt`: the trigger is Compose in a
 `GlassMenuAnchorFrame`, the rows are the menu's own `Item`s, `Section`s and dividers, read as data by composing the content once with a
-collector in scope), on a device that draws it (API 33, animators on); the anchored panel below remains for older ones.
+collector in scope), on a device that draws it (API 33, animators on); the anchored panel below remains for older ones. **Stage 3 is done:** `SettingsSelect` draws its choices on the glass menu, the current one
+checked (a row that is `.checked`, or a section's selection, is a checked row of the engine's menu); Back closes the menu.
 
 Done instead, and measured on a device: a menu and a select are now **anchored to their control** (`AnchoredMenu.kt`): a popup
 of the window, a panel under the control (above it when there is no room), 320 dp wide less the margins, on the sheets' glass
