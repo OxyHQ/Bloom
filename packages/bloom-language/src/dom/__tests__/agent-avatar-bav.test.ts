@@ -26,7 +26,7 @@ const PRESETS = [
   'blue_spectacles',
   'lime_headphones',
   'clippo',
-];
+] as const;
 
 beforeAll(() => setBavInflater((bytes) => new Uint8Array(inflateRawSync(bytes))));
 
