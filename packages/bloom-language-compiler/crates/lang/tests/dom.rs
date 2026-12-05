@@ -1439,3 +1439,14 @@ fn a_view_with_an_explicit_init_is_drawn() {
     let out = build(&root, "Sources/Settings/MenuButton.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
 }
+
+/// A view's own function that returns a view reads its models where the body calls it: the body is drawn again when one changes.
+#[test]
+fn a_view_function_that_draws_subscribes_the_view_to_the_models_it_reads() {
+    let source = "@Observable\npublic final class Roster {\n  public static let shared = Roster()\n  public private(set) var names: [String] = []\n  public init() {}\n  public func set(_ next: [String]) { names = next }\n}\n\npublic struct Panel: View {\n  private let roster = Roster.shared\n\n  func list() -> some View {\n    VStack {\n      for name in roster.names { Text(name) }\n    }\n  }\n\n  public var body: some View {\n    list()\n  }\n}\n";
+    let root = package("roster", &[("Package.bloom", MANIFEST), ("Sources/Settings/Panel.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Panel.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("roster$observed("), "{}", out.code);
+    assert!(out.code.contains("const $view = $r(() => { roster$observed(); return list()"), "{}", out.code);
+}

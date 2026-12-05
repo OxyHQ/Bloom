@@ -3992,7 +3992,9 @@ impl<'o> Checker<'o> {
             closure: false,
             written: HashSet::default(),
             task: false,
-            render: false,
+            // A view's own function that returns a view (`func panelContent() -> some View`) draws where it is called: what it
+            // reads of an `@Observable` model subscribes the view, as its body's reads do.
+            render: self.view.is_some() && matches!(self.resolve(&fn_ty.ret), Ty::View(_)),
             spawn: false,
             cleanup: false,
             throws: false,

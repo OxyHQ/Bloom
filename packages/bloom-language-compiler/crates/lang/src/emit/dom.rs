@@ -709,6 +709,38 @@ impl Emitter<'_> {
         } else if !kids.is_empty() {
             drawn = Frag::join(kids, ", ").wrap("[", "]");
         }
+        // A view's own function that draws (`func panelContent() -> some View`) reads its models where it is called, not through the
+        // view's observations: the body that calls it is drawn again when any model the view observes changes.
+        let drawing_fns: Vec<String> = v
+            .members
+            .iter()
+            .filter_map(|m| match m {
+                Member::Fn(f)
+                    if f.ret.as_ref().is_some_and(
+                        |t| matches!(&t.kind, TypeKind::Named { name, .. } if name.name == "View"),
+                    ) =>
+                {
+                    Some(format!("{}(", js_name(&f.name.name)))
+                }
+                _ => None,
+            })
+            .collect();
+        if !observed.is_empty() && drawing_fns.iter().any(|call| drawn.text.contains(call.as_str())) {
+            let reads: Vec<String> = self
+                .dom
+                .as_ref()
+                .map(|d| d.observed.values().map(|read| format!("{read};")).collect())
+                .unwrap_or_default();
+            let inner = drawn
+                .text
+                .strip_prefix("$r(() => ")
+                .and_then(|t| t.strip_suffix(')'))
+                .map_or(drawn.clone(), |t| Frag::of(t.to_string()));
+            let getter = self.dom_import("$r");
+            let mut wrapped = Frag::of(format!("{getter}(() => {{ {} return ", reads.join(" ")));
+            wrapped.f(inner).s("; })");
+            drawn = wrapped;
+        }
         self.push_stmt(Frag::of("const $view = ").f(drawn).s(";").clone());
         // Effects, once the body is built: in the order they are written.
         if let Some(root) = root {
