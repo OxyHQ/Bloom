@@ -3,7 +3,7 @@ import { $derive, $r, $switch, $v, Button, ComposerFocusLayout, HStack, Icon, Sp
 import type { Node, Value } from "./index";
 import { RiArrowUpLine } from "./glyphs.generated";
 import { RiMicLine } from "./glyphs.generated";
-import { controlEdge, outerDiscEdge } from "./composer-bar.generated";
+import { controlEdge, pillInset, compactInputHeight, outerDiscEdge } from "./composer-bar.generated";
 export interface PortableMessageEditorProps {
 	readonly draft: readonly [Value<string>, (value: string) => void];
 	readonly placeholder: string;
@@ -164,7 +164,10 @@ export function PortableComposer(props: PortableComposerProps): Node {
 				get emptyAction() {
 					return props.emptyAction;
 				}
-			}), m$spacing(m$align(HStack($switch(() => $t8() != null ? 0 : $t9() != null ? 1 : 2, [() => $r(() => $t8()!), () => m$onPress(m$style(Button($r(() => props.accessoryLabel)), "plain"), () => $t9()!())]), $switch(() => $t10() != null ? 0 : 1, [() => $r(() => $t10()!)])), "center"), "xs")), "all", "xs"), "xl")), { width: "full" });
+			}), m$spacing(m$align(HStack($switch(() => $t8() != null ? 0 : $t9() != null ? 1 : 2, [() => $r(() => $t8()!), () => m$onPress(m$style(Button($r(() => props.accessoryLabel)), "plain"), () => $t9()!())]), $switch(() => $t10() != null ? 0 : 1, [() => $r(() => $t10()!)])), "center"), "xs")), "all", pillInset), "xl")), {
+				width: "full",
+				minHeight: compactInputHeight
+			});
 		},
 		() => {
 			const $t11 = $derive(() => props.leading);
@@ -213,7 +216,10 @@ export function PortableComposer(props: PortableComposerProps): Node {
 				get emptyAction() {
 					return props.emptyAction;
 				}
-			})), "center"), "xs"), { width: "full" })), "start"), "none"), "all", "xs"), "xl")), { width: "full" });
+			})), "center"), "xs"), { width: "full" })), "start"), "none"), "all", pillInset), "xl")), {
+				width: "full",
+				minHeight: compactInputHeight
+			});
 		},
 		() => {
 			const $t15 = $derive(() => props.trailing);
@@ -259,7 +265,10 @@ export function PortableComposer(props: PortableComposerProps): Node {
 				get emptyAction() {
 					return props.emptyAction;
 				}
-			})), "end"), "xs"), "all", "xs"), "full")), { width: "full" });
+			})), "end"), "xs"), "all", pillInset), "full")), {
+				width: "full",
+				minHeight: compactInputHeight
+			});
 		},
 		() => {
 			const $t16 = $derive(() => props.leading);

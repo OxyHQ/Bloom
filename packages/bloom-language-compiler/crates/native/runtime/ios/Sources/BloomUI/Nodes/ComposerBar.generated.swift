@@ -16,6 +16,8 @@ public let outerDiscEdge: Double = Double(outerDiscSize)
 
 public let compactInputHeight = 52
 
+public let pillInset: Double = Double((compactInputHeight - controlSize) / 2)
+
 public let inlineInputLineHeight = 20
 
 public let inlineInputInset = 8

@@ -186,9 +186,10 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
             compact
           }
         })
-      .bloomPadding(.all, .xs)
+      .bloomPadding(.all, pillInset)
       .bloomGlass()
       .bloomCorner(.xl)
+      .bloomFrame(minHeight: Double(compactInputHeight))
       .bloomFrame(width: .full)
     } else if layout == "pill" && (onAccessory != nil || leading != nil || modeControl != nil) {
       VStack(alignment: .leading, spacing: .none) {
@@ -213,9 +214,10 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
         }
         .bloomFrame(width: .full)
       }
-      .bloomPadding(.all, .xs)
+      .bloomPadding(.all, pillInset)
       .bloomGlass()
       .bloomCorner(.xl)
+      .bloomFrame(minHeight: Double(compactInputHeight))
       .bloomFrame(width: .full)
     } else if layout == "pill" {
       HStack(alignment: .bottom, spacing: .xs) {
@@ -227,9 +229,10 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
         }
         PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction)
       }
-      .bloomPadding(.all, .xs)
+      .bloomPadding(.all, pillInset)
       .bloomGlass()
       .bloomCorner(.full)
+      .bloomFrame(minHeight: Double(compactInputHeight))
       .bloomFrame(width: .full)
     } else {
       HStack(alignment: .bottom, spacing: .xs) {

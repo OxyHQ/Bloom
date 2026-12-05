@@ -8,6 +8,9 @@ public let outerDiscSize = controlSize + 2 * capsuleInset
 public let controlEdge: Double = Double(controlSize)
 public let outerDiscEdge: Double = Double(outerDiscSize)
 public let compactInputHeight = 52
+// A pill is `compactInputHeight` high at least: its controls (`controlSize`) sit `pillInset` from its edge, concentric with its corner
+// (Bloom's `PILL_INSET` in ComposerPillBase.tsx).
+public let pillInset: Double = Double((compactInputHeight - controlSize) / 2)
 public let inlineInputLineHeight = 20
 public let inlineInputInset = 8
 public let inlineInputGap = 10

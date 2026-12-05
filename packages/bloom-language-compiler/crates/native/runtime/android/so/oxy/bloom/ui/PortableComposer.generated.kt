@@ -119,9 +119,9 @@ fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, 
           }
         }
       }
-    }, modifier = modifier.bloomFrame(width = Length.full).bloomGlass(corner = Corner.xl).bloomCorner(Corner.xl).bloomPadding(Edge.all, Space.xs))
+    }, modifier = modifier.bloomFrame(width = Length.full, minHeight = (compactInputHeight).toDouble()).bloomGlass(corner = Corner.xl).bloomCorner(Corner.xl).bloomPadding(Edge.all, pillInset))
   } else if (layout == "pill" && (onAccessory != null || leading != null || modeControl != null)) {
-    VStack(alignment = HAlign.start, spacing = Space.none, modifier = modifier.bloomFrame(width = Length.full).bloomGlass(corner = Corner.xl).bloomCorner(Corner.xl).bloomPadding(Edge.all, Space.xs)) {
+    VStack(alignment = HAlign.start, spacing = Space.none, modifier = modifier.bloomFrame(width = Length.full, minHeight = (compactInputHeight).toDouble()).bloomGlass(corner = Corner.xl).bloomCorner(Corner.xl).bloomPadding(Edge.all, pillInset)) {
       PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L), modifier = Modifier.bloomFrame(width = Length.full))
       HStack(alignment = VAlign.center, spacing = Space.xs, modifier = Modifier.bloomFrame(width = Length.full)) {
         run {
@@ -152,7 +152,7 @@ fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, 
       }
     }
   } else if (layout == "pill") {
-    HStack(alignment = VAlign.end, spacing = Space.xs, modifier = modifier.bloomFrame(width = Length.full).bloomGlass(corner = Corner.full).bloomCorner(Corner.full).bloomPadding(Edge.all, Space.xs)) {
+    HStack(alignment = VAlign.end, spacing = Space.xs, modifier = modifier.bloomFrame(width = Length.full, minHeight = (compactInputHeight).toDouble()).bloomGlass(corner = Corner.full).bloomCorner(Corner.full).bloomPadding(Edge.all, pillInset)) {
       PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L), modifier = Modifier.weight(1f))
       run {
         val extra = trailing

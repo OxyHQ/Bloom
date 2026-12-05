@@ -244,6 +244,21 @@ change, `nested` fails both the status-bar and the cutout checks; with it all 17
 and seen on the emulator before and after: before, the first bubble is cut at y=132 (the inset); after, bubbles scroll to the
 window's top edge. The first row at rest still starts below the toolbar (the scroll's content padding is unchanged).
 
+### The folded pill's height (2026-12-05)
+
+The pill was as high as its controls plus 4 dp (44 dp on the emulator, 40 on the Pixel's v50) and the controls sat 4 dp from its edge;
+Bloom's own pill (`ComposerPillBase.tsx`, the model the app took: `compactInputHeight` 52, `CONTROL_SIZE` 36, `PILL_INSET` =
+(52 - 36) / 2 = 8) is 52 dp with 36 dp controls 8 dp from every edge, concentric with its corner. `ComposerBar.bloom` now says it
+(`pillInset`) and the three pill layouts of `PortableComposer.bloom` pad by it and are at least `compactInputHeight` high; the
+Kotlin, Swift and DOM are regenerated from it. The numbers come from the React Native constants, not from the screenshots of the
+web or of ChatGPT (52 dp as well, with 40 to 44 dp discs on the web: that is the web's own sizing, not what the shared source
+holds; one source for the three platforms stays 36). Measured on an emulator (`scripts/composer-pill-device.mjs`, `tests/composer-pill`:
+the add button, the microphone and Codex's voice button as `emptyAction`): the folded pill is 52.2 dp, the three controls 36.2 dp
+circles, 8.0 dp from the top and the foot, 8.0 dp from the start and the end; expanded to one line it is 88 dp with its foot where it was.
+The pill's two buttons were already drawn (`onMicrophone` and `emptyAction` take the voice button while the draft is empty, and send
+takes its place when there is text: `composerAction`, shared with React Native); the animation between the folded and the expanded pill is
+`ComposerFocusLayout`'s one interpolation of the heights, and the frames between are not sampled by the test.
+
 ### The gap between the composer and the keyboard (2026-12-05)
 
 `.bottomToolbar(view, { placement: "overlay", keyboard: "follow", keyboardGap: 8 })`: a bar that follows the keyboard keeps

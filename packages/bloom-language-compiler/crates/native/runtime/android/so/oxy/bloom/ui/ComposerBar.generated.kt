@@ -22,6 +22,8 @@ val outerDiscEdge: Double = (outerDiscSize).toDouble()
 
 val compactInputHeight = 52L
 
+val pillInset: Double = ((Math.subtractExact(compactInputHeight, controlSize)) / 2L).toDouble()
+
 val inlineInputLineHeight = 20L
 
 val inlineInputInset = 8L

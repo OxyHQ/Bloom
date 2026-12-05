@@ -118,7 +118,7 @@ public struct PortableComposer: View {
             compact
           }
         }
-      ).padding(.all, .xs).corner(.xl).glass().frame(width: .full)
+      ).padding(.all, pillInset).corner(.xl).glass().frame(width: .full, minHeight: Double(compactInputHeight))
     } else if layout == "pill" && (onAccessory != nil || leading != nil || modeControl != nil) {
       VStack(alignment: .leading, spacing: .none) {
         PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1)
@@ -138,7 +138,7 @@ public struct PortableComposer: View {
           }
           PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction)
         }.frame(width: .full)
-      }.padding(.all, .xs).corner(.xl).glass().frame(width: .full)
+      }.padding(.all, pillInset).corner(.xl).glass().frame(width: .full, minHeight: Double(compactInputHeight))
     } else if layout == "pill" {
       HStack(alignment: .bottom, spacing: .xs) {
         PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1).grow().shrink(.normal)
@@ -146,7 +146,7 @@ public struct PortableComposer: View {
           extra
         }
         PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction)
-      }.padding(.all, .xs).corner(.full).glass().frame(width: .full)
+      }.padding(.all, pillInset).corner(.full).glass().frame(width: .full, minHeight: Double(compactInputHeight))
     } else {
       HStack(alignment: .bottom, spacing: .xs) {
         HStack(alignment: .bottom, spacing: .xs) {
