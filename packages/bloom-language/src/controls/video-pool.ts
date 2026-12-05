@@ -47,6 +47,11 @@ interface Lease {
   player: PooledPlayer | null;
   /** The position to start from when it plays again (after giving its decoder up, or a seek). */
   resume: number;
+  /**
+   * Whether it was asked to play (`videoPlay`, until `videoPause`): a view that mounts its picture
+   * after the ask plays it then (`videoPlayRequested`).
+   */
+  wanted: boolean;
   stops: (() => void)[];
   /** Who draws it: a view subscribed here draws again when its player comes or goes. */
   readonly views: Set<() => void>;
@@ -85,6 +90,7 @@ export function videoAttach(model: VideoModel, url?: string): void {
     url: url ?? urlOf(model.url),
     player: null,
     resume: 0,
+    wanted: false,
     stops: [],
     views: new Set(),
   });
@@ -114,6 +120,7 @@ function detach(lease: Lease): void {
   lease.player = null;
   const at = decoding.indexOf(lease);
   if (at >= 0) decoding.splice(at, 1);
+  lease.wanted = false;
   lease.model.$set('isPlaying', false);
   changed(lease);
 }
@@ -159,14 +166,17 @@ function acquire(lease: Lease): PooledPlayer | null {
 }
 
 export function videoPlay(model: VideoModel): void {
-  const player = acquire(leaseOf(model));
+  const lease = leaseOf(model);
+  const player = acquire(lease);
   if (!player) return;
+  lease.wanted = true;
   player.play();
   model.$set('isPlaying', true);
 }
 
 export function videoPause(model: VideoModel): void {
   const lease = leaseOf(model);
+  lease.wanted = false;
   lease.player?.pause();
   model.$set('isPlaying', false);
 }
@@ -187,6 +197,16 @@ export function videoRelease(model: VideoModel): void {
 /** The player a view draws (none while the model has no decoder). */
 export function videoPlayerOf(model: VideoModel): PooledPlayer | null {
   return leases.get(model)?.player ?? null;
+}
+
+/**
+ * Whether the model was asked to play and still holds its player: a view that mounts the
+ * player's picture after that plays it again (expo-video on the web plays the `<video>` its views
+ * mounted, so a `play()` before the view's did nothing).
+ */
+export function videoPlayRequested(model: VideoModel): boolean {
+  const lease = leases.get(model);
+  return Boolean(lease?.wanted && lease.player !== null);
 }
 
 /** Calls `listener` when the model's player comes or goes; returns the unsubscribe. */
