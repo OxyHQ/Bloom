@@ -10,6 +10,7 @@ import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { decode } from '../../../scripts/visual-parity/png.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const serial = process.env.ANDROID_SERIAL;
@@ -139,11 +140,45 @@ for (const [control, row, label] of [
   await sleep(1000);
   check(!find(row), `Back closes ${label}`);
 }
+// A submenu in that menu, which opens above its control (the panel is held inside the window): its header goes to the top of the
+// submenu panel with the rows under it, Back returns to the first level and then closes, and a row of the second level runs.
 tap(find('Add'));
 await sleep(1300);
-tap(find('Poll'));
+tap(find('Share'));
+await sleep(1800);
+const header = find('Share');
+const contact = find('Contact');
+check(Boolean(header) && Boolean(contact) && header.y < contact.y && !find('Files'), "a submenu opens its rows with its header above them, in place of the menu's");
+const shot = decode(execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }));
+const inkIn = (x0, y0, x1, y1) => {
+  let n = 0;
+  for (let y = Math.round(y0); y < Math.round(y1); y++) {
+    for (let x = Math.round(x0); x < Math.round(x1); x++) {
+      const at = (y * shot.width + x) * 4;
+      if (shot.data[at] + shot.data[at + 1] + shot.data[at + 2] < 250) n++;
+    }
+  }
+  return n;
+};
+check(header && inkIn(110, header.y - 30, 330, header.y + 30) > 150, 'the header is drawn where the panel has it');
+adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
+await sleep(1500);
+check(Boolean(find('Files')) && !find('Contact'), 'Back from the second level returns to the first');
+adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
 await sleep(1200);
-check(Boolean(find('Picked: Poll')), "a row of the composer's menu is chosen");
+check(!find('Files'), 'Back from the first level closes the menu');
+tap(find('Add'));
+await sleep(1300);
+tap(find('Share'));
+await sleep(1800);
+tap(find('Contact'));
+await sleep(1300);
+check(Boolean(find('Picked: Contact')) && !find('Share'), 'a row of the second level runs and closes the menu');
+tap(find('Add'));
+await sleep(1300);
+tap(find('Files'));
+await sleep(1200);
+check(Boolean(find('Picked: Files')), "a row of the composer's menu is chosen");
 // With the keyboard up (the composer's field focused, the bar following it) the menu still opens at its control.
 tap(find('Message'));
 await sleep(1500);

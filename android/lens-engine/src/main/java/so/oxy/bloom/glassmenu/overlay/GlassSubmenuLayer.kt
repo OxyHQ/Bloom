@@ -29,8 +29,11 @@ internal class GlassSubmenuLayer(
   private val renderer: GlassRenderer,
 ) {
   private val state = GlassSurfaceState()
-  // Draws the parent's own row (the header) at its place: set by the session, which owns that row.
-  var drawHeader: ((Canvas, Float) -> Unit)? = null
+  // Draws the parent's own row (the header) at its place: set by the session, which owns that row. Its third argument is how far
+  // the row has moved down toward the header's place in the panel (the panel was held inside the window, so it is not at the row).
+  var drawHeader: ((Canvas, Float, Float) -> Unit)? = null
+  // Where the panel's header sits against the tapped row, in px: 0 when the panel starts at the row, else it was moved to fit.
+  var headerShift = 0f
   val target = RectF()
   private val row = RectF()
   private val shown = RectF()
@@ -179,8 +182,9 @@ internal class GlassSubmenuLayer(
         recording.drawRenderNode(rows)
         recording.restore()
       }
-      // The header is the parent's row: it stays where it is and its chevron turns from right to down.
-      drawHeader?.invoke(recording, BackChevronDown * p)
+      // The header is the parent's row: it goes to the header's place in the panel (where it is, when the panel starts at the row)
+      // and its chevron turns from right to down.
+      drawHeader?.invoke(recording, BackChevronDown * p, headerShift * p)
     }
   }
 

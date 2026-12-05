@@ -35,7 +35,11 @@ struct AddMenu: View {
   var body: some View {
     Menu(Button(Icon(.add)).shape(.circle).style(.subtle).tint(.neutral).label("Add")) {
       Item(name).onPress { onPick(name) }
-      Item("Poll").onPress { onPick("Poll") }
+      Submenu("Share") {
+        Item("Poll").onPress { onPick("Poll") }
+        Item("Contact").onPress { onPick("Contact") }
+        Item("Location").onPress { onPick("Location") }
+      }.icon(.share)
     }
   }
 }

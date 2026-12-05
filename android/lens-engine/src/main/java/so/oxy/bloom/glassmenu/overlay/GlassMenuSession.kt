@@ -616,10 +616,11 @@ internal class GlassMenuSession(
     val headerTop = layer.content.rows.firstOrNull { it.back }?.rect?.top ?: 0f
     val panelTop = clampMenuTop(rowRect.top - headerTop, height)
     val panel = RectF(target.left, panelTop, target.right, panelTop + height)
+    layer.headerShift = panelTop + headerTop - rowRect.top
     layer.open(rowRect, panel)
-    layer.drawHeader = { canvas, rotation ->
+    layer.drawHeader = { canvas, rotation, shift ->
       canvas.save()
-      canvas.translate(target.left, target.top - scroll)
+      canvas.translate(target.left, target.top - scroll + shift)
       content.drawRow(canvas, row, rotation)
       canvas.restore()
     }
