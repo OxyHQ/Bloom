@@ -8,7 +8,7 @@ let nativeView: ReturnType<typeof requireNativeComponent<NativeProps>> | null | 
 
 export function TypingWave({ size, color, animate }: TypingWaveProps) {
   if (nativeView === undefined) {
-    nativeView = UIManager.hasViewManagerConfig(name)
+    nativeView = UIManager?.hasViewManagerConfig?.(name)
       ? requireNativeComponent<NativeProps>(name)
       : null;
   }
