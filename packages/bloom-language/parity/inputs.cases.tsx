@@ -321,7 +321,7 @@ const fruitRow = (item: { value: string; label: string }) => (
 );
 const select = (
   value: string | undefined,
-  extra: { size?: (typeof ENUMS.controlSize)[number]; disabled?: boolean } = {},
+  extra: { size?: Exclude<(typeof ENUMS.controlSize)[number], 'xl'>; disabled?: boolean } = {},
 ) => (
   <Select value={value} onValueChange={set} {...extra}>
     <SelectTrigger label="Fruit">
