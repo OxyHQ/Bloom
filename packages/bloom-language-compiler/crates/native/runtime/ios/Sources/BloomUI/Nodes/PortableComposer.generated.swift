@@ -194,7 +194,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
         }
         .bloomPadding(.all, pillInset)
         .bloomGlass()
-        .bloomCorner(.xl)
+        .bloomCorner(.xxxl)
         .bloomFrame(minHeight: Double(compactInputHeight))
         .bloomFrame(width: .full)
       }
@@ -235,7 +235,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
         }
         .bloomPadding(.all, pillInset)
         .bloomGlass()
-        .bloomCorner(.xl)
+        .bloomCorner(.xxxl)
         .bloomFrame(minHeight: Double(compactInputHeight))
         .bloomFrame(width: .full)
       }

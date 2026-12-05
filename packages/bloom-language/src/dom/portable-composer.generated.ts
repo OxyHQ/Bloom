@@ -169,7 +169,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 						return props.emptyAction;
 					}
 				}), m$spacing(m$align(HStack($switch(() => $t9() != null ? 0 : $t10() != null ? 1 : 2, [() => $r(() => $t9()!), () => m$onPress(m$style(Button($r(() => props.accessoryLabel)), "plain"), () => $t10()!())])), "center"), "xs"));
-			}])), "start"), "none"), "all", pillInset), "xl")), {
+			}])), "start"), "none"), "all", pillInset), "3xl")), {
 				width: "full",
 				minHeight: compactInputHeight
 			})), "start"), "xs"), { width: "full" });
@@ -226,7 +226,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 						return props.emptyAction;
 					}
 				})), "center"), "xs"), { width: "full" })];
-			}])), "start"), "none"), "all", pillInset), "xl")), {
+			}])), "start"), "none"), "all", pillInset), "3xl")), {
 				width: "full",
 				minHeight: compactInputHeight
 			})), "start"), "xs"), { width: "full" });
