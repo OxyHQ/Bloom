@@ -424,6 +424,20 @@ on the trailing button of the same toolbar runs the button's own action and not 
 click on the visual and on the title, Enter and Space, none without a label). Not done: SwiftUI (a title there is the navigation bar's own; a pressable principal item needs a `ToolbarItem` of its own, not a trivial change) and
 the React renderer (`top-toolbar-page.tsx` does not pass the action on). The press look was not sampled frame by frame.
 
+### A bubble that hugs its content up to a share of its parent: `.frame(maxWidth: "4/5")` (2026-12-05)
+
+Gemies' native chat bubbles had a fixed width of 304 dp because `.frame(maxWidth: "4/5")` and `"80%"` were `B0502` (not a length token). The length tokens already held fractions (`full`, `1/2`, `1/3`, `2/3`, `1/4`, `3/4`,
+`1/5`, `2/5`, `3/5`); `4/5` and `80%` (the same, as the percentage apps write) are there now, and the Kotlin writes any `n/d` or `p%` token as a `LengthFraction`. The syntax is the existing one: a token of the
+`length` set in `.frame`'s `width`, `height`, `minWidth`, `maxWidth`, `minHeight` and `maxHeight`. As a bound a fraction is of what the parent offers (the incoming constraint, so the room left of an `HStack`'s
+earlier children), and the view still **hugs its content up to it**: a word is a short bubble, ten lines are four fifths of the parent and the text wraps there. Before, Kotlin drew no fractional bound at all (`bloomFrame` read a `LengthFraction` only for `width` and `height`, and ignored it
+for a bound); `GridFrameNode` now takes a fraction per bound and reads it against its constraint (nothing when the parent's room is unbounded). The DOM: `max-width: 80%` and `width: fit-content` (`bl-max-frac`),
+where a length in points or `full` keeps the flexible frame (`bl-max-w`, which fills up to its maximum and centres): the two differ on the web, as they always did; a fractional bound hugs. Interactions: a fixed `width` still wins over any bound (as it did in `GridFrameNode`); a `minWidth`
+larger than the `maxWidth` fraction wins by the grid's own order (the min is applied first, the max is kept at least as large as it); there is no `.layoutPriority` in the language, so the share of a row among several children is the stack's
+(a `Spacer` and a bubble: the bubble is measured with the whole row, which is what puts it at four fifths of the row). SwiftUI's `.frame(maxWidth:)` takes no fraction: **Swift draws it as it did (the bound is not drawn)**; a `containerRelativeFrame` is the way when it is needed. Checked on an emulator (`scripts/frame-fraction-device.mjs`, `tests/frame-fraction`,
+at 411 dp and again at 360 dp by `wm size`): a two-letter bubble is 37 dp wide; short bubbles are 98 and 242 px of a 1017 px column; a long bubble is 813 px against 814 (four fifths) and wraps onto several lines, incoming
+and outgoing, the outgoing one against the end margin and the incoming one against the start; at 360 dp 705 px against 706; `"80%"` bounds a text too; by the `frame_fraction` golden and an emission test, and jest (`app-chrome.test.ts`: `4/5` and `80%` are
+`max-width: 80%` and `bl-max-frac`, a point length keeps `bl-max-w`, a fractional minimum). The window changed by `wm size` (a width change recreates the app), not by a rotation.
+
 ### The menu's morph, as recorded (2026-12-05)
 
 Recorded at animator scale 10 on an emulator (the "+" of the composer in the app of v59, frames at 5 a second). The menu does not grow from the button: a small glass drop is born over the "+"

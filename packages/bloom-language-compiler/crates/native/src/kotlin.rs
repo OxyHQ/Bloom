@@ -9874,6 +9874,13 @@ impl<'a> Emitter<'a> {
                 {
                     return format!("LengthFraction({n}f / {d}f)");
                 }
+                // A percentage token (`"80%"`, `"90%"`): the same, its hundredths.
+                if class == "Length"
+                    && let Some(n) = t.strip_suffix('%')
+                    && let Ok(n) = n.parse::<f32>()
+                {
+                    return format!("LengthFraction({}f)", kotlin_number(f64::from(n) / 100.0));
+                }
                 // A length's token of the space scale (`.frame(minHeight: "44")`).
                 let class = if class == "Length" && !matches!(t.as_str(), "full" | "auto") {
                     "Space".to_string()
