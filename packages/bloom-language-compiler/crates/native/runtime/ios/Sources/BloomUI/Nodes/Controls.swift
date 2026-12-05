@@ -32,7 +32,7 @@ public struct Toggle: View {
     case .xs: Metrics(width: 30, height: 18, thumb: 14)
     case .sm: Metrics(width: 36, height: 22, thumb: 18)
     case .md: Metrics(width: 44, height: 26, thumb: 22)
-    case .lg: Metrics(width: 52, height: 30, thumb: 26)
+    case .lg, .xl: Metrics(width: 52, height: 30, thumb: 26)
     }
   }
 
@@ -149,6 +149,7 @@ public struct Button<Label: View>: View {
     case .sm: Metrics(height: 32, padding: 8, labelPadding: 2, font: .body, weight: .medium)
     case .md: Metrics(height: 36, padding: 8, labelPadding: 4, font: .body, weight: .medium)
     case .lg: Metrics(height: 44, padding: 12, labelPadding: 4, font: .headline, weight: .medium)
+    case .xl: Metrics(height: 56, padding: 16, labelPadding: 4, font: .headline, weight: .medium)
     }
   }
 
@@ -291,7 +292,7 @@ public struct Loading: View {
     case .xs: 16
     case .sm: 20
     case .md: 24
-    case .lg: 44
+    case .lg, .xl: 44
     }
     SoftBurst()
       .fill(palette.color(.primary))
@@ -357,7 +358,7 @@ public struct FAB<Leading: View, Detail: View>: View {
 
   public var body: some View {
     let geometry: (Double, Double) = switch side {
-    case .xs: (40, 20); case .sm: (48, 24); case .md: (50, 26); case .lg: (64, 32)
+    case .xs: (40, 20); case .sm: (48, 24); case .md: (50, 26); case .lg, .xl: (64, 32)
     }
     let extended = !compact && Detail.self != EmptyView.self
     let button = Button(action: press) {

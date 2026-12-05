@@ -118,6 +118,89 @@ describe('a pill Composer', () => {
   });
 });
 
+describe('the action of a Composer holding files', () => {
+  // An empty draft with something to send is send, not the microphone (React's `canSend`): attaching a file turns the voice
+  // button into send and removing it brings the microphone back, in the pill and in the chat layout alike.
+  for (const layout of ['pill', 'chat'] as const) {
+    it(`is send while a file waits and the draft is empty, and the microphone again without it (${layout})`, async () => {
+      const [draft, write] = $signal('');
+      const [files, setFiles] = $signal<{ id: string; name: string; kind: string }[]>([]);
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const dispose = mount(
+        () =>
+          Composer(
+            [draft, write],
+            $r(() => ({
+              layout,
+              expandOnFocus: layout === 'pill',
+              accessoryLabel: 'Add',
+              onAccessory: () => {},
+              onSubmit: () => {},
+              onMicrophone: () => {},
+              attachments: files(),
+            })) as never,
+          ),
+        host,
+      );
+      const label = (name: string) => host.querySelector(`button[aria-label="${name}"]`);
+      try {
+        expect(label('Voice message')).not.toBeNull();
+        expect(label('Send message')).toBeNull();
+        setFiles([{ id: 'a', name: 'photo.png', kind: 'image' }]);
+        await Promise.resolve();
+        expect(label('Voice message')).toBeNull();
+        const send = label('Send message') as HTMLButtonElement | null;
+        expect(send).not.toBeNull();
+        expect(send!.disabled).toBe(false);
+        setFiles([]);
+        await Promise.resolve();
+        expect(label('Voice message')).not.toBeNull();
+        expect(label('Send message')).toBeNull();
+      } finally {
+        dispose();
+      }
+    });
+  }
+});
+
+describe('the action of the chat islands', () => {
+  // The action is a circle of the capsule's height (52) in each of its states: voice for an empty draft, send with text, stop while it streams. The
+  // box is the frame's and its radius a capsule, so it is a circle at any size.
+  for (const [state, label, text, busy] of [
+    ['voice', 'Voice message', '', false],
+    ['send', 'Send message', 'Hello', false],
+    ['stop', 'Stop generating', '', true],
+  ] as const) {
+    it(`is a 52 circle glass button (${state})`, () => {
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const [draft, write] = $signal(text);
+      const dispose = mount(
+        () =>
+          Composer([draft, write], {
+            layout: 'chat',
+            busy,
+            onSubmit: () => {},
+            onStop: () => {},
+            onMicrophone: () => {},
+          } as never),
+        host,
+      );
+      try {
+        const action = host.querySelector<HTMLElement>(`button[aria-label="${label}"]`)!;
+        expect(action).not.toBeNull();
+        expect(action.style.width).toBe('52px');
+        expect(action.style.height).toBe('52px');
+        expect(action.classList.contains('bl-shape-circle')).toBe(true);
+        expect(action.classList.contains('bl-button-glass')).toBe(true);
+      } finally {
+        dispose();
+      }
+    });
+  }
+});
+
 describe('the screen focus', () => {
   it('runs when the screen is in front, its cleanup when it is not, and again on return', async () => {
     const log: string[] = [];

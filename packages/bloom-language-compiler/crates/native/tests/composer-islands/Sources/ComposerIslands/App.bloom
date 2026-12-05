@@ -1,0 +1,35 @@
+// The pill (one capsule) and the chat's islands (the field in its capsule, the action a circle of its own) one over the other, measured against each other
+// (`scripts/composer-islands-device.mjs`): the same height, the same corner, the same controls at the same distance from the edge.
+struct AddButton: View {
+  let name: String
+  var body: some View {
+    Button(Icon(.add)).style(.subtle).tint(.neutral).shape(.circle).label(name)
+  }
+}
+
+public struct App: View {
+  @State private var pill = ""
+  @State private var chat = ""
+  // The islands' action in each of its states (`PortableMessageAction`): the voice button of an empty draft, send with text, stop while it streams. Each is a
+  // circle of the capsule's height, a glass of its own over the red page, whatever the size rung of the button is.
+  @State private var voice = ""
+  @State private var typed = "Hello"
+  @State private var streaming = ""
+  public var body: some View {
+    VStack(spacing: .lg) {
+      Spacer()
+      Composer($voice, { layout: "chat", placeholder: "Voice", onMicrophone: { }, microphoneLabel: "Dictate voice" }).label("chat-voice")
+      Composer($typed, { layout: "chat", placeholder: "Typed", onSubmit: { text in } }).label("chat-text")
+      Composer($streaming, { layout: "chat", placeholder: "Streaming", busy: true, onStop: { } }).label("chat-busy")
+      Composer(
+        $pill,
+        { layout: "pill", expandOnFocus: true, placeholder: "Pill", leading: AddButton(name: "Add pill"), onMicrophone: { }, microphoneLabel: "Dictate pill" },
+      ).label("pill-box")
+      Composer(
+        $chat,
+        { layout: "chat", placeholder: "Chat", leading: AddButton(name: "Add chat"), onMicrophone: { }, microphoneLabel: "Dictate chat" },
+      ).label("chat-box")
+    }.padding(.horizontal, .md).padding(.bottom, .lg)
+      .underlay(VStack {}.background(.error).frame(width: .full, height: .full))
+  }
+}

@@ -3,7 +3,7 @@ import { $derive, $r, $switch, $v, Button, ComposerFocusLayout, HStack, Icon, Sp
 import type { Node, Value } from "./index";
 import { RiArrowUpLine } from "./glyphs.generated";
 import { RiMicLine } from "./glyphs.generated";
-import { controlEdge, pillInset, compactInputHeight, outerDiscEdge } from "./composer-bar.generated";
+import { controlEdge, pillInset, compactInputHeight, islandEdge } from "./composer-bar.generated";
 export interface PortableMessageEditorProps {
 	readonly draft: readonly [Value<string>, (value: string) => void];
 	readonly placeholder: string;
@@ -28,6 +28,7 @@ export function PortableMicrophone(props: PortableMicrophoneProps): Node {
 }
 export interface PortableMessageActionProps {
 	readonly message: string;
+	readonly hasAttachments: boolean;
 	readonly sendLabel: string;
 	readonly stopLabel: string;
 	readonly microphoneLabel: string;
@@ -41,10 +42,10 @@ export interface PortableMessageActionProps {
 }
 export function PortableMessageAction(props: PortableMessageActionProps): Node {
 	const $t0 = $derive(() => props.busy ? props.onStop : undefined);
-	const $t1 = $derive(() => props.message.length === 0 ? props.emptyAction : undefined);
-	const $t3 = $derive(() => props.message.length === 0 ? props.onMicrophone : undefined);
+	const $t1 = $derive(() => props.message.length === 0 && !props.hasAttachments ? props.emptyAction : undefined);
+	const $t3 = $derive(() => props.message.length === 0 && !props.hasAttachments ? props.onMicrophone : undefined);
 	const $t4 = $derive(() => props.onSubmit);
-	const $view = $switch(() => props.busy && $t0() != null ? 0 : props.message.length === 0 && $t1() != null ? 1 : props.message.length === 0 && $t3() != null ? 2 : $t4() != null ? 3 : 4, [
+	const $view = $switch(() => props.busy && $t0() != null ? 0 : props.message.length === 0 && !props.hasAttachments && $t1() != null ? 1 : props.message.length === 0 && !props.hasAttachments && $t3() != null ? 2 : $t4() != null ? 3 : 4, [
 		() => m$onPress(m$frame(m$label(m$shape(m$style(Button(m$corner(m$background(m$frame(HStack(), {
 			width: "14",
 			height: "14"
@@ -83,7 +84,7 @@ export function PortableMessageAction(props: PortableMessageActionProps): Node {
 				return $t3()!;
 			}
 		}),
-		() => m$onPress(m$frame(m$disabled(m$label(m$shape(m$style(Button(Icon(RiArrowUpLine)), "glass"), "circle"), $r(() => props.sendLabel)), $r(() => props.disabled || props.busy || props.message.length === 0)), $r(() => ({
+		() => m$onPress(m$frame(m$disabled(m$label(m$shape(m$style(Button(Icon(RiArrowUpLine)), "glass"), "circle"), $r(() => props.sendLabel)), $r(() => props.disabled || props.busy || props.message.length === 0 && !props.hasAttachments)), $r(() => ({
 			width: props.edge,
 			height: props.edge
 		}))), () => $t4()!(props.message))
@@ -115,6 +116,7 @@ export interface PortableComposerProps {
 	readonly above: Node | undefined;
 	readonly outside: Node | undefined;
 	readonly recordingRow: Node | undefined;
+	readonly hasAttachments: boolean;
 }
 export function PortableComposer(props: PortableComposerProps): Node {
 	const $view = $switch(() => props.layout === "pill" && props.expandOnFocus ? 0 : props.layout === "pill" && (props.onAccessory != null || props.leading != null || props.modeControl != null) ? 1 : props.layout === "pill" ? 2 : 3, [
@@ -139,6 +141,9 @@ export function PortableComposer(props: PortableComposerProps): Node {
 				}), m$spacing(m$align(HStack($switch(() => $t8() != null ? 0 : 1, [() => $r(() => $t8()!)])), "center"), "xs"), PortableMessageAction({
 					get message() {
 						return $v(props.draft[0]);
+					},
+					get hasAttachments() {
+						return props.hasAttachments;
 					},
 					get sendLabel() {
 						return props.sendLabel;
@@ -197,6 +202,9 @@ export function PortableComposer(props: PortableComposerProps): Node {
 					get message() {
 						return $v(props.draft[0]);
 					},
+					get hasAttachments() {
+						return props.hasAttachments;
+					},
 					get sendLabel() {
 						return props.sendLabel;
 					},
@@ -247,6 +255,9 @@ export function PortableComposer(props: PortableComposerProps): Node {
 				get message() {
 					return $v(props.draft[0]);
 				},
+				get hasAttachments() {
+					return props.hasAttachments;
+				},
 				get sendLabel() {
 					return props.sendLabel;
 				},
@@ -275,57 +286,68 @@ export function PortableComposer(props: PortableComposerProps): Node {
 				get emptyAction() {
 					return props.emptyAction;
 				}
-			})), "end"), "xs"), "all", pillInset), "full")), {
+			})), "end"), "xs"), "all", pillInset), "3xl")), {
 				width: "full",
 				minHeight: compactInputHeight
 			});
 		},
 		() => {
-			const $t19 = $derive(() => props.leading);
-			const $t20 = $derive(() => props.trailing);
-			return m$frame(m$spacing(m$align(HStack(m$shrink(m$grow(m$frame(m$glass(m$corner(m$padding(m$spacing(m$align(HStack($switch(() => $t19() != null ? 0 : 1, [() => $r(() => $t19()!)]), m$shrink(m$grow(PortableMessageEditor({
-				get draft() {
-					return props.draft;
-				},
-				get placeholder() {
-					return props.placeholder;
-				},
-				get lineLimit() {
-					return props.autoGrow && props.maxLines > 1 ? props.maxLines : 1;
-				}
-			})), "normal"), $switch(() => $t20() != null ? 0 : 1, [() => $r(() => $t20()!)])), "end"), "xs"), "all", "xs"), "full")), { minHeight: outerDiscEdge })), "normal"), PortableMessageAction({
-				get message() {
-					return $v(props.draft[0]);
-				},
-				get sendLabel() {
-					return props.sendLabel;
-				},
-				get stopLabel() {
-					return props.stopLabel;
-				},
-				get microphoneLabel() {
-					return props.microphoneLabel;
-				},
-				get disabled() {
-					return props.disabled;
-				},
-				get busy() {
-					return props.busy;
-				},
-				edge: outerDiscEdge,
-				get onSubmit() {
-					return props.onSubmit;
-				},
-				get onStop() {
-					return props.onStop;
-				},
-				get onMicrophone() {
-					return props.onMicrophone;
-				},
-				get emptyAction() {
-					return props.emptyAction;
-				}
-			})), "end"), "xs"), { width: "full" });
+			const $t19 = $derive(() => props.outside);
+			const $t20 = $derive(() => props.recordingRow);
+			return m$frame(m$spacing(m$align(VStack($switch(() => $t19() != null ? 0 : 1, [() => $r(() => $t19()!)]), $switch(() => $t20() != null ? 0 : 1, [() => m$frame(m$glass(m$corner(m$padding($r(() => $t20()!), "all", pillInset), "3xl")), {
+				width: "full",
+				minHeight: compactInputHeight
+			}), () => {
+				const $t21 = $derive(() => props.above);
+				const $t22 = $derive(() => props.leading);
+				const $t23 = $derive(() => props.trailing);
+				return m$frame(m$spacing(m$align(HStack(m$shrink(m$grow(m$frame(m$glass(m$corner(m$padding(m$spacing(m$align(VStack($switch(() => $t21() != null ? 0 : 1, [() => $r(() => $t21()!)]), m$spacing(m$align(HStack($switch(() => $t22() != null ? 0 : 1, [() => $r(() => $t22()!)]), m$shrink(m$grow(PortableMessageEditor({
+					get draft() {
+						return props.draft;
+					},
+					get placeholder() {
+						return props.placeholder;
+					},
+					get lineLimit() {
+						return props.autoGrow && props.maxLines > 1 ? props.maxLines : 1;
+					}
+				})), "normal"), $switch(() => $t23() != null ? 0 : 1, [() => $r(() => $t23()!)])), "end"), "xs")), "start"), "none"), "all", pillInset), "3xl")), { minHeight: compactInputHeight })), "normal"), PortableMessageAction({
+					get message() {
+						return $v(props.draft[0]);
+					},
+					get hasAttachments() {
+						return props.hasAttachments;
+					},
+					get sendLabel() {
+						return props.sendLabel;
+					},
+					get stopLabel() {
+						return props.stopLabel;
+					},
+					get microphoneLabel() {
+						return props.microphoneLabel;
+					},
+					get disabled() {
+						return props.disabled;
+					},
+					get busy() {
+						return props.busy;
+					},
+					edge: islandEdge,
+					get onSubmit() {
+						return props.onSubmit;
+					},
+					get onStop() {
+						return props.onStop;
+					},
+					get onMicrophone() {
+						return props.onMicrophone;
+					},
+					get emptyAction() {
+						return props.emptyAction;
+					}
+				})), "end"), "xs"), { width: "full" });
+			}])), "start"), "xs"), { width: "full" });
 		}
 	]);
 	return $view;

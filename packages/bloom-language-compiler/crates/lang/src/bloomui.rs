@@ -228,7 +228,8 @@ const OWN_ICONS: &[&str] = &[
 ];
 
 /// Names written for a glyph of another name in Bloom's set (SwiftUI's, or the obvious one).
-const ICON_ALIASES: &[(&str, &str)] = &[("verified", "verifiedBadge"), ("verifiedFill", "verifiedBadgeFill")];
+const ICON_ALIASES: &[(&str, &str)] =
+    &[("verified", "verifiedBadge"), ("verifiedFill", "verifiedBadgeFill"), ("moreVertical", "more2")];
 
 /// The nodes whose first parameter is an icon component, which take a glyph by name.
 pub(crate) const ICON_NODES: &[&str] = &["Icon", "IconCircle", "Action", "GroupedSectionIcon"];

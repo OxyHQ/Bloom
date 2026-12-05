@@ -213,6 +213,11 @@ pub struct Decls {
     /// Native's root `flex: 1`). Compose's weight belongs to the caller's stack scope, which the
     /// view's own function does not have, so a call in a row or column passes it in.
     pub grows: BTreeSet<String>,
+    /// The views whose body is one icon (`var body: some View { Icon(.phone).size(.lg) }`), or one such view: a button
+    /// holding one is an icon-only button, as if it held the `Icon` itself.
+    pub icon_views: BTreeSet<String>,
+    /// Each view's root: the node or view its body is (`Icon`), read before `icon_views` is closed over views of views.
+    view_roots: BTreeMap<String, String>,
     /// `typealias PQ = P & Q` (a protocol composition, which declares no type): its protocols.
     pub compositions: BTreeMap<String, Vec<TypeExpr>>,
     /// Protocols' direct parents, resolved into `protocols` once every file is read.
@@ -447,6 +452,9 @@ impl Decls {
                     if root_grows(&v.body) {
                         self.grows.insert(v.name.name.clone());
                     }
+                    if let Some(root) = root_name(&v.body) {
+                        self.view_roots.insert(v.name.name.clone(), root);
+                    }
                 }
                 ItemKind::Const(c)
                     if !c.mutable
@@ -519,6 +527,19 @@ impl Decls {
         for (alias, target) in &self.view_aliases {
             if let Some(props) = self.views.get(target).cloned() {
                 self.views.insert(alias.clone(), props);
+            }
+        }
+        // A view that is one icon, or one view that is: followed to a fixed point (a view of a view of an `Icon`).
+        let roots = std::mem::take(&mut self.view_roots);
+        for _ in 0..roots.len() {
+            let before = self.icon_views.len();
+            for (view, root) in &roots {
+                if root == "Icon" && !roots.contains_key("Icon") || self.icon_views.contains(root) {
+                    self.icon_views.insert(view.clone());
+                }
+            }
+            if self.icon_views.len() == before {
+                break;
             }
         }
         let names: Vec<String> = self.protocols.keys().cloned().collect();
@@ -961,6 +982,24 @@ pub(crate) fn upper_first(name: &str) -> String {
     match chars.next() {
         Some(c) => c.to_uppercase().collect::<String>() + chars.as_str(),
         None => String::new(),
+    }
+}
+
+/// The name a view's body is rooted in: its one expression's base call, under its modifiers (`Icon(.phone).size(.lg)` is `Icon`).
+fn root_name(body: &Block) -> Option<String> {
+    let [stmt] = body.stmts.as_slice() else { return None };
+    let StmtKind::Expr(root) = &stmt.kind else { return None };
+    let mut at = root;
+    loop {
+        match &at.kind {
+            ExprKind::Paren(inner) => at = inner,
+            ExprKind::Call(call) => match &call.callee.kind {
+                ExprKind::Field(inner, _) => at = inner,
+                ExprKind::Name(name) => return Some(name.clone()),
+                _ => return None,
+            },
+            _ => return None,
+        }
     }
 }
 

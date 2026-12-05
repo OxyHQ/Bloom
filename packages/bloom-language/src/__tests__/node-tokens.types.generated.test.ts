@@ -70,7 +70,7 @@ type S = {
   "appearance": "solid" | "subtle" | "outline" | "plain";
   "tone": "neutral" | "accent" | "vivid" | "support" | "action" | "success" | "warning" | "danger" | "info";
   "engagementTone": "primary" | "vivid" | "secondary" | "tertiary" | "success" | "warning" | "error" | "info";
-  "controlSize": "xs" | "sm" | "md" | "lg";
+  "controlSize": "xs" | "sm" | "md" | "lg" | "xl";
   "glassMaterial": "regular" | "clear";
   "glassTransition": "matchedGeometry" | "materialize";
   "buttonStyle": "solid" | "subtle" | "outline" | "plain" | "glass" | "glassProminent";
@@ -86,7 +86,7 @@ type S = {
   "ringExtra": "none";
   "condition": "sm" | "md" | "lg" | "xl" | "2xl" | "dark" | "hovered" | "focused" | "pressed" | "disabled" | "web" | "native" | "ios" | "android";
   "overlayAlignment": "center" | "top" | "bottom" | "leading" | "trailing" | "top-leading" | "top-trailing" | "bottom-leading" | "bottom-trailing";
-  "topToolbarPresentation": "floating" | "bar" | "navigation";
+  "topToolbarPresentation": "floating" | "bar" | "navigation" | "content";
   "settingsPresentation": "bar" | "floating";
   "topToolbarTone": "default" | "onImage";
   "scrimFalloff": "smooth" | "linear";

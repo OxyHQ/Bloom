@@ -151,6 +151,7 @@ pub fn native_call_with(original: &Expr, extras: bool) -> Result<Expr, String> {
         ("above", ExprKind::None),
         ("outside", ExprKind::None),
         ("recordingRow", ExprKind::None),
+        ("hasAttachments", ExprKind::Bool(false)),
     ];
     let chat = matches!(&base.callee.kind, ExprKind::Name(name) if name == "ChatComposer");
     let fields = option_fields(base, chat, extras)?;
