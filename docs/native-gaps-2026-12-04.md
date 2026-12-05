@@ -413,8 +413,26 @@ Recorded at animator scale 10 on an emulator (the "+" of the composer in the app
 (frames 8 to 12), still the size of the button and over it, and then it **rises off the pill** while it swells (frames 12 to 27: its centre goes up 100 to 200 px above the pill, the "+" gone from under it),
 a rounded drop with a tail at its foot, not a rounded rectangle of the trigger's size and corner that grows toward the menu's rectangle, and at the end of the recording it is still a drop of about 110 px: the rows have
 not appeared. So what the owner sees as "separate" is that: the surface leaves the trigger's place by a path of its own while it is still a drop, instead of being one surface that goes from the
-trigger's rectangle and corner to the menu's rectangle and corner, anchored at the trigger, with the trigger hidden under it and the rows entering late. **Not fixed here**: it is the lens engine's
-anchor (`GlassMenuAnchorCore`, `GlassMenuSession`) and its frame; the frames (`/tmp/morph/mm-a.png`, not kept) are what the next change starts from.
+trigger's rectangle and corner to the menu's rectangle and corner, anchored at the trigger, with the trigger hidden under it and the rows entering late. **Fixed in the next change (2026-12-05, below).**
+
+#### The menu is one surface from its trigger (2026-12-05)
+
+The drop above is the engine's own morph for a trigger that is a lens (React Native's: the trigger's glass is a lobe, a drop leaves it, the neck
+between them closes, the drop grows into the panel). The host's `Menu` has a trigger the app draws in Compose, with no lens to flow into the panel, so the
+lobe was a separate shape. `GlassMenuAnchorCore.surfaceMorph` (set by the host's `GlassMenu`; React Native leaves it off) makes `GlassMotion` run one
+progress, `surface` (a critically damped spring, 0.34 s to open, 0.30 s to close), and `frame.bounds` and the corner are the linear interpolation between the trigger's
+rectangle and corner (the press's 44 dp square for a context menu: the view stays under the surface) and the menu's: one shape at every instant, anchored at the trigger,
+no kick, no neck, no lens bend. The trigger's own content fades over the first third of the way, in place, under the surface; the rows come in over `0.45..0.85` (and go
+first when it closes); the glass is faded over the first 4 % so that no glass is left under a plain trigger at rest. A `Submenu` already did this (`GlassSubmenuLayer`: row to panel, one progress).
+
+Measured on an emulator (API 35, `animator_duration_scale` 10, frames of `screenrecord`, `scripts/menu-morph-device.mjs`, `tests/menu-morph`: a dark page whose triggers are its own
+colour): a menu below and to the right, below and to the left, above and from a press, 51 checks. One surface in every frame; the first rectangle is the trigger's (progress 0.03 to 0.10);
+no edge leaves the hull of the trigger's and the menu's rectangles; every edge shares one progress (spread 0.02 at most, where the glass is past 8 % of the way); it only grows and, closing, only shrinks, with no step over
+0.21 of the way between frames; the last rectangle is stable and holds the rows the accessibility tree reports, 8 dp from the trigger; the rows' ink appears at 0.78 to 0.84 of the way; closing ends at the trigger (0.03 to 0.05).
+The same script on the engine's drop (`surfaceMorph` off): 69 and 44 frames outside the hull, spread 0.57 to 0.76, no stable last rectangle, no menu at all from a press.
+The `Menu`, `SettingsSelect` (same `GlassMenu`) and `Submenu` frames were read as contact sheets as well. **Not checked**: a device (the owner's phone), React Native (needs a signed-in app; the oracle emulator was in use), the
+power selector of the composer (`PortablePowerSelector` is a detent track, not a glass menu: if Gemies opens its levels from a `Menu` it is this one), and the `.aliaLight` of the composer, which is
+the matched sheet's (`GlassMatchedSheetView`), a different morph, and stays as written below.
 
 ### The gap between the composer and the keyboard (2026-12-05)
 
