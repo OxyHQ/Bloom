@@ -13,6 +13,7 @@ import {
   TOAST_MAX_ROW_WIDTH,
 } from '../toast/constants';
 import { toast, ToastOutlet } from '../toast';
+import { toasterOverlay } from '../toast/load-toaster-overlay';
 import { toastStore } from '../toast/toast-store';
 import { HOVER_LEAVE_GRACE, resetStackHoverForTests } from '../toast/use-stack-hover';
 import type { ToasterProps, ToastPosition } from '../toast/types';
@@ -243,6 +244,10 @@ const tapRow = (
 /** The mocked window is 375 wide, so the row is uncapped and the strip starts here. */
 const STRIP_X = 375 - CLOSE_BUTTON_HIT_AREA + 10;
 const ROW_CENTRE_X = 100;
+
+// The overlay loads with the first toast (its own chunk on the web); these tests
+// exercise the rows, so they start with it loaded.
+beforeAll(() => toasterOverlay.load());
 
 describe('ToastOutlet', () => {
   beforeEach(() => {
