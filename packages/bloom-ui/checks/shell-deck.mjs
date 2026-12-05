@@ -279,6 +279,19 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1300], [1280, 500]]) {
   await ctx.close();
 }
 
+// ---- sync: a snapshot from elsewhere
+{
+  const { p, ctx } = await fresh(1920, 1000);
+  await p.evaluate(() => { document.querySelectorAll('.bl-deck-panel').forEach((c) => { c.__kept = c.dataset.deckId; }); });
+  await p.getByText('Apply remote').click(); await p.waitForTimeout(900);
+  const state = await p.evaluate(() => [...document.querySelectorAll('.bl-deck-row > .bl-deck-panel:not(.bl-deck-ghost)')].map((c) => ({ id: c.dataset.deckId, w: Math.round(c.getBoundingClientRect().width), kept: c.__kept ?? null })));
+  check('a snapshot from elsewhere replaces the panels with the ones it names, at its widths', state.length === 1 && state[0].id === 'deck-1' && state[0].w === 500, JSON.stringify(state));
+  check('a panel it names that was there is the same one on the screen (not drawn again)', state[0]?.kept === 'deck-1', JSON.stringify(state));
+  await p.reload(); await p.waitForSelector('.bl-deck-panel'); await p.waitForTimeout(500);
+  check('and it is saved as the Deck\'s own', (await panels(p)).length === 1 && (await panels(p))[0].w === 500, JSON.stringify(await panels(p)));
+  await ctx.close();
+}
+
 // ---- compact: no Deck
 {
   const { p, ctx } = await fresh(390, 844);

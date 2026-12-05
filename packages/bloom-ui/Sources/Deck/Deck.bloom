@@ -127,6 +127,9 @@ public final class DeckState {
   public let panelWidth: Double
   private let defaults: [DeckPanelState]
   private var counter: Int = 0
+  /// Called with the snapshot each time the Deck saves it: the app's sync (the account's copy) takes it from here.
+  @ObservationIgnored public var onSave: ((DeckSnapshot) -> Unit)? = none
+  private var applying: Bool = false
 
   public init(
     key: String,
@@ -161,10 +164,50 @@ public final class DeckState {
     }
   }
 
-  /// Saves the Deck under its key.
+  /// The Deck as plain data: what is saved under its key, and what a sync sends.
+  public func snapshot() -> DeckSnapshot {
+    DeckSnapshot(panels: panels.map { p in p.record() }, active: active, next: counter)
+  }
+
+  /// Saves the Deck under its key (and hands it to `onSave`).
   public func save() {
-    let snapshot = DeckSnapshot(panels: panels.map { p in p.record() }, active: active, next: counter)
-    KeyValueStore(name: "bloom.deck").setValue(DeckSnapshot.self, snapshot, for: key)
+    if applying { return }
+    let current = snapshot()
+    KeyValueStore(name: "bloom.deck").setValue(DeckSnapshot.self, current, for: key)
+    if let send = onSave { send(current) }
+  }
+
+  /// Takes a snapshot that came from elsewhere (another device's, through the app's sync): the panels it names, in its order, each kept as it is on the screen when it is
+  /// already there (its screens are not drawn again), widths within the range. An empty snapshot changes nothing; nothing is sent back for it.
+  public func apply(_ received: DeckSnapshot) {
+    if received.panels.isEmpty { return }
+    applying = true
+    var next: [DeckPanelState] = []
+    for r in received.panels {
+      let width = min(maxWidth, max(minWidth, r.width))
+      let panel = find(r.id) ?? DeckPanelState(id: r.id, source: r.source, width: width, resizable: r.resizable, flexible: r.flexible, controls: r.controls)
+      panel.width = width
+      panel.resizable = r.resizable
+      panel.flexible = r.flexible
+      panel.controls = r.controls
+      panel.axis = r.axis == "horizontal" ? "horizontal" : "vertical"
+      if !r.parts.isEmpty {
+        panel.parts = r.parts.map { q in
+          let part = findPart(q.id) ?? DeckPartState(id: q.id, source: q.source)
+          part.source = q.source
+          part.history = q.history
+          part.weight = q.weight
+          return part
+        }
+      }
+      panel.rename()
+      next.append(panel)
+    }
+    panels = next
+    active = next.contains { p in p.id == received.active } ? received.active : next.first?.id
+    counter = max(counter, received.next)
+    applying = false
+    KeyValueStore(name: "bloom.deck").setValue(DeckSnapshot.self, snapshot(), for: key)
   }
 
   public var canAdd: Bool { panels.count < limit }

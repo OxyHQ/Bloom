@@ -59,6 +59,11 @@ public struct App: View {
     ],
   )
 
+  /// What another device's snapshot says: one panel, 500 wide, fixed.
+  func remote() {
+    deck.apply(DeckSnapshot(panels: [DeckPanelRecord(id: "deck-1", source: "/list", width: 500.0, resizable: true, flexible: false, controls: true, axis: "vertical", parts: [])], active: "deck-1", next: 9))
+  }
+
   func shellInside() -> View {
     AppShell(
       style: .docked,
@@ -70,7 +75,10 @@ public struct App: View {
         state: deck,
         title: { panel in panel.id },
         screen: { part in NavigationStack(root: Route.home) { route in Page(route: route) } },
-        add: Button("Add panel").onPress { deck.add("/list") }.frame(width: "120").padding(.top, .md),
+        add: VStack(spacing: .sm) {
+          Button("Add panel").onPress { deck.add("/list") }
+          Button("Apply remote").onPress { remote() }
+        }.frame(width: "120").padding(.top, .md),
       ),
       bar: HStack(spacing: .lg) { Text("Tab Home"); Text("Tab Clips") }.padding(.md).background(.surface),
       drawerOpen: $open
