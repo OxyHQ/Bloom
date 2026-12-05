@@ -1,6 +1,6 @@
 # Plan para retirar la libreria React vieja de Bloom (2026-12-05)
 
-Estado: **analisis hecho, nada borrado.** Este documento mide que depende de `src/` y propone bloques reversibles. No se ha ejecutado ningun borrado porque no se pudo verificar ni uno solo con el toolchain completo (ver "Por que no se borro nada todavia").
+Estado: **analisis hecho, nada borrado. Decision del dueño (via coordinacion, 2026-12-05): el target `react` del compilador se QUEDA como runtime legado (lo usan Mention, las apps RN de Oxy y Gemies RN, y es el oraculo de paridad); deja de ser la identidad publica del repo. Fecha prevista de retirada: cuando Mention y Gemies RN dejen el target `react`.** Este documento mide que depende de `src/` y propone bloques reversibles. No se ha ejecutado ningun borrado porque no se pudo verificar ni uno solo con el toolchain completo (ver "Por que no se borro nada todavia").
 
 Medido sobre `claude/consolidate` (= `claude/toolbar-rename` `631037bec`):
 
@@ -51,3 +51,18 @@ Despues de cada bloque: `cargo test --workspace`, jest de `bloom-language` y `bl
 ## Dudoso, se deja y se lista
 
 `src/dom/*` y `ComposerPillBase.tsx` (fuente compartida de constantes del composer), `src/render`, `src/generated`, `src/theme`, todo `src/icons`, `src/fonts`, `src/design-tokens`, `src/dom-paints`, y la carpeta `templates/` (18 templates con fixtures que referencian `src/`).
+
+
+## Resultado de intentar los bloques 1 y 2 (2026-12-05): no son seguros tal como estan planteados
+
+Se miraron antes de tocar nada; ninguno se ejecuto porque romperia algo que hoy funciona:
+
+- **Bloque 1 (mover fuentes, iconos, design-tokens, dom-paints a un paquete neutral):**
+  - `packages/bloom-language-compiler/crates/bloomc/src/dom.rs` (lineas ~552-553) busca las fuentes en `node_modules/@oxy.so/bloom/src/fonts/assets/<archivo>` del **paquete publicado**: es un contrato con el diseño de `@oxy.so/bloom` ya en npm. Mover los archivos solo del repo rompe el compilador al compilar apps que tienen instalado el paquete publicado, salvo que se mantenga esa ruta como alternativa.
+  - `src/fonts/font-assets.native.ts` y `font-urls.web.ts` los cargan con `require('./assets/…')` y `import … from './assets/…'` (Metro y el empaquetador necesitan que esten dentro del paquete publicado). Sacarlos de `src/fonts/assets` obliga a cambiar `files` del paquete raiz y su verificacion (`verify:package`), es decir, el contenido publicado.
+  - `src/icons/remix` son 608 archivos TSX que importan decenas de componentes; `src/design-tokens` lo importa casi toda la libreria. Moverlos exige reescribir imports en cascada o dejar reexportaciones, y por tanto sigue siendo un solo codigo con dos duenos.
+  - Lectores en tiempo de compilacion que si se pueden repuntar sin riesgo: `swift/project.rs` (`include_bytes!`), `standalone_web.rs`, `web-fonts-chrome.mjs`, `app-files-device.mjs`, `bench/noreact/run.sh`, `FontRegistrationTests.swift`, `generate.ts` y `engine-entry.ts`. Se haria como copia generada (un script que sincroniza `packages/bloom-assets/` desde `src/`) hasta que el target `react` salga, en vez de mover.
+- **Bloque 2 (stories y Storybook):** lo leen `packages/bloom-language/scripts/verify-parity-web.mjs` (el oraculo web carga `iframe.html?id=language-parity…` y las historias `Language/Parity`), `scripts/no-nativewind/verify-web.mjs` (recorre TODAS las historias), `scripts/task-catalog/tasks.json` (apunta a `src/app-shell/AppShell.stories.tsx` y otras), `scripts/canvas-lab/CanvasLab.tsx` (importa `Canvas.stories`) y `templates/*` (solo existen como historias). Hasta que el target `react` salga, Storybook es parte del oraculo y no se puede quitar.
+- **Lo que si se hizo:** la etiqueta de «runtime legado» en README y documentos (ver el README nuevo), la lista de lectores de arriba, y nada mas de codigo.
+
+Lo que puede quitarse sin tocar el oraculo, cuando alguien lo confirme con el toolchain en verde: docs por componente cuya pagina no la lea ninguna herramienta (`docs/*.mdx` de componentes), y el modulo Expo `ios/keyboard`/`BloomKeyboardContent.podspec` si nada lo carga (ramas `feat/*-keyboard-content` siguen pendientes).
