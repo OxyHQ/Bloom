@@ -956,6 +956,18 @@ private fun TitleSubtitle(text: (() -> String?)?, view: (@Composable () -> Unit)
 }
 
 /**
+ * How a toolbar control, a title that is a button and a `NavigationLink` look while they are pressed: a small scale and dimming, drawn in the layer
+ * (the state is read there, so a press recomposes nothing).
+ */
+internal fun Modifier.pressedLook(pressed: () -> Boolean): Modifier = graphicsLayer {
+  val down = pressed()
+  val scale = if (down) 0.96f else 1f
+  scaleX = scale
+  scaleY = scale
+  alpha = if (down) 0.85f else 1f
+}
+
+/**
  * `.titleAction { … }`: the whole title (its visual, its capsule and its label) is one button, at least 44 dp each way (the toolbar's
  * own buttons' size), a press shown as the toolbar's buttons show theirs (a small scale and dimming while the finger is down), announced
  * as a button named by [label] (the title by default). One node, so the status line under the name (a polite live region of its own when the
@@ -967,12 +979,7 @@ private fun Modifier.titlePress(label: String, status: (() -> String?)?, onPress
   val pressed by source.collectIsPressedAsState()
   return this
     .sizeIn(minWidth = 44.dp, minHeight = 44.dp)
-    .graphicsLayer {
-      val scale = if (pressed) 0.96f else 1f
-      scaleX = scale
-      scaleY = scale
-      alpha = if (pressed) 0.85f else 1f
-    }
+    .pressedLook { pressed }
     .clickable(interactionSource = source, indication = null, onClick = onPress)
     // One node: the label and a button's role, over what is inside it (the visual and the text are not read again).
     .clearAndSetSemantics {
