@@ -157,3 +157,11 @@ Unica capacidad de Android/web que falta en la linea (valor medio-alto): **`code
   - `feat/standalone-apple-sidebar` `b7e5be883` (solo bundle) [ident 2/2, merge-tree: 0 conflictos]
   - `fix/swiftui-exclusive-map-press` `9185ace9a` (solo bundle) [merge-tree: 0 conflictos]
   - `codex/lean-settings-pages` `5c54f2761` (refs/pull/1628 ; origin/codex/lean-settings-pages, #1628O) [merge-tree: 53 conflictos]
+
+## Correccion: PRs abiertas de la linea nueva que no tienen rama local (92)
+
+La primera version de esta auditoria solo miro las ramas locales. Las PRs abiertas que existen solo en GitHub (92, del 1 de diciembre: `feat/bloom-dom-*`, `feat/native-*`, `fix/bloom-dom-*`, `perf/bloom-*`, `feat/lang-*`, mas #1007, #1055, #1076, #1193, #1209, #1232, #1256, #1257, #1425, #1516, #1558, #1689 y otras) NO estan cubiertas por `git cherry` (todas con parches ausentes en toolbar-rename) y no son de Codex. Con la misma heuristica de identificadores (ver metodo): 49 PRs con casi todo presente (probablemente aterrizaron por otra via), 74 con partes ausentes. Estado: **parcial; valor medio-alto en web (renderer DOM)**.
+
+Ausentes con mas claridad (ident bajo): `.borderStyle` (#1314), `.textAlign` (#1316), `.cursor` (#1317), `.pressFade` (#1318), corner sin clip (#1329), `.task` en rama (#1347), digitos y opacidad (#1348), icon box (#1350), role opacity oklab (#1360), props por defecto (#1404), press role (#1439), `ColorPreset(rawValue:)` (#1449), ternario de vistas (#1452), y en el DOM: Sparkline, AvatarGroup, Avatar, Image, Video, ActionBar, TrustBadge, ListItem, Field (los PRs #1327 a #1442 tienen 5 a 17 de 25 identificadores presentes). En Kotlin: StatBar (#1468), hitSlop de menu (#1469), http okhttp (#1558).
+
+Recomendacion: **no cerrar ni borrar** estas PRs ni sus ramas; el dueño debe decidir portar en bloque (por tema: DOM modifiers, DOM componentes, Kotlin componentes) o cerrarlas despues de comprobar cada una. Lista exacta en `bloom-github-dryrun.md`.
