@@ -27,6 +27,11 @@ pub struct Case {
     pub name: String,
     /// Its associated values: (label, type name), in order.
     pub params: Vec<(String, String)>,
+    /// The address the case is served at when it is not its name and its values: its `@route("/@:handle/details")` (a `:label` is that
+    /// value, the rest is as written, an `@` too). The Kotlin host, the DOM's navigator and the router's table read it.
+    pub path: Option<String>,
+    /// The values an enum parameter (an enum with raw values) can take, as the text a path holds (its raw values): (label, values).
+    pub one_of: Vec<(String, Vec<String>)>,
 }
 
 /// A page of the tab bar.
@@ -202,34 +207,104 @@ fn find_call(package: &Package) -> Option<Call> {
     None
 }
 
-/// Every enum of the package, by name: its cases.
+/// The path a case's `@route("/@:handle")` gives it (its string literal), when it has one.
+fn case_route(v: &Variant) -> Option<String> {
+    match &v.route.as_ref()?.kind {
+        ExprKind::Str { parts, .. } => {
+            let mut out = String::new();
+            for part in parts {
+                match part {
+                    StrPart::Text(t) => out.push_str(t),
+                    _ => return None,
+                }
+            }
+            Some(out)
+        }
+        _ => None,
+    }
+}
+
+/// Every enum of the package, by name: its cases. A value that is an enum with raw values is its raw type (`String` or `Int`) in a case's
+/// parameters: that is what a path holds of it.
 fn enums(package: &Package) -> BTreeMap<String, Vec<Case>> {
-    let mut out = BTreeMap::new();
+    let mut parsed = Vec::new();
     for index in 0..package.manifest.targets.len() {
         for file in package.files(index) {
             let source = std::fs::read_to_string(&file).unwrap_or_default();
-            let (ast, _, _) = bloom_lang::parse(&source, "");
-            for item in &ast.items {
-                let ItemKind::Enum(e) = &item.kind else { continue };
-                let cases = e
-                    .variants
-                    .iter()
-                    .map(|v| Case {
-                        name: v.name.name.clone(),
-                        params: v
-                            .payload
-                            .iter()
-                            .map(|p| {
-                                (
-                                    p.name.as_ref().map(|n| n.name.clone()).unwrap_or_default(),
-                                    type_name(&p.ty),
-                                )
-                            })
-                            .collect(),
-                    })
-                    .collect();
-                out.insert(e.name.name.clone(), cases);
+            parsed.push(bloom_lang::parse(&source, "").0);
+        }
+    }
+    let mut raw: BTreeMap<String, String> = BTreeMap::new();
+    let mut raw_values: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for ast in &parsed {
+        for item in &ast.items {
+            let ItemKind::Enum(e) = &item.kind else { continue };
+            let kind = e.conformances.iter().find_map(|c| match &c.kind {
+                TypeKind::Named { name, .. } if matches!(name.name.as_str(), "String" | "Int") => {
+                    Some(name.name.clone())
+                }
+                _ => None,
+            });
+            let Some(kind) = kind else { continue };
+            // Each case's raw value as the text of a path segment: written, else its name (`String`) or the one before plus one (`Int`).
+            let mut next = 0i64;
+            let mut values = Vec::new();
+            for v in &e.variants {
+                let value = match (kind.as_str(), v.raw.as_ref().map(|r| &r.kind)) {
+                    ("String", Some(ExprKind::Str { parts, .. })) => parts
+                        .iter()
+                        .filter_map(|p| if let StrPart::Text(t) = p { Some(t.as_str()) } else { None })
+                        .collect(),
+                    ("String", _) => v.name.name.clone(),
+                    (_, Some(ExprKind::Int(n))) => {
+                        next = *n;
+                        n.to_string()
+                    }
+                    _ => next.to_string(),
+                };
+                next += 1;
+                values.push(value);
             }
+            raw.insert(e.name.name.clone(), kind);
+            raw_values.insert(e.name.name.clone(), values);
+        }
+    }
+    let param_type = |t: &TypeExpr| {
+        let name = type_name(t);
+        let optional = name.ends_with('?');
+        match raw.get(name.trim_end_matches('?')) {
+            Some(kind) => format!("{kind}{}", if optional { "?" } else { "" }),
+            None => name,
+        }
+    };
+    let mut out = BTreeMap::new();
+    for ast in &parsed {
+        for item in &ast.items {
+            let ItemKind::Enum(e) = &item.kind else { continue };
+            let cases = e
+                .variants
+                .iter()
+                .map(|v| Case {
+                    one_of: v
+                        .payload
+                        .iter()
+                        .filter_map(|p| {
+                            let values = raw_values.get(type_name(&p.ty).trim_end_matches('?'))?;
+                            Some((p.name.as_ref()?.name.clone(), values.clone()))
+                        })
+                        .collect(),
+                    path: case_route(v),
+                    name: v.name.name.clone(),
+                    params: v
+                        .payload
+                        .iter()
+                        .map(|p| {
+                            (p.name.as_ref().map(|n| n.name.clone()).unwrap_or_default(), param_type(&p.ty))
+                        })
+                        .collect(),
+                })
+                .collect();
+            out.insert(e.name.name.clone(), cases);
         }
     }
     out
@@ -273,6 +348,14 @@ fn read(package: &Package, strict: bool) -> Result<Option<Table>, String> {
                 case.name
             ));
         }
+    }
+    // A case's own address (`@route`) is the DOM's and the Kotlin host's: the router's and expo-router's tables name every case by its
+    // name, so a build for them says so instead of serving the wrong URLs.
+    if strict && let Some(case) = cases.iter().find(|c| c.path.is_some()) {
+        return Err(format!(
+            "{at}: `{enum_name}.{}` has a `@route`, which this build's router does not read (the web and the native Kotlin build do)",
+            case.name
+        ));
     }
     let mut sheets = Vec::new();
     for sheet in &call.sheets {
@@ -366,7 +449,13 @@ pub fn dom_table(table: &Table) -> String {
             let params = c
                 .params
                 .iter()
-                .map(|(label, ty)| object([("label", text(label)), ("type", text(ty))]))
+                .map(|(label, ty)| {
+                    let mut fields = vec![("label", text(label)), ("type", text(ty))];
+                    if let Some((_, values)) = c.one_of.iter().find(|(l, _)| l == label) {
+                        fields.push(("oneOf", Value::Array(values.iter().map(|v| text(v)).collect())));
+                    }
+                    Value::Object(fields.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+                })
                 .collect();
             (c.name.clone(), Value::Array(params))
         })
@@ -376,11 +465,14 @@ pub fn dom_table(table: &Table) -> String {
         .iter()
         .map(|t| object([("case", text(&t.case)), ("title", text(&t.title)), ("icon", text(&t.icon))]))
         .collect();
-    crate::json::write(&object([
-        ("root", text(&table.root)),
-        ("routes", Value::Object(routes)),
-        ("tabs", Value::Array(tabs)),
-    ]))
+    let paths: Vec<(String, Value)> =
+        table.cases.iter().filter_map(|c| c.path.as_ref().map(|p| (c.name.clone(), text(p)))).collect();
+    let mut fields =
+        vec![("root", text(&table.root)), ("routes", Value::Object(routes)), ("tabs", Value::Array(tabs))];
+    if !paths.is_empty() {
+        fields.push(("paths", Value::Object(paths.into_iter().collect())));
+    }
+    crate::json::write(&Value::Object(fields.into_iter().map(|(k, v)| (k.to_string(), v)).collect()))
 }
 
 fn quote(s: &str) -> String {
@@ -597,6 +689,42 @@ public struct App: View {
         let source =
             "let package = Package(name: \"Shop\", platforms: [.web, .android(26)], targets: [.app(\"Shop\")])".to_string();
         Package { root, manifest: bloom_lang::package::parse(&source, "x").unwrap(), source }
+    }
+
+    /// `@route("/@:handle/details")` above a case is the address it is served at: the DOM's route table carries it, and the router's
+    /// (the Expo and RN builds) refuses it. An enum with raw values is its raw type in the table.
+    #[test]
+    fn a_case_can_name_its_own_address() {
+        let app = APP.replace(
+            "  case compose\n}",
+            "  /// A gemie's page.\n  @route(\"/@:username/details\")\n  case details(username: String)\n  case compose\n}",
+        );
+        let package = package("paths", &app);
+        let table = routes(&package).unwrap().unwrap();
+        let table_json = dom_table(&table);
+        assert!(table_json.contains("\"paths\":{\"details\":\"/@:username/details\"}"), "{table_json}");
+        // The router's table does not read it: the build says so.
+        let why = super::table(&package).unwrap_err();
+        assert!(why.contains("`Route.details` has a `@route`"), "{why}");
+        // An app with none has no `paths`.
+        let plain = dom_table(&super::table(&package_with("plain", APP)).unwrap().unwrap());
+        assert!(!plain.contains("paths"), "{plain}");
+    }
+
+    /// An enum with raw values as a case's value is its raw type in the table, and the values it can be travel with it (`oneOf`).
+    #[test]
+    fn an_enum_value_carries_its_raw_values() {
+        let app = APP
+            .replace("  case compose\n}", "  @route(\"/plans/:tier\")\n  case plan(tier: Tier)\n  case compose\n}")
+            .replace(
+                "public enum Route: Routable {",
+                "public enum Tier: String {\n  case free\n  case pro = \"professional\"\n}\n\npublic enum Level: Int {\n  case low = 1\n  case high\n}\n\npublic enum Route: Routable {\n  case lvl(level: Level)",
+            );
+        let package = package("raw", &app);
+        let json = dom_table(&routes(&package).unwrap().unwrap());
+        assert!(json.contains("\"tier\"") && json.contains("\"type\":\"String\""), "{json}");
+        assert!(json.contains("\"oneOf\":[\"free\",\"professional\"]"), "{json}");
+        assert!(json.contains("\"type\":\"Int\"") && json.contains("\"oneOf\":[\"1\",\"2\"]"), "{json}");
     }
 
     /// A badged tab (`Tab(…).badge(…)`) is still the table's tab: its icon's glyph is imported, not left empty.

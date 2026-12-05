@@ -85,6 +85,17 @@ impl Pattern {
                 return Err(format!("`:{name}` is in the path twice"));
             }
         }
+        // An Optional value left off takes its whole segment with it: a literal prefix would be left standing (`/@` for `/@:handle`).
+        if let Some(last) = self.segments.last()
+            && let Some(name) = &last.param
+            && !last.prefix.is_empty()
+            && labels.iter().any(|(l, optional)| l == name && *optional)
+        {
+            return Err(format!(
+                "`:{name}` is Optional, so a prefix before it (`{}`) would be left standing when it is none",
+                last.prefix
+            ));
+        }
         for (i, (label, optional)) in labels.iter().enumerate() {
             if !params.contains(&label.as_str()) && !(*optional && i + 1 == labels.len()) {
                 return Err(format!("`{label}` is in no `:{label}` of the path"));
@@ -125,5 +136,8 @@ mod tests {
         assert!(p.check(&[("handle".into(), false), ("tab".into(), true)]).is_ok());
         assert!(p.check(&[("handle".into(), false), ("tab".into(), false)]).is_err());
         assert!(p.check(&[("other".into(), false)]).is_err());
+        // An Optional value with a prefix would leave the prefix behind.
+        assert!(p.check(&[("handle".into(), true)]).is_err());
+        assert!(parse("/search/:q").unwrap().check(&[("q".into(), true)]).is_ok());
     }
 }

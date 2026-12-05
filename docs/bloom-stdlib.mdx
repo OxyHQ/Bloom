@@ -1836,6 +1836,36 @@ pages), so a deep link (`<app>://post/42`, a web URL) opens the screen the
 kebab-case (`case trendGraph` is `/trend-graph`), and an Optional last value may be left
 off (`case search(query: String?)` is `/search` and `/search/<query>`).
 
+A case can be served at an address of its own with `@route` above it, as the URLs of a product already are
+(`https://gemies.ai/@pepe`):
+
+```swift
+public enum Route: Routable {
+  case home
+  @route("/@:handle")                 // /@pepe        is gemie(handle: "pepe")
+  case gemie(handle: String)
+  @route("/@:handle/details")         // /@pepe/details
+  case gemieDetails(handle: String)
+  @route("/agents/new")               // a case with no values, at a path of its own
+  case agentNew
+  @route("/agents/:id")               // /agents/7     is agent(id: 7)
+  case agent(id: Int)
+  @route("/plans/:tier")              // a value is text, a number, a `Bool` or an enum with raw values
+  case plan(tier: Tier)               //   (`/plans/pro`; `/plans/gold` is no route)
+}
+
+```
+
+The pattern is a path: segments between `/`, each a literal (`details`), a value (`:id`) or a literal prefix and a value (`@:handle`:
+`:` ends the prefix and starts the value's label). Every `:label` is one of the case's labels, once; every label is in the path, except
+an Optional last one, which a path may leave off (not after a prefix). A case's address is its pattern, the `@` written as it is (never
+`%40`), the values percent-encoded; a link written `%40pepe` is read as `@pepe`. A path names the case that matches it, the cases tried by how
+fixed their first segment is: a literal one (`settings`, `agents/:id`) first, then a prefix and a value (`@:handle`), then a bare value
+(`/:slug`), fewer values first, then as declared. So a static route wins over a dynamic one and `/@pepe` is never taken for a static
+route (a case's name has no `@`). It is read by the native Kotlin host (`Navigation.open`, `href`, `gemies://@pepe` and `https://gemies.ai/@pepe`
+links: `App(schemes:, links:)`'s filters admit every path) and the DOM's navigator (the address bar, `pushState`, `popstate`, a reload).
+The React router (`--with-expo`, the React Native build) does not read it, and `bloom build` says so.
+
 ### `protocol Routable`
 
 An enum whose cases are the app's screens: `NavigationStack`'s routes.

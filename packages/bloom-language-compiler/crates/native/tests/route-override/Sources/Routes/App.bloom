@@ -1,0 +1,58 @@
+// A route with an address of its own: `@route("/@:handle")` above a case. `/@pepe` is `gemie(handle: "pepe")`, as `gemies://@pepe` and
+// `https://gemies.ai/@pepe` are; a static route (`settings`, `agents/new`) wins over a value in its place, and `/:slug` takes what nothing
+// else does. (`scripts/route-override-device.mjs` opens each by deep link and presses Back.)
+public enum Tier: String {
+  case free
+  case pro
+}
+
+public enum Route: Routable {
+  case home
+  case settings
+  @route("/agents/new")
+  case agentNew
+  @route("/agents/:id")
+  case agent(id: Int)
+  case c(id: String)
+  @route("/@:handle")
+  case gemie(handle: String)
+  @route("/@:handle/details")
+  case gemieDetails(handle: String)
+  @route("/plans/:tier")
+  case plan(tier: Tier)
+  case search(query: String?)
+  @route("/:slug")
+  case anything(slug: String)
+}
+
+public struct App: View {
+  public var body: some View {
+    NavigationStack(root: Route.home) { route in
+      switch route {
+      case .home: Screen(title: "home", next: Route.gemie(handle: "mira"))
+      case .settings: Screen(title: "settings", next: Route.home)
+      case .agentNew: Screen(title: "agent new", next: Route.home)
+      case .agent(let id): Screen(title: "agent \(id)", next: Route.home)
+      case .c(let id): Screen(title: "c \(id)", next: Route.home)
+      case .gemie(let handle): Screen(title: "gemie \(handle)", next: Route.gemieDetails(handle: handle))
+      case .gemieDetails(let handle): Screen(title: "details \(handle)", next: Route.home)
+      case .plan(let tier): Screen(title: "plan \(tier.rawValue)", next: Route.home)
+      case .search(let query): Screen(title: "search \(query ?? "-")", next: Route.home)
+      case .anything(let slug): Screen(title: "slug \(slug)", next: Route.home)
+      }
+    }
+  }
+}
+
+struct Screen: View {
+  let title: String
+  let next: Route
+  var body: some View {
+    VStack(spacing: .md) {
+      Text(title)
+      // The address of the gemie `mira`: `/@mira`, its `@` as written.
+      Text("href \(href(Route.gemie(handle: "mira"))) \(href(Route.agent(id: 7))) \(href(Route.plan(tier: .pro)))")
+      Button("next").onPress { push(next) }
+    }.padding(.top, "80")
+  }
+}

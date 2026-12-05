@@ -725,9 +725,12 @@ const AVATAR_FRAMES: &[(&str, &[u8])] = &[
 
 /// Whether the app's own sources draw a character (`AgentAvatar`, a gemie in an `AvatarGroup`, `AgentAvatarSelection`).
 fn uses_avatars(program: &Program) -> bool {
-    program.modules.iter().filter(|m| !m.std).flat_map(|m| &m.files).any(|f| {
-        f.source.contains("AgentAvatar") || f.source.contains("AvatarGroup")
-    })
+    program
+        .modules
+        .iter()
+        .filter(|m| !m.std)
+        .flat_map(|m| &m.files)
+        .any(|f| f.source.contains("AgentAvatar") || f.source.contains("AvatarGroup"))
 }
 
 pub fn runtime_sources(program: &Program) -> Vec<crate::Emitted> {
@@ -1127,7 +1130,8 @@ dependencies {{
     if uses_avatars(program) {
         for (name, bytes) in AVATAR_FRAMES {
             std::fs::create_dir_all(&avatars_dir).map_err(|e| format!("{}: {e}", avatars_dir.display()))?;
-            std::fs::write(avatars_dir.join(name), bytes).map_err(|e| format!("{}: {e}", avatars_dir.display()))?;
+            std::fs::write(avatars_dir.join(name), bytes)
+                .map_err(|e| format!("{}: {e}", avatars_dir.display()))?;
         }
     }
     // The files the app packs (`App(fonts:, resources:)`), in its assets: the runtime reads Bloom's faces from

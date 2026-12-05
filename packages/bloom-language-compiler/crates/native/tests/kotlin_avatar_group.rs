@@ -1,7 +1,8 @@
 //! The kotlin-compose backend's `AvatarGroup` and `AgentAvatar`: what it does not draw yet is reported, by name.
 
 fn problems_of(source: &str) -> Vec<String> {
-    let root = std::env::temp_dir().join(format!("bloom-native-avatars-{}-{}", std::process::id(), source.len()));
+    let root =
+        std::env::temp_dir().join(format!("bloom-native-avatars-{}-{}", std::process::id(), source.len()));
     let _ = std::fs::remove_dir_all(&root);
     let module = root.join("Sources/Faces");
     std::fs::create_dir_all(&module).expect("package");
