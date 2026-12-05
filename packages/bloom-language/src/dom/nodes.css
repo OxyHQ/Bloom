@@ -974,8 +974,9 @@
   flex: 0 0 auto;
 }
 .bl-tf-action-icon > svg {
-  width: var(--bl-tf-glyph);
-  height: var(--bl-tf-glyph);
+  /* A collapsed search's toggle sits on the field's own box, where no action sets a glyph size: the field's icon size draws it. */
+  width: var(--bl-tf-glyph, var(--bl-tf-icon-size));
+  height: var(--bl-tf-glyph, var(--bl-tf-icon-size));
 }
 .bl-tf-clear {
   width: 28px;
