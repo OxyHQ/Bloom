@@ -1610,7 +1610,7 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 .bl-chat-reveal { animation: bl-chat-fade .4s ease-out both }
 @keyframes bl-chat-fade { from { opacity: 0 } to { opacity: 1 } }
 .bl-chat-user { align-items: flex-end }
-.bl-chat-user-card { box-sizing: border-box; max-width: calc(50% + 6px); margin-inline-end: -6px; padding: 11px 12px; border-radius: 16px; background: var(--bloom-surface-raised, var(--card)); box-shadow: 0 1px 1px rgb(0 0 0 / 5%), 0 0 0 .5px rgb(0 0 0 / 4%); min-width: 0; overflow-wrap: anywhere }
+.bl-chat-user-card { box-sizing: border-box; max-width: calc(50% + 6px); margin-inline-end: -6px; padding: 11px 12px; border-radius: 16px; background: var(--bloom-surface-raised, light-dark(var(--card), var(--popover))); box-shadow: 0 1px 1px rgb(0 0 0 / 5%), 0 0 0 .5px rgb(0 0 0 / 4%); min-width: 0; overflow-wrap: anywhere }
 .bl-chat-actions { display: flex; align-items: center; gap: 6px; margin-top: 8px }
 .bl-chat-assistant { gap: 8px }
 .bl-chat-line { display: block; min-width: 0; font-size: 15px; line-height: 1.5; color: var(--foreground) }
@@ -1936,8 +1936,10 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 /* A message's own actions (react, reply, "…") are there under a finger and appear under a pointer when the row is hovered or has focus inside,
    as a desktop chat does; they stay in the layout and in the tab order. */
 @media (hover: hover) and (pointer: fine) {
-  .bl-vlist-body .bl-h:has(> :is(.bl-msg, .bl-v > .bl-msg, .bl-v > .bl-chat-turn, .bl-chat-turn)) > .bl-menu-trigger,
-  .bl-vlist-body .bl-h:has(.bl-msg) > .bl-menu-trigger { opacity: 0; transition: opacity 120ms ease-out }
-  .bl-vlist-body .bl-h:has(.bl-msg):is(:hover, :focus-within) > .bl-menu-trigger,
-  .bl-vlist-body .bl-h:has(> :is(.bl-msg, .bl-v > .bl-msg, .bl-v > .bl-chat-turn, .bl-chat-turn)):is(:hover, :focus-within) > .bl-menu-trigger { opacity: 1 }
+  .bl-vlist-body .bl-h:has(:is(.bl-msg, .bl-chat-turn)) > .bl-menu-trigger { opacity: 0; transition: opacity 120ms ease-out }
+  .bl-vlist-body .bl-h:has(:is(.bl-msg, .bl-chat-turn)):is(:hover, :focus-within) > .bl-menu-trigger { opacity: 1 }
 }
+
+/* An empty toolbar is not drawn, and the content under it is not faded or blurred. */
+.bl-top-toolbar[data-empty] { display: none }
+.bl-top-toolbar-screen.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-empty]) > .bl-top-toolbar-viewport { --bl-foreground-top-mask: linear-gradient(#000, #000) }
