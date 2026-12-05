@@ -208,7 +208,7 @@ Icons go one step further: every glyph is its own subpath, `@oxy.so/bloom/icons/
 
 Component guides live in [`docs/`](../docs), one `.mdx` per family, and **they ship inside the package** at `node_modules/@oxy.so/bloom/docs/`. The copy you read there always describes the version you installed, which matters most for [migrating to 3.0](./migrating-to-3.0.mdx).
 
-Start with [getting started](./getting-started.mdx), [theme](./theme.mdx) and [design tokens](./design-tokens.mdx). Then per surface: [app shell](./app-shell.mdx), [sidebar](./sidebar.mdx), [data table](./data-table.mdx), [chart cards](./chart-cards.mdx), [composer panel](./composer-panel.mdx), [dialog](./dialog.mdx), [bottom sheet](./bottom-sheet.mdx), [toast](./toast.mdx), [alert](./alert.mdx), [dropdown menu](./dropdown-menu.mdx), [select](./select.mdx), [context menu](./context-menu.mdx), [button](./button.mdx), [avatar](./avatar.mdx), [text field](./text-field.mdx), [settings list](./settings-list.mdx), [tab bar](./tab-bar.mdx) and [loading](./loading.mdx).
+Start with [getting started](./getting-started.mdx), [theme](./theme.mdx) and [design tokens](./design-tokens.mdx). Then per surface: [app shell](./app-shell.mdx), [sidebar](./sidebar.mdx), [data table](./data-table.mdx), [chart cards](./chart-cards.mdx), [composer panel](./composer-panel.mdx), [dialog](./dialog.mdx), [bottom sheet](./bottom-sheet.mdx), [toast](./toast.mdx), [alert](./alert.mdx), [dropdown menu](./dropdown-menu.mdx), [select](./select.mdx), [context menu](./context-menu.mdx), [button](./button.mdx), [avatar](./avatar.mdx), [text field](./text-field.mdx), settings list, [tab bar](./tab-bar.mdx) and [loading](./loading.mdx).
 
 The theme reference is in [README.theme.md](../README.theme.md).
 
