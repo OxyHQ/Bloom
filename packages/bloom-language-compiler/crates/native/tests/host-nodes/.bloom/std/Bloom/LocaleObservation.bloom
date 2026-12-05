@@ -1,8 +1,0 @@
-/// A preferred-locale subscription for renderers that own their own view lifecycle.
-public struct LocaleObservation {
-  public let state: () -> String
-  public let dispose: () -> Void
-}
-extern module "./runtime" {
-  public func observeLocalization(_ onChange: () -> Void, _ previous: LocaleObservation?) -> LocaleObservation
-}
