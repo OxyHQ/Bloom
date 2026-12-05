@@ -151,6 +151,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "accessibilityHidden",
     "testID",
     "id",
+    // Alia's light round the view (`alia-light.ts`).
+    "aliaLight",
     // Environment values the web has nothing to draw for: the view itself.
     "haptics",
     // The view's own colour scheme and recipe (`theme.ts`).

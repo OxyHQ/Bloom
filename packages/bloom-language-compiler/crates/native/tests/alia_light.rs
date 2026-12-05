@@ -1,5 +1,6 @@
-//! Alia's light (`.aliaLight()`) on the Kotlin backend: the promises the runtime makes (it rests with the system's
-//! animations, it needs Android 13, it is drawn in the draw phase), what SwiftUI says of it and what Kotlin writes.
+//! Alia's light (`.aliaLight()`): the Kotlin runtime and the DOM runtime draw one light, so they hold one table, and the
+//! Kotlin one keeps the promises the light makes (it rests with the system's animations, it needs Android 13, it is
+//! drawn in the draw phase).
 
 use std::path::PathBuf;
 
@@ -10,6 +11,83 @@ fn read(relative: &str) -> String {
 
 fn kotlin() -> String {
     read("runtime/android/so/oxy/bloom/ui/AliaLight.kt")
+}
+
+fn typescript() -> String {
+    read("../../../bloom-language/src/dom/alia-light.ts")
+}
+
+/// The numbers on the lines after the one that has `anchor`, up to the line that closes the list.
+fn numbers(text: &str, anchor: &str) -> Vec<f64> {
+    let mut out = Vec::new();
+    for line in text.lines().skip_while(|l| !l.contains(anchor)).skip(1) {
+        if line.starts_with(')') || line.starts_with(']') {
+            break;
+        }
+        // `-0.5f to 0f,` and `[-0.5, 0],`: a number is digits, a point and a leading minus; anything else ends one.
+        let mut number = String::new();
+        for c in line.chars().chain(std::iter::once(' ')) {
+            if c.is_ascii_digit() || c == '.' || (c == '-' && number.is_empty()) {
+                number.push(c);
+            } else {
+                if let Ok(n) = number.parse::<f64>() {
+                    out.push(n);
+                }
+                number.clear();
+            }
+        }
+    }
+    out
+}
+
+/// Each wavelength of the spectrum: its offset, its two colours and its strength, in the order the two files write them.
+fn wavelengths(kotlin: &str, typescript: &str) -> (Vec<(f64, String, String, f64)>, Vec<(f64, String, String, f64)>) {
+    let k = kotlin
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("Wavelength(").map(|r| r.trim_end_matches([')', ',']).to_string()))
+        .map(|l| {
+            let parts: Vec<&str> = l.split(',').map(str::trim).collect();
+            (
+                parts[0].trim_end_matches('f').parse::<f64>().unwrap(),
+                parts[1].trim_start_matches("0x").to_lowercase(),
+                parts[2].trim_start_matches("0x").to_lowercase(),
+                parts[3].trim_end_matches('f').parse::<f64>().unwrap(),
+            )
+        })
+        .collect();
+    let t = typescript
+        .lines()
+        .filter(|l| l.trim().starts_with("{ offset:"))
+        .map(|l| {
+            let field = |name: &str| -> String {
+                let at = l.find(&format!("{name}:")).unwrap() + name.len() + 1;
+                l[at..].trim_start().split([',', ' ', '}']).next().unwrap().trim_matches('\'').trim_start_matches('#').to_lowercase()
+            };
+            (field("offset").parse::<f64>().unwrap(), field("dark"), field("light"), field("opacity").parse::<f64>().unwrap())
+        })
+        .collect();
+    (k, t)
+}
+
+#[test]
+fn alia_light_tables_match() {
+    let (kotlin, typescript) = (kotlin(), typescript());
+    let (k, t) = wavelengths(&kotlin, &typescript);
+    assert_eq!(k.len(), 9, "the Kotlin spectrum has nine wavelengths: {k:?}");
+    assert_eq!(k, t, "the spectrum is the same on both backends");
+    let k = numbers(&kotlin, "private val SpectrumFalloff");
+    let t = numbers(&typescript, "export const SPECTRUM_FALLOFF");
+    assert_eq!(k.len(), 32, "the falloff is 16 pairs: {k:?}");
+    assert_eq!(k, t, "the falloff is the same on both backends");
+    for (name, kotlin_name, typescript_name) in [
+        ("the orbit", "OrbitMillis = 4400L", "SPECTRUM_ORBIT_MS = 4400"),
+        ("the resting frame", "RestMillis = 82L * 50L", "SPECTRUM_REST_FRAME = 82"),
+        ("the unit's cap", "UnitCap = 44.dp", "UNIT_CAP = 44"),
+        ("the reach", "Reach = 0.58f", "REACH = 0.58"),
+    ] {
+        assert!(kotlin.contains(kotlin_name), "{name} in AliaLight.kt");
+        assert!(typescript.contains(typescript_name), "{name} in alia-light.ts");
+    }
 }
 
 #[test]
@@ -27,7 +105,8 @@ fn the_orbit_eases_from_a_slow_start_to_a_quick_middle() {
     let speed = |t: f64| 1.0 - 0.32 * (std::f64::consts::TAU * t).cos();
     assert!((speed(0.0) - 0.68).abs() < 1e-9 && (speed(0.5) - 1.32).abs() < 1e-9);
     let kotlin = kotlin();
-    assert!(kotlin.contains("t - 0.32f / tau * sin(tau * t)"), "the orbit is that curve");
+    assert!(kotlin.contains("t - 0.32f / tau * sin(tau * t)"), "the Kotlin orbit is that curve");
+    assert!(typescript().contains("turn - (0.32 / TAU) * Math.sin(TAU * turn)"), "and so is the DOM's");
 }
 
 fn emit_for(target: bloom_native::Target, source: &str) -> Result<String, Vec<String>> {

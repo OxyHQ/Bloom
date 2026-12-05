@@ -13,6 +13,7 @@ import { disable, ownCall, stopInherited } from './environment';
 import { $v, isGetter, onCleanup, type Value } from './reactive';
 import * as tokens from './tokens.generated';
 import { scopeTo, setPreset, setScheme, setSeed } from './theme';
+import { mountAliaLight } from './alia-light';
 
 type Css = Partial<Record<string, string>>;
 
@@ -389,6 +390,17 @@ export function m$glassID(node: Node, id: Value<string>, namespace: Value<object
 export function m$glassTransition(node: Node, transition: Value<string>): BloomElement {
   const e = element(node);
   ownCall(e, 'glassTransition', [transition]);
+  return e;
+}
+
+/** `.aliaLight(.xl, paused)`: Alia's light round the view (`alia-light.ts`): the radius of its outline, and whether it rests. */
+export function m$aliaLight(
+  node: Node,
+  corner: Value<string | number> = 'full',
+  paused: Value<boolean> = false,
+): BloomElement {
+  const e = element(node);
+  mountAliaLight(e, corner, paused);
   return e;
 }
 
