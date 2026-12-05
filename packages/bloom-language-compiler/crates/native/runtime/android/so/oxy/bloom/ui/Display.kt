@@ -64,10 +64,16 @@ private fun rememberShimmer(): State<Float> =
 
 /**
  * `Skeleton("circle")`: a shape of what is loading, `text`, `circle`, `pill` or `box`, sized by its
- * frame (a `text` line by its font's line). Decorative: a `SkeletonGroup` announces what loads.
+ * frame (a `text` line by its font's line: `.font(…)` names the font, `.leading(…)` the line's own height).
+ * Decorative: a `SkeletonGroup` announces what loads.
  */
 @Composable
-fun Skeleton(shape: String, modifier: Modifier = Modifier) {
+fun Skeleton(
+  shape: String,
+  font: androidx.compose.ui.text.TextStyle? = null,
+  leading: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+  modifier: Modifier = Modifier,
+) {
   val opacity = (LocalShimmer.current ?: rememberShimmer()).value
   val form = when (shape) {
     "circle" -> CircleShape
@@ -75,7 +81,15 @@ fun Skeleton(shape: String, modifier: Modifier = Modifier) {
     "text" -> RoundedCornerShape(4.dp)
     else -> RoundedCornerShape(8.dp)
   }
-  val line = if (shape == "text") Modifier.height(Font.body.lineHeight.value.dp) else Modifier
+  val unspecified = androidx.compose.ui.unit.TextUnit.Unspecified
+  val lineHeight = when {
+    leading != unspecified -> leading.value
+    font?.lineHeight?.let { it != unspecified } == true -> font.lineHeight.value
+    // A font that names no line of its own sets one as Text does, a fifth over its size.
+    font?.fontSize?.let { it != unspecified } == true -> font.fontSize.value * 1.2f
+    else -> Font.body.lineHeight.value
+  }
+  val line = if (shape == "text") Modifier.height(lineHeight.dp) else Modifier
   Box(modifier.then(line).alpha(opacity).clip(form).background(Colors.mutedFill).clearAndSetSemantics { })
 }
 
