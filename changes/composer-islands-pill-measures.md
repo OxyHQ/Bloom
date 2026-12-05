@@ -1,5 +1,5 @@
 ---
-package: '@oxy.so/bloom-ui'
+package: '@oxy.so/bloom-language-compiler'
 bump: minor
 section: Changed
 ---
