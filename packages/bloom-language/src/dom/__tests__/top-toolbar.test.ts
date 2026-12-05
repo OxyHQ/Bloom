@@ -15,6 +15,7 @@ import {
   m$topToolbarPlacement,
   m$headingLevel,
   m$titleAlign,
+  m$underlay,
   m$onBack,
   m$presentation,
   m$scrollEdge,
@@ -198,4 +199,11 @@ test('a centred title is centred over the toolbar by three columns, the sides as
   expect(grid).toContain('padding-inline: 12px');
   // The controls hang from the top line, so a stacked title does not move them.
   expect(grid).toContain('align-items: start');
+});
+
+test('an overlay placement set on the content holds when `.underlay` wrapped the content before the toolbar was attached', () => {
+  const list = m$topToolbarPlacement(ScrollView(Text('First message')), 'overlay');
+  const screen = m$topToolbar(m$underlay(list, Text('Ambient')), TopToolbar('Muse'));
+  expect(screen.classList.contains('bl-top-toolbar-screen')).toBe(true);
+  expect(screen.dataset.topToolbarPlacement).toBe('overlay');
 });
