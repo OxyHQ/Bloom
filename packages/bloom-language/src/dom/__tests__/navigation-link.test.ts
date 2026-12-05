@@ -69,7 +69,7 @@ describe('NavigationLink on the DOM', () => {
   it('takes a route a library view holds as a Routable (the compiler boxes it as { self, w })', async () => {
     const dispose = mount(
       () =>
-        navigationRoot([], [], undefined, (route) =>
+        navigationRoot<{ kind: string }>([], [], undefined, (route) =>
           VStack(
             Text(route.kind),
             navigationLink({ self: { kind: 'gemie', handle: 'mira' }, w: {} }, Text('Boxed')),
