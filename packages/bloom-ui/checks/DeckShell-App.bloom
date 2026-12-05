@@ -53,7 +53,7 @@ public struct App: View {
       deck: Deck(
         state: deck,
         title: { panel in panel.id },
-        screen: { panel in NavigationStack(root: Route.home) { route in Page(route: route) } },
+        screen: { part in NavigationStack(root: Route.home) { route in Page(route: route) } },
         add: Button("Add panel").onPress { deck.add("/list") }.frame(width: "120").padding(.top, .md),
       ),
       bar: HStack(spacing: .lg) { Text("Tab Home"); Text("Tab Clips") }.padding(.md).background(.surface),

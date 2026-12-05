@@ -1789,6 +1789,9 @@
     "deckGap": ["value"],
     "deckRadius": ["value"],
     "deckSnap": ["value?"],
+    "partWeight": ["value"],
+    "onResizePair": ["value"],
+    "onSplit": ["value"],
     "leadingView": ["children"],
     "selected": ["value?"],
     "highlighted": ["value?"],
@@ -2981,6 +2984,21 @@
       "signature": [],
       "modifiers": ["resizeRange", "onResize", "label"]
     },
+    "deckParts": {
+      "constructors": ["DeckParts"],
+      "signature": ["...children"],
+      "modifiers": ["axis"]
+    },
+    "deckPart": {
+      "constructors": ["DeckPart"],
+      "signature": ["...children"],
+      "modifiers": ["panelId", "partWeight"]
+    },
+    "deckPartSeparator": {
+      "constructors": ["DeckPartSeparator"],
+      "signature": [],
+      "modifiers": ["onResizePair", "label"]
+    },
     "deckAdd": {
       "constructors": ["DeckAdd"],
       "signature": ["...children"],
@@ -2989,7 +3007,7 @@
     "deckHandle": {
       "constructors": ["DeckHandle"],
       "signature": [],
-      "modifiers": ["panelId", "onMove", "label"]
+      "modifiers": ["panelId", "onMove", "onSplit", "label"]
     },
     "actionBar": {
       "constructors": ["ActionBar"],
@@ -5555,6 +5573,9 @@
     "DeckRow": ["...children"],
     "DeckPanel": ["...children"],
     "DeckSeparator": [],
+    "DeckParts": ["...children"],
+    "DeckPart": ["...children"],
+    "DeckPartSeparator": [],
     "DeckAdd": ["...children"],
     "DeckHandle": [],
     "ActionBar": ["...children"],

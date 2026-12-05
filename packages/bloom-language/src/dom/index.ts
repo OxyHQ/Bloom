@@ -54,7 +54,7 @@ export { m$when } from './variants';
 export { ButtonGroup, IconCircle, ListItem } from './rows';
 export { Action, ActionBar } from './actions';
 export { Video } from './video';
-export { DeckAdd, DeckHandle, DeckPanel, DeckRow, DeckSeparator } from './deck';
+export { DeckAdd, DeckHandle, DeckPanel, DeckPart, DeckPartSeparator, DeckParts, DeckRow, DeckSeparator } from './deck';
 export { BottomSheet, m$sheet } from './sheet';
 export {
   Admonition,

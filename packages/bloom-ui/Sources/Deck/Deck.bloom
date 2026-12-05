@@ -24,7 +24,15 @@ public let DECK_PANEL_WIDTH = 390.0
 public let DECK_MIN_WIDTH = 300.0
 public let DECK_MAX_WIDTH = 620.0
 
-/// One panel as it is saved: what it shows, how wide, and where its own history has been.
+/// One screen of a panel as it is saved: its source, where its own history has been, and its share of the panel.
+public struct DeckPartRecord: Codable, Equatable {
+  public var id: String
+  public var source: String
+  public var entries: [String] = []
+  public var weight: Double = 1.0
+}
+
+/// One panel as it is saved: how wide, how its screens sit, and the screens.
 public struct DeckPanelRecord: Codable, Equatable {
   public var id: String
   public var source: String
@@ -32,7 +40,8 @@ public struct DeckPanelRecord: Codable, Equatable {
   public var resizable: Bool = true
   public var flexible: Bool = true
   public var controls: Bool = true
-  public var entries: [String] = []
+  public var axis: String = "vertical"
+  public var parts: [DeckPartRecord] = []
 }
 
 /// What a Deck saves under its key.
@@ -42,11 +51,33 @@ public struct DeckSnapshot: Codable, Equatable {
   public var next: Int = 0
 }
 
-/// A panel of the Deck: observable, so a width or a history changes only what reads it, and the panel's screen is never drawn again for it.
+/// One screen of a panel: its source (a path of the app's routes) and its own history. A panel holds one, or several when it is split.
+@Observable
+public final class DeckPartState {
+  public let id: String
+  public var source: String
+  /// The paths of the screens it has been through, the front one last; empty is its source alone.
+  public var entries: [String]
+  /// Its share of the panel along the panel's axis.
+  public var weight: Double
+
+  public init(id: String, source: String, entries: [String] = [], weight: Double = 1.0) {
+    self.id = id
+    self.source = source
+    self.entries = entries
+    self.weight = weight
+  }
+
+  func record() -> DeckPartRecord {
+    DeckPartRecord(id: id, source: source, entries: entries, weight: weight)
+  }
+}
+
+/// A panel of the Deck: observable, so a width or a history changes only what reads it, and the panel's screens are never drawn again for it.
 @Observable
 public final class DeckPanelState {
   public let id: String
-  /// The path its screen starts from (`/explore`): the root of the panel's own history.
+  /// The source of its first screen (what names it).
   public var source: String
   public var width: Double
   public var resizable: Bool
@@ -54,8 +85,10 @@ public final class DeckPanelState {
   public var flexible: Bool
   /// Whether the panel has the grip and the settings menu in its toolbars; the app's main panel has none, as in the original.
   public var controls: Bool
-  /// The paths of the screens the panel has been through, the front one last; empty is its source alone.
-  public var entries: [String]
+  /// How its screens sit when it is split: `vertical` (one over the other) or `horizontal` (side by side, stacked when the panel is narrow).
+  public var axis: Axis
+  /// Its screens, in order: one, or several when it is split.
+  public var parts: [DeckPartState]
 
   public init(id: String, source: String, width: Double = 390.0, resizable: Bool = true, flexible: Bool = true, controls: Bool = true, entries: [String] = []) {
     self.id = id
@@ -64,11 +97,17 @@ public final class DeckPanelState {
     self.resizable = resizable
     self.flexible = flexible
     self.controls = controls
-    self.entries = entries
+    self.axis = "vertical"
+    self.parts = [DeckPartState(id: "\(id)#0", source: source, entries: entries)]
   }
 
   func record() -> DeckPanelRecord {
-    DeckPanelRecord(id: id, source: source, width: width, resizable: resizable, flexible: flexible, controls: controls, entries: entries)
+    DeckPanelRecord(id: id, source: source, width: width, resizable: resizable, flexible: flexible, controls: controls, axis: axis, parts: parts.map { p in p.record() })
+  }
+
+  /// The panel's name follows its first screen.
+  func rename() {
+    if let first = parts.first { source = first.source }
   }
 }
 
@@ -77,7 +116,7 @@ public final class DeckPanelState {
 public final class DeckState {
   public let key: String
   public var panels: [DeckPanelState]
-  /// The panel navigation goes to (it wears a ring); the one last added or pressed.
+  /// The panel navigation goes to; the one last added or pressed.
   public var active: String? = none
   /// A panel to scroll into view: `revealId`, once for each `revealKey`.
   public var revealId: String? = none
@@ -107,7 +146,12 @@ public final class DeckState {
     self.active = defaults.first?.id
     if let saved = KeyValueStore(name: "bloom.deck").value(DeckSnapshot.self, for: key) {
       let kept = saved.panels.map { r in
-        DeckPanelState(id: r.id, source: r.source, width: min(maxWidth, max(minWidth, r.width)), resizable: r.resizable, flexible: r.flexible, controls: r.controls, entries: r.entries)
+        let panel = DeckPanelState(id: r.id, source: r.source, width: min(maxWidth, max(minWidth, r.width)), resizable: r.resizable, flexible: r.flexible, controls: r.controls)
+        panel.axis = r.axis == "horizontal" ? "horizontal" : "vertical"
+        if !r.parts.isEmpty {
+          panel.parts = r.parts.map { q in DeckPartState(id: q.id, source: q.source, entries: q.entries, weight: q.weight) }
+        }
+        return panel
       }
       if !kept.isEmpty {
         self.panels = kept
@@ -130,13 +174,37 @@ public final class DeckState {
 
   public func find(_ id: String) -> DeckPanelState? { panels.first { p in p.id == id } }
 
-  /// A new panel at the end, showing `source`, active and scrolled into view. Nothing at the limit.
-  public func add(_ source: String) {
-    if !canAdd { return }
+  /// The screen `id` names, in whichever panel holds it.
+  public func findPart(_ id: String) -> DeckPartState? {
+    for panel in panels {
+      if let part = panel.parts.first(where: { p in p.id == id }) { return part }
+    }
+    return none
+  }
+
+  /// The panel that holds the screen `id`.
+  public func panelOf(_ partId: String) -> DeckPanelState? {
+    panels.first { panel in panel.parts.contains { p in p.id == partId } }
+  }
+
+  /// The screen after `id` in its panel.
+  public func partAfter(_ id: String) -> DeckPartState? {
+    guard let panel = panelOf(id), let at = panel.parts.firstIndex(where: { p in p.id == id }) else { return none }
+    return at + 1 < panel.parts.count ? panel.parts[at + 1] : none
+  }
+
+  private func freshId() -> String {
     // An id nothing holds: the saved counter may be behind panels the app made itself.
     while panels.contains(where: { p in p.id == "deck-\(counter)" }) { counter = counter + 1 }
     let id = "deck-\(counter)"
     counter = counter + 1
+    return id
+  }
+
+  /// A new panel at the end, showing `source`, active and scrolled into view. Nothing at the limit.
+  public func add(_ source: String) {
+    if !canAdd { return }
+    let id = freshId()
     panels = panels + [DeckPanelState(id: id, source: source, width: panelWidth)]
     active = id
     revealId = id
@@ -173,10 +241,10 @@ public final class DeckState {
     save()
   }
 
-  /// The panel's own history changed: the paths of its screens.
+  /// A screen's own history changed: the paths of its screens.
   public func navigate(_ id: String, _ entries: [String]) {
-    guard let panel = find(id) else { return }
-    panel.entries = entries
+    guard let part = findPart(id) else { return }
+    part.entries = entries
     save()
   }
 
@@ -191,7 +259,67 @@ public final class DeckState {
     guard let panel = find(id) else { return }
     panel.width = panelWidth
     panel.flexible = true
-    panel.entries = []
+    for part in panel.parts { part.entries = [] }
+    save()
+  }
+
+  /// Splits the panel: a new screen of `source` after its last, along `axis` (`vertical`: one over the other; `horizontal`: side by side).
+  public func split(_ id: String, source: String, axis: Axis = "vertical") {
+    guard let panel = find(id) else { return }
+    let part = DeckPartState(id: "\(id)#\(counter)", source: source)
+    counter = counter + 1
+    panel.parts = panel.parts + [part]
+    panel.axis = axis
+    save()
+  }
+
+  /// A panel dropped on an edge of another joins it: its screens go to the other's start (`top`, `start`) or end (`bottom`, `end`), with their histories, and the
+  /// panels side by side when the edge is `start` or `end`, one over the other when it is `top` or `bottom`.
+  public func stack(_ id: String, into target: String, edge: String) {
+    guard id != target, let from = find(id), let to = find(target) else { return }
+    let moved = from.parts
+    if edge == "top" || edge == "start" { to.parts = moved + to.parts } else { to.parts = to.parts + moved }
+    to.axis = (edge == "start" || edge == "end") ? "horizontal" : "vertical"
+    to.rename()
+    panels = panels.filter { p in p.id != id }
+    active = target
+    save()
+  }
+
+  /// A screen of a split panel leaves it for a panel of its own, after it.
+  public func unstack(_ partId: String) {
+    guard let panel = panelOf(partId), panel.parts.count > 1, canAdd else { return }
+    guard let part = panel.parts.first(where: { p in p.id == partId }) else { return }
+    panel.parts = panel.parts.filter { p in p.id != partId }
+    panel.rename()
+    let out = DeckPanelState(id: freshId(), source: part.source, width: panelWidth)
+    part.weight = 1.0
+    out.parts = [part]
+    var order = panels
+    if let at = order.firstIndex(where: { p in p.id == panel.id }) { order.insert(out, at: at + 1) } else { order.append(out) }
+    panels = order
+    revealId = out.id
+    revealKey = out.id
+    save()
+  }
+
+  /// Closes a screen of a split panel (the last one of a panel closes the panel).
+  public func closePart(_ partId: String) {
+    guard let panel = panelOf(partId) else { return }
+    if panel.parts.count <= 1 { remove(panel.id); return }
+    panel.parts = panel.parts.filter { p in p.id != partId }
+    panel.rename()
+    save()
+  }
+
+  /// Two neighbouring screens traded room: the pair keeps its share of the panel, split as `before` and `after` say.
+  public func resizePair(_ beforeId: String, _ afterId: String, _ before: Double, _ after: Double) {
+    guard let a = findPart(beforeId), let b = findPart(afterId) else { return }
+    let share = a.weight + b.weight
+    let total = before + after
+    if total <= 0 { return }
+    a.weight = share * before / total
+    b.weight = share * after / total
     save()
   }
 }
@@ -228,15 +356,40 @@ struct DeckPanelControls: View {
   public let panel: DeckPanelState
   public let title: String
 
+  func stackUnderPrevious() {
+    guard let at = state.panels.firstIndex(where: { p in p.id == panel.id }), at > 0 else { return }
+    state.stack(panel.id, into: state.panels[at - 1].id, edge: "bottom")
+  }
+
   public var body: some View {
     HStack(spacing: .xs) {
-      DeckHandle().panelId(panel.id).label(title).onMove { index in state.move(panel.id, to: index) }
+      DeckHandle()
+        .panelId(panel.id)
+        .label(title)
+        .onMove { index in state.move(panel.id, to: index) }
+        .onSplit { target, edge in state.stack(panel.id, into: target, edge: edge) }
       Menu(Icon(.settings3).size(.md).padding(.sm).role(.button).label("Panel settings")) {
         Item("Move to the start").onPress { state.move(panel.id, to: 0) }
         Item("Move to the end").onPress { state.move(panel.id, to: state.panels.count - 1) }
+        Item("Split below").onPress { state.split(panel.id, source: panel.source) }
+        Item("Split beside").onPress { state.split(panel.id, source: panel.source, axis: "horizontal") }
+        Item("Stack under the previous panel").disabled(state.panels.first?.id == panel.id).onPress { stackUnderPrevious() }
         Item("Reset width and history").onPress { state.reset(panel.id) }
         Item("Close panel").destructive().disabled(!state.canRemove).onPress { state.remove(panel.id) }
       }
+    }
+  }
+}
+
+/// The controls of a screen that is not the first of a split panel: a menu to take it out to a panel of its own, or to close it.
+struct DeckPartControls: View {
+  public let state: DeckState
+  public let part: DeckPartState
+
+  public var body: some View {
+    Menu(Icon(.settings3).size(.md).padding(.sm).role(.button).label("Screen settings")) {
+      Item("Move out to its own panel").disabled(!state.canAdd).onPress { state.unstack(part.id) }
+      Item("Close screen").destructive().onPress { state.closePart(part.id) }
     }
   }
 }
@@ -273,7 +426,7 @@ public struct DeckPanelBar: View {
 public struct Deck: View {
   public let state: DeckState
   public let title: (DeckPanelState) -> String
-  public let screen: (DeckPanelState) -> View
+  public let screen: (DeckPartState) -> View
   public var add: View? = none
   /// Whether the Deck draws a header bar of its own on each panel; by default the grip and the menu go into the toolbars of the panel's screens.
   public var bar: Bool = false
@@ -289,11 +442,29 @@ public struct Deck: View {
         DeckPanel {
           VStack(spacing: .none) {
             if bar { DeckPanelBar(state: state, panel: panel, title: title(panel)) }
-            screen(panel)
-              .environment(deckPanelHistory, DeckPanelHistory(source: panel.source, entries: panel.entries, change: { e in state.navigate(panel.id, e) }))
-              .environment(deckPanelActions, { DeckPanelActions(state: state, panel: panel, title: title(panel)) })
-              .grow()
-              .shrink(.normal)
+            DeckParts {
+              for part in panel.parts {
+                DeckPart {
+                  screen(part)
+                    .environment(deckPanelHistory, DeckPanelHistory(source: part.source, entries: part.entries, change: { e in state.navigate(part.id, e) }))
+                    .environment(deckPanelActions, { DeckScreenActions(state: state, panel: panel, part: part, title: title(panel)) })
+                    .grow()
+                    .shrink(.normal)
+                }
+                .panelId(part.id)
+                .partWeight(part.weight)
+                .id(part.id)
+                if let next = state.partAfter(part.id) {
+                  DeckPartSeparator()
+                    .label("Resize screens of \(title(panel))")
+                    .onResizePair { before, after in state.resizePair(part.id, next.id, before, after) }
+                    .id("\(part.id)-separator")
+                }
+              }
+            }
+            .axis(panel.axis)
+            .grow()
+            .shrink(.normal)
           }
           .frame(width: .full, height: .full)
         }
@@ -317,5 +488,21 @@ public struct Deck: View {
     .deckRadius(radius)
     .deckSnap(snap)
     .label("Deck")
+  }
+}
+
+/// The controls the toolbar of a screen of a panel gets: the panel's own on its first screen, the screen's on the others.
+struct DeckScreenActions: View {
+  public let state: DeckState
+  public let panel: DeckPanelState
+  public let part: DeckPartState
+  public let title: String
+
+  public var body: some View {
+    if panel.parts.first?.id == part.id {
+      DeckPanelActions(state: state, panel: panel, title: title)
+    } else {
+      DeckPartControls(state: state, part: part)
+    }
   }
 }

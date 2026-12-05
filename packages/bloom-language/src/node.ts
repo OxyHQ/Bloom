@@ -924,6 +924,9 @@ export interface ValueModifiers {
   deckGap: number;
   deckRadius: number;
   deckSnap: boolean;
+  partWeight: number;
+  onResizePair: (before: number, after: number) => void;
+  onSplit: (target: string, edge: string) => void;
   leadingView: readonly Child[];
   selected: boolean | AnyBinding;
   highlighted: boolean;
@@ -3846,6 +3849,18 @@ export class Node {
   /** A Deck's panels' corner radius, in points. */
   deckRadius(value: number): Node {
     return this.set('deckRadius', value);
+  }
+  /** A part of a split Deck panel shares the panel by this weight. */
+  partWeight(value: number): Node {
+    return this.set('partWeight', value);
+  }
+  /** A divider between two parts of a split panel was dragged: the two sizes. */
+  onResizePair(value: (before: number, after: number) => void): Node {
+    return this.set('onResizePair', value);
+  }
+  /** A panel's grip let go over a zone of another panel: that panel's id and the edge. */
+  onSplit(value: (target: string, edge: string) => void): Node {
+    return this.set('onSplit', value);
   }
   /** A Deck's panels come to rest at the row's start edge. */
   deckSnap(value = true): Node {

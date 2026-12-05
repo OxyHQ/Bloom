@@ -2797,6 +2797,161 @@ body:has(> #root > .bl-chat-shell) {
 .bl-deck-add:focus-within > * {
   opacity: 1;
 }
+.bl-deck-panel {
+  position: relative;
+  container: bl-deck-panel / inline-size;
+}
+/* A split panel: its screens (`DeckPart`) side by side or one over the other, each a bounded box that shares the panel by its weight; a row of parts under a panel
+   narrower than 520 points stacks (the axis answers to the panel's width). */
+.bl-deck-parts {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.bl-deck-parts[data-axis="horizontal"] {
+  flex-direction: row;
+}
+.bl-deck-part {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.bl-deck-part-separator {
+  position: relative;
+  flex: none;
+  z-index: 2;
+  background: var(--border);
+  touch-action: none;
+  outline: none;
+  width: 100%;
+  height: 1px;
+  cursor: row-resize;
+}
+.bl-deck-parts[data-axis="horizontal"] > .bl-deck-part-separator {
+  width: 1px;
+  height: 100%;
+  cursor: col-resize;
+}
+.bl-deck-part-separator > .bl-deck-separator-grip {
+  inset-block: -6px;
+  inset-inline: 0;
+  width: auto;
+  height: 13px;
+  margin: 0;
+  padding: 0;
+}
+.bl-deck-part-separator > .bl-deck-separator-grip::after {
+  inset-block: calc(50% - 2px) auto;
+  inset-inline-start: calc(50% - 18px);
+  width: 36px;
+  height: 4px;
+}
+.bl-deck-parts[data-axis="horizontal"] > .bl-deck-part-separator > .bl-deck-separator-grip {
+  inset-block: 0;
+  inset-inline: -6px;
+  width: 13px;
+  height: auto;
+}
+.bl-deck-parts[data-axis="horizontal"] > .bl-deck-part-separator > .bl-deck-separator-grip::after {
+  inset-block: calc(50% - 18px) auto;
+  inset-inline-start: calc(50% - 2px);
+  width: 4px;
+  height: 36px;
+}
+.bl-deck-part-separator:hover > .bl-deck-separator-grip::after,
+.bl-deck-part-separator:focus-visible > .bl-deck-separator-grip::after {
+  opacity: 0.32;
+}
+.bl-deck-part-separator[data-dragging] > .bl-deck-separator-grip::after {
+  opacity: 0.55;
+}
+@container bl-deck-panel (max-width: 519px) {
+  .bl-deck-parts[data-axis="horizontal"] {
+    flex-direction: column;
+  }
+  .bl-deck-parts[data-axis="horizontal"] > .bl-deck-part-separator {
+    width: 100%;
+    height: 1px;
+    cursor: row-resize;
+  }
+  .bl-deck-parts[data-axis="horizontal"] > .bl-deck-part-separator > .bl-deck-separator-grip {
+    inset-block: -6px;
+    inset-inline: 0;
+    width: auto;
+    height: 13px;
+  }
+  .bl-deck-parts[data-axis="horizontal"] > .bl-deck-part-separator > .bl-deck-separator-grip::after {
+    inset-block: calc(50% - 2px) auto;
+    inset-inline-start: calc(50% - 18px);
+    width: 36px;
+    height: 4px;
+  }
+}
+/* What a panel dragged over another shows (`deck-drop.ts`): four zones that wait past the edge, slide in, grow, and the one the pointer is on is the split. */
+.bl-deck-zones {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  direction: ltr;
+}
+.bl-deck-zone {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0.5px solid var(--border);
+  border-radius: 20px;
+  background: var(--muted);
+  color: var(--foreground);
+  transition:
+    left 110ms cubic-bezier(0.25, 0.1, 0.25, 1),
+    top 110ms cubic-bezier(0.25, 0.1, 0.25, 1),
+    width 110ms cubic-bezier(0.25, 0.1, 0.25, 1),
+    height 110ms cubic-bezier(0.25, 0.1, 0.25, 1),
+    opacity 110ms ease;
+}
+.bl-deck-zone[data-stage="enter"] {
+  opacity: 0;
+}
+.bl-deck-zone::before {
+  content: "";
+  position: absolute;
+  inset: 9.5px;
+  border-radius: 12px;
+  border: 1px dashed color-mix(in srgb, var(--foreground) 24%, transparent);
+}
+.bl-deck-zone[data-stage="active"] {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 14%, var(--background));
+}
+.bl-deck-zone[data-stage="active"]::before {
+  border-color: var(--primary);
+  border-width: 2px;
+}
+.bl-deck-zone-label {
+  position: relative;
+  max-width: 100%;
+  padding: 0 14px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  text-align: center;
+  opacity: 0;
+}
+.bl-deck-zone[data-stage="grown"] > .bl-deck-zone-label,
+.bl-deck-zone[data-stage="active"] > .bl-deck-zone-label {
+  opacity: 1;
+}
 .bl-deck-live {
   position: absolute;
   width: 1px;
@@ -2807,7 +2962,8 @@ body:has(> #root > .bl-chat-shell) {
 }
 @media (prefers-reduced-motion: reduce) {
   .bl-deck-separator-grip::after,
-  .bl-deck-add > * {
+  .bl-deck-add > *,
+  .bl-deck-zone {
     transition: none;
   }
 }

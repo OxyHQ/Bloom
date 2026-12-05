@@ -171,6 +171,73 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1200]]) {
   await ctx.close();
 }
 
+// ---- split: drop zones, parts, the divider between them (F4)
+{
+  const { p, ctx } = await fresh(1920, 1000);
+  const parts = () => p.evaluate(() => [...document.querySelectorAll('.bl-deck-row > .bl-deck-panel')].map((c) => ({ id: c.dataset.deckId, axis: c.querySelector('.bl-deck-parts')?.dataset.axis, parts: [...c.querySelectorAll('.bl-deck-part')].map((q) => { const r = q.getBoundingClientRect(); return { left: Math.round(r.left), top: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), title: q.querySelector('.bl-top-toolbar-title-line')?.textContent }; }) })));
+  const [a, b] = await panels(p);
+  const handle = p.locator('.bl-deck-handle').first(); const hb = await handle.boundingBox();
+  await p.mouse.move(hb.x + 10, hb.y + 10); await p.mouse.down();
+  // Over the body of the second panel, in the middle: the zones show, none is the pointer's.
+  await p.mouse.move(b.left + b.w / 2, b.top + b.h / 2, { steps: 8 }); await p.waitForTimeout(250);
+  let zs = await p.evaluate(() => [...document.querySelectorAll('.bl-deck-zone')].map((z) => [z.dataset.edge, z.dataset.stage, z.textContent]));
+  check('over a panel\'s body four zones show with their labels, grown, none active', zs.length === 4 && zs.every((z) => z[1] === 'grown') && zs.some((z) => z[2] === 'Add bottom split'), JSON.stringify(zs));
+  const rest = await p.evaluate(() => [...document.querySelectorAll('.bl-deck-panel')].slice(1).map((c) => c.style.transform));
+  check('over a body the other panels stay where they are (a split, not a reorder)', rest.every((x) => x === ''), JSON.stringify(rest));
+  // Near the bottom edge: that zone is active, the dragged panel is translucent, nothing makes way.
+  await p.mouse.move(b.left + b.w / 2, b.top + b.h - 60, { steps: 6 }); await p.waitForTimeout(250);
+  zs = await p.evaluate(() => [...document.querySelectorAll('.bl-deck-zone')].map((z) => [z.dataset.edge, z.dataset.stage]));
+  check('on the bottom zone it is active, the others grown', JSON.stringify(zs.find((z) => z[0] === 'bottom')) === '["bottom","active"]' && zs.filter((z) => z[1] === 'grown').length === 3, JSON.stringify(zs));
+  const dragged = await p.evaluate(() => document.querySelector('.bl-deck-panel').style.opacity);
+  check('the dragged panel is translucent over a zone', dragged === '0.6', dragged);
+  const geo = await p.evaluate(() => { const z = document.querySelector('.bl-deck-zone[data-edge="bottom"]'); const r = z.getBoundingClientRect(); const pr = z.closest('.bl-deck-panel').getBoundingClientRect(); return { bottomGap: Math.round(pr.bottom - r.bottom), w: Math.round(r.width), pw: Math.round(pr.width), radius: getComputedStyle(z).borderRadius }; });
+  check('the active zone is on the panel\'s bottom edge, 20 round', geo.bottomGap < 40 && geo.w > geo.pw * 0.5 && geo.radius === '20px', JSON.stringify(geo));
+  await p.mouse.up(); await p.waitForTimeout(600);
+  let ps = await parts();
+  check('letting go over the zone stacks the panel under the other', ps.length === 2 && ps[0].parts.length === 2 && ps[0].axis === 'vertical' && ps[0].parts[0].left === ps[0].parts[1].left && ps[0].parts[1].top > ps[0].parts[0].top, JSON.stringify(ps));
+  check('the two screens fill the panel and each has its own title', ps[0].parts[0].h > 300 && ps[0].parts[1].h > 300 && ps[0].parts.map((x) => x.title).join() === 'List,Home', JSON.stringify(ps[0].parts));
+  check('no zone is left on the page', (await p.locator('.bl-deck-zone').count()) === 0);
+  // The divider between the parts.
+  const sep = p.locator('.bl-deck-part-separator').first();
+  check('the divider is a separator', (await sep.getAttribute('role')) === 'separator', '');
+  const sb = await sep.boundingBox(); const before = ps[0].parts.map((x) => x.h);
+  await p.mouse.move(sb.x + 100, sb.y + 0.5); await p.mouse.down(); await p.mouse.move(sb.x + 100, sb.y - 120, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(300);
+  ps = await parts();
+  check(`dragging the divider trades room between the parts (${before.join('+')} -> ${ps[0].parts.map((x) => x.h).join('+')})`, ps[0].parts[0].h < before[0] - 100 && Math.abs(ps[0].parts[0].h + ps[0].parts[1].h - before[0] - before[1]) <= 2, JSON.stringify(ps[0].parts));
+  await sep.focus(); await p.keyboard.press('Home'); await p.waitForTimeout(150);
+  ps = await parts();
+  check('Home takes the part to its least (120)', Math.abs(ps[0].parts[0].h - 120) <= 2, String(ps[0].parts[0].h));
+  await p.keyboard.press('ArrowDown'); await p.waitForTimeout(150);
+  ps = await parts();
+  check('the arrow keys move it by 16', Math.abs(ps[0].parts[0].h - 136) <= 2, String(ps[0].parts[0].h));
+  const weights = ps[0].parts.map((x) => x.h);
+  await p.reload(); await p.waitForSelector('.bl-deck-panel'); await p.waitForTimeout(600);
+  ps = await parts();
+  check('the split and its sizes come back', ps.length === 2 && ps[0].parts.length === 2 && Math.abs(ps[0].parts[0].h - weights[0]) <= 3, JSON.stringify(ps[0].parts));
+  // The part's own menu takes it out.
+  await p.locator('[aria-label="Screen settings"]').first().click(); await p.waitForTimeout(250);
+  await p.getByRole('menuitem', { name: 'Move out to its own panel' }).click(); await p.waitForTimeout(500);
+  ps = await parts();
+  check('"Move out to its own panel" makes it a panel again', ps.length === 3 && ps.every((x) => x.parts.length === 1), JSON.stringify(ps.map((x) => x.parts.length)));
+  // Side by side, by the menu; stacked when the panel is narrow.
+  await p.locator('[aria-label="Panel settings"]').first().click(); await p.waitForTimeout(250);
+  await p.getByRole('menuitem', { name: 'Split beside' }).click(); await p.waitForTimeout(500);
+  ps = await parts();
+  const wide = ps[0].parts[0].w;
+  check('"Split beside" puts the screens side by side in a panel wide enough', ps[0].axis === 'horizontal' && ps[0].parts[0].top === ps[0].parts[1].top && ps[0].parts[1].left > ps[0].parts[0].left, JSON.stringify(ps[0]));
+  await p.setViewportSize({ width: 1280, height: 800 }); await p.waitForTimeout(500);
+  const narrow = await p.evaluate(() => { const c = document.querySelector('.bl-deck-panel'); return { w: Math.round(c.getBoundingClientRect().width), dir: getComputedStyle(c.querySelector('.bl-deck-parts')).flexDirection }; });
+  check(`under 520 the same panel stacks its screens (${narrow.w} wide: ${narrow.dir})`, narrow.w < 520 && narrow.dir === 'column', JSON.stringify(narrow));
+  // The keyboard way to stack: the menu.
+  await p.setViewportSize({ width: 1920, height: 1000 }); await p.waitForTimeout(400);
+  const count = (await parts()).length;
+  await p.locator('[aria-label="Panel settings"]').nth(1).click(); await p.waitForTimeout(250);
+  await p.getByRole('menuitem', { name: 'Stack under the previous panel' }).click(); await p.waitForTimeout(500);
+  ps = await parts();
+  check('"Stack under the previous panel" joins it to the one before', ps.length === count - 1 && ps[0].parts.length >= 3, JSON.stringify(ps.map((x) => x.parts.length)));
+  await ctx.close();
+}
+
 // ---- compact: no Deck
 {
   const { p, ctx } = await fresh(390, 844);

@@ -11,6 +11,7 @@
 // width it is changing. The result of a gesture is handed back (`onResize(width)`, `onMove(index)`) for the state to hold.
 
 import { bind, el, type Child, insert } from './core';
+import { DropZones } from './deck-drop';
 import { Card } from './display';
 import type { BloomElement } from './nodes';
 import { $r, $v, type Value } from './reactive';
@@ -26,6 +27,8 @@ const NUDGE_FAST = 64;
 /** How near the row's edge a dragged panel starts scrolling it, and the most it scrolls per frame. */
 const EDGE = 48;
 const EDGE_STEP = 24;
+/** The height of a panel's header, along which a dragged panel reorders instead of splitting, in points. */
+const HEADER_BAND = 72;
 /** The time a panel takes to land in its slot, and the others to make way (the kit's). */
 const MOVE_MS = 150;
 
@@ -279,6 +282,7 @@ export function DeckHandle(): BloomElement {
   let name = '';
   let id = '';
   let move: ((index: number) => void) | undefined;
+  let split: ((target: string, edge: string) => void) | undefined;
   const place = () => {
     const panel = e.closest<HTMLElement>('.bl-deck-panel');
     const row = panel?.parentElement ?? null;
@@ -314,11 +318,49 @@ export function DeckHandle(): BloomElement {
         target: number;
         frame: number;
         lastX: number;
+        lastY: number;
+        /** The zones on the panel the pointer is over, and the one it is on. */
+        zones?: DropZones;
       }
     | undefined;
+  /** The panel (not the dragged one) the pointer is over, if any: by where the panels are at rest, so a panel that makes way for a reorder is not lost from under the pointer. */
+  const over = (d: NonNullable<typeof drag>): HTMLElement | undefined => {
+    const scrolled = d.row.scrollLeft - d.startScroll;
+    return d.panels.find((p, i) => {
+      if (i === d.from) return false;
+      const r = d.rects[i]!;
+      // The zones are in the panel's body: along the header's band a drag reorders (the grip is there), below it the drag is a split.
+      return d.lastX >= r.left - scrolled && d.lastX <= r.right - scrolled && d.lastY >= r.top + HEADER_BAND && d.lastY <= r.bottom;
+    });
+  };
+  /** The zones follow the pointer: on the panel it is over, none elsewhere. Over a panel's body the others stay where they are (nothing makes way). */
+  const zones = (d: NonNullable<typeof drag>) => {
+    const panel = over(d);
+    if (d.zones && d.zones.panel !== panel) {
+      d.zones.destroy();
+      d.zones = undefined;
+    }
+    const dragged = d.panels[d.from]!;
+    for (const p of d.panels) {
+      if (p === dragged) continue;
+      if (panel) {
+        // Instantly: the zone's geometry is read from the panel, which must be where it rests.
+        p.style.transition = 'none';
+        p.style.transform = '';
+      } else p.style.transition = prefersReducedMotion() ? 'none' : `transform ${MOVE_MS}ms ease`;
+    }
+    if (panel && !d.zones) d.zones = new DropZones(panel, getComputedStyle(panel).direction === 'rtl');
+    d.zones?.update({ clientX: d.lastX, clientY: d.lastY });
+    dragged.style.opacity = d.zones?.active ? '0.6' : '';
+    return panel !== undefined;
+  };
   const shift = (d: NonNullable<typeof drag>, dx: number) => {
     const dragged = d.panels[d.from]!;
     dragged.style.transform = `translateX(${dx}px)`;
+    if (zones(d)) {
+      d.target = d.from;
+      return;
+    }
     const centre = d.rects[d.from]!.left + d.rects[d.from]!.width / 2 + dx;
     let best = d.from;
     let distance = Number.POSITIVE_INFINITY;
@@ -340,11 +382,13 @@ export function DeckHandle(): BloomElement {
   };
   const clear = (d: NonNullable<typeof drag>) => {
     cancelAnimationFrame(d.frame);
+    d.zones?.destroy();
     d.row.removeAttribute('data-deck-reordering');
     for (const p of d.panels) {
       p.style.transform = '';
       p.style.transition = '';
       p.style.zIndex = '';
+      p.style.opacity = '';
     }
   };
   const end = (cancelled: boolean) => {
@@ -355,6 +399,14 @@ export function DeckHandle(): BloomElement {
     window.removeEventListener('keydown', escape, true);
     window.removeEventListener('blur', cancel);
     window.removeEventListener('resize', cancel);
+    // Let go over a zone: the panel is split into the other (its state does it), no landing.
+    const zone = d.zones?.active;
+    const into = d.zones?.panel.dataset.deckId;
+    if (!cancelled && zone && into) {
+      clear(d);
+      split?.(into, zone);
+      return;
+    }
     if (cancelled || d.target === d.from) return clear(d);
     // Lands in its slot, then the state holds it.
     const dragged = d.panels[d.from]!;
@@ -403,6 +455,7 @@ export function DeckHandle(): BloomElement {
       target: from,
       frame: 0,
       lastX: event.clientX,
+      lastY: event.clientY,
     };
     where.row.setAttribute('data-deck-reordering', '');
     where.panel.style.zIndex = '3';
@@ -416,6 +469,7 @@ export function DeckHandle(): BloomElement {
   e.addEventListener('pointermove', (event) => {
     if (!drag || event.pointerId !== drag.pointer) return;
     drag.lastX = event.clientX;
+    drag.lastY = event.clientY;
     shift(drag, event.clientX - drag.startX + (drag.row.scrollLeft - drag.startScroll));
   });
   e.addEventListener('pointerup', (event) => {
@@ -451,6 +505,134 @@ export function DeckHandle(): BloomElement {
     onMove: (handler: (index: number) => void) => {
       move = handler;
     },
+    // A panel let go over a zone of another: the other's id and the edge (`start`, `end`, `top`, `bottom`).
+    onSplit: (handler: (target: string, edge: string) => void) => {
+      split = handler;
+    },
+  };
+  return e;
+}
+
+/** The smallest a part of a split panel is dragged to, in points. */
+const PART_MIN = 120;
+
+/**
+ * `DeckParts { parts and dividers }`: the screens of one panel, side by side or one over the other (`.axis(.horizontal | .vertical)`; a row of parts under a
+ * panel narrower than 520 points stacks, by the stylesheet's container query: the axis answers to the panel's width, nothing is measured).
+ */
+export function DeckParts(...children: Child[]): BloomElement {
+  const e: BloomElement = el('div', 'bl-deck-parts');
+  insert(e, children);
+  e.$own = {
+    ...e.$own,
+    axis: (v: Value<string>) => bind(v, (axis) => (e.dataset.axis = String(axis))),
+  };
+  return e;
+}
+
+/** `DeckPart { screen }`: one screen of a split panel, a bounded box that shares the panel by its weight (`.panelWidth` is not it: `.partWeight(n)`). */
+export function DeckPart(...children: Child[]): BloomElement {
+  const e: BloomElement = el('div', 'bl-deck-part');
+  insert(e, children);
+  e.$own = {
+    ...e.$own,
+    panelId: (v: Value<string>) => bind(v, (id) => (e.dataset.deckPart = String(id))),
+    partWeight: (v: Value<number>) => bind(v, (w) => (e.style.flex = `${Math.max(0.01, Number(w))} 1 0`)),
+  };
+  return e;
+}
+
+/**
+ * `DeckPartSeparator()`: the divider between two parts of a split panel (`role="separator"`; its orientation is the panel's axis': a line across a stack, a line
+ * down a row). A drag, or the arrow keys, trade room between the part before it and the part after it (the pair keeps its total, neither goes under 120
+ * points); `.onResizePair(before, after)` receives the two sizes, which are the parts' new weights.
+ */
+export function DeckPartSeparator(): BloomElement {
+  const e: BloomElement = el('div', 'bl-deck-part-separator');
+  e.setAttribute('role', 'separator');
+  e.tabIndex = 0;
+  e.appendChild(el('span', 'bl-deck-separator-grip'));
+  let commit: ((before: number, after: number) => void) | undefined;
+  const horizontal = () => e.parentElement?.dataset.axis === 'horizontal' && getComputedStyle(e.parentElement).flexDirection === 'row';
+  const pair = (): { a: HTMLElement; b: HTMLElement } | undefined => {
+    const a = e.previousElementSibling;
+    const b = e.nextElementSibling;
+    return a instanceof HTMLElement && b instanceof HTMLElement && a.classList.contains('bl-deck-part') && b.classList.contains('bl-deck-part') ? { a, b } : undefined;
+  };
+  const size = (n: HTMLElement) => (horizontal() ? n.getBoundingClientRect().width : n.getBoundingClientRect().height);
+  const set = (p: { a: HTMLElement; b: HTMLElement }, first: number, second: number) => {
+    p.a.style.flex = `${first} 1 0`;
+    p.b.style.flex = `${second} 1 0`;
+  };
+  const sync = (first: number) => {
+    e.setAttribute('aria-orientation', horizontal() ? 'vertical' : 'horizontal');
+    e.setAttribute('aria-valuenow', String(Math.round(first)));
+    e.setAttribute('aria-valuemin', String(PART_MIN));
+  };
+  let drag: { pointer: number; start: number; first: number; total: number; a: HTMLElement; b: HTMLElement; flex: [string, string] } | undefined;
+  const finish = (cancelled: boolean) => {
+    if (!drag) return;
+    const { a, b, flex } = drag;
+    const first = size(a);
+    const second = size(b);
+    drag = undefined;
+    e.removeAttribute('data-dragging');
+    if (cancelled) {
+      a.style.flex = flex[0];
+      b.style.flex = flex[1];
+    } else commit?.(first, second);
+  };
+  e.addEventListener('pointerdown', (event) => {
+    const p = pair();
+    if (event.button !== 0 || !event.isPrimary || !p || drag) return;
+    event.preventDefault();
+    e.setPointerCapture?.(event.pointerId);
+    const first = size(p.a);
+    drag = { pointer: event.pointerId, start: horizontal() ? event.clientX : event.clientY, first, total: first + size(p.b), a: p.a, b: p.b, flex: [p.a.style.flex, p.b.style.flex] };
+    e.setAttribute('data-dragging', '');
+    sync(first);
+  });
+  e.addEventListener('pointermove', (event) => {
+    if (!drag || event.pointerId !== drag.pointer) return;
+    const at = (horizontal() ? event.clientX : event.clientY) - drag.start;
+    const first = clamp(drag.first + at, PART_MIN, drag.total - PART_MIN);
+    set(drag, first, drag.total - first);
+    sync(first);
+  });
+  e.addEventListener('pointerup', (event) => {
+    if (drag && event.pointerId === drag.pointer) finish(false);
+  });
+  for (const name of ['pointercancel', 'lostpointercapture'] as const) e.addEventListener(name, () => finish(name === 'pointercancel'));
+  e.addEventListener('focus', () => {
+    const p = pair();
+    if (p) sync(size(p.a));
+  });
+  e.addEventListener('keydown', (event) => {
+    const p = pair();
+    if (!p || drag) return;
+    const along = horizontal() ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
+    const step = event.shiftKey ? NUDGE_FAST : NUDGE;
+    const first = size(p.a);
+    const total = first + size(p.b);
+    let next: number | undefined;
+    if (event.key === along[0]) next = first - step;
+    else if (event.key === along[1]) next = first + step;
+    else if (event.key === 'Home') next = PART_MIN;
+    else if (event.key === 'End') next = total - PART_MIN;
+    if (next === undefined) return;
+    event.preventDefault();
+    next = clamp(next, PART_MIN, total - PART_MIN);
+    set(p, next, total - next);
+    sync(next);
+    commit?.(next, total - next);
+  });
+  e.$own = {
+    ...e.$own,
+    onResizePair: (handler: (before: number, after: number) => void) => {
+      commit = handler;
+    },
+    label: (v: Value<string | null | undefined>) =>
+      bind(v, (l) => (l == null ? e.removeAttribute('aria-label') : e.setAttribute('aria-label', l))),
   };
   return e;
 }

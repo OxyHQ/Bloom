@@ -16,3 +16,4 @@ section: Added
   brought into view when it changes.
 - A scroll region is never larger than its cell (`.bl-scroll { max-width: 100% }`): a ZStack's centred cell gave a scroller the width of its longest row.
 - A sticky panel card (`Card.pinned().sticky()`) is held its gap from the window's edge, as its frame is.
+- A Deck panel can be split: `DeckParts`, `DeckPart` and `DeckPartSeparator` (a panel's screens one over the other or side by side, each with its own history, the divider between them resizable), and the drop zones of the old kit (`rest/grown/active` stages, lean, labels, RTL): a panel dragged by its grip onto another's body stacks into it (`DeckState.stack`, `split`, `unstack`, `closePart`, `resizePair`). `DeckHandle.onSplit`.

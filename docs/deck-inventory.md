@@ -36,7 +36,7 @@ Status: **done** (built and checked in a browser by `packages/bloom-ui/checks/sh
 | 10 | Panel `hideBelow`, `floating` (a Dialog sheet below a width) | kit `panel-layout.ts:38-44`, `AppShellPanelLayout.tsx:200-241` | not drawn | pending F4 |
 | 11 | `keepMounted`, `visible`, exit animation, `onExitComplete` | kit `panel-layout-types.ts:46-51` | a panel is in the state or not | pending F4 |
 | 12 | Open and close animation: geometry 380 ms `cubic-bezier(.4,0,.2,1)`, entry `@starting-style`, reduced motion off | kit `panel-layout-css.ts:50-98,172-176` | none yet (a panel appears and goes at once) | pending F3 |
-| 13 | Vertical axis, responsive axis by breakpoint, nested groups, vertical split | kit `panel-layout-types.ts`, `panel-layout.ts:6-13` | not drawn | pending F4 |
+| 13 | Vertical axis, responsive axis by breakpoint, nested groups, vertical split | kit `panel-layout-types.ts`, `panel-layout.ts:6-13` | a panel holds parts (`DeckParts`) along `vertical` or `horizontal`; a row of parts stacks under a panel 520 wide by a container query; the kit's `{base, lg}` axis map and nested groups are not exposed | partial |
 | 14 | Retained layout (`layout.retain`) | kit `RetainedPanelLayout.tsx` | not in Mention's Deck | not in scope |
 | 15 | Panel colour (`colorPreset`) themes one column | kit `AppShellPanelLayout.tsx:535-549`; `_layout.tsx:343-346` | not drawn | pending F5 |
 | 16 | Per-panel error boundary with Retry | kit `error-boundary/PanelErrorBoundary.tsx`; `_layout.tsx:313,334` | not drawn | pending F5 |
@@ -77,7 +77,9 @@ Status: **done** (built and checked in a browser by `packages/bloom-ui/checks/sh
 | 36 | Live region: "{label}, position n of m" | kit `AppShellPanelLayout.tsx:1823-1837`; `messages.ts:41` | `.bl-deck-live`, `aria-live="polite"` | done |
 | 37 | Edge auto-scroll while dragging near the row's end (48 px, up to 24 per frame) | kit `use-panel-reorder.ts` | the same, one `requestAnimationFrame` loop only while it drags | done (no browser test) |
 | 38 | Order saved, fixed and hidden slots keep their place | `deckSettings.ts:168-179` | `DeckState.move`; every panel is movable | done |
-| 39 | Drag a panel over another's edge to split | kit `panel-drop.ts`, `PanelDropZones.tsx` | not drawn | pending F4 |
+| 39 | Drag a panel over another's edge to split: four zones (start, end, top, bottom), three stages `rest/grown/active` as shares of the panel, slide 110 ms, lean 0.43, labels, RTL | kit `panel-drop.ts:21-36,70-144`, `PanelDropZones.tsx` | `deck-drop.ts` (the kit's numbers) over a panel's body (below its 72-point header band, where a drag reorders); the panel's screens join the other's with their histories | done |
+| 39a | Keyboard way to split and stack | not in the original (drag only) | the panel menu: Split below, Split beside, Stack under the previous panel; a screen's menu: Move out, Close | done (more) |
+| 39b | The divider between split parts, resizable, minimum | kit `ResizeHandle.tsx` | `DeckPartSeparator`: `role="separator"`, drag and keys, the pair keeps its total, none under 120 | done |
 
 ## Navigation and state
 
