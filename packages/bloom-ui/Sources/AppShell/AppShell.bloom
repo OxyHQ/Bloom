@@ -6,10 +6,10 @@
 //   never a flow of the page. Each column holds a screen: a `ScrollView` or a list with its `.topToolbar(…)`, which is the panel's
 //   own scroller, top edge and soft edge, so the sidebar, the main panel and the context panel each scroll alone while the
 //   document does not. A panel split in two, one over the other, is a `VStack` of two screens, each `.grow()`.
-// - **One panel scrolls in the window.** With only a main panel (no `sidebar`, no `context`) its screen's scroller is the window's width,
-//   so the wheel, the trackpad and the keys scroll it with the pointer anywhere (the side margins too), the scrollbar sits at the
-//   window's edge and the panel does not move. The shell then adds no column of its own: the screen centres its column inside
-//   its scroller (`.frame(maxWidth: W)`), so the soft-edge mask stays on the scroller's box. With several panels each is bounded.
+// - **Who scrolls** (`ShellScroll`). A shell of one panel (no `sidebar`, no `context`) is `.document` by default: the root has no
+//   height of its own, the browser scrolls the page, the bottom bar is sticky, and the screen centres its column inside a window-wide
+//   scroller or flow (`.frame(maxWidth: W)`, the same `mainWidth` on the content and the toolbars). `.bounded` is the default with
+//   several panels and can be asked for: the root fills the window's height and each column is a bounded cell holding a screen.
 // - **Behaviour** (the same in every style), by the window's size class. Compact (narrower than `lg`, 1024) is the main panel
 //   alone, the bottom bar and the sidebar as a drawer (`drawerOpen`). Regular and wide (`lg` and over) is the sidebar docked in
 //   flow, the main panel and the optional context panel, with NO bottom bar. One screen is one panel is one chrome. The
@@ -29,8 +29,19 @@ public enum ShellStyle {
   case centered
 }
 
+/// Who scrolls. The default is the document for a shell of one panel (the browser scrolls the page, the bars are sticky, the soft
+/// edge each bar's own blur) and bounded panels for several (each its own scroller).
+public enum ShellScroll {
+  /// The page scrolls: the root has no height of its own, the bottom bar is sticky.
+  case document
+  /// Every panel is a bounded viewport with its own scroller: the root fills the window's height.
+  case bounded
+}
+
 public struct AppShell: View {
   public var style: ShellStyle = .docked
+  /// `none` is the default: `.document` with one panel, `.bounded` with several (a sidebar, a context panel, a split).
+  public var scroll: ShellScroll? = none
   /// The navigation, a screen: docked in flow from `lg`, a drawer below it; `none` for none (a single main panel).
   public var sidebar: View? = none
   /// The routed screen: the main panel.
@@ -111,13 +122,22 @@ public struct AppShell: View {
     }
   }
 
+  /// Whether the panels are bounded viewports: asked for, or by default when there are several.
+  func bounded() -> Bool {
+    if let scroll { scroll == .bounded } else { sidebar != none || context != none }
+  }
+
   // No ZStack holds the columns: a stack laid over another takes no touch where it holds nothing (SwiftUI hit-tests content), which
   // would take the wheel from the panel's scroller. The drawer is pinned inside the column instead, out of the flow.
-  public var body: some View {
+  func shell() -> View {
     VStack(spacing: .none) {
       columns()
       if let bar {
-        bar.frame(width: .full).when(.lg) { v in v.hidden() }
+        if bounded() {
+          bar.frame(width: .full).when(.lg) { v in v.hidden() }
+        } else {
+          bar.frame(width: .full).sticky(.bottom).when(.lg) { v in v.hidden() }
+        }
       }
       if let sidebar, drawerOpen {
         // The compact drawer: the sidebar over the screen, a press on the rest closes it. Never in a window from `lg`.
@@ -134,6 +154,14 @@ public struct AppShell: View {
         .when(.lg) { v in v.hidden() }
       }
     }
-    .frame(width: .full, maxHeight: .full)
+    .frame(width: .full)
+  }
+
+  public var body: some View {
+    if bounded() {
+      shell().frame(maxHeight: .full)
+    } else {
+      shell()
+    }
   }
 }
