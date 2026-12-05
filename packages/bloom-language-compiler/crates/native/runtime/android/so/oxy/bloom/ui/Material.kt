@@ -13,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -327,7 +328,14 @@ private class ScreenLensPlacement(private val source: ScreenBackdrop) {
     val scene = source.coordinates?.takeIf { it.isAttached } ?: return null
     val sample = node ?: RenderNode("BloomMaterial.screenSample").also { node = it }
     matrix.reset()
-    plate.transformFrom(scene, matrix)
+    if (plate.findRootCoordinates() === scene.findRootCoordinates()) {
+      plate.transformFrom(scene, matrix)
+    } else {
+      // A plate in a composition of its own (a menu's trigger, hosted in a view the glass menu anchors to) shares no hierarchy
+      // with the screen: where the screen sits relative to it is read in the window, which they share.
+      val shift = scene.positionInWindow() - plate.positionInWindow()
+      matrix.translate(shift.x, shift.y)
+    }
     if (bounds != region || !matrix.values.contentEquals(recorded.values) || !sample.hasDisplayList()) {
       region.set(bounds)
       matrix.values.copyInto(recorded.values)

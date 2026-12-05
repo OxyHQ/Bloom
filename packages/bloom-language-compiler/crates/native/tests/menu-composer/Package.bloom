@@ -1,0 +1,11 @@
+let package = Package(
+  name: "MenuComposer",
+  platforms: [.iOS(17), .android(26), .web],
+  dependencies: [
+    .package("Bloom", from: "24.5.0"),
+  ],
+  app: App(id: "so.bloom.menucomposer", version: "0.1.0", build: 1, displayName: "MenuComposer", schemes: ["parity"]),
+  targets: [
+    .app("MenuComposer"),
+  ]
+)

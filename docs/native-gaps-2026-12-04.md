@@ -146,6 +146,14 @@ Reported by the Gemies native app (`docs/native-migration.md` there), closed one
   `checkbox-blank-circle-line`) but not in the Android runtime's (`scripts/glyphs/*.txt`, `Icons.kt`), so the generated Kotlin said
   `Unresolved reference`. Added; `icons_fresh` holds them.
 
+* **70, a `Menu` in a composer's `leading` slot stopped the app on opening the screen** (`IllegalArgumentException: layouts are not
+  part of the same hierarchy`). The trigger of a glass `Menu` is Compose hosted in a view the engine anchors to, so it is a
+  composition of its own; its glass (`bloomMaterial`) asked the screen's layer for where the screen sits relative to it with
+  `LayoutCoordinates.transformFrom`, which needs one hierarchy. It is now asked in window coordinates when the two are not in one
+  hierarchy (`ScreenLensPlacement.sample`), and as before when they are. Held by `scripts/menu-device.mjs` on `tests/menu-composer`
+  (a composer in a floating bottom toolbar that follows the keyboard, a top toolbar and a row, each with a menu). The expanded pill
+  does not draw its `trailing` slot (observed, not fixed here: the composer is the chat nodes' branch).
+
 ### Not asked for here
 
 `ColorPreset` cannot be made from a string, so an app that stores the person's accent as a name maps it

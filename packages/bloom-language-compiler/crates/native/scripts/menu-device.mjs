@@ -18,17 +18,29 @@ const adbPath = process.env.ADB ?? 'adb';
 const adb = (...argv) => execFileSync(adbPath, ['-s', serial, ...argv], { encoding: 'utf8', maxBuffer: 1 << 26 });
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-const dir = mkdtempSync(join(tmpdir(), 'menu-device-'));
-cpSync(join(here, '../tests/menu-device'), dir, { recursive: true });
+const dirs = [];
 const run = (cmd, argv, cwd) => {
   const r = spawnSync(cmd, argv, { cwd, stdio: 'inherit' });
   if (r.status !== 0) throw new Error(`${cmd} ${argv.join(' ')} failed`);
 };
-run(process.env.BLOOM ?? 'bloom', ['build', 'android', '--target', 'native', '--generate'], dir);
-run(process.env.GRADLE ?? 'gradle', ['--offline', ':app:assembleDebug', '--console=plain', '-q'], join(dir, '.bloom/native/android'));
-adb('install', '-r', join(dir, '.bloom/native/android/app/build/outputs/apk/debug/app-debug.apk'));
-adb('shell', 'am', 'force-stop', 'so.bloom.menus');
-adb('shell', 'am', 'start', '-W', '-n', 'so.bloom.menus/.MainActivity');
+/** Builds `tests/<name>` and installs it; the app starts from its launcher. */
+function install(name) {
+  const dir = mkdtempSync(join(tmpdir(), `${name}-`));
+  dirs.push(dir);
+  cpSync(join(here, '../tests', name), dir, { recursive: true });
+  run(process.env.BLOOM ?? 'bloom', ['build', 'android', '--target', 'native', '--generate'], dir);
+  run(process.env.GRADLE ?? 'gradle', ['--offline', ':app:assembleDebug', '--console=plain', '-q'], join(dir, '.bloom/native/android'));
+  adb('install', '-r', join(dir, '.bloom/native/android/app/build/outputs/apk/debug/app-debug.apk'));
+}
+function start(appId) {
+  adb('shell', 'am', 'force-stop', appId);
+  adb('logcat', '-c');
+  adb('shell', 'am', 'start', '-W', '-n', `${appId}/.MainActivity`);
+}
+const dir = null;
+install('menu-device');
+install('menu-composer');
+start('so.bloom.menus');
 await sleep(3500);
 
 /** The screen's nodes: text and bounds. */
@@ -101,5 +113,42 @@ await sleep(1200);
 tap(find('English'));
 await sleep(1200);
 check(Boolean(find('Language is en')) && !find('Français'), 'a choice is made and the select closes');
-rmSync(dir, { recursive: true, force: true });
+
+// A menu in the places that host its trigger in a view of its own (Bloom's `Menu` is anchored by a view the engine draws
+// to): the composer's `leading` slot in a bottom toolbar that floats over the content (and follows the
+// keyboard), a top toolbar's end, a row of the screen. Opening such a screen used to stop with "layouts are not part of
+// the same hierarchy" (the trigger's glass sampled the screen from another composition).
+start('so.bloom.menucomposer');
+await sleep(3500);
+const crashed = () => adb('logcat', '-d', '-s', 'AndroidRuntime:E').includes('FATAL EXCEPTION');
+check(!crashed() && Boolean(find('Picked: Nothing')), 'a screen with menus in its toolbars and its composer opens');
+const near = (item, trigger) => Boolean(item) && Boolean(trigger) && Math.abs(item.y - trigger.y) < 700;
+for (const [control, row, label] of [
+  ['Add', 'Files', "the composer's leading menu"],
+  ['More Head', 'Head one', "the top toolbar's menu"],
+  ['More Row', 'Row two', "a menu in a row"],
+]) {
+  const opener = find(control);
+  check(Boolean(opener), `${label} has its control`);
+  if (!opener) continue;
+  tap(opener);
+  await sleep(1400);
+  const item = find(row);
+  check(near(item, opener) && !crashed(), `${label} opens beside its control`);
+  adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
+  await sleep(1000);
+  check(!find(row), `Back closes ${label}`);
+}
+tap(find('Add'));
+await sleep(1300);
+tap(find('Poll'));
+await sleep(1200);
+check(Boolean(find('Picked: Poll')), "a row of the composer's menu is chosen");
+// With the keyboard up (the composer's field focused, the bar following it) the menu still opens at its control.
+tap(find('Message'));
+await sleep(1500);
+tap(find('Add'));
+await sleep(1500);
+check(Boolean(find('Files')) && !crashed(), "the composer's menu opens with the keyboard up");
+for (const d of dirs) rmSync(d, { recursive: true, force: true });
 process.exit(failures.length ? 1 : 0);
