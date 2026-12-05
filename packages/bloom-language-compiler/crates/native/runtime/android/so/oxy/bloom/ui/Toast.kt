@@ -13,6 +13,7 @@ package so.oxy.bloom.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,6 +69,9 @@ data class BloomToast(
   val duration: Number? = null,
   val id: Any? = null,
   val dismissible: Boolean? = null,
+  /** A button on the toast: its label, and what it does (the toast goes after it). */
+  val action: String? = null,
+  val onAction: (() -> Unit)? = null,
 )
 
 /** Where a program's toasts go. */
@@ -99,23 +103,26 @@ object BloomToaster {
 /** Bloom's `toast` (the prelude's): the callable and its typed members. */
 @Suppress("ClassName")
 object toast {
-  operator fun invoke(message: String, type: String? = null, description: String? = null, duration: Number? = null, id: Any? = null, dismissible: Boolean? = null) =
-    BloomToaster.post(BloomToast(type, message, description, duration, id, dismissible))
+  operator fun invoke(message: String, type: String? = null, description: String? = null, duration: Number? = null, id: Any? = null, dismissible: Boolean? = null, action: String? = null, onAction: (() -> Unit)? = null) =
+    BloomToaster.post(BloomToast(type, message, description, duration, id, dismissible, action, onAction))
 
-  fun success(message: String, description: String? = null, duration: Number? = null, id: Any? = null, dismissible: Boolean? = null) =
-    BloomToaster.post(BloomToast("success", message, description, duration, id, dismissible))
+  fun success(message: String, description: String? = null, duration: Number? = null, id: Any? = null, dismissible: Boolean? = null, action: String? = null, onAction: (() -> Unit)? = null) =
+    BloomToaster.post(BloomToast("success", message, description, duration, id, dismissible, action, onAction))
 
-  fun error(message: String, description: String? = null, duration: Number? = null, id: Any? = null, dismissible: Boolean? = null) =
-    BloomToaster.post(BloomToast("error", message, description, duration, id, dismissible))
+  fun error(message: String, description: String? = null, duration: Number? = null, id: Any? = null, dismissible: Boolean? = null, action: String? = null, onAction: (() -> Unit)? = null) =
+    BloomToaster.post(BloomToast("error", message, description, duration, id, dismissible, action, onAction))
 
-  fun warning(message: String, description: String? = null, duration: Number? = null, id: Any? = null, dismissible: Boolean? = null) =
-    BloomToaster.post(BloomToast("warning", message, description, duration, id, dismissible))
+  fun warning(message: String, description: String? = null, duration: Number? = null, id: Any? = null, dismissible: Boolean? = null, action: String? = null, onAction: (() -> Unit)? = null) =
+    BloomToaster.post(BloomToast("warning", message, description, duration, id, dismissible, action, onAction))
 
-  fun info(message: String, description: String? = null, duration: Number? = null, id: Any? = null, dismissible: Boolean? = null) =
-    BloomToaster.post(BloomToast("info", message, description, duration, id, dismissible))
+  fun info(message: String, description: String? = null, duration: Number? = null, id: Any? = null, dismissible: Boolean? = null, action: String? = null, onAction: (() -> Unit)? = null) =
+    BloomToaster.post(BloomToast("info", message, description, duration, id, dismissible, action, onAction))
 
-  fun loading(message: String, description: String? = null, duration: Number? = null, id: Any? = null, dismissible: Boolean? = null) =
-    BloomToaster.post(BloomToast("loading", message, description, duration, id, dismissible))
+  fun loading(message: String, description: String? = null, duration: Number? = null, id: Any? = null, dismissible: Boolean? = null, action: String? = null, onAction: (() -> Unit)? = null) =
+    BloomToaster.post(BloomToast("loading", message, description, duration, id, dismissible, action, onAction))
+
+  /** `toast.dismiss(id)` takes the toast `id` off the screen, `toast.dismiss()` every toast. */
+  fun dismiss(id: Any? = null) = BloomMain.post(Runnable { BloomToasts.dismiss(id) })
 }
 
 /** A toast on the stack: what it says, its kind, and how long it stays (`null`: until dismissed). */
@@ -127,6 +134,8 @@ class ToastEntry internal constructor(
   val durationMs: Long?,
   // `dismissible: false`: no swipe takes it away.
   val dismissible: Boolean = true,
+  val action: String? = null,
+  val onAction: (() -> Unit)? = null,
 )
 
 /** The toasts on screen, newest last (`toast-store.ts`). Every [BloomToastStack] draws this one stack. */
@@ -153,7 +162,7 @@ object BloomToasts {
         toast.type == "loading" -> null
         else -> TOAST_DURATION_MS
       }
-      ToastEntry(key, toast.title, toast.type, toast.description, ms, toast.dismissible != false)
+      ToastEntry(key, toast.title, toast.type, toast.description, ms, toast.dismissible != false, toast.action, toast.onAction)
     }, toast.id)
   }
 
@@ -315,6 +324,20 @@ private fun ToastCard(entry: ToastEntry, contentVisible: Boolean) {
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       BasicText(entry.title, style = style(Font.bodyMedium, p.foreground))
       if (entry.description != null) BasicText(entry.description, style = style(Font.bodyRegular, p.mutedForeground))
+    }
+    // The action: a text button in the primary colour; it runs and the toast goes.
+    if (entry.action != null) {
+      BasicText(
+        entry.action,
+        style = style(Font.bodyMedium, p.primaryText),
+        modifier = Modifier
+          .clip(RoundedCornerShape(8.dp))
+          .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+            entry.onAction?.invoke()
+            BloomToasts.dismiss(entry.id)
+          }
+          .padding(horizontal = 8.dp, vertical = 4.dp),
+      )
     }
   }
 }
