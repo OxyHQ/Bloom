@@ -354,7 +354,7 @@ pub fn theme_background(css: &str) -> Option<(String, String)> {
         let numbers: Vec<u8> = part
             .split(')')
             .next()?
-            .split(|c: char| c == ' ' || c == ',')
+            .split([' ', ','])
             .filter(|n| !n.is_empty())
             .filter_map(|n| n.parse::<u8>().ok())
             .collect();
