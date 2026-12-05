@@ -50,12 +50,12 @@ Chromium on the same machine (a release `bloom`; the machine was shared with oth
 
 | App | Start | First load, drawn | Save to DOM | Save to painted |
 |---|---|---|---|---|
-| Probe (a counter, a field, a list; 66 modules) | 0.2 s | | 48 ms | 67 ms |
-| Gemies (the whole app; 164 modules) | 1.25 s | 152 ms | 60 ms | 73 ms |
+| Probe (a counter, a field, a list; 66 modules) | 0.2 s | n/a | 43 ms | 67 ms |
+| Gemies (the whole app; 164 modules) | 1.2 s | 152 ms | 49 ms | 58 ms |
 
 For comparison, `bloom build web --dev` of Gemies (the bundle the page was served from before) takes 1.1 s warm
-and keeps nothing of the page. The first change after the server starts also warms the compiler's caches, and
-takes about 150 to 250 ms. While idle the server uses 0.1% of a core and about 50 MB. `test/dev-web.browser.mjs
+and keeps nothing of the page. The compiler's caches are warmed when the server starts, so the first save is as
+fast as the rest. While idle the server uses 0.1% of a core and about 50 MB. `test/dev-web.browser.mjs
 --report` prints the rows.
 
 ### The inspector
