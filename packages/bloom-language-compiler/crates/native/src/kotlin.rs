@@ -5982,6 +5982,19 @@ impl<'a> Emitter<'a> {
                 {
                     layout.push(format!(".bloomRole(AccessibilityRole.{})", m.name));
                 }
+                // `.role(pressable ? .button : .none)`: the role chosen by a condition, each branch a role.
+                "role"
+                    if let [a] = call.args.as_slice()
+                        && let ExprKind::Ternary(cond, yes, no) = &a.value.kind
+                        && let ExprKind::ImplicitMember(yes) = &yes.kind
+                        && let ExprKind::ImplicitMember(no) = &no.kind =>
+                {
+                    let cond = self.expr(cond);
+                    layout.push(format!(
+                        ".bloomRole(if ({cond}) AccessibilityRole.{} else AccessibilityRole.{})",
+                        yes.name, no.name
+                    ));
+                }
                 // Read with the chain's `.rotation` above.
                 "anchor" if rotates => {}
                 "accessibilityHidden" if let [a] = call.args.as_slice() => {
