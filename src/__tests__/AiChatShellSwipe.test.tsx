@@ -68,6 +68,8 @@ it('keeps the conversation and its draft mounted when navigation is selected and
 });
 
 it('lets the shared panel supply the actual content width', () => {
+  // The factory runs only when the panel mounts inline, so the window must be wide enough to hold it.
+  mockWindowSize({ width: 1280, height: 900, scale: 1, fontScale: 1 });
   const panel = jest.fn(() => <Text>Code</Text>);
   render(
     <BloomThemeProvider mode="light">
