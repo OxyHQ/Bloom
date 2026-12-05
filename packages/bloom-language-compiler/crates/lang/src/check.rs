@@ -9522,6 +9522,10 @@ impl<'o> Checker<'o> {
     }
 
     fn unknown_name(&mut self, span: Span, name: &str) {
+        if let Some(renamed) = crate::retired::node(name) {
+            self.report(crate::retired::diagnostic(name, renamed, span));
+            return;
+        }
         if self.overloaded.contains(name) {
             let shown = self.overloads_of(name).join("`, `");
             self.report(

@@ -2247,6 +2247,16 @@ itself a golden (`emit/surface_mention_notifications.bloom`). The `bloom` CLI ex
 first use, with how often the file uses it): `fn`, `pub`, `${…}`, `match`, `view`/`screen`/`layout`,
 the `effect` member, `@ref`, `equal(old, new)` and `..Props`.
 
+`migrate --from 0.x` also renames what the toolbar rename retired, which needs the file checked: `.header(Header(…))`
+is `.topToolbar(TopToolbar(…))`, `.footer(…)` is `.bottomToolbar(…)`, `.headerPlacement` is
+`.topToolbarPlacement`, `.initialHeaderHeight` and `.initialFooterHeight` are `.initialTopToolbarHeight` and
+`.initialBottomToolbarHeight`, and the nodes `Header`, `ChatHeader`, `AiChatHeader`, `AiChatMobileHeader` and
+`PageFooter` are `TopToolbar`, `ChatTopToolbar`, `AiChatTopToolbar`, `AiChatMobileTopToolbar` and `BottomToolbar`.
+Left in a `.bloom` file, each is B0952 (unavailable, renamed) with the new name as its fix-it, which `bloomc fmt
+--fix` and `migrate --from 0.x` apply, and the call is checked as the new name. A view of the app's own named
+`Header`, or a TS component imported as `PageFooter`, is its own and is never renamed. The table is
+`crates/lang/src/retired.rs`.
+
 ## 15. Cheat sheet for agents
 
 1. A file is a module. `pub view Name(params) { members; body { … } }`; a route is `screen`.

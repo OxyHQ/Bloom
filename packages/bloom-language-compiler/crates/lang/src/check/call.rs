@@ -4272,6 +4272,17 @@ impl Checker<'_> {
             "menuContent" => "MenuContent",
             _ => "A view",
         });
+        // A name the toolbar rename retired: B0952 with the new one, and the call is checked as the new one.
+        let renamed_name;
+        let name =
+            match crate::retired::modifier(&name.name).filter(|r| ui::modifier_params(spec, r).is_some()) {
+                Some(renamed) => {
+                    self.report(crate::retired::diagnostic(&format!(".{}", name.name), renamed, name.span));
+                    renamed_name = Ident { name: renamed.to_string(), span: name.span };
+                    &renamed_name
+                }
+                None => name,
+            };
         let Some(params) = ui::modifier_params(spec, &name.name) else {
             let takers = ui::takers(&name.name);
             let help = match closest(&name.name, spec.modifiers.iter().copied()) {
