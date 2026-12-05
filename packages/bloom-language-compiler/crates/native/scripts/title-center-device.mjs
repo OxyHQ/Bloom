@@ -50,7 +50,8 @@ function nodes() {
       [...m[1].matchAll(/([\w-]+)="([^"]*)"/g)].map((a) => [a[1], a[2]]),
     );
     const box = attr.bounds?.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
-    if (box) out.push({ text: attr.text || attr['content-desc'] || '', box: box.slice(1).map(Number) });
+    if (box)
+      out.push({ text: attr.text || attr['content-desc'] || '', box: box.slice(1).map(Number) });
   }
   return out;
 }
@@ -72,7 +73,10 @@ async function measure(name, { title, sides, centred }) {
   const off = mid(label) - centre;
   table.push({ name, text: px(label), visual: visual ? px(visual) : '-', off });
   if (centred) {
-    check(Math.abs(off) <= 1, `${name}: the title's text is at the centre of the screen (${px(label)}, ${off} px off ${centre})`);
+    check(
+      Math.abs(off) <= 1,
+      `${name}: the title's text is at the centre of the screen (${px(label)}, ${off} px off ${centre})`,
+    );
     if (visual) {
       check(
         Math.abs(mid(visual) - centre) <= 1,
@@ -85,21 +89,35 @@ async function measure(name, { title, sides, centred }) {
     check(Boolean(control), `${name}: the ${side.label} control is drawn`);
     if (!control) continue;
     if (side.at === 'start') {
-      check(control.box[2] <= label.box[0], `${name}: ${side.label} (${px(control)}) is clear of the title (${px(label)})`);
+      check(
+        control.box[2] <= label.box[0],
+        `${name}: ${side.label} (${px(control)}) is clear of the title (${px(label)})`,
+      );
       check(control.box[0] >= 0, `${name}: ${side.label} starts inside the screen`);
     } else {
-      check(control.box[0] >= label.box[2], `${name}: ${side.label} (${px(control)}) is clear of the title (${px(label)})`);
+      check(
+        control.box[0] >= label.box[2],
+        `${name}: ${side.label} (${px(control)}) is clear of the title (${px(label)})`,
+      );
       check(control.box[2] <= width, `${name}: ${side.label} ends inside the screen`);
     }
   }
   if (shots) {
-    const png = execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 });
+    const png = execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], {
+      maxBuffer: 1 << 26,
+    });
     writeFileSync(join(shots, `title-center-${name.replace(/\W+/g, '-')}.png`), png);
   }
 }
 const next = async () => {
   const n = nodes().find((x) => x.text === 'next');
-  adb('shell', 'input', 'tap', String(Math.round(mid(n))), String(Math.round((n.box[1] + n.box[3]) / 2)));
+  adb(
+    'shell',
+    'input',
+    'tap',
+    String(Math.round(mid(n))),
+    String(Math.round((n.box[1] + n.box[3]) / 2)),
+  );
   await sleep(700);
 };
 
@@ -108,22 +126,61 @@ const cases = [
   ['back alone', { title: 'Pepe', sides: [{ label: 'back', at: 'start' }], centred: true }],
   [
     'back and one button',
-    { title: 'Pepe', sides: [{ label: 'back', at: 'start' }, { label: 'more', at: 'end' }], centred: true },
+    {
+      title: 'Pepe',
+      sides: [
+        { label: 'back', at: 'start' },
+        { label: 'more', at: 'end' },
+      ],
+      centred: true,
+    },
   ],
   [
     'menu and a capsule of two',
-    { title: 'Pepe', sides: [{ label: 'menu', at: 'start' }, { label: 'call', at: 'end' }, { label: 'more', at: 'end' }], centred: true },
+    {
+      title: 'Pepe',
+      sides: [
+        { label: 'menu', at: 'start' },
+        { label: 'call', at: 'end' },
+        { label: 'more', at: 'end' },
+      ],
+      centred: true,
+    },
   ],
   [
     'a name too long',
     {
       title: 'Product and design with an extraordinarily long name that cannot fit',
-      sides: [{ label: 'menu', at: 'start' }, { label: 'call', at: 'end' }, { label: 'more', at: 'end' }],
+      sides: [
+        { label: 'menu', at: 'start' },
+        { label: 'call', at: 'end' },
+        { label: 'more', at: 'end' },
+      ],
       centred: true,
     },
   ],
-  ['inline, no visual', { title: 'Pepe', sides: [{ label: 'menu', at: 'start' }, { label: 'more', at: 'end' }], centred: true }],
-  ['start aligned', { title: 'Pepe', sides: [{ label: 'menu', at: 'start' }, { label: 'more', at: 'end' }], centred: false }],
+  [
+    'inline, no visual',
+    {
+      title: 'Pepe',
+      sides: [
+        { label: 'menu', at: 'start' },
+        { label: 'more', at: 'end' },
+      ],
+      centred: true,
+    },
+  ],
+  [
+    'start aligned',
+    {
+      title: 'Pepe',
+      sides: [
+        { label: 'menu', at: 'start' },
+        { label: 'more', at: 'end' },
+      ],
+      centred: false,
+    },
+  ],
 ];
 for (const [name, spec] of cases) {
   await measure(name, spec);

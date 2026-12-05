@@ -49,7 +49,8 @@ function nodes() {
       [...m[1].matchAll(/([\w-]+)="([^"]*)"/g)].map((a) => [a[1], a[2]]),
     );
     const box = attr.bounds?.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
-    if (box) out.push({ text: attr.text || attr['content-desc'] || '', box: box.slice(1).map(Number) });
+    if (box)
+      out.push({ text: attr.text || attr['content-desc'] || '', box: box.slice(1).map(Number) });
   }
   return out;
 }
@@ -62,12 +63,20 @@ const mid = (n) => (n.box[0] + n.box[2]) / 2;
 const high = (n) => n.box[3] - n.box[1];
 const tapLabel = async (label) => {
   const n = nodes().find((x) => x.text === label);
-  adb('shell', 'input', 'tap', String(Math.round(mid(n))), String(Math.round((n.box[1] + n.box[3]) / 2)));
+  adb(
+    'shell',
+    'input',
+    'tap',
+    String(Math.round(mid(n))),
+    String(Math.round((n.box[1] + n.box[3]) / 2)),
+  );
   await sleep(700);
 };
 const shot = (name) => {
   if (!shots) return;
-  const png = execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 });
+  const png = execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], {
+    maxBuffer: 1 << 26,
+  });
   writeFileSync(join(shots, `title-subtitle-${name}.png`), png);
 };
 const find = (all, text) => all.find((n) => n.text === text);
@@ -77,9 +86,18 @@ let all = nodes();
 let name = find(all, 'Pepe');
 let line = find(all, 'Thinking…');
 check(Boolean(name) && Boolean(line), 'the name and its status line are drawn');
-check(line.box[1] >= name.box[3] - 2, `the line is under the name (name ${name.box}, line ${line.box})`);
-check(high(line) < high(name), `the line is smaller than the name (${high(line)} < ${high(name)} px)`);
-check(Math.abs(mid(name) - centre) <= 1, `the name is at the centre with a line (${mid(name)} of ${centre})`);
+check(
+  line.box[1] >= name.box[3] - 2,
+  `the line is under the name (name ${name.box}, line ${line.box})`,
+);
+check(
+  high(line) < high(name),
+  `the line is smaller than the name (${high(line)} < ${high(name)} px)`,
+);
+check(
+  Math.abs(mid(name) - centre) <= 1,
+  `the name is at the centre with a line (${mid(name)} of ${centre})`,
+);
 check(Math.abs(mid(line) - centre) <= 1, `the line is centred under it (${mid(line)})`);
 shot('thinking');
 await tapLabel('status');
@@ -105,7 +123,10 @@ all = nodes();
 name = find(all, 'Pepe');
 line = find(all, '@pepe');
 check(Boolean(name) && Boolean(line), 'a handle is drawn under a plain title');
-check(Math.abs(mid(name) - centre) <= 1 && Math.abs(mid(line) - centre) <= 1, `both are at the centre (${mid(name)}, ${mid(line)})`);
+check(
+  Math.abs(mid(name) - centre) <= 1 && Math.abs(mid(line) - centre) <= 1,
+  `both are at the centre (${mid(name)}, ${mid(line)})`,
+);
 shot('handle');
 await tapLabel('next');
 

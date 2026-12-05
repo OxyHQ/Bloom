@@ -20,7 +20,6 @@ import {
   m$presentation,
   m$scrollEdge,
   m$toolbar,
-  m$titleAlign,
   m$subtitle,
   m$titleReveal,
   ScrollView,
@@ -254,7 +253,10 @@ test('a title that is a button takes the pointer back from the toolbar strip tha
 
 test("a title's second line opens with a status, changes its text alone, closes keeping the text, and is polite", async () => {
   const [status, setStatus] = $signal<string | undefined>(undefined);
-  const toolbar = m$titleReveal(m$subtitle(m$titleAlign(TopToolbar('Pepe'), 'center'), status), 'always');
+  const toolbar = m$titleReveal(
+    m$subtitle(m$titleAlign(TopToolbar('Pepe'), 'center'), status),
+    'always',
+  );
   document.body.append(toolbar);
   const name = toolbar.querySelector('.bl-top-toolbar-title-name')!;
   const line = toolbar.querySelector('.bl-top-toolbar-title-subtitle')!;

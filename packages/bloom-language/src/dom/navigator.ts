@@ -156,7 +156,8 @@ function asRoute(route: unknown): Route {
   if (typeof route === 'string') return { kind: route };
   // A route a library view took as a `Routable` (it knows no enum of the app's) is the compiler's existential box, `{ self, w }`: the route is its `self`.
   const boxed = route as { self?: unknown; w?: unknown } | null;
-  if (boxed && typeof boxed === 'object' && 'self' in boxed && 'w' in boxed) return asRoute(boxed.self);
+  if (boxed && typeof boxed === 'object' && 'self' in boxed && 'w' in boxed)
+    return asRoute(boxed.self);
   return route as Route;
 }
 

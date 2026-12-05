@@ -59,16 +59,25 @@ const at = async (path) => {
 const path = () => new URL(page.url()).pathname;
 await page.goto(`${base}/`);
 await page.waitForTimeout(600);
-const hrefs = () => page.$$eval('a.bl-nav-link', (as) => as.map((a) => [a.textContent?.trim(), a.getAttribute('href')]));
+const hrefs = () =>
+  page.$$eval('a.bl-nav-link', (as) =>
+    as.map((a) => [a.textContent?.trim(), a.getAttribute('href')]),
+  );
 check(
-  'the links are <a> with the routes\' addresses, the @ as written',
+  "the links are <a> with the routes' addresses, the @ as written",
   JSON.stringify(await hrefs()) ===
-    JSON.stringify([['Gemies', '/'], ['Open chat 42', '/c/42'], ['Open Pepe', '/@pepe']]),
+    JSON.stringify([
+      ['Gemies', '/'],
+      ['Open chat 42', '/c/42'],
+      ['Open Pepe', '/@pepe'],
+    ]),
   JSON.stringify(await hrefs()),
 );
 check(
   'a link is a link to assistive technology: the anchor role, no extra attributes',
-  await page.$$eval('a.bl-nav-link', (as) => as.every((a) => a.matches('a[href]') && !a.hasAttribute('role'))),
+  await page.$$eval('a.bl-nav-link', (as) =>
+    as.every((a) => a.matches('a[href]') && !a.hasAttribute('role')),
+  ),
 );
 // A plain click: pushState, no reload.
 await page.evaluate(() => {
@@ -77,18 +86,31 @@ await page.evaluate(() => {
 const length = await page.evaluate(() => history.length);
 await page.getByText('Open chat 42').click();
 await page.waitForTimeout(500);
-check('a plain click goes to the route (/c/42)', path() === '/c/42' && (await text(page)).includes('chat 42'), page.url());
+check(
+  'a plain click goes to the route (/c/42)',
+  path() === '/c/42' && (await text(page)).includes('chat 42'),
+  page.url(),
+);
 check(
   'with no reload (the document is the same) and one more history entry',
-  (await page.evaluate(() => window.__marker)) === 'same document' && (await page.evaluate(() => history.length)) === length + 1,
+  (await page.evaluate(() => window.__marker)) === 'same document' &&
+    (await page.evaluate(() => history.length)) === length + 1,
 );
 // The library module's logo links to /.
 await page.getByText('Gemies').first().click();
 await page.waitForTimeout(500);
-check('the library logo (it knows no Route) links to /', path() === '/' && (await text(page)).includes('home'), page.url());
+check(
+  'the library logo (it knows no Route) links to /',
+  path() === '/' && (await text(page)).includes('home'),
+  page.url(),
+);
 await page.getByText('Open Pepe').click();
 await page.waitForTimeout(500);
-check('a link to a case with its own address writes /@pepe', path() === '/@pepe' && (await text(page)).includes('gemie pepe'), page.url());
+check(
+  'a link to a case with its own address writes /@pepe',
+  path() === '/@pepe' && (await text(page)).includes('gemie pepe'),
+  page.url(),
+);
 await page.goBack();
 await page.waitForTimeout(500);
 check('Back returns', path() === '/' && (await text(page)).includes('home'), page.url());
@@ -102,7 +124,9 @@ const taken = (init) =>
       e.preventDefault();
     };
     document.addEventListener('click', after);
-    a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init }));
+    a.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init }),
+    );
     document.removeEventListener('click', after);
     return prevented;
   }, init);
@@ -121,13 +145,19 @@ await page.getByText('Open chat 42').click({ modifiers: ['Meta'] });
 const tab = await opened;
 if (tab) await tab.waitForLoadState('domcontentloaded').catch(() => {});
 await page.waitForTimeout(400);
-if (tab && tab.url().endsWith('/c/42')) check('a real ⌘-click opens the address in a new tab', true);
-else console.log(`note  a real ⌘-click opened ${tab ? `a tab with no address yet (${JSON.stringify(tab.url())})` : 'no tab'}: this headless browser does not navigate it; the click is the browser's, see the unprevented clicks above`);
+if (tab && tab.url().endsWith('/c/42'))
+  check('a real ⌘-click opens the address in a new tab', true);
+else
+  console.log(
+    `note  a real ⌘-click opened ${tab ? `a tab with no address yet (${JSON.stringify(tab.url())})` : 'no tab'}: this headless browser does not navigate it; the click is the browser's, see the unprevented clicks above`,
+  );
 check('and this tab stays where it was', path() === '/', page.url());
 // The keyboard: Tab reaches the first link, then the second; Enter follows (from a fresh load: the browser starts from where it was last clicked).
 await page.goto(`${base}/`);
 await page.waitForTimeout(600);
-await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+await page.evaluate(
+  () => document.activeElement instanceof HTMLElement && document.activeElement.blur(),
+);
 await page.keyboard.press('Tab');
 const focused = await page.evaluate(() => document.activeElement?.textContent?.trim());
 check('Tab reaches a link', focused === 'Gemies', String(focused));
@@ -150,7 +180,11 @@ const pressed = await page.evaluate(() => {
   return [css.scale, css.opacity];
 });
 await page.mouse.up({});
-check('a press scales and fades it as a button\'s press does', pressed[0] === '0.98' && pressed[1] === '0.85', pressed.join(' '));
+check(
+  "a press scales and fades it as a button's press does",
+  pressed[0] === '0.98' && pressed[1] === '0.85',
+  pressed.join(' '),
+);
 await browser.close();
 server.kill();
 if (work) rmSync(work, { recursive: true, force: true });
