@@ -646,6 +646,8 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
         root: Some(dir.to_path_buf()),
         platform: Some(bloom_lang::Platform::Android),
         native: true,
+        // kc probe only: KC1_ALLOW_TS=1 lets an app file's TS imports through (lookahead).
+        allow_ts_imports: std::env::var_os("KC1_ALLOW_TS").is_some(),
         ..Default::default()
     };
     let mut problems = Vec::new();
