@@ -16,7 +16,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [34])
 class CrossWindowBlurUpdatesTest {
   private class Paint(context: Context) : View(context) {
     var requests = 0
