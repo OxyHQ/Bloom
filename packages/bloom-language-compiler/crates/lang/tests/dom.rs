@@ -1465,8 +1465,23 @@ fn a_view_function_that_draws_subscribes_the_view_to_the_models_it_reads() {
     let root = package("roster", &[("Package.bloom", MANIFEST), ("Sources/Settings/Panel.bloom", source)]);
     let out = build(&root, "Sources/Settings/Panel.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    assert!(out.code.contains("roster$observed("), "{}", out.code);
-    assert!(out.code.contains("const $view = $r(() => { roster$observed(); return list()"), "{}", out.code);
+    // The function reads the model through its observation, so what draws it is drawn again when the model changes.
+    assert!(out.code.contains("roster$observed().names"), "{}", out.code);
+}
+
+/// A value a view's own function looks up (`func find() -> String?`) in a model is read through the model's observation, so the screen that
+/// shows it when the lists arrive is drawn again by them (the gemie's chat stayed a skeleton).
+#[test]
+fn a_view_function_that_looks_something_up_subscribes_the_view() {
+    let source = "@Observable\npublic final class Roster {\n  public static let shared = Roster()\n  public private(set) var names: [String] = []\n  public init() {}\n  public func set(_ next: [String]) { names = next }\n}\n\npublic struct Find: View {\n  private let roster = Roster.shared\n\n  func first() -> String? {\n    var found: String? = none\n    for name in roster.names { if found == none { found = name } }\n    return found\n  }\n\n  public var body: some View {\n    if let name = first() { Text(name) } else { Text(\"none\") }\n  }\n}\n";
+    let root = package("find", &[("Package.bloom", MANIFEST), ("Sources/Settings/Find.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Find.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("roster$observed().names"), "{}", out.code);
+    // The observation is made right after the member that holds the model, before the function that reads it is called.
+    let observed_at = out.code.find("const roster$observed").expect("the observation");
+    let function_at = out.code.find("const first").expect("the function");
+    assert!(observed_at < function_at, "{}", out.code);
 }
 
 /// The window's size class is observed: a view that reads `Viewport.shared.regular` through a member is drawn again when it changes.
