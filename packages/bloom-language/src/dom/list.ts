@@ -60,7 +60,9 @@ export function VirtualList<T>(
   insert(body, $each(list, build, (item, index) => (key ? key(item(), index()) : item())) as Child);
   // The empty state shows while there are no rows.
   const toggleEmpty = () => {
-    const none = list().length === 0;
+    // Read outside whatever is building the list: a list made inside a reactive child (a screen drawn by a member function) would otherwise
+    // depend on its own `started`, and rebuild itself for ever.
+    const none = untrack(list).length === 0;
     empty.hidden = !none || empty.childNodes.length === 0;
     body.hidden = none;
   };
@@ -71,7 +73,7 @@ export function VirtualList<T>(
   const check = () => {
     if (!reached) return;
     const left = e.scrollHeight - e.scrollTop - e.clientHeight;
-    const count = list().length;
+    const count = untrack(list).length;
     if (left <= END_REACH && count !== reachedAt) {
       reachedAt = count;
       void reached();
