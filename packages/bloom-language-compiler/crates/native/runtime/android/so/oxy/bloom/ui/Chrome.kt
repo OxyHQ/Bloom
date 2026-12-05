@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -65,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -109,6 +111,12 @@ enum class ChromePlacement { inset, overlay }
 
 /** A screen bottom toolbar hides, stays at its resting edge, or rides the IME. */
 enum class BottomToolbarKeyboard { hide, visible, follow }
+
+/** `.titleLayout(…)`: the title's visual beside the label (`inline`) or above it (`stacked`, which top-aligns the row's sides). */
+enum class TitleLayout { inline, stacked }
+
+/** `.titleAppearance(…)`: the label as plain text or in a glass capsule (over the visual's foot when stacked and centred). */
+enum class TitleAppearance { plain, capsule }
 
 /** The floating islands or a full-width navigation bar. */
 enum class TopToolbarPresentation { floating, bar, navigation }
@@ -453,6 +461,9 @@ fun TopToolbar(
   title: String? = null,
   titleView: (@Composable () -> Unit)? = null,
   titleAlign: TextAlignment = TextAlignment.start,
+  titleVisual: (@Composable () -> Unit)? = null,
+  titleLayout: TitleLayout = TitleLayout.inline,
+  titleAppearance: TitleAppearance = TitleAppearance.plain,
   leading: (@Composable () -> Unit)? = null,
   toolbar: (@Composable () -> Unit)? = null,
   onBack: (() -> Unit)? = null,
@@ -481,6 +492,7 @@ fun TopToolbar(
   // Behind the islands, from the window's top (over the status bar) to the top toolbar's foot: the
   // scrim (`.scrollEdge`), fading out as the top toolbar docks, and the docked top toolbar's opaque fill.
   val floating = presentation == TopToolbarPresentation.floating
+  val stackedVisual = titleVisual != null && titleLayout == TitleLayout.stacked
   val progressive = floating && (scrollEdge == null || scrollEdge == ScrollEdge.auto)
   if (scroll != null && (docking || !floating || scrollEdge != ScrollEdge.none)) {
     val status = WindowInsets.statusBars.union(WindowInsets.displayCutout).exclude(LocalAppConsumedInsets.current).asPaddingValues().calculateTopPadding()
@@ -550,11 +562,8 @@ fun TopToolbar(
               titleView != null -> CompositionLocalProvider(LocalIconSize provides 28.dp) { titleView() }
               // React Native's TopToolbar title: a heading, `headline-medium` (16/22, 500) in
               // Bloom's display face, as React Native's `Text` draws a heading on a phone.
-              title != null -> BasicText(
-                title,
-                style = Font.headlineMedium.copy(color = Colors.foreground, fontFamily = BloomFonts.display()),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+              title != null || titleVisual != null -> ToolbarIdentity(
+                title, titleVisual, titleLayout, titleAppearance, titleAlign == TextAlignment.center,
               )
             }
           }
@@ -577,15 +586,93 @@ fun TopToolbar(
           else -> lead.width + gap + m.titleInset.roundToPx()
         }
         val room = (constraints.maxWidth - leadEnd - trail.width - (if (trail.width > 0) gap else 0)).coerceAtLeast(0)
-        val mid = measurables[1].measure(loose.copy(maxWidth = room))
+        // A stacked identity hangs below the row: it is not held to the row's height.
+        val mid = measurables[1].measure(loose.copy(maxWidth = room, maxHeight = if (stackedVisual) androidx.compose.ui.unit.Constraints.Infinity else loose.maxHeight))
         val h = constraints.maxHeight
         layout(constraints.maxWidth, h) {
           lead.place(0, (h - lead.height) / 2)
           trail.place(constraints.maxWidth - trail.width, (h - trail.height) / 2)
           val x = if (centred) leadEnd + (room - mid.width) / 2 else leadEnd
-          mid.place(x, (h - mid.height) / 2)
+          // A stacked identity hangs from the row's top (the visual beside the controls, the label below them).
+          mid.place(x, if (stackedVisual) 0 else (h - mid.height) / 2)
         }
       }
+    }
+  }
+}
+
+/**
+ * A top toolbar's title block (`TopToolbarBase`'s `titleBlock`): the label in `headline-medium` and the app's
+ * [visual] (an avatar, a cluster of them) beside it or, stacked, above it. A capsule is a glass island 24 round
+ * around the label; under a centred stacked visual it rises over the visual's foot by an eighth of the visual's
+ * height (12 at most), the label held clear of that overlap by the capsule's own padding.
+ */
+@Composable
+private fun ToolbarIdentity(
+  title: String?,
+  visual: (@Composable () -> Unit)?,
+  layout: TitleLayout,
+  appearance: TitleAppearance,
+  centred: Boolean,
+) {
+  val m = ChromeMetrics
+  val stacked = layout == TitleLayout.stacked && visual != null
+  val capsule = appearance == TitleAppearance.capsule
+  val overlapping = stacked && centred && capsule
+  var visualHeight by remember { mutableStateOf(0) }
+  val density = androidx.compose.ui.platform.LocalDensity.current
+  val overlap = minOf(12.dp, with(density) { (if (visualHeight > 0) visualHeight.toDp() else m.control) / 8 })
+  val label: @Composable () -> Unit = {
+    if (title != null) {
+      BasicText(
+        title,
+        style = Font.headlineMedium.copy(color = Colors.foreground, fontFamily = BloomFonts.display()),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+  }
+  val named: @Composable () -> Unit = {
+    when {
+      title == null -> Unit
+      capsule -> Box(
+        Modifier
+          .then(if (overlapping) Modifier.layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints)
+            layout(placeable.width, (placeable.height - overlap.roundToPx()).coerceAtLeast(0)) { placeable.place(0, 0) }
+          } else Modifier)
+          .bloomGlass(GlassValue.regular, 24.dp)
+          .heightIn(min = if (overlapping) 40.dp else if (stacked) 0.dp else m.control)
+          .padding(
+            start = if (overlapping) 13.dp else if (stacked) 10.dp else 14.dp,
+            end = if (overlapping) 13.dp else if (stacked) 10.dp else 14.dp,
+            top = if (overlapping) overlap + 0.dp else if (stacked) 4.dp else 6.dp,
+            bottom = if (overlapping) 6.dp else if (stacked) 4.dp else 6.dp,
+          ),
+        contentAlignment = Alignment.Center,
+      ) { label() }
+      else -> label()
+    }
+  }
+  if (visual == null) {
+    named()
+  } else if (stacked) {
+    Column(
+      horizontalAlignment = if (centred) Alignment.CenterHorizontally else Alignment.Start,
+      verticalArrangement = Arrangement.spacedBy(if (overlapping) 0.dp else 4.dp),
+    ) {
+      Box(
+        Modifier
+          .onSizeChanged { visualHeight = it.height }
+          .then(if (overlapping) Modifier.heightIn(min = m.control).zIndex(1f) else Modifier.padding(top = 0.dp)),
+        contentAlignment = Alignment.Center,
+      ) { visual() }
+      named()
+    }
+  } else {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+      visual()
+      named()
     }
   }
 }

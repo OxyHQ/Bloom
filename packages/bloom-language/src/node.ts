@@ -1257,6 +1257,8 @@ export interface ValueModifiers {
 
   // The chat screen's secondary looks (controls/chat.tsx)
   titleAlign: TitleAlign;
+  /** A top toolbar's title visual (an avatar, a cluster of them): beside the label, or above it when stacked. */
+  titleVisual: readonly Child[];
   titleLayout: TitleLayout;
   titleAppearance: TitleAppearance;
   dismissIcon: DismissIcon;
@@ -4603,6 +4605,9 @@ export class Node {
   titleAlign(value: TitleAlign): Node {
     return this.set('titleAlign', value);
   }
+  titleVisual(...value: Child[]): Node {
+    return this.set('titleVisual', value);
+  }
   titleLayout(value: TitleLayout): Node {
     return this.set('titleLayout', value);
   }
@@ -5838,6 +5843,12 @@ export interface TopToolbarView extends ViewNode {
   safeArea(value?: boolean): TopToolbarView;
   /** The title after the back button (`start`, the default) or centred on the bar. */
   titleAlign(value: TitleAlign): TopToolbarView;
+  /** An avatar or a cluster of them, drawn with the label: beside it, or above it with `titleLayout('stacked')`. */
+  titleVisual(...value: Child[]): TopToolbarView;
+  /** The visual beside the label (`inline`, the default) or above it (`stacked`, which top-aligns the side controls). */
+  titleLayout(value: TitleLayout): TopToolbarView;
+  /** The label as `plain` text or in a glass `capsule`, which a centred stacked visual overlaps. */
+  titleAppearance(value: TitleAppearance): TopToolbarView;
   /** Full-width chrome under the title row (tabs, a toolbar). */
   /** The top toolbar allocates the row when a collapsible search opens. */
   search(value: Child): TopToolbarView;

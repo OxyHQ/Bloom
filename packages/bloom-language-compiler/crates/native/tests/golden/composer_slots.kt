@@ -30,7 +30,7 @@ inline fun PowerIcon(modifier: Modifier = Modifier) {
 
 @Composable
 inline fun EmojiButton(modifier: Modifier = Modifier) {
-  Icon(Icons.emotionLine, modifier = modifier)
+  Icon(Icons.emotionUnhappy, modifier = modifier)
 }
 
 @Composable

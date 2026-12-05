@@ -176,6 +176,8 @@ pub const TOKEN_PARAMS: &[TokenParam] = &[
     TokenParam { label: "topToolbar.scrollEdge(scrollEdge)", constructor: "TopToolbar", call: "TopToolbar().scrollEdge(@)", sets: &["scrollEdge"], tokens: &[], opacity: false },
     TokenParam { label: "topToolbar.presentation(topToolbarPresentation)", constructor: "TopToolbar", call: "TopToolbar().presentation(@)", sets: &["topToolbarPresentation"], tokens: &[], opacity: false },
     TokenParam { label: "topToolbar.titleAlign(titleAlign)", constructor: "TopToolbar", call: "TopToolbar().titleAlign(@)", sets: &["titleAlign"], tokens: &[], opacity: false },
+    TokenParam { label: "topToolbar.titleLayout(titleLayout)", constructor: "TopToolbar", call: "TopToolbar().titleLayout(@)", sets: &["titleLayout"], tokens: &[], opacity: false },
+    TokenParam { label: "topToolbar.titleAppearance(titleAppearance)", constructor: "TopToolbar", call: "TopToolbar().titleAppearance(@)", sets: &["titleAppearance"], tokens: &[], opacity: false },
     TokenParam { label: "topToolbar.tone(topToolbarTone)", constructor: "TopToolbar", call: "TopToolbar().tone(@)", sets: &["topToolbarTone"], tokens: &[], opacity: false },
     TokenParam { label: "topToolbar.scrimColor(color)", constructor: "TopToolbar", call: "TopToolbar().scrimColor(@)", sets: &["color"], tokens: &[], opacity: true },
     TokenParam { label: "topToolbar.scrimFalloff(scrimFalloff)", constructor: "TopToolbar", call: "TopToolbar().scrimFalloff(@)", sets: &["scrimFalloff"], tokens: &[], opacity: false },

@@ -776,6 +776,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("TopToolbar" | "BottomToolbar", "presentation") => "TopToolbarPresentation",
         (_, "topToolbarPlacement") => "ChromePlacement",
         (_, "titleReveal") => "TitleReveal",
+        (_, "titleLayout") => "TitleLayout",
+        (_, "titleAppearance") => "TitleAppearance",
         (_, "scrollEdge") => "ScrollEdge",
         (_, "length") => "Length",
         (_, "weight") => "Weight",
@@ -6616,6 +6618,18 @@ impl<'a> Emitter<'a> {
                                     }
                                     // When the title shows (`.onDock`: as the first sticky row
                                     // docks under the top toolbar, which turns opaque), and the scrim.
+                                    // The title's visual (an avatar, a cluster of them), drawn with the label:
+                                    // beside it, or above it when the layout is stacked; the label in a glass capsule.
+                                    "titleVisual" => {
+                                        let views = self.chrome_views(c, indent + 2);
+                                        args.push(format!("titleVisual = {views}"));
+                                    }
+                                    "titleLayout" | "titleAppearance" => {
+                                        if let Some(a) = c.args.first() {
+                                            let v = self.token_or_expr("TopToolbar", m, &a.value);
+                                            args.push(format!("{m} = {v}"));
+                                        }
+                                    }
                                     "titleReveal" | "scrollEdge" => {
                                         if let Some(a) = c.args.first() {
                                             let v = self.token_or_expr("TopToolbar", m, &a.value);

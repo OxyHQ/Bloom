@@ -20,7 +20,7 @@ struct PowerIcon: View {
   var body: some View { Icon(.sparkling) }
 }
 struct EmojiButton: View {
-  var body: some View { Icon(.emotionLine) }
+  var body: some View { Icon(.emotionUnhappy) }
 }
 
 public struct Ask: View {
