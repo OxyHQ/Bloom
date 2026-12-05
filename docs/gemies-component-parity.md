@@ -154,3 +154,15 @@ from just past the system's Back strip (`systemGestures`), not from the strip it
 card edge is the web's ambient gradient behind the page and the hero art, which the case does not draw.
 
 Back closing the drawer, the card position and the drag zones are held by `drawer-behaviour.mjs` on a device.
+
+### Measured: the same `.bloom` on the DOM and on Android (`display-nodes`, `camera-panel`), 2026-12-05
+
+A case with `web: { dom: true }` builds the web side from the case's own `.bloom` (`bloom build web --renderer dom`, Chrome headless
+at 390 and 1280) and draws the Android side from the same file on an emulator (`emulator-5580`: 5575's adb port is taken by another
+emulator's), at the same dp and 420 dpi.
+
+| Case | Width | Differing pixels | Mean error | What differs |
+| --- | --- | --- | --- | --- |
+| `display-nodes` (Avatar, AgentAvatar, Badge, Chip, Skeleton, EmptyState, MessageBubble, TypingBubble, Markdown, Card) | 390 | 14.6 % | 3.0 % | text (Chrome's Inter against Android's), the skeletons' pulse phase, the empty state's glyph weight |
+| `display-nodes` | 1280 | 10.5 % | 1.9 % | the same, and the column centred at 640 on both (the Android window is 21 px shorter) |
+| `camera-panel` (the owner's capture) | 390 | 61 % | 21.7 % | the cameras' own frames (the emulator's virtual scene, Chrome's test pattern): the dimmed background differs by 0 % and the panel's corners, edge and controls sit where the capture has them on both |

@@ -1,0 +1,38 @@
+// The display and chat nodes, one source for the DOM and the Kotlin runtime.
+public struct DisplayNodesCase: View {
+  @State private var on = true
+  public var body: some View {
+    VStack(spacing: "md") {
+      HStack(spacing: "sm") {
+        Avatar("", { name: "Nate" }).size(.lg)
+        Avatar("", { name: "Alia" }).size(.md)
+        Avatar("", { name: "Zed" })
+        AgentAvatar({ preset: "blue_beret" }).size(.xl)
+        Badge("3")
+        Badge("New").tint(.success).style(.subtle)
+        Badge("Beta").style(.outlined)
+      }
+      HStack(spacing: "sm") {
+        Chip("Swift")
+        Chip("Kotlin").style(.outline)
+        Chip("On").toggle($on)
+        Chip("Tint").tint(.success).style(.subtle).size(.sm)
+      }
+      SkeletonGroup {
+        HStack(spacing: "sm") {
+          Skeleton("circle").frame(width: "4xl", height: "4xl")
+          Skeleton("text").frame(width: "full")
+        }
+      }
+      EmptyState("No messages").icon(.chat3).description("Say hello to start")
+      MessageBubble("incoming", "Hello there").groupPosition(.first)
+      MessageBubble("outgoing", "Hi!").groupPosition(.single)
+      MessageBubble("incoming", Markdown("**Bold** and `code`\n\n- one\n- two")).groupPosition(.last)
+      TypingBubble()
+      Card { Text("In a card").padding("md") }
+    }
+    .padding("lg")
+    .frame(maxWidth: "640")
+    .background(.background)
+  }
+}
