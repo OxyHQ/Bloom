@@ -88,6 +88,10 @@ pub const SOURCES: &[(&str, &str)] = &[
     ),
     ("agent-avatar.ts", include_str!("../../../../bloom-language/src/dom/agent-avatar.ts")),
     ("agent-avatar-bav.ts", include_str!("../../../../bloom-language/src/dom/agent-avatar-bav.ts")),
+    (
+        "agent-avatar-account-colors.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/agent-avatar-account-colors.generated.ts"),
+    ),
     ("agent-avatar-files.ts", include_str!("../../../../bloom-language/src/dom/agent-avatar-files.ts")),
     ("avatar-group.ts", include_str!("../../../../bloom-language/src/dom/avatar-group.ts")),
     (
@@ -230,6 +234,53 @@ pub fn ensure(root: &Path) -> std::io::Result<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    /// Every module a runtime file imports with a relative path is embedded too: a runtime module added to the source tree but not to
+    /// [`SOURCES`] builds in the repository (the files are all there) and fails in a standalone build (`bloom test`, `bloom build web
+    /// --renderer dom`) with `Cannot find module`, as `agent-avatar-account-colors.generated` did.
+    #[test]
+    fn every_module_the_embedded_runtime_imports_is_embedded() {
+        let names: Vec<&str> = super::SOURCES.iter().map(|(name, _)| *name).collect();
+        let mut missing = Vec::new();
+        for (file, text) in super::SOURCES {
+            let dir = std::path::Path::new(file).parent().unwrap_or(std::path::Path::new(""));
+            for marker in ["from '", "from \"", "import('", "import(\""] {
+                let quote = marker.chars().last().unwrap();
+                for piece in text.split(marker).skip(1) {
+                    let Some(path) = piece.split(quote).next() else { continue };
+                    if !path.starts_with("./") && !path.starts_with("../") {
+                        continue;
+                    }
+                    let joined = dir.join(path);
+                    let mut parts: Vec<String> = Vec::new();
+                    for c in joined.components() {
+                        match c {
+                            std::path::Component::ParentDir => {
+                                parts.pop();
+                            }
+                            std::path::Component::Normal(p) => parts.push(p.to_string_lossy().into_owned()),
+                            _ => {}
+                        }
+                    }
+                    let target = parts.join("/");
+                    let found = [
+                        target.clone(),
+                        format!("{target}.ts"),
+                        format!("{target}.js"),
+                        format!("{target}/index.ts"),
+                    ]
+                    .iter()
+                    .any(|c| names.contains(&c.as_str()));
+                    if !found {
+                        missing.push(format!("{file} imports {path}"));
+                    }
+                }
+            }
+        }
+        missing.sort();
+        missing.dedup();
+        assert!(missing.is_empty(), "the embedded runtime imports modules it does not embed:\n{}", missing.join("\n"));
+    }
+
     #[test]
     fn the_stylesheet_is_the_css_of_its_module() {
         let css = super::stylesheet();
