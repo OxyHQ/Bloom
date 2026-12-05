@@ -59,6 +59,7 @@ function nodes() {
     const text = attr.text || attr['content-desc'] || '';
     if (box && text)
       out.push({
+        enabled: attr.enabled !== 'false',
         text,
         x: (+box[1] + +box[3]) / 2,
         y: (+box[2] + +box[4]) / 2,
@@ -165,11 +166,39 @@ check(
   Boolean(find('State: Extract the text')),
   'a suggestion runs its handler with the suggestion',
 );
+// With files waiting the action is send, not the microphone, though the draft is empty (React's `canSend`); the last file taken away, the microphone is back.
+check(
+  Boolean(exact('Send message')) && !exact('Voice message'),
+  'with files waiting and an empty draft the action is send and the microphone is gone',
+);
+check(exact('Send message')?.enabled === true, 'send is enabled while files wait');
+tap(exact('Send message'));
+await sleep(500);
+check(Boolean(find('State: submitted')), 'send with an empty draft and a file runs the submit handler');
 tap(find('Remove camera.jpg'));
 await sleep(600);
 check(
   !find('Remove camera.jpg') && Boolean(find('Remove second.png')),
   'a tile is removed by its button',
+);
+check(
+  Boolean(exact('Send message')) && !exact('Voice message'),
+  'with files still waiting, send stays',
+);
+for (const name of ['second.png', 'inline.png']) {
+  const row = find(`Remove ${name}`);
+  if (row) {
+    tap(row);
+    await sleep(600);
+  }
+}
+check(
+  !find('Remove second.png') && !find('Remove inline.png'),
+  'every file is taken away',
+);
+check(
+  Boolean(exact('Voice message')) && !exact('Send message'),
+  'with no file and an empty draft the microphone is back and send is gone',
 );
 
 // The toolbar's end at rest is a capsule of two icons.
@@ -212,7 +241,6 @@ check(
     Boolean(find('Send recording')),
   'recording shows cancel, stop and send in place of the field',
 );
-check(Boolean(find('Remove second.png')), 'the files stay over the recording');
 check(
   Boolean(exact('Recording')) && !exact('Private'),
   'the toolbar shows the green recording pill in place of the capsule',
