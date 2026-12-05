@@ -1,10 +1,24 @@
 import { el, insert, type Child } from './core';
 import type { BloomElement } from './nodes';
+import { ComposerRecordingRow, ComposerSuggestionRows, ComposerTiles, type ComposerSuggestion, type ComposerTile } from './composer-states';
 import { PortableComposer, type PortableComposerProps } from './portable-composer.generated';
 import { $signal, $v, onCleanup, type Value } from './reactive';
 
+/** What a pill `Composer`'s options draw beyond the bar: the files waiting, the suggestions over the card and the recording row. */
+interface PillStates {
+  readonly attachments: readonly ComposerTile[];
+  readonly onRemoveAttachment: (id: string) => unknown;
+  readonly suggestions: readonly ComposerSuggestion[];
+  readonly onSelectSuggestion: (item: ComposerSuggestion, index: number) => unknown;
+  readonly recording: boolean;
+  readonly levels: readonly number[];
+  readonly onCancelRecording: () => unknown;
+  readonly onStopRecording: () => unknown;
+  readonly onSendRecording: () => unknown;
+}
+
 type Options = Partial<
-  Omit<PortableComposerProps, 'draft' | 'sendLabel' | 'stopLabel' | 'microphoneLabel'>
+  Omit<PortableComposerProps, 'draft' | 'sendLabel' | 'stopLabel' | 'microphoneLabel' | 'above' | 'outside' | 'recordingRow'> & PillStates
 >;
 
 /** What a `ChatComposer`'s options call the standalone composer's `onSubmit` and `onMicrophone`. */
@@ -82,6 +96,23 @@ export function Composer(
       get compactModeControl() { return read('compactModeControl'); },
       get trailing() { return read('trailing'); },
       get emptyAction() { return read('emptyAction'); },
+      // The pill's states, drawn from the options that name them (`attachments`, `suggestions`, `recording`).
+      get above() {
+        const tiles = read('attachments');
+        return tiles && tiles.length > 0 ? ComposerTiles(tiles, read('onRemoveAttachment')) : undefined;
+      },
+      get outside() {
+        const rows = read('suggestions');
+        return rows && rows.length > 0 ? ComposerSuggestionRows(rows, read('onSelectSuggestion')) : undefined;
+      },
+      get recordingRow() {
+        if (!read('recording')) return undefined;
+        return ComposerRecordingRow(read('levels') ?? [], {
+          onCancel: read('onCancelRecording'),
+          onStop: read('onStopRecording'),
+          onSend: read('onSendRecording'),
+        });
+      },
     }),
   );
   return root;

@@ -1460,3 +1460,45 @@ fn a_view_reading_the_viewport_is_subscribed_to_it() {
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     assert!(out.code.contains("viewport$observed"), "{}", out.code);
 }
+
+/// A class another file declares and this one constructs (`Dictation()`) is imported as a value, not as a type.
+#[test]
+fn a_constructed_class_is_imported_as_a_value() {
+    let model = "@Observable\npublic final class Recorder {\n  public var level: Int = 0\n  public init() {}\n}\n";
+    let model_without_init = "@Observable\npublic final class Dictation {\n  public var phase: String = \"idle\"\n}\n";
+    let view = "import Sources\n\npublic struct Mic: View {\n  @State private var dictation: Dictation = Dictation()\n  public var body: some View { Text(dictation.phase) }\n}\n";
+    let _ = model;
+    let root = package(
+        "constructed",
+        &[
+            ("Package.bloom", MANIFEST),
+            ("Sources/Settings/Dictation.bloom", model_without_init),
+            ("Sources/Settings/Mic.bloom", &view.replace("import Sources\n\n", "")),
+        ],
+    );
+    let out = build(&root, "Sources/Settings/Mic.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("new Dictation()"), "{}", out.code);
+    assert!(!out.code.contains("import { type Dictation"), "{}", out.code);
+}
+
+/// `.onScreenFocus` / `.onScreenBlur` are the runtime's screen focus: the body each time the screen is in front, its cleanup each time it is not.
+#[test]
+fn a_screens_focus_effects_are_drawn() {
+    let source = "public struct Home: View {\n  @State private var seen = 0\n  public var body: some View {\n    Text(\"home\")\n      .onScreenFocus { seen = 1 }\n      .onScreenBlur { seen = 2 }\n  }\n}\n";
+    let root = package("focus", &[("Package.bloom", MANIFEST), ("Sources/Settings/Home.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Home.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert_eq!(out.code.matches("$screenFocus(").count(), 2, "{}", out.code);
+    assert!(!out.code.contains("$effect("), "{}", out.code);
+}
+
+/// A pill `Composer`'s files, suggestions and recording are drawn on the DOM (they were a B0960).
+#[test]
+fn a_pill_composers_states_are_drawn() {
+    let source = "public struct Bar: View {\n  @State private var draft = \"\"\n  @State private var hits = 0\n  public var body: some View {\n    Composer($draft, { layout: \"pill\", expandOnFocus: true, leading: Text(\"+\"), attachments: [], onRemoveAttachment: { id in hits = 1 }, suggestions: [], onSelectSuggestion: { hint, index in hits = 2 }, recording: false, levels: [], onCancelRecording: { hits = 3 }, onStopRecording: { hits = 4 }, onSendRecording: { hits = 5 } })\n  }\n}\n";
+    let root = package("pill", &[("Package.bloom", MANIFEST), ("Sources/Settings/Bar.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Bar.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("onSelectSuggestion"), "{}", out.code);
+}

@@ -1604,7 +1604,7 @@ impl Emitter<'_> {
             }
             CallRes::Node(ctor) => {
                 if matches!(ctor, "Composer" | "ChatComposer")
-                    && let Err(reason) = crate::portable_composer::option_fields(call, ctor == "ChatComposer", false)
+                    && let Err(reason) = crate::portable_composer::option_fields(call, ctor == "ChatComposer", ctor != "ChatComposer")
                 {
                     return Some(self.dom_unsupported(call.callee.span, reason));
                 }
@@ -2099,13 +2099,10 @@ impl Emitter<'_> {
     /// `effect { … }` (`.onAppear`, `.onDisappear`): after the view is drawn, again when what it
     /// reads (or its `id:`) changes; its `defer`s are its cleanup.
     fn dom_effect(&mut self, e: &EffectDecl) {
-        if e.focus {
-            let _ = self
-                .dom_unsupported(e.keyword, "`.onScreenFocus`/`.onScreenBlur` (the router's screen focus)");
-            return;
-        }
-        let effect = self.dom_import("$effect");
+        // `.onScreenFocus`/`.onScreenBlur`: each time the screen comes into focus, its cleanup each time it loses it.
+        let effect = self.dom_import(if e.focus { "$screenFocus" } else { "$effect" });
         let deps = match &e.id {
+            _ if e.focus => None,
             Some(Expr { kind: ExprKind::Unit, .. }) => Some(Frag::of("() => []")),
             Some(id) => {
                 let (prelude, value) = self.dom_with_prelude(|this| {

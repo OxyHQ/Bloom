@@ -379,6 +379,38 @@ export function $effect(fn: () => (() => void) | undefined, deps?: () => readonl
   });
 }
 
+/**
+ * `.onScreenFocus { }` and `.onScreenBlur { }`: `fn` runs each time the screen comes into focus and what it returns runs each time the screen
+ * loses it (and when the screen goes). On the DOM the stack draws only its front screen, so a screen is in focus from the moment it is drawn until it is
+ * replaced or covered, and while the page is visible: a hidden tab is a screen that lost focus, and coming back to it brings the focus back.
+ */
+export function $screenFocus(fn: () => (() => void) | undefined): void {
+  $effect(() => {
+    let stop: (() => void) | undefined;
+    let focused = false;
+    const enter = () => {
+      if (focused) return;
+      focused = true;
+      stop = fn() ?? undefined;
+    };
+    const leave = () => {
+      if (!focused) return;
+      focused = false;
+      const cleanup = stop;
+      stop = undefined;
+      cleanup?.();
+    };
+    const visible = () => globalThis.document?.visibilityState !== 'hidden';
+    const change = () => (visible() ? enter() : leave());
+    globalThis.document?.addEventListener('visibilitychange', change);
+    if (visible()) enter();
+    return () => {
+      globalThis.document?.removeEventListener('visibilitychange', change);
+      leave();
+    };
+  }, () => []);
+}
+
 let uniqueIds = 0;
 /** `@State private var id = UniqueID()`: an id stable for the view's life. */
 export function $uniqueId(): { readonly string: string } {
