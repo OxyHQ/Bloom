@@ -1,0 +1,11 @@
+// A blocked permission's way out: a button that opens the app's own page in the system's settings
+// (`scripts/permissions-settings-device.mjs`).
+public struct App: View {
+  public var body: some View {
+    VStack(spacing: .md) {
+      Button("Open the settings").onPress {
+        Task { await Permissions.openSettings() }
+      }
+    }.padding(.top, "120").padding(.horizontal, .md)
+  }
+}

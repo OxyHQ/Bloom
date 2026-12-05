@@ -81,3 +81,9 @@ export async function permissionRequest(name: string): Promise<string> {
   }
   return 'denied';
 }
+
+/**
+ * Opens the app's page in the system's settings: Android's. A web page has no way to open a browser's site settings, so this does
+ * nothing there (and on Node): an app shows the person how to allow the site in the address bar.
+ */
+export async function permissionOpenSettings(): Promise<void> {}

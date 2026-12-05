@@ -289,6 +289,15 @@ place above the tab bar; a dump of the screen waits for the screen to be idle, s
 `menu-device.mjs` (the 12 dp gap to the keyboard). Not done: the light (`.aliaLight`) was already following the pill's edge in the recording
 (it is drawn on the pill's own box); the launcher-to-sheet join in the lens engine waits for an app that presents the sheet.
 
+### `Permissions.openSettings()` for a blocked permission (2026-12-05)
+
+Gemies' camera panel says the camera is blocked and has no button that takes the person to the settings (its report 1e9be: the example of the
+repository used `openSettings()` as pseudocode). `Permissions.openSettings()` opens the app's own page in the system's settings
+(`ACTION_APPLICATION_DETAILS_SETTINGS` on the package, from a new task) where a `.blocked` permission can be allowed. The web does nothing: a page cannot
+open a browser's site settings, and the reference says so, so an app shows how to allow the site in the address bar there. React Native and SwiftUI
+have no Kotlin or DOM here to name it and are not touched. Checked on an emulator (`scripts/permissions-settings-device.mjs`, `tests/permissions-settings`: the
+button puts the settings app in front, on a page that names the app) and by jest (`stdlib-camera.test.ts`: the web's call resolves to nothing).
+
 ### The gap between the composer and the keyboard (2026-12-05)
 
 `.bottomToolbar(view, { placement: "overlay", keyboard: "follow", keyboardGap: 8 })`: a bar that follows the keyboard keeps

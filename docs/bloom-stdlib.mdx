@@ -1400,7 +1400,7 @@ Bloom (app): runtime permissions, as the platform asks the person for them.
 ```swift
 if await Permissions.status(.camera) == .undetermined {
   let answer = await Permissions.request(.camera)
-  if answer == .blocked { openSettings() }
+  if answer == .blocked { await Permissions.openSettings() }
 }
 
 ```
@@ -1414,6 +1414,10 @@ On Android each is the platform's (`ActivityResultContracts.RequestPermission`, 
 writes); on the web the browser's own: the Permissions API, and for the camera and the microphone, location and
 notifications the prompt their APIs show. The web has no permission for photos (the picker is the permission) and
 none for contacts a page can ask for: `.photos` is always `.granted` and `.contacts` is `.denied` there.
+
+`Permissions.openSettings()` opens the app's own page in the system's settings (Android: `ACTION_APPLICATION_DETAILS_SETTINGS`),
+where a `.blocked` permission can be allowed. A web page cannot open a browser's site settings, so it does nothing there:
+show the person how to allow the site in the browser's address bar.
 
 ### `enum Permission`
 
@@ -1441,6 +1445,7 @@ The platform's runtime permissions.
 
 - `static func status(_ permission: Permission) async -> PermissionStatus`: Where `permission` stands now, without asking.
 - `static func request(_ permission: Permission) async -> PermissionStatus`: Asks for `permission` (the platform's prompt, when the person can still be asked) and gives the answer.
+- `static func openSettings() async`: Opens the app's page in the system's settings, where a `.blocked` permission can be allowed (nothing on the web: a page cannot open a browser's site settings).
 
 ## Media
 

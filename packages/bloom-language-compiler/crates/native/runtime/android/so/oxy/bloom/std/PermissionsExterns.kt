@@ -7,6 +7,9 @@ package so.oxy.bloom.std
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
@@ -52,4 +55,12 @@ internal suspend fun permissionRequest(name: String): String {
   BloomResults.askPermissions(names.toTypedArray())
   asked.edit().putBoolean(name, true).apply()
   return permissionState(name)
+}
+
+/** The app's own page in the system's settings, where a blocked permission can be allowed. */
+internal suspend fun permissionOpenSettings() {
+  val context = BloomPlatform.context
+  val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+  context.startActivity(intent)
 }

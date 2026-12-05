@@ -24,7 +24,11 @@ import {
   cameraSession,
   cameraSurface,
 } from '../stdlib/Bloom/camera-surface';
-import { permissionRequest, permissionStatus } from '../stdlib/Bloom/permission-prompts';
+import {
+  permissionOpenSettings,
+  permissionRequest,
+  permissionStatus,
+} from '../stdlib/Bloom/permission-prompts';
 import { mediaPick } from '../stdlib/Bloom/photo-picker';
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -34,6 +38,10 @@ function setNavigator(value: unknown) {
 }
 
 describe('Permissions', () => {
+  it('opens no settings on the web: a page cannot open a browser\'s site settings', async () => {
+    await expect(permissionOpenSettings()).resolves.toBeUndefined();
+  });
+
   it('answers what the browser says without asking, a denial being a block', async () => {
     const states: Record<string, string> = {
       camera: 'prompt',
