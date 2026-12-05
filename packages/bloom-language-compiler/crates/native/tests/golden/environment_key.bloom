@@ -1,0 +1,24 @@
+// `.environment(key, v)`: an app's `EnvironmentKey` provided to what a view holds (Compose's
+// `CompositionLocalProvider(key.local provides v)`), read by `@Environment(\.key)` inside.
+public enum Density { case compact, comfortable }
+
+public let density = EnvironmentKey("density", default: Density.comfortable)
+
+public struct Reader: View {
+  @Environment(\.density) private var density
+
+  public var body: some View {
+    Text(density == .compact ? "compact" : "comfortable")
+  }
+}
+
+public struct Host: View {
+  @State private var tight = false
+
+  public var body: some View {
+    VStack {
+      Reader().environment(\.density, .compact)
+      Reader().environment(density, tight ? .compact : .comfortable).onPress { tight = !tight }
+    }
+  }
+}

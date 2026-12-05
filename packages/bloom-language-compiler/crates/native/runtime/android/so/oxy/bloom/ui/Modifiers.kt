@@ -459,7 +459,7 @@ fun Modifier.bloomOnPress(
 /** `.role(…)`: what a screen reader calls the view (React Native's `accessibilityRole`). */
 enum class AccessibilityRole {
   button, link, header, image, text, none, checkbox, radio, tab, radiogroup, tablist, list, alert,
-  progressbar, imagebutton, summary, option, listbox,
+  progressbar, imagebutton, summary, option, listbox, region,
 }
 
 /** Keep decorative content visible while omitting it from the accessibility tree. */
@@ -681,10 +681,15 @@ class SafeAreaPoints(val top: Double, val leading: Double, val bottom: Double, v
  * `@Environment(\.openURL)` (SwiftUI's `OpenURLAction`): called with a URL, and optionally a
  * completion told whether anything could open it. `href` reads the std's `URL` as text.
  */
-class BloomOpenURL<U>(private val open: (String) -> Boolean, private val href: (U) -> String) {
-  operator fun invoke(url: U, completion: ((Boolean) -> Unit)? = null) {
-    val accepted = open(href(url))
-    completion?.invoke(accepted)
+class BloomOpenURL<U>(private val open: (String) -> Boolean, private val href: (U) -> String) : (U) -> Unit {
+  /** `openURL(url)`: as a value it is the `(URL) -> Void` a view's closure parameter takes. */
+  override operator fun invoke(url: U) {
+    open(href(url))
+  }
+
+  /** `openURL(url) { accepted in … }`. */
+  operator fun invoke(url: U, completion: (Boolean) -> Unit) {
+    completion(open(href(url)))
   }
 }
 

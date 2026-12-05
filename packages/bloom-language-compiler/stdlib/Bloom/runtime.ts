@@ -741,6 +741,47 @@ export async function requestUpload(
 }
 
 /** The status of an `HTTPError` (thrown by `HTTPClient`), or `undefined`. */
+/** `HTTPClient`'s refresh after a 401, one at a time per authorization (`stdlib/Bloom/HTTP.bloom`'s `singleFlight`). */
+const flights = new WeakMap<object, { generation: number; running?: Promise<boolean> }>();
+
+/** How many refreshes of `owner` have succeeded: a request notes it before it is sent. */
+export function flightGeneration(owner: object): number {
+  return flights.get(owner)?.generation ?? 0;
+}
+
+/**
+ * The first caller runs `work`; whoever comes while it runs gets that same answer; a caller whose request was sent before
+ * the last successful refresh (`seen` is older) needs none. A refresh that answers `false` or throws is shared the same way.
+ */
+export function singleFlight(
+  owner: object,
+  seen: number,
+  work: () => Promise<boolean>,
+): Promise<boolean> {
+  let state = flights.get(owner);
+  if (state === undefined) {
+    state = { generation: 0 };
+    flights.set(owner, state);
+  }
+  if (state.generation > seen) return Promise.resolve(true);
+  if (state.running !== undefined) return state.running;
+  const flight = state;
+  const running = (async () => {
+    let ok = false;
+    try {
+      ok = await work();
+    } catch {
+      ok = false;
+    } finally {
+      if (ok) flight.generation += 1;
+      flight.running = undefined;
+    }
+    return ok;
+  })();
+  flight.running = running;
+  return running;
+}
+
 export function errorStatus(error: unknown): number | undefined {
   const status =
     error !== null && typeof error === 'object'

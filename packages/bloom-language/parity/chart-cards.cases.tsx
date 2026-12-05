@@ -288,6 +288,16 @@ const pieces: ParityCase[] = [
     language: () => toElement(L.Sparkline([3, 5, 2, 8, 6])),
     bloom: () => <Sparkline data={[3, 5, 2, 8, 6]} />,
   },
+  {
+    // Mention's `Sparkline(series).foreground(.primary)`: the line's own colour, over its tone.
+    name: 'Sparkline in its own colour',
+    language: () => toElement(L.Sparkline([3, 5, 2, 8, 6]).tint('negative').foreground('primary')),
+    bloom: () => (
+      <Themed>
+        {(c) => <Sparkline data={[3, 5, 2, 8, 6]} tone="negative" color={c.primary} />}
+      </Themed>
+    ),
+  },
   ...ENUMS.sparklineTone.map((tone) => ({
     name: `Sparkline ${tone}, sized, filled`,
     language: () =>

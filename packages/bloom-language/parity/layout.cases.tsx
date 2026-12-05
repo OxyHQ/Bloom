@@ -776,7 +776,7 @@ const tailwind: ParityCase[] = [
 ];
 
 /** The roles React Native names only as a web `role` (ARIA), never as an `accessibilityRole`. */
-const WEB_ROLES: readonly string[] = ['option', 'listbox'];
+const WEB_ROLES: readonly string[] = ['option', 'listbox', 'region'];
 
 /**
  * `.role()`: React Native's accessibilityRole of the same name, on the view's
