@@ -48,7 +48,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -87,6 +87,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.min
@@ -100,15 +101,40 @@ import kotlin.math.sin
  * part the scroll's first content runs under (`.topToolbarPlacement(.overlay)`: a profile's banner from
  * the screen's top, behind the top toolbar), while its sticky rows still pin below all of `top`.
  */
-@Immutable
+@Stable
 data class ChromeInsets(
   val top: Dp = 0.dp,
+  /** The part of the room at the foot that is known while composing (the app's bar under the screen, the system's bars). */
   val bottom: Dp = 0.dp,
   val underlay: Dp = 0.dp,
   val followBottomToolbar: Boolean = false,
   /** The part of [top] that is the status bar's own: the screen's content runs under it, from the window's top. */
   val status: Dp = 0.dp,
-)
+  /**
+   * What a bottom toolbar over the content reserves at the scroll's end, in px, as of the call: its height as laid out (a composer that
+   * grows with its text, the keyboard it rides). It is a function so that it is read where the room is used (a layout or a draw block),
+   * never while composing: the toolbar changing height then lays the scroll's end out again and recomposes nothing. Read it through
+   * [footPx].
+   */
+  val reserve: (() -> Int)? = null,
+) {
+  /** The whole room at the foot in px: [bottom] and what the bottom toolbar [reserve]s. Call it from a layout or a draw block. */
+  fun footPx(density: androidx.compose.ui.unit.Density): Int = with(density) { bottom.roundToPx() } + (reserve?.invoke() ?: 0)
+}
+
+/** `Modifier.height`, with the height in px read when the box is laid out (not when it is composed): see [ChromeInsets.reserve]. */
+internal fun Modifier.heightFrom(px: androidx.compose.ui.unit.Density.() -> Int): Modifier = layout { measurable, constraints ->
+  val h = constraints.constrainHeight(px())
+  val placeable = measurable.measure(constraints.copy(minHeight = h, maxHeight = h))
+  layout(placeable.width, h) { placeable.placeRelative(0, 0) }
+}
+
+/** Padding at the foot from [px], read when it is laid out: the box keeps its content clear of the room without recomposing when the room moves. */
+internal fun Modifier.footPadding(px: androidx.compose.ui.unit.Density.() -> Int): Modifier = layout { measurable, constraints ->
+  val pad = px()
+  val placeable = measurable.measure(constraints.copy(minHeight = (constraints.minHeight - pad).coerceAtLeast(0), maxHeight = if (constraints.hasBoundedHeight) (constraints.maxHeight - pad).coerceAtLeast(0) else constraints.maxHeight))
+  layout(placeable.width, constraints.constrainHeight(placeable.height + pad)) { placeable.placeRelative(0, 0) }
+}
 
 /** `.topToolbarPlacement(…)`: the top toolbar keeps its room above the content, or paints over it. */
 enum class ChromePlacement { inset, overlay }
@@ -1036,8 +1062,11 @@ private fun ScreenChromeBody(
   }
   RecomposeProbe.hit("ScreenChromeBody")
   val density = androidx.compose.ui.platform.LocalDensity.current
-  // The bottom toolbar's room from its top to the screen's foot (the app's bar under it, the navigation bar).
-  var bottomToolbarRoom by remember { mutableStateOf(0.dp) }
+  // The bottom toolbar's room from its top to the screen's foot (the app's bar under it, the navigation bar), in px. Written when the
+  // toolbar is laid out and read only in layout and draw blocks (never while composing): a composer growing line by line, or the
+  // keyboard rising under it frame by frame, moves the content's end without recomposing the screen.
+  val bottomToolbarRoom = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+  val clearancePx = with(density) { BOTTOM_TOOLBAR_CLEARANCE.roundToPx() }
   // Bloom's Screen hides its bottom toolbar while the software keyboard is up (`bottomBarKeyboardBehavior`
   // 'hide', its default): a signed-out banner never rides above the keyboard, and the room it kept
   // is the content's again.
@@ -1068,6 +1097,7 @@ private fun ScreenChromeBody(
   val api = android.os.Build.VERSION.SDK_INT
   val opticalBottomToolbar = overlaysBottomToolbar && bottomToolbarScrollEdge != ScrollEdge.none && bottomToolbarScrollEdge != ScrollEdge.soft && bottomToolbarScrollEdge != ScrollEdge.softToolbar
   val followsIme = overlaysBottomToolbar && keyboardPolicy == BottomToolbarKeyboard.follow
+  val reserve = remember(clearancePx) { { bottomToolbarRoom.intValue + clearancePx } }
   val needsSource = (api >= 31 && ((progressiveTopToolbar && topToolbar != null) || opticalBottomToolbar)) ||
     (api >= 33 && (topToolbar != null || showsBottomToolbar))
   val backdrop = if (needsSource) {
@@ -1100,7 +1130,8 @@ private fun ScreenChromeBody(
         // The inset bottom toolbar shortens the viewport. Overlay keeps it full height and reserves
         // enough at the scroll's end for the final message to clear the bottom toolbar.
         followBottomToolbar = followsIme,
-        bottom = if (overlaysBottomToolbar) bottomToolbarRoom + BOTTOM_TOOLBAR_CLEARANCE else if (showsBottomToolbar) 0.dp else outer.bottom,
+        bottom = if (overlaysBottomToolbar || showsBottomToolbar) 0.dp else outer.bottom,
+        reserve = if (overlaysBottomToolbar) reserve else if (showsBottomToolbar) null else outer.reserve,
         underlay = if (topToolbar != null && topToolbarPlacement == ChromePlacement.overlay) top - outer.top - statusTop else 0.dp,
         status = outer.status + statusTop,
       ),
@@ -1110,7 +1141,7 @@ private fun ScreenChromeBody(
       LocalScreenScroll provides scroll,
     ) {
       if (showsBottomToolbar || backdrop != null) {
-        val viewport = if (showsBottomToolbar && !overlaysBottomToolbar) Modifier.padding(bottom = bottomToolbarRoom + BOTTOM_TOOLBAR_CLEARANCE) else Modifier
+        val viewport = if (showsBottomToolbar && !overlaysBottomToolbar) Modifier.footPadding { reserve() } else Modifier
         Box(Modifier.fillMaxSize().then(edgeMask).recordScreenBackdrop(backdrop).then(viewport)) { content() }
       } else {
         Box(Modifier.fillMaxSize().then(edgeMask)) { content() }
@@ -1131,19 +1162,21 @@ private fun ScreenChromeBody(
         Modifier
           .align(Alignment.BottomCenter)
           .fillMaxWidth()
-          .onSizeChanged { bottomToolbarRoom = with(density) { it.height.toDp() } },
+          .onSizeChanged { bottomToolbarRoom.intValue = it.height },
       ) {
         if (opticalBottomToolbar && backdrop != null) {
           Box(Modifier.matchParentSize().then(if (followsIme) Modifier.windowInsetsPadding(ime) else Modifier)) {
             // The bottom system inset remains part of the optical band only while
             // uncovered by the IME. The buttons use their original inset and hit boxes.
-            val keyboard = if (followsIme) ime.asPaddingValues().calculateBottomPadding() else 0.dp
-            val occupied = (bottomToolbarRoom - keyboard).coerceAtLeast(0.dp)
             // The reader's transition begins above the whole measured bottom toolbar. The optical
-            // paint extends beyond its slot, without increasing the keyboard or scroll inset.
+            // paint extends beyond its slot, without increasing the keyboard or scroll inset. Its height is
+            // read at layout: the keyboard rising changes it every frame, and nothing recomposes.
             ProgressiveScreenEdge(backdrop, true, Modifier.align(Alignment.BottomCenter).fillMaxWidth()
               .wrapContentHeight(Alignment.Bottom, unbounded = true)
-              .height(occupied + ProgressiveEdgeRamp.lengthDp.dp))
+              .heightFrom {
+                val keyboard = if (followsIme) ime.getBottom(this) else 0
+                (bottomToolbarRoom.intValue - keyboard).coerceAtLeast(0) + ProgressiveEdgeRamp.lengthDp.dp.roundToPx()
+              })
 
           }
         }

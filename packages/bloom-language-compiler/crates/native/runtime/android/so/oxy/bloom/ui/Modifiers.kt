@@ -626,7 +626,7 @@ object Environment {
         top = safe.top + (chrome.top - chrome.status).value.toDouble(),
         leading = safe.leading,
         // The bar's footprint already holds the navigation bar's inset.
-        bottom = maxOf(safe.bottom, chrome.bottom.value.toDouble()),
+        bottom = maxOf(safe.bottom, with(androidx.compose.ui.platform.LocalDensity.current) { chrome.footPx(this).toDp().value.toDouble() }),
         trailing = safe.trailing,
       )
     }
