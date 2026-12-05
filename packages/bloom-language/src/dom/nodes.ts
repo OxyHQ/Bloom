@@ -136,7 +136,10 @@ export function Loading(): BloomElement {
   return own(e, { size: (size: Value<string>) => bind(size, sized) }, 'loading');
 }
 
-/** A scrolling region; the page's own scroll restores where it was (`history`). */
+/**
+ * A scrolling region; the page's own scroll restores where it was (the browser's `history`). `.restorationKey("feed")` keeps the
+ * region's own offset by key with the history entry it is drawn under (`modifiers.ts`, `scroll-restoration.ts`).
+ */
 export function ScrollView(...children: Child[]): BloomElement {
   const e: BloomElement = el('div', 'bl-scroll');
   insert(e, children);

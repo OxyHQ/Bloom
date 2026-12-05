@@ -148,6 +148,7 @@ export function VirtualList<T>(
     itemLayout: () => {},
     refreshable: () => {},
     stickyIndices: () => {},
+    // `.restorationKey("feed")` is `modifiers.ts`'s: any scroller is kept by key (`scroll-restoration.ts`).
     restorationKey: () => {},
     headerFitsContent: () => {},
     tuning: () => {},

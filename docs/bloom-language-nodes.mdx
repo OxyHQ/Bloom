@@ -2012,6 +2012,7 @@ Modifiers:
 - [`.safeAreaInset()`](bloom-language-modifiers.mdx#safeareainset) `(edge: InsetEdge, view: ViewNode, spacing?: SpaceToken)`: SwiftUI's `safeAreaInset`: `view` pinned at the scroll's `edge`, and the content inset by its measured height (and `spacing`), so it scrolls clear of it: a filter bar over a list, a composer under a chat.
 - [`.safeAreaBar()`](bloom-language-modifiers.mdx#safeareabar) `(edge: InsetEdge, view: ViewNode)`: SwiftUI's `safeAreaBar`: a `safeAreaInset` that is a bar, with Bloom's scroll edge scrim under it, so the content fades as it scrolls beneath.
 - [`.stickyIndices()`](bloom-language-modifiers.mdx#stickyindices) `(value: readonly number[] | undefined)`: The children that stay at the top once scrolled to it, by index (React Native's `stickyHeaderIndices`: a profile's tabs); `undefined` keeps none.
+- [`.restorationKey()`](bloom-language-modifiers.mdx#restorationkey)
 
 And every universal modifier.
 
@@ -2411,6 +2412,7 @@ Modifiers:
 - [`.keyboardTaps()`](bloom-language-modifiers.mdx#keyboardtaps) `(value: KeyboardTaps)`: Whether a tap with the keyboard up reaches the content: `handled` by a control, `always`, or `never` (default).
 - [`.safeAreaInset()`](bloom-language-modifiers.mdx#safeareainset) `(edge: InsetEdge, view: ViewNode, spacing?: SpaceToken)`: SwiftUI's `safeAreaInset`: `view` pinned at the scroll's `edge`, and the content inset by its measured height (and `spacing`), so it scrolls clear of it: a filter bar over a list, a composer under a chat.
 - [`.safeAreaBar()`](bloom-language-modifiers.mdx#safeareabar) `(edge: InsetEdge, view: ViewNode)`: SwiftUI's `safeAreaBar`: a `safeAreaInset` that is a bar, with Bloom's scroll edge scrim under it, so the content fades as it scrolls beneath.
+- [`.restorationKey()`](bloom-language-modifiers.mdx#restorationkey)
 
 And every universal modifier.
 
@@ -4782,7 +4784,11 @@ Takes the universal modifiers.
 
 Imported from `@oxy.so/bloom-language/suggestion-stack`.
 
-Takes the universal modifiers.
+Modifiers:
+
+- [`.restorationKey()`](bloom-language-modifiers.mdx#restorationkey)
+
+And every universal modifier.
 
 ### `aiChatShell`
 
