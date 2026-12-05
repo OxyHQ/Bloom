@@ -83,3 +83,49 @@ fn the_camera_panel_glyphs_are_in_the_set() {
         assert!(icons.contains(&format!("\"{name}\" -> {name} to {name}")), "{name} is not in Icons.named");
     }
 }
+
+/// The glyphs of a gemie's chat toolbar (ChatGPT's call button and the vertical "more"): the outlined handset, which is Remix's `phone-line`
+/// (`phoneFill` stays the end-call handset), and the vertical three dots, Remix's `more-2-line` under the name `moreVertical`.
+#[test]
+fn the_chat_toolbar_glyphs_are_in_the_set() {
+    let icons = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui/Icons.kt"),
+    )
+    .expect("Icons.kt");
+    for (name, component) in [("phone", "RiPhoneLine"), ("moreVertical", "RiMore2Line"), ("phoneFill", "RiPhoneFill"), ("more", "RiMoreLine")] {
+        let line = icons
+            .lines()
+            .find(|l| l.trim_start().starts_with(&format!("val {name} ")))
+            .unwrap_or_else(|| panic!("{name} is not in Icons.kt"));
+        assert!(!line.contains("listOf()"), "{name} has no path in Icons.kt");
+        assert!(icons.contains(&format!("/** `.{name}`: {component}. */")), "{name} is not {component}");
+    }
+    assert!(icons.contains("\"phone\" -> phone to phoneFill"), "a tab named phone is selected as the filled handset");
+    assert!(icons.contains("\"moreVertical\" -> moreVertical to moreVertical"));
+}
+
+/// `Icon(.phone)` and `Icon(.moreVertical)` draw their own glyphs on Android: neither was a name of the set (`.moreVertical` has no Remix
+/// component of that name, so it is an alias of `more-2`), and the DOM imports the same Remix components.
+#[test]
+fn the_chat_toolbar_glyphs_are_named_in_a_program() {
+    let root = std::env::temp_dir().join(format!("bloom-native-toolbar-glyphs-{}", std::process::id()));
+    let module = root.join("Sources/Glyphs");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Glyphs\",\n  platforms: [.android(26)],\n  targets: [.module(\"Glyphs\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("Glyphs.bloom"),
+        "public struct Bar: View {\n  public var body: some View {\n    HStack {\n      Icon(.phone)\n      Icon(.moreVertical)\n    }\n  }\n}\n",
+    )
+    .expect("source");
+    let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|f| f.text.as_str()).collect();
+    assert!(text.contains("Icons.phone"), "{text}");
+    assert!(text.contains("Icons.moreVertical"), "{text}");
+}
