@@ -56,6 +56,40 @@ the feature (Gradle 9.4.1, JDK 17, SDK 37, offline).
 
 ## Open
 
+### The composer and the launcher into Alia's conversation sheet (`alia-sheet-transition.ts`), the morph with the light
+
+What the design does (`ask-alia-apertura-android.mp4`, Gemies' `AliaConversationSheet.tsx`, `AliaMorphLight.android.tsx`,
+`AliaLauncherHost.kt`): the lit "Ask Alia" pill grows into the sheet that holds the conversation (the glass is one surface
+that changes its rectangle from the pill's to the sheet's, with the outline's corners going from a pill's to the sheet's),
+and goes back to the pill when the sheet is dismissed; the light does not vanish with the pill, it follows the outline of
+the growing surface (`AliaRimPaint` is given the interpolated rectangle and its four radii each frame, and the spectrum
+keeps its orbit, `spectrumFrame`, across the hand-off) and fades into the sheet's own edge.
+
+What Bloom has: the language already says the morph: `Button(...).glassID("ask", scope)` for the source and
+`BottomSheet { … }.glassID("ask", scope).glassTransition(.matchedGeometry)` for the sheet
+(`AliaSheetPresentation.bloom`), which Kotlin writes as `BloomGlassSource` and `BloomSheet(sourceID:, namespace:,
+transition: GlassTransition.matchedGeometry)` over the lens engine's `GlassMatchedSheetView` (`GlassPresentation.kt`); and
+what this branch adds: `.aliaLight(corner, paused)`, which is the light's rim for any rectangle and any corner radius, with
+the orbit kept in one clock (`elapsed`). **So the two halves exist; what is missing is the join: the matched surface is
+painted by the lens engine in a layer above the dialog, from the two real views, and nothing hands it the light.** The
+join needs the engine's per-frame rectangle and radii (the `GlassMatchedSheetView` coordinator already has them:
+`onProgress`) to reach a light drawn in that layer, and the source's light to stop while its view is hidden under the
+overlay and start again from the orbit's place when it returns. That is a change inside the lens engine's overlay
+(`so.oxy.bloom.glassmenu.presentation`, owned by the `sheet-optical-scope` work), not in the modifier: `bloomAliaLight`
+takes its rectangle from the view it is on and has no way to draw in another layer.
+
+Not verified, and a smallest reproduction for whoever does it: `Button("Ask Alia").style(.glass).glassID("ask", scope)
+.aliaLight().onPress { presented = true }.sheet(presented) { BottomSheet { Text("Alia") }.glassID("ask",
+scope).glassTransition(.matchedGeometry) }` in a `@Namespace` view, on an API 35 emulator with the animations on. The lit
+pill is drawn (`tests/alia-light` shows it); a tap on it (`input tap` at its centre, a node of the accessibility tree that
+is `clickable`) did **not** present the sheet in my run: not with the morph, not with the `.glassID` and
+`.glassTransition` taken off, and not with the `.sheet` taken off altogether and the button's label bound to the state its
+press sets (`Button(presented ? "Opened" : "Ask Alia")`, glass or solid, after `input tap` and after a 400 ms
+`input swipe` on it), which never changed. So in that app the press did not reach the handler, and it is not the sheet
+or the glass. A tap on the composer of `tests/alia-light` (`input tap` at the foot of the screen) did expand it, so the
+harness's input works; what differs is a button at the top edge of an app with a `Spacer` row, which I could not
+explain in the time I had. The morph itself was never seen. Nothing here is a claim about the morph.
+
 ### Standard library modules the Android build still does not link
 
 Checked by compiling a module that names each: `Splash.preventAutoHide()` and
