@@ -1133,12 +1133,14 @@ export function createPanelLayoutView(
       </PanelScrollScope>
     );
   }
-  // The CSS layout owns initial visibility during SSR. Native already knows which
-  // tracks fit, so do not allocate the gestures, animations or navigation of a
-  // never-presented pane. Once visited it keeps its existing state and transitions.
+  // Native already knows which tracks fit, so it does not allocate the gestures, animations
+  // or navigation of a never-presented pane. The web renders every panel: the server output and
+  // the browser's CSS layout decide which one shows, and a hidden panel is `aria-hidden` and
+  // `inert`, not absent. Once visited a pane keeps its existing state and transitions.
   function AdaptivePanelHost(props: React.ComponentProps<typeof PanelHost>) {
     const { cssScope, panel, track } = props;
     const needed =
+      Platform.OS === 'web' ||
       !!cssScope ||
       track.visible ||
       panel.keepMounted ||
