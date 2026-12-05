@@ -52,12 +52,13 @@ fun AgentAvatarSelection(
   color: String? = null,
   bodyColor: String? = null,
   accessory: String? = null,
+  accountColor: String? = null,
   selecting: Boolean = false,
   revealOnHover: Boolean = false,
   onToggle: ((Boolean) -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) = AgentAvatarSelection(
-  preset, selected, label, size?.dp ?: 36.dp, color, bodyColor, accessory, selecting, revealOnHover, onToggle, modifier,
+  preset, selected, label, size?.dp ?: 36.dp, color, bodyColor, accessory, accountColor, selecting, revealOnHover, onToggle, modifier,
 )
 
 @Composable
@@ -69,6 +70,7 @@ fun AgentAvatarSelection(
   color: String? = null,
   bodyColor: String? = null,
   accessory: String? = null,
+  accountColor: String? = null,
   selecting: Boolean = false,
   revealOnHover: Boolean = false,
   onToggle: ((Boolean) -> Unit)? = null,
@@ -97,7 +99,7 @@ fun AgentAvatarSelection(
       },
   ) {
     if (!revealed) {
-      AgentAvatar(preset, size, color = color, bodyColor = bodyColor, accessory = accessory)
+      AgentAvatar(preset, size, color = color, bodyColor = bodyColor, accessory = accessory, accountColor = accountColor)
       return@Box
     }
     val context = LocalContext.current

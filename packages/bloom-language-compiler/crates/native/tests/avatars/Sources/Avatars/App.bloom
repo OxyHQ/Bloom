@@ -56,7 +56,7 @@ public struct App: View {
         HStack(spacing: .md) {
           AgentAvatar({ preset: "blue_beret", color: "violet" }, { reactionKey: reaction, workingKey: working }).label("av-pepe")
           AgentAvatar({ preset: "purple_heart", color: "pink" }).label("av-mira")
-          AgentAvatar({ preset: "gus", bodyColor: "#00b1ff" }).label("av-luna")
+          AgentAvatar({ preset: "gus", accountColor: "sky" }).label("av-luna")
           AgentAvatar({ preset: "alfred", color: "yellow" }).label("av-sol")
         }
         HStack(spacing: .md) {

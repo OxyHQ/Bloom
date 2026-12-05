@@ -84,12 +84,20 @@ internal fun avatarSkinColor(rgb: Int): Int = synchronized(skinCache) {
 }
 
 /**
- * The body paint: a hex `bodyColor` (lifted to the skin floor), else a named `color` (`"violet"`, or a hex), else
- * the preset's own.
+ * The body paint: the account's colour ([accountColor]: a Bloom colour preset's key, `amber`, or a hex: what `User.color` holds,
+ * which is a gemie's paint, `avatarCharacterInColor`), else a hex `bodyColor` (both lifted to the skin floor), else a named
+ * `color` (`"violet"`: the character's own swatches, or a hex), else the preset's own.
  */
-internal fun avatarBodyPaint(file: BavFile, color: String?, bodyColor: String?): Int {
-  fun hex(text: String): Int? =
-    if (Regex("#[0-9a-fA-F]{6}").matches(text)) text.substring(1).toInt(16) else null
+internal fun avatarBodyPaint(file: BavFile, color: String?, bodyColor: String?, accountColor: String? = null): Int {
+  fun hex(text: String): Int? {
+    val t = text.trim()
+    return when {
+      Regex("#[0-9a-fA-F]{6}").matches(t) -> t.substring(1).toInt(16)
+      Regex("#[0-9a-fA-F]{3}").matches(t) -> t.substring(1).map { "$it$it" }.joinToString("").toInt(16)
+      else -> null
+    }
+  }
+  accountColor?.let { AgentAvatarPresets.accountColors[it.trim().lowercase()] ?: hex(it) }?.let { return avatarSkinColor(it) }
   bodyColor?.let { hex(it) }?.let { return avatarSkinColor(it) }
   color?.let { AgentAvatarPresets.colors[it] ?: hex(it)?.let(::avatarSkinColor) }?.let { return it }
   return file.body
@@ -288,6 +296,7 @@ fun AgentAvatar(
   color: String? = null,
   bodyColor: String? = null,
   accessory: String? = null,
+  accountColor: String? = null,
   portrait: Boolean = false,
   paused: Boolean = false,
   interactive: Boolean = false,
@@ -298,7 +307,7 @@ fun AgentAvatar(
   workingCycles: Long = 1,
   halo: AvatarHalo? = null,
 ) = AgentAvatar(
-  preset, size?.dp ?: 64.dp, label, modifier, color, bodyColor, accessory, portrait, paused, interactive,
+  preset, size?.dp ?: 64.dp, label, modifier, color, bodyColor, accessory, accountColor, portrait, paused, interactive,
   reactionKey, workingKey, idleKey, entranceKey, workingCycles, halo,
 )
 
@@ -311,6 +320,7 @@ fun AgentAvatar(
   color: String? = null,
   bodyColor: String? = null,
   accessory: String? = null,
+  accountColor: String? = null,
   portrait: Boolean = false,
   paused: Boolean = false,
   interactive: Boolean = false,
@@ -330,7 +340,7 @@ fun AgentAvatar(
   }
   val own = AvatarAccessories.indexOf(AgentAvatarPresets.accessory[preset] ?: "none")
   val worn = accessory?.let { AvatarAccessories.indexOf(it) }?.takeIf { it >= 0 } ?: own
-  val body = remember(still, color, bodyColor) { avatarBodyPaint(still, color, bodyColor) }
+  val body = remember(still, color, bodyColor, accountColor) { avatarBodyPaint(still, color, bodyColor, accountColor) }
   val frozen = still.stills[worn] ?: still.stills[own] ?: BavFrame(IntArray(0))
   val animatable = !portrait && !paused && worn == own && ValueAnimator.areAnimatorsEnabled()
 

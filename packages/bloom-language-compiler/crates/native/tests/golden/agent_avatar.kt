@@ -15,7 +15,7 @@ inline fun Team(preset: String, accent: String?, reaction: Long, modifier: Modif
     AgentAvatar(preset = "blue_beret", size = AvatarSize.xl, label = "Gemie", portrait = true)
     AgentAvatar(preset = preset, color = "violet", accessory = "crown")
     AgentAvatar(preset = "purple_heart", bodyColor = "#00b1ff", reactionKey = reaction, workingKey = reaction, interactive = true)
-    AgentAvatar(preset = "gus", color = accent, paused = true)
+    AgentAvatar(preset = "gus", color = accent, accountColor = accent, paused = true)
   }
 }
 
@@ -48,10 +48,11 @@ data class Record_reactionKey_workingKey_5c3507(
   val workingKey: Long,
 )
 
-/** `{ preset: String, color: String? }` */
+/** `{ preset: String, color: String?, accountColor: String? }` */
 @Immutable
-data class Record_preset_color_a1addc(
+data class Record_preset_color_accountColor_c5c248(
   val preset: String,
   val color: String?,
+  val accountColor: String?,
 )
 

@@ -25,6 +25,7 @@ export interface AvatarGroupItem {
   readonly color?: string | null;
   readonly bodyColor?: string | null;
   readonly accessory?: string | null;
+  readonly accountColor?: string | null;
   readonly character?: { readonly preset?: string | null } | null;
 }
 

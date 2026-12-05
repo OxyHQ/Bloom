@@ -165,3 +165,26 @@ formula, with the same ring. The ring is 1.5 dp under 40 and 2 from 40, as `Avat
 the box (12.2 and 9.0 apart, faces 14.1 and 9.9 across) and the overlap stays proportional (a face is 79 % of the 0.55 share of the box it is drawn in, which is what Bloom draws). So no difference was
 found to correct; a group in the app that looks more overlapped than Codex's is smaller than Codex's 36 (`.size(.lg)`, not `.md` = 32 or `.sm` = 24), or has 4 members: use `.lg` for the drawer's row. The device
 test asserts the drawer sizes (24, 32, 36) against the layout and the 36 against Codex's measures, and a jest test pins the DOM's layout to Bloom's `computeConversationLayout` at 20, 24, 28, 32, 36, 40, 48, 72 and 80.
+
+## 6. Follow-up: the header's group, with the app's exact chain; and a gemie's colour is its account's
+
+**The cut, again.** The app reported the 80 dp group still cut inside `TopToolbar(...).titleVisual { … }` with `ff3965d58` (its build, `src-next`, has the fix: the
+binary is newer than the merge). Reproduced with the app's whole chain, on that build's own runtime (`src-next` at `767b44c34`) and on this branch: `AiChatShell` (the reveal drawer)
+around a `NavigationStack`, the chat pushed on a home page, a `VirtualList` with `.headerContent`, `.topToolbarPlacement(.overlay)`, `.scrollEdge(.soft)`, an `.underlay`, a `.bottomToolbar`
+(overlay composer), the toolbar with `.titleAlign(.center).titleReveal(.always).titleLayout(.stacked).titleAppearance(.capsule)`, the visual given in a closure that wraps the group,
+`.toolbarLeading`, `.toolbar` and `.titleAction`, animations on and off. **The group is drawn whole in every one** (its lowest faces reach 73.9 and 75.0 dp of 80, the cyan face is 34.3 dp
+tall), and it is drawn whole too with the runtime from before `ff3965d58`: the toolbar's stacked identity is measured with unbounded height, so nothing in `Chrome.kt` clamps or clips it (no
+`clip`, `clipToBounds`, fixed-height container or layer of the title row's own; `titlePress` adds a 44 dp minimum, a click and a layer with scale and alpha only). The only cut found is the
+one of section 5, a parent that offers the group less room than its size: before the fix an 80 dp group in a 48 dp frame shows 19.4 dp of its cyan face's 34.3; after, 34.3. That is in
+`tests/avatars-header` together with the chain above (`scripts/avatars-header-device.mjs`: before the fix the frame check fails and the toolbar checks pass; after, all pass). So the cut
+the app sees is not in the header's composition as far as this build's runtime goes. What would settle it is a capture of the cut and the `uiautomator dump` of that screen (the
+bounds of the title's node and of the group's), or the app's `ChatHeaderVisual` with its real `members` (their `color` is an account colour: see below). Not checked: the app itself (its
+chain needs an Oxy checkout that matches it: `DeviceInfoRow` is missing from the one on this machine) and a phone.
+
+**A gemie's colour is its account's.** In React Native a gemie is painted by `readAgentCharacter(character, agent.color)`: `agent.color` is `User.color`, a Bloom colour preset's key
+(`sky`, `violet`, `amber`) or a hex, and `avatarCharacterInColor` makes it the body's paint (the preset's identity seed, lifted to the skin floor), over the character's own `color`. The
+Kotlin and DOM `color:` were the character's own swatches (`violet` = `#a25bff`, the avatar catalogue's), so an app that passed `agent.color` got a different violet (the account's
+`violet` is `#7227c4`, lifted to about Codex's `#8a42d9`) and, for a key that is not one of the nine swatches (`sky`, `amber`), the preset's own colour. New field `accountColor`
+(`AgentAvatar({ preset, accountColor: agent.color })`, an `AvatarGroup` member's field, `AgentAvatarSelection`, on Kotlin and in the DOM): a colour preset's key (`amber` is `yellow`),
+`#rrggbb` or `#rgb`; it wins over `bodyColor` and `color`; one that is no preset and no hex is no paint (the character's own applies, as `avatarCharacterInColor` leaves it). The tables are
+generated from `src/theme/color-presets.ts`. Device test: Luna painted by `accountColor: "sky"` is `#03a9f4`; jest: `violet` is the lifted `#7227c4`, not `#a25bff`.
