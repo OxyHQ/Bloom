@@ -265,7 +265,9 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
           outside
         }
         if let recordingRow = recordingRow {
-          recordingRow
+          VStack(alignment: .leading, spacing: .none) {
+            recordingRow
+          }
           .bloomPadding(.all, pillInset)
           .bloomGlass()
           .bloomCorner(.xxxl)
