@@ -632,7 +632,9 @@ return), and there the emitter writes a checked boundary, `(expr satisfies T)`, 
 TypeScript checker verifies it against the real `.d.ts` and its diagnostic maps back to the
 `.bloom` span. Where nothing is expected (`let x = foreignCall()`) the value stays `Foreign`,
 and using it as a Bloom value with no expected type (an operator, a `match`, a member of a Bloom
-type) is B0601 with the fix "annotate it: `let x: T = …`". A list of TS values where a typed
+type) is B0601 with the fix "annotate it: `let x: T = …`". Swift's collection properties are the same case: `items.count`, `.isEmpty`, `.first` and `.last` of a
+`Foreign` are B0601, since which of `.length`, `.size` or a method TS means depends on the type Bloom
+could not see (annotate it: `let items: [String] = …`; for a TS field of that name, `items["count"]`). A list of TS values where a typed
 list is expected (`accounts: data ?? []` for an `[Account]`, `Set<String>(ids)`), and a function
 whose parameter is typed where the expected one is a TS value (`bans.map(renderBan)` with
 `renderBan(_ ban: CommunityBan)`) are accepted too, each checked by `satisfies` (`readonly Account[]`, the

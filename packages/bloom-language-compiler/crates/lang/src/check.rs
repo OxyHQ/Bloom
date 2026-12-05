@@ -11633,6 +11633,44 @@ impl<'o> Checker<'o> {
         Some(f.ret.clone())
     }
 
+    /// `items.count` of a TS value Bloom could not type: Swift's collection properties
+    /// (`count`, `isEmpty`, `first`, `last`) are `.length`, `.size` or a method call in
+    /// TS, and which one depends on a type Bloom cannot see, so it would emit the Swift name
+    /// as a TS field (`undefined` at run time, with no error). The TS field the name could be
+    /// is read with a subscript, `items["count"]`.
+    fn collection_property_of_foreign(&mut self, text: &str, name: &Ident) {
+        let (swift, ts) = match name.name.as_str() {
+            "count" => ("count", "`.length` of an array or a string, `.size` of a Map or a Set"),
+            "isEmpty" => {
+                ("isEmpty", "`.length === 0` of an array or a string, `.size === 0` of a Map or a Set")
+            }
+            "first" => ("first", "`[0]` of an array"),
+            "last" => ("last", "`.at(-1)` of an array"),
+            _ => return,
+        };
+        if text == BLOOM_LOCALE_TS {
+            return;
+        }
+        let shown = if text.is_empty() {
+            "a TS value Bloom could not type".to_string()
+        } else {
+            format!("a TS value Bloom could not type (`{text}`)")
+        };
+        self.report(
+            Diagnostic::error(
+                "B0601",
+                name.span,
+                format!("`.{swift}` of a `Foreign` value has no one TS meaning"),
+            )
+            .label(shown)
+            .help(format!(
+                "annotate the value first (`let items: [String] = …`) so Bloom writes the TS one ({ts}); \
+                 for a field of that name on a TS object, read it as `value[\"{swift}\"]`"
+            ))
+            .spec("47-the-foreign-boundary"),
+        );
+    }
+
     /// `value.name` on a value of type `ty`.
     fn member(&mut self, expr: &Expr, ty: &Ty, name: &Ident, object_span: Span) -> Ty {
         let mut resolved = self.resolve(ty);
@@ -11812,6 +11850,7 @@ impl<'o> Checker<'o> {
                 Ty::Str
             }
             (Ty::Foreign(text), _) => {
+                self.collection_property_of_foreign(text, name);
                 self.out.fields.insert(expr.id, FieldRes::Field);
                 foreign_field(text, &name.name)
             }
