@@ -2,8 +2,9 @@
 //! `bloomc build --lib` writes beside each module's `.d.ts`, so Node and tsc consume a Bloom
 //! library as any npm package. Erasure only: annotations, type-only imports and exports,
 //! interfaces, type aliases, `declare`s, overload signatures and `as`/`satisfies`/`!`/`<T>`
-//! wrappers go; nothing is rewritten. A construct with no erasure (an `enum`, a `namespace`
-//! with values, a parameter property) is an error, which Bloom's emit never writes.
+//! wrappers go; nothing is rewritten but a parameter property (`constructor(readonly x)`), which
+//! becomes `this.x = x;`. A construct with no erasure (an `enum`, a `namespace`
+//! with values) is an error, which Bloom's emit never writes.
 
 use oxc_allocator::{Allocator, TakeIn, Vec as ArenaVec};
 use oxc_ast::ast::*;
@@ -118,6 +119,41 @@ impl<'a> VisitMut<'a> for Specifiers<'a, '_> {
 struct Eraser<'a> {
     allocator: &'a Allocator,
     errors: Vec<String>,
+}
+
+impl<'a> Eraser<'a> {
+    /// `constructor(readonly x: T) {}` as `constructor(x) { this.x = x; }`: a parameter property is
+    /// the one TypeScript construct that is not erasure, and a runtime class may use it. The
+    /// assignments come first, after a `super(…)` call when the constructor starts with one.
+    fn lower_parameter_properties(&mut self, function: &mut Function<'a>) {
+        let mut names = Vec::new();
+        for param in function.params.items.iter_mut() {
+            if param.accessibility.is_none() && !param.readonly && !param.r#override {
+                continue;
+            }
+            let BindingPattern::BindingIdentifier(id) = &param.pattern else {
+                self.errors.push("a parameter property that is a pattern has no erasure".into());
+                continue;
+            };
+            names.push(id.name);
+            param.accessibility = None;
+            param.readonly = false;
+            param.r#override = false;
+        }
+        let Some(body) = &mut function.body else { return };
+        let at = usize::from(matches!(
+            body.statements.first(),
+            Some(Statement::ExpressionStatement(e))
+                if matches!(&e.expression, Expression::CallExpression(c) if matches!(c.callee, Expression::Super(_)))
+        ));
+        // The assignments are parsed from their text, into the same arena.
+        let text: String = names.iter().map(|name| format!("this.{name} = {name};")).collect();
+        let text: &str = self.allocator.alloc_str(&text);
+        let parsed = Parser::new(self.allocator, text, SourceType::ts()).parse();
+        for (i, statement) in parsed.program.body.into_iter().enumerate() {
+            body.statements.insert(at + i, statement);
+        }
+    }
 }
 
 /// Whether a statement is a type's alone, erased whole.
@@ -325,6 +361,9 @@ impl<'a> VisitMut<'a> for Eraser<'a> {
                     m.accessibility = None;
                     m.optional = false;
                     m.r#override = false;
+                    if m.kind == MethodDefinitionKind::Constructor {
+                        self.lower_parameter_properties(&mut m.value);
+                    }
                 }
                 ClassElement::AccessorProperty(a) => {
                     a.type_annotation = None;
@@ -394,7 +433,24 @@ mod tests {
     #[test]
     fn a_construct_with_no_erasure_is_an_error() {
         assert!(strip_types("enum E { A }\n", "x.ts").is_err());
-        assert!(strip_types("class K { constructor(private x: number) {} }\n", "x.ts").is_err());
+    }
+
+    #[test]
+    fn a_parameter_property_is_lowered_to_an_assignment() {
+        let js = strip_types(
+            "class K { constructor(readonly x: number, private y = 2) { this.z = 1; } }\n",
+            "x.ts",
+        )
+        .unwrap();
+        assert!(js.contains("constructor(x, y = 2)"), "{js}");
+        assert!(js.contains("this.x = x;") && js.contains("this.y = y;"), "{js}");
+        assert!(js.find("this.x = x;").unwrap() < js.find("this.z = 1;").unwrap(), "{js}");
+        // After the `super(…)` call of a subclass.
+        let js = strip_types("class K extends B { constructor(readonly x: number) { super(); } }\n", "x.ts")
+            .unwrap();
+        assert!(js.find("super()").unwrap() < js.find("this.x = x;").unwrap(), "{js}");
+        // A pattern has no name to assign.
+        assert!(strip_types("class K { constructor(private { a }: T) {} }\n", "x.ts").is_err());
     }
 
     #[test]
