@@ -339,14 +339,15 @@ describe('BottomSheet release', () => {
     spring.mockClear();
     swipe(bodyDrag(view), 12, 10);
     expect(onDismiss).not.toHaveBeenCalled();
-    // Mass 0.8, stiffness 300, damping 25: per unit of mass, as the layer plays it.
+    // Mass 0.8, stiffness 300, damping 31 (critical, so a released sheet does not cross its
+    // destination): per unit of mass, as the layer plays it.
     expect(spring).toHaveBeenCalledTimes(1);
     const [target, config] = spring.mock.calls[0] as [number, Record<string, number>];
     expect(target).toBe(0);
     expect(config.velocity).toBe(10);
     expect(config.mass).toBe(1);
     expect(config.stiffness).toBeCloseTo(375, 9);
-    expect(config.damping).toBeCloseTo(31.25, 9);
+    expect(config.damping).toBeCloseTo(38.75, 9);
     redraw();
     expect(sheetTransform(view).translateY).toBe(0);
     spring.mockRestore();
