@@ -614,7 +614,7 @@ export function m$onHover(
     const now = pointer || focus;
     if (now === over) return;
     over = now;
-    const run = $v(now ? enter : leave);
+    const run = $v(now ? enter : leave) as (() => unknown) | undefined | null;
     if (run) void run();
   };
   e.addEventListener('pointerenter', (event) => {
