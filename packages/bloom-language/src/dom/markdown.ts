@@ -9,7 +9,7 @@
 // instead of showing its markers.
 
 import { bind, doc, el } from './core';
-import { RiCheckLine } from './glyphs.generated';
+import { RiCheckLine, RiFileCopyLine } from './glyphs.generated';
 import {
   type MarkdownBlock as Block,
   type MarkdownInline as Inline,
@@ -20,8 +20,33 @@ import {
 import type { BloomElement } from './nodes';
 import { Icon } from './nodes';
 import { $v, type Value } from './reactive';
+import { COMMON_WORDS } from './text-field.generated';
 
 const BULLETS = ['•', '◦', '▪'];
+
+/** How long a copy button says "Copied" before it offers the copy again, in ms. */
+const COPIED_MS = 1500;
+
+/** A code block's copy button: the block's code to the clipboard, then the check for a moment. */
+function copyButton(code: string): HTMLElement {
+  const button = el('button', 'bl-md-copy');
+  button.setAttribute('type', 'button');
+  button.setAttribute('aria-label', COMMON_WORDS.copy);
+  button.appendChild(Icon(RiFileCopyLine));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  button.addEventListener('click', () => {
+    void navigator.clipboard?.writeText(code).then(() => {
+      button.setAttribute('aria-label', COMMON_WORDS.copied);
+      button.dataset.copied = '';
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        button.setAttribute('aria-label', COMMON_WORDS.copy);
+        delete button.dataset.copied;
+      }, COPIED_MS);
+    });
+  });
+  return button;
+}
 
 /** The text of a run of inline nodes, appended to `parent`. */
 function inlines(
@@ -115,11 +140,12 @@ function draw(
     }
     case 'code': {
       const box = el('div', 'bl-md-codeblock');
-      if (block.language) {
-        const label = el('div', 'bl-md-codelang');
-        label.textContent = block.language;
-        box.appendChild(label);
-      }
+      // The language on the start side and the copy button on the end: one line, kept for a block that names no language too.
+      const head = el('div', 'bl-md-codehead');
+      const label = el('div', 'bl-md-codelang');
+      label.textContent = block.language ?? '';
+      head.append(label, copyButton(block.code ?? ''));
+      box.appendChild(head);
       const scroll = el('div', 'bl-md-codescroll');
       const pre = el('pre', 'bl-md-pre');
       pre.textContent = block.code ?? '';
