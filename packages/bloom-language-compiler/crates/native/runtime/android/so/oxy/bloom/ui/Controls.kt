@@ -62,7 +62,7 @@ enum class MenuStyle { platform, dropdown, sheet }
 private val LocalMenuSelection = staticCompositionLocalOf<MenuSelection<Any?>?> { null }
 
 /** Closes the menu a row is drawn in (a row closes it once chosen); `null` outside a menu. */
-private val LocalMenuDismiss = staticCompositionLocalOf<(() -> Unit)?> { null }
+internal val LocalMenuDismiss = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /** Whether a view is drawn among a menu's rows (a `Divider` is then the menu's separator). */
 val LocalInMenu = staticCompositionLocalOf { false }
@@ -114,6 +114,12 @@ fun Menu(
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
+  // The engine's glass menu where the device draws it (API 33, animators on): the panel grows out of the trigger. Else the
+  // anchored panel below; `.menuStyle(.sheet)` is the sheet by name.
+  if (menuStyle != MenuStyle.sheet && supportsGlassMenu()) {
+    GlassMenu(trigger, presented, label, modifier, content)
+    return
+  }
   var own by remember { mutableStateOf(false) }
   val open = presented?.get() ?: own
   val setOpen: (Boolean) -> Unit = { next -> if (presented != null) presented.set(next) else own = next }
@@ -193,6 +199,12 @@ private fun MenuRows(content: @Composable () -> Unit) {
 /** A menu's separator: one pixel of the border, reaching past the panel's 8dp padding, 2dp above and below. */
 @Composable
 fun MenuSeparator(modifier: Modifier = Modifier) {
+  val collector = LocalMenuCollector.current
+  if (collector != null) {
+    LocalMenuPass.current
+    collector.divider()
+    return
+  }
   val border = Colors.border
   Box(
     modifier
@@ -214,6 +226,14 @@ fun MenuSeparator(modifier: Modifier = Modifier) {
 @Suppress("UNCHECKED_CAST")
 @Composable
 fun Section(selection: MenuSelection<*>? = null, title: String? = null, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+  val collector = LocalMenuCollector.current
+  if (collector != null) {
+    LocalMenuPass.current
+    collector.beginSection(title)
+    CompositionLocalProvider(LocalMenuSelection provides (selection as MenuSelection<Any?>?)) { content() }
+    collector.endSection()
+    return
+  }
   Column(modifier.layoutId(MenuChild.section), verticalArrangement = Arrangement.spacedBy(MenuGeometry.rowGap)) {
     if (title != null) {
       Text(
@@ -252,6 +272,19 @@ fun Item(
   val selection = LocalMenuSelection.current
   val dismiss = LocalMenuDismiss.current
   val choice = selection != null && tag != null
+  val collector = LocalMenuCollector.current
+  if (collector != null) {
+    LocalMenuPass.current
+    // The glass menu reads its rows: this one is data, not drawn.
+    collector.add(
+      MenuRow(
+        title, icon, subtitle, destructive, disabled, keepOpen,
+        checked = if (choice) selection!!.get() == tag else checked,
+        press = { if (choice) selection!!.set(tag!!); onPress?.invoke() },
+      ),
+    )
+    return
+  }
   val chosen = if (choice) selection!!.get() == tag else checked == true
   val gutter = choice || checked != null
   val source = remember { MutableInteractionSource() }

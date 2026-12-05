@@ -111,6 +111,7 @@ const RUNTIME: &[(&str, &str)] = &[
     ),
     ("so/oxy/bloom/ui/AiChatShell.kt", include_str!("../runtime/android/so/oxy/bloom/ui/AiChatShell.kt")),
     ("so/oxy/bloom/ui/AnchoredMenu.kt", include_str!("../runtime/android/so/oxy/bloom/ui/AnchoredMenu.kt")),
+    ("so/oxy/bloom/ui/GlassMenu.kt", include_str!("../runtime/android/so/oxy/bloom/ui/GlassMenu.kt")),
     ("so/oxy/bloom/ui/SuggestionStack.kt", include_str!("../runtime/android/so/oxy/bloom/ui/SuggestionStack.kt")),
     ("so/oxy/bloom/ui/SuggestionStackMotion.kt", include_str!("../runtime/android/so/oxy/bloom/ui/SuggestionStackMotion.kt")),
     ("so/oxy/bloom/ui/Chrome.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Chrome.kt")),
@@ -392,6 +393,12 @@ const ENGINE: &[(&str, &str)] = &[
         "so/oxy/bloom/glassmenu/records/GlassMenuItem.kt",
         include_str!(
             "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/records/GlassMenuItem.kt"
+        ),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/GlassMenuAnchorFrame.kt",
+        include_str!(
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/GlassMenuAnchorFrame.kt"
         ),
     ),
     (

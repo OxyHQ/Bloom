@@ -1,0 +1,207 @@
+package so.oxy.bloom.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCompositionContext
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import so.oxy.bloom.glassmenu.GlassMenuEvents
+import so.oxy.bloom.glassmenu.GlassMenuAnchorFrame
+import so.oxy.bloom.glassmenu.records.GlassMenuConfigRecord
+import so.oxy.bloom.glassmenu.records.GlassMenuItem
+import so.oxy.bloom.std.Binding
+
+/**
+ * The glass menu of Bloom's engine (`GlassMenuOverlay`: the panel that grows out of its trigger with the lens's refraction and
+ * jelly, the checked row, the submenus, Back) as the host's `Menu`. The trigger is Compose, held in a view the engine anchors
+ * to ([GlassMenuAnchorFrame]); the rows are the menu's own `Item`s, read as data: the menu's content is composed once with a
+ * [MenuCollector] in scope, and an `Item`, a `Section` or a divider draws nothing but registers its row.
+ */
+
+/** One row of a menu as its `Item` (or `Section`, or divider) wrote it, with the action it runs. */
+internal class MenuRow(
+  val title: String,
+  val icon: IconData? = null,
+  val subtitle: String? = null,
+  val destructive: Boolean = false,
+  val disabled: Boolean = false,
+  val keepOpen: Boolean = false,
+  val checked: Boolean? = null,
+  val heading: Boolean = false,
+  val separator: Boolean = false,
+  val press: () -> Unit = {},
+) {
+  /** What the engine draws of the row: its press is not part of it, so a menu that is composed again with the same rows is the same menu. */
+  fun toEngine() = GlassMenuItem(
+    id = title, title = title, subtitle = subtitle, iconPath = icon?.paths?.joinToString(" "), checked = checked,
+    destructive = destructive, disabled = disabled, keepOpen = keepOpen, separator = separator, heading = heading,
+  )
+}
+
+/** The rows of the menu being composed, in order: a section sets itself apart from its neighbours by a separator, as the sheet's does. */
+internal class MenuCollector {
+  val rows = ArrayList<MenuRow>()
+  private var apart = false
+
+  fun reset() {
+    rows.clear()
+    apart = false
+  }
+
+  fun add(row: MenuRow) {
+    if (apart && rows.isNotEmpty() && !rows.last().separator) rows.add(MenuRow("", separator = true))
+    apart = false
+    rows.add(row)
+  }
+
+  /** A section's start: a separator before it unless it opens the menu or follows a separator, and its heading. */
+  fun beginSection(title: String?) {
+    apart = true
+    if (title != null) {
+      if (rows.isNotEmpty() && !rows.last().separator) rows.add(MenuRow("", separator = true))
+      apart = false
+      rows.add(MenuRow(title, heading = true))
+    }
+  }
+
+  /** A section's end: the next row is set apart. */
+  fun endSection() {
+    apart = true
+  }
+
+  /** A divider: a separator, unless one is there. */
+  fun divider() {
+    if (rows.isNotEmpty() && !rows.last().separator) rows.add(MenuRow("", separator = true))
+    apart = false
+  }
+}
+
+internal val LocalMenuCollector = staticCompositionLocalOf<MenuCollector?> { null }
+
+/**
+ * The number of the pass that is reading the menu's rows. A row is registered by its composition, and a composable whose
+ * arguments are unchanged is skipped when the menu composes again: each row reads this, which is new on every pass, so
+ * each is composed (and registers) again.
+ */
+internal val LocalMenuPass = androidx.compose.runtime.compositionLocalOf { 0 }
+
+/** Whether the device draws the engine's glass menu (the lens needs API 33, and the springs need animators). */
+internal fun supportsGlassMenu() = supportsGlassPresentation()
+
+/**
+ * `Menu(trigger) { Item(…) … }` on the engine's glass menu. [presented] opens it from the app and hears it close.
+ */
+@Composable
+internal fun GlassMenu(
+  trigger: @Composable () -> Unit,
+  presented: Binding<Boolean>?,
+  label: String?,
+  modifier: Modifier,
+  content: @Composable () -> Unit,
+) {
+  val collector = remember { MenuCollector() }
+  val passes = remember { intArrayOf(0) }
+  var items by remember { mutableStateOf<List<GlassMenuItem>>(emptyList()) }
+  var looks by remember { mutableStateOf<List<String>>(emptyList()) }
+  val presses = remember { ArrayList<() -> Unit>() }
+  val dark = LocalDark.current
+  val ink = Colors.foreground.toArgb()
+  val muted = Colors.muted.toArgb()
+  val danger = Colors.errorText.toArgb()
+  val line = Colors.border.toArgb()
+  val config = remember(ink, muted, danger, line) {
+    GlassMenuConfigRecord(
+      textColor = android.graphics.Color.valueOf(ink), mutedColor = android.graphics.Color.valueOf(muted),
+      destructiveColor = android.graphics.Color.valueOf(danger), separatorColor = android.graphics.Color.valueOf(line),
+    )
+  }
+  val latestPresented by rememberUpdatedState(presented)
+  val parent = rememberCompositionContext()
+  val currentTrigger by rememberUpdatedState(trigger)
+  val events = remember {
+    object : GlassMenuEvents {
+      override fun onItemSelect(id: String, index: Int, title: String) {
+        presses.getOrNull(index)?.invoke()
+      }
+
+      override fun onMenuOpenChange(open: Boolean) {
+        if (latestPresented?.get?.invoke() != open) latestPresented?.set?.invoke(open)
+      }
+
+      override fun onMenuClosed() {
+        if (latestPresented?.get?.invoke() == true) latestPresented?.set?.invoke(false)
+      }
+    }
+  }
+  var anchor by remember { mutableStateOf<GlassMenuAnchorFrame?>(null) }
+  Box(modifier.bloomAlignSelf(SelfAlign.start)) {
+    // The rows: the menu's content composed with the collector in scope, drawing nothing (no size, no pixels).
+    Box(Modifier.size(0.dp)) {
+      CompositionLocalProvider(
+        LocalMenuCollector provides collector, LocalMenuPass provides ++passes[0], LocalMenuDismiss provides {}, LocalInMenu provides true,
+      ) {
+        collector.reset()
+        content()
+        SideEffect {
+          presses.clear()
+          collector.rows.mapTo(presses) { it.press }
+          val next = collector.rows.map { it.toEngine() }
+          val look = next.map { "${it.title}|${it.subtitle}|${it.iconPath}|${it.checked}|${it.destructive}|${it.disabled}|${it.keepOpen}|${it.separator}|${it.heading}" }
+          if (look != looks) {
+            looks = look
+            items = next
+          }
+        }
+      }
+    }
+    AndroidView(
+      factory = { context ->
+        GlassMenuAnchorFrame(context, events).also { view ->
+          view.addView(
+            ComposeView(context).apply {
+              setParentCompositionContext(parent)
+              setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+              setContent {
+                CompositionLocalProvider(LocalTriggerPress provides { anchor?.core?.open(null, null, null, null) }) { currentTrigger() }
+              }
+            },
+          )
+          anchor = view
+        }
+      },
+      update = { view ->
+        view.core.items = items
+        view.core.config = config
+        view.core.colorScheme = if (dark) "dark" else "light"
+        // The panel keeps a gap from the control it grew out of, above it when the window has no room below.
+        view.core.anchorClearanceAbove = 8f
+        view.core.anchorClearanceBelow = 8f
+        view.contentDescription = label
+      },
+      onRelease = { if (anchor === it) anchor = null },
+    )
+  }
+  // The app opens it (`presented`).
+  LaunchedEffect(presented?.get?.invoke(), anchor, items.size) {
+    val view = anchor ?: return@LaunchedEffect
+    if (presented?.get?.invoke() == true && items.isNotEmpty()) view.post { view.core.open(null, null, null, null) }
+  }
+  DisposableEffect(Unit) { onDispose { anchor?.core?.close() } }
+}

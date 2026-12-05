@@ -116,8 +116,9 @@ overlay, the session, the submenu layers, the content, the glass group and the a
 resting lens, the press, the recording of the trigger) are in `android/lens-engine`, free of Expo and React Native; the
 Expo adapter's `GlassMenuAndroidView` is a bridge of props, events, React's font and `nativeID` (`GlassHostHooks`) over a core
 it owns. Checked by compiling the React Native app of Gemies (`:app:assembleLocalPreview`) and opening its glass menu on an
-emulator (it opens and Back closes it), and by compiling the engine into the standalone Android host. Stages 2 to 4 (the host's
-own anchor view and `Menu`, the checked row and Back, submenus) are next.
+emulator (it opens and Back closes it), and by compiling the engine into the standalone Android host. **Stage 2 is done:** the host's `Menu` is the engine's glass menu (`GlassMenu.kt`: the trigger is Compose in a
+`GlassMenuAnchorFrame`, the rows are the menu's own `Item`s, `Section`s and dividers, read as data by composing the content once with a
+collector in scope), on a device that draws it (API 33, animators on); the anchored panel below remains for older ones.
 
 Done instead, and measured on a device: a menu and a select are now **anchored to their control** (`AnchoredMenu.kt`): a popup
 of the window, a panel under the control (above it when there is no room), 320 dp wide less the margins, on the sheets' glass
