@@ -181,6 +181,8 @@ export function Button(...content: Child[]): BloomElement {
     setStyleClass(v);
     glass = v === 'glass' || v === 'glassProminent';
     e.classList.toggle('bl-surface', glass);
+    // A plain button draws no material of its own: its glyph or label sits on what is under it (the material would paint the page's colour behind it).
+    e.classList.toggle('bl-material', v !== 'plain');
     // A button on glass is at the input's size, whatever its chain says (`render.tsx`), unless it asks for the large one.
     setSize(glass && size !== 'lg' ? 'md' : size);
     if (!toned) setTone(v === 'glass' ? 'neutral' : 'accent');

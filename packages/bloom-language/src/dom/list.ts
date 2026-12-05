@@ -37,8 +37,16 @@ export function VirtualList<T>(
   queueMicrotask(() => start(true));
   const list = () => (started() ? ($v(items) ?? []) : []);
   // A row is built once for its key: it reads its item and index as they are then, so a move redraws nothing.
-  const build = (item: Getter<T>, index: Getter<number>): Node =>
-    untrack(() => row({ item: item(), index: index() }));
+  // Each row sits in its own block, named by its item's `id` (an `Identifiable`'s) or its key: `.scrollPosition(id:)` finds the row there, a row
+  // that draws nothing (a chat's tail) is still a place to scroll to, and a row that is a view with no box of its own (a context menu's) has one.
+  const build = (item: Getter<T>, index: Getter<number>): Node => {
+    const slot = el('div', 'bl-vlist-row');
+    const value = untrack(() => item());
+    const named = (value as { id?: unknown } | null)?.id ?? (key ? key(value, untrack(() => index())) : undefined);
+    if (named !== undefined && typeof named !== 'object') slot.dataset.blId = String(named);
+    insert(slot, untrack(() => row({ item: value, index: untrack(() => index()) })));
+    return slot;
+  };
   insert(body, $each(list, build, (item, index) => (key ? key(item(), index()) : item())) as Child);
   // The empty state shows while there are no rows.
   const toggleEmpty = () => {
@@ -90,6 +98,7 @@ export function VirtualList<T>(
       }>,
     ) => {
       const [current, write] = $v(position).id;
+      let shown = false;
       const seek = () => {
         const id = $v(current);
         if (id == null || id === 'none') return;
@@ -97,7 +106,21 @@ export function VirtualList<T>(
           (n) => n.dataset.blId === String(id),
         );
         if (!target) return;
-        e.scrollTo({ top: target.offsetTop - body.offsetTop, behavior: 'smooth' });
+        // Rows off screen are `content-visibility: auto` and only estimated until they are seen, so the place moves as the rows near it are laid out:
+        // go there, and again over the next frames until it holds. The first time the list is shown it goes there at once, not by a long scroll.
+        const go = (behavior: ScrollBehavior) =>
+          e.scrollTo({ top: e.scrollTop + target.getBoundingClientRect().top - e.getBoundingClientRect().top, behavior });
+        go(shown ? 'smooth' : 'auto');
+        shown = true;
+        let frames = 0;
+        const settle = () => {
+          if (frames++ >= 3) return;
+          const off = Math.abs(target.getBoundingClientRect().top - e.getBoundingClientRect().top);
+          const max = e.scrollHeight - e.clientHeight;
+          if (off > 1 && e.scrollTop < max - 1) go('auto');
+          requestAnimationFrame(settle);
+        };
+        requestAnimationFrame(settle);
         void write(null);
       };
       bind(current, seek);

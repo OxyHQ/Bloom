@@ -28,7 +28,10 @@ export function TopToolbar(title?: Child): BloomElement {
   const heading = el('div', 'bl-top-toolbar-title');
   heading.setAttribute('role', 'heading');
   heading.setAttribute('aria-level', '1');
-  insert(heading, title);
+  // The title's text is its own element: a capsule is drawn round the text, and a visual (an avatar) sits over or beside it.
+  const text = el('span', 'bl-top-toolbar-title-text');
+  heading.appendChild(text);
+  insert(text, title);
   row.append(leading, heading, trailing);
   topToolbar.appendChild(row);
 
@@ -36,8 +39,8 @@ export function TopToolbar(title?: Child): BloomElement {
   let backLabel = 'Back';
   topToolbar.$own = {
     title: (value: Child) => {
-      heading.replaceChildren();
-      insert(heading, value);
+      text.replaceChildren();
+      insert(text, value);
     },
     titleDisplay: (v: Value<string>) =>
       bind(v, (value) => {

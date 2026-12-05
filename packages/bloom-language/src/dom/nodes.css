@@ -1246,7 +1246,7 @@
 
 body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 #root:has(> .bl-chat-shell) { block-size: 100vh; block-size: 100dvh; display: flex; flex-direction: column }
-.bl-chat-shell { --bl-chat-nav-width: min(260px, 86%); --bl-chat-pane-fill: color-mix(in srgb, var(--card) 75%, var(--background)); --bl-chat-pane-radius: 24px; --bl-chat-pane-gap: 12px; background: var(--background); position: relative; display: grid; min-width: 0; min-height: 0; height: 100%; flex: 1; isolation: isolate; overflow: clip }
+.bl-chat-shell { --bl-chat-nav-width: min(260px, 86%); --bl-chat-pane-fill: light-dark(color-mix(in srgb, var(--card) 75%, var(--background)), var(--card)); --bl-chat-pane-radius: 24px; --bl-chat-pane-gap: 12px; background: var(--background); position: relative; display: grid; min-width: 0; min-height: 0; height: 100%; flex: 1; isolation: isolate; overflow: clip }
 .bl-chat-nav { grid-area: 1/1; inline-size: var(--bl-chat-nav-width); min-height: 0; overflow: auto; contain: layout paint; visibility: hidden }
 .bl-chat-pane { grid-area: 1/1; display: flex; flex-direction: column; min-height: 0; min-width: 0; position: relative; background: var(--bl-chat-pane-fill); overflow: clip; transition: transform 200ms ease-out, border-radius 200ms ease-out, margin 200ms ease-out }
 .bl-chat-shield { display: none }
@@ -1505,7 +1505,7 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 .bl-msg { display: flex; flex-direction: row; align-self: stretch; box-sizing: border-box; min-width: 0 }
 .bl-msg-incoming { justify-content: flex-start }
 .bl-msg-outgoing { justify-content: flex-end }
-.bl-bubble { box-sizing: border-box; max-width: 80%; min-width: 0; padding: 8px 12px; border-radius: 18px; background: var(--muted); color: var(--foreground); font-size: 14px; line-height: 20px; overflow-wrap: anywhere }
+.bl-bubble { box-sizing: border-box; max-width: 80%; min-width: 0; padding: 8px 12px; border-radius: 18px; background: light-dark(var(--card), var(--popover)); color: var(--foreground); font-size: 14px; line-height: 20px; overflow-wrap: anywhere }
 .bl-msg-outgoing .bl-bubble { background: var(--primary); color: var(--primary-foreground) }
 .bl-msg-incoming.bl-msg-single .bl-bubble, .bl-msg-incoming.bl-msg-last .bl-bubble { border-bottom-left-radius: 4px }
 .bl-msg-outgoing.bl-msg-single .bl-bubble, .bl-msg-outgoing.bl-msg-last .bl-bubble { border-bottom-right-radius: 4px }
@@ -1523,7 +1523,8 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 /*needs:bl-vlist*/
 .bl-vlist { display: flex; flex-direction: column; overflow-y: auto; box-sizing: border-box; min-height: 0; min-width: 0; flex: 1 1 auto; -webkit-overflow-scrolling: touch }
 .bl-vlist-body { display: flex; flex-direction: column; flex: none; min-width: 0 }
-.bl-vlist-body > *, .bl-vlist-body > .bl-context-menu > * { width: 100%; max-width: var(--bl-vlist-column, 664px); margin-inline: auto; box-sizing: border-box }
+.bl-vlist-body > *, .bl-vlist-body > .bl-vlist-row > *, .bl-vlist-body > .bl-vlist-row > .bl-context-menu > * { width: 100%; max-width: var(--bl-vlist-column, 664px); margin-inline: auto; box-sizing: border-box }
+.bl-vlist-row { display: block; min-width: 0 }
 .bl-navigation-tabs .bl-vlist-body { padding-block-end: var(--bl-tab-bar, 0px) }
 .bl-vlist-body > * { content-visibility: auto; contain-intrinsic-size: auto var(--bl-vlist-item, 64px) }
 .bl-vlist [hidden] { display: none }
@@ -1560,8 +1561,8 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 .bl-top-toolbar-title { display: flex; align-items: center; gap: 8px; min-width: 0 }
 .bl-top-toolbar[data-title-layout="stacked"] .bl-top-toolbar-title { flex-direction: column; gap: 2px }
 .bl-top-toolbar-visual { display: flex; align-items: center; justify-content: center; flex: none }
-.bl-top-toolbar[data-title-appearance="capsule"] .bl-top-toolbar-title { background: var(--muted); border-radius: 9999px; padding: 6px 14px }
-.bl-top-toolbar[data-title-appearance="capsule"][data-title-layout="stacked"] .bl-top-toolbar-title { border-radius: 24px }
+/* The capsule is round the title's text: a glass-like pill with a hairline, under the visual when the layout is stacked. */
+.bl-top-toolbar[data-title-appearance="capsule"] .bl-top-toolbar-title-text { background: color-mix(in srgb, var(--foreground) 8%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); border-radius: 9999px; padding: 6px 14px; font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 8%) }
 
 /* A ZStack's `.alignment(…)`: where what it holds sits in the cell (`overlayAlignment`; leading and trailing follow the writing direction). */
 .bl-z[data-alignment="top"] { place-items: start center }
@@ -1925,3 +1926,18 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 .bl-button.bl-composer-recording-disc { width: 34px; height: 34px; min-width: 34px; flex: none; padding: 0 }
 .bl-composer-stop-mark { display: block; width: 14px; height: 14px; border-radius: 3px; background: var(--foreground) }
 /*end*/
+
+/* A title's text is one line that ends in an ellipsis; a capsule is round it. */
+.bl-top-toolbar-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+
+/* A list under a bottom toolbar that floats over it (the composer) ends above it: the last row can be scrolled clear of the toolbar. */
+.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"] .bl-vlist-body { padding-block-end: calc(var(--bl-reading-bottom, 0px) + 8px) }
+
+/* A message's own actions (react, reply, "…") are there under a finger and appear under a pointer when the row is hovered or has focus inside,
+   as a desktop chat does; they stay in the layout and in the tab order. */
+@media (hover: hover) and (pointer: fine) {
+  .bl-vlist-body .bl-h:has(> :is(.bl-msg, .bl-v > .bl-msg, .bl-v > .bl-chat-turn, .bl-chat-turn)) > .bl-menu-trigger,
+  .bl-vlist-body .bl-h:has(.bl-msg) > .bl-menu-trigger { opacity: 0; transition: opacity 120ms ease-out }
+  .bl-vlist-body .bl-h:has(.bl-msg):is(:hover, :focus-within) > .bl-menu-trigger,
+  .bl-vlist-body .bl-h:has(> :is(.bl-msg, .bl-v > .bl-msg, .bl-v > .bl-chat-turn, .bl-chat-turn)):is(:hover, :focus-within) > .bl-menu-trigger { opacity: 1 }
+}
