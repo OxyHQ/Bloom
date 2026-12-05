@@ -217,8 +217,14 @@ export function m$frame(
     // A flexible frame (`maxWidth` with no width) is as wide as its parent offers up to its maximum, and sits in the middle of
     // what is left, as SwiftUI places it: the content column of a wide screen is centred.
     // A fractional maximum (`"4/5"`, `"80%"`) is the other flexible frame: the view hugs its content up to that share of its parent (a bubble).
-    const fractional = typeof f.maxWidth === 'string' && f.maxWidth !== 'full' && /%$/.test(length(f.maxWidth) ?? '');
-    e.classList.toggle('bl-max-w', f.maxWidth !== undefined && f.width === undefined && !fractional);
+    const fractional =
+      typeof f.maxWidth === 'string' &&
+      f.maxWidth !== 'full' &&
+      /%$/.test(length(f.maxWidth) ?? '');
+    e.classList.toggle(
+      'bl-max-w',
+      f.maxWidth !== undefined && f.width === undefined && !fractional,
+    );
     e.classList.toggle('bl-max-frac', fractional && f.width === undefined);
     // `maxWidth: .full` or `maxHeight: .full` is a view that fills what it is in: in a ZStack, which centres what it holds, it stretches.
     e.classList.toggle(
