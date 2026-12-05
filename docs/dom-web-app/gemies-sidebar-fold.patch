@@ -1,0 +1,101 @@
+diff --git a/packages/native/Sources/Gemies/App.bloom b/packages/native/Sources/Gemies/App.bloom
+index 56574b4..55a2f47 100644
+--- a/packages/native/Sources/Gemies/App.bloom
++++ b/packages/native/Sources/Gemies/App.bloom
+@@ -149,7 +149,7 @@ public struct App: View {
+     ZStack {
+       AiChatShell(
+         AppStack(),
+-        { sidebar: DrawerPanel(), labels: { closeNavigation: shellText(prefs.locale).closeMenu } },
++        { sidebar: DrawerPanel(), sidebarCollapsed: menu.collapsed, collapsedSidebarWidth: 0, labels: { closeNavigation: shellText(prefs.locale).closeMenu } },
+       )
+       .navOpen(Binding(get: menu.open, set: { on in if on { menu.show() } else { menu.hide() } }))
+       // TEMPORARY: says that the preview's example data is shown (Preview.bloom).
+diff --git a/packages/native/Sources/Shell/DrawerChrome.web.bloom b/packages/native/Sources/Shell/DrawerChrome.web.bloom
+index a0a39c5..3fd5313 100644
+--- a/packages/native/Sources/Shell/DrawerChrome.web.bloom
++++ b/packages/native/Sources/Shell/DrawerChrome.web.bloom
+@@ -24,7 +24,7 @@ public struct DrawerHeader: View {
+         .tint(.neutral)
+         .size(.sm)
+         .label(text.collapseMenu)
+-        .onPress { onClose() }
++        .onPress { MenuState.shared.collapse() }
+       } else {
+         Button(Icon(.close))
+         .shape(.circle)
+diff --git a/packages/native/Sources/Shell/MenuButton.web.bloom b/packages/native/Sources/Shell/MenuButton.web.bloom
+index d961f0e..4d99afe 100644
+--- a/packages/native/Sources/Shell/MenuButton.web.bloom
++++ b/packages/native/Sources/Shell/MenuButton.web.bloom
+@@ -6,19 +6,30 @@ import ShellKit
+ public struct MenuButton: View {
+   private let prefs = Preferences.shared
+   private let viewport = Viewport.shared
++  private let menu = MenuState.shared
+ 
+   public init() {}
+ 
+   public var body: some View {
+     if viewport.regular {
+-      ZStack {}
++      if menu.collapsed {
++        // Docked and folded: the toolbar's button unfolds the sidebar.
++        Button(Icon(.menuLine))
++        .shape(.circle)
++        .style(.subtle)
++        .tint(.neutral)
++        .label(shellText(prefs.locale).openMenu)
++        .onPress { menu.expand() }
++      } else {
++        ZStack {}
++      }
+     } else {
+       Button(Icon(.menuLine))
+       .shape(.circle)
+       .style(.subtle)
+       .tint(.neutral)
+       .label(shellText(prefs.locale).openMenu)
+-      .onPress { MenuState.shared.show() }
++      .onPress { menu.show() }
+     }
+   }
+ }
+diff --git a/packages/native/Sources/ShellKit/MenuState.bloom b/packages/native/Sources/ShellKit/MenuState.bloom
+index f016c2b..df07606 100644
+--- a/packages/native/Sources/ShellKit/MenuState.bloom
++++ b/packages/native/Sources/ShellKit/MenuState.bloom
+@@ -2,6 +2,9 @@
+ // observable store like `Preferences`: the menu button of every screen calls `show()`, and the drawer, drawn
+ // once over the whole app (`Sources/Gemies/Drawer.bloom`), reads it.
+ 
++/// Whether the person folded the docked sidebar, kept between launches (the web's `sidebar-collapsed`).
++let shellStore = KeyValueStore(name: "gemies.shell")
++
+ @Observable
+ public final class MenuState {
+   /// The app's one menu.
+@@ -14,8 +17,23 @@ public final class MenuState {
+   /// The gemie whose chat is on screen, for the drawer to mark ("alia" is Alia's tab, else a gemie's id; "" is none).
+   public private(set) var gemie: String = "alia"
+ 
++  /// The docked sidebar (a regular window: 768 and wider) is folded: the panel takes the whole width and the toolbar draws the menu button
++  /// that unfolds it. The narrow window's drawer is `open` instead.
++  public private(set) var collapsed: Bool = shellStore.bool("sidebar.collapsed") ?? false
++
+   public init() {}
+ 
++  public func collapse() { setCollapsed(true) }
++
++  public func expand() { setCollapsed(false) }
++
++  public func toggleCollapsed() { setCollapsed(!collapsed) }
++
++  func setCollapsed(_ next: Bool) {
++    collapsed = next
++    shellStore.setBool(next, for: "sidebar.collapsed")
++  }
++
+   /// A screen with a gemie's chat is now the one in front.
+   public func focusGemie(_ id: String) { gemie = id }
+ 
