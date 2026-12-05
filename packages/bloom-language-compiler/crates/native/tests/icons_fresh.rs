@@ -18,3 +18,15 @@ fn icons_kt_is_what_icons_py_writes() {
         String::from_utf8_lossy(&out.stderr)
     );
 }
+
+/// The glyphs Gemies' menu draws (the web sidebar's rows and its catalog button) exist on Android: each one was
+/// `Unresolved reference` in the generated Kotlin and drew the home glyph by name.
+#[test]
+fn the_menus_glyphs_are_in_the_set() {
+    let icons = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui/Icons.kt"))
+        .expect("Icons.kt");
+    for name in ["plug", "store2", "shield", "fileText", "customerService", "loginBox", "menu", "smartphone", "gift", "folder", "folderOpen", "settings4"] {
+        let line = icons.lines().find(|l| l.trim_start().starts_with(&format!("val {name} "))).unwrap_or_else(|| panic!("{name} is not in Icons.kt"));
+        assert!(!line.contains("listOf()"), "{name} has no path in Icons.kt");
+    }
+}

@@ -29,7 +29,7 @@ private struct DrawerMenu: View {
       }.padding(.horizontal, .lg).frame(height: "44")
       HStack(spacing: .md) {
         Pill(glyph: "search")
-        Pill(glyph: "store")
+        Pill(glyph: "store2")
         Pill(glyph: "add")
       }.padding(.horizontal, .md)
       MenuRow(glyph: "plug", label: "Connectors")
@@ -39,7 +39,7 @@ private struct DrawerMenu: View {
       MenuRow(glyph: "shield", label: "Privacy Policy")
       MenuRow(glyph: "fileText", label: "Terms of Service")
       MenuRow(glyph: "settings", label: "Settings")
-      MenuRow(glyph: "login", label: "Sign In")
+      MenuRow(glyph: "loginBox", label: "Sign In")
     }.padding(.vertical, .lg)
   }
 }
