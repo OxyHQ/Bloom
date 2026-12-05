@@ -140,6 +140,15 @@ pub struct AppSettings {
     pub splash: Option<String>,
     /// An image centered on the launch background, relative to the package root.
     pub splash_image: Option<String>,
+    /// `fonts: ["Resources/Fonts/Inter.ttf", …]`: font files (`.ttf`, `.otf`) the app packs, relative to the
+    /// package root. The Android build puts each in the app's assets as `fonts/<file name>`, where the runtime
+    /// reads Bloom's faces: `InterVariable.ttf` or `Inter.ttf` (the variable face the text is drawn in) and
+    /// `BlomusModernus-Regular.ttf` with `BlomusModernus-Bold.ttf` (the display face).
+    pub fonts: Vec<String>,
+    /// `resources: ["Resources/Images/pepe.png", …]`: images (`.png`, `.jpg`, `.webp`) the app packs, relative to
+    /// the package root, which `Image("pepe")` draws by their file name without its extension (the Android build
+    /// puts each in the app's assets as `resources/<file name>`).
+    pub resources: Vec<String>,
     pub permissions: Vec<Permission>,
     /// `declaredPermissions: ["so.oxy.permission.IDENTITY"]`: permissions the app defines for
     /// itself and the apps of its signer (`<permission android:protectionLevel="signature">`), the
@@ -1490,6 +1499,8 @@ impl Eval<'_> {
             "adaptiveIcon",
             "splash",
             "splashImage",
+            "fonts",
+            "resources",
             "permissions",
             "declaredPermissions",
             "queries",
@@ -1583,6 +1594,29 @@ impl Eval<'_> {
                     .help("write a colour as `#rrggbb`")
                     .toolchain(SPEC),
             );
+        }
+        for (label, extensions) in [("fonts", &["ttf", "otf"][..]), ("resources", &["png", "jpg", "jpeg", "webp"][..])] {
+            if let Some(v) = self.take(&mut args, label)
+                && let Some((items, _)) = self.array(v, &format!("`{label}:`"))
+            {
+                for item in items {
+                    let Some((path, span)) = self.string(item, "a file path") else { continue };
+                    let extension = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+                    if !extensions.contains(&extension.as_str()) {
+                        self.error(
+                            Diagnostic::error("B0811", span, format!("\"{path}\" is not a file `{label}:` packs"))
+                                .label(format!("expected a {} file", extensions.iter().map(|e| format!(".{e}")).collect::<Vec<_>>().join(", ")))
+                                .help("name a file of the package, relative to its root, such as `Resources/Fonts/Inter.ttf`")
+                                .toolchain(SPEC),
+                        );
+                        continue;
+                    }
+                    let list = if label == "fonts" { &mut settings.fonts } else { &mut settings.resources };
+                    if !list.contains(&path) {
+                        list.push(path);
+                    }
+                }
+            }
         }
         if let Some(v) = self.take(&mut args, "permissions")
             && let Some((items, _)) = self.array(v, "`permissions:`")

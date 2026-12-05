@@ -4112,3 +4112,22 @@ export const Inline = view(({ onSeek }) => Text('x').onPress(onSeek));
     );
     assert!(code.contains("\"use memo\";\n\treturn () => _bloomStatic1.onPress(onSeek);"), "{code}");
 }
+
+/// What the chat line's nodes need of the generated tables survives a regeneration: the tables are written from the spec and the
+/// TypeScript authoring (`AmbientField`'s constructor in `controls/ambient-field.tsx`, `ComposerFocusLayout`'s signature on its
+/// node), so none of it has to be edited in the generated file by hand.
+#[test]
+fn the_chat_nodes_survive_regeneration() {
+    use crate::spec::{MODIFIERS, NODES, SIGNATURES};
+    let signature = |name: &str| SIGNATURES.iter().find(|(n, _)| *n == name).map(|(_, s)| *s);
+    assert_eq!(signature("AmbientField"), Some(&["value?"][..]));
+    assert_eq!(signature("ComposerFocusLayout"), Some(&["view", "view", "view", "view?"][..]));
+    assert!(NODES.iter().any(|n| n.kind == "ambientField" && n.constructors == ["AmbientField"] && n.modifiers.contains(&"paused")));
+    for title in ["titleVisual", "titleLayout", "titleAppearance", "titleAlign"] {
+        assert!(MODIFIERS.iter().any(|(name, _)| *name == title), "{title} is not in the generated modifiers");
+    }
+    let top = NODES.iter().find(|n| n.kind == "topToolbar").expect("topToolbar");
+    for title in ["titleVisual", "titleLayout", "titleAppearance", "titleAlign"] {
+        assert!(top.modifiers.contains(&title), "topToolbar does not take .{title}");
+    }
+}

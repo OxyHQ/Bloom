@@ -1,0 +1,15 @@
+{
+  "name": "ai-chat-turns",
+  "description": "The design's Alia conversation drawn by the AI chat's own turns (a question on the neutral surface, a reply as plain lines, a status line), the ambient field behind them and the composer with its microphone and Alia's voice button: AiChatUserMessage, AiChatAssistantMessage, AiChatMessageLine, AmbientField and ChatComposer(emptyAction), on the gemies preset in the dark scheme. The reference is the design's own capture.",
+  "widths": [390],
+  "height": 844,
+  "scheme": "dark",
+  "preset": "gemies",
+  "web": { "image": "/Users/nate/Documents/Codex/2026-12-03/v/outputs/gemies-composer-alia.png", "scale": 1 },
+  "native": { "wait": 4500 },
+  "regions": [
+    { "name": "question", "x": 180, "y": 270, "w": 200, "h": 100 },
+    { "name": "reply", "x": 0, "y": 560, "w": 390, "h": 110 },
+    { "name": "composer", "x": 0, "y": 770, "w": 390, "h": 74 }
+  ]
+}

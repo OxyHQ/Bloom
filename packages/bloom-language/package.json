@@ -210,6 +210,20 @@
         "default": "./lib/commonjs/entries/ai-profile-card.js"
       }
     },
+    "./ambient-field": {
+      "react-native": {
+        "types": "./lib/typescript/module/entries/ambient-field.d.ts",
+        "default": "./src/entries/ambient-field.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/entries/ambient-field.d.ts",
+        "default": "./lib/module/entries/ambient-field.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/entries/ambient-field.d.ts",
+        "default": "./lib/commonjs/entries/ambient-field.js"
+      }
+    },
     "./ambient-photo": {
       "react-native": {
         "types": "./lib/typescript/module/entries/ambient-photo.d.ts",

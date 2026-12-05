@@ -693,6 +693,8 @@ type topToolbarChecks = [
   Expect<"topToolbar.scrollEdge(scrollEdge)", Ok<At<View<'TopToolbar'>['scrollEdge'], '0'>, S['scrollEdge']>>,
   Expect<"topToolbar.presentation(topToolbarPresentation)", Ok<At<View<'TopToolbar'>['presentation'], '0'>, S['topToolbarPresentation']>>,
   Expect<"topToolbar.titleAlign(titleAlign)", Ok<At<View<'TopToolbar'>['titleAlign'], '0'>, S['titleAlign']>>,
+  Expect<"topToolbar.titleLayout(titleLayout)", Ok<At<View<'TopToolbar'>['titleLayout'], '0'>, S['titleLayout']>>,
+  Expect<"topToolbar.titleAppearance(titleAppearance)", Ok<At<View<'TopToolbar'>['titleAppearance'], '0'>, S['titleAppearance']>>,
   Expect<"topToolbar.tone(topToolbarTone)", Ok<At<View<'TopToolbar'>['tone'], '0'>, S['topToolbarTone']>>,
   Expect<"topToolbar.scrimColor(color)", Ok<At<View<'TopToolbar'>['scrimColor'], '0'>, S['color'] | AtOpacity>>,
   Expect<"topToolbar.scrimFalloff(scrimFalloff)", Ok<At<View<'TopToolbar'>['scrimFalloff'], '0'>, S['scrimFalloff']>>,
@@ -2708,6 +2710,10 @@ type lockupSkeletonChecks = [
 
 type ambientPhotoChecks = [
   Expect<'ambientPhoto: the universal modifiers', Universal<View<'AmbientPhoto'>>>,
+];
+
+type ambientFieldChecks = [
+  Expect<'ambientField: the universal modifiers', Universal<View<'AmbientField'>>>,
 ];
 
 type calendarViewChecks = [

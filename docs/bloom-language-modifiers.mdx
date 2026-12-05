@@ -7,7 +7,7 @@ description: Every modifier of the Bloom language: its parameters and their toke
 
 # Bloom language modifiers
 
-Every modifier the language has (697). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its TypeScript signature where the package declares it, and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
+Every modifier the language has (698). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its TypeScript signature where the package declares it, and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
 
 ## Universal modifiers
 
@@ -2322,7 +2322,7 @@ Plays again from the start each time it ends.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.paused(value: boolean)`
-- Taken by: [lottie](bloom-language-nodes.mdx#lottie), [agentAvatar](bloom-language-nodes.mdx#agentavatar), [voiceControls](bloom-language-nodes.mdx#voicecontrols)
+- Taken by: [lottie](bloom-language-nodes.mdx#lottie), [agentAvatar](bloom-language-nodes.mdx#agentavatar), [ambientField](bloom-language-nodes.mdx#ambientfield), [voiceControls](bloom-language-nodes.mdx#voicecontrols)
 
 ### `fallback`
 
@@ -3544,6 +3544,15 @@ The top toolbar allocates the row when a collapsible search opens.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.search(value: Child)`
+- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar)
+
+### `titleVisual`
+
+An avatar or a cluster of them, drawn with the label: beside it, or above it with `titleLayout('stacked')`.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: `children`
+- Signature: `.titleVisual(...value: Child[])`
 - Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar)
 
 ### `accessory`
@@ -5856,22 +5865,22 @@ The title after the back button (`start`, the default) or centred on the bar.
 
 ### `titleLayout`
 
-The title and status on one line (`inline`, default) or two (`stacked`).
+The visual beside the label (`inline`, the default) or above it (`stacked`, which top-aligns the side controls).
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [titleLayout](bloom-language-tokens.mdx#titlelayout)
 - Signature: `.titleLayout(value: TitleLayout)`
-- Taken by: [chatTopToolbar](bloom-language-nodes.mdx#chattoptoolbar)
+- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar), [chatTopToolbar](bloom-language-nodes.mdx#chattoptoolbar)
 - `titleLayout` tokens: `'inline'`, `'stacked'`
 
 ### `titleAppearance`
 
-The title as text (`plain`, default) or in a `capsule`.
+The label as `plain` text or in a glass `capsule`, which a centred stacked visual overlaps.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [titleAppearance](bloom-language-tokens.mdx#titleappearance)
 - Signature: `.titleAppearance(value: TitleAppearance)`
-- Taken by: [chatTopToolbar](bloom-language-nodes.mdx#chattoptoolbar)
+- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar), [chatTopToolbar](bloom-language-nodes.mdx#chattoptoolbar)
 - `titleAppearance` tokens: `'plain'`, `'capsule'`
 
 ### `dismissIcon`

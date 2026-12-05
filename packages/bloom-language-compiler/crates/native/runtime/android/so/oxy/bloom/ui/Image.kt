@@ -123,6 +123,8 @@ object ImagePipeline {
 
   private fun bytes(context: Context, url: String): ByteArray {
     if (url.startsWith("data:")) return android.util.Base64.decode(url.substringAfter(','), android.util.Base64.DEFAULT)
+    // A packed image (`App(resources:)`): its file in the app's assets, read as it is.
+    if (url.startsWith("asset:")) return context.assets.open(url.removePrefix("asset:")).use { it.readBytes() }
     val name = MessageDigest.getInstance("SHA-1").digest(url.toByteArray()).joinToString("") { "%02x".format(it) }
     val dir = File(context.cacheDir, "bloom-images").apply { mkdirs() }
     val file = File(dir, name)

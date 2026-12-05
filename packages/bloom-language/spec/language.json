@@ -1965,6 +1965,7 @@
     "reserveBottomBarSpace": ["value?"],
     "sidebarAfter": ["value"],
     "search": ["value"],
+    "titleVisual": ["children"],
     "accessory": ["value"],
     "colorPreset": ["colorPreset"],
     "seed": ["value"],
@@ -2910,6 +2911,9 @@
         "inPage",
         "safeArea",
         "titleAlign",
+        "titleVisual",
+        "titleLayout",
+        "titleAppearance",
         "search",
         "accessory",
         "tone",
@@ -4639,7 +4643,7 @@
     },
     "composerFocusLayout": {
       "constructors": ["ComposerFocusLayout"],
-      "signature": ["view", "view", "view"],
+      "signature": ["view", "view", "view", "view?"],
       "modifiers": []
     },
     "composerPanel": {
@@ -5189,6 +5193,7 @@
       "size": "lockupSize"
     },
     "ambientPhoto": { "constructors": ["AmbientPhoto"], "modifiers": [] },
+    "ambientField": { "constructors": ["AmbientField"], "modifiers": ["paused"] },
     "calendarView": {
       "constructors": ["CalendarView"],
       "modifiers": ["density", "month"],
@@ -5682,7 +5687,7 @@
     "PowerSelector": ["binding", "value", "string", "action"],
     "KeyboardOverlay": ["binding", "...children"],
     "DetentTrack": ["binding", "value", "action?"],
-    "ComposerFocusLayout": ["view", "view", "view"],
+    "ComposerFocusLayout": ["view", "view", "view", "view?"],
     "ComposerPanel": ["binding", "value?"],
     "Composer": ["binding", "value?"],
     "ComposerPill": ["binding", "value?"],
@@ -5847,6 +5852,7 @@
     "Lockup": ["string", "value?"],
     "LockupSkeleton": ["value?"],
     "AmbientPhoto": ["value", "value?"],
+    "AmbientField": ["value?"],
     "CalendarView": ["value", "value?"],
     "CalendarViewHeader": ["value", "value"],
     "CalendarViewMonthGrid": ["value", "value", "value?"],

@@ -31,6 +31,7 @@ fun isImageUrl(value: String): Boolean =
     value.startsWith("data:") ||
     value.startsWith("blob:") ||
     value.startsWith("file:") ||
+    value.startsWith("asset:") ||
     value.startsWith("/")
 
 /**
@@ -40,5 +41,15 @@ fun isImageUrl(value: String): Boolean =
  */
 fun resolveImageSource(source: String, variant: String? = null): String {
   if (source.isEmpty() || isImageUrl(source)) return source
-  return appImageResolver?.resolve(source, variant).orEmpty()
+  return bundledImage(source) ?: appImageResolver?.resolve(source, variant).orEmpty()
 }
+
+/** The images the app packs (`App(resources:)`): `resources/<file name>` in its assets, by name without the extension. */
+private val bundledImages: Map<String, String> by lazy {
+  val assets = runCatching { so.oxy.bloom.std.BloomPlatform.context.applicationContext.assets }.getOrNull()
+  val files = runCatching { assets?.list("resources")?.toList() }.getOrNull().orEmpty()
+  files.associateBy({ it.substringBeforeLast('.') }, { "asset:resources/$it" })
+}
+
+/** A name of a packed image as the `asset:` URL that loads it, else null: the app's own names win over its resolver's ids. */
+private fun bundledImage(name: String): String? = bundledImages[name]

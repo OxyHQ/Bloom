@@ -1,0 +1,26 @@
+// The AI chat's turns: what the person wrote on a neutral surface (not the messenger's bubble), the agent's reply as
+// blocks, and the lines they are made of (a status line in the secondary tone, one whose text cannot be selected).
+// The app's own buttons go under the question (`actions`) and the reply (`feedback`) as views.
+struct CopyAction: View {
+  let onPress: () -> Void
+  var body: some View {
+    Button(Icon(.fileText)).style(.plain).label("Copy").onPress { onPress() }
+  }
+}
+
+public struct Exchange: View {
+  let question: String
+  let answer: String
+  func copy() {}
+  var body: some View {
+    VStack(spacing: .lg) {
+      AiChatUserMessage(AiChatMessageLine(question), { animate: false, actions: CopyAction(onPress: copy) })
+      AiChatAssistantMessage(VStack(spacing: .sm) {
+        AiChatMessageLine("Working on it").tint(.secondary).selectable(false)
+        AiChatMessageLine(answer)
+        AiChatMessageLine(Divider())
+      })
+      AiChatAssistantMessage(AiChatMessageLine(answer), { animate: false, feedback: CopyAction(onPress: copy) })
+    }
+  }
+}

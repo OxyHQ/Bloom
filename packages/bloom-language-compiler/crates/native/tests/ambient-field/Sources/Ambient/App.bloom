@@ -1,0 +1,26 @@
+// The ambient field behind the AI chat's turns, in the dark scheme of the gemies preset: what a conversation of
+// Gemies draws behind its thread. `scripts/ambient-field-device.mjs` runs it.
+struct Copy: View {
+  var body: some View { Icon(.fileText).size(.sm).foreground(.muted) }
+}
+
+public struct App: View {
+  public var body: some View {
+    ZStack {
+      AmbientField({ intensity: 1.0 })
+      VStack(spacing: .lg) {
+        Spacer()
+        AiChatUserMessage(AiChatMessageLine("¿Puedes revisar con Mira si la demo funciona sin conexión?"), { animate: false, actions: Copy() })
+        AiChatAssistantMessage(VStack(spacing: .sm) {
+          AiChatMessageLine("La demo está lista. El borrador se conserva y puedes reintentar el envío cuando vuelve la conexión.")
+          AiChatMessageLine("Alia está trabajando...").tint(.secondary).selectable(false)
+        }, { animate: false })
+        Spacer()
+      }.padding(.horizontal, .md)
+    }
+    .frame(maxWidth: .full, maxHeight: .full)
+    .background(.background)
+    .colorPreset(.gemies)
+    .colorScope(.dark)
+  }
+}

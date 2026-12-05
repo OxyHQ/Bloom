@@ -48,6 +48,8 @@ const RUNTIME: &[(&str, &str)] = &[
     ("so/oxy/bloom/ui/AgentPortraits.generated.kt", include_str!("../runtime/android/so/oxy/bloom/ui/AgentPortraits.generated.kt")),
     ("so/oxy/bloom/ui/ComposerParts.kt", include_str!("../runtime/android/so/oxy/bloom/ui/ComposerParts.kt")),
     ("so/oxy/bloom/ui/Chat.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Chat.kt")),
+    ("so/oxy/bloom/ui/AiChatMessages.kt", include_str!("../runtime/android/so/oxy/bloom/ui/AiChatMessages.kt")),
+    ("so/oxy/bloom/ui/AmbientField.kt", include_str!("../runtime/android/so/oxy/bloom/ui/AmbientField.kt")),
     ("so/oxy/bloom/ui/Markdown.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Markdown.kt")),
     ("so/oxy/bloom/ui/MarkdownParser.kt", include_str!("../runtime/android/so/oxy/bloom/ui/MarkdownParser.kt")),
     ("so/oxy/bloom/ui/PowerSelector.generated.kt", include_str!("../runtime/android/so/oxy/bloom/ui/PowerSelector.generated.kt")),
@@ -938,6 +940,19 @@ dependencies {{
         }
         if !files.is_empty() {
             register_catalogs = "    so.oxy.bloom.std.registerBundledCatalogs(assets)\n";
+        }
+    }
+    // The files the app packs (`App(fonts:, resources:)`), in its assets: the runtime reads Bloom's faces from
+    // `fonts/` by file name, and an `Image("name")` finds `resources/name.<ext>`.
+    for (folder, files) in [("fonts", &app.fonts), ("resources", &app.resources)] {
+        let target = dir.join("app/src/main/assets").join(folder);
+        let _ = std::fs::remove_dir_all(&target);
+        for file in files {
+            let from = program.root.join(file);
+            let bytes = std::fs::read(&from).map_err(|e| format!("`App({folder}:)` names {file}: {e}"))?;
+            let name = from.file_name().unwrap_or_default();
+            std::fs::create_dir_all(&target).map_err(|e| format!("{}: {e}", target.display()))?;
+            std::fs::write(target.join(name), bytes).map_err(|e| format!("{}: {e}", target.display()))?;
         }
     }
     // Application-owned. A --runtime/--library island inherits this from its host.

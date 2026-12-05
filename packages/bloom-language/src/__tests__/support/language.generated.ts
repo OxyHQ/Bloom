@@ -12,6 +12,7 @@ export * from '../../entries/agent-reply';
 export * from '../../entries/agents';
 export * from '../../entries/ai-chat';
 export * from '../../entries/ai-profile-card';
+export * from '../../entries/ambient-field';
 export * from '../../entries/ambient-photo';
 export * from '../../entries/animated-check';
 export * from '../../entries/app-shell-menu-button';

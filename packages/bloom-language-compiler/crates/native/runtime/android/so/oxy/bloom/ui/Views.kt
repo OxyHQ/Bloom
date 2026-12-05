@@ -1114,9 +1114,9 @@ object BloomFonts {
 
   private fun load(context: android.content.Context): androidx.compose.ui.text.font.FontFamily {
     val assets = context.applicationContext.assets
-    val path = "fonts/Inter.ttf"
-    val present = runCatching { assets.open(path).close() }.isSuccess
-    if (!present) return androidx.compose.ui.text.font.FontFamily.Default
+    // The file the app packs (`App(fonts:)`): Bloom's own name for the variable face, or the plain one.
+    val path = listOf("fonts/InterVariable.ttf", "fonts/Inter.ttf").firstOrNull { runCatching { assets.open(it).close() }.isSuccess }
+      ?: return androidx.compose.ui.text.font.FontFamily.Default
     // The file is Inter's variable face (Bloom's `InterVariable.ttf`, which React Native loads
     // as `Inter`): one face per weight, each the file at that `wght`, so a bold run is Inter Bold
     // (its own outlines and wider advances, as on React Native) and never a regular face

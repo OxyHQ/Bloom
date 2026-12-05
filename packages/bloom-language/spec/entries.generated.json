@@ -209,6 +209,9 @@
     "ai-profile-card": [
       "AiProfileCard"
     ],
+    "ambient-field": [
+      "AmbientField"
+    ],
     "ambient-photo": [
       "AmbientPhoto"
     ],
