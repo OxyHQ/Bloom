@@ -1,10 +1,14 @@
-// A frame's fraction of the parent (`"3/4"`, React's `75%`), beside a token and points.
-public struct Bars: View {
+// A bubble that hugs its content up to a share of its parent: `.frame(maxWidth: "4/5")` (a fraction) and `"80%"` (the same, as a percentage), and a
+// minimum as a fraction too.
+public struct Bubbles: View {
   var body: some View {
-    VStack {
-      Text("three quarters").frame(width: "3/4")
-      Text("half, 14 high").frame(width: "1/2", height: "14")
-      Text("full").frame(width: .full)
+    VStack(spacing: .md) {
+      HStack(spacing: .none) {
+        Spacer()
+        Text("A message").padding(.md).background(.primary).frame(maxWidth: "4/5")
+      }
+      Text("Another").frame(maxWidth: "80%")
+      Text("Wide").frame(minWidth: "1/2", maxWidth: "4/5")
     }
   }
 }

@@ -10,11 +10,14 @@ import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
 @Composable
-inline fun Bars(modifier: Modifier = Modifier) {
-  VStack(modifier = modifier) {
-    Text("three quarters", modifier = Modifier.bloomFrame(width = LengthFraction(3f / 4f)))
-    Text("half, 14 high", modifier = Modifier.bloomFrame(width = LengthFraction(1f / 2f), height = Space._14))
-    Text("full", modifier = Modifier.bloomFrame(width = Length.full))
+inline fun Bubbles(modifier: Modifier = Modifier) {
+  VStack(spacing = Space.md, modifier = modifier) {
+    HStack(spacing = Space.none) {
+      Spacer()
+      Text("A message", modifier = Modifier.bloomFrame(maxWidth = LengthFraction(4f / 5f)).bloomBackground(Colors.primary).bloomPadding(Space.md))
+    }
+    Text("Another", modifier = Modifier.bloomFrame(maxWidth = LengthFraction(0.8f)))
+    Text("Wide", modifier = Modifier.bloomFrame(minWidth = LengthFraction(1f / 2f), maxWidth = LengthFraction(4f / 5f)))
   }
 }
 
