@@ -668,6 +668,9 @@ pub struct CheckResult {
     pub conformances: Vec<Conformance>,
     /// A view's index → each `@Observable` model it holds and the fields it reads of it.
     pub observed: HashMap<usize, Vec<(LocalId, Vec<String>)>>,
+    /// The `(view, model)` pairs of [`Checked::observed`] read while the view draws (its members, its body, a
+    /// function that returns a view), not only in a handler: the DOM subscribes those where the model is bound.
+    pub observed_drawn: HashSet<(usize, LocalId)>,
     /// A value passed as `any P`: its type and the protocol (`{ self, w: T$$P }`).
     pub packs: HashMap<ExprId, (DefId, DefId)>,
     /// `item as? Post` of an `any Titled` (or `any Titled?`): the type and the protocol whose
