@@ -723,6 +723,10 @@ type deckSeparatorChecks = [
   Expect<'deckSeparator: the universal modifiers', Universal<View<'DeckSeparator'>, "label">>,
 ];
 
+type svgIconChecks = [
+  Expect<'svgIcon: the universal modifiers', Universal<View<'SVGIcon'>>>,
+];
+
 type deckPartsChecks = [
   Expect<'deckParts: the universal modifiers', Universal<View<'DeckParts'>>>,
   Expect<"deckParts.axis(axis)", Ok<At<View<'DeckParts'>['axis'], '0'>, S['axis']>>,

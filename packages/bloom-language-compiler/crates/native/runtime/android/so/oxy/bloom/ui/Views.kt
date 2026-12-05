@@ -75,6 +75,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.draw.drawBehind
@@ -84,6 +85,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
@@ -1167,6 +1169,24 @@ fun Icon(icon: IconData, size: IconSize? = null, foreground: Color? = null, modi
       for (p in icon.parsed) {
         if (icon.stroke != null) drawPath(p, color, style = Stroke(width = icon.stroke)) else drawPath(p, color)
       }
+    }
+  }
+}
+
+/**
+ * `SVGIcon("M…", "0 0 24 24")`: a vector mark (a brand, a logo) as path data in a view box, filled with the foreground (`.foreground(…)` tints it), as large as its frame:
+ * the box's own shape, so `.frame(height: …)` sets the width. It scales to fit, centred, as the DOM's `<svg>` does.
+ */
+@Composable
+fun SVGIcon(path: String, viewBox: String = "0 0 24 24", modifier: Modifier = Modifier) {
+  val parts = viewBox.trim().split(Regex("[ ,]+")).mapNotNull { it.toFloatOrNull() }
+  val box = if (parts.size == 4 && parts[2] > 0f && parts[3] > 0f) parts else listOf(0f, 0f, 24f, 24f)
+  val parsed = remember(path) { PathParser().parsePathString(path).toPath() }
+  val color = currentForeground
+  Canvas(modifier.aspectRatio(box[2] / box[3])) {
+    val s = minOf(this.size.width / box[2], this.size.height / box[3])
+    translate((this.size.width - box[2] * s) / 2f - box[0] * s, (this.size.height - box[3] * s) / 2f - box[1] * s) {
+      scale(s, s, pivot = Offset.Zero) { drawPath(parsed, color) }
     }
   }
 }

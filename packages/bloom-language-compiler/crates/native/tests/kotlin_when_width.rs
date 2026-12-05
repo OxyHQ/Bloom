@@ -72,3 +72,13 @@ fn a_state_is_still_reported() {
     );
     assert!(problems.iter().any(|p| p.contains("hovered")), "{problems:?}");
 }
+
+/// `SVGIcon("M…", "0 0 24 24")`: a vector mark of path data in a view box, as large as its frame, filled with the foreground.
+#[test]
+fn a_vector_mark_emits_for_android() {
+    let (text, problems) = emit(
+        "public struct Shell: View {\n  public var body: some View {\n    SVGIcon(\"M0 0H10V4Z\", \"0 0 10 4\").foreground(.primary).frame(height: \"3xl\")\n  }\n}\n",
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(text.contains("SVGIcon(\"M0 0H10V4Z\", \"0 0 10 4\""), "{text}");
+}

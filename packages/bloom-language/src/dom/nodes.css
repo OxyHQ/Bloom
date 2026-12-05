@@ -2684,6 +2684,17 @@ body:has(> #root > .bl-chat-shell) {
   display: none;
 }
 /*end*/
+/*needs:bl-svg-icon*/
+/* `SVGIcon` (`svg-icon.ts`): a vector mark filled with the foreground, one `em` high unless its frame says, its width the view box's shape. */
+.bl-svg-icon {
+  display: block;
+  flex: none;
+  height: 1em;
+  width: auto;
+  overflow: visible;
+  color: inherit;
+}
+/*end*/
 /*needs:app-shell-bounded*/
 /* A bounded shell (a Deck, a split) is as tall as the window, whatever holds it: the views an app puts around the shell (a function's stack, a modifier's wrapper) are
    content-sized stacks that hand a percentage no height. */

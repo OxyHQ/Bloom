@@ -2984,6 +2984,11 @@
       "signature": [],
       "modifiers": ["resizeRange", "onResize", "label"]
     },
+    "svgIcon": {
+      "constructors": ["SVGIcon"],
+      "signature": ["string", "string?"],
+      "modifiers": []
+    },
     "deckParts": {
       "constructors": ["DeckParts"],
       "signature": ["...children"],
@@ -5573,6 +5578,7 @@
     "DeckRow": ["...children"],
     "DeckPanel": ["...children"],
     "DeckSeparator": [],
+    "SVGIcon": ["string", "string?"],
     "DeckParts": ["...children"],
     "DeckPart": ["...children"],
     "DeckPartSeparator": [],

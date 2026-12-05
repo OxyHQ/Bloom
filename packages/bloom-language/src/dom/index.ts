@@ -53,6 +53,7 @@ export * from './modifiers';
 export { m$when } from './variants';
 export { ButtonGroup, IconCircle, ListItem } from './rows';
 export { Action, ActionBar } from './actions';
+export { SVGIcon } from './svg-icon';
 export { Video } from './video';
 export { DeckAdd, DeckHandle, DeckPanel, DeckPart, DeckPartSeparator, DeckParts, DeckRow, DeckSeparator } from './deck';
 export { BottomSheet, m$sheet } from './sheet';

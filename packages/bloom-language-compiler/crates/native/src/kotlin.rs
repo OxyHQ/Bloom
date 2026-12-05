@@ -624,6 +624,7 @@ const NODES: &[&str] = &[
     "Video",
     "LinearGradient",
     "EdgeScrim",
+    "SVGIcon",
     "FollowButton",
     "RawText",
     "TextEditor",
