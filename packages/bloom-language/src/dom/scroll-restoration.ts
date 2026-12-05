@@ -4,6 +4,9 @@
  *
  * Declarative, with no measuring while the content scrolls: the place is read once, when the screen is left (or the page is hidden), and written once, when the
  * screen is drawn again. It is kept in memory for the session's back and forward and in `history.state` (`bloomScroll`) so a reload comes back to it too.
+ *
+ * A panel's stack (`NavigationPanel`) has places of its own, apart from the page's and from every other panel's, by the panel's id and the entry's key: they are kept in memory
+ * and in the session's storage under the panel (the page's history entry is the address bar's owner's, not the panel's), so a panel remade (a reload, a Deck that restores) comes back to them.
  */
 type Places = Record<string, readonly number[]>;
 
@@ -31,13 +34,31 @@ export interface ScrollPlaces {
 /** For a test: forget the places of the page. */
 export function resetScrollPlaces(): void {
   shared = undefined;
+  byPanel.clear();
 }
 
 /** One set of places for the page: a navigator drawn again (a root that rebuilds) finds what the last one kept. */
 let shared: Places | undefined;
+/** The places of each panel, by its id. */
+const byPanel = new Map<string, Places>();
+const storageKey = (scope: string) => `bloom.scroll.${scope}`;
 
-export function scrollPlaces(): ScrollPlaces {
-  const places: Places = (shared ??= held());
+function heldByPanel(scope: string): Places {
+  try {
+    return JSON.parse(globalThis.sessionStorage?.getItem(storageKey(scope)) ?? '{}') as Places;
+  } catch {
+    return {};
+  }
+}
+
+export function scrollPlaces(scope?: string): ScrollPlaces {
+  let places: Places;
+  if (scope === undefined) places = shared ??= held();
+  else {
+    let found = byPanel.get(scope);
+    if (!found) byPanel.set(scope, (found = heldByPanel(scope)));
+    places = found;
+  }
   const place = (screen: Element) => scrollers(screen).map((e) => Math.round(e.scrollTop));
   return {
     leave(screen, key) {
@@ -63,6 +84,14 @@ export function scrollPlaces(): ScrollPlaces {
     },
     persist(screen, key) {
       if (screen && key !== undefined) places[key] = place(screen);
+      if (scope !== undefined) {
+        try {
+          globalThis.sessionStorage?.setItem(storageKey(scope), JSON.stringify(places));
+        } catch {
+          // storage that cannot be written keeps the session's places in memory only
+        }
+        return;
+      }
       const state = (globalThis.history?.state ?? {}) as Record<string, unknown>;
       try {
         globalThis.history?.replaceState({ ...state, [KEY]: places }, '');

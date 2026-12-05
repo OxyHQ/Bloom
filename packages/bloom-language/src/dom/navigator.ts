@@ -1,12 +1,33 @@
-// The standard library's navigator on the DOM (`NavigationStack`, `push`, `replace`, `dismiss`: its
+// The standard library's navigator on the DOM (`NavigationStack`, `NavigationPanel`, `push`, `replace`, `dismiss`: its
 // `./routing`), as `Navigation.bloom` names it: the app's routes are the cases of its `Routable` enum,
 // the stack is the screens drawn one over the other (the front one is the page), and the browser's
 // history is the stack's, so the back button, a reload and a link to `/c/42` all land on a screen.
+// Each stack has a history of its own (`navigation-history.ts`); a stack inside a `NavigationPanel` navigates apart from the others, and only the
+// active panel shares the address bar with the browser (`navigation-url.ts`, `docs/panel-navigation.mdx`).
 //
 // The DOM build gives the entry the route table (`installRoutes`, from the enum), as the Android build
 // gives its router its own. A route is the value the compiler emits for a case: `{ kind: "detail", id }`.
 import { bind, el, insert, type Node } from './core';
-import { $provide, environmentValues } from './environment';
+import { $provide, type EnvironmentKey, environmentValues } from './environment';
+import {
+  freshKey,
+  type HistoryEntry,
+  moved,
+  type NavigationState,
+  normalizeHistory,
+  pushed,
+  replaced,
+  serializeHistory,
+} from './navigation-history';
+import {
+  registerUrlClient,
+  savedPageTape,
+  type UrlClient,
+  urlGo,
+  urlOwner,
+  urlPush,
+  urlReplace,
+} from './navigation-url';
 import { scrollPlaces } from './scroll-restoration';
 import {
   matchSlots,
@@ -19,7 +40,18 @@ import {
 } from './route-pattern';
 import { barTab, BottomBar, FAB, type TabBadgeValue } from './bottom-bar';
 import { Icon, type BloomElement } from './nodes';
-import { $derive, $r, $signal, effect, onCleanup, untrack, type Value } from './reactive';
+import {
+  $derive,
+  $r,
+  $signal,
+  $v,
+  context,
+  effect,
+  type Getter,
+  onCleanup,
+  untrack,
+  type Value,
+} from './reactive';
 
 /** A route as the DOM emits a case: its name as `kind`, its associated values by label. */
 export type Route = { readonly kind: string; readonly [label: string]: unknown };
@@ -137,18 +169,102 @@ export function routeOfPath(path: string): Route | undefined {
   return undefined;
 }
 
-interface Navigator {
-  stack(): readonly Route[];
-  set(next: readonly Route[]): void;
-  /** The screen in front is about to be left: keep where it was scrolled to (`scroll-restoration.ts`). */
-  leave(): void;
+// ---- navigators ------------------------------------------------------------------------------
+//
+// A `NavigationStack` makes one navigator: a history (`navigation-history.ts`: entries and the place in front) and what draws it. The page's own stack is the one the browser's
+// history and address bar follow; a stack drawn inside a `NavigationPanel` has a history of its own (it never reads or writes the address bar unless its panel is the active one:
+// `navigation-url.ts`). Apps with one stack keep that stack, implicitly. Docs: `docs/panel-navigation.mdx`.
+
+/** What a `NavigationPanel` gives the stack drawn inside it. */
+export interface PanelOptions {
+  /** The panel's name: the scope of its entries' keys and scroll places. Unique on the page, and the same one every time the panel is made again. */
+  readonly id: string;
+  /** Whether it is the panel the person is in: the one that owns the address bar, and gets the browser's Back and Forward. */
+  readonly active: Value<boolean>;
+  /** The path its stack starts from, when it has no history yet (`/explore`); the app's root otherwise. */
+  readonly source?: string | undefined;
+  /** A history the host owns (controlled): the stack draws it, and `onChange` is how it asks to change. Without it the panel keeps its own. */
+  readonly history?: Value<NavigationState | undefined>;
+  /** The history changed (every push, replace, back, forward or go): what to save to restore it. */
+  readonly onChange?: ((state: NavigationState) => void) | undefined;
+  /** Opens a path in a new panel (a Deck's `add`), for `NavigationLink(…, newPanel: true)`, a ⌘/Ctrl-click and `openInNewPanel`. */
+  readonly openPanel?: ((path: string) => void) | undefined;
 }
 
-let current: Navigator | undefined;
+const panelKey = Object.freeze({
+  name: 'navigationPanel',
+  defaultValue: undefined,
+}) as EnvironmentKey<PanelOptions | undefined>;
+const navigatorKey = Object.freeze({
+  name: 'navigator',
+  defaultValue: undefined,
+}) as EnvironmentKey<Navigator | undefined>;
 
+interface Navigator extends UrlClient {
+  /** The history, read where a view draws it: it draws again when the history changes. */
+  readonly history: Getter<NavigationState>;
+  /** The routes from the first entry to the one in front: what the stack has under its front screen. */
+  stack(): readonly Route[];
+  push(route: Route): void;
+  replace(route: Route): void;
+  go(delta: number): void;
+  /** The history as it stands now (a copy: paths and keys). */
+  snapshot(): NavigationState;
+  /** The tab chosen: its page alone. */
+  reset(route: Route): void;
+  /** The screen in front is about to be left: keep where it was scrolled to (`scroll-restoration.ts`). */
+  leave(): void;
+  /** Opens `path` in a new panel when the host has a way to; false when it has none. */
+  openPanel(path: string): boolean;
+}
+
+const navigators: Navigator[] = [];
+/** Each stack's host element, to find the navigator a touch belongs to. */
+const hosts = new WeakMap<Element, Navigator>();
+/** The navigator the person last used (touched, typed in, focused): the one a bare `push(…)` of a handler goes to. */
+let used: Navigator | undefined;
+let tracking = false;
+
+function navigatorAt(target: EventTarget | null): Navigator | undefined {
+  for (
+    let host = target instanceof Element ? target.closest('.bl-navigation-stack') : null;
+    host;
+    host = host.parentElement?.closest('.bl-navigation-stack') ?? null
+  ) {
+    const found = hosts.get(host);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** From now on the navigator a person touches is the one `push`, `replace` and `dismiss` of a handler act on. */
+function track(): void {
+  if (tracking || typeof document === 'undefined') return;
+  tracking = true;
+  for (const type of ['pointerdown', 'keydown', 'focusin'] as const)
+    document.addEventListener(type, (event) => (used = navigatorAt(event.target)), {
+      capture: true,
+      passive: true,
+    });
+}
+
+/**
+ * The navigator a call that names none belongs to: the one the person last used, else the one that owns the address bar (the active panel, or the page's stack).
+ * A screen's own views name theirs (`NavigationLink`, the Back of its toolbar): they are drawn inside it and read it from their environment.
+ */
 function front(): Navigator {
-  if (!current) throw new Error('Bloom: no NavigationStack is mounted');
-  return current;
+  const found =
+    (used && navigators.includes(used) ? used : undefined) ??
+    (urlOwner() as Navigator | undefined) ??
+    navigators[navigators.length - 1];
+  if (!found) throw new Error('Bloom: no NavigationStack is mounted');
+  return found;
+}
+
+/** The navigator the view being drawn is in (a screen's own views read it from their environment), none outside any stack. */
+function viewNavigator(): Navigator | undefined {
+  const given = context()?.env?.get(navigatorKey.name);
+  return given === undefined ? undefined : ($v(given) as Navigator | undefined);
 }
 
 /**
@@ -160,7 +276,8 @@ function asRoute(route: unknown): Route {
   if (typeof route === 'string') return { kind: route };
   // A route a library view took as a `Routable` (it knows no enum of the app's) is the compiler's existential box, `{ self, w }`: the route is its `self`.
   const boxed = route as { self?: unknown; w?: unknown } | null;
-  if (boxed && typeof boxed === 'object' && 'self' in boxed && 'w' in boxed) return asRoute(boxed.self);
+  if (boxed && typeof boxed === 'object' && 'self' in boxed && 'w' in boxed)
+    return asRoute(boxed.self);
   return route as Route;
 }
 
@@ -169,10 +286,8 @@ function plainRoutes(): boolean {
   return Object.values(installed().routes).every((params) => params.length === 0);
 }
 
-/** The stack the browser's history entry holds, or the one its address names. */
-function stackAt(state: unknown): readonly Route[] {
-  const held = (state as { bloomStack?: readonly Route[] } | null)?.bloomStack;
-  if (held && held.length > 0) return held;
+/** The stack the page's address names (a link, a reload): the root, and under a screen that is not a tab's page the root as well. */
+function stackAtAddress(): readonly Route[] {
   const { root } = installed();
   const path = globalThis.location?.pathname ?? '/';
   const named = routeOfPath(withoutBase(path));
@@ -184,69 +299,134 @@ function stackAt(state: unknown): readonly Route[] {
   return table?.tabs.some((tab) => tab.case === named.kind) ? [named] : [{ kind: root }, named];
 }
 
+/** The address of a route inside the app (no base): what a history entry holds. */
+function entryPath(route: Route): string {
+  return route.kind === NOT_FOUND ? String(route.path ?? '/') : routePathInApp(route);
+}
+
+/** The route a history entry draws: the one it was opened with, else the one its path names, else the screen that says it is not found. */
+function routeOfEntry(entry: HistoryEntry): Route {
+  return (
+    (entry.route as Route | undefined) ??
+    routeOfPath(withoutBase(entry.path)) ?? { kind: NOT_FOUND, path: entry.path }
+  );
+}
+
+/** The browser's address of an entry: its path under the page's base. */
+function addressOf(entry: HistoryEntry): string {
+  return routePath(routeOfEntry(entry));
+}
+
 export function navigationPush<R>(route: R): void {
-  const navigator = front();
-  navigator.leave();
-  const next = [...navigator.stack(), asRoute(route)];
-  globalThis.history?.pushState({ bloomStack: next }, '', routePath(asRoute(route)));
-  navigator.set(next);
+  front().push(asRoute(route));
 }
 
 export function navigationReplace<R>(route: R): void {
-  const navigator = front();
-  navigator.leave();
-  const next = [...navigator.stack().slice(0, -1), asRoute(route)];
-  globalThis.history?.replaceState({ bloomStack: next }, '', routePath(asRoute(route)));
-  navigator.set(next);
+  front().replace(asRoute(route));
 }
 
-/** Back to the screen under this one: the browser's own back, which `popstate` follows. */
+/** Back to the screen under this one. */
 export function navigationBack(): void {
-  const navigator = front();
-  if (navigator.stack().length > 1) globalThis.history?.back();
+  front().go(-1);
+}
+
+/** Forward to the screen Back left (a history keeps what is ahead until something is pushed). */
+export function navigationForward(): void {
+  front().go(1);
+}
+
+/** `delta` screens on the history: negative is back (`go(-2)`), positive forward; the history's ends stop it. */
+export function navigationGo(delta: number): void {
+  front().go(delta);
 }
 
 export function navigationCanGoBack(): boolean {
-  return (current?.stack().length ?? 0) > 1;
+  const navigator = navigators.length > 0 ? front() : undefined;
+  return (navigator?.snapshot().index ?? 0) > 0;
+}
+
+export function navigationCanGoForward(): boolean {
+  if (navigators.length === 0) return false;
+  const { entries, index } = front().snapshot();
+  return index < entries.length - 1;
+}
+
+/** The history of the navigator a bare call reaches, as plain data: what a host saves to draw the same screens again. */
+export function navigationHistory(): NavigationState {
+  return front().snapshot();
 }
 
 export function navigationHref<R>(route: R): string {
   return routePath(asRoute(route));
 }
 
+/** Opens `route` in a new panel of the host (a Deck's): false when no panel's host has a way to. */
+export function navigationOpenPanel<R>(route: R): boolean {
+  return front().openPanel(entryPath(asRoute(route)));
+}
+
 /**
  * `NavigationLink(route) { content }`: a real link. An `<a>` whose `href` is the route's address (under the page's base), so the keyboard reaches
- * it (Tab, Enter), the browser opens it in a new tab on a middle click or ⌘/Ctrl/Shift-click and shows its address on hover; a plain click is the
- * stack's push (the history's `pushState`, no reload). A click the browser should handle (another button, a modifier, a `target`) is left alone.
- * Its look is a button's: a focus ring, and a small press scale and fade (`.bl-nav-link`).
+ * it (Tab, Enter) and the browser shows its address on hover. A plain click is a push on the stack the link is drawn in (the history's `pushState` for the page's stack, the
+ * panel's own history in a panel: no reload); with `newPanel` it opens in a new panel of the host instead. A ⌘/Ctrl-click opens a new panel too when the host has a way
+ * to (a Deck), else it is the browser's (a new tab). A middle click, Shift or Alt click, another button, or a `target` is left to the browser.
+ * It is `aria-current="page"` while its address is the screen in front. Its look is a button's: a focus ring, and a small press scale and fade (`.bl-nav-link`).
  */
-export function navigationLink<R>(route: Value<R>, content: Node): Node {
+export function navigationLink<R>(
+  route: Value<R>,
+  content: Node,
+  newPanel: Value<boolean> = false,
+): Node {
   const link: BloomElement = el('a', 'bl-nav-link');
+  const navigator = viewNavigator();
   let held!: R;
   bind(route, (value) => {
     held = value;
     link.setAttribute('href', navigationHref(value));
   });
+  if (navigator)
+    effect(() => {
+      const { entries, index } = navigator.history();
+      const front = entries[index];
+      if (front && addressOf(front) === link.getAttribute('href'))
+        link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    });
   insert(link, content);
   link.addEventListener('click', (event) => {
     if (
       event.defaultPrevented ||
       event.button !== 0 ||
-      event.metaKey ||
-      event.ctrlKey ||
       event.shiftKey ||
       event.altKey ||
       (link.getAttribute('target') ?? '_self') !== '_self'
     )
       return;
+    const own = navigator ?? front();
+    const elsewhere = $v(newPanel) || event.metaKey || event.ctrlKey;
+    if (elsewhere && own.openPanel(entryPath(asRoute(held)))) return void event.preventDefault();
+    // A modifier the host has no new panel for is the browser's (a new tab).
+    if (event.metaKey || event.ctrlKey) return;
     event.preventDefault();
-    navigationPush(held);
+    own.push(asRoute(held));
   });
   return link;
 }
 
+let panels = 0;
+
 /**
- * The stack: the front screen is drawn by `destination`, and drawn again only when the stack's front route
+ * `NavigationPanel(id:, active:, …) { content }`: the stacks drawn in `content` keep a history of their own (an independent stack, Back and Forward, scroll places), so two
+ * panels of one window navigate apart. Without one, a `NavigationStack` is the page's own, which the browser's history follows. The panel that is `active` is the one
+ * the address bar shows and the browser's Back and Forward move; the others never touch the address. `history`, `onChange` and `source` are how a host (a Deck) saves
+ * and restores a panel; `openPanel` is how a link opens a path in a new one.
+ */
+export function navigationPanel(options: PanelOptions, content: () => Node): Node {
+  return $provide([[panelKey, options]], content);
+}
+
+/**
+ * The stack: the front screen is drawn by `destination`, and drawn again only when the stack's front entry
  * changes. A screen pushed over another gets Back in its top toolbar (its `.title` made one) unless it
  * has its own (`.onBack`). With `tabs`, the stack's first screen is a tab's page, with the tab bar
  * (and `action`, the bar's button) under it; a pushed screen covers the bar, as it does on Android.
@@ -260,73 +440,237 @@ export function navigationRoot<R>(
 ): Node {
   tabs = tabs.map((tab) => ({ ...tab, route: asRoute(tab.route) }));
   action = action && { ...action, route: asRoute(action.route) };
-  const [stack, setStack] = $signal<readonly Route[]>(stackAt(globalThis.history?.state));
-  // Where each screen was left, by the route that draws it: written back when it is drawn again (`scroll-restoration.ts`).
-  const screens = el('div', 'bl-navigation-screens');
-  const places = scrollPlaces();
-  let drawn: string | undefined;
-  globalThis.history?.replaceState(
-    { ...(globalThis.history.state as object | null), bloomStack: stack() },
-    '',
-    routePath(stack()[stack().length - 1]!),
-  );
-  const navigator: Navigator = { stack, set: setStack, leave: () => places.leave(screens, drawn) };
-  const previous = current;
-  current = navigator;
-  const follow = (event: PopStateEvent) => {
-    navigator.leave();
-    setStack(stackAt(event.state));
+  track();
+  const parent = viewNavigator();
+  const givenPanel = context()?.env?.get(panelKey.name);
+  const options =
+    givenPanel === undefined ? undefined : ($v(givenPanel) as PanelOptions | undefined);
+  // A stack drawn inside another stack's screens (and no panel of its own) keeps its own history and leaves the address bar to the outer one.
+  const nested = options === undefined && parent !== undefined;
+  const panel = options !== undefined || nested;
+  const id = options ? `panel:${options.id}` : nested ? `${parent!.id}/${++panels}` : 'page';
+  const keyScope = options ? options.id : nested ? id : 'page';
+  const { root } = installed();
+  const rootEntry = (path: string): HistoryEntry => ({ key: `${keyScope}-0`, path });
+
+  let counter = 0;
+  const entryOf = (route: Route, from: readonly HistoryEntry[]): HistoryEntry => {
+    const [key, n] = freshKey(keyScope, from, counter);
+    counter = n;
+    return { key, path: entryPath(route), route };
   };
-  globalThis.addEventListener?.('popstate', follow);
-  onCleanup(() => {
-    globalThis.removeEventListener?.('popstate', follow);
-    current = previous;
+
+  // The history the stack starts from: the host's, else the panel's source, else (the page's stack) the one a reload saved, else what the address names.
+  const startState = (): NavigationState => {
+    const fallback = rootEntry(options?.source ?? entryPath({ kind: root }));
+    const held =
+      options?.history === undefined
+        ? undefined
+        : ($v(options.history) as NavigationState | undefined);
+    if (held) return normalizeHistory(held, fallback);
+    if (options || nested) return normalizeHistory({ entries: [], index: 0 }, fallback);
+    const saved = savedPageTape();
+    if (saved) return normalizeHistory(saved, fallback);
+    const routes = stackAtAddress();
+    const entries: HistoryEntry[] = [];
+    for (const route of routes) entries.push(entryOf(route, entries));
+    return normalizeHistory({ entries, index: entries.length - 1 }, fallback);
+  };
+  const [own, setOwn] = $signal<NavigationState>(startState());
+  const controlled = options?.history !== undefined;
+  // A controlled history is the host's: read it each time it changes, and keep what was asked for until the host has handed it back.
+  let latest = untrack(own);
+  const state: Getter<NavigationState> = controlled
+    ? $derive(() => {
+        const held = $v(options!.history!) as NavigationState | undefined;
+        return normalizeHistory(
+          held ?? { entries: [], index: 0 },
+          rootEntry(options?.source ?? entryPath({ kind: root })),
+        );
+      })
+    : own;
+  effect(() => {
+    latest = state();
   });
+  const commit = (next: NavigationState) => {
+    latest = next;
+    if (!controlled) setOwn(next);
+    options?.onChange?.(serializeHistory(next));
+  };
+
+  const screens = el('div', 'bl-navigation-screens');
   const host: BloomElement = el('div', 'bl-navigation-stack');
-  // Whether the screen in front takes the tab bar's place (`.replacesBottomBar()`): the bar steps aside while it is.
-  const [replaced, setReplaced] = $signal(false);
-  const replacing = (screen: Node) =>
-    setReplaced(screen instanceof HTMLElement && screen.hasAttribute('data-replaces-bottom-bar'));
-  // What changes the screen: the front route and how deep it is.
-  const key = $derive(() => `${stack().length}:${JSON.stringify(stack()[stack().length - 1])}`);
+  host.setAttribute('data-navigation', id);
+  const announcer = el('div', 'bl-sr-only');
+  announcer.setAttribute('role', 'status');
+  announcer.setAttribute('aria-live', 'polite');
+  announcer.setAttribute('aria-atomic', 'true');
+  // Where each screen was left, by the entry that draws it: written back when it is drawn again (`scroll-restoration.ts`).
+  const places = scrollPlaces(panel ? keyScope : undefined);
+  let drawn: string | undefined;
+  const addressOfFront = () => addressOf(latest.entries[latest.index]!);
+
+  const navigator: Navigator = {
+    id,
+    panel,
+    active: () => (options ? $v(options.active) : true),
+    history: state,
+    state: () => latest,
+    path: addressOfFront,
+    snapshot: () => serializeHistory(latest),
+    stack: () => {
+      const { entries, index } = state();
+      return entries.slice(0, index + 1).map(routeOfEntry);
+    },
+    leave: () => places.leave(screens, drawn),
+    push(route) {
+      navigator.leave();
+      commit(pushed(latest, entryOf(route, latest.entries)));
+      urlPush(navigator);
+    },
+    replace(route) {
+      navigator.leave();
+      commit(replaced(latest, entryOf(route, latest.entries)));
+      urlReplace(navigator);
+    },
+    go(delta) {
+      const next = moved(latest, delta);
+      if (next === latest) return;
+      navigator.leave();
+      // The page's stack goes through the browser (its own tape is the stack's), whose `popstate` brings it here; a panel moves on its own.
+      if (urlGo(navigator, next.index - latest.index)) return;
+      commit(next);
+      urlReplace(navigator);
+    },
+    reset(route) {
+      navigator.leave();
+      commit({ entries: [entryOf(route, [])], index: 0 });
+      urlReplace(navigator);
+    },
+    restore(next) {
+      navigator.leave();
+      // The browser went to an entry of this very history (Back, Forward): the place moves and what is ahead is kept, so Forward still has somewhere to go.
+      const at = latest.entries.findIndex((entry) => entry.key === next.entries[next.index]?.key);
+      if (at >= 0) commit({ entries: latest.entries, index: at });
+      else commit(normalizeHistory(next, rootEntry(entryPath({ kind: root }))));
+    },
+    move(delta) {
+      const next = moved(latest, delta);
+      if (next === latest) return;
+      navigator.leave();
+      commit(next);
+    },
+    open(path) {
+      const named = routeOfPath(withoutBase(path));
+      navigator.leave();
+      const route = named ?? { kind: NOT_FOUND, path };
+      commit(pushed(latest, entryOf(route, latest.entries)));
+    },
+    openPanel(path) {
+      if (!options?.openPanel) return false;
+      options.openPanel(path);
+      return true;
+    },
+  };
+  navigators.push(navigator);
+  hosts.set(host, navigator);
+  const unregister = registerUrlClient(navigator);
+  // The page's stack writes where it starts into its browser entry (a reload comes back to it); a panel does once it is the active one.
+  effect(() => {
+    if (navigator.active()) untrack(() => urlReplace(navigator));
+  });
   const hide = () => places.persist(screens, drawn);
   globalThis.addEventListener?.('pagehide', hide);
-  onCleanup(() => globalThis.removeEventListener?.('pagehide', hide));
+  onCleanup(() => {
+    globalThis.removeEventListener?.('pagehide', hide);
+    unregister();
+    navigators.splice(navigators.indexOf(navigator), 1);
+    if (used === navigator) used = undefined;
+  });
+
+  // Whether the screen in front takes the tab bar's place (`.replacesBottomBar()`): the bar steps aside while it is.
+  const [barReplaced, setBarReplaced] = $signal(false);
+  const replacing = (screen: Node) =>
+    setBarReplaced(
+      screen instanceof HTMLElement && screen.hasAttribute('data-replaces-bottom-bar'),
+    );
+  // What changes the screen: the entry in front.
+  const key = $derive(() => {
+    const { entries, index } = state();
+    return entries[index]!.key;
+  });
+  let placeBefore = untrack(() => state().index);
+  let first = true;
   insert(
     screens,
     $r(() => {
       const here = key();
       return untrack(() => {
         drawn = here;
-        const routes = stack();
-        const front = routes[routes.length - 1]!;
+        const { entries, index } = state();
+        const front = routeOfEntry(entries[index]!);
+        // How the screen came: forward (a push, a forward), back, or in its place; the screens fade in (`nodes.css`), and on the first one nothing moves.
+        const direction = first
+          ? 'none'
+          : index > placeBefore
+            ? 'forward'
+            : index < placeBefore
+              ? 'back'
+              : 'replace';
+        placeBefore = index;
+        screens.setAttribute('data-direction', direction);
         const draw = () =>
           front.kind === NOT_FOUND
             ? notFoundScreen(String(front.path ?? ''))
             : destination((plainRoutes() ? front.kind : front) as R);
-        // A screen pushed over another gets Back: every top toolbar drawn in it takes it (`navigationBack`), so the one that is drawn has
-        // it, whichever level of the screen's own view declared that toolbar.
-        const screen =
-          routes.length > 1
-            ? $provide([[environmentValues.navigationBack, navigationBack]], draw)
-            : draw();
+        // A screen with a screen under it gets Back: every top toolbar drawn in it takes it, so the one that is drawn has it, whichever level of the
+        // screen's own view declared that toolbar. Every view in it reads its stack from the environment (`NavigationLink`).
+        const given: (readonly [EnvironmentKey<unknown>, Value<unknown>])[] = [
+          [navigatorKey as EnvironmentKey<unknown>, navigator],
+        ];
+        if (index > 0) given.push([environmentValues.navigationBack, () => navigator.go(-1)]);
+        const screen = $provide(given, draw);
         replacing(screen);
         // The box holds the screen in front alone: its place is read from, and written to, what it holds (the screen may only be a region until it is inserted).
         places.enter(screens, here);
+        if (!first) arrived(host, announcer, screens);
+        first = false;
         return screen;
       });
     }),
   );
+  host.appendChild(announcer);
   host.appendChild(screens);
   if (tabs.length > 0) {
-    const bar = tabBar(tabs, action);
+    const bar = tabBar(tabs, action, navigator);
     host.classList.add('bl-navigation-tabs');
     effect(() => {
-      bar.hidden = stack().length > 1 || replaced();
+      bar.hidden = state().index > 0 || barReplaced();
     });
     host.appendChild(bar);
   }
   return host;
+}
+
+/**
+ * A screen has come in: its title is said to a screen reader (a live region of the stack), and the focus goes to it when the person was in this stack (or in no
+ * control at all: the link they pressed is gone), so the next Tab starts from the new screen, not from a place that was drawn away. Focus in another panel, or in
+ * a field outside the stack, stays where it is.
+ */
+function arrived(host: HTMLElement, announcer: HTMLElement, screens: HTMLElement): void {
+  queueMicrotask(() => {
+    const screen = screens.firstElementChild as HTMLElement | null;
+    if (!screen) return;
+    const title =
+      screen
+        .querySelector('.bl-top-toolbar-title-text, h1, [role="heading"]')
+        ?.textContent?.trim() ?? '';
+    announcer.textContent = title;
+    const focused = document.activeElement;
+    if (focused && focused !== document.body && !host.contains(focused)) return;
+    if (!screen.hasAttribute('tabindex')) screen.setAttribute('tabindex', '-1');
+    screen.focus({ preventScroll: true });
+  });
 }
 
 /** The screen of an address the app has no route for: what it is, and the way back to the root. */
@@ -350,7 +694,11 @@ function notFoundScreen(path: string): Node {
 }
 
 /** The tab bar: a tab is the stack's one screen, so choosing it replaces the page (and the address). */
-function tabBar(tabs: readonly TabValue[], action: TabValue | undefined): BloomElement {
+function tabBar(
+  tabs: readonly TabValue[],
+  action: TabValue | undefined,
+  navigator: Navigator,
+): BloomElement {
   const icon = (name: string) => glyphs[name] ?? glyphs.info ?? ['', undefined];
   const bar = BottomBar(
     ...tabs.map((tab) => {
@@ -358,23 +706,18 @@ function tabBar(tabs: readonly TabValue[], action: TabValue | undefined): BloomE
       return barTab(tab.title, tab.route.kind, line, filled ?? line, tab.marker);
     }),
   );
-  const navigator = front();
   (bar.$own?.selection as (binding: unknown) => void)([
     $derive(() => navigator.stack()[0]?.kind ?? ''),
     (kind: string) => {
       const route = tabs.find((tab) => tab.route.kind === kind)?.route;
-      if (!route) return;
-      const next = [route];
-      navigator.leave();
-      globalThis.history?.replaceState({ bloomStack: next }, '', routePath(route));
-      navigator.set(next);
+      if (route) navigator.reset(route);
     },
   ]);
   if (action) {
     const [line] = icon(action.icon);
     const button = FAB(Icon(line));
     button.setAttribute('aria-label', action.title);
-    button.addEventListener('click', () => navigationPush(action.route));
+    button.addEventListener('click', () => navigator.push(action.route));
     (bar.$own?.action as (content: Node) => void)(button);
   }
   return bar;
