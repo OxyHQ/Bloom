@@ -158,9 +158,11 @@ export function AvatarGroup(
     ),
     max: set('max', (v: number) => v),
     total: set('total', (v: number | null | undefined) => v),
-    spacing: set('spacing', (v: string | number) =>
-      typeof v === 'number' ? v : (tokens.space[v] ?? (Number(v) || 0)),
-    ),
+    spacing: set('spacing', (v: string | number) => {
+      if (typeof v === 'number') return v;
+      const token = tokens.space[v];
+      return typeof token === 'number' ? token : Number(v) || 0;
+    }),
     overflow: set('overflow', (v: string) => (v === 'truncate' ? 'truncate' : 'count')),
     ringColor: set('ring', (v: string) => ringCss(v) ?? 'var(--background)'),
     initials: set('initials', () => true),
