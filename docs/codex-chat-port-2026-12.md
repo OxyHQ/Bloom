@@ -2,7 +2,7 @@
 
 Pregunta del dueño: la pantalla de conversacion que hizo Codex era buena, hay que recuperar ese codigo. Alcance (precisado despues): la **conversacion** (hilo, mensajes, burbujas, typing, acciones por mensaje, composer, sugerencias, adjuntos, medios). La toolbar, la cabecera y el sidebar quedan fuera: la toolbar ya esta resuelta en la linea.
 
-Base: `claude/toolbar-rename` `a7d063ca3` (con deck-snap, menu-morph y web-next). Rama del port: **`claude/codex-chat-port`**, un commit sobre esa base.
+Base: `claude/toolbar-rename` `a7d063ca3` (con deck-snap, menu-morph y web-next). Rama del port: **`claude/codex-chat-port`**, un commit sobre esa base; el integrador la fusiono despues en `claude/toolbar-rename` (`c68890e92`), asi que ya esta en la linea.
 
 ## Resultado en una frase
 
