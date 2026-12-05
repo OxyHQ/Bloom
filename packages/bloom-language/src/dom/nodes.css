@@ -381,6 +381,11 @@
 .bl-button.bl-button-glassProminent {
   height: 36px;
 }
+/* ...unless the chain asks for the large one, which is the solid button's height (44), so a row of both is one height. */
+.bl-button.bl-button-glass.bl-button-lg,
+.bl-button.bl-button-glassProminent.bl-button-lg {
+  height: 44px;
+}
 .bl-button-glassProminent {
   --bl-fill: var(--bl-btn-bg);
 }
@@ -1229,18 +1234,18 @@
 
 body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 #root:has(> .bl-chat-shell) { block-size: 100vh; block-size: 100dvh; display: flex; flex-direction: column }
-.bl-chat-shell { --bl-chat-nav-width: min(260px, 86%); position: relative; display: grid; min-width: 0; min-height: 0; height: 100%; flex: 1; isolation: isolate; overflow: clip }
+.bl-chat-shell { --bl-chat-nav-width: min(260px, 86%); --bl-chat-pane-fill: color-mix(in srgb, var(--card) 75%, var(--background)); --bl-chat-pane-radius: 24px; --bl-chat-pane-gap: 12px; background: var(--background); position: relative; display: grid; min-width: 0; min-height: 0; height: 100%; flex: 1; isolation: isolate; overflow: clip }
 .bl-chat-nav { grid-area: 1/1; inline-size: var(--bl-chat-nav-width); min-height: 0; overflow: auto; contain: layout paint; visibility: hidden }
-.bl-chat-pane { grid-area: 1/1; display: flex; flex-direction: column; min-height: 0; min-width: 0; position: relative; background: var(--background); transition: transform 200ms ease-out, border-radius 200ms ease-out }
+.bl-chat-pane { grid-area: 1/1; display: flex; flex-direction: column; min-height: 0; min-width: 0; position: relative; background: var(--bl-chat-pane-fill); overflow: clip; transition: transform 200ms ease-out, border-radius 200ms ease-out, margin 200ms ease-out }
 .bl-chat-shield { display: none }
 .bl-chat-shell[data-open="true"] > .bl-chat-nav { visibility: visible }
-.bl-chat-shell[data-open="true"] > .bl-chat-pane { transform: translateX(var(--bl-chat-nav-width)); border-radius: 20px }
+.bl-chat-shell[data-open="true"] > .bl-chat-pane { transform: translateX(var(--bl-chat-nav-width)); border-radius: var(--bl-chat-pane-radius); margin-block: var(--bl-chat-pane-gap) }
 .bl-chat-shell:dir(rtl)[data-open="true"] > .bl-chat-pane { transform: translateX(calc(-1 * var(--bl-chat-nav-width))) }
 .bl-chat-shell[data-open="true"] > .bl-chat-shield { display: block; position: absolute; inset: 0; inset-inline-start: var(--bl-chat-nav-width) }
 @media (min-width: 1024px) {
   .bl-chat-shell { grid-template-columns: 260px minmax(0,1fr) }
   .bl-chat-nav { visibility: visible; inline-size: 100% }
-  .bl-chat-shell > .bl-chat-pane { grid-area: 1/2; transform: none !important; border-radius: 0 }
+  .bl-chat-shell > .bl-chat-pane { grid-area: 1/2; transform: none !important; border-radius: var(--bl-chat-pane-radius); margin: var(--bl-chat-pane-gap) var(--bl-chat-pane-gap) var(--bl-chat-pane-gap) 0 }
   .bl-chat-shell[data-open="true"] > .bl-chat-shield { display: none }
 }
 @media (prefers-reduced-motion: reduce) { .bl-chat-pane { transition: none } }
@@ -1775,3 +1780,9 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 
 /* A column in a row gives way when the row is short of room, and its text wraps (a view is as wide as it needs, no wider than it is offered). */
 .bl-h > .bl-v { flex-shrink: 1; min-width: 0 }
+
+/* A scroll region fills its column's width whatever the column aligns to, and a row with a growing child fills the column it is in. */
+.bl-v > .bl-scroll { align-self: stretch }
+.bl-v > .bl-h:has(> [style*="flex-grow"]) { align-self: stretch }
+/* A stack holding a view that fills the width (`.frame(width: .full)`) fills the column it is in, as a flexible child does in SwiftUI. */
+.bl-v > :is(.bl-v, .bl-h):has(> [style*="width: 100%"]) { align-self: stretch }

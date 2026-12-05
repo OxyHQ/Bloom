@@ -181,14 +181,15 @@ export function Button(...content: Child[]): BloomElement {
     setStyleClass(v);
     glass = v === 'glass' || v === 'glassProminent';
     e.classList.toggle('bl-surface', glass);
-    // A button on glass is at the input's size, whatever its chain says (`render.tsx`).
-    setSize(glass ? 'md' : size);
+    // A button on glass is at the input's size, whatever its chain says (`render.tsx`), unless it asks for the large one.
+    setSize(glass && size !== 'lg' ? 'md' : size);
     if (!toned) setTone(v === 'glass' ? 'neutral' : 'accent');
     else needPaint?.(style, tone);
   };
   const sized = (v: string) => {
     size = v;
-    if (!glass) setSize(v);
+    if (!glass || v === 'lg') setSize(v);
+    else setSize('md');
   };
   setSize('md');
   setStyle('solid');
