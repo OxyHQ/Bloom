@@ -923,6 +923,19 @@ fn on_change(shared: &Shared, changed: BTreeSet<PathBuf>) {
 }
 
 fn watch(shared: Arc<Shared>) {
+    // The compiler keeps what it read of each module on the thread that read it, and the first
+    // build read them on the pool's: compile the entry's module here once, before the first save, so
+    // that save does not pay for reading the modules it imports.
+    {
+        let site = shared.site.read().expect("the site");
+        let id = site
+            .entry_file
+            .strip_prefix(&site.env.base)
+            .unwrap_or(&site.entry_file)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let _ = site.env.load(&id);
+    }
     loop {
         std::thread::sleep(WATCH_EVERY);
         let changed = detect(&shared);
