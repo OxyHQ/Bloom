@@ -182,6 +182,16 @@ check(Boolean(find('Picked: Files')), "a row of the composer's menu is chosen");
 // With the keyboard up (the composer's field focused, the bar following it) the menu still opens at its control.
 tap(find('Message'));
 await sleep(1500);
+// A bar that follows the keyboard keeps a gap from it (8 dp by default): the pill's own padding (4 dp) and the gap lie between the
+// add button and the keyboard's top, which the window manager's input method inset says.
+{
+  // The keyboard's top is the input method's inset source in the window dump.
+  const keyboardTop = Number(adb('shell', 'dumpsys', 'window').match(/type=ime frame=\[\d+,(\d+)\]/)?.[1] ?? NaN);
+  const add = find('Add');
+  const density = Number(adb('shell', 'wm', 'density').match(/(\d+)\s*$/m)[1]) / 160;
+  const room = keyboardTop - (add.y + 47.5);
+  check(Number.isFinite(keyboardTop) && room >= 11.5 * density, `the composer keeps a gap from the keyboard it follows (${Math.round(room / density)} dp from the add button to the keyboard)`);
+}
 tap(find('Add'));
 await sleep(1500);
 check(Boolean(find('Files')) && !crashed(), "the composer's menu opens with the keyboard up");

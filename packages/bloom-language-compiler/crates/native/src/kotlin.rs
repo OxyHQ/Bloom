@@ -6493,6 +6493,12 @@ impl<'a> Emitter<'a> {
                                             "BottomToolbarKeyboard",
                                             &["hide", "visible", "follow"],
                                         ),
+                                        // `keyboardGap: 8`: the room the bar keeps from the keyboard it follows, in points.
+                                        "keyboardGap" => {
+                                            let gap = self.expr(value);
+                                            own.push(format!("bottomToolbarKeyboardGap = {gap}"));
+                                            continue;
+                                        }
                                         _ => {
                                             self.unsupported(
                                                 value.span,

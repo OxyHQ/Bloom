@@ -228,6 +228,14 @@ it in a box of the whole window around its own padded body. Checked on an emulat
 offline banner covers the band): a pixel row of a screenshot under the status bar and the cutout is the underlay's colour, in an app
 with no stack (`host-nodes-device.mjs`) and in a stack's page (`tab-bar-device.mjs`).
 
+### The gap between the composer and the keyboard (2026-12-05)
+
+`.bottomToolbar(view, { placement: "overlay", keyboard: "follow", keyboardGap: 8 })`: a bar that follows the keyboard keeps
+`keyboardGap` points (8 by default) between itself and the keyboard, as Apple's and ChatGPT's composers do; the native hosts
+draw it, and the room the bar takes (so the scroll's end) includes it. Not on the web or React Native: their `follow` is
+the platform's own (the TypeScript option documents it). Checked on an emulator with the keyboard up (`menu-device.mjs`): 12 dp
+from the add button to the keyboard (the pill's 4 and the gap's 8; without the gap, 4).
+
 ### Not asked for here
 
 `ColorPreset` cannot be made from a string, so an app that stores the person's accent as a name maps it

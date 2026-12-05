@@ -586,6 +586,11 @@ export interface ScreenBottomToolbar {
   readonly placement?: 'inset' | 'overlay';
   /** `follow` rides the keyboard and keeps the focused input above it; `hide` (default) gives way to it. */
   readonly keyboard?: 'hide' | 'visible' | 'follow';
+  /**
+   * With `follow`, the room in points the bar keeps between itself and the keyboard (8 by default, as Apple's and ChatGPT's
+   * composers do). The native hosts draw it; the web and React Native follow the keyboard as their platform does.
+   */
+  readonly keyboardGap?: number;
   /** Paint the reading edge behind an overlay, or keep the scrolling content fully visible. */
   readonly scrollEdge?: 'auto' | 'none';
 }
