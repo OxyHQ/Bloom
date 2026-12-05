@@ -493,6 +493,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  /* A section fills the column it is in, however the column aligns its other children (a page of a gemie's information was 140px wide). */
+  align-self: stretch;
 }
 .bl-ss-head {
   display: flex;
