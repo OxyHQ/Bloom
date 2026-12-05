@@ -1,0 +1,182 @@
+/** @jest-environment jsdom */
+// `AvatarGroup` on the DOM: Bloom's geometry for the stack, the row and the conversation layout, the faces
+// that are characters and the ones that are pictures, the `+N`, and the gap round each silhouette.
+jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
+
+import { inflateRawSync } from 'node:zlib';
+import {
+  AvatarGroup,
+  m$initials,
+  m$layout,
+  m$max,
+  m$motion,
+  m$overflow,
+  m$ringColor,
+  m$size,
+  m$spacing,
+  m$total,
+  mount,
+} from '../index';
+import { conversationLayout } from '../avatar-group';
+import { computeConversationLayout } from '../../../../../src/avatar-group/conversation-layout';
+import { setBavInflater } from '../agent-avatar-bav';
+
+beforeAll(() => setBavInflater((bytes) => new Uint8Array(inflateRawSync(bytes))));
+const settle = async () => {
+  for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
+};
+const hosts: (() => void)[] = [];
+function host(build: () => unknown) {
+  const el = document.createElement('div');
+  document.body.appendChild(el);
+  const dispose = mount(build as never, el);
+  hosts.push(() => (dispose(), el.remove()));
+  return el;
+}
+afterEach(() => hosts.splice(0).forEach((f) => f()));
+
+const GEMIES = [
+  { id: 'pepe', preset: 'blue_beret', color: 'violet', name: 'Pepe' },
+  { id: 'mira', preset: 'purple_heart', color: 'pink', name: 'Mira' },
+  { id: 'luna', preset: 'gus', color: 'cyan', name: 'Luna' },
+  { id: 'sol', preset: 'alfred', color: 'yellow', name: 'Sol' },
+  { id: 'noa', preset: 'lime_frog', color: 'lime', name: 'Noa' },
+];
+const box = (cell: Element) => {
+  const s = (cell as HTMLElement).style;
+  return {
+    x: Number.parseFloat(s.insetInlineStart || s.left || '0'),
+    y: Number.parseFloat(s.top || '0'),
+    d: Number.parseFloat(s.width),
+  };
+};
+
+describe('conversation layout', () => {
+  it.each([1, 2, 3, 4])('is Bloom’s own for %i faces, at 24, 40 and 72', (count) => {
+    for (const size of [24, 40, 72]) {
+      const ring = size >= 40 ? 2 : 1.5;
+      expect(conversationLayout(count, size, ring)).toEqual(computeConversationLayout(count, size, ring));
+    }
+  });
+
+  it('puts three characters in a triangle, the first in front, at the measured pixels', async () => {
+    const el = host(() =>
+      m$size(m$layout(AvatarGroup(GEMIES.slice(0, 3)), 'conversation'), 40),
+    );
+    await settle();
+    const cells = [...el.querySelectorAll('.bl-ag-cell')];
+    expect(cells).toHaveLength(3);
+    // 40 px, ring 2: a face is round(40 × 0.55) + 4 = 26, 14 of free room; the first is centred on top.
+    expect(cells.map(box)).toEqual([
+      { x: 7, y: 0, d: 26 },
+      { x: 0, y: 14, d: 26 },
+      { x: 14, y: 14, d: 26 },
+    ]);
+    expect(cells.map((c) => (c as HTMLElement).style.zIndex)).toEqual(['3', '2', '1']);
+    expect((el.firstElementChild as HTMLElement).style.width).toBe('40px');
+  });
+
+  it('draws two on a diagonal and four in a square, and truncates past four', async () => {
+    const two = host(() => m$layout(m$size(AvatarGroup(GEMIES.slice(0, 2)), 40), 'conversation'));
+    const four = host(() => m$layout(m$size(AvatarGroup(GEMIES), 40), 'conversation'));
+    await settle();
+    expect([...two.querySelectorAll('.bl-ag-cell')].map(box)).toEqual([
+      { x: 0, y: 0, d: 29 },
+      { x: 11, y: 11, d: 29 },
+    ]);
+    expect(four.querySelectorAll('.bl-ag-cell')).toHaveLength(4);
+    expect(four.querySelector('.bl-ag-more')).toBeNull();
+  });
+
+  it('shows a +N in place of the fourth only when overflow is `count`', async () => {
+    const el = host(() =>
+      m$overflow(m$layout(m$size(AvatarGroup(GEMIES), 40), 'conversation'), 'count'),
+    );
+    await settle();
+    expect(el.querySelectorAll('.bl-ag-cell')).toHaveLength(4);
+    expect(el.querySelector('.bl-ag-more')?.textContent).toBe('+2');
+    // Beside characters it is the number alone, not a chip.
+    expect(el.querySelector('.bl-ag-plain')).not.toBeNull();
+  });
+});
+
+describe('stack and row', () => {
+  it('overlaps a stack by a third of its size with a ring inside its size, the first on top', async () => {
+    const el = host(() =>
+      m$size(
+        AvatarGroup([
+          { id: 'a', name: 'Ada' },
+          { id: 'b', name: 'Bo' },
+          { id: 'c', name: 'Cy' },
+        ]),
+        32,
+      ),
+    );
+    await settle();
+    const cells = [...el.querySelectorAll('.bl-ag-cell')] as HTMLElement[];
+    expect(cells.map((c) => c.style.width)).toEqual(['32px', '32px', '32px']);
+    // round(32 / 3) = 11, and both 1 px rings: the next face sits 13 px back.
+    expect(cells.map((c) => c.style.marginInlineStart)).toEqual(['', '-13px', '-13px']);
+    expect(cells.map((c) => c.style.zIndex)).toEqual(['3', '2', '1']);
+    expect(cells[0]!.style.border).toContain('1px solid');
+  });
+
+  it('puts a row’s faces a third of their size apart, or `.spacing`, with no ring', async () => {
+    const people = [{ id: 'a' }, { id: 'b' }];
+    const a = host(() => m$layout(m$size(AvatarGroup(people), 32), 'row'));
+    const b = host(() => m$spacing(m$layout(m$size(AvatarGroup(people), 32), 'row'), 4));
+    await settle();
+    const gap = (el: Element) => (el.querySelectorAll('.bl-ag-cell')[1] as HTMLElement).style.marginInlineStart;
+    expect(gap(a)).toBe('11px');
+    expect(gap(b)).toBe('4px');
+    expect((a.querySelector('.bl-ag-cell') as HTMLElement).style.border).toBe('');
+  });
+
+  it('caps at `max` and counts to `total` in a +N chip with white digits at 36 % of the size', async () => {
+    const members = Array.from({ length: 7 }, (_, i) => ({ id: String(i) }));
+    const el = host(() => m$total(m$max(m$size(AvatarGroup(members), 40), 3), 20));
+    await settle();
+    expect(el.querySelectorAll('.bl-ag-cell:not(.bl-ag-more)')).toHaveLength(3);
+    const more = el.querySelector('.bl-ag-more') as HTMLElement;
+    expect(more.textContent).toBe('+17');
+    expect(more.style.fontSize).toBe('14px');
+    expect(more.getAttribute('aria-label')).toBe('17 more');
+  });
+
+  it('draws initials for a member with no picture, its own or its name’s', async () => {
+    const el = host(() => m$initials(AvatarGroup([{ id: 'a', name: 'Ada' }, { id: 'b', initials: 'BO' }])));
+    await settle();
+    expect(el.textContent).toBe('ABO');
+  });
+});
+
+describe('characters in a group', () => {
+  it('draws each as a character with a halo of the ring colour, named by the member', async () => {
+    const el = host(() =>
+      m$ringColor(m$layout(m$size(AvatarGroup(GEMIES.slice(0, 2)), 40), 'conversation'), 'card'),
+    );
+    await settle();
+    const faces = [...el.querySelectorAll('.bl-agent-avatar')] as HTMLElement[];
+    expect(faces.map((f) => f.getAttribute('aria-label'))).toEqual(['Pepe', 'Mira']);
+    const halo = faces[0]!.querySelector('path[data-halo]') as SVGPathElement;
+    expect(halo.style.fill).toBe('var(--card)');
+    expect(halo.getAttribute('d')!.length).toBeGreaterThan(100);
+    // 2 px of ring over a 216-unit window drawn 25 px wide: the stroke is twice the gap, in window units.
+    expect(Number(halo.getAttribute('stroke-width'))).toBeCloseTo((2 * 2 * 216) / 25, 1);
+    // The body is painted with the member's colour.
+    expect(faces[1]!.querySelector('svg > path:not([data-halo])')!.getAttribute('fill')).toBe('#fa70ab');
+  });
+
+  it('keeps a member that names no known preset a picture', async () => {
+    const el = host(() => AvatarGroup([{ id: 'x', preset: 'nobody', name: 'X' }]));
+    await settle();
+    expect(el.querySelector('.bl-agent-avatar')).toBeNull();
+    expect(el.querySelector('.bl-avatar')).not.toBeNull();
+  });
+
+  it('holds its characters still with `.motion(.never)`', async () => {
+    const el = host(() => m$motion(AvatarGroup(GEMIES.slice(0, 2)), 'never'));
+    await settle();
+    expect(el.querySelectorAll('.bl-agent-avatar').length).toBe(2);
+  });
+});

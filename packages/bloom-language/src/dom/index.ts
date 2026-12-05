@@ -84,6 +84,8 @@ export {
   Skeleton,
   SkeletonGroup,
 } from './display';
+export { AvatarGroup } from './avatar-group';
+export { AgentAvatarSelection } from './agent-avatar-selection';
 export { ImageMessage, MessageBubble, TypingBubble } from './chat';
 export { Markdown } from './markdown';
 export { VirtualList } from './list';

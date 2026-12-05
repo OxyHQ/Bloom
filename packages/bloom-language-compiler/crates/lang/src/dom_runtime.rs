@@ -86,9 +86,85 @@ pub const SOURCES: &[(&str, &str)] = &[
         "markdown-parser.generated.js",
         include_str!("../../../../bloom-language/src/dom/markdown-parser.generated.js"),
     ),
+    ("agent-avatar.ts", include_str!("../../../../bloom-language/src/dom/agent-avatar.ts")),
+    ("agent-avatar-bav.ts", include_str!("../../../../bloom-language/src/dom/agent-avatar-bav.ts")),
+    ("agent-avatar-files.ts", include_str!("../../../../bloom-language/src/dom/agent-avatar-files.ts")),
+    ("avatar-group.ts", include_str!("../../../../bloom-language/src/dom/avatar-group.ts")),
     (
-        "agent-portraits.generated.ts",
-        include_str!("../../../../bloom-language/src/dom/agent-portraits.generated.ts"),
+        "agent-avatar-selection.ts",
+        include_str!("../../../../bloom-language/src/dom/agent-avatar-selection.ts"),
+    ),
+    (
+        "agent-avatars/alfred-loops.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/agent-avatars/alfred-loops.generated.ts"),
+    ),
+    (
+        "agent-avatars/alfred-still.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/agent-avatars/alfred-still.generated.ts"),
+    ),
+    (
+        "agent-avatars/blue_beret-loops.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/agent-avatars/blue_beret-loops.generated.ts"),
+    ),
+    (
+        "agent-avatars/blue_beret-still.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/agent-avatars/blue_beret-still.generated.ts"),
+    ),
+    (
+        "agent-avatars/blue_spectacles-loops.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/agent-avatars/blue_spectacles-loops.generated.ts"),
+    ),
+    (
+        "agent-avatars/blue_spectacles-still.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/agent-avatars/blue_spectacles-still.generated.ts"),
+    ),
+    (
+        "agent-avatars/clippo-loops.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/agent-avatars/clippo-loops.generated.ts"),
+    ),
+    (
+        "agent-avatars/clippo-still.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/agent-avatars/clippo-still.generated.ts"),
+    ),
+    (
+        "agent-avatars/coral_monocle-loops.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/agent-avatars/coral_monocle-loops.generated.ts"),
+    ),
+    (
+        "agent-avatars/coral_monocle-still.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/agent-avatars/coral_monocle-still.generated.ts"),
+    ),
+    (
+        "agent-avatars/gus-loops.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/agent-avatars/gus-loops.generated.ts"),
+    ),
+    (
+        "agent-avatars/gus-still.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/agent-avatars/gus-still.generated.ts"),
+    ),
+    (
+        "agent-avatars/lime_frog-loops.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/agent-avatars/lime_frog-loops.generated.ts"),
+    ),
+    (
+        "agent-avatars/lime_frog-still.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/agent-avatars/lime_frog-still.generated.ts"),
+    ),
+    (
+        "agent-avatars/lime_headphones-loops.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/agent-avatars/lime_headphones-loops.generated.ts"),
+    ),
+    (
+        "agent-avatars/lime_headphones-still.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/agent-avatars/lime_headphones-still.generated.ts"),
+    ),
+    (
+        "agent-avatars/purple_heart-loops.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/agent-avatars/purple_heart-loops.generated.ts"),
+    ),
+    (
+        "agent-avatars/purple_heart-still.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/agent-avatars/purple_heart-still.generated.ts"),
     ),
     ("theme.ts", include_str!("../../../../bloom-language/src/dom/theme.ts")),
     ("paint.ts", include_str!("../../../../bloom-language/src/dom/paint.ts")),
