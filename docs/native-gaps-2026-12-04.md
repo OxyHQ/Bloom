@@ -307,6 +307,22 @@ written into `Icons.kt` by `icons.py`) lacked them: `.cameraSwitch` and `.flashl
 the button's own look (a filled tint when on), not a second glyph. Checked by `icons_fresh` (the glyphs are in `Icons.kt` with a path and in `Icons.named`, and the file
 is what the script writes).
 
+### A photo or a file as a `data:` URL (2026-12-05)
+
+Gemies could take a photo and hold it as an attachment but not send it: the turn sends images as `image_url` parts with a `data:` URL, and the stdlib had no
+way to read a file the picker or the camera gave. `FileData.dataURL(of: url, mimeType:, maxSide:, quality:)` (Documents.bloom) reads it into `data:<type>;base64,...`,
+and `CapturedPhoto.dataURL(maxSide: 2048, quality: 0.85)` and `PickedDocument.dataURL(maxSide: 0, quality: 0.85)` say it from the value an app holds. A file that cannot be
+read gives none. With `maxSide` an image longer than that (its longer side, in pixels) is scaled to it, turned upright by its EXIF orientation and written as a JPEG at
+`quality` (on white, a JPEG having no alpha); 0 leaves the bytes as they are. A `file:` URL has no type (the content resolver gives none), so the type is the one the program
+gives, else the provider's, else the file's first bytes (JPEG, PNG, GIF, WebP). Kotlin (`DocumentsExterns.kt`, on `BitmapFactory` and the framework's `ExifInterface`, off the main
+thread) and the DOM (`document-picker.web.ts`: `fetch` of the `blob:` URL, `createImageBitmap` with `imageOrientation: 'from-image'`, a canvas); a React Native build with no native layer throws, as
+its picker does. `Camera` now links `Documents` (`STD_DEPENDS`). What the React Native app does, read in `ask-alia-integration`: `use-image-picker.ts` takes the photo at quality 1
+and `useAttachmentIntake` reads the file whole with a `FileReader` into a `data:` URL (refusing more than 20 MB), so the RN app does not shrink the image itself; the downscale is
+offered because a phone's photo is several megabytes and the request inlines it as base64, a third larger again, and is left to the app to ask for. Checked on an emulator
+(`scripts/file-data-device.mjs`, `tests/file-data`: a 1600 x 1000 JPEG in the app's files is read whole, as image/jpeg, byte for byte; with `maxSide: 256` it is a JPEG 256 x 160, in
+proportion and 40 times smaller in characters; a missing file gives none), by jest (`stdlib-file-data.test.ts`: the web's own bytes, the given type, a canvas drawn at the side and written at the
+quality, an image under the side left alone) and `android_std_modules` (a camera app links `DocumentsExterns.kt`). Not run: a photo with an EXIF rotation (the code turns it; the test photo has none).
+
 ### The gap between the composer and the keyboard (2026-12-05)
 
 `.bottomToolbar(view, { placement: "overlay", keyboard: "follow", keyboardGap: 8 })`: a bar that follows the keyboard keeps

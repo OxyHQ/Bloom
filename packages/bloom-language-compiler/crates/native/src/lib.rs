@@ -591,7 +591,7 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("WebSocket", &["Concurrency", "Time"]),
     ("Documents", &["URL"]),
     ("Media", &["Documents", "URL"]),
-    ("Camera", &["URL"]),
+    ("Camera", &["URL", "Documents"]),
     ("JSON", &["Core", "URL", "Time", "Logger"]),
     ("URL", &["Core"]),
     ("Time", &["Core", "Localization"]),

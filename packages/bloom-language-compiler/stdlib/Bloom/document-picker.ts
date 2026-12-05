@@ -74,3 +74,13 @@ export function documentsRelease(url: string): void {
     ?.revokeObjectURL;
   if (url.startsWith('blob:') && revoke) revoke(url);
 }
+
+/** `FileData.dataURL(of:)` where Bloom has no reader (React Native without the native layer): the web's and Android's are the build's. */
+export async function documentDataURL(
+  _url: string,
+  _mimeType: string,
+  _maxSide: number,
+  _quality: number,
+): Promise<string> {
+  throw new Error('Bloom: no file reader in this build');
+}

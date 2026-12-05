@@ -75,6 +75,14 @@ public struct CapturedPhoto: Equatable {
   public let thumbnail: URL?
 }
 
+extension CapturedPhoto {
+  /// The photo as a `data:` URL for a request (see `FileData.dataURL`): its longer side is brought down to `maxSide` (2048 by
+  /// default: a phone's photo is several megabytes) and written as a JPEG at `quality`; none when the file cannot be read.
+  public func dataURL(maxSide: Int = 2048, quality: Double = 0.85) async -> String? {
+    await FileData.dataURL(of: self.url, mimeType: self.mimeType, maxSide: maxSide, quality: quality)
+  }
+}
+
 /// The camera the program drives: which one, the flash, the torch and the zoom are values it sets, and `capture()` takes a
 /// photo. Hold it in a `@State`; give it to `CameraPreview`.
 @Observable

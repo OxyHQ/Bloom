@@ -1,0 +1,26 @@
+// A file the app owns, read into a `data:` URL, whole and scaled down (`scripts/file-data-device.mjs`, which puts a photo in the app's files).
+public struct App: View {
+  @State private var whole = "waiting"
+  @State private var small = "waiting"
+  @State private var missing = "waiting"
+  public var body: some View {
+    VStack(spacing: .sm) {
+      Button("Read").onPress {
+        Task {
+          let url = URL.parse("file:///data/data/so.bloom.filedata/files/photo.jpg")
+          if let url = url {
+            if let all = await FileData.dataURL(of: url) { whole = "\(all.count) \(String(all.prefix(1500)))" }
+            if let part = await FileData.dataURL(of: url, maxSide: 256, quality: 0.8) { small = "\(part.count) \(String(part.prefix(1500)))" }
+          }
+          let nowhere = URL.parse("file:///data/data/so.bloom.filedata/files/none.jpg")
+          if let nowhere = nowhere {
+            if let nothing = await FileData.dataURL(of: nowhere) { missing = nothing } else { missing = "none" }
+          }
+        }
+      }
+      Text(whole).lineLimit(1).label("whole")
+      Text(small).lineLimit(1).label("small")
+      Text(missing).label("missing")
+    }.padding(.top, "120").padding(.horizontal, .md)
+  }
+}

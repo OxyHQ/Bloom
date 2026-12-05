@@ -71,6 +71,8 @@ fn an_app_that_uses_the_camera_declares_it_and_links_camerax() {
     }
     assert!(p.activity.contains("so.oxy.bloom.std.BloomResults.register(this)"), "{}", p.activity);
     assert!(p.files.iter().any(|f| f.ends_with("std/CameraExterns.kt")), "{:?}", p.files);
+    // A photo's `dataURL` reads the file through `FileData` (Documents.bloom): the camera links it.
+    assert!(p.files.iter().any(|f| f.ends_with("std/DocumentsExterns.kt")), "{:?}", p.files);
     assert!(!p.gradle.contains("okhttp"), "{}", p.gradle);
 }
 
