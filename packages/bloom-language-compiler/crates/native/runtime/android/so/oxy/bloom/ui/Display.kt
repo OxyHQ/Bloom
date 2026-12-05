@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -351,10 +352,10 @@ internal fun meterFraction(value: Double, max: Double): Float {
   return (value.coerceIn(0.0, max) / max).toFloat()
 }
 
-/** The bar itself, Bloom's `Meter`: a capsule [track] with the [fill] over its leading [fraction]. */
+/** The bar itself, Bloom's `Meter`: a capsule [track] with the [fill] over its leading [fraction] (a weight, no measuring). */
 @Composable
 private fun Meter(fraction: Float, thickness: Dp, fill: Color, track: Color, label: String, valueText: String) {
-  Box(
+  Row(
     Modifier
       .fillMaxWidth()
       .height(thickness)
@@ -366,22 +367,21 @@ private fun Meter(fraction: Float, thickness: Dp, fill: Color, track: Color, lab
         stateDescription = valueText
       },
   ) {
-    Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(fill))
+    if (fraction > 0f) Box(Modifier.weight(fraction).fillMaxHeight().background(fill))
+    if (fraction < 1f) Spacer(Modifier.weight(1f - fraction))
   }
 }
-
-private fun percentText(fraction: Float): String = "${Math.round(fraction * 100)}%"
 
 private val StatLabelFont = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, lineHeight = 15.6.sp)
 private val StatFooterFont = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 14.4.sp)
 private val StatPercentFont = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, lineHeight = 16.8.sp)
 
+/** The two values under a bar's ends: a weight each, the second aligned to the end. */
 @Composable
 private fun StatFooter(start: String, end: String) {
-  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(start, font = StatFooterFont, foreground = Colors.textTertiary, lines = 1, monospacedDigit = true, modifier = Modifier.weight(1f, fill = false))
-    Spacer(Modifier.weight(1f))
-    Text(end, font = StatFooterFont, foreground = Colors.textTertiary, lines = 1, monospacedDigit = true, modifier = Modifier.weight(1f, fill = false))
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(start, font = StatFooterFont, foreground = Colors.textTertiary, lines = 1, monospacedDigit = true, modifier = Modifier.weight(1f))
+    Text(end, font = StatFooterFont, foreground = Colors.textTertiary, lines = 1, monospacedDigit = true, textAlign = TextAlignment.end, modifier = Modifier.weight(1f))
   }
 }
 
@@ -405,11 +405,11 @@ fun StatBar(
 ) {
   val fraction = meterFraction(value, max)
   Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-      Text(label, font = StatLabelFont, weight = FontWeight.Medium, foreground = Colors.muted, lines = 1, modifier = Modifier.weight(1f, fill = false))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+      Text(label, font = StatLabelFont, weight = FontWeight.Medium, foreground = Colors.muted, lines = 1, modifier = Modifier.weight(1f))
       if (trailing != null) Box(Modifier.padding(start = 16.dp)) { trailing() }
     }
-    Meter(fraction, thickness, tint ?: Colors.primary, trackTint ?: Colors.popover, label, percentText(fraction))
+    Meter(fraction, thickness, tint ?: Colors.primary, trackTint ?: Colors.popover, label, "${Math.round(fraction * 100)}%")
     if (minLabel != null || maxLabel != null) StatFooter(minLabel ?: "", maxLabel ?: "")
   }
 }
@@ -430,13 +430,13 @@ fun SplitBar(
   modifier: Modifier = Modifier,
 ) {
   val fraction = meterFraction(percent, 100.0)
+  val text = "${Math.round(fraction * 100)}%"
   Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-      Text(label, font = StatLabelFont, weight = FontWeight.Medium, foreground = Colors.muted, lines = 1, modifier = Modifier.weight(1f, fill = false))
-      Spacer(Modifier.weight(1f))
-      Text(percentText(fraction), font = StatPercentFont, weight = FontWeight.Bold, foreground = Colors.foreground, lines = 1, monospacedDigit = true, tracking = -0.2 / 14)
+      Text(label, font = StatLabelFont, weight = FontWeight.Medium, foreground = Colors.muted, lines = 1, modifier = Modifier.weight(1f))
+      Text(text, font = StatPercentFont, weight = FontWeight.Bold, foreground = Colors.foreground, lines = 1, monospacedDigit = true, tracking = -0.2 / 14)
     }
-    Meter(fraction, thickness, tint ?: Colors.primary, trackTint ?: Colors.popover, label, percentText(fraction))
+    Meter(fraction, thickness, tint ?: Colors.primary, trackTint ?: Colors.popover, label, text)
     StatFooter(leftValue, rightValue)
   }
 }
@@ -473,8 +473,8 @@ private fun monotoneTangents(p: List<androidx.compose.ui.geometry.Offset>): Floa
   for (i in 1 until n - 1) {
     val h0 = p[i].x - p[i - 1].x
     val h1 = p[i + 1].x - p[i].x
-    val s0 = (p[i].y - p[i - 1].y) / (if (h0 != 0f) h0 else 0f)
-    val s1 = (p[i + 1].y - p[i].y) / (if (h1 != 0f) h1 else 0f)
+    val s0 = (p[i].y - p[i - 1].y) / h0
+    val s1 = (p[i + 1].y - p[i].y) / h1
     val q = (s0 * h1 + s1 * h0) / (h0 + h1)
     val v = (sign(s0) + sign(s1)) * minOf(Math.abs(s0), Math.abs(s1), 0.5f * Math.abs(q))
     t[i] = if (v.isNaN()) 0f else v
@@ -510,7 +510,8 @@ internal fun sparklineLine(p: List<androidx.compose.ui.geometry.Offset>, curved:
 /**
  * `Sparkline(series, { width: 50, height: 24 })`: a tiny axis-less trend line scaled to its own minimum
  * and maximum, [width] by [height] (72 by 28 by default), with a soft fill under it when [filled].
- * Decorative unless [label] names it as an image.
+ * Decorative unless [label] names it as an image. The paths and the fill's gradient are built once per
+ * size and data (`drawWithCache`); a frame only draws them, and nothing recomposes.
  */
 @Composable
 fun Sparkline(
@@ -534,47 +535,50 @@ fun Sparkline(
   } else {
     Modifier.clearAndSetSemantics { }
   }
-  androidx.compose.foundation.Canvas(modifier.size(width, height).then(named)) {
-    val strokeWidth = 1.5.dp.toPx()
-    val points = sparklinePoints(data, size.width, size.height, strokeWidth + 1.dp.toPx())
-    if (points.size < 2) return@Canvas
-    val line = sparklineLine(points, shape == ChartShape.curved)
-    if (filled) {
-      val area = androidx.compose.ui.graphics.Path().apply {
-        addPath(line)
-        lineTo(points.last().x, size.height)
-        lineTo(points.first().x, size.height)
-        close()
-      }
-      val top = points.minOf { it.y }
-      drawPath(
-        area,
-        androidx.compose.ui.graphics.Brush.verticalGradient(
-          listOf(stroke.copy(alpha = 0.24f), stroke.copy(alpha = 0f)),
-          startY = top,
-          endY = size.height,
-        ),
+  Box(
+    modifier.size(width, height).then(named).drawWithCache {
+      val strokeWidth = 1.5.dp.toPx()
+      val points = sparklinePoints(data, size.width, size.height, strokeWidth + 1.dp.toPx())
+      if (points.size < 2) return@drawWithCache onDrawBehind { }
+      val line = sparklineLine(points, shape == ChartShape.curved)
+      val area = if (filled) {
+        androidx.compose.ui.graphics.Path().apply {
+          addPath(line)
+          lineTo(points.last().x, size.height)
+          lineTo(points.first().x, size.height)
+          close()
+        }
+      } else null
+      val fill = androidx.compose.ui.graphics.Brush.verticalGradient(
+        listOf(stroke.copy(alpha = 0.24f), stroke.copy(alpha = 0f)),
+        startY = points.minOf { it.y },
+        endY = size.height,
       )
-    }
-    drawPath(
-      line,
-      stroke,
-      style = androidx.compose.ui.graphics.drawscope.Stroke(
+      val outline = androidx.compose.ui.graphics.drawscope.Stroke(
         width = strokeWidth,
         cap = androidx.compose.ui.graphics.StrokeCap.Round,
         join = androidx.compose.ui.graphics.StrokeJoin.Round,
-      ),
-    )
-  }
+      )
+      onDrawBehind {
+        if (area != null) drawPath(area, fill)
+        drawPath(line, stroke, style = outline)
+      }
+    },
+  )
 }
 
 // ---- CappedChipRow ---------------------------------------------------------------------------------
 
-/** True when [widths], wrapped greedily, stay within [maxLines] (`wrap-layout.ts`'s `fitsWithinLines`). */
-internal fun fitsWithinLines(widths: List<Int>, available: Int, gap: Int, maxLines: Int): Boolean {
+/**
+ * True when the first [count] of [widths], then [extra] when it is not negative, wrapped greedily, stay within
+ * [maxLines] (`wrap-layout.ts`'s `fitsWithinLines`). No allocation: it walks the arrays it is given.
+ */
+internal fun fitsWithinLines(widths: IntArray, count: Int, extra: Int, available: Int, gap: Int, maxLines: Int): Boolean {
   var lines = 1
   var cursor = 0
-  for (width in widths) {
+  val total = if (extra >= 0) count + 1 else count
+  for (i in 0 until total) {
+    val width = if (i < count) widths[i] else extra
     if (cursor == 0) {
       cursor = width
     } else if (cursor + gap + width <= available) {
@@ -589,22 +593,40 @@ internal fun fitsWithinLines(widths: List<Int>, available: Int, gap: Int, maxLin
 }
 
 /**
- * How many leading pills to show: all when they fit on [maxLines], else the most that fit with the
- * "+N" pill after them, so the expander never lands on a line it cannot have (`visibleChipCount`).
+ * How many leading pills of [widths] to show: all when they fit on [maxLines], else the most that fit with the
+ * "+N" pill ([moreWidth]) after them, so the expander never lands on a line it cannot have.
  */
-internal fun visibleChipCount(widths: List<Int>, moreWidth: Int, available: Int, gap: Int, maxLines: Int): Int {
-  if (fitsWithinLines(widths, available, gap, maxLines)) return widths.size
-  for (count in widths.size - 1 downTo 0) {
-    if (fitsWithinLines(widths.take(count) + moreWidth, available, gap, maxLines)) return count
+internal fun visibleChipCount(widths: IntArray, count: Int, moreWidth: Int, available: Int, gap: Int, maxLines: Int): Int {
+  if (fitsWithinLines(widths, count, -1, available, gap, maxLines)) return count
+  for (shown in count - 1 downTo 0) {
+    if (fitsWithinLines(widths, shown, moreWidth, available, gap, maxLines)) return shown
   }
   return 0
 }
 
+/** What a layout pass of the row works in, kept between passes and grown only when the row gains pills. */
+private class ChipRowScratch {
+  var widths = IntArray(0)
+  var rowOf = IntArray(0)
+  var rowHeights = IntArray(0)
+  var placeables = arrayOfNulls<androidx.compose.ui.layout.Placeable>(0)
+
+  fun ensure(n: Int) {
+    if (widths.size >= n) return
+    widths = IntArray(n)
+    rowOf = IntArray(n)
+    rowHeights = IntArray(n)
+    placeables = arrayOfNulls(n)
+  }
+}
+
 /**
  * `CappedChipRow { Chip(…) … }`: a wrapping row of pills that holds to [lines] (two by default), a trailing
- * "+N" pill for what does not fit; pressing it shows the rest, for good. [spacing] is the gap between
- * pills across and down. Each pill is measured once, as the row wraps them (a pill is never wider
- * than the row); the ones past the fit are not placed, so they take no room, no touch and no reading.
+ * "+N" pill for what does not fit; pressing it shows the rest, for good. [spacing] is the gap between pills
+ * across and down. One layout pass measures each pill (never wider than the row) and places the leading ones
+ * that fit with the "+N" pill after them; the others are not placed, so they take no room, no touch and no
+ * reading. The pass works in arrays kept between passes and writes the hidden count only when it changes: the
+ * "+N" pill's label is the one recomposition a change of width costs, and none comes of a frame.
  */
 @Composable
 fun CappedChipRow(
@@ -614,51 +636,90 @@ fun CappedChipRow(
   content: @Composable () -> Unit,
 ) {
   val expanded = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-  androidx.compose.ui.layout.SubcomposeLayout(modifier) { constraints ->
-    val gap = spacing.roundToPx()
-    val available = constraints.maxWidth
-    val loose = androidx.compose.ui.unit.Constraints(maxWidth = available)
-    val items = subcompose("items", content).map { it.measure(loose) }
-    val widths = items.map { it.width }
-    fun more(hidden: Int) = subcompose("more$hidden") {
+  val hidden = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+  val scratch = androidx.compose.runtime.remember { ChipRowScratch() }
+  androidx.compose.ui.layout.Layout(
+    content = {
+      content()
+      val more = hidden.intValue
       Chip(
-        label = "+$hidden",
+        label = "+$more",
         style = ChipStyle.subtle,
         size = ChipSize.md,
         modifier = Modifier
-          .semantics { contentDescription = "Show $hidden more" }
+          .semantics { contentDescription = "Show $more more" }
           .clickable(role = Role.Button) { expanded.value = true },
       )
-    }.map { it.measure(loose) }
-    val widest = if (items.isEmpty()) emptyList() else more(items.size)
-    val visible = if (expanded.value || items.isEmpty()) items.size else
-      visibleChipCount(widths, widest.firstOrNull()?.width ?: 0, available, gap, lines.toInt())
-    val hidden = items.size - visible
-    val shown = items.take(visible) + (if (hidden > 0) more(hidden) else emptyList())
-    // Greedy flex-wrap, each line centred on its tallest pill.
-    val rows = mutableListOf<MutableList<androidx.compose.ui.layout.Placeable>>()
+    },
+    modifier = modifier,
+  ) { measurables, constraints ->
+    val gap = spacing.roundToPx()
+    val available = constraints.maxWidth
+    val loose = androidx.compose.ui.unit.Constraints(maxWidth = available)
+    val n = measurables.size - 1
+    scratch.ensure(n + 1)
+    val widths = scratch.widths
+    val placeables = scratch.placeables
+    for (i in 0..n) {
+      val p = measurables[i].measure(loose)
+      placeables[i] = p
+      widths[i] = p.width
+    }
+    val moreWidth = widths[n]
+    val shown = if (expanded.value) n else visibleChipCount(widths, n, moreWidth, available, gap, lines.toInt())
+    val rest = n - shown
+    // The "+N" pill follows the shown ones, and is placed once its label has caught up with the count.
+    if (hidden.intValue != rest) hidden.intValue = rest
+    val withMore = rest > 0 && hidden.intValue == rest
+    val placed = if (withMore) shown + 1 else shown
+    if (withMore) {
+      placeables[shown] = placeables[n]
+      widths[shown] = moreWidth
+    }
+    // Greedy flex-wrap, each line centred on its tallest pill: rows first, then positions.
+    val rowOf = scratch.rowOf
+    val rowHeights = scratch.rowHeights
+    var rows = 0
     var cursor = 0
-    for (p in shown) {
-      if (rows.isEmpty() || cursor + gap + p.width > available) {
-        rows.add(mutableListOf(p))
+    for (i in 0 until placed) {
+      val p = placeables[i]!!
+      if (rows == 0 || cursor + gap + p.width > available) {
+        rowHeights[rows] = 0
+        rows += 1
         cursor = p.width
       } else {
-        rows.last().add(p)
         cursor += gap + p.width
       }
+      rowOf[i] = rows - 1
+      if (p.height > rowHeights[rows - 1]) rowHeights[rows - 1] = p.height
     }
-    val heights = rows.map { row -> row.maxOf { it.height } }
-    val total = heights.sum() + gap * Math.max(0, rows.size - 1)
-    val width = if (constraints.hasBoundedWidth) constraints.maxWidth else rows.maxOfOrNull { row -> row.sumOf { it.width } + gap * (row.size - 1) } ?: 0
+    var total = 0
+    for (r in 0 until rows) total += rowHeights[r]
+    if (rows > 1) total += gap * (rows - 1)
+    val width = if (constraints.hasBoundedWidth) available else {
+      var widest = 0
+      var line = 0
+      var row = -1
+      for (i in 0 until placed) {
+        if (rowOf[i] != row) { row = rowOf[i]; line = 0 } else line += gap
+        line += widths[i]
+        if (line > widest) widest = line
+      }
+      widest
+    }
     layout(width, total.coerceIn(constraints.minHeight, constraints.maxHeight)) {
       var y = 0
-      rows.forEachIndexed { index, row ->
-        var x = 0
-        for (p in row) {
-          p.placeRelative(x, y + (heights[index] - p.height) / 2)
-          x += p.width + gap
+      var x = 0
+      var row = -1
+      for (i in 0 until placed) {
+        val p = placeables[i]!!
+        if (rowOf[i] != row) {
+          if (row >= 0) y += rowHeights[row] + gap
+          row = rowOf[i]
+          x = 0
         }
-        y += heights[index] + gap
+        p.placeRelative(x, y + (rowHeights[row] - p.height) / 2)
+        x += p.width + gap
       }
     }
   }

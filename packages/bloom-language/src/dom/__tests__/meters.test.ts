@@ -110,8 +110,9 @@ describe('SplitBar', () => {
 describe('Sparkline', () => {
   const paths = (host: HTMLElement) => Array.from(host.querySelectorAll('path'));
 
-  it('draws a decorative filled curve scaled to its own range, 72 by 28 by default', () => {
+  it('draws a decorative filled curve scaled to its own range, 72 by 28 by default', async () => {
     const { host, dispose } = mounted(() => Sparkline([1, 3, 2, 5]));
+    await Promise.resolve();
     const root = host.querySelector('.bl-sparkline') as HTMLElement;
     expect(root.getAttribute('aria-hidden')).toBe('true');
     expect(root.style.width).toBe('72px');
@@ -122,29 +123,50 @@ describe('Sparkline', () => {
     dispose();
   });
 
-  it('has the same points on the same data as the React sparkline (a flat series sits on the middle line)', () => {
+  it('has the same points on the same data as the React sparkline (a flat series sits on the middle line)', async () => {
     const { host, dispose } = mounted(() =>
       m$shape(Sparkline([4, 4, 4], { width: 50, height: 24 }), 'sharp'),
     );
+    await Promise.resolve();
     const line = paths(host).pop();
     expect(line?.getAttribute('d')).toBe('M2.5,12L25,12L47.5,12');
     expect((host.querySelector('.bl-sparkline') as HTMLElement).style.width).toBe('50px');
     dispose();
   });
 
-  it('draws nothing under two points, and no fill when it is not filled', () => {
+  it('draws nothing under two points, and no fill when it is not filled', async () => {
     const one = mounted(() => Sparkline([1]));
+    await Promise.resolve();
     expect(one.host.querySelector('svg')).toBeNull();
     one.dispose();
     const bare = mounted(() => m$filled(Sparkline([1, 2]), false));
-    expect(paths(bare.host)).toHaveLength(1);
+    await Promise.resolve();
+    expect(paths(bare.host).filter((p) => p.style.display !== 'none')).toHaveLength(1);
     bare.dispose();
   });
 
-  it('takes its tone and is an image when it is named', () => {
+  it('is built once and updates its paths in place when the data changes', async () => {
+    const [series, setSeries] = $signal<number[]>([1, 2, 3]);
+    const { host, dispose } = mounted(() => Sparkline(series));
+    await Promise.resolve();
+    const svg = host.querySelector('svg');
+    const line = paths(host).pop();
+    const before = line?.getAttribute('d');
+    setSeries([3, 1, 2]);
+    // The signal's effect runs on a microtask, and the draw it asks for on the next.
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(host.querySelector('svg')).toBe(svg);
+    expect(paths(host).pop()).toBe(line);
+    expect(line?.getAttribute('d')).not.toBe(before);
+    dispose();
+  });
+
+  it('takes its tone and is an image when it is named', async () => {
     const { host, dispose } = mounted(() =>
       m$tint(Sparkline([1, 2], { accessibilityLabel: 'Trend' }), 'negative'),
     );
+    await Promise.resolve();
     const root = host.querySelector('.bl-sparkline') as HTMLElement;
     expect(root.style.color).toBe('var(--error-text)');
     expect(root.getAttribute('role')).toBe('img');

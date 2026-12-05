@@ -4053,16 +4053,21 @@ body:has(> #root > .bl-chat-shell) {
   align-self: stretch;
   min-width: 0;
 }
-.bl-statbar-row,
-.bl-statbar-foot {
-  display: flex;
+.bl-statbar-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
+  column-gap: 8px;
+}
+.bl-statbar-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 8px;
+}
+.bl-statbar-foot > span:last-child {
+  text-align: end;
 }
 .bl-statbar-label {
-  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4074,9 +4079,11 @@ body:has(> #root > .bl-chat-shell) {
 }
 .bl-statbar-trailing {
   margin-left: 8px;
-  flex: none;
   display: inline-flex;
   align-items: center;
+}
+.bl-statbar-trailing[hidden] {
+  display: none;
 }
 .bl-statbar-percent {
   font-size: 14px;
