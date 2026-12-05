@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import so.oxy.bloom.std.Binding
@@ -50,8 +51,12 @@ fun KeyboardOverlay(presented: Binding<Boolean>, content: @Composable () -> Unit
   val parent = rememberCompositionContext()
   val close by rememberUpdatedState { presented.set(false) }
   val slot by rememberUpdatedState(content)
-  val ime by rememberUpdatedState(WindowInsets.ime.getBottom(density))
-  val navigation by rememberUpdatedState(WindowInsets.navigationBars.getBottom(density))
+  // The parent window's insets, read where they are used (the frame's layout and draw), never while composing: the keyboard moves them
+  // every frame as it rises, and the accessory's content must not recompose for that. The dialog's own window has no insets to read.
+  val imeInsets = WindowInsets.ime
+  val navigationInsets = WindowInsets.navigationBars
+  val ime: Density.() -> Int = { imeInsets.getBottom(this) }
+  val navigation: Density.() -> Int = { navigationInsets.getBottom(this) }
   DisposableEffect(host, context, parent) {
     val dialog = ComponentDialog(context, android.R.style.Theme_Material_NoActionBar)
     dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -95,13 +100,13 @@ fun KeyboardOverlay(presented: Binding<Boolean>, content: @Composable () -> Unit
 }
 
 @Composable
-private fun KeyboardOverlayFrame(ime: Int, navigation: Int, reveal: () -> Float, close: () -> Unit, content: @Composable () -> Unit) {
+private fun KeyboardOverlayFrame(ime: Density.() -> Int, navigation: Density.() -> Int, reveal: () -> Float, close: () -> Unit, content: @Composable () -> Unit) {
   RecomposeProbe.hit("KeyboardOverlayFrame")
   val backdrop = Colors.background
   val veil = backdrop.copy(alpha = if (increasedControlContrast()) .82f else .54f)
-  val clearance = with(LocalDensity.current) { maxOf(ime, navigation).toDp() }
   Box(Modifier.fillMaxSize().graphicsLayer { alpha = reveal() }.semantics { dismiss { close(); true } }) {
     Box(Modifier.matchParentSize().pointerInput(close) { detectTapGestures { close() } }.drawWithCache {
+      val ime = ime().toFloat()
       val edge = (size.height - ime).coerceIn(0f, size.height)
       if (size.height <= 0f) return@drawWithCache onDrawBehind { }
       // Keep the controls on their own theme background. Fade across the IME beyond them.
@@ -118,7 +123,7 @@ private fun KeyboardOverlayFrame(ime: Int, navigation: Int, reveal: () -> Float,
       val shade = Brush.verticalGradient(*gradient.toTypedArray())
       onDrawBehind { drawRect(shade) }
     })
-    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = clearance)
+    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().footPadding { maxOf(ime(), navigation()) }
       .graphicsLayer {
         transformOrigin = TransformOrigin(.5f, 1f)
         val scale = .97f + .03f * reveal()
