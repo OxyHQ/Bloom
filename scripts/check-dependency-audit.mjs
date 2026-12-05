@@ -71,6 +71,12 @@ export const ACKNOWLEDGED_PACKAGES = [
     reason: `${TOOLING} Reads the repository's own browserslist targets at build time.`,
   },
   {
+    package: 'cross-spawn',
+    reachedBy:
+      'expo > @expo/spawn-async; react-native > @react-native/debugger-shell; react-native-builder-bob; jest > execa; foreground-child (glob)',
+    reason: `${TOOLING} The advisory (GHSA-w3gc-668g-rf8f) is a command injection on Windows when a command is not a plain program name or path; the repository's own tooling spawns fixed programs, and it is pinned by an override (package.json). Acknowledged on 2026-12-05 because it surfaced after the last green run on main, not because of a dependency this change added.`,
+  },
+  {
     package: 'compression',
     reachedBy: 'expo > @expo/cli',
     reason: `${TOOLING} The local Expo dev server's response compression, never deployed.`,
