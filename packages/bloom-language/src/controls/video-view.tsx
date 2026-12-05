@@ -14,6 +14,7 @@ import {
   videoPause,
   videoPlay,
   videoPlayerOf,
+  videoPlayRequested,
   videoRelease,
 } from './video-pool';
 
@@ -117,6 +118,13 @@ function LanguageVideo({
     if (shouldPlay) videoPlay(model);
     else videoPause(model);
   }, [autoplay, shouldPlay, model]);
+  // The player is asked to play before this view draws it (the pool makes it on `videoPlay`):
+  // expo-video on the web plays the `<video>` its view mounted, so that first `play()` reached no
+  // element and the video sat on its first frame. Once the view has drawn this player (its own
+  // effects ran first), play it again if it was asked to.
+  useEffect(() => {
+    if (player && videoPlayRequested(model)) player.play();
+  }, [player, model]);
   const playing = useSyncExternalStore(
     (listener) => model.$subscribe(['isPlaying'], listener),
     () => model.isPlaying,

@@ -1,7 +1,8 @@
 // `if let` in a view's body (Swift's condition list too): an optional state unwrapped, its arm
 // drawn while it holds, and what the arm draws from the name following the state while it stays
 // drawn. "Load" gives the list, "Add" grows it (the arm stays, its count and rows follow),
-// "Clear" empties it (the condition list's second clause fails), "Forget" makes it `none`.
+// "Clear" empties it (the condition list's second clause fails), "Forget" makes it `none`. A
+// ternary of two views is the same branch as an `if … else`, switched when the note comes and goes.
 
 public struct Unwrapped: View {
   @State private var names: [String]? = none
@@ -21,6 +22,7 @@ public struct Unwrapped: View {
         if let note {
           Text("Note: \(note)").testID("note")
         }
+        note == none ? Text("No note").foreground(.muted).testID("noted") : Text("Has a note").testID("noted")
         HStack(spacing: .sm) {
           Button("Load") { names = ["Ada", "Grace"]; note = "loaded" }.testID("load")
           Button("Add") { names = (names ?? []) + ["Linus"] }.testID("add")

@@ -175,7 +175,7 @@ internal class Databases(private val context: Context) {
      * The cursor's rows, framed so that no text is escaped or scanned (each cell is one bulk
      * copy): `<columns>;`, each column's name as `<length>:<name>`, then each row's cells in
      * order: `s<length>:<text>`, `i<integer>;`, `f<real>;` or `n` (null; a blob reads as null).
-     * `models.ts`'s `decodeRows` reads it back into row objects.
+     * `data-sql.ts`'s `decodeRows` reads it back into row objects.
      */
     private fun rows(cursor: Cursor): String {
       val names = cursor.columnNames
