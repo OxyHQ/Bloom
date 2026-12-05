@@ -2771,7 +2771,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .none }
   }
 
-  /// `role`: 18 token(s).
+  /// `role`: 19 token(s).
   public enum Role: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case button = "button"
     case link = "link"
@@ -2791,6 +2791,7 @@ public enum Tokens {
     case summary = "summary"
     case option = "option"
     case listbox = "listbox"
+    case region = "region"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .button }

@@ -500,7 +500,8 @@
       "imagebutton",
       "summary",
       "option",
-      "listbox"
+      "listbox",
+      "region"
     ],
     "buttonShape": ["circle", "pill", "fit"],
     "fabShape": ["circle", "rounded", "squircle"],

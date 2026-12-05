@@ -625,7 +625,7 @@ impl Emitter<'_> {
                 "image" => "accessibilityAddTraits(.isImage)",
                 "text" => "accessibilityAddTraits(.isStaticText)",
                 "summary" => "accessibilityAddTraits(.isSummaryElement)",
-                "list" | "listbox" | "radiogroup" => "accessibilityElement(children: .contain)",
+                "list" | "listbox" | "radiogroup" | "region" => "accessibilityElement(children: .contain)",
                 "none" => return String::new(),
                 _ => return self.unsupported(span, format!("the '{role}' accessibility role")),
             };
