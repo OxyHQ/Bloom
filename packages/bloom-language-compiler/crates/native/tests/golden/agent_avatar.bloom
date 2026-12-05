@@ -11,7 +11,7 @@ public struct Team: View {
       AgentAvatar({ preset: "blue_beret" }).size(.xl).label("Gemie").portrait()
       AgentAvatar({ preset: preset, color: "violet", accessory: "crown" })
       AgentAvatar({ preset: "purple_heart", bodyColor: "#00b1ff" }, { reactionKey: reaction, workingKey: reaction }).interactive()
-      AgentAvatar({ preset: "gus", color: accent }).paused()
+      AgentAvatar({ preset: "gus", color: accent }).paused(true)
     }
   }
 }
