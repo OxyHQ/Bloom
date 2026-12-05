@@ -14,7 +14,7 @@ public struct ScrollView<Content: View>: View {
   public var body: some View {
     SwiftUI.ScrollView(.vertical, showsIndicators: indicators) {
       BloomFlexLayout(axis: .vertical) { content }
-        // The offset for the chrome over it (the header's scrim), on every iOS: the content's
+        // The offset for the chrome over it (the top toolbar's scrim), on every iOS: the content's
         // top in the scroll view's own space.
         .background {
           GeometryReader { proxy in
@@ -97,6 +97,12 @@ public struct VirtualList<Item, Row: View>: View {
   }
 
   @State private var offset = 0.0
+  @Namespace private var listSpace
+
+  private var legacyOffset: Bool {
+    if #available(iOS 18, macOS 15, *) { return false }
+    return true
+  }
 
   struct Entry: Identifiable {
     let id: AnyHashable
@@ -107,13 +113,32 @@ public struct VirtualList<Item, Row: View>: View {
     let entries = items.indices.map { Entry(id: id($0, items[$0]), index: $0) }
     List(entries) { entry in
       row(VirtualListRow(item: items[entry.index], index: entry.index))
+        .background {
+          if legacyOffset && entry.index == 0 {
+            GeometryReader { proxy in
+              SwiftUI.Color.clear.preference(key: FirstVisibleRowTop.self, value: proxy.frame(in: .named(listSpace)).minY)
+            }
+          }
+        }
         .listRowInsets(EdgeInsets())
         .listRowSeparator(.hidden)
         .listRowBackground(SwiftUI.Color.clear)
     }
     .listStyle(.plain)
+    .coordinateSpace(name: listSpace)
+    .onPreferenceChange(FirstVisibleRowTop.self) { top in
+      guard legacyOffset else { return }
+      // Off-screen rows are recycled. Once the first row leaves, the list still owns
+      // a downward drag until it returns to its top. Modern OSes report exact geometry.
+      offset = top.map { max(0, -$0) } ?? (items.isEmpty ? 0 : 1)
+    }
     .scrollContentBackground(.hidden)
     .bloomReportsScrollOffset($offset)
   }
+}
+
+private struct FirstVisibleRowTop: PreferenceKey {
+  static let defaultValue: CGFloat? = nil
+  static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) { value = value ?? nextValue() }
 }
 #endif

@@ -56,7 +56,7 @@ import so.oxy.bloom.std.Binding
  * `SettingsSection(label) { … }`: a labelled block, Bloom's `SettingsSection`. The heading (the
  * label in `body-2-medium`, the secondary text; `.description` under it, 2 apart, in
  * `body-2-regular`, the tertiary text; both `inset` from the sides, 12 by default) sits 8 above
- * the rows, which are 8 apart. `.trailing { … }` is an action at the header's end, bottom-aligned
+ * the rows, which are 8 apart. `.trailing { … }` is an action at the top toolbar's end, bottom-aligned
  * with the heading, 12 from it. An empty label or description draws nothing, as React's falsy one.
  */
 @Composable
@@ -104,7 +104,10 @@ fun SettingsSection(
   }
 }
 
-/** The native settings field and its single-choice sheet (settings-select-parts, select/Select). */
+/**
+ * The native settings field and its choices (settings-select-parts, select/Select): a menu under the control, checked at
+ * the current choice, or the single-choice sheet for a long list or `.menuStyle(.sheet)`.
+ */
 @Composable
 fun <T> SettingsSelect(
   label: String,
@@ -115,6 +118,7 @@ fun <T> SettingsSelect(
   compact: Boolean = true,
   size: ControlSize = ControlSize.md,
   disabled: Boolean = false,
+  menuStyle: MenuStyle = MenuStyle.platform,
   modifier: Modifier = Modifier,
 ) {
   val value = selection.get()
@@ -131,59 +135,103 @@ fun <T> SettingsSelect(
   }
   val show = { open = true }
   val ink = if (enabled) Colors.foreground else Colors.textTertiary
-  Row(
-    modifier
-      .shadow(if (enabled) 1.dp else 0.dp, CircleShape)
-      .background(Colors.surface, CircleShape)
-      .border(1.dp, Colors.input, CircleShape)
-      .clip(CircleShape)
-      .clearAndSetSemantics {
-        role = Role.Button
-        contentDescription = label
-        stateDescription = display
-        if (enabled) onClick { show(); true } else markDisabled()
-      }
-      .clickable(enabled = enabled, role = Role.Button, onClick = show)
-      .heightIn(min = 44.dp)
-      .padding(horizontal = geometry.side.dp, vertical = if (compact) 5.dp else geometry.block.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else geometry.gap.dp),
-  ) {
-    BasicText(
-      display,
-      modifier = Modifier.weight(1f, fill = false),
-      style = rampStyle(geometry.font, ink),
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-    )
-    SelectChevron(geometry.glyph.dp, Colors.muted)
-  }
-  BloomSheet(open = open && enabled, onOpenChange = { open = it }, label = label) {
-    Text(label, font = Font.title2Semibold, modifier = Modifier.padding(vertical = 8.dp))
-    LazyColumn(
-      modifier = Modifier.selectableGroup(),
-      verticalArrangement = Arrangement.spacedBy(MenuGeometry.rowGap),
+  // The pill: on the glass menu the menu's own anchor takes the tap, so it is not a button of its own there.
+  val pill: @Composable (Boolean) -> Unit = { interactive ->
+    Row(
+      Modifier
+        .shadow(if (enabled) 1.dp else 0.dp, CircleShape)
+        .background(Colors.surface, CircleShape)
+        .border(1.dp, Colors.input, CircleShape)
+        .clip(CircleShape)
+        .clearAndSetSemantics {
+          role = Role.Button
+          contentDescription = label
+          stateDescription = display
+          if (enabled) onClick { show(); true } else markDisabled()
+        }
+        .then(if (interactive) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = show) else Modifier)
+        .heightIn(min = 44.dp)
+        .padding(horizontal = geometry.side.dp, vertical = if (compact) 5.dp else geometry.block.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else geometry.gap.dp),
     ) {
-      items(items, key = itemValue) { item ->
+      BasicText(
+        display,
+        modifier = Modifier.weight(1f, fill = false),
+        style = rampStyle(geometry.font, ink),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      SelectChevron(geometry.glyph.dp, Colors.muted)
+    }
+  }
+  // The engine's glass menu where the device draws it: the current choice checked, the panel grown out of the control.
+  if (enabled && menuStyle != MenuStyle.sheet && items.size <= AnchoredMenuGeometry.LONG && supportsGlassMenu()) {
+    GlassMenu(trigger = { pill(false) }, presented = null, label = label, modifier = modifier) {
+      for (item in items) {
         val option = itemValue(item)
-        val chosen = option == value
-        Row(
-          Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(MenuGeometry.corner))
-            .background(if (chosen) Colors.surface else Color.Transparent)
-            .selectable(selected = chosen, enabled = enabled, role = Role.RadioButton) {
-              open = false
-              selection.set(option)
-            }
-            .heightIn(min = MenuGeometry.rowHeight)
-            .padding(horizontal = MenuGeometry.rowInset, vertical = MenuGeometry.rowBlock),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text(itemLabel(item), font = geometry.font, lines = 1, modifier = Modifier.weight(1f))
-          if (chosen) Icon(Icons.check, foreground = Colors.muted, modifier = Modifier.size(MenuGeometry.tick))
+        Item(itemLabel(item), checked = option == value, onPress = { selection.set(option) })
+      }
+    }
+    return
+  }
+  // The menu is placed against this box: the control's.
+  Box(modifier) {
+  pill(true)
+  // A short list is a menu under the control (Apple's picker in menu mode): the current choice checked, grown out of the
+  // control, closed by Back or a press outside. A long list is a sheet to scroll.
+  if (menuStyle != MenuStyle.sheet && items.size <= AnchoredMenuGeometry.LONG) {
+    AnchoredMenu(open = open && enabled, onOpenChange = { open = it }, label = label) {
+      Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(MenuGeometry.rowGap)) {
+        for (item in items) SelectRow(item, itemValue, itemLabel, value, geometry.font, enabled) {
+          open = false
+          selection.set(it)
         }
       }
     }
+  } else {
+    BloomSheet(maxWidth = SheetGeometry.pickerWidth, open = open && enabled, onOpenChange = { open = it }, label = label) {
+      Text(label, font = Font.title2Semibold, modifier = Modifier.padding(vertical = 8.dp))
+      LazyColumn(
+        modifier = Modifier.selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(MenuGeometry.rowGap),
+      ) {
+        items(items, key = itemValue) { item ->
+          SelectRow(item, itemValue, itemLabel, value, geometry.font, enabled) {
+            open = false
+            selection.set(it)
+          }
+        }
+      }
+    }
+  }
+  }
+}
+
+/** One choice of a select: its label, a check when it is the current one. */
+@Composable
+private fun <T> SelectRow(
+  item: T,
+  itemValue: (T) -> String,
+  itemLabel: (T) -> String,
+  value: String,
+  font: TextStyle,
+  enabled: Boolean,
+  choose: (String) -> Unit,
+) {
+  val option = itemValue(item)
+  val chosen = option == value
+  Row(
+    Modifier.fillMaxWidth()
+      .clip(RoundedCornerShape(MenuGeometry.corner))
+      .background(if (chosen) Colors.surface else Color.Transparent)
+      .selectable(selected = chosen, enabled = enabled, role = Role.RadioButton) { choose(option) }
+      .heightIn(min = MenuGeometry.rowHeight)
+      .padding(horizontal = MenuGeometry.rowInset, vertical = MenuGeometry.rowBlock),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(itemLabel(item), font = font, lines = 1, modifier = Modifier.weight(1f))
+    if (chosen) Icon(Icons.check, foreground = Colors.muted, modifier = Modifier.size(MenuGeometry.tick))
   }
 }
 

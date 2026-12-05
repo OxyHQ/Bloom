@@ -42,8 +42,8 @@ it.each(['panel', 'rail'] as const)(
             <Sidebar
               testID="side"
               variant={variant}
-              header={<div data-testid="fixed-header" />}
-              footer={<div data-testid="fixed-footer" />}
+              topToolbar={<div data-testid="fixed-top-toolbar" />}
+              bottomToolbar={<div data-testid="fixed-bottom-toolbar" />}
               showThemeToggle={false}
               showSearch={false}
               items={[{ key: 'page', label: 'Page', icon: RiHomeLine }]}
@@ -54,11 +54,11 @@ it.each(['panel', 'rail'] as const)(
       expect(host.querySelectorAll('[data-bloom-scroll-area]')).toHaveLength(1);
       expect(host.querySelectorAll('[data-bloom-scrollbar-thumb]')).toHaveLength(1);
       const owner = host.querySelector('[data-bloom-scroll-area]')!;
-      expect(owner.querySelector('[data-testid="fixed-footer"]')).not.toBeNull();
-      expect(host.querySelector('[data-testid="fixed-footer"]')).not.toBeNull();
+      expect(owner.querySelector('[data-testid="fixed-bottom-toolbar"]')).not.toBeNull();
+      expect(host.querySelector('[data-testid="fixed-bottom-toolbar"]')).not.toBeNull();
       if (variant === 'panel') {
-        expect(host.querySelector('[data-testid="fixed-header"]')).not.toBeNull();
-        expect(owner.querySelector('[data-testid="fixed-header"]')).not.toBeNull();
+        expect(host.querySelector('[data-testid="fixed-top-toolbar"]')).not.toBeNull();
+        expect(owner.querySelector('[data-testid="fixed-top-toolbar"]')).not.toBeNull();
       }
       expect(host.querySelector('[data-bloom-sidebar-scroll]')).toBeNull();
     } finally {

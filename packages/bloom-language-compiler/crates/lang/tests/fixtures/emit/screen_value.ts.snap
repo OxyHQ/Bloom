@@ -4,7 +4,7 @@ import { jsx as $jsx } from "react/jsx-runtime";
 import type { ComponentProps } from "react";
 import { StrictMode, Suspense } from "react";
 
-const $view0 = Text("loading").header(false);
+const $view0 = Text("loading").topToolbar(false);
 const Loading = screen(function Loading() {
 "use no memo";
 return $view0;

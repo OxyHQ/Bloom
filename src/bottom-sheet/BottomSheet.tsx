@@ -4,6 +4,7 @@ import { Modal, Platform, StyleSheet } from 'react-native';
 
 import { BlurWindow } from '../blur/blur-target';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { PresentationSurface } from '../floating/lens/lens-cover';
 import { getNativeLens } from '../floating/lens/native-lens';
 import { OverlayRoot } from '../overlay';
 import { Portal } from '../portal';
@@ -89,7 +90,13 @@ function SheetKeyboardSync({ keyboardHeight }: { keyboardHeight: SharedValue<num
  * cross the Modal's native-window boundary, so pan gestures need their own root
  * here). No `<KeyboardProvider>`: see `SheetKeyboardSync`.
  */
-function ModalShell({ visible, onRequestClose, keyboardHeight, children }: BottomSheetShellProps) {
+function ModalShell({
+  visible,
+  onRequestClose,
+  keyboardHeight,
+  surfaceFill,
+  children,
+}: BottomSheetShellProps) {
   return (
     <Modal
       visible={visible}
@@ -108,7 +115,9 @@ function ModalShell({ visible, onRequestClose, keyboardHeight, children }: Botto
             */}
       <BlurWindow>
         <SheetKeyboardSync keyboardHeight={keyboardHeight} />
-        <GestureHandlerRootView style={styles.rootView}>{children}</GestureHandlerRootView>
+        <GestureHandlerRootView style={styles.rootView}>
+          <PresentationSurface fill={surfaceFill}>{children}</PresentationSurface>
+        </GestureHandlerRootView>
       </BlurWindow>
     </Modal>
   );
@@ -130,12 +139,13 @@ function AppWindowShell({
   visible,
   onRequestClose,
   keyboardHeight,
+  surfaceFill,
   children,
 }: BottomSheetShellProps) {
   if (!visible) return null;
   return (
     <Portal>
-      <OverlayRoot onRequestClose={onRequestClose} modal>
+      <OverlayRoot onRequestClose={onRequestClose} surfaceFill={surfaceFill} modal>
         <SheetKeyboardSync keyboardHeight={keyboardHeight} />
         {children}
       </OverlayRoot>
@@ -151,7 +161,7 @@ function AppWindowShell({
  */
 export function NativeShell(props: BottomSheetShellProps) {
   const portalShown = usePortalProviderPresent();
-  return getNativeLens() != null && portalShown ? (
+  return (props.sameWindow || getNativeLens() != null) && portalShown ? (
     <AppWindowShell {...props} />
   ) : (
     <ModalShell {...props} />

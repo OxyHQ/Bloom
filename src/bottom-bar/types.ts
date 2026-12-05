@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
-import type { TabBarItem } from '../tab-bar/types';
+import type { TabBarItem, TabBarProps } from '../tab-bar/types';
 
 export interface BottomBarProps {
   items: TabBarItem[];
+  appearance?: TabBarProps['appearance'];
   value: string;
   onValueChange: (value: string) => void;
   /** Optional continuous selection supplied by a swipe pager, in item-index space. */

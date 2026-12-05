@@ -1,0 +1,105 @@
+// Bloom (media): the microphone, recorded to a file the app owns, with the level of the voice as it goes.
+//
+//     @State private var levels: [Double] = []
+//     let recorder = AudioRecorder(onLevel: { level in levels.append(level) })
+//     ...
+//     switch await recorder.start() {
+//     case .started: recording = true
+//     case .blocked: await Permissions.openSettings()
+//     default: say("The microphone is not available")
+//     }
+//     ...
+//     if let clip = await recorder.stop() { upload(clip.url) }     // clip.url is an .m4a (the web's, a .webm)
+//     recorder.cancel()                                           // stops and throws the clip away
+//
+// `start` asks for the microphone's permission when the person can still be asked (`Permissions.request(.microphone)`);
+// the build declares RECORD_AUDIO and a non-required microphone feature in the manifest of an app that uses this module.
+// `onLevel` is the voice's level, 0 (silence) to 1, about 25 times a second: dBFS over a -60 floor, as Codex's dictation meter reads
+// it (`levelFromDbfs`), for the wave of `Composer(levels:)`. It runs on the recorder's own thread (Android) or the event loop (the
+// web), as `WebSocket`'s closures do, so an app appends to its `@State` from it as it does from those.
+//
+// A clip is AAC in an MPEG-4 file on Android (`audio/mp4`, mono, 64 kbit/s: speech, which the Gemies API transcribes) and Opus in WebM
+// on the web (`MediaRecorder`; Safari gives `audio/mp4`). A recording stops by itself at `maxDuration` (five minutes by default, as dictation's).
+
+extern module "./audio-recorder" {
+  private func recorderSession(_ maxDurationMs: Int) -> RecorderSession
+  private func recorderStart(_ session: RecorderSession, _ onLevel: (Double) -> Void) async throws
+  private func recorderStop(_ session: RecorderSession) async throws -> [String]
+  private func recorderCancel(_ session: RecorderSession)
+}
+
+/// The runtime's recorder.
+public typealias RecorderSession = Foreign<"any">
+
+/// How `start` ended.
+public enum RecorderStart {
+  /// The microphone is recording.
+  case started
+  /// The person said no, and can be asked again.
+  case denied
+  /// The person said no for good: only the system's settings can allow it (`Permissions.openSettings()`).
+  case blocked
+  /// There is no microphone, or it is in use.
+  case unavailable
+}
+
+/// A recording, as a file the app owns.
+public struct RecordedAudio: Equatable {
+  /// Where it is read from: a `file:` URL on Android, a `blob:` URL on the web.
+  public let url: URL
+  /// Its file name.
+  public let name: String
+  /// Its size in bytes.
+  public let size: Int?
+  /// Its MIME type (`audio/mp4`, `audio/webm`).
+  public let mimeType: String
+  /// How long it lasts, in milliseconds.
+  public let durationMs: Int
+}
+
+/// The microphone: `start` it, `stop` it for the clip.
+public final class AudioRecorder {
+  /// Whether it is recording now.
+  public var isRecording: Bool = false
+  /// The runtime's recorder.
+  public let session: RecorderSession
+  private let onLevel: (Double) -> Void
+
+  /// `onLevel` hears the voice's level while it records; `maxDuration` (seconds) ends a recording by itself.
+  public init(onLevel: (Double) -> Void, maxDuration: Int = 300) {
+    self.onLevel = onLevel
+    self.session = recorderSession(maxDuration * 1000)
+  }
+
+  /// Asks for the permission when it can be asked, then starts recording.
+  public func start() async -> RecorderStart {
+    let answer = await Permissions.request(.microphone)
+    if answer == .blocked { return .blocked }
+    if answer != .granted { return .denied }
+    do {
+      try await recorderStart(self.session, self.onLevel)
+      self.isRecording = true
+      return .started
+    } catch {
+      return .unavailable
+    }
+  }
+
+  /// Ends the recording and gives the clip: none when it was not recording or recorded nothing.
+  public func stop() async -> RecordedAudio? {
+    self.isRecording = false
+    do {
+      let parts = try await recorderStop(self.session)
+      guard parts.count >= 5, let url = URL.parse(parts[0]) else { return none }
+      return RecordedAudio(url: url, name: parts[1], size: Int(parts[2]), mimeType: parts[3], durationMs: Int(parts[4]) ?? 0)
+    } catch {
+      return none
+    }
+  }
+
+  /// Ends the recording and throws the clip away.
+  public func cancel() {
+    self.isRecording = false
+    recorderCancel(self.session)
+  }
+}

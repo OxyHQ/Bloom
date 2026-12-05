@@ -1,0 +1,57 @@
+// A composer in the bottom toolbar of a tab page, riding the keyboard: when the keyboard goes it must come to rest above the tab bar,
+// never dropping through it on the way (`scripts/composer-keyboard-device.mjs`).
+public enum Route: Routable {
+  case alia
+  case gemies
+}
+
+public struct App: View {
+  public var body: some View {
+    NavigationStack(
+      root: Route.alia,
+      tabs: [
+        Tab(route: Route.alia, title: "Alia", icon: "sparkling"),
+        Tab(route: Route.gemies, title: "Gemies", icon: "robot2"),
+      ],
+    ) { route in
+      switch route {
+      case .alia: Page()
+      case .gemies: Text("Gemies")
+      }
+    }
+    .tabBarStyle(.bare)
+  }
+}
+
+struct AddButton: View {
+  var body: some View {
+    Button(Icon(.add)).style(.subtle).tint(.neutral).shape(.circle).label("Add")
+  }
+}
+
+struct Page: View {
+  @State private var draft = ""
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .sm) {
+        ForEach(Array(0..<40), id: \.self) { i in
+          Text("Row \(i)").padding(.md)
+        }
+      }
+    }
+    .bottomToolbar(
+      Composer(
+        $draft,
+        {
+          layout: "pill",
+          expandOnFocus: true,
+          placeholder: "Ask me",
+          leading: AddButton(),
+          onMicrophone: { },
+          microphoneLabel: "Dictate",
+        },
+      ),
+      { placement: "overlay", scrollEdge: "none", keyboard: "follow" },
+    )
+  }
+}

@@ -588,7 +588,7 @@ Bloom component's names for its densities, and the types and the compiler
 check a node's density against its own list. A button's are Bloom's control
 densities (`default`, `compact`), a row's, a list's and the product rows'
 Bloom's content ones (`comfortable`, `compact`), a listing grid's `results`
-and `compact`; a component whose compactness is a flag (a chat header, a
+and `compact`; a component whose compactness is a flag (a chat top toolbar, a
 calendar) takes `default` and `compact`. So a name means one Bloom value
 wherever it is accepted: `Row('Ana').density('default')` and
 `Button(...).density('comfortable')` are compile errors.
@@ -657,7 +657,7 @@ VStack(...).background('surface').corner('xl').shadow('m')
   does not. A left or right inset beside a padding across is a view of its
   own around it (a padding's start and end are logical, the inset physical).
   On a column or row with no press, the safe area is the host itself. The insets are the device's
-  physical ones, not what a Bloom header or bar has already taken; `.safeAreaPadding(edge,
+  physical ones, not what a Bloom topToolbar or bar has already taken; `.safeAreaPadding(edge,
   'content')` pads by what is left (`useContentSafeAreaInsets()`, as a screen's body pads
   itself): `paddingTop: insets.top + 60` from it is `.safeAreaPadding('top',
   'content').padding('top', '5xl')`.
@@ -1473,7 +1473,7 @@ is what is left where it cannot:
   radius in dp (`regular` 5, about 3 dp of sigma; `clear` 2), and a menu that
   grows out of it frosts more (`lensMenuBlur`, 24); Bloom's own lens controls
   take the same values (`LENS_FROST`). The tint is the role at the named
-  opacity, else the engine's own. The lens belongs to the fixed layer (a header, a bar,
+  opacity, else the engine's own. The lens belongs to the fixed layer (a topToolbar, a bar,
   a floating button): the window draws it, so it does not follow a scroll
   view's overscroll, and each one is drawn every frame.
 - **iOS:** Liquid Glass (`expo-glass-effect`'s `GlassView`, iOS 26), its style
@@ -1639,7 +1639,7 @@ One API; each platform draws it with its own component (`src/platform/`,
 `*.android.tsx`, `*.ios.tsx`, `*.web.tsx`; OxyOS takes the Android files).
 
 ```ts
-Header('Notifications')
+TopToolbar('Notifications')
   .titleDisplay('large')
   .toolbar(
     Button(Icon(RiSearchLine)).style('subtle').tint('neutral').shape('circle').label('Search'),
@@ -1661,7 +1661,7 @@ BottomBar(Tab('Home', RiHome5Line).id('home'), Tab('Search', RiSearchLine).id('s
 | `Menu` | the lens menu | the system menu (SwiftUI `Menu` through `@expo/ui`) | Bloom `DropdownMenu` |
 | `Button` | Bloom `Button`; on glass, on the lens | Bloom `Button`; on glass, on Liquid Glass | Bloom `Button`; on glass, on Surface |
 | `FAB` | Bloom `Fab` on the lens | Bloom `Fab` on Liquid Glass | Bloom `Fab` on Surface; `.glass(identity)`: Bloom's solid `Fab` everywhere, as an app's `<Fab>` draws it |
-| `Header` | Bloom `PageHeader` (a floating header's controls take the lens) | the navigation bar (expo-router's native `Stack`, `Stack.Toolbar`) | Bloom `PageHeader` |
+| `TopToolbar` | Bloom `TopToolbar` (a floating top toolbar's controls take the lens) | the navigation bar (expo-router's native `Stack`, `Stack.Toolbar`) | Bloom `TopToolbar` |
 | `BottomBar` | Bloom `BottomBar` (its capsule on the lens) | Bloom `BottomBar` (its capsule on the system blur); an app's tabs are the system tab bar (see [Navigation](#navigation)) | Bloom `BottomBar` |
 
 **Menu.** `Menu(trigger, ...rows)`: `Item` (`.icon`, `.iconSize`, `.iconForeground`,
@@ -1692,7 +1692,7 @@ Menu(MORE, PostMenu({ post }))
   copied verbatim by `sync-from-upstream.sh`), and this host only adapts the
   `Menu` to it. The glass of every Bloom control is one **lens base**, the
   upstream app's glass trigger (`LensBase` in `@oxy.so/bloom/lens`): a button
-  on glass, a `ButtonGroup` on glass, a header's action group, the bottom bar.
+  on glass, a `ButtonGroup` on glass, a topToolbar's action group, the bottom bar.
   A menu opened from anything inside a base is that base's, and the whole base
   becomes the menu and takes it back, as the upstream app's toolbar pill does
   (`absorb` over 0.48 s, the base's own config); a press anywhere on it springs
@@ -1782,26 +1782,26 @@ by icon component (`src/generated/sf-symbols.generated.ts`), which only
 component; a toolbar button whose glyph has none stays Bloom's own view in the
 bar.
 
-**Header.** `Header(title)` with `.titleDisplay('large' | 'inline')` (large is
+**TopToolbar.** `TopToolbar(title)` with `.titleDisplay('large' | 'inline')` (large is
 the ramp's `title-1-bold`), `.subtitle`, `.toolbar(...)`, `.toolbarLeading(...)`,
 `.onBack(fn | null)`, `.scrollEdge('auto' | 'always' | 'none')` (Bloom's
 scrim), `.scrollY` and `.presentation('floating' | 'bar' | 'navigation')`. A
-title or subtitle may be a view (`Header(HStack(Avatar(a), Text(name)))`,
-`.subtitle(Text(handle).foreground('muted'))`): Bloom's `PageHeader` draws it in
+title or subtitle may be a view (`TopToolbar(HStack(Avatar(a), Text(name)))`,
+`.subtitle(Text(handle).foreground('muted'))`): Bloom's `TopToolbar` draws it in
 the title's place as it is, and on iOS's system bar a title view is UIKit's
 (`headerTitle`; the system bar draws no subtitle). On
-iOS, in a screen of a native stack, the header sets the screen's options and
+iOS, in a screen of a native stack, the top toolbar sets the screen's options and
 its `Stack.Toolbar`: a `Button` whose glyph has an SF Symbol (or a text label)
 is a bar button, a `Menu` of plain or tagged rows opened from one is a bar
 menu, anything else Bloom's own view in the bar. The system back button pops
 the stack (a custom `onBack` is not called; `null` hides it). Outside a native
 stack (a tab page without a stack of its own, a panel), or with `.inPage()`,
-Bloom's PageHeader. The PageHeader's own props are modifiers of the same
+Bloom's TopToolbar. The TopToolbar's own props are modifiers of the same
 name: `.safeArea(on?)`, `.titleAlign('start' | 'center')`, `.accessory(view)`
 (full-width chrome under the title row), `.tone('default' | 'onImage')`,
 `.scrimColor(role)` (the opaque colour the scrim fades from, painted from the
 theme, or an app's own colour as written, the same in both schemes), `.scrimFalloff('smooth' | 'linear')` and `.titleReveal('auto' |
-'always' | 'onScroll' | 'onDock')`. The system bar has none of them: a header
+'always' | 'onScroll' | 'onDock')`. The system bar has none of them: a topToolbar
 that needs them on iOS in a native stack is `.inPage()`.
 
 **Toolbar groups.** `ToolbarGroup(...items)` is SwiftUI's `ToolbarItemGroup`:
@@ -1809,7 +1809,7 @@ items that share one background. `ToolbarSpacer('fixed' | 'flexible')` is
 `ToolbarSpacer`: a small gap between groups (Bloom's `sm`), or the free space.
 
 ```ts
-Header('Landmark').toolbar(
+TopToolbar('Landmark').toolbar(
   ToolbarGroup(ShareButton()),
   ToolbarSpacer('fixed'),
   ToolbarGroup(FavoriteButton(), CollectionsMenu()),
@@ -1820,7 +1820,7 @@ Header('Landmark').toolbar(
 
 | | Android, OxyOS | iOS (not verified) | Web |
 | --- | --- | --- | --- |
-| `ToolbarGroup` | one lens base: one lens over the group, and a menu from any item grows out of the whole group | in the system bar, its items side by side on the bar's shared background; in Bloom's `PageHeader`, one Liquid Glass capsule | one `Surface` capsule |
+| `ToolbarGroup` | one lens base: one lens over the group, and a menu from any item grows out of the whole group | in the system bar, its items side by side on the bar's shared background; in Bloom's `TopToolbar`, one Liquid Glass capsule | one `Surface` capsule |
 | `ToolbarSpacer` | a gap, or the free space | `Stack.Toolbar.Spacer` with the gap's width (a bar's spacer needs one) | a gap, or the free space |
 
 A group is `HStack(...items).glass()`, so an item inside on glass of its own
@@ -1878,7 +1878,7 @@ PostRow({ id }).onPress(navigate('/p/[id]', { id }))
 | `Sheet(name)` | pushed | the system page sheet (`presentation: 'modal'`) | the route in place |
 | `TabView()` | Bloom `TabPagerLayout` (swiped) | the system tab bar (`NativeTabs`) | Bloom `TabPagerLayout` (routed in place) |
 | `AppLayout` | `AppShell`; the bar is the language `BottomBar` of the pager's pages with the FAB, on the lens | `AppShell` without a bar; the primary destination is the prominent tab | `AppShell`; the same bar, on Bloom's material |
-| `screen()` | Bloom `Screen` + `PageHeader` | Bloom `Screen` + the system navigation bar, in a native stack | Bloom `Screen` + `PageHeader` |
+| `screen()` | Bloom `Screen` + `TopToolbar` | Bloom `Screen` + the system navigation bar, in a native stack | Bloom `Screen` + `TopToolbar` |
 
 **`layout(body)`, `screen(body)`.** A route file's default export. The body
 runs as the route's component, so it may call hooks; a screen a route renders
@@ -1895,10 +1895,10 @@ next, as React keeps one `<Screen>` that each branch of a component returns.
 ```ts
 export default screen(function EditList() {
   const { list, loading, error } = useList();
-  const header = Header(t('lists.edit')).backLabel(t('common.back')).inPage();
-  if (loading) return ScrollView(Embed(<FormSkeleton />)).header(header);
-  if (error) return ErrorState(error).header(header);
-  return ScrollView(...list.members.map(MemberRow)).header(header);
+  const topToolbar = TopToolbar(t('lists.edit')).backLabel(t('common.back')).inPage();
+  if (loading) return ScrollView(Embed(<FormSkeleton />)).topToolbar(topToolbar);
+  if (error) return ErrorState(error).topToolbar(topToolbar);
+  return ScrollView(...list.members.map(MemberRow)).topToolbar(topToolbar);
 });
 ```
 
@@ -1906,7 +1906,7 @@ A branch that is not a Screen says so, as the same branch of a JSX route
 returns something else: a root with `.ownScreen()` is a surface of its own
 (Bloom's `CallScreen` or `IncomingCallScreen`, a story viewer), drawn as it is
 with no `Screen` around it, and `null` draws nothing (a viewer with no story
-yet). An own surface takes no screen chrome (its title, header, footer and
+yet). An own surface takes no screen chrome (its title, topToolbar, bottomToolbar and
 floating action are the Screen's and draw nothing); its sheets, colour scope,
 keyboard avoidance and providers are drawn around it as they are around a
 Screen. Moving between a Screen branch and an own surface draws the other
@@ -1934,8 +1934,8 @@ panel it names.
 
 On a device the app runs edge to edge: `AppLayout` gives the shell no
 safe-area frame (`safeArea: false`), whatever `layout` the app's options name.
-The pages own the device's edges, as Bloom's `Screen` and `PageHeader` do: each
-screen's header keeps its controls below the status bar and the camera while
+The pages own the device's edges, as Bloom's `Screen` and `TopToolbar` do: each
+screen's top toolbar keeps its controls below the status bar and the camera while
 its paint and the scrolling content reach behind them (on iOS the system
 navigation bar does the same). The bottom bar, the FAB and the reveal drawer
 clear their own insets. A semantic `layout` (`feed`, `deck`) on a bare
@@ -1957,11 +1957,11 @@ fragment", on a Pixel 8a).
 takes them, as SwiftUI's `navigationTitle`, `toolbar` and `sheet`; elsewhere
 they draw nothing): `.title`, `.titleDisplay`, `.subtitle`, `.toolbar`,
 `.toolbarLeading`, `.onBack`, `.backLabel`, `.headingLevel` (the web's
-`aria-level`), `.header(presentation | false | node)` (a
-`Header` node is the system navigation bar on iOS in a native stack, as the
-composed header is; a `Header` with `.inPage()`, or any other node, is the
-Screen's header in the page on every platform),
-`.footer(content, { placement, keyboard })` (Bloom Screen's bottom bar),
+`aria-level`), `.topToolbar(presentation | false | node)` (a
+`TopToolbar` node is the system navigation bar on iOS in a native stack, as the
+composed topToolbar is; a `TopToolbar` with `.inPage()`, or any other node, is the
+Screen's top toolbar in the page on every platform),
+`.bottomToolbar(content, { placement, keyboard })` (Bloom Screen's bottom bar),
 `.onReselect` and `.sheet(open, content, { onDismiss, title })`, Bloom's
 `Dialog` from the bottom and centred from `md`, its content built while open
 and kept while it closes. The root's `.testID` names the Screen itself, not a
@@ -1973,7 +1973,7 @@ preferences of any view a screen draws: a view's `.title`, `.titleDisplay`, `.su
 or on its body's root) title the screen whatever its depth, for what the screen's root does not
 say itself (the root's own wins, and an outer view's over an inner one's). Only views rise: a
 menu section's or a settings row's own `.title` stays theirs. A view that changes its title
-redraws the screen's header only.
+redraws the screen's top toolbar only.
 
 ### The screen host, without the router
 
@@ -1981,9 +1981,9 @@ redraws the screen's header only.
 for a navigator that is not expo-router's: the Bloom router of a Bloom build
 (`bloom build android`, which has no expo-router) draws each route with it, and
 any other navigator of an app's own can. Nothing it reaches imports
-expo-router. On iOS the header asks for expo-router lazily, inside a `try`, to
+expo-router. On iOS the topToolbar asks for expo-router lazily, inside a `try`, to
 be the system navigation bar in expo-router's native stack. Without
-expo-router it is Bloom's `PageHeader`, as it is on Android and the web. That
+expo-router it is Bloom's `TopToolbar`, as it is on Android and the web. That
 is the same file the language's root reaches.
 
 ```ts
@@ -1998,13 +1998,13 @@ function Route({ view, depth, pop }: { view: Child; depth: number; pop: () => vo
 
 - **`drawScreen(root, { back }?)`.** It is what `screen()` returns for a
   branch: a Bloom `Screen` with the root's chrome (the modifiers above:
-  `.title`, `.toolbar`, `.header`, `.footer`, `.sheet`, …). A root with
+  `.title`, `.toolbar`, `.topToolbar`, `.bottomToolbar`, `.sheet`, …). A root with
   `.ownScreen()` is drawn as it is, and `null` draws nothing.
 - **`ScreenHost`.** The component behind it, `<ScreenHost root={view} back={pop} />`,
   for a root that is always a Screen.
-- **`back`.** The Back the header offers when the root names none: the
+- **`back`.** The Back the topToolbar offers when the root names none: the
   navigator's own, for a screen pushed over another. A root's `.onBack(fn)`
-  wins, and `.onBack(null)` shows none. Without `back`, the header's Back is
+  wins, and `.onBack(null)` shows none. Without `back`, the topToolbar's Back is
   Bloom's own (`BloomProvider back`, a panel's history), as for any `Screen`.
 - **`throughViews`.** A root that is a `view()` is drawn through: its body
   runs as the screen's component, and its body's root is the screen, with its
@@ -2067,8 +2067,8 @@ toast.success('Saved')
   `disabled`, `loading`…), `.presentAt(base, tiers?)` (`center` `bottom` `left`
   `right` `start` `end`; `tiers` from each breakpoint up, so
   `.presentAt('bottom', { md: 'center', xl: 'end' })` is Bloom's
-  `{ base: 'bottom', md: 'center', xl: 'end' }`), `.header(config)` (Bloom's
-  dialog header: a collapsing title, its slots), `.footer(view)`,
+  `{ base: 'bottom', md: 'center', xl: 'end' }`), `.topToolbar(config)` (Bloom's
+  dialog topToolbar: a collapsing title, its slots), `.bottomToolbar(view)`,
   `.page(frame)` (Bloom's `frame`: a page of a dialog that navigates, by its
   key), `.frame({ width, maxWidth })` and `.padding(space)` (its
   `contentPadding`), `.sideGutter(space)` (its `minSideGutter`),
@@ -2181,7 +2181,7 @@ view is pinned at the scroll's `top` or `bottom`, measured, and the content
 gets that much room at the edge (and the spacing), so it scrolls clear of it
 (a filter bar over a list, a mini-player above the bar). `.safeAreaBar(edge,
 view)` is SwiftUI's `safeAreaBar`: the same, with Bloom's scroll edge scrim
-(`EdgeScrim`, the header's own ramp) under the bar, so the content fades as it
+(`EdgeScrim`, the topToolbar's own ramp) under the bar, so the content fades as it
 passes beneath, as Apple asks of a custom bar over scrolling content.
 
 ```ts
@@ -2201,8 +2201,8 @@ too. A `VirtualList`'s room is its `contentContainerStyle`'s padding, and a
 when it scrolls: `.scrollable()`, a height or a section index).
 
 `ScrollView(...children)` is Bloom's `ScreenScrollView`, the screen's
-scroller: it binds the header's scroll-edge fade, the bottom bar's fold, the
-screen's reselect and, under a footer that follows the keyboard, keeps the
+scroller: it binds the topToolbar's scroll-edge fade, the bottom bar's fold, the
+screen's reselect and, under a bottomToolbar that follows the keyboard, keeps the
 focused input above it. Its children are its content, in a column; it must be
 inside a screen, as Bloom's is.
 
@@ -2224,7 +2224,7 @@ hold (`keyboardShouldPersistTaps="handled"` among them). Box modifiers
 (`padding`, `frame`, `background`) are a view around the scroller, as
 SwiftUI's are; room inside the scroll is `contentMargins`.
 
-A `screen()` body's root takes, besides the header, footer and sheet
+A `screen()` body's root takes, besides the topToolbar, bottomToolbar and sheet
 modifiers above (see [Navigation](#navigation)), the rest of Bloom `Screen`:
 
 | Modifier | Bloom `Screen` |
@@ -2232,18 +2232,18 @@ modifiers above (see [Navigation](#navigation)), the rest of Bloom `Screen`:
 | `.screenKind('document' \| 'form' \| 'collection' \| 'table' \| 'canvas')` | `kind` (a collection or table scrolls by its list, a canvas not at all) |
 | `.screenScroll('auto' \| 'content' \| 'none')` | `scroll`: the screen's viewport, the list in it, or none |
 | `.documentScroll()` | `documentScroll`: on the web the window scrolls the page |
-| `.headerPlacement('inset' \| 'overlay')` | `headerPlacement` |
-| `.scrollEdge('auto' \| 'always' \| 'none')` | the composed header's `scrim` |
-| `.underlay(view)` | `underlay`, behind header, content and footer |
+| `.topToolbarPlacement('inset' \| 'overlay')` | `topToolbarPlacement` |
+| `.scrollEdge('auto' \| 'always' \| 'none')` | the composed topToolbar's `scrim` |
+| `.underlay(view)` | `underlay`, behind topToolbar, content and bottomToolbar |
 | `.floatingAction(view, { placement, visibility })` | `primaryAction`, `primaryActionPlacement`, `primaryActionVisibility` |
 | `.contentClearance(space)` | `contentClearance` |
 | `.navigationScope('inherit' \| 'shared' \| 'isolated')` | `navigationScope` |
 | `.colorPreset(name)` | `colorPreset`: one of Bloom's presets (`AppColorName`), the screen's own recipe for its content, panel and shell, restored when it leaves |
 | `.seed('#rrggbb')` | `seed`: the colours from one RGB seed (a colour the person chose), over the preset |
 | `.screenActive(false)` | `active={false}`: a retained screen drives no scroll, chrome or reselect |
-| `.screenBackground(color)` | `style={{ backgroundColor }}`: the screen's own fill behind its header and content, the surface its chrome is painted for (a reel's or a camera's black); a role is the theme's colour (`useTheme().colors`), an app colour as written |
+| `.screenBackground(color)` | `style={{ backgroundColor }}`: the screen's own fill behind its topToolbar and content, the surface its chrome is painted for (a reel's or a camera's black); a role is the theme's colour (`useTheme().colors`), an app colour as written |
 | `.reselectTop(isAtTop, scrollToTop)` | `reselect`'s `isAtTop` and `scrollToTop`, beside `.onReselect()`'s `refresh`: where the top is for a screen that drives its own scroll (a reel, whose top is its first slide); without it the scroller in front answers |
-| `.initialHeaderHeight(space)`, `.initialFooterHeight(space)` | `headerHeight`, `bottomBarHeight`: the chrome's heights before it measures itself (safe area included) |
+| `.initialTopToolbarHeight(space)`, `.initialBottomToolbarHeight(space)` | `topToolbarHeight`, `bottomBarHeight`: the chrome's heights before it measures itself (safe area included) |
 
 Three more draw around the `Screen`, as a route's JSX wrapped it:
 
@@ -2251,18 +2251,18 @@ Three more draw around the `Screen`, as a route's JSX wrapped it:
 | --- | --- |
 | `.colorScope('light' \| 'dark' \| undefined)` | `<BloomColorScope mode asChild>`: the screen in a scheme of its own (a dark reel or camera in a light app); `undefined` is the app's, the scope still drawn so a scheme chosen at render never remounts the screen |
 | `.keyboardAvoiding(fill?)` | React Native's `<KeyboardAvoidingView>`: filling (React Native's `flex: 1`, or a flex token as `.flex()` writes it: `'1'` is Tailwind's `flex-1`, `flex: 1 1 0%`), padded on iOS and resized elsewhere, as React Native recommends (SwiftUI avoids the keyboard itself; React Native does not) |
-| `.provider(Component, props?)` | a provider of children around the screen (Bloom's `<HeaderDockProvider>`, or an app's own, with the props it takes besides its children): a context the screen's header and content share; `undefined` draws none (a provider only some people get), the screen drawn again inside one when that changes, as JSX that wraps it in one branch is |
+| `.provider(Component, props?)` | a provider of children around the screen (Bloom's `<ToolbarDockProvider>`, or an app's own, with the props it takes besides its children): a context the screen's header and content share; `undefined` draws none (a provider only some people get), the screen drawn again inside one when that changes, as JSX that wraps it in one branch is |
 
 Each wraps what the root's modifiers before it drew, in chain order, as
 SwiftUI's modifiers do, so the last is outermost:
-`.colorScope('dark').provider(HeaderDock)` is the dock around the scope around
-the Screen. The header on iOS (the system bar) and the sheets stay beside the
+`.colorScope('dark').provider(ToolbarDock)` is the dock around the scope around
+the Screen. The top toolbar on iOS (the system bar) and the sheets stay beside the
 Screen, as they do without them.
 
-The insets are Bloom `Screen`'s own: the header and the footer measure
+The insets are Bloom `Screen`'s own: the topToolbar and the bottomToolbar measure
 themselves, the safe area comes from the screen's context, and the content
-pads its ends clear of both. The keyboard is the footer's
-(`.footer(content, { keyboard })`: `hide`, `visible`, or `follow`, which rides
+pads its ends clear of both. The keyboard is the bottomToolbar's
+(`.bottomToolbar(content, { keyboard })`: `hide`, `visible`, or `follow`, which rides
 the keyboard and keeps the focused field above it) and the scroll view's
 (`scrollDismissesKeyboard`, `keyboardTaps`).
 
@@ -2271,7 +2271,7 @@ stack's `.avoidsKeyboard(behavior, offset?)`: the stack is drawn as React
 Native's own `<KeyboardAvoidingView>` (no view around it, on every platform),
 `behavior` named as React Native names it (`'padding'`, `'height'` or
 `'position'`) and `offset` its `keyboardVerticalOffset` (a space token, or a
-header's height measured at render). A chat's transcript and composer are the
+topToolbar's height measured at render). A chat's transcript and composer are the
 region; what is above them stays where it is:
 
 ```ts
@@ -2301,7 +2301,7 @@ export default screen(function Thread() {
   return Group(Embed(<Seo title={title} />), ScrollView(...messages))
     .title(title)
     .screenScroll('content')
-    .footer(Composer(), { placement: 'overlay', keyboard: 'follow' });
+    .bottomToolbar(Composer(), { placement: 'overlay', keyboard: 'follow' });
 });
 ```
 
@@ -2316,7 +2316,7 @@ screen(function Saved() {
   const [filters, setFilters] = useState(false);
   return SavedList()
     .title(t('saved.title'))
-    .sheet(filters, () => BottomSheet(Filters()).detached().footer(Apply(), { behavior: 'viewport' }), {
+    .sheet(filters, () => BottomSheet(Filters()).detached().bottomToolbar(Apply(), { behavior: 'viewport' }), {
       onDismiss: () => setFilters(false),
     });
 });
@@ -2336,7 +2336,7 @@ SwiftUI's presentation modifiers are; placed anywhere else it draws nothing.
 | `.interactiveDismissDisabled()` | `enablePanDownToClose={false}` |
 | `.onDismissAttempt(fn)` | `onDismissAttempt` (a veto of back, the backdrop, Escape and a drag) |
 | `.manualActivation()` | `manualActivation` |
-| `.footer(view, { behavior })` | `footer`, `footerBehavior` |
+| `.bottomToolbar(view, { behavior })` | `footer`, `footerBehavior` |
 | `.progress(value)`, `.label(text)` | `animatedProgress`, `accessibilityLabel` |
 
 The sheet is held open by `open` as Bloom's own Dialog holds it: it mounts with
@@ -2358,7 +2358,7 @@ its footer follows its body. The system sheet has no title bar, so a
 `@expo/ui`, Bloom's sheet. Bloom's sheet has no detents; neither does the
 node.
 
-### Sidebar, Rail and PageFooter
+### Sidebar, Rail and BottomToolbar
 
 ```ts
 Sidebar(
@@ -2373,7 +2373,7 @@ Sidebar(
 )
   .selection([current, setCurrent])
   .surface('docked')
-  .footer(AccountRow())
+  .bottomToolbar(AccountRow())
 ```
 
 `Sidebar(...rows)` is Bloom's `Sidebar`. Its rows are the plain data Bloom's
@@ -2390,18 +2390,18 @@ its actions, `.disabled`, `.expanded([open, setOpen])` its open state,
 | Modifier | Bloom `Sidebar` |
 | --- | --- |
 | `.selection([id, setId])` | `selected` and `selectedTreeItem`: one selection over destinations and tree rows; `onTreeItemPress` and `onNavigate` (a linking destination; it then takes over the link's push) write it |
-| `.header(view \| false)`, `.toolbar(...)`, `.footer(view)` | `header`, `toolbar`, `footer` |
+| `.topToolbar(view \| false)`, `.toolbar(...)`, `.bottomToolbar(view)` | `topToolbar`, `toolbar`, `bottomToolbar` |
 | `.variant('panel' \| 'rail')`, `.surface('card' \| 'plain' \| 'docked')`, `.size('sm' \| 'md' \| 'lg')` | `variant`, `surface`, `size` |
 | `.collapsed([collapsed, setCollapsed])` | `collapsed`, `onCollapsedChange` |
 | `.searchable(false)`, `.themeToggle(false)` | `showSearch`, `showThemeToggle` |
 | `.logo(logo)`, `.account(account)`, `.label(text)` | `logo`, `account`, `accessibilityLabel` |
 | `.mode([key, setKey])`, `.modePresentation('segmented' \| 'toggle')`, `.modesLabel(text)` | `mode`, `onModeChange`, `modesPresentation`, `modesLabel`: the switcher of its `SidebarMode` rows |
-| `.team(team)`, `.teamPlacement('header' \| 'footer')`, `.plan(plan)` | `team`, `teamPlacement`, `plan` (Bloom's `SidebarTeam` and `SidebarPlan` data) |
+| `.team(team)`, `.teamPlacement('topToolbar' \| 'bottomToolbar')`, `.plan(plan)` | `team`, `teamPlacement`, `plan` (Bloom's `SidebarTeam` and `SidebarPlan` data) |
 | `.onboarding({ title, leading, steps, … })` | `onboarding`: the getting-started card, its `leading` a view |
 | `.query([text, onChange])` | `searchQuery`, `onSearchQueryChange`: the quick search held by the app, which filters its own content with it |
 | `.onDrop(drop => …)` | `onTreeItemDrop`, told by id: `{ id, from, target?, position, section }` |
 
-A `SidebarMode(label, icon)` row is a mode of the switcher under the header
+A `SidebarMode(label, icon)` row is a mode of the switcher under the topToolbar
 (`.id` its key, the label by default; `.shortcut`, bound by the sidebar on the
 web). A tree row takes `.draggable()`, `.droppable(false)` and
 `.dropBeside(false)`, a section `.droppable(false)`: Bloom's drop rules. A
@@ -2422,16 +2422,16 @@ leaves out is not in the data at all, so Bloom's defaults hold.
 whose glyph is a view the app draws in its own ink
 (`RailItem('Home', Icon(RiHome5Line).foreground('muted')).activeIcon(Icon(RiHome5Fill).foreground('primary'))`,
 as apps hand Bloom's rail their elements), with `.selection([id, setId])` (a
-binding: Bloom's `activeId`, and its `onSelect` writing it), `.header`, `.footer` and `.width(space)`.
+binding: Bloom's `activeId`, and its `onSelect` writing it), `.topToolbar`, `.bottomToolbar` and `.width(space)`.
 
-`PageFooter(...children)` is Bloom's `PageFooter`: its children, then its
+`BottomToolbar(...children)` is Bloom's `BottomToolbar`: its children, then its
 actions (`.toolbar(...)`), on its scrim. `.pinning('absolute' \| 'sticky' \|
 'document' \| 'inline')` is its `position`, `.scrollEdge` its `scrim`,
 `.ignoresSafeArea()` its `safeArea={false}`.
 
 | | Android, OxyOS | iOS (not verified) | Web |
 | --- | --- | --- | --- |
-| `Sidebar`, `Rail`, `PageFooter` | Bloom's | Bloom's (on iPad too; see below) | Bloom's |
+| `Sidebar`, `Rail`, `BottomToolbar` | Bloom's | Bloom's (on iPad too; see below) | Bloom's |
 
 On iPad the sidebar is Bloom's `AppShell` sidebar, by decision: the system's
 (SwiftUI's `NavigationSplitView`) is not something `@expo/ui` offers (it has a
@@ -2576,7 +2576,7 @@ The rest of Bloom's `layout` family, each Bloom's own component:
 | Node | Bloom | Modifiers |
 | --- | --- | --- |
 | `Toolbar(...tools)` | `Toolbar` | `.trailing(...)` (its `actions`, kept in reach at its end), `.accessory(view)` (its second row), `.size` (its controls'), `.testID` |
-| `StickySection(...children)` | `StickySection` (docked under the header as the page scrolls past it, inside the app's `HeaderDockProvider`) | `.testID` |
+| `StickySection(...children)` | `StickySection` (docked under the topToolbar as the page scrolls past it, inside the app's `ToolbarDockProvider`) | `.testID` |
 | `ScrollArea(...children)` | `ScrollArea`: a scroll of its own (not the screen's) with Bloom's bar | `.contentMargins`, `.spacing`, `.axis('horizontal')`, `.scrollbar('scroll' \| 'hover' \| 'always' \| 'never')`, `.scrollbarSide('start' \| 'end')` (the web's; a native bar is the system's), `.size('sm' \| 'md')` (the bar's), `.scrollDismissesKeyboard`, `.keyboardTaps` |
 | `ScrollSurface(...children)` | `ScrollSurface`: a `ScrollArea` on a surface, its ends fading into it | the `ScrollArea`'s, and `.stickyHeader(view)`, `.stickyFooter(view)`, `.fadeHeight(space)`, `.fadeBottom(false)`, `.fade(color)` (its `fadeColor`), `.matchSurfacePaint()`, `.style('primary' \| 'secondary' \| 'full')` (its `surface`), `.label` |
 | `AutoHideBar(bar, ...body)` | `AutoHideBar`: the bar over the body, a strip while `collapsed` that peeks the bar under the pointer | `.collapsed()`, `.onReveal(fn)`, `.summary(view \| text)`, `.peek(false)`, `.barHeight(space)`, `.collapsedHeight(space)`, `.band(color)` (its `background`), `.peekDelay(duration)`, `.unpeekDelay(duration)`, `.hideMotion(motion)` and `.showMotion(motion)` (its `motion`), `.label` (the strip's button), `.testID` |
@@ -2967,7 +2967,7 @@ height and the list's width, `ListHeaderComponentStyle`'s `flexGrow: 0, flexShri
 alignSelf: 'stretch'`, so the engine never stretches it to the viewport and a sticky row after it
 starts under it), `.footerContent()`, `.emptyState()`,
 `.screen(options?)` (Bloom's `screen`, `{}` by default: the list is its screen's
-scroller, binding the header's fade, the bottom bar's fold, the reselect and the
+scroller, binding the topToolbar's fade, the bottom bar's fold, the reselect and the
 insets, without a `ScrollView` around it; it must be inside a screen),
 `.scrollbar('scroll' | 'hover' | 'always' | 'never')` (the native indicator; the
 web's bar is the screen's scroller's), `.keyboardTaps()` and
@@ -3771,6 +3771,22 @@ ComposerPill([prompt, setPrompt], { onSubmit: send, models: ['Fast', 'Deep'] }).
 ComposerPanelStatusTab({ branch: 'main', project: 'bloom', context: 42 })
 ```
 
+A message composer binds its entire draft and hands it to the submit action:
+
+```bloom
+public struct ReplyBar: View {
+  @State private var draft = ""
+  let send: (String) -> Void
+
+  var body: some View {
+    Composer($draft).layout("pill").autoGrow(true).maxLines(5)
+      .placeholder("Message").onSubmit { text in send(text) }
+  }
+}
+```
+
+The default `"chat"` layout separates the controls. The `"pill"` layout groups the editor and action inside one capsule. With `.autoGrow(false)` the field scrolls within a single visible line and keeps multiline text. The default growing field stops expanding at eight lines. Add `.expandOnFocus(true)` to a pill to reveal a second row while the editor or its controls have focus. This preserves the draft and selection and follows the system’s reduced-motion preference. These controls work on standalone DOM, Jetpack Compose, SwiftUI and the hosted kit. For existing hosted integrations the constructor still accepts an options record. Standalone builds support layout, growth, placeholder, disabled sending, busy state and submit/stop callbacks. They diagnose advanced host integrations such as attachment menus and model pickers when used in that record.
+
 Bloom's `composer-panel` family: the agent composer writes the prompt its
 binding holds (`value`/`onValueChange`). The options are its data as Bloom
 takes them (Bloom's `COMPOSER_PANEL_ADD_MENU` and `COMPOSER_PANEL_PERMISSIONS`
@@ -3797,7 +3813,7 @@ AiChatShell(
 Bloom's `ai-chat` family. A container takes its content first and its data as
 options: `AiChatShell` (its `sidebar`, `mobileSidebar`, `background` children,
 its `panel` a function of the panel's width returning one, its widths space
-tokens), `AiChatContainer` (`actions`, `header`, `composer`, `background`),
+tokens), `AiChatContainer` (`actions`, `topToolbar`, `composer`, `background`),
 `AiChatThread` (its turns), `AiChatUserMessage` and `AiChatAssistantMessage`
 (their lines; `actions`, `feedback`, `feedbackProps`, `animate`). A list of
 content is the component's children as Bloom takes them, one each, keyed by
@@ -3810,7 +3826,7 @@ content is the component's children as Bloom takes them, one each, keyed by
 - `AiChatMessageLine(content)`: a string is the line's text; a view is a
   block of the reply (Bloom's `block`). `.tint('primary' | 'secondary')`,
   `.selectable(false)`.
-- `AiChatHeader(content)`, `AiChatMobileHeader(title)`.
+- `AiChatTopToolbar(content)`, `AiChatMobileTopToolbar(title)`.
 - `AiChatCodePanel(code, options?)` (its `browser` a child) and
   `AiChatGalleryPanel(generations, options?)` (its `stylePresets` a child);
   their `width` is a length (a space token or a fraction of the parent).
@@ -3879,7 +3895,7 @@ row of the sidebar's own rows, a binding drawn as a `Sidebar`'s
   `.contentAlignment('start' | 'center')`, `.primaryActionPlacement('bottom'
   | 'top')`, `.railLabels('visible' | 'hidden')`, `.railSelection('pill' |
   'icon')`, `.modesPresentation('segmented' | 'toggle')`,
-  `.scrollbarSide('end' | 'start')` and `.teamPlacement('footer' | 'header')`.
+  `.scrollbarSide('end' | 'start')` and `.teamPlacement('bottomToolbar' | 'topToolbar')`.
 - The thinking marks and the working row move on the JS thread while the
   agent works; their cases are compared by Jest as they mount, not in Chrome,
   where two side by side are read at different frames.
@@ -3887,15 +3903,15 @@ row of the sidebar's own rows, a binding drawn as a `Sidebar`'s
 ### Chat
 
 ```ts
-ChatHeader(chat.name, { status, avatarSource: chat.avatar, onPressBack: back }).tint('accent')
-ChatHeader(chat.name, { status }).presentation('bar').titleLayout('stacked').titleAlign('center').dividers(false)
+ChatTopToolbar(chat.name, { status, avatarSource: chat.avatar, onPressBack: back }).tint('accent')
+ChatTopToolbar(chat.name, { status }).presentation('bar').titleLayout('stacked').titleAlign('center').dividers(false)
 ChatBackground(Thread(), { source: wallpaper }).style('image')
 ImageMessage(photo.url, { aspectRatio: photo.ratio, caption: Text(photo.caption) }).tint('outgoing')
 StoryRing(Avatar(friend.avatar), { size: '56', state: 'unseen' }).onPress(openStory)
 ```
 
 The person-to-person chat families two or more apps share: the screen's
-parts (`ChatBackground`, `ChatDateHeader`, `ChatEmptyState`, `ChatHeader`,
+parts (`ChatBackground`, `ChatDateHeader`, `ChatEmptyState`, `ChatTopToolbar`,
 `ChatInfoPanel`, `PinnedMessageBar`, `ScrollToBottomButton`), the list's
 (`ChatFolderTabs`, `ChatSearchField`, `ChatSearchResults`, `StoriesRow`), the
 indicators (`StoryRing`, `TypingDots`) and the media in a bubble
@@ -4072,14 +4088,14 @@ ProjectBoard(columns, { getItemId: (row) => row.id, dragMode: 'handle', onMove: 
   }),
   columnWidth: '256' }).label(view.name)
 GroupedProjectBoard(lanes, { getItemId, onLaneCollapsedChange, renderLaneHeader: (lane) => Text(lane.title) })
-ProjectBoardTemplate({ title: 'Launch', initialColumns, members, headerActions: Inbox() })
+ProjectBoardTemplate({ title: 'Launch', initialColumns, members, toolbarActions: Inbox() })
 ```
 
 Bloom's `project-board`: one board, three ways of holding it.
 `ProjectBoard(columns, options)` is Bloom's embedded board (the app owns its
 items and their moves), `GroupedProjectBoard(lanes, options)` stacks boards in
 collapsible lanes, and `ProjectBoardTemplate(options)` is the ticket board with
-its own header, tickets and dialogs. The options are Bloom's data as it takes
+its own top toolbar, tickets and dialogs. The options are Bloom's data as it takes
 it (how an item is read, its moves, `readOnly`, `dragMode`); a render prop
 (`renderCard`, `renderColumnHeader`…, `renderLaneHeader`) returns a view, and
 `columnWidth` is a space token.
@@ -4464,7 +4480,7 @@ timer: compared by Jest, not in Chrome.
 ### Agent chats
 
 ```ts
-AgentChat(messages, { title, status, onSubmit: send, threads, showHistory: true, headerLeading: Back() }).titleAlign('center')
+AgentChat(messages, { title, status, onSubmit: send, threads, showHistory: true, topToolbarLeading: Back() }).titleAlign('center')
 AgentChatHistory(threads, { after: Help() }).selection([openId, open]).surface(false)
 SelectedAgentPreview(chosen, { flights, anchor: 'picker', caption: true })
 MultiAgentChat({ onRespond: reply, storageKey: 'workspace' })
@@ -4472,9 +4488,9 @@ MultiAgentChat({ onRespond: reply, storageKey: 'workspace' })
 
 Bloom's `agent-chat` (Astro's) and `multi-agent-chat` (Gemies' preview, the
 site's workspace). `AgentChat(messages, options?)` takes its state, draft,
-handlers, history and words as Bloom does; `emptyState`, `headerLeading` and
-`headerIdentity` are language children; `.titleAlign('start' | 'center')` its
-header's title, `.selection([id, setId])` the open thread of its history (a
+handlers, history and words as Bloom does; `emptyState`, `topToolbarLeading` and
+`topToolbarIdentity` are language children; `.titleAlign('start' | 'center')` its
+topToolbar's title, `.selection([id, setId])` the open thread of its history (a
 binding: Bloom's `activeThreadId` and its `onSelectThread`).
 `AgentChatHistory(threads, options?)`: `after` a child, `.selection([id,
 setId])` the open thread (Bloom's `activeId` and its `onSelect`),
@@ -5282,7 +5298,7 @@ with its reason. Nothing else is missing.
   bottom bar's capsule, the navigation bar and toolbar (expo-router's native
   `Stack`), the system tab bar (`NativeTabs`), the system sheet and SF
   Symbols in those; on Android and OxyOS the lens (`@oxy.so/bloom/lens`) for
-  the menu, a glass, a Button's and FAB's glass, a floating header's controls
+  the menu, a glass, a Button's and FAB's glass, a floating top toolbar's controls
   and the bottom bar's capsule; on the web react-native-web, the language's
   generated stylesheet and Bloom's web components (see
   [Platform components](#platform-components)). A server-rendered page carries
@@ -5376,7 +5392,7 @@ with its reason. Nothing else is missing.
   only is left out on them; an `.anchor()` is one point per view (a variant changes how far a
   view turns, not about what); geometry a `MotionValue`, a gesture or press
   feedback moves takes no variant (the one mapper writes it).
-- **Glass and platform components.** Per platform: Menu, Button, Header,
+- **Glass and platform components.** Per platform: Menu, Button, TopToolbar,
   BottomBar, FAB, the glass (the lens on Android and OxyOS, `glassEffect` on
   iOS, Bloom's material on the web), an island's controls on its shared
   material, and navigation (`AppLayout`, stacks, routes, tabs, the iOS system
@@ -5438,8 +5454,8 @@ with its reason. Nothing else is missing.
   says what each utility the apps use becomes; the codemod
   (`packages/bloom-language-codemod`, docs/bloom-language-codemod.mdx) moves
   an app's `className` and Bloom JSX to the language where it renders the
-  same, by a rule per Bloom component (a route's `PageHeader` as an in-page
-  `Header`, presented dialogs, a `Screen`'s several views as a `Group`, a
+  same, by a rule per Bloom component (a route's `TopToolbar` as an in-page
+  `TopToolbar`, presented dialogs, a `Screen`'s several views as a `Group`, a
   `VirtualList`'s rows and modifiers, a scroll's content class as its
   `.contentView()`…), proven by its parity corpus. Bloom itself has no
   NativeWind (docs/no-nativewind.mdx). **Decided:** a utility the table
@@ -5455,7 +5471,7 @@ with its reason. Nothing else is missing.
 - **Overlays and feedback** (see [Overlays and feedback](#overlays-and-feedback)).
   `.alert()`, `.dialog()` and `.popover()` on any view, each shown while its
   binding holds (Bloom's `AlertDialog`, `Dialog` and `Popover`, the view as
-  the popover's trigger), with an alert's icon, a dialog's header, footer,
+  the popover's trigger), with an alert's icon, a dialog's topToolbar, bottomToolbar,
   page, size, padding and every tier's placement, and a popover's offsets
   and sizes; a dialog as a view of its own (`Dialog(...).presented(binding)`);
   `ConnectionStatus` with its own words and timings; `toast` as
@@ -5474,13 +5490,13 @@ with its reason. Nothing else is missing.
   fallback that is a function of the error).
 - **App chrome** (see [App chrome](#app-chrome)), each Bloom's own component
   with parity on native, the web and Chrome: `ScrollView` and all of
-  `screen()`'s `Screen` (kind, scroll owner, document scroll, header
+  `screen()`'s `Screen` (kind, scroll owner, document scroll, topToolbar
   placement and scroll edge, underlay, floating action, clearance, navigation
   scope, colour preset and seed, activity, starting chrome heights, several
   views in a `Group`); a
   `.sheet()`'s `BottomSheet` (iOS: the system sheet); `Sidebar` with its
   destinations, tree, modes, team, plan, onboarding card, search query and
-  tree drops (a touch drag on Bloom's gesture layer), `Rail`, `PageFooter`;
+  tree drops (a touch drag on Bloom's gesture layer), `Rail`, `BottomToolbar`;
   `Command`; `SettingsModal` and the settings pages' rows
   (`SettingsSection`, `SettingsValue`, `SettingsSelect`, `SettingsTextField`,
   `SettingsDateField`); `AppLayout`'s semantic layout, panels, deck and
@@ -5513,7 +5529,7 @@ with its reason. Nothing else is missing.
   `Sparkline`); the composer panel (`ComposerPanel`, `ComposerPill`,
   `ComposerPanelStatusTab`); the AI chat (`AiChatShell`, `AiChatContainer`,
   `AiChatThread`, `AiChatUserMessage`, `AiChatAssistantMessage`,
-  `AiChatMessageLine`, `AiChatHeader`, `AiChatMobileHeader`,
+  `AiChatMessageLine`, `AiChatTopToolbar`, `AiChatMobileTopToolbar`,
   `AiChatCodePanel`, `AiChatGalleryPanel`); `StatCard`, `StatCards`;
   `PlayButton`, `PlaybackProgress`; the agent families (`AgentLimitsCard`,
   `UsageCard`, `AgentThinking`, `AgentProgress`, `AgentProgressLoadingText`,

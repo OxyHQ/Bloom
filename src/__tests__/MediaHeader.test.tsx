@@ -557,15 +557,15 @@ describe('FollowButton', () => {
 // ---------------------------------------------------------------------------
 
 describe('StickyMediaTopBar', () => {
-  it('uses the shared header scrim in the band colour and names its play button', () => {
+  it('uses the shared top toolbar scrim in the band colour and names its play button', () => {
     mount(
       <StickyMediaTopBar title="Moss" playing={false} artworkColor="#1f3b73" visible testID="t" />,
     );
     const paint = resolveMediaHeaderPaint(theme, '#1f3b73');
     expect(byTestId('t').style.height).toBe('');
     expect(byTestId('t-play').getAttribute('aria-label')).toBe('Play Moss');
-    // The shared header owns the gradient; the material control has no faded ancestor.
-    expect(byTestId('t-header').hasAttribute('data-bloom-page-header')).toBe(true);
+    // The shared top toolbar owns the gradient; the material control has no faded ancestor.
+    expect(byTestId('t-header').hasAttribute('data-bloom-top-toolbar')).toBe(true);
     const stops = Array.from(byTestId('t-header').querySelectorAll('stop'));
     expect(stops.length).toBeGreaterThan(0);
     expect(

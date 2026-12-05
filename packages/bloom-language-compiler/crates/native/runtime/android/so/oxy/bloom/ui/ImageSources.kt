@@ -22,8 +22,8 @@ fun registerImageResolver(resolver: ImageResolver?) {
 }
 
 /**
- * `true` when `value` loads as it is (Bloom's `isImageUrl`): an `http(s)`, `data:`, `blob:` or
- * `file:` URL, or a root-relative path. Anything else is an id for the app's resolver.
+ * `true` when `value` loads as it is (Bloom's `isImageUrl`): an `http(s)`, `data:`, `blob:`,
+ * `file:` or `content:` URL, or a root-relative path. Anything else is an id for the app's resolver.
  */
 fun isImageUrl(value: String): Boolean =
   value.startsWith("http://") ||
@@ -31,6 +31,8 @@ fun isImageUrl(value: String): Boolean =
     value.startsWith("data:") ||
     value.startsWith("blob:") ||
     value.startsWith("file:") ||
+    value.startsWith("content:") ||
+    value.startsWith("asset:") ||
     value.startsWith("/")
 
 /**
@@ -40,5 +42,20 @@ fun isImageUrl(value: String): Boolean =
  */
 fun resolveImageSource(source: String, variant: String? = null): String {
   if (source.isEmpty() || isImageUrl(source)) return source
-  return appImageResolver?.resolve(source, variant).orEmpty()
+  return bundledImage(source) ?: appImageResolver?.resolve(source, variant).orEmpty()
 }
+
+/**
+ * The file names of the images the app packs (`App(resources:)`, `resources/<file name>` in its assets).
+ * Android's `BloomPlatform` sets it when the app starts; with no platform (the JVM harness) none is packed.
+ */
+@Volatile var packedImageFiles: () -> List<String> = { emptyList() }
+
+/** The packed images by name without the extension. */
+private val bundledImages: Map<String, String> by lazy {
+  runCatching { packedImageFiles() }.getOrNull().orEmpty()
+    .associateBy({ it.substringBeforeLast('.') }, { "asset:resources/$it" })
+}
+
+/** A name of a packed image as the `asset:` URL that loads it, else null: the app's own names win over its resolver's ids. */
+private fun bundledImage(name: String): String? = bundledImages[name]

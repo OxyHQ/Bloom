@@ -1,6 +1,6 @@
 // A shell's own sidebar (Mention's): `.sidebar(Sidebar()…)` is Bloom's `AppShell`
-// `sidebar`, its rows the destinations', its look and footer the `Sidebar`'s. A footer is a view, or
-// one drawn from whether the sidebar is folded to its icons (`.footer { collapsed in … }`).
+// `sidebar`, its rows the destinations', its look and bottom toolbar the `Sidebar`'s. A bottom toolbar is a view, or
+// one drawn from whether the sidebar is folded to its icons (`.bottomToolbar { collapsed in … }`).
 
 public struct FeedShell: View {
   let content: View
@@ -14,7 +14,7 @@ public struct FeedShell: View {
           .contentAlignment(.center)
           .searchable(false)
           .themeToggle(false)
-          .footer { collapsed in
+          .bottomToolbar { collapsed in
             if collapsed {
               Text("In")
             } else {
@@ -31,7 +31,7 @@ public struct PlainShell: View {
 
   var body: some View {
     AppLayout { content }
-      .sidebar(Sidebar().surface(.card).footer { Text("v1") })
+      .sidebar(Sidebar().surface(.card).bottomToolbar { Text("v1") })
   }
 }
 
@@ -41,13 +41,13 @@ public struct App: View {
   }
 }
 
-let footerless = Sidebar().surface(.docked)
+let withoutBottomToolbar = Sidebar().surface(.docked)
 
 public struct BoundShell: View {
   let content: View
 
   var body: some View {
     AppLayout { content }
-      .sidebar(footerless)
+      .sidebar(withoutBottomToolbar)
   }
 }

@@ -7,14 +7,7 @@ import { SurfaceLevelProvider } from '../styles/surface-levels';
 import { BottomEdgeProvider } from '../layout/bottom-edge';
 import type React from 'react';
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Dimensions,
-  Platform,
-  Pressable,
-  View,
-  type LayoutChangeEvent,
-  type ViewStyle,
-} from 'react-native';
+import { Dimensions, Platform, View, type LayoutChangeEvent, type ViewStyle } from 'react-native';
 import Animated, {
   executeOnUIRuntimeSync,
   runOnJS,
@@ -51,7 +44,7 @@ import {
   AppShellTopBar,
   useShellInsets,
 } from './AppShellBars';
-import { AppShellHeader } from './AppShellHeader';
+import { AppShellTopToolbar } from './AppShellTopToolbar';
 import { APP_SHELL_DEFAULTS as D, breakpointPx } from './constants';
 import { AppShellProvider } from './context';
 import {
@@ -88,6 +81,7 @@ import { useRoomChanged } from './use-room-changed';
 import { PanelCssContext, PanelCssLayoutContext } from './panel-layout-css';
 import { useCssShellLayout } from './shell-layout-css';
 import { usePanelInteraction } from './use-panel-interaction';
+import { DrawerBack } from './DrawerBack';
 import { Z_INDEX } from '../styles/z-index';
 import { useWindow } from '../window/use-window';
 import {
@@ -130,7 +124,7 @@ import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
  *   slots      `topBar` above the columns, `bottomBar` pinned to the bottom
  *              with the safe-area inset, `floatingAction` above that bar —
  *              each measured, so the content reserves exactly their height
- *   below nav  the header grows a hamburger (also with no title — see
+ *   below nav  the top toolbar grows a hamburger (also with no title — see
  *              `useAppShell` / `AppShellMenuButton`). `overlay` opens the rail
  *              as a drawer (12 inset) over a 40% black backdrop; `reveal`
  *              slides the page 272 toward the end edge and rounds it to 32 while the rail,
@@ -216,7 +210,7 @@ export function createAppShellEngine() {
     title,
     breadcrumb,
     actions,
-    header,
+    topToolbar,
     aside,
     asideWidth = D.asideWidth,
     asideFrom = D.asideFrom,
@@ -274,7 +268,7 @@ export function createAppShellEngine() {
     const navFrom = navFromProp ?? (appWindow != null ? 0 : undefined);
     const framedFrom = framedFromProp ?? (appWindow != null ? 0 : undefined);
     // A window's panels with nothing of the shell's own above them (no top bar
-    // or header, and a region that starts at the corner or beside a sidebar
+    // or top toolbar, and a region that starts at the corner or beside a sidebar
     // flush to the window): they are the window's title area, as a desktop
     // application's panes are. They start AT the window's top edge (no top
     // frame inset; the start, end and bottom insets stay), so each pane's
@@ -290,8 +284,8 @@ export function createAppShellEngine() {
         sidebar == null ||
         flushSidebarAtEveryWidth(sidebar, navFrom, navigationAlign, true)) &&
       topBar == null &&
-      (header !== undefined
-        ? header == null
+      (topToolbar !== undefined
+        ? topToolbar == null
         : title == null && breadcrumb == null && actions == null) &&
       (contentMaxWidth === 'none' || !(variant === 'feed' || variant === 'focus'));
     const shellFrameInset = useMemo(
@@ -868,7 +862,7 @@ export function createAppShellEngine() {
     // With the platform's `window` capability the controls sit in the window's
     // top leading corner, always in the same place, and ONE region keeps their
     // room: a top bar in flow above everything, else a sidebar in flow (its
-    // content below the room, its top band the drag region), else the header
+    // content below the room, its top band the drag region), else the top toolbar
     // (after the room, and itself the drag region). `overlay` keeps none and
     // floats the controls on a plate; a full-screen window has neither.
     const windowChrome = appWindow != null && !appWindow.fullscreen;
@@ -876,12 +870,12 @@ export function createAppShellEngine() {
     const topBarRoom = room != null && showTopBar;
     const topBarKeepsRoom = topBarRoom && !topDock.hidden;
     // The same mounted sidebar is the one that peeks, so it keeps the room
-    // while its dock hides it; the header keeps it then.
+    // while its dock hides it; the top toolbar keeps it then.
     const navRoom =
       room != null && navInFlow && !topBarKeepsRoom
         ? Math.max(0, room.top - rowPadTop - (canvasNavPad ? gutter : 0))
         : 0;
-    const headerRoom =
+    const topToolbarRoom =
       room != null && !topBarKeepsRoom && !(navInFlow && !navDock.hidden)
         ? Math.max(0, room.leading - rowPadStart - (navInFlow ? navHiddenExtent : 0))
         : 0;
@@ -890,28 +884,28 @@ export function createAppShellEngine() {
     // The window's panels (`windowPanels`, above) hold the window's chrome:
     // the shell hands it to its panel layout, which gives it to the panels
     // along the window's top edge; the first one keeps the controls' room in
-    // its header, measured from where the panel already starts. The frame and
+    // its top toolbar, measured from where the panel already starts. The frame and
     // the panels do not move by the room. The checks the props alone cannot
-    // answer (a navigation in flow, a top bar or header shown) leave it to
+    // answer (a navigation in flow, a top bar or top toolbar shown) leave it to
     // whoever is at the corner instead.
-    const shellHeaderShown =
-      header !== undefined
-        ? header != null
+    const shellTopToolbarShown =
+      topToolbar !== undefined
+        ? topToolbar != null
         : title != null ||
           breadcrumb != null ||
           actions != null ||
           (drawerAvailable && !showTopBar);
     // Beside a flush sidebar the panels are along the window's top edge too:
-    // the sidebar holds the controls (no room in the panels' headers) until
+    // the sidebar holds the controls (no room in the panels' top toolbars) until
     // its dock hides it, when the first panel is at the corner and keeps the
-    // room from where its frame now starts, as the header would.
+    // room from where its frame now starts, as the top toolbar would.
     const contentChromeLeading =
       windowPanels &&
       room != null &&
       panelHost &&
       !showTopBar &&
       !(navInFlow && !navFlush) &&
-      !shellHeaderShown &&
+      !shellTopToolbarShown &&
       (stretchReading || !centred)
         ? navInFlow && !navDock.hidden
           ? 0
@@ -1222,44 +1216,44 @@ export function createAppShellEngine() {
       topBarContent
     );
 
-    // The default header renders whenever it has something to show — a menu
+    // The default top toolbar renders whenever it has something to show — a menu
     // button alone counts, so a page without a title can still open the drawer.
     //
     // Unless there is a `topBar`: that bar is where a phone's navigation control
-    // belongs, so the header does not add a SECOND hamburger under it. (Put an
+    // belongs, so the top toolbar does not add a SECOND hamburger under it. (Put an
     // `AppShellMenuButton` in the bar; it renders itself only when there is a
     // drawer to open.)
-    const menuInHeader = drawerAvailable && !showTopBar;
-    // `header={null}` is an ANSWER, not an absence: the page says it wants no
-    // header at all (it draws its own bar, or its own nav control). `??` would
+    const menuInTopToolbar = drawerAvailable && !showTopBar;
+    // `topToolbar={null}` is an ANSWER, not an absence: the page says it wants no
+    // top toolbar at all (it draws its own bar, or its own nav control). `??` would
     // have taken `null` as "nothing given" and drawn the default one under the
     // page's own — which is how a second hamburger appeared on a phone.
-    const shellHeader =
-      header !== undefined ? (
-        header
-      ) : title != null || breadcrumb != null || actions != null || menuInHeader ? (
-        <AppShellHeader
+    const shellTopToolbar =
+      topToolbar !== undefined ? (
+        topToolbar
+      ) : title != null || breadcrumb != null || actions != null || menuInTopToolbar ? (
+        <AppShellTopToolbar
           title={title}
           breadcrumb={breadcrumb}
           actions={actions}
           menuOpen={isOpen}
-          showMenu={menuInHeader}
+          showMenu={menuInTopToolbar}
           menuLabel={drawerOpenLabel}
-          onMenuPress={menuInHeader ? shell.toggleDrawer : undefined}
-          testID={testID ? `${testID}-header` : undefined}
+          onMenuPress={menuInTopToolbar ? shell.toggleDrawer : undefined}
+          testID={testID ? `${testID}-top-toolbar` : undefined}
         />
       ) : null;
-    // Without a sidebar in flow the header is the window's toolbar.
-    const headerNode =
-      shellHeader != null && headerRoom > 0 ? (
+    // Without a sidebar in flow the top toolbar is the window's toolbar.
+    const topToolbarNode =
+      shellTopToolbar != null && topToolbarRoom > 0 ? (
         <WindowDragRegion
-          testID={testID ? `${testID}-header-drag` : undefined}
-          style={{ paddingInlineStart: headerRoom }}
+          testID={testID ? `${testID}-top-toolbar-drag` : undefined}
+          style={{ paddingInlineStart: topToolbarRoom }}
         >
-          {shellHeader}
+          {shellTopToolbar}
         </WindowDragRegion>
       ) : (
-        shellHeader
+        shellTopToolbar
       );
 
     // Longhands: the nodes carrying `fill` keep their DOM node across a `scroll`
@@ -1278,7 +1272,7 @@ export function createAppShellEngine() {
           fill,
         ]}
       >
-        {headerNode}
+        {topToolbarNode}
         <View
           style={[
             {
@@ -1424,6 +1418,13 @@ export function createAppShellEngine() {
       },
       [isOpen, setOpen],
     );
+    const commitBack = useCallback(() => {
+      // Android has already started the UI-thread close. Sync hit testing and
+      // the controlled state now; the completed motion releases retention.
+      revealRequested.current = 0;
+      settleSwipe(false);
+    }, [settleSwipe]);
+    const releaseClosedDrawer = useCallback(() => setDrawerHeld(false), []);
     const holdDrawer = useCallback(() => {
       if (holdDrawerWhileMoving) setDrawerHeld(true);
     }, [holdDrawerWhileMoving]);
@@ -1783,8 +1784,8 @@ export function createAppShellEngine() {
               style={{}}
               contentStyle={mode === 'container' ? { flexGrow: 1 } : {}}
             >
-              {headerNode ? (
-                <View style={{ paddingBottom: framed ? gutter : 0 }}>{headerNode}</View>
+              {topToolbarNode ? (
+                <View style={{ paddingBottom: framed ? gutter : 0 }}>{topToolbarNode}</View>
               ) : null}
               {regionChildren}
               {stackedAside}
@@ -1797,7 +1798,7 @@ export function createAppShellEngine() {
               contentStyle={{ paddingBottom: pageReserve }}
             >
               <View style={[{ gap: 16 }, fill]}>
-                {headerNode}
+                {topToolbarNode}
                 {pageChildren}
               </View>
               {stackedAside}
@@ -1831,7 +1832,7 @@ export function createAppShellEngine() {
 
     /**
      * `canvas`: the content IS the screen. One area, edge to edge — no reading
-     * column, no max width, no padding — with the header (if any) above it in
+     * column, no max width, no padding — with the top toolbar (if any) above it in
      * flow, because a toolbar over a map belongs to the map. The `topBar`,
      * `bottomBar`, `floatingAction` and `overlay` slots float over it as they do
      * everywhere else, which is how a canvas gets its chrome without the canvas
@@ -1853,7 +1854,7 @@ export function createAppShellEngine() {
             backgroundColor: background,
           }}
         >
-          {headerNode}
+          {topToolbarNode}
           <View style={{ flex: 1, minHeight: 0, minWidth: 0 }}>{pageChildren}</View>
         </View>
         {asideColumn(
@@ -2170,7 +2171,12 @@ export function createAppShellEngine() {
                     webReveal ? { opacity: webAmount } : veilStyle,
                   ]}
                 >
-                  <Pressable
+                  <DrawerBack
+                    open={isOpen}
+                    reveal={reveal}
+                    reducedMotion={reducedMotion}
+                    onCommit={commitBack}
+                    onClosed={releaseClosedDrawer}
                     role="button"
                     accessibilityLabel={drawerCloseLabel}
                     focusable={isOpen}

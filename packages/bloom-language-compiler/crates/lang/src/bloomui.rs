@@ -233,9 +233,18 @@ const ICON_ALIASES: &[(&str, &str)] = &[("verified", "verifiedBadge"), ("verifie
 /// The nodes whose first parameter is an icon component, which take a glyph by name.
 pub(crate) const ICON_NODES: &[&str] = &["Icon", "IconCircle", "Action", "GroupedSectionIcon"];
 
+/// The modifiers whose first value is an icon component (`.icon(.robot2)`, spec `IconComponent`): the
+/// glyph by name, as the nodes of `ICON_NODES` take it.
+pub(crate) const ICON_MODIFIERS: &[&str] = &["icon", "activeIcon", "trailingIcon", "primaryAction"];
+
 /// Whether `component` (`RiHeartLine`) is a glyph of Bloom's icon set.
 pub fn icon_exists(component: &str) -> bool {
     crate::icons::ICONS.binary_search(&component).is_ok()
+}
+
+/// The selected glyph of a navigation tab, when its outline has a filled counterpart.
+pub fn selected_tab_glyph(icon: &str) -> Option<String> {
+    icon.strip_suffix("Line").map(|base| format!("{base}Fill")).filter(|glyph| icon_exists(glyph))
 }
 
 /// `.heart` → `RiHeartLine`, `.heartFill` → `RiHeartFill`, `.like` → `LikeIcon`, `.hand` →
@@ -378,6 +387,14 @@ impl Lowering<'_> {
             && let Some(glyph) = self.glyph(&first.value)
         {
             // (`glyph` recorded each icon member it read)
+            first.value = glyph;
+            return;
+        }
+        // `.icon(.robot2)`, `.trailingIcon(.arrowRight)`: the glyph a modifier takes by its name.
+        if matches!(&c.callee.kind, ExprKind::Field(_, member) if ICON_MODIFIERS.contains(&member.name.as_str()))
+            && let Some(first) = c.args.first_mut().filter(|a| a.label.is_none())
+            && let Some(glyph) = self.glyph(&first.value)
+        {
             first.value = glyph;
             return;
         }
@@ -760,8 +777,9 @@ impl Lowering<'_> {
     }
 }
 
-/// `for x in items { closure's body }` (`_` when the closure names no parameter).
-fn for_each(items: Expr, closure: Closure, span: Span) -> Stmt {
+/// `for x in items { closure's body }` (`_` when the closure names no parameter): what a builder's
+/// `ForEach(items) { x in … }` is, for a backend that reads the tree as it was written.
+pub fn for_each(items: Expr, closure: Closure, span: Span) -> Stmt {
     let pattern = match closure.params.first() {
         Some(p) => Pattern { kind: PatternKind::Bind(p.name.clone()), span: p.name.span },
         None => Pattern { kind: PatternKind::Wildcard, span: fresh(span) },

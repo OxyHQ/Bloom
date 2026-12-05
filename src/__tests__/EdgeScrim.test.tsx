@@ -1,6 +1,6 @@
 /**
  * `EdgeScrim` is public so chrome floating at EITHER edge of a scroller fades
- * into it the way the floating header does. The bottom edge is the same ramp
+ * into it the way the floating top toolbar does. The bottom edge is the same ramp
  * mirrored in the gradient's own axis — not a `rotate` transform on the host,
  * which is what `SidebarScrollArea` used to do and which a caller would have to
  * rediscover.
@@ -9,8 +9,8 @@ import React from 'react';
 import { render } from '@testing-library/react-native';
 import { Platform, StyleSheet, type ViewStyle } from 'react-native';
 
-import { EdgeScrim } from '../page-header';
-import { edgeScrimGradient, SCRIM_STOPS } from '../page-header/EdgeScrim';
+import { EdgeScrim } from '../top-toolbar';
+import { edgeScrimGradient, SCRIM_STOPS } from '../top-toolbar/EdgeScrim';
 import { hostNodes } from './support/rendered-style';
 
 const gradientOf = (tree: unknown) => hostNodes(tree).find((n) => n.type === 'LinearGradient')!;

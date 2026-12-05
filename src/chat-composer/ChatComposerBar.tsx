@@ -5,7 +5,8 @@ import { resolveButtonRamps } from '../button/shared';
 import { ComposerActionSlot } from './ComposerActionSlot';
 import { innerGap, outerGap } from './composer-bar.generated';
 import { dataHook } from '../styles/data-hook';
-import { hairlineOn } from '../styles/surface-levels';
+import { InputPlate } from '../text-field/InputPlate';
+import { Surface } from '../surface/Surface';
 import type { WebCssStyle } from '../styles/web-view-style';
 import { useTheme } from '../theme/use-theme';
 
@@ -45,8 +46,10 @@ export function ChatComposerBar({
   innerAction,
   trailingControl,
   renderSurface,
+  plateSurface = Surface,
   ...props
 }: ViewProps & {
+  plateSurface?: typeof Surface;
   disabled?: boolean;
   surface?: boolean;
   replyPreview?: ReactNode;
@@ -57,21 +60,22 @@ export function ChatComposerBar({
   renderSurface?: (content: ReactNode, radius: number) => ReactNode;
 }) {
   const theme = useTheme();
-  const fill = theme.colors.card;
+  const radius = separatedControls ? CHAT_FIELD_RADIUS : BAR_RADIUS;
+  const custom = StyleSheet.flatten(style);
+  const fill =
+    typeof custom?.backgroundColor === 'string'
+      ? custom.backgroundColor
+      : disabled
+        ? theme.colors.backgroundSecondary
+        : undefined;
   const bar: WebCssStyle = {
     flexDirection: 'column',
     justifyContent: 'flex-end',
     minHeight: separatedControls ? CHAT_DISC_SIZE : CONTROL_SIZE + BAR_PADDING * 2,
-    borderRadius: separatedControls ? CHAT_FIELD_RADIUS : BAR_RADIUS,
-    // A disabled field changes its fill; its buttons already dim themselves.
-    backgroundColor: surface ? (disabled ? theme.colors.backgroundSecondary : fill) : 'transparent',
+    borderRadius: radius,
     ...(separatedControls
       ? { paddingHorizontal: CHAT_INSET }
-      : {
-          padding: BAR_PADDING,
-          borderWidth: 1,
-          borderColor: surface ? hairlineOn(theme, fill) : 'transparent',
-        }),
+      : { padding: BAR_PADDING, borderWidth: 1, borderColor: 'transparent' }),
     '--bloom-chat-composer-ring': resolveButtonRamps(theme).accent[500],
   };
   const capsule = (
@@ -79,19 +83,13 @@ export function ChatComposerBar({
       {...(separatedControls
         ? dataHook('bloomChatComposerCapsule')
         : { ...props, ...dataHook('bloomChatComposerBar') })}
-      style={[bar, style]}
+      style={[bar, style, surface && { backgroundColor: 'transparent' }]}
     >
-      {separatedControls && surface ? (
-        <View
-          pointerEvents="none"
-          style={[
-            StyleSheet.absoluteFill,
-            {
-              borderRadius: StyleSheet.flatten(style)?.borderRadius ?? CHAT_FIELD_RADIUS,
-              borderWidth: 1,
-              borderColor: hairlineOn(theme, fill),
-            },
-          ]}
+      {surface && !renderSurface ? (
+        <InputPlate
+          surface={plateSurface}
+          radius={typeof custom?.borderRadius === 'number' ? custom.borderRadius : radius}
+          fill={fill}
         />
       ) : null}
       {replyPreview != null ? (
@@ -111,7 +109,7 @@ export function ChatComposerBar({
       </View>
     </View>
   );
-  if (!separatedControls) return capsule;
+  if (!separatedControls) return renderSurface ? renderSurface(capsule, radius) : capsule;
   return (
     <View
       {...props}

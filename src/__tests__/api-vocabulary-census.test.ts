@@ -101,12 +101,32 @@ describe('control sizes are one vocabulary', () => {
   });
 });
 
-/** The names used by the vendored native node protocol and the UIKit adapter. */
+/** Registered names from the native material protocol and the controls that expose its appearance. */
 const upstreamMaterialNames: Record<string, string[]> = {
-  'src/lens/chrome/glass-header.tsx': ['GlassHeader', 'TGlassHeaderProps', 'glass'],
+  'src/bottom-sheet/BottomSheetBase.tsx': [
+    './native-glass-morph',
+    'NativeGlassMorph',
+    'getNativeGlassMorph',
+  ],
+  'src/bottom-sheet/native-glass-morph.native.tsx': [
+    'BloomGlassSheetMorph',
+    'NativeGlassMorph',
+    'getNativeGlassMorph',
+  ],
+  'src/bottom-sheet/native-glass-morph.tsx': [
+    './native-glass-morph.native',
+    'NativeGlassMorph',
+    'getNativeGlassMorph',
+  ],
+  'src/button/Button.web.tsx': ['var(--bloom-glass-press-scale, 1)'],
+  'src/lens/chrome/glass-top-toolbar.tsx': ['GlassTopToolbar', 'TGlassTopToolbarProps', 'glass'],
   'src/lens/chrome/glass-search-fab.tsx': ['GlassSearchFab', 'TGlassSearchFabProps', 'glass'],
   'src/lens/chrome/glass-size-class.tsx': ['GlassSizeChrome', 'TGlassSizeChromeProps', 'glass'],
-  'src/lens/chrome/glass-toolbar.tsx': ['GlassToolbar', 'TGlassToolbarProps', 'glass'],
+  'src/lens/chrome/glass-bottom-toolbar.tsx': [
+    'GlassBottomToolbar',
+    'TGlassBottomToolbarProps',
+    'glass',
+  ],
   'src/lens/chrome/ios-tab-bar.tsx': ['GlassChrome'],
   'src/lens/chrome/surface-layer.ts': ['glass'],
   'src/lens/chrome/surface-nodes.tsx': ['GlassSurfaceNodes', 'glass-surface-icons'],
@@ -118,6 +138,9 @@ const upstreamMaterialNames: Record<string, string[]> = {
     'isLiquidGlassAvailable',
   ],
   'src/surface/native-lens-paint.native.tsx': ['GlassView', 'glassEffectStyle'],
+  'src/tab-bar/TabBarBase.tsx': ['glass'],
+  'src/tab-bar/types.ts': ['glass'],
+  'src/tab-bar/use-footprint.ts': ['glass'],
 };
 
 function materialNames(file: string, source: string): string[] {

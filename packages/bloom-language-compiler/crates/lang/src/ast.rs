@@ -553,6 +553,8 @@ pub struct EffectDecl {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StateAttr {
+    /// A view-scoped identity for matched geometry and glass presentations.
+    Namespace,
     State,
     List,
     Record,
@@ -567,6 +569,7 @@ pub enum StateAttr {
 impl StateAttr {
     pub fn word(self) -> &'static str {
         match self {
+            StateAttr::Namespace => "namespace",
             StateAttr::State => "state",
             StateAttr::List => "list",
             StateAttr::Record => "record",

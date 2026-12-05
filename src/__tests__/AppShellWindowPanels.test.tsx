@@ -2,8 +2,8 @@
  * The window's chrome where nothing of the shell's own is at the window's
  * corner (OxyOS ADR 0016, decisions 3–4, as a desktop application's panes are
  * its title area): the shell hands it to its panel layout, the panel at the
- * window's top leading corner keeps the controls' room in its header, every
- * panel header along the window's top edge moves the window, and the frame
+ * window's top leading corner keeps the controls' room in its top toolbar, every
+ * panel top toolbar along the window's top edge moves the window, and the frame
  * and the panels do not move. A `Screen` that is the window's content is the
  * same chrome on its own. Without the capability nothing changes.
  */
@@ -15,13 +15,13 @@ import { AppShell, AppShellPanel, AppShellPanels } from '../app-shell';
 import type { AppShellPanelLayout } from '../app-shell/panel-layout-types';
 import type { AppShellProps } from '../app-shell/types';
 import { RiHomeLine } from '../icons/remix';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { PlatformSurfaceProvider } from '../platform-surface/context';
 import type { PlatformSurfaceAdapter } from '../platform-surface/types';
 import { PortalOutlet, PortalProvider } from '../portal';
 import { Screen } from '../screen';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
-import { useWindowHeaderRoom } from '../window';
+import { useWindowTopToolbarRoom } from '../window';
 import { fakeWindow, WINDOW_METRICS } from './support/fake-window';
 import { resolvedStyle } from './support/rendered-style';
 import { mockWindowSize } from './support/window-size';
@@ -43,13 +43,17 @@ beforeEach(() => {
   mounts = {};
 });
 
-/** A route: a Screen with a PageHeader, counting its mounts. */
+/** A route: a Screen with a TopToolbar, counting its mounts. */
 function Page({ id, title }: { id: string; title: string }) {
   useEffect(() => {
     mounts[id] = (mounts[id] ?? 0) + 1;
   }, [id]);
   return (
-    <Screen scroll="content" testID={id} header={<PageHeader title={title} testID={`${id}-bar`} />}>
+    <Screen
+      scroll="content"
+      testID={id}
+      topToolbar={<TopToolbar title={title} testID={`${id}-bar`} />}
+    >
       <ReactNative.Text>{title} body</ReactNative.Text>
     </Screen>
   );
@@ -88,10 +92,10 @@ const shell = (adapter: PlatformSurfaceAdapter | null | undefined, props: Partia
 
 type Rendered = ReturnType<typeof render>;
 const style = (screen: Rendered, id: string) => resolvedStyle(screen.getByTestId(id).props.style);
-/** A Screen's header slot moves the window: it claims the press it is offered. */
+/** A Screen's top toolbar slot moves the window: it claims the press it is offered. */
 const moves = (screen: Rendered, id: string) =>
-  screen.getByTestId(`${id}-header`).props.onStartShouldSetResponder?.() === true;
-/** Where the PageHeader's row starts, from its own leading edge. */
+  screen.getByTestId(`${id}-top-toolbar`).props.onStartShouldSetResponder?.() === true;
+/** Where the TopToolbar's row starts, from its own leading edge. */
 const barStart = (screen: Rendered, id: string) => {
   const bar = style(screen, `${id}-bar-bar`);
   return bar.paddingInlineStart ?? bar.paddingLeft;
@@ -99,7 +103,7 @@ const barStart = (screen: Rendered, id: string) => {
 /** Where the controls' centre line is, from the window's top: 26 on OxyOS. */
 const CONTROLS_CENTRE = WINDOW_METRICS.controls.top + WINDOW_METRICS.controls.height / 2;
 /**
- * Where a PageHeader's row is centred, from the window's top: every top
+ * Where a TopToolbar's row is centred, from the window's top: every top
  * offset of the boxes above it (padding, margin, `top`) plus half its row,
  * which has no vertical padding of its own as the window's toolbar.
  */
@@ -147,7 +151,7 @@ describe('a split panel layout with nothing else at the corner', () => {
     });
   });
 
-  it("the first panel's header keeps the room inside its bar and moves the window", () => {
+  it("the first panel's top toolbar keeps the room inside its bar and moves the window", () => {
     setWidth(1440);
     const screen = shell(fakeWindow().adapter, { panelLayout: SPLIT });
     // The panel starts at the frame's 16 inset, so 72 of the 88 are its own;
@@ -159,10 +163,10 @@ describe('a split panel layout with nothing else at the corner', () => {
     expect(style(screen, 'inbox-bar-bar').paddingLeft).toBeUndefined();
     expect(moves(screen, 'inbox')).toBe(true);
     // As chrome the slot takes presses nothing inside takes.
-    expect(screen.getByTestId('inbox-header').props.pointerEvents).toBeUndefined();
+    expect(screen.getByTestId('inbox-top-toolbar').props.pointerEvents).toBeUndefined();
   });
 
-  it('every other panel header along the top edge moves the window and keeps no room', () => {
+  it('every other panel top toolbar along the top edge moves the window and keeps no room', () => {
     setWidth(1440);
     const screen = shell(fakeWindow().adapter, { panelLayout: SPLIT });
     expect(moves(screen, 'detail')).toBe(true);
@@ -266,7 +270,7 @@ describe('full screen', () => {
     expect(moves(screen, 'inbox')).toBe(false);
     expect(moves(screen, 'detail')).toBe(false);
     // Not the chrome, the slot lets presses through to the content as before.
-    expect(screen.getByTestId('inbox-header').props.pointerEvents).toBe('box-none');
+    expect(screen.getByTestId('inbox-top-toolbar').props.pointerEvents).toBe('box-none');
 
     act(() => window.set({ fullscreen: false }));
     expect(screen.getByTestId('shell-window-controls')).toBeTruthy();
@@ -309,7 +313,7 @@ describe('other panel shapes', () => {
     expect(barStart(screen, 'detail')).toBe(72);
     expect(moves(screen, 'detail')).toBe(true);
     // The other one is not shown (nor mounted).
-    expect(screen.queryByTestId('inbox-header')).toBeNull();
+    expect(screen.queryByTestId('inbox-top-toolbar')).toBeNull();
   });
 
   it('stacked: only the top panel is along the window edge', () => {
@@ -341,12 +345,12 @@ describe('other panel shapes', () => {
     expect(moves(screen, 'detail')).toBe(true);
   });
 
-  it("the layout's own header spans the panels: it is the chrome, the panels are below it", () => {
+  it("the layout's own top toolbar spans the panels: it is the chrome, the panels are below it", () => {
     setWidth(1440);
     const screen = shell(fakeWindow().adapter, {
       panelLayout: {
         ...SPLIT,
-        header: <PageHeader title="Mail" testID="workspace-bar" />,
+        topToolbar: <TopToolbar title="Mail" testID="workspace-bar" />,
       },
     });
     expect(style(screen, 'workspace-bar-bar').paddingInlineStart).toBe(72);
@@ -358,7 +362,7 @@ describe('other panel shapes', () => {
   it('a panel with no Screen of its own reads the room for its own toolbar', () => {
     setWidth(1440);
     function Toolbar({ id }: { id: string }) {
-      const room = useWindowHeaderRoom();
+      const room = useWindowTopToolbarRoom();
       return <ReactNative.Text testID={`${id}-room`}>{String(room)}</ReactNative.Text>;
     }
     const screen = shell(fakeWindow().adapter, {
@@ -381,7 +385,7 @@ describe('other panel shapes', () => {
  * its top, and the panes beside it are the window's title area.
  */
 const DESKTOP: Partial<AppShellProps> = {
-  header: null,
+  topToolbar: null,
   navigationAlign: 'content',
   navigationGap: 0,
   navFrom: 0,
@@ -393,7 +397,7 @@ const DESKTOP: Partial<AppShellProps> = {
 const FLUSH = { items: NAV, surface: 'plain' as const, variant: 'panel' as const, width: 190 };
 
 describe('panes beside a sidebar flush to the window', () => {
-  it('the sidebar holds the controls; every pane header moves the window and keeps no room', () => {
+  it('the sidebar holds the controls; every pane top toolbar moves the window and keeps no room', () => {
     setWidth(1100);
     const screen = shell(fakeWindow().adapter, { ...DESKTOP, sidebar: FLUSH });
     expect(screen.getAllByLabelText('Close')).toHaveLength(1);
@@ -490,15 +494,15 @@ describe('the corner has one owner', () => {
     expect(moves(screen, 'detail')).toBe(false);
   });
 
-  it('a shell header keeps it: the panels below it keep nothing', () => {
+  it('a shell top toolbar keeps it: the panels below it keep nothing', () => {
     setWidth(1440);
     const screen = shell(fakeWindow().adapter, { panelLayout: SPLIT, title: 'Mail' });
-    expect(screen.getByTestId('shell-header-drag')).toBeTruthy();
+    expect(screen.getByTestId('shell-top-toolbar-drag')).toBeTruthy();
     expect(moves(screen, 'inbox')).toBe(false);
     expect(barStart(screen, 'inbox')).toBe(12);
   });
 
-  it("panels inside a panel's Screen are below its header: they keep nothing", () => {
+  it("panels inside a panel's Screen are below its top toolbar: they keep nothing", () => {
     setWidth(1440);
     const screen = shell(fakeWindow().adapter, {
       panelLayout: {
@@ -510,7 +514,7 @@ describe('the corner has one owner', () => {
               <Screen
                 scroll="content"
                 testID="outer"
-                header={<PageHeader title="Outer" testID="outer-bar" />}
+                topToolbar={<TopToolbar title="Outer" testID="outer-bar" />}
               >
                 <AppShellPanels scope="local" testID="local">
                   <AppShellPanel id="nested">
@@ -533,7 +537,11 @@ describe('the corner has one owner', () => {
     setWidth(1440);
     const screen = mount(
       fakeWindow().adapter,
-      <Screen scroll="content" testID="root" header={<PageHeader title="Root" testID="root-bar" />}>
+      <Screen
+        scroll="content"
+        testID="root"
+        topToolbar={<TopToolbar title="Root" testID="root-bar" />}
+      >
         <AppShell testID="inner" panelLayout={SPLIT} />
       </Screen>,
     );
@@ -546,12 +554,16 @@ describe('the corner has one owner', () => {
 
 describe('a Screen that is the window', () => {
   const app = (body?: ReactNode) => (
-    <Screen scroll="content" testID="root" header={<PageHeader title="Notes" testID="root-bar" />}>
+    <Screen
+      scroll="content"
+      testID="root"
+      topToolbar={<TopToolbar title="Notes" testID="root-bar" />}
+    >
       {body ?? <ReactNative.Text>Body</ReactNative.Text>}
     </Screen>
   );
 
-  it('draws the controls in its corner; its header keeps the whole room and moves the window', () => {
+  it('draws the controls in its corner; its top toolbar keeps the whole room and moves the window', () => {
     setWidth(1440);
     const screen = mount(fakeWindow().adapter, app());
     expect(screen.getAllByLabelText('Close')).toHaveLength(1);
@@ -569,7 +581,7 @@ describe('a Screen that is the window', () => {
         <Screen
           scroll="content"
           testID="inner"
-          header={<PageHeader title="Inner" testID="inner-bar" />}
+          topToolbar={<TopToolbar title="Inner" testID="inner-bar" />}
         >
           <ReactNative.Text>Inner</ReactNative.Text>
         </Screen>,
@@ -610,7 +622,7 @@ describe('a Screen that is the window', () => {
       <Screen
         scroll="content"
         testID="root"
-        header={<PageHeader title="Notes" titleAlign="center" testID="root-bar" />}
+        topToolbar={<TopToolbar title="Notes" titleAlign="center" testID="root-bar" />}
       />,
     );
     // The centre slot clears the room (88 − the 12 side inset) + the row gap on
@@ -659,29 +671,29 @@ describe('without the window capability', () => {
     retained: () => (
       <AppShell testID="shell" panelLayout={{ ...SPLIT, retain: true, flow: 'bounded' }} />
     ),
-    'group header': () => (
+    'group top toolbar': () => (
       <AppShell
         testID="shell"
-        panelLayout={{ ...SPLIT, header: <PageHeader title="Mail" testID="workspace-bar" /> }}
+        panelLayout={{ ...SPLIT, topToolbar: <TopToolbar title="Mail" testID="workspace-bar" /> }}
       />
     ),
     'centred title': () => (
       <Screen
         scroll="content"
         testID="root"
-        header={<PageHeader title="Notes" titleAlign="center" testID="root-bar" />}
+        topToolbar={<TopToolbar title="Notes" titleAlign="center" testID="root-bar" />}
       />
     ),
     'single screen': () => (
       <Screen
         scroll="content"
         testID="root"
-        header={<PageHeader title="Notes" testID="root-bar" />}
+        topToolbar={<TopToolbar title="Notes" testID="root-bar" />}
       >
         <Screen
           scroll="content"
           testID="inner"
-          header={<PageHeader title="Inner" testID="inner-bar" />}
+          topToolbar={<TopToolbar title="Inner" testID="inner-bar" />}
         />
       </Screen>
     ),

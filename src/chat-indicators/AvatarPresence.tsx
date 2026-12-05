@@ -9,7 +9,7 @@ import type { AvatarPresenceProps } from './types';
 
 /**
  * An `Avatar` with a {@link PresenceDot} in its bottom-right corner — the piece
- * every list row, chat header and member sheet repeats.
+ * every list row, chat top toolbar and member sheet repeats.
  *
  * Every `Avatar` prop passes through. The dot rung is picked from the avatar's
  * own size (`small` to 28, `medium` to 44, `large` above) and can be overridden

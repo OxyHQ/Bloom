@@ -14,7 +14,7 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { windowEdgeGap } from '../layout/edge';
-import { EXPANDED_HEIGHT } from './shared';
+import { BARE_TAB, EXPANDED_HEIGHT } from './shared';
 import { useCssSafeAreaInsets } from '../hooks/use-css-safe-area-insets';
 
 /**
@@ -50,11 +50,14 @@ import { useCssSafeAreaInsets } from '../hooks/use-css-safe-area-insets';
  * down and re-expands on the way up, so measuring the minimized height would
  * hide the end of a list the moment the user scrolled back to it.
  */
-export function useTabBarFootprint(): number {
+export function useTabBarFootprint(appearance: 'glass' | 'bare' = 'glass'): number {
   const insets = useCssSafeAreaInsets(useSafeAreaInsets());
   // Gap 0: the bar hugs the safe area, the tightest any Bloom surface floats. It
   // is a compact pill, not a panel, and a detached-sheet-sized gap under it would
   // strand it mid-screen. It used to ABSORB 16px of the inset and clamp at a 12px
   // floor, which is how it ended up drawn through the Android gesture handle.
-  return windowEdgeGap(insets.bottom) + EXPANDED_HEIGHT;
+  return (
+    windowEdgeGap(insets.bottom) +
+    (appearance === 'bare' ? BARE_TAB.railHeight + BARE_TAB.bottomGap : EXPANDED_HEIGHT)
+  );
 }

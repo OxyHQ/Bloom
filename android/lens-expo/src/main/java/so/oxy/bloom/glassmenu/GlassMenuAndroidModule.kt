@@ -50,6 +50,9 @@ class GlassMenuAndroidModule : Module() {
       Prop("openOnTap") { view: GlassMenuAndroidView, open: Boolean? ->
         view.openOnTap = open ?: false
       }
+      Prop("backdropTargetId") { view: GlassMenuAndroidView, id: Int? ->
+        view.backdropTargetId = id
+      }
       Prop("restBackdrop") { view: GlassMenuAndroidView, color: android.graphics.Color? ->
         view.restBackdrop = color?.toArgb()
       }

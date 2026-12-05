@@ -1,7 +1,7 @@
 /**
  * A `ScrollView` as Bloom's `ScreenScrollView`, on every platform: the
- * screen's scroller, which binds the header's fade, the bottom bar's fold, the
- * screen's reselect and, with a footer that follows the keyboard, keeps the
+ * screen's scroller, which binds the top toolbar's fade, the bottom bar's fold, the
+ * screen's reselect and, with a bottom toolbar that follows the keyboard, keeps the
  * focused input above it. Its modifiers are the scroll view's own props.
  * Outside a `Screen` (a sheet's content), SwiftUI's `ScrollView` still
  * scrolls: there it is React Native's own `ScrollView`, with the same

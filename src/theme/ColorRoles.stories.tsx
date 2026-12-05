@@ -11,7 +11,7 @@ import { Card } from '../card';
 import { AppShell } from '../app-shell/index.web';
 import { Screen, ScreenScrollView } from '../screen/index.web';
 import { Meter } from '../stat-bar/index.web';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { Text } from '../typography';
 import { List } from '../list';
 import {
@@ -51,7 +51,7 @@ function Workspace({ direction }: Pick<PreviewArgs, 'direction'>) {
   ];
   return (
     <AppShell
-      header={null}
+      topToolbar={null}
       contentMaxWidth="none"
       sidebar={{
         items: nav.map((item) => ({
@@ -79,8 +79,8 @@ function Workspace({ direction }: Pick<PreviewArgs, 'direction'>) {
             id: 'workspace',
             content: (
               <Screen
-                header={
-                  <PageHeader
+                topToolbar={
+                  <TopToolbar
                     title={section}
                     actions={
                       <Button

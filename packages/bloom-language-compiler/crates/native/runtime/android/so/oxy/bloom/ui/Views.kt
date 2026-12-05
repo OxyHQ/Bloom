@@ -12,6 +12,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.background
@@ -74,6 +75,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -84,6 +87,8 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.disabled
@@ -344,10 +349,18 @@ fun ScrollArea(
   }
 }
 
+/** The edge a `.safeAreaInset(edge, view)` pins its view at. */
+enum class InsetEdge { top, bottom }
+
 /** `ScrollView { … }`: a vertical scroll of a column. */
 @Composable
 fun ScrollView(
   modifier: Modifier = Modifier,
+  // `.safeAreaInset(.bottom, view, spacing)`: the view pinned at the scroll's `insetEdge`; the content
+  // is inset by its measured height and the spacing, so it scrolls clear of it.
+  insetEdge: InsetEdge = InsetEdge.bottom,
+  inset: (@Composable () -> Unit)? = null,
+  insetSpacing: Dp = 0.dp,
   // `.contentView { v in … }`: the layout of the view inside the content container (its padding,
   // its spacing and alignment), as React Native's `contentContainerStyle` holds it.
   contentModifier: Modifier = Modifier,
@@ -360,22 +373,59 @@ fun ScrollView(
     HAlign.trailing, HAlign.end -> Alignment.End
     else -> Alignment.Start
   }
-  // The screen's chrome (the floating header and bar) keeps its room at either end of the scroll.
+  // The screen's chrome (the floating top toolbar and bar) keeps its room at either end of the scroll.
   val chrome = LocalChromeInsets.current
   val scrolled = rememberScrollState()
-  // The screen's header reads the page's scroll (its `.scrollEdge`): the first scroll claims it.
+  // The screen's top toolbar reads the page's scroll (its `.scrollEdge`): the first scroll claims it.
   val offset = remember(scrolled) { ScrollOffset { scrolled.value.toFloat() } }
   SpeakForScreen(offset, null)
+  val previousInset = remember(scrolled) { intArrayOf(-1) }
+  val followEnd = if (chrome.followBottomToolbar && LocalScreenScroll.current?.offset === offset) Modifier.layout { measurable, constraints ->
+    val inset = chrome.bottom.roundToPx()
+    val changed = previousInset[0] >= 0 && previousInset[0] != inset
+    val wasAtEnd = scrolled.maxValue != Int.MAX_VALUE && scrolled.value >= scrolled.maxValue - 1
+    // verticalScroll updates maxValue in measure. Preserve the last message's distance from
+    // the keyboard in this layout pass, while leaving a mid-history reader in place.
+    val child = measurable.measure(constraints)
+    if (changed && wasAtEnd && !scrolled.isScrollInProgress) {
+      scrolled.dispatchRawDelta((scrolled.maxValue - scrolled.value).toFloat())
+    }
+    previousInset[0] = inset
+    layout(child.width, child.height) { child.place(0, 0) }
+  } else Modifier
+  var insetHeight by remember { mutableStateOf(0) }
+  val density = androidx.compose.ui.platform.LocalDensity.current
+  val room = if (inset == null) 0.dp else with(density) { insetHeight.toDp() } + insetSpacing
   androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset) {
-    Column(modifier.fillMaxSize().verticalScroll(scrolled)) {
-      androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.top - chrome.underlay))
-      Column(
-        Modifier.fillMaxWidth().then(contentModifier),
-        verticalArrangement = Arrangement.spacedBy(contentSpacing),
-        horizontalAlignment = across,
-        content = content,
-      )
-      androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.bottom))
+    Box(modifier.fillMaxSize()) {
+      Column(Modifier.fillMaxSize().then(followEnd).verticalScroll(scrolled)) {
+        androidx.compose.foundation.layout.Spacer(
+          Modifier.height(chrome.top - chrome.underlay + if (insetEdge == InsetEdge.top) room else 0.dp),
+        )
+        Column(
+          Modifier.fillMaxWidth().then(contentModifier),
+          verticalArrangement = Arrangement.spacedBy(contentSpacing),
+          horizontalAlignment = across,
+          content = content,
+        )
+        androidx.compose.foundation.layout.Spacer(
+          Modifier.height(chrome.bottom + if (insetEdge == InsetEdge.bottom) room else 0.dp),
+        )
+      }
+      if (inset != null) {
+        // Above the screen's chrome at the same edge: the bar the screen keeps there stays in front.
+        Box(
+          Modifier.align(if (insetEdge == InsetEdge.top) Alignment.TopCenter else Alignment.BottomCenter)
+            .fillMaxWidth()
+            .padding(
+              top = if (insetEdge == InsetEdge.top) chrome.top - chrome.underlay else 0.dp,
+              bottom = if (insetEdge == InsetEdge.bottom) chrome.bottom else 0.dp,
+            )
+            .onSizeChanged { insetHeight = it.height },
+        ) {
+          inset()
+        }
+      }
     }
   }
 }
@@ -424,7 +474,60 @@ fun <T : Identifiable> VirtualList(
     }
     return
   }
-  val state = rememberLazyListState()
+  // A list in a view that scrolls (a screen's stack: the screen is a scroller) is given no height to
+  // be lazy in: a lazy list there would be measured at infinity and crash. It is as long as its rows
+  // then, drawn as a column in the page's own scroll, with the chrome's room the page keeps.
+  androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+    if (constraints.hasBoundedHeight) {
+      LazyVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position, row)
+    } else {
+      InlineVirtualList(items, headerContent, footerContent, emptyState, onEndReached, row)
+    }
+  }
+}
+
+/** A `VirtualList` in a view that scrolls: its header, rows and footer in a column, as long as they are. */
+@Composable
+private fun <T : Identifiable> InlineVirtualList(
+  items: List<T>,
+  headerContent: (@Composable () -> Unit)?,
+  footerContent: (@Composable () -> Unit)?,
+  emptyState: (@Composable () -> Unit)?,
+  onEndReached: (() -> Unit)?,
+  row: @Composable (VirtualListRow<T>) -> Unit,
+) {
+  Column(Modifier.fillMaxWidth()) {
+    headerContent?.invoke()
+    if (items.isEmpty() && emptyState != null) emptyState()
+    items.forEachIndexed { index, item ->
+      androidx.compose.runtime.key(item.id) { row(VirtualListRow(item, index.toLong())) }
+    }
+    footerContent?.invoke()
+  }
+  // Every row is drawn, so the end is always in view: once for each length of the list.
+  if (onEndReached != null) {
+    val action by rememberUpdatedState(onEndReached)
+    LaunchedEffect(items.size) { action() }
+  }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun <T : Identifiable> LazyVirtualList(
+  items: List<T>,
+  modifier: Modifier,
+  headerContent: (@Composable () -> Unit)?,
+  footerContent: (@Composable () -> Unit)?,
+  emptyState: (@Composable () -> Unit)?,
+  onEndReached: (() -> Unit)?,
+  endThreshold: Double,
+  stickyIndices: List<Long>?,
+  position: so.oxy.bloom.std.Binding<String?>?,
+  row: @Composable (VirtualListRow<T>) -> Unit,
+) {
+  val prepareSidebar = LocalSidebarPreparation.current
+  val prefetch = prepareSidebar?.let { remember(it) { SidebarListPrefetch(it) } }
+  val state = if (prefetch != null) rememberLazyListState(prefetchStrategy = prefetch) else rememberLazyListState()
   val sticky = remember(stickyIndices, items.size) {
     stickyIndices.orEmpty().map { it.toInt() }.filter { it in items.indices }.distinct().sorted()
   }
@@ -443,10 +546,10 @@ fun <T : Identifiable> VirtualList(
   }
   // The list's scroll for `.scrollLinked` inside it, read in a draw layer only (no recomposition).
   val offset = remember(state) { ScrollOffset { listScrollOffset(state) } }
-  // The screen's header reads the page's scroll, and how far the first sticky row has docked under
-  // it (`.titleReveal(.onDock)`): 0 until the row is 12 from the header's foot, 1 once it is there
-  // (Bloom's `HeaderDockProvider`). The lazy list's offsets start at its content's start, the
-  // header's foot.
+  // The screen's top toolbar reads the page's scroll, and how far the first sticky row has docked under
+  // it (`.titleReveal(.onDock)`): 0 until the row is 12 from the top toolbar's foot, 1 once it is there
+  // (Bloom's `ToolbarDockProvider`). The lazy list's offsets start at its content's start, the
+  // top toolbar's foot.
   val firstSticky = sticky.firstOrNull()?.let { items[it].id }
   val ramp = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
   val dock = remember(state, firstSticky, ramp) {
@@ -459,14 +562,14 @@ fun <T : Identifiable> VirtualList(
   }
   SpeakForScreen(offset, dock)
   androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset) {
-  // The chrome floating over the list (a header, the bar): its first and last rows rest clear of it.
+  // The chrome floating over the list (a top toolbar, the bar): its first and last rows rest clear of it.
   val chrome = LocalChromeInsets.current
   LazyColumn(
-    modifier.fillMaxSize(),
+    modifier.fillMaxSize().then(prefetch?.viewportModifier() ?: Modifier),
     state = state,
-    // Under an overlaid header the first content starts at the screen's top: the header item is
+    // Under an overlaid top toolbar the first content starts at the screen's top: the list's header item is
     // drawn risen by the underlay (and takes that much less room), so the padding, where a sticky
-    // row pins, stays below the whole header; without a header item, the padding is the rest.
+    // row pins, stays below the whole top toolbar; without a header item, the padding is the rest.
     contentPadding = androidx.compose.foundation.layout.PaddingValues(
       top = if (headerContent == null) chrome.top - chrome.underlay else chrome.top,
       bottom = chrome.bottom,
@@ -879,6 +982,7 @@ class TextRun(
   val onPress: (() -> Unit)? = null,
   val font: androidx.compose.ui.text.TextStyle? = null,
   val background: Color? = null,
+  val monospace: Boolean = false,
 )
 
 /**
@@ -927,6 +1031,7 @@ fun Text(
           color = run.color ?: Color.Unspecified,
           fontSize = run.font?.fontSize ?: androidx.compose.ui.unit.TextUnit.Unspecified,
           fontWeight = run.weight ?: run.font?.fontWeight,
+          fontFamily = if (run.monospace) androidx.compose.ui.text.font.FontFamily.Monospace else null,
           background = run.background ?: Color.Unspecified,
           fontStyle = if (run.italic) androidx.compose.ui.text.font.FontStyle.Italic else null,
           textDecoration = androidx.compose.ui.text.style.TextDecoration.combine(
@@ -1009,9 +1114,9 @@ object BloomFonts {
 
   private fun load(context: android.content.Context): androidx.compose.ui.text.font.FontFamily {
     val assets = context.applicationContext.assets
-    val path = "fonts/Inter.ttf"
-    val present = runCatching { assets.open(path).close() }.isSuccess
-    if (!present) return androidx.compose.ui.text.font.FontFamily.Default
+    // The file the app packs (`App(fonts:)`): Bloom's own name for the variable face, or the plain one.
+    val path = listOf("fonts/InterVariable.ttf", "fonts/Inter.ttf").firstOrNull { runCatching { assets.open(it).close() }.isSuccess }
+      ?: return androidx.compose.ui.text.font.FontFamily.Default
     // The file is Inter's variable face (Bloom's `InterVariable.ttf`, which React Native loads
     // as `Inter`): one face per weight, each the file at that `wght`, so a bold run is Inter Bold
     // (its own outlines and wider advances, as on React Native) and never a regular face
@@ -1047,7 +1152,7 @@ fun Icon(icon: IconData, size: IconSize = IconSize.sm, foreground: Color? = null
   val color = foreground ?: currentForeground
   @Suppress("NAME_SHADOWING")
   val modifier = if (label == null) modifier else modifier.semantics { contentDescription = label }
-  // In a header's control, the control's glyph size (Bloom's floating controls).
+  // In a top toolbar's control, the control's glyph size (Bloom's floating controls).
   if (icon is PaintedIcon) {
     icon.Draw(LocalIconSize.current ?: size.dp, modifier)
     return
@@ -1305,7 +1410,7 @@ fun Toggle(isOn: Binding<Boolean>, label: String = "", tint: Tone = Tone.primary
 @Composable
 fun Button(
   label: String,
-  onPress: () -> Unit,
+  onPress: (() -> Unit)? = null,
   size: ControlSize = ControlSize.md,
   style: ButtonStyle = ButtonStyle.solid,
   tint: Tone = Tone.primary,
@@ -1317,11 +1422,12 @@ fun Button(
   linkTone: LinkTone? = null,
   modifier: Modifier = Modifier,
   shape: ButtonShape = ButtonShape.pill,
+  decoration: (@Composable () -> Unit)? = null,
 ) {
   val (font, weight) = buttonType(size)
   Button(
     content = { BasicText(label, style = wholePx(font.copy(color = currentForeground, fontWeight = weight))) },
-    onPress, size, style, tint, loading = loading, pressed = pressed, inverted = inverted, linkTone = linkTone, modifier = modifier, shape = shape,
+    onPress, size, style, tint, loading = loading, pressed = pressed, inverted = inverted, linkTone = linkTone, modifier = modifier, shape = shape, decoration = decoration,
   )
 }
 
@@ -1349,7 +1455,7 @@ fun ButtonRow(content: @Composable RowScope.() -> Unit) {
 @Composable
 fun Button(
   content: @Composable () -> Unit,
-  onPress: () -> Unit = {},
+  onPress: (() -> Unit)? = null,
   size: ControlSize = ControlSize.md,
   style: ButtonStyle = ButtonStyle.solid,
   tint: Tone = Tone.primary,
@@ -1377,12 +1483,21 @@ fun Button(
   iconOnly: Boolean = false,
   modifier: Modifier = Modifier,
   shape: ButtonShape = ButtonShape.pill,
+  decoration: (@Composable () -> Unit)? = null,
 ) {
+  // A label-only button lets the menu own the hit target and its accessibility action.
+  val trigger = LocalTriggerPress.current
+  val press: (() -> Unit)? = if (onPress == null && trigger != null) null else {
+    {
+      if (onPress != null) onPress()
+      trigger?.invoke()
+    }
+  }
   val named = if (label == null) modifier else modifier.semantics { contentDescription = label }
-  // In a floating header or a button group: Bloom's floating control (its island of glass, or
+  // In a floating top toolbar or a button group: Bloom's floating control (its island of glass, or
   // its segment of the group's).
-  if (LocalHeaderControls.current || LocalButtonGroup.current) {
-    ChromeButton(content, onPress, named, pressed = pressed)
+  if (LocalTopToolbarControls.current || LocalButtonGroup.current) {
+    ChromeButton(content, press, named, pressed = pressed, decoration = decoration)
     return
   }
   val link = if (style == ButtonStyle.plain) linkTone else null
@@ -1403,8 +1518,6 @@ fun Button(
     }
   }
   val on = pressed == true
-  // A menu's trigger: the press opens it too, after the button's own (LocalTriggerPress).
-  val trigger = LocalTriggerPress.current
   val bg = if (on && link == null) pressedFill(style, tint, rest) else rest
   // A neutral plain button's label leaves the secondary text once it is on (`paint(2)`); a text
   // link's turns to it.
@@ -1443,24 +1556,46 @@ fun Button(
   Box(
     // No Material ripple: the press is the material's (the engine's jelly on glass).
     named.then(geometry).then(material).then(if (on && glassy(style)) Modifier.background(bg, outline) else Modifier)
-      .clip(outline).clickable(enabled = !loading, interactionSource = null, indication = null) {
-        onPress()
-        trigger?.invoke()
-      }
+      .then(
+        if (press == null) Modifier else Modifier.clickable(enabled = !loading, interactionSource = null, indication = null, onClick = press),
+      )
       .semantics { if (loading) stateDescription = "busy" }
-      .then(if (pressed != null) Modifier.semantics { toggleableState = androidx.compose.ui.state.ToggleableState(on) } else Modifier)
-      .padding(horizontal = if (square) 0.dp else padX),
+      .then(if (pressed != null) Modifier.semantics { toggleableState = androidx.compose.ui.state.ToggleableState(on) } else Modifier),
     contentAlignment = Alignment.Center,
   ) {
+    if (decoration != null) ButtonDecoration(Modifier.matchParentSize(), decoration)
     val color = foreground ?: fg
-    Box(if (loading) Modifier.alpha(0f) else Modifier, contentAlignment = Alignment.Center) {
-      if (iconOnly) {
-        CompositionLocalProvider(LocalForeground provides color, LocalIconSize provides iconButtonGlyph(size)) { content() }
-      } else {
-        CompositionLocalProvider(LocalForeground provides color) { content() }
+    Box(Modifier.clip(outline).padding(horizontal = if (square) 0.dp else padX), contentAlignment = Alignment.Center) {
+      Box(if (loading) Modifier.alpha(0f) else Modifier, contentAlignment = Alignment.Center) {
+        if (iconOnly) {
+          CompositionLocalProvider(LocalForeground provides color, LocalIconSize provides iconButtonGlyph(size)) { content() }
+        } else {
+          CompositionLocalProvider(LocalForeground provides color) { content() }
+        }
       }
+      if (loading) BloomSpinner(20.dp, color)
     }
-    if (loading) BloomSpinner(20.dp, color)
+  }
+}
+
+/**
+ * A decorative slot shares the control's size and glass deformation. Clip its input hierarchy
+ * to that size, but replay its drawing outside the clip so the light can cross an adjacent
+ * control without stealing its touches. The outer material moves the recorded layer with the
+ * label. Content invalidations update the recording; this does not capture a bitmap.
+ */
+@Composable
+internal fun ButtonDecoration(modifier: Modifier, content: @Composable () -> Unit) {
+  val paint = androidx.compose.ui.graphics.rememberGraphicsLayer()
+  Box(modifier.clearAndSetSemantics {}.drawWithContent {
+    drawContent()
+    drawLayer(paint)
+  }.clipToBounds().drawWithContent {
+    paint.record { this@drawWithContent.drawContent() }
+  }, contentAlignment = Alignment.Center) {
+    content()
+    // This passive front sibling leaves in-bounds presses to the actual button.
+    Box(Modifier.matchParentSize().pointerInput(Unit) { kotlinx.coroutines.awaitCancellation() })
   }
 }
 
@@ -2046,7 +2181,7 @@ fun LinearGradient(
 }
 
 /**
- * The screen's page: the first vertical scroll of a screen ([ScreenChrome]) gives its header the
+ * The screen's page: the first vertical scroll of a screen ([ScreenChrome]) gives its top toolbar the
  * page's offset and its docking row, while it is composed; a scroll inside it does not.
  */
 @Composable

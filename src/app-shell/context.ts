@@ -1,7 +1,7 @@
 import type { AppShellComposition } from './composition';
 /**
  * What `AppShell` tells the page inside it about its navigation drawer, so a
- * page without a `title` — or with its own `header` — can still open it.
+ * page without a `title` — or with its own `topToolbar` — can still open it.
  */
 import { createContext, useContext, type RefObject } from 'react';
 import { ScreenHostContext, ScreenViewportContext } from '../screen/context';

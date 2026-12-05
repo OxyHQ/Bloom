@@ -30,7 +30,7 @@ import { useScreenContext } from '../screen/context';
 import { ScreenScrollView } from '../screen/ScreenScrollView';
 import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
-import { restingTop, stackMotion, unfoldAt } from './motion';
+import { keyboardDeckOffset, restingTop, stackMotion, unfoldAt } from './motion';
 import type { SuggestionStackItem, SuggestionStackProps } from './types';
 
 const GAP = 16;
@@ -299,7 +299,7 @@ export function SuggestionStack({
   const theme = useTheme();
   const reduced = usePrefersReducedMotion();
   const screen = useScreenContext();
-  const clearance = Math.max(0, topInset ?? screen?.overlayHeaderHeight ?? 0) + 16;
+  const clearance = Math.max(0, topInset ?? screen?.overlayTopToolbarHeight ?? 0) + 16;
   const ref = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
   const scroll = useSharedValue(0);
   const reading = useSharedValue(false);
@@ -353,6 +353,43 @@ export function SuggestionStack({
   const progress = useDerivedValue(
     () => unfoldAt(scroll.value, unfold, reduced),
     [unfold, reduced, scroll],
+  );
+  const keyboard = screen?.keyboardMotion;
+  const footerHeight = screen?.keyboardBottomToolbarHeight ?? 0;
+  const restInset = screen?.keyboardChatOffset ?? 0;
+  const deckHeight = heading + (items.length ? HEADING_GAP + cover + 2 * PLATE_OFFSET : 0);
+  const welcomePosition = useAnimatedStyle(
+    () => ({
+      transform: [
+        {
+          translateY: keyboard
+            ? keyboardDeckOffset(
+                top,
+                viewport,
+                clearance,
+                footerHeight,
+                deckHeight,
+                restInset,
+                -keyboard.height.value,
+                keyboard.progress.value,
+                progress.value,
+              )
+            : 0,
+        },
+      ],
+    }),
+    [
+      keyboard,
+      keyboard?.height,
+      keyboard?.progress,
+      top,
+      viewport,
+      clearance,
+      footerHeight,
+      deckHeight,
+      restInset,
+      progress,
+    ],
   );
   const trackReading = onReadingChange !== undefined && items.length > 0;
   const onScroll = useAnimatedScrollHandler(
@@ -478,7 +515,7 @@ export function SuggestionStack({
           { paddingTop: top, minHeight: items.length ? viewport + stop : viewport },
         ]}
       >
-        <View>
+        <Animated.View style={welcomePosition}>
           <Animated.View
             style={[styles.heading, headingVisibility]}
             onLayout={(e) => setHeading(layoutHeight(e))}
@@ -526,7 +563,7 @@ export function SuggestionStack({
               </Animated.View>
             ) : null}
           </View>
-        </View>
+        </Animated.View>
       </View>
     </Scroller>
   );

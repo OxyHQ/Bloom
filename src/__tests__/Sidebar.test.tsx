@@ -111,7 +111,7 @@ describe('Sidebar', () => {
     });
     expect(panel.paddingHorizontal).toBeUndefined();
     // Chrome fills the viewport; its content owns the inset instead of clipping fades.
-    expect(resolvedStyle(screen.getByTestId('sb-fixed-header').props.style)).toMatchObject({
+    expect(resolvedStyle(screen.getByTestId('sb-fixed-top-toolbar').props.style)).toMatchObject({
       paddingTop: 12,
       paddingLeft: 12,
       paddingRight: 12,
@@ -120,11 +120,13 @@ describe('Sidebar', () => {
       paddingLeft: 12,
       paddingRight: 12,
     });
-    expect(resolvedStyle(screen.getByTestId('sb-sticky-footer').props.style)).toMatchObject({
-      paddingBottom: 12,
-      paddingLeft: 12,
-      paddingRight: 12,
-    });
+    expect(resolvedStyle(screen.getByTestId('sb-sticky-bottom-toolbar').props.style)).toMatchObject(
+      {
+        paddingBottom: 12,
+        paddingLeft: 12,
+        paddingRight: 12,
+      },
+    );
   });
 
   it('surface="plain" drops the panel chrome', () => {
@@ -276,7 +278,7 @@ describe('Sidebar', () => {
     expect(collapsed.props['aria-expanded']).toBe(false);
   });
 
-  it.each([false, true])('reuses one PageHeader for contextual controls (mobile=%s)', (mobile) => {
+  it.each([false, true])('reuses one TopToolbar for contextual controls (mobile=%s)', (mobile) => {
     const close = jest.fn();
     const cancel = jest.fn();
     const logo = { icon: <Text>Mark</Text>, wordmark: 'Brand' };
@@ -301,39 +303,41 @@ describe('Sidebar', () => {
           items={ITEMS}
           showSearch={false}
           onClose={close}
-          contextualHeader={selecting ? context : undefined}
+          contextualTopToolbar={selecting ? context : undefined}
           toolbar={<Text testID="test-toolbar">Tools</Text>}
         />
       </BloomThemeProvider>
     );
     const screen = render(ui(false));
-    const header = screen.getByTestId('sidebar-header');
-    const bar = screen.getByTestId('sidebar-header-bar');
-    const control = screen.getByTestId('sidebar-header-control');
+    const topToolbar = screen.getByTestId('sidebar-top-toolbar');
+    const bar = screen.getByTestId('sidebar-top-toolbar-bar');
+    const control = screen.getByTestId('sidebar-top-toolbar-control');
     const height =
       resolvedStyle(bar.props.style).height ?? resolvedStyle(bar.props.style).minHeight;
-    expect(isInside(screen.getByTestId('sidebar-logo'), header)).toBe(true);
-    expect(isInside(screen.getByTestId('test-toolbar'), header)).toBe(false);
+    expect(isInside(screen.getByTestId('sidebar-logo'), topToolbar)).toBe(true);
+    expect(isInside(screen.getByTestId('test-toolbar'), topToolbar)).toBe(false);
     expect(resolvedStyle(control.props.style).insetInlineStart).toBe(mobile ? 0 : '100%');
 
     screen.rerender(ui(true));
-    expect(screen.getByTestId('sidebar-header')).toBe(header);
-    expect(screen.getByTestId('sidebar-header-bar')).toBe(bar);
+    expect(screen.getByTestId('sidebar-top-toolbar')).toBe(topToolbar);
+    expect(screen.getByTestId('sidebar-top-toolbar-bar')).toBe(bar);
     expect(resolvedStyle(bar.props.style).height ?? resolvedStyle(bar.props.style).minHeight).toBe(
       height,
     );
     expect(screen.queryByTestId('sidebar-logo')).toBeNull();
-    expect(isInside(screen.getByRole('heading', { name: 'Two selected' }), header)).toBe(true);
-    expect(isInside(screen.getByText('Selection actions'), header)).toBe(true);
-    expect(isInside(screen.getByTestId('test-toolbar'), header)).toBe(false);
-    expect(screen.getByTestId('sidebar-header-control')).toBe(control);
+    expect(isInside(screen.getByRole('heading', { name: 'Two selected' }), topToolbar)).toBe(true);
+    expect(isInside(screen.getByText('Selection actions'), topToolbar)).toBe(true);
+    expect(isInside(screen.getByTestId('test-toolbar'), topToolbar)).toBe(false);
+    expect(screen.getByTestId('sidebar-top-toolbar-control')).toBe(control);
     expect(resolvedStyle(control.props.style)).toMatchObject({
       insetInlineStart: 0,
       top: 0,
       width: mobile ? 44 : 32,
       transform: [{ translateX: 0 }],
     });
-    expect(resolvedStyle(screen.getByTestId('sidebar-header-start').props.style)).toMatchObject({
+    expect(
+      resolvedStyle(screen.getByTestId('sidebar-top-toolbar-start').props.style),
+    ).toMatchObject({
       insetInlineEnd: 0,
       top: 0,
     });
@@ -358,28 +362,33 @@ describe('Sidebar', () => {
   });
 
   it.each([false, true])(
-    'an empty header has no phantom account gap (collapsed=%s)',
+    'an empty top toolbar has no phantom account gap (collapsed=%s)',
     (collapsed) => {
       const screen = renderIn(
         <Sidebar collapsed={collapsed} showSearch={false} showThemeToggle={false} />,
       );
-      expect(resolvedStyle(screen.getByTestId('sidebar-header').props.style).height).toBe(32);
+      expect(resolvedStyle(screen.getByTestId('sidebar-top-toolbar').props.style).height).toBe(32);
     },
   );
 
-  it.each([false, true])('preserves the account header endpoints (collapsed=%s)', (collapsed) => {
-    const screen = renderIn(<Sidebar collapsed={collapsed} account={{ name: 'Alex' }} />);
-    expect(resolvedStyle(screen.getByTestId('sidebar-header').props.style).height).toBe(
-      collapsed ? 64 : 32,
-    );
-    expect(resolvedStyle(screen.getByTestId('sidebar-header-control').props.style)).toMatchObject({
-      top: 0,
-      width: collapsed ? 40 : 32,
-    });
-    expect(resolvedStyle(screen.getByTestId('sidebar-theme-morph').props.style).height).toBe(
-      collapsed ? 36 : 40,
-    );
-  });
+  it.each([false, true])(
+    'preserves the account top toolbar endpoints (collapsed=%s)',
+    (collapsed) => {
+      const screen = renderIn(<Sidebar collapsed={collapsed} account={{ name: 'Alex' }} />);
+      expect(resolvedStyle(screen.getByTestId('sidebar-top-toolbar').props.style).height).toBe(
+        collapsed ? 64 : 32,
+      );
+      expect(
+        resolvedStyle(screen.getByTestId('sidebar-top-toolbar-control').props.style),
+      ).toMatchObject({
+        top: 0,
+        width: collapsed ? 40 : 32,
+      });
+      expect(resolvedStyle(screen.getByTestId('sidebar-theme-morph').props.style).height).toBe(
+        collapsed ? 36 : 40,
+      );
+    },
+  );
 
   it.each([false, true])(
     'keeps the badge when collapsed, over the icon and capped at 99+ (collapsed=%s)',
@@ -572,7 +581,7 @@ describe('SidebarModeSwitcher', () => {
     expect(onModeChange).toHaveBeenCalledWith('search');
   });
 
-  it('renders under the Sidebar header from `modes`, defaulting to the first mode', () => {
+  it('renders under the Sidebar top toolbar from `modes`, defaulting to the first mode', () => {
     const onModeChange = jest.fn();
     const screen = renderIn(
       <Sidebar testID="sb" items={ITEMS} modes={MODES} onModeChange={onModeChange} />,
@@ -883,7 +892,7 @@ describe('Sidebar variant="rail"', () => {
 describe('Sidebar logo', () => {
   const Mark = () => <React.Fragment />;
 
-  it('leads the header with the mark and a string wordmark, and moves the account under it', () => {
+  it('leads the top toolbar with the mark and a string wordmark, and moves the account under it', () => {
     const onPress = jest.fn();
     const screen = renderIn(
       <Sidebar
@@ -1020,24 +1029,24 @@ const isInside = (node: { parent: unknown } | null, ancestor: unknown) => {
   return false;
 };
 
-it('centers only the rail main group, keeping its footer outside the flexible region', () => {
+it('centers only the rail main group, keeping its bottom toolbar outside the flexible region', () => {
   const tree = renderIn(
     <Sidebar
       variant="rail"
       testID="aligned"
       contentAlignment="center"
       items={ITEMS}
-      footer={<Text>Account</Text>}
+      bottomToolbar={<Text>Account</Text>}
     />,
   );
   const region = tree.getByTestId('aligned-main-region');
-  const footer = tree.getByTestId('aligned-footer');
+  const bottomToolbar = tree.getByTestId('aligned-bottom-toolbar');
   expect(resolvedStyle(region.props.style)).toMatchObject({
     flexGrow: 1,
     justifyContent: 'center',
   });
-  expect(resolvedStyle(footer.props.style).flexShrink).toBe(0);
-  expect(isInside(footer, region)).toBe(false);
+  expect(resolvedStyle(bottomToolbar.props.style).flexShrink).toBe(0);
+  expect(isInside(bottomToolbar, region)).toBe(false);
 });
 
 describe('panel arrangement', () => {
@@ -1050,11 +1059,11 @@ describe('panel arrangement', () => {
         items={ITEMS}
         logo={logo}
         primaryAction={primaryAction}
-        footer={<Text>Account</Text>}
+        bottomToolbar={<Text>Account</Text>}
         {...props}
       />,
     );
-  /** The block centred in the room above the footer: the destinations' parent. */
+  /** The block centred in the room above the bottom toolbar: the destinations' parent. */
   const group = (tree: ReturnType<typeof mount>) =>
     tree.getByTestId('aligned-main-region').parent as ReactTestInstance;
 
@@ -1075,9 +1084,9 @@ describe('panel arrangement', () => {
     });
     expect(isInside(tree.getByTestId('sidebar-logo'), block)).toBe(true);
     expect(isInside(tree.getByTestId('aligned-primary-action'), block)).toBe(true);
-    // The controls and the footer stay pinned, outside the group.
-    expect(isInside(tree.getByTestId('aligned-footer'), block)).toBe(false);
-    expect(isInside(tree.getByTestId('sidebar-header-control'), block)).toBe(false);
+    // The controls and the bottom toolbar stay pinned, outside the group.
+    expect(isInside(tree.getByTestId('aligned-bottom-toolbar'), block)).toBe(false);
+    expect(isInside(tree.getByTestId('sidebar-top-toolbar-control'), block)).toBe(false);
   });
 
   it('places each part on its own: the logo grouped, the primary action pinned', () => {
@@ -1085,7 +1094,7 @@ describe('panel arrangement', () => {
     const block = group(tree);
     expect(isInside(tree.getByTestId('sidebar-logo'), block)).toBe(true);
     expect(isInside(tree.getByTestId('aligned-primary-action'), block)).toBe(false);
-    expect(isInside(tree.getByTestId('sidebar-header-control'), block)).toBe(false);
+    expect(isInside(tree.getByTestId('sidebar-top-toolbar-control'), block)).toBe(false);
   });
 
   it('lets a part that is given win over the "center" preset', () => {
@@ -1100,7 +1109,7 @@ describe('panel arrangement', () => {
     expect(
       isInside(
         tree.getByTestId('aligned-primary-action'),
-        tree.getByTestId('aligned-fixed-header'),
+        tree.getByTestId('aligned-fixed-top-toolbar'),
       ),
     ).toBe(true);
     const grouped = mount({
@@ -1143,7 +1152,7 @@ it('publishes custom sidebar paint while plain sidebars inherit the enclosing su
         <Sidebar
           surface={surface}
           style={surface === 'card' ? { backgroundColor: '#123456' } : undefined}
-          footer={<SidebarSurfaceProbe />}
+          bottomToolbar={<SidebarSurfaceProbe />}
         />
       </SurfaceLevelProvider>,
     );

@@ -2,6 +2,8 @@ package so.oxy.bloom.glassmenu.render
 
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Paint
 import android.graphics.RecordingCanvas
 import android.graphics.Rect
@@ -26,6 +28,9 @@ import kotlin.math.min
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 class GlassRenderer(private val density: Float, private val minimumFieldStep: Float) {
   private val material = RuntimeShader(GlassMaterialShader)
+  private val materialPaint = Paint().apply { shader = material }
+  private var solidColor: Int? = null
+  private var solidInput: Shader? = null
   private val shadow = RuntimeShader(GlassShadowShader)
   private val shadowPaint = Paint().apply { shader = shadow }
   private val shadowRect = RectF()
@@ -51,6 +56,7 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
   private val signature = FloatArray(SignatureSize)
   private val recorded = FloatArray(SignatureSize)
   private var recordedSource: RenderNode? = null
+  private var recordedColor: Int? = null
   private var recordedConfig: Any? = null
   private var recordedTrigger: Any? = null
 
@@ -163,7 +169,16 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
   fun drawGlass(canvas: Canvas, page: GlassBackdrop, state: GlassSurfaceState, limits: Rect) =
     drawGlass(canvas, page.node, state, limits, page)
 
-  fun drawGlass(canvas: Canvas, backdrop: RenderNode, state: GlassSurfaceState, limits: Rect, page: GlassBackdrop? = null) {
+  fun drawGlass(canvas: Canvas, backdrop: RenderNode, state: GlassSurfaceState, limits: Rect, page: GlassBackdrop? = null) =
+    draw(canvas, backdrop, state, limits, page, null)
+
+  // The in-page material has a known, uniform backing. A clamped Gaussian and a refracted
+  // sample of that color both return the color itself. Keep the same optics and lighting,
+  // without rendering an intermediate image of the color or allocating a blur pass.
+  fun drawOnColor(canvas: Canvas, color: Int, state: GlassSurfaceState, limits: Rect) =
+    draw(canvas, null, state, limits, null, color)
+
+  private fun draw(canvas: Canvas, backdrop: RenderNode?, state: GlassSurfaceState, limits: Rect, page: GlassBackdrop?, color: Int?) {
     union.set(state.incoming)
     if (state.hasSource) union.union(state.source)
     if (state.members.count > 0) {
@@ -193,7 +208,7 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     // A surface drawn again as it was keeps its recording: its layer is not rendered again (a resting lens while a
     // menu opens beside it). What it samples may still change behind it, through the source node.
     val source = if (page != null) lensOn(page).sample(nodeRect) else backdrop
-    if (sameAsRecorded(state, source)) {
+    if (sameAsRecorded(state, source, color)) {
       canvas.drawRenderNode(glassNode)
       return
     }
@@ -245,14 +260,30 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     material.setFloatUniform("rimLift", state.rimLift)
     material.setFloatUniform("magnify", state.magnify)
 
-    val blur = RenderEffect.createBlurEffect(blurRadius, blurRadius, Shader.TileMode.CLAMP)
-    glassNode.setRenderEffect(
-      RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(material, "content"), blur),
-    )
     glassNode.setPosition(nodeRect)
-    val recording = glassNode.beginRecording(width, height)
-    recording.translate(-nodeRect.left.toFloat(), -nodeRect.top.toFloat())
-    recording.drawRenderNode(source)
+    if (color != null) {
+      val input = solidInput?.takeIf { solidColor == color }
+        ?: Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).let { pixel ->
+          // The original offscreen image stores premultiplied 8-bit color, which matters
+          // when an almost-transparent backing is unpremultiplied by the material shader.
+          pixel.eraseColor(color)
+          BitmapShader(pixel, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        }.also {
+          solidInput = it
+          solidColor = color
+        }
+      material.setInputShader("content", input)
+      glassNode.setRenderEffect(null)
+      glassNode.beginRecording(width, height).drawRect(0f, 0f, width.toFloat(), height.toFloat(), materialPaint)
+    } else {
+      val blur = RenderEffect.createBlurEffect(blurRadius, blurRadius, Shader.TileMode.CLAMP)
+      glassNode.setRenderEffect(
+        RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(material, "content"), blur),
+      )
+      val recording = glassNode.beginRecording(width, height)
+      recording.translate(-nodeRect.left.toFloat(), -nodeRect.top.toFloat())
+      recording.drawRenderNode(requireNotNull(source))
+    }
     glassNode.endRecording()
     canvas.drawRenderNode(glassNode)
   }
@@ -260,7 +291,7 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
   // Every value the glass is recorded from, against the last recording; the field texture follows the same state. A
   // recording hwui dropped (the node left every tree: the window stopped, or the still it was drawn into was released)
   // is never the same: drawn as it is, the glass would be empty.
-  private fun sameAsRecorded(state: GlassSurfaceState, source: RenderNode): Boolean {
+  private fun sameAsRecorded(state: GlassSurfaceState, source: RenderNode?, color: Int?): Boolean {
     val values = signature
     var index = 0
     fun put(value: Float) {
@@ -286,11 +317,12 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
         repeat(5) { put(0f) }
       }
     }
-    val same = glassNode.hasDisplayList() && recordedSource === source && recordedConfig === state.config &&
+    val same = glassNode.hasDisplayList() && recordedSource === source && recordedColor == color && recordedConfig === state.config &&
       recordedTrigger === state.trigger && values.contentEquals(recorded)
     if (!same) {
       values.copyInto(recorded)
       recordedSource = source
+      recordedColor = color
       recordedConfig = state.config
       recordedTrigger = state.trigger
     }

@@ -49,6 +49,6 @@ public struct Placeholder: View {
       // One line of text is the component's text children (JSX's `<X>{label}</X>`).
       EngagementBar { open ? "open" : "closed" }
     }
-    .header(Header("Loading").accessory(if open { Text("open") }))
+    .topToolbar(TopToolbar("Loading").accessory(if open { Text("open") }))
   }
 }

@@ -1,0 +1,56 @@
+public struct App: View {
+  @State private var draft = ""
+  @State private var picked = "Nothing"
+  public var body: some View {
+    VStack(alignment: .leading) {
+      Text("Picked: \(picked)")
+      HStack {
+        Text("A row")
+        Spacer()
+        RowMenu(name: "Row", onPick: { name in picked = name })
+      }
+      Spacer()
+    }
+    .topToolbar(TopToolbar("Chat").toolbar(RowMenu(name: "Head", onPick: { name in picked = name })))
+    .bottomToolbar(
+      VStack(spacing: .none) {
+        Composer(
+          $draft,
+          {
+            layout: "pill",
+            expandOnFocus: true,
+            placeholder: "Message",
+            leading: AddMenu(name: "Files", onPick: { name in picked = name }),
+          },
+        )
+      },
+      { placement: "overlay", scrollEdge: "auto", keyboard: "follow" },
+    )
+  }
+}
+
+struct AddMenu: View {
+  let name: String
+  let onPick: (String) -> Void
+  var body: some View {
+    Menu(Button(Icon(.add)).shape(.circle).style(.subtle).tint(.neutral).label("Add")) {
+      Item(name).onPress { onPick(name) }
+      Submenu("Share") {
+        Item("Poll").onPress { onPick("Poll") }
+        Item("Contact").onPress { onPick("Contact") }
+        Item("Location").onPress { onPick("Location") }
+      }.icon(.share)
+    }.menuWidth(361)
+  }
+}
+
+struct RowMenu: View {
+  let name: String
+  let onPick: (String) -> Void
+  var body: some View {
+    Menu(Button(Icon(.more).size(.sm)).style(.plain).tint(.neutral).size(.sm).label("More " + name)) {
+      Item(name + " one").onPress { onPick(name) }
+      Item(name + " two").onPress { onPick(name + " two") }
+    }
+  }
+}

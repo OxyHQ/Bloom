@@ -67,6 +67,25 @@ export function bindClass(
   });
 }
 
+/**
+ * One class of a family (`bl-badge-` + a style), swapped as the value changes: its default is set now, so a
+ * node's own chain replaces it rather than adding to it.
+ */
+export function variant(
+  e: Element,
+  prefix: string,
+  initial: string,
+): (v: Value<string | null | undefined>) => void {
+  let current = `${prefix}${initial}`;
+  e.classList.add(current);
+  return (value) =>
+    bind(value, (v) => {
+      e.classList.remove(current);
+      current = `${prefix}${v ?? initial}`;
+      e.classList.add(current);
+    });
+}
+
 function isRegion(child: unknown): child is Region {
   return typeof child === 'object' && child !== null && '$region' in child;
 }
@@ -153,21 +172,33 @@ function dynamic(parent: globalThis.Node, before: globalThis.Node | null, build:
  * the index changes (not on every read the index makes). Each arm's computations are disposed
  * with it.
  */
-export function $switch(index: number | (() => number), arms: readonly (() => Node)[]): Node {
-  if (typeof index === 'number') return untrack(() => arms[index]?.() ?? null);
+export function $switch(index: number | (() => number), arms: readonly (() => Child)[]): Node {
+  // An arm is a child: the compiler's `$r(() => …)` (a getter the runtime binds) is one, and `insert` draws it. A settled
+  // branch is handed on as a child too (its parent inserts it).
+  if (typeof index === 'number') return untrack(() => arms[index]?.() ?? null) as Node;
   return {
     $region(parent, before) {
-      const [current, setCurrent] = $signal(untrack(index));
-      effect(() => setCurrent(index()));
       const start = doc().createTextNode('');
       const end = doc().createTextNode('');
       parent.insertBefore(start, before);
       parent.insertBefore(end, before);
+      let current: number | undefined;
+      let release: (() => void) | undefined;
+      onCleanup(() => release?.());
       effect(() => {
-        const at = current();
+        const next = index();
+        if (next === current) return;
+        current = next;
+        release?.();
         clear(start, end);
-        const p = end.parentNode;
-        if (p) untrack(() => insert(p, arms[at]?.() ?? null, end));
+        const target = end.parentNode;
+        if (!target) return;
+        // Dispose a departing arm in the same computation that changes the branch.
+        // Its bound children may also be queued and can no longer read a narrowed value.
+        release = root((dispose) => {
+          insert(target, arms[next]?.() ?? null, end);
+          return dispose;
+        }, true);
       });
     },
   };

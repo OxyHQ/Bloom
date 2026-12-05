@@ -28,7 +28,7 @@ import type {
   IconComponent,
   Node,
   Press,
-  SidebarFooter,
+  SidebarBottomToolbar,
   SidebarOnboarding,
   TreeDrop,
 } from '../node';
@@ -202,19 +202,19 @@ export function sidebarProps(node: Node, render: Draw, press: PressOf): SidebarP
   const onDrop = values.onDrop as ((drop: TreeDrop) => void) | undefined;
   const query = values.query as Binding<string> | undefined;
   const selection = values.selection as Binding<string> | undefined;
-  const header = values.header as Node | false | undefined;
+  const topToolbar = values.topToolbar as Node | false | undefined;
   const toolbar = values.toolbar as readonly Child[] | undefined;
-  let footer: Child;
+  let bottomToolbar: Child;
   let action: SidebarProps['primaryAction'];
   for (const modifier of node.modifiers) {
-    if (modifier.kind === 'footer') footer = modifier.content;
+    if (modifier.kind === 'bottomToolbar') bottomToolbar = modifier.content;
     else if (modifier.kind === 'primaryAction') {
       const onPress = press(modifier.action as Press);
       if (onPress) action = { icon: modifier.icon, label: modifier.label, onPress };
     }
   }
-  // `.footer { collapsed in … }`: drawn again when the sidebar folds or unfolds.
-  const collapsedFooter = values.collapsedFooter as SidebarFooter | undefined;
+  // `.bottomToolbar { collapsed in … }`: drawn again when the sidebar folds or unfolds.
+  const collapsedBottomToolbar = values.collapsedBottomToolbar as SidebarBottomToolbar | undefined;
   return defined({
     items: primary.length > 0 ? primary.map((row) => navItemOf(row, press)) : undefined,
     secondaryItems:
@@ -224,12 +224,13 @@ export function sidebarProps(node: Node, render: Draw, press: PressOf): SidebarP
         ? sections.map((section) => sectionOf(section, render, press))
         : undefined,
     ...selectionOf(selection),
-    header: header === undefined ? undefined : header === false ? false : render(header),
+    topToolbar:
+      topToolbar === undefined ? undefined : topToolbar === false ? false : render(topToolbar),
     toolbar: toolbar && toolbar.length > 0 ? render(toolbar) : undefined,
-    footer: collapsedFooter
-      ? ({ collapsed }: { collapsed: boolean }) => render(collapsedFooter(collapsed))
-      : footer
-        ? render(footer)
+    bottomToolbar: collapsedBottomToolbar
+      ? ({ collapsed }: { collapsed: boolean }) => render(collapsedBottomToolbar(collapsed))
+      : bottomToolbar
+        ? render(bottomToolbar)
         : undefined,
     contentAlignment: values.contentAlignment as ContentAlignment | undefined,
     variant: values.variant as SidebarVariant | undefined,

@@ -98,7 +98,7 @@ it('renders content in document flow and lets the window drive the screen', () =
   }
   const tree = render(
     wrap(
-      <Screen scroll="content" documentScroll header={<View />} headerHeight={64}>
+      <Screen scroll="content" documentScroll topToolbar={<View />} topToolbarHeight={64}>
         <Probe />
         <ScreenScrollView
           testID="page"

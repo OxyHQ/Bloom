@@ -149,9 +149,9 @@ describe('a screen’s header is the system navigation bar', () => {
       );
   });
 
-  it('in a native stack: the screen’s options and its toolbar, no PageHeader in the page', () => {
+  it('in a native stack: the screen’s options and its toolbar, no TopToolbar in the page', () => {
     const r = mount(inStack('stack', createElement(Notifications)));
-    expect(hosts(r, 'PageHeader')).toHaveLength(0);
+    expect(hosts(r, 'TopToolbar')).toHaveLength(0);
     expect(only(r, 'Screen').props.header).toBeUndefined();
     expect(only(r, 'StackScreen').props.options).toMatchObject({
       headerShown: true,
@@ -197,16 +197,16 @@ describe('a screen’s header is the system navigation bar', () => {
       );
       expect(getState).toHaveBeenCalled();
       expect(warn).not.toHaveBeenCalled();
-      expect(hosts(r, 'PageHeader')).toHaveLength(0);
+      expect(hosts(r, 'TopToolbar')).toHaveLength(0);
       expect(only(r, 'StackScreen').props.options).toMatchObject({ title: 'Notifications' });
     } finally {
       warn.mockRestore();
     }
   });
 
-  it('outside a native stack (a tab page without its own stack): Bloom’s PageHeader in the page', () => {
+  it('outside a native stack (a tab page without its own stack): Bloom’s TopToolbar in the page', () => {
     const r = mount(inStack('tab', createElement(Notifications)));
     expect(hosts(r, 'StackScreen')).toHaveLength(0);
-    expect(only(r, 'PageHeader').props.title).toBe('Notifications');
+    expect(only(r, 'TopToolbar').props.title).toBe('Notifications');
   });
 });

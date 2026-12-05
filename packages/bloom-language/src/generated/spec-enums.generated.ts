@@ -14,7 +14,8 @@ export const ENUMS = {
   ],
   "menuStyle": [
     "platform",
-    "dropdown"
+    "dropdown",
+    "sheet"
   ],
   "physicalEdge": [
     "all",
@@ -79,6 +80,10 @@ export const ENUMS = {
     "primary",
     "secondary",
     "text"
+  ],
+  "bottomBarStyle": [
+    "glass",
+    "bare"
   ],
   "appearance": [
     "solid",
@@ -203,7 +208,7 @@ export const ENUMS = {
     "bottom-leading",
     "bottom-trailing"
   ],
-  "headerPresentation": [
+  "topToolbarPresentation": [
     "floating",
     "bar",
     "navigation"
@@ -212,7 +217,7 @@ export const ENUMS = {
     "bar",
     "floating"
   ],
-  "headerTone": [
+  "topToolbarTone": [
     "default",
     "onImage"
   ],
@@ -233,7 +238,9 @@ export const ENUMS = {
   "scrollEdge": [
     "auto",
     "always",
-    "none"
+    "none",
+    "soft",
+    "softToolbar"
   ],
   "textStyle": [
     "title",
@@ -436,6 +443,10 @@ export const ENUMS = {
     "xl",
     "2xl",
     "3xl"
+  ],
+  "composerLayout": [
+    "chat",
+    "pill"
   ],
   "avatarLayout": [
     "stack",
@@ -952,7 +963,7 @@ export const ENUMS = {
     "md",
     "lg"
   ],
-  "footerPinning": [
+  "bottomToolbarPinning": [
     "absolute",
     "document",
     "inline",
@@ -1124,8 +1135,8 @@ export const ENUMS = {
     "toggle"
   ],
   "teamPlacement": [
-    "footer",
-    "header"
+    "bottomToolbar",
+    "topToolbar"
   ],
   "hourFormat": [
     "12h",

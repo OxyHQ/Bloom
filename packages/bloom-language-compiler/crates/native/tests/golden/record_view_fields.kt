@@ -13,7 +13,7 @@ import so.oxy.bloom.std.*
 @Immutable
 data class Chrome(
   val title: String,
-  val headerActions: (@Composable () -> Unit)?,
+  val toolbarActions: (@Composable () -> Unit)?,
   val summary: @Composable () -> Unit,
   val renderTab: @Composable (String) -> Unit,
 )

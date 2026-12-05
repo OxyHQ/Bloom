@@ -10,7 +10,7 @@ import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { PortalOutlet, PortalProvider } from '../portal';
 import {
   AppShell,
-  AppShellHeader,
+  AppShellTopToolbar,
   AppShellPanel,
   NotificationBell,
   ProOfferCard,
@@ -62,10 +62,10 @@ function setWidth(width: number) {
 
 afterEach(() => jest.restoreAllMocks());
 
-describe('AppShellHeader', () => {
-  it('title keeps level-1 semantics and typography through PageHeader', () => {
+describe('AppShellTopToolbar', () => {
+  it('title keeps level-1 semantics and typography through TopToolbar', () => {
     setWidth(1440);
-    const screen = renderIn(<AppShellHeader title="Welcome" onMenuPress={() => {}} />);
+    const screen = renderIn(<AppShellTopToolbar title="Welcome" onMenuPress={() => {}} />);
     const title = screen.getByText('Welcome');
     expect(title.props.role).toBe('heading');
     expect(resolvedStyle(title.props.style)).toMatchObject({
@@ -326,7 +326,7 @@ describe('navigation convenience with document layout on web', () => {
     );
     expect(resolvedStyle(panel.props.surfaceStyle).height).toBeUndefined();
   });
-  it('subtracts a measured external header once, but keeps an internal header inside the minimum', () => {
+  it('subtracts a measured external top toolbar once, but keeps an internal top toolbar inside the minimum', () => {
     setWidth(1440);
     const screen = renderIn(
       <AppShell
@@ -339,7 +339,7 @@ describe('navigation convenience with document layout on web', () => {
         topBar={<ReactNative.Text>External</ReactNative.Text>}
         sidebar={{ items: NAV }}
       >
-        <AppShellPanel header={<ReactNative.Text>Internal</ReactNative.Text>}>
+        <AppShellPanel topToolbar={<ReactNative.Text>Internal</ReactNative.Text>}>
           <ReactNative.Text>Short</ReactNative.Text>
         </AppShellPanel>
       </AppShell>,

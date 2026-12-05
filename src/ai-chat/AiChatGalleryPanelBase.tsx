@@ -23,7 +23,7 @@ import { RiSparkling2Line } from '../icons/remix/RiSparkling2Line';
 import { withAlpha } from '../theme/color-utils';
 import type { WebCssStyle } from '../styles/web-view-style';
 import { Text } from '../typography';
-import { PanelHeader, PanelPlaceholder } from './AiChatCodePanel';
+import { PanelTopToolbar, PanelPlaceholder } from './AiChatCodePanel';
 import { ROW_RADIUS, useAiChatPalette, useAiChatWebCss, type AiChatPalette } from './shared';
 import { useCommonMessages } from '../locale/common-messages';
 import { useMessages } from '../locale/messages';
@@ -48,7 +48,7 @@ const GAP = 8;
 
 type Labels = Required<AiChatGalleryPanelLabels>;
 
-/** The gallery panel's header actions, named in `messages`' language. */
+/** The gallery panel's top toolbar actions, named in `messages`' language. */
 function galleryPanelActions(messages: AiChatMessages): ReadonlyArray<AiChatPanelAction> {
   return [
     { key: 'new', label: messages.newGeneration, icon: RiImageAddLine },
@@ -367,7 +367,7 @@ interface Box {
 /**
  * The gallery panel: the image-generation counterpart to
  * the code panel, sharing its shell — the same column, pt 8 / gap 10 rhythm and
- * 30px pill-tab header (Gallery at 18px, Styles) with 18px actions on 2px
+ * 30px pill-tab top toolbar (Gallery at 18px, Styles) with 18px actions on 2px
  * padding, radius 6, primary-hover on hover, each named by a tooltip.
  *
  * The wall fills the rest and scrolls: explicit balanced columns 8 apart (so an
@@ -574,8 +574,8 @@ export function AiChatGalleryPanelBase({
         scroll="auto"
         documentScroll={false}
         contentClearance={0}
-        header={
-          <PanelHeader
+        topToolbar={
+          <PanelTopToolbar
             title={l.gallery}
             tabs={tabs}
             value={shown}
@@ -591,7 +591,7 @@ export function AiChatGalleryPanelBase({
                 leadingIcon={(iconProps) => <action.icon {...iconProps} />}
               />
             ))}
-          </PanelHeader>
+          </PanelTopToolbar>
         }
       >
         <ScreenScrollView

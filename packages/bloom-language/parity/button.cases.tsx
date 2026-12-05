@@ -38,6 +38,11 @@ const sizes: ParityCase[] = ENUMS.controlSize.map((size) => ({
 
 const content: ParityCase[] = [
   {
+    name: 'a light painted by the control behind its label',
+    language: () => toElement(L.Button(L.Text('Ask Alia')).decoration(L.Text('light'))),
+    bloom: () => <Button decoration={toElement(L.Text('light'))}>Ask Alia</Button>,
+  },
+  {
     name: 'a trailing icon',
     language: () => toElement(L.Button(L.Text('Next'), L.Icon(RiArrowRightLine))),
     bloom: () => <Button trailingIcon={RiArrowRightLine}>Next</Button>,

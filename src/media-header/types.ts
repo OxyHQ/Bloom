@@ -155,7 +155,7 @@ export interface FollowButtonProps extends ToggleBase {
   appearance?: ButtonProps['appearance'];
   /**
    * Shared Button material. Without one the toggle takes its region's: a button of the content at its
-   * `size` (default `sm`) in a list or a card, Bloom's floating size in a floating header or a bar.
+   * `size` (default `sm`) in a list or a card, Bloom's floating size in a floating top toolbar or a bar.
    */
   material?: ButtonProps['material'];
   /** Shared Button tone. Defaults to support (secondary). */
@@ -225,7 +225,7 @@ export interface StickyMediaTopBarProps {
   leading?: ReactNode;
   /** At the far right. */
   trailing?: ReactNode;
-  /** Optional fixed height. Omitted, the shared PageHeader determines its height. */
+  /** Optional fixed height. Omitted, the shared TopToolbar determines its height. */
   height?: number;
   style?: StyleProp<ViewStyle>;
   testID?: string;

@@ -20,6 +20,7 @@ import { writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { nativeProgressiveEdgeFiles } from './native-progressive-edge';
 import { KOTLIN_THEME_PATH, renderBloomThemeKotlin } from './native-theme-kotlin';
 import { renderBloomTokensJson } from '../src/design-tokens/tokens-json';
 
@@ -41,3 +42,7 @@ writeFileSync(KOTLIN_OUT, kotlin);
 console.log(
   `[generate-design-tokens-json] wrote ${relative(REPO_ROOT, KOTLIN_OUT)} (${kotlin.length} bytes)`,
 );
+
+for (const [path, contents] of Object.entries(nativeProgressiveEdgeFiles())) {
+  writeFileSync(join(REPO_ROOT, path), contents);
+}

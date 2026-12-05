@@ -304,6 +304,12 @@ export function createPanelLayoutView(
         }}
         horizontal={enabled && horizontal}
         scrollEnabled={enabled}
+        // A fixed panel keeps its native viewport for layout continuity. Only
+        // an actual scroller should arbitrate taps or dismiss the editor's IME.
+        {...(!enabled && {
+          disableScrollViewPanResponder: true,
+          keyboardShouldPersistTaps: 'always',
+        })}
         testID={testID}
         onScroll={onScroll}
         style={FILL}
@@ -557,15 +563,15 @@ export function createPanelLayoutView(
           | 'element',
         scrollRef: screenRef,
         bottomBar: panel.bottomBar,
-        headerActions:
+        toolbarActions:
           reorderHandle || track.floating ? (
             <>
               {reorderHandle}
-              {panel.headerActions}
+              {panel.toolbarActions}
               {track.floating ? <PanelDismissAction /> : null}
             </>
           ) : (
-            panel.headerActions
+            panel.toolbarActions
           ),
         claimColor,
         metrics,
@@ -576,7 +582,7 @@ export function createPanelLayoutView(
         back,
         document,
         metrics,
-        panel.headerActions,
+        panel.toolbarActions,
         reorderHandle,
         panel.bottomBar,
         claimColor,
@@ -782,10 +788,10 @@ export function createPanelLayoutView(
     // Legacy panel chrome/scroll props adapt to Screen; declarative routes own
     // their Screen directly, so the host never inserts an empty screen scope.
     const renderScreen = (content: React.ReactNode) =>
-      panel.scroll === 'panel' || panel.header ? (
+      panel.scroll === 'panel' || panel.topToolbar ? (
         <Screen
           active={active}
-          header={panel.header}
+          topToolbar={panel.topToolbar}
           scroll={Platform.OS === 'web' && panel.scroll === 'panel' ? 'auto' : 'content'}
           documentScroll={document}
           navigationScope="shared"
@@ -1089,7 +1095,7 @@ export function createPanelLayoutView(
             groupActions={
               <>
                 {reorderHandle}
-                {panel.headerActions}
+                {panel.toolbarActions}
               </>
             }
             shellWidth={shellWidth}
@@ -1127,6 +1133,23 @@ export function createPanelLayoutView(
       </PanelScrollScope>
     );
   }
+  // Native already knows which tracks fit, so it does not allocate the gestures, animations
+  // or navigation of a never-presented pane. The web renders every panel: the server output and
+  // the browser's CSS layout decide which one shows, and a hidden panel is `aria-hidden` and
+  // `inert`, not absent. Once visited a pane keeps its existing state and transitions.
+  function AdaptivePanelHost(props: React.ComponentProps<typeof PanelHost>) {
+    const { cssScope, panel, track } = props;
+    const needed =
+      Platform.OS === 'web' ||
+      !!cssScope ||
+      track.visible ||
+      panel.keepMounted ||
+      (track.floating && panel.floating?.open && panel.visible !== false);
+    const [visited, setVisited] = useState(!!needed);
+    if (needed && !visited) setVisited(true);
+    return needed || visited ? <PanelHost {...props} /> : null;
+  }
+
   function NestedPanelGroup({
     layout: declared,
     shellWidth,
@@ -1204,10 +1227,10 @@ export function createPanelLayoutView(
             panel.id === firstInline
               ? {
                   ...panel,
-                  headerActions: (
+                  toolbarActions: (
                     <>
                       {groupActions}
-                      {panel.headerActions}
+                      {panel.toolbarActions}
                     </>
                   ),
                 }
@@ -1636,7 +1659,7 @@ export function createPanelLayoutView(
         ]}
       >
         {layout.panels.map((panel, index) => (
-          <PanelHost
+          <AdaptivePanelHost
             key={panel.id}
             panel={panel}
             registerReorder={reorder.register}
@@ -1836,7 +1859,7 @@ export function createPanelLayoutView(
     const platformWindow = usePlatformWindow();
     if (props.layout.retain)
       return <RetainedPanelLayout layout={props.layout} gap={props.gap} testID={props.testID} />;
-    if (props.layout.header === undefined) return <PanelLayoutTracks {...props} />;
+    if (props.layout.topToolbar === undefined) return <PanelLayoutTracks {...props} />;
     const document =
       props.layout.flow === 'document' &&
       props.layout.mode !== 'deck' &&
@@ -1847,7 +1870,7 @@ export function createPanelLayoutView(
       <Screen
         scroll="none"
         documentScroll={document}
-        header={props.layout.header}
+        topToolbar={props.layout.topToolbar}
         testID={props.testID ? `${props.testID}-workspace` : undefined}
       >
         <ContentPanelNestingContext.Provider value={false}>

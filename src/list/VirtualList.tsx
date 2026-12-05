@@ -26,7 +26,7 @@ import { useScreenScroll } from '../screen/use-screen-scroll';
 import { useIntrinsicContentHeight } from '../screen/use-intrinsic-content-height';
 import { useScreenViewport } from '../screen/context';
 import { mergeRefs } from '../hooks/merge-refs';
-import { useHeaderDockInset } from '../layout/header-dock';
+import { useToolbarDockInset } from '../layout/toolbar-dock';
 import { useNativeScrollIndicator } from '../layout/use-native-scroll-indicator';
 import { BloomThemeContext } from '../theme/BloomThemeProvider';
 import { FlatList, RefreshControl, StyleSheet, type FlatListProps } from 'react-native';
@@ -125,7 +125,7 @@ function VirtualListNativeInner<T>(
   const indicator = useNativeScrollIndicator(scrollbar);
   const publishIntrinsic = useIntrinsicContentHeight();
   const viewport = useScreenViewport();
-  const stickyHeaderOffset = useHeaderDockInset();
+  const stickyHeaderOffset = useToolbarDockInset();
   const header = renderSlot(ListHeaderComponent);
 
   const listRef = React.useRef<ListScrollHandle>(null);

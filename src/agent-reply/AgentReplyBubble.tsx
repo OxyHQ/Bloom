@@ -1,3 +1,4 @@
+import { View } from 'react-native';
 import { Surface } from '../surface/Surface';
 import { createTokenStyles } from '../theme/color-tokens';
 import { LineFitProvider } from '../typography/LineFitProvider';
@@ -9,7 +10,8 @@ const INSET = 12;
 const BODY = { fontSize: 14, lineHeight: 20 } as const;
 
 const useStyles = createTokenStyles((t) => ({
-  bubble: { borderRadius: 20, backgroundColor: t.popover, paddingInline: INSET },
+  bubble: { borderRadius: 20, paddingInline: INSET },
+  surface: { backgroundColor: t.popover },
 }));
 
 /**
@@ -20,15 +22,20 @@ const useStyles = createTokenStyles((t) => ({
  */
 export function AgentReplyBubble({
   children,
+  appearance = 'surface',
   style,
   lineFitWidth = 0,
   text = BODY,
 }: AgentReplyBubbleProps) {
   const themed = useStyles();
   const vertical = Math.max(0, INSET - (text.lineHeight - text.fontSize) / 2);
-  return (
-    <Surface backdrop="surface" style={[themed.bubble, { paddingVertical: vertical }, style]}>
-      <LineFitProvider width={lineFitWidth}>{children}</LineFitProvider>
+  const frame = [themed.bubble, { paddingVertical: vertical }, style];
+  const body = <LineFitProvider width={lineFitWidth}>{children}</LineFitProvider>;
+  return appearance === 'plain' ? (
+    <View style={frame}>{body}</View>
+  ) : (
+    <Surface backdrop="surface" style={[themed.surface, frame]}>
+      {body}
     </Surface>
   );
 }

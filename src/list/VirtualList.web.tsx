@@ -47,7 +47,7 @@ import { useIntrinsicContentHeight } from '../screen/use-intrinsic-content-heigh
 import { useScreenWindowScroll } from '../screen/use-screen-window-scroll';
 import { useDocumentEndReached } from '../screen/use-document-end-reached';
 import { DEFAULT_END_REACHED_THRESHOLD } from '../screen/use-end-reached';
-import { useHeaderDockInset } from '../layout/header-dock';
+import { useToolbarDockInset } from '../layout/toolbar-dock';
 import { Z_INDEX } from '../styles/z-index';
 import { resolveNativeWebStyle } from '../styles/resolve-native-web-style';
 import type { CSSProperties } from 'react';
@@ -198,7 +198,7 @@ function VirtualListWebInner<T>(
       cells.some((cell) => sticky.has(cell.index)) ? [row] : [],
     );
   }, [stickyHeaderIndices, grid]);
-  const stickyTop = useHeaderDockInset();
+  const stickyTop = useToolbarDockInset();
   // TanStack's sticky pattern: the last sticky row at or above the viewport stays
   // mounted while the rows after it scroll, so it can stay pinned.
   const rangeExtractor = React.useCallback(

@@ -49,8 +49,8 @@ import { RiCloseLine } from '../icons/remix/RiCloseLine';
 import { RiSearchLine } from '../icons/remix/RiSearchLine';
 import { RiSideBarFill } from '../icons/remix/RiSideBarFill';
 import { Kbd } from '../kbd';
-import { PageHeader } from '../page-header/PageHeader';
-import { EmbeddedPageHeaderLayout } from '../page-header/context';
+import { TopToolbar } from '../top-toolbar/TopToolbar';
+import { EmbeddedTopToolbarLayout } from '../top-toolbar/context';
 import { borderRadius } from '../styles/tokens';
 import type { WebCssStyle } from '../styles/web-view-style';
 import { ThemeToggle } from '../theme-toggle';
@@ -122,7 +122,7 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const AnimatedPanelView = Animated.createAnimatedComponent(View);
 
 const EASE_IN_OUT = Easing.bezier(0.4, 0, 0.2, 1);
-const HEADER_BUTTON_SIZE = BUTTON_GEOMETRY.sm.height;
+const TOP_TOOLBAR_BUTTON_SIZE = BUTTON_GEOMETRY.sm.height;
 const INLINE_SEARCH_HEIGHT = 36;
 
 /** `tree` as its sections: one section or several, in order. */
@@ -202,8 +202,8 @@ function SearchField({
 }
 
 const SidebarPanel: React.FC<SidebarProps> = ({
-  header,
-  contextualHeader,
+  topToolbar,
+  contextualTopToolbar,
   toolbar,
   contentPadding,
   items = [],
@@ -213,7 +213,7 @@ const SidebarPanel: React.FC<SidebarProps> = ({
   arrangement,
   content,
   onScroll,
-  footer,
+  bottomToolbar,
   secondaryItems = [],
   modes,
   modesPresentation,
@@ -252,7 +252,7 @@ const SidebarPanel: React.FC<SidebarProps> = ({
   logo,
   account,
   team,
-  teamPlacement = 'footer',
+  teamPlacement = 'bottomToolbar',
   tree,
   selectedTreeItem,
   beforeTree,
@@ -319,9 +319,10 @@ const SidebarPanel: React.FC<SidebarProps> = ({
   useSidebarWebCss();
   const reducedMotion = usePrefersReducedMotion();
   const touch = useTouchInput();
-  const headerButtonSize = touch && (IS_WEB || mobile) ? BUTTON_TOUCH_TARGET : HEADER_BUTTON_SIZE;
-  const inlineSearchHeight = Math.max(INLINE_SEARCH_HEIGHT, headerButtonSize);
-  // Insets below are logical and mirror by themselves; the header control's
+  const topToolbarButtonSize =
+    touch && (IS_WEB || mobile) ? BUTTON_TOUCH_TARGET : TOP_TOOLBAR_BUTTON_SIZE;
+  const inlineSearchHeight = Math.max(INLINE_SEARCH_HEIGHT, topToolbarButtonSize);
+  // Insets below are logical and mirror by themselves; the top toolbar control's
   // `translateX` and the collapse glyph's `scaleX` are signs, and flip here.
   const dir = useIsRtl() ? -1 : 1;
   // A standalone sidebar has no shell above it to hand react-native-web the
@@ -372,9 +373,9 @@ const SidebarPanel: React.FC<SidebarProps> = ({
         surface,
         Boolean(primaryAction),
         hasSections || content != null,
-        headerButtonSize === BUTTON_TOUCH_TARGET ? BUTTON_TOUCH_TARGET : 0,
+        topToolbarButtonSize === BUTTON_TOUCH_TARGET ? BUTTON_TOUCH_TARGET : 0,
       ),
-    [metrics, surface, primaryAction, hasSections, content, headerButtonSize],
+    [metrics, surface, primaryAction, hasSections, content, topToolbarButtonSize],
   );
   const { collapsedWidth, collapsedLane, expandedInset } = geometry;
   const expandedWidth = useSharedValue(metrics.expanded);
@@ -417,15 +418,15 @@ const SidebarPanel: React.FC<SidebarProps> = ({
   // app's rows, elements and data — a `Date` among them crashes native on the
   // copy. The mapper reads only whether there is one (`worklet-captures.test.ts`).
   const treeShown = hasSections;
-  const hasHeader = header != null || toolbar != null;
+  const hasTopToolbar = topToolbar != null || toolbar != null;
   const contentMorph = useAnimatedStyle(() => {
     const measured = contentHeight.value;
     return {
       height: measured > 0 ? measured * (1 - progress.value) : collapsed ? 0 : UNSET,
       ...(IS_WEB ? null : { opacity: 1 - progress.value }),
-      marginTop: treeShown || hasHeader ? 0 : 24 * (1 - progress.value),
+      marginTop: treeShown || hasTopToolbar ? 0 : 24 * (1 - progress.value),
     };
-  }, [contentHeight, collapsed, progress, treeShown, hasHeader]);
+  }, [contentHeight, collapsed, progress, treeShown, hasTopToolbar]);
   const contentBorder =
     contentPadding == null ? 0 : surface === 'card' ? 2 : surface === 'docked' ? 1 : 0;
   const contentWidth = useAnimatedStyle(
@@ -460,52 +461,54 @@ const SidebarPanel: React.FC<SidebarProps> = ({
   );
 
   // The identity at the top: the account by default, the team when it leads
-  // (`teamPlacement="header"`) — the other one is the card at the foot.
-  const teamLeads = teamPlacement === 'header' && team != null;
+  // (`teamPlacement="topToolbar"`) — the other one is the card at the foot.
+  const teamLeads = teamPlacement === 'topToolbar' && team != null;
   const compactModes = modesPresentation === 'toggle' && modes?.length === 2;
   const inlineModes = compactModes && !collapsed;
-  const headerContext = collapsed ? undefined : contextualHeader;
+  const topToolbarContext = collapsed ? undefined : contextualTopToolbar;
   const plain = surface === 'plain';
   const flatMobile = mobile && plain;
-  const hasInlineSearch = flatMobile && showSearch && !headerContext;
+  const hasInlineSearch = flatMobile && showSearch && !topToolbarContext;
   const mobileSearch = hasInlineSearch && searchActive;
-  const headerControlWidth = mobileSearch
+  const topToolbarControlWidth = mobileSearch
     ? 0
     : hasInlineSearch
       ? inlineSearchHeight
-      : headerButtonSize;
-  // Only the resting desktop header morphs into the collapsed column. Clear
-  // each offset when returning the controls to the PageHeader row: removing
+      : topToolbarButtonSize;
+  // Only the resting desktop top toolbar morphs into the collapsed column. Clear
+  // each offset when returning the controls to the TopToolbar row: removing
   // an animated style leaves its last inline values on the view.
-  const morphingHeader = !mobile && !headerContext;
+  const morphingTopToolbar = !mobile && !topToolbarContext;
   const hasLogo = !!logo;
   const hasAccount = teamLeads || !!account;
-  const expandedHeaderHeight = hasLogo ? inlineSearchHeight : headerButtonSize;
-  const collapsedHeaderHeight = hasLogo
-    ? expandedHeaderHeight + headerButtonSize + 2
-    : expandedHeaderHeight + (hasAccount ? headerButtonSize : 0);
-  const expandedControlTop = (expandedHeaderHeight - headerButtonSize) / 2;
-  const headerGeometry = useAnimatedStyle(
+  const expandedTopToolbarHeight = hasLogo ? inlineSearchHeight : topToolbarButtonSize;
+  const collapsedTopToolbarHeight = hasLogo
+    ? expandedTopToolbarHeight + topToolbarButtonSize + 2
+    : expandedTopToolbarHeight + (hasAccount ? topToolbarButtonSize : 0);
+  const expandedControlTop = (expandedTopToolbarHeight - topToolbarButtonSize) / 2;
+  const topToolbarGeometry = useAnimatedStyle(
     () => ({
       height:
-        expandedHeaderHeight + (collapsedHeaderHeight - expandedHeaderHeight) * progress.value,
+        expandedTopToolbarHeight +
+        (collapsedTopToolbarHeight - expandedTopToolbarHeight) * progress.value,
     }),
-    [progress, expandedHeaderHeight, collapsedHeaderHeight],
+    [progress, expandedTopToolbarHeight, collapsedTopToolbarHeight],
   );
-  const headerIdentityGeometry = useAnimatedStyle(
+  const topToolbarIdentityGeometry = useAnimatedStyle(
     () => ({
-      top: morphingHeader && !hasLogo ? headerButtonSize * progress.value : 0,
-      insetInlineEnd: morphingHeader
-        ? (headerButtonSize + (hasLogo ? 8 : 0) + (compactModes ? 36 : 0)) * (1 - progress.value)
+      top: morphingTopToolbar && !hasLogo ? topToolbarButtonSize * progress.value : 0,
+      insetInlineEnd: morphingTopToolbar
+        ? (topToolbarButtonSize + (hasLogo ? 8 : 0) + (compactModes ? 36 : 0)) *
+          (1 - progress.value)
         : 0,
     }),
-    [progress, morphingHeader, hasLogo, headerButtonSize, compactModes],
+    [progress, morphingTopToolbar, hasLogo, topToolbarButtonSize, compactModes],
   );
-  const headerControlGeometry = useAnimatedStyle(() => {
-    if (!morphingHeader) {
+  const topToolbarControlGeometry = useAnimatedStyle(() => {
+    if (!morphingTopToolbar) {
       return {
         insetInlineStart: 0,
-        width: headerControlWidth,
+        width: topToolbarControlWidth,
         top: 0,
         transform: [{ translateX: 0 }],
       };
@@ -513,20 +516,21 @@ const SidebarPanel: React.FC<SidebarProps> = ({
     const p = progress.value;
     return {
       insetInlineStart: `${100 * (1 - p)}%` as `${number}%`,
-      width: headerButtonSize + (collapsedLane - headerButtonSize) * p,
+      width: topToolbarButtonSize + (collapsedLane - topToolbarButtonSize) * p,
       top: hasLogo
-        ? expandedControlTop + (collapsedHeaderHeight - headerButtonSize - expandedControlTop) * p
+        ? expandedControlTop +
+          (collapsedTopToolbarHeight - topToolbarButtonSize - expandedControlTop) * p
         : 0,
-      transform: [{ translateX: dir * -headerButtonSize * (1 - p) }],
+      transform: [{ translateX: dir * -topToolbarButtonSize * (1 - p) }],
     };
   }, [
     progress,
-    morphingHeader,
-    headerControlWidth,
-    headerButtonSize,
+    morphingTopToolbar,
+    topToolbarControlWidth,
+    topToolbarButtonSize,
     hasLogo,
     expandedControlTop,
-    collapsedHeaderHeight,
+    collapsedTopToolbarHeight,
     collapsedLane,
     dir,
   ]);
@@ -684,7 +688,7 @@ const SidebarPanel: React.FC<SidebarProps> = ({
     setSuppressUserHover(expanding);
   };
 
-  const headerControl = hasInlineSearch ? (
+  const topToolbarControl = hasInlineSearch ? (
     <View
       ref={searchFieldRef}
       style={{
@@ -698,8 +702,8 @@ const SidebarPanel: React.FC<SidebarProps> = ({
           ? {
               flex: 1,
               gap: 6,
-              paddingInlineStart: (inlineSearchHeight - headerButtonSize) / 2,
-              paddingInlineEnd: (inlineSearchHeight - headerButtonSize) / 2,
+              paddingInlineStart: (inlineSearchHeight - topToolbarButtonSize) / 2,
+              paddingInlineEnd: (inlineSearchHeight - topToolbarButtonSize) / 2,
               boxShadow: searchRing,
             }
           : { width: inlineSearchHeight, justifyContent: 'center' }),
@@ -929,52 +933,52 @@ const SidebarPanel: React.FC<SidebarProps> = ({
       </View>
     ) : null;
 
-  // Keep the same children mounted while the header changes from a row to a
+  // Keep the same children mounted while the top toolbar changes from a row to a
   // column. Numeric positions share the panel clock, including reversals.
   const placed = resolveSidebarArrangement(contentAlignment, arrangement);
   // The logo and its account menu move into the centred group only where the panel draws its own
-  // header row: a consumer's `header` replaces the row, and the mobile drawer keeps its own.
+  // top toolbar row: a consumer's `topToolbar` replaces the row, and the mobile drawer keeps its own.
   const identityGrouped =
-    !mobile && header == null && Boolean(logo || accountMenu) && placed.logo === 'group';
-  const headerRowStyle = mobile ? { minHeight: 44 } : [headerGeometry, { minHeight: 0 }];
-  const headerLayout = {
-    root: headerRowStyle,
-    row: headerRowStyle,
+    !mobile && topToolbar == null && Boolean(logo || accountMenu) && placed.logo === 'group';
+  const topToolbarRowStyle = mobile ? { minHeight: 44 } : [topToolbarGeometry, { minHeight: 0 }];
+  const topToolbarLayout = {
+    root: topToolbarRowStyle,
+    row: topToolbarRowStyle,
     start: [
-      morphingHeader && { position: 'absolute' as const, insetInlineStart: 0 },
+      morphingTopToolbar && { position: 'absolute' as const, insetInlineStart: 0 },
       mobileSearch && hasLogo && { display: 'none' as const },
-      headerIdentityGeometry,
+      topToolbarIdentityGeometry,
     ],
-    actions: morphingHeader
+    actions: morphingTopToolbar
       ? { position: 'absolute' as const, inset: 0 }
       : mobileSearch
         ? { flex: 1, minWidth: 0 }
         : undefined,
   };
-  const defaultHeaderTitle =
+  const defaultTopToolbarTitle =
     identityGrouped || (mobileSearch && logo) ? undefined : logo ? (
       <SidebarLogoView logo={logo} collapsed={collapsed} testID="sidebar-logo" />
     ) : (
       accountMenu
     );
-  const headerRow = (
+  const topToolbarRow = (
     <>
-      <EmbeddedPageHeaderLayout.Provider value={headerLayout}>
-        <PageHeader
+      <EmbeddedTopToolbarLayout.Provider value={topToolbarLayout}>
+        <TopToolbar
           presentation="bar"
           density="compact"
-          title={headerContext ? headerContext.title : defaultHeaderTitle}
-          leading={headerContext?.leading}
+          title={topToolbarContext ? topToolbarContext.title : defaultTopToolbarTitle}
+          leading={topToolbarContext?.leading}
           actions={
             <>
-              {headerContext?.actions}
-              {!headerContext && inlineModes ? (
+              {topToolbarContext?.actions}
+              {!topToolbarContext && inlineModes ? (
                 <View
                   style={
-                    morphingHeader
+                    morphingTopToolbar
                       ? {
                           position: 'absolute',
-                          insetInlineEnd: headerButtonSize + 8,
+                          insetInlineEnd: topToolbarButtonSize + 8,
                           top: hasLogo ? 4 : 0,
                         }
                       : undefined
@@ -984,18 +988,18 @@ const SidebarPanel: React.FC<SidebarProps> = ({
                 </View>
               ) : null}
               <Animated.View
-                testID="sidebar-header-control"
+                testID="sidebar-top-toolbar-control"
                 style={[
-                  morphingHeader && {
+                  morphingTopToolbar && {
                     position: 'absolute',
                     alignItems: 'center',
-                    height: headerButtonSize,
+                    height: topToolbarButtonSize,
                   },
                   mobileSearch && { flex: 1, minWidth: 0 },
-                  headerControlGeometry,
+                  topToolbarControlGeometry,
                 ]}
               >
-                {headerControl}
+                {topToolbarControl}
               </Animated.View>
             </>
           }
@@ -1003,9 +1007,9 @@ const SidebarPanel: React.FC<SidebarProps> = ({
           titleReveal="always"
           sticky={false}
           safeArea={false}
-          testID="sidebar-header"
+          testID="sidebar-top-toolbar"
         />
-      </EmbeddedPageHeaderLayout.Provider>
+      </EmbeddedTopToolbarLayout.Provider>
       {!identityGrouped && logo ? accountMenu : null}
     </>
   );
@@ -1024,8 +1028,8 @@ const SidebarPanel: React.FC<SidebarProps> = ({
     />
   ));
 
-  // Anything grouped is centred with the destinations in the room above the persistent footer;
-  // what is not stays pinned (the controls at the top, the footer at the bottom).
+  // Anything grouped is centred with the destinations in the room above the persistent bottom toolbar;
+  // what is not stays pinned (the controls at the top, the bottom toolbar at the bottom).
   const { centred } = placed;
   const actionPlacement =
     arrangement?.primaryAction ?? (primaryActionPlacement === 'top' ? 'top' : placed.primaryAction);
@@ -1047,9 +1051,9 @@ const SidebarPanel: React.FC<SidebarProps> = ({
       {logo ? accountMenu : null}
     </Animated.View>
   ) : null;
-  const headerNode = (
+  const topToolbarNode = (
     <Animated.View
-      testID={`${testID ?? 'sidebar'}-fixed-header`}
+      testID={`${testID ?? 'sidebar'}-fixed-top-toolbar`}
       style={[
         {
           width: '100%',
@@ -1060,7 +1064,11 @@ const SidebarPanel: React.FC<SidebarProps> = ({
         scrollInsets,
       ]}
     >
-      {header != null ? (typeof header === 'function' ? header({ collapsed }) : header) : headerRow}
+      {topToolbar != null
+        ? typeof topToolbar === 'function'
+          ? topToolbar({ collapsed })
+          : topToolbar
+        : topToolbarRow}
       {typeof toolbar === 'function' ? toolbar({ collapsed }) : toolbar}
       {actionPlacement === 'top' ? primaryActionNode : null}
       {inlineModes ? null : modeSwitcher}
@@ -1210,10 +1218,10 @@ const SidebarPanel: React.FC<SidebarProps> = ({
                 overflow: 'hidden',
               }}
               contentContainerStyle={{ flexGrow: 1 }}
-              stickyHeader={headerNode}
+              stickyHeader={topToolbarNode}
               stickyFooter={
                 <Animated.View
-                  testID={`${testID ?? 'sidebar'}-sticky-footer`}
+                  testID={`${testID ?? 'sidebar'}-sticky-bottom-toolbar`}
                   style={[
                     {
                       width: '100%',
@@ -1298,12 +1306,14 @@ const SidebarPanel: React.FC<SidebarProps> = ({
                       testID="sidebar-account"
                     />
                   ) : null}
-                  {footer != null ? (
+                  {bottomToolbar != null ? (
                     <View
-                      testID={testID ? `${testID}-footer` : 'sidebar-footer'}
+                      testID={testID ? `${testID}-bottom-toolbar` : 'sidebar-bottom-toolbar'}
                       style={{ width: '100%', flexShrink: 0 }}
                     >
-                      {typeof footer === 'function' ? footer({ collapsed }) : footer}
+                      {typeof bottomToolbar === 'function'
+                        ? bottomToolbar({ collapsed })
+                        : bottomToolbar}
                     </View>
                   ) : null}
                 </Animated.View>

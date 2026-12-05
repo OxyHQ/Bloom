@@ -1,10 +1,18 @@
+import {
+  compactInputHeight,
+  inlineInputGap,
+  inlineInputInset,
+  inlineInputLineHeight as LINE_HEIGHT,
+} from '../chat-composer/composer-bar.generated';
+import { useKeyboardImage } from '../chat-composer/keyboard-content/use-keyboard-image';
 import { ChatComposerBar, ChatComposerControl } from '../chat-composer/ChatComposerBar';
-import { composerAction } from '../chat-composer/composer-bar.generated';
+import { composerAction, composerLineLimit } from '../chat-composer/composer-bar.generated';
 import { CHAT_FIELD_RADIUS, separatedChatFieldSlot } from '../chat-composer/bar-layout';
 import { useComposerLoaderPaint, useReportComposerRadius } from '../composer-loader/context';
 import { useComposerButton } from './context';
 import { COMPOSER_BUTTON_LAYOUT } from './button-layout';
 import { Surface } from '../surface';
+import { InputPlate } from '../text-field/InputPlate';
 import React, {
   type ComponentRef,
   useCallback,
@@ -15,6 +23,8 @@ import React, {
   useState,
 } from 'react';
 import { SurfacePaint } from '../surface/SurfacePaint';
+import { useResolvedSurface } from '../surface/use-resolved-surface';
+import { SurfaceLevelProvider } from '../styles/surface-levels';
 import {
   Pressable,
   Platform,
@@ -22,6 +32,7 @@ import {
   TextInput,
   View,
   useWindowDimensions,
+  type LayoutChangeEvent,
   type TextInputKeyPressEvent,
   type ViewProps,
 } from 'react-native';
@@ -33,7 +44,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { useControllableState } from '../hooks/use-controllable-state';
-import { useTextareaAutosize } from '../hooks/use-textarea-autosize';
+import { useIntrinsicFieldSizing, useTextareaAutosize } from '../hooks/use-textarea-autosize';
 import { RiArrowDownSLine } from '../icons/remix/RiArrowDownSLine';
 import { RiErrorWarningLine } from '../icons/remix/RiErrorWarningLine';
 import { useCommonMessages } from '../locale/common-messages';
@@ -47,6 +58,7 @@ import { AttachmentStrip } from './AttachmentStrip';
 import { Collapsible } from '../collapsible';
 import { ComposerDock } from './ComposerDock';
 import { MicButton, SendButton, StopButton } from './ComposerControls';
+import { ComposerFocusRows } from './ComposerFocusRows';
 import { ComposerTrailingActions } from './ComposerTrailingActions';
 import { PermissionMenu } from './PermissionMenu';
 import { useComposerPopover } from './context';
@@ -89,11 +101,9 @@ const COMPACT_WIDTH = BREAKPOINTS.sm;
  * panel of a wide window wrapped "Ask me anything" onto two lines beside the picker.
  */
 const COMPACT_PILL_WIDTH = 560;
-/** The pill at one line: the field's 20px line box plus 8px padding either side, in a 52 box. */
-const PILL_HEIGHT = 52;
-const PILL_INSET = 8;
+/** The inner controls are centered within a one-line input. */
+const PILL_INSET = (compactInputHeight - CONTROL_SIZE) / 2;
 /** One line of `body-regular`, which is what the field was fixed at. */
-const LINE_HEIGHT = 20;
 
 /** Shared surface paint behind an explicitly frosted control; fades with its existing transition. */
 function FrostedChip({ shown, radius, dark }: { shown: boolean; radius: number; dark: boolean }) {
@@ -195,13 +205,6 @@ function ModelRow({
 }) {
   const { state: hovered, onIn: onHoverIn, onOut: onHoverOut } = useInteractionState();
   const [focused, setFocused] = useState(false);
-  /**
-   * The field's measured content height, from `onContentSizeChange`.
-   *
-   * Measured rather than counted: a draft wraps, so the number of LINES is not
-   * the number of newlines, and only the field knows how its own text laid out.
-   */
-  const [contentHeight, setContentHeight] = useState(LINE_HEIGHT);
   return (
     <Pressable
       {...dataHook('bloomComposerRow')}
@@ -455,8 +458,11 @@ function ModelMenu({
  * active `ComposerLoader` behind the pill shows through them.
  */
 export function ComposerPillBase({
+  plateSurface = Surface,
   layout = 'pill',
+  expandOnFocus = false,
   replyPreview,
+  modeControl,
   renderEmojiPicker,
   renderChatSurface,
   value,
@@ -496,13 +502,17 @@ export function ComposerPillBase({
   surface: surfaceProp,
   frosted: frostedProp,
   inputRef,
+  onKeyboardImage,
+  onKeyboardImageError,
+  keyboardImageScope,
   labels: labelOverrides,
   style,
   maxLines = 8,
+  autoGrow = true,
   emptyAction,
   onKeyPress: onKeyPressProp,
   testID,
-}: ComposerPillProps) {
+}: ComposerPillProps & { plateSurface?: typeof Surface }) {
   const loaderActive = useComposerLoaderPaint();
   const surface = surfaceProp ?? loaderActive === undefined;
   const frosted = frostedProp ?? loaderActive ?? false;
@@ -555,8 +565,10 @@ export function ComposerPillBase({
     }),
     [labels],
   );
-  const placeholder = placeholderProp ?? messages.pillPlaceholder;
-  const compactPlaceholder = compactPlaceholderProp ?? messages.pillCompactPlaceholder;
+  const chat = layout === 'chat';
+  const placeholder = placeholderProp ?? (chat ? messages.message : messages.pillPlaceholder);
+  const compactPlaceholder =
+    compactPlaceholderProp ?? (chat ? placeholder : messages.pillCompactPlaceholder);
   const addMenu = useMemo(() => addMenuProp ?? composerAddMenu(messages), [addMenuProp, messages]);
   const effortLevels: ReadonlyArray<string> = effortLevelsProp ?? messages.effortLevels;
   const { width: windowWidth, fontScale } = useWindowDimensions();
@@ -599,14 +611,20 @@ export function ComposerPillBase({
   const [contentHeight, setContentHeight] = useState(LINE_HEIGHT);
   const [modelWidth, setModelWidth] = useState(0);
 
+  const setKeyboardEditor = useKeyboardImage(
+    onKeyboardImage,
+    onKeyboardImageError,
+    keyboardImageScope,
+  );
   const fieldRef = useRef<ComponentRef<typeof TextInput> | null>(null);
   const setFieldRef = useCallback(
     (node: ComponentRef<typeof TextInput> | null) => {
       fieldRef.current = node;
+      setKeyboardEditor(node);
       if (inputRef)
         (inputRef as React.MutableRefObject<ComponentRef<typeof TextInput> | null>).current = node;
     },
-    [inputRef],
+    [inputRef, setKeyboardEditor],
   );
 
   const [emojiEdit, setEmojiEdit] = useState<{
@@ -700,7 +718,6 @@ export function ComposerPillBase({
     [palette, frosted],
   );
 
-  const chat = layout === 'chat';
   const chatHasContent = chat && !isComposerEmpty(text, attachments);
   const sendDisabled = disabled || (chat && !chatHasContent);
   const submit = useCallback(() => {
@@ -757,11 +774,11 @@ export function ComposerPillBase({
   // Native text layout reports the shaped glyphs in dp, including fractional physical
   // pixels and the user's font scale. Rounding up to whole lines invents a second line.
   const lineHeight = IS_WEB ? LINE_HEIGHT : LINE_HEIGHT * fontScale;
-  const maxFieldHeight = Math.max(1, maxLines) * lineHeight;
+  const maxFieldHeight = composerLineLimit(autoGrow, maxLines) * lineHeight;
   const fieldHeight = Math.min(maxFieldHeight, Math.max(lineHeight, contentHeight));
   // The controls and the field occupy the same row. Only the taller of them sets its height.
-  const pillHeight = Math.max(PILL_HEIGHT, fieldHeight + 2 * PILL_INSET);
-  const multiLine = pillHeight > PILL_HEIGHT;
+  const pillHeight = Math.max(compactInputHeight, fieldHeight + 2 * PILL_INSET);
+  const multiLine = pillHeight > compactInputHeight;
   const hasAttachments = !!attachments && attachments.length > 0;
   const errorMessage = typeof error === 'string' && error !== '' ? error : undefined;
   const invalid = error !== undefined && error !== false && error !== '';
@@ -771,22 +788,38 @@ export function ComposerPillBase({
    * stack puts its first and last rows inside the curve like a grown draft. The same goes
    * for a status tab: its flat foot needs a card edge to sit on, not the crown of a circle.
    */
-  const stacked = multiLine || hasAttachments || errorMessage !== undefined || status != null;
+  const focusLayout = expandOnFocus && !chat;
+  // In browsers, moving focus to a toolbar button is still editing this draft.
+  // Listen on the pill so tabbing out of the last control also ends the session.
+  useEffect(() => {
+    if (!IS_WEB || !focusLayout || !focused) return;
+    const editor = fieldRef.current as unknown as HTMLElement | null;
+    const pill = editor?.closest('[data-bloom-composer-pill]');
+    if (!pill) return;
+    const leave = (event: Event) => {
+      const next = (event as FocusEvent).relatedTarget;
+      if (!(next instanceof Node) || !pill.contains(next)) setFocused(false);
+    };
+    pill.addEventListener('focusout', leave);
+    return () => pill.removeEventListener('focusout', leave);
+  }, [focusLayout, focused]);
+  const expanded = focusLayout && focused;
+  const finishKeyboardEditing = useCallback(() => fieldRef.current?.blur(), []);
+  const stacked =
+    expanded || multiLine || hasAttachments || errorMessage !== undefined || status != null;
   const radius = chat ? CHAT_FIELD_RADIUS : stacked ? 26 : 9999;
   // A loader around the pill paints its container and traces its rim: it follows this radius.
   useReportComposerRadius(radius);
 
-  /*
-   * On web the field is measured, not reported. react-native-web's
-   * `onContentSizeChange` reads `scrollHeight` on input only, and that never
-   * falls below the height already applied: a pill grown to four lines stayed
-   * four lines tall after the draft was deleted, and after send — a
-   * programmatic clear fires no input at all. `useTextareaAutosize` measures on
-   * every change of the draft and collapses the field only when it may have
-   * got shorter.
-   */
+  // The browser sizes the field. Only the unified pill needs to know when real line wraps
+  // change its outline and control alignment.
+  const intrinsic = useIntrinsicFieldSizing(IS_WEB);
+  const naturalHeight = intrinsic || Platform.OS === 'android';
+  const fieldDidResize = useCallback((event: LayoutChangeEvent) => {
+    setContentHeight(event.nativeEvent.layout.height);
+  }, []);
   useTextareaAutosize(fieldRef, text, {
-    enabled: IS_WEB,
+    enabled: IS_WEB && autoGrow && !intrinsic,
     height: fieldHeight,
     minHeight: lineHeight,
     onMeasure: setContentHeight,
@@ -800,29 +833,28 @@ export function ComposerPillBase({
     width: '100%',
     flexDirection: 'column',
     borderRadius: radius,
-    boxShadow:
-      [surface && !chat ? palette.shadowXs : undefined, errorRing].filter(Boolean).join(', ') ||
-      undefined,
+    boxShadow: errorRing,
     '--bloom-composer-ring': palette.focusRing,
   };
   // Fabric measures Android EditText during layout. An exact height on the row or
   // field keeps the preceding draft's height when the last character is cleared.
   const rowStyle: WebCssStyle = {
-    ...(Platform.OS === 'android' ? { minHeight: PILL_HEIGHT } : { height: pillHeight }),
+    ...(naturalHeight ? { minHeight: compactInputHeight } : { height: pillHeight }),
     flexDirection: 'row',
     // The controls sit with the LAST line once the field has grown, which is
     // where the caret is; centred, they would drift to the middle of the draft.
     alignItems: multiLine ? 'flex-end' : 'center',
-    gap: 10,
-    padding: PILL_INSET,
+    gap: inlineInputGap,
+    paddingHorizontal: inlineInputInset,
+    paddingVertical: PILL_INSET,
   };
 
   const fieldStyle: WebCssStyle = chat
     ? separatedChatFieldSlot
     : {
-        ...(Platform.OS === 'android' ? null : { height: fieldHeight }),
+        ...(naturalHeight ? null : { height: fieldHeight }),
         minWidth: 0,
-        flex: 1,
+        ...(focusLayout ? null : { flex: 1 }),
         // The fade that hints at overflowing text is a ONE-LINE affordance: on a
         // grown field it would dim the end of every line.
         ...(IS_WEB && !focused && !multiLine
@@ -858,6 +890,42 @@ export function ComposerPillBase({
         />
       </View>
     ) : null;
+  const modePicker =
+    modeControl ??
+    (permissions && permissions.length > 0 ? (
+      <View style={{ flexShrink: 0 }}>
+        <PermissionMenu
+          palette={palette}
+          permissions={permissions}
+          value={permission}
+          defaultValue={defaultPermission}
+          onChange={onPermissionChange}
+          onLearnMore={onLearnMore}
+          labels={addMenuLabels}
+          iconOnly={isCompact}
+          testID={testID ? `${testID}-permission` : undefined}
+        />
+      </View>
+    ) : null);
+  const modelPicker =
+    lineup.length > 0 ? (
+      <View style={{ position: 'relative', flexShrink: 0 }}>
+        <FrostedChip shown={frosted && modelWidth > 0} radius={12} dark={theme.isDark} />
+        <ModelMenu
+          models={lineup}
+          modelId={modelId}
+          onModelChange={setModel}
+          effort={effortValue}
+          onEffortChange={setEffort}
+          levels={effortLevels}
+          labels={labels}
+          palette={palette}
+          triggerPalette={controlPalette}
+          onTriggerLayout={setModelWidth}
+          testID={testID ? `${testID}-model` : undefined}
+        />
+      </View>
+    ) : null;
   const chatMic = micOutside ? (
     <MicButton
       standalone
@@ -878,6 +946,101 @@ export function ComposerPillBase({
     ) : null;
   const Row = chat ? ChatComposerBar : View;
 
+  const editor = (
+    <View style={fieldStyle}>
+      <TextInput
+        ref={setFieldRef}
+        {...dataHook('bloomComposerInput')}
+        testID={testID ? `${testID}-input` : undefined}
+        accessibilityLabel={labels.message}
+        aria-invalid={invalid || undefined}
+        value={text}
+        onChangeText={setText}
+        onSelectionChange={(event) => {
+          const next = event.nativeEvent.selection;
+          if (Platform.OS !== 'android') {
+            selectionRef.current = next;
+            return;
+          }
+          const previous = selectionRef.current;
+          const lower = Math.min(next.start, next.end);
+          const upper = Math.max(next.start, next.end);
+          if (lower === upper) {
+            selectionRef.current = next;
+          } else if (previous.start === previous.end && previous.start === upper) {
+            // RN normalizes Android's start/end event. Recover the anchor
+            // side from the last collapsed caret when extending left.
+            selectionRef.current = { start: upper, end: lower };
+          } else if (previous.start === previous.end && previous.start === lower) {
+            selectionRef.current = { start: lower, end: upper };
+          } else if (previous.start > previous.end && lower <= previous.end) {
+            selectionRef.current = { start: upper, end: lower };
+          } else if (previous.start < previous.end && upper >= previous.end) {
+            selectionRef.current = { start: lower, end: upper };
+          } else {
+            selectionRef.current = { start: lower, end: upper };
+          }
+        }}
+        onKeyPress={onKeyPress}
+        onSubmitEditing={submit}
+        onFocus={() => {
+          hasFocused.current = true;
+          setFocused(true);
+        }}
+        onBlur={IS_WEB && focusLayout ? undefined : () => setFocused(false)}
+        placeholder={isCompact ? compactPlaceholder : placeholder}
+        placeholderTextColor={palette.textTertiary}
+        selectionColor={palette.accent500}
+        cursorColor={palette.accent500}
+        returnKeyType="send"
+        multiline
+        onLayout={intrinsic && !chat && autoGrow ? fieldDidResize : undefined}
+        onContentSizeChange={
+          IS_WEB || !autoGrow || (chat && Platform.OS === 'android')
+            ? undefined
+            : (event) => setContentHeight(event.nativeEvent.contentSize.height)
+        }
+        style={{
+          width: '100%',
+          ...(naturalHeight
+            ? { minHeight: lineHeight, maxHeight: maxFieldHeight }
+            : { height: fieldHeight }),
+          ...(intrinsic ? { fieldSizing: 'content' } : null),
+          ...(IS_WEB
+            ? {
+                resize: 'none',
+                overflowY: intrinsic || fieldHeight >= maxFieldHeight ? 'auto' : 'hidden',
+              }
+            : null),
+          padding: 0,
+          margin: 0,
+          ...TYPE_SCALE['body-regular'],
+          ...(Platform.OS === 'android' ? { includeFontPadding: false } : null),
+          fontFamily: IS_WEB ? 'var(--bloom-font-sans)' : 'Inter',
+          color: palette.text,
+          backgroundColor: 'transparent',
+          ...(IS_WEB ? { caretColor: palette.accent500 } : null),
+        }}
+      />
+    </View>
+  );
+  const trailingActions = (
+    <ComposerTrailingActions
+      showVoice={showVoice}
+      palette={controlPalette}
+      voice={voice}
+      onVoiceChange={setVoice}
+      text={text}
+      attachments={attachments}
+      busy={busy}
+      disabled={sendDisabled}
+      onStop={onStop}
+      onSubmit={submit}
+      emptyAction={emptyAction}
+      labels={labels}
+      micBackdrop={<FrostedChip shown={frosted} radius={CONTROL_SIZE / 2} dark={theme.isDark} />}
+    />
+  );
   const pill = (
     <PillRoot
       {...dataHook('bloomComposerPill')}
@@ -906,6 +1069,7 @@ export function ComposerPillBase({
       }}
       style={[pillStyle, style]}
       surface={!chat && surface}
+      plateSurface={plateSurface}
       radius={typeof customSurface?.borderRadius === 'number' ? customSurface.borderRadius : radius}
     >
       <Collapsible open={hasAttachments} transition={ATTACHMENTS_REVEAL} keepMounted={false}>
@@ -920,161 +1084,54 @@ export function ComposerPillBase({
           />
         </View>
       </Collapsible>
-      <Row
-        {...(chat
-          ? {
-              surface,
-              replyPreview,
-              separatedControls: true,
-              leadingControl: addControl,
-              innerAction: chatAction,
-              trailingControl: chatMic,
-              renderSurface: renderChatSurface,
-              testID: testID ? `${testID}-bar` : undefined,
-            }
-          : { style: rowStyle })}
-      >
-        {chat ? null : addControl}
-
-        {permissions && permissions.length > 0 ? (
-          <View style={{ flexShrink: 0 }}>
-            <PermissionMenu
-              palette={palette}
-              permissions={permissions}
-              value={permission}
-              defaultValue={defaultPermission}
-              onChange={onPermissionChange}
-              onLearnMore={onLearnMore}
-              labels={addMenuLabels}
-              iconOnly={isCompact}
-              testID={testID ? `${testID}-permission` : undefined}
-            />
-          </View>
-        ) : null}
-
-        <View style={fieldStyle}>
-          <TextInput
-            ref={setFieldRef}
-            {...dataHook('bloomComposerInput')}
-            testID={testID ? `${testID}-input` : undefined}
-            accessibilityLabel={labels.message}
-            aria-invalid={invalid || undefined}
-            value={text}
-            onChangeText={setText}
-            onSelectionChange={(event) => {
-              const next = event.nativeEvent.selection;
-              if (Platform.OS !== 'android') {
-                selectionRef.current = next;
-                return;
+      {focusLayout ? (
+        <ComposerFocusRows
+          expanded={expanded}
+          onKeyboardClosed={finishKeyboardEditing}
+          editor={editor}
+          leading={addControl}
+          modes={
+            modePicker || modelPicker ? (
+              <>
+                {modePicker}
+                {modelPicker}
+              </>
+            ) : null
+          }
+          trailing={trailingActions}
+          testID={testID}
+        />
+      ) : (
+        <Row
+          {...(chat
+            ? {
+                surface,
+                replyPreview,
+                separatedControls: true,
+                leadingControl: addControl,
+                innerAction: chatAction,
+                trailingControl: chatMic,
+                renderSurface: renderChatSurface,
+                plateSurface,
+                testID: testID ? `${testID}-bar` : undefined,
               }
-              const previous = selectionRef.current;
-              const lower = Math.min(next.start, next.end);
-              const upper = Math.max(next.start, next.end);
-              if (lower === upper) {
-                selectionRef.current = next;
-              } else if (previous.start === previous.end && previous.start === upper) {
-                // RN normalizes Android's start/end event. Recover the anchor
-                // side from the last collapsed caret when extending left.
-                selectionRef.current = { start: upper, end: lower };
-              } else if (previous.start === previous.end && previous.start === lower) {
-                selectionRef.current = { start: lower, end: upper };
-              } else if (previous.start > previous.end && lower <= previous.end) {
-                selectionRef.current = { start: upper, end: lower };
-              } else if (previous.start < previous.end && upper >= previous.end) {
-                selectionRef.current = { start: lower, end: upper };
-              } else {
-                selectionRef.current = { start: lower, end: upper };
-              }
-            }}
-            onKeyPress={onKeyPress}
-            onSubmitEditing={submit}
-            onFocus={() => {
-              hasFocused.current = true;
-              setFocused(true);
-            }}
-            onBlur={() => setFocused(false)}
-            placeholder={isCompact ? compactPlaceholder : placeholder}
-            placeholderTextColor={palette.textTertiary}
-            selectionColor={palette.accent500}
-            cursorColor={palette.accent500}
-            returnKeyType="send"
-            multiline
-            onContentSizeChange={
-              IS_WEB ? undefined : (event) => setContentHeight(event.nativeEvent.contentSize.height)
-            }
-            style={{
-              width: '100%',
-              ...(Platform.OS === 'android'
-                ? { minHeight: lineHeight, maxHeight: maxFieldHeight }
-                : { height: fieldHeight }),
-              // react-native-web gives a multiline field a resize grip and a
-              // scrollbar it does not need: the pill owns the height.
-              ...(IS_WEB
-                ? { resize: 'none', overflowY: fieldHeight >= maxFieldHeight ? 'auto' : 'hidden' }
-                : null),
-              padding: 0,
-              margin: 0,
-              ...TYPE_SCALE['body-regular'],
-              ...(Platform.OS === 'android' ? { includeFontPadding: false } : null),
-              fontFamily: IS_WEB ? 'var(--bloom-font-sans)' : 'Inter',
-              color: palette.text,
-              backgroundColor: 'transparent',
-              ...(IS_WEB ? { caretColor: palette.accent500 } : null),
-            }}
-          />
-        </View>
+            : { style: rowStyle })}
+        >
+          {!chat && addControl}
 
-        {lineup.length > 0 ? (
-          <View style={{ position: 'relative', flexShrink: 0 }}>
-            <FrostedChip shown={frosted && modelWidth > 0} radius={12} dark={theme.isDark} />
-            <ModelMenu
-              models={lineup}
-              modelId={modelId}
-              onModelChange={setModel}
-              effort={effortValue}
-              onEffortChange={setEffort}
-              levels={effortLevels}
-              labels={labels}
-              palette={palette}
-              triggerPalette={controlPalette}
-              onTriggerLayout={setModelWidth}
-              testID={testID ? `${testID}-model` : undefined}
-            />
-          </View>
-        ) : null}
+          {modePicker}
 
-        {chat ? (
-          <ChatComposerControl>{renderEmojiPicker?.(insertEmoji)}</ChatComposerControl>
-        ) : (
-          <View
-            style={{
-              flexShrink: 0,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 8,
-              paddingLeft: 6,
-            }}
-          >
-            <ComposerTrailingActions
-              showVoice={showVoice}
-              palette={controlPalette}
-              voice={voice}
-              onVoiceChange={setVoice}
-              text={text}
-              attachments={attachments}
-              busy={busy}
-              disabled={sendDisabled}
-              onStop={onStop}
-              onSubmit={submit}
-              emptyAction={emptyAction}
-              labels={labels}
-              micBackdrop={
-                <FrostedChip shown={frosted} radius={CONTROL_SIZE / 2} dark={theme.isDark} />
-              }
-            />
-          </View>
-        )}
-      </Row>
+          {editor}
+
+          {modelPicker}
+
+          {chat ? (
+            <ChatComposerControl>{renderEmojiPicker?.(insertEmoji)}</ChatComposerControl>
+          ) : (
+            <View style={styles.inlineActions}>{trailingActions}</View>
+          )}
+        </Row>
+      )}
       {errorMessage !== undefined ? (
         <View
           role="alert"
@@ -1107,23 +1164,51 @@ export function ComposerPillBase({
   );
 }
 
-/**
- * The pill's root. With `surface` it IS a Bloom `Surface` — the one base every control shares, so
- * the composer's tone follows the same material as buttons and cards; without it the host paints.
- */
+const styles = StyleSheet.create({
+  inlineActions: {
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingLeft: 6,
+  },
+});
+
+/** Changing paint ownership leaves the editor mounted. */
 function PillRoot({
   surface,
+  plateSurface,
   radius,
   children,
+  style,
   ...rest
-}: ViewProps & { surface: boolean; radius: number }) {
-  return surface ? (
-    <Surface {...rest} radius={radius}>
-      {children}
-    </Surface>
-  ) : (
-    <View {...rest} style={[{ backgroundColor: 'transparent' }, rest.style]}>
-      {children}
+}: ViewProps & { surface: boolean; plateSurface: typeof Surface; radius: number }) {
+  const fill = StyleSheet.flatten(style)?.backgroundColor;
+  // The plate paints under the row, so the row publishes the backing it sits on, as a Surface does.
+  const material = useResolvedSurface({ fill: typeof fill === 'string' ? fill : undefined });
+  return (
+    <View
+      {...rest}
+      style={[
+        { backgroundColor: 'transparent' },
+        style,
+        surface && { backgroundColor: 'transparent' },
+      ]}
+    >
+      {surface && (
+        <InputPlate
+          surface={plateSurface}
+          radius={radius}
+          fill={typeof fill === 'string' ? fill : undefined}
+        />
+      )}
+      {surface ? (
+        <SurfaceLevelProvider level={material.level} fill={material.publishedFill}>
+          {children}
+        </SurfaceLevelProvider>
+      ) : (
+        children
+      )}
     </View>
   );
 }

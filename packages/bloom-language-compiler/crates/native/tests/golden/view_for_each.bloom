@@ -1,0 +1,19 @@
+// `ForEach(items) { item in … }` in a builder is `for item in items { … }`: each pass draws its views.
+public struct Rows: View {
+  let rows: [String]
+  let titles: [Int: String]
+
+  func visible(_ tab: Int) -> [String] { rows }
+
+  public var body: some View {
+    VStack {
+      ForEach(rows) { row in Text(row) }
+      ForEach(visible(1)) { row in
+        HStack {
+          Text(row)
+          Text("·")
+        }
+      }
+    }
+  }
+}

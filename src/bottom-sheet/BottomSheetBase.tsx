@@ -1,3 +1,5 @@
+import { SheetCard } from './OriginSheetCard';
+import { getNativeGlassMorph, NativeGlassMorph } from './native-glass-morph';
 import { sheetPanIntent } from './drag-geometry';
 import { sheetFooterOffset } from './footer-position';
 import { pointerEventsStyles } from '../styles/pointer-events';
@@ -10,6 +12,7 @@ import {
   type ComponentRef,
   forwardRef,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useEffect,
   useState,
@@ -20,7 +23,9 @@ import {
   View,
   StyleSheet,
   Platform,
+  findNodeHandle,
   useWindowDimensions,
+  type LayoutRectangle,
   type ViewStyle,
   type StyleProp,
 } from 'react-native';
@@ -33,6 +38,7 @@ import {
 } from '../motion/gestures';
 import {
   animateMotionValue,
+  setMotionValue,
   useDerivedMotionValue,
   useMotionStyle,
   useMotionValueOf,
@@ -70,25 +76,29 @@ import type { BottomSheetRef, BottomSheetBaseProps } from './types';
 import { useCssSafeAreaInsets } from '../hooks/use-css-safe-area-insets';
 import { UNSET } from '../styles/animated-style';
 
-/**
- * The sheet's spring, written as physics (mass 0.8, stiffness 300, damping
- * 25): it presents, follows a release and settles a refused dismissal. It
- * leaves on a softer one (stiffness 250). The same oscillators as specs, so
- * they play on the gesture layer exactly as they did.
- */
-const SHEET_SPRING = springSpecOf({ mass: 0.8, stiffness: 300, damping: 25 });
-const SHEET_LEAVE_SPRING = springSpecOf({ mass: 0.8, stiffness: 250, damping: 25 });
+// Critical damping lets a released sheet settle without crossing its destination.
+const SHEET_SPRING = springSpecOf({ mass: 0.8, stiffness: 300, damping: 31 });
+const SHEET_LEAVE_SPRING = springSpecOf({ mass: 0.8, stiffness: 250, damping: 28.3 });
+const ORIGIN_TRANSITION = { duration: 330, easing: [0.34, 0.04, 0.18, 1] as const };
+const MATCHED_ENTER = { duration: 280, easing: [0.2, 0, 0, 1] as const };
+const MATCHED_EXIT = { ...MATCHED_ENTER, duration: 220 };
+
+function isValidOrigin(rect?: LayoutRectangle): rect is LayoutRectangle {
+  return (
+    !!rect &&
+    Number.isFinite(rect.x) &&
+    Number.isFinite(rect.y) &&
+    Number.isFinite(rect.width) &&
+    Number.isFinite(rect.height) &&
+    rect.width > 0 &&
+    rect.height > 0
+  );
+}
 
 /** Where the sheet's scale is at a translate: 1 at rest, 0.95 a screen's height down. */
 function sheetScaleAt(translate: number, screenHeight: number): number {
   'worklet';
   return interpolate(translate, [0, screenHeight], [1, 0.95]);
-}
-
-/** The keyboard lifts the sheet by its height. */
-function keyboardLift(keyboardHeight: number): number {
-  'worklet';
-  return -keyboardHeight;
 }
 
 /** A footer that rides with the sheet does not move inside it. */
@@ -119,7 +129,15 @@ export const BottomSheetBase = forwardRef(
       backgroundFill,
       backdropComponent,
       backdrop,
-      transition,
+      transition: customTransition,
+      presentationOrigin,
+      presentationOriginNativeTag,
+      onPresentationOriginCovered,
+      presentationTransition,
+      measurePresentationOrigin,
+      presentationOriginFill,
+      renderPresentationOrigin,
+      renderPresentationOutline,
       style,
       enableHandlePanningGesture = true,
       onDismissAttempt,
@@ -139,7 +157,36 @@ export const BottomSheetBase = forwardRef(
       onLayout,
     } = props;
 
+    // Seed from the controlled `open` prop so a sheet that should be open is
+    // visible on its FIRST commit (no present()-in-effect race) — this is what
+    // lets a responsive Dialog survive a resize placement swap without going blank.
+    const [visible, setVisible] = useState(() => open ?? false);
+    const openingOrigin =
+      presentationTransition !== 'materialize' && isValidOrigin(presentationOrigin)
+        ? presentationOrigin
+        : undefined;
+    const anchored = openingOrigin !== undefined;
+    const outlined =
+      anchored && (!!renderPresentationOutline || presentationTransition === 'matchedGeometry');
+    const transition =
+      customTransition ??
+      (outlined
+        ? visible
+          ? MATCHED_ENTER
+          : MATCHED_EXIT
+        : anchored
+          ? ORIGIN_TRANSITION
+          : undefined);
     const motion = useSurfaceTransition(transition);
+    const [nativeUnavailable, setNativeUnavailable] = useState(false);
+    const [nativeSurfaceOpen, setNativeSurfaceOpen] = useState(false);
+    const [nativeSheetTag, setNativeSheetTag] = useState<number | null>(null);
+    const nativeMatched =
+      outlined &&
+      !!presentationOriginNativeTag &&
+      !nativeUnavailable &&
+      !motion.reducedMotion &&
+      getNativeGlassMorph() !== null;
     const timed = transition !== undefined;
     const timedConfig = useMemo(
       () => ({
@@ -166,11 +213,28 @@ export const BottomSheetBase = forwardRef(
     // iOS 27 window and an Android desktop window all change it without a
     // rotation.
     const { width: screenWidth, height: screenHeight } = useWindowDimensions();
-    // Seed from the controlled `open` prop so a sheet that should be open is
-    // visible on its FIRST commit (no present()-in-effect race) — this is what
-    // lets a responsive Dialog survive a resize placement swap without going blank.
-    const [visible, setVisible] = useState(() => open ?? false);
     const [rendered, setRendered] = useState(() => open ?? false); // keep mounted for exit animation
+    const [closingOrigin, setClosingOrigin] = useState<LayoutRectangle>();
+    const origin = !visible && anchored ? (closingOrigin ?? openingOrigin) : openingOrigin;
+    // Read once per dismissal, including gestures and imperative or controlled closes.
+    // A panel can resize without changing the window while the sheet is open.
+    useLayoutEffect(() => {
+      if (visible || !rendered || !anchored || !measurePresentationOrigin) {
+        setClosingOrigin(undefined);
+        return;
+      }
+      let current = true;
+      measurePresentationOrigin((rect) => {
+        if (!current || !isValidOrigin(rect)) return;
+        const { x, y, width, height } = rect;
+        setClosingOrigin({ x, y, width, height });
+      });
+      return () => {
+        current = false;
+      };
+    }, [visible, rendered, anchored, measurePresentationOrigin]);
+    const [originReady, setOriginReady] = useState(false);
+    const didMeasureOrigin = useCallback(() => setOriginReady(true), []);
     const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const hasClosedRef = useRef(false);
     const scrollViewRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
@@ -250,10 +314,15 @@ export const BottomSheetBase = forwardRef(
         if (closeGenerationRef.current !== generation) return;
         if (hasClosedRef.current) return;
         hasClosedRef.current = true;
+        setNativeSurfaceOpen(false);
         safeClose();
         setRendered(false);
+        if (anchored) {
+          setOriginReady(false);
+          setMotionValue(offset, screenHeightSV.value);
+        }
       },
-      [safeClose],
+      [safeClose, anchored, offset, screenHeightSV],
     );
 
     useEffect(() => {
@@ -268,16 +337,28 @@ export const BottomSheetBase = forwardRef(
         // it eventually fires, because its captured generation is stale.
         closeGenerationRef.current += 1;
         closeGeneration.value = closeGenerationRef.current;
+        if (nativeMatched) {
+          setMotionValue(offset, 0);
+          return;
+        }
+        if (anchored && !originReady) {
+          setMotionValue(offset, 0);
+          opacity.value = 0;
+          return;
+        }
         opacity.value = withTiming(
           1,
           timed ? timedConfig : { ...MOTION_RECIPES.present, duration: motion.duration ?? 250 },
         );
-        animateMotionValue(offset, 0, timed ? timedMotion : SHEET_SPRING, motion.reducedMotion);
+        if (anchored) setMotionValue(offset, 0);
+        else
+          animateMotionValue(offset, 0, timed ? timedMotion : SHEET_SPRING, motion.reducedMotion);
       } else if (rendered) {
         // Capture the generation for THIS close cycle so the animation
         // callback (running on the UI thread, scheduled back to JS) and
         // the fallback timer agree on which cycle they belong to.
         const generation = closeGenerationRef.current;
+        if (nativeMatched) return;
         opacity.value = withTiming(
           0,
           timed ? timedConfig : { ...MOTION_RECIPES.dismiss, duration: motion.duration ?? 250 },
@@ -289,7 +370,7 @@ export const BottomSheetBase = forwardRef(
         );
         animateMotionValue(
           offset,
-          screenHeight,
+          anchored ? 0 : screenHeight,
           timed ? timedMotion : SHEET_LEAVE_SPRING,
           motion.reducedMotion,
         );
@@ -310,6 +391,9 @@ export const BottomSheetBase = forwardRef(
     }, [
       visible,
       rendered,
+      anchored,
+      nativeMatched,
+      originReady,
       finishClose,
       screenHeight,
       closeGeneration,
@@ -321,6 +405,17 @@ export const BottomSheetBase = forwardRef(
       motion.duration,
       motion.reducedMotion,
     ]);
+
+    const nativeSettled = useCallback(
+      (expanded: boolean) => {
+        // Fabric can reapply the declared opacity when child views or their backface
+        // properties change. The settled destination must also be visible in React.
+        if (expanded && visibleRef.current) setNativeSurfaceOpen(true);
+        else if (!expanded && !visibleRef.current) finishClose(closeGenerationRef.current);
+      },
+      [finishClose],
+    );
+    const nativeFailed = useCallback(() => setNativeUnavailable(true), []);
 
     // On unmount: ensure pending close callbacks (e.g. consumer's `onDismiss`)
     // still fire if the BS is yanked mid-animation by a parent re-render while a
@@ -565,16 +660,14 @@ export const BottomSheetBase = forwardRef(
     const [footerInset, setFooterInset] = useState(0);
     const overlayFooter = footerBehavior === 'viewport' && scrollable && footer != null;
     // The sheet's transform follows its translate through the one mapper:
-    // lifted by the keyboard, and shrinking to 0.95 over a screen's travel.
+    // shrinking to 0.95 over a screen's travel.
     // A `viewport` footer holds the panel's bottom edge as the sheet moves
     // down, until it reaches the panel's top (`sheetFooterOffset`).
     const screenHeightValue = useMotionValueOf(screenHeightSV);
     const sheetHeightValue = useMotionValueOf(sheetHeightSV);
     const footerHeightValue = useMotionValueOf(footerHeight);
-    const keyboardValue = useMotionValueOf(keyboardHeight);
     const sheetScale = useDerivedMotionValue([offset, screenHeightValue], sheetScaleAt);
-    const lift = useDerivedMotionValue([keyboardValue], keyboardLift);
-    const sheetMotion = useMotionStyle({ translateY: [offset, lift], scale: sheetScale });
+    const sheetMotion = useMotionStyle({ translateY: offset, scale: sheetScale });
     const footerOffset = useDerivedMotionValue(
       [offset, sheetScale, sheetHeightValue, footerHeightValue],
       footerBehavior === 'viewport' ? sheetFooterOffset : footerAtRest,
@@ -582,13 +675,14 @@ export const BottomSheetBase = forwardRef(
     const footerMotion = useMotionStyle({ translateY: footerOffset });
     // The sheet's node is the keyboard boundary's (`sheetRef`) and, on the web,
     // the one the mapper writes.
-    const bindSheetMotion = sheetMotion.ref;
+    const bindSheetMotion = anchored ? undefined : sheetMotion.ref;
     const attachSheet = useCallback(
       (node: ComponentRef<typeof View> | null) => {
         sheetRef.current = node;
+        if (nativeMatched) setNativeSheetTag(node ? (findNodeHandle(node) ?? null) : null);
         bindSheetMotion?.(node);
       },
-      [bindSheetMotion],
+      [bindSheetMotion, nativeMatched],
     );
 
     // The shared window-edge rule, resolved on the JS thread: `windowEdgeGap` is
@@ -613,6 +707,9 @@ export const BottomSheetBase = forwardRef(
         ),
       );
       return {
+        // Move the layout boundary above the keyboard. A translated sheet paints there
+        // but Fabric and the surrounding modal can still dispatch touches to the backdrop.
+        bottom: keyboardHeight.value,
         maxHeight: availableHeight,
         height: sizing === 'fill' ? availableHeight : UNSET,
       };
@@ -641,10 +738,9 @@ export const BottomSheetBase = forwardRef(
     // Android Back (the shell's `onRequestClose`) and Escape: the system's back, which an owner
     // may allow while it refuses the backdrop (`Dialog`'s `dismissOnBack`).
     const handleBackRequest = useCallback(() => {
-      if (onDismissAttempt && !onDismissAttempt('back')) {
-        return;
-      }
+      if (onDismissAttempt && !onDismissAttempt('back')) return false;
       dismiss();
+      return true;
     }, [onDismissAttempt, dismiss]);
 
     const scrollHandler = useAnimatedScrollHandler(
@@ -691,6 +787,11 @@ export const BottomSheetBase = forwardRef(
       level: 0,
     });
     const { paintFill, publishedFill: surfaceFill } = material;
+    const sheetBackgroundColor = backgroundComponent
+      ? surfaceFill
+      : surfaceMaterial === 'flat'
+        ? paintFill
+        : 'transparent';
     // Centred by its insets, not by auto margins: Yoga places an absolute view
     // with both `left` and `right` at `left` once `maxWidth` caps it, so every
     // native sheet in a window wider than its cap sat in the bottom-LEFT corner
@@ -756,7 +857,9 @@ export const BottomSheetBase = forwardRef(
               advertises do nothing. Screen-reader users dismiss the sheet through
               the backdrop, the close control or Escape.
             */}
-          <View style={styles.handleHitArea}>{handleNode}</View>
+          <View style={[styles.handleHitArea, !handleComponent && styles.defaultHandleHitArea]}>
+            {handleNode}
+          </View>
         </GestureDetector>
       ) : (
         handleNode
@@ -832,8 +935,68 @@ export const BottomSheetBase = forwardRef(
       </View>
     );
 
+    const sheetMaterial = backgroundComponent ? (
+      backgroundComponent({ style: styles.background })
+    ) : surfaceMaterial === 'flat' ? null : (
+      <View
+        style={[
+          [StyleSheet.absoluteFill, surfaceCorners, { overflow: 'hidden' }],
+          pointerEventsStyles.none,
+        ]}
+      >
+        <View
+          style={[
+            [
+              StyleSheet.absoluteFill,
+              {
+                bottom: detached ? 0 : -(typeof surfaceRadius === 'number' ? surfaceRadius : 24),
+              },
+            ],
+            pointerEventsStyles.none,
+          ]}
+        >
+          <SurfacePaint
+            floating
+            fill={paintFill}
+            testID="bloom-sheet-material"
+            geometryStyle={surfaceCorners}
+            radius={surfaceRadius}
+          />
+        </View>
+      </View>
+    );
+    // Swap only the motion adapter. The shared shell still owns layout,
+    // keyboard, focus, gestures and the complete dismissal lifecycle.
+    const originProps =
+      origin && !nativeMatched
+        ? {
+            origin,
+            progress: opacity,
+            originReady,
+            drag: translateY,
+            fill: surfaceFill,
+            backgroundColor: sheetBackgroundColor,
+            material: outlined ? sheetMaterial : undefined,
+            originFill: presentationOriginFill,
+            detached,
+            presented: visible,
+            radius: typeof surfaceRadius === 'number' ? surfaceRadius : 24,
+            renderOrigin: renderPresentationOrigin,
+            renderOutline: renderPresentationOutline,
+            corners: surfaceCorners,
+            outlined,
+            onCovered: onPresentationOriginCovered,
+            onReady: didMeasureOrigin,
+          }
+        : undefined;
+
     return (
-      <Shell visible={rendered} onRequestClose={handleBackRequest} keyboardHeight={keyboardHeight}>
+      <Shell
+        visible={rendered}
+        surfaceFill={surfaceFill}
+        onRequestClose={handleBackRequest}
+        keyboardHeight={keyboardHeight}
+      >
         {/* Web keyboard and focus: in on open, back on close, Tab kept in
                 the sheet, Escape a USER dismissal — through `onDismissAttempt`,
                 exactly like the backdrop. The sheet had no keyboard path at
@@ -866,7 +1029,8 @@ export const BottomSheetBase = forwardRef(
           )}
 
           <GestureDetector gesture={bodyDrag}>
-            <Animated.View
+            <SheetCard
+              originMotion={originProps}
               collapsable={false}
               ref={attachSheet}
               // The semantic modal and keyboard boundary must include
@@ -891,50 +1055,14 @@ export const BottomSheetBase = forwardRef(
                   ? []
                   : [{ left: sheetSideInset, right: sheetSideInset }]),
                 sheetMarginStyle,
-                sheetMotion.style,
+                (!anchored || nativeMatched) && sheetMotion.style,
                 sheetHeightStyle,
                 style,
-                {
-                  backgroundColor: backgroundComponent
-                    ? surfaceFill
-                    : surfaceMaterial === 'flat'
-                      ? paintFill
-                      : 'transparent',
-                },
+                { backgroundColor: sheetBackgroundColor },
+                nativeMatched && { opacity: nativeSurfaceOpen ? 1 : 0 },
               ]}
             >
-              {backgroundComponent ? (
-                backgroundComponent({ style: styles.background })
-              ) : surfaceMaterial === 'flat' ? null : (
-                <View
-                  style={[
-                    [StyleSheet.absoluteFill, surfaceCorners, { overflow: 'hidden' }],
-                    pointerEventsStyles.none,
-                  ]}
-                >
-                  <View
-                    style={[
-                      [
-                        StyleSheet.absoluteFill,
-                        {
-                          bottom: detached
-                            ? 0
-                            : -(typeof surfaceRadius === 'number' ? surfaceRadius : 24),
-                        },
-                      ],
-                      pointerEventsStyles.none,
-                    ]}
-                  >
-                    <SurfacePaint
-                      floating
-                      fill={paintFill}
-                      testID="bloom-sheet-material"
-                      geometryStyle={surfaceCorners}
-                      radius={surfaceRadius}
-                    />
-                  </View>
-                </View>
-              )}
+              {(!outlined || nativeMatched) && sheetMaterial}
 
               <SurfaceLevelProvider level={material.level} fill={surfaceFill}>
                 {handleSlot}
@@ -972,8 +1100,24 @@ export const BottomSheetBase = forwardRef(
                   </View>
                 )}
               </SurfaceLevelProvider>
-            </Animated.View>
+            </SheetCard>
           </GestureDetector>
+          {nativeMatched && presentationOriginNativeTag && nativeSheetTag ? (
+            <NativeGlassMorph
+              sourceTag={presentationOriginNativeTag}
+              targetTag={nativeSheetTag}
+              expanded={visible}
+              dark={theme.isDark}
+              radius={typeof surfaceRadius === 'number' ? surfaceRadius : 24}
+              originTint={presentationOriginFill ?? surfaceFill}
+              sheetTint={surfaceFill}
+              progress={opacity}
+              onCovered={onPresentationOriginCovered}
+              onRequestClose={handleBackRequest}
+              onSettled={nativeSettled}
+              onSheetUnavailable={nativeFailed}
+            />
+          ) : null}
         </View>
       </Shell>
     );
@@ -1057,6 +1201,14 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
     paddingTop: 6,
     zIndex: Z_INDEX.sheetHandle,
+  },
+  // Keep the default grabber easy to hit while leaving the header's side actions available.
+  defaultHandleHitArea: {
+    left: '50%',
+    right: undefined,
+    width: 88,
+    maxWidth: '100%',
+    transform: [{ translateX: -44 }],
   },
   background: {
     ...StyleSheet.absoluteFill,

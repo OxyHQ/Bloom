@@ -231,6 +231,147 @@ fn npm_module(root: &Path, npm: &str, name: &str) -> Option<Vec<PathBuf>> {
     None
 }
 
+/// A module of a package on disk, found by `path_modules`.
+struct PathModule {
+    /// The dependency's name in `.package(name, path:)`, which a target lists in its `dependencies:`.
+    package: String,
+    /// The dependency's `Package.bloom`, a cache key of whatever imports the module.
+    manifest: PathBuf,
+    files: Vec<PathBuf>,
+}
+
+/// The directory a `.package(name, path:)` dependency names: relative to the package that declares it.
+fn dependency_root(graph: &PackageGraph, dependency: &package::PackageDependency) -> Option<PathBuf> {
+    match &dependency.requirement {
+        package::Requirement::Path(path) => Some(absolute(&graph.root.join(path))),
+        _ => None,
+    }
+}
+
+/// The `.module` named `name` in each `path:` dependency of `graph` that has one: its files (read for
+/// their declarations, as a module of this package's are, the standard library's `nativeExclude:`
+/// of the build applied). A dependency that is also an npm package (`npm:`) is imported by the TS
+/// lane from that package's compiled `bloom` entry (`@oxy.so/core/bloom`) as `npm_module`'s are;
+/// otherwise its files are imported where they are, and the native backends compile them with the
+/// app's (`dependency_modules`). A dependency whose manifest does not evaluate is an error.
+fn path_modules(graph: &PackageGraph, name: &str, native: bool) -> Result<Vec<PathModule>, String> {
+    let mut found = Vec::new();
+    for dependency in &graph.manifest.dependencies {
+        let Some(root) = dependency_root(graph, dependency) else { continue };
+        let loaded = load(&root);
+        let other = match loaded.as_ref() {
+            Ok(other) => other,
+            Err(errors) => {
+                let first = errors.first().map_or(String::new(), |d| format!(": {}", d.message));
+                return Err(format!(
+                    "the package `{}` at {} does not evaluate{first}",
+                    dependency.name,
+                    root.display()
+                ));
+            }
+        };
+        let Some(t) = other.target(name) else { continue };
+        if !matches!(other.manifest.targets[t].kind, TargetKind::Module) {
+            continue;
+        }
+        if let Some(npm) = dependency.npm.as_deref() {
+            let (npm, _) = package::split_npm_spec(npm);
+            let module = other.dir(t);
+            let specifier = format!("{npm}/bloom");
+            NPM_MODULES.with(|m| {
+                let mut m = m.borrow_mut();
+                if !m.iter().any(|(d, _)| *d == module) {
+                    m.push((module, specifier));
+                }
+            });
+        }
+        found.push(PathModule {
+            package: dependency.name.clone(),
+            manifest: absolute(&root).join(package::MANIFEST),
+            files: other.files_for(t, native),
+        });
+    }
+    Ok(found)
+}
+
+/// A module of a package on disk that an app compiles in: its name, its directory and its files.
+#[derive(Debug, Clone)]
+pub struct DependencyModule {
+    /// The package it is in.
+    pub package: String,
+    pub name: String,
+    pub dir: PathBuf,
+    /// Its files as the native build sees them (`nativeExclude:` applied).
+    pub files: Vec<PathBuf>,
+}
+
+/// A package on disk that `graph` depends on (`.package(…, path:)`), directly or through another.
+#[derive(Debug, Clone)]
+pub struct DependencyPackage {
+    pub name: String,
+    pub root: PathBuf,
+    /// Its `.module` targets.
+    pub modules: Vec<DependencyModule>,
+    /// Its `.native` targets' Kotlin and Swift directories, absolute.
+    pub native: Vec<(String, PathBuf, PathBuf)>,
+}
+
+/// The packages `graph` depends on by `path:`, transitively and each once (the first path that
+/// reaches a package names it), in the order they are reached. A package that does not evaluate is an error.
+pub fn dependency_packages(graph: &PackageGraph) -> Result<Vec<DependencyPackage>, String> {
+    let mut out: Vec<DependencyPackage> = Vec::new();
+    let mut seen = BTreeSet::new();
+    seen.insert(absolute(&graph.root));
+    collect_dependency_packages(graph, &mut seen, &mut out)?;
+    Ok(out)
+}
+
+fn collect_dependency_packages(
+    graph: &PackageGraph,
+    seen: &mut BTreeSet<PathBuf>,
+    out: &mut Vec<DependencyPackage>,
+) -> Result<(), String> {
+    for dependency in &graph.manifest.dependencies {
+        let Some(root) = dependency_root(graph, dependency) else { continue };
+        if !seen.insert(root.clone()) {
+            continue;
+        }
+        let loaded = load(&root);
+        let other = match loaded.as_ref() {
+            Ok(other) => other,
+            Err(errors) => {
+                let first = errors.first().map_or(String::new(), |d| format!(": {}", d.message));
+                return Err(format!(
+                    "the package `{}` at {} does not evaluate{first}",
+                    dependency.name,
+                    root.display()
+                ));
+            }
+        };
+        let mut modules = Vec::new();
+        let mut native = Vec::new();
+        for (t, target) in other.manifest.targets.iter().enumerate() {
+            match &target.kind {
+                TargetKind::Module => modules.push(DependencyModule {
+                    package: dependency.name.clone(),
+                    name: target.name.clone(),
+                    dir: other.dir(t),
+                    files: other.files_for(t, true),
+                }),
+                TargetKind::Native { .. } => {
+                    if let Some((kotlin, swift)) = target.native_sources() {
+                        native.push((target.name.clone(), other.root.join(kotlin), other.root.join(swift)));
+                    }
+                }
+                _ => {}
+            }
+        }
+        out.push(DependencyPackage { name: dependency.name.clone(), root, modules, native });
+        collect_dependency_packages(other, seen, out)?;
+    }
+    Ok(())
+}
+
 /// Points `file`'s imports of an npm package's Bloom module (`../../node_modules/@oxy.so/core/
 /// bloom/Sources/OxyCore/UserHandle`, as the checker read it) at the package's compiled entry
 /// (`@oxy.so/core/bloom`), once the file is checked: the app imports the package's build.
@@ -455,7 +596,18 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     let Some(root) = options.package.clone().or_else(|| find_root(&path)) else {
         return out;
     };
-    let loaded = load(&root);
+    // The standard library is the compiled package's own: a file of a package it depends on by path is built with it, and
+    // uses its copy (one runtime state, never two), though its modules resolve in its own package.
+    let std_root = root.clone();
+    let mut root = root;
+    let mut loaded = load(&root);
+    if loaded.as_ref().as_ref().is_ok_and(|graph| graph.target_of(&path).is_none())
+        && let Some(own) = find_root(&path)
+        && absolute(&own) != absolute(&root)
+    {
+        root = own;
+        loaded = load(&root);
+    }
     out.reads.push(absolute(&root).join(package::MANIFEST));
     let graph = match loaded.as_ref() {
         Ok(graph) => {
@@ -487,9 +639,11 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     let (names, forms) = crate::bloomui::lower(file, &mut out.diagnostics);
     derived.extend(names);
     out.ui_forms = forms;
-    derived.extend(
-        crate::i18n::lower(file, &absolute(&root), &mut out.diagnostics).into_iter().map(String::from),
-    );
+    let locale_names = crate::i18n::lower(file, &absolute(&root), &mut out.diagnostics);
+    if options.renderer == crate::Renderer::Dom && locale_names.contains(&crate::i18n::LOCALE_HOOK) {
+        derived.insert("observeLocalization".to_string());
+    }
+    derived.extend(locale_names.into_iter().map(String::from));
     let target = &graph.manifest.targets[index];
     let bindings = matches!(target.kind, TargetKind::Bindings { .. } | TargetKind::Native { .. });
     let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
@@ -572,7 +726,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
         out.diagnostics.extend(foreign_types(source));
     }
     for module_import in written {
-        if let Some(found) = resolve_import(graph, index, &module_import, &mut out) {
+        if let Some(found) = resolve_import(graph, index, &module_import, options.native, &mut out) {
             if imported.iter().any(|i| i.name == found.name) {
                 out.diagnostics.push(
                     Diagnostic::warning(
@@ -615,11 +769,11 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     for import in &imported {
         let files = match &import.source {
             Source::Target(t) => Some(graph.files_for(*t, options.native)),
-            Source::Npm(files) => Some(files.clone()),
+            Source::Npm(files) | Source::Path(files) => Some(files.clone()),
             Source::Known(_) => None,
         };
         match &import.source {
-            Source::Target(_) | Source::Npm(_) => {
+            Source::Target(_) | Source::Npm(_) | Source::Path(_) => {
                 let files = files.unwrap_or_default();
                 for file_path in &files {
                     out.reads.push(file_path.clone());
@@ -700,7 +854,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     }
 
     // The standard library, implicitly (`crate::stdlib`): every module's names shadow it.
-    for std_file in crate::stdlib::ensure(&absolute(&root)) {
+    for std_file in crate::stdlib::ensure(&absolute(&std_root)) {
         out.reads.push(std_file.clone());
         for (name, access, _) in &summary(&std_file).items {
             if *access == Access::Public {
@@ -1215,6 +1369,9 @@ enum Source {
     Known(&'static KnownPackage),
     /// A module an npm package ships (`npm_module`): its files.
     Npm(Vec<PathBuf>),
+    /// A module of a package on disk (`.package("OxyCore", path: "../core/bloom")`,
+    /// `path_modules`): its files.
+    Path(Vec<PathBuf>),
 }
 
 /// `import Name` / `import Package.Name`, as written.
@@ -1228,6 +1385,7 @@ fn resolve_import(
     graph: &PackageGraph,
     index: usize,
     import: &ModuleImport,
+    native: bool,
     out: &mut Resolution,
 ) -> Option<Imported> {
     let manifest = &graph.manifest;
@@ -1313,6 +1471,63 @@ fn resolve_import(
             return None;
         }
         return Some(Imported { name: name.to_string(), source: Source::Known(known) });
+    }
+    // `.package("OxyCore", path: "../core/bloom")`: a module of the Bloom package on disk.
+    match path_modules(graph, name, native) {
+        Ok(found) if found.is_empty() => {}
+        Ok(found) if found.len() > 1 => {
+            let packages: Vec<&str> = found.iter().map(|f| f.package.as_str()).collect();
+            out.diagnostics.push(
+                Diagnostic::error(
+                    "B0807",
+                    span,
+                    format!("module `{name}` is in more than one package: {}", packages.join(", ")),
+                )
+                .label("which one this import means is not known")
+                .help("remove one of the dependencies, or rename the module in one of them")
+                .toolchain(SPEC),
+            );
+            return None;
+        }
+        Ok(mut found) => {
+            let found = found.remove(0);
+            if !target.dependencies.iter().any(|(d, _)| *d == found.package) {
+                out.diagnostics.push(
+                    Diagnostic::error(
+                        "B0802",
+                        span,
+                        format!("`{}` does not depend on package `{}`", target.name, found.package),
+                    )
+                    .label(format!("`{name}` is a module of it"))
+                    .help(match &target.declared_in {
+                        Some(file) => format!(
+                            "add \"{}\" to `Module(dependencies: […])` in {}",
+                            found.package,
+                            file.display()
+                        ),
+                        None => format!(
+                            "add \"{}\" to `.{}(\"{}\", dependencies: […])` in Package.bloom",
+                            found.package,
+                            target.kind.word(),
+                            target.name
+                        ),
+                    })
+                    .toolchain(SPEC),
+                );
+                return None;
+            }
+            out.reads.push(found.manifest);
+            return Some(Imported { name: name.to_string(), source: Source::Path(found.files) });
+        }
+        Err(error) => {
+            out.diagnostics.push(
+                Diagnostic::error("B0810", span, error)
+                    .label("modules of a dependency resolve through its manifest")
+                    .help("run `bloom check` in the dependency for its errors")
+                    .toolchain(SPEC),
+            );
+            return None;
+        }
     }
     // `.package("OxyCore", npm: "@oxy.so/core", from: …)`: the Bloom module the npm package ships.
     if let Some(dependency) = manifest.dependencies.iter().find(|d| d.name == name)

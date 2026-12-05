@@ -1,6 +1,6 @@
 ---
 title: Chat Screen
-description: Everything around the transcript — header, pinned bar, wallpaper, jump buttons, date pill, empty state, info panel and the desktop split frame.
+description: Everything around the transcript — top toolbar, pinned bar, wallpaper, jump buttons, date pill, empty state, info panel and the desktop split frame.
 order: 64
 ---
 
@@ -13,7 +13,7 @@ import {
   ChatBackground,
   ChatDateHeader,
   ChatEmptyState,
-  ChatHeader,
+  ChatTopToolbar,
   ChatInfoPanel,
   ChatSplitLayout,
   JumpToMentionButton,
@@ -41,7 +41,7 @@ owns the locale and the timezone.
   pane={pane}
 >
   <View style={{ flex: 1 }}>
-    <ChatHeader
+    <ChatTopToolbar
       title="Ana Restrepo"
       marker="verified"
       status="online"
@@ -49,7 +49,7 @@ owns the locale and the timezone.
       avatarSource={avatarUrl}
       presence="online"
       onPressBack={goBack}
-      onPressHeader={() => setShowInfo(true)}
+      onPressTopToolbar={() => setShowInfo(true)}
       onPressCall={call}
       onPressVideoCall={videoCall}
       onPressSearch={search}
@@ -71,7 +71,7 @@ owns the locale and the timezone.
 
 Every fixed string these components draw or announce is localised via `BloomProvider locale`; each `*Label` prop still wins.
 
-## `ChatHeader`
+## `ChatTopToolbar`
 
 | prop                                                         | decides                                                        |
 | ------------------------------------------------------------ | -------------------------------------------------------------- |
@@ -83,7 +83,7 @@ Every fixed string these components draw or announce is localised via `BloomProv
 | `connecting`, `connectingLabel`                               | the transport is down                                          |
 | `avatar` / `avatarSource`, `avatarName`, `presence`, `avatarSize` | the identity mark; pass a node for a group                 |
 | `onPressBack`, `showBack`, `backLabel`                        | back navigation                                                |
-| `onPressHeader`, `openInfoLabel`                              | wraps the identity block in a button that opens the info panel |
+| `onPressTopToolbar`, `openInfoLabel`                              | wraps the identity block in a button that opens the info panel |
 | `onPressCall` · `onPressVideoCall` · `onPressSearch` · `onPressMore` | the four right-hand controls; each is drawn only when given a handler |
 | `renderMore`                                                  | REPLACES the more button with your own trigger                 |
 | `actions`                                                     | extra controls, after the built-in ones                        |
@@ -92,28 +92,28 @@ Every fixed string these components draw or announce is localised via `BloomProv
 ### The status line has one writer
 
 `connecting` > `typingLabel` > `status`. Each is newer news than the one under
-it, and a header that stacked them would claim, in one row, both that the socket
+it, and a top toolbar that stacked them would claim, in one row, both that the socket
 is down and that somebody is typing over it.
 
 ```tsx
-<ChatHeader title="Ana" status="last seen recently" />                       // "last seen recently"
-<ChatHeader title="Ana" status="last seen recently" typingLabel="Ana is typing…" />  // typing
-<ChatHeader title="Ana" status="online" typingLabel="Ana is typing…" connecting />   // "Connecting…"
+<ChatTopToolbar title="Ana" status="last seen recently" />                       // "last seen recently"
+<ChatTopToolbar title="Ana" status="last seen recently" typingLabel="Ana is typing…" />  // typing
+<ChatTopToolbar title="Ana" status="online" typingLabel="Ana is typing…" connecting />   // "Connecting…"
 ```
 
 ### The back button is derived
 
-The compact layout follows the header's measured width, not the window: below
+The compact layout follows the top toolbar's measured width, not the window: below
 `CHAT_COMPACT_BREAKPOINT` (`1024`) the gutters tighten. The back button appears
-by default when `onPressBack` is set and the header is compact. Pass `showBack`
+by default when `onPressBack` is set and the top toolbar is compact. Pass `showBack`
 when the navigation context differs from the available width; it overrides the
 derived visibility in either direction. `compact` can explicitly choose the
 layout independent of the measurement.
 
-### Selection mode REPLACES the header
+### Selection mode REPLACES the top toolbar
 
 ```tsx
-<ChatHeader
+<ChatTopToolbar
   title="Ana Restrepo"
   status="online"
   onPressCall={call}
@@ -130,7 +130,7 @@ Any `selectionCount` above `0` removes the identity block, the status line and
 every call/video/search control. Keeping a call button beside "3 selected" is how
 a selection gets lost to a mis-tap. `formatSelectionCount` owns the wording;
 `selectionActions` replaces the four buttons outright. `0` and below is not a
-selection, so the normal header comes back.
+selection, so the normal top toolbar comes back.
 
 ## `PinnedMessageBar`
 
@@ -297,7 +297,7 @@ line is drawn. `noticeIcon={false}` drops the padlock.
 component can see for itself.
 
 It is [`EmptyState`](./empty-state.mdx) underneath: the notice pill is its content
-and `action` its footer, so the block is one named group like every other empty
+and `action` its bottom toolbar, so the block is one named group like every other empty
 state.
 
 ## `ChatInfoPanel`
@@ -307,19 +307,19 @@ fixed `width` (default `380`) with a left hairline; `variant="screen"` is the
 mobile full page with no frame of its own. Nothing else differs, so a responsive
 app swaps the variant and not the composition.
 
-The default scrolling composition is a bounded `Screen` with `PageHeader` and
+The default scrolling composition is a bounded `Screen` with `TopToolbar` and
 `ScreenScrollView`. The panel owns its scroll metrics and scrollbar; its scroll
 does not move the enclosing conversation or its navigation chrome. Pane and
 screen variants retain their existing surface and dividing-edge behavior.
 
-`scrollable={false}` keeps the explicit content-flow mode: the header and body
+`scrollable={false}` keeps the explicit content-flow mode: the top toolbar and body
 grow with their parent, without adding a viewport or requiring a bounded height.
 That mode isolates its screen scope and metrics, so descendant controls do not
 claim the enclosing page's chrome or follow its scroll offset.
 
 | prop                                                    | decides                                             |
 | -------------------------------------------------------- | --------------------------------------------------- |
-| `title`, `onClose`, `closeLabel`, `headerActions`         | the title bar                                       |
+| `title`, `onClose`, `closeLabel`, `toolbarActions`         | the title bar                                       |
 | `cover` / `coverSource`, `coverHeight`                    | a banner behind the identity block                  |
 | `avatar` / `avatarSource`, `presence`, `avatarSize`       | the identity mark (96, or 72 over a cover)          |
 | `name`, `handle`, `bio`, `meta`                           | the identity block                                  |
@@ -409,7 +409,7 @@ The shared divider handles pointer capture, keyboard resizing, RTL and reduced m
 `resolveChatScreenPaint(theme)` is the one place this family reads colour, and it
 keeps two families of surface apart:
 
-- **Chrome** (`surface`, `surfaceSubtle`, `border`) — the header, the pinned bar,
+- **Chrome** (`surface`, `surfaceSubtle`, `border`) — the top toolbar, the pinned bar,
   the info panel. In the page, separated from it by a hairline.
 - **Floating** (`floatingSurface`, `floatingBorder`, `floatingShadow`) — the date
   pill and the two jump buttons, which hover over a wallpaper Bloom does not own.

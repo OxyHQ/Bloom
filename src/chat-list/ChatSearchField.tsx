@@ -35,7 +35,7 @@ import { useInteractionState } from '../hooks/use-interaction-state';
  *
  * WHY NOT `Search` OR the music library's field. `Search` is a `TextField` with a
  * floating LABEL — taller, and a label above a one-word search box is chrome a
- * chat header has no room for. The music field is the right geometry but it is
+ * chat top toolbar has no room for. The music field is the right geometry but it is
  * 48 tall with a Browse toggle and a divider baked in, and reusing it would make
  * a messaging screen import the music library's whole module graph for a pill.
  * The shape is small; the coupling would not be.

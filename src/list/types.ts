@@ -73,7 +73,7 @@ export interface VirtualListProps<T> {
   /**
    * Indices into `data` (`ListHeaderComponent` is not counted) of the rows that
    * stay pinned once scrolled past, until the next one takes their place. They
-   * pin below the header that overlaps the list (`useHeaderDockInset()`), not
+   * pin below the header that overlaps the list (`useToolbarDockInset()`), not
    * under it. Native FlashList and web; the `FlatList` fallback pins at its top
    * edge.
    */

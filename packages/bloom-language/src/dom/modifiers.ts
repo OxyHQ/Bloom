@@ -5,11 +5,15 @@
 // colour role is its theme variable. A node's own modifier (`.size` on a button, `.title` on a
 // section) is that element's `$own` handler.
 
-import { bind, el, insert, type Node } from './core';
+import { attachTopToolbar, TopToolbar, measureReadingEdge } from './top-toolbar';
+import { registerGlassSource } from './glass-presentation';
+import { bind, el, insert, type Child, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { disable, ownCall, stopInherited } from './environment';
 import { $v, isGetter, onCleanup, type Value } from './reactive';
 import * as tokens from './tokens.generated';
+import { scopeTo, setPreset, setScheme, setSeed } from './theme';
+import { mountAliaLight } from './alia-light';
 
 type Css = Partial<Record<string, string>>;
 
@@ -208,6 +212,18 @@ export function m$frame(
       const prop = FRAME[k as keyof Frame];
       if (prop) css[prop] = length(v);
     }
+    // A flexible frame (`maxWidth` with no width) is as wide as its parent offers up to its maximum, and sits in the middle of
+    // what is left, as SwiftUI places it: the content column of a wide screen is centred.
+    e.classList.toggle('bl-max-w', f.maxWidth !== undefined && f.width === undefined);
+    // `maxWidth: .full` or `maxHeight: .full` is a view that fills what it is in: in a ZStack, which centres what it holds, it stretches.
+    e.classList.toggle(
+      'bl-fill-w',
+      f.maxWidth !== undefined && f.width === undefined && String(f.maxWidth) === 'full',
+    );
+    e.classList.toggle(
+      'bl-fill-h',
+      f.maxHeight !== undefined && f.height === undefined && String(f.maxHeight) === 'full',
+    );
     return css;
   });
   return e;
@@ -377,6 +393,29 @@ export function m$zIndex(node: Node, v: Value<string | number>): BloomElement {
   return e;
 }
 
+export function m$glassID(node: Node, id: Value<string>, namespace: Value<object>): BloomElement {
+  const e = element(node);
+  if (!ownCall(e, 'glassID', [id, namespace])) registerGlassSource(e, { id, namespace });
+  return e;
+}
+
+export function m$glassTransition(node: Node, transition: Value<string>): BloomElement {
+  const e = element(node);
+  ownCall(e, 'glassTransition', [transition]);
+  return e;
+}
+
+/** `.aliaLight(.xl, paused)`: Alia's light round the view (`alia-light.ts`): the radius of its outline, and whether it rests. */
+export function m$aliaLight(
+  node: Node,
+  corner: Value<string | number> = 'full',
+  paused: Value<boolean> = false,
+): BloomElement {
+  const e = element(node);
+  mountAliaLight(e, corner, paused);
+  return e;
+}
+
 /** Bloom's one glass material (`.bl-glass` in `nodes.css`). */
 export function m$glass(node: Node): BloomElement {
   const e = element(node);
@@ -478,6 +517,8 @@ export function m$monospacedDigit(node: Node): BloomElement {
 export function m$lines(node: Node, v: Value<number>): BloomElement {
   const e = element(node);
   if (ownCall(e.$control ?? e, 'lines', [v])) return e;
+  // `max-width` and `min-width`: a text in a column that aligns its children to the start is as wide as it is long, so it is held to
+  // its column's width, and a flex child may shrink below its text; either way the cut is the ellipsis, not the container's edge.
   bindStyle(e, v, (n) =>
     n === 1
       ? {
@@ -485,12 +526,16 @@ export function m$lines(node: Node, v: Value<number>): BloomElement {
           'text-overflow': 'ellipsis',
           'white-space': 'nowrap',
           display: 'block',
+          'max-width': '100%',
+          'min-width': '0',
         }
       : {
           overflow: 'hidden',
           display: '-webkit-box',
           '-webkit-box-orient': 'vertical',
           '-webkit-line-clamp': String(n),
+          'max-width': '100%',
+          'min-width': '0',
         },
   );
   return e;
@@ -667,9 +712,139 @@ export function m$testID(node: Node, v: Value<string>): BloomElement {
   return e;
 }
 
-/** `.id(k)`: a row's key, which `$each` reads at compile time; on the node, nothing. */
-export function m$id<N extends Node>(node: N, _key: unknown): N {
+/**
+ * `.id(k)`: a row's key, which `$each` reads at compile time; on the node, its id for what finds a row by it
+ * (a list's `.scrollPosition(id:)`).
+ */
+export function m$id<N extends Node>(node: N, key: unknown): N {
+  if (node instanceof HTMLElement && key != null) {
+    const id = isGetter(key as Value<unknown>) ? $v(key as Value<unknown>) : key;
+    if (id != null) node.dataset.blId = String(id);
+  }
   return node;
+}
+
+/**
+ * `.underlay(view)`: a view behind the page, over its whole box, that does not scroll with it (Gemies' ambient
+ * background). The node is wrapped in a box of its own with the view laid under it.
+ */
+export function m$underlay(node: Node, view: Child): BloomElement {
+  const e = element(node);
+  const outer: BloomElement = el('div', 'bl-underlaid');
+  const layer = el('div', 'bl-underlay');
+  layer.setAttribute('aria-hidden', 'true');
+  insert(layer, view);
+  outer.append(layer, e);
+  outer.$control = e;
+  return outer;
+}
+
+/**
+ * `.safeAreaPadding(.bottom)`: the edge keeps clear of the device's safe area (a notch, a gesture bar): its padding grows by the
+ * page's `env(safe-area-inset-*)`, which is 0 where the page has none.
+ */
+export function m$safeAreaPadding<N extends Node>(
+  node: N,
+  edge: Value<string> = 'all',
+): BloomElement {
+  const e = element(node);
+  bind(edge, (side) => {
+    const sides =
+      side === 'horizontal'
+        ? ['left', 'right']
+        : side === 'vertical'
+          ? ['top', 'bottom']
+          : side === 'all'
+            ? ['top', 'right', 'bottom', 'left']
+            : [side];
+    for (const s of sides) {
+      const inset = `env(safe-area-inset-${s}, 0px)`;
+      e.style.setProperty(
+        `padding-${s}`,
+        `calc(${e.style.getPropertyValue(`padding-${s}`) || '0px'} + ${inset})`,
+      );
+    }
+  });
+  return e;
+}
+
+/**
+ * `.tabBarStyle(.bare)` on a `NavigationStack(tabs:)`: the tab bar's look (`bare`: no capsule and no labels, a plate on the tab in
+ * front; the glass capsule otherwise), the bar's own `style`.
+ */
+export function m$tabBarStyle(node: Node, style: Value<string>): BloomElement {
+  const e = element(node);
+  const bar = e.querySelector<BloomElement>('.bl-bottom-bar');
+  if (bar) ownCall(bar, 'style', [style]);
+  return e;
+}
+
+/** `.replacesBottomBar()`: while the screen is in front, its bottom toolbar takes the place of the app's tab bar. */
+export function m$replacesBottomBar(node: Node, on: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  bind(on, (replaces) => e.toggleAttribute('data-replaces-bottom-bar', !!replaces));
+  return e;
+}
+
+/** `.navigationBarBackButtonHidden()`: a pushed screen draws no Back of its own. */
+export function m$navigationBarBackButtonHidden(
+  node: Node,
+  hidden: Value<boolean> = true,
+): BloomElement {
+  const e = element(node);
+  bind(hidden, (on) => e.toggleAttribute('data-no-back', !!on));
+  return e;
+}
+
+/** `.offset(x: "2xs", y: "2xs")`: the view drawn displaced from where it is laid out, its place in the flow kept. */
+export function m$offset(
+  node: Node,
+  by: Value<{ x?: string | number; y?: string | number }>,
+): BloomElement {
+  const e = element(node);
+  bind(by, (o) => {
+    const x = o?.x === undefined ? '0px' : space(o.x);
+    const y = o?.y === undefined ? '0px' : space(o.y);
+    e.style.transform = `translate(${x}, ${y})`;
+  });
+  return e;
+}
+
+/** `.alignment(.bottomTrailing)`: where a ZStack puts what it holds (the grid's own placement), the centre by default. */
+export function m$alignment(node: Node, where: Value<string | null | undefined>): BloomElement {
+  const e = element(node);
+  bind(where, (value) => {
+    if (value) e.dataset.alignment = value;
+    else delete e.dataset.alignment;
+  });
+  return e;
+}
+
+/** `.haptics(enabled)`: the web has no haptic to turn off, so the view is the node, and nothing is drawn for it. */
+export function m$haptics<N extends Node>(node: N, _enabled: unknown): N {
+  return node;
+}
+
+/**
+ * `.colorScope(.dark)`, `.colorPreset(.gemies)`, `.seed(accent)`: the view and what is inside it drawn in a colour
+ * scheme and recipe of its own (see `theme.ts`). A value that is none leaves the scope's as it is.
+ */
+export function m$colorScope(node: Node, mode: Value<string | null | undefined>): BloomElement {
+  const e = element(node);
+  bind(mode, (value) => scopeTo(e, (target) => setScheme(target, value ?? undefined)));
+  return e;
+}
+
+export function m$colorPreset(node: Node, preset: Value<string | null | undefined>): BloomElement {
+  const e = element(node);
+  bind(preset, (value) => scopeTo(e, (target) => setPreset(target, value ?? undefined)));
+  return e;
+}
+
+export function m$seed(node: Node, seed: Value<string | null | undefined>): BloomElement {
+  const e = element(node);
+  bind(seed, (value) => scopeTo(e, (target) => setSeed(target, value ?? undefined)));
+  return e;
 }
 
 // ---- a node's own --------------------------------------------------------------------
@@ -690,12 +865,32 @@ function ownModifier(name: string) {
   };
 }
 
-export const m$title = /* @__PURE__ */ ownModifier('title');
+// The app's own nodes' (`app-nodes.ts`: tabs, a scroll area, the AI chat's turns, a context menu).
+export const m$count = /* @__PURE__ */ ownModifier('count');
+export const m$iconOnly = /* @__PURE__ */ ownModifier('iconOnly');
+export const m$reorderable = /* @__PURE__ */ ownModifier('reorderable');
+export const m$fullWidth = /* @__PURE__ */ ownModifier('fullWidth');
+export const m$onReorder = /* @__PURE__ */ ownModifier('onReorder');
+export const m$dragTranslation = /* @__PURE__ */ ownModifier('dragTranslation');
+export const m$pressOpenTab = /* @__PURE__ */ ownModifier('pressOpenTab');
+export const m$scrollbarSide = /* @__PURE__ */ ownModifier('scrollbarSide');
+export const m$safeAreaInset = /* @__PURE__ */ ownModifier('safeAreaInset');
+export const m$safeAreaBar = /* @__PURE__ */ ownModifier('safeAreaBar');
+export const m$selectable = /* @__PURE__ */ ownModifier('selectable');
+export const m$presentedAt = /* @__PURE__ */ ownModifier('presentedAt');
+export const m$actions = /* @__PURE__ */ ownModifier('actions');
+export const m$titleReveal = /* @__PURE__ */ ownModifier('titleReveal');
+export const m$titleLayout = /* @__PURE__ */ ownModifier('titleLayout');
+export const m$titleAppearance = /* @__PURE__ */ ownModifier('titleAppearance');
+export const m$titleVisual = /* @__PURE__ */ ownModifier('titleVisual');
+export const m$titleAction = /* @__PURE__ */ topToolbarModifier('titleAction');
+export const m$title = /* @__PURE__ */ topToolbarModifier('title');
 export const m$description = /* @__PURE__ */ ownModifier('description');
 export const m$descriptionLines = /* @__PURE__ */ ownModifier('descriptionLines');
 export const m$leadingView = /* @__PURE__ */ ownModifier('leadingView');
 export const m$value = /* @__PURE__ */ ownModifier('value');
 export const m$chevron = /* @__PURE__ */ ownModifier('chevron');
+export const m$decoration = /* @__PURE__ */ ownModifier('decoration');
 export const m$trailing = /* @__PURE__ */ ownModifier('trailing');
 export const m$wrapControl = /* @__PURE__ */ ownModifier('wrapControl');
 export const m$separator = /* @__PURE__ */ ownModifier('separator');
@@ -716,10 +911,135 @@ export const m$shape = /* @__PURE__ */ ownModifier('shape');
 export const m$loading = /* @__PURE__ */ ownModifier('loading');
 export const m$readOnly = /* @__PURE__ */ ownModifier('readOnly');
 export const m$indeterminate = /* @__PURE__ */ ownModifier('indeterminate');
+export const m$detached = /* @__PURE__ */ ownModifier('detached');
+export const m$dragIndicator = /* @__PURE__ */ ownModifier('dragIndicator');
+export const m$material = /* @__PURE__ */ ownModifier('material');
+export const m$scrollable = /* @__PURE__ */ ownModifier('scrollable');
+export const m$sizing = /* @__PURE__ */ ownModifier('sizing');
+export const m$presentationCornerRadius = /* @__PURE__ */ ownModifier('presentationCornerRadius');
+export const m$bleed = /* @__PURE__ */ ownModifier('bleed');
+export const m$interactiveDismissDisabled = /* @__PURE__ */ ownModifier(
+  'interactiveDismissDisabled',
+);
+export const m$onDismissAttempt = /* @__PURE__ */ ownModifier('onDismissAttempt');
 export const m$presented = /* @__PURE__ */ ownModifier('presented');
-export const m$header = /* @__PURE__ */ ownModifier('header');
+export function m$topToolbar(
+  node: Node,
+  value: Parameters<typeof attachTopToolbar>[1] | Record<string, unknown>,
+): BloomElement {
+  const e = element(node);
+  if (ownCall(e.$control ?? e, 'topToolbar', [value])) return e;
+  return attachTopToolbar(e, value as Parameters<typeof attachTopToolbar>[1]);
+}
+export function m$topToolbarPlacement(node: Node, value: Value<string>): BloomElement {
+  const e = element(node);
+  bind(value, (placement) => {
+    e.dataset.topToolbarPlacement = placement;
+    if (e.parentElement?.classList.contains('bl-top-toolbar-viewport')) {
+      e.parentElement.parentElement!.dataset.topToolbarPlacement = placement;
+    }
+  });
+  return e;
+}
+function topToolbarModifier(name: string) {
+  return (node: Node, ...args: unknown[]): BloomElement => {
+    const e = element(node);
+    if (ownCall(e, name, args)) return e;
+    const topToolbar = e.classList.contains('bl-top-toolbar-screen')
+      ? e.querySelector<HTMLElement>(':scope > .bl-top-toolbar')
+      : null;
+    if (topToolbar && ownCall(topToolbar, name, args)) return e;
+    const next = TopToolbar();
+    ownCall(next, name, args);
+    return attachTopToolbar(e, next);
+  };
+}
+export const m$onBack = /* @__PURE__ */ topToolbarModifier('onBack');
+export const m$toolbar = /* @__PURE__ */ topToolbarModifier('toolbar');
+export const m$toolbarLeading = /* @__PURE__ */ topToolbarModifier('toolbarLeading');
+export const m$search = /* @__PURE__ */ ownModifier('search');
+export const m$collapsible = /* @__PURE__ */ ownModifier('collapsible');
+export const m$backLabel = /* @__PURE__ */ topToolbarModifier('backLabel');
+export const m$scrollEdge = /* @__PURE__ */ topToolbarModifier('scrollEdge');
+export const m$presentation = /* @__PURE__ */ ownModifier('presentation');
+export const m$titleDisplay = /* @__PURE__ */ ownModifier('titleDisplay');
+export const m$inPage = /* @__PURE__ */ ownModifier('inPage');
+export const m$titleAlign = /* @__PURE__ */ ownModifier('titleAlign');
+export const m$headingLevel = /* @__PURE__ */ ownModifier('headingLevel');
+export const m$safeArea = /* @__PURE__ */ ownModifier('safeArea');
 export const m$dismissOnBackdrop = /* @__PURE__ */ ownModifier('dismissOnBackdrop');
 export const m$onDismissed = /* @__PURE__ */ ownModifier('onDismissed');
+// A list's own (`list.ts`).
+export const m$headerContent = /* @__PURE__ */ ownModifier('headerContent');
+export const m$footerContent = /* @__PURE__ */ ownModifier('footerContent');
+export const m$emptyState = /* @__PURE__ */ ownModifier('emptyState');
+export const m$itemKey = /* @__PURE__ */ ownModifier('itemKey');
+export const m$estimatedItemSize = /* @__PURE__ */ ownModifier('estimatedItemSize');
+export const m$onEndReached = /* @__PURE__ */ ownModifier('onEndReached');
+export const m$contentMargins = /* @__PURE__ */ ownModifier('contentMargins');
+export const m$contentGrows = /* @__PURE__ */ ownModifier('contentGrows');
+export const m$itemType = /* @__PURE__ */ ownModifier('itemType');
+export const m$columns = /* @__PURE__ */ ownModifier('columns');
+export const m$itemLayout = /* @__PURE__ */ ownModifier('itemLayout');
+export const m$refreshable = /* @__PURE__ */ ownModifier('refreshable');
+export const m$stickyIndices = /* @__PURE__ */ ownModifier('stickyIndices');
+export const m$restorationKey = /* @__PURE__ */ ownModifier('restorationKey');
+export const m$headerFitsContent = /* @__PURE__ */ ownModifier('headerFitsContent');
+export const m$tuning = /* @__PURE__ */ ownModifier('tuning');
+export const m$screen = /* @__PURE__ */ ownModifier('screen');
+export const m$scrollbar = /* @__PURE__ */ ownModifier('scrollbar');
+export const m$scrollTargetBehavior = /* @__PURE__ */ ownModifier('scrollTargetBehavior');
+export const m$scrollDismissesKeyboard = /* @__PURE__ */ ownModifier('scrollDismissesKeyboard');
+export const m$keyboardTaps = /* @__PURE__ */ ownModifier('keyboardTaps');
+export const m$scrollPosition = /* @__PURE__ */ ownModifier('scrollPosition');
+// The display and chat nodes' own (`display.ts`, `chat.ts`, `markdown.ts`).
+export const m$dot = /* @__PURE__ */ ownModifier('dot');
+export const m$max = /* @__PURE__ */ ownModifier('max');
+export const m$placement = /* @__PURE__ */ ownModifier('placement');
+export const m$selected = /* @__PURE__ */ ownModifier('selected');
+export const m$toggle = /* @__PURE__ */ ownModifier('toggle');
+export const m$onClose = /* @__PURE__ */ ownModifier('onClose');
+export const m$hue = /* @__PURE__ */ ownModifier('hue');
+export const m$media = /* @__PURE__ */ ownModifier('media');
+export const m$secondaryAction = /* @__PURE__ */ ownModifier('secondaryAction');
+export const m$illustration = /* @__PURE__ */ ownModifier('illustration');
+export const m$suggestions = /* @__PURE__ */ ownModifier('suggestions');
+export const m$suggestionsLabel = /* @__PURE__ */ ownModifier('suggestionsLabel');
+export const m$caption = /* @__PURE__ */ ownModifier('caption');
+export const m$verified = /* @__PURE__ */ ownModifier('verified');
+export const m$liveBadge = /* @__PURE__ */ ownModifier('liveBadge');
+export const m$presence = /* @__PURE__ */ ownModifier('presence');
+export const m$cornerRadius = /* @__PURE__ */ ownModifier('cornerRadius');
+export const m$motion = /* @__PURE__ */ ownModifier('motion');
+export const m$mood = /* @__PURE__ */ ownModifier('mood');
+export const m$paused = /* @__PURE__ */ ownModifier('paused');
+export const m$interactive = /* @__PURE__ */ ownModifier('interactive');
+export const m$portrait = /* @__PURE__ */ ownModifier('portrait');
+export const m$groupPosition = /* @__PURE__ */ ownModifier('groupPosition');
+export const m$mediaFit = /* @__PURE__ */ ownModifier('mediaFit');
+export const m$tail = /* @__PURE__ */ ownModifier('tail');
+export const m$metaOverlay = /* @__PURE__ */ ownModifier('metaOverlay');
+export const m$senderTint = /* @__PURE__ */ ownModifier('senderTint');
+export const m$streaming = /* @__PURE__ */ ownModifier('streaming');
+export const m$onLinkPress = /* @__PURE__ */ ownModifier('onLinkPress');
+export const m$codeBlock = /* @__PURE__ */ ownModifier('codeBlock');
+export const m$radius = /* @__PURE__ */ ownModifier('radius');
+export const m$elevation = /* @__PURE__ */ ownModifier('elevation');
+export const m$outline = /* @__PURE__ */ ownModifier('outline');
+/** `.clipped()`: what overflows the view's box is cut (a card's own clipping where the node takes it). */
+export function m$clipped(node: Node, on: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  if (ownCall(e.$control ?? e, 'clipped', [on])) return e;
+  bind(on, (clip) => {
+    e.style.overflow = clip ? 'hidden' : '';
+  });
+  return e;
+}
+export const m$axis = /* @__PURE__ */ ownModifier('axis');
+export const m$contentFit = /* @__PURE__ */ ownModifier('contentFit');
+export const m$crossFade = /* @__PURE__ */ ownModifier('crossFade');
+export const m$onLoad = /* @__PURE__ */ ownModifier('onLoad');
+export const m$onError = /* @__PURE__ */ ownModifier('onError');
 // A menu's own (`Menu`, `Item`, `Section`).
 export const m$icon = /* @__PURE__ */ ownModifier('icon');
 export const m$iconSize = /* @__PURE__ */ ownModifier('iconSize');
@@ -728,12 +1048,20 @@ export const m$destructive = /* @__PURE__ */ ownModifier('destructive');
 export const m$checked = /* @__PURE__ */ ownModifier('checked');
 export const m$keepOpen = /* @__PURE__ */ ownModifier('keepOpen');
 export const m$tag = /* @__PURE__ */ ownModifier('tag');
+export const m$action = /* @__PURE__ */ ownModifier('action');
 export const m$selection = /* @__PURE__ */ ownModifier('selection');
 export const m$menuStyle = /* @__PURE__ */ ownModifier('menuStyle');
+export const m$menuWidth = /* @__PURE__ */ ownModifier('menuWidth');
 export const m$message = /* @__PURE__ */ ownModifier('message');
 export const m$buttons = /* @__PURE__ */ ownModifier('buttons');
 
 // A text field's and a search's own (`TextField`, `SecureField`, `Search`).
+export const m$layout = /* @__PURE__ */ ownModifier('layout');
+export const m$expandOnFocus = /* @__PURE__ */ ownModifier('expandOnFocus');
+export const m$autoGrow = /* @__PURE__ */ ownModifier('autoGrow');
+export const m$maxLines = /* @__PURE__ */ ownModifier('maxLines');
+export const m$rows = /* @__PURE__ */ ownModifier('rows');
+export const m$autoResize = /* @__PURE__ */ ownModifier('autoResize');
 export const m$multiline = /* @__PURE__ */ ownModifier('multiline');
 export const m$placeholder = /* @__PURE__ */ ownModifier('placeholder');
 export const m$invalid = /* @__PURE__ */ ownModifier('invalid');
@@ -754,3 +1082,31 @@ export const m$maxLength = /* @__PURE__ */ ownModifier('maxLength');
 export const m$focused = /* @__PURE__ */ ownModifier('focused');
 export const m$editable = /* @__PURE__ */ ownModifier('editable');
 export const m$onClearText = /* @__PURE__ */ ownModifier('onClearText');
+
+export const m$navOpen = /* @__PURE__ */ ownModifier('navOpen');
+
+/** Attach the bottom toolbar to the panel containing the scrolling viewport. */
+export function m$bottomToolbar(
+  node: Node,
+  content: Child | (() => Child),
+  options?: Value<{ placement?: string; keyboard?: string; scrollEdge?: string }>,
+): BloomElement {
+  const host = el('div', 'bl-bottom-toolbar-screen');
+  const viewport = el('div', 'bl-bottom-toolbar-viewport');
+  const bottomToolbar = el('div', 'bl-screen-bottom-toolbar');
+  insert(viewport, node);
+  // A bottom toolbar written as a trailing view builder mounts once, with live children inside.
+  insert(
+    bottomToolbar,
+    typeof content === 'function' && !isGetter<Child | (() => Child)>(content)
+      ? content()
+      : (content as Child),
+  );
+  host.append(viewport, bottomToolbar);
+  measureReadingEdge(bottomToolbar, 'bottom');
+  bind(options, (value) => {
+    host.dataset.bottomToolbarPlacement = value?.placement ?? 'inset';
+    host.dataset.bottomToolbarScrollEdge = value?.scrollEdge ?? 'auto';
+  });
+  return host;
+}

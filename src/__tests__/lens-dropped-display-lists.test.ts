@@ -82,7 +82,7 @@ const guards: Array<{ file: string; fun: string; guard: RegExp; why: string }> =
     why: 'a glass whose recording was dropped is recorded again',
   },
   {
-    file: 'GlassMenuAndroidView.kt',
+    file: 'GlassMenuAnchorCore.kt',
     fun: 'drawRestInPlace',
     guard: /if \(!restRecorded \|\| !node\.hasDisplayList\(\)\)/,
     why: 'the pressed lens drawn in place is recorded again when dropped',

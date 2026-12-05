@@ -1,12 +1,12 @@
 /**
  * A `screen()` body drawn as a Bloom `Screen`: the body's root view is its
- * content, and the root's screen modifiers are its chrome. The header is
- * Bloom's PageHeader (on iOS, inside a native stack, the system navigation
- * bar), a header node of the screen's own, or none; each `.sheet()` is a
+ * content, and the root's screen modifiers are its chrome. The top toolbar is
+ * Bloom's TopToolbar (on iOS, inside a native stack, the system navigation
+ * bar), a top toolbar node of the screen's own, or none; each `.sheet()` is a
  * sheet over it (see sheet-bloom.tsx: Bloom's Dialog or BottomSheet, the system
  * sheet on iOS).
  *
- * Nothing it reaches imports expo-router (iOS's header asks for it lazily, in a
+ * Nothing it reaches imports expo-router (iOS's top toolbar asks for it lazily, in a
  * `try`, as the language's root does): it is also
  * `@oxy.so/bloom-language/screen-host`, for a navigator that is not
  * expo-router's (the Bloom router of a Bloom build). A test walks its imports
@@ -26,7 +26,7 @@ import { KeyboardAvoidingView, Platform } from 'react-native';
 import { Screen } from '@oxy.so/bloom/screen';
 import { BloomColorScope } from '@oxy.so/bloom/theme';
 
-import { Header } from '../primitives';
+import { TopToolbar } from '../primitives';
 import {
   isNode,
   Node,
@@ -34,8 +34,8 @@ import {
   type HeadingLevel,
   type Modifier,
   type ReselectTop,
-  type ScreenFooter,
-  type ScreenHeader,
+  type ScreenBottomToolbar,
+  type ScreenTopToolbar,
   type ViewNodeProps,
 } from '../node';
 import { valuesOf } from '../platform/values';
@@ -60,13 +60,13 @@ import {
   type SpaceToken,
   type TitleDisplay,
 } from '../tokens';
-import { useSystemBar } from './screen-header';
+import { useSystemBar } from './screen-top-toolbar';
 import { SheetHost } from './sheet-host';
 
 interface ScreenChrome {
-  header: Node | null;
+  topToolbar: Node | null;
   custom: boolean;
-  footer: Extract<Modifier, { kind: 'footer' }> | undefined;
+  bottomToolbar: Extract<Modifier, { kind: 'bottomToolbar' }> | undefined;
   action: Extract<Modifier, { kind: 'floatingAction' }> | undefined;
   values: Record<string, unknown>;
   sheets: Extract<Modifier, { kind: 'sheet' }>[];
@@ -77,12 +77,12 @@ interface ScreenChrome {
   content: Child;
 }
 
-/** The header a screen composes from its root's values (`chromeOf`). */
-const HEADER_VALUES = [
+/** The top toolbar a screen composes from its root's values (`chromeOf`). */
+const TOP_TOOLBAR_VALUES = [
   'title',
   'titleDisplay',
   'subtitle',
-  'header',
+  'topToolbar',
   'toolbar',
   'toolbarLeading',
   'onBack',
@@ -133,7 +133,7 @@ function withBranch(children: readonly Child[], branch: Node, replacement: Node)
 
 /**
  * A screen whose root is a `Group` drawing one branch (`Group { if loading { Skeleton()
- * .header(false) } else { Page().title("Job") } }`): the header the drawn branch declares, as
+ * .topToolbar(false) } else { Page().title("Job") } }`): the top toolbar the drawn branch declares, as
  * SwiftUI's `.navigationTitle` works from any branch, with the group's own taking precedence.
  */
 function withBranchChrome(root: Node, values: Record<string, unknown>): Record<string, unknown> {
@@ -142,7 +142,7 @@ function withBranchChrome(root: Node, values: Record<string, unknown>): Record<s
   if (branch === undefined) return values;
   const own = valuesOf(branch);
   const merged: Record<string, unknown> = { ...values };
-  for (const key of HEADER_VALUES) if (!(key in merged) && key in own) merged[key] = own[key];
+  for (const key of TOP_TOOLBAR_VALUES) if (!(key in merged) && key in own) merged[key] = own[key];
   return merged;
 }
 
@@ -153,9 +153,9 @@ function chromeOf(
   risen: RisingValues = {},
 ): ScreenChrome {
   const chrome: ScreenChrome = {
-    header: null,
+    topToolbar: null,
     custom: false,
-    footer: undefined,
+    bottomToolbar: undefined,
     action: undefined,
     values: {},
     sheets: [],
@@ -169,20 +169,20 @@ function chromeOf(
   for (const key of RISING_KEYS) if (!(key in values) && key in risen) values[key] = risen[key];
   chrome.values = values;
   // The drawn branch's chrome too (a root `Group`'s, as SwiftUI reads it from any branch): its
-  // sheets, and its footer, floating action and test id where the root has none of its own.
+  // sheets, and its bottom toolbar, floating action and test id where the root has none of its own.
   const branch = root.kind === 'group' ? drawnBranch(root) : undefined;
   const rootHas = (kind: string) => root.modifiers.some((m) => m.kind === kind);
   const branchChrome = (branch?.modifiers ?? []).filter(
     (modifier) =>
       modifier.kind === 'sheet' ||
-      ((modifier.kind === 'footer' ||
+      ((modifier.kind === 'bottomToolbar' ||
         modifier.kind === 'floatingAction' ||
         modifier.kind === 'testID') &&
         !rootHas(modifier.kind)),
   );
   for (const modifier of [...root.modifiers, ...branchChrome]) {
     if (modifier.kind === 'sheet') chrome.sheets.push(modifier);
-    else if (modifier.kind === 'footer') chrome.footer = modifier;
+    else if (modifier.kind === 'bottomToolbar') chrome.bottomToolbar = modifier;
     else if (modifier.kind === 'floatingAction') chrome.action = modifier;
     else if (modifier.kind === 'testID') chrome.testID = modifier.value;
   }
@@ -200,20 +200,22 @@ function chromeOf(
     );
   }
   chrome.onReselect = values.onReselect as (() => void) | undefined;
-  const header = values.header as ScreenHeader | undefined;
-  if (header === false) return chrome;
-  if (header !== undefined && typeof header !== 'string') {
-    const node = header as Node;
-    const own = node.kind === 'header' ? valuesOf(node) : undefined;
-    // A pushed screen's Header offers the navigator's Back unless it says its own (or `null`, none);
-    // a header node of the screen's own is left as it is.
-    chrome.header =
+  const topToolbar = values.topToolbar as ScreenTopToolbar | undefined;
+  if (topToolbar === false) return chrome;
+  if (topToolbar !== undefined && typeof topToolbar !== 'string') {
+    const node = topToolbar as Node;
+    const own = node.kind === 'topToolbar' ? valuesOf(node) : undefined;
+    // A pushed screen's Top toolbar offers the navigator's Back unless it says its own (or `null`, none);
+    // a top toolbar node of the screen's own is left as it is.
+    chrome.topToolbar =
       own !== undefined && own.onBack === undefined && back ? node.onBack(back) : node;
-    // A Header is the system bar on iOS in a native stack; `.inPage()` keeps it the Screen's own.
-    chrome.custom = own === undefined || own.inPage === true;
+    // A Top toolbar is the system bar on iOS in a native stack; `.inPage()` keeps it the Screen's own.
+    chrome.custom = own === undefined || own.inPage === true || own.search != null;
     return chrome;
   }
-  let composed = Header(values.title as string | undefined).presentation(header ?? 'floating');
+  let composed = TopToolbar(values.title as string | undefined).presentation(
+    topToolbar ?? 'floating',
+  );
   const display = values.titleDisplay as TitleDisplay | undefined;
   if (display) composed = composed.titleDisplay(display);
   if (values.subtitle !== undefined) composed = composed.subtitle(values.subtitle as string);
@@ -229,16 +231,16 @@ function chromeOf(
   }
   if (values.scrollEdge !== undefined)
     composed = composed.scrollEdge(values.scrollEdge as ScrollEdge);
-  chrome.header = composed as unknown as Node;
+  chrome.topToolbar = composed as unknown as Node;
   return chrome;
 }
 
 /** What the navigator drawing a screen hands it, beyond the screen's own view. */
 export interface ScreenHostOptions {
   /**
-   * The Back the screen's header offers when its root says none
+   * The Back the screen's top toolbar offers when its root says none
    * (`.onBack()`): the navigator's own, for a screen pushed over another.
-   * Omitted, the header's Back is Bloom's (`BloomProvider back`, a panel's
+   * Omitted, the top toolbar's Back is Bloom's (`BloomProvider back`, a panel's
    * history) as it is for any Screen. A root's `.onBack()` wins, and
    * `.onBack(null)` shows none.
    */
@@ -363,7 +365,7 @@ const AROUND_A_SCREEN: ReadonlySet<string> = new Set(
 
 /**
  * A screen's view as a Bloom `Screen`: its root's chrome (title, toolbar,
- * header, footer, sheets, …) drawn around its content. `drawScreen` is the
+ * top toolbar, bottom toolbar, sheets, …) drawn around its content. `drawScreen` is the
  * same with `.ownScreen()` and `null` roots answered first.
  */
 export function ScreenHost({ root, back }: { root: Child } & ScreenHostOptions) {
@@ -371,17 +373,17 @@ export function ScreenHost({ root, back }: { root: Child } & ScreenHostOptions) 
   const [store] = useState(createRisingStore);
   const risen = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
   const chrome = chromeOf(root, back, risen);
-  // Undecided (the navigator is read after the first render): no header yet, in the page or the bar.
+  // Undecided (the navigator is read after the first render): no top toolbar yet, in the page or the bar.
   const bar = useSystemBar();
-  const system = bar === true && chrome.header !== null && !chrome.custom;
-  const header = chrome.header ? toElement(chrome.header) : undefined;
-  const footer = chrome.footer;
-  const footerOptions = footer?.options as ScreenFooter | undefined;
+  const system = bar === true && chrome.topToolbar !== null && !chrome.custom;
+  const topToolbar = chrome.topToolbar ? toElement(chrome.topToolbar) : undefined;
+  const bottomToolbar = chrome.bottomToolbar;
+  const bottomToolbarOptions = bottomToolbar?.options as ScreenBottomToolbar | undefined;
   const action = chrome.action;
   const values = chrome.values;
   const clearance = values.contentClearance as SpaceToken | undefined;
-  const headerHeight = values.initialHeaderHeight as SpaceToken | undefined;
-  const footerHeight = values.initialFooterHeight as SpaceToken | undefined;
+  const topToolbarHeight = values.initialTopToolbarHeight as SpaceToken | undefined;
+  const bottomToolbarHeight = values.initialBottomToolbarHeight as SpaceToken | undefined;
   const top = values.reselectTop as ReselectTop | undefined;
   const reselect =
     chrome.onReselect || top
@@ -394,8 +396,8 @@ export function ScreenHost({ root, back }: { root: Child } & ScreenHostOptions) 
     kind: values.screenKind as ScreenKind | undefined,
     scroll: values.screenScroll as ScreenScroll | undefined,
     documentScroll: values.documentScroll as boolean | undefined,
-    header: bar === undefined || system ? undefined : header,
-    headerPlacement: values.headerPlacement as ChromePlacement | undefined,
+    topToolbar: bar === undefined || system ? undefined : topToolbar,
+    topToolbarPlacement: values.topToolbarPlacement as ChromePlacement | undefined,
     underlay: values.underlay ? toElement(values.underlay as Child) : undefined,
     primaryAction: action ? toElement(action.content) : undefined,
     primaryActionPlacement: action?.options?.placement,
@@ -406,12 +408,14 @@ export function ScreenHost({ root, back }: { root: Child } & ScreenHostOptions) 
     seed: values.seed as string | undefined,
     active: values.screenActive as boolean | undefined,
     replacesBottomBar: values.replacesBottomBar as boolean | undefined,
-    headerHeight: headerHeight === undefined ? undefined : resolveSpace(headerHeight),
-    bottomBarHeight: footerHeight === undefined ? undefined : resolveSpace(footerHeight),
+    topToolbarHeight: topToolbarHeight === undefined ? undefined : resolveSpace(topToolbarHeight),
+    bottomBarHeight:
+      bottomToolbarHeight === undefined ? undefined : resolveSpace(bottomToolbarHeight),
     reselect,
-    bottomBar: footer ? toElement(footer.content) : undefined,
-    bottomBarPlacement: footerOptions?.placement,
-    bottomBarKeyboardBehavior: footerOptions?.keyboard,
+    bottomBar: bottomToolbar ? toElement(bottomToolbar.content) : undefined,
+    bottomBarPlacement: bottomToolbarOptions?.placement,
+    bottomBarScrollEdge: bottomToolbarOptions?.scrollEdge,
+    bottomBarKeyboardBehavior: bottomToolbarOptions?.keyboard,
     children: createElement(RisingContext.Provider, { value: store }, toElement(chrome.content)),
   };
   const painted = background === undefined ? undefined : ink(background);
@@ -429,7 +433,7 @@ export function ScreenHost({ root, back }: { root: Child } & ScreenHostOptions) 
   return (
     <>
       {wrapped(root, screen)}
-      {system ? header : null}
+      {system ? topToolbar : null}
       {sheetsOf(chrome.sheets)}
     </>
   );
@@ -472,7 +476,7 @@ function flexFill(name: FlexName): object {
 /**
  * The Screen inside what the root's `.colorScope()`, `.keyboardAvoiding()`
  * and `.provider()` draw around it, in chain order: each wraps the ones
- * before it, as SwiftUI's modifiers do. Its header and sheets stay beside it.
+ * before it, as SwiftUI's modifiers do. Its top toolbar and sheets stay beside it.
  */
 function wrapped(root: Child, screen: ReactElement): ReactElement {
   if (!isNode(root)) return screen;

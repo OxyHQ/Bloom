@@ -41,9 +41,9 @@ for (const size of sizes)
           expect(Number(row.marginLeft) + Number(row.paddingLeft) + metrics.row.icon / 2).toBe(
             lane / 2,
           );
-          expect(resolvedStyle(tree.getByTestId('sidebar-header-control').props.style).width).toBe(
-            lane,
-          );
+          expect(
+            resolvedStyle(tree.getByTestId('sidebar-top-toolbar-control').props.style).width,
+          ).toBe(lane);
           expect(resolvedStyle(tree.getByTestId('sidebar-logo-icon').props.style).width).toBe(lane);
           const search = resolvedStyle(tree.getByTestId('sidebar-search').props.style);
           expect(lane - Number(search.marginLeft) - Number(search.marginRight)).toBe(search.height);

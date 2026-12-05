@@ -15,7 +15,7 @@ import {
   useCompetingGestures,
   useSimultaneousGestures,
 } from 'react-native-gesture-handler';
-import { View } from 'react-native';
+import { findNodeHandle, Platform, View } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
 import { mergeRefs, usePrefersReducedMotion } from '@oxy.so/bloom/hooks';
 import { useScrollOffset } from '@oxy.so/bloom/layout';
@@ -52,6 +52,7 @@ import type { DragSpec, PinchSpec, SwipeDirection } from '../node';
 import { type Geometry, type Palette, type Surface, withSurface } from '../paint';
 import type { Frame, Lander, Namespace } from './namespace';
 import { anchorStyle } from './press-scale';
+import { registerGlassSource } from './presentation-source';
 import { motionKey, resolveMotion, type MotionToken } from './tokens';
 import {
   pressesOnly,
@@ -265,6 +266,25 @@ function useMotion(
     if (leavesAtOnce) leaving?.onLeft();
   }, [leavesAtOnce, leaving]);
 
+  const [sourceHidden, setSourceHidden] = useState(false);
+  const sourceId = motion.glassSource?.id;
+  const sourceNamespace = motion.glassSource?.namespace;
+  useLayoutEffect(() => {
+    if (sourceId === undefined || !sourceNamespace) return;
+    return registerGlassSource(
+      sourceNamespace,
+      sourceId,
+      () => {
+        const view = ref.current as View | null;
+        const frame = measure(view);
+        if (!view || !frame) return undefined;
+        const nativeTag = Platform.OS === 'web' ? undefined : (findNodeHandle(view) ?? undefined);
+        return { ...frame, nativeTag };
+      },
+      (covered, owner) => setSourceHidden(covered && owner === 'surface'),
+    );
+  }, [sourceId, sourceNamespace]);
+
   const matched = motion.matched;
   useLayoutEffect(() => {
     committed.current = { value: own?.value, transformKey: motion.transformKey, timing, theme };
@@ -382,6 +402,7 @@ function useMotion(
   if (matched !== undefined) style.push(ORIGIN_TOP_LEFT);
   style.push(...press.style);
   if (played.style !== undefined) style.push(played.style);
+  if (sourceHidden) style.push(AWAITING);
 
   const props: Record<string, unknown> = {
     ref,

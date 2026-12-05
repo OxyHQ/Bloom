@@ -243,7 +243,7 @@ limits decide where it is allowed:
   the lens keeps the shared paint on its own, through `useLensAvailable`. On a device with the lens,
   `Dialog` and `BottomSheet` present in the app window instead of a `Modal`, so their controls take it.
 
-Inside a lens region a control takes the lens through `LensMaterialProvider` (a floating `PageHeader`
+Inside a lens region a control takes the lens through `LensMaterialProvider` (a floating `TopToolbar`
 publishes it for its controls); `ButtonGroup`, `BlurIsland` and `Surface` publish `'surface'` for what
 they hold, so a lens is never drawn inside a lens.
 

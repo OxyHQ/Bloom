@@ -1,8 +1,23 @@
-# Bloom (`@oxy.so/bloom`)
+# Bloom
 
-Start new Oxy apps in the Bloom language. The compiler and platform runtimes live in `packages/bloom-language-compiler/`. See [the toolchain guide](docs/bloom-toolchain.mdx) for `Package.bloom`, `Sources/` and the platform commands. The React Native UI kit under `src/` supports existing apps during migration. Its commands are listed below.
+Bloom is a declarative programming language for apps; **BloomUI** is its declarative UI framework. The compiler (`bloom`, Rust) builds `.bloom` packages for Android (Jetpack Compose) and the web (DOM, no React) today; iOS and OxyOS come later. The compiler and platform runtimes live in `packages/bloom-language-compiler/`; the language runtime and DOM renderer in `packages/bloom-language/`; BloomUI in `packages/bloom-ui/`. Start with [the toolchain guide](docs/bloom-toolchain.mdx) (`Package.bloom`, `Sources/`, `bloom new|check|build|run|test`).
+
+**Legacy runtime.** The React Native UI kit under `src/` (published as `@oxy.so/bloom`, with `android/`, `ios/` and `templates/`) and the compiler's `react` target are still here: they are the parity oracle the compiler is checked against and the compatibility path for apps with a React host (Mention, Gemies RN). They are still built and published, but new work does not go there; they are removed when those apps leave the `react` target ([plan](docs/react-library-removal-plan-2026-12.md), [what the kit is](docs/legacy-react-runtime.md)). Do not move or delete `src/`: the generators, the compiler and the parity harness read it.
+
+Words: a bar at the top or bottom of a screen is a **toolbar**, never a header or footer ([toolbar naming](docs/toolbar-naming.md)). Bloom is the language, BloomUI its UI framework.
 
 ## Commands
+
+The new Bloom (this is where new work goes):
+
+```bash
+cd packages/bloom-language-compiler && cargo test --workspace   # the compiler; `bun run test` there is the full gate
+cd packages/bloom-language && bun run test:unit                 # the language runtime (`bun run test` adds the parity suite)
+cd packages/bloom-language && bun run generate:dom --check      # the generated DOM tables are current
+cargo install --locked --path packages/bloom-language-compiler/crates/bloomc --bin bloom   # the `bloom` command
+```
+
+The legacy React kit (root package):
 
 ```bash
 bun install                 # per worktree: node_modules is not shared
@@ -11,7 +26,7 @@ bun run typescript          # tsc plus the consumer typecheck
 bun run test                # jest; run one file with: bun run test <path>
 bun run lint                # biome check .   (lint:fix / format to apply)
 bun run verify:package      # packed exports must match package.json
-bun run storybook           # component playground on :6006
+bun run storybook           # component playground on :6006 (the parity oracle's web side)
 ```
 
 ## Map
@@ -60,4 +75,4 @@ Bloom needs none to build or test. Never print or commit tokens; CI holds the re
 
 [Standards](https://github.com/OxyHQ/oxy/blob/main/docs/engineering/standards.md), [build and runtime traps](https://github.com/OxyHQ/oxy/blob/main/docs/engineering/build-and-runtime-traps.md) (Reanimated web failure modes A to C), [gate writing](https://github.com/OxyHQ/oxy/blob/main/docs/engineering/gate-writing.md), [agent team](https://github.com/OxyHQ/oxy/blob/main/docs/engineering/agent-team-workflow.md).
 
-Owner: Oxy platform. Last reviewed 2026-11-11.
+Owner: Oxy platform. Last reviewed 2026-12-05.

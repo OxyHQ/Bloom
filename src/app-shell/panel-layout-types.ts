@@ -54,9 +54,9 @@ export interface AppShellPanelDefinition extends Omit<AppShellPanelProps, 'child
   content?: ReactNode;
   /** A transparent, independently composed group. Keep its id and child ids stable. */
   group?: AppShellPanelLayout;
-  /** Host controls composed into the route Screen's existing PageHeader actions. */
-  headerActions?: ReactNode;
-  /** Panel footer composed below the route Screen bottom bar, measured and pinned by that Screen. */
+  /** Host controls composed into the route Screen's existing TopToolbar actions. */
+  toolbarActions?: ReactNode;
+  /** Panel bottom toolbar composed below the route Screen bottom bar, measured and pinned by that Screen. */
   bottomBar?: ReactNode;
   /** Horizontal document layout: follows the page until its bottom fits, then sticks. */
   sticky?: boolean;
@@ -101,9 +101,9 @@ export interface AppShellPanelLayout extends AppShellComposition {
   panels: readonly AppShellPanelDefinition[];
   /** Chrome spanning the complete workspace. The group's Screen reserves it once.
    * In joined layouts it shares the group's one Surface. Use null to temporarily
-   * hide it while preserving the content tree of a workspace with a header.
+   * hide it while preserving the content tree of a workspace with a top toolbar.
    */
-  header?: ReactNode;
+  topToolbar?: ReactNode;
   /** Access the existing viewport for domain gestures, without nesting another scroller. */
   viewportRef?: Ref<AppShellPanelViewport>;
   onViewportScroll?: (offset: { x: number; y: number }) => void;

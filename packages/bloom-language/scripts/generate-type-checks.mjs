@@ -183,10 +183,18 @@ for (const name of spec.universal) {
   );
 }
 
+/** Nodes only the compiler draws (the standard library's own, on the DOM and Android): they have no React constructor, so no view to check. */
+const compilerOnly = new Set([
+  'powerSelector',
+  'keyboardOverlay',
+  'detentTrack',
+  'composerFocusLayout',
+]);
+
 const blocks = [];
 for (const [kind, node] of Object.entries(nodes)) {
   const ctor = node.constructors[0];
-  if (ctor === undefined) continue;
+  if (ctor === undefined || compilerOnly.has(kind)) continue;
   const view = `View<'${ctor}'>`;
   const lines = [];
   if (node.universal !== false) {

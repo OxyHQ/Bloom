@@ -1,0 +1,86 @@
+// A screen whose chrome floats over its content: a transparent top toolbar and a composer in the bottom toolbar,
+// the rows scrolling behind both and behind the system bars. `behind` asks for no scroll edge (the content shows
+// through the status bar and the toolbar); `veil` keeps Bloom's scroll edge (the page's colour over the status bar,
+// fading across the toolbar's row). `pushed` is a screen over the stack's root. `nested` has its top toolbar on a view
+// within the one that holds the bottom toolbar (a thread inside a composer's screen, as the chat is): the content still
+// passes behind the status bar and the display cutout. `soft` is Apple's scroll edge effect: the content fades into the page under
+// the controls, with no veil over the status bar and no line.
+public enum Route: Routable {
+  case behind
+  case veil
+  case pushed
+  case nested
+  case soft
+  case softfeed
+}
+
+public struct App: View {
+  public var body: some View {
+    NavigationStack(root: Route.behind) { route in
+      switch route {
+      case .behind: Feed(canPush: true).title("Behind").scrollEdge(.none)
+      case .veil: Feed(canPush: false).title("Veil")
+      case .pushed: Feed(canPush: false).title("Pushed").scrollEdge(.none)
+      case .nested: Nested()
+      case .soft: Solid().title("Soft").scrollEdge(.soft)
+      case .softfeed: Feed(canPush: false).title("Soft feed").scrollEdge(.soft)
+      }
+    }
+  }
+}
+
+struct Feed: View {
+  let canPush: Bool
+  @State private var draft = ""
+  func send(_ text: String) { draft = "" }
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .sm) {
+        ForEach(Array(0..<40), id: \.self) { i in
+          Text("Row \(i)").padding(.md).frame(maxWidth: .full).background(.primary)
+        }
+        if canPush {
+          Button("Open").onPress { push(Route.pushed) }
+        }
+      }
+    }
+    .bottomToolbar(ChatComposer($draft, { onSend: send }), { placement: "overlay", scrollEdge: "none" })
+  }
+}
+
+struct NestedThread: View {
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .sm) {
+        ForEach(Array(0..<40), id: \.self) { i in
+          Text("Row \(i)").padding(.md).frame(maxWidth: .full).background(.primary)
+        }
+      }
+    }
+    .topToolbarPlacement(.overlay)
+    .scrollEdge(.none)
+    .topToolbar(TopToolbar("Nested"))
+  }
+}
+
+struct Nested: View {
+  @State private var draft = ""
+  func send(_ text: String) { draft = "" }
+  var body: some View {
+    NestedThread()
+      .bottomToolbar(ChatComposer($draft, { onSend: send }), { placement: "overlay", scrollEdge: "none" })
+  }
+}
+
+// One tall block of a solid colour and no composer: the column of pixels under each edge is the mask and nothing else.
+struct Solid: View {
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .none) {
+        ForEach(Array(0..<14), id: \.self) { i in
+          VStack {}.background(.primary).frame(width: .full, height: "300")
+        }
+      }
+    }
+  }
+}

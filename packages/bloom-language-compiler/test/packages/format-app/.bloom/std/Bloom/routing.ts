@@ -201,7 +201,14 @@ function NavigationRoot(props: { destination: (route: Route) => Child }): unknow
 }
 
 /** `NavigationStack`'s view: the navigator, its screens drawn by `destination`. */
-export function navigationRoot<R>(destination: (route: R) => Child): Child {
+export function navigationRoot<R>(
+  // The tab bar, the sheets and the action are the route table's here (`registerNavigation`), read
+  // by the navigator it installs; the DOM's navigator reads them from these.
+  _tabs: unknown,
+  _sheets: unknown,
+  _action: unknown,
+  destination: (route: R) => Child,
+): Child {
   return Embed(
     react().createElement(NavigationRoot, { destination }) as Parameters<typeof Embed>[0],
   );

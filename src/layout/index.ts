@@ -15,7 +15,7 @@ export { TopEdgeProvider, useClaimTopEdge, useTopEdgeInset } from './top-edge';
 export { ScrollOffsetProvider, useScrollOffset } from './scroll-offset';
 export { ScreenScope } from './screen-scope';
 
-export { HeaderDockProvider, useHeaderDockInset } from './header-dock';
+export { ToolbarDockProvider, useToolbarDockInset } from './toolbar-dock';
 export { StickySection } from './StickySection';
 export type { StickySectionProps } from './StickySection';
 
@@ -56,3 +56,6 @@ export type {
 } from './types';
 
 export { useContentSafeAreaInsets } from './safe-area-ownership';
+
+export { ScrollEdgeMask } from './ScrollEdgeMask';
+export type { ScrollEdgeMaskProps } from './scroll-edge-mask-shared';

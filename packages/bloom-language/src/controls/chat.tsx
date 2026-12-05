@@ -24,8 +24,8 @@ import {
   type ChatDateHeaderProps,
   ChatEmptyState as BloomChatEmptyState,
   type ChatEmptyStateProps,
-  ChatHeader as BloomChatHeader,
-  type ChatHeaderProps,
+  ChatTopToolbar as BloomChatTopToolbar,
+  type ChatTopToolbarProps,
   ChatInfoPanel as BloomChatInfoPanel,
   type ChatInfoPanelProps,
   type ChatPinnedMessage,
@@ -79,7 +79,7 @@ import type {
   MessageTone,
   OpacityName,
   SpaceToken,
-  HeaderPresentation,
+  TopToolbarPresentation,
   TitleAlign,
   TitleAppearance,
   TitleLayout,
@@ -93,7 +93,7 @@ export type ChatKind =
   | 'chatBackground'
   | 'chatDateHeader'
   | 'chatEmptyState'
-  | 'chatHeader'
+  | 'chatTopToolbar'
   | 'chatInfoPanel'
   | 'pinnedMessageBar'
   | 'scrollToBottomButton'
@@ -135,9 +135,9 @@ export type ChatEmptyStateOptions = Omit<ChatEmptyStateProps, Drawn | 'illustrat
   readonly illustration?: Child;
   readonly action?: Child;
 };
-type ChatHeaderSlots = 'avatar' | 'accessory' | 'actions' | 'selectionActions';
-/** What a chat header leaves to modifiers: its look. */
-type ChatHeaderLook =
+type ChatTopToolbarSlots = 'avatar' | 'accessory' | 'actions' | 'selectionActions';
+/** What a chat top toolbar leaves to modifiers: its look. */
+type ChatTopToolbarLook =
   | 'statusTone'
   | 'presentation'
   | 'titleAlign'
@@ -145,11 +145,11 @@ type ChatHeaderLook =
   | 'titleAppearance'
   | 'compact'
   | 'divider';
-export type ChatHeaderOptions = Tokens<
-  Omit<ChatHeaderProps, Drawn | 'title' | ChatHeaderLook | ChatHeaderSlots>,
+export type ChatTopToolbarOptions = Tokens<
+  Omit<ChatTopToolbarProps, Drawn | 'title' | ChatTopToolbarLook | ChatTopToolbarSlots>,
   'avatarSize'
-> & { readonly [K in ChatHeaderSlots]?: Child };
-type ChatInfoSlots = 'headerActions' | 'cover' | 'avatar' | 'settings';
+> & { readonly [K in ChatTopToolbarSlots]?: Child };
+type ChatInfoSlots = 'toolbarActions' | 'cover' | 'avatar' | 'settings';
 /** Bloom `ChatInfoPanel`'s data; `content` is what it shows under its sections (Bloom's children). */
 export type ChatInfoPanelOptions = Tokens<
   Omit<
@@ -285,21 +285,21 @@ export interface ChatDateHeaderView extends ViewModifiers<ChatDateHeaderView> {
   style(value: ChatDateHeaderStyle): ChatDateHeaderView;
 }
 export type ChatEmptyStateView = ViewModifiers<ChatEmptyStateView>;
-export interface ChatHeaderView extends ViewModifiers<ChatHeaderView> {
+export interface ChatTopToolbarView extends ViewModifiers<ChatTopToolbarView> {
   /** The status line's tone: `muted` (default) or `accent`. */
-  tint(value: ChatStatusTone): ChatHeaderView;
-  /** Bloom's header presentation: `floating` (default) islands, a `bar`, or the `navigation` bar. */
-  presentation(value: HeaderPresentation): ChatHeaderView;
+  tint(value: ChatStatusTone): ChatTopToolbarView;
+  /** Bloom's top toolbar presentation: `floating` (default) islands, a `bar`, or the `navigation` bar. */
+  presentation(value: TopToolbarPresentation): ChatTopToolbarView;
   /** Where the avatar and title sit: `start` (default) or `center`. */
-  titleAlign(value: TitleAlign): ChatHeaderView;
+  titleAlign(value: TitleAlign): ChatTopToolbarView;
   /** The title and status on one line (`inline`, default) or two (`stacked`). */
-  titleLayout(value: TitleLayout): ChatHeaderView;
+  titleLayout(value: TitleLayout): ChatTopToolbarView;
   /** The title as text (`plain`, default) or in a `capsule`. */
-  titleAppearance(value: TitleAppearance): ChatHeaderView;
+  titleAppearance(value: TitleAppearance): ChatTopToolbarView;
   /** `compact` gutters, or `default`; with neither, the window's width decides. */
-  density(value: Density<'chatHeader'>): ChatHeaderView;
+  density(value: Density<'chatTopToolbar'>): ChatTopToolbarView;
   /** The bar presentation's bottom hairline: drawn by default. */
-  dividers(value?: boolean): ChatHeaderView;
+  dividers(value?: boolean): ChatTopToolbarView;
 }
 export interface ChatInfoPanelView extends ViewModifiers<ChatInfoPanelView> {
   tab(value: Bound<ChatInfoPanelProps, 'tab'>): ChatInfoPanelView;
@@ -389,8 +389,11 @@ export function ChatDateHeader(
 export function ChatEmptyState(options: ChatEmptyStateOptions = {}): ChatEmptyStateView {
   return node('chatEmptyState', { options });
 }
-export function ChatHeader(title: string, options: ChatHeaderOptions = {}): ChatHeaderView {
-  return node('chatHeader', { title, options });
+export function ChatTopToolbar(
+  title: string,
+  options: ChatTopToolbarOptions = {},
+): ChatTopToolbarView {
+  return node('chatTopToolbar', { title, options });
 }
 export function ChatInfoPanel(options: ChatInfoPanelOptions = {}): ChatInfoPanelView {
   const { content, ...rest } = options;
@@ -542,7 +545,7 @@ const CHATS: Record<ChatKind, ControlRenderer> = {
     own: (d) => ({ placement: d.own('style')?.value }),
   }),
   chatEmptyState: product(BloomChatEmptyState, { slots: ['illustration', 'action'] }),
-  chatHeader: product(BloomChatHeader, {
+  chatTopToolbar: product(BloomChatTopToolbar, {
     slots: ['avatar', 'accessory', 'actions', 'selectionActions'],
     lengths: ['avatarSize'],
     own: (d) => {
@@ -560,7 +563,7 @@ const CHATS: Record<ChatKind, ControlRenderer> = {
   }),
   chatInfoPanel: product(BloomChatInfoPanel, {
     bindings: { tab: ['tab', 'onTabChange'], memberQuery: ['memberQuery', 'onMemberQueryChange'] },
-    slots: ['headerActions', 'cover', 'avatar', 'settings'],
+    slots: ['toolbarActions', 'cover', 'avatar', 'settings'],
     lengths: ['width', 'coverHeight', 'avatarSize'],
     own: (d) => ({ variant: d.own('style')?.value }),
   }),

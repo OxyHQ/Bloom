@@ -25,6 +25,8 @@ const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]';
 export interface Layer {
   readonly root: HTMLElement;
   readonly panel: HTMLElement;
+  /** Child surfaces close before this layer releases focus and input. */
+  readonly children: Set<(dismissed: boolean) => void>;
   /** Asks the modal to close (its binding's write): Escape. */
   readonly dismiss: () => void;
 }
@@ -83,7 +85,29 @@ export function rankZ(rank: number): number {
 export function mountSurface(root: HTMLElement): void {
   const portal = document.getElementById('bloom-portal-root');
   root.style.pointerEvents = portal ? 'auto' : '';
-  (portal ?? document.body).appendChild(root);
+  const container = portal ?? document.body;
+  // Reversing a dismissal reuses the same layer. Reparenting it would interrupt the browser's animation.
+  if (root.parentNode !== container) container.appendChild(root);
+}
+
+/** A portalled control keeps the palette of its source, including live theme changes. */
+export function followPortalPalette(
+  anchor: HTMLElement,
+  ...layers: HTMLElement[]
+): (() => void) | undefined {
+  const scope = anchor.closest<HTMLElement>('[data-bloom-dom-palette]');
+  const sync = () => {
+    const palette = scope?.dataset.bloomDomPalette;
+    for (const layer of layers) {
+      if (palette) layer.dataset.bloomDomPalette = palette;
+      else delete layer.dataset.bloomDomPalette;
+    }
+  };
+  sync();
+  if (!scope) return;
+  const changes = new MutationObserver(sync);
+  changes.observe(scope, { attributes: true, attributeFilter: ['data-bloom-dom-palette'] });
+  return () => changes.disconnect();
 }
 
 const ranks = new WeakMap<Layer, number>();
@@ -273,9 +297,10 @@ export function openLayer(layer: Layer): void {
 }
 
 /** Closes `layer`: the one under it (or the page) gets the inertness, the scroll and the keys back. */
-export function closeLayer(layer: Layer): void {
+export function closeLayer(layer: Layer, dismissed = true): void {
   const at = stack.indexOf(layer);
   if (at === -1) return;
+  for (const close of [...layer.children].reverse()) close(dismissed);
   stack.splice(at, 1);
   const rank = ranks.get(layer);
   if (rank !== undefined) releaseRank(rank);
@@ -291,6 +316,15 @@ export function closeLayer(layer: Layer): void {
   window.removeEventListener('keydown', onCapture, true);
   window.removeEventListener('keydown', onBubble);
   window.removeEventListener('keydown', onTab);
+}
+
+/** Ownership follows the anchor rather than whichever modal happened to open last. */
+export function containingLayer(anchor: HTMLElement): Layer | undefined {
+  for (let index = stack.length - 1; index >= 0; index--) {
+    const layer = stack[index];
+    if (layer?.root.contains(anchor)) return layer;
+  }
+  return undefined;
 }
 
 /** The open layers, bottom first (for tests). */

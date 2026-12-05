@@ -9,33 +9,24 @@ package so.oxy.bloom.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,10 +37,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,11 +53,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
@@ -82,9 +69,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -219,8 +203,6 @@ private fun parseChipDate(text: String): LocalDate? {
 // ---- palette (src/date-picker/palette.ts, on the theme's roles: src/theme/build-theme.ts) ------
 
 private class CalendarPalette(
-  /** `backgroundSecondary`: the popup (the sheet). */
-  val popup: Color,
   /** `card`: the month panel and the chip. */
   val panel: Color,
   val text: Color,
@@ -240,7 +222,6 @@ private class CalendarPalette(
 private fun calendarPalette(): CalendarPalette {
   val p = BloomTheme.palette
   return CalendarPalette(
-    popup = p.surface,
     panel = p.card,
     text = p.foreground,
     secondaryText = p.mutedForeground,
@@ -326,48 +307,51 @@ fun DatePicker(
     modifier = modifier,
   )
 
-  PickerSheet(open = open && !disabled, palette = palette, onDismiss = { setOpen(false) }) {
-    androidx.compose.runtime.key(session.count) {
-      // The popover's body (`p 8 / 8 / 12 / 8`): the month, then the footer as wide as it. Centred
-      // in the sheet, and on a window narrower than it, past the sheet's sides evenly, as React
-      // Native's centred column is.
-      Column(
-        Modifier
-          .wrapContentWidth(unbounded = true)
-          .width(MONTH_PANEL_WIDTH + 16.dp)
-          .padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 12.dp),
-      ) {
-        CalendarMonthPanel(
-          initial = pending ?: LocalDate.now(),
-          selected = pending,
-          onPick = { pending = it },
-          min = minDate?.let(::dayOf),
-          max = maxDate?.let(::dayOf),
-          unavailable = unavailable,
-          weekStart = weekStart.toInt().coerceIn(0, 6),
-          locale = tag,
-          previousLabel = labels?.previousMonth ?: messages.previousMonth,
-          nextLabel = labels?.nextMonth ?: messages.nextMonth,
-          palette = palette,
-        )
-        Row(
-          Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, end = 16.dp),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
+  BloomSheet(maxWidth = SheetGeometry.pickerWidth, open = open && !disabled, onOpenChange = setOpen,
+    bodyPadding = PaddingValues(start = 8.dp, top = 20.dp, end = 8.dp, bottom = 8.dp)) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+      androidx.compose.runtime.key(session.count) {
+        // The popover's body (`p 8 / 8 / 12 / 8`): the month, then the footer as wide as it. Centred
+        // in the sheet, and on a window narrower than it, past the sheet's sides evenly, as React
+        // Native's centred column is.
+        Column(
+          Modifier
+            .wrapContentWidth(unbounded = true)
+            .width(MONTH_PANEL_WIDTH + 16.dp)
+            .padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 12.dp),
         ) {
-          Box {
-            SummaryPresence(show = pending != null, value = pending) { day ->
-              DateChipInput(day = day, name = label, onCommit = { pending = it }, palette = palette)
+          CalendarMonthPanel(
+            initial = pending ?: LocalDate.now(),
+            selected = pending,
+            onPick = { pending = it },
+            min = minDate?.let(::dayOf),
+            max = maxDate?.let(::dayOf),
+            unavailable = unavailable,
+            weekStart = weekStart.toInt().coerceIn(0, 6),
+            locale = tag,
+            previousLabel = labels?.previousMonth ?: messages.previousMonth,
+            nextLabel = labels?.nextMonth ?: messages.nextMonth,
+            palette = palette,
+          )
+          Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, end = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Box {
+              SummaryPresence(show = pending != null, value = pending) { day ->
+                DateChipInput(day = day, name = label, onCommit = { pending = it }, palette = palette)
+              }
             }
-          }
-          Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            FooterButton(labels?.cancel ?: messages.cancel, accent = false, enabled = true) {
-              pending = committed
-              setOpen(false)
-            }
-            FooterButton(labels?.apply ?: messages.apply, accent = true, enabled = pending != null) {
-              selection.set(pending?.let(::dateOf))
-              setOpen(false)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+              FooterButton(labels?.cancel ?: messages.cancel, accent = false, enabled = true) {
+                pending = committed
+                setOpen(false)
+              }
+              FooterButton(labels?.apply ?: messages.apply, accent = true, enabled = pending != null) {
+                selection.set(pending?.let(::dateOf))
+                setOpen(false)
+              }
             }
           }
         }
@@ -456,168 +440,6 @@ private fun FooterButton(label: String, accent: Boolean, enabled: Boolean, onPre
   }
 }
 
-// ---- the sheet (src/dialog/SheetShell.tsx, src/bottom-sheet/BottomSheetBase.tsx) ---------------
-
-/** `EDGE_GAP` / `DETACHED_SHEET_SIDE_GAP`: a detached sheet's distance from the window's edges. */
-private val SHEET_EDGE_GAP = 16.dp
-private val SHEET_MAX_WIDTH = 500.dp
-/** `SURFACE_SHAPES.panel`: radius 20, all four corners (the sheet is detached). */
-private val SHEET_RADIUS = 20.dp
-/** The panel padding a touch popover's body takes (`useMenuDensity`), below the handle's 20. */
-private val SHEET_BODY_PADDING = 8.dp
-private val SHEET_HANDLE_CLEARANCE = 20.dp
-/** `shouldClosePan`, in dp. */
-private const val FAST_SWIPE_VELOCITY = 900f
-private const val RETURN_VELOCITY = -300f
-private const val MIN_CLOSE_DISTANCE = 140f
-private const val CLOSE_DISTANCE_FRACTION = 0.25f
-
-/**
- * The popover on a phone: Bloom's detached bottom sheet. 16 off the window's sides and its bottom
- * (past the navigation bar, or 16 above the keyboard), at most 500 wide, 20 round, on the popup's
- * fill; the dimmed backdrop (its tint wash and Bloom's 0.7 dim; the backdrop's frost is the
- * material's own, not drawn here) closes it on a press, as the back gesture and a pull down past a
- * quarter of the screen (or a flick) do. It rises on Bloom's sheet spring (mass 0.8, stiffness
- * 300, damping 25) and leaves on the softer one (stiffness 250), shrinking toward 0.95 as it goes.
- */
-@Composable
-private fun PickerSheet(open: Boolean, palette: CalendarPalette, onDismiss: () -> Unit, content: @Composable () -> Unit) {
-  var shown by remember { mutableStateOf(false) }
-  if (open && !shown) shown = true
-  if (!shown) return
-  val dismiss by rememberUpdatedState(onDismiss)
-  Dialog(
-    onDismissRequest = { dismiss() },
-    properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-  ) {
-    // The sheet draws its own backdrop: no platform dim under it.
-    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-    LaunchedEffect(window) { window?.setDimAmount(0f) }
-    val density = LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-      val screen = with(density) { maxHeight.toPx() }
-      // The sheet's translation below its rest, in px: the screen's height when away.
-      val offset = remember { Animatable(screen) }
-      var sheetHeight by remember { mutableStateOf(0f) }
-      // The finger's pull on top of [offset], in px: written as each move arrives (a launched
-      // `snapTo` per move would land after the release and cancel the leave or the return).
-      var pull by remember { mutableFloatStateOf(0f) }
-      LaunchedEffect(open) {
-        if (open) {
-          offset.animateTo(0f, spring(dampingRatio = PRESENT_DAMPING, stiffness = PRESENT_STIFFNESS))
-        } else {
-          offset.animateTo(screen, spring(dampingRatio = LEAVE_DAMPING, stiffness = LEAVE_STIFFNESS))
-          shown = false
-        }
-      }
-      val travel = if (sheetHeight > 0f) sheetHeight else screen
-      val progress = (1f - (offset.value + pull).coerceAtLeast(0f) / travel).coerceIn(0f, 1f)
-      // The backdrop: the frost's tint wash, then the dim.
-      Box(
-        Modifier
-          .fillMaxSize()
-          .alpha(progress)
-          .background(Color(0x9E191919))
-          .background(Color.Black.copy(alpha = 0.7f))
-          .clickable(interactionSource = null, indication = null) { dismiss() },
-      )
-      val sides = maxOf(SHEET_EDGE_GAP, (maxWidth - SHEET_MAX_WIDTH) / 2)
-      val ime = WindowInsets.ime.getBottom(density)
-      val nav = WindowInsets.navigationBars.getBottom(density)
-      val top = WindowInsets.statusBars.getTop(density)
-      val bottom = with(density) {
-        if (ime > 0) ime.toDp() + SHEET_EDGE_GAP else maxOf(nav.toDp() + SHEET_EDGE_GAP, SHEET_EDGE_GAP)
-      }
-      val topGap = with(density) { maxOf(top.toDp() + SHEET_EDGE_GAP, SHEET_EDGE_GAP) }
-      val shape = RoundedCornerShape(SHEET_RADIUS)
-      val drag = rememberDraggableState { delta ->
-        // Above its rest it follows the finger at 0.3 (a detached sheet's give).
-        pull += if (offset.value + pull + delta < 0f) delta * 0.3f else delta
-      }
-      Box(
-        Modifier
-          .align(Alignment.BottomCenter)
-          .padding(start = sides, end = sides, bottom = bottom, top = topGap)
-          .widthIn(max = SHEET_MAX_WIDTH)
-          .fillMaxWidth()
-          .onSizeChanged { sheetHeight = it.height.toFloat() }
-          .graphicsLayer {
-            val at = offset.value + pull
-            translationY = at
-            val s = 1f - 0.05f * (at.coerceAtLeast(0f) / screen).coerceIn(0f, 1f)
-            scaleX = s
-            scaleY = s
-          }
-          .bloomMaterial(shape, palette.popup)
-          .clip(shape)
-          .draggable(
-            drag,
-            Orientation.Vertical,
-            onDragStopped = { velocity ->
-              val v = velocity / density.density
-              // The pull becomes the sheet's place, in the same frame, before it leaves or returns.
-              offset.snapTo(offset.value + pull)
-              pull = 0f
-              val distance = offset.value / density.density
-              val closeDistance = maxOf(MIN_CLOSE_DISTANCE, screen / density.density * CLOSE_DISTANCE_FRACTION)
-              if (v > FAST_SWIPE_VELOCITY || (distance > closeDistance && v > RETURN_VELOCITY)) {
-                dismiss()
-              } else {
-                offset.animateTo(0f, spring(dampingRatio = PRESENT_DAMPING, stiffness = PRESENT_STIFFNESS), velocity)
-              }
-            },
-          ),
-      ) {
-        // No scroll of its own: the pull that closes the sheet takes every vertical drag on it.
-        Column(
-          Modifier
-            .fillMaxWidth()
-            .padding(
-              start = SHEET_BODY_PADDING,
-              top = SHEET_HANDLE_CLEARANCE,
-              end = SHEET_BODY_PADDING,
-              bottom = SHEET_BODY_PADDING,
-            ),
-          horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-          content()
-        }
-        SheetHandle(onPress = { dismiss() })
-      }
-    }
-  }
-}
-
-/** The sheet spring (mass 0.8, stiffness 300, damping 25) as Compose's unit-mass spring. */
-private const val PRESENT_STIFFNESS = 300f / 0.8f
-private const val PRESENT_DAMPING = 0.8069f
-/** The leaving spring (mass 0.8, stiffness 250, damping 25). */
-private const val LEAVE_STIFFNESS = 250f / 0.8f
-private const val LEAVE_DAMPING = 0.8839f
-
-/** `SheetHandle`: a 35 × 5 pill, 3 round, 8 from the top of a 20 band, the text colour at half. */
-@Composable
-private fun SheetHandle(onPress: () -> Unit) {
-  Box(Modifier.fillMaxWidth().height(SHEET_HANDLE_CLEARANCE), contentAlignment = Alignment.TopCenter) {
-    Box(
-      Modifier
-        .padding(top = 8.dp)
-        .size(width = 35.dp, height = 5.dp)
-        .wrapContentSize(unbounded = true)
-        .size(width = 115.dp, height = 25.dp)
-        .clickable(interactionSource = null, indication = null, onClick = onPress)
-        .semantics { contentDescription = "Dismiss" },
-      contentAlignment = Alignment.Center,
-    ) {
-      Box(
-        Modifier
-          .size(width = 35.dp, height = 5.dp)
-          .alpha(0.5f)
-          .background(BloomTheme.palette.foreground, RoundedCornerShape(3.dp)),
-      )
-    }
-  }
-}
 
 // ---- the month panel (src/date-picker/Calendar.tsx, CalendarMonth.tsx) --------------------------
 

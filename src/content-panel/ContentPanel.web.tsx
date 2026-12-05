@@ -64,7 +64,7 @@ import { resolveSurfaceMaterial } from '../surface/resolve-surface-material';
  *
  *  - `undefined` (DEFAULT) → RESPONSIVE: full-bleed below the `framedFrom`
  *    breakpoint (default `768`), framed at/above it. The window width picks the
- *    rounding and the overlays' `display: none`; the sticky inset PageHeader
+ *    rounding and the overlays' `display: none`; the sticky inset TopToolbar
  *    inherits follows the same breakpoint in CSS (`PANEL_INSET_CSS`, keyed by
  *    `data-bloom-panel`).
  *  - `false` → NEVER framed (full-bleed at every size): a single flat surface,
@@ -129,7 +129,7 @@ const CLIP_TO_BOX: WebCssStyle = { clipPath: 'inset(0)' };
 // The mask must reach the viewport edges for arbitrary shell gutters. Keep
 // horizontal bleed to one CSS pixel to cover fractional device-pixel seams
 // without reaching adjacent controls. CSS owns
-// responsive framing, including the sticky inset inherited by PageHeader.
+// responsive framing, including the sticky inset inherited by TopToolbar.
 const PANEL_INSET_CSS = `
 
 [data-bloom-panel] { --bloom-panel-sticky-top: 0px; }
@@ -322,7 +322,7 @@ const ContentPanelComponent: React.FC<ContentPanelProps> = ({
           marginBottom: cssLength('calc(-100dvh + 16px)'),
         };
 
-  // A non-default inset (a shell's gutter, a measured header) shifts the same
+  // A non-default inset (a shell's gutter, a measured top toolbar) shifts the same
   // three properties; `panel` mode ignores it, as it starts at the panel's own
   // box.
   //

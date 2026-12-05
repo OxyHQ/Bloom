@@ -108,7 +108,9 @@ describe('tab-bar platform split', () => {
     expect(moduleSpecifiers(read('progressive-blur/ProgressiveBlur.web.tsx'))).not.toContain(
       'expo-blur',
     );
-    expect(moduleSpecifiers(read('progressive-blur/ProgressiveBlur.tsx'))).toContain('expo-blur');
+    expect(moduleSpecifiers(read('progressive-blur/ProgressiveBlur.tsx'))).toContain(
+      './android-sibling',
+    );
   });
 
   it('the glyph has no platform fork: every platform renders the Bloom icon', () => {

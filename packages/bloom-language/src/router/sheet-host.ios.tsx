@@ -13,10 +13,12 @@ import { useRef, type ComponentType, type ReactNode } from 'react';
 import { useTheme } from '@oxy.so/bloom/theme';
 
 import type { Child, Modifier, Node } from '../node';
+import { glassPresentationOf } from '../glass-presentation';
 import { valuesOf } from '../platform/values';
 import { toElement } from '../render';
 import type { DragIndicator, SheetSizing } from '../tokens';
 import {
+  BloomBottomSheet,
   bottomSheetOf,
   SheetHost as BloomSheetHost,
   useSheetContent,
@@ -85,12 +87,13 @@ function presentationOf(sheet: Node | undefined, title: string | undefined, modi
 
 function bodyOf(shown: Child, sheet: Node | undefined): ReactNode {
   if (!sheet) return shown === null ? null : toElement(shown);
-  let footer: Extract<Modifier, { kind: 'footer' }> | undefined;
-  for (const modifier of sheet.modifiers) if (modifier.kind === 'footer') footer = modifier;
+  let bottomToolbar: Extract<Modifier, { kind: 'bottomToolbar' }> | undefined;
+  for (const modifier of sheet.modifiers)
+    if (modifier.kind === 'bottomToolbar') bottomToolbar = modifier;
   return (
     <>
       {toElement(sheet.children)}
-      {footer ? toElement(footer.content) : null}
+      {bottomToolbar ? toElement(bottomToolbar.content) : null}
     </>
   );
 }
@@ -107,6 +110,8 @@ function SystemSheet({
   const sheet = bottomSheetOf(shown);
   const openRef = useRef(open);
   openRef.current = open;
+  if (sheet && glassPresentationOf(sheet) === 'matchedGeometry')
+    return <BloomBottomSheet open={open} node={sheet} onDismiss={options?.onDismiss} />;
   const presentation = presentationOf(sheet, options?.title, modifiers);
   const { Host, BottomSheet, Group, RNHostView } = swift;
   return (

@@ -1,6 +1,6 @@
 /**
  * The app chrome's hosts hand Bloom's components the data and props an app
- * writes by hand: the sidebar's rows, the rail's items, the page footer's
+ * writes by hand: the sidebar's rows, the rail's items, the bottom toolbar's
  * actions. What each draws is the parity suite's (`parity/navigation.cases.tsx`).
  */
 import { Glyph, hosts, mount, only, OtherGlyph, quietRenderer } from './support/mount';
@@ -10,7 +10,7 @@ import {
   CommandItem,
   Icon,
   NavItem,
-  PageFooter,
+  BottomToolbar,
   Rail,
   RailItem,
   SettingsGroup,
@@ -61,7 +61,7 @@ describe('Sidebar is Bloom’s Sidebar', () => {
           .modePresentation('toggle')
           .modesLabel('Mode')
           .team(team)
-          .teamPlacement('header')
+          .teamPlacement('topToolbar')
           .plan(plan)
           .onboarding({
             title: 'Get started',
@@ -83,7 +83,7 @@ describe('Sidebar is Bloom’s Sidebar', () => {
       modesPresentation: 'toggle',
       modesLabel: 'Mode',
       team,
-      teamPlacement: 'header',
+      teamPlacement: 'topToolbar',
       plan,
       searchQuery: 'road',
       onSearchQueryChange: typed,
@@ -180,7 +180,7 @@ describe('Sidebar is Bloom’s Sidebar', () => {
   });
 });
 
-describe('Rail and PageFooter', () => {
+describe('Rail and BottomToolbar', () => {
   it('a rail’s items carry the glyph views the app gave them', () => {
     const select = jest.fn();
     const r = mount(
@@ -198,18 +198,24 @@ describe('Rail and PageFooter', () => {
     expect(hosts(r, 'Glyph')).toHaveLength(1);
   });
 
-  it('a page footer’s children come before its actions; its scrim and safe area are its own', () => {
+  it('a bottom toolbar’s children come before its actions; its scrim and safe area are its own', () => {
     const r = mount(
       toElement(
-        PageFooter(Text('2 selected'))
+        BottomToolbar(Text('2 selected'))
+          .presentation('floating')
           .toolbar(Text('Delete'))
           .pinning('sticky')
           .scrollEdge('auto')
           .ignoresSafeArea(),
       ),
     );
-    const footer = only(r, 'PageFooter');
-    expect(footer.props).toMatchObject({ position: 'sticky', scrim: 'auto', safeArea: false });
+    const footer = only(r, 'BottomToolbar');
+    expect(footer.props).toMatchObject({
+      variant: 'floating',
+      position: 'sticky',
+      scrim: 'auto',
+      safeArea: false,
+    });
     expect(hosts(r, 'Text').map((t) => t.props.children)).toEqual(['2 selected', 'Delete']);
   });
 });
@@ -299,7 +305,7 @@ describe('Command and SettingsModal', () => {
       page: 'profile',
       onPageChange: change,
       initialView: 'page',
-      headerPresentation: 'floating',
+      topToolbarPresentation: 'floating',
     });
     expect(props.pages.profile).toMatchObject({ title: 'Profile', fullBleed: true });
     expect(profile).not.toHaveBeenCalled();

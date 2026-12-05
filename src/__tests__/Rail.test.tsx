@@ -35,13 +35,13 @@ describe('Rail', () => {
     expect(getByText('Devices')).toBeTruthy();
   });
 
-  it('draws a header and a footer around the destinations', () => {
+  it('draws a top toolbar and a bottom toolbar around the destinations', () => {
     const { getByTestId } = renderRail({
-      header: <BareIcon id="rail-header" />,
-      footer: <BareIcon id="rail-footer" />,
+      topToolbar: <BareIcon id="rail-top-toolbar" />,
+      bottomToolbar: <BareIcon id="rail-bottom-toolbar" />,
     });
-    expect(getByTestId('rail-header')).toBeTruthy();
-    expect(getByTestId('rail-footer')).toBeTruthy();
+    expect(getByTestId('rail-top-toolbar')).toBeTruthy();
+    expect(getByTestId('rail-bottom-toolbar')).toBeTruthy();
   });
 
   it('announces the active item as selected and every other item as not', () => {

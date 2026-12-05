@@ -22,8 +22,8 @@ try {
     page.evaluate(() => {
       const content = document.querySelector('[data-testid="declarative-content"]');
       const viewport = document.querySelector('[data-bloom-screen-viewport]');
-      const header = document.querySelector('[data-testid="declarative-screen-header"]');
-      const footer = document.querySelector('[data-testid="declarative-screen-bottom"]');
+      const topToolbar = document.querySelector('[data-testid="declarative-screen-top-toolbar"]');
+      const bottomToolbar = document.querySelector('[data-testid="declarative-screen-bottom"]');
       const nested = [...viewport.querySelectorAll('*')].filter((node) =>
         ['auto', 'scroll'].includes(getComputedStyle(node).overflowY),
       );
@@ -31,8 +31,8 @@ try {
         retained: content === window.screenContentProbe,
         kind: viewport.dataset.bloomScreenViewport,
         viewport: viewport.getBoundingClientRect().toJSON(),
-        header: header.getBoundingClientRect().toJSON(),
-        footer: footer.getBoundingClientRect().toJSON(),
+        topToolbar: topToolbar.getBoundingClientRect().toJSON(),
+        bottomToolbar: bottomToolbar.getBoundingClientRect().toJSON(),
         contentTop: content.getBoundingClientRect().top,
         top: viewport.scrollTop,
         documentTop: scrollY,
@@ -56,9 +56,9 @@ try {
   await page.mouse.up();
   assert.ok((await read()).top > 0, 'custom scrollbar drags the existing Screen viewport');
   assert.equal(before.nested, 0);
-  assert.ok(Math.abs(before.header.top - before.viewport.top) <= 1);
-  assert.ok(before.contentTop >= before.header.bottom - 1);
-  assert.ok(Math.abs(before.viewport.bottom - before.footer.bottom) <= 1);
+  assert.ok(Math.abs(before.topToolbar.top - before.viewport.top) <= 1);
+  assert.ok(before.contentTop >= before.topToolbar.bottom - 1);
+  assert.ok(Math.abs(before.viewport.bottom - before.bottomToolbar.bottom) <= 1);
   await page.locator('[data-bloom-screen-viewport]').evaluate((node) => {
     node.scrollTop = 300;
   });
@@ -66,11 +66,11 @@ try {
   const scrolled = await read();
   assert.ok(scrolled.top >= 299);
   assert.ok(
-    scrolled.contentTop < scrolled.header.bottom,
-    'content scrolls behind header in the full panel owner',
+    scrolled.contentTop < scrolled.topToolbar.bottom,
+    'content scrolls behind top toolbar in the full panel owner',
   );
-  assert.equal(scrolled.header.y, before.header.y);
-  assert.equal(scrolled.footer.y, before.footer.y);
+  assert.equal(scrolled.topToolbar.y, before.topToolbar.y);
+  assert.equal(scrolled.bottomToolbar.y, before.bottomToolbar.y);
   await page.getByTestId('declarative-toggle').click();
   await page.waitForTimeout(200);
   assert.equal((await read()).kind, 'document');
@@ -91,7 +91,7 @@ try {
   assert.ok((await read()).retained);
   assert.deepEqual(errors, []);
   console.log(
-    'PASS declarative Screen: header/footer, sole scroll owner, retained document/column content',
+    'PASS declarative Screen: topToolbar/bottomToolbar, sole scroll owner, retained document/column content',
   );
 } finally {
   await browser.close();

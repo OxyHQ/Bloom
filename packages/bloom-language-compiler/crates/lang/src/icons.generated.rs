@@ -432,6 +432,7 @@ pub const ICONS: &[&str] = &[
     "RiReplay15Line",
     "RiReplay30Line",
     "RiReplay5Line",
+    "RiReplyLine",
     "RiResetLeftLine",
     "RiResetRightLine",
     "RiRestaurantLine",

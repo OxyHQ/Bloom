@@ -1,3 +1,4 @@
+import { InputPlate } from '../text-field/InputPlate';
 import { ComposerLoaderPaintContext, ComposerLoaderRadiusContext } from './context';
 import { Surface } from '../surface';
 import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
@@ -14,7 +15,7 @@ import Animated, {
 import Svg, { Defs, FeGaussianBlur, Filter, G, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { BUTTON_SHADOW } from '../button/shared';
-import { LensMaterialProvider, useLensAvailable } from '../floating/lens/lens-material';
+import { useLensAvailable } from '../floating/lens/lens-material';
 import { useTheme } from '../theme/use-theme';
 import { useSvgIdPrefix } from '../styles/svg-id';
 import {
@@ -221,18 +222,12 @@ function ComposerLoaderComponent({
   return (
     <View style={[styles.root, style]} testID={testID}>
       {surface ? (
-        <View
-          aria-hidden
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, surfaceStyle]}
+        <InputPlate
+          surface={Surface}
+          radius={cornerRadius}
+          style={surfaceStyle}
           testID={testID ? `${testID}-surface` : undefined}
-        >
-          {/* Paint in place under the editor. Its caret and the individual menu
-              triggers stay in the content layer above the glass. */}
-          <LensMaterialProvider value="surface">
-            <Surface material="lens" radius={cornerRadius} style={styles.plate} />
-          </LensMaterialProvider>
-        </View>
+        />
       ) : null}
 
       <Animated.View
@@ -343,7 +338,6 @@ function ComposerLoaderComponent({
 }
 
 const styles = StyleSheet.create({
-  plate: { width: '100%', height: '100%' },
   root: { position: 'relative' },
   clip: { overflow: 'hidden' },
   content: { position: 'relative' },

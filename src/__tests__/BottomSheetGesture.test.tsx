@@ -66,14 +66,15 @@ function bodyDrag(view: View): Recorded {
 }
 
 /** The sheet's transform, as its last render drew it. */
-function sheetTransform(view: View): { translateY: number; scale: number } {
+function sheetTransform(view: View): { translateY: number; scale: number; bottom: number } {
   const sheet = detectors(view)[0]?.child;
   const flat = Object.assign(
     {},
     ...[sheet?.props.style].flat(Number.POSITIVE_INFINITY).filter(Boolean),
-  ) as { transform?: Array<Record<string, number>> };
+  ) as { transform?: Array<Record<string, number>>; bottom?: number };
   const transform = flat.transform ?? [];
   return {
+    bottom: flat.bottom ?? 0,
     translateY: transform.find((t) => 'translateY' in t)?.translateY ?? Number.NaN,
     scale: transform.find((t) => 'scale' in t)?.scale ?? Number.NaN,
   };
@@ -251,7 +252,7 @@ describe('BottomSheet drags (manualActivation)', () => {
 });
 
 describe('BottomSheet geometry under a drag', () => {
-  it('the keyboard lifts the dragged sheet by its height', () => {
+  it('the keyboard moves the layout bounds while dragging moves the transform', () => {
     let keyboard!: Reanimated.SharedValue<number>;
     function KeyboardProbe() {
       keyboard = useSheetKeyboardHeight();
@@ -275,7 +276,12 @@ describe('BottomSheet geometry under a drag', () => {
       keyboard.value = 300;
     });
     view.rerender(tree());
-    expect(sheetTransform(view).translateY).toBe(80 - 300);
+    expect(sheetTransform(view)).toMatchObject({ bottom: 300, translateY: 80 });
+    act(() => {
+      keyboard.value = 0;
+    });
+    view.rerender(tree());
+    expect(sheetTransform(view)).toMatchObject({ bottom: 0, translateY: 80 });
   });
 
   it('a viewport footer holds the panel’s bottom edge as the sheet moves down', () => {
@@ -333,14 +339,15 @@ describe('BottomSheet release', () => {
     spring.mockClear();
     swipe(bodyDrag(view), 12, 10);
     expect(onDismiss).not.toHaveBeenCalled();
-    // Mass 0.8, stiffness 300, damping 25: per unit of mass, as the layer plays it.
+    // Mass 0.8, stiffness 300, damping 31 (critical, so a released sheet does not cross its
+    // destination): per unit of mass, as the layer plays it.
     expect(spring).toHaveBeenCalledTimes(1);
     const [target, config] = spring.mock.calls[0] as [number, Record<string, number>];
     expect(target).toBe(0);
     expect(config.velocity).toBe(10);
     expect(config.mass).toBe(1);
     expect(config.stiffness).toBeCloseTo(375, 9);
-    expect(config.damping).toBeCloseTo(31.25, 9);
+    expect(config.damping).toBeCloseTo(38.75, 9);
     redraw();
     expect(sheetTransform(view).translateY).toBe(0);
     spring.mockRestore();

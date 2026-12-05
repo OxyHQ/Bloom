@@ -3,6 +3,7 @@
 // Re-run `bun run generate:exports` (or any `bun run build`) after
 // changing that barrel or the set of web-forked subpaths.
 
+export type { ComposerKeyboardImage, KeyboardImageError } from './keyboard-content/types';
 export { suggestionOptionId } from './suggestion-option-id';
 export { ChatComposer } from './ChatComposer.web';
 export { ComposerBanner } from './ComposerBanner.web';

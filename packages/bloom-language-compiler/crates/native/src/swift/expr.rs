@@ -136,8 +136,16 @@ impl Emitter<'_> {
             }
             ExprKind::ImplicitMember(name) => format!(".{}", kw(&name.name)),
             ExprKind::Binding(path) => {
-                let place: Vec<String> = path.iter().map(|i| kw(&i.name)).collect();
-                format!("${}", place.join("."))
+                let mut projected = String::from("$");
+                for (index, part) in path.iter().enumerate() {
+                    if index == 0 {
+                        projected.push_str(&part.name);
+                    } else {
+                        projected.push('.');
+                        projected.push_str(&kw(&part.name));
+                    }
+                }
+                projected
             }
             ExprKind::KeyPath { root, path, chained } => {
                 let root = root.as_ref().map(|r| r.name.clone()).unwrap_or_default();

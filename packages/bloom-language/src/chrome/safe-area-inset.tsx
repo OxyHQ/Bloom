@@ -1,6 +1,6 @@
 import { type ReactElement, type ReactNode, useContext, useState } from 'react';
 import { type LayoutChangeEvent, StyleSheet, View, type ViewStyle } from 'react-native';
-import { EdgeScrim, SCRIM_TAIL_RATIO } from '@oxy.so/bloom/page-header';
+import { EdgeScrim, SCRIM_TAIL_RATIO } from '@oxy.so/bloom/top-toolbar';
 import { useSurfaceFill } from '@oxy.so/bloom/styles';
 import { type EdgeInsets, SafeAreaInsetsContext } from 'react-native-safe-area-context';
 

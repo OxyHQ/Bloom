@@ -1,4 +1,4 @@
-/** Ticket details use the real Screen viewport and shared header through the Genie transition. */
+/** Ticket details use the real Screen viewport and shared top toolbar through the Genie transition. */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -74,7 +74,7 @@ try {
       assert(geometry.header.right <= width + 1);
       assert(
         geometry.firstContentTop >= geometry.header.bottom - 1,
-        'Initial content clears the measured header',
+        'Initial content clears the measured top toolbar',
       );
       for (const button of geometry.buttons) {
         assert(button.width >= (width === 390 ? 44 : 36));
@@ -115,7 +115,7 @@ try {
       assert.deepEqual(errors, []);
       results.push({ width, theme, geometry, scroll, menu, errors });
       console.log(
-        `PASS ticket ${width}/${theme}: bounded scroll, fixed shared header, favorite, clipboard, menu, Escape and close`,
+        `PASS ticket ${width}/${theme}: bounded scroll, fixed shared top toolbar, favorite, clipboard, menu, Escape and close`,
       );
       await page.close();
     }

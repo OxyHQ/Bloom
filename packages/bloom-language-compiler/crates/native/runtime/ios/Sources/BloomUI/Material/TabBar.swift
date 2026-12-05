@@ -29,6 +29,11 @@ public enum BloomTabBarMetrics {
   public static let margin = 12.0
   public static let rowPadding = 4.0
   public static let maxItemWidth = 88.0
+  public static let bareCellWidth = 108.0
+  public static let bareRailHeight = 50.0
+  public static let bareHighlightWidth = 70.0
+  public static let bareHighlightHeight = 46.0
+  public static let bareBottomGap = 6.0
   public static let minimizedItemWidth = 44.0
   public static let iconSize = 21.0
   public static let labelSize = 9.5
@@ -71,6 +76,7 @@ public struct BloomTabBar: View {
   let minimized: Double
   let haptics: Bool
   let maxWidth: Double
+  let appearance: Tokens.BottomBarStyle
 
   /// The highlight's position, in tabs (fractional while dragged).
   @State private var slide: Double? = nil
@@ -81,7 +87,8 @@ public struct BloomTabBar: View {
   @Environment(\.bloomPalette) private var palette
   @Environment(\.layoutDirection) private var direction
 
-  public init(_ items: [BloomTabItem], selection: Binding<Int>, minimized: Double = 0, haptics: Bool = true, maxWidth: Double = .infinity) {
+  public init(_ items: [BloomTabItem], selection: Binding<Int>, minimized: Double = 0, haptics: Bool = true, maxWidth: Double = .infinity, appearance: Tokens.BottomBarStyle = .glass) {
+    self.appearance = appearance
     self.items = items
     self._selection = selection
     self.minimized = minimized
@@ -91,21 +98,25 @@ public struct BloomTabBar: View {
 
   typealias M = BloomTabBarMetrics
 
+  private var bare: Bool { appearance == .bare }
+  private var railHeight: Double { bare ? M.bareRailHeight : M.height }
+
   public var body: some View {
     GeometryReader { proxy in
       let available = Double(proxy.size.width) - 2 * M.margin
       let count = Double(max(items.count, 1))
-      let outer = min(available, count * M.maxItemWidth + 2 * M.rowPadding, maxWidth)
+      let outer = min(available, count * (bare ? M.bareCellWidth : M.maxItemWidth) + 2 * M.rowPadding, maxWidth)
       let inset = min(M.minimizedInset, max(0, (available - count * M.minimizedItemWidth - 2 * M.rowPadding) / 2)) * minimized
       let width = outer - 2 * inset
-      let height = M.height - (M.height - M.minimizedHeight) * minimized
+      let height = railHeight - (railHeight - M.minimizedHeight) * minimized
       let itemWidth = (width - 2 * M.rowPadding) / count
       let position = slide ?? Double(selection)
       bar(width: width, height: height, itemWidth: itemWidth, position: position)
         .frame(width: CGFloat(width), height: CGFloat(height))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
-    .frame(height: CGFloat(M.height))
+    .frame(height: CGFloat(railHeight))
+    .padding(.bottom, bare ? CGFloat(M.bareBottomGap) : 0)
     .padding(.horizontal, CGFloat(M.margin))
     .bloomHaptic(haptics ? .tap : nil, trigger: ticks)
     .onChange(of: selection) { now in
@@ -115,25 +126,29 @@ public struct BloomTabBar: View {
   }
 
   private func bar(width: Double, height: Double, itemWidth: Double, position: Double) -> some View {
-    let highlight = M.highlightHeight - (M.highlightHeight - M.minimizedHighlightHeight) * minimized
-    let x = M.rowPadding + itemWidth * position
+    let expanded = bare ? M.bareHighlightHeight : M.highlightHeight
+    let highlight = expanded - (expanded - M.minimizedHighlightHeight) * minimized
+    let highlightWidth = bare ? min(itemWidth, M.bareHighlightWidth) : itemWidth
+    let x = M.rowPadding + itemWidth * position + (itemWidth - highlightWidth) / 2
     return SwiftUI.ZStack(alignment: .topLeading) {
       // The highlight: the shadow tone, fully round, under the item it is on.
-      Capsule()
+      if selection >= 0 || dragging { Capsule()
         .fill(SwiftUI.Color.clear)
         .bloomMaterial(.fill(themeKey: "shadow"), in: Capsule())
-        .frame(width: CGFloat(itemWidth), height: CGFloat(highlight))
-        .offset(x: CGFloat(direction == .rightToLeft ? width - x - itemWidth : x), y: CGFloat((height - highlight) / 2))
+        .frame(width: CGFloat(highlightWidth), height: CGFloat(highlight))
+        .offset(x: CGFloat(direction == .rightToLeft ? width - x - highlightWidth : x), y: CGFloat((height - highlight) / 2))
+      }
       SwiftUI.HStack(spacing: 0) {
         ForEach(Array(items.enumerated()), id: \.offset) { index, item in
           cell(item, index: index, position: position, height: highlight)
             .frame(width: CGFloat(itemWidth), height: CGFloat(height))
+            .contentShape(Rectangle())
         }
       }
       .padding(.horizontal, CGFloat(M.rowPadding))
     }
     .frame(width: CGFloat(width), height: CGFloat(height), alignment: .topLeading)
-    .bloomMaterial(.glass(.regular, tint: .card, opacity: MaterialTokens.floatingTint, interactive: true), in: Capsule())
+    .modifier(TabRailMaterial(appearance: appearance))
     .contentShape(Capsule())
     .gesture(scrub(itemWidth: itemWidth, width: width))
   }
@@ -142,28 +157,42 @@ public struct BloomTabBar: View {
     // How near the highlight is (1 on it, 0 a tab or more away): the selected glyph and the
     // active tint cross-fade with it.
     let proximity = 1 - min(abs(position - Double(index)), 1)
-    let active = palette.rgba(.primary)
+    let activeRole: Tokens.Color = bare ? (palette.scheme == .dark ? .white : .black) : .primary
+    let active = palette.rgba(activeRole)
     let inactive = palette.rgba(.foreground)
     let tint = inactive.mixed(with: active, proximity)
     let labelOpacity = max(0, 1 - minimized / 0.4)
     let top = 9 - 2 * minimized
     return SwiftUI.VStack(spacing: CGFloat(M.labelGap)) {
       SwiftUI.ZStack {
-        Icon(item.glyph).opacity(1 - proximity)
-        Icon(item.selectedGlyph).opacity(proximity)
+        (bare ? Icon(item.glyph).size(M.iconSize) : Icon(item.glyph)).opacity(1 - proximity)
+        (bare ? Icon(item.selectedGlyph).size(M.iconSize) : Icon(item.selectedGlyph)).opacity(proximity)
       }
       .frame(width: CGFloat(M.iconSize), height: CGFloat(M.iconSize))
-      .bloomForeground(BloomColor(proximity > 0.5 ? .primary : .foreground))
-      SwiftUI.Text(verbatim: item.title)
+      .bloomForeground(BloomColor(proximity > 0.5 ? activeRole : .foreground))
+      if appearance != .bare { SwiftUI.Text(verbatim: item.title)
         .font(.system(size: CGFloat(M.labelSize), weight: .semibold))
         .foregroundStyle(tint.color)
         .lineLimit(1)
         .opacity(labelOpacity)
+      }
     }
-    .padding(.top, CGFloat(top))
-    .frame(height: CGFloat(height), alignment: .top)
+    .padding(.top, appearance == .bare ? 0 : CGFloat(top))
+    .frame(height: CGFloat(height), alignment: appearance == .bare ? .center : .top)
     .clipped()
+    .overlay(alignment: .top) {
+      if appearance == .bare && dragging && Int(position.rounded()) == index {
+        SwiftUI.Text(verbatim: item.title)
+          .font(.system(.caption, weight: .semibold)).lineLimit(1)
+          .foregroundStyle(palette.rgba(.background).color)
+          .padding(.horizontal, 10).padding(.vertical, 5)
+          .background(palette.rgba(.foreground).color, in: Capsule())
+          .fixedSize().alignmentGuide(.top) { $0[.bottom] + 8 }
+          .allowsHitTesting(false).accessibilityHidden(true)
+      }
+    }
     .accessibilityElement(children: .ignore)
+    .accessibilityAction { selection = index }
     .accessibilityLabel(item.title)
     .accessibilityAddTraits(index == selection ? [.isButton, .isSelected] : .isButton)
   }
@@ -221,6 +250,13 @@ public struct BloomTabBar: View {
         }
         selection = target
       }
+  }
+}
+private struct TabRailMaterial: ViewModifier {
+  let appearance: Tokens.BottomBarStyle
+  @ViewBuilder func body(content: Content) -> some View {
+    if appearance == .bare { content }
+    else { content.bloomMaterial(.glass(.regular, tint: .card, opacity: MaterialTokens.floatingTint, interactive: true), in: Capsule()) }
   }
 }
 #endif

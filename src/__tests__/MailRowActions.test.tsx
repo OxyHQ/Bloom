@@ -111,7 +111,7 @@ describe('MailRow on a touch pointer', () => {
     expect(own).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps an interactive compact footer inside the growing swipe region', () => {
+  it('keeps an interactive compact bottom toolbar inside the growing swipe region', () => {
     const openMessage = jest.fn();
     const openAttachment = jest.fn();
     const screen = mount(

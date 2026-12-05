@@ -2,7 +2,7 @@
   "name": "@oxy.so/bloom",
   "version": "24.5.0",
   "packageManager": "bun@1.4.3",
-  "description": "Bloom UI — Oxy ecosystem component library for React Native + Expo + Web",
+  "description": "Legacy React Native runtime of Bloom: the UI kit for React Native + Expo + Web, and the parity oracle of the Bloom compiler. New apps start with the Bloom language.",
   "main": "lib/commonjs/index.js",
   "module": "lib/module/index.js",
   "types": "lib/typescript/commonjs/index.d.ts",
@@ -1173,37 +1173,37 @@
         "default": "./lib/commonjs/app-shell/hooks/index.js"
       }
     },
-    "./page-header": {
+    "./top-toolbar": {
       "react-native": {
-        "types": "./lib/typescript/module/page-header/index.d.ts",
-        "default": "./src/page-header/index.ts"
+        "types": "./lib/typescript/module/top-toolbar/index.d.ts",
+        "default": "./src/top-toolbar/index.ts"
       },
       "browser": {
-        "types": "./lib/typescript/module/page-header/index.web.d.ts",
-        "import": "./lib/module/page-header/index.web.js",
-        "require": "./lib/commonjs/page-header/index.web.js"
+        "types": "./lib/typescript/module/top-toolbar/index.web.d.ts",
+        "import": "./lib/module/top-toolbar/index.web.js",
+        "require": "./lib/commonjs/top-toolbar/index.web.js"
       },
       "import": {
-        "types": "./lib/typescript/module/page-header/index.d.ts",
-        "default": "./lib/module/page-header/index.js"
+        "types": "./lib/typescript/module/top-toolbar/index.d.ts",
+        "default": "./lib/module/top-toolbar/index.js"
       },
       "require": {
-        "types": "./lib/typescript/commonjs/page-header/index.d.ts",
-        "default": "./lib/commonjs/page-header/index.js"
+        "types": "./lib/typescript/commonjs/top-toolbar/index.d.ts",
+        "default": "./lib/commonjs/top-toolbar/index.js"
       }
     },
-    "./page-footer": {
+    "./bottom-toolbar": {
       "react-native": {
-        "types": "./lib/typescript/module/page-footer/index.d.ts",
-        "default": "./src/page-footer/index.ts"
+        "types": "./lib/typescript/module/bottom-toolbar/index.d.ts",
+        "default": "./src/bottom-toolbar/index.ts"
       },
       "import": {
-        "types": "./lib/typescript/module/page-footer/index.d.ts",
-        "default": "./lib/module/page-footer/index.js"
+        "types": "./lib/typescript/module/bottom-toolbar/index.d.ts",
+        "default": "./lib/module/bottom-toolbar/index.js"
       },
       "require": {
-        "types": "./lib/typescript/commonjs/page-footer/index.d.ts",
-        "default": "./lib/commonjs/page-footer/index.js"
+        "types": "./lib/typescript/commonjs/bottom-toolbar/index.d.ts",
+        "default": "./lib/commonjs/bottom-toolbar/index.js"
       }
     },
     "./bottom-promo": {
@@ -1542,6 +1542,25 @@
       "require": {
         "types": "./lib/typescript/commonjs/voice/index.d.ts",
         "default": "./lib/commonjs/voice/index.js"
+      }
+    },
+    "./composer": {
+      "react-native": {
+        "types": "./lib/typescript/module/composer/index.d.ts",
+        "default": "./src/composer/index.ts"
+      },
+      "browser": {
+        "types": "./lib/typescript/module/composer/index.web.d.ts",
+        "import": "./lib/module/composer/index.web.js",
+        "require": "./lib/commonjs/composer/index.web.js"
+      },
+      "import": {
+        "types": "./lib/typescript/module/composer/index.d.ts",
+        "default": "./lib/module/composer/index.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/composer/index.d.ts",
+        "default": "./lib/commonjs/composer/index.js"
       }
     },
     "./composer-panel": {
@@ -4208,6 +4227,11 @@
     "!**/*.spec.*",
     "!**/*.orig",
     "android",
+    "ios/lens",
+    "ios/keyboard",
+    "ios/progressive-blur",
+    "!ios/keyboard/__tests__",
+    "BloomKeyboardContent.podspec",
     "expo-module.config.json",
     "!android/*/build",
     "!android/*/.gradle",
@@ -4228,6 +4252,9 @@
     "!packages/tree-sitter-bloom"
   ],
   "keywords": [
+    "bloom",
+    "bloom-language",
+    "legacy-runtime",
     "react-native",
     "expo",
     "ui",
@@ -4747,11 +4774,11 @@
       "app-shell/hooks": [
         "./lib/typescript/module/app-shell/hooks/index.d.ts"
       ],
-      "page-header": [
-        "./lib/typescript/module/page-header/index.d.ts"
+      "top-toolbar": [
+        "./lib/typescript/module/top-toolbar/index.d.ts"
       ],
-      "page-footer": [
-        "./lib/typescript/module/page-footer/index.d.ts"
+      "bottom-toolbar": [
+        "./lib/typescript/module/bottom-toolbar/index.d.ts"
       ],
       "bottom-promo": [
         "./lib/typescript/module/bottom-promo/index.d.ts"
@@ -4818,6 +4845,9 @@
       ],
       "voice": [
         "./lib/typescript/module/voice/index.d.ts"
+      ],
+      "composer": [
+        "./lib/typescript/module/composer/index.d.ts"
       ],
       "composer-panel": [
         "./lib/typescript/module/composer-panel/index.d.ts"

@@ -1,7 +1,14 @@
 {
   "name": "@oxy.so/bloom-language",
   "version": "2.15.0",
-  "description": "Bloom's UI language: views as functions, modifiers chained in order, every value a Bloom token. Renders through Bloom's React Native and web components today.",
+  "description": "Bloom's UI language runtime: views as functions, modifiers chained in order, every value a Bloom token. It holds the DOM renderer; its React target, which draws through Bloom's React Native and web components, is the legacy runtime.",
+  "keywords": [
+    "bloom",
+    "bloom-language",
+    "bloomui",
+    "dom",
+    "oxy"
+  ],
   "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
@@ -208,6 +215,20 @@
       "require": {
         "types": "./lib/typescript/commonjs/entries/ai-profile-card.d.ts",
         "default": "./lib/commonjs/entries/ai-profile-card.js"
+      }
+    },
+    "./ambient-field": {
+      "react-native": {
+        "types": "./lib/typescript/module/entries/ambient-field.d.ts",
+        "default": "./src/entries/ambient-field.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/entries/ambient-field.d.ts",
+        "default": "./lib/module/entries/ambient-field.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/entries/ambient-field.d.ts",
+        "default": "./lib/commonjs/entries/ambient-field.js"
       }
     },
     "./ambient-photo": {
@@ -712,6 +733,20 @@
       "require": {
         "types": "./lib/typescript/commonjs/entries/glass-group.d.ts",
         "default": "./lib/commonjs/entries/glass-group.js"
+      }
+    },
+    "./glass-presentation": {
+      "react-native": {
+        "types": "./lib/typescript/module/entries/glass-presentation.d.ts",
+        "default": "./src/entries/glass-presentation.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/entries/glass-presentation.d.ts",
+        "default": "./lib/module/entries/glass-presentation.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/entries/glass-presentation.d.ts",
+        "default": "./lib/commonjs/entries/glass-presentation.js"
       }
     },
     "./home-search": {
@@ -1386,6 +1421,20 @@
         "default": "./lib/commonjs/entries/stepper.js"
       }
     },
+    "./suggestion-stack": {
+      "react-native": {
+        "types": "./lib/typescript/module/entries/suggestion-stack.d.ts",
+        "default": "./src/entries/suggestion-stack.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/entries/suggestion-stack.d.ts",
+        "default": "./lib/module/entries/suggestion-stack.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/entries/suggestion-stack.d.ts",
+        "default": "./lib/commonjs/entries/suggestion-stack.js"
+      }
+    },
     "./table": {
       "react-native": {
         "types": "./lib/typescript/module/entries/table.d.ts",
@@ -1666,18 +1715,18 @@
         "default": "./lib/commonjs/entries/rail.js"
       }
     },
-    "./page-footer": {
+    "./bottom-toolbar": {
       "react-native": {
-        "types": "./lib/typescript/module/entries/page-footer.d.ts",
-        "default": "./src/entries/page-footer.ts"
+        "types": "./lib/typescript/module/entries/bottom-toolbar.d.ts",
+        "default": "./src/entries/bottom-toolbar.ts"
       },
       "import": {
-        "types": "./lib/typescript/module/entries/page-footer.d.ts",
-        "default": "./lib/module/entries/page-footer.js"
+        "types": "./lib/typescript/module/entries/bottom-toolbar.d.ts",
+        "default": "./lib/module/entries/bottom-toolbar.js"
       },
       "require": {
-        "types": "./lib/typescript/commonjs/entries/page-footer.d.ts",
-        "default": "./lib/commonjs/entries/page-footer.js"
+        "types": "./lib/typescript/commonjs/entries/bottom-toolbar.d.ts",
+        "default": "./lib/commonjs/entries/bottom-toolbar.js"
       }
     },
     "./layout": {

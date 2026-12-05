@@ -1,7 +1,7 @@
 import { memo, useInsertionEffect, useState } from 'react';
 import { View } from 'react-native';
 
-import { PageFooter } from '../page-footer';
+import { BottomToolbar } from '../bottom-toolbar';
 import { adoptStyleSheet } from '../styles/adopt-style-sheet';
 import { dataHook } from '../styles/data-hook';
 
@@ -16,7 +16,7 @@ import { IS_WEB } from '../styles/platform';
  * The action bar under a step of a multi-step flow.
  *
  *   bar      1px hairline on top (neutral-200, dark neutral-800), page
- *            background, py 16; the sides are PageFooter's page gutter
+ *            background, py 16; the sides are BottomToolbar's page gutter
  *            (16, 24 from `sm`), so the bar lines up with the content above
  *   left     "Back" — the underlined text action (body-semibold, text-primary);
  *            omitted with `onBack`, and the primary action stays on the right
@@ -25,7 +25,7 @@ import { IS_WEB } from '../styles/platform';
  *   right    primary `Button` at `large` ("Next", "Publish"); `loading` is the
  *            Button's own loading state
  *
- * PageFooter owns placement, occupied bottom edges and native safe area.
+ * BottomToolbar owns placement, occupied bottom edges and native safe area.
  * Screen.bottomBar owns positioning when this footer is composed into its slot.
  */
 
@@ -76,11 +76,11 @@ export function createWizardFooter({ Button }: { Button: typeof import('../butto
     };
 
     return (
-      <PageFooter
+      <BottomToolbar
         testID={testID}
         position={sticky ? 'sticky' : 'inline'}
         scrim="none"
-        // The horizontal inset is PageFooter's own (16, 24 from `sm`), the same
+        // The horizontal inset is BottomToolbar's own (16, 24 from `sm`), the same
         // gutter the page content uses; only the vertical padding is the
         // wizard's, supplied by the bar below.
         contentContainerStyle={{ paddingTop: 0, paddingBottom: 0 }}
@@ -141,7 +141,7 @@ export function createWizardFooter({ Button }: { Button: typeof import('../butto
             {nextLabel}
           </Button>
         </View>
-      </PageFooter>
+      </BottomToolbar>
     );
   }
 

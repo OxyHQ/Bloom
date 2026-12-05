@@ -18,7 +18,7 @@ import {
   Button,
   Divider,
   FAB,
-  Header,
+  TopToolbar,
   HStack,
   Icon,
   Item,
@@ -64,7 +64,7 @@ function Components() {
     <Backdrop>
       {toElement(
         VStack(
-          Header('Notifications')
+          TopToolbar('Notifications')
             .toolbar(
               Button(Icon(RiSearchLine))
                 .style('subtle')
@@ -124,5 +124,5 @@ const meta: Meta<typeof Components> = {
 };
 export default meta;
 
-/** Menu, Button, Header, BottomBar and FAB as the web draws them: Bloom's frosted material, no glass. */
+/** Menu, Button, Top toolbar, BottomBar and FAB as the web draws them: Bloom's frosted material, no glass. */
 export const Web: StoryObj<typeof Components> = {};

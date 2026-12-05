@@ -134,6 +134,10 @@ for name in NAMES:
         sys.exit(f"icons.py: {name}: {path} not found")
     text = path.read_text()
     paths = re.findall(r"path:\s*'([^']+)'", text) or re.findall(r"d:\s*'([^']+)'", text)
+    # Bloom's own glyphs may be several paths (`createMultiPathSVG({ paths: [...] })`: the menu's two bars).
+    block = re.search(r"\bpaths:\s*\[([^\]]*)\]", text, re.S)
+    if block and not paths:
+        paths = re.findall(r"'([^']+)'", block.group(1))
     box = re.search(r"viewBox:\s*'([^']+)'", text)
     stroke = re.search(r"strokeWidth:\s*([0-9.]+)", text)
     vb = box.group(1).split() if box else ["0", "0", "24", "24"]

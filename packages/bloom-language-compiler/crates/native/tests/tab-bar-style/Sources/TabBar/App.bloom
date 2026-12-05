@@ -1,0 +1,40 @@
+public enum Route: Routable {
+  case alia
+  case gemies
+  case activity
+}
+
+public struct App: View {
+  public var body: some View {
+    NavigationStack(
+      root: Route.alia,
+      tabs: [
+        Tab(route: Route.alia, title: "Alia", icon: "sparkling"),
+        Tab(route: Route.gemies, title: "Gemies", icon: "robot2"),
+        Tab(route: Route.activity, title: "Activity", icon: "notification3"),
+      ],
+    ) { route in
+      switch route {
+      case .alia: Page(name: "Alia page")
+      case .gemies: Page(name: "Gemies page")
+      case .activity: Page(name: "Activity page")
+      }
+    }
+    .tabBarStyle(.bare)
+  }
+}
+
+struct Page: View {
+  let name: String
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .sm) {
+        ForEach(Array(0..<40), id: \.self) { i in
+          Text("\(name) row \(i)").padding(.md)
+        }
+      }
+    }
+    .title(name)
+    .underlay(VStack {}.background(.error).frame(width: .full, height: .full))
+  }
+}

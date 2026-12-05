@@ -2,7 +2,7 @@
 
 This is a private test application, excluded from Bloom's published files. It
 mounts the same `templates/material/MaterialScene.tsx` as Storybook: Surface,
-nested Card, Button, BlurIsland, PageHeader, TabBar, menu, Dialog, BottomSheet,
+nested Card, Button, BlurIsland, TopToolbar, TabBar, menu, Dialog, BottomSheet,
 ComposerLoader and AgentChatComposer over solid, striped, bundled-photo and
 moving-photo backgrounds. No product account, router, credentials or business
 request is used. Theme and reduced-transparency switches stay inside this app.

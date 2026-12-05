@@ -116,7 +116,7 @@ it('lets the native screen and its sole scroller contribute content size below t
       <Screen
         scroll="auto"
         testID="native-screen"
-        header={<View />}
+        topToolbar={<View />}
         bottomBar={<View />}
         contentClearance={0}
       >
@@ -131,7 +131,7 @@ it('lets the native screen and its sole scroller contribute content size below t
   expect(panel(view.toJSON()).maxHeight).toBe(732);
   expect(resolvedStyle(view.getByTestId('native-screen').props.style).flexBasis).toBe('auto');
   expect(resolvedStyle(view.getByTestId('native-scroll').props.style).flexBasis).toBe('auto');
-  fireEvent(view.getByTestId('native-screen-header'), 'layout', {
+  fireEvent(view.getByTestId('native-screen-top-toolbar'), 'layout', {
     nativeEvent: { layout: { height: 48 } },
   });
   fireEvent(view.getByTestId('native-screen-bottom'), 'layout', {

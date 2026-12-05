@@ -144,8 +144,8 @@ export interface AppShellDock {
  *   what the nav leaves. Wrap the column in a `ContentPanel` with `panel` and
  *   the page background reads as a gutter around it.
  * - `focus` — a single centred column of `contentWidth` and NO nav: sign-in,
- *   onboarding, a reader. It keeps the header, `topBar`, `bottomBar` and
- *   `floatingAction` slots, so a sign-up flow still gets its footer CTA.
+ *   onboarding, a reader. It keeps the top toolbar, `topBar`, `bottomBar` and
+ *   `floatingAction` slots, so a sign-up flow still gets its bottom toolbar CTA.
  * - `canvas` — the content is the SCREEN: one edge-to-edge area with no reading
  *   column, no max width and no padding, exactly one viewport tall, and the
  *   chrome floats over it. A map, a board, an editor, a photo viewer. Each
@@ -187,8 +187,8 @@ export interface AppShellEngineProps {
   /**
    * Native: keep the shell, navigation and pages inside the device's safe area.
    * The bottom-bar slot still owns its bottom inset; without bottom chrome the
-   * frame reserves it. Descendant PageHeaders inherit that top-edge ownership;
-   * an explicit header safeArea value still wins. Device insets remain available
+   * frame reserves it. Descendant TopToolbars inherit that top-edge ownership;
+   * an explicit top toolbar safeArea value still wins. Device insets remain available
    * to dialogs and other portaled surfaces. Semantic layouts default to true;
    * legacy layouts default to false. No effect on web.
    */
@@ -212,25 +212,25 @@ export interface AppShellEngineProps {
   drawer?: AppShellDrawer;
   /**
    * Heading over the content. Optional: without it (and without `breadcrumb` /
-   * `actions`) the header still renders the menu button while the sidebar is a
-   * drawer, and nothing otherwise. A page with its own `header` opens the
+   * `actions`) the top toolbar still renders the menu button while the sidebar is a
+   * drawer, and nothing otherwise. A page with its own `topToolbar` opens the
    * drawer with `AppShellMenuButton` or `useAppShell()`.
    */
   title?: string;
   /** Breadcrumb trail above the heading (a `Breadcrumb`). */
   breadcrumb?: ReactNode;
-  /** Header actions at the end edge — the right in LTR (`NotificationBell`, buttons). */
+  /** Top toolbar actions at the end edge — the right in LTR (`NotificationBell`, buttons). */
   actions?: ReactNode;
   /**
-   * Replaces the whole header. Put an `AppShellMenuButton` in it to keep the
+   * Replaces the whole top toolbar. Put an `AppShellMenuButton` in it to keep the
    * drawer reachable on narrow screens.
    *
-   * `null` means NO header — the shell draws nothing at all, not even the
+   * `null` means NO top toolbar — the shell draws nothing at all, not even the
    * menu button it would otherwise render for a drawer, because the page has
    * said it owns that corner. Leave the prop off (or `undefined`) to get the
-   * default header.
+   * default top toolbar.
    */
-  header?: ReactNode;
+  topToolbar?: ReactNode;
   /**
    * A second column at the page's end edge — the right in LTR, the left in RTL (a detail panel, activity, a
    * chat). In flow from `asideFrom`; below it, stacked under the content or
@@ -296,7 +296,7 @@ export interface AppShellEngineProps {
    * - `container` — the shell fills its parent and the page scrolls inside its
    *   own `ScrollView`. For a shell embedded in a bounded box.
    * - `fixed` — the shell is exactly one screen tall and NOTHING scrolls: the
-   *   header stays, and the content fills the rest of the height (`flex: 1`),
+   *   top toolbar stays, and the content fills the rest of the height (`flex: 1`),
    *   so the page owns its own scrolling — a chat, a map, a board. On web the
    *   frame is `100dvh`; on native it fills its parent.
    * - `page` — the mode for routes that are `Screen` pages: `document` on web
@@ -374,14 +374,14 @@ export interface AppShellEngineProps {
 
   // -- pinned slots ----------------------------------------------------------
   /**
-   * The phone header: a sibling ABOVE the shell's columns, spanning it edge to
+   * The phone top toolbar: a sibling ABOVE the shell's columns, spanning it edge to
    * edge, pinned to the top (sticky with document scroll). Nothing a consumer
    * writes needs `position: fixed` or a negative margin to be a top bar.
    *
-   * `header` is the in-column page heading and is unaffected; a shell may have
+   * `topToolbar` is the in-column page heading and is unaffected; a shell may have
    * both. NOT drawn under `drawer="reveal"`: that drawer slides the whole page
    * 272px sideways, and a bar pinned to the frame would stay behind while the
-   * page it belongs to left it — so `reveal` keeps its in-column `header`.
+   * page it belongs to left it — so `reveal` keeps its in-column `topToolbar`.
    */
   topBar?: ReactNode;
   /** `compact` (default): only while the nav is a drawer. */
@@ -406,8 +406,8 @@ export interface AppShellEngineProps {
    * - `auto` (default): a sidebar in flow starts its content below their
    *   room, with the controls at its top and its top band a drag region.
    *   Without one (no sidebar, a hidden one or a drawer), a shown `topBar`, or
-   *   else the header, starts after their room and is the drag region. A
-   *   `header={null}` page owns that corner itself (`useWindowControlsRoom`).
+   *   else the top toolbar, starts after their room and is the drag region. A
+   *   `topToolbar={null}` page owns that corner itself (`useWindowControlsRoom`).
    * - `overlay`: full-bleed content (a photo, a video, a map) keeps no room;
    *   the controls float over it on a plate of the surface material.
    *
@@ -452,8 +452,8 @@ export interface AppShellMenuButtonProps {
   testID?: string;
 }
 
-export interface AppShellHeaderProps {
-  /** Optional: a header can be just the menu button, breadcrumb or actions. */
+export interface AppShellTopToolbarProps {
+  /** Optional: a top toolbar can be just the menu button, breadcrumb or actions. */
   title?: string;
   breadcrumb?: ReactNode;
   actions?: ReactNode;
@@ -464,7 +464,7 @@ export interface AppShellHeaderProps {
   /**
    * Whether the hamburger has anything to open. `AppShell` passes its own
    * answer, taken from the shell's MEASURED width and `navFrom`; standalone the
-   * header falls back to the window being narrower than `lg`.
+   * top toolbar falls back to the window being narrower than `lg`.
    */
   showMenu?: boolean;
   /** Names the hamburger (`"Open navigation"` in English). */
@@ -535,7 +535,7 @@ export interface AppShellNavigationProps {
   title?: string;
   breadcrumb?: ReactNode;
   actions?: ReactNode;
-  header?: ReactNode;
+  topToolbar?: ReactNode;
   children?: ReactNode;
   contentMaxWidth?: number | 'none';
   overlay?: ReactNode;
@@ -564,8 +564,8 @@ export interface AppShellPanelProps {
   children?: ReactNode;
   /** Mount inline content even before it becomes visible; hidden content stays inactive. Floating sheets retain their surface lifecycle. */
   keepMounted?: boolean;
-  /** Chrome that spans the panel above its content (a page header, a toolbar). */
-  header?: ReactNode;
+  /** Chrome that spans the panel above its content (a top toolbar, a toolbar). */
+  topToolbar?: ReactNode;
   /**
    * Who scrolls the panel's content. `content` (default): the content does —
    * a `ScreenScrollView`, a `FlatList`, a map, a navigator — and in a growing

@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { Button } from '../button';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { ScrollArea } from '../layout/ScrollArea';
 import { Avatar } from '../avatar/Avatar';
 import { RiCloseLine } from '../icons/remix/RiCloseLine';
@@ -198,7 +198,7 @@ function StoryViewerComponent({
         </View>
       </View>
 
-      <PageHeader
+      <TopToolbar
         onBack={null}
         sticky={false}
         safeArea={false}

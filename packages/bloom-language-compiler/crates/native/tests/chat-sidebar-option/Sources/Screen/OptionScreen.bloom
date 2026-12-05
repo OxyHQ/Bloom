@@ -1,0 +1,16 @@
+private struct Page: View {
+  let open: () -> Void
+  var body: some View {
+    Button("Menu").onPress { open() }
+  }
+}
+public struct OptionScreen: View {
+  @State private var open = false
+  var body: some View {
+    // The controlled state as an option of the shell, not only the `.navOpen` modifier.
+    AiChatShell(Page(open: { open = true }), {
+      sidebar: Text("Chats"),
+      navOpen: $open
+    })
+  }
+}

@@ -184,7 +184,7 @@ const BREADCRUMB = (
 /** Calendar examples use the same application viewport and scroll owner as consumers. */
 function Page({ children }: { children: React.ReactNode }) {
   return (
-    <AppShell header={null} scroll="page" contentMaxWidth="none">
+    <AppShell topToolbar={null} scroll="page" contentMaxWidth="none">
       {children}
     </AppShell>
   );

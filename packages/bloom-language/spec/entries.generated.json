@@ -12,6 +12,7 @@
       "Badge",
       "BottomBar",
       "BottomSheet",
+      "BottomToolbar",
       "Button",
       "ButtonGroup",
       "Command",
@@ -29,7 +30,6 @@
       "Grid",
       "Group",
       "HStack",
-      "Header",
       "Icon",
       "IconCircle",
       "Image",
@@ -45,7 +45,6 @@
       "NavItem",
       "Node",
       "Observable",
-      "PageFooter",
       "Rail",
       "RailItem",
       "RawText",
@@ -68,6 +67,7 @@
       "Tab",
       "Text",
       "Toolbar",
+      "TopToolbar",
       "TransitionValue",
       "TreeFolder",
       "TreeItem",
@@ -199,15 +199,18 @@
       "AiChatCodePanel",
       "AiChatContainer",
       "AiChatGalleryPanel",
-      "AiChatHeader",
       "AiChatMessageLine",
-      "AiChatMobileHeader",
+      "AiChatMobileTopToolbar",
       "AiChatShell",
       "AiChatThread",
+      "AiChatTopToolbar",
       "AiChatUserMessage"
     ],
     "ai-profile-card": [
       "AiProfileCard"
+    ],
+    "ambient-field": [
+      "AmbientField"
     ],
     "ambient-photo": [
       "AmbientPhoto"
@@ -285,10 +288,10 @@
       "ChatDateHeader",
       "ChatEmptyState",
       "ChatFolderTabs",
-      "ChatHeader",
       "ChatInfoPanel",
       "ChatSearchField",
       "ChatSearchResults",
+      "ChatTopToolbar",
       "ContactMessage",
       "DocumentGrid",
       "FileMessage",
@@ -342,6 +345,7 @@
       "ColorSwatchPicker"
     ],
     "composer-panel": [
+      "Composer",
       "ComposerPanel",
       "ComposerPanelStatusTab",
       "ComposerPill"
@@ -428,6 +432,9 @@
     ],
     "glass-group": [
       "GlassGroup"
+    ],
+    "glass-presentation": [
+      "glassPresentationOf"
     ],
     "home-search": [
       "HomeSearchBar",
@@ -690,6 +697,9 @@
       "Stepper",
       "StepperRow"
     ],
+    "suggestion-stack": [
+      "SuggestionStack"
+    ],
     "table": [
       "Table",
       "TableBody",
@@ -773,7 +783,6 @@
       "Grid",
       "Group",
       "HStack",
-      "Header",
       "Icon",
       "IconCircle",
       "Image",
@@ -798,6 +807,7 @@
       "Submenu",
       "Tab",
       "Text",
+      "TopToolbar",
       "VStack",
       "ViewModifier",
       "ZStack",
@@ -878,9 +888,9 @@
       "Rail",
       "RailItem"
     ],
-    "page-footer": [
-      "EdgeScrim",
-      "PageFooter"
+    "bottom-toolbar": [
+      "BottomToolbar",
+      "EdgeScrim"
     ],
     "layout": [
       "AutoHideBar",

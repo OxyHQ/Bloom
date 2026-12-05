@@ -1,0 +1,11 @@
+// A text skeleton's line is its font's (`.font(.md)`), or the height it is given (`.leading("20px")`): the Kotlin
+// Skeleton took neither.
+
+public struct Placeholder: View {
+  public var body: some View {
+    VStack {
+      Skeleton("text").font(.md)
+      Skeleton("text").font(.md).leading("20px")
+    }
+  }
+}

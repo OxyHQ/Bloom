@@ -28,7 +28,7 @@ function ControlledCreator() {
   });
   return (
     <AppShell
-      header={null}
+      topToolbar={null}
       scroll="fixed"
       contentMaxWidth="none"
       panelLayout={{

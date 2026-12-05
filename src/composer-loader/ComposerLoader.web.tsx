@@ -1,3 +1,4 @@
+import { InputPlate } from '../text-field/InputPlate';
 import { ComposerLoaderPaintContext, ComposerLoaderRadiusContext } from './context';
 /**
  * `ComposerLoader` — WEB: the light band laps on CSS keyframes over a DOM
@@ -149,16 +150,12 @@ function ComposerLoaderComponent({
   return (
     <View ref={targetProps.ref} style={[styles.root, style]} testID={testID}>
       {surface ? (
-        <View
-          aria-hidden
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, surfaceStyle]}
+        <InputPlate
+          surface={Surface}
+          radius={cornerRadius}
+          style={surfaceStyle}
           testID={testID ? `${testID}-surface` : undefined}
-        >
-          {/* The plate is the shared Surface, filling its frame (its own class sets `position`,
-              so it cannot be the absolutely-positioned node itself). */}
-          <Surface material="lens" radius={cornerRadius} style={{ flex: 1 }} />
-        </View>
+        />
       ) : null}
 
       <View

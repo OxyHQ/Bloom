@@ -16,9 +16,9 @@ export {
   AiChatMessageLine,
   AiChatStrong,
 } from './AiChatMessages';
-export { AiChatHeaderInset } from './AiChatHeaderInset';
-export { AiChatHeader, AiChatMobileHeader } from './AiChatShell';
-export { useAiChatChromeInsets, useAiChatShell } from './context';
+export { AiChatTopToolbarInset } from './AiChatTopToolbarInset';
+export { AiChatTopToolbar, AiChatMobileTopToolbar } from './AiChatShell';
+export { useAiChatChromeInsets, useAiChatShell, useAiChatShellActions } from './context';
 export type { AiChatChromeInsets, AiChatShellState } from './context';
 export type {
   AiChatAssistantMessageProps,
@@ -40,8 +40,8 @@ export type {
   AiChatImageGenerationProps,
   AiChatLinkChipProps,
   AiChatMessageLineProps,
-  AiChatHeaderProps,
-  AiChatMobileHeaderProps,
+  AiChatTopToolbarProps,
+  AiChatMobileTopToolbarProps,
   AiChatPanelAction,
   AiChatPanelTab,
   AiChatShellLabels,

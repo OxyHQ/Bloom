@@ -22,6 +22,12 @@ object BloomPlatform {
   /** Sets the context: [BloomPlatformInit] does at launch; a host that starts Bloom otherwise calls it first. */
   fun install(context: Context) {
     if (application == null) application = context.applicationContext ?: context
+    // The images the app packs, by their file names in `resources/` of its assets (`resolveImageSource`).
+    so.oxy.bloom.ui.packedImageFiles = {
+      BloomPlatform.context.applicationContext.assets.list("resources")?.toList().orEmpty()
+    }
+    // A `content:` URL (a picked document or photo) is read through the content resolver (an upload streams it).
+    BloomFiles.contentOpener = { url -> BloomPlatform.context.contentResolver.openInputStream(Uri.parse(url)) }
     // An `extern native` module's events (`bloomOnMain`) arrive on the main thread.
     val main = android.os.Looper.getMainLooper()
     val handler = android.os.Handler(main)

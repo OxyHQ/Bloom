@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Image, View, useWindowDimensions, type ViewStyle } from 'react-native';
 
 import { AppShell, AppShellMenuButton, NotificationBell } from '../../src/app-shell';
-import { PageHeader } from '../../src/page-header';
+import { TopToolbar } from '../../src/top-toolbar';
 import { Avatar } from '../../src/avatar';
 import { Breadcrumb, BreadcrumbItem } from '../../src/breadcrumb';
 
@@ -348,8 +348,8 @@ export function DashboardShell({
           account: ACCOUNT,
           team: TEAM,
         }}
-        header={
-          <PageHeader
+        topToolbar={
+          <TopToolbar
             title={title}
             leading={<AppShellMenuButton />}
             subtitle={

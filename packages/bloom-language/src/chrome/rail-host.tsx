@@ -28,10 +28,11 @@ function itemOf(node: Node, render: NodeHostProps['render']): RailItem {
 export function RailHost({ node, render }: NodeHostProps) {
   const values = valuesOf(node);
   const width = values.width as SpaceToken | undefined;
-  const header = values.header as ViewNode | undefined;
+  const topToolbar = values.topToolbar as ViewNode | undefined;
   const selection = values.selection as Binding<string> | undefined;
-  let footer: Child;
-  for (const modifier of node.modifiers) if (modifier.kind === 'footer') footer = modifier.content;
+  let bottomToolbar: Child;
+  for (const modifier of node.modifiers)
+    if (modifier.kind === 'bottomToolbar') bottomToolbar = modifier.content;
   const props: RailProps = defined({
     items: nodesOf(node.children)
       .filter((child) => child.kind === 'railItem')
@@ -39,8 +40,8 @@ export function RailHost({ node, render }: NodeHostProps) {
     onSelect: selection?.[1] ?? NOOP,
     activeId: selection?.[0],
     width: width === undefined ? undefined : resolveSpace(width),
-    header: header ? render(header) : undefined,
-    footer: footer ? render(footer) : undefined,
+    topToolbar: topToolbar ? render(topToolbar) : undefined,
+    bottomToolbar: bottomToolbar ? render(bottomToolbar) : undefined,
     testID: values.testID as string | undefined,
   });
   return <Rail {...props} />;

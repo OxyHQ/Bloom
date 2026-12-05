@@ -32,8 +32,8 @@ fun StepsScreen(steps: Steps, close: () -> Unit, modifier: Modifier = Modifier) 
     confirming = false
   }
   OnBack((if (steps.canGoBack) ({ steps.back() }) else null))
-  ScreenChrome(header = {
-    PageHeader(onBack = (if (steps.canGoBack) ({ steps.back() }) else null))
+  ScreenChrome(topToolbar = {
+    TopToolbar(onBack = (if (steps.canGoBack) ({ steps.back() }) else null))
   }) {
     ScrollView {
       VStack(spacing = Space.md, modifier = modifier) {
@@ -53,8 +53,8 @@ fun StepsScreen(steps: Steps, close: () -> Unit, modifier: Modifier = Modifier) 
 @Composable
 inline fun Sheet(noinline close: () -> Unit, modifier: Modifier = Modifier) {
   OnBack({ close() })
-  ScreenChrome(header = {
-    PageHeader(onBack = { close() })
+  ScreenChrome(topToolbar = {
+    TopToolbar(onBack = { close() })
   }) {
     Text("Sheet", modifier = modifier)
   }

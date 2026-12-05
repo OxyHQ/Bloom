@@ -26,7 +26,7 @@ class GlassLens(val page: GlassBackdrop) {
   private var showsStill = false
   private var recorded = false
   private var quietSince = 0L
-  // When the region was last moved or resized: a region that moves (a lens sliding with its header) takes no stills.
+  // When the region was last moved or resized: a region that moves (a lens sliding with its top toolbar) takes no stills.
   private var placedAt = 0L
   // Bumped whenever the page is shown again: a still asked before then is dropped when it arrives.
   private var generation = 0

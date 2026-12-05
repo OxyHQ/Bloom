@@ -27,7 +27,7 @@ export const screenInsets: EnvironmentKey<ScreenInsets | null> = Object.freeze({
   defaultValue: null,
 });
 
-/** A screen's chrome: its header above and its bottom bar below. */
+/** A screen's chrome: its top toolbar above and its bottom bar below. */
 export interface ScreenInsets {
   readonly top: number;
   readonly bottom: number;

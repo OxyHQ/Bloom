@@ -1,3 +1,8 @@
+import type { KeyboardImageProps } from '../chat-composer/keyboard-content/types';
+export type {
+  ComposerKeyboardImage,
+  KeyboardImageError,
+} from '../chat-composer/keyboard-content/types';
 import type { ComponentRef, ComponentType, ReactNode, RefObject } from 'react';
 import type { StyleProp, TextInput, TextInputKeyPressEvent, ViewStyle } from 'react-native';
 
@@ -256,7 +261,10 @@ export interface ComposerDockProps {
   status?: ReactNode;
 }
 
-export interface ComposerPanelProps extends ComposerPermissionProps, ComposerDockProps {
+export interface ComposerPanelProps
+  extends KeyboardImageProps,
+    ComposerPermissionProps,
+    ComposerDockProps {
   /** Show the microphone control. Default true; hide when the host has no voice integration. */
   showVoice?: boolean;
   /** Controlled draft. */
@@ -427,8 +435,15 @@ export interface ComposerPillLabels {
   retry?: string;
 }
 
-export interface ComposerPillProps extends ComposerPermissionProps, ComposerDockProps {
-  /** Use the messaging bar of ChatComposer with the same field, menus and actions. Defaults to 'pill'. */
+export interface ComposerProps
+  extends KeyboardImageProps,
+    ComposerPermissionProps,
+    ComposerDockProps {
+  /** In pill layout, give the focused editor its own line and group the actions below it. */
+  expandOnFocus?: boolean;
+  /** A host-supplied mode control in the same slot as the permission picker. */
+  modeControl?: ReactNode;
+  /** Use the messaging bar of ChatComposer with the same field, menus and actions. Defaults to 'chat' for Composer and 'pill' for ComposerPill. */
   layout?: 'pill' | 'chat';
   /** With chat layout, the draft’s quote inside the messaging surface. */
   replyPreview?: ReactNode;
@@ -544,6 +559,8 @@ export interface ComposerPillProps extends ComposerPermissionProps, ComposerDock
    * fixed single-line box this had before it could grow.
    */
   maxLines?: number;
+  /** Grow with the draft up to maxLines. False keeps one visible line and scrolls longer text. Defaults to true. */
+  autoGrow?: boolean;
 
   /**
    * Drawn where send would be, while there is nothing to send — no draft and
@@ -612,3 +629,6 @@ export interface ComposerStatusBarProps {
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
+
+/** The original pill entry uses the same properties as Composer. */
+export type ComposerPillProps = ComposerProps;

@@ -3,6 +3,7 @@ import type { StyleProp, TextInput, TextInputProps, ViewStyle } from 'react-nati
 
 import type { ViewStyleProp, TextStyleProp } from '../styles';
 import type { Props as SVGIconProps } from '../icons/shared';
+import type { ControlMaterial } from '../floating/lens/lens-material';
 import type { TextFieldSize } from './shared';
 
 export type { TextFieldSize } from './shared';
@@ -13,6 +14,8 @@ export type TextFieldProps = React.PropsWithChildren<
     chromeStyle?: StyleProp<ViewStyle>;
     /** Insets all decorative chrome while retaining the field and action hit boxes. */
     chromeInset?: number;
+    /** Material for the field plate. Within an existing lens the group owns the surface. */
+    material?: ControlMaterial;
     invalid?: boolean;
     isInvalid?: boolean;
     /**

@@ -52,6 +52,7 @@ function sources(dir: string, out: string[] = []): string[] {
 function code(path: string): string {
   return readFileSync(path, 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^import type [^;]+;/gm, '')
     .replace(/(^|[^:])\/\/.*$/gm, '$1');
 }
 
@@ -86,7 +87,6 @@ it('finds the followers, so the scan is not vacuous', () => {
     'chart-cards/RadarChartCard.tsx',
     'message-media/parts.tsx',
     'overlay/Overlay.tsx',
-    'progressive-blur/ProgressiveBlur.tsx',
     'progressive-blur/ProgressiveBlur.web.tsx',
   ]);
 });

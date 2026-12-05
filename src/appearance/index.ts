@@ -1,5 +1,5 @@
 export { BloomScope } from './BloomScope';
-export { useBloomAppearance, useBloomContentDensity } from './context';
+export { useBloomAppearance, useBloomContentDensity, useBloomControlDensity } from './context';
 export { resolveBloomColors } from './colors';
 export type {
   BloomSize,

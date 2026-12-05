@@ -1,0 +1,35 @@
+public struct ChatChoice: Identifiable, Codable {
+  let id: String
+  let title: String
+}
+private struct DemoChats: View {
+  let rows: [ChatChoice]
+  let select: (String) -> Void
+  var body: some View {
+    VirtualList(rows, { row in
+      Button(row.item.title).onPress { select(row.item.id) }
+    })
+  }
+}
+private struct DemoPage: View {
+  @Binding var draft: String
+  let open: () -> Void
+  var body: some View {
+    VStack {
+      Button("Open chats").onPress { open() }
+      TextEditor($draft).placeholder("Message").rows(1)
+    }.frame(width: .full).padding(.top, "80")
+  }
+}
+public struct DrawerScreen: View {
+  let rows: [ChatChoice]
+  let pick: (String) -> Void
+  @State private var draft = ""
+  @State private var open = false
+  var body: some View {
+    AiChatShell(DemoPage(draft: $draft, open: { open = true }), {
+      sidebar: DemoChats(rows: rows, select: { id in pick(id); open = false }),
+      labels: { closeNavigation: "Close chats" }
+    }).navOpen($open)
+  }
+}

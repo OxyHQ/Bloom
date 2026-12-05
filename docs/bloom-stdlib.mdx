@@ -161,7 +161,7 @@ A glyph of Bloom's icon set, as a value: a struct's `let icon: Glyph`, filled wi
 
 ### `struct EdgeInsets: Equatable`
 
-Insets on each side, in points (SwiftUI's `EdgeInsets`): what `@Environment(\.safeAreaInsets)` reads, the device's safe area as the view is drawn, and `@Environment(\.contentInsets)`, the room a full-bleed view keeps clear: the safe area plus the chrome the screen draws over its content (its header, the bottom bar), the safe area alone outside a screen.
+Insets on each side, in points (SwiftUI's `EdgeInsets`): what `@Environment(\.safeAreaInsets)` reads, the device's safe area as the view is drawn, and `@Environment(\.contentInsets)`, the room a full-bleed view keeps clear: the safe area plus the chrome the screen draws over its content (its top toolbar, the bottom bar), the safe area alone outside a screen.
 
 - `let top: Double`
 - `let leading: Double`
@@ -836,6 +836,15 @@ A status outside 200–299 throws an `HTTPError` (its status and body); a networ
 failure, a timeout or a cancellation throws the platform's error. In `.task { }`,
 pass `cancellation: Task.signal`: leaving the view cancels the request.
 
+A response read as it arrives (a model's answer, server-sent events) is `stream` and
+`streamLines`: each chunk, or each line, reaches a closure while the request is open, and the
+call returns when the body ends:
+
+```swift
+let response = try await api.streamLines(.post, "v1/chat/completions", json: body,
+  cancellation: Task.signal) { line in sse.feed(line) }
+```
+
 ### `struct HTTPReply: Equatable`
 
 What the runtime answers for a request.
@@ -895,9 +904,16 @@ A client for one server: its base URL, the headers every request sends and a tim
 - `func timeout(_ duration: Duration) -> HTTPClient`: The client with this timeout per request.
 - `func url(_ path: String, query: [String: String] = [:]) -> URL`: The URL of `path` (relative to `baseURL`) with `query`.
 - `func send(_ method: HTTPMethod, _ path: String, query: [String: String] = [:], json body: JSONValue? = none, cancellation: TaskSignal? = none) async throws -> HTTPResponse`: One request; throws an `HTTPError` unless its status is 200–299.
+- `func stream(_ method: HTTPMethod, _ path: String, query: [String: String] = [:], json body: JSONValue? = none, cancellation: TaskSignal? = none, onChunk: (String) -> Void) async throws -> HTTPResponse`: One request whose body is read as it arrives: `onChunk` gets each piece of text while the request is open and the call returns the status and headers (its `text` empty) when the body ends. Throws an `HTTPError` (the body read whole) when the status is outside 200–299, and `onChunk` is then never called; a network failure, a timeout or a cancellation (`cancellation`, or the `.task` that leaves) throws the platform's error and stops the body.
+- `func upload(_ method: HTTPMethod = .post, _ path: String, file: URL, name: String = "file", field: String = "file", mimeType: String? = none, fields: [String: String] = [:], query: [String: String] = [:], cancellation: TaskSignal? = none, onProgress: ((Double) -> Void)? = none) async throws -> HTTPResponse`: A file as `multipart/form-data` (`POST` by default): `file`, a `file:`, `content:` or `blob:` URL (a picked document, a captured photo, a recording), is the part `field` (`file`) called `name`, of type `mimeType` (its own when none), and `fields` are the form's text fields (`language`); the client's headers go along (`Authorization`), and its `content-type` is the multipart's own. The file is streamed, not held whole. `onProgress` hears the share of the file sent (0 to 1); `cancellation` (or the `.task` that leaves) stops it. Throws an `HTTPError` unless the status is 200–299.
+- `func streamLines(_ method: HTTPMethod, _ path: String, query: [String: String] = [:], json body: JSONValue? = none, cancellation: TaskSignal? = none, onLine: (String) -> Void) async throws -> HTTPResponse`: `stream`, read a line at a time (`\n` or `\r\n`; a line is whole when it ends): what a server-sent events or a newline-delimited JSON body is read by. A last line with no ending is delivered when the body ends.
 - `func get<T>(_ path: String, as codec: Codec<T>, query: [String: String] = [:], cancellation: TaskSignal? = none) async throws -> T`: `GET path`, its body decoded as a `T`.
 - `func post<B, T>(_ path: String, body: B, encoding: Codec<B>, as codec: Codec<T>, cancellation: TaskSignal? = none) async throws -> T`: `POST path` with `body` (encoded by `encoding`), the answer decoded as a `T`.
 - `func perform(_ method: HTTPMethod, _ path: String, json body: JSONValue? = none, cancellation: TaskSignal? = none) async throws`: `method path` with a JSON body, the answer ignored (`POST /posts/:id/like`).
+
+### `final class HTTPLineSplitter`
+
+Whole lines out of the chunks of a body: the end of a chunk is not the end of a line.
 
 ### `extension Error`
 
@@ -971,6 +987,45 @@ Larger values (documents, caches of responses), by path within the app's storage
 - `func write(_ text: String, to path: String)`: Writes `text` to the file at `path`.
 - `func delete(_ path: String)`: Deletes the file at `path`.
 - `var paths: [String]`: The paths of every file, in no order.
+
+## Bundle
+
+Bloom (app): the running app's own version, the one `App(version:, build:)` of Package.bloom
+declares, readable where the app is written so that no second copy of it is kept.
+
+```swift
+Text("Version \(Bundle.main.version) (\(Bundle.main.build))")
+
+```
+
+Android reads what its manifest holds (`versionName` and `versionCode`, which the build writes
+from the same declaration) and the web build is given it by its entry. An app that is not built
+from a package (a test, a library) has the version "0.0.0" and the build 0.
+
+### `struct Bundle`
+
+The app's bundle: its version and its build number.
+
+- `static let main`: The app that is running.
+- `var version: String`: `App(version: "1.2.0")`: the version people read (major.minor.patch).
+- `var build: Int`: `App(build: 1200)`: the number a store orders releases by (Android's `versionCode`).
+
+## Viewport
+
+Bloom (app): the size class of the window the app is drawn in, for a view that is one thing on a phone and another on a
+desktop or a tablet (a bottom sheet or a menu, a slider or a popover).
+
+```swift
+if Viewport.shared.regular { Menu(…) } else { Slider(…) }
+
+```
+
+`regular` is a window at least 600 points wide (768 CSS pixels on the web) that is driven by a fine pointer on the web;
+anything else (a phone, a touch screen) is compact. It is observed: a view that reads it is drawn again when the window crosses.
+Android reads the width when the app starts; the web follows the window.
+
+### `final class Viewport`
+
 
 ## Pasteboard
 
@@ -1301,6 +1356,267 @@ What an `actor`'s method lowers onto: its calls start one at a time, in call ord
 
 What `.refreshable { await model.refresh() }` lowers onto: the pull sets `state`, which runs `action` and clears it when the action ends (the spinner shows until then).
 
+## WebSocket
+
+Bloom (I/O): `WebSocket`, a connection to a server that talks both ways: text and binary messages
+reach closures as they arrive, and `send` writes while the connection is open.
+
+```swift
+let socket = WebSocket.connect("wss://api.gemies.ai/realtime",
+  headers: ["Authorization": "Bearer \(token)"], cancellation: Task.signal,
+  onOpen: { status = "online" },
+  onMessage: { text in feed.append(text) },
+  onClose: { code, reason in status = "offline" })
+socket.send("{\"op\":\"subscribe\"}")
+socket.close()
+
+```
+
+A connection that ends is over: reconnecting is the program's decision (a new `connect` from `onClose`),
+with the wait it chooses (`WebSocketBackoff`). `cancellation: Task.signal` closes it when the `.task`
+leaves. The closures run on the connection's own thread (Android) or the event loop (the web), as
+`HTTPClient.stream`'s do. A browser's WebSocket cannot send headers: `connect` with any reports it
+through `onError` and `onClose(1006, …)`, and does not connect (carry the credential in the URL or in
+`protocols`).
+
+### `typealias SocketHandle`
+
+The runtime's handle of a connection.
+
+### `struct WebSocket`
+
+A connection to a WebSocket server.
+
+- `let handle: SocketHandle`
+
+### `extension WebSocket`
+
+- `static func connect(_ url: String, headers: [String: String] = [:], protocols: [String] = [], cancellation: TaskSignal? = none, onOpen: () -> Void, onMessage: (String) -> Void, onBinary: ([Int]) -> Void, onClose: (Int, String) -> Void, onError: (String) -> Void) -> WebSocket`: Opens `url` (`ws://` or `wss://`). `onOpen` runs when the handshake completes, `onMessage` for each text message and `onBinary` for each binary one (its bytes as numbers 0 to 255), `onError` with what went wrong, and `onClose` once, last, with the closing code (1006 when the connection dropped) and reason.
+- `func send(_ text: String) -> Bool`: Sends a text message; `false` when the connection is not open.
+- `func sendBytes(_ bytes: [Int]) -> Bool`: Sends a binary message (each number a byte, 0 to 255); `false` when the connection is not open.
+- `func close(code: Int = 1000, reason: String = "")`: Starts closing with `code` (1000, a normal closing, by default) and `reason`; `onClose` runs when it ends.
+- `var isOpen: Bool`: Whether messages can be sent now.
+
+### `struct WebSocketBackoff`
+
+How long to wait before connecting again after the `attempt`th failure in a row (0 for the first): the base doubling to a ceiling, spread by a jitter. A utility, not a policy: the program decides to reconnect, and `delay(afterAttempt:)` is what it waits.  socket = WebSocket.connect(url, …, onClose: { _, _ in attempt += 1 Task.run { _ in try await sleep(for: .seconds(backoff.delay(afterAttempt: attempt))); connect() } }, …)
+
+- `let base: Double`: The first wait, in seconds.
+- `let factor: Double`: What each wait is multiplied by.
+- `let ceiling: Double`: No wait is longer, in seconds.
+- `let jitter: Double`: The share of a wait that varies: 0.5 is ±50 %.
+- `static let realtime`: Gemies' realtime: 1 s doubling to 30 s, ±50 %.
+
+### `extension WebSocketBackoff`
+
+- `func delay(afterAttempt attempt: Int, unit: Double = 0.5) -> Double`: The wait after the `attempt`th failure in a row (0 is the first), in seconds. `unit` (0 to 1) places the wait within its jitter (0.5 is the exact wait); pass `Double.random(in: 0.0...1.0)` for a random one.
+
+## Permissions
+
+Bloom (app): runtime permissions, as the platform asks the person for them.
+
+```swift
+if await Permissions.status(.camera) == .undetermined {
+  let answer = await Permissions.request(.camera)
+  if answer == .blocked { await Permissions.openSettings() }
+}
+
+```
+
+`status` never asks; `request` shows the platform's own prompt when the person can still be asked and answers
+without one otherwise. `.blocked` is a permission the person denied for good (Android's "don't ask again", a
+browser's blocked site): only the system's settings can grant it. The app also declares what it may ask for
+in its manifest (`App(permissions: [.camera, .notifications])`, `Package.bloom`).
+
+On Android each is the platform's (`ActivityResultContracts.RequestPermission`, through the activity the build
+writes); on the web the browser's own: the Permissions API, and for the camera and the microphone, location and
+notifications the prompt their APIs show. The web has no permission for photos (the picker is the permission) and
+none for contacts a page can ask for: `.photos` is always `.granted` and `.contacts` is `.denied` there.
+
+`Permissions.openSettings()` opens the app's own page in the system's settings (Android: `ACTION_APPLICATION_DETAILS_SETTINGS`),
+where a `.blocked` permission can be allowed. A web page cannot open a browser's site settings, so it does nothing there:
+show the person how to allow the site in the browser's address bar.
+
+### `enum Permission`
+
+What a program can ask the person for.
+
+- `case camera`
+- `case microphone`
+- `case photos`
+- `case location`
+- `case contacts`
+- `case notifications`
+
+### `enum PermissionStatus`
+
+The answer to a permission.
+
+- `case undetermined`: The person has not been asked: a `request` will ask.
+- `case granted`: The app may use it.
+- `case denied`: The person said no, and can be asked again.
+- `case blocked`: The person said no for good: only the system's settings can grant it.
+
+### `enum Permissions`
+
+The platform's runtime permissions.
+
+- `static func status(_ permission: Permission) async -> PermissionStatus`: Where `permission` stands now, without asking.
+- `static func request(_ permission: Permission) async -> PermissionStatus`: Asks for `permission` (the platform's prompt, when the person can still be asked) and gives the answer.
+- `static func openSettings() async`: Opens the app's page in the system's settings, where a `.blocked` permission can be allowed (nothing on the web: a page cannot open a browser's site settings).
+
+## Media
+
+Bloom (I/O): photos and the camera, as the platform's own pickers give them.
+
+```swift
+let photos = await PhotoPicker.pick(limit: 4)
+if let photo = photos.first { attach(photo.url, name: photo.name) }
+
+```
+
+`PhotoPicker` is the system's photo picker (Android's `PickVisualMedia`, which needs no permission, and the web's
+file input for images). It gives none when the person cancels; a photo is a `PickedDocument` (Documents.bloom): its
+`url`, `name`, `size` and `mimeType`. The camera itself, live inside the app, is `CameraPreview` (Camera.bloom).
+
+### `enum PhotoPicker`
+
+The system's photo picker.
+
+- `static func pick(limit: Int = 1) async -> [PickedDocument]`: Shows the picker for up to `limit` photos (and videos the person chooses) and gives what they picked: none when they cancel.
+
+## Camera
+
+Bloom (media): the live camera inside the app, as a view the program places and drives.
+
+```swift
+@State private var camera = CameraController()
+...
+CameraPreview(camera: camera).corner(.xl).clipped()
+Button(Icon(.camera)).onPress { Task.run { _ in if let photo = await camera.capture() { attach(photo) } } }
+camera.flip()            // front <-> back
+camera.torch = true      // the torch (the flash held on)
+
+```
+
+The preview is CameraX on Android (camera-view's `PreviewView`, bound to the activity's lifecycle: it stops when the
+view leaves, which is when a sheet that holds it closes) and `getUserMedia` on the web (a `<video>` the browser feeds,
+its tracks stopped the same way). The preview fills its frame cropped (as `.fill`), takes the container's corners
+(`.corner`, `.clipped`) and follows the screen's rotation. A photo is a file the app owns (`CapturedPhoto.url`,
+`size`, `mimeType`) with a small copy for the strip of thumbnails (`thumbnail`).
+
+The camera needs the person's permission: until `Permissions.request(.camera)` is answered with `.granted`, the
+controller's `state` is `.needsPermission` and the view is empty. The build declares the CAMERA permission and a
+non-required camera feature in the manifest of an app that uses this module. The React renderer does not draw it.
+
+### `typealias CameraSession`
+
+The runtime's camera: its bound use cases (Android), its stream (the web).
+
+### `enum CameraFacing`
+
+The camera that faces away from the person, or toward them.
+
+- `case back`
+- `case front`
+
+### `enum CameraFlash`
+
+The flash a photo is taken with.
+
+- `case off`
+- `case on`
+- `case auto`
+
+### `enum CameraState`
+
+Whether the preview is showing.
+
+- `case starting`: The camera is opening.
+- `case ready`: The preview is live and `capture` takes photos.
+- `case needsPermission`: The person has not allowed the camera: ask with `Permissions.request(.camera)`.
+- `case unavailable`: This device has no such camera, or it is in use.
+
+### `struct CapturedPhoto: Equatable`
+
+A photo the camera took, as a file the app owns.
+
+- `let url: URL`: Where it is read from: a `file:` URL on Android, a `blob:` URL on the web.
+- `let name: String`: Its file name.
+- `let size: Int?`: Its size in bytes.
+- `let mimeType: String`: Its MIME type (`image/jpeg`).
+- `let thumbnail: URL?`: A small copy of it (256 across at most), for a strip of the photos taken.
+
+### `extension CapturedPhoto`
+
+- `func dataURL(maxSide: Int = 2048, quality: Double = 0.85) async -> String?`: The photo as a `data:` URL for a request (see `FileData.dataURL`): its longer side is brought down to `maxSide` (2048 by default: a phone's photo is several megabytes) and written as a JPEG at `quality`; none when the file cannot be read.
+
+### `final class CameraController`
+
+The camera the program drives: which one, the flash, the torch and the zoom are values it sets, and `capture()` takes a photo. Hold it in a `@State`; give it to `CameraPreview`.
+
+### `struct CameraPreview: View`
+
+The live preview of a `CameraController`, filling its frame cropped.
+
+- `let camera: CameraController`
+- `var body: some View`
+
+## Audio
+
+Bloom (media): the microphone, recorded to a file the app owns, with the level of the voice as it goes.
+
+```swift
+@State private var levels: [Double] = []
+let recorder = AudioRecorder(onLevel: { level in levels.append(level) })
+...
+switch await recorder.start() {
+case .started: recording = true
+case .blocked: await Permissions.openSettings()
+default: say("The microphone is not available")
+}
+...
+if let clip = await recorder.stop() { upload(clip.url) }     // clip.url is an .m4a (the web's, a .webm)
+recorder.cancel()                                           // stops and throws the clip away
+
+```
+
+`start` asks for the microphone's permission when the person can still be asked (`Permissions.request(.microphone)`);
+the build declares RECORD_AUDIO and a non-required microphone feature in the manifest of an app that uses this module.
+`onLevel` is the voice's level, 0 (silence) to 1, about 25 times a second: dBFS over a -60 floor, as Codex's dictation meter reads
+it (`levelFromDbfs`), for the wave of `Composer(levels:)`. It runs on the recorder's own thread (Android) or the event loop (the
+web), as `WebSocket`'s closures do, so an app appends to its `@State` from it as it does from those.
+
+A clip is AAC in an MPEG-4 file on Android (`audio/mp4`, mono, 64 kbit/s: speech, which the Gemies API transcribes) and Opus in WebM
+on the web (`MediaRecorder`; Safari gives `audio/mp4`). A recording stops by itself at `maxDuration` (five minutes by default, as dictation's).
+
+### `typealias RecorderSession`
+
+The runtime's recorder.
+
+### `enum RecorderStart`
+
+How `start` ended.
+
+- `case started`: The microphone is recording.
+- `case denied`: The person said no, and can be asked again.
+- `case blocked`: The person said no for good: only the system's settings can allow it (`Permissions.openSettings()`).
+- `case unavailable`: There is no microphone, or it is in use.
+
+### `struct RecordedAudio: Equatable`
+
+A recording, as a file the app owns.
+
+- `let url: URL`: Where it is read from: a `file:` URL on Android, a `blob:` URL on the web.
+- `let name: String`: Its file name.
+- `let size: Int?`: Its size in bytes.
+- `let mimeType: String`: Its MIME type (`audio/mp4`, `audio/webm`).
+- `let durationMs: Int`: How long it lasts, in milliseconds.
+
+### `final class AudioRecorder`
+
+The microphone: `start` it, `stop` it for the clip.
+
 ## Regex
 
 Bloom: `Regex`, regular expressions (JS's syntax), in Swift's shape.
@@ -1465,6 +1781,19 @@ The name `Locale.HourCycle` had before types nested.
 ### `func registerLocalizations(_ locale: String, _ catalog: JSONValue)`
 
 Registers a catalog (`bloom build` registers the package's own at startup).
+
+## LocaleObservation
+
+
+### `struct LocaleObservation`
+
+A preferred-locale subscription for renderers that own their own view lifecycle.
+
+- `let state: () -> String`
+- `let dispose: () -> Void`
+
+### `func observeLocalization(_ onChange: () -> Void, _ previous: LocaleObservation?) -> LocaleObservation`
+
 
 ## LocalizationHook
 
@@ -1890,12 +2219,26 @@ A document the person picked.
 
 - `func release()`: Lets go of what the platform holds for the document once the app is done with it (it was uploaded, replaced or discarded): on the web, its `blob:` URL, which keeps the file in the page's memory until then. Call it only after every read of `url` (an upload, a preview) has ended. Android's `content:` grant and iOS's temporary copy need nothing; the system clears them.
 
+### `enum FileData`
+
+A file read into the text a request carries it in: the picked or captured file as a `data:` URL.
+
+- `static func dataURL(of url: URL, mimeType: String? = none, maxSide: Int = 0, quality: Double = 0.85) async -> String?`: The file at `url` (a `PickedDocument`'s, a `CapturedPhoto`'s) as a `data:` URL (`data:image/jpeg;base64,…`), none when it cannot be read.  `maxSide` is for an image: one longer than that (its longer side, in pixels) is scaled down to it, turned upright by its orientation and written as a JPEG at `quality` (0 to 1); 0 leaves the file as it is, whatever it is. A photo straight off a phone's camera is several megabytes, and a request inlines it as base64, a third larger again.
+
+### `extension PickedDocument`
+
+- `func dataURL(maxSide: Int = 0, quality: Double = 0.85) async -> String?`: This document as a `data:` URL (see `FileData.dataURL`): none when it cannot be read.
+
 ### `enum DocumentPicker`
 
 The system's document picker.
 
 - `static func pick(_ types: [UTType] = [.item], allowsMultiple: Bool = false) async throws -> [PickedDocument]`: Shows the picker for `types` (one document, or several with `allowsMultiple`) and gives what the person picked: none when they cancel. It throws when the platform has no picker (a server, a test without one installed).
 - `static func install(_ picker: JSONValue)`: During a port only: the app's own picker, a TS function `(types: string[], multiple: boolean) => Promise<{ uri, name, size?, mimeType? }[]>`, which `pick` calls where Bloom's native module is not in the build (React Native without Bloom's native layer).
+
+### `func pickedDocuments(_ flat: [String]) -> [PickedDocument]`
+
+The native side's four strings per document (URL, name, size, MIME type), as `PickedDocument`s (one whose URL does not parse is left out): what the pickers (`DocumentPicker`, `PhotoPicker`) turn their platform's answer into.
 
 ## DocumentPickerNative
 

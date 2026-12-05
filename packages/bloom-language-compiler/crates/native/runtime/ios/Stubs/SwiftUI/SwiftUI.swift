@@ -120,6 +120,28 @@ public struct ToolbarPlacement: Sendable {
   public static let tabBar = ToolbarPlacement()
   public static let bottomBar = ToolbarPlacement()
 }
+public struct ToolbarItemPlacement: Sendable {
+  public static let navigation = Self()
+  public static let primaryAction = Self()
+  public static let navigationBarLeading = Self()
+  public static let navigationBarTrailing = Self()
+}
+public enum NavigationBarItem {
+  public enum TitleDisplayMode: Sendable { case automatic, inline, large }
+}
+public protocol ToolbarContent {}
+public struct ToolbarItemGroup<Content: View>: ToolbarContent {
+  @MainActor public init(placement: ToolbarItemPlacement, @ViewBuilder content: () -> Content) {}
+}
+public struct _StubToolbarContent: ToolbarContent {}
+@resultBuilder public enum ToolbarContentBuilder {
+  public static func buildBlock<each Item: ToolbarContent>(_ items: repeat each Item) -> _StubToolbarContent { .init() }
+  public static func buildIf<Content: ToolbarContent>(_ content: Content?) -> _StubToolbarContent { .init() }
+}
+@available(iOS 26.0, macOS 26.0, *)
+public struct ScrollEdgeEffectStyle: Hashable, Sendable {
+  public static let soft = Self()
+}
 public enum RoundedCornerStyle: Sendable { case circular, continuous }
 public enum DynamicTypeSize: Sendable, Comparable { case xSmall, small, medium, large, xLarge, xxLarge, xxxLarge, accessibility1, accessibility2, accessibility3, accessibility4, accessibility5 }
 
@@ -718,6 +740,7 @@ extension View {
   public func font(_ font: Font?) -> some View { self }
   public func fontWeight(_ weight: Font.Weight?) -> some View { self }
   public func lineLimit(_ number: Int?) -> some View { self }
+  public func lineLimit(_ limits: ClosedRange<Int>) -> some View { self }
   public func lineSpacing(_ lineSpacing: CGFloat) -> some View { self }
   public func multilineTextAlignment(_ alignment: TextAlignment) -> some View { self }
   public func truncationMode(_ mode: Text.TruncationMode) -> some View { self }
@@ -743,6 +766,7 @@ extension View {
   public func drawingGroup() -> some View { self }
   public func ignoresSafeArea(_ regions: SafeAreaRegions = .all, edges: Edge.Set = .all) -> some View { self }
   public func safeAreaInset<V: View>(edge: VerticalEdge, alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> V) -> some View { self }
+  public func safeAreaBar<V: View>(edge: VerticalEdge, alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> V) -> some View { self }
   public func environment<V>(_ keyPath: WritableKeyPath<EnvironmentValues, V>, _ value: V) -> some View { self }
   public func transformEnvironment<V>(_ keyPath: WritableKeyPath<EnvironmentValues, V>, transform: @escaping (inout V) -> Void) -> some View { self }
   public func onAppear(perform action: (() -> Void)? = nil) -> some View { self }
@@ -776,6 +800,14 @@ extension View {
   public func toolbar(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View { self }
   public func accessibilityIdentifier(_ identifier: String) -> some View { self }
   public func navigationDestination<D: Hashable, C: View>(for data: D.Type, @ViewBuilder destination: @escaping (D) -> C) -> some View { self }
+  public func toolbar<Content: ToolbarContent>(@ToolbarContentBuilder content: () -> Content) -> some View { self }
+  public func toolbarBackground<S: ShapeStyle>(_ style: S, for bars: ToolbarPlacement...) -> some View { self }
+  public func toolbarBackground(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View { self }
+  public func navigationBarTitleDisplayMode(_ displayMode: NavigationBarItem.TitleDisplayMode) -> some View { self }
+  @available(iOS 26.0, macOS 26.0, *)
+  public func scrollEdgeEffectStyle(_ style: ScrollEdgeEffectStyle?, for edges: Edge.Set) -> some View { self }
+  @available(iOS 26.0, macOS 26.0, *)
+  public func scrollEdgeEffectHidden(_ hidden: Bool = true, for edges: Edge.Set = .all) -> some View { self }
   public func toolbar<Content: View>(@ViewBuilder content: () -> Content) -> some View { self }
   public func tabItem<V: View>(@ViewBuilder _ label: () -> V) -> some View { self }
   public func tag<V: Hashable>(_ tag: V) -> some View { self }
@@ -849,9 +881,18 @@ public struct WindowGroup<Content: View>: Scene {
   public init(@ViewBuilder content: () -> Content) {}
 }
 
+public protocol TextFieldStyle {}
+public struct PlainTextFieldStyle: TextFieldStyle { public init() {} }
+extension TextFieldStyle where Self == PlainTextFieldStyle {
+  public static var plain: PlainTextFieldStyle { PlainTextFieldStyle() }
+}
+extension View {
+  public func textFieldStyle<S: TextFieldStyle>(_ style: S) -> some View { self }
+}
 public struct TextField<Label: View>: _PrimitiveView {}
 extension TextField where Label == Text {
   public init<S: StringProtocol>(_ title: S, text: Binding<String>) {}
+  public init<S: StringProtocol>(_ title: S, text: Binding<String>, prompt: Text? = nil, axis: Axis) {}
 }
 
 // ---- preferences, scroll geometry, masks, animation completion (the material's effects) ----

@@ -47,7 +47,7 @@ jest.mock('react-native', () => {
 
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { Field } from '../field';
-import { PageHeaderTitleInput } from '../page-header';
+import { TopToolbarTitleInput } from '../top-toolbar';
 import { CustomColorPicker } from '../agent-creator/CustomColorPicker';
 import { SelectionCard } from '../card';
 import { CardFormNumber } from '../card-form';
@@ -122,8 +122,8 @@ const inputInert = (props: Props) => props.editable === false;
 
 const SUBJECTS: Subject[] = [
   {
-    name: 'page-header',
-    render: (p) => <PageHeaderTitleInput label="Title" testID={TID} {...p} />,
+    name: 'top-toolbar',
+    render: (p) => <TopToolbarTitleInput label="Title" testID={TID} {...p} />,
     ownNameProp: 'accessibilityLabel',
     isInert: inputInert,
     node: 'textInput',

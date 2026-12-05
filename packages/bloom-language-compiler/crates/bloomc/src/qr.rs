@@ -495,8 +495,8 @@ mod tests {
     fn the_format_information_is_a_valid_bch_codeword() {
         let code = encode(b"hello").unwrap();
         let mut bits = 0u32;
-        for i in 0..=5 {
-            bits |= (code.modules[i][8] as u32) << i;
+        for (i, row) in code.modules.iter().enumerate().take(6) {
+            bits |= (row[8] as u32) << i;
         }
         bits |= (code.modules[7][8] as u32) << 6;
         bits |= (code.modules[8][8] as u32) << 7;

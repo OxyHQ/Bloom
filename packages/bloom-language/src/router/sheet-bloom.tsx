@@ -5,7 +5,7 @@
  * `BottomSheet` with that node's options. Its content is built while it is
  * open and stays as it was while it closes.
  */
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BottomSheet, type BottomSheetRef } from '@oxy.so/bloom/bottom-sheet';
 import { Dialog } from '@oxy.so/bloom/dialog';
 
@@ -18,6 +18,8 @@ import {
   type SheetFooter,
   type SheetOptions,
 } from '../node';
+import { glassPresentationOf } from '../glass-presentation';
+import { measureGlassSource, type GlassSourceFrame } from '../motion/presentation-source';
 import { valuesOf } from '../platform/values';
 import { toElement } from '../render';
 import type { DragIndicator, SheetMaterial, SheetSizing } from '../tokens';
@@ -64,15 +66,72 @@ export function SheetHost({ open, content, options }: SheetHostProps) {
  * changes, and a close the sheet made itself (a drag, the backdrop, back)
  * tells the host, whose state still says open.
  */
-function BloomBottomSheet({
-  open,
-  node,
-  onDismiss,
-}: {
+export function BloomBottomSheet(props: {
   open: boolean;
   node: Node;
   onDismiss: (() => void) | undefined;
 }) {
+  const { node } = props;
+  const transition = glassPresentationOf(node);
+  if (transition === 'matchedGeometry') {
+    for (let i = node.modifiers.length - 1; i >= 0; i--) {
+      const member = node.modifiers[i]!;
+      if (member.kind === 'glassID')
+        return <MatchedSheet {...props} id={member.id} namespace={member.namespace} />;
+    }
+  }
+  return <SheetPanel {...props} presentationTransition={transition} />;
+}
+
+function MatchedSheet({
+  id,
+  namespace,
+  ...props
+}: Parameters<typeof BloomBottomSheet>[0] &
+  Pick<Extract<Modifier, { kind: 'glassID' }>, 'id' | 'namespace'>) {
+  const { open } = props;
+  const [captured, setCaptured] = useState<{
+    ready: boolean;
+    source?: ReturnType<typeof measureGlassSource>;
+  }>({ ready: false });
+  useLayoutEffect(() => {
+    if (open) setCaptured({ ready: true, source: measureGlassSource(namespace, id) });
+    else setCaptured((current) => (current.ready ? { ...current, ready: false } : current));
+  }, [open, namespace, id]);
+  const remeasure = useCallback(
+    (receive: (frame: GlassSourceFrame) => void) => {
+      const frame = measureGlassSource(namespace, id)?.frame ?? captured.source?.frame;
+      if (frame) receive(frame);
+    },
+    [namespace, id, captured.source],
+  );
+  return (
+    <SheetPanel
+      {...props}
+      open={open && captured.ready}
+      presentationTransition="matchedGeometry"
+      presentationOrigin={captured.source?.frame}
+      presentationOriginNativeTag={captured.source?.frame.nativeTag}
+      onPresentationOriginCovered={captured.source?.onCovered}
+      measurePresentationOrigin={remeasure}
+    />
+  );
+}
+
+function SheetPanel({
+  open,
+  node,
+  onDismiss,
+  ...presentation
+}: Parameters<typeof BloomBottomSheet>[0] &
+  Pick<
+    import('@oxy.so/bloom/bottom-sheet').BottomSheetProps,
+    | 'presentationTransition'
+    | 'presentationOrigin'
+    | 'presentationOriginNativeTag'
+    | 'measurePresentationOrigin'
+    | 'onPresentationOriginCovered'
+  >) {
   const ref = useRef<BottomSheetRef>(null);
   const openRef = useRef(open);
   openRef.current = open;
@@ -81,11 +140,13 @@ function BloomBottomSheet({
     else ref.current?.dismiss();
   }, [open]);
   const values = valuesOf(node);
-  let footer: Extract<Modifier, { kind: 'footer' }> | undefined;
-  for (const modifier of node.modifiers) if (modifier.kind === 'footer') footer = modifier;
+  let bottomToolbar: Extract<Modifier, { kind: 'bottomToolbar' }> | undefined;
+  for (const modifier of node.modifiers)
+    if (modifier.kind === 'bottomToolbar') bottomToolbar = modifier;
   const dismissDisabled = values.interactiveDismissDisabled as boolean | undefined;
   return (
     <BottomSheet
+      {...presentation}
       ref={ref}
       open={open}
       onDismiss={() => {
@@ -99,8 +160,8 @@ function BloomBottomSheet({
       enablePanDownToClose={dismissDisabled === undefined ? undefined : !dismissDisabled}
       onDismissAttempt={values.onDismissAttempt as (() => boolean) | undefined}
       manualActivation={values.manualActivation as boolean | undefined}
-      footer={footer ? toElement(footer.content) : undefined}
-      footerBehavior={(footer?.options as SheetFooter | undefined)?.behavior}
+      footer={bottomToolbar ? toElement(bottomToolbar.content) : undefined}
+      footerBehavior={(bottomToolbar?.options as SheetFooter | undefined)?.behavior}
       animatedProgress={values.progress as Progress | undefined}
       accessibilityLabel={values.label as string | undefined}
     >

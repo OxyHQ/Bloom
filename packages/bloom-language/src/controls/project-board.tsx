@@ -53,12 +53,12 @@ export type GroupedProjectBoardOptions<Item> = Views<
   LaneRenders
 > &
   Width;
-/** Bloom's ticket board's data; `headerActions` is a language child. */
+/** Bloom's ticket board's data; `toolbarActions` is a language child. */
 export type ProjectBoardTemplateOptions = Omit<
   ProjectBoardTemplateProps,
-  Drawn | 'headerActions'
+  Drawn | 'toolbarActions'
 > & {
-  readonly headerActions?: Child;
+  readonly toolbarActions?: Child;
 };
 
 type CardSlots = 'preview' | 'actions' | 'badges' | 'footer';
@@ -111,7 +111,7 @@ export function BoardDragHandle(content: Child): BoardDragHandleView {
 
 const PROJECT_BOARDS: Record<ProjectBoardKind, ControlRenderer> = {
   projectBoard: product(BloomProjectBoard, {
-    slots: ['headerActions'],
+    slots: ['toolbarActions'],
     lengths: ['columnWidth'],
     renders: [
       'renderCard',

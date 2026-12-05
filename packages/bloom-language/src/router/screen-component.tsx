@@ -16,11 +16,11 @@ import { drawScreen } from './screen-host';
  * branch returns is the screen's content (a `Group` of several
  * views is several of the Screen's children), and the root's
  * screen modifiers are its chrome (`title`, `titleDisplay`, `subtitle`,
- * `header`, `toolbar`, `toolbarLeading`, `onBack`, `backLabel`,
- * `headingLevel`, `footer`, `sheet`, `onReselect`); the root's `testID` names
+ * `topToolbar`, `toolbar`, `toolbarLeading`, `onBack`, `backLabel`,
+ * `headingLevel`, `bottomToolbar`, `sheet`, `onReselect`); the root's `testID` names
  * the screen. A route file default-exports one; a screen a route renders with
- * props (a post's id) takes them as a component does. Bloom's `Screen` draws it; the header is Bloom's
- * PageHeader, and on iOS inside a native stack the system navigation bar.
+ * props (a post's id) takes them as a component does. Bloom's `Screen` draws it; the top toolbar is Bloom's
+ * TopToolbar, and on iOS inside a native stack the system navigation bar.
  *
  * A branch that is not a Screen says so: a root with `.ownScreen()` is a
  * surface of its own (Bloom's `CallScreen`), drawn as it is, and `null` draws

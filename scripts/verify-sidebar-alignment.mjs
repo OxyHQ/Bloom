@@ -62,7 +62,7 @@ try {
   const collapsed = await page.evaluate(() => {
     const sidebar = document.querySelector('[aria-label="Sidebar"]').getBoundingClientRect();
     const selectors = [
-      '[data-testid="sidebar-header-control"] svg',
+      '[data-testid="sidebar-top-toolbar-control"] svg',
       '[data-testid="sidebar-item-home"] svg',
       '[data-testid="sidebar-item-profile"] svg',
       '[aria-label="New post"] svg',
@@ -109,7 +109,7 @@ try {
             const fab = root.querySelector('[aria-label="New post"]')?.getBoundingClientRect();
             const targets = [
               ...root.querySelectorAll(
-                '[data-testid="sidebar-header-control"] svg, [data-testid^="sidebar-item-"] svg, [data-testid="sidebar-logo-icon"], [aria-label="Quick Search"] svg, [role="radio"] svg, [aria-label="Use light mode"] svg, [aria-label="Use dark mode"] svg',
+                '[data-testid="sidebar-top-toolbar-control"] svg, [data-testid^="sidebar-item-"] svg, [data-testid="sidebar-logo-icon"], [aria-label="Quick Search"] svg, [role="radio"] svg, [aria-label="Use light mode"] svg, [aria-label="Use dark mode"] svg',
               ),
             ].filter((el) => !el.parentElement.closest('[inert], [aria-hidden="true"]'));
             const rows = [...root.querySelectorAll('[data-testid^="sidebar-item-"]')].map((el) => {
@@ -141,7 +141,7 @@ try {
               Math.abs(row.width - row.height) <= 1,
               `${size}/${surface}: navigation must remain circular ${JSON.stringify(row)}`,
             );
-          assert(geometry.centers.length >= 4, 'Header and destinations are present');
+          assert(geometry.centers.length >= 4, 'TopToolbar and destinations are present');
           for (const item of geometry.centers)
             assert(
               Math.abs(item.center - geometry.center) <= 1,

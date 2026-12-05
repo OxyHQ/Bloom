@@ -19,19 +19,19 @@ const CHROME = {
   settings: ['settings'],
   sidebar: ['sidebar'],
   rail: ['rail'],
-  'page-footer': ['pageFooter'],
+  'bottom-toolbar': ['bottomToolbar'],
   layout: ['toolbarView', 'autoHideBar', 'resizeHandle', 'stickySection'],
 } as const;
 
 /** The Bloom families only the chrome draws: the core renderer must reach none of them. */
-const CHROME_FAMILIES = ['command', 'settings-modal', 'sidebar', 'rail', 'page-footer'];
+const CHROME_FAMILIES = ['command', 'settings-modal', 'sidebar', 'rail', 'bottom-toolbar'];
 /** The language's chrome hosts, loaded only by their family's module. */
 const CHROME_HOSTS = [
   'chrome/command-host',
   'chrome/settings-host',
   'chrome/sidebar-host',
   'chrome/rail-host',
-  'chrome/page-footer-host',
+  'chrome/bottom-toolbar-host',
   'chrome/layout-hosts',
 ];
 

@@ -24,7 +24,7 @@ public struct FeedShell: View {
           .panelRole(.main)
           .width(mainWidth)
           .keepMounted()
-          .footer { Text("Sign in") },
+          .bottomToolbar { Text("Sign in") },
         Panel(.context) { Text("Right bar") }
           .panelRole(.context)
           .width(contextWidth)

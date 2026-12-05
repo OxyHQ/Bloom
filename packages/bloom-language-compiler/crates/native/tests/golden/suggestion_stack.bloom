@@ -1,0 +1,34 @@
+// The welcome deck: a greeting over cards that fold under the first and open as the page scrolls. Its cards are
+// the app's structs (an `icon` they may leave out), `onSelect` hears the id of the card whose action is pressed, and the
+// app's own views take the place of the greeting (`heading`), a card's cover (`summary`) and an open card (`detail`).
+
+public struct Prompt {
+  let id: String
+  let icon: String
+  let title: String
+  let body: String
+  let actionLabel: String
+}
+
+public struct Welcome: View {
+  let prompts: [Prompt]
+  let onChoose: (String) -> Void
+  @State private var reading = false
+
+  public var body: some View {
+    SuggestionStack(prompts, {
+      greeting: "Hey, night owl",
+      subtitle: "What's keeping you up?",
+      onSelect: { id in onChoose(id) },
+      onReadingChange: { past in reading = past },
+      heading: { Text("Hey").font(.xl) },
+      summary: { card in Text(card.title).lines(1) },
+      detail: { card, choose in
+        VStack {
+          Text(card.body)
+          Button(card.actionLabel).onPress { choose() }
+        }
+      }
+    })
+  }
+}

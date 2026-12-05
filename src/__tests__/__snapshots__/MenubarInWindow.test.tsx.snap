@@ -644,6 +644,7 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
             ]
            },
            {
+            "bottom": 0,
             "maxHeight": 780,
             "height": null
            },
@@ -655,7 +656,8 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
            },
            {
             "backgroundColor": "transparent"
-           }
+           },
+           false
           ]
          },
          "children": [
@@ -1299,6 +1301,7 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
             ]
            },
            {
+            "bottom": 0,
             "maxHeight": 780,
             "height": null
            },
@@ -1310,7 +1313,8 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
            },
            {
             "backgroundColor": "transparent"
-           }
+           },
+           false
           ]
          },
          "children": [
@@ -2446,6 +2450,7 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
             ]
            },
            {
+            "bottom": 0,
             "maxHeight": 780,
             "height": null
            },
@@ -2457,7 +2462,8 @@ exports[`Menubar without the menu-bar capability (native) draws in the window as
            },
            {
             "backgroundColor": "transparent"
-           }
+           },
+           false
           ]
          },
          "children": [

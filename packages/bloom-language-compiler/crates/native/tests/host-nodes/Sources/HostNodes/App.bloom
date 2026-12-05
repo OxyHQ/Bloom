@@ -1,0 +1,42 @@
+public struct App: View {
+  @State private var copied = false
+  @State private var agreed = false
+  @State private var partial = false
+  @State private var always = true
+  @State private var held = "Nothing"
+  @State private var sheetOpen = false
+  public var body: some View {
+    VStack(spacing: .lg) {
+      HStack(spacing: .lg) {
+        Icon(.reply).size(.xl)
+        Icon(.fileCopy).size(.xl)
+        Icon(.checkboxBlankCircle).size(.xl)
+        Icon(.checkboxCircleFill).size(.xl)
+      }
+      Checkbox(Binding(get: agreed, set: { value in agreed = value }), "I agree").description("The terms")
+      Checkbox(Binding(get: partial, set: { value in partial = value }), "Some").indeterminate().size(.lg).tint(.success)
+      Checkbox(Binding(get: always, set: { _ in })).readOnly()
+      Text(agreed ? "Agreed" : "Not agreed")
+      ContextMenu(
+        Text("Press and hold").padding(.md).onPress { held = "Tapped" },
+        Item("Copy").icon(.fileCopy).onPress { held = "Copy" },
+        Item("Reply").icon(.replyLine).onPress { held = "Reply" },
+      )
+      Button(Icon(.add)).style(.subtle).corner(.full).onPress { sheetOpen = true }.label("Open the sheet")
+      Text("Held: \(held)")
+      Spacer()
+    }
+    .padding(.top, "80")
+    .topToolbar(TopToolbar("Nodes"))
+    .sheet(sheetOpen) {
+      BottomSheet {
+        VStack { Text("A panel to the edges") }.frame(width: .full, height: "300")
+      }
+      .dragIndicator(.hidden)
+      .bleed()
+      .presentationCornerRadius(40)
+      .presentationBackground(.card)
+    }
+    .underlay(VStack {}.background(.error).frame(width: .full, height: .full))
+  }
+}

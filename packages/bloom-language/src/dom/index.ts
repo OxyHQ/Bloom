@@ -26,17 +26,36 @@ export {
 } from './environment';
 export { contentInsets, type EdgeInsets, safeAreaInsets, screenInsets } from './insets';
 export { $navigate, routeHref } from './navigate';
-export { Search, SecureField, TextField, type TextBinding } from './text-field';
+export { TopToolbar } from './top-toolbar';
+export {
+  AiChatAssistantMessage,
+  AiChatMessageLine,
+  AiChatUserMessage,
+  AmbientField,
+  ContextMenu,
+  LinearGradient,
+  ScrollArea,
+  SuggestionStack,
+  TabItem,
+  Tabs,
+} from './app-nodes';
+export { barTab, BottomBar, FAB } from './bottom-bar';
+export { bottomToolbarControlEnvironment, BottomToolbar, ToolbarGroup } from './bottom-toolbar';
+export { ChatComposer, Composer, ComposerFocusLayout } from './composer';
+export { Search, SecureField, TextEditor, TextField, type TextBinding } from './text-field';
 export { openURLAction } from './open-url';
 export { Navigation, type Navigate, setNavigator } from './navigation';
-export { Item, Menu, Section } from './menu';
+export { installRoutes, type RouteTable } from './navigator';
+export { Item, Menu, Section, Submenu } from './menu';
 export * from './modifiers';
+export { BottomSheet, m$sheet } from './sheet';
 export {
   Admonition,
   Button,
   Checkbox,
   Dialog,
   Divider,
+  DetentTrack,
   EdgeScrim,
   Group,
   GroupedSection,
@@ -54,6 +73,20 @@ export {
   VStack,
   ZStack,
 } from './nodes';
+export {
+  AgentAvatar,
+  Avatar,
+  Badge,
+  Card,
+  Chip,
+  EmptyState,
+  Image,
+  Skeleton,
+  SkeletonGroup,
+} from './display';
+export { ImageMessage, MessageBubble, TypingBubble } from './chat';
+export { Markdown } from './markdown';
+export { VirtualList } from './list';
 export { Observable } from './observable';
 export {
   $derive,
@@ -62,6 +95,7 @@ export {
   $observed,
   $onChange,
   $r,
+  $screenFocus,
   $signal,
   $task,
   $uniqueId,
@@ -72,3 +106,7 @@ export {
   untrack,
   type Value,
 } from './reactive';
+
+export { KeyboardOverlay } from './keyboard-overlay';
+export { PowerSelector } from './power-selector';
+export { AiChatShell } from './chat-shell';

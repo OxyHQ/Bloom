@@ -75,6 +75,7 @@ import { RiPushpinLine } from '@oxy.so/bloom/icons/RiPushpinLine';
 import { RiQuillPenLine } from '@oxy.so/bloom/icons/RiQuillPenLine';
 import { RiRefreshLine } from '@oxy.so/bloom/icons/RiRefreshLine';
 import { RiRepeat2Line } from '@oxy.so/bloom/icons/RiRepeat2Line';
+import { RiReplyLine } from '@oxy.so/bloom/icons/RiReplyLine';
 import { RiSearchFill } from '@oxy.so/bloom/icons/RiSearchFill';
 import { RiSearchLine } from '@oxy.so/bloom/icons/RiSearchLine';
 import { RiSendPlaneLine } from '@oxy.so/bloom/icons/RiSendPlaneLine';
@@ -184,6 +185,7 @@ export const SF_SYMBOLS: ReadonlyMap<IconComponent, string> = new Map<IconCompon
   [RiQuillPenLine as IconComponent, "square.and.pencil"],
   [RiRefreshLine as IconComponent, "arrow.clockwise"],
   [RiRepeat2Line as IconComponent, "arrow.2.squarepath"],
+  [RiReplyLine as IconComponent, "arrowshape.turn.up.left"],
   [RiSearchFill as IconComponent, "magnifyingglass"],
   [RiSearchLine as IconComponent, "magnifyingglass"],
   [RiSendPlaneLine as IconComponent, "paperplane"],

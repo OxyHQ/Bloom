@@ -15,7 +15,7 @@ return (content: ComposedView): Child => (content.padding("md").background("surf
 }
 
 const $view0 = Button(Text("Loading"));
-const $view1 = Text("Unavailable").header(false);
+const $view1 = Text("Unavailable").topToolbar(false);
 export interface GateProps {
   readonly allow?: boolean;
 }
@@ -25,7 +25,7 @@ const { allow = false } = props;
 const [ready, setReady] = useState<boolean>(false);
 return (content: ComposedView): Child => ((!ready) ? $view0.onPress(() => {
 setReady(true);
-}).header(false) : (!allow) ? $view1 : content);
+}).topToolbar(false) : (!allow) ? $view1 : content);
 }
 
 interface FeedsProps {

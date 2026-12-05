@@ -13,10 +13,10 @@ export interface FeedShellProps {
 export const FeedShell = inlineView(function FeedShell(props: FeedShellProps) {
 "use no memo";
 const { content } = props;
-return AppLayout(content).sidebar($view0.footer((collapsed: boolean): Child => [(collapsed) ? $view1 : [$view2, $view3]]));
+return AppLayout(content).sidebar($view0.bottomToolbar((collapsed: boolean): Child => [(collapsed) ? $view1 : [$view2, $view3]]));
 });
 
-const $view4 = Sidebar().surface("card").footer(Text("v1"));
+const $view4 = Sidebar().surface("card").bottomToolbar(Text("v1"));
 export interface PlainShellProps {
   readonly content: Child;
 }
@@ -33,7 +33,7 @@ return $view5;
 });
 
 const $view6 = Sidebar().surface("docked");
-const footerless = $view6;
+const withoutBottomToolbar = $view6;
 
 export interface BoundShellProps {
   readonly content: Child;
@@ -41,6 +41,6 @@ export interface BoundShellProps {
 export const BoundShell = inlineView(function BoundShell(props: BoundShellProps) {
 "use no memo";
 const { content } = props;
-return AppLayout(content).sidebar(footerless);
+return AppLayout(content).sidebar(withoutBottomToolbar);
 });
 

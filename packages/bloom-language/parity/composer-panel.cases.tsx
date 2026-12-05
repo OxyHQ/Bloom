@@ -1,6 +1,7 @@
 import {
   COMPOSER_PANEL_ADD_MENU,
   COMPOSER_PANEL_PERMISSIONS,
+  Composer,
   ComposerPanel,
   ComposerPanelStatusTab,
   ComposerPill,
@@ -173,4 +174,22 @@ const pills: ParityCase[] = [
   },
 ];
 
-export const COMPOSER_PANEL_CASES: ParityCase[] = [...panels, ...pills];
+export const COMPOSER_PANEL_CASES: ParityCase[] = [
+  {
+    name: 'Composer defaults to the chat layout and keeps a fixed-height editable draft',
+    language: () => toElement(L.Composer(['First\nNext', set], { maxLines: 5 }).autoGrow(false)),
+    bloom: () => (
+      <Composer value={'First\nNext'} onValueChange={set} autoGrow={false} maxLines={5} />
+    ),
+  },
+  {
+    name: 'Composer can put the same controls in an expanding pill',
+    language: () =>
+      toElement(
+        L.Composer(['Draft', set], { layout: 'pill', maxLines: 4, autoGrow: false }).autoGrow(true),
+      ),
+    bloom: () => <Composer value="Draft" onValueChange={set} layout="pill" autoGrow maxLines={4} />,
+  },
+  ...panels,
+  ...pills,
+];

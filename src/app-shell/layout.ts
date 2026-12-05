@@ -111,7 +111,7 @@ export const containerRoot: WebCssStyle = { ...flexFill, height: '100%', overflo
 
 /**
  * Fixed mode: exactly one screen — `100dvh` on web, the parent on native — and
- * nothing scrolls; the content fills the height left under the header.
+ * nothing scrolls; the content fills the height left under the top toolbar.
  */
 export const fixedRoot: WebCssStyle =
   Platform.OS === 'web'

@@ -47,7 +47,7 @@ type Story = StoryObj;
 function ApplicationFrame({ children }: { children: ReactNode }) {
   return (
     <AppShell
-      header={null}
+      topToolbar={null}
       scroll="fixed"
       contentMaxWidth="none"
       panelLayout={{ flow: 'bounded', panels: [{ id: 'workspace', span: 1, content: children }] }}
@@ -303,7 +303,7 @@ export const GalleryPanel: Story = {
 };
 
 /**
- * Both panels for a host with nothing behind their optional controls: no header
+ * Both panels for a host with nothing behind their optional controls: no top toolbar
  * actions, no undo, no download or more on the tiles, and `null` for the
  * Browser and Styles tabs, so neither tab exists.
  */
@@ -330,7 +330,7 @@ export const PanelsWithoutBackend: Story = {
   ),
 };
 
-/** The chat container: breadcrumb header, a thread, and the frosted composer lit while `working`. */
+/** The chat container: breadcrumb top toolbar, a thread, and the frosted composer lit while `working`. */
 export const Container: Story = {
   parameters: { layout: 'fullscreen', controls: { disable: true } },
   render: function Render() {

@@ -1,5 +1,6 @@
 import { Text } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
+import { AiChatContainer, AiChatShell } from '../ai-chat';
 import { BottomBar } from '../bottom-bar';
 import { BottomEdgeProvider, useBottomEdgeInset, useClaimBottomEdge } from '../layout/bottom-edge';
 import { Screen, ScreenScrollView } from '../screen';
@@ -58,4 +59,39 @@ it('still publishes the footprint of an independently positioned BottomBar', () 
   const height = resolvedStyle(tree.getByTestId('bar').props.style).height;
   expect(height).toBeGreaterThan(0);
   expect(tree.getByTestId('edge').props.children).toBe(height);
+});
+
+it('publishes the native shell bar height to the chat composer through its adaptive panel', () => {
+  function Composer() {
+    return <Text testID="composer-edge">{useBottomEdgeInset()}</Text>;
+  }
+  const tree = render(
+    <BloomThemeProvider mode="light">
+      <BottomEdgeProvider>
+        <AiChatShell
+          testID="shell"
+          sidebar={null}
+          mobileSidebar={<Text>Navigation</Text>}
+          bottomBar={
+            <BottomBar
+              testID="destinations"
+              appearance="bare"
+              items={[{ name: 'home', label: 'Home', icon: <Text>H</Text> }]}
+              value="home"
+              onValueChange={() => {}}
+            />
+          }
+        >
+          <AiChatContainer composer={<Composer />}>
+            <Text>Conversation</Text>
+          </AiChatContainer>
+        </AiChatShell>
+      </BottomEdgeProvider>
+    </BloomThemeProvider>,
+  );
+  expect(tree.getAllByTestId('destinations-tab-home')).toHaveLength(1);
+  fireEvent(tree.getByTestId('shell-bottom-bar'), 'layout', {
+    nativeEvent: { layout: { height: 90, width: 390, x: 0, y: 810 } },
+  });
+  expect(tree.getByTestId('composer-edge').props.children).toBe(90);
 });

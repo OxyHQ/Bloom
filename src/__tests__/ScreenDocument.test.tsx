@@ -6,7 +6,7 @@ import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { Screen, useScreen, useScreenWindowScroll } from '../screen';
 import type { ScreenContextValue } from '../screen/context';
 import { ScreenScope } from '../layout/screen-scope';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { resolvedStyle } from './support/rendered-style';
 
 function wrap(children: React.ReactNode) {
@@ -72,7 +72,7 @@ it('gives a restoring document virtualizer sole ownership, then resumes the defa
   }
   const ui = (bound: boolean, pending = true) =>
     wrap(
-      <Screen scroll="content" documentScroll header={<View />} bottomBar={<View />}>
+      <Screen scroll="content" documentScroll topToolbar={<View />} bottomBar={<View />}>
         <Probe />
         {bound && <Virtualizer pending={pending} />}
       </Screen>,
@@ -109,7 +109,7 @@ it('does not adopt another window binding identity after a context update', () =
   }
   const tree = render(
     wrap(
-      <Screen scroll="content" documentScroll testID="page" header={<View />}>
+      <Screen scroll="content" documentScroll testID="page" topToolbar={<View />}>
         <Probe />
         <First />
         <RestoringOwner />
@@ -118,7 +118,9 @@ it('does not adopt another window binding identity after a context update', () =
   );
   // A measurement rerenders both bindings. The first must not capture the
   // last binding's ID and start driving motion during its restoration.
-  fireEvent(tree.getByTestId('page-header'), 'layout', { nativeEvent: { layout: { height: 80 } } });
+  fireEvent(tree.getByTestId('page-top-toolbar'), 'layout', {
+    nativeEvent: { layout: { height: 80 } },
+  });
   scroll(180);
   expect(state.scrollY.value).toBe(180);
   expect(state.collapseTarget.value).toBe(0);
@@ -131,9 +133,9 @@ it('keeps natural document height and reserves measured chrome exactly once', ()
         scroll="content"
         documentScroll
         testID="page"
-        header={<View />}
+        topToolbar={<View />}
         bottomBar={<View />}
-        headerHeight={64}
+        topToolbarHeight={64}
         bottomBarHeight={80}
       >
         <View style={{ height: 1600 }} />
@@ -148,13 +150,15 @@ it('keeps natural document height and reserves measured chrome exactly once', ()
     paddingTop: 64,
     paddingBottom: 96,
   });
-  fireEvent(tree.getByTestId('page-header'), 'layout', { nativeEvent: { layout: { height: 72 } } });
+  fireEvent(tree.getByTestId('page-top-toolbar'), 'layout', {
+    nativeEvent: { layout: { height: 72 } },
+  });
   fireEvent(tree.getByTestId('page-bottom'), 'layout', { nativeEvent: { layout: { height: 90 } } });
   expect(resolvedStyle(tree.getByTestId('page-content').props.style)).toMatchObject({
     paddingTop: 72,
     paddingBottom: 106,
   });
-  expect(resolvedStyle(tree.getByTestId('page-header').props.style)).toMatchObject({
+  expect(resolvedStyle(tree.getByTestId('page-top-toolbar').props.style)).toMatchObject({
     position: 'sticky',
     top: 'var(--bloom-panel-sticky-top, 0px)',
     marginBottom: -72,
@@ -166,7 +170,7 @@ it('keeps natural document height and reserves measured chrome exactly once', ()
   });
 });
 
-it('positions only the header slot while content and standalone headers keep their own sticky behavior', () => {
+it('positions only the top toolbar slot while content and standalone headers keep their own sticky behavior', () => {
   const tree = render(
     wrap(
       <>
@@ -174,40 +178,40 @@ it('positions only the header slot while content and standalone headers keep the
           scroll="content"
           documentScroll
           testID="page"
-          header={<PageHeader testID="managed" title="Managed" />}
+          topToolbar={<TopToolbar testID="managed" title="Managed" />}
         >
-          <PageHeader testID="content-header" title="Content" />
+          <TopToolbar testID="content-top-toolbar" title="Content" />
         </Screen>
-        <PageHeader testID="standalone" title="Standalone" />
+        <TopToolbar testID="standalone" title="Standalone" />
       </>,
     ),
   );
-  expect(resolvedStyle(tree.getByTestId('page-header').props.style)).toMatchObject({
+  expect(resolvedStyle(tree.getByTestId('page-top-toolbar').props.style)).toMatchObject({
     position: 'sticky',
     top: 'var(--bloom-panel-sticky-top, 0px)',
   });
   expect(resolvedStyle(tree.getByTestId('managed').props.style).position).toBe('relative');
-  for (const id of ['content-header', 'standalone'])
+  for (const id of ['content-top-toolbar', 'standalone'])
     expect(resolvedStyle(tree.getByTestId(id).props.style)).toMatchObject({
       position: 'sticky',
       top: 'var(--bloom-panel-sticky-top, 0px)',
     });
 });
 
-it('does not carry a header slot position into an independent overlay or nested Screen', () => {
+it('does not carry a top toolbar slot position into an independent overlay or nested Screen', () => {
   const tree = render(
     wrap(
       <Screen
         scroll="content"
         documentScroll
-        header={
+        topToolbar={
           <>
-            <PageHeader testID="managed" title="Managed" />
+            <TopToolbar testID="managed" title="Managed" />
             <ScreenScope>
-              <PageHeader testID="overlay-header" title="Overlay" />
+              <TopToolbar testID="overlay-top-toolbar" title="Overlay" />
             </ScreenScope>
             <Screen scroll="content">
-              <PageHeader testID="nested-header" title="Nested" />
+              <TopToolbar testID="nested-top-toolbar" title="Nested" />
             </Screen>
           </>
         }
@@ -215,6 +219,6 @@ it('does not carry a header slot position into an independent overlay or nested 
     ),
   );
   expect(resolvedStyle(tree.getByTestId('managed').props.style).position).toBe('relative');
-  for (const id of ['overlay-header', 'nested-header'])
+  for (const id of ['overlay-top-toolbar', 'nested-top-toolbar'])
     expect(resolvedStyle(tree.getByTestId(id).props.style).position).toBe('sticky');
 });

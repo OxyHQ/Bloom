@@ -1,5 +1,5 @@
 import { Screen, useScreen } from '../../src/screen';
-import { PageHeader } from '../../src/page-header';
+import { TopToolbar } from '../../src/top-toolbar';
 import { VirtualList } from '../../src/list/index.web';
 import { BottomBar } from '../../src/bottom-bar/index.web';
 import { Fab } from '../../src/fab/index.web';
@@ -58,8 +58,8 @@ function SystemDemo({
           bottomActionBehavior={bottomActionBehavior}
           testID="system-shell"
           sidebar={{ surface: sidebarSurface }}
-          header={
-            <PageHeader
+          topToolbar={
+            <TopToolbar
               title={scenario === 'form' ? 'Profile' : 'Community'}
               onBack={() => setValue('home')}
               actions={
@@ -147,7 +147,7 @@ function SystemDemo({
                   title: ['A place for new ideas', 'Made with care', 'A small everyday discovery'][
                     i % 3
                   ],
-                  supporting: `Post ${i + 1} · Scroll to check coordinated header and navigation motion.`,
+                  supporting: `Post ${i + 1} · Scroll to check coordinated top toolbar and navigation motion.`,
                   onPress: () => dialog.open(),
                 }))}
               />
@@ -243,8 +243,8 @@ function DocumentListDemo({ count, size, action, bottomActionBehavior }: Args) {
       <View style={{ width: '100%', maxWidth: '100%', alignSelf: 'center' }}>
         <Screen
           documentScroll
-          header={
-            <PageHeader
+          topToolbar={
+            <TopToolbar
               title="Document list"
               onBack={() => window.scrollTo(0, 0)}
               actions={

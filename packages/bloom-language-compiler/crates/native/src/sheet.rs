@@ -1,0 +1,134 @@
+//! Presentation metadata shared by the Compose and SwiftUI emitters.
+use bloom_lang::ast::{Call, Expr, ExprKind, RecordEntry, StmtKind, StrPart};
+
+use crate::view_chain::{constructor, unwind};
+
+pub(crate) struct Presentation<'a> {
+    pub open: &'a Expr,
+    pub body: &'a Call,
+    pub label: Option<&'a Expr>,
+    pub on_dismiss: Option<&'a Expr>,
+    /// Absent uses the raw sheet's attached layout. An omitted argument to `.detached()` means true.
+    pub detached: Option<Option<&'a Expr>>,
+    pub show_drag_indicator: bool,
+    /// `.presentationCornerRadius(34)`: the panel's corner, in points.
+    pub corner_radius: Option<&'a Expr>,
+    /// `.bleed()`: the content runs to the window's edges (no body padding, no width limit) and under the safe area (a camera's
+    /// panel). An omitted argument means true.
+    pub bleed: Option<Option<&'a Expr>>,
+    pub material: Option<&'a str>,
+    pub glass_id: Option<(&'a Expr, &'a Expr)>,
+    pub glass_transition: Option<&'a str>,
+    /// `.presentationBackground(.card)`: the sheet's own fill.
+    pub background: Option<&'a Expr>,
+}
+
+impl<'a> Presentation<'a> {
+    pub fn parse(call: &'a Call) -> Result<Self, String> {
+        let Some((open, rest)) = call.args.split_first() else {
+            return Err("a sheet needs its open state and content".into());
+        };
+        let (closure, options) = match (rest, call.trailing.as_deref()) {
+            ([], Some(body)) => (body, rest),
+            ([content, options @ ..], None) => {
+                let ExprKind::Closure(closure) = &content.value.kind else {
+                    return Err("a native sheet needs a BottomSheet content closure".into());
+                };
+                (closure, options)
+            }
+            _ => return Err("a sheet needs one content closure".into()),
+        };
+        let [statement] = closure.body.as_slice() else {
+            return Err("a native sheet needs one BottomSheet wrapping its content".into());
+        };
+        let (StmtKind::Expr(expr) | StmtKind::Return(Some(expr))) = &statement.kind else {
+            return Err("a native sheet needs a BottomSheet as its content".into());
+        };
+        let chain = unwind(expr);
+        let ExprKind::Call(body) = &chain.base.kind else {
+            return Err("a native sheet needs a BottomSheet as its content".into());
+        };
+        if constructor(chain.base) != Some("BottomSheet") {
+            return Err("a native sheet needs a BottomSheet as its content".into());
+        }
+        let mut sheet = Self {
+            open: &open.value,
+            body,
+            label: None,
+            on_dismiss: None,
+            detached: None,
+            show_drag_indicator: true,
+            corner_radius: None,
+            bleed: None,
+            material: None,
+            glass_id: None,
+            glass_transition: None,
+            background: None,
+        };
+        match options {
+            [] => {}
+            [options] => {
+                let ExprKind::Record(fields) = &options.value.kind else {
+                    return Err("native sheet options must name their title and onDismiss".into());
+                };
+                for field in fields {
+                    let RecordEntry::Field { key, value } = field else {
+                        return Err("spread options in a native sheet".into());
+                    };
+                    match key.name.as_str() {
+                        "title" => sheet.label = Some(value),
+                        "onDismiss" => sheet.on_dismiss = Some(value),
+                        name => return Err(format!("native sheet option `{name}`")),
+                    }
+                }
+            }
+            _ => return Err("extra arguments to a native sheet".into()),
+        }
+        for (name, modifier, _) in chain.mods {
+            let first = modifier.args.first().map(|a| &a.value);
+            match name.name.as_str() {
+                "glassID" => {
+                    let [id, namespace] = modifier.args.as_slice() else {
+                        return Err("glassID requires an ID and a namespace".into());
+                    };
+                    sheet.glass_id = Some((&id.value, &namespace.value));
+                }
+                "glassTransition" => {
+                    let Some(value @ ("matchedGeometry" | "materialize")) = first.and_then(token) else {
+                        return Err("unsupported glass sheet transition".into());
+                    };
+                    sheet.glass_transition = Some(value);
+                }
+                "label" => sheet.label = first,
+                "detached" => sheet.detached = Some(first),
+                "material" => {
+                    let Some(material @ ("surface" | "flat")) = first.and_then(token) else {
+                        return Err("a native sheet material other than surface or flat".into());
+                    };
+                    sheet.material = Some(material);
+                }
+                "dragIndicator" => match first.and_then(token) {
+                    Some("visible") => sheet.show_drag_indicator = true,
+                    Some("hidden") => sheet.show_drag_indicator = false,
+                    _ => return Err("a native sheet drag indicator other than visible or hidden".into()),
+                },
+                "presentationCornerRadius" => sheet.corner_radius = first,
+                "presentationBackground" => sheet.background = first,
+                "bleed" => sheet.bleed = Some(first),
+                other => return Err(format!("BottomSheet.{other} on a native target")),
+            }
+        }
+        Ok(sheet)
+    }
+}
+
+fn token(expr: &Expr) -> Option<&str> {
+    match &expr.kind {
+        ExprKind::ImplicitMember(name) => Some(&name.name),
+        ExprKind::Str { parts, .. } => match parts.as_slice() {
+            [StrPart::Text(s)] => Some(s),
+            _ => None,
+        },
+        _ => None,
+    }
+}

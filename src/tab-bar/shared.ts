@@ -41,6 +41,14 @@ export const BAR_MARGIN = 12;
 export const ROW_PAD_H = 4;
 /** Comfortable ceiling for one expanded tab; the bar grows with its item count. */
 export const MAX_EXPANDED_ITEM_WIDTH = 88;
+/** An icon-only rail keeps the larger hit lane separate from the moving capsule. */
+export const BARE_TAB = {
+  cellWidth: 108,
+  railHeight: 50,
+  highlightWidth: 70,
+  highlightHeight: 46,
+  bottomGap: 6,
+} as const;
 export const LABEL_HEIGHT = 13;
 export const ICON_SIZE = 21;
 /**
@@ -102,9 +110,15 @@ export const LONG_PRESS_MIN_DURATION = 500;
 export function resolveTabBarTheme(
   colors: ThemeColors,
   overrides?: Partial<TabBarTheme>,
+  bareScheme?: 'light' | 'dark',
 ): TabBarTheme {
+  const selectedInk = bareScheme
+    ? bareScheme === 'dark'
+      ? colors.white
+      : colors.black
+    : colors.primary;
   return {
-    activeTint: overrides?.activeTint ?? colors.primary,
+    activeTint: overrides?.activeTint ?? selectedInk,
     inactiveTint: overrides?.inactiveTint ?? colors.text,
     highlight: overrides?.highlight ?? colors.shadow,
     blurTint: overrides?.blurTint ?? colors.card,
@@ -120,19 +134,23 @@ export function resolveTabBarTheme(
  * reanimated dependency array, so a fresh identity per render would re-render
  * every button and rebuild the label mapper for nothing.
  */
-export function useTabBarTheme(overrides?: Partial<TabBarTheme>): TabBarTheme {
-  const { colors } = useTheme();
+export function useTabBarTheme(overrides?: Partial<TabBarTheme>, bare = false): TabBarTheme {
+  const { colors, isDark } = useTheme();
   const { activeTint, inactiveTint, highlight, blurTint } = overrides ?? {};
 
   return useMemo(
     () =>
-      resolveTabBarTheme(colors, {
-        activeTint,
-        inactiveTint,
-        highlight,
-        blurTint,
-      }),
-    [colors, activeTint, inactiveTint, highlight, blurTint],
+      resolveTabBarTheme(
+        colors,
+        {
+          activeTint,
+          inactiveTint,
+          highlight,
+          blurTint,
+        },
+        bare ? (isDark ? 'dark' : 'light') : undefined,
+      ),
+    [colors, isDark, bare, activeTint, inactiveTint, highlight, blurTint],
   );
 }
 

@@ -54,7 +54,7 @@ fn every_text_the_runtime_draws_goes_through_whole_px() {
     }
     let controls = runtime("Controls.kt");
     let editor = function(&controls, "fun TextEditor(");
-    assert!(editor.contains("textStyle = wholePx(Font.body.copy(color = fg)),"), "{editor}");
+    assert!(editor.contains("textStyle = wholePx(style),"), "{editor}");
 }
 
 #[test]

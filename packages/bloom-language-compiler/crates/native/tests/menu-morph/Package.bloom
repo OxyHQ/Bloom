@@ -1,0 +1,8 @@
+let package = Package(
+  name: "MenuMorph",
+  platforms: [.iOS(17), .android(26), .web],
+  app: App(id: "so.bloom.menumorph", version: "0.1.0", build: 1, displayName: "MenuMorph", schemes: ["parity"]),
+  targets: [
+    .app("MenuMorph"),
+  ]
+)

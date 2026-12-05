@@ -1,0 +1,18 @@
+struct MessageOptions {
+  let layout: String
+  let maxLines: Int
+  let onSubmit: (String) -> Void
+}
+public struct Draft: View {
+  @State private var draft = ""
+  let grow: Bool
+  let send: (String) -> Void
+  var body: some View {
+    VStack {
+      Composer($draft)
+      Composer($draft).layout("pill").maxLines(6).expandOnFocus(grow).autoGrow(grow).placeholder("Message").onSubmit { text in send(text) }
+      Composer($draft, MessageOptions(layout: "chat", maxLines: 4, onSubmit: send)).autoGrow(grow)
+      Composer($draft, {layout: "pill", maxLines: 8, expandOnFocus: true, onSubmit: send}).autoGrow(false)
+    }
+  }
+}

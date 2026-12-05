@@ -3,14 +3,14 @@ import { View } from 'react-native';
 import { MapControls, MapLayerPicker } from '@oxy.so/bloom/map-controls';
 import { Text } from '@oxy.so/bloom/typography';
 import { AppShell } from '@oxy.so/bloom/app-shell';
-import { PageHeader } from '@oxy.so/bloom/page-header';
+import { TopToolbar } from '@oxy.so/bloom/top-toolbar';
 import { Screen } from '@oxy.so/bloom/screen';
 
 /** The application supplies a map/board engine with its own gestures. */
 export function Canvas({ canvas }: { canvas: ReactNode }) {
   return (
-    <AppShell header={null} scroll="fixed" contentMaxWidth="none">
-      <Screen scroll="none" header={<PageHeader title="Explore" />}>
+    <AppShell topToolbar={null} scroll="fixed" contentMaxWidth="none">
+      <Screen scroll="none" topToolbar={<TopToolbar title="Explore" />}>
         <View style={{ flex: 1, minHeight: 0 }}>
           {canvas}
           <View style={{ position: 'absolute', top: 16, right: 16 }}>

@@ -164,7 +164,7 @@ const LinkPreviewCardComponent: React.FC<LinkPreviewCardProps> = ({
             styles.cover,
             // Fill-height mode: flex into the card's bounding height (supplied
             // by the consumer via `style`), letting the text block stay a
-            // compact footer. Default mode: fixed intrinsic cover height.
+            // compact bottom toolbar. Default mode: fixed intrinsic cover height.
             coverFill ? styles.coverFill : styles.coverFixed,
             { backgroundColor: tokens.popover },
           ]}

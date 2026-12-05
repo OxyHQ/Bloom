@@ -26,7 +26,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -280,6 +286,7 @@ fun <T : Any> NavigationStack(
   tabs: List<Tab<T>> = emptyList(),
   sheets: List<T> = emptyList(),
   action: Tab<T>? = null,
+  tabBarStyle: BottomBarStyle = BottomBarStyle.glass,
   modifier: Modifier = Modifier,
   content: @Composable (T) -> Unit,
 ) {
@@ -326,14 +333,18 @@ fun <T : Any> NavigationStack(
   Box(modifier.fillMaxSize().background(Colors.page)) {
     // The base: the root, or the tab bar's pages.
     Layer(shown = { cover < 0 }) {
-      // The window's glass of the base (its header, the bar) is out of sight once a screen is
+      // The window's glass of the base (its top toolbar, the bar) is out of sight once a screen is
       // pushed over it, and back once none is.
       val baseVisible = remember(nav) { { nav.entries.isEmpty() } }
-      CompositionLocalProvider(LocalRouteInFront provides (nav.entries.isEmpty()), LocalLayerVisible provides baseVisible) {
+      CompositionLocalProvider(
+        LocalRouteInFront provides (nav.entries.isEmpty()),
+        LocalBackInFront provides (nav.top() == null),
+        LocalLayerVisible provides baseVisible,
+      ) {
         if (tabs.isEmpty()) {
           holder.SaveableStateProvider("root") { Screen { draw(root) } }
         } else {
-          TabPages(nav, tabs, action, holder::SaveableStateProvider, draw)
+          TabPages(nav, tabs, action, tabBarStyle, holder::SaveableStateProvider, draw)
         }
       }
     }
@@ -341,7 +352,13 @@ fun <T : Any> NavigationStack(
       key(entry.key) {
         Layer(shown = { cover <= index }) {
           val visible = remember(entry) { { nav.entries.lastOrNull() === entry || nav.entries.indexOf(entry) == nav.entries.size - 2 && nav.entries.last().leaving } }
-          CompositionLocalProvider(LocalRouteInFront provides (index == nav.entries.lastIndex), LocalLayerVisible provides visible) {
+          val back = remember(nav, entry) { ScreenBack(nav, entry) }
+          CompositionLocalProvider(
+            LocalRouteInFront provides (index == nav.entries.lastIndex),
+            LocalBackInFront provides (nav.top() === entry),
+            LocalScreenBack provides back,
+            LocalLayerVisible provides visible,
+          ) {
             holder.SaveableStateProvider(entry.key) {
               if (entry.sheet) SheetLayer(nav, entry, draw) else PushedLayer(entry, draw)
             }
@@ -351,6 +368,28 @@ fun <T : Any> NavigationStack(
     }
   }
 }
+
+/**
+ * The screen of a stack a view is drawn in, for its `.onBack`: the gesture moves this screen as the
+ * stack's own does ([follow]), and the screen's action decides what happens when it is let go.
+ */
+internal class ScreenBack(private val nav: Navigator, private val entry: RouteEntry) {
+  suspend fun follow(progress: kotlinx.coroutines.flow.Flow<androidx.activity.BackEventCompat>, action: () -> Unit) {
+    try {
+      progress.collect { event -> entry.out.snapTo(event.progress * 0.9f) }
+    } catch (e: CancellationException) {
+      nav.scope?.launch { entry.out.animateTo(0f, Navigator.ENTER) } ?: entry.out.snapTo(0f)
+      throw e
+    }
+    action()
+    // The action may have taken the screen away: it leaves from where the finger let go. If it did
+    // not, the screen comes back.
+    if (!entry.leaving) nav.scope?.launch { entry.out.animateTo(0f, Navigator.ENTER) } ?: entry.out.snapTo(0f)
+  }
+}
+
+/** The screen of a stack in scope, null at the base (the root or a tab's page) and outside a stack. */
+internal val LocalScreenBack = staticCompositionLocalOf<ScreenBack?> { null }
 
 /** A layer of the stack: composed always, measured and drawn only while [shown]. */
 @Composable
@@ -374,6 +413,12 @@ private fun Layer(shown: () -> Boolean, content: @Composable () -> Unit) {
 internal val LocalOwnScreen = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
 
 /**
+ * Whether the screen in scope draws its content under the status bar, because its top toolbar floats over it:
+ * the stack's [Screen] then leaves the status bar's inset to [ScreenChrome], which keeps the first row clear of it.
+ */
+internal val LocalScreenEdge = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
+
+/**
  * Whether a tab page's screen draws its own bar in place of the app's (`.replacesBottomBar()`, set
  * by its [ScreenChrome]): the page then keeps no room for the bar, and the bar is not drawn while
  * the page is in front.
@@ -387,8 +432,16 @@ internal val LocalBarReplaced = staticCompositionLocalOf<androidx.compose.runtim
 @Composable
 private fun Screen(content: @Composable () -> Unit) {
   val own = remember { mutableStateOf(false) }
-  Box(Modifier.fillMaxSize().then(if (own.value) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars))) {
-    CompositionLocalProvider(LocalOwnScreen provides own) { content() }
+  val edge = remember { mutableStateOf(false) }
+  val top = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+  val sides = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
+  // The screen's underlay (`.underlay(…)`) is drawn across the whole window, under the system bars' room its content leaves clear.
+  val underlay = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
+  Box(Modifier.fillMaxSize()) {
+    underlay.value?.let { layer -> ScreenUnderlay(layer) }
+    Box(Modifier.fillMaxSize().then(if (own.value) Modifier else Modifier.windowInsetsPadding(if (edge.value) sides else top))) {
+      CompositionLocalProvider(LocalOwnScreen provides own, LocalScreenEdge provides edge, LocalScreenUnderlay provides underlay) { content() }
+    }
   }
 }
 
@@ -404,12 +457,20 @@ private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit) {
           placeable.placeRelativeWithLayer(0, 0) { translationX = entry.out.value * placeable.width }
         }
       }
-      .background(Colors.page)
-      .windowInsetsPadding(WindowInsets.navigationBars),
-  ) { CompositionLocalProvider(LocalPushedScreen provides true) { Screen { draw(entry.route) } } }
+      .background(Colors.page),
+  ) {
+    // Edge to edge, as a tab's page is: the content runs under the system's navigation bar and a scroll keeps its
+    // last row clear of it ([LocalChromeInsets]); a screen's own bottom toolbar clears the bar itself.
+    val base = LocalChromeInsets.current
+    val bar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val insets = if (bar > base.bottom) base.copy(bottom = bar) else base
+    CompositionLocalProvider(LocalPushedScreen provides true, LocalChromeInsets provides insets) {
+      Screen { draw(entry.route) }
+    }
+  }
 }
 
-/** Whether the screen in scope was pushed over the stack's root (its header sits lower, [ChromeMetrics.pushedLift]). */
+/** Whether the screen in scope was pushed over the stack's root (its top toolbar sits lower, [ChromeMetrics.pushedLift]). */
 internal val LocalPushedScreen = staticCompositionLocalOf { false }
 
 /** A sheet: risen from the bottom over a scrim, below the status bar; a tap on the scrim closes it. */
@@ -458,6 +519,7 @@ private fun <T : Any> TabPages(
   nav: Navigator,
   tabs: List<Tab<T>>,
   action: Tab<T>?,
+  tabBarStyle: BottomBarStyle,
   saved: @Composable (Any, @Composable () -> Unit) -> Unit,
   draw: @Composable (Any) -> Unit,
 ) {
@@ -466,7 +528,7 @@ private fun <T : Any> TabPages(
   // Each page's `.replacesBottomBar()`, kept by route.
   val replaced = remember { mutableMapOf<Any, androidx.compose.runtime.MutableState<Boolean>>() }
   val base = LocalChromeInsets.current
-  val insets = base.copy(bottom = base.bottom + barFootprint())
+  val insets = base.copy(bottom = base.bottom + barFootprint(tabBarStyle))
   Box(Modifier.fillMaxSize()) {
     for (route in visited) {
       key(route) {
@@ -495,6 +557,7 @@ private fun <T : Any> TabPages(
         selected = tabs.indexOfFirst { it.route == nav.selected },
         onSelect = { index -> nav.push(tabs[index].route) },
         action = bar,
+        appearance = tabBarStyle,
         modifier = Modifier.align(Alignment.BottomCenter),
       )
     }
@@ -518,4 +581,27 @@ private fun barItem(title: String, icon: String): BarItem {
   }
   val (line, fill) = Icons.named(icon)
   return BarItem(title, line, fill)
+}
+
+/** An embedded navigation bar sharing the capsule, gesture and tab descriptors of NavigationStack. */
+@Composable
+fun BottomBar(tabs: List<Tab<String>>, selection: so.oxy.bloom.std.Binding<String>?, appearance: BottomBarStyle, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
+  val items = remember(tabs) { tabs.map { barItem(it.title, it.icon) } }
+  if (items.isEmpty() && action == null) return
+  val selected = tabs.indexOfFirst { it.route == selection?.value }
+  val bare = appearance == BottomBarStyle.bare
+  val cellWidth = if (bare) ChromeMetrics.bareCellWidth else ChromeMetrics.maxItem
+  val width = cellWidth * tabs.size + ChromeMetrics.rowPad * 2
+  Row(
+    modifier.fillMaxWidth().padding(bottom = if (bare) ChromeMetrics.bareBottomGap else 0.dp),
+    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(ChromeMetrics.actionGap, Alignment.CenterHorizontally),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    if (items.isNotEmpty()) {
+      Box(Modifier.weight(1f, fill = false)) {
+        TabCapsule(items, selected, { selection?.set(tabs[it].route) }, Modifier.widthIn(max = width).fillMaxWidth(), appearance)
+      }
+    }
+    action?.invoke()
+  }
 }

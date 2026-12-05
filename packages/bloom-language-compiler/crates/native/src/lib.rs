@@ -24,7 +24,9 @@ use bloom_lang::ast::*;
 
 pub mod android;
 pub mod kotlin;
+mod sheet;
 pub mod swift;
+mod view_chain;
 
 /// `text` with each whole identifier `name` replaced by `with`.
 pub(crate) fn replace_ident(text: &str, name: &str, with: &str) -> String {
@@ -585,6 +587,12 @@ pub fn load_with_std(dir: &Path, std: &[&str]) -> Result<Program, Vec<Problem>> 
 /// and `Date`s (`Time`), and log an `@unknownCase` enum's unknown values (`Logger`). `--std JSON`
 /// brings them.
 const STD_DEPENDS: &[(&str, &[&str])] = &[
+    ("HTTP", &["JSON"]),
+    ("WebSocket", &["Concurrency", "Time"]),
+    ("Documents", &["URL"]),
+    ("Media", &["Documents", "URL"]),
+    ("Camera", &["URL", "Documents"]),
+    ("Audio", &["URL", "Permissions"]),
     ("JSON", &["Core", "URL", "Time", "Logger"]),
     ("URL", &["Core"]),
     ("Time", &["Core", "Localization"]),
@@ -673,10 +681,12 @@ pub fn load_modules_for_target(
         ..Default::default()
     };
     let mut problems = Vec::new();
-    let mut modules = Vec::new();
+    let mut modules: Vec<Module> = Vec::new();
     let mut decls = Decls::default();
     let mut sets: Vec<(String, Vec<PathBuf>, bool)> = Vec::new();
     let mut dirs: HashMap<String, PathBuf> = HashMap::new();
+    // The modules of the packages it depends on by `path:`: only those something imports are loaded.
+    let mut dependency_modules: BTreeSet<String> = BTreeSet::new();
     // The manifest's app and module targets, with the files the React Native build compiles (every
     // `.bloom` under the target's directory, a nested target's apart), less their `nativeExclude:`.
     if let Ok(graph) = bloom_lang::modules::load(dir).as_ref() {
@@ -692,6 +702,32 @@ pub fn load_modules_for_target(
             module_dirs.retain(|d| !d.starts_with(&target_dir));
             dirs.insert(target.name.clone(), target_dir);
             sets.push((target.name.clone(), graph.files_for(index, true), false));
+        }
+        // The modules of the packages it depends on by `path:` (`.package("OxyCore", path: "../core/bloom")`),
+        // compiled with the app's as modules of its program: a module's Kotlin package is the app's
+        // and its own name, and the closure below keeps the ones the app imports.
+        match bloom_lang::modules::dependency_packages(graph) {
+            Ok(packages) => {
+                for module in packages.into_iter().flat_map(|package| package.modules) {
+                    if sets.iter().any(|(name, _, _)| *name == module.name) {
+                        problems.push(Problem {
+                            file: module.dir.clone(),
+                            span: Span::default(),
+                            message: format!(
+                                "module `{}` of the package `{}` has the name of another module of the program",
+                                module.name, module.package
+                            ),
+                        });
+                        continue;
+                    }
+                    dirs.insert(module.name.clone(), module.dir);
+                    dependency_modules.insert(module.name.clone());
+                    sets.push((module.name, module.files, false));
+                }
+            }
+            Err(message) => {
+                problems.push(Problem { file: manifest_path.clone(), span: Span::default(), message })
+            }
         }
     }
     for module_dir in module_dirs {
@@ -719,6 +755,18 @@ pub fn load_modules_for_target(
             .collect();
         sets.push((bloom_lang::stdlib::MODULE.to_string(), chosen, true));
     }
+    // Without a module named, every module of the program is loaded, and of a dependency the ones they
+    // import: a module of a library that nothing here imports is not this program's, and may not
+    // build against this toolchain.
+    if only.is_none() && !dependency_modules.is_empty() {
+        let own: Vec<String> = sets
+            .iter()
+            .filter(|(n, _, std)| !std && !dependency_modules.contains(n))
+            .map(|(n, _, _)| n.clone())
+            .collect();
+        let keep = module_closure(&sets, &own);
+        sets.retain(|(n, _, std)| *std || !dependency_modules.contains(n) || keep.contains(n));
+    }
     if let Some(only) = only {
         let missing: Vec<&String> = only.iter().filter(|m| !sets.iter().any(|(n, _, _)| n == *m)).collect();
         if !missing.is_empty() {
@@ -738,7 +786,44 @@ pub fn load_modules_for_target(
         let keep = module_closure(&sets, only);
         sets.retain(|(n, _, is_std)| *is_std || keep.contains(n));
     }
-    for (module_name, paths, is_std) in sets {
+    for (module_name, mut paths, is_std) in sets {
+        // The standard-library set follows the app modules. An app links the standard-library
+        // modules it imports (`import Storage` is `.bloom/std/Bloom/Storage.bloom`, whether the
+        // import is in the app's own file or in a dependency's) and the modules those need
+        // (`std_closure`): nothing else is compiled into the app. Only the modules the Android runtime
+        // has Kotlin for are linked (`android::links_std`): `Navigation`'s names are the runtime's stack.
+        if is_std && target == Target::KotlinCompose {
+            let std_dir = bloom_lang::stdlib::dir(dir);
+            // The checker lowers every file's sugar into imports of its own (`Mutation$callAsFunction`
+            // of Data, JSON's codecs): a name with a `$` is that, never one the app wrote.
+            let imported: BTreeSet<String> = modules
+                .iter()
+                .flat_map(|m| &m.files)
+                .flat_map(|f| &f.lowered.imports)
+                .filter(|import| match &import.kind {
+                    bloom_lang::ast::ImportKind::Named(names) => {
+                        names.iter().any(|n| !n.name.name.contains('$'))
+                    }
+                    _ => true,
+                })
+                .filter_map(|import| {
+                    let path = Path::new(&import.source);
+                    if path.extension()? != "bloom" || !path.parent()?.ends_with(".bloom/std/Bloom") {
+                        return None;
+                    }
+                    Some(path.file_stem()?.to_string_lossy().into_owned())
+                })
+                .filter(|module| android::links_std(module))
+                .collect();
+            let wanted: Vec<&str> = imported.iter().map(String::as_str).collect();
+            for module in std_closure(&wanted) {
+                let file = std_dir.join(format!("{module}.bloom"));
+                if file.is_file() && !paths.contains(&file) {
+                    paths.push(file);
+                }
+            }
+            paths.sort();
+        }
         let mut files = Vec::new();
         for path in paths {
             let source = match std::fs::read_to_string(&path) {

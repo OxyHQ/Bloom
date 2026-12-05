@@ -16,7 +16,7 @@ import type { GroupCallBarProps } from './types';
 
 /**
  * `GroupCallBar`: the strip that says a group call is happening, wherever you
- * are in the app — a chat header, a channel, a list row.
+ * are in the app — a chat top toolbar, a channel, a list row.
  *
  *   an IN-APP surface, so it takes the theme and flips with the mode
  *   a live dot + "Ana is speaking" when someone is, else the quiet

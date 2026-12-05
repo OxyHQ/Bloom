@@ -1026,6 +1026,7 @@ impl<'a> Formatter<'a> {
                 }
                 Entry::Member(Member::State(state)) => {
                     let (attr, value) = match state.attr {
+                        StateAttr::Namespace => (text("@Namespace private var "), None),
                         StateAttr::Env => (
                             concat(vec![
                                 text("@Environment("),

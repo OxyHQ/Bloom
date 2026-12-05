@@ -9,14 +9,14 @@ import { PortalProvider, PortalOutlet } from './.source/portal';
 import { SurfaceProvider } from './.source/surfaces';
 import { AppShell } from './.source/app-shell';
 import { Screen, ScreenScrollView } from './.source/screen';
-import { PageHeader } from './.source/page-header';
+import { TopToolbar } from './.source/top-toolbar';
 import { Button } from './.source/button';
 import { Text } from './.source/typography';
 
 function Reading({ title, short = false }: { title: string; short?: boolean }) {
   return (
     <Screen
-      header={<PageHeader title={title} />}
+      header={<TopToolbar title={title} />}
       testID={`native-${title}`}
       onLayout={(event) => {
         // Fixture-only raw Yoga measurement distinguishes allocation from
@@ -63,7 +63,7 @@ export function PanelGroupsLab() {
                     mode: 'split',
                     flow: 'bounded',
                     header: (
-                      <PageHeader
+                      <TopToolbar
                         safeArea={false}
                         title={`Panels ${build.identity.slice(0, 8)}`}
                         actions={

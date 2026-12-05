@@ -1,5 +1,5 @@
 //! The native host's chrome draws its labels in the app's type, as React Native's does: the
-//! header's title is a heading, Bloom's `headline-medium` (React Native's PageHeader default) in
+//! top toolbar's title is a heading, Bloom's `headline-medium` (React Native's TopToolbar default) in
 //! Bloom's display face (`BloomFonts.display()`, BlomusModernus, as React Native's `Text` draws a
 //! heading on a phone), and the tab bar's labels are in the text face (`BloomFonts.sans()`,
 //! Inter), never the platform's Roboto.
@@ -22,14 +22,14 @@ fn function<'a>(text: &'a str, signature: &str) -> &'a str {
 }
 
 #[test]
-fn the_headers_title_is_headline_medium_in_the_display_face() {
+fn the_top_toolbars_title_is_headline_medium_in_the_display_face() {
     let text = chrome();
-    let header = function(&text, "fun PageHeader(");
+    let header = function(&text, "fun TopToolbar(");
     assert!(
         header.contains(
             "Font.headlineMedium.copy(color = Colors.foreground, fontFamily = BloomFonts.display())"
         ),
-        "PageHeader's title is not React Native's headline-medium in the display face:\n{header}"
+        "TopToolbar's title is not React Native's headline-medium in the display face:\n{header}"
     );
 }
 

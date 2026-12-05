@@ -8,6 +8,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { Search } from '../search';
+import { Button } from '../button';
+import { RiSearchLine } from '../icons/remix/RiSearchLine';
 import { sidebarToolbarButton } from './toolbar-button';
 import { useDirectionProps, useIsRtl } from '../hooks/use-is-rtl';
 import { useCommonMessages } from '../locale/common-messages';
@@ -147,19 +149,29 @@ export function SidebarToolbar({ actions = [], search, style, testID }: SidebarT
           IS_WEB ? { width: search.open ? '100%' : webCollapsedWidth } : searchWidth,
         ]}
       >
-        <Search
-          presentation="collapsible"
-          open={search.open}
-          onOpenChange={search.onOpenChange}
-          value={search.value}
-          onValueChange={search.onValueChange}
-          onClearText={() => search.onValueChange('')}
-          clearOnClose
-          label={label}
-          placeholder={search.placeholder ?? label}
-          closeLabel={search.closeLabel ?? common.close}
-          triggerProps={toolButton}
-        />
+        {search.triggerOnly ? (
+          <Button
+            {...toolButton}
+            icon={RiSearchLine}
+            accessibilityLabel={label}
+            aria-expanded={false}
+            onPress={() => search.onOpenChange(true)}
+          />
+        ) : (
+          <Search
+            presentation="collapsible"
+            open={search.open}
+            onOpenChange={search.onOpenChange}
+            value={search.value}
+            onValueChange={search.onValueChange}
+            onClearText={() => search.onValueChange('')}
+            clearOnClose
+            label={label}
+            placeholder={search.placeholder ?? label}
+            closeLabel={search.closeLabel ?? common.close}
+            triggerProps={toolButton}
+          />
+        )}
       </AnimatedView>
     </View>
   );

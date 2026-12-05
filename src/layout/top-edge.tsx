@@ -2,26 +2,26 @@
  * The top edge's OCCUPANCY — the mirror of `bottom-edge.tsx`, for chrome that
  * parks at the TOP of a screen.
  *
- * ## Why a floating header needs it and a bar header does not
+ * ## Why a floating top toolbar needs it and a bar top toolbar does not
  *
- * A header that participates in layout answers this question by existing: the
- * content starts where the header ends, because the header is a sibling above
- * it in a column. A header that OVERLAYS content — the floating presentation,
+ * A top toolbar that participates in layout answers this question by existing: the
+ * content starts where the top toolbar ends, because the top toolbar is a sibling above
+ * it in a column. A top toolbar that OVERLAYS content — the floating presentation,
  * where the page scrolls under translucent islands — occupies no layout space
  * at all, and the first item of the content lands underneath it.
  *
  * Somebody has to pad that content, and there are only three candidates. The
- * app can hardcode a number, which is what every fleet header made its
+ * app can hardcode a number, which is what every fleet top toolbar made its
  * consumers do and which goes wrong the moment a subtitle, a safe-area inset or
- * a larger font changes the height. The header can pad the content, which it
+ * a larger font changes the height. The top toolbar can pad the content, which it
  * cannot do — it does not own it, and often is not even its ancestor. Or the
- * header can declare what it occupies and the content can read it. That is this
+ * top toolbar can declare what it occupies and the content can read it. That is this
  * registry, and it is the same object the bottom edge already uses
  * (`edge-store.ts`), so a reader who knows one knows the other.
  *
  * ## The height is MEASURED, not computed
  *
- * `PageHeader` claims what `onLayout` reports, not a constant plus the insets.
+ * `TopToolbar` claims what `onLayout` reports, not a constant plus the insets.
  * The two disagree in every case the constant was written to survive — a
  * two-line title under an enlarged font, a subtitle that wraps in a long
  * translation, a notch — and the failure of a computed height is silent: the
@@ -33,11 +33,11 @@
  * claimed number on the next. For a scroll container's `paddingTop` that is one
  * frame of content sitting too high, before any scroll has happened.
  *
- * `PageHeader` narrows that frame rather than closing it: it claims its own
+ * `TopToolbar` narrows that frame rather than closing it: it claims its own
  * resting height (the safe-area inset plus the 56pt bar) from the first commit
  * and replaces it with the measured height once `onLayout` reports, so the one
  * bad frame is off by whatever a subtitle or an enlarged font adds rather than
- * by the whole header.
+ * by the whole top toolbar.
  */
 import {
   createContext,
@@ -56,7 +56,7 @@ const TopEdgeContext = createContext<EdgeStore | null>(null);
 /**
  * Wrap the app once — `BloomProvider` already does. A nested provider scopes a
  * subtree to its own claims, which is what a full-screen modal with its own
- * header wants: the content inside it must clear the MODAL's header, not the
+ * top toolbar wants: the content inside it must clear the MODAL's top toolbar, not the
  * screen's.
  */
 export function TopEdgeProvider({ children }: PropsWithChildren) {
@@ -76,7 +76,7 @@ TopEdgeProvider.displayName = 'TopEdgeProvider';
  *
  * `0` outside a provider, and `0` on the first render even inside one — a claim
  * registers in an effect. See the module comment for what that costs and how
- * `PageHeader` narrows it.
+ * `TopToolbar` narrows it.
  */
 export function useTopEdgeInset(): number {
   const store = useContext(TopEdgeContext);

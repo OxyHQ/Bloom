@@ -170,7 +170,7 @@ export function createAppShellPanels(
   /** A panel that is the whole region: grows with a document, fills a bounded one. */
   function SolePanel({
     id,
-    header,
+    topToolbar,
     scroll = 'content',
     appearance,
     chrome,
@@ -215,7 +215,7 @@ export function createAppShellPanels(
             contentStyle={GROW}
           >
             <View testID={testID} style={GROW}>
-              {header}
+              {topToolbar}
               <PanelBody scroll={scroll} bottomReserve={growing ? region.bottomReserve : null}>
                 {children}
               </PanelBody>

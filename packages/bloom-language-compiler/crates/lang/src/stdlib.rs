@@ -24,6 +24,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("JSON.bloom", include_str!("../../../stdlib/Bloom/JSON.bloom")),
     ("HTTP.bloom", include_str!("../../../stdlib/Bloom/HTTP.bloom")),
     ("Storage.bloom", include_str!("../../../stdlib/Bloom/Storage.bloom")),
+    ("Bundle.bloom", include_str!("../../../stdlib/Bloom/Bundle.bloom")),
+    ("Viewport.bloom", include_str!("../../../stdlib/Bloom/Viewport.bloom")),
     ("Pasteboard.bloom", include_str!("../../../stdlib/Bloom/Pasteboard.bloom")),
     // `Pasteboard`'s native interface, which no module imports (`system-clipboard.ts` calls its
     // bridge), so a web build carries no TurboModule.
@@ -34,9 +36,15 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Splash.bloom", include_str!("../../../stdlib/Bloom/Splash.bloom")),
     ("Island.bloom", include_str!("../../../stdlib/Bloom/Island.bloom")),
     ("Concurrency.bloom", include_str!("../../../stdlib/Bloom/Concurrency.bloom")),
+    ("WebSocket.bloom", include_str!("../../../stdlib/Bloom/WebSocket.bloom")),
+    ("Permissions.bloom", include_str!("../../../stdlib/Bloom/Permissions.bloom")),
+    ("Media.bloom", include_str!("../../../stdlib/Bloom/Media.bloom")),
+    ("Camera.bloom", include_str!("../../../stdlib/Bloom/Camera.bloom")),
+    ("Audio.bloom", include_str!("../../../stdlib/Bloom/Audio.bloom")),
     ("Regex.bloom", include_str!("../../../stdlib/Bloom/Regex.bloom")),
     ("Logger.bloom", include_str!("../../../stdlib/Bloom/Logger.bloom")),
     ("Localization.bloom", include_str!("../../../stdlib/Bloom/Localization.bloom")),
+    ("LocaleObservation.bloom", include_str!("../../../stdlib/Bloom/LocaleObservation.bloom")),
     ("LocalizationHook.bloom", include_str!("../../../stdlib/Bloom/LocalizationHook.bloom")),
     ("Navigation.bloom", include_str!("../../../stdlib/Bloom/Navigation.bloom")),
     ("Dialogs.bloom", include_str!("../../../stdlib/Bloom/Dialogs.bloom")),
@@ -47,6 +55,15 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("DocumentPickerNative.bloom", include_str!("../../../stdlib/Bloom/DocumentPickerNative.bloom")),
     // Pure: no React, React Native or Expo (a library that draws no view runs on Node).
     ("runtime.ts", include_str!("../../../stdlib/Bloom/runtime.ts")),
+    // `WebSocket`'s connection: the platform's own `WebSocket`, no React (not `websocket.ts`: a case-blind file
+    // system reads it as `WebSocket.ts`).
+    ("socket-connection.ts", include_str!("../../../stdlib/Bloom/socket-connection.ts")),
+    // `Permissions`, `PhotoPicker` and `CameraPreview` on the web (the browser's own APIs; no React).
+    ("permission-prompts.ts", include_str!("../../../stdlib/Bloom/permission-prompts.ts")),
+    ("photo-picker.ts", include_str!("../../../stdlib/Bloom/photo-picker.ts")),
+    ("camera-surface.ts", include_str!("../../../stdlib/Bloom/camera-surface.ts")),
+    // `AudioRecorder` on the web: `getUserMedia`, `MediaRecorder` and an analyser for the level (no React).
+    ("audio-recorder.ts", include_str!("../../../stdlib/Bloom/audio-recorder.ts")),
     // What reaches React or the native modules, each its own file, imported by the one
     // standard library file that needs it.
     ("locale-hook.ts", include_str!("../../../stdlib/Bloom/locale-hook.ts")),
@@ -62,6 +79,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("routing.ts", include_str!("../../../stdlib/Bloom/routing.ts")),
     // Dialogs.bloom's: Bloom's surfaces (`@oxy.so/bloom/surfaces`).
     ("system-dialogs.ts", include_str!("../../../stdlib/Bloom/system-dialogs.ts")),
+    // The DOM's: a card over a dimmed page, no React (a web bundler reads it as `system-dialogs.ts`).
+    ("system-dialogs.web.ts", include_str!("../../../stdlib/Bloom/system-dialogs.web.ts")),
     ("players.ts", include_str!("../../../stdlib/Bloom/players.ts")),
     // `Illustration.bloom`'s drawing, with react-native-svg and the theme: imported only by the
     // module of an illustration a view draws (not `illustration.ts`, which a case-blind file

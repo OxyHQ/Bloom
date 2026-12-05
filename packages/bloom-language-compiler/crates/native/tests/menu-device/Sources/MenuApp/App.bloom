@@ -1,0 +1,29 @@
+public struct Choice {
+  let value: String
+  let label: String
+}
+
+public struct App: View {
+  @State private var picked = "Nothing"
+  @State private var language = "es"
+  let choices = [Choice(value: "en", label: "English"), Choice(value: "es", label: "Español"), Choice(value: "fr", label: "Français")]
+  public var body: some View {
+    VStack(spacing: .lg) {
+      Text("Picked: \(picked)")
+      Menu(Text("Open menu").padding(.md)) {
+        Item("Poll").onPress { picked = "Poll" }
+        Item("Contact").onPress { picked = "Contact" }
+        Submenu("Share") {
+          Item("Email").onPress { picked = "Email" }
+          Item("Link").onPress { picked = "Link" }
+        }
+      }
+      Menu(Text("Open sheet").padding(.md)) {
+        Item("Sheet row").onPress { picked = "Sheet row" }
+      }.menuStyle(.sheet)
+      SettingsSelect("Language", Binding(get: language, set: { value in language = value }), choices)
+      Text("Language is \(language)")
+      Spacer()
+    }.padding(.top, "80")
+  }
+}

@@ -1,97 +1,66 @@
-import { useSurfaceFill } from '../styles/surface-levels';
-/**
- * Ported from expo-glass-tabs v0.1.1 — src/progressive-blur.tsx
- * (MIT © 2026 David Mokos).
- */
-import { BlurView } from 'expo-blur';
-import { StyleSheet, View } from 'react-native';
-
-import { useTheme } from '../theme/use-theme';
+import {
+  PixelRatio,
+  Platform,
+  requireNativeComponent,
+  StyleSheet,
+  UIManager,
+  View,
+  type ViewProps,
+} from 'react-native';
+import { useScreenChromeUnderlay } from '../blur/blur-target';
+import { clampBackdropNumber } from '../overlay/backdrop-paint';
+import { useSiblingLensTargetId } from '../surface/use-sibling-lens-target';
 import { useReducedTransparency } from '../theme/reduced-transparency';
-import { blurTintColor } from '../overlay/backdrop-paint';
-import { buildTailGradient, LAYER_HEIGHTS } from './shared';
+import { useTheme } from '../theme/use-theme';
+import { appleReadingKey } from './apple-reading';
+import { AndroidSiblingBlur } from './android-sibling';
+import { DEFAULT_EDGE_INTENSITY, WEB_BLUR_PER_INTENSITY } from './shared';
 import type { ProgressiveBlurProps } from './types';
 
-/**
- * Progressive (gradient) blur: strongest at the anchored edge, fading to none.
- * Drop it behind a floating tab bar or a transparent header so content
- * dissolves rather than meeting a hard blur line.
- *
- * NATIVE implementation. iOS has no public variable-blur API, so this stacks
- * ten thin `BlurView`s with a tiny per-layer intensity — each layer's edge adds
- * only an imperceptible step, so the falloff reads as continuous (see
- * `LAYER_HEIGHTS`). A soft gradient in the theme's page color smooths the tail
- * and keeps overlaid content legible.
- *
- * With transparency reduced (`useReducedTransparency()`) each layer is its
- * tint alone, a plain view at the colour the blur view lays over what it
- * blurs, so the band and its tail look the same with nothing blurred.
- *
- * The web fork replaces the whole stack with one masked `backdrop-filter`:
- * `experimental_backgroundImage` is dropped silently by react-native-web, and
- * ten stacked backdrop passes would be far more expensive than the one the
- * browser can do natively.
- */
+type EffectProps = ViewProps & { strength: number; fromBottom: boolean; readingKey?: string };
+const appleName = 'BloomProgressiveBlurV1';
+const NativeAppleEffect =
+  Platform.OS === 'ios' && UIManager?.hasViewManagerConfig?.(appleName)
+    ? requireNativeComponent<EffectProps & { dark: boolean }>(appleName)
+    : undefined;
+
+function AppleEffect(props: EffectProps) {
+  const { isDark } = useTheme();
+  return NativeAppleEffect ? <NativeAppleEffect {...props} dark={isDark} /> : null;
+}
+
+/** One masked sample of the scene. An unavailable or disabled effect leaves its pixels alone. */
 export function ProgressiveBlur({
   style,
-  intensity = 5,
+  intensity = DEFAULT_EDGE_INTENSITY,
   direction = 'top',
+  blurTarget,
   ...rest
 }: ProgressiveBlurProps) {
-  const { isDark } = useTheme();
-  const surfaceFill = useSurfaceFill();
   const reduced = useReducedTransparency();
-  const anchor = direction === 'top' ? styles.anchorTop : styles.anchorBottom;
-  const tint = isDark ? 'dark' : 'light';
-
+  const fromBottom = direction === 'bottom';
+  const level = clampBackdropNumber(intensity, DEFAULT_EDGE_INTENSITY, 100);
+  const sourceId = useSiblingLensTargetId(blurTarget);
+  const underlayId = useSiblingLensTargetId(useScreenChromeUnderlay());
   return (
-    <View {...rest} style={[styles.root, style]}>
-      {LAYER_HEIGHTS.map((height) =>
-        reduced ? (
-          <View
-            key={height}
-            style={[
-              styles.layer,
-              anchor,
-              { height, backgroundColor: blurTintColor(tint, intensity) },
-            ]}
-          />
-        ) : (
-          <BlurView
-            key={height}
-            tint={tint}
-            intensity={intensity}
-            style={[styles.layer, anchor, { height }]}
-          />
-        ),
-      )}
-      <View
-        style={[
-          StyleSheet.absoluteFill,
-          { experimental_backgroundImage: buildTailGradient(surfaceFill, direction) },
-        ]}
-      />
+    <View {...rest} pointerEvents="none" style={style}>
+      {!reduced && level > 0 && AndroidSiblingBlur && (sourceId != null || underlayId != null) ? (
+        <AndroidSiblingBlur
+          style={StyleSheet.absoluteFill}
+          fromBottom={fromBottom}
+          sourceId={sourceId}
+          underlayId={underlayId}
+          radiusPx={level * WEB_BLUR_PER_INTENSITY * PixelRatio.get()}
+        />
+      ) : !reduced && level > 0 && NativeAppleEffect ? (
+        <AppleEffect
+          readingKey={appleReadingKey(blurTarget)}
+          style={StyleSheet.absoluteFill}
+          strength={100 * (1 - (1 - level / 100) ** 10)}
+          fromBottom={fromBottom}
+        />
+      ) : null}
     </View>
   );
 }
-
 ProgressiveBlur.displayName = 'ProgressiveBlur';
-
-const styles = StyleSheet.create({
-  root: {
-    // In the style object, not as a prop: RN-Web deprecated the `pointerEvents`
-    // prop and warns on every render when it is used.
-    pointerEvents: 'none',
-  },
-  layer: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-  },
-  anchorTop: {
-    top: 0,
-  },
-  anchorBottom: {
-    bottom: 0,
-  },
-});

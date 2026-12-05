@@ -27,7 +27,7 @@ it.each([
   { variant: 'panel' as const, collapsed: true },
   { variant: 'rail' as const },
 ])(
-  'keeps one named, operable action in the sticky footer of the whole-sidebar scroll: %j',
+  'keeps one named, operable action in the sticky bottom toolbar of the whole-sidebar scroll: %j',
   (mode) => {
     const onPress = jest.fn();
     const tree = mount({
@@ -101,19 +101,19 @@ describe('primaryActionPlacement', () => {
     return false;
   };
 
-  it('draws the action in the sticky footer by default and leaves the header without it', () => {
+  it('draws the action in the sticky bottom toolbar by default and leaves the top toolbar without it', () => {
     const tree = mount({
       testID: 'nav',
       items,
       primaryAction: { label: 'New post', icon: RiAddLine, onPress: () => {} },
     });
     const button = tree.getByLabelText('New post');
-    expect(insideTestID(button, 'nav-sticky-footer')).toBe(true);
-    expect(insideTestID(button, 'nav-fixed-header')).toBe(false);
+    expect(insideTestID(button, 'nav-sticky-bottom-toolbar')).toBe(true);
+    expect(insideTestID(button, 'nav-fixed-top-toolbar')).toBe(false);
   });
 
   it.each([false, true])(
-    'draws one named, operable action in the fixed header above the destinations when top (collapsed=%s)',
+    'draws one named, operable action in the fixed top toolbar above the destinations when top (collapsed=%s)',
     (collapsed) => {
       const onPress = jest.fn();
       const tree = mount({
@@ -126,15 +126,15 @@ describe('primaryActionPlacement', () => {
       expect(tree.getAllByLabelText('New post')).toHaveLength(1);
       const button = tree.getByLabelText('New post');
       expect(button.props.accessibilityRole).toBe('button');
-      expect(insideTestID(button, 'nav-fixed-header')).toBe(true);
-      expect(insideTestID(button, 'nav-sticky-footer')).toBe(false);
+      expect(insideTestID(button, 'nav-fixed-top-toolbar')).toBe(true);
+      expect(insideTestID(button, 'nav-sticky-bottom-toolbar')).toBe(false);
       expect(insideTestID(button, 'nav-scroll')).toBe(true);
       pressHost(button);
       expect(onPress).toHaveBeenCalledTimes(1);
     },
   );
 
-  it('sits after the toolbar and adds no air of its own above, since the header already gaps its children', () => {
+  it('sits after the toolbar and adds no air of its own above, since the top toolbar already gaps its children', () => {
     const tree = mount({
       testID: 'nav',
       items,
@@ -142,9 +142,9 @@ describe('primaryActionPlacement', () => {
       primaryActionPlacement: 'top',
       primaryAction: { label: 'New post', icon: RiAddLine, onPress: () => {} },
     });
-    const header = tree.getByTestId('nav-fixed-header');
+    const topToolbar = tree.getByTestId('nav-fixed-top-toolbar');
     const order = (testID: string) =>
-      header.children.findIndex(
+      topToolbar.children.findIndex(
         (child) =>
           typeof child !== 'string' &&
           (child.props.testID === testID ||

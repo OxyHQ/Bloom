@@ -5,10 +5,12 @@ import { parseRgba } from '../theme/color-utils';
 import { useSurfaceFill } from '../styles/surface-levels';
 import { getLensExpo } from '../lens/expo';
 import { getAppleLens } from './apple-lens';
+import { type ScreenLensTarget, useSiblingLensTargetId } from './use-sibling-lens-target';
 import { translucentTint } from './shared';
 
 interface AndroidPaintProps extends ViewProps {
   backdrop: string;
+  backdropTargetId?: number;
   cornerRadius: number;
   corners?: readonly number[];
   colorScheme: 'light' | 'dark';
@@ -47,6 +49,7 @@ interface PaintProps {
   rim: boolean;
   sheen: boolean;
   floating: boolean;
+  siblingTarget?: ScreenLensTarget;
 }
 
 /** A decorative child of the existing Yoga surface. It owns neither input nor layout. */
@@ -87,8 +90,10 @@ function AndroidLensPaint({
   sheen,
   floating,
   NativeView,
+  siblingTarget,
 }: PaintProps & { NativeView: ComponentType<AndroidPaintProps> }) {
   const backdrop = useSurfaceFill();
+  const targetId = useSiblingLensTargetId(siblingTarget);
   const config = useMemo(() => {
     const color = parseRgba(translucentTint(body));
     return {
@@ -116,6 +121,7 @@ function AndroidLensPaint({
       importantForAccessibility="no-hide-descendants"
       pointerEvents="none"
       backdrop={backdrop}
+      backdropTargetId={targetId}
       colorScheme={dark ? 'dark' : 'light'}
       cornerRadius={radius}
       corners={

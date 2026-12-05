@@ -10,7 +10,7 @@ const contextFrom: number = 990;
 
 const $fn0 = () => {
 };
-const $view0 = Panel("main").panelRole("main").width(mainWidth).keepMounted().footer(Text("Sign in"));
+const $view0 = Panel("main").panelRole("main").width(mainWidth).keepMounted().bottomToolbar(Text("Sign in"));
 const $view1 = Panel("context", Text("Right bar")).panelRole("context").width(contextWidth).sticky().hideBelow(contextFrom).panelAppearance("plain").panelChrome("none");
 export interface FeedShellProps {
   readonly content: Child;

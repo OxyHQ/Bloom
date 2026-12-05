@@ -5,6 +5,7 @@ import {
   View,
   Platform,
   type LayoutChangeEvent,
+  type LayoutRectangle,
   type ViewStyle,
   type StyleProp,
 } from 'react-native';
@@ -25,6 +26,18 @@ export interface BottomSheetRef {
   scrollTo: (y: number, animated?: boolean) => void;
 }
 
+/** Physical dimensions and circular corner radii of the moving sheet, in layout units. */
+export interface PresentationOutlineGeometry {
+  width: number;
+  height: number;
+  /** Top-left radius. */
+  radius: number;
+  /** Bottom-left radius; zero at rest on an attached sheet. */
+  bottomRadius: number;
+  topRightRadius: number;
+  bottomRightRadius: number;
+}
+
 export interface BottomSheetProps {
   /** Standard optical surface, or the unmodified backing fill. Default surface. */
   material?: 'surface' | 'flat';
@@ -32,6 +45,35 @@ export interface BottomSheetProps {
   backdrop?: BackdropAppearance;
   /** Opt-in timing for panel and backdrop. Live reduced motion settles immediately. */
   transition?: SurfaceTransition;
+  /** Window bounds of the control that unfolds into this sheet and receives it on dismissal. */
+  presentationOrigin?: LayoutRectangle;
+  /** Match the source and destination as one moving surface, or materialize the panel in place. */
+  presentationTransition?: 'matchedGeometry' | 'materialize';
+  /** Native view that supplies the physical source of a matched glass transition. */
+  presentationOriginNativeTag?: number;
+  /** The renderer took or returned the source. Native capture owns its visibility directly. */
+  onPresentationOriginCovered?: (covered: boolean, owner: 'native' | 'surface') => void;
+  /** Read the current launcher bounds when closing a sheet whose anchor can move or resize. */
+  measurePresentationOrigin?: (receive: (rect: LayoutRectangle) => void) => void;
+  /** Tint of the launching control, mixed into the sheet material below content when an outline is rendered. */
+  presentationOriginFill?: string;
+  /** Decorative face of that control, fading away as the sheet opens. */
+  renderPresentationOrigin?: (frame: {
+    width: number;
+    height: number;
+    progress: SharedValue<number>;
+  }) => React.ReactNode;
+  /**
+   * Decorate the live outline in its own unscaled coordinate space. The slot
+   * sits above the clipped sheet and below the origin face. The halo may extend
+   * past the edge; the decoration fades before the sheet settles.
+   */
+  renderPresentationOutline?: (frame: {
+    geometry: SharedValue<PresentationOutlineGeometry>;
+    progress: SharedValue<number>;
+    targetWidth: number;
+    targetHeight: number;
+  }) => React.ReactNode;
   children: React.ReactNode;
   /** Accessible name for the modal sheet panel on web. */
   accessibilityLabel?: string;
@@ -175,6 +217,10 @@ export interface BottomSheetProps {
  * but never paints.
  */
 export interface BottomSheetShellProps {
+  /** The presentation backing used by glass controls in this surface. */
+  surfaceFill: string;
+  /** A matched native presentation shares the source window whenever a portal is mounted. */
+  sameWindow?: boolean;
   /** True while the sheet is mounted (open or animating closed). */
   visible: boolean;
   /** Hardware/back-button dismissal request (native `<Modal onRequestClose>`). */

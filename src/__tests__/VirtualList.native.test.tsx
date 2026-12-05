@@ -1,8 +1,9 @@
 import React from 'react';
 import { Text, FlatList, RefreshControl } from 'react-native';
-import { render } from '@testing-library/react-native';
+import { fireEvent, render } from '@testing-library/react-native';
 
 import { Screen } from '../screen';
+import { AiChatContainer } from '../ai-chat';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { useTheme } from '../theme/use-theme';
 import { resolvedStyle } from './support/rendered-style';
@@ -53,7 +54,7 @@ describe('VirtualList (native)', () => {
   it('binds screen geometry without adding a ScrollView', () => {
     const tree = render(
       <BloomThemeProvider fonts={false}>
-        <Screen scroll="content" header={<Text>Header</Text>} headerHeight={80}>
+        <Screen scroll="content" topToolbar={<Text>Header</Text>} topToolbarHeight={80}>
           <VirtualList
             screen={{}}
             testID="list"
@@ -67,6 +68,40 @@ describe('VirtualList (native)', () => {
       resolvedStyle(tree.UNSAFE_getByType(FlatList).props.contentContainerStyle),
     ).toMatchObject({ paddingTop: 80, paddingBottom: 28 });
   });
+
+  it.each([{ data: [] as string[] }, { data: ['First row'] }])(
+    'keeps $data below the measured top toolbar with a floating composer',
+    ({ data }) => {
+      const tree = render(
+        <BloomThemeProvider fonts={false}>
+          <AiChatContainer
+            testID="destination"
+            scroll="content"
+            topToolbar={<Text>Notifications</Text>}
+            composer={<Text>Search</Text>}
+            topToolbarPlacement="inset"
+            composerPlacement="overlay"
+          >
+            <VirtualList
+              screen={{}}
+              data={data}
+              renderItem={({ item }) => <Text>{item}</Text>}
+              ListEmptyComponent={<Text>Loading</Text>}
+            />
+          </AiChatContainer>
+        </BloomThemeProvider>,
+      );
+      for (const height of [82, 115]) {
+        fireEvent(tree.getByTestId('destination-top-toolbar'), 'layout', {
+          nativeEvent: { layout: { x: 0, y: 0, width: 390, height } },
+        });
+        expect(
+          resolvedStyle(tree.UNSAFE_getByType(FlatList).props.contentContainerStyle).paddingTop,
+        ).toBe(height);
+      }
+      expect(tree.getByText(data[0] ?? 'Loading')).toBeTruthy();
+    },
+  );
 
   it("maps data sticky indices onto FlatList's cells: the header, then grid rows", () => {
     const tree = render(

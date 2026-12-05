@@ -31,6 +31,8 @@ export interface AgentReplyProps {
 }
 
 export interface AgentReplyBubbleProps {
+  /** The reply's frame and line fitting stay the same when its surface is unpainted. */
+  appearance?: 'surface' | 'plain';
   /** Width of the available row, for reflow when a containing panel changes size. */
   lineFitWidth?: number;
   children: ReactNode;

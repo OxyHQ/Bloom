@@ -60,6 +60,14 @@ function runs(e: HTMLElement, parts: readonly Child[]): void {
 function stack(axis: 'v' | 'h', children: readonly Child[]): BloomElement {
   const e: BloomElement = el('div', `bl-${axis}`);
   insert(e, children);
+  // `.axis(.horizontal)`: the stack lays out along the other axis (a stack's own modifier, as in SwiftUI's `Layout`).
+  e.$own = {
+    axis: (v: Value<string>) =>
+      bind(v, (a) => {
+        e.classList.toggle('bl-h', a === 'horizontal');
+        e.classList.toggle('bl-v', a !== 'horizontal');
+      }),
+  };
   return taker(e, 'stack');
 }
 
@@ -173,14 +181,17 @@ export function Button(...content: Child[]): BloomElement {
     setStyleClass(v);
     glass = v === 'glass' || v === 'glassProminent';
     e.classList.toggle('bl-surface', glass);
-    // A button on glass is at the input's size, whatever its chain says (`render.tsx`).
-    setSize(glass ? 'md' : size);
+    // A plain button draws no material of its own: its glyph or label sits on what is under it (the material would paint the page's colour behind it).
+    e.classList.toggle('bl-material', v !== 'plain');
+    // A button on glass is at the input's size, whatever its chain says (`render.tsx`), unless it asks for the large one.
+    setSize(glass && size !== 'lg' ? 'md' : size);
     if (!toned) setTone(v === 'glass' ? 'neutral' : 'accent');
     else needPaint?.(style, tone);
   };
   const sized = (v: string) => {
     size = v;
-    if (!glass) setSize(v);
+    if (!glass || v === 'lg') setSize(v);
+    else setSize('md');
   };
   setSize('md');
   setStyle('solid');
@@ -188,6 +199,18 @@ export function Button(...content: Child[]): BloomElement {
     e,
     {
       size: (v: Value<string>) => bind(v, sized),
+      decoration: (view: Child) => {
+        let layer = e.querySelector<HTMLElement>(':scope > .bl-button-decoration');
+        if (!layer) {
+          layer = el('span', 'bl-button-decoration');
+          layer.inert = true;
+          layer.setAttribute('aria-hidden', 'true');
+          e.insertBefore(layer, label);
+        } else {
+          layer.replaceChildren();
+        }
+        insert(layer, view);
+      },
       style: (v: Value<string>) => bind(v, setStyle),
       tint: (v: Value<string>) => {
         toned = true;
@@ -766,6 +789,16 @@ let dialogIds = 0;
  * and kept while closed.
  */
 export function Dialog(...content: Child[]): BloomElement {
+  return dialogSurface(content);
+}
+
+/** Sheet and Dialog share the same layer, focus restoration and dismissal lifecycle. */
+export function dialogSurface(
+  content: readonly Child[],
+  mountBody?: (root: HTMLElement, panel: HTMLElement, inner: HTMLElement) => () => void,
+  transition?: (panel: HTMLElement, show: boolean) => Animation | undefined,
+): BloomElement {
+  let releaseBody: (() => void) | undefined;
   const anchor: BloomElement = el('div', 'bl-dialog-anchor');
   const id = `bl-dialog-${++dialogIds}`;
   const root = el('div', 'bl-dialog-root');
@@ -792,6 +825,7 @@ export function Dialog(...content: Child[]): BloomElement {
   let dismissOnBackdrop = true;
   let onDismissed: (() => unknown) | null = null;
   let open = false;
+  let generation = 0;
   let opener: Element | null = null;
   let leaving: ReturnType<typeof setTimeout> | null = null;
   /** What a closing action runs once the dialog has closed (`DialogContext.close(cb)`). */
@@ -799,21 +833,25 @@ export function Dialog(...content: Child[]): BloomElement {
   /** The action that asks for the initial focus (`DialogAction.initialFocus`). */
   let initial: HTMLElement | null = null;
   const dismiss = () => binding?.[1](false);
-  const layer: Layer = { root, panel, dismiss };
+  const layer: Layer = { root, panel, dismiss, children: new Set() };
 
   const show = () => {
+    generation++;
     if (leaving !== null) clearTimeout(leaving);
     leaving = null;
     root.classList.remove('bl-leaving');
     opener = doc().activeElement;
+    releaseBody ??= mountBody?.(root, panel, inner);
     mountSurface(root);
     openLayer(layer);
+    transition?.(panel, true);
     body.scrollTop = 0;
     (initial ?? initialFocusWithin(panel)).focus({ preventScroll: true });
   };
   // A dismissal (the binding turned false): the layer closes, the card fades out, then
   // `onDismissed`, as Bloom's `DialogView` calls it.
   const hide = () => {
+    const closing = ++generation;
     closeLayer(layer);
     restoreFocus(opener, panel);
     opener = null;
@@ -821,9 +859,12 @@ export function Dialog(...content: Child[]): BloomElement {
     // (inline, over the one `mountSurface` may have set).
     root.classList.add('bl-leaving');
     root.style.pointerEvents = 'none';
-    leaving = setTimeout(() => {
+    const finish = () => {
+      if (closing !== generation || open || !root.isConnected) return;
       leaving = null;
       root.remove();
+      releaseBody?.();
+      releaseBody = undefined;
       onDismissed?.();
       // Then each closing action's own work, in the order they were pressed.
       const queued = afterExit;
@@ -835,7 +876,10 @@ export function Dialog(...content: Child[]): BloomElement {
           globalThis.console?.error('Dialog close callback error:', error);
         }
       }
-    }, 150);
+    };
+    const motion = transition?.(panel, false);
+    if (motion) void motion.finished.then(finish, finish);
+    else leaving = setTimeout(finish, 150);
   };
   // The view going away is no dismissal: the layer and its root go, the page gets its inertness,
   // scroll and keys back, and `onDismissed` is not called (its binding never turned false).
@@ -843,11 +887,13 @@ export function Dialog(...content: Child[]): BloomElement {
     if (leaving !== null) clearTimeout(leaving);
     leaving = null;
     if (open) {
-      closeLayer(layer);
+      closeLayer(layer, false);
       restoreFocus(opener, panel);
       opener = null;
     }
     root.remove();
+    releaseBody?.();
+    releaseBody = undefined;
   });
 
   backdrop.addEventListener('click', () => {
@@ -868,7 +914,7 @@ export function Dialog(...content: Child[]): BloomElement {
     bar = el('div', 'bl-dialog-bar');
     const small = el('h2', 'bl-dialog-bar-title');
     small.id = `${id}-title`;
-    // The close action (`DialogHeader`'s, through `HeaderActions`): an icon button in a group
+    // The close action (`DialogHeader`'s, through `ToolbarActions`): an icon button in a group
     // whose material is a surface one level up from the panel's.
     const group = el('div', 'bl-dialog-actions bl-material bl-live');
     group.setAttribute('role', 'group');
@@ -963,7 +1009,7 @@ export function Dialog(...content: Child[]): BloomElement {
         else hide();
       });
     },
-    header,
+    topToolbar: header,
     label: (v: Value<string | null | undefined>) =>
       bind(v, (l) => {
         label = l ?? null;
@@ -1030,5 +1076,138 @@ export function Dialog(...content: Child[]): BloomElement {
         row.hidden = !buttons || buttons.length === 0;
       });
     },
+  });
+}
+
+/** Continuous thumb travel with discrete labelled values. The range input owns keyboard and AT. */
+export function DetentTrack(
+  binding: readonly [Value<number>, (value: number) => unknown],
+  labels: Value<readonly string[]>,
+  onCommit?: (() => unknown) | null,
+): BloomElement {
+  const track = el('label', 'bl-detent-track');
+  const fill = el('span', 'bl-detent-fill');
+  const dots = el('span', 'bl-detent-dots');
+  const thumb = el('span', 'bl-detent-thumb');
+  const input = doc().createElement('input');
+  input.type = 'range';
+  input.min = '0';
+  input.step = '1';
+  for (const part of [fill, dots, thumb]) part.setAttribute('aria-hidden', 'true');
+  track.append(fill, dots, thumb, input);
+  let choices: readonly string[] = [];
+  let current = 0;
+  let drag:
+    | {
+        id: number;
+        left: number;
+        width: number;
+        rtl: boolean;
+        originX: number;
+        originY: number;
+        moved: boolean;
+      }
+    | undefined;
+  const paint = (fraction: number) => {
+    track.style.setProperty('--bl-detent-progress', String(fraction));
+    for (let i = 0; i < dots.children.length; i++) {
+      dots.children
+        .item(i)
+        ?.classList.toggle('bl-detent-passed', i <= fraction * (choices.length - 1));
+    }
+  };
+  const update = () => {
+    const last = Math.max(0, choices.length - 1);
+    const index = Math.min(last, Math.max(0, Math.round(current)));
+    input.max = String(last);
+    input.disabled = choices.length < 2;
+    input.value = String(index);
+    input.setAttribute('aria-valuetext', choices[index] ?? '');
+    if (!drag) paint(last ? index / last : 0);
+  };
+  bind(labels, (next) => {
+    choices = next;
+    track.toggleAttribute('data-empty', !next.length);
+    dots.replaceChildren(...next.map(() => doc().createElement('i')));
+    update();
+  });
+  bind(binding[0], (next) => {
+    current = next;
+    update();
+  });
+  const select = (value: number) => {
+    const next = Math.max(0, Math.min(choices.length - 1, value));
+    if (input.disabled || next === current || !Number.isFinite(next)) return;
+    current = next;
+    binding[1](next);
+    update();
+  };
+  input.addEventListener('input', () => select(input.valueAsNumber));
+  const moveTo = (x: number) => {
+    if (!drag) return;
+    const inset = Math.min(36, drag.width / 2);
+    const span = drag.width - 2 * inset;
+    if (span <= 0) return;
+    const position = Math.min(1, Math.max(0, (x - drag.left - inset) / span));
+    const fraction = drag.rtl ? 1 - position : position;
+    const index = Math.round(fraction * (choices.length - 1));
+    paint(fraction);
+    select(index);
+  };
+  input.addEventListener('pointerdown', (event) => {
+    if (drag || input.disabled || !event.isPrimary || event.button !== 0) return;
+    event.preventDefault();
+    const r = track.getBoundingClientRect();
+    drag = {
+      id: event.pointerId,
+      left: r.left,
+      width: r.width,
+      rtl: getComputedStyle(track).direction === 'rtl',
+      originX: event.clientX,
+      originY: event.clientY,
+      moved: false,
+    };
+    input.setPointerCapture(event.pointerId);
+    // A touch on a composer accessory leaves the editor and its keyboard in place.
+    if (!doc().activeElement?.matches('textarea,input:not([type=range]),[contenteditable=true]'))
+      input.focus({ preventScroll: true });
+  });
+  input.addEventListener('pointermove', (event) => {
+    if (event.pointerId !== drag?.id || !drag) return;
+    const dx = Math.abs(event.clientX - drag.originX),
+      dy = Math.abs(event.clientY - drag.originY);
+    if (!drag.moved && (dx < 3 || dy > dx)) return;
+    drag.moved = true;
+    moveTo(event.clientX);
+  });
+  input.addEventListener('pointerup', (event) => {
+    if (drag?.id !== event.pointerId || !drag) return;
+    const accepted = drag.moved || Math.abs(event.clientY - drag.originY) < 8;
+    if (accepted) moveTo(event.clientX);
+    drag = undefined;
+    update();
+    if (accepted) onCommit?.();
+  });
+  input.addEventListener('lostpointercapture', () => {
+    drag = undefined;
+    update();
+  });
+  input.addEventListener('keydown', (event) => {
+    if (input.disabled) return;
+    if (event.key === 'Enter' && onCommit) {
+      event.preventDefault();
+      if (!event.repeat) onCommit();
+      return;
+    }
+    // The native range in WebKit treats horizontal arrows as LTR even in an RTL tree.
+    // Apply the same visual direction as the thumb and the other two Bloom runtimes.
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      const rtl = getComputedStyle(track).direction === 'rtl';
+      select(current + ((event.key === 'ArrowLeft') === rtl ? 1 : -1));
+    }
+  });
+  return own(track, {
+    label: (value: Value<string>) => bind(value, (text) => input.setAttribute('aria-label', text)),
   });
 }

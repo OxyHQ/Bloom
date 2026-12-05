@@ -1,0 +1,10 @@
+// A role chosen by a condition, `.role(pressable ? .button : .none)`, is the view's modifier with the role of each branch:
+// it was written as an argument of the stack's constructor, which has no such parameter.
+
+public struct Row: View {
+  let pressable: Bool
+
+  public var body: some View {
+    HStack { Text("Row") }.role(pressable ? .button : .none)
+  }
+}

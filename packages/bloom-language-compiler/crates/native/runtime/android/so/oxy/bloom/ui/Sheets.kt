@@ -11,16 +11,18 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -29,6 +31,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,15 +42,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -55,6 +63,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import android.os.Build
+import so.oxy.bloom.glassmenu.presentation.GlassMatchedSheetView
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** The detached sheet's geometry and motion (`BottomSheetBase`, `SheetShell`, `layout/edge`). */
@@ -67,7 +78,8 @@ internal object SheetGeometry {
   val corner = 20.dp
 
   /** The style's `maxWidth` (SheetShell). */
-  val maxWidth = 500.dp
+  val maxWidth = 800.dp
+  val pickerWidth = 500.dp
 
   /** SheetShell's body padding, every side. */
   val bodyPadding = 20.dp
@@ -94,6 +106,12 @@ internal object SheetGeometry {
   fun <T> leave() = spring<T>(dampingRatio = 0.884f, stiffness = 312.5f)
 }
 
+/** The language's sheetMaterial values. Flat uses the theme's backing fill. */
+enum class SheetMaterial { surface, flat }
+
+// A child dialog lives in its own window, so an exiting parent must withdraw it immediately.
+private val LocalSheetPresented = compositionLocalOf { true }
+
 /**
  * A detached sheet in its own window over the app, as Bloom's SheetShell presents a menu on a
  * phone: the app behind blurred and dimmed ([bloomBackdrop]), the card floating 16dp in from the
@@ -108,12 +126,28 @@ fun BloomSheet(
   onOpenChange: (Boolean) -> Unit,
   label: String? = null,
   gap: Dp = 0.dp,
+  material: SheetMaterial = SheetMaterial.surface,
+  detached: Boolean = true,
+  showDragIndicator: Boolean = true,
+  /** `.presentationCornerRadius(34)`: the card's corner (its top ones when it is attached). */
+  cornerRadius: Dp = SheetGeometry.corner,
+  /** `.bleed()`: the content runs to the window's edges: no body padding, no width limit, down under the navigation bar (a camera's panel, a map). */
+  bleed: Boolean = false,
+  bodyPadding: PaddingValues = PaddingValues(SheetGeometry.bodyPadding),
+  maxWidth: Dp = SheetGeometry.maxWidth,
+  // `.presentationBackground(.card)`: the sheet's own fill, in place of its material.
+  background: Color? = null,
+  sourceID: String? = null,
+  namespace: BloomGlassNamespace? = null,
+  transition: GlassTransition = GlassTransition.matchedGeometry,
   content: @Composable () -> Unit,
 ) {
+  if (!LocalSheetPresented.current) return
   var mounted by remember { mutableStateOf(open) }
   if (open && !mounted) mounted = true
   if (!mounted) return
-  val close by rememberUpdatedState { onOpenChange(false) }
+  val presenter = LocalView.current
+  val close by rememberUpdatedState { if (open) onOpenChange(false) }
   Dialog(
     onDismissRequest = { close() },
     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -151,99 +185,167 @@ fun BloomSheet(
       }
       onDispose { }
     }
+    // Resolve the pair once per presentation. A newly mounted source must never hijack an open dialog.
+    val source = remember(sourceID, namespace, transition) {
+      if (sourceID != null && transition == GlassTransition.matchedGeometry && supportsGlassPresentation())
+        namespace?.sources?.get(sourceID)?.takeIf { it.isAttachedToWindow }
+      else null
+    }
+    var failed by remember(source) { mutableStateOf(false) }
+    var destination by remember { mutableStateOf<android.view.View?>(null) }
+    var coordinator by remember { mutableStateOf<GlassMatchedSheetView?>(null) }
+    var exposure by remember { mutableFloatStateOf(0f) }
+    val matched = source != null && !failed
     val fade = remember { Animatable(0f) }
     // 1: out of sight below; 0: at rest.
     val out = remember { Animatable(1f) }
     var drag by remember { mutableFloatStateOf(0f) }
     var height by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(open) {
+    val latestOpen by rememberUpdatedState(open)
+    var returnJob by remember { mutableStateOf<Job?>(null) }
+    val returnToRest = {
+      returnJob?.cancel()
+      val from = drag
+      if (from != 0f) returnJob = scope.launch {
+        Animatable(from).animateTo(0f, SheetGeometry.enter()) { drag = value }
+      }
+    }
+    val requestClose = {
+      close()
+      scope.launch {
+        androidx.compose.runtime.withFrameNanos { }
+        if (latestOpen) {
+          if (Build.VERSION.SDK_INT >= 33) coordinator?.cancelBackProgress()
+          returnToRest()
+        }
+      }
+      Unit
+    }
+    LaunchedEffect(open, matched) {
+      if (matched) return@LaunchedEffect
       if (open) {
         launch { fade.animateTo(1f, tween(SheetGeometry.FADE_MS, easing = FastOutSlowInEasing)) }
         out.animateTo(0f, SheetGeometry.enter())
       } else {
+        if (drag > 0f && height > 0f) {
+          out.snapTo((out.value + drag / height).coerceIn(0f, 1f))
+          fade.snapTo((fade.value * (1f - drag / height)).coerceIn(0f, 1f))
+          drag = 0f
+        }
         launch { fade.animateTo(0f, tween(SheetGeometry.FADE_MS, easing = FastOutSlowInEasing)) }
         out.animateTo(1f, SheetGeometry.leave())
         fade.snapTo(0f)
         mounted = false
       }
     }
-    if (window != null) BloomWindowBlur(window) { fade.value * (1f - (drag / (height + 1f)).coerceIn(0f, 1f)) }
+    val backdropProgress = { (if (matched) exposure else fade.value) * (1f - (drag / (height + 1f)).coerceIn(0f, 1f)) }
+    if (window != null) BloomWindowBlur(window, backdropProgress)
     val density = LocalDensity.current
     // Above the navigation bar, or above the keyboard while it is up (`EDGE_GAP` over either).
-    val bottomGap = with(density) {
-      maxOf(
-        WindowInsets.navigationBars.getBottom(this).toDp() + SheetGeometry.edgeGap,
-        WindowInsets.ime.getBottom(this).toDp() + SheetGeometry.edgeGap,
-        SheetGeometry.edgeGap,
-      )
-    }
-    val screenHeight = LocalWindowInfo.current.containerSize.height.toFloat()
+    val navigation = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    val keyboard = with(density) { WindowInsets.ime.getBottom(this).toDp() }
+    val bottomGap = if (detached) maxOf(navigation, keyboard) + SheetGeometry.edgeGap else keyboard
+    val navigationPadding = if (!detached && !bleed && keyboard < navigation) navigation - keyboard else 0.dp
+    val sideGap = if (detached) SheetGeometry.sideGap else 0.dp
+    val size = LocalWindowInfo.current.containerSize
+    val screenHeight = size.height.toFloat()
+    val wide = with(density) { size.width.toDp() >= 800.dp }
+    val maxHeight = if (wide) with(density) { size.height.toDp() * 0.85f } else Dp.Infinity
     val topGap = with(density) { maxOf(WindowInsets.statusBars.getTop(this).toDp() + SheetGeometry.edgeGap, SheetGeometry.edgeGap) }
     val bottomGapPx = with(density) { bottomGap.toPx() }
+    SheetPredictiveBack(window, open,
+      begin = {
+        returnJob?.cancel()
+        if (Build.VERSION.SDK_INT >= 33) coordinator?.beginBackProgress()
+      },
+      progress = { value ->
+        val engine = coordinator
+        if (Build.VERSION.SDK_INT >= 33 && engine != null) engine.updateBackProgress(value)
+        else drag = minOf(height * 0.35f, 96f * density.density) * value
+      },
+      cancel = {
+        if (Build.VERSION.SDK_INT >= 33) coordinator?.cancelBackProgress()
+        returnToRest()
+      },
+      commit = {
+        if (Build.VERSION.SDK_INT >= 33) coordinator?.commitBackProgress()
+        requestClose()
+      },
+    )
+    val moveSheet: (Float) -> Unit = { dy ->
+      returnJob?.cancel()
+      val next = drag + dy
+      drag = if (next >= 0f) next else drag.coerceAtMost(0f) + minOf(dy, 0f) * SheetGeometry.OVERDRAG
+    }
+    val finishDrag: (Float) -> Unit = { velocity ->
+      val reach = minOf(140f * density.density, height * 0.45f)
+      if (drag > 0f && (velocity > 900f * density.density || (drag >= reach && velocity > -300f * density.density))) {
+        requestClose()
+      } else returnToRest()
+    }
     Box(
       Modifier
         .fillMaxSize()
-        .bloomBackdrop(SheetGeometry.DIM) { fade.value * (1f - (drag / (height + 1f)).coerceIn(0f, 1f)) }
-        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() },
+        .bloomBackdrop(SheetGeometry.DIM, backdropProgress),
     ) {
-      val shape = RoundedCornerShape(SheetGeometry.corner)
-      Box(
-        Modifier
-          .align(Alignment.BottomCenter)
-          .padding(start = SheetGeometry.sideGap, end = SheetGeometry.sideGap, bottom = bottomGap, top = topGap)
-          .widthIn(max = SheetGeometry.maxWidth)
-          .fillMaxWidth()
-          .onSizeChanged { height = it.height.toFloat() }
-          .graphicsLayer { translationY = out.value * (height + bottomGapPx) + drag }
-          .pointerInput(Unit) {
-            val tracker = VelocityTracker()
-            detectVerticalDragGestures(
-              onDragStart = { tracker.resetTracking() },
-              onVerticalDrag = { change, amount ->
-                tracker.addPosition(change.uptimeMillis, change.position)
-                // Down 1:1; up, above its rest, at the overdrag.
-                val next = drag + amount
-                drag = if (next < 0f) drag + amount * SheetGeometry.OVERDRAG else next
-                change.consume()
-              },
-              onDragEnd = {
-                val velocity = tracker.calculateVelocity().y
-                // React Native's `shouldClosePan`: a fling down, or a pull past 140dp (a quarter of
-                // the screen on a tall one) that is not flung back up.
-                val dp = density.density
-                val reach = maxOf(140f * dp, screenHeight * 0.25f)
-                if (velocity > 900f * dp || (drag > reach && velocity > -300f * dp)) {
-                  // Leave from where the finger let go: the card and the backdrop take the drag's
-                  // place first, then the drag is let go, in one frame, so neither flashes back.
-                  val from = drag
-                  scope.launch {
-                    fade.snapTo(fade.value * (1f - (from / (height + 1f)).coerceIn(0f, 1f)))
-                    out.snapTo((from / (height + bottomGapPx)).coerceIn(0f, 1f))
-                    drag = 0f
-                    close()
-                  }
-                } else {
-                  val from = drag
-                  scope.launch {
-                    val back = Animatable(from)
-                    back.animateTo(0f, SheetGeometry.enter()) { drag = value }
-                  }
-                }
-              },
-              onDragCancel = { drag = 0f },
-            )
-          }
+      Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { close() } })
+      val shape = sheetShape(cornerRadius, detached)
+      // Screen-space glass samples the card's resting layout. A compositor-only slide can
+      // otherwise leave its cached render node clipped to the screen's last few pixels.
+      var glassOrigin by remember { mutableStateOf<Offset?>(null) }
+      val position = Modifier
+        .align(Alignment.BottomCenter)
+        .padding(start = sideGap, end = sideGap, bottom = bottomGap, top = topGap)
+        .widthIn(max = if (bleed) Dp.Infinity else maxWidth)
+        .heightIn(max = maxHeight)
+        .fillMaxWidth()
+        .onSizeChanged { height = it.height.toFloat() }
+        .onGloballyPositioned { glassOrigin = it.localToScreen(Offset.Zero) }
+        .graphicsLayer {
+          translationY = (if (matched) 0f else out.value * (height + bottomGapPx)) + drag
+          val scale = 1f - 0.05f * (translationY / screenHeight.coerceAtLeast(1f)).coerceIn(0f, 1f)
+          scaleX = scale
+          scaleY = scale
+        }
+      val card: @Composable (Modifier) -> Unit = { modifier ->
+        Box(
+          modifier.sheetDragging({ drag }, moveSheet, finishDrag, returnToRest)
           // The card takes its own presses: a press on it never reaches the backdrop.
-          .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
-          .bloomMaterial(shape, Colors.background)
-          .semantics { if (label != null) contentDescription = label },
-      ) {
-        Column(
-          Modifier.fillMaxWidth().padding(SheetGeometry.bodyPadding),
-          verticalArrangement = Arrangement.spacedBy(gap),
-        ) { content() }
-        SheetHandle(onPress = { close() })
+          .pointerInput(Unit) { detectTapGestures { } }
+          .clip(shape)
+          .then(
+            if (background != null) Modifier.background(background, shape)
+            else if (material == SheetMaterial.surface) Modifier.bloomSheetGlass(presenter, cornerRadius, detached) { glassOrigin }
+            else Modifier.background(Colors.background, shape)
+          )
+          .semantics {
+            if (label != null) contentDescription = label
+            dismiss { close(); true }
+          },
+        ) {
+          Column(
+            Modifier.fillMaxWidth().padding(bottom = navigationPadding).padding(if (bleed) PaddingValues(0.dp) else bodyPadding),
+            verticalArrangement = Arrangement.spacedBy(gap),
+          ) {
+            CompositionLocalProvider(LocalSheetContent provides true, LocalSheetPresented provides open, content = content)
+          }
+          if (showDragIndicator) SheetHandle(onPress = { close() })
+        }
+      }
+      if (source == null) {
+        card(position)
+      } else {
+        // Retain the same living content, including text inputs, even if native capture falls back.
+        GlassEndpoint(position, { destination = it; it.alpha = if (failed) 1f else 0f },
+          { if (destination === it) destination = null }) { card(Modifier.fillMaxWidth()) }
+        val target = destination
+        if (target != null && !failed) {
+          GlassSheetOverlay(source, target, open, onProgress = { exposure = it },
+            onSettled = { expanded -> if (!expanded) mounted = false },
+            onUnavailable = { target.alpha = 1f; failed = true },
+            onCoordinator = { coordinator = it })
+        }
       }
     }
   }

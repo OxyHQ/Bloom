@@ -42,39 +42,29 @@ struct MaterialPaint<S: Shape>: ViewModifier {
   @Environment(\.colorSchemeContrast) private var contrast
 
   func body(content: Content) -> some View {
-    content.background { background }
-  }
-
-  /// Glass reads as solid under reduce transparency or increased contrast (Bloom's rule).
-  private var opaque: Bool { reduceTransparency || contrast == .increased }
-
-  @ViewBuilder private var background: some View {
     switch material {
     case .flat:
-      EmptyView()
+      content
     case .solid(let role):
-      shape.fill(fill(palette.rgba(role)))
+      content.background { shape.fill(fill(palette.rgba(role))) }
     case .fill(let key):
-      shape.fill(fill(palette.rgba(key)))
+      content.background { shape.fill(fill(palette.rgba(key))) }
     case .glass, .glassProminent:
-      if opaque {
-        solidGlass
+      if #available(iOS 26.0, macOS 26.0, *) {
+        let opaque = reduceTransparency || contrast == .increased
+        // The system deforms the decorated view under a held press. The complete face
+        // owns that transform, including its label, user tint and rounded silhouette.
+        content
+          .background { if opaque { solidGlass } }
+          .glassEffect(opaque ? .identity : systemGlass, in: shape)
       } else {
-        glass
+        content.background { solidGlass }
       }
     }
   }
 
   private func fill(_ base: BloomRGBA) -> SwiftUI.Color {
     return pressed ? base.mixed(with: BloomRGBA(red: 0, green: 0, blue: 0), MaterialTokens.pressMix).color : base.color
-  }
-
-  @ViewBuilder private var glass: some View {
-    if #available(iOS 26.0, macOS 26.0, *) {
-      SwiftUI.Color.clear.glassEffect(systemGlass, in: shape)
-    } else {
-      solidGlass
-    }
   }
 
   @available(iOS 26.0, macOS 26.0, *)
@@ -190,15 +180,22 @@ struct PressHost<S: Shape, Label: View>: View {
   let label: Label
   @State private var presses = 0
 
+  @Environment(\.bloomMenuLabel) private var menuLabel
+
   var body: some View {
-    SwiftUI.Button(action: {
-      presses += 1
-      action()
-    }) {
-      label
+    if menuLabel {
+      // The native Menu owns this hit target and VoiceOver element. Keep the Button's face.
+      label.bloomMaterial(material, in: shape).contentShape(shape)
+    } else {
+      SwiftUI.Button(action: {
+        presses += 1
+        action()
+      }) {
+        label
+      }
+      .buttonStyle(PressStyle(material: material, shape: shape, pressedOpacity: pressedOpacity, pressedFill: pressedFill))
+      .bloomHaptic(haptic, trigger: presses)
     }
-    .buttonStyle(PressStyle(material: material, shape: shape, pressedOpacity: pressedOpacity, pressedFill: pressedFill))
-    .bloomHaptic(haptic, trigger: presses)
   }
 }
 #endif

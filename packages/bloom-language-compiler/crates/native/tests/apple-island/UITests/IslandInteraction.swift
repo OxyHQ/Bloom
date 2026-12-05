@@ -1,6 +1,27 @@
 import XCTest
 
 final class IslandInteraction: XCTestCase {
+  func testAccessoryFromClippedIslandKeepsEditingInTheSameWindow() {
+    let app = XCUIApplication()
+    app.launchArguments.append("-keyboard-power")
+    app.launch()
+    let editor = app.textFields["Draft"]
+    XCTAssertTrue(editor.waitForExistence(timeout: 15))
+    editor.tap()
+    editor.typeText("draft")
+    let trigger = app.buttons["Power"]
+    trigger.tap()
+    let choice = app.buttons["Pick power"]
+    XCTAssertTrue(choice.waitForExistence(timeout: 10))
+    XCTAssertGreaterThan(choice.frame.midY, trigger.frame.maxY)
+    XCTAssertTrue(choice.isHittable)
+    choice.tap()
+    XCTAssertTrue(trigger.isHittable)
+    XCTAssertEqual(editor.value as? String, "draft")
+    editor.typeText(" kept")
+    XCTAssertEqual(editor.value as? String, "draft kept")
+  }
+
   func testSettingsChoicePresentsOutsideRowAndWritesTheBoundValueOnce() {
     continueAfterFailure = false
     let app = XCUIApplication()

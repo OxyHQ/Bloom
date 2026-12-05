@@ -79,7 +79,7 @@ const atZero = (edge: RetainedEdge) => edge.fraction === 0 && edge.offset === 0;
 
 /**
  * The window's chrome a retained panel holds: along the region's top edge its
- * header moves the window, and at the leading top corner it also keeps the
+ * top toolbar moves the window, and at the leading top corner it also keeps the
  * controls' room. Hidden, it holds none.
  */
 function retainedWindowChrome(

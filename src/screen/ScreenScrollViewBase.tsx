@@ -177,10 +177,11 @@ export function createScreenScrollView(
             paddingBottom: scroll.contentInsets.bottom + paddingEdge(contentStyle, 'paddingBottom'),
           },
         ];
+    const keyboardEnabled = screen.keyboardChat ? !props.horizontal : screen.keyboardFollow;
+    const keyboard = keyboardEnabled ? getKeyboardComponents?.() : null;
+    const chatScroll = screen.keyboardChat ? keyboard?.KeyboardChatScrollView : undefined;
     const ScrollContainer =
-      screen.keyboardFollow && getKeyboardComponents
-        ? KeyboardFollowScrollView
-        : Animated.ScrollView;
+      chatScroll ?? (keyboard ? KeyboardFollowScrollView : Animated.ScrollView);
     const content = (
       <ScrollContainer
         // A control inside the page takes its tap while the keyboard is open
@@ -189,13 +190,21 @@ export function createScreenScrollView(
         showsVerticalScrollIndicator={Platform.OS === 'web' ? undefined : false}
         showsHorizontalScrollIndicator={Platform.OS === 'web' ? undefined : false}
         {...props}
-        {...(screen.keyboardFollow
+        {...(chatScroll
           ? {
-              enabled: active !== false,
-              bottomOffset: screen.keyboardFooterHeight ?? 0,
-              extraKeyboardSpace: screen.keyboardFooterHeight ?? 0,
+              keyboardLiftBehavior: 'whenAtEnd' as const,
+              freeze: active === false,
+              // The closed bottom toolbar's safe edge is already in contentContainerStyle.
+              // The keyboard adds only the distance beyond that edge.
+              offset: screen.keyboardChatOffset ?? 0,
             }
-          : {})}
+          : keyboard
+            ? {
+                enabled: active !== false,
+                bottomOffset: screen.keyboardBottomToolbarHeight ?? 0,
+                extraKeyboardSpace: screen.keyboardBottomToolbarHeight ?? 0,
+              }
+            : {})}
         ref={(node) => {
           localRef.current = node;
           if (viewport?.kind === 'native' && viewport.scrollRef)
@@ -237,7 +246,7 @@ export function createScreenScrollView(
 
   // The controller reveals an input relative to the WINDOW. A Screen can end
   // above that window edge (system bars, a framed dialog, or another panel).
-  // Translate only that measured distance; footer height remains its own slot.
+  // Translate only that measured distance; bottom toolbar height remains its own slot.
   const KeyboardFollowScrollView = forwardRef<ScrollViewRef, KeyboardScrollProps>(
     function KeyboardFollowScrollView(
       {

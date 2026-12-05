@@ -31,7 +31,7 @@ public struct AddPanel: View {
           .spacing(.xl),
       )
       .label("Add panel")
-      .header({ title: "Add panel" })
+      .topToolbar({ title: "Add panel" })
       .frame(maxWidth: "480")
       .presented(Binding(get: open, set: { _ in open = false }))
     }

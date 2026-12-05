@@ -1,4 +1,4 @@
-import type { ViewStyle } from 'react-native';
+import type { NativeLensPaint as NativePaint } from './native-lens-paint.native';
 
 /**
  * Web draws no native lens: a surface keeps its CSS material. The Android lens and iOS glass
@@ -8,15 +8,6 @@ export function hasNativeLensPaint(): boolean {
   return false;
 }
 
-interface PaintProps {
-  geometry: ViewStyle;
-  body: string;
-  dark: boolean;
-  rim: boolean;
-  sheen: boolean;
-  floating: boolean;
-}
-
-export function NativeLensPaint(_props: PaintProps): null {
+export function NativeLensPaint(_props: Parameters<typeof NativePaint>[0]): null {
   return null;
 }

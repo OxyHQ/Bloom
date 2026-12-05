@@ -1,6 +1,6 @@
 ---
 title: Screen
-description: Continuous content with coordinated header, scrolling and bottom chrome.
+description: Continuous content with coordinated top toolbar, scrolling and bottom chrome.
 ---
 
 Start with [Compose application layouts](/docs/bloom/main/compose-layouts) for the complete ownership model and migration guide.
@@ -30,8 +30,8 @@ region; the same screen can render as a document page or inside a Deck column.
 
 ```tsx
 <Screen scroll="auto"
-  header={<PageHeader title="Conversation" />}
-  bottomBar={<PageFooter><ReplyComposer /></PageFooter>}
+  topToolbar={<TopToolbar title="Conversation" />}
+  bottomBar={<BottomToolbar><ReplyComposer /></BottomToolbar>}
 >
   <ScreenScrollView><Messages /></ScreenScrollView>
 </Screen>
@@ -49,21 +49,21 @@ inherit the parent's viewport. A routed navigator can therefore survive a
 change in scroll ownership. Changing host flow preserves the screen's content tree and
 transfers its live reading offset between document and bounded owners before
 paint. This layout handoff is separate from navigating to or restoring a route.
-`headerPlacement="overlay"` lets a profile hero or media page extend under its
-header, and `bottomBarPlacement="overlay"` lets a thread scroll under its reply
+`topToolbarPlacement="overlay"` lets a profile hero or media page extend under its
+top toolbar, and `bottomBarPlacement="overlay"` lets a thread scroll under its reply
 prompt, the scroller padding its end clear of the bar (the default `inset`
-keeps a chat thread above the composer it is anchored to). Insets otherwise reserve the measured header/footer once.
+keeps a chat thread above the composer it is anchored to). Insets otherwise reserve the measured top toolbar/bottom toolbar once.
 
 On web, chrome reads its border-box size from resize entries, without measuring
 positions through React Native Web. Wrapped titles, font changes and dynamic
-footers still update their reserved height. Native uses its normal layout events.
+bottom toolbars still update their reserved height. Native uses its normal layout events.
 
 On native, auto reserves chrome space but the screen's list or `ScreenScrollView`
-continues owning scrolling. The scroller that binds `useScreenScroll` takes the header's
+continues owning scrolling. The scroller that binds `useScreenScroll` takes the top toolbar's
 height as the top inset of its own content (`contentInsets.top`), so the content runs under
-the header and the header's scroll edge fades it, as on the web; a list with a refresh
+the top toolbar and the top toolbar's scroll edge fades it, as on the web; a list with a refresh
 control passes the same inset as its `progressViewOffset`. A screen whose content binds no
-scroller keeps its content box padded clear of the header. `scroll="content"` keeps
+scroller keeps its content box padded clear of the top toolbar. `scroll="content"` keeps
 existing explicit list/inset bindings. `documentScroll` remains an explicit override.
 
 `useScreenViewport()` exposes the existing owner (`kind`, `scrollRef`, `metrics`,
@@ -74,25 +74,25 @@ uses the enclosing adapter when available, scoped to a panel's own history.
 `--bloom-screen-viewport-height` and `--bloom-screen-viewport-top` describe the
 usable web content region for shared CSS components such as a pager.
 
-`underlay` is a layer behind everything the screen draws (header, content and bottom bar),
+`underlay` is a layer behind everything the screen draws (top toolbar, content and bottom bar),
 filling the whole screen box and never interactive: a wallpaper, a gradient, an animated field.
 A child laid out `position: absolute; inset: 0` fills only the content area, which stops where an
 inset bottom bar begins, so the field would end in a hard edge above the composer; the underlay
-reaches under the bar and under an overlay header. `AiChatContainer`'s `background` is drawn in it.
+reaches under the bar and under an overlay top toolbar. `AiChatContainer`'s `background` is drawn in it.
 
-A `PageFooter` in `bottomBar` draws only its content and scrim. Screen owns its
+A `BottomToolbar` in `bottomBar` draws only its content and scrim. Screen owns its
 position and clearance; it does not create a second sticky footer or register
-another inset. Host controls that persist across routes use the panel's `headerActions`.
-The Screen's PageHeader composes them with its existing actions in one header.
-Descriptor `bottomBar` similarly supplies a persistent panel footer, below the
+another inset. Host controls that persist across routes use the panel's `toolbarActions`.
+The Screen's TopToolbar composes them with its existing actions in one top toolbar.
+Descriptor `bottomBar` similarly supplies a persistent panel bottom toolbar, below the
 route’s own bottom bar. The first route Screen measures and positions both;
-nested Screens do not claim that host footer or viewport again. Do not wrap a
+nested Screens do not claim that host bottom toolbar or viewport again. Do not wrap a
 route slot in an outer Screen solely to add panel chrome.
 
 ## Explicit content-owned scrolling
 
 Use `scroll="none"` for a bounded canvas such as a board or map. Screen reserves
-its measured header and footer around the content on both platforms and adds no
+its measured top toolbar and bottom toolbar around the content on both platforms and adds no
 scroll viewport. The canvas can own independent column scrollers without another
 vertical owner around them. No application height measurement or inset arithmetic
 is required. `scroll="content"` remains the explicit-list compatibility mode
@@ -102,12 +102,12 @@ non-scrolling children.
 `Screen` owns a continuous page canvas. Standalone, it paints the page fill. Inside
 a painted surface (an AppShell panel, a sheet) the canvas stays transparent: the
 surface is already the paint, material and edge light included, and an opaque
-canvas over it would hide both. Its content still reads that surface's fill. `header` and `bottomBar` overlay the content;
+canvas over it would hide both. Its content still reads that surface's fill. `topToolbar` and `bottomBar` overlay the content;
 `ScreenScrollView` reserves their measured footprints, adding its own content padding.
 Safe-area padding belongs to the chrome, so it is included exactly once in those measurements.
 
 Under an `AppShell` with a bottom bar, the app's navigation already owns the bottom
-edge. A route's own `bottomBar` (a listing's `BookingBar`, a wizard's footer) stacks
+edge. A route's own `bottomBar` (a listing's `BookingBar`, a wizard's bottom toolbar) stacks
 on top of that navigation, never under it, and the content clears both. Off a phone
 layout the shell publishes no bottom edge and the bar sits at the bottom. On native a
 screen without a bar of its own reaches under the app's bar: its scroller's
@@ -117,12 +117,12 @@ clears it.
 ```tsx
 import { Screen, ScreenScrollView } from '@oxy.so/bloom/screen';
 
-<Screen header={<PageHeader title="Inbox" />} bottomBar={<Navigation />}>
+<Screen topToolbar={<TopToolbar title="Inbox" />} bottomBar={<Navigation />}>
   <ScreenScrollView><Messages /></ScreenScrollView>
 </Screen>
 ```
 
-`PageHeader` automatically reads its enclosing screen's offset. `useScreen()` exposes
+`TopToolbar` automatically reads its enclosing screen's offset. `useScreen()` exposes
 `scrollY` and `collapseProgress` to coordinated chrome. Pass `collapseProgress` as
 `BottomBar`'s `minimizeProgress`; navigation and the lateral action then move together.
 
@@ -151,13 +151,13 @@ active one, an `AppShell`'s own floating action (the compose FAB) steps aside: o
 floating action on screen at a time. The app's action belongs to the shell's
 `primaryAction`, never to every screen.
 `primaryActionPlacement="start|center|end"` selects placement through this same
-footer owner. For a map/list toggle, `primaryActionVisibility="alone"` includes
+bottom toolbar owner. For a map/list toggle, `primaryActionVisibility="alone"` includes
 both the action and its clearance only when the enclosing panel is alone; it
 also leaves the shell action unclaimed while hidden. Returning null from an
 action component does not communicate that ownership decision.
-`headerHeight` and `bottomBarHeight` declare initial footprints for custom chrome;
-defaults match Bloom's 56-point header and 62-point bottom bar plus safe area.
-For compact PageHeader chrome without a top safe area, `headerHeight={32}`
+`topToolbarHeight` and `bottomBarHeight` declare initial footprints for custom chrome;
+defaults match Bloom's 56-point top toolbar and 62-point bottom bar plus safe area.
+For compact TopToolbar chrome without a top safe area, `topToolbarHeight={32}`
 matches its minimum. Include any native safe-area footprint in an explicit
 estimate; larger controls or text still replace it with their measured height.
 Measured heights replace those estimates. Custom chrome should declare its height
@@ -168,14 +168,14 @@ children and automatically observes `window.scrollY`. Do not wrap ordinary
 content in a ScrollView or constrain Screen to a fixed-height flex slot.
 
 ```tsx
-<Screen documentScroll header={<PageHeader title="Home" />} bottomBar={<Navigation />}>
+<Screen documentScroll topToolbar={<TopToolbar title="Home" />} bottomBar={<Navigation />}>
   <LongContent />
 </Screen>
 ```
 
-Header and bottom chrome stay sticky within the Screen column's width. The
-header slot owns positioning, including a framed panel's inset; a PageHeader
-placed there does not add another sticky container. PageHeaders outside the slot
+Top toolbar and bottom chrome stay sticky within the Screen column's width. The
+header slot owns positioning, including a framed panel's inset; a TopToolbar
+placed there does not add another sticky container. TopToolbars outside the slot
 retain their own positioning. Screen
 reserves their measured footprints in document flow, including bottom clearance;
 content can scroll fully above the bottom bar. The initial declared heights still
@@ -197,7 +197,7 @@ replaces `scroll={Platform.OS === 'web' ? 'document' : 'fixed'}`.
 const ref = useRef<ScrollView>(null);
 const restoration = useScrollRestoration(ref);
 
-<Screen documentScroll header={<PageHeader title="Notes" safeArea={false} />}>
+<Screen documentScroll topToolbar={<TopToolbar title="Notes" safeArea={false} />}>
   <ScreenScrollView
     ref={ref}
     restoration={restoration}
@@ -248,7 +248,7 @@ native/container binding. Only one explicit scroller should be active per scope.
 When navigation retains whole screens, set `Screen active={focused}` (or
 `AppShell active={focused}`). That boundary disables every descendant scroll
 writer; an explicitly isolated modal keeps its own navigation scope. During restoration,
-offsets update the header but do not trigger a new collapse. On native, showing
+offsets update the top toolbar but do not trigger a new collapse. On native, showing
 the keyboard hides bottom chrome and releases its reserved content footprint;
 hiding it restores the previous footprint.
 
@@ -262,7 +262,7 @@ both behaviors. Web keeps the existing Screen viewport.
 
 This opt-in native behavior requires `react-native-keyboard-controller` and its
 app-root `KeyboardProvider`; the ordinary Screen does not require the optional
-peer. `visible` merely preserves a footer's position while typing; `follow`
+peer. `visible` merely preserves a bottom toolbar's position while typing; `follow`
 supplies the keyboard motion and focused-input scrolling together.
 
 The native entry points supply that optional integration to the shared Screen
@@ -272,7 +272,7 @@ check alone cannot provide this boundary: a literal `require` in shared code
 still makes the package reachable to a bundler, even when the branch never runs.
 
 AppShell establishes `navigationScope="shared"`. Route Screens use the default
-`inherit`: their local header offset is independent, while the focused list owns
+`inherit`: their local top toolbar offset is independent, while the focused list owns
 the shared navigation progress. Set every retained route's `active` explicitly;
 use `navigationScope="isolated"` for modal screens that cover the shell navigation.
 
@@ -304,15 +304,15 @@ the right edge in RTL. The sidebar exposes it as `Sidebar scrollbarSide`. A nati
 the system's and ignores it. A custom external scroll implementation can attach
 `ScrollBar` to its ref, or use `target="document"` for a standalone document owner.
 
-Panel history supplies the existing PageHeader Back slot. It is absent
+Panel history supplies the existing TopToolbar Back slot. It is absent
 at the initial entry; forward navigation remains available through the history
-controller without adding another header button. Host `headerActions` remain
+controller without adding another header button. Host `toolbarActions` remain
 separate from the screen's own action groups.
 
 ### Screen color recipe
 
 `<Screen colorPreset="teal">` applies the existing Bloom recipe to its content,
-header, footer and enclosing panel surface. `<Screen seed="#8e5137">` does the same
+top toolbar, bottom toolbar and enclosing panel surface. `<Screen seed="#8e5137">` does the same
 from an exact RGB seed (roles from Bloom's colour engine, as `BloomColorScope seed`);
 a seed takes precedence over `colorPreset`. Both are claimed the same way: the
 screen hands its host a `ProfileColor` (`{ colorPreset }` or `{ seed }`), so a
@@ -324,8 +324,8 @@ theme do not change. Leaving the screen restores the prior recipe. Retained rout
 `colorPreset` and `seed` when their own screen is not active. The scope keeps its subtree
 mounted while the recipe changes.
 
-In a bounded web panel the Screen viewport fills the entire panel. Header and
-footer are overlay siblings; their insets pad the scrollable content, so content
+In a bounded web panel the Screen viewport fills the entire panel. Top toolbar and
+bottom toolbar are overlay siblings; their insets pad the scrollable content, so content
 passes beneath the chrome while scrolling, exactly as in document flow.
 
 A modular shell in document flow restores the shared document once, using the
@@ -340,10 +340,10 @@ behavior. `ScreenScrollView onScroll` observes the existing viewport on web and
 native; it never creates another scrolling container.
 
 The bounded viewport contains overscroll and draws its single overlay scrollbar
-at the viewport edge. Header/footer clearance pads the content; it does not
+at the viewport edge. Top and bottom toolbar clearance pads the content; it does not
 shorten or inset the scrollbar track. Keep reading-column width and content
 padding inside `ScreenScrollView.contentContainerStyle`, so they do not move
-the viewport, header or scrollbar inward.
+the viewport, top toolbar or scrollbar inward.
 
 ### Status bar
 
@@ -371,13 +371,13 @@ Screen's activity. Outside a Screen only the app's state counts.
 (`stackSceneLayout` from `@oxy.so/bloom/panel-routing/expo-router`) until the
 stack reports the push transition over (`transitionEnd`), and true everywhere
 else: a stack's first screen, a pager's page, a panel, the web. During the slide
-a screen draws what the reader opened (its header, the item itself, a skeleton);
+a screen draws what the reader opened (its top toolbar, the item itself, a skeleton);
 what can wait (a thread's replies, a reply composer) mounts once it is true, so
 the native transition starts at once and runs without that work on its frames.
 
 ### Back
 
-`useScreenBack()` returns the Back the screen's `PageHeader` offers — its panel
+`useScreenBack()` returns the Back the screen's `TopToolbar` offers — its panel
 history's while it can go back, otherwise the app's route Back
 (`BloomProvider back`) — or `undefined` where there is none (a panel's history
 root, a tab pager page, an overlay). Content that navigates back itself (after a
@@ -406,17 +406,17 @@ a bundler to resolve bare relative imports to `.web` files.
 
 ### The window's title area
 
-Where the platform has windows ([Window](/docs/window)), a Screen's header can
+Where the platform has windows ([Window](/docs/window)), a Screen's top toolbar can
 be the window's chrome: in a panel along the window's top edge that its
 `AppShell` hands the corner to, or when the Screen itself is the window's
 content (nothing else holds the corner: no shell, no settings layout, no outer
 Screen, no dialog). The header slot then moves the window from any press
-nothing inside takes (it is no longer `box-none`), and the `PageHeader` in it
+nothing inside takes (it is no longer `box-none`), and the `TopToolbar` in it
 keeps the controls' room inside its bar. A Screen that is the window draws the
-controls too. Only the header changes; the content and its insets do not. The
-slot is one node either way, so a full-screen window keeps the header mounted.
+controls too. Only the top toolbar changes; the content and its insets do not. The
+slot is one node either way, so a full-screen window keeps the top toolbar mounted.
 The first Screen takes the chrome; its content (a nested Screen, a shell) is
-below the header and gets none.
+below the top toolbar and gets none.
 
 ## Reselect
 

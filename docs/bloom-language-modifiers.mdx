@@ -7,13 +7,13 @@ description: Every modifier of the Bloom language: its parameters and their toke
 
 # Bloom language modifiers
 
-Every modifier the language has (690). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its TypeScript signature where the package declares it, and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
+Every modifier the language has (704). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its TypeScript signature where the package declares it, and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
 
 ## Universal modifiers
 
-Every node takes these, except the 66 nodes that take only their own ([emptyView](bloom-language-nodes.mdx#emptyview), [menuItem](bloom-language-nodes.mdx#menuitem), [menuSubmenu](bloom-language-nodes.mdx#menusubmenu), [menuSection](bloom-language-nodes.mdx#menusection), [alert](bloom-language-nodes.mdx#alert), [dialog](bloom-language-nodes.mdx#dialog), [popover](bloom-language-nodes.mdx#popover), [connectionStatus](bloom-language-nodes.mdx#connectionstatus), [menuContent](bloom-language-nodes.mdx#menucontent), [menuActions](bloom-language-nodes.mdx#menuactions), [header](bloom-language-nodes.mdx#header), [bottomBar](bloom-language-nodes.mdx#bottombar), [tab](bloom-language-nodes.mdx#tab), [cardTitle](bloom-language-nodes.mdx#cardtitle), [cardDescription](bloom-language-nodes.mdx#carddescription), [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem), [tabItem](bloom-language-nodes.mdx#tabitem), [errorBoundary](bloom-language-nodes.mdx#errorboundary), [group](bloom-language-nodes.mdx#group), [appLayout](bloom-language-nodes.mdx#applayout), [navStack](bloom-language-nodes.mdx#navstack), [route](bloom-language-nodes.mdx#route), [tabView](bloom-language-nodes.mdx#tabview), [option](bloom-language-nodes.mdx#option), [optionGroup](bloom-language-nodes.mdx#optiongroup), [groupedSectionIcon](bloom-language-nodes.mdx#groupedsectionicon), [groupedSectionDivider](bloom-language-nodes.mdx#groupedsectiondivider), [groupedSectionCollapse](bloom-language-nodes.mdx#groupedsectioncollapse), [bottomSheet](bloom-language-nodes.mdx#bottomsheet), [sidebar](bloom-language-nodes.mdx#sidebar), [navItem](bloom-language-nodes.mdx#navitem), [treeSection](bloom-language-nodes.mdx#treesection), [treeFolder](bloom-language-nodes.mdx#treefolder), [treeItem](bloom-language-nodes.mdx#treeitem), [rail](bloom-language-nodes.mdx#rail), [railItem](bloom-language-nodes.mdx#railitem), [command](bloom-language-nodes.mdx#command), [commandItem](bloom-language-nodes.mdx#commanditem), [commandGroup](bloom-language-nodes.mdx#commandgroup), [settings](bloom-language-nodes.mdx#settings), [settingsGroup](bloom-language-nodes.mdx#settingsgroup), [settingsItem](bloom-language-nodes.mdx#settingsitem), [panel](bloom-language-nodes.mdx#panel), [destination](bloom-language-nodes.mdx#destination), [toolbarView](bloom-language-nodes.mdx#toolbarview), [stickySection](bloom-language-nodes.mdx#stickysection), [pageFooter](bloom-language-nodes.mdx#pagefooter), [autoHideBar](bloom-language-nodes.mdx#autohidebar), [resizeHandle](bloom-language-nodes.mdx#resizehandle), [sidebarMode](bloom-language-nodes.mdx#sidebarmode), [settingsTextField](bloom-language-nodes.mdx#settingstextfield), [settingsDateField](bloom-language-nodes.mdx#settingsdatefield), [fact](bloom-language-nodes.mdx#fact), [videoPlayback](bloom-language-nodes.mdx#videoplayback), [videoViewability](bloom-language-nodes.mdx#videoviewability), [videoViewabilityScope](bloom-language-nodes.mdx#videoviewabilityscope), [menubarMenu](bloom-language-nodes.mdx#menubarmenu), [mediaFlightLayer](bloom-language-nodes.mdx#mediaflightlayer), [avatarFlightLayer](bloom-language-nodes.mdx#avatarflightlayer), [gallery](bloom-language-nodes.mdx#gallery), [dataColumn](bloom-language-nodes.mdx#datacolumn), [sortableChip](bloom-language-nodes.mdx#sortablechip), [viewport](bloom-language-nodes.mdx#viewport), [toolbarGroup](bloom-language-nodes.mdx#toolbargroup), [toolbarSpacer](bloom-language-nodes.mdx#toolbarspacer), [confirmationDialog](bloom-language-nodes.mdx#confirmationdialog)):
+Every node takes these, except the 66 nodes that take only their own ([emptyView](bloom-language-nodes.mdx#emptyview), [menuItem](bloom-language-nodes.mdx#menuitem), [menuSubmenu](bloom-language-nodes.mdx#menusubmenu), [menuSection](bloom-language-nodes.mdx#menusection), [alert](bloom-language-nodes.mdx#alert), [dialog](bloom-language-nodes.mdx#dialog), [popover](bloom-language-nodes.mdx#popover), [connectionStatus](bloom-language-nodes.mdx#connectionstatus), [menuContent](bloom-language-nodes.mdx#menucontent), [menuActions](bloom-language-nodes.mdx#menuactions), [topToolbar](bloom-language-nodes.mdx#toptoolbar), [bottomBar](bloom-language-nodes.mdx#bottombar), [tab](bloom-language-nodes.mdx#tab), [cardTitle](bloom-language-nodes.mdx#cardtitle), [cardDescription](bloom-language-nodes.mdx#carddescription), [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem), [tabItem](bloom-language-nodes.mdx#tabitem), [errorBoundary](bloom-language-nodes.mdx#errorboundary), [group](bloom-language-nodes.mdx#group), [appLayout](bloom-language-nodes.mdx#applayout), [navStack](bloom-language-nodes.mdx#navstack), [route](bloom-language-nodes.mdx#route), [tabView](bloom-language-nodes.mdx#tabview), [option](bloom-language-nodes.mdx#option), [optionGroup](bloom-language-nodes.mdx#optiongroup), [groupedSectionIcon](bloom-language-nodes.mdx#groupedsectionicon), [groupedSectionDivider](bloom-language-nodes.mdx#groupedsectiondivider), [groupedSectionCollapse](bloom-language-nodes.mdx#groupedsectioncollapse), [bottomSheet](bloom-language-nodes.mdx#bottomsheet), [sidebar](bloom-language-nodes.mdx#sidebar), [navItem](bloom-language-nodes.mdx#navitem), [treeSection](bloom-language-nodes.mdx#treesection), [treeFolder](bloom-language-nodes.mdx#treefolder), [treeItem](bloom-language-nodes.mdx#treeitem), [rail](bloom-language-nodes.mdx#rail), [railItem](bloom-language-nodes.mdx#railitem), [command](bloom-language-nodes.mdx#command), [commandItem](bloom-language-nodes.mdx#commanditem), [commandGroup](bloom-language-nodes.mdx#commandgroup), [settings](bloom-language-nodes.mdx#settings), [settingsGroup](bloom-language-nodes.mdx#settingsgroup), [settingsItem](bloom-language-nodes.mdx#settingsitem), [panel](bloom-language-nodes.mdx#panel), [destination](bloom-language-nodes.mdx#destination), [toolbarView](bloom-language-nodes.mdx#toolbarview), [stickySection](bloom-language-nodes.mdx#stickysection), [bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar), [autoHideBar](bloom-language-nodes.mdx#autohidebar), [resizeHandle](bloom-language-nodes.mdx#resizehandle), [sidebarMode](bloom-language-nodes.mdx#sidebarmode), [settingsTextField](bloom-language-nodes.mdx#settingstextfield), [settingsDateField](bloom-language-nodes.mdx#settingsdatefield), [fact](bloom-language-nodes.mdx#fact), [videoPlayback](bloom-language-nodes.mdx#videoplayback), [videoViewability](bloom-language-nodes.mdx#videoviewability), [videoViewabilityScope](bloom-language-nodes.mdx#videoviewabilityscope), [menubarMenu](bloom-language-nodes.mdx#menubarmenu), [mediaFlightLayer](bloom-language-nodes.mdx#mediaflightlayer), [avatarFlightLayer](bloom-language-nodes.mdx#avatarflightlayer), [gallery](bloom-language-nodes.mdx#gallery), [dataColumn](bloom-language-nodes.mdx#datacolumn), [sortableChip](bloom-language-nodes.mdx#sortablechip), [viewport](bloom-language-nodes.mdx#viewport), [toolbarGroup](bloom-language-nodes.mdx#toolbargroup), [toolbarSpacer](bloom-language-nodes.mdx#toolbarspacer), [confirmationDialog](bloom-language-nodes.mdx#confirmationdialog)):
 
-[`.padding()`](#padding), [`.safeAreaPadding()`](#safeareapadding), [`.frame()`](#frame), [`.aspectRatio()`](#aspectratio), [`.grow()`](#grow), [`.shrink()`](#shrink), [`.alignSelf()`](#alignself), [`.position()`](#position), [`.sticky()`](#sticky), [`.cursor()`](#cursor), [`.offset()`](#offset), [`.scrollLinked()`](#scrolllinked), [`.zIndex()`](#zindex), [`.hidden()`](#hidden), [`.basis()`](#basis), [`.flex()`](#flex), [`.margin()`](#margin), [`.scale()`](#scale), [`.allowsHitTesting()`](#allowshittesting), [`.accessibilityOnly()`](#accessibilityonly), [`.background()`](#background), [`.overlay()`](#overlay), [`.border()`](#border), [`.borderColor()`](#bordercolor), [`.borderStyle()`](#borderstyle), [`.ring()`](#ring), [`.corner()`](#corner), [`.cornerCurve()`](#cornercurve), [`.clipped()`](#clipped), [`.opacity()`](#opacity), [`.shadow()`](#shadow), [`.glass()`](#glass), [`.blur()`](#blur), [`.foreground()`](#foreground), [`.font()`](#font), [`.weight()`](#weight), [`.leading()`](#leading), [`.tracking()`](#tracking), [`.onPress()`](#onpress), [`.onLongPress()`](#onlongpress), [`.onHover()`](#onhover), [`.hoverGroup()`](#hovergroup), [`.pressScale()`](#pressscale), [`.pressFade()`](#pressfade), [`.label()`](#label), [`.hint()`](#hint), [`.role()`](#role), [`.accessibilityState()`](#accessibilitystate), [`.accessibilityValue()`](#accessibilityvalue), [`.liveRegion()`](#liveregion), [`.accessibilityHidden()`](#accessibilityhidden), [`.accessibilityElement()`](#accessibilityelement), [`.focusable()`](#focusable), [`.collapsable()`](#collapsable), [`.hitSlop()`](#hitslop), [`.testID()`](#testid), [`.ref()`](#ref), [`.onLayout()`](#onlayout), [`.badge()`](#badge), [`.id()`](#id), [`.title()`](#title), [`.titleDisplay()`](#titledisplay), [`.subtitle()`](#subtitle), [`.header()`](#header), [`.toolbar()`](#toolbar), [`.toolbarLeading()`](#toolbarleading), [`.onBack()`](#onback), [`.navigationBarBackButtonHidden()`](#navigationbarbackbuttonhidden), [`.backLabel()`](#backlabel), [`.headingLevel()`](#headinglevel), [`.footer()`](#footer), [`.sheet()`](#sheet), [`.alert()`](#alert), [`.dialog()`](#dialog), [`.popover()`](#popover), [`.onReselect()`](#onreselect), [`.when()`](#when), [`.rotation()`](#rotation), [`.animation()`](#animation), [`.animatesColors()`](#animatescolors), [`.transition()`](#transition), [`.keyframes()`](#keyframes), [`.repeatForever()`](#repeatforever), [`.delay()`](#delay), [`.anchor()`](#anchor), [`.matchedGeometry()`](#matchedgeometry), [`.drag()`](#drag), [`.swipe()`](#swipe), [`.pinch()`](#pinch), [`.onDoubleTap()`](#ondoubletap), [`.screenKind()`](#screenkind), [`.screenScroll()`](#screenscroll), [`.documentScroll()`](#documentscroll), [`.headerPlacement()`](#headerplacement), [`.scrollEdge()`](#scrolledge), [`.underlay()`](#underlay), [`.floatingAction()`](#floatingaction), [`.contentClearance()`](#contentclearance), [`.navigationScope()`](#navigationscope), [`.colorPreset()`](#colorpreset), [`.seed()`](#seed), [`.screenActive()`](#screenactive), [`.replacesBottomBar()`](#replacesbottombar), [`.screenBackground()`](#screenbackground), [`.expandedPanel()`](#expandedpanel), [`.reselectTop()`](#reselecttop), [`.initialHeaderHeight()`](#initialheaderheight), [`.initialFooterHeight()`](#initialfooterheight), [`.colorScope()`](#colorscope), [`.keyboardAvoiding()`](#keyboardavoiding), [`.provider()`](#provider), [`.ownScreen()`](#ownscreen), [`.fullScreenCover()`](#fullscreencover), [`.glassID()`](#glassid), [`.glassUnion()`](#glassunion), [`.glassTransition()`](#glasstransition), [`.inContent()`](#incontent), [`.disabled()`](#disabled), [`.environment()`](#environment), [`.controlSize()`](#controlsize), [`.buttonStyle()`](#buttonstyle), [`.modifier()`](#modifier), [`.confirmationDialog()`](#confirmationdialog), [`.phases()`](#phases)
+[`.padding()`](#padding), [`.safeAreaPadding()`](#safeareapadding), [`.frame()`](#frame), [`.aspectRatio()`](#aspectratio), [`.grow()`](#grow), [`.shrink()`](#shrink), [`.alignSelf()`](#alignself), [`.position()`](#position), [`.sticky()`](#sticky), [`.cursor()`](#cursor), [`.offset()`](#offset), [`.scrollLinked()`](#scrolllinked), [`.zIndex()`](#zindex), [`.hidden()`](#hidden), [`.basis()`](#basis), [`.flex()`](#flex), [`.margin()`](#margin), [`.scale()`](#scale), [`.allowsHitTesting()`](#allowshittesting), [`.accessibilityOnly()`](#accessibilityonly), [`.background()`](#background), [`.overlay()`](#overlay), [`.border()`](#border), [`.borderColor()`](#bordercolor), [`.borderStyle()`](#borderstyle), [`.ring()`](#ring), [`.corner()`](#corner), [`.cornerCurve()`](#cornercurve), [`.clipped()`](#clipped), [`.opacity()`](#opacity), [`.shadow()`](#shadow), [`.aliaLight()`](#alialight), [`.glass()`](#glass), [`.blur()`](#blur), [`.foreground()`](#foreground), [`.font()`](#font), [`.weight()`](#weight), [`.leading()`](#leading), [`.tracking()`](#tracking), [`.onPress()`](#onpress), [`.onLongPress()`](#onlongpress), [`.onHover()`](#onhover), [`.hoverGroup()`](#hovergroup), [`.pressScale()`](#pressscale), [`.pressFade()`](#pressfade), [`.label()`](#label), [`.hint()`](#hint), [`.role()`](#role), [`.accessibilityState()`](#accessibilitystate), [`.accessibilityValue()`](#accessibilityvalue), [`.liveRegion()`](#liveregion), [`.accessibilityHidden()`](#accessibilityhidden), [`.accessibilityElement()`](#accessibilityelement), [`.focusable()`](#focusable), [`.collapsable()`](#collapsable), [`.hitSlop()`](#hitslop), [`.testID()`](#testid), [`.ref()`](#ref), [`.onLayout()`](#onlayout), [`.badge()`](#badge), [`.id()`](#id), [`.title()`](#title), [`.titleDisplay()`](#titledisplay), [`.subtitle()`](#subtitle), [`.topToolbar()`](#toptoolbar), [`.toolbar()`](#toolbar), [`.toolbarLeading()`](#toolbarleading), [`.onBack()`](#onback), [`.navigationBarBackButtonHidden()`](#navigationbarbackbuttonhidden), [`.backLabel()`](#backlabel), [`.headingLevel()`](#headinglevel), [`.bottomToolbar()`](#bottomtoolbar), [`.sheet()`](#sheet), [`.alert()`](#alert), [`.dialog()`](#dialog), [`.popover()`](#popover), [`.onReselect()`](#onreselect), [`.when()`](#when), [`.rotation()`](#rotation), [`.animation()`](#animation), [`.animatesColors()`](#animatescolors), [`.transition()`](#transition), [`.keyframes()`](#keyframes), [`.repeatForever()`](#repeatforever), [`.delay()`](#delay), [`.anchor()`](#anchor), [`.matchedGeometry()`](#matchedgeometry), [`.drag()`](#drag), [`.swipe()`](#swipe), [`.pinch()`](#pinch), [`.onDoubleTap()`](#ondoubletap), [`.screenKind()`](#screenkind), [`.screenScroll()`](#screenscroll), [`.documentScroll()`](#documentscroll), [`.topToolbarPlacement()`](#toptoolbarplacement), [`.scrollEdge()`](#scrolledge), [`.underlay()`](#underlay), [`.floatingAction()`](#floatingaction), [`.contentClearance()`](#contentclearance), [`.navigationScope()`](#navigationscope), [`.tabBarStyle()`](#tabbarstyle), [`.colorPreset()`](#colorpreset), [`.seed()`](#seed), [`.screenActive()`](#screenactive), [`.replacesBottomBar()`](#replacesbottombar), [`.screenBackground()`](#screenbackground), [`.expandedPanel()`](#expandedpanel), [`.reselectTop()`](#reselecttop), [`.initialTopToolbarHeight()`](#initialtoptoolbarheight), [`.initialBottomToolbarHeight()`](#initialbottomtoolbarheight), [`.colorScope()`](#colorscope), [`.haptics()`](#haptics), [`.keyboardAvoiding()`](#keyboardavoiding), [`.provider()`](#provider), [`.ownScreen()`](#ownscreen), [`.fullScreenCover()`](#fullscreencover), [`.glassID()`](#glassid), [`.glassUnion()`](#glassunion), [`.glassTransition()`](#glasstransition), [`.inContent()`](#incontent), [`.disabled()`](#disabled), [`.environment()`](#environment), [`.controlSize()`](#controlsize), [`.buttonStyle()`](#buttonstyle), [`.modifier()`](#modifier), [`.confirmationDialog()`](#confirmationdialog), [`.phases()`](#phases)
 
 ## Modifiers
 
@@ -101,6 +101,16 @@ Bloom's elevation under the box: `s`, `m` or `floating`.
 - Taken by: every node (universal)
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
 - `shadow` tokens: `'s'`, `'m'`, `'floating'`, `'0 1px rgb(0 0 0 / 0.05)'`, `'0 1px 2px 0 rgb(0 0 0 / 0.05)'`, `'0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)'`, `'0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)'`, `'0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)'`, `'0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)'`, `'0 25px 50px -12px rgb(0 0 0 / 0.25)'`
+
+### `aliaLight`
+
+Alia's light: the spectrum of the "Ask Alia" button, one broad band of colour that travels round the view's outline in 4.4 s and diffuses into its face and the air past its edge. `corner` is the outline's radius (`full`, a pill, by default); `paused` rests it. It rests by itself when the system's animations are off. Drawn by the Kotlin and DOM backends; the React host draws nothing for it (the SDK's `AliaLight` is its own).
+
+- Category: `paint`, draws a layer around or behind the view: fill, border, corner, glass, shadow, opacity
+- Parameters: [corner](bloom-language-tokens.mdx#corner) (optional); a value (optional)
+- Signature: `.aliaLight(corner: CornerToken, paused: boolean)` or `.aliaLight(corner?: CornerToken)`
+- Taken by: every node (universal)
+- `corner` tokens: `'none'`, `'2xs'`, `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`, `'2xl'`, `'3xl'`, `'full'`, `'concentric'`, `'infinite'`, `'6'`, `'7'`, `'10'`, `'14'`, `'15'`, `'18'`, `'22'`
 
 ### `ring`
 
@@ -544,7 +554,7 @@ The intrinsic pixel size, once loaded.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: `style`
 - Signature: `.style(value: BadgeStyle)`
-- Taken by: [badge](bloom-language-nodes.mdx#badge), [loading](bloom-language-nodes.mdx#loading), [button](bloom-language-nodes.mdx#button), [fab](bloom-language-nodes.mdx#fab), [card](bloom-language-nodes.mdx#card), [groupedSection](bloom-language-nodes.mdx#groupedsection), [chip](bloom-language-nodes.mdx#chip), [emptyState](bloom-language-nodes.mdx#emptystate), [admonition](bloom-language-nodes.mdx#admonition), [tabs](bloom-language-nodes.mdx#tabs), [radioGroup](bloom-language-nodes.mdx#radiogroup), [segmented](bloom-language-nodes.mdx#segmented), [scrollSurface](bloom-language-nodes.mdx#scrollsurface), [resizeHandle](bloom-language-nodes.mdx#resizehandle), [rating](bloom-language-nodes.mdx#rating), [carouselDots](bloom-language-nodes.mdx#carouseldots), [stepper](bloom-language-nodes.mdx#stepper), [stepperRow](bloom-language-nodes.mdx#stepperrow), [expandableText](bloom-language-nodes.mdx#expandabletext), [socialButton](bloom-language-nodes.mdx#socialbutton), [gallery](bloom-language-nodes.mdx#gallery), [dataTable](bloom-language-nodes.mdx#datatable), [attachmentMenu](bloom-language-nodes.mdx#attachmentmenu), [areaChartCard](bloom-language-nodes.mdx#areachartcard), [radarChartCard](bloom-language-nodes.mdx#radarchartcard), [statCard](bloom-language-nodes.mdx#statcard), [statCards](bloom-language-nodes.mdx#statcards), [playButton](bloom-language-nodes.mdx#playbutton), [playbackProgress](bloom-language-nodes.mdx#playbackprogress), [agentThinking](bloom-language-nodes.mdx#agentthinking), [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar), [chatBackground](bloom-language-nodes.mdx#chatbackground), [chatDateHeader](bloom-language-nodes.mdx#chatdateheader), [chatInfoPanel](bloom-language-nodes.mdx#chatinfopanel), [fileMessage](bloom-language-nodes.mdx#filemessage), [videoMessage](bloom-language-nodes.mdx#videomessage), [listingPhotoGrid](bloom-language-nodes.mdx#listingphotogrid), [mapClusterMarker](bloom-language-nodes.mdx#mapclustermarker), [mapPriceMarker](bloom-language-nodes.mdx#mappricemarker), [followButton](bloom-language-nodes.mdx#followbutton), [shelf](bloom-language-nodes.mdx#shelf), [shelfSkeleton](bloom-language-nodes.mdx#shelfskeleton), [priceRangeFilter](bloom-language-nodes.mdx#pricerangefilter), [featureFilter](bloom-language-nodes.mdx#featurefilter), [leaseSummaryCard](bloom-language-nodes.mdx#leasesummarycard), [rentPaymentList](bloom-language-nodes.mdx#rentpaymentlist), [documentList](bloom-language-nodes.mdx#documentlist), [callScreen](bloom-language-nodes.mdx#callscreen), [callMinimisedPill](bloom-language-nodes.mdx#callminimisedpill), [groupCallGrid](bloom-language-nodes.mdx#groupcallgrid), [incomingCallScreen](bloom-language-nodes.mdx#incomingcallscreen), [incomingCallBanner](bloom-language-nodes.mdx#incomingcallbanner), [selectedChipsRow](bloom-language-nodes.mdx#selectedchipsrow), [mapScaleBar](bloom-language-nodes.mdx#mapscalebar), [locationPuck](bloom-language-nodes.mdx#locationpuck), [placeCard](bloom-language-nodes.mdx#placecard), [mailComposeSurface](bloom-language-nodes.mdx#mailcomposesurface), [tripCard](bloom-language-nodes.mdx#tripcard), [searchModeTabs](bloom-language-nodes.mdx#searchmodetabs), [mortgageCalculator](bloom-language-nodes.mdx#mortgagecalculator), [listingCard](bloom-language-nodes.mdx#listingcard), [offeringBadge](bloom-language-nodes.mdx#offeringbadge), [activityFeed](bloom-language-nodes.mdx#activityfeed), [orderStatusBar](bloom-language-nodes.mdx#orderstatusbar), [outlineNav](bloom-language-nodes.mdx#outlinenav), [addressList](bloom-language-nodes.mdx#addresslist), [paymentMethodList](bloom-language-nodes.mdx#paymentmethodlist), [paymentStatusBar](bloom-language-nodes.mdx#paymentstatusbar), [paymentStatusBlock](bloom-language-nodes.mdx#paymentstatusblock), [rowActions](bloom-language-nodes.mdx#rowactions), [rowActionButton](bloom-language-nodes.mdx#rowactionbutton), [themeToggle](bloom-language-nodes.mdx#themetoggle)
+- Taken by: [badge](bloom-language-nodes.mdx#badge), [loading](bloom-language-nodes.mdx#loading), [button](bloom-language-nodes.mdx#button), [fab](bloom-language-nodes.mdx#fab), [bottomBar](bloom-language-nodes.mdx#bottombar), [card](bloom-language-nodes.mdx#card), [groupedSection](bloom-language-nodes.mdx#groupedsection), [chip](bloom-language-nodes.mdx#chip), [emptyState](bloom-language-nodes.mdx#emptystate), [admonition](bloom-language-nodes.mdx#admonition), [tabs](bloom-language-nodes.mdx#tabs), [radioGroup](bloom-language-nodes.mdx#radiogroup), [segmented](bloom-language-nodes.mdx#segmented), [scrollSurface](bloom-language-nodes.mdx#scrollsurface), [resizeHandle](bloom-language-nodes.mdx#resizehandle), [rating](bloom-language-nodes.mdx#rating), [carouselDots](bloom-language-nodes.mdx#carouseldots), [stepper](bloom-language-nodes.mdx#stepper), [stepperRow](bloom-language-nodes.mdx#stepperrow), [expandableText](bloom-language-nodes.mdx#expandabletext), [socialButton](bloom-language-nodes.mdx#socialbutton), [gallery](bloom-language-nodes.mdx#gallery), [dataTable](bloom-language-nodes.mdx#datatable), [attachmentMenu](bloom-language-nodes.mdx#attachmentmenu), [areaChartCard](bloom-language-nodes.mdx#areachartcard), [radarChartCard](bloom-language-nodes.mdx#radarchartcard), [statCard](bloom-language-nodes.mdx#statcard), [statCards](bloom-language-nodes.mdx#statcards), [playButton](bloom-language-nodes.mdx#playbutton), [playbackProgress](bloom-language-nodes.mdx#playbackprogress), [agentThinking](bloom-language-nodes.mdx#agentthinking), [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar), [chatBackground](bloom-language-nodes.mdx#chatbackground), [chatDateHeader](bloom-language-nodes.mdx#chatdateheader), [chatInfoPanel](bloom-language-nodes.mdx#chatinfopanel), [fileMessage](bloom-language-nodes.mdx#filemessage), [videoMessage](bloom-language-nodes.mdx#videomessage), [listingPhotoGrid](bloom-language-nodes.mdx#listingphotogrid), [mapClusterMarker](bloom-language-nodes.mdx#mapclustermarker), [mapPriceMarker](bloom-language-nodes.mdx#mappricemarker), [followButton](bloom-language-nodes.mdx#followbutton), [shelf](bloom-language-nodes.mdx#shelf), [shelfSkeleton](bloom-language-nodes.mdx#shelfskeleton), [priceRangeFilter](bloom-language-nodes.mdx#pricerangefilter), [featureFilter](bloom-language-nodes.mdx#featurefilter), [leaseSummaryCard](bloom-language-nodes.mdx#leasesummarycard), [rentPaymentList](bloom-language-nodes.mdx#rentpaymentlist), [documentList](bloom-language-nodes.mdx#documentlist), [callScreen](bloom-language-nodes.mdx#callscreen), [callMinimisedPill](bloom-language-nodes.mdx#callminimisedpill), [groupCallGrid](bloom-language-nodes.mdx#groupcallgrid), [incomingCallScreen](bloom-language-nodes.mdx#incomingcallscreen), [incomingCallBanner](bloom-language-nodes.mdx#incomingcallbanner), [selectedChipsRow](bloom-language-nodes.mdx#selectedchipsrow), [mapScaleBar](bloom-language-nodes.mdx#mapscalebar), [locationPuck](bloom-language-nodes.mdx#locationpuck), [placeCard](bloom-language-nodes.mdx#placecard), [mailComposeSurface](bloom-language-nodes.mdx#mailcomposesurface), [tripCard](bloom-language-nodes.mdx#tripcard), [searchModeTabs](bloom-language-nodes.mdx#searchmodetabs), [mortgageCalculator](bloom-language-nodes.mdx#mortgagecalculator), [listingCard](bloom-language-nodes.mdx#listingcard), [offeringBadge](bloom-language-nodes.mdx#offeringbadge), [activityFeed](bloom-language-nodes.mdx#activityfeed), [orderStatusBar](bloom-language-nodes.mdx#orderstatusbar), [outlineNav](bloom-language-nodes.mdx#outlinenav), [addressList](bloom-language-nodes.mdx#addresslist), [paymentMethodList](bloom-language-nodes.mdx#paymentmethodlist), [paymentStatusBar](bloom-language-nodes.mdx#paymentstatusbar), [paymentStatusBlock](bloom-language-nodes.mdx#paymentstatusblock), [rowActions](bloom-language-nodes.mdx#rowactions), [rowActionButton](bloom-language-nodes.mdx#rowactionbutton), [themeToggle](bloom-language-nodes.mdx#themetoggle)
 
 ### `shape`
 
@@ -562,7 +572,7 @@ The initials disc's tint; derived from the name when not set.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: `tint`
 - Signature: `.tint(value: AvatarColor)`
-- Taken by: [avatar](bloom-language-nodes.mdx#avatar), [badge](bloom-language-nodes.mdx#badge), [loading](bloom-language-nodes.mdx#loading), [image](bloom-language-nodes.mdx#image), [button](bloom-language-nodes.mdx#button), [fab](bloom-language-nodes.mdx#fab), [divider](bloom-language-nodes.mdx#divider), [action](bloom-language-nodes.mdx#action), [actionBar](bloom-language-nodes.mdx#actionbar), [card](bloom-language-nodes.mdx#card), [chip](bloom-language-nodes.mdx#chip), [toggle](bloom-language-nodes.mdx#toggle), [checkbox](bloom-language-nodes.mdx#checkbox), [radioGroup](bloom-language-nodes.mdx#radiogroup), [option](bloom-language-nodes.mdx#option), [groupedSectionIcon](bloom-language-nodes.mdx#groupedsectionicon), [rating](bloom-language-nodes.mdx#rating), [meter](bloom-language-nodes.mdx#meter), [meterRing](bloom-language-nodes.mdx#meterring), [statBar](bloom-language-nodes.mdx#statbar), [slider](bloom-language-nodes.mdx#slider), [rangeSlider](bloom-language-nodes.mdx#rangeslider), [tagField](bloom-language-nodes.mdx#tagfield), [animatedCheck](bloom-language-nodes.mdx#animatedcheck), [spinnerIcon](bloom-language-nodes.mdx#spinnericon), [composerBanner](bloom-language-nodes.mdx#composerbanner), [composerIconButton](bloom-language-nodes.mdx#composericonbutton), [barListCard](bloom-language-nodes.mdx#barlistcard), [contributionsCard](bloom-language-nodes.mdx#contributionscard), [heatmapChartCard](bloom-language-nodes.mdx#heatmapchartcard), [lineChartCard](bloom-language-nodes.mdx#linechartcard), [sparkline](bloom-language-nodes.mdx#sparkline), [stepsCard](bloom-language-nodes.mdx#stepscard), [tokensChartCard](bloom-language-nodes.mdx#tokenschartcard), [aiChatMessageLine](bloom-language-nodes.mdx#aichatmessageline), [agentThinking](bloom-language-nodes.mdx#agentthinking), [chatBackground](bloom-language-nodes.mdx#chatbackground), [chatHeader](bloom-language-nodes.mdx#chatheader), [typingDots](bloom-language-nodes.mdx#typingdots), [contactMessage](bloom-language-nodes.mdx#contactmessage), [fileMessage](bloom-language-nodes.mdx#filemessage), [gifMessage](bloom-language-nodes.mdx#gifmessage), [imageMessage](bloom-language-nodes.mdx#imagemessage), [locationMessage](bloom-language-nodes.mdx#locationmessage), [pollMessage](bloom-language-nodes.mdx#pollmessage), [stickerMessage](bloom-language-nodes.mdx#stickermessage), [videoMessage](bloom-language-nodes.mdx#videomessage), [voiceMessage](bloom-language-nodes.mdx#voicemessage), [followButton](bloom-language-nodes.mdx#followbutton), [rentPaymentList](bloom-language-nodes.mdx#rentpaymentlist), [callScreen](bloom-language-nodes.mdx#callscreen), [callMinimisedPill](bloom-language-nodes.mdx#callminimisedpill), [incomingCallScreen](bloom-language-nodes.mdx#incomingcallscreen), [incomingCallBanner](bloom-language-nodes.mdx#incomingcallbanner), [placeListCard](bloom-language-nodes.mdx#placelistcard), [wishlistCard](bloom-language-nodes.mdx#wishlistcard), [orderStatusBar](bloom-language-nodes.mdx#orderstatusbar), [aiProfileCard](bloom-language-nodes.mdx#aiprofilecard), [priceSummaryLine](bloom-language-nodes.mdx#pricesummaryline), [swipeRow](bloom-language-nodes.mdx#swiperow)
+- Taken by: [avatar](bloom-language-nodes.mdx#avatar), [badge](bloom-language-nodes.mdx#badge), [loading](bloom-language-nodes.mdx#loading), [image](bloom-language-nodes.mdx#image), [button](bloom-language-nodes.mdx#button), [fab](bloom-language-nodes.mdx#fab), [divider](bloom-language-nodes.mdx#divider), [action](bloom-language-nodes.mdx#action), [actionBar](bloom-language-nodes.mdx#actionbar), [card](bloom-language-nodes.mdx#card), [chip](bloom-language-nodes.mdx#chip), [toggle](bloom-language-nodes.mdx#toggle), [checkbox](bloom-language-nodes.mdx#checkbox), [radioGroup](bloom-language-nodes.mdx#radiogroup), [option](bloom-language-nodes.mdx#option), [groupedSectionIcon](bloom-language-nodes.mdx#groupedsectionicon), [rating](bloom-language-nodes.mdx#rating), [meter](bloom-language-nodes.mdx#meter), [meterRing](bloom-language-nodes.mdx#meterring), [statBar](bloom-language-nodes.mdx#statbar), [slider](bloom-language-nodes.mdx#slider), [rangeSlider](bloom-language-nodes.mdx#rangeslider), [tagField](bloom-language-nodes.mdx#tagfield), [animatedCheck](bloom-language-nodes.mdx#animatedcheck), [spinnerIcon](bloom-language-nodes.mdx#spinnericon), [composerBanner](bloom-language-nodes.mdx#composerbanner), [composerIconButton](bloom-language-nodes.mdx#composericonbutton), [barListCard](bloom-language-nodes.mdx#barlistcard), [contributionsCard](bloom-language-nodes.mdx#contributionscard), [heatmapChartCard](bloom-language-nodes.mdx#heatmapchartcard), [lineChartCard](bloom-language-nodes.mdx#linechartcard), [sparkline](bloom-language-nodes.mdx#sparkline), [stepsCard](bloom-language-nodes.mdx#stepscard), [tokensChartCard](bloom-language-nodes.mdx#tokenschartcard), [aiChatMessageLine](bloom-language-nodes.mdx#aichatmessageline), [agentThinking](bloom-language-nodes.mdx#agentthinking), [chatBackground](bloom-language-nodes.mdx#chatbackground), [chatTopToolbar](bloom-language-nodes.mdx#chattoptoolbar), [typingDots](bloom-language-nodes.mdx#typingdots), [contactMessage](bloom-language-nodes.mdx#contactmessage), [fileMessage](bloom-language-nodes.mdx#filemessage), [gifMessage](bloom-language-nodes.mdx#gifmessage), [imageMessage](bloom-language-nodes.mdx#imagemessage), [locationMessage](bloom-language-nodes.mdx#locationmessage), [pollMessage](bloom-language-nodes.mdx#pollmessage), [stickerMessage](bloom-language-nodes.mdx#stickermessage), [videoMessage](bloom-language-nodes.mdx#videomessage), [voiceMessage](bloom-language-nodes.mdx#voicemessage), [followButton](bloom-language-nodes.mdx#followbutton), [rentPaymentList](bloom-language-nodes.mdx#rentpaymentlist), [callScreen](bloom-language-nodes.mdx#callscreen), [callMinimisedPill](bloom-language-nodes.mdx#callminimisedpill), [incomingCallScreen](bloom-language-nodes.mdx#incomingcallscreen), [incomingCallBanner](bloom-language-nodes.mdx#incomingcallbanner), [placeListCard](bloom-language-nodes.mdx#placelistcard), [wishlistCard](bloom-language-nodes.mdx#wishlistcard), [orderStatusBar](bloom-language-nodes.mdx#orderstatusbar), [aiProfileCard](bloom-language-nodes.mdx#aiprofilecard), [priceSummaryLine](bloom-language-nodes.mdx#pricesummaryline), [swipeRow](bloom-language-nodes.mdx#swiperow)
 
 ### `count`
 
@@ -819,6 +829,15 @@ Its spinner while loading: a view, or `null` for none, the label or glyph stayin
 - Signature: `.loadingIndicator(value: ViewNode | null)`
 - Taken by: [button](bloom-language-nodes.mdx#button)
 
+### `decoration`
+
+A noninteractive layer behind the label, sized by and moving with the button.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a view, no token
+- Signature: `.decoration(value: ViewNode)`
+- Taken by: [button](bloom-language-nodes.mdx#button)
+
 ### `hoverForeground`
 
 Its ink under the pointer, a colour role (Bloom's `hoverColor`); its ink at rest is `.foreground(role)` (Bloom's `color`); `undefined` is Bloom's own.
@@ -903,8 +922,8 @@ What pressing the open tab does: `report` tells its value again, `reselect` take
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [menuStyle](bloom-language-tokens.mdx#menustyle)
 - Signature: `.menuStyle(value: MenuStyle)`
-- Taken by: [menu](bloom-language-nodes.mdx#menu)
-- `menuStyle` tokens: `'platform'`, `'dropdown'`
+- Taken by: [menu](bloom-language-nodes.mdx#menu), [settingsSelect](bloom-language-nodes.mdx#settingsselect)
+- `menuStyle` tokens: `'platform'`, `'dropdown'`, `'sheet'`
 
 ### `multiple`
 
@@ -1035,14 +1054,14 @@ How far beyond its bounds a press reaches: Bloom's `sm` `md` `lg`, `none`, or an
 - Category: `accessibility`, what assistive technology reads, and test ids
 - Parameters: a value
 - Signature: `.testID(value: string)`
-- Taken by: every node (universal), and [menuItem](bloom-language-nodes.mdx#menuitem), [menuSubmenu](bloom-language-nodes.mdx#menusubmenu), [alert](bloom-language-nodes.mdx#alert), [dialog](bloom-language-nodes.mdx#dialog), [popover](bloom-language-nodes.mdx#popover), [header](bloom-language-nodes.mdx#header), [bottomBar](bloom-language-nodes.mdx#bottombar), [tab](bloom-language-nodes.mdx#tab), [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem), [tabItem](bloom-language-nodes.mdx#tabitem), [errorBoundary](bloom-language-nodes.mdx#errorboundary), [group](bloom-language-nodes.mdx#group), [appLayout](bloom-language-nodes.mdx#applayout), [option](bloom-language-nodes.mdx#option), [groupedSectionIcon](bloom-language-nodes.mdx#groupedsectionicon), [groupedSectionCollapse](bloom-language-nodes.mdx#groupedsectioncollapse), [sidebar](bloom-language-nodes.mdx#sidebar), [rail](bloom-language-nodes.mdx#rail), [command](bloom-language-nodes.mdx#command), [settings](bloom-language-nodes.mdx#settings), [panel](bloom-language-nodes.mdx#panel), [toolbarView](bloom-language-nodes.mdx#toolbarview), [stickySection](bloom-language-nodes.mdx#stickysection), [pageFooter](bloom-language-nodes.mdx#pagefooter), [autoHideBar](bloom-language-nodes.mdx#autohidebar), [resizeHandle](bloom-language-nodes.mdx#resizehandle), [settingsTextField](bloom-language-nodes.mdx#settingstextfield), [settingsDateField](bloom-language-nodes.mdx#settingsdatefield), [menubarMenu](bloom-language-nodes.mdx#menubarmenu), [confirmationDialog](bloom-language-nodes.mdx#confirmationdialog)
+- Taken by: every node (universal), and [menuItem](bloom-language-nodes.mdx#menuitem), [menuSubmenu](bloom-language-nodes.mdx#menusubmenu), [alert](bloom-language-nodes.mdx#alert), [dialog](bloom-language-nodes.mdx#dialog), [popover](bloom-language-nodes.mdx#popover), [topToolbar](bloom-language-nodes.mdx#toptoolbar), [bottomBar](bloom-language-nodes.mdx#bottombar), [tab](bloom-language-nodes.mdx#tab), [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem), [tabItem](bloom-language-nodes.mdx#tabitem), [errorBoundary](bloom-language-nodes.mdx#errorboundary), [group](bloom-language-nodes.mdx#group), [appLayout](bloom-language-nodes.mdx#applayout), [option](bloom-language-nodes.mdx#option), [groupedSectionIcon](bloom-language-nodes.mdx#groupedsectionicon), [groupedSectionCollapse](bloom-language-nodes.mdx#groupedsectioncollapse), [sidebar](bloom-language-nodes.mdx#sidebar), [rail](bloom-language-nodes.mdx#rail), [command](bloom-language-nodes.mdx#command), [settings](bloom-language-nodes.mdx#settings), [panel](bloom-language-nodes.mdx#panel), [toolbarView](bloom-language-nodes.mdx#toolbarview), [stickySection](bloom-language-nodes.mdx#stickysection), [bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar), [autoHideBar](bloom-language-nodes.mdx#autohidebar), [resizeHandle](bloom-language-nodes.mdx#resizehandle), [settingsTextField](bloom-language-nodes.mdx#settingstextfield), [settingsDateField](bloom-language-nodes.mdx#settingsdatefield), [menubarMenu](bloom-language-nodes.mdx#menubarmenu), [confirmationDialog](bloom-language-nodes.mdx#confirmationdialog)
 
 ### `id`
 
 - Category: `identity`, the view's identity and host: its key, ref and layout callback
 - Parameters: a value
 - Signature: `.id(value: string | number)`
-- Taken by: every node (universal), and [emptyView](bloom-language-nodes.mdx#emptyview), [menuItem](bloom-language-nodes.mdx#menuitem), [menuSubmenu](bloom-language-nodes.mdx#menusubmenu), [menuSection](bloom-language-nodes.mdx#menusection), [alert](bloom-language-nodes.mdx#alert), [dialog](bloom-language-nodes.mdx#dialog), [popover](bloom-language-nodes.mdx#popover), [connectionStatus](bloom-language-nodes.mdx#connectionstatus), [header](bloom-language-nodes.mdx#header), [bottomBar](bloom-language-nodes.mdx#bottombar), [tab](bloom-language-nodes.mdx#tab), [cardTitle](bloom-language-nodes.mdx#cardtitle), [cardDescription](bloom-language-nodes.mdx#carddescription), [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem), [tabItem](bloom-language-nodes.mdx#tabitem), [errorBoundary](bloom-language-nodes.mdx#errorboundary), [group](bloom-language-nodes.mdx#group), [appLayout](bloom-language-nodes.mdx#applayout), [navStack](bloom-language-nodes.mdx#navstack), [route](bloom-language-nodes.mdx#route), [tabView](bloom-language-nodes.mdx#tabview), [option](bloom-language-nodes.mdx#option), [optionGroup](bloom-language-nodes.mdx#optiongroup), [groupedSectionIcon](bloom-language-nodes.mdx#groupedsectionicon), [groupedSectionDivider](bloom-language-nodes.mdx#groupedsectiondivider), [groupedSectionCollapse](bloom-language-nodes.mdx#groupedsectioncollapse), [bottomSheet](bloom-language-nodes.mdx#bottomsheet), [sidebar](bloom-language-nodes.mdx#sidebar), [navItem](bloom-language-nodes.mdx#navitem), [treeSection](bloom-language-nodes.mdx#treesection), [treeFolder](bloom-language-nodes.mdx#treefolder), [treeItem](bloom-language-nodes.mdx#treeitem), [rail](bloom-language-nodes.mdx#rail), [railItem](bloom-language-nodes.mdx#railitem), [command](bloom-language-nodes.mdx#command), [commandItem](bloom-language-nodes.mdx#commanditem), [commandGroup](bloom-language-nodes.mdx#commandgroup), [settings](bloom-language-nodes.mdx#settings), [settingsGroup](bloom-language-nodes.mdx#settingsgroup), [settingsItem](bloom-language-nodes.mdx#settingsitem), [panel](bloom-language-nodes.mdx#panel), [destination](bloom-language-nodes.mdx#destination), [toolbarView](bloom-language-nodes.mdx#toolbarview), [stickySection](bloom-language-nodes.mdx#stickysection), [pageFooter](bloom-language-nodes.mdx#pagefooter), [autoHideBar](bloom-language-nodes.mdx#autohidebar), [resizeHandle](bloom-language-nodes.mdx#resizehandle), [sidebarMode](bloom-language-nodes.mdx#sidebarmode), [settingsTextField](bloom-language-nodes.mdx#settingstextfield), [settingsDateField](bloom-language-nodes.mdx#settingsdatefield), [fact](bloom-language-nodes.mdx#fact), [videoPlayback](bloom-language-nodes.mdx#videoplayback), [videoViewability](bloom-language-nodes.mdx#videoviewability), [videoViewabilityScope](bloom-language-nodes.mdx#videoviewabilityscope), [menubarMenu](bloom-language-nodes.mdx#menubarmenu), [mediaFlightLayer](bloom-language-nodes.mdx#mediaflightlayer), [avatarFlightLayer](bloom-language-nodes.mdx#avatarflightlayer), [gallery](bloom-language-nodes.mdx#gallery), [viewport](bloom-language-nodes.mdx#viewport), [toolbarGroup](bloom-language-nodes.mdx#toolbargroup), [toolbarSpacer](bloom-language-nodes.mdx#toolbarspacer), [confirmationDialog](bloom-language-nodes.mdx#confirmationdialog)
+- Taken by: every node (universal), and [emptyView](bloom-language-nodes.mdx#emptyview), [menuItem](bloom-language-nodes.mdx#menuitem), [menuSubmenu](bloom-language-nodes.mdx#menusubmenu), [menuSection](bloom-language-nodes.mdx#menusection), [alert](bloom-language-nodes.mdx#alert), [dialog](bloom-language-nodes.mdx#dialog), [popover](bloom-language-nodes.mdx#popover), [connectionStatus](bloom-language-nodes.mdx#connectionstatus), [topToolbar](bloom-language-nodes.mdx#toptoolbar), [bottomBar](bloom-language-nodes.mdx#bottombar), [tab](bloom-language-nodes.mdx#tab), [cardTitle](bloom-language-nodes.mdx#cardtitle), [cardDescription](bloom-language-nodes.mdx#carddescription), [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem), [tabItem](bloom-language-nodes.mdx#tabitem), [errorBoundary](bloom-language-nodes.mdx#errorboundary), [group](bloom-language-nodes.mdx#group), [appLayout](bloom-language-nodes.mdx#applayout), [navStack](bloom-language-nodes.mdx#navstack), [route](bloom-language-nodes.mdx#route), [tabView](bloom-language-nodes.mdx#tabview), [option](bloom-language-nodes.mdx#option), [optionGroup](bloom-language-nodes.mdx#optiongroup), [groupedSectionIcon](bloom-language-nodes.mdx#groupedsectionicon), [groupedSectionDivider](bloom-language-nodes.mdx#groupedsectiondivider), [groupedSectionCollapse](bloom-language-nodes.mdx#groupedsectioncollapse), [bottomSheet](bloom-language-nodes.mdx#bottomsheet), [sidebar](bloom-language-nodes.mdx#sidebar), [navItem](bloom-language-nodes.mdx#navitem), [treeSection](bloom-language-nodes.mdx#treesection), [treeFolder](bloom-language-nodes.mdx#treefolder), [treeItem](bloom-language-nodes.mdx#treeitem), [rail](bloom-language-nodes.mdx#rail), [railItem](bloom-language-nodes.mdx#railitem), [command](bloom-language-nodes.mdx#command), [commandItem](bloom-language-nodes.mdx#commanditem), [commandGroup](bloom-language-nodes.mdx#commandgroup), [settings](bloom-language-nodes.mdx#settings), [settingsGroup](bloom-language-nodes.mdx#settingsgroup), [settingsItem](bloom-language-nodes.mdx#settingsitem), [panel](bloom-language-nodes.mdx#panel), [destination](bloom-language-nodes.mdx#destination), [toolbarView](bloom-language-nodes.mdx#toolbarview), [stickySection](bloom-language-nodes.mdx#stickysection), [bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar), [autoHideBar](bloom-language-nodes.mdx#autohidebar), [resizeHandle](bloom-language-nodes.mdx#resizehandle), [sidebarMode](bloom-language-nodes.mdx#sidebarmode), [settingsTextField](bloom-language-nodes.mdx#settingstextfield), [settingsDateField](bloom-language-nodes.mdx#settingsdatefield), [fact](bloom-language-nodes.mdx#fact), [videoPlayback](bloom-language-nodes.mdx#videoplayback), [videoViewability](bloom-language-nodes.mdx#videoviewability), [videoViewabilityScope](bloom-language-nodes.mdx#videoviewabilityscope), [menubarMenu](bloom-language-nodes.mdx#menubarmenu), [mediaFlightLayer](bloom-language-nodes.mdx#mediaflightlayer), [avatarFlightLayer](bloom-language-nodes.mdx#avatarflightlayer), [gallery](bloom-language-nodes.mdx#gallery), [viewport](bloom-language-nodes.mdx#viewport), [toolbarGroup](bloom-language-nodes.mdx#toolbargroup), [toolbarSpacer](bloom-language-nodes.mdx#toolbarspacer), [confirmationDialog](bloom-language-nodes.mdx#confirmationdialog)
 
 ### `disabled`
 
@@ -1051,7 +1070,7 @@ Disables the view and every control inside it (SwiftUI's `disabled`): a control 
 - Category: `interaction`, presses, hovers, gestures and hit testing
 - Parameters: a value (optional)
 - Signature: `.disabled(value?: boolean)`
-- Taken by: every node (universal), and [stack](bloom-language-nodes.mdx#stack), [zstack](bloom-language-nodes.mdx#zstack), [button](bloom-language-nodes.mdx#button), [fab](bloom-language-nodes.mdx#fab), [menuItem](bloom-language-nodes.mdx#menuitem), [menuSubmenu](bloom-language-nodes.mdx#menusubmenu), [card](bloom-language-nodes.mdx#card), [row](bloom-language-nodes.mdx#row), [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem), [chip](bloom-language-nodes.mdx#chip), [tabItem](bloom-language-nodes.mdx#tabitem), [textField](bloom-language-nodes.mdx#textfield), [textEditor](bloom-language-nodes.mdx#texteditor), [field](bloom-language-nodes.mdx#field), [label](bloom-language-nodes.mdx#label), [toggle](bloom-language-nodes.mdx#toggle), [checkbox](bloom-language-nodes.mdx#checkbox), [radioGroup](bloom-language-nodes.mdx#radiogroup), [segmented](bloom-language-nodes.mdx#segmented), [picker](bloom-language-nodes.mdx#picker), [option](bloom-language-nodes.mdx#option), [search](bloom-language-nodes.mdx#search), [chipRow](bloom-language-nodes.mdx#chiprow), [selectionCard](bloom-language-nodes.mdx#selectioncard), [treeItem](bloom-language-nodes.mdx#treeitem), [commandItem](bloom-language-nodes.mdx#commanditem), [settingsItem](bloom-language-nodes.mdx#settingsitem), [settingsSelect](bloom-language-nodes.mdx#settingsselect), [settingsTextField](bloom-language-nodes.mdx#settingstextfield), [datePicker](bloom-language-nodes.mdx#datepicker), [dateRangePicker](bloom-language-nodes.mdx#daterangepicker), [timeField](bloom-language-nodes.mdx#timefield), [ratingInput](bloom-language-nodes.mdx#ratinginput), [listItem](bloom-language-nodes.mdx#listitem), [mailRow](bloom-language-nodes.mdx#mailrow), [slider](bloom-language-nodes.mdx#slider), [rangeSlider](bloom-language-nodes.mdx#rangeslider), [accordionItem](bloom-language-nodes.mdx#accordionitem), [stepper](bloom-language-nodes.mdx#stepper), [stepperRow](bloom-language-nodes.mdx#stepperrow), [breadcrumbItem](bloom-language-nodes.mdx#breadcrumbitem), [tagField](bloom-language-nodes.mdx#tagfield), [fileUpload](bloom-language-nodes.mdx#fileupload), [inputOtp](bloom-language-nodes.mdx#inputotp), [colorSwatchPicker](bloom-language-nodes.mdx#colorswatchpicker), [contextMenu](bloom-language-nodes.mdx#contextmenu), [dropZone](bloom-language-nodes.mdx#dropzone), [sortablePhotoGrid](bloom-language-nodes.mdx#sortablephotogrid), [choiceList](bloom-language-nodes.mdx#choicelist), [hoverCard](bloom-language-nodes.mdx#hovercard), [menubarMenu](bloom-language-nodes.mdx#menubarmenu), [phoneInput](bloom-language-nodes.mdx#phoneinput), [inputGroup](bloom-language-nodes.mdx#inputgroup), [socialButton](bloom-language-nodes.mdx#socialbutton), [meetingScheduler](bloom-language-nodes.mdx#meetingscheduler), [dataTableFilter](bloom-language-nodes.mdx#datatablefilter), [dataTableSelect](bloom-language-nodes.mdx#datatableselect), [sortableChipRow](bloom-language-nodes.mdx#sortablechiprow), [chatComposer](bloom-language-nodes.mdx#chatcomposer), [compactComposer](bloom-language-nodes.mdx#compactcomposer), [composerIconButton](bloom-language-nodes.mdx#composericonbutton), [composerPanel](bloom-language-nodes.mdx#composerpanel), [composerPill](bloom-language-nodes.mdx#composerpill), [playButton](bloom-language-nodes.mdx#playbutton), [playbackProgress](bloom-language-nodes.mdx#playbackprogress), [mapSearchAreaButton](bloom-language-nodes.mdx#mapsearchareabutton), [cardForm](bloom-language-nodes.mdx#cardform), [cardFormCountry](bloom-language-nodes.mdx#cardformcountry), [cardFormPostcode](bloom-language-nodes.mdx#cardformpostcode), [cardFormHostedField](bloom-language-nodes.mdx#cardformhostedfield), [priceRangeFilter](bloom-language-nodes.mdx#pricerangefilter), [countFilter](bloom-language-nodes.mdx#countfilter), [toggleChipGroup](bloom-language-nodes.mdx#togglechipgroup), [amenityFilter](bloom-language-nodes.mdx#amenityfilter), [switchFilterRow](bloom-language-nodes.mdx#switchfilterrow), [filterTriggerButton](bloom-language-nodes.mdx#filtertriggerbutton), [areaRangeFilter](bloom-language-nodes.mdx#arearangefilter), [availabilityFilter](bloom-language-nodes.mdx#availabilityfilter), [featureFilter](bloom-language-nodes.mdx#featurefilter), [floorFilter](bloom-language-nodes.mdx#floorfilter), [placeList](bloom-language-nodes.mdx#placelist), [placePicker](bloom-language-nodes.mdx#placepicker), [mailRecipientField](bloom-language-nodes.mdx#mailrecipientfield), [noteEditorToolbar](bloom-language-nodes.mdx#noteeditortoolbar), [bookingCard](bloom-language-nodes.mdx#bookingcard), [bookingBar](bloom-language-nodes.mdx#bookingbar), [propertyTypePicker](bloom-language-nodes.mdx#propertytypepicker), [listingActionBar](bloom-language-nodes.mdx#listingactionbar), [propertyTypeSelector](bloom-language-nodes.mdx#propertytypeselector), [voiceControls](bloom-language-nodes.mdx#voicecontrols), [addressRow](bloom-language-nodes.mdx#addressrow), [paymentMethodRow](bloom-language-nodes.mdx#paymentmethodrow), [paymentMethodList](bloom-language-nodes.mdx#paymentmethodlist), [cartPromoField](bloom-language-nodes.mdx#cartpromofield), [cartTipPicker](bloom-language-nodes.mdx#carttippicker), [menuItemOptions](bloom-language-nodes.mdx#menuitemoptions), [rowActionButton](bloom-language-nodes.mdx#rowactionbutton)
+- Taken by: every node (universal), and [stack](bloom-language-nodes.mdx#stack), [zstack](bloom-language-nodes.mdx#zstack), [button](bloom-language-nodes.mdx#button), [fab](bloom-language-nodes.mdx#fab), [menuItem](bloom-language-nodes.mdx#menuitem), [menuSubmenu](bloom-language-nodes.mdx#menusubmenu), [card](bloom-language-nodes.mdx#card), [row](bloom-language-nodes.mdx#row), [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem), [chip](bloom-language-nodes.mdx#chip), [tabItem](bloom-language-nodes.mdx#tabitem), [textField](bloom-language-nodes.mdx#textfield), [textEditor](bloom-language-nodes.mdx#texteditor), [field](bloom-language-nodes.mdx#field), [label](bloom-language-nodes.mdx#label), [toggle](bloom-language-nodes.mdx#toggle), [checkbox](bloom-language-nodes.mdx#checkbox), [radioGroup](bloom-language-nodes.mdx#radiogroup), [segmented](bloom-language-nodes.mdx#segmented), [picker](bloom-language-nodes.mdx#picker), [option](bloom-language-nodes.mdx#option), [search](bloom-language-nodes.mdx#search), [chipRow](bloom-language-nodes.mdx#chiprow), [selectionCard](bloom-language-nodes.mdx#selectioncard), [treeItem](bloom-language-nodes.mdx#treeitem), [commandItem](bloom-language-nodes.mdx#commanditem), [settingsItem](bloom-language-nodes.mdx#settingsitem), [settingsSelect](bloom-language-nodes.mdx#settingsselect), [settingsTextField](bloom-language-nodes.mdx#settingstextfield), [datePicker](bloom-language-nodes.mdx#datepicker), [dateRangePicker](bloom-language-nodes.mdx#daterangepicker), [timeField](bloom-language-nodes.mdx#timefield), [ratingInput](bloom-language-nodes.mdx#ratinginput), [listItem](bloom-language-nodes.mdx#listitem), [mailRow](bloom-language-nodes.mdx#mailrow), [slider](bloom-language-nodes.mdx#slider), [rangeSlider](bloom-language-nodes.mdx#rangeslider), [accordionItem](bloom-language-nodes.mdx#accordionitem), [stepper](bloom-language-nodes.mdx#stepper), [stepperRow](bloom-language-nodes.mdx#stepperrow), [breadcrumbItem](bloom-language-nodes.mdx#breadcrumbitem), [tagField](bloom-language-nodes.mdx#tagfield), [fileUpload](bloom-language-nodes.mdx#fileupload), [inputOtp](bloom-language-nodes.mdx#inputotp), [colorSwatchPicker](bloom-language-nodes.mdx#colorswatchpicker), [contextMenu](bloom-language-nodes.mdx#contextmenu), [dropZone](bloom-language-nodes.mdx#dropzone), [sortablePhotoGrid](bloom-language-nodes.mdx#sortablephotogrid), [choiceList](bloom-language-nodes.mdx#choicelist), [hoverCard](bloom-language-nodes.mdx#hovercard), [menubarMenu](bloom-language-nodes.mdx#menubarmenu), [phoneInput](bloom-language-nodes.mdx#phoneinput), [inputGroup](bloom-language-nodes.mdx#inputgroup), [socialButton](bloom-language-nodes.mdx#socialbutton), [meetingScheduler](bloom-language-nodes.mdx#meetingscheduler), [dataTableFilter](bloom-language-nodes.mdx#datatablefilter), [dataTableSelect](bloom-language-nodes.mdx#datatableselect), [sortableChipRow](bloom-language-nodes.mdx#sortablechiprow), [chatComposer](bloom-language-nodes.mdx#chatcomposer), [compactComposer](bloom-language-nodes.mdx#compactcomposer), [composerIconButton](bloom-language-nodes.mdx#composericonbutton), [composerPanel](bloom-language-nodes.mdx#composerpanel), [composer](bloom-language-nodes.mdx#composer), [composerPill](bloom-language-nodes.mdx#composerpill), [playButton](bloom-language-nodes.mdx#playbutton), [playbackProgress](bloom-language-nodes.mdx#playbackprogress), [mapSearchAreaButton](bloom-language-nodes.mdx#mapsearchareabutton), [cardForm](bloom-language-nodes.mdx#cardform), [cardFormCountry](bloom-language-nodes.mdx#cardformcountry), [cardFormPostcode](bloom-language-nodes.mdx#cardformpostcode), [cardFormHostedField](bloom-language-nodes.mdx#cardformhostedfield), [priceRangeFilter](bloom-language-nodes.mdx#pricerangefilter), [countFilter](bloom-language-nodes.mdx#countfilter), [toggleChipGroup](bloom-language-nodes.mdx#togglechipgroup), [amenityFilter](bloom-language-nodes.mdx#amenityfilter), [switchFilterRow](bloom-language-nodes.mdx#switchfilterrow), [filterTriggerButton](bloom-language-nodes.mdx#filtertriggerbutton), [areaRangeFilter](bloom-language-nodes.mdx#arearangefilter), [availabilityFilter](bloom-language-nodes.mdx#availabilityfilter), [featureFilter](bloom-language-nodes.mdx#featurefilter), [floorFilter](bloom-language-nodes.mdx#floorfilter), [placeList](bloom-language-nodes.mdx#placelist), [placePicker](bloom-language-nodes.mdx#placepicker), [mailRecipientField](bloom-language-nodes.mdx#mailrecipientfield), [noteEditorToolbar](bloom-language-nodes.mdx#noteeditortoolbar), [bookingCard](bloom-language-nodes.mdx#bookingcard), [bookingBar](bloom-language-nodes.mdx#bookingbar), [propertyTypePicker](bloom-language-nodes.mdx#propertytypepicker), [listingActionBar](bloom-language-nodes.mdx#listingactionbar), [propertyTypeSelector](bloom-language-nodes.mdx#propertytypeselector), [voiceControls](bloom-language-nodes.mdx#voicecontrols), [addressRow](bloom-language-nodes.mdx#addressrow), [paymentMethodRow](bloom-language-nodes.mdx#paymentmethodrow), [paymentMethodList](bloom-language-nodes.mdx#paymentmethodlist), [cartPromoField](bloom-language-nodes.mdx#cartpromofield), [cartTipPicker](bloom-language-nodes.mdx#carttippicker), [menuItemOptions](bloom-language-nodes.mdx#menuitemoptions), [rowActionButton](bloom-language-nodes.mdx#rowactionbutton)
 
 ### `loading`
 
@@ -1109,9 +1128,9 @@ Choosing the row leaves the menu open.
 
 ### `title`
 
-The screen's title: the navigation bar's on iOS, the page header's elsewhere.
+The screen's title: the navigation bar's on iOS, the top toolbar's elsewhere.
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: a value
 - Signature: `.title(value: string)`
 - Taken by: every node (universal), and [menuSection](bloom-language-nodes.mdx#menusection), [dialog](bloom-language-nodes.mdx#dialog), [groupedSection](bloom-language-nodes.mdx#groupedsection), [errorBoundary](bloom-language-nodes.mdx#errorboundary), [group](bloom-language-nodes.mdx#group), [settingsItem](bloom-language-nodes.mdx#settingsitem), [dataTable](bloom-language-nodes.mdx#datatable)
@@ -1183,92 +1202,92 @@ The bar's presence, 0 (shown) to 1 (gone): it slides off its edge as a pager lea
 
 `large`: the large title that folds into the bar as the page scrolls; `inline` (default).
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: [titleDisplay](bloom-language-tokens.mdx#titledisplay)
 - Signature: `.titleDisplay(value: TitleDisplay)`
-- Taken by: every node (universal), and [header](bloom-language-nodes.mdx#header), [group](bloom-language-nodes.mdx#group)
+- Taken by: every node (universal), and [topToolbar](bloom-language-nodes.mdx#toptoolbar), [group](bloom-language-nodes.mdx#group)
 - `titleDisplay` tokens: `'large'`, `'inline'`
 
 ### `subtitle`
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: a value
 - Signature: `.subtitle(value: string | undefined)`
-- Taken by: every node (universal), and [menuItem](bloom-language-nodes.mdx#menuitem), [header](bloom-language-nodes.mdx#header), [row](bloom-language-nodes.mdx#row), [group](bloom-language-nodes.mdx#group), [treeItem](bloom-language-nodes.mdx#treeitem), [commandItem](bloom-language-nodes.mdx#commanditem)
+- Taken by: every node (universal), and [menuItem](bloom-language-nodes.mdx#menuitem), [topToolbar](bloom-language-nodes.mdx#toptoolbar), [row](bloom-language-nodes.mdx#row), [group](bloom-language-nodes.mdx#group), [treeItem](bloom-language-nodes.mdx#treeitem), [commandItem](bloom-language-nodes.mdx#commanditem)
 
 ### `toolbar`
 
-The header's trailing items, in reading order.
+The top toolbar's trailing items, in reading order.
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: `children`
 - Signature: `.toolbar(...value: Child[])`
-- Taken by: every node (universal), and [header](bloom-language-nodes.mdx#header), [group](bloom-language-nodes.mdx#group), [sidebar](bloom-language-nodes.mdx#sidebar), [pageFooter](bloom-language-nodes.mdx#pagefooter), [dataTable](bloom-language-nodes.mdx#datatable)
+- Taken by: every node (universal), and [topToolbar](bloom-language-nodes.mdx#toptoolbar), [group](bloom-language-nodes.mdx#group), [sidebar](bloom-language-nodes.mdx#sidebar), [bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar), [dataTable](bloom-language-nodes.mdx#datatable)
 
 ### `toolbarLeading`
 
-The header's leading items, after the back button.
+The top toolbar's leading items, after the back button.
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: `children`
 - Signature: `.toolbarLeading(...value: Child[])`
-- Taken by: every node (universal), and [header](bloom-language-nodes.mdx#header), [group](bloom-language-nodes.mdx#group)
+- Taken by: every node (universal), and [topToolbar](bloom-language-nodes.mdx#toptoolbar), [group](bloom-language-nodes.mdx#group)
 
 ### `onBack`
 
 The back button's action; `null` shows none (a top-level destination).
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: a value
 - Signature: `.onBack(value: (() => void) | null | undefined)`
-- Taken by: every node (universal), and [header](bloom-language-nodes.mdx#header), [group](bloom-language-nodes.mdx#group), [appLayout](bloom-language-nodes.mdx#applayout)
+- Taken by: every node (universal), and [topToolbar](bloom-language-nodes.mdx#toptoolbar), [group](bloom-language-nodes.mdx#group), [appLayout](bloom-language-nodes.mdx#applayout)
 
 ### `navigationBarBackButtonHidden`
 
 Hides the back button when `hidden` (SwiftUI's name; `.onBack(null)`); `false` leaves it.
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: a value (optional)
 - Signature: `.navigationBarBackButtonHidden(hidden?: boolean)`
-- Taken by: every node (universal), and [header](bloom-language-nodes.mdx#header), [group](bloom-language-nodes.mdx#group)
+- Taken by: every node (universal), and [topToolbar](bloom-language-nodes.mdx#toptoolbar), [group](bloom-language-nodes.mdx#group)
 
 ### `scrollEdge`
 
-How the screen's header meets the content scrolled under it: `auto` fades it in as the page scrolls.
+How the screen's top toolbar meets the content scrolled under it: `auto` fades it in as the page scrolls.
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: [scrollEdge](bloom-language-tokens.mdx#scrolledge)
 - Signature: `.scrollEdge(value: ScrollEdge)`
-- Taken by: every node (universal), and [header](bloom-language-nodes.mdx#header), [group](bloom-language-nodes.mdx#group), [pageFooter](bloom-language-nodes.mdx#pagefooter)
-- `scrollEdge` tokens: `'auto'`, `'always'`, `'none'`
+- Taken by: every node (universal), and [topToolbar](bloom-language-nodes.mdx#toptoolbar), [group](bloom-language-nodes.mdx#group), [bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar)
+- `scrollEdge` tokens: `'auto'`, `'always'`, `'none'`, `'soft'`, `'softToolbar'`
 
 ### `scrollY`
 
-The page's scroll offset, when the header is not in a Bloom `Screen`.
+The page's scroll offset, when the top toolbar is not in a Bloom `Screen`.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.scrollY(value: ScrollOffset | undefined)`
-- Taken by: [header](bloom-language-nodes.mdx#header)
+- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar)
 
 ### `presentation`
 
 `floating` (default) islands, a `bar`, or the compact `navigation` bar.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: [headerPresentation](bloom-language-tokens.mdx#headerpresentation)
-- Signature: `.presentation(value: HeaderPresentation)`
-- Taken by: [header](bloom-language-nodes.mdx#header), [settings](bloom-language-nodes.mdx#settings), [chatHeader](bloom-language-nodes.mdx#chatheader)
-- Narrower on: [settings](bloom-language-nodes.mdx#settings) ([settingsPresentation](bloom-language-tokens.mdx#settingspresentation))
-- `headerPresentation` tokens: `'floating'`, `'bar'`, `'navigation'`
+- Parameters: [topToolbarPresentation](bloom-language-tokens.mdx#toptoolbarpresentation)
+- Signature: `.presentation(value: TopToolbarPresentation)`
+- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar), [settings](bloom-language-nodes.mdx#settings), [bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar), [chatTopToolbar](bloom-language-nodes.mdx#chattoptoolbar)
+- Narrower on: [settings](bloom-language-nodes.mdx#settings) ([settingsPresentation](bloom-language-tokens.mdx#settingspresentation)), [bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar) ([settingsPresentation](bloom-language-tokens.mdx#settingspresentation))
+- `topToolbarPresentation` tokens: `'floating'`, `'bar'`, `'navigation'`
 
-### `header`
+### `topToolbar`
 
-The screen's header: a presentation of its title and toolbar (`floating`, the default, `bar` or `navigation`), `false` for none, or a header node of its own (drawn in the page on every platform).
+The screen's top toolbar: a presentation of its title and toolbar (`floating`, the default, `bar` or `navigation`), `false` for none, or a top toolbar node of its own (drawn in the page on every platform).
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: a value
-- Signature: `.header(value: ScreenHeader)`
+- Signature: `.topToolbar(value: ScreenTopToolbar)`
 - Taken by: every node (universal), and [dialog](bloom-language-nodes.mdx#dialog), [group](bloom-language-nodes.mdx#group), [sidebar](bloom-language-nodes.mdx#sidebar), [rail](bloom-language-nodes.mdx#rail)
 
 ### `sheet`
@@ -1284,7 +1303,7 @@ A sheet over the screen while `open`: Bloom's Dialog, from the bottom and centre
 
 Pressing the screen's destination while it is in front (after it scrolled back to the top).
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: a value
 - Signature: `.onReselect(value: (() => void) | undefined)`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group), [appLayout](bloom-language-nodes.mdx#applayout)
@@ -1334,13 +1353,13 @@ What its tagged rows do: an `actions()` view, whose body (it may call hooks) run
 - Signature: `.actions(value: MenuActionsView)`
 - Taken by: [menu](bloom-language-nodes.mdx#menu), [contextMenu](bloom-language-nodes.mdx#contextmenu), [menubar](bloom-language-nodes.mdx#menubar), [confirmationDialog](bloom-language-nodes.mdx#confirmationdialog)
 
-### `footer`
+### `bottomToolbar`
 
 The screen's own bar at its foot (a reply composer), over or under its content.
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: a value; a value (optional)
-- Signature: `.footer(content: Child, options?: ScreenFooter)`
+- Signature: `.bottomToolbar(content: Child, options?: ScreenBottomToolbar)`
 - Taken by: every node (universal), and [dialog](bloom-language-nodes.mdx#dialog), [group](bloom-language-nodes.mdx#group), [bottomSheet](bloom-language-nodes.mdx#bottomsheet), [sidebar](bloom-language-nodes.mdx#sidebar), [rail](bloom-language-nodes.mdx#rail), [panel](bloom-language-nodes.mdx#panel)
 - Narrower on: [sidebar](bloom-language-nodes.mdx#sidebar) (a view, no token), [panel](bloom-language-nodes.mdx#panel) (a view, no token)
 
@@ -1351,25 +1370,25 @@ The title's heading level (the web's `aria-level`); 1 by default.
 - Category: `accessibility`, what assistive technology reads, and test ids
 - Parameters: a value
 - Signature: `.headingLevel(value: HeadingLevel)`
-- Taken by: every node (universal), and [header](bloom-language-nodes.mdx#header), [group](bloom-language-nodes.mdx#group)
+- Taken by: every node (universal), and [topToolbar](bloom-language-nodes.mdx#toptoolbar), [group](bloom-language-nodes.mdx#group)
 
 ### `backLabel`
 
 The back button's name for assistive technology; Bloom's "Back" by default.
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: a value
 - Signature: `.backLabel(value: string | undefined)`
-- Taken by: every node (universal), and [header](bloom-language-nodes.mdx#header), [group](bloom-language-nodes.mdx#group)
+- Taken by: every node (universal), and [topToolbar](bloom-language-nodes.mdx#toptoolbar), [group](bloom-language-nodes.mdx#group)
 
 ### `inPage`
 
-Bloom's `PageHeader` on iOS too, even in a native stack (no system bar).
+Bloom's `TopToolbar` on iOS too, even in a native stack (no system bar).
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.inPage(value?: boolean)`
-- Taken by: [header](bloom-language-nodes.mdx#header)
+- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar)
 
 ### `safeArea`
 
@@ -1378,17 +1397,17 @@ Pads its top by the safe-area inset (Bloom's default: on native, not on the web)
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.safeArea(value?: boolean)`
-- Taken by: [header](bloom-language-nodes.mdx#header)
+- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar)
 
 ### `tone`
 
 `onImage`: light title and text over media.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: [headerTone](bloom-language-tokens.mdx#headertone)
-- Signature: `.tone(value: HeaderTone)`
-- Taken by: [header](bloom-language-nodes.mdx#header)
-- `headerTone` tokens: `'default'`, `'onImage'`
+- Parameters: [topToolbarTone](bloom-language-tokens.mdx#toptoolbartone)
+- Signature: `.tone(value: TopToolbarTone)`
+- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar)
+- `topToolbarTone` tokens: `'default'`, `'onImage'`
 
 ### `scrimColor`
 
@@ -1397,7 +1416,7 @@ A colour role (painted from the theme, at an opacity too), or an app's own colou
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [color](bloom-language-tokens.mdx#color)
 - Signature: `.scrimColor(value: ColorToken | AppToken<'color'>)`
-- Taken by: [header](bloom-language-nodes.mdx#header)
+- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar)
 - `color` tokens: `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
 
 ### `scrimFalloff`
@@ -1405,7 +1424,7 @@ A colour role (painted from the theme, at an opacity too), or an app's own colou
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [scrimFalloff](bloom-language-tokens.mdx#scrimfalloff)
 - Signature: `.scrimFalloff(value: ScrimFalloff)`
-- Taken by: [header](bloom-language-nodes.mdx#header)
+- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar)
 - `scrimFalloff` tokens: `'smooth'`, `'linear'`
 
 ### `titleReveal`
@@ -1415,7 +1434,7 @@ When the title shows: `auto` (default), `always`, `onScroll`, `onDock`.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [titleReveal](bloom-language-tokens.mdx#titlereveal)
 - Signature: `.titleReveal(value: TitleReveal)`
-- Taken by: [header](bloom-language-nodes.mdx#header)
+- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar)
 - `titleReveal` tokens: `'auto'`, `'always'`, `'onScroll'`, `'onDock'`
 
 ### `textStyle`
@@ -1662,7 +1681,8 @@ Where an attached badge sits on its view.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [avatarLayout](bloom-language-tokens.mdx#avatarlayout)
 - Signature: `.layout(value: AvatarLayout)`
-- Taken by: [avatarGroup](bloom-language-nodes.mdx#avatargroup)
+- Taken by: [avatarGroup](bloom-language-nodes.mdx#avatargroup), [composer](bloom-language-nodes.mdx#composer), [composerPill](bloom-language-nodes.mdx#composerpill)
+- Narrower on: [composer](bloom-language-nodes.mdx#composer) ([composerLayout](bloom-language-tokens.mdx#composerlayout)), [composerPill](bloom-language-nodes.mdx#composerpill) ([composerLayout](bloom-language-tokens.mdx#composerlayout))
 - `avatarLayout` tokens: `'stack'`, `'row'`, `'cluster'`, `'conversation'`
 
 ### `total`
@@ -1998,7 +2018,7 @@ The control's geometry over the nearest Bloom scope's: `default` or `compact`.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: `density`
 - Signature: `.density(value: Density<'button'>)`
-- Taken by: [button](bloom-language-nodes.mdx#button), [row](bloom-language-nodes.mdx#row), [groupedSection](bloom-language-nodes.mdx#groupedsection), [selectionCard](bloom-language-nodes.mdx#selectioncard), [listItem](bloom-language-nodes.mdx#listitem), [mailRow](bloom-language-nodes.mdx#mailrow), [chatHeader](bloom-language-nodes.mdx#chatheader), [tenancyTimeline](bloom-language-nodes.mdx#tenancytimeline), [listingCard](bloom-language-nodes.mdx#listingcard), [listingCardGrid](bloom-language-nodes.mdx#listingcardgrid), [activityFeed](bloom-language-nodes.mdx#activityfeed), [orderStatusTimeline](bloom-language-nodes.mdx#orderstatustimeline), [calendarView](bloom-language-nodes.mdx#calendarview), [calendarViewMonthGrid](bloom-language-nodes.mdx#calendarviewmonthgrid), [routeStops](bloom-language-nodes.mdx#routestops), [addressRow](bloom-language-nodes.mdx#addressrow), [addressList](bloom-language-nodes.mdx#addresslist), [paymentMethodMark](bloom-language-nodes.mdx#paymentmethodmark), [paymentMethodRow](bloom-language-nodes.mdx#paymentmethodrow), [paymentMethodList](bloom-language-nodes.mdx#paymentmethodlist), [cartLine](bloom-language-nodes.mdx#cartline), [cartPanel](bloom-language-nodes.mdx#cartpanel), [menuItemRow](bloom-language-nodes.mdx#menuitemrow)
+- Taken by: [button](bloom-language-nodes.mdx#button), [row](bloom-language-nodes.mdx#row), [groupedSection](bloom-language-nodes.mdx#groupedsection), [selectionCard](bloom-language-nodes.mdx#selectioncard), [listItem](bloom-language-nodes.mdx#listitem), [mailRow](bloom-language-nodes.mdx#mailrow), [chatTopToolbar](bloom-language-nodes.mdx#chattoptoolbar), [tenancyTimeline](bloom-language-nodes.mdx#tenancytimeline), [listingCard](bloom-language-nodes.mdx#listingcard), [listingCardGrid](bloom-language-nodes.mdx#listingcardgrid), [activityFeed](bloom-language-nodes.mdx#activityfeed), [orderStatusTimeline](bloom-language-nodes.mdx#orderstatustimeline), [calendarView](bloom-language-nodes.mdx#calendarview), [calendarViewMonthGrid](bloom-language-nodes.mdx#calendarviewmonthgrid), [routeStops](bloom-language-nodes.mdx#routestops), [addressRow](bloom-language-nodes.mdx#addressrow), [addressList](bloom-language-nodes.mdx#addresslist), [paymentMethodMark](bloom-language-nodes.mdx#paymentmethodmark), [paymentMethodRow](bloom-language-nodes.mdx#paymentmethodrow), [paymentMethodList](bloom-language-nodes.mdx#paymentmethodlist), [cartLine](bloom-language-nodes.mdx#cartline), [cartPanel](bloom-language-nodes.mdx#cartpanel), [menuItemRow](bloom-language-nodes.mdx#menuitemrow)
 
 ### `dividers`
 
@@ -2007,7 +2027,7 @@ The hairlines between controls (on by default).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.dividers(value?: boolean)`
-- Taken by: [buttonGroup](bloom-language-nodes.mdx#buttongroup), [stepperRow](bloom-language-nodes.mdx#stepperrow), [chatHeader](bloom-language-nodes.mdx#chatheader), [chatFolderTabs](bloom-language-nodes.mdx#chatfoldertabs), [documentGrid](bloom-language-nodes.mdx#documentgrid), [filterSection](bloom-language-nodes.mdx#filtersection)
+- Taken by: [buttonGroup](bloom-language-nodes.mdx#buttongroup), [stepperRow](bloom-language-nodes.mdx#stepperrow), [chatTopToolbar](bloom-language-nodes.mdx#chattoptoolbar), [chatFolderTabs](bloom-language-nodes.mdx#chatfoldertabs), [documentGrid](bloom-language-nodes.mdx#documentgrid), [filterSection](bloom-language-nodes.mdx#filtersection)
 
 ### `separated`
 
@@ -2143,7 +2163,7 @@ SwiftUI's `glassEffectID`: the glass's identity in its `GlassGroup`. A glass tha
 - Category: `paint`, draws a layer around or behind the view: fill, border, corner, glass, shadow, opacity
 - Parameters: a value; `namespace`
 - Signature: `.glassID(id: string, namespace: Namespace)`
-- Taken by: every node (universal)
+- Taken by: every node (universal), and [bottomSheet](bloom-language-nodes.mdx#bottomsheet)
 
 ### `glassUnion`
 
@@ -2161,14 +2181,14 @@ How the glass arrives and leaves: `matchedGeometry` (the default) grows out of t
 - Category: `paint`, draws a layer around or behind the view: fill, border, corner, glass, shadow, opacity
 - Parameters: [glassTransition](bloom-language-tokens.mdx#glasstransition)
 - Signature: `.glassTransition(value: GlassTransition)`
-- Taken by: every node (universal)
+- Taken by: every node (universal), and [bottomSheet](bloom-language-nodes.mdx#bottomsheet)
 - `glassTransition` tokens: `'matchedGeometry'`, `'materialize'`
 
 ### `inContent`
 
 This glass is in the content layer on purpose (a row's control that becomes its menu): the compiler's warning about glass in scrolling content is not said for it. Glass belongs to the navigation layer otherwise.
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: none
 - Signature: `.inContent()`
 - Taken by: every node (universal)
@@ -2312,7 +2332,7 @@ Plays again from the start each time it ends.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.paused(value: boolean)`
-- Taken by: [lottie](bloom-language-nodes.mdx#lottie), [agentAvatar](bloom-language-nodes.mdx#agentavatar), [voiceControls](bloom-language-nodes.mdx#voicecontrols)
+- Taken by: [lottie](bloom-language-nodes.mdx#lottie), [agentAvatar](bloom-language-nodes.mdx#agentavatar), [ambientField](bloom-language-nodes.mdx#ambientfield), [voiceControls](bloom-language-nodes.mdx#voicecontrols)
 
 ### `fallback`
 
@@ -2330,7 +2350,7 @@ Shown while the field is empty; `null` shows none (not even the label, which Blo
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.placeholder(value: string | null)`
-- Taken by: [textField](bloom-language-nodes.mdx#textfield), [textEditor](bloom-language-nodes.mdx#texteditor), [picker](bloom-language-nodes.mdx#picker), [search](bloom-language-nodes.mdx#search), [command](bloom-language-nodes.mdx#command), [settingsTextField](bloom-language-nodes.mdx#settingstextfield), [datePicker](bloom-language-nodes.mdx#datepicker), [dateRangePicker](bloom-language-nodes.mdx#daterangepicker), [timeField](bloom-language-nodes.mdx#timefield), [tagField](bloom-language-nodes.mdx#tagfield), [phoneInput](bloom-language-nodes.mdx#phoneinput), [dataTableSearch](bloom-language-nodes.mdx#datatablesearch)
+- Taken by: [textField](bloom-language-nodes.mdx#textfield), [textEditor](bloom-language-nodes.mdx#texteditor), [picker](bloom-language-nodes.mdx#picker), [search](bloom-language-nodes.mdx#search), [command](bloom-language-nodes.mdx#command), [settingsTextField](bloom-language-nodes.mdx#settingstextfield), [datePicker](bloom-language-nodes.mdx#datepicker), [dateRangePicker](bloom-language-nodes.mdx#daterangepicker), [timeField](bloom-language-nodes.mdx#timefield), [tagField](bloom-language-nodes.mdx#tagfield), [phoneInput](bloom-language-nodes.mdx#phoneinput), [dataTableSearch](bloom-language-nodes.mdx#datatablesearch), [composer](bloom-language-nodes.mdx#composer), [composerPill](bloom-language-nodes.mdx#composerpill)
 
 ### `invalid`
 
@@ -2470,7 +2490,7 @@ The return key's action.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.onSubmit(value: () => void)`
-- Taken by: [textField](bloom-language-nodes.mdx#textfield), [search](bloom-language-nodes.mdx#search)
+- Taken by: [textField](bloom-language-nodes.mdx#textfield), [search](bloom-language-nodes.mdx#search), [composer](bloom-language-nodes.mdx#composer), [composerPill](bloom-language-nodes.mdx#composerpill)
 
 ### `onClearText`
 
@@ -2891,7 +2911,7 @@ Once it has finished closing, its exit animation done (Bloom's `onDismissed`): a
 
 What the screen's body is (Bloom `Screen`'s `kind`): `document`, `form`, `collection`, `table` or `canvas`. A collection or a table scrolls by its own list (`content`), a canvas does not scroll (`none`).
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: [screenKind](bloom-language-tokens.mdx#screenkind)
 - Signature: `.screenKind(value: ScreenKind)`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
@@ -2901,7 +2921,7 @@ What the screen's body is (Bloom `Screen`'s `kind`): `document`, `form`, `collec
 
 Who scrolls the screen: `auto` (default) its own viewport, `content` the list in it (a `ScrollView`), `none` a bounded canvas the chrome sits around.
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: [screenScroll](bloom-language-tokens.mdx#screenscroll)
 - Signature: `.screenScroll(value: ScreenScroll)`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
@@ -2911,24 +2931,24 @@ Who scrolls the screen: `auto` (default) its own viewport, `content` the list in
 
 Web: the window scrolls the page, and the chrome stays sticky in its column.
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: a value (optional)
 - Signature: `.documentScroll(value?: boolean)`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
 
-### `headerPlacement`
+### `topToolbarPlacement`
 
-`overlay`: the header paints over the content and reserves no room; `inset` by default.
+`overlay`: the top toolbar paints over the content and reserves no room; `inset` by default.
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: [chromePlacement](bloom-language-tokens.mdx#chromeplacement)
-- Signature: `.headerPlacement(value: ChromePlacement)`
+- Signature: `.topToolbarPlacement(value: ChromePlacement)`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
 - `chromePlacement` tokens: `'inset'`, `'overlay'`
 
 ### `underlay`
 
-A layer behind the whole screen, header and footer included, never interactive (a wallpaper).
+A layer behind the whole screen, top toolbar and bottom toolbar included, never interactive (a wallpaper).
 
 - Category: `paint`, draws a layer around or behind the view: fill, border, corner, glass, shadow, opacity
 - Parameters: a value
@@ -2939,7 +2959,7 @@ A layer behind the whole screen, header and footer included, never interactive (
 
 The screen's own floating action (a `FAB`): the content pads its end clear of it, and the shell's steps aside.
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: a value; a value (optional)
 - Signature: `.floatingAction(content: Child, options?: FloatingActionOptions)`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
@@ -2948,7 +2968,7 @@ The screen's own floating action (a `FAB`): the content pads its end clear of it
 
 The room the content keeps above the screen's bottom chrome; Bloom's 16 by default.
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.contentClearance(value: SpaceToken)`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
@@ -2958,11 +2978,49 @@ The room the content keeps above the screen's bottom chrome; Bloom's 16 by defau
 
 `isolated` keeps the shell's collapse and navigation motion out of a modal screen; `inherit` by default.
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: [navigationScope](bloom-language-tokens.mdx#navigationscope)
 - Signature: `.navigationScope(value: NavigationScope)`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
 - `navigationScope` tokens: `'inherit'`, `'shared'`, `'isolated'`
+
+### `tabBarStyle`
+
+The style of the tab bar a `NavigationStack(tabs:)` draws on the native hosts: `glass`, Bloom's capsule with the tabs' labels, or `bare`, with no capsule and no labels (a glass plate on the active tab, its label floating while a finger is on it). The web and React Native draw the app's own `BottomBar`, which has its own `.style()`.
+
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
+- Parameters: [bottomBarStyle](bloom-language-tokens.mdx#bottombarstyle)
+- Signature: `.tabBarStyle(value: 'glass' | 'bare')`
+- Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
+- `bottomBarStyle` tokens: `'glass'`, `'bare'`
+
+### `menuWidth`
+
+The panel's width in points, where the content's own is not the design's (Bloom's add menu is 361): the lens menu of the native hosts and the DOM's panel take it; React Native's menus size themselves.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: `number`
+- Signature: `.menuWidth(value: number)`
+- Taken by: [menu](bloom-language-nodes.mdx#menu)
+
+### `presentationCornerRadius`
+
+The top corners' radius in points, in place of the sheet's 20. The native hosts draw it.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: `number`
+- Signature: `.presentationCornerRadius(value: number)`
+- Taken by: [bottomSheet](bloom-language-nodes.mdx#bottomsheet)
+
+### `presentationBackground`
+
+The sheet's own fill, a colour role, in place of its material (SwiftUI's `presentationBackground`). The native hosts draw it.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: [color](bloom-language-tokens.mdx#color)
+- Signature: `.presentationBackground(value: ColorToken)`
+- Taken by: [bottomSheet](bloom-language-nodes.mdx#bottomsheet)
+- `color` tokens: `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
 
 ### `contentMargins`
 
@@ -2971,7 +3029,7 @@ Room around the content, inside the scroll (the content container's padding).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [edge](bloom-language-tokens.mdx#edge) (optional); [space](bloom-language-tokens.mdx#space)
 - Signature: `.contentMargins(value: SpaceToken)` or `.contentMargins(edge: Edge, value: SpaceToken)`
-- Taken by: [scrollView](bloom-language-nodes.mdx#scrollview), [pageFooter](bloom-language-nodes.mdx#pagefooter), [scrollArea](bloom-language-nodes.mdx#scrollarea), [scrollSurface](bloom-language-nodes.mdx#scrollsurface), [virtualList](bloom-language-nodes.mdx#virtuallist)
+- Taken by: [scrollView](bloom-language-nodes.mdx#scrollview), [bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar), [scrollArea](bloom-language-nodes.mdx#scrollarea), [scrollSurface](bloom-language-nodes.mdx#scrollsurface), [virtualList](bloom-language-nodes.mdx#virtuallist)
 - `edge` tokens: `'all'`, `'horizontal'`, `'vertical'`, `'top'`, `'bottom'`, `'leading'`, `'trailing'`, `'left'`, `'right'`
 - `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
 
@@ -3065,6 +3123,15 @@ Bloom's optical `surface` (default) or the plain backing fill (`flat`).
 - Taken by: [bottomSheet](bloom-language-nodes.mdx#bottomsheet)
 - `sheetSizing` tokens: `'content'`, `'fill'`
 
+### `bleed`
+
+The body runs to the window's edges, under the safe area: no padding and no width limit (a camera's panel). The native hosts and the DOM draw it.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value (optional)
+- Signature: `.bleed(value?: boolean)`
+- Taken by: [bottomSheet](bloom-language-nodes.mdx#bottomsheet)
+
 ### `interactiveDismissDisabled`
 
 A drag down does not dismiss it.
@@ -3155,8 +3222,8 @@ The rendition the members' images load (Bloom's `variant`: `'thumb'` with none, 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [sidebarSurface](bloom-language-tokens.mdx#sidebarsurface); a value (optional)
 - Signature: `.surface(value: SidebarSurface)`
-- Taken by: [sidebar](bloom-language-nodes.mdx#sidebar), [reactionPicker](bloom-language-nodes.mdx#reactionpicker), [composerPill](bloom-language-nodes.mdx#composerpill), [aiChatShell](bloom-language-nodes.mdx#aichatshell), [aiChatContainer](bloom-language-nodes.mdx#aichatcontainer), [composerLoader](bloom-language-nodes.mdx#composerloader), [agentChatHistory](bloom-language-nodes.mdx#agentchathistory)
-- Narrower on: [reactionPicker](bloom-language-nodes.mdx#reactionpicker) (a boolean, no token (optional)), [composerPill](bloom-language-nodes.mdx#composerpill) (a boolean, no token (optional)), [aiChatShell](bloom-language-nodes.mdx#aichatshell) (a boolean, no token (optional)), [aiChatContainer](bloom-language-nodes.mdx#aichatcontainer) (a boolean, no token (optional)), [composerLoader](bloom-language-nodes.mdx#composerloader) (a boolean, no token (optional)), [agentChatHistory](bloom-language-nodes.mdx#agentchathistory) (a boolean, no token (optional))
+- Taken by: [sidebar](bloom-language-nodes.mdx#sidebar), [reactionPicker](bloom-language-nodes.mdx#reactionpicker), [composer](bloom-language-nodes.mdx#composer), [composerPill](bloom-language-nodes.mdx#composerpill), [aiChatShell](bloom-language-nodes.mdx#aichatshell), [aiChatContainer](bloom-language-nodes.mdx#aichatcontainer), [composerLoader](bloom-language-nodes.mdx#composerloader), [agentChatHistory](bloom-language-nodes.mdx#agentchathistory)
+- Narrower on: [reactionPicker](bloom-language-nodes.mdx#reactionpicker) (a boolean, no token (optional)), [composer](bloom-language-nodes.mdx#composer) (a boolean, no token (optional)), [composerPill](bloom-language-nodes.mdx#composerpill) (a boolean, no token (optional)), [aiChatShell](bloom-language-nodes.mdx#aichatshell) (a boolean, no token (optional)), [aiChatContainer](bloom-language-nodes.mdx#aichatcontainer) (a boolean, no token (optional)), [composerLoader](bloom-language-nodes.mdx#composerloader) (a boolean, no token (optional)), [agentChatHistory](bloom-language-nodes.mdx#agentchathistory) (a boolean, no token (optional))
 - `sidebarSurface` tokens: `'card'`, `'plain'`, `'docked'`
 
 ### `searchable`
@@ -3207,10 +3274,10 @@ Its width; Bloom's 80 by default.
 `absolute` (default) over the page, `sticky` or `document` in the web's flow, or `inline`.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: [footerPinning](bloom-language-tokens.mdx#footerpinning)
-- Signature: `.pinning(value: FooterPinning)`
-- Taken by: [pageFooter](bloom-language-nodes.mdx#pagefooter)
-- `footerPinning` tokens: `'absolute'`, `'document'`, `'inline'`, `'sticky'`
+- Parameters: [bottomToolbarPinning](bloom-language-tokens.mdx#bottomtoolbarpinning)
+- Signature: `.pinning(value: BottomToolbarPinning)`
+- Taken by: [bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar)
+- `bottomToolbarPinning` tokens: `'absolute'`, `'document'`, `'inline'`, `'sticky'`
 
 ### `ignoresSafeArea`
 
@@ -3219,7 +3286,7 @@ No bottom safe-area padding (native pads it by default).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.ignoresSafeArea(value?: boolean)`
-- Taken by: [pageFooter](bloom-language-nodes.mdx#pagefooter)
+- Taken by: [bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar)
 
 ### `query`
 
@@ -3380,7 +3447,7 @@ A framed panel's edge: `elevated`, `border` or `none`.
 
 The shell's panel this page fills the row with while it is in front (Bloom's `panelLayout.expandedPanel`): the shell around the page reads it, as the screen reads `.title`; the other panels give way.
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: [panelId](bloom-language-tokens.mdx#panelid)
 - Signature: `.expandedPanel(value: PanelId)`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
@@ -3517,14 +3584,39 @@ Its sidebar row goes after this destination's.
 - Signature: `.sidebarAfter(value: string)`
 - Taken by: [destination](bloom-language-nodes.mdx#destination)
 
-### `accessory`
+### `search`
 
-Full-width chrome under the title row (tabs, a toolbar).
+The top toolbar allocates the row when a collapsible search opens.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.search(value: Child)`
+- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar)
+
+### `titleVisual`
+
+An avatar or a cluster of them, drawn with the label: beside it, or above it with `titleLayout('stacked')`.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: `children`
+- Signature: `.titleVisual(...value: Child[])`
+- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar)
+
+### `titleAction`
+
+The whole title (its visual, its capsule and its label) is one button of at least 44 points, named by the title. The native hosts and the DOM draw it.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value; a value (optional)
+- Signature: `.titleAction(label: string | (() => void) | undefined, action?: () => void)`
+- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar)
+
+### `accessory`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.accessory(value: Child)`
-- Taken by: [header](bloom-language-nodes.mdx#header), [toolbarView](bloom-language-nodes.mdx#toolbarview)
+- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar), [toolbarView](bloom-language-nodes.mdx#toolbarview)
 
 ### `colorPreset`
 
@@ -3549,25 +3641,25 @@ The screen's colours from one RGB seed (`#rrggbb`, Bloom `Screen`'s `seed`, a co
 
 Whether the screen is in front (Bloom `Screen`'s `active`): a retained screen (`false`) drives no scroll, chrome or reselect. `true` by default.
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: a value (optional)
 - Signature: `.screenActive(value?: boolean)`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
 
 ### `replacesBottomBar`
 
-The screen's own bar takes the place of the app's bottom bar (Bloom `Screen`'s `replacesBottomBar`): a post's reply prompt with the tabs docked beside it. While the screen is in front the app's bar steps aside in one cut, on the UI thread, from the screen's first frame (before a footer that waits for the push to end mounts). `true` by default.
+The screen's own bar takes the place of the app's bottom bar (Bloom `Screen`'s `replacesBottomBar`): a post's reply prompt with the tabs docked beside it. While the screen is in front the app's bar steps aside in one cut, on the UI thread, from the screen's first frame (before a bottom toolbar that waits for the push to end mounts). `true` by default.
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: a value (optional)
 - Signature: `.replacesBottomBar(value?: boolean)`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
 
 ### `screenBackground`
 
-The screen's own fill, behind its header and content (Bloom `Screen`'s `style.backgroundColor`, the surface its chrome is painted for): a role, which Bloom's theme gives as its colour, or an app colour (a reel's black).
+The screen's own fill, behind its top toolbar and content (Bloom `Screen`'s `style.backgroundColor`, the surface its chrome is painted for): a role, which Bloom's theme gives as its colour, or an app colour (a reel's black).
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: [color](bloom-language-tokens.mdx#color)
 - Signature: `.screenBackground(value: InkToken)`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
@@ -3577,28 +3669,28 @@ The screen's own fill, behind its header and content (Bloom `Screen`'s `style.ba
 
 Where the top is for a screen that drives its own scroll (a reel, whose top is its first slide), and how to go back there: reselecting it away from the top calls `scrollToTop`, and at the top `.onReselect()` (Bloom `Screen`'s `reselect`, its `isAtTop` and `scrollToTop`). Without it the scroller in front answers.
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: a value; a value
 - Signature: `.reselectTop(isAtTop: () => boolean, scrollToTop: () => void)`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
 
-### `initialHeaderHeight`
+### `initialTopToolbarHeight`
 
-The header's height before it measures itself (Bloom `Screen`'s `headerHeight`, safe area included).
+The top toolbar's height before it measures itself (Bloom `Screen`'s `topToolbarHeight`, safe area included).
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: [space](bloom-language-tokens.mdx#space)
-- Signature: `.initialHeaderHeight(value: SpaceToken)`
+- Signature: `.initialTopToolbarHeight(value: SpaceToken)`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
 - `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
 
-### `initialFooterHeight`
+### `initialBottomToolbarHeight`
 
-The footer's height before it measures itself (Bloom `Screen`'s `bottomBarHeight`, safe area included).
+The bottom toolbar's height before it measures itself (Bloom `Screen`'s `bottomBarHeight`, safe area included).
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: [space](bloom-language-tokens.mdx#space)
-- Signature: `.initialFooterHeight(value: SpaceToken)`
+- Signature: `.initialBottomToolbarHeight(value: SpaceToken)`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
 - `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
 
@@ -3612,11 +3704,20 @@ The screen in a colour scheme of its own (Bloom's `BloomColorScope`, its `mode`,
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
 - `colorScopeMode` tokens: `'light'`, `'dark'`
 
+### `haptics`
+
+Whether what is inside may vibrate (`false`: no haptic plays there, whatever the person's own setting; `true` leaves the person's setting in charge, and a view inside may say otherwise). An environment value, as SwiftUI's sensory feedback is: it draws nothing and the web ignores it.
+
+- Category: `environment`, a value set for the views inside: the environment, variants, control size, providers
+- Parameters: a value
+- Signature: `.haptics(enabled: boolean)`
+- Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
+
 ### `keyboardAvoiding`
 
 The screen kept above the keyboard: React Native's `KeyboardAvoidingView` around it, filling, padded on iOS and resized elsewhere, as React Native recommends. SwiftUI avoids the keyboard by default; React Native does not. It fills with React Native's `flex: 1`, or with a flex token (`'1'` is Tailwind's `flex-1`, `flex: 1 1 0%`, as `.flex()` writes it).
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: [flex](bloom-language-tokens.mdx#flex) (optional)
 - Signature: `.keyboardAvoiding(fill?: FlexName)`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
@@ -3635,7 +3736,7 @@ The stack kept above the keyboard: drawn as React Native's own `KeyboardAvoiding
 
 ### `provider`
 
-A provider around the screen (a React component that draws its children: Bloom's `HeaderDockProvider`, an app's own context the screen's header and content share), with the props it takes besides its children. `undefined` draws none: a provider only some people get (`supervised ? undefined : AskProvider`), the screen drawn again inside it when that changes, as JSX that wraps an element in a branch is. Each of these three wraps what the root's modifiers before it drew, in chain order, as SwiftUI's modifiers do: the last one is outermost.
+A provider around the screen (a React component that draws its children: Bloom's `ToolbarDockProvider`, an app's own context the screen's top toolbar and content share), with the props it takes besides its children. `undefined` draws none: a provider only some people get (`supervised ? undefined : AskProvider`), the screen drawn again inside it when that changes, as JSX that wraps an element in a branch is. Each of these three wraps what the root's modifiers before it drew, in chain order, as SwiftUI's modifiers do: the last one is outermost.
 
 - Category: `environment`, a value set for the views inside: the environment, variants, control size, providers
 - Parameters: a value; a value (optional)
@@ -3644,9 +3745,9 @@ A provider around the screen (a React component that draws its children: Bloom's
 
 ### `ownScreen`
 
-The root is a full-screen surface of its own (Bloom's `CallScreen` or `IncomingCallScreen`, a story viewer): a `screen()` branch that returns it draws it as it is, with no Bloom `Screen` around it, as a route that returns that surface in JSX does. Its screen chrome (title, header, footer, floating action) is the Screen's and is not drawn; its sheets, colour scope, keyboard avoidance and providers are. Another branch of the same body can still be a Screen (a call route's no-call notice), and a branch that returns `null` draws nothing. `true` by default.
+The root is a full-screen surface of its own (Bloom's `CallScreen` or `IncomingCallScreen`, a story viewer): a `screen()` branch that returns it draws it as it is, with no Bloom `Screen` around it, as a route that returns that surface in JSX does. Its screen chrome (title, top toolbar, bottom toolbar, floating action) is the Screen's and is not drawn; its sheets, colour scope, keyboard avoidance and providers are. Another branch of the same body can still be a Screen (a call route's no-call notice), and a branch that returns `null` draws nothing. `true` by default.
 
-- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding
+- Category: `screen`, the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding
 - Parameters: a value (optional)
 - Signature: `.ownScreen(value?: boolean)`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
@@ -3868,7 +3969,7 @@ A keyboard nudge (on the web, the arrow keys move it by 16).
 
 ### `mode`
 
-The key of the selected `SidebarMode` (its switcher under the header): a binding, a press or its shortcut writing it.
+The key of the selected `SidebarMode` (its switcher under the top toolbar): a binding, a press or its shortcut writing it.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
@@ -3905,13 +4006,13 @@ The team: its card at the foot and the menu it opens (Bloom's `SidebarTeam`).
 
 ### `teamPlacement`
 
-`header`: the team is the switcher at the top and the account the card at the foot; `footer` by default.
+`topToolbar`: the team is the switcher at the top and the account the card at the foot; `bottomToolbar` by default.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [teamPlacement](bloom-language-tokens.mdx#teamplacement)
 - Signature: `.teamPlacement(value: TeamPlacement)`
 - Taken by: [sidebar](bloom-language-nodes.mdx#sidebar), [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar)
-- `teamPlacement` tokens: `'footer'`, `'header'`
+- `teamPlacement` tokens: `'bottomToolbar'`, `'topToolbar'`
 
 ### `plan`
 
@@ -5815,27 +5916,27 @@ The title after the back button (`start`, the default) or centred on the bar.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [titleAlign](bloom-language-tokens.mdx#titlealign)
 - Signature: `.titleAlign(value: TitleAlign)`
-- Taken by: [header](bloom-language-nodes.mdx#header), [chatHeader](bloom-language-nodes.mdx#chatheader), [agentChat](bloom-language-nodes.mdx#agentchat)
+- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar), [chatTopToolbar](bloom-language-nodes.mdx#chattoptoolbar), [agentChat](bloom-language-nodes.mdx#agentchat)
 - `titleAlign` tokens: `'start'`, `'center'`
 
 ### `titleLayout`
 
-The title and status on one line (`inline`, default) or two (`stacked`).
+The visual beside the label (`inline`, the default) or above it (`stacked`, which top-aligns the side controls).
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [titleLayout](bloom-language-tokens.mdx#titlelayout)
 - Signature: `.titleLayout(value: TitleLayout)`
-- Taken by: [chatHeader](bloom-language-nodes.mdx#chatheader)
+- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar), [chatTopToolbar](bloom-language-nodes.mdx#chattoptoolbar)
 - `titleLayout` tokens: `'inline'`, `'stacked'`
 
 ### `titleAppearance`
 
-The title as text (`plain`, default) or in a `capsule`.
+The label as `plain` text or in a glass `capsule`, which a centred stacked visual overlaps.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [titleAppearance](bloom-language-tokens.mdx#titleappearance)
 - Signature: `.titleAppearance(value: TitleAppearance)`
-- Taken by: [chatHeader](bloom-language-nodes.mdx#chatheader)
+- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar), [chatTopToolbar](bloom-language-nodes.mdx#chattoptoolbar)
 - `titleAppearance` tokens: `'plain'`, `'capsule'`
 
 ### `dismissIcon`
@@ -5967,7 +6068,7 @@ The side the sidebar's web scrollbar is drawn on: `end` or `start`.
 
 ### `floatingChrome`
 
-The header and composer float over the thread.
+The top toolbar and composer float over the thread.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
@@ -6009,7 +6110,31 @@ A frosted pill over what is behind it.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.frosted(value?: boolean)`
-- Taken by: [composerPill](bloom-language-nodes.mdx#composerpill)
+- Taken by: [composer](bloom-language-nodes.mdx#composer), [composerPill](bloom-language-nodes.mdx#composerpill)
+
+### `autoGrow`
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.autoGrow(value: boolean)`
+- Taken by: [chatComposer](bloom-language-nodes.mdx#chatcomposer), [composer](bloom-language-nodes.mdx#composer), [composerPill](bloom-language-nodes.mdx#composerpill)
+- Narrower on: [chatComposer](bloom-language-nodes.mdx#chatcomposer) (a boolean, no token), [composer](bloom-language-nodes.mdx#composer) (a boolean, no token), [composerPill](bloom-language-nodes.mdx#composerpill) (a boolean, no token)
+
+### `expandOnFocus`
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.expandOnFocus(value: boolean)`
+- Taken by: [composer](bloom-language-nodes.mdx#composer), [composerPill](bloom-language-nodes.mdx#composerpill)
+- Narrower on: [composer](bloom-language-nodes.mdx#composer) (a boolean, no token), [composerPill](bloom-language-nodes.mdx#composerpill) (a boolean, no token)
+
+### `maxLines`
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: `number`
+- Signature: `.maxLines(value: number)`
+- Taken by: [composer](bloom-language-nodes.mdx#composer), [composerPill](bloom-language-nodes.mdx#composerpill)
+- Narrower on: [composer](bloom-language-nodes.mdx#composer) (`number`), [composerPill](bloom-language-nodes.mdx#composerpill) (`number`)
 
 ### `methodTitleAlign`
 
@@ -6087,28 +6212,28 @@ Text over several lines, the field growing with it (React Native's `multiline`).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.model(value: Bound<ComposerPanelProps, 'model'>)`
-- Taken by: [composerPanel](bloom-language-nodes.mdx#composerpanel), [composerPill](bloom-language-nodes.mdx#composerpill)
+- Taken by: [composerPanel](bloom-language-nodes.mdx#composerpanel), [composer](bloom-language-nodes.mdx#composer), [composerPill](bloom-language-nodes.mdx#composerpill)
 
 ### `effort`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.effort(value: Bound<ComposerPanelProps, 'effort'>)`
-- Taken by: [composerPanel](bloom-language-nodes.mdx#composerpanel), [composerPill](bloom-language-nodes.mdx#composerpill)
+- Taken by: [composerPanel](bloom-language-nodes.mdx#composerpanel), [composer](bloom-language-nodes.mdx#composer), [composerPill](bloom-language-nodes.mdx#composerpill)
 
 ### `voiceState`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.voiceState(value: Bound<ComposerPanelProps, 'voiceState'>)`
-- Taken by: [composerPanel](bloom-language-nodes.mdx#composerpanel), [composerPill](bloom-language-nodes.mdx#composerpill)
+- Taken by: [composerPanel](bloom-language-nodes.mdx#composerpanel), [composer](bloom-language-nodes.mdx#composer), [composerPill](bloom-language-nodes.mdx#composerpill)
 
 ### `permission`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.permission(value: Bound<ComposerPanelProps, 'permission'>)`
-- Taken by: [composerPanel](bloom-language-nodes.mdx#composerpanel), [composerPill](bloom-language-nodes.mdx#composerpill)
+- Taken by: [composerPanel](bloom-language-nodes.mdx#composerpanel), [composer](bloom-language-nodes.mdx#composer), [composerPill](bloom-language-nodes.mdx#composerpill)
 
 ### `tab`
 

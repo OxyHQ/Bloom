@@ -16,9 +16,9 @@ The pieces of the AI chat and AI image generation screens. Everything is data an
 | Export | What it is |
 | --- | --- |
 | `AiChatShell` | Compatibility adapter to AppShell navigation, conversation and resizable context panels |
-| `AiChatMobileHeader` | The in-container header below `xl` (menu button, title, panel button), wired to the shell |
-| `AiChatHeader` | A header with a title node of yours centred between the shell's menu and panel buttons, at every width |
-| `AiChatContainer` | The chat card: breadcrumb header, thread, composer slot, `AgentThinking` while working |
+| `AiChatMobileTopToolbar` | The in-container top toolbar below `xl` (menu button, title, panel button), wired to the shell |
+| `AiChatTopToolbar` | A top toolbar with a title node of yours centred between the shell's menu and panel buttons, at every width |
+| `AiChatContainer` | The chat card: breadcrumb top toolbar, thread, composer slot, `AgentThinking` while working |
 | `AiChatThread` | The bottom-anchored, self-following scroll of turns — with the follow, upward pagination and `ref` a host with history needs |
 | `AiChatUserMessage` / `AiChatAssistantMessage` | The turns, with the staggered blur-in |
 | `AiChatMessageLine`, `AiChatBulletList`, `AiChatBullet`, `AiChatStrong`, `AiChatLinkChip` | A reply's blocks and inline runs |
@@ -32,8 +32,8 @@ It composes Bloom's own families: `Sidebar` (with `tree` and `plan`), `ComposerP
 ```tsx
 import { AppShell } from '@oxy.so/bloom/app-shell';
 import { Screen, ScreenScrollView } from '@oxy.so/bloom/screen';
-import { PageHeader } from '@oxy.so/bloom/page-header';
-import { PageFooter } from '@oxy.so/bloom/page-footer';
+import { TopToolbar } from '@oxy.so/bloom/top-toolbar';
+import { BottomToolbar } from '@oxy.so/bloom/bottom-toolbar';
 import { ComposerPill } from '@oxy.so/bloom/composer-panel';
 import { AiChatUserMessage, AiChatAssistantMessage, AiChatCodePanel } from '@oxy.so/bloom/ai-chat';
 
@@ -42,9 +42,9 @@ import { AiChatUserMessage, AiChatAssistantMessage, AiChatCodePanel } from '@oxy
   panels: [
     { id: 'conversation', minWidth: 320, content: (
       <Screen scroll="auto" bottomBarKeyboardBehavior="visible"
-        header={<PageHeader title={conversationName} actions={conversationActions} />}
-        bottomBar={<PageFooter><ComposerPill value={draft} onValueChange={setDraft}
-          busy={working} onSubmit={send} onStop={stop} /></PageFooter>}
+        topToolbar={<TopToolbar title={conversationName} actions={conversationActions} />}
+        bottomBar={<BottomToolbar><ComposerPill value={draft} onValueChange={setDraft}
+          busy={working} onSubmit={send} onStop={stop} /></BottomToolbar>}
       >
         <ScreenScrollView>
           <AiChatUserMessage>update our colour tokens for dark mode</AiChatUserMessage>
@@ -75,7 +75,7 @@ with enough room shows all eligible panels; compact layouts show `activePanel`.
 App navigation is a drawer action; a floating context action changes its open
 state. In `AiChatShell` navigation is a
 `drawer="reveal"` drawer beneath the retained conversation, and below `xl` the
-context panel is a floating side sheet named by `panelLabel` (its own header,
+context panel is a floating side sheet named by `panelLabel` (its own top toolbar,
 such as `AiChatCodePanel`'s, carries the title and the close action).
 
 The conversation declares its own chrome and viewport:
@@ -86,8 +86,8 @@ The conversation declares its own chrome and viewport:
   panels: [
     { id: 'conversation', minWidth: 320, scroll: 'content', content: (
       <Screen scroll="auto" bottomBarKeyboardBehavior="visible"
-        header={<PageHeader title={conversationName} actions={conversationActions} />}
-        bottomBar={<PageFooter><ComposerPill {...composer} /></PageFooter>}
+        topToolbar={<TopToolbar title={conversationName} actions={conversationActions} />}
+        bottomBar={<BottomToolbar><ComposerPill {...composer} /></BottomToolbar>}
       >
         <ScreenScrollView>{turns}</ScreenScrollView>
       </Screen>
@@ -100,11 +100,11 @@ The conversation declares its own chrome and viewport:
 ```
 
 The shell supplies panel framing and independent scopes. Content declares
-`Screen scroll="auto"`, `header` and `bottomBar`; `ScreenScrollView` reuses the
+`Screen scroll="auto"`, `topToolbar` and `bottomBar`; `ScreenScrollView` reuses the
 existing web viewport. Native retains its list. Do not wrap descriptor content
 in another `AppShellPanel`, paint another frame, or put an existing list inside
 `scroll="panel"`. Host controls shared by a panel's routes belong in descriptor
-`headerActions`, which PageHeader composes with the route's own actions.
+`toolbarActions`, which TopToolbar composes with the route's own actions.
 
 `sidebar` may be a function: `sidebar={(props) => <ConversationSidebar {...props} … />}`. The shell hands it
 its resolved props (`collapsed`, `onCollapsedChange`, `variant`, `mobile`), so the sidebar's collapse
@@ -137,21 +137,21 @@ switching flow must not create another copy of the conversation or editor.
 `useAppShellPanel()` exposes actual `visible` and `active` state so background
 scroll writers and observers can suspend themselves.
 
-`useAiChatShell()` remains the compatibility context for `AiChatHeader` and
-`AiChatMobileHeader`: `openNav`, `closeNav`, `openPanel`, `navPresented`,
+`useAiChatShell()` remains the compatibility context for `AiChatTopToolbar` and
+`AiChatMobileTopToolbar`: `openNav`, `closeNav`, `openPanel`, `navPresented`,
 `compact`, `navCollapsed`, `sidebarCollapsed`, `hasNav`, `hasPanel` and
 `documentScroll`. Its selection follows the modular panels. These helpers do
 not create drawers, backdrops or a second layout engine. Compact selected
 panels retain the shared interaction hook for focus entry/containment, Escape,
 Android back and opener restoration.
-Both header helpers compose PageHeader and its floating button islands; a
-centered avatar/name node participates in the header's measured height.
+Both top toolbar helpers compose TopToolbar and its floating button islands; a
+centered avatar/name node participates in the top toolbar's measured height.
 
 `scroll="container"` maps to a bounded panel layout. `scroll="document"` maps
 to document flow on web, while native keeps native scrolling. Shared Screen
 chrome and viewport APIs should own new routes; the container/thread adapters
 below preserve their public composition and transport-free behavior. Native
-`safeArea` remains an opt-in for all four device edges at the shell; inner PageHeaders use
+`safeArea` remains an opt-in for all four device edges at the shell; inner TopToolbars use
 `safeArea={false}` when the shell already owns those edges.
 
 `background` stays a decorative layer below the workspace. `surface={false}`
@@ -161,8 +161,8 @@ transparent or custom backgrounds.
 
 ### Recorded hazards from the retired shell
 
-The previous centered identity header had a 48px minimum, 12px horizontal/top
-padding and 40px side slots. PageHeader now measures its central title in flow
+The previous centered identity top toolbar had a 48px minimum, 12px horizontal/top
+padding and 40px side slots. TopToolbar now measures its central title in flow
 with a 56px minimum, so larger avatars and system fonts grow the row.
 
 The previous private layout used a 12px outer frame, navigation at 1024px with
@@ -171,7 +171,7 @@ strip revealed a 15×25px grip (radius 4, three 1×13px lines); keyboard nudges
 were 16px. The shared panel engine now owns resizing and keyboard behavior.
 
 The former context drawer measured `min(410px, 100% - 12px)`, had 12px padding,
-a 40px header and a 40% black backdrop, and travelled for 300ms. The former
+a 40px top toolbar and a 40% black backdrop, and travelled for 300ms. The former
 navigation drawer was 272px wide (12px vertical padding, 6px start padding):
 it moved the workspace 272px, rounded it to 32px, scaled navigation from 94%
 and settled over 325ms with `cubic-bezier(0.42, 0, 0.58, 1)`. The close veil
@@ -195,17 +195,17 @@ portaled menus/dialogs above them must receive dismissal first.
 
 ## Container and thread
 
-AiChatContainer adapts its props to Screen. PageHeader renders its optional
-breadcrumb and real actions; PageFooter contains AgentThinking (infinity) while
+AiChatContainer adapts its props to Screen. TopToolbar renders its optional
+breadcrumb and real actions; BottomToolbar contains AgentThinking (infinity) while
 `working` and the `composer`. AppShell supplies the panel frame, corners and
-surface. The container declares no second card radius or private header/footer
+surface. The container declares no second card radius or private top and bottom toolbar
 positioning. Its background slot remains decorative and cannot intercept input.
 
 `project` is **optional**: a chat that belongs to nothing draws its own crumb alone, with no folder glyph and no empty crumb.
 
 The container publishes its painted surface through Bloom’s surface context, so nested sheet composers and sticky controls follow the panel fill. A transparent container inherits its parent’s fill.
 
-`background` is a layer filling the container, drawn **above its own surface and below every turn, header and composer**, clipped to the radius and never interactive — a host's wallpaper, gradient or animated field goes here rather than behind the container, and nothing has to reach into it. An opaque node needs nothing else; add `surface={false}` when the node is translucent and should show what the container is sitting on instead of background-secondary.
+`background` is a layer filling the container, drawn **above its own surface and below every turn, top toolbar and composer**, clipped to the radius and never interactive — a host's wallpaper, gradient or animated field goes here rather than behind the container, and nothing has to reach into it. An opaque node needs nothing else; add `surface={false}` when the node is translucent and should show what the container is sitting on instead of background-secondary.
 
 The thread scrolls with a thin scrollbar, px 16 / pt 16, turns 12 apart, and is **bottom-anchored**: a short exchange sits just above the composer. It follows the newest content with a smooth scroll whenever it grows — that is the default, and every prop below is off unless asked for.
 
@@ -220,23 +220,23 @@ The thread scrolls with a thin scrollbar, px 16 / pt 16, turns 12 apart, and is 
 | `onScroll` / `scrollEventThrottle` | | `16` | The thread observer receives the raw event when requested. Screen keeps its own shared chrome and restoration metrics. |
 | `ref` | `AiChatThreadHandle` | — | `scrollToEnd({ animated })`, `scrollToOffset({ offset, animated })`, `getScrollView()`. |
 
-**Not there:** virtualization and `scrollToIndex`. The thread uses ScreenScrollView, so a long history is fully mounted, and a host jumping to a cursor measures that turn's row (`onLayout`) and calls `scrollToOffset`. To reveal a mounted turn below the floating header, pass its view to `measureTargetOffset(view, measured, unavailable)` and scroll to the returned offset. For a target outside the mounted window, call `preserveNextPrepend()` before mounting the earlier rows. `getScrollPosition()` reports the current offset, maximum offset and whether the requested prepend is still pending. `maintainStartPosition` is the web-safe half of React Native's `maintainVisibleContentPosition`, which react-native-web ignores.
+**Not there:** virtualization and `scrollToIndex`. The thread uses ScreenScrollView, so a long history is fully mounted, and a host jumping to a cursor measures that turn's row (`onLayout`) and calls `scrollToOffset`. To reveal a mounted turn below the floating top toolbar, pass its view to `measureTargetOffset(view, measured, unavailable)` and scroll to the returned offset. For a target outside the mounted window, call `preserveNextPrepend()` before mounting the earlier rows. `getScrollPosition()` reports the current offset, maximum offset and whether the requested prepend is still pending. `maintainStartPosition` is the web-safe half of React Native's `maintainVisibleContentPosition`, which react-native-web ignores.
 
 **Hazard (web):** react-native-web gives every view `min-height: 0`, so the usual `flexGrow: 1` + `justifyContent: 'flex-end'` content container stays the viewport's height and its children overflow it instead of scrolling — and `onContentSizeChange` never sees the growth. The thread floors its container at `minHeight: '100%'` on web instead.
 
 ### Screen chrome and compatibility insets
 
-Both container modes use Screen's header and bottomBar slots. The default
-reserves measured header clearance; `floatingChrome` sets
-`headerPlacement="overlay"`, allowing content to extend underneath the header.
-PageHeader and PageFooter own their shared scrims. The thread keeps its own
+Both container modes use Screen's top toolbar and bottomBar slots. The default
+reserves measured top toolbar clearance; `floatingChrome` sets
+`topToolbarPlacement="overlay"`, allowing content to extend underneath the top toolbar.
+TopToolbar and BottomToolbar own their shared scrims. The thread keeps its own
 16px top, 12px bottom and horizontal padding, while Screen reserves chrome
-once at the viewport owner. Native does not add footer height to the list's
+once at the viewport owner. Native does not add bottom toolbar height to the list's
 content a second time. Chat Screens set `bottomBarKeyboardBehavior="visible"`
 so focusing the native prompt keeps the composer visible above the keyboard.
 
 `useAiChatChromeInsets()` adapts Screen's current clearances for custom children.
-A floating header reports the measured height of its controls. The thread adds this to its scrolling top padding so the first turn clears even a portrait above a name chip. Scrolling moves the turn behind the controls. A growing composer resizes the
+A floating top toolbar reports the measured height of its controls. The thread adds this to its scrolling top padding so the first turn clears even a portrait above a name chip. Scrolling moves the turn behind the controls. A growing composer resizes the
 viewport: a reader at its end stays at the end without an animated follow;
 a reader midway keeps their offset. An ordinary new turn retains the thread's
 follow behavior. ScreenScrollView forwards the same imperative handle to the
@@ -250,7 +250,7 @@ gesture. Portaled menus and dialogs retain the shared overlay dismissal order.
 ### Document scroll
 
 Under `<AiChatShell scroll="document">`, AppShell uses document flow on web.
-Screen and PageHeader/PageFooter supply the shared sticky chrome; the
+Screen and TopToolbar/BottomToolbar supply the shared sticky chrome; the
 conversation grows the page, and ScreenScrollView reuses the document owner.
 Native continues using its native viewport. The shell supplies the panel's
 framing instead of adding a second ContentPanel inside AiChatContainer.
@@ -271,20 +271,20 @@ apply document-height overrides to an embedded bounded workspace.
 ### Recorded container hazards
 
 The retired container had a 24px card radius and private breadcrumb spacing
-(16px horizontal/top, 8px action gap), footer spacing (10px horizontal/bottom,
+(16px horizontal/top, 8px action gap), bottom toolbar spacing (10px horizontal/bottom,
 12px top, 10px gap), and independent absolute chrome. Its 16px scroll ramp
-covered the full header plus a 55% tail: a 60px header produced a 93px ramp.
+covered the full top toolbar plus a 55% tail: a 60px top toolbar produced a 93px ramp.
 Compressing the ramp into the final tenth made the fade read as a slab. These
-measurements remain recorded; PageHeader now owns that ramp directly.
+measurements remain recorded; TopToolbar now owns that ramp directly.
 
 The former AgentChat frosting was a white/black 20% wash with 20px backdrop
 blur. It made a rectangular band. Scrims must use the actual painted parent
 fill; fixed background-secondary over a darker host also made a lighter band.
 Custom background slots do not reveal their painted pixel color to the theme.
 
-The old inset contract put `header + 16px` and footer heights into list
+The old inset contract put `topToolbar + 16px` and bottom toolbar heights into list
 padding and iOS indicator insets. Reapplying those values under Screen would
-reserve chrome twice. A 40px composer growth or 20px header growth is geometry,
+reserve chrome twice. A 40px composer growth or 20px top toolbar growth is geometry,
 not a new message: never turn it into an animated follow. Native now reports
 the reduced viewport rather than another 40px of message content.
 
@@ -347,7 +347,7 @@ Leave `active` undefined for a plain button: `false` is a toggle that is off, an
 
 ## Panels
 
-Both share a shell: `width` wide, full height, pt 8, gap 10, and a 30-tall header of pill tabs with actions on the right.
+Both share a shell: `width` wide, full height, pt 8, gap 10, and a 30-tall top toolbar of pill tabs with actions on the right.
 
 - **Code** — Changes (∞) / Browser (globe) with terminal / expand / sidebar glyphs (16px, 8 apart). A summary strip framed on three sides by a 1px background-secondary line (radius 10 on top): "N Uncomitted changes" (body-2-medium secondary), `+156` / `-23` (body-regular success-700 / negative-600) and, only with `onUndo`, an undo glyph; each changed file tucks 7px up under it (radius 10, background-secondary, py 4 / pr 5 / pl 6: a 16px mark, the path with its additions, a `status` chip). Then the code as `CodeLines` at `md`, soft-wrapping, scrolling with a thin scrollbar. The Browser tab shows `browser` or a placeholder; `browser={null}` drops the tab.
 - **Gallery** — Gallery (an 18px glyph, optically matching the 20px sparkle) / Styles (the tab shows `stylePresets` or a placeholder; `stylePresets={null}` drops it), with 18px actions on 2px padding (radius 6, primary-hover, tooltips). The wall is explicit balanced columns 8 apart — always filling the shortest — so an insertion only moves its own column; `generated` images are pinned to the head of the first. Tiles (radius 10, background-secondary, the artwork covering them at its `aspectRatio`) cascade in top-left → bottom-right (fade + 8px blur over 400ms, scale from 95% over 550ms, 130ms × order late; a generated tile only fades). Hovering lifts the image 3% and fades in a scrim (neutral-950 40% → clear → 55%) with frosted download / more actions (22px, neutral-950 @45%, 65% hovered, 4px blur; each drawn only with its `onDownload` / `onMore`) and the prompt (body-2-regular, two lines). Pressing a tile lifts it into a full-width row above the wall (body-medium prompt, p 10, a minimize action); on web it morphs between the two boxes by FLIP (550ms, 600ms for the enlarged tile) while its neighbours glide, painting above the wall in flight, and the scroller jumps to the top first.
@@ -363,16 +363,16 @@ Semantic tokens resolved onto Bloom's ramps (`ai-chat/shared.ts`): background-fu
 - **Effort at Max** has no flame / starfield flourish (see `composer-panel`).
 - The gallery re-baselines rather than animating when the panel's own width changes during a resize drag.
 
-### Custom chat header
+### Custom chat top toolbar
 
-`AiChatHeader` composes PageHeader with a centered title node, such as an
+`AiChatTopToolbar` composes TopToolbar with a centered title node, such as an
 AgentProfile identifying the conversation. It shows at every width; the title
 is in flow and determines the row's height above the shared 56px minimum.
 Measured action widths reserve room for the navigation and context islands.
-Outside AiChatShell it renders its title alone. AiChatMobileHeader is the
-string-titled compatibility header for compact shell layouts.
+Outside AiChatShell it renders its title alone. AiChatMobileTopToolbar is the
+string-titled compatibility top toolbar for compact shell layouts.
 
-`AiChatContainer` can receive a `header` such as Bloom's `PageHeader` with the
+`AiChatContainer` can receive a `topToolbar` such as Bloom's `TopToolbar` with the
 application's real actions. Omit `title` and `project` to omit its breadcrumb;
 without breadcrumb or action handlers no extra header row is reserved. Share
 and more controls render only when `onShare` and `onMore` are supplied. This
@@ -382,7 +382,7 @@ keeps applications without public sharing from presenting a dead share action.
 
 A panel control renders only when it can act. The summary's undo glyph needs
 `onUndo`, a tile's download and more actions need `onDownload` and `onMore`,
-and the header `actions` are the caller's list (pass `[]` for none: the defaults
+and the top toolbar `actions` are the caller's list (pass `[]` for none: the defaults
 carry no handlers). A host with no browser preview or no style presets passes
 `browser={null}` or `stylePresets={null}` and the tab is gone, so the panel
 never presents a preview or a style editor that does not exist.
@@ -393,8 +393,8 @@ Every default name and label (the feedback row, the panels, the default panel ac
 
 ### Panel keyboard ownership
 
-Compact workspace panels are destinations selected by their header controls.
-Their PageHeader back action returns to the conversation; retained hidden
+Compact workspace panels are destinations selected by their top toolbar controls.
+Their TopToolbar back action returns to the conversation; retained hidden
 tracks leave the accessibility tree and web tab order through AppShell. A
 compact panel has no backdrop; its retained interaction adapter owns focus
 entry, Tab containment, Escape and Android back while it is selected alone. Controlled
@@ -410,7 +410,7 @@ do not establish behavior of the modular workspace or verify a device runtime.
 
 `AiChatContainer.actions` composes real menu triggers or other chat actions in
 the breadcrumb action row, replacing the default share/more controls. Use it
-with `AiChatMobileHeader` to preserve the template layout without a second toolbar.
+with `AiChatMobileTopToolbar` to preserve the template layout without a second toolbar.
 
 ## Selection
 

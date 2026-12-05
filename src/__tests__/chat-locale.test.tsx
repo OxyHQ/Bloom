@@ -23,7 +23,7 @@ import { MessageStatus, PresenceDot, UnreadBadge } from '../chat-indicators';
 import { MessageBubble, TypingBubble, UnreadSeparator } from '../message-bubble';
 import {
   ChatEmptyState,
-  ChatHeader,
+  ChatTopToolbar,
   ChatInfoPanel,
   PinnedMessageBar,
   ScrollToBottomButton,
@@ -174,7 +174,7 @@ describe('chat-indicators, message-bubble and chat-screen', () => {
     it('names the header controls in Spanish, common words included', () => {
       const noop = () => {};
       const el = mount(
-        <ChatHeader
+        <ChatTopToolbar
           title="Ana"
           showBack
           onPressBack={noop}
@@ -190,9 +190,13 @@ describe('chat-indicators, message-bubble and chat-screen', () => {
     });
 
     it('pluralises the selection count (Spanish one / other)', () => {
-      const one = mount(<ChatHeader title="Ana" selectionCount={1} onClearSelection={() => {}} />);
+      const one = mount(
+        <ChatTopToolbar title="Ana" selectionCount={1} onClearSelection={() => {}} />,
+      );
       expect(one.textContent).toContain('1 seleccionado');
-      const many = mount(<ChatHeader title="Ana" selectionCount={4} onClearSelection={() => {}} />);
+      const many = mount(
+        <ChatTopToolbar title="Ana" selectionCount={4} onClearSelection={() => {}} />,
+      );
       expect(many.textContent).toContain('4 seleccionados');
       expect(byLabel(many, 'Borrar selección')).not.toBeNull();
     });
@@ -221,7 +225,7 @@ describe('chat-indicators, message-bubble and chat-screen', () => {
     it('lets a *Label prop win over the catalog', () => {
       const el = mount(
         <>
-          <ChatHeader title="Ana" onPressCall={() => {}} callLabel="Telefonear" />
+          <ChatTopToolbar title="Ana" onPressCall={() => {}} callLabel="Telefonear" />
           <ChatEmptyState title="Nada por aquí" />
         </>,
       );

@@ -432,7 +432,7 @@ public typealias Glyph = Foreign<"import('@oxy.so/bloom-language').IconComponent
 /// Insets on each side, in points (SwiftUI's `EdgeInsets`): what `@Environment(\.safeAreaInsets)`
 /// reads, the device's safe area as the view is drawn, and `@Environment(\.contentInsets)`, the room
 /// a full-bleed view keeps clear: the safe area plus the chrome the screen draws over its content
-/// (its header, the bottom bar), the safe area alone outside a screen.
+/// (its top toolbar, the bottom bar), the safe area alone outside a screen.
 public struct EdgeInsets: Equatable {
   public let top: Double
   public let leading: Double

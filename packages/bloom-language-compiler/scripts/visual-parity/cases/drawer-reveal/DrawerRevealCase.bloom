@@ -1,0 +1,71 @@
+// Gemies' drawer as the web draws it, for the parity harness: the menu's rows (the web's sidebar) and a page with a
+// menu button, in Bloom's AiChatShell.
+private struct MenuRow: View {
+  let glyph: String
+  let label: String
+  var body: some View {
+    HStack(spacing: .md) {
+      Icon(glyph).size(.md)
+      Text(label).font(.body).weight(.medium)
+    }.padding(.horizontal, .lg).frame(height: "44")
+  }
+}
+
+private struct Pill: View {
+  let glyph: String
+  var body: some View {
+    HStack { Icon(glyph).size(.md) }
+      .frame(maxWidth: .full, height: "36")
+      .corner(.full)
+  }
+}
+
+private struct DrawerMenu: View {
+  var body: some View {
+    VStack(spacing: .md) {
+      HStack(spacing: .md) {
+        Text("Gemies").font(.headline).weight(.semibold)
+        Spacer()
+      }.padding(.horizontal, .lg).frame(height: "44")
+      HStack(spacing: .md) {
+        Pill(glyph: "search")
+        Pill(glyph: "store2")
+        Pill(glyph: "add")
+      }.padding(.horizontal, .md)
+      MenuRow(glyph: "plug", label: "Connectors")
+      Spacer()
+      MenuRow(glyph: "smartphone", label: "Get the app")
+      MenuRow(glyph: "customerService", label: "Support")
+      MenuRow(glyph: "shield", label: "Privacy Policy")
+      MenuRow(glyph: "fileText", label: "Terms of Service")
+      MenuRow(glyph: "settings", label: "Settings")
+      MenuRow(glyph: "loginBox", label: "Sign In")
+    }.padding(.vertical, .lg)
+  }
+}
+
+private struct DrawerPage: View {
+  let open: () -> Void
+  var body: some View {
+    VStack {
+      HStack(spacing: .md) {
+        Icon("menu").size(.md).padding(.md).onPress { open() }
+        Text("Gemies").font(.body).weight(.medium)
+        Spacer()
+      }.padding(.horizontal, .md)
+      Spacer()
+      Text("Create your Gemies").font(.title1).weight(.bold)
+      Spacer()
+    }.padding(.top, .sm)
+  }
+}
+
+public struct DrawerRevealCase: View {
+  @State private var open = false
+  public var body: some View {
+    AiChatShell(DrawerPage(open: { open = true }), {
+      sidebar: DrawerMenu(),
+      labels: { closeNavigation: "Close menu" }
+    }).navOpen($open).colorPreset(.gemies)
+  }
+}

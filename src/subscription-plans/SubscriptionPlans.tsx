@@ -9,7 +9,7 @@ import {
   SegmentedControlItemText,
 } from '../segmented-control';
 import { Text, Title, Subtitle, typeScale } from '../typography';
-import { EdgeScrim } from '../page-header/EdgeScrim';
+import { EdgeScrim } from '../top-toolbar/EdgeScrim';
 import { useSurfaceFill } from '../styles/surface-levels';
 import type { WebCssStyle } from '../styles/web-view-style';
 import { pointerEventsStyles } from '../styles/pointer-events';

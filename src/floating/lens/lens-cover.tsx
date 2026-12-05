@@ -27,3 +27,9 @@ export function LensCover({
     </Cover>
   );
 }
+
+/** Resets the presenter's optical context after the portal has crossed into the new surface. */
+export function PresentationSurface({ fill, children }: { fill: string; children?: ReactNode }) {
+  const Surface = getNativeLens()?.LensPresentationSurface;
+  return Surface ? <Surface fill={fill}>{children}</Surface> : <>{children}</>;
+}

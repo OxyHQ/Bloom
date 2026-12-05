@@ -29,7 +29,7 @@ import { Breadcrumb, BreadcrumbItem } from '@oxy.so/bloom/breadcrumb';
 
 Native and coarse-pointer targets have a 44-point minimum, including when the pointer changes while mounted. Text retains the app scale. Labels and icons have a 6-point gap and 4-point horizontal inset. The 12-point chevron has a 4-point gap on each side (`xs`: 2).
 
-`overflow="scroll"` remains the default: the shared horizontal ScrollArea owns overflow and hides its scrollbar. `overflow="collapse"` is intended for bounded header slots, including `PageHeader.title`. It measures its own available width and the labels, preserves the final item, and fits the nearest ancestors. Older ancestors appear in the existing DropdownMenu, named by localized “Show more” or `overflowLabel`. Put the current page last. Before measurement the current page is already visible.
+`overflow="scroll"` remains the default: the shared horizontal ScrollArea owns overflow and hides its scrollbar. `overflow="collapse"` is intended for bounded header slots, including `TopToolbar.title`. It measures its own available width and the labels, preserves the final item, and fits the nearest ancestors. Older ancestors appear in the existing DropdownMenu, named by localized “Show more” or `overflowLabel`. Put the current page last. Before measurement the current page is already visible.
 
 The final label truncates to its available width; it keeps its full accessible name. Below 100 points, decorative separators yield space to the current label while the overflow target retains its size. Parents must still allocate enough width for an overflow target and some current text. Header actions remain the header's responsibility.
 

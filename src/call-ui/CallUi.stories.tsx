@@ -11,7 +11,7 @@ import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
 import { RiInformationLine } from '../icons/remix/RiInformationLine';
 import { List } from '../list';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { CallMinimisedPill } from './CallMinimisedPill';
 import { CallScreen } from './CallScreen';
 import { GroupCallBar } from './GroupCallBar';
@@ -153,7 +153,7 @@ function CallDemo({ mode, status = 'active' }: { mode: 'voice' | 'video'; status
   const [camera, setCamera] = useState(false);
   const [corner, setCorner] = useState<CallPipCorner>('top-right');
   return (
-    <AppShell variant="canvas" header={null}>
+    <AppShell variant="canvas" topToolbar={null}>
       <CallScreen
         mode={videoOn ? 'video' : 'voice'}
         name="Ana Restrepo"
@@ -258,7 +258,7 @@ export const IncomingScreens: StoryObj<{
   render: function IncomingStory({ answerMode, mode }) {
     const [result, setResult] = useState<string | null>(null);
     return (
-      <AppShell variant="canvas" header={null}>
+      <AppShell variant="canvas" topToolbar={null}>
         {result ? (
           <Surface>
             <Text>{result}</Text>
@@ -346,7 +346,7 @@ export const History: Story = {
     const [result, setResult] = useState('');
     return (
       <Surface>
-        <PageHeader title="Calls" onBack={null} safeArea={false} sticky={false} />
+        <TopToolbar title="Calls" onBack={null} safeArea={false} sticky={false} />
         <Text accessibilityLiveRegion="polite" testID="history-result">
           {result}
         </Text>

@@ -298,7 +298,7 @@ function FollowButtonComponent({
   color,
   appearance = 'subtle',
   // No material: the toggle takes its region's. In a list, a card or a profile it is a button of the
-  // content, at its size; in a floating header or a bar it floats, at Bloom's floating size.
+  // content, at its size; in a floating top toolbar or a bar it floats, at Bloom's floating size.
   material,
   tone = 'support',
   iconOnly = false,

@@ -455,9 +455,20 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
                     .iter()
                     .zip(&info.members)
                     .any(|(member, locals)| {
-                        matches!(member, Member::Let(l)
-                            if locals.first().is_some_and(|l| ck.locals[*l].kind == LocalKind::Hook)
-                                || ck.hook_lets.contains(&l.span))
+                        let Member::Let(l) = member else { return false };
+                        if options.renderer == crate::Renderer::Dom
+                            && let ExprKind::Call(call) = &l.value.kind
+                            && let ExprKind::Name(name) = &call.callee.kind
+                            && (crate::model::query_observer(name).is_some()
+                                || (!options.react_exports
+                                    && name == crate::i18n::LOCALE_HOOK
+                                    && crate::codable::is_synthetic(l.value.span)))
+                            && matches!(ck.calls.get(&l.value.id), Some(CallRes::Bloom { .. }))
+                        {
+                            return false;
+                        }
+                        locals.first().is_some_and(|l| ck.locals[*l].kind == LocalKind::Hook)
+                            || ck.hook_lets.contains(&l.span)
                     })
                     .then(|| v.name.name.clone())
             })
@@ -984,6 +995,21 @@ fn helper_text(name: &str) -> &'static str {
 
 /// The module of the icon set's glyph `name` (`@oxy.so/bloom/icons/RiTeamLine`), interned: the
 /// set is finite, so each path is made once per process.
+fn bottom_tab(expr: &Expr) -> Option<(&Expr, &Expr, String, Span)> {
+    let ExprKind::Call(tab) = &expr.kind else { return None };
+    if !matches!(&tab.callee.kind, ExprKind::Name(name) if name == "Tab") {
+        return None;
+    }
+    let field = |key: &str| {
+        tab.args.iter().find(|a| a.label.as_ref().is_some_and(|label| label.name == key)).map(|a| &a.value)
+    };
+    let icon = field("icon")?;
+    let ExprKind::Str { parts, .. } = &icon.kind else { return None };
+    let [StrPart::Text(name)] = parts.as_slice() else { return None };
+    let glyph = crate::bloomui::icon_component(name);
+    crate::bloomui::icon_exists(&glyph).then_some((field("title")?, field("route")?, glyph, icon.span))
+}
+
 fn icon_module(name: &str) -> &'static str {
     use std::sync::{Mutex, OnceLock};
     static MODULES: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
@@ -1067,7 +1093,7 @@ impl<'a> Emitter<'a> {
         }
         if !self.dom_imports.is_empty() {
             let (types, values): (Vec<&String>, Vec<&String>) =
-                self.dom_imports.iter().partition(|n| *n == "Node");
+                self.dom_imports.iter().partition(|n| matches!(n.as_str(), "Node" | "Value"));
             // The React interop host's names (`$reactView`) are `/dom/react`'s.
             let (react, values): (Vec<&String>, Vec<&String>) =
                 values.into_iter().partition(|n| crate::dom_runtime::REACT_NAMES.contains(&n.as_str()));
@@ -1089,7 +1115,8 @@ impl<'a> Emitter<'a> {
             }
             if !types.is_empty() {
                 out.s(&format!(
-                    "import type {{ Node }} from {};\n",
+                    "import type {{ {} }} from {};\n",
+                    types.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", "),
                     string_literal(crate::dom_runtime::MODULE)
                 ));
             }
@@ -1388,11 +1415,24 @@ impl<'a> Emitter<'a> {
                 if specs.is_empty() {
                     return Frag::default();
                 }
+                // A class this file constructs (`Dictation()` with no `init`: `new Dictation()`) is imported as a value, though a
+                // type is all its name stands for in the declarations.
+                let constructed: HashSet<String> = self
+                    .ck
+                    .calls
+                    .values()
+                    .filter_map(|call| match call {
+                        CallRes::New(def) => Some(self.ck.defs[*def].name.clone()),
+                        _ => None,
+                    })
+                    .collect();
                 let parts: Vec<String> = specs
                     .iter()
                     .map(|spec| {
                         let local = spec.local();
-                        let kind = if spec.type_only || self.ck.type_only_imports.contains(&spec.span) {
+                        let kind = if (spec.type_only || self.ck.type_only_imports.contains(&spec.span))
+                            && !(spec.local().name == spec.name.name && constructed.contains(&spec.name.name))
+                        {
                             "type "
                         } else {
                             ""
@@ -1565,7 +1605,8 @@ impl<'a> Emitter<'a> {
             }
             Ty::Binding(t) if self.options.renderer == crate::Renderer::Dom => {
                 let t = self.ts_type(t);
-                format!("readonly [{t} | (() => {t}), (value: {t}) => void]")
+                self.dom_imports.insert("Value".into());
+                format!("readonly [Value<{t}>, (value: {t}) => void]")
             }
             // A scroll view, as the language types it (`ScrollView(…)` is a `ScrollViewNode`), so
             // its own modifiers type-check on a prop of it.
@@ -4065,15 +4106,14 @@ impl<'a> Emitter<'a> {
         if before.is_empty() {
             return value;
         }
+        // `(() => { … })()`, or `(await (async () => { … })())` when it awaits: each parenthesis
+        // closed once, so the result sits in a condition as any other operand does.
         let awaits = before.iter().any(|f| f.text.contains("await ")) || value.text.contains("await ");
         let mut out = Frag::of(if awaits { "(await (async () => {\n" } else { "(() => {\n" });
         for line in before {
             out.f(line).s("\n");
         }
-        out.s("return ").f(value).s(";\n})())");
-        if awaits {
-            out.s(")");
-        }
+        out.s("return ").f(value).s(if awaits { ";\n})())" } else { ";\n})()" });
         out
     }
 
@@ -7487,6 +7527,22 @@ impl<'a> Emitter<'a> {
                 // reads the index from FlashList's `{ item, index }`.
                 let row = call.trailing.as_ref().and_then(|t| self.ck.row_closures.get(&t.span).copied());
                 for (index, arg) in call.args.iter().enumerate() {
+                    // Navigation's named Tab describes its destination. Compile its glyph to a
+                    // direct import and reuse the standard BottomBar's Tab node on adopted hosts.
+                    if ctor == "BottomBar"
+                        && let Some((title, route, glyph, span)) = bottom_tab(&arg.value)
+                    {
+                        self.import_name(icon_module(&glyph), &glyph);
+                        self.import_name(LANGUAGE, "Tab as $barTab");
+                        let mut tab = Frag::at(span, "$barTab(");
+                        tab.f(self.expr(title)).s(", ").s(&glyph).s(").id(").f(self.expr(route)).s(")");
+                        if let Some(filled) = crate::bloomui::selected_tab_glyph(&glyph) {
+                            self.import_name(icon_module(&filled), &filled);
+                            tab.s(".activeIcon(").s(&filled).s(")");
+                        }
+                        values.push(tab);
+                        continue;
+                    }
                     if row == Some(true)
                         && let ExprKind::Call(inner) = &arg.value.kind
                         && let ExprKind::Field(list, _) = &inner.callee.kind
@@ -7553,7 +7609,7 @@ impl<'a> Emitter<'a> {
                     values.push(Frag::join(entries, ", ").wrap("{ ", " }"));
                 }
                 if let Some(trailing) = &call.trailing {
-                    // A builder of a parameter (`.footer { collapsed in … }`) is a function of it.
+                    // A builder of a parameter (`.bottomToolbar { collapsed in … }`) is a function of it.
                     if self.ck.closures.get(&trailing.span).is_some_and(|c| c.builder && c.params.is_empty())
                     {
                         values.extend(self.children(&trailing.body));
@@ -10762,7 +10818,7 @@ impl<'a> Emitter<'a> {
     /// where it is applied (`Gate({ … })(view)`); a stateful one once per render at the top of the
     /// view applying it, so its members' hooks are that view's. Either way its result is the
     /// view's place in the tree: a screen's root keeps the chrome `content` declares, or the one
-    /// the body's other view declares (`.header(false)` hides the header and its toolbar).
+    /// the body's other view declares (`.topToolbar(false)` hides the top toolbar and its toolbar).
     fn modifier_decl(
         &mut self,
         item: &Item,
@@ -11077,6 +11133,13 @@ impl<'a> Emitter<'a> {
                 let ts = self.ts_type(&ty);
                 let name = self.local_name(local);
                 let line = match state.attr {
+                    StateAttr::Namespace => {
+                        self.import_name(
+                            bloom_language_compiler::entries::module_of("useNamespace"),
+                            "useNamespace",
+                        );
+                        Frag::at(state.span, format!("const {name} = useNamespace();"))
+                    }
                     // `@Forwarded let ref`: the caller's ref, `forwardRef`'s second argument.
                     StateAttr::Forwarded => Frag::at(
                         state.span,
@@ -11238,7 +11301,7 @@ impl<'a> Emitter<'a> {
                     self.state_refresh(state.span, &name, &state.value);
                 }
                 // A forwarded ref is the caller's, which may change (a callback ref): reactive.
-                if state.attr != StateAttr::Ref && !self.open_url(state) {
+                if !matches!(state.attr, StateAttr::Ref | StateAttr::Namespace) && !self.open_url(state) {
                     self.view.as_mut().expect("a view").reactive.insert(local);
                 }
             }
@@ -11728,7 +11791,7 @@ impl<'a> Emitter<'a> {
                 continue;
             }
             match &item.kind {
-                // A record TS builds: a view field takes a React element too (`headerActions:
+                // A record TS builds: a view field takes a React element too (`toolbarActions:
                 // <Button />`), as a view's slot does; the runtime draws either.
                 ItemKind::Struct(s) => {
                     let slots = std::mem::replace(&mut self.slot_inputs, true);

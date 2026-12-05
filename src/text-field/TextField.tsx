@@ -1,6 +1,9 @@
 import { pointerEventsStyle } from '../styles/pointer-events';
 import { useBloomAppearance } from '../appearance';
 import { FieldBox } from './FieldBox';
+import { InputPlate } from './InputPlate';
+import { Surface } from '../surface';
+import { useControlMaterial } from '../floating/lens/lens-material';
 import { SurfacePaint } from '../surface/SurfacePaint';
 import {
   type ComponentRef,
@@ -104,6 +107,7 @@ interface TextFieldContextValue {
   bare: boolean;
   chromeStyle?: StyleProp<ViewStyle>;
   chromeInset: number;
+  material?: TextFieldProps['material'];
 }
 
 /**
@@ -180,6 +184,7 @@ export function TextField({
   leadingAddon,
   chromeStyle,
   chromeInset = 0,
+  material,
   style,
 }: TextFieldProps) {
   const theme = useTheme();
@@ -241,6 +246,7 @@ export function TextField({
       bare,
       chromeStyle,
       chromeInset,
+      material,
     }),
     [
       inputRef,
@@ -259,6 +265,7 @@ export function TextField({
       bare,
       chromeStyle,
       chromeInset,
+      material,
     ],
   );
 
@@ -360,6 +367,7 @@ function LeadingAddon({
 /** The filled shell behind the input: fill + inset ring for the current state. */
 function Chrome({ invalid, focused }: { invalid: boolean; focused?: boolean }) {
   const ctx = useTextFieldContext();
+  const floating = useControlMaterial(ctx.material) === 'lens';
   if (ctx.bare) return null;
   const paint = resolveShellPaint(ctx.palette, {
     hovered: ctx.hovered,
@@ -369,18 +377,27 @@ function Chrome({ invalid, focused }: { invalid: boolean; focused?: boolean }) {
   });
   return (
     <>
-      {/* The fill is the shared surface material, under the outline and ring. */}
-      <SurfacePaint
-        fill={paint.backgroundColor}
-        testID="text-field-paint"
-        outset={-Math.max(0, ctx.chromeInset)}
-        radius={ctx.radius}
-        composite
-        transition={TEXT_FIELD_FILL_TRANSITION}
-      />
+      {floating ? (
+        <InputPlate
+          surface={Surface}
+          radius={ctx.radius}
+          fill={ctx.disabled || invalid ? paint.backgroundColor : undefined}
+          style={ctx.chromeInset ? { margin: ctx.chromeInset } : undefined}
+          testID="text-field-plate"
+        />
+      ) : (
+        <SurfacePaint
+          fill={paint.backgroundColor}
+          testID="text-field-paint"
+          outset={-Math.max(0, ctx.chromeInset)}
+          radius={ctx.radius}
+          composite
+          transition={TEXT_FIELD_FILL_TRANSITION}
+        />
+      )}
       {/* The resting outline, under the ring: hover and focus cover it, an invalid
           field's tint stands alone. Flush 1px, like the select trigger's border. */}
-      {invalid ? null : (
+      {invalid || floating ? null : (
         <View
           pointerEvents="none"
           testID="text-field-rest-border"

@@ -24,8 +24,8 @@ inline fun FeedShell(noinline content: @Composable () -> Unit, modifier: Modifie
 
 @Composable
 inline fun Insights(modifier: Modifier = Modifier) {
-  ScreenChrome(header = {
-    PageHeader(title = "Insights")
+  ScreenChrome(topToolbar = {
+    TopToolbar(title = "Insights")
   }) {
     Text("Insights", modifier = modifier)
   }

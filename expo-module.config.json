@@ -1,9 +1,10 @@
 {
-  "platforms": ["android"],
+  "platforms": ["android", "apple"],
   "android": {
     "modules": [
       "so.oxy.bloom.glassmenu.GlassMenuAndroidModule",
       "so.oxy.bloom.lens.LensSurfaceModule",
+      "so.oxy.bloom.lens.GlassSheetMorphModule",
       "so.oxy.bloom.glassmenu.chrome.GlassChromeModule",
       "so.oxy.bloom.glassmenu.chrome.SurfaceNodesModule"
     ],
@@ -15,5 +16,9 @@
     ],
     "name": "oxy-so-bloom-native",
     "path": "android/lens-expo"
+  },
+  "apple": {
+    "modules": ["BloomGlassSheetMorphModule"],
+    "podspecPath": "ios/lens/BloomGlassMotion.podspec"
   }
 }

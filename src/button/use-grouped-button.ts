@@ -13,10 +13,13 @@ export function useGroupedButton(props: ButtonProps): ButtonProps {
   const id = useId();
   const { register, unregister, measure } = group ?? {};
   const { pressed, disabled = false, loading = false, onLayout, onPress, onPressedChange } = props;
+  const tracksLayout = group != null && (pressed !== undefined || onLayout !== undefined);
   useLayoutEffect(() => {
-    register?.(id, Boolean(pressed), disabled || loading);
-  }, [register, id, pressed, disabled, loading]);
-  useLayoutEffect(() => () => unregister?.(id), [unregister, id]);
+    if (tracksLayout) register?.(id, Boolean(pressed), disabled || loading);
+  }, [tracksLayout, register, id, pressed, disabled, loading]);
+  useLayoutEffect(() => {
+    if (tracksLayout) return () => unregister?.(id);
+  }, [tracksLayout, unregister, id]);
   const handleLayout = useCallback<NonNullable<ButtonProps['onLayout']>>(
     (event) => {
       measure?.(id, event.nativeEvent.layout);
@@ -55,7 +58,7 @@ export function useGroupedButton(props: ButtonProps): ButtonProps {
       (group.separated ? 'flat' : pressed && !group.moving ? 'surface' : 'shared'),
     wide: props.wide ?? (group.separated && iconOnly),
     hitSlop: props.hitSlop ?? 0,
-    onLayout: handleLayout,
+    onLayout: tracksLayout ? handleLayout : undefined,
     style: [joining, props.style],
   };
 }

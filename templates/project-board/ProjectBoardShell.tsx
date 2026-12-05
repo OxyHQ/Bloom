@@ -8,7 +8,9 @@ function BoardContent() {
   return (
     <ProjectBoardTemplate
       onMenuClick={shell.drawerAvailable ? shell.openDrawer : undefined}
-      headerActions={<NotificationBell notifications={NOTIFICATIONS} unreadCount={5} width={430} />}
+      toolbarActions={
+        <NotificationBell notifications={NOTIFICATIONS} unreadCount={5} width={430} />
+      }
     />
   );
 }
@@ -22,7 +24,7 @@ export function ProjectBoardShell() {
       variant="dashboard"
       scroll="fixed"
       drawer="reveal"
-      header={null}
+      topToolbar={null}
       contentMaxWidth="none"
       sidebar={{
         items: NAV_ITEMS,

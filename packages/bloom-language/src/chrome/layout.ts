@@ -43,7 +43,7 @@ export function ResizeHandle(onResize: (distance: number) => void): ResizeHandle
   return new Node('resizeHandle', { onResize }, NO_CHILDREN);
 }
 
-/** A section that docks under the header as the page scrolls past it (Bloom `StickySection`). */
+/** A section that docks under the top toolbar as the page scrolls past it (Bloom `StickySection`). */
 export function StickySection(...children: Child[]): StickySectionView {
   return new Node('stickySection', null, children);
 }

@@ -63,25 +63,72 @@ fn an_island_leaves_back_to_its_host() {
     assert!(!text.contains("OnBack("), "{text}");
 }
 
-/// On the native host the screen's root view's `.onBack` is also the header's back arrow
-/// (`ScreenChrome`'s `PageHeader`), beside the platform's BACK.
+/// On the native host the screen's root view's `.onBack` is also the top toolbar's back arrow
+/// (`ScreenChrome`'s `TopToolbar`), beside the platform's BACK.
 #[test]
-fn the_root_views_on_back_is_the_headers_back_arrow() {
+fn the_root_views_on_back_is_the_top_toolbars_back_arrow() {
     let source = "public struct Screen: View {\n  let close: () -> Unit\n  var body: some View {\n    VStack { Text(\"Hi\") }\n    .onBack { close() }\n  }\n}\n";
     let text = emit("root", source, None);
     assert!(text.contains("OnBack({ close() })"), "{text}");
-    assert!(text.contains("PageHeader(onBack = { close() }"), "{text}");
+    assert!(text.contains("TopToolbar(onBack = { close() }"), "{text}");
     assert_eq!(text.matches("ScreenChrome(").count(), 1, "{text}");
 }
 
 /// An inner view's `.onBack` (a "Leave?" confirmation box) is only the platform's BACK: no
-/// header of its own inside the screen, and the screen's root keeps its arrow.
+/// top toolbar of its own inside the screen, and the screen's root keeps its arrow.
 #[test]
 fn an_inner_views_on_back_is_only_the_platforms_back() {
     let source = "public struct Screen: View {\n  @State var confirming = false\n  let close: () -> Unit\n  func dismiss() {\n    confirming = false\n  }\n  var body: some View {\n    VStack {\n      if confirming {\n        VStack { Text(\"Leave?\") }\n        .onBack(dismiss)\n      }\n    }\n    .onBack { close() }\n  }\n}\n";
     let text = emit("inner-box", source, None);
     assert!(text.contains("OnBack({ dismiss() })"), "{text}");
-    assert!(!text.contains("PageHeader(onBack = { dismiss() }"), "{text}");
-    assert!(text.contains("PageHeader(onBack = { close() }"), "{text}");
+    assert!(!text.contains("TopToolbar(onBack = { dismiss() }"), "{text}");
+    assert!(text.contains("TopToolbar(onBack = { close() }"), "{text}");
     assert_eq!(text.matches("ScreenChrome(").count(), 1, "{text}");
+}
+
+/// A screen pushed over another draws Back by itself, the stack's, unless `.navigationBarBackButtonHidden()`
+/// takes it away: the language had no way to say either, so a screen wrote its own button.
+#[test]
+fn a_pushed_screen_draws_back_unless_it_hides_it() {
+    let source = "public enum Route: Routable {\n  case home\n  case about\n}\n\n\
+        public struct App: View {\n  public var body: some View {\n    NavigationStack(root: Route.home) { route in\n      switch route {\n      case .home: Text(\"Home\").title(\"Home\")\n      case .about: Text(\"About\").title(\"About\").navigationBarBackButtonHidden()\n      }\n    }\n  }\n}\n";
+    let text = emit("hidden", source, None);
+    assert!(text.contains("TopToolbar(title = \"Home\")"), "{text}");
+    assert!(text.contains("TopToolbar(title = \"About\", backHidden = true)"), "{text}");
+}
+
+fn runtime(file: &str) -> String {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui").join(file);
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// The contract the runtime holds for `.onBack` on a stack (Android's predictive back): on a screen
+/// of a `NavigationStack` the gesture is a `PredictiveBackHandler` that moves the screen and then
+/// runs the action, never a plain `BackHandler` that takes the gesture from the stack (the app left
+/// instead of going back); the stack says which screen is in front, so a covered screen's `.onBack`
+/// is out of the way; and a pushed screen's top toolbar draws Back by itself.
+#[test]
+fn on_back_follows_the_stacks_predictive_gesture() {
+    let back = runtime("Back.kt");
+    assert!(back.contains("PredictiveBackHandler(enabled = enabled) { progress -> screen.follow("), "{back}");
+    assert!(
+        back.contains("BackHandler(enabled = enabled)"),
+        "outside a stack it stays the platform's: {back}"
+    );
+    let navigation = runtime("Navigation.kt");
+    assert!(navigation.contains("LocalBackInFront provides (nav.top() === entry)"), "{navigation}");
+    assert!(navigation.contains("LocalBackInFront provides (nav.top() == null)"), "{navigation}");
+    assert!(navigation.contains("LocalScreenBack provides back"), "{navigation}");
+    let follow = &navigation[navigation.find("suspend fun follow(").expect("follow")..];
+    let follow = &follow[..follow.find("\n  }\n}").expect("end")];
+    // The screen follows the finger as the stack's own handler does, then the action decides.
+    assert!(follow.contains("entry.out.snapTo(event.progress * 0.9f)"), "{follow}");
+    assert!(follow.contains("action()"), "{follow}");
+    assert!(
+        follow.contains("if (!entry.leaving)"),
+        "an action that does not take the screen away brings it back: {follow}"
+    );
+    let chrome = runtime("Chrome.kt");
+    assert!(chrome.contains("onBack ?: if (pushed && !backHidden) ::dismiss else null"), "{chrome}");
 }

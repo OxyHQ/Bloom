@@ -1,9 +1,10 @@
-//! Search on Kotlin: what the backend does not draw yet is reported by name.
+//! Search on Kotlin: what the backend draws, and what it does not draw yet and reports by name
+//! (a search's tokens, its trigger and its trailing action).
 
-/// A search's collapsible presentation, its tokens and its trailing action are not drawn on
-/// Kotlin yet: each is a problem naming it, not a parameter kotlinc would reject.
+/// A search's collapsible presentation is drawn. Its tokens, trigger and trailing action are not
+/// drawn on Kotlin yet: each is a problem naming it, not a parameter kotlinc would reject.
 #[test]
-fn a_search_reports_what_it_does_not_draw() {
+fn a_collapsible_search_is_drawn() {
     let root = std::env::temp_dir().join(format!("bloom-native-search-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let module = root.join("Sources/Finder");
@@ -19,14 +20,11 @@ fn a_search_reports_what_it_does_not_draw() {
     )
     .expect("source");
     let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
-    let (_, problems) = bloom_native::kotlin::emit_all(&program);
+    let (emitted, problems) = bloom_native::kotlin::emit_all(&program);
     let _ = std::fs::remove_dir_all(&root);
-    let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
-    assert_eq!(
-        messages,
-        [
-            "kotlin-compose: Search's `.collapsible` is not supported by this backend yet",
-            "kotlin-compose: Search's `.presented` is not supported by this backend yet",
-        ],
-    );
+    // A collapsible search with its `.presented` binding is drawn: the toolbar's button until the
+    // field is opened, then the field (`Search`'s `collapsible` and `presented`).
+    let text: String = emitted.iter().map(|f| f.text.clone()).collect();
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    assert!(text.contains("collapsible = true") && text.contains("presented = "), "{text}");
 }

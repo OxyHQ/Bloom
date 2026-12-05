@@ -7,7 +7,7 @@ import { View } from 'react-native';
 import { useBorderBoxSize } from '../hooks/use-border-box-size';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { Screen, useScreen } from '../screen';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { PlatformSurfaceProvider } from '../platform-surface/context';
 import { fakeWindow } from './support/fake-window';
 
@@ -143,7 +143,7 @@ it.each([false, true])(
     }
     const { adapter } = fakeWindow({});
     const screen = (
-      <Screen testID="screen" scroll="none" header={<View />} bottomBar={<View />}>
+      <Screen testID="screen" scroll="none" topToolbar={<View />} bottomBar={<View />}>
         <Content />
       </Screen>
     );
@@ -159,7 +159,7 @@ it.each([false, true])(
       ),
     );
     const header = observers.find(
-      (item) => item.target?.getAttribute('data-testid') === 'screen-header',
+      (item) => item.target?.getAttribute('data-testid') === 'screen-top-toolbar',
     )!;
     const footer = observers.find(
       (item) => item.target?.getAttribute('data-testid') === 'screen-bottom',
@@ -180,12 +180,12 @@ it.each([false, true])(
   },
 );
 
-it('keeps PageHeader action breakpoints while consuming observer sizes', () => {
+it('keeps TopToolbar action breakpoints while consuming observer sizes', () => {
   const actions = jest.fn(() => null);
   act(() =>
     root.render(
       <BloomThemeProvider fonts={false}>
-        <PageHeader testID="header" title="Title" actions={actions} />
+        <TopToolbar testID="header" title="Title" actions={actions} />
       </BloomThemeProvider>,
     ),
   );

@@ -1,4 +1,4 @@
-import { PageFooter } from '../page-footer';
+import { BottomToolbar } from '../bottom-toolbar';
 import { useAgentChatPlatform } from './context';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { ComponentRef } from 'react';
@@ -7,7 +7,7 @@ import { Pressable, type ScrollView, View } from 'react-native';
 import { AgentThinking } from '../agent-thinking';
 import { useControllableState } from '../hooks/use-controllable-state';
 import { useMessages } from '../locale/messages';
-import { PageHeader } from '../page-header/PageHeader';
+import { TopToolbar } from '../top-toolbar/TopToolbar';
 import type { WebCssStyle } from '../styles/web-view-style';
 import { Text } from '../typography';
 import { AgentChatActionsBase } from './AgentChatActionsBase';
@@ -33,7 +33,7 @@ import { useInteractionState } from '../hooks/use-interaction-state';
  *
  *   workspace  row, gap 12: the chat card (flex 1) and the history rail
  *   card       radius 24, background-secondary, clipped
- *   header     PageHeader with floating action islands; a custom identity determines its height
+ *   top toolbar     TopToolbar with floating action islands; a custom identity determines its height
  *   transcript flex 1, scrolls; the column is max 768, px 16, pt 16, pb 24,
  *              gap 20 — centred vertically while empty
  *   empty      centred, gap 16: title-2-medium heading + body-regular
@@ -54,7 +54,7 @@ import { useInteractionState } from '../hooks/use-interaction-state';
  * newest message.
  *
  * Left out, as app shell rather than chat: the dashboard sidebar and its
- * phone drawer (use `headerLeading` for the nav toggle), the pro-offer card,
+ * phone drawer (use `topToolbarLeading` for the nav toggle), the pro-offer card,
  * and the "Add an API key" setup notice (pass it as `emptyState`).
  */
 
@@ -182,9 +182,9 @@ export function AgentChatBase({
   provider,
   suggestions: suggestionsProp,
   emptyState,
-  headerLeading,
-  headerIdentity,
-  headerTitleAlign,
+  topToolbarLeading,
+  topToolbarIdentity,
+  topToolbarTitleAlign,
   composerProps,
   onShare,
   onExport,
@@ -228,7 +228,7 @@ export function AgentChatBase({
   const showThinking = busy && streamedText.length === 0;
   const transcript = useMemo(() => transcriptOf(messages, catalog.chat), [messages, catalog]);
 
-  const headerTitle =
+  const topToolbarTitle =
     title ?? threads?.find((thread) => thread.id === activeThreadId)?.title ?? l.newChat;
 
   // --- Follow the newest message --------------------------------------------
@@ -286,12 +286,12 @@ export function AgentChatBase({
                 bottomBarKeyboardBehavior="visible"
                 scroll="auto"
                 contentClearance={0}
-                header={
-                  <PageHeader
-                    testID={testID ? `${testID}-header` : undefined}
-                    title={headerIdentity ?? headerTitle}
-                    titleAlign={headerTitleAlign ?? (headerIdentity ? 'center' : 'start')}
-                    leading={headerLeading}
+                topToolbar={
+                  <TopToolbar
+                    testID={testID ? `${testID}-top-toolbar` : undefined}
+                    title={topToolbarIdentity ?? topToolbarTitle}
+                    titleAlign={topToolbarTitleAlign ?? (topToolbarIdentity ? 'center' : 'start')}
+                    leading={topToolbarLeading}
                     sticky={false}
                     safeArea={false}
                     actions={
@@ -318,7 +318,7 @@ export function AgentChatBase({
                 }
                 bottomBar={
                   empty && emptyState ? undefined : (
-                    <PageFooter safeArea={false} scrim="auto">
+                    <BottomToolbar safeArea={false} scrim="auto">
                       <View
                         style={{ width: '100%', maxWidth: COLUMN_MAX_WIDTH, alignSelf: 'center' }}
                       >
@@ -339,7 +339,7 @@ export function AgentChatBase({
                           composerProps={composerProps}
                         />
                       </View>
-                    </PageFooter>
+                    </BottomToolbar>
                   )
                 }
               >

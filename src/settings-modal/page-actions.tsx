@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import type { BloomIconComponent } from '../icons/icon-component';
 
-/** One action of a settings page, drawn in the page header's button group (Save, Cancel…). */
+/** One action of a settings page, drawn in the top toolbar's button group (Save, Cancel…). */
 export interface SettingsPageAction {
   /** Stable identity of the action within the page. */
   key: string;
@@ -20,17 +20,19 @@ export interface SettingsPageActionsState {
 
 type SetPageActions = (state: SettingsPageActionsState | null) => void;
 
-/** How a page hands its actions to the header above it; set by the settings layout around each page. */
+/** How a page hands its actions to the top toolbar above it; set by the settings layout around each page. */
 export const SettingsPageActionsContext = createContext<SetPageActions | null>(null);
 
-/** How the settings page header is drawn: Bloom's flat `bar`, or the `floating` capsules. */
-export type SettingsHeaderPresentation = 'bar' | 'floating';
+/** How the settings top toolbar is drawn: Bloom's flat `bar`, or the `floating` capsules. */
+export type SettingsTopToolbarPresentation = 'bar' | 'floating';
 
-export const SettingsHeaderPresentationContext = createContext<SettingsHeaderPresentation>('bar');
+export const SettingsTopToolbarPresentationContext = createContext<
+  SettingsTopToolbarPresentation | undefined
+>(undefined);
 
 /**
- * The actions of the page it is rendered in, shown in the page's header beside the close button:
- * a page keeps its save state where it is edited and says what the header offers, so a Save never
+ * The actions of the page it is rendered in, shown in the page's top toolbar beside the close button:
+ * a page keeps its save state where it is edited and says what the top toolbar offers, so a Save never
  * sits in the body. Renders nothing itself; the actions leave with the page.
  */
 export function SettingsPageActions({

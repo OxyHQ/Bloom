@@ -1,3 +1,4 @@
+export type { ComposerKeyboardImage, KeyboardImageError } from './keyboard-content/types';
 export { suggestionOptionId } from './suggestion-option-id';
 export { ChatComposer } from './ChatComposer';
 export { ComposerBanner } from './ComposerBanner';

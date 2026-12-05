@@ -1,0 +1,36 @@
+// The pill composer at rest and with a line typed, with Codex's two buttons: the microphone and the voice button that gives its
+// place to send once there is text. The geometry is measured on an emulator (`scripts/composer-pill-device.mjs`). The pill is at the top of the page:
+// the soft keyboard its focus brings up would cover it at the foot, and its corner is read from the pixels.
+public struct App: View {
+  @State private var draft = ""
+  public var body: some View {
+    VStack(spacing: .md) {
+      Composer(
+        $draft,
+        {
+          layout: "pill",
+          expandOnFocus: true,
+          placeholder: "Ask me",
+          leading: AddButton(),
+          onMicrophone: { },
+          microphoneLabel: "Dictate",
+          emptyAction: VoiceButton(),
+        },
+      )
+      .label("Pill")
+      Spacer()
+    }.padding(.horizontal, .md).padding(.top, .md)
+  }
+}
+
+struct AddButton: View {
+  var body: some View {
+    Button(Icon(.add)).style(.subtle).tint(.neutral).shape(.circle).label("Add")
+  }
+}
+
+struct VoiceButton: View {
+  var body: some View {
+    Button(Icon(.megaphone)).style(.solid).tint(.action).shape(.circle).label("Voice")
+  }
+}

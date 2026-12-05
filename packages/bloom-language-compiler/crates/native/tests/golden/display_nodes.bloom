@@ -1,0 +1,25 @@
+// The display nodes: a skeleton and its group, a badge, a chip and an empty state, with a glyph
+// written as the icon set's name (`.icon(.robot2)`).
+public struct Display: View {
+  @State private var on = false
+  @State private var count = 7
+
+  public var body: some View {
+    VStack {
+      EmptyState("No gemies")
+        .icon(.robot2)
+        .description("Create one to get started")
+        .style(.compact)
+        .action(Button("New gemie").onPress { count += 1 })
+      SkeletonGroup(
+        Skeleton("circle").frame(width: .xl, height: .xl),
+        Skeleton("text").frame(width: .xl)
+      ).label("Loading gemies")
+      Badge("3").style(.subtle).tint(.success).size(.sm)
+      Badge(count).max(99)
+      Badge().dot().tint(.danger)
+      Chip("Swift").toggle($on).size(.sm)
+      Chip(Icon(.close), Text("Tag")).style(.outline).onClose { count = 0 }
+    }
+  }
+}

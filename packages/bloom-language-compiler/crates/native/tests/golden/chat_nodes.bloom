@@ -1,0 +1,18 @@
+// The chat's nodes: a bubble from each side (its text, its place in a run, rich content), someone
+// typing, and a reply as Markdown, still arriving, its links handled by the app.
+public struct Thread: View {
+  let reply: String
+  let streaming: Bool
+
+  func open(_ url: String) {}
+
+  public var body: some View {
+    VStack {
+      MessageBubble("incoming", "See https://oxy.so").groupPosition(.first)
+      MessageBubble("outgoing", "Thanks").groupPosition(.last)
+      MessageBubble("incoming", Text("rich"))
+      TypingBubble().label("Gemie is typing")
+      Markdown(reply).size(.sm).streaming(streaming).onLinkPress(open)
+    }
+  }
+}

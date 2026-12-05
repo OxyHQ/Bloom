@@ -1,7 +1,7 @@
 use crate::compile;
 
 const IMPORTS: &str =
-    "import { HStack, Icon, Image, Text, VStack, view, defineTokens, regular, Header, Menu, Item } from '@oxy.so/bloom-language';
+    "import { HStack, Icon, Image, Text, VStack, view, defineTokens, regular, TopToolbar, Menu, Item } from '@oxy.so/bloom-language';
 import { RiMoreFill } from '@oxy.so/bloom/icons/RiMoreFill';
 ";
 
@@ -411,7 +411,7 @@ fn geometry_takes_points_computed_at_render_and_never_a_number_written_out() {
 #[test]
 fn an_app_colour_takes_an_opacity_and_a_spinner_and_a_scrim_take_an_app_colour() {
     let ok = compiled(
-        "const severity = defineTokens({ color: { low: '#6b7280', white: '#fff' } });\nexport const x = () => VStack(Text('Low').foreground(severity.color.low), Loading().tint(severity.color.white), Header('Videos').scrimColor(severity.color.white)).background(severity.color.low.opacity('12.5')).border('primary/31.4', 'thin');\n",
+        "const severity = defineTokens({ color: { low: '#6b7280', white: '#fff' } });\nexport const x = () => VStack(Text('Low').foreground(severity.color.low), Loading().tint(severity.color.white), TopToolbar('Videos').scrimColor(severity.color.white)).background(severity.color.low.opacity('12.5')).border('primary/31.4', 'thin');\n",
     );
     assert!(ok.diagnostics.is_empty(), "{:?}", ok.diagnostics.iter().map(|d| &d.message).collect::<Vec<_>>());
     let output = compiled("export const x = () => VStack().background('primary/12');\n");
@@ -428,7 +428,7 @@ fn files_without_the_language_are_untouched() {
 
 #[test]
 fn the_platform_components_are_checked_against_the_spec() {
-    let header = compiled("export const H = () => Header('Home').titleDisplay('huge');\n");
+    let header = compiled("export const H = () => TopToolbar('Home').titleDisplay('huge');\n");
     assert_eq!(header.diagnostics[0].message, "Unknown titleDisplay token 'huge' for .titleDisplay()");
     // A menu row is not a view: it takes no box modifier.
     let row = compiled(
@@ -1061,7 +1061,7 @@ fn a_group_takes_the_screen_s_chrome_and_no_box() {
     let imports = "import { Group, Text } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "group.tsx");
     let fine = check(
-        "export const G = (reply) => Group(Text('a'), Text('b')).title('Home').header(false).footer(reply, { placement: 'overlay' }).screenScroll('content').testID('home').id('g');\n",
+        "export const G = (reply) => Group(Text('a'), Text('b')).title('Home').topToolbar(false).bottomToolbar(reply, { placement: 'overlay' }).screenScroll('content').testID('home').id('g');\n",
     );
     assert!(fine.diagnostics.is_empty(), "{:?}", first_message(&fine));
     // A group draws no view of its own, so nothing boxes it.
@@ -1072,7 +1072,7 @@ fn a_group_takes_the_screen_s_chrome_and_no_box() {
 }
 
 /// The app chrome's constructors, imported as a screen file imports them.
-const CHROME: &str = "import { SettingsSection, SettingsValue, SettingsSelect, SettingsTextField, SettingsDateField, SidebarMode, AutoHideBar, ResizeHandle, ScrollArea, ScrollSurface, StickySection, Toolbar, AppLayout, AppShellMenuButton, Destination, Panel, Stack, BottomSheet, Command, CommandGroup, CommandItem, NavItem, SettingsGroup, SettingsItem, SettingsModal, PageFooter, Rail, RailItem, ScrollView, Sidebar, Text, TreeFolder, TreeItem, TreeSection } from '@oxy.so/bloom-language';\n";
+const CHROME: &str = "import { SettingsSection, SettingsValue, SettingsSelect, SettingsTextField, SettingsDateField, SidebarMode, AutoHideBar, ResizeHandle, ScrollArea, ScrollSurface, StickySection, Toolbar, AppLayout, AppShellMenuButton, Destination, Panel, Stack, BottomSheet, Command, CommandGroup, CommandItem, NavItem, SettingsGroup, SettingsItem, SettingsModal, BottomToolbar, Rail, RailItem, ScrollView, Sidebar, Text, TreeFolder, TreeItem, TreeSection } from '@oxy.so/bloom-language';\n";
 
 fn chrome(body: &str) -> crate::Output {
     compile(&format!("{CHROME}{body}"), "chrome.tsx")
@@ -1103,7 +1103,7 @@ fn a_refresh_tint_is_one_colour_or_each_platform_s() {
 #[test]
 fn the_screen_and_its_scroll_view_are_checked_against_the_spec() {
     let fine = chrome(
-        "export const S = (more, refresh) => ScrollView(Text('a')).contentMargins('horizontal', 'lg').contentMargins('md').spacing('md').keyboardTaps('handled').scrollDismissesKeyboard('interactively').scrollIndicators('hidden').onEndReached(more, 3).refreshable([false, refresh]).padding('sm').title('Feed').scrollEdge('always').screenKind('collection').screenScroll('content').documentScroll().headerPlacement('overlay').contentClearance('2xl').navigationScope('isolated');\n",
+        "export const S = (more, refresh) => ScrollView(Text('a')).contentMargins('horizontal', 'lg').contentMargins('md').spacing('md').keyboardTaps('handled').scrollDismissesKeyboard('interactively').scrollIndicators('hidden').onEndReached(more, 3).refreshable([false, refresh]).padding('sm').title('Feed').scrollEdge('always').screenKind('collection').screenScroll('content').documentScroll().topToolbarPlacement('overlay').contentClearance('2xl').navigationScope('isolated');\n",
     );
     assert!(fine.diagnostics.is_empty(), "{:?}", first_message(&fine));
     let indicators = chrome("export const S = () => ScrollView(Text('a')).scrollIndicators('never');\n");
@@ -1167,7 +1167,7 @@ fn a_nodes_other_editable_values_are_binding_modifiers() {
 #[test]
 fn a_bottom_sheet_is_checked_against_the_spec() {
     let fine = chrome(
-        "export const S = (open, keep, apply) => Text('a').sheet(open, () => BottomSheet(Text('b')).detached().dragIndicator('hidden').material('flat').scrollable(false).sizing('fill').interactiveDismissDisabled().onDismissAttempt(keep).manualActivation().footer(apply, { behavior: 'viewport' }).label('Filters'));\n",
+        "export const S = (open, keep, apply) => Text('a').sheet(open, () => BottomSheet(Text('b')).detached().dragIndicator('hidden').material('flat').scrollable(false).sizing('fill').interactiveDismissDisabled().onDismissAttempt(keep).manualActivation().bottomToolbar(apply, { behavior: 'viewport' }).label('Filters'));\n",
     );
     assert!(fine.diagnostics.is_empty(), "{:?}", first_message(&fine));
     let sizing = chrome("export const S = () => BottomSheet(Text('b')).sizing('half');\n");
@@ -1178,7 +1178,7 @@ fn a_bottom_sheet_is_checked_against_the_spec() {
 }
 
 #[test]
-fn the_sidebar_rail_and_page_footer_are_checked_against_the_spec() {
+fn the_sidebar_rail_and_bottom_toolbar_are_checked_against_the_spec() {
     let fine = chrome(
         "export const S = (Home, select) => Sidebar(NavItem('Home', Home).id('home').link('/').badge(3).shortcut('⌘1').secondary(), TreeSection('Projects', TreeFolder('Archive', TreeItem('Old')).expanded([true, select]), TreeItem('Roadmap').subtitle('Q1').meta('3').disabled()).collapsible().loading().emptyLabel('None')).selection(['home', select]).variant('rail').surface('docked').size('lg').collapsed().searchable(false).themeToggle(false).label('Navigation');\n",
     );
@@ -1188,15 +1188,15 @@ fn the_sidebar_rail_and_page_footer_are_checked_against_the_spec() {
     );
     assert!(rail.diagnostics.is_empty(), "{:?}", first_message(&rail));
     let footer = chrome(
-        "export const F = () => PageFooter(Text('a')).toolbar(Text('b')).pinning('sticky').scrollEdge('auto').ignoresSafeArea();\n",
+        "export const F = () => BottomToolbar(Text('a')).toolbar(Text('b')).pinning('sticky').scrollEdge('auto').ignoresSafeArea();\n",
     );
     assert!(footer.diagnostics.is_empty(), "{:?}", first_message(&footer));
     let size = chrome("export const S = () => Sidebar().size('xl');\n");
     assert_eq!(first_message(&size), Some("Unknown sidebarSize token 'xl' for .size()"));
     let surface = chrome("export const S = () => Sidebar().surface('glass');\n");
     assert_eq!(first_message(&surface), Some("Unknown sidebarSurface token 'glass' for .surface()"));
-    let pinning = chrome("export const F = () => PageFooter().pinning('fixed');\n");
-    assert_eq!(first_message(&pinning), Some("Unknown footerPinning token 'fixed' for .pinning()"));
+    let pinning = chrome("export const F = () => BottomToolbar().pinning('fixed');\n");
+    assert_eq!(first_message(&pinning), Some("Unknown bottomToolbarPinning token 'fixed' for .pinning()"));
     let row = chrome("export const S = () => TreeItem('a').padding('md');\n");
     assert_eq!(first_message(&row), Some("TreeItem has no modifier .padding()"));
     // A selection is one binding: no handler of its own beside it.
@@ -1243,13 +1243,13 @@ fn the_toolbar_and_the_sticky_section_are_checked_against_the_spec() {
 #[test]
 fn a_screen_s_colour_activity_and_starting_heights_are_checked_against_the_spec() {
     let fine = chrome(
-        "export const S = (seed) => Text('a').colorPreset('rose').seed(seed).screenActive(false).screenActive().initialHeaderHeight('64').initialFooterHeight('96');\n",
+        "export const S = (seed) => Text('a').colorPreset('rose').seed(seed).screenActive(false).screenActive().initialTopToolbarHeight('64').initialBottomToolbarHeight('96');\n",
     );
     assert!(fine.diagnostics.is_empty(), "{:?}", first_message(&fine));
     let preset = chrome("export const S = () => Text('a').colorPreset('magenta');\n");
     assert_eq!(first_message(&preset), Some("Unknown colorPreset token 'magenta' for .colorPreset()"));
-    let height = chrome("export const S = () => Text('a').initialHeaderHeight('65');\n");
-    assert_eq!(first_message(&height), Some("Unknown space token '65' for .initialHeaderHeight()"));
+    let height = chrome("export const S = () => Text('a').initialTopToolbarHeight('65');\n");
+    assert_eq!(first_message(&height), Some("Unknown space token '65' for .initialTopToolbarHeight()"));
 }
 
 #[test]
@@ -1340,7 +1340,7 @@ fn a_bars_band_and_a_surfaces_fade_are_colours_and_its_timings_tokens() {
 #[test]
 fn the_sidebar_s_modes_identities_search_and_drops_are_checked_against_the_spec() {
     let fine = chrome(
-        "export const S = (Glyph, choose, team, plan, typed, dropped) => Sidebar(SidebarMode('Search', Glyph).id('search').shortcut('k'), TreeSection('Private', TreeItem('Notes').draggable().droppable(false).dropBeside(false)).droppable(false)).mode(['search', choose]).modePresentation('toggle').modesLabel('Mode').team(team).teamPlacement('header').plan(plan).onboarding({ title: 'Start', steps: [] }).query(['ho', typed]).onDrop(dropped);\n",
+        "export const S = (Glyph, choose, team, plan, typed, dropped) => Sidebar(SidebarMode('Search', Glyph).id('search').shortcut('k'), TreeSection('Private', TreeItem('Notes').draggable().droppable(false).dropBeside(false)).droppable(false)).mode(['search', choose]).modePresentation('toggle').modesLabel('Mode').team(team).teamPlacement('topToolbar').plan(plan).onboarding({ title: 'Start', steps: [] }).query(['ho', typed]).onDrop(dropped);\n",
     );
     assert!(fine.diagnostics.is_empty(), "{:?}", first_message(&fine));
     let presentation = chrome("export const S = () => Sidebar().modePresentation('tabs');\n");
@@ -2488,16 +2488,16 @@ fn the_agent_families_are_checked() {
 
 #[test]
 fn the_chat_families_are_checked() {
-    let imports = "import { ChatBackground, ChatDateHeader, ChatHeader, ChatInfoPanel, FileMessage, ImageMessage, SharedMediaGrid, TypingDots, VideoMessage, VStack } from '@oxy.so/bloom-language';\n";
+    let imports = "import { ChatBackground, ChatDateHeader, ChatTopToolbar, ChatInfoPanel, FileMessage, ImageMessage, SharedMediaGrid, TypingDots, VideoMessage, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (s) => VStack(ChatBackground().style('gradient').tint('primary/half'), ChatDateHeader('Today').style('inline'), ChatHeader('Ana').tint('accent'), ChatInfoPanel().style('screen'), FileMessage('a').style('compact').tint('outgoing').bubbleTint('primary').contentTint('onPrimary'), ImageMessage(s).placeholderTint('mutedFill'), SharedMediaGrid(s).columns(3).spacing('2xs'), TypingDots().tint('muted'), VideoMessage(s).style('videoNote'));\n",
+        "export const x = (s) => VStack(ChatBackground().style('gradient').tint('primary/half'), ChatDateHeader('Today').style('inline'), ChatTopToolbar('Ana').tint('accent'), ChatInfoPanel().style('screen'), FileMessage('a').style('compact').tint('outgoing').bubbleTint('primary').contentTint('onPrimary'), ImageMessage(s).placeholderTint('mutedFill'), SharedMediaGrid(s).columns(3).spacing('2xs'), TypingDots().tint('muted'), VideoMessage(s).style('videoNote'));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
         ("ChatBackground().style('photo')", "Unknown chatBackgroundStyle token 'photo' for .style()"),
         ("ChatDateHeader('a').style('sticky')", "Unknown chatDateHeaderStyle token 'sticky' for .style()"),
-        ("ChatHeader('a').tint('primary')", "Unknown chatStatusTone token 'primary' for .tint()"),
+        ("ChatTopToolbar('a').tint('primary')", "Unknown chatStatusTone token 'primary' for .tint()"),
         ("ChatInfoPanel().style('sheet')", "Unknown chatInfoPanelStyle token 'sheet' for .style()"),
         ("FileMessage('a').tint('left')", "Unknown messageTone token 'left' for .tint()"),
         ("FileMessage('a').style('card')", "Unknown fileMessageStyle token 'card' for .style()"),
@@ -2572,10 +2572,10 @@ fn a_gradient_is_checked_colour_by_colour() {
         ("ChatBackground().gradient(['primary/12'])", "Unknown opacity token '12' for .gradient()"),
         ("ComposerLoader(c).gradient('primary')", ".gradient() takes a list of colours, not 'primary'"),
         ("ChatBackground().gradient(['primary'], 'accent')", ".gradient() takes 1 argument(s), not 2"),
-        ("ChatHeader('Ana').gradient(['primary'])", "ChatHeader has no modifier .gradient()"),
+        ("ChatTopToolbar('Ana').gradient(['primary'])", "ChatTopToolbar has no modifier .gradient()"),
     ] {
         let output = check(&format!(
-            "import {{ ChatHeader }} from '@oxy.so/bloom-language';\nexport const x = (c) => {call};\n"
+            "import {{ ChatTopToolbar }} from '@oxy.so/bloom-language';\nexport const x = (c) => {call};\n"
         ));
         assert_eq!(output.diagnostics.first().map(|d| d.message.as_str()), Some(message), "{call}");
     }
@@ -2911,22 +2911,22 @@ fn the_action_bars_orientation_and_tone_are_checked() {
 #[test]
 fn the_chat_screens_secondary_looks_are_checked() {
     let imports =
-        "import { ChatHeader, DocumentGrid, PinnedMessageBar, VStack } from '@oxy.so/bloom-language';\n";
+        "import { ChatTopToolbar, DocumentGrid, PinnedMessageBar, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (p, d) => VStack(ChatHeader('Ana').presentation('bar').titleAlign('center').titleLayout('stacked').titleAppearance('capsule').density('compact').dividers(false), PinnedMessageBar(p).dismissIcon('unpin'), DocumentGrid(d).dividers());\n",
+        "export const x = (p, d) => VStack(ChatTopToolbar('Ana').presentation('bar').titleAlign('center').titleLayout('stacked').titleAppearance('capsule').density('compact').dividers(false), PinnedMessageBar(p).dismissIcon('unpin'), DocumentGrid(d).dividers());\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
-        ("ChatHeader('a').titleLayout('rows')", "Unknown titleLayout token 'rows' for .titleLayout()"),
-        ("ChatHeader('a').titleAlign('end')", "Unknown titleAlign token 'end' for .titleAlign()"),
+        ("ChatTopToolbar('a').titleLayout('rows')", "Unknown titleLayout token 'rows' for .titleLayout()"),
+        ("ChatTopToolbar('a').titleAlign('end')", "Unknown titleAlign token 'end' for .titleAlign()"),
         (
-            "ChatHeader('a').titleAppearance('pill')",
+            "ChatTopToolbar('a').titleAppearance('pill')",
             "Unknown titleAppearance token 'pill' for .titleAppearance()",
         ),
         (
-            "ChatHeader('a').presentation('sheet')",
-            "Unknown headerPresentation token 'sheet' for .presentation()",
+            "ChatTopToolbar('a').presentation('sheet')",
+            "Unknown topToolbarPresentation token 'sheet' for .presentation()",
         ),
         ("PinnedMessageBar(b).dismissIcon('trash')", "Unknown dismissIcon token 'trash' for .dismissIcon()"),
         ("DocumentGrid(b).titleLayout('inline')", "DocumentGrid has no modifier .titleLayout()"),
@@ -2942,7 +2942,7 @@ fn the_agent_families_secondary_looks_are_checked() {
     let imports = "import { AgentProgressLoadingText, ComposerLoader, ConversationSidebar, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (c, s) => VStack(AgentProgressLoadingText('Searching').textVariant('caption-1-medium'), ComposerLoader(c).blend('screen').bloomOnly().surface(false), ConversationSidebar(s, [c, s], {}).destination([c, s]).style('rail').size('sm').sidebarSurface('docked').contentAlignment('center').primaryActionPlacement('top').railLabels('hidden').railSelection('icon').modesPresentation('toggle').scrollbarSide('start').teamPlacement('header'));\n",
+        "export const x = (c, s) => VStack(AgentProgressLoadingText('Searching').textVariant('caption-1-medium'), ComposerLoader(c).blend('screen').bloomOnly().surface(false), ConversationSidebar(s, [c, s], {}).destination([c, s]).style('rail').size('sm').sidebarSurface('docked').contentAlignment('center').primaryActionPlacement('top').railLabels('hidden').railSelection('icon').modesPresentation('toggle').scrollbarSide('start').teamPlacement('topToolbar'));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
@@ -2961,7 +2961,7 @@ fn the_agent_families_secondary_looks_are_checked() {
             "ConversationSidebar(c, {}).railSelection('dot')",
             "Unknown railSelection token 'dot' for .railSelection()",
         ),
-        ("ComposerLoader(c).teamPlacement('header')", "ComposerLoader has no modifier .teamPlacement()"),
+        ("ComposerLoader(c).teamPlacement('topToolbar')", "ComposerLoader has no modifier .teamPlacement()"),
     ];
     for (chain, message) in cases {
         let output = check(&format!("export const x = (c) => {chain};\n"));
@@ -3350,7 +3350,7 @@ fn a_chain_that_applies_a_custom_modifier_hoists_like_the_chain_it_stands_for() 
 }
 
 const TOOLBAR_IMPORTS: &str =
-    "import { Button, Header, Icon, Text, ToolbarGroup, ToolbarSpacer } from '@oxy.so/bloom-language';
+    "import { Button, TopToolbar, Icon, Text, ToolbarGroup, ToolbarSpacer } from '@oxy.so/bloom-language';
 import { RiShareLine } from '@oxy.so/bloom/icons/RiShareLine';
 ";
 
@@ -3361,11 +3361,11 @@ fn toolbar(body: &str) -> crate::Output {
 #[test]
 fn toolbar_groups_follow_apples_limits() {
     let fine = toolbar(
-        "const S = Button(Icon(RiShareLine)).label('Share');\nexport const x = () => Header('Edit').toolbar(ToolbarGroup(S, S), ToolbarSpacer('fixed'), ToolbarGroup(S), ToolbarSpacer(), Button(Text('Done')).style('glassProminent'));\n",
+        "const S = Button(Icon(RiShareLine)).label('Share');\nexport const x = () => TopToolbar('Edit').toolbar(ToolbarGroup(S, S), ToolbarSpacer('fixed'), ToolbarGroup(S), ToolbarSpacer(), Button(Text('Done')).style('glassProminent'));\n",
     );
     assert!(fine.diagnostics.is_empty() && fine.warnings.is_empty(), "{:?}", messages(&fine.warnings));
     let many = toolbar(
-        "const S = Button(Icon(RiShareLine)).label('Share');\nexport const x = () => Header('Edit').toolbar(ToolbarGroup(S), ToolbarGroup(S), ToolbarGroup(S), ToolbarGroup(S));\n",
+        "const S = Button(Icon(RiShareLine)).label('Share');\nexport const x = () => TopToolbar('Edit').toolbar(ToolbarGroup(S), ToolbarGroup(S), ToolbarGroup(S), ToolbarGroup(S));\n",
     );
     assert_eq!(messages(&many.warnings), ["4 toolbar groups: a toolbar has at most three"]);
     let mixed = toolbar(
@@ -3588,7 +3588,7 @@ fn liquid_glass_problems_link_the_rules() {
 #[test]
 fn toolbar_layout_environment_and_motion_problems_link_their_tour_section() {
     let many = toolbar(
-        "const S = Button(Icon(RiShareLine)).label('Share');\nexport const x = () => Header('Edit').toolbar(ToolbarGroup(S), ToolbarGroup(S), ToolbarGroup(S), ToolbarGroup(S));\n",
+        "const S = Button(Icon(RiShareLine)).label('Share');\nexport const x = () => TopToolbar('Edit').toolbar(ToolbarGroup(S), ToolbarGroup(S), ToolbarGroup(S), ToolbarGroup(S));\n",
     );
     assert_eq!(links(&many.warnings[0])[0], "bloom-language-tour.mdx#navigation");
     let fits = compile(
@@ -3889,8 +3889,8 @@ fn a_search_takes_a_most_characters() {
 #[test]
 fn views_are_content_where_a_component_draws_them() {
     let ok = compiled_with(
-        "Header, Text, Button, Loading, Group, Icon, TextField",
-        "export const x = (t) => [Header(Text('Home')).subtitle(Text('3 new')), Button(Loading().style('inline')).label('Ana'), Button(Group(Icon(RiShareLine).size('22'))).label('Share'), TextField(t, 'Name').placeholder(null)];\n",
+        "TopToolbar, Text, Button, Loading, Group, Icon, TextField",
+        "export const x = (t) => [TopToolbar(Text('Home')).subtitle(Text('3 new')), Button(Loading().style('inline')).label('Ana'), Button(Group(Icon(RiShareLine).size('22'))).label('Share'), TextField(t, 'Name').placeholder(null)];\n",
     );
     assert!(ok.diagnostics.is_empty(), "{:?}", ok.diagnostics);
 }
@@ -4111,4 +4111,32 @@ export const Inline = view(({ onSeek }) => Text('x').onPress(onSeek));
         "a nested function keeps its own return:\n{code}"
     );
     assert!(code.contains("\"use memo\";\n\treturn () => _bloomStatic1.onPress(onSeek);"), "{code}");
+}
+
+/// What the chat line's nodes need of the generated tables survives a regeneration: the tables are written from the spec and the
+/// TypeScript authoring (`AmbientField`'s constructor in `controls/ambient-field.tsx`, `ComposerFocusLayout`'s signature on its
+/// node), so none of it has to be edited in the generated file by hand.
+#[test]
+fn the_chat_nodes_survive_regeneration() {
+    use crate::spec::{MODIFIERS, NODES, SIGNATURES};
+    let signature = |name: &str| SIGNATURES.iter().find(|(n, _)| *n == name).map(|(_, s)| *s);
+    assert_eq!(signature("AmbientField"), Some(&["value?"][..]));
+    assert_eq!(signature("ComposerFocusLayout"), Some(&["view", "view", "view", "view?"][..]));
+    assert!(NODES.iter().any(|n| n.kind == "ambientField"
+        && n.constructors == ["AmbientField"]
+        && n.modifiers.contains(&"paused")));
+    for title in ["titleVisual", "titleAction", "titleLayout", "titleAppearance", "titleAlign"] {
+        assert!(
+            MODIFIERS.iter().any(|(name, _)| *name == title),
+            "{title} is not in the generated modifiers"
+        );
+    }
+    assert!(
+        MODIFIERS.iter().any(|(name, params)| *name == "aliaLight" && *params == ["corner?", "value?"]),
+        "aliaLight is not generated"
+    );
+    let top = NODES.iter().find(|n| n.kind == "topToolbar").expect("topToolbar");
+    for title in ["titleVisual", "titleAction", "titleLayout", "titleAppearance", "titleAlign"] {
+        assert!(top.modifiers.contains(&title), "topToolbar does not take .{title}");
+    }
 }

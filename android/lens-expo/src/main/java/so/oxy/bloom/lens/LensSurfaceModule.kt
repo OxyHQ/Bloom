@@ -23,6 +23,9 @@ class LensSurfaceModule : Module() {
       Prop("backdrop") { view: LensSurfaceView, color: Color ->
         view.restBackdrop = color.toArgb()
       }
+      Prop("backdropTargetId") { view: LensSurfaceView, id: Int? ->
+        view.backdropTargetId = id
+      }
       Prop("cornerRadius") { view: LensSurfaceView, radius: Float? ->
         view.cornerRadius = radius
       }

@@ -91,7 +91,7 @@ function PinThumbnail({ source }: { source: ChatPinnedMessage['thumbnail'] }) {
 }
 
 /**
- * The strip under the header: which message is pinned, what it says, and a way
+ * The strip under the top toolbar: which message is pinned, what it says, and a way
  * to jump to it.
  *
  * An empty `pins` renders NOTHING — a bar reading "Pinned message" over no pin

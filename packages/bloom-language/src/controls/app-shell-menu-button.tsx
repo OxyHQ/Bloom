@@ -11,7 +11,7 @@ export type AppShellMenuButtonView = ViewModifiers<AppShellMenuButtonView>;
 
 /**
  * Bloom `AppShellMenuButton`: the button that opens the app shell's drawer,
- * for a page that draws its own header (a header's `.toolbarLeading()`). It
+ * for a page that draws its own top toolbar (a top toolbar's `.toolbarLeading()`). It
  * hides while the sidebar is in flow, and shows a close glyph while the drawer
  * is open.
  */

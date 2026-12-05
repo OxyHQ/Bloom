@@ -1,4 +1,4 @@
-import { HeaderActions } from '../page-header/HeaderActions';
+import { ToolbarActions } from '../top-toolbar/ToolbarActions';
 import { useDialogFooter } from './DialogFooter';
 import type { DialogPresentationLifecycle } from './use-presentation-session';
 import { useDialogFrameScrollReset } from './DialogFrameContent';
@@ -337,7 +337,7 @@ export function DialogBottomSheet({
       headerOverlay={
         header ? (
           <DialogNavHeader
-            Actions={HeaderActions}
+            Actions={ToolbarActions}
             controller={headerController}
             header={header}
             onDismiss={close}

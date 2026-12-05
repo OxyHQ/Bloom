@@ -7,10 +7,12 @@ def safeExtGet(prop, fallback) {
 }
 
 android {
+  sourceSets.main.java.srcDir("../screen-backdrop")
   namespace "so.oxy.bloom.glassmenu.engine"
   compileSdk safeExtGet("compileSdkVersion", 36)
   defaultConfig {
     minSdkVersion safeExtGet("minSdkVersion", 24)
+    testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
   }
   lintOptions {
     abortOnError false
@@ -19,4 +21,10 @@ android {
 
 dependencies {
   implementation "androidx.annotation:annotation:1.9.1"
+  // The window overlay's accessibility (ExploreByTouchHelper) and the menu's own compat views.
+  implementation "androidx.customview:customview:1.1.0"
+  implementation "androidx.core:core:1.13.1"
+  androidTestImplementation "androidx.test:runner:1.6.2"
+  androidTestImplementation "androidx.test:core:1.6.1"
+  androidTestImplementation "androidx.test.ext:junit:1.2.1"
 }

@@ -22,7 +22,7 @@ import {
   ChatBackground,
   ChatDateHeader,
   ChatEmptyState,
-  ChatHeader,
+  ChatTopToolbar,
   ChatInfoPanel,
   ChatSplitLayout,
   JumpToMentionButton,
@@ -112,18 +112,18 @@ const MEMBERS: ChatMember[] = [
 ];
 
 // ---------------------------------------------------------------------------
-//  ChatHeader — the status line's precedence
+//  ChatTopToolbar — the status line's precedence
 // ---------------------------------------------------------------------------
 
-describe('ChatHeader status precedence', () => {
+describe('ChatTopToolbar status precedence', () => {
   it('draws the status line when it is the only thing set', () => {
-    mount(<ChatHeader title="Ana" status="last seen recently" testID="h" />);
+    mount(<ChatTopToolbar title="Ana" status="last seen recently" testID="h" />);
     expect(byTestId('h-status').textContent).toBe('last seen recently');
   });
 
   it('lets typing WIN over the status line', () => {
     mount(
-      <ChatHeader
+      <ChatTopToolbar
         title="Ana"
         status="last seen recently"
         typingLabel="Ana is typing…"
@@ -139,7 +139,7 @@ describe('ChatHeader status precedence', () => {
 
   it('lets connecting WIN over both — a claim the app cannot currently make is not made', () => {
     mount(
-      <ChatHeader
+      <ChatTopToolbar
         title="Ana"
         status="last seen recently"
         typingLabel="Ana is typing…"
@@ -153,63 +153,65 @@ describe('ChatHeader status precedence', () => {
   });
 
   it('takes the connecting wording as a prop', () => {
-    mount(<ChatHeader title="Ana" connecting connectingLabel="Conectando…" testID="h" />);
+    mount(<ChatTopToolbar title="Ana" connecting connectingLabel="Conectando…" testID="h" />);
     expect(byTestId('h-status').textContent).toBe('Conectando…');
   });
 
   it('draws no status row at all when nothing is set', () => {
-    mount(<ChatHeader title="Ana" testID="h" />);
+    mount(<ChatTopToolbar title="Ana" testID="h" />);
     expect(maybeTestId('h-status')).toBeNull();
   });
 
   it('paints an ACCENT status line only when asked', () => {
-    mount(<ChatHeader title="Ana" status="online" statusTone="accent" testID="h" />);
+    mount(<ChatTopToolbar title="Ana" status="online" statusTone="accent" testID="h" />);
     expect(normalise(getComputedStyle(byTestId('h-status')).color)).toBe(
       normalise(paint().accentColor),
     );
-    mount(<ChatHeader title="Ana" status="online" testID="h" />);
+    mount(<ChatTopToolbar title="Ana" status="online" testID="h" />);
     expect(normalise(getComputedStyle(byTestId('h-status')).color)).toBe(
       normalise(paint().textSecondary),
     );
   });
 });
 
-describe('ChatHeader identity and actions', () => {
+describe('ChatTopToolbar identity and actions', () => {
   it('names the marker and gives it a role, and only `verified` takes the accent', () => {
-    mount(<ChatHeader title="Ana" marker="verified" testID="h" />);
+    mount(<ChatTopToolbar title="Ana" marker="verified" testID="h" />);
     const marker = byTestId('h-marker');
     expect(marker.getAttribute('role')).toBe('img');
     expect(marker.getAttribute('aria-label')).toBe('Verified');
 
-    mount(<ChatHeader title="Wayfinder" marker="bot" testID="h" />);
+    mount(<ChatTopToolbar title="Wayfinder" marker="bot" testID="h" />);
     expect(byTestId('h-marker').getAttribute('aria-label')).toBe('Bot');
 
-    mount(<ChatHeader title="Notices" marker="channel" markerLabel="Canal" testID="h" />);
+    mount(<ChatTopToolbar title="Notices" marker="channel" markerLabel="Canal" testID="h" />);
     expect(byTestId('h-marker').getAttribute('aria-label')).toBe('Canal');
   });
 
   it('hides the marker from assistive tech on an EMPTY label, and only then', () => {
-    mount(<ChatHeader title="Ana" marker="verified" markerLabel="" testID="h" />);
+    mount(<ChatTopToolbar title="Ana" marker="verified" markerLabel="" testID="h" />);
     const marker = byTestId('h-marker');
     expect(marker.getAttribute('aria-hidden')).toBe('true');
     expect(marker.getAttribute('role')).toBeNull();
   });
 
   it('draws the back button only on the compact layout', () => {
-    mount(<ChatHeader title="Ana" compact onPressBack={() => {}} testID="h" />);
+    mount(<ChatTopToolbar title="Ana" compact onPressBack={() => {}} testID="h" />);
     expect(maybeTestId('h-back')).not.toBeNull();
 
-    mount(<ChatHeader title="Ana" compact={false} onPressBack={() => {}} testID="h" />);
+    mount(<ChatTopToolbar title="Ana" compact={false} onPressBack={() => {}} testID="h" />);
     expect(maybeTestId('h-back')).toBeNull();
 
     // …unless the caller overrules the derivation.
-    mount(<ChatHeader title="Ana" compact={false} showBack onPressBack={() => {}} testID="h" />);
+    mount(
+      <ChatTopToolbar title="Ana" compact={false} showBack onPressBack={() => {}} testID="h" />,
+    );
     expect(maybeTestId('h-back')).not.toBeNull();
   });
 
   it('names every action it draws, and draws none it was not given a handler for', () => {
     mount(
-      <ChatHeader
+      <ChatTopToolbar
         title="Ana"
         onPressCall={() => {}}
         onPressVideoCall={() => {}}
@@ -221,7 +223,7 @@ describe('ChatHeader identity and actions', () => {
       expect(byLabel(name)).not.toBeNull();
     }
 
-    mount(<ChatHeader title="Ana" onPressCall={() => {}} />);
+    mount(<ChatTopToolbar title="Ana" onPressCall={() => {}} />);
     expect(byLabel('Call')).not.toBeNull();
     expect(byLabel('Video call')).toBeNull();
     expect(byLabel('More options')).toBeNull();
@@ -229,7 +231,7 @@ describe('ChatHeader identity and actions', () => {
 
   it('names the identity block after the conversation when it opens the info panel', () => {
     const onPressHeader = jest.fn();
-    mount(<ChatHeader title="Ana Restrepo" onPressHeader={onPressHeader} testID="h" />);
+    mount(<ChatTopToolbar title="Ana Restrepo" onPressTopToolbar={onPressHeader} testID="h" />);
     const identity = byTestId('h-identity');
     expect(identity.getAttribute('aria-label')).toBe('Ana Restrepo');
     act(() => {
@@ -238,13 +240,13 @@ describe('ChatHeader identity and actions', () => {
     expect(onPressHeader).toHaveBeenCalled();
 
     // Without the handler there is no button at all — not a dead one.
-    mount(<ChatHeader title="Ana Restrepo" testID="h" />);
+    mount(<ChatTopToolbar title="Ana Restrepo" testID="h" />);
     expect(maybeTestId('h-identity')).toBeNull();
   });
 
   it('lets `renderMore` replace the built-in trigger rather than sit beside it', () => {
     mount(
-      <ChatHeader
+      <ChatTopToolbar
         title="Ana"
         onPressMore={() => {}}
         renderMore={() => <span data-testid="custom-more">More</span>}
@@ -256,10 +258,10 @@ describe('ChatHeader identity and actions', () => {
 });
 
 // ---------------------------------------------------------------------------
-//  ChatHeader — selection mode
+//  ChatTopToolbar — selection mode
 // ---------------------------------------------------------------------------
 
-describe('ChatHeader selection mode', () => {
+describe('ChatTopToolbar selection mode', () => {
   const selectionProps = {
     title: 'Ana Restrepo',
     status: 'online',
@@ -275,7 +277,7 @@ describe('ChatHeader selection mode', () => {
   };
 
   it('REPLACES the header: no identity, no status, none of the four controls', () => {
-    mount(<ChatHeader {...selectionProps} selectionCount={3} testID="h" />);
+    mount(<ChatTopToolbar {...selectionProps} selectionCount={3} testID="h" />);
     expect(container.textContent).toContain('3 selected');
     expect(container.textContent).not.toContain('Ana Restrepo');
     expect(maybeTestId('h-status')).toBeNull();
@@ -285,24 +287,24 @@ describe('ChatHeader selection mode', () => {
   });
 
   it('offers the four selection actions, each named', () => {
-    mount(<ChatHeader {...selectionProps} selectionCount={3} />);
+    mount(<ChatTopToolbar {...selectionProps} selectionCount={3} />);
     for (const name of ['Clear selection', 'Forward', 'Copy', 'Pin', 'Delete']) {
       expect(byLabel(name)).not.toBeNull();
     }
   });
 
   it('is off at zero and below — a count of 0 is not a selection', () => {
-    mount(<ChatHeader {...selectionProps} selectionCount={0} testID="h" />);
+    mount(<ChatTopToolbar {...selectionProps} selectionCount={0} testID="h" />);
     expect(container.textContent).toContain('Ana Restrepo');
     expect(byLabel('Call')).not.toBeNull();
 
-    mount(<ChatHeader {...selectionProps} selectionCount={-2} testID="h" />);
+    mount(<ChatTopToolbar {...selectionProps} selectionCount={-2} testID="h" />);
     expect(container.textContent).toContain('Ana Restrepo');
   });
 
   it('takes the count wording as a prop', () => {
     mount(
-      <ChatHeader
+      <ChatTopToolbar
         {...selectionProps}
         selectionCount={2}
         formatSelectionCount={(n) => `${n} seleccionados`}

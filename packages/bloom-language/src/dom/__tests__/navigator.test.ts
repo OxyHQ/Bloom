@@ -1,0 +1,233 @@
+/** @jest-environment jsdom */
+jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
+
+import { installRoutes, mount, m$title, Text, VStack } from '../index';
+import {
+  navigationBack,
+  navigationCanGoBack,
+  navigationHref,
+  navigationPush,
+  navigationReplace,
+  navigationRoot,
+  routeOfPath,
+  routePath,
+} from '../navigator';
+
+const table = {
+  root: 'home',
+  routes: {
+    home: [],
+    c: [{ label: 'id', type: 'String' }],
+    agents: [{ label: 'id', type: 'String?' }],
+    page: [{ label: 'n', type: 'Int' }],
+    trendGraph: [],
+    search: [],
+    compose: [],
+  },
+  tabs: [
+    { case: 'home', title: 'Home', icon: 'home' },
+    { case: 'search', title: 'Search', icon: 'search' },
+  ],
+};
+const glyphs = { home: ['M1 1', 'M2 2'], search: ['M3 3'], add: ['M4 4'] } as const;
+const tabs = [
+  { route: { kind: 'home' }, title: 'Home', icon: 'home' },
+  { route: { kind: 'search' }, title: 'Search', icon: 'search' },
+];
+const compose = { route: { kind: 'compose' }, title: 'Compose', icon: 'add' };
+
+const screen = (route: { kind: string; [label: string]: unknown }) =>
+  m$title(VStack(Text(`${route.kind}:${String(route.id ?? route.n ?? '')}`)), route.kind);
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const shown = () => document.querySelector('.bl-navigation-stack')?.textContent ?? '';
+
+beforeEach(() => {
+  installRoutes(table, glyphs);
+  history.replaceState(null, '', '/');
+  document.body.innerHTML = '';
+});
+
+describe('routes and paths', () => {
+  it('writes a case as its path and reads the path back', () => {
+    expect(routePath({ kind: 'home' })).toBe('/');
+    expect(routePath({ kind: 'c', id: 'a b' })).toBe('/c/a%20b');
+    expect(routePath({ kind: 'trendGraph' })).toBe('/trend-graph');
+    expect(routePath({ kind: 'agents', id: undefined })).toBe('/agents');
+    expect(routeOfPath('/c/a%20b')).toEqual({ kind: 'c', id: 'a b' });
+    expect(routeOfPath('/agents')).toEqual({ kind: 'agents' });
+    expect(routeOfPath('/agents/gus')).toEqual({ kind: 'agents', id: 'gus' });
+    expect(routeOfPath('/page/3')).toEqual({ kind: 'page', n: 3 });
+    expect(routeOfPath('/trend-graph')).toEqual({ kind: 'trendGraph' });
+    expect(routeOfPath('/nowhere')).toBeUndefined();
+    expect(routeOfPath('/c')).toBeUndefined();
+    expect(navigationHref({ kind: 'c', id: '9' })).toBe('/c/9');
+  });
+});
+
+describe('the stack', () => {
+  it('draws the root, pushes over it, goes back with the browser, and replaces', async () => {
+    const dispose = mount(() => navigationRoot([], [], undefined, screen), document.body);
+    try {
+      await settle();
+      expect(shown()).toContain('home:');
+      expect(navigationCanGoBack()).toBe(false);
+      navigationPush({ kind: 'c', id: '42' });
+      await settle();
+      expect(location.pathname).toBe('/c/42');
+      expect(shown()).toContain('c:42');
+      expect(shown()).not.toContain('home:');
+      expect(navigationCanGoBack()).toBe(true);
+      // A pushed screen with a title draws Back in its top toolbar, which goes back.
+      const back = document.querySelector<HTMLElement>('.bl-top-toolbar-back');
+      expect(back).not.toBeNull();
+      navigationReplace({ kind: 'c', id: '43' });
+      await settle();
+      expect(location.pathname).toBe('/c/43');
+      expect(shown()).toContain('c:43');
+      navigationBack();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(location.pathname).toBe('/');
+      expect(shown()).toContain('home:');
+      expect(document.querySelector('.bl-top-toolbar-back')).toBeNull();
+    } finally {
+      dispose();
+    }
+  });
+
+  it('opens the screen a link names, with the root under it', async () => {
+    history.replaceState(null, '', '/c/7');
+    const dispose = mount(() => navigationRoot([], [], undefined, screen), document.body);
+    try {
+      await settle();
+      expect(shown()).toContain('c:7');
+      expect(navigationCanGoBack()).toBe(true);
+    } finally {
+      dispose();
+    }
+  });
+});
+
+describe('the tab bar', () => {
+  const bar = () => document.querySelector<HTMLElement>('.bl-bottom-bar');
+  const tabButtons = () => [...document.querySelectorAll<HTMLElement>('.bl-bottom-tab')];
+
+  it('draws the tabs under the page, switches by replacing it, and the bar goes under a pushed screen', async () => {
+    const dispose = mount(() => navigationRoot(tabs, [], compose, screen), document.body);
+    try {
+      await settle();
+      expect(tabButtons().map((b) => b.getAttribute('aria-label'))).toEqual(['Home', 'Search']);
+      expect(tabButtons().map((b) => b.getAttribute('aria-selected'))).toEqual(['true', 'false']);
+      expect(shown()).toContain('home:');
+      tabButtons()[1]!.click();
+      await settle();
+      expect(location.pathname).toBe('/search');
+      expect(shown()).toContain('search:');
+      expect(tabButtons().map((b) => b.getAttribute('aria-selected'))).toEqual(['false', 'true']);
+      expect(navigationCanGoBack()).toBe(false);
+      // The bar's action goes to its route over the page, and the bar is covered.
+      document.querySelector<HTMLElement>('.bl-fab')!.click();
+      await settle();
+      expect(shown()).toContain('compose:');
+      expect(bar()!.hidden).toBe(true);
+      expect(document.querySelector('.bl-fab')!.getAttribute('aria-label')).toBe('Compose');
+      navigationBack();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(shown()).toContain('search:');
+      expect(bar()!.hidden).toBe(false);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('opens a link to a tab as that page alone', async () => {
+    history.replaceState(null, '', '/search');
+    const dispose = mount(() => navigationRoot(tabs, [], undefined, screen), document.body);
+    try {
+      await settle();
+      expect(shown()).toContain('search:');
+      expect(navigationCanGoBack()).toBe(false);
+      expect(tabButtons()[1]!.getAttribute('aria-selected')).toBe('true');
+    } finally {
+      dispose();
+    }
+  });
+});
+
+describe('an enum of names', () => {
+  it('gives the program its routes as the names the compiler emits for a case that holds no value', async () => {
+    installRoutes({ root: 'index', routes: { index: [], detail: [] }, tabs: [] });
+    history.replaceState(null, '', '/');
+    const seen: unknown[] = [];
+    const dispose = mount(
+      (() =>
+        navigationRoot([], [], undefined, (route: unknown) => {
+          seen.push(route);
+          return Text(String(route));
+        })) as never,
+      document.body,
+    );
+    await settle();
+    expect(seen).toEqual(['index']);
+    navigationPush('detail');
+    await settle();
+    expect(seen).toEqual(['index', 'detail']);
+    expect(location.pathname).toBe('/detail');
+    expect(navigationHref('detail')).toBe('/detail');
+    dispose();
+  });
+});
+
+describe('a page opened on a deep address', () => {
+  it('draws that route over the root, and back goes to the root', async () => {
+    history.replaceState(null, '', '/agents/p2');
+    const dispose = mount(() => navigationRoot([], [], undefined, screen), document.body);
+    try {
+      await settle();
+      expect(shown()).toContain('agents:');
+      expect(navigationCanGoBack()).toBe(true);
+      expect(location.pathname).toBe('/agents/p2');
+    } finally {
+      dispose();
+    }
+  });
+
+  it('says the page is not found for an address the app has no route for, and goes to the start from it', async () => {
+    history.replaceState(null, '', '/nowhere/at/all');
+    const dispose = mount(() => navigationRoot([], [], undefined, screen), document.body);
+    try {
+      await settle();
+      expect(document.querySelector('.bl-not-found-title')?.textContent).toBe('Page not found');
+      expect(document.querySelector('.bl-not-found-text')?.textContent).toBe('/nowhere/at/all');
+      // The address stays what was typed: a reload shows the same.
+      expect(location.pathname).toBe('/nowhere/at/all');
+      (document.querySelector('.bl-not-found-home') as HTMLElement).click();
+      await settle();
+      expect(location.pathname).toBe('/');
+      expect(shown()).toContain('home:');
+    } finally {
+      dispose();
+    }
+  });
+
+  it('follows the base the page is served under', async () => {
+    (globalThis as { __bloomApp?: unknown }).__bloomApp = { base: '/app/' };
+    try {
+      expect(routePath({ kind: 'c', id: '7' })).toBe('/app/c/7');
+      expect(routePath({ kind: 'home' })).toBe('/app/');
+      history.replaceState(null, '', '/app/c/7');
+      const dispose = mount(() => navigationRoot([], [], undefined, screen), document.body);
+      try {
+        await settle();
+        expect(shown()).toContain('c:7');
+        navigationPush({ kind: 'page', n: 3 });
+        await settle();
+        expect(location.pathname).toBe('/app/page/3');
+      } finally {
+        dispose();
+      }
+    } finally {
+      delete (globalThis as { __bloomApp?: unknown }).__bloomApp;
+    }
+  });
+});

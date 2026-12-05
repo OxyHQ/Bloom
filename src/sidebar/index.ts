@@ -33,7 +33,7 @@ export type {
   SidebarMenuGroup,
   SidebarMenuItem,
   SidebarMode,
-  SidebarContextualHeader,
+  SidebarContextualTopToolbar,
   SidebarModeSwitcherProps,
   SidebarNavItem,
   SidebarOnboardingCardProps,

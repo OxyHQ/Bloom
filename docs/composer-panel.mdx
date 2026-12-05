@@ -48,11 +48,14 @@ The panel is UI and interaction state only. Sending, streaming, uploading and mo
 
 Both composers take the pair. `busy` **without** `onStop` draws no stop at all: a labelled control wired to nothing is worse than no control. It is the same shape `AgentChatComposer` already uses.
 
+For the conversation field and its two layouts, see [Composer](/docs/composer).
+
 ## Exports
 
 | Export | What it is |
 |---|---|
-| `ComposerPanel` | The composer. |
+| `Composer` | The message field and its actions. |
+| `ComposerPanel` | The two-row agent panel. |
 | `ComposerAttachments` | `ComposerPanel` with a **simulated** sequential upload queue: files arriving with `progress: 0` land one after another. For demos and prototypes — real uploads pass their own `progress` to `ComposerPanel`. |
 | `ModelPicker` | The model picker on its own (provider rail, Quick Search, effort). |
 | `ComposerPanelStatusTab` | The status tab — branch, project folder, context meter. Pass it as `status`. |
@@ -242,6 +245,8 @@ The English defaults below — strings, placeholders, and the default permission
 `permissions` (with `permission` / `defaultPermission` / `onPermissionChange` / `onLearnMore`, the panel's own props) puts the panel's picker in the pill: the same `PermissionMenu`, so the described, iconed radio list opens upward from a compact chip after the add button. Unlike the panel there is NO default set; omit `permissions` (or pass `[]`) and the pill is the bare capsule. Below 640 wide the chip shrinks to its mode icon, still named "Permission: <mode>" with `aria-expanded`. Its panel is labelled by `labels.permissions` / `labels.permissionMode` / `labels.learnMore`, which default to the locale's. The mic, the stop / `emptyAction` / send slot and the dock are shared code (`ComposerTrailingActions`, `ComposerDock`) with the panel.
 
 ### The pill grows
+
+Set `autoGrow` to `false` for one visible line. The field keeps the full draft and scrolls while you type. With the default `autoGrow` value of `true`, `maxLines` sets the growth limit. Chat layouts use intrinsic sizing on browsers that support it.
 
 At the default text size the pill is 52px tall at rest. As the text wraps, the
 row grows to fit the measured field with 8px of space above and below it. The

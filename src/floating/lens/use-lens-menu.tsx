@@ -10,7 +10,6 @@ import {
   type ReactElement,
   type ReactNode,
   type RefObject,
-  createContext,
   useCallback,
   useContext,
   useEffect,
@@ -19,6 +18,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { InsideMenuTrigger, LensOriginContext, type LensOrigin } from './context';
 import { useTheme } from '../../theme/use-theme';
 import { tintedMenuSurface } from '../menu-surface-tint';
 import { useMenuPalette } from '../menu-palette';
@@ -218,31 +218,6 @@ export function useLensContent(provider: LensContentProvider | undefined, props:
     return () => provider.provide(null);
   }, [provider, draws, props]);
   return draws;
-}
-
-/** What a trigger's own surface looks like, so the menu can morph out of it. */
-export interface LensOrigin {
-  /** The trigger's fill (`#rrggbb` or `rgb(...)`). */
-  tint?: string;
-  /** The button's semantic colour, carried into the open menu. */
-  menuTint?: string;
-  /** The trigger's corner radius in dp. */
-  radius: number;
-}
-
-interface LensTriggerSurface {
-  report: (origin: LensOrigin | null) => void;
-  /** This button's local material is already drawn by its native menu host. */
-  ownsButtonPaint: boolean;
-}
-// A grouped control can share its glass, but two nested menu triggers each own their
-// animation. An overflow button inside a long-press area must never absorb that area.
-const InsideMenuTrigger = createContext(false);
-
-const LensOriginContext = createContext<LensTriggerSurface | null>(null);
-
-export function useLensTriggerSurface(): LensTriggerSurface | null {
-  return useContext(LensOriginContext);
 }
 
 interface LensTriggerProps {

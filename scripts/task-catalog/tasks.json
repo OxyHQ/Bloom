@@ -9,7 +9,7 @@
       "docs/compose-layouts.mdx",
       "docs/app-shell.mdx",
       "docs/screen.mdx",
-      "docs/page-header.mdx"
+      "docs/top-toolbar.mdx"
     ],
     "example": "docs/examples/workspace.tsx",
     "story": {
@@ -154,7 +154,7 @@
       "docs/compose-layouts.mdx",
       "docs/screen.mdx",
       "docs/list.mdx",
-      "docs/page-header.mdx"
+      "docs/top-toolbar.mdx"
     ],
     "example": "docs/examples/discovery.tsx",
     "story": {
@@ -191,7 +191,7 @@
       "docs/compose-layouts.mdx",
       "docs/grid.mdx",
       "docs/chart-cards.mdx",
-      "docs/page-header.mdx"
+      "docs/top-toolbar.mdx"
     ],
     "example": "docs/examples/dashboard.tsx",
     "story": {
@@ -201,7 +201,7 @@
       "observedIndex": "Storybook /index.json, 2026-11-08",
       "title": "Templates/Home Dashboard"
     },
-    "choose": "ResponsiveGrid chooses columns from its local host and preserves children while resizing. Use chart cards for data encoding and shared HeaderActions for semantic action overflow.",
+    "choose": "ResponsiveGrid chooses columns from its local host and preserves children while resizing. Use chart cards for data encoding and shared ToolbarActions for semantic action overflow.",
     "avoid": "Do not switch keyed chart trees at window breakpoints or measure every card height in React. A data table keeps its own horizontal scroll region; do not shrink global control size to fit it.",
     "ownership": {
       "state": "Application owns data, navigation, permissions and persistence. Stable panel IDs preserve UI identity.",

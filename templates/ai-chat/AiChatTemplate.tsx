@@ -26,7 +26,7 @@ import {
 } from '../../src/ai-chat';
 import { AppShell } from '../../src/app-shell/index.web';
 import { useAppShell } from '../../src/app-shell/hooks';
-import { PageHeader } from '../../src/page-header';
+import { TopToolbar } from '../../src/top-toolbar';
 import { Button } from '../../src/button/index.web';
 import { CodeBlock } from '../../src/code';
 import { ComposerLoader } from '../../src/composer-loader';
@@ -378,7 +378,7 @@ export function AiChatTemplate({ defaultScenario }: { defaultScenario: AiChatSce
     <View style={TEMPLATE_FRAME}>
       <AppShell
         variant="dashboard"
-        header={null}
+        topToolbar={null}
         contentMaxWidth="none"
         scroll="fixed"
         panels
@@ -395,7 +395,7 @@ export function AiChatTemplate({ defaultScenario }: { defaultScenario: AiChatSce
               id: 'conversation',
               minWidth: 320,
               resizable: true,
-              headerActions: (
+              toolbarActions: (
                 <Button.Group>
                   <Button
                     iconOnly
@@ -407,8 +407,8 @@ export function AiChatTemplate({ defaultScenario }: { defaultScenario: AiChatSce
               ),
               content: (
                 <AiChatContainer
-                  header={
-                    <TemplateChatHeader
+                  topToolbar={
+                    <TemplateChatTopToolbar
                       title={
                         scenario === 'image-generation'
                           ? 'Image generation'
@@ -527,10 +527,10 @@ export function AiChatTemplate({ defaultScenario }: { defaultScenario: AiChatSce
   );
 }
 
-function TemplateChatHeader({ title }: { title: string }) {
+function TemplateChatTopToolbar({ title }: { title: string }) {
   const shell = useAppShell();
   return (
-    <PageHeader
+    <TopToolbar
       title={title}
       safeArea={false}
       leading={

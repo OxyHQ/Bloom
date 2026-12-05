@@ -1,0 +1,205 @@
+/** @jest-environment jsdom */
+// The chrome a whole app asks of the DOM: the tab bar's style, a screen that takes the bar's place, a pushed screen that draws no Back,
+// the title's visual and layout, and an offset.
+jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
+
+import {
+  $r,
+  $signal,
+  installRoutes,
+  m$navigationBarBackButtonHidden,
+  m$offset,
+  m$lines,
+  m$onBack,
+  m$replacesBottomBar,
+  m$tabBarStyle,
+  m$title,
+  m$titleAction,
+  m$titleAppearance,
+  m$titleLayout,
+  m$titleVisual,
+  mount,
+  Text,
+  TopToolbar,
+  VStack,
+} from '../index';
+import { navigationPush, navigationRoot } from '../navigator';
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const tabs = [
+  { route: { kind: 'home' }, title: 'Home', icon: 'home' },
+  { route: { kind: 'chat' }, title: 'Chat', icon: 'chat' },
+];
+
+beforeEach(() => {
+  installRoutes(
+    {
+      root: 'home',
+      routes: { home: [], chat: [], detail: [] },
+      tabs: [
+        { case: 'home', title: 'Home', icon: 'home' },
+        { case: 'chat', title: 'Chat', icon: 'chat' },
+      ],
+    },
+    { home: ['M1 1', 'M2 2'], chat: ['M3 3'] },
+  );
+  history.replaceState(null, '', '/');
+  document.body.innerHTML = '';
+});
+
+describe('the tab bar', () => {
+  it('takes the style the stack names', async () => {
+    const dispose = mount(
+      (() =>
+        m$tabBarStyle(
+          navigationRoot(tabs, [], undefined, (route: string) =>
+            m$title(VStack(Text(route)), route),
+          ),
+          'bare',
+        )) as never,
+      document.body,
+    );
+    await settle();
+    expect(document.querySelector('.bl-bottom-bar')?.getAttribute('data-appearance')).toBe('bare');
+    dispose();
+  });
+
+  it('steps aside while the screen in front replaces it, and returns with the next one', async () => {
+    const dispose = mount(
+      (() =>
+        navigationRoot(tabs, [], undefined, (route: string) =>
+          route === 'chat' ? m$replacesBottomBar(VStack(Text('chat'))) : VStack(Text(route)),
+        )) as never,
+      document.body,
+    );
+    await settle();
+    const bar = document.querySelector('.bl-bottom-bar') as HTMLElement;
+    expect(bar.hidden).toBe(false);
+    document.querySelectorAll<HTMLElement>('.bl-bottom-tab')[1]?.click();
+    await settle();
+    expect(bar.hidden).toBe(true);
+    document.querySelectorAll<HTMLElement>('.bl-bottom-tab')[0]?.click();
+    await settle();
+    expect(bar.hidden).toBe(false);
+    dispose();
+  });
+});
+
+describe('a pushed screen', () => {
+  it('draws Back unless it asks for none', async () => {
+    const dispose = mount(
+      (() =>
+        navigationRoot([], [], undefined, (route: string) =>
+          route === 'detail'
+            ? m$navigationBarBackButtonHidden(m$title(VStack(Text('detail')), 'Detail'))
+            : m$title(VStack(Text(route)), route),
+        )) as never,
+      document.body,
+    );
+    await settle();
+    navigationPush('detail');
+    await settle();
+    expect(document.body.textContent).toContain('detail');
+    expect(document.querySelector('.bl-top-toolbar-back')).toBeNull();
+    dispose();
+  });
+});
+
+describe('the title', () => {
+  it('holds a visual over its text, in a layout and an appearance', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount(
+      (() =>
+        m$titleAppearance(
+          m$titleLayout(m$titleVisual(TopToolbar('Mira'), Text('portrait')), 'stacked'),
+          'capsule',
+        )) as never,
+      host,
+    );
+    const toolbar = host.querySelector('.bl-top-toolbar') as HTMLElement;
+    expect(toolbar.dataset.titleLayout).toBe('stacked');
+    expect(toolbar.dataset.titleAppearance).toBe('capsule');
+    const title = toolbar.querySelector('.bl-top-toolbar-title') as HTMLElement;
+    expect(title.firstElementChild?.className).toBe('bl-top-toolbar-visual');
+    expect(title.textContent).toBe('portraitMira');
+    dispose();
+  });
+});
+
+describe('a title action', () => {
+  const mountTitle = (action: unknown) => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount(
+      (() =>
+        (m$titleAction as never as (...a: unknown[]) => never)(
+          m$titleVisual(TopToolbar('Mira'), Text('portrait')),
+          ...(action as unknown[]),
+        )) as never,
+      host,
+    );
+    const title = host.querySelector('.bl-top-toolbar-title') as HTMLElement;
+    return { title, dispose };
+  };
+
+  it('makes the whole title (its visual and its text) one button, named by its label', () => {
+    const pressed = jest.fn();
+    const { title, dispose } = mountTitle(['Open Mira', pressed]);
+    expect(title.getAttribute('role')).toBe('button');
+    expect(title.getAttribute('tabindex')).toBe('0');
+    expect(title.getAttribute('aria-label')).toBe('Open Mira');
+    expect(title.classList.contains('bl-top-toolbar-title-action')).toBe(true);
+    (title.querySelector('.bl-top-toolbar-visual') as HTMLElement).click();
+    title.click();
+    expect(pressed).toHaveBeenCalledTimes(2);
+    dispose();
+  });
+
+  it('is pressed with Enter and Space too, and is named by its own text when it has no label', () => {
+    const pressed = jest.fn();
+    const { title, dispose } = mountTitle([pressed]);
+    expect(title.hasAttribute('aria-label')).toBe(false);
+    title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    title.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    title.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    expect(pressed).toHaveBeenCalledTimes(2);
+    dispose();
+  });
+});
+
+describe('an offset', () => {
+  it('draws the view displaced, and follows its value', async () => {
+    const [x, setX] = $signal('2px');
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount(
+      (() => m$offset(Text('badge'), $r(() => ({ x: x(), y: '4px' })) as never)) as never,
+      host,
+    );
+    const text = host.querySelector('.bl-text') as HTMLElement;
+    expect(text.style.transform).toBe('translate(2px, 4px)');
+    setX('6px');
+    await settle();
+    expect(text.style.transform).toBe('translate(6px, 4px)');
+    dispose();
+  });
+});
+
+void m$onBack;
+
+describe('a text that does not fit', () => {
+  it('ends in an ellipsis on one line, held to its column, and clamps at n lines', () => {
+    const one = m$lines(Text('A long line of text that does not fit'), 1);
+    expect(one.style.overflow).toBe('hidden');
+    expect(one.style.textOverflow).toBe('ellipsis');
+    expect(one.style.whiteSpace).toBe('nowrap');
+    // As wide as its column at most, and free to shrink inside a flex row: the two things that make the ellipsis appear.
+    expect(one.style.maxWidth).toBe('100%');
+    expect(['0', '0px']).toContain(one.style.minWidth);
+    const three = m$lines(Text('Another'), 3);
+    expect(three.style.display).toBe('-webkit-box');
+    expect(three.style.getPropertyValue('-webkit-line-clamp')).toBe('3');
+    expect(three.style.maxWidth).toBe('100%');
+  });
+});

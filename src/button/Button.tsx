@@ -7,7 +7,7 @@ import { useFontScale } from '../hooks/use-font-scale';
 import { controlHitInsets } from '../styles/hit-target';
 import { useLensFrame, withLens } from '../floating/lens/lens-frame';
 import { buttonMenuTint, usePublishMenuTriggerTint } from '../floating/menu-trigger-tint';
-import { useLensTriggerSurface } from '../floating/lens/use-lens-menu';
+import { useLensTriggerSurface } from '../floating/lens/context';
 import { compositeOnto } from '../surface/shared';
 import { useControlMaterial, useFloatingControl } from '../floating/lens/lens-material';
 import { useInLensBase } from '../floating/lens/native-lens';
@@ -844,6 +844,17 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
             shape={flatStyle?.borderCurve === 'continuous' ? SMOOTH : undefined}
           />
         ) : null}
+        {decoration != null && (
+          <View
+            pointerEvents="none"
+            accessible={false}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={styles.decoration}
+          >
+            {decoration}
+          </View>
+        )}
         <ButtonContent
           loading={loading && loadingIndicator !== null}
           gap={geometry.gap}
@@ -864,7 +875,6 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
             {loadingIndicator}
           </ButtonLoading>
         ) : null}
-        {decoration}
       </ButtonPressable>
     );
     // The lens takes the paint's fill (a solid control's) and radius.
@@ -890,6 +900,12 @@ const styles = StyleSheet.create({
   // A button without a height of its own: the content is its height.
   contentHugs: {
     flexGrow: 0,
+  },
+  decoration: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'visible',
   },
   loadingOverlay: {
     ...StyleSheet.absoluteFill,

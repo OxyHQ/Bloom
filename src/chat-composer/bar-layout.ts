@@ -1,14 +1,14 @@
 import type { ViewStyle } from 'react-native';
 import {
+  capsuleInset as CHAT_INSET,
   controlSize as CONTROL_SIZE,
   outerDiscSize as CHAT_DISC_SIZE,
 } from './composer-bar.generated';
 
 export const BAR_RADIUS = 24;
 export const BAR_PADDING = 6;
-export { CONTROL_SIZE, CHAT_DISC_SIZE };
+export { CONTROL_SIZE, CHAT_DISC_SIZE, CHAT_INSET };
 export const CHAT_FIELD_RADIUS = CHAT_DISC_SIZE / 2;
-export const CHAT_INSET = (CHAT_DISC_SIZE - CONTROL_SIZE) / 2;
 
 export const chatFieldSlot = {
   flexGrow: 1,

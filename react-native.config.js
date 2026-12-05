@@ -6,7 +6,6 @@ module.exports = {
         packageImportPath: 'import so.oxy.bloom.BloomPackage;',
         packageInstance: 'new BloomPackage()',
       },
-      ios: null,
     },
   },
 };

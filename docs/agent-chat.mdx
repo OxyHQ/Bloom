@@ -1,6 +1,6 @@
 ---
 title: AgentChat
-description: The agent chat workspace — overlaid header with share and chat actions, a streamed transcript, the pill composer with its light band, and the history rail with an account menu.
+description: The agent chat workspace — overlaid top toolbar with share and chat actions, a streamed transcript, the pill composer with its light band, and the history rail with an account menu.
 order: 100
 ---
 
@@ -10,10 +10,10 @@ The chat workspace: transcript, composer and history rail in one. It has no side
 
 | Export | What it is |
 | --- | --- |
-| `AgentChat` | The workspace: chat card (header, transcript, composer) beside the history rail |
+| `AgentChat` | The workspace: chat card (top toolbar, transcript, composer) beside the history rail |
 | `AgentChatMessage` | One turn — the user bubble, or an assistant reply with copy / read-aloud / timestamp |
 | `AgentChatComposer` | The 52px pill composer and its status row, wrapped in `ComposerLoader` |
-| `AgentChatActions` | The header's share button and "more" menu |
+| `AgentChatActions` | The top toolbar's share button and "more" menu |
 | `AgentChatHistory` | The 260px history rail: new chat, recent threads, account strip |
 
 ```tsx
@@ -43,10 +43,10 @@ const { messages, status, sendMessage, stop } = useChat({ transport });
 Give it a sized parent — it fills it (`flex: 1`); a 12px page frame on `background-full` is a good default.
 
 The workspace uses `AppShell panelLayout` with stable `conversation` and `history`
-panels. Its conversation declares `Screen scroll="auto"`, with `PageHeader` in
-`header`, the shared composer in `bottomBar` through `PageFooter`, and
+panels. Its conversation declares `Screen scroll="auto"`, with `TopToolbar` in
+`topToolbar`, the shared composer in `bottomBar` through `BottomToolbar`, and
 `ScreenScrollView` for the transcript. The shell supplies panel framing and the
-local viewport; header/footer clearances and scroll state belong to Screen.
+local viewport; top and bottom toolbar clearances and scroll state belong to Screen.
 History visibility resolves against the shell container, retaining its mounted
 state when it becomes hidden. Standalone `AgentChatHistory` retains its own frame.
 
@@ -64,14 +64,14 @@ What the component still owns is interaction state: the composer text (uncontrol
 
 ## Anatomy
 
-### Header
+### Top toolbar
 
-`PageHeader` renders the title and floating action islands above the transcript.
-`headerLeading` accepts navigation controls. The title defaults to the active
-thread's title; `title` overrides it. `headerIdentity` accepts an avatar/name
+`TopToolbar` renders the title and floating action islands above the transcript.
+`topToolbarLeading` accepts navigation controls. The title defaults to the active
+thread's title; `title` overrides it. `topToolbarIdentity` accepts an avatar/name
 composition such as `AgentProfile` and defaults to centered alignment;
-`headerTitleAlign` can override that alignment. The composed identity determines
-header height. `AgentChatActions` uses the shared `Button.Group` and menu trigger.
+`topToolbarTitleAlign` can override that alignment. The composed identity determines
+top toolbar height. `AgentChatActions` uses the shared `Button.Group` and menu trigger.
 
 ### Transcript
 
@@ -100,14 +100,14 @@ a line break, and IME composition does not submit.
 
 ### AgentChatHistory
 
-260 wide, `p 12`, 24px between "New chat", the list and the footer. The workspace shell owns its surface and corners; the standalone history supplies its own frame.
+260 wide, `p 12`, 24px between "New chat", the list and the bottom toolbar. The workspace shell owns its surface and corners; the standalone history supplies its own frame.
 
 - **Threads** — radius 10; the active row, a row whose menu is open, and a hovered row share the `background-secondary-hover` fill, so hovering previews selecting. Unread rows carry a 6px dot and primary text. A 28px trailing slot holds the compact age (`now`, `34m`, `5h`, `3d`; `formatAge`) and, stacked on it, the `⋮` trigger — the age steps aside on hover or keyboard focus, never both at once. The menu offers Rename (inline field; Enter or blur commits the trimmed title, Escape cancels), Mark as unread and Delete, each shown only when its callback is set.
 - **Search** — `query` with `onQueryChange` draws the conversation-list search pill (`ChatSearchField`, its clear button included) under "New chat", 12px below it. The rail filters nothing: pass the threads that match, and an `empty` label that says nothing did. `labels.search` replaces the field's own localized placeholder.
 - **Sections** — a thread's `group` ("Today", "Previous 7 Days") captions a run of contiguous threads that share it, in the caption style "Recent" uses (12px above every caption but the first). The order is yours; with any `group` set, the captions replace "Recent".
 - **Paging** — `onEndReached` fires once each time the reader comes within `onEndReachedThreshold` (200) of the end, and re-arms when they leave it. `after` draws under the last row (a spinner while the next page arrives); with it, an empty list draws no empty line.
 - **`framed={false}`** fills its container and paints nothing of its own: no 260 width, no radius, no surface. It is what the workspace uses for its own rail, and what a history shown inside a panel that already owns the surface (a browser's chat sidebar, toggled between its thread and its history) wants.
-- **Footer** — a 1px `separator-border` rule, the account trigger (`account`: avatar + name) and the 24px export disc (`onExport`; disabled with no threads). The account menu opens upward: "Usage left" (`usage`) expands in place to measured rows and "Upgrade" (`onUpgrade`), then `accountItems`, a divider and "Log out" (`onLogOut`).
+- **Bottom toolbar** — a 1px `separator-border` rule, the account trigger (`account`: avatar + name) and the 24px export disc (`onExport`; disabled with no threads). The account menu opens upward: "Usage left" (`usage`) expands in place to measured rows and "Upgrade" (`onUpgrade`), then `accountItems`, a divider and "Log out" (`onLogOut`).
 
 ## Platforms
 
@@ -117,7 +117,7 @@ On **native**:
 
 - There is no hover, so the assistant action row simply shows (except while streaming), and a thread row's `⋮` trigger is transparent over the age — pressing the slot still opens the menu, as expected on touch.
 - Copy and read aloud render only when `onCopyMessage` / `onReadAloud` are given or a default exists: copy defaults to Bloom's clipboard (`writeClipboardText` — the browser's, or `expo-clipboard` on native), read aloud to `speechSynthesis` on the web. Share defaults to the Web Share sheet or the clipboard on web and does nothing on native without `onShare`.
-- Header materials follow PageHeader; message lines animate without the blur.
+- Top toolbar materials follow TopToolbar; message lines animate without the blur.
 
 ## Language
 
@@ -125,9 +125,9 @@ Every default string — names, placeholders, the empty state and its suggestion
 
 ## Design notes
 
-- **Pill rule** — the header, message and row-menu icon buttons are circles, per Bloom's full-radius rule for button-like controls. Rows, cards and the model chip keep a smaller corner radius.
+- **Pill rule** — the top toolbar, message and row-menu icon buttons are circles, per Bloom's full-radius rule for button-like controls. Rows, cards and the model chip keep a smaller corner radius.
 - **No press scale** anywhere; hover is colour only.
 - **No native `title` tooltips** on icon buttons — the accessible names are kept, the browser tooltip is not.
-- **App navigation left out** — a sidebar navigation with its phone drawer, plan/upgrade prompts and a setup notice aren't included. Use `headerLeading`, your own layout, and `emptyState`.
+- **App navigation left out** — a sidebar navigation with its phone drawer, plan/upgrade prompts and a setup notice aren't included. Use `topToolbarLeading`, your own layout, and `emptyState`.
 - **No markdown or code rendering** — replies render as plain paragraphs.
 - **The rail's visibility** — it shows when `threads` is given and the shell container is at least 1280px wide, or as `showHistory` says. The modular layout keeps only the conversation when the panels’ minimum widths cannot fit.

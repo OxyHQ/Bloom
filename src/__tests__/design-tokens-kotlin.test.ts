@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { nativeProgressiveEdgeFiles } from '../../scripts/native-progressive-edge';
 import { KOTLIN_THEME_PATH, renderBloomThemeKotlin } from '../../scripts/native-theme-kotlin';
 import { APP_COLOR_NAMES } from '../theme/color-presets';
 
@@ -27,3 +28,10 @@ describe('the native runtime theme is generated, not maintained', () => {
     );
   });
 });
+
+it.each(Object.entries(nativeProgressiveEdgeFiles()))(
+  'uses the shared progressive blur curve in %s',
+  (path, expected) => {
+    expect(readFileSync(join(REPO_ROOT, path), 'utf8')).toBe(expected);
+  },
+);

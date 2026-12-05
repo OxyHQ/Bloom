@@ -40,7 +40,7 @@ function panelOf(node: Node, navigator: ReactNode): AppShellPanelDefinition {
   const resizable = values.resizable as boolean | Binding<number> | undefined;
   const width = Array.isArray(resizable) ? resizable : undefined;
   const sticky = values.sticky as string | false | undefined;
-  const footer = node.modifiers.find((modifier) => modifier.kind === 'footer');
+  const bottomToolbar = node.modifiers.find((modifier) => modifier.kind === 'bottomToolbar');
   return defined({
     id,
     role: values.panelRole as PanelRole | undefined,
@@ -61,7 +61,10 @@ function panelOf(node: Node, navigator: ReactNode): AppShellPanelDefinition {
     hideBelow: values.hideBelow as AppShellPanelDefinition['hideBelow'],
     appearance: values.panelAppearance as AppShellPanelDefinition['appearance'],
     chrome: values.panelChrome as AppShellPanelDefinition['chrome'],
-    bottomBar: footer && 'content' in footer ? toElement(footer.content as Child) : undefined,
+    bottomBar:
+      bottomToolbar && 'content' in bottomToolbar
+        ? toElement(bottomToolbar.content as Child)
+        : undefined,
   });
 }
 

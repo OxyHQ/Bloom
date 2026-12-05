@@ -125,8 +125,8 @@ const chats: ParityCase[] = [
           title: 'Headline',
           status: 'ready',
           onSubmit: press,
-          headerLeading: L.Text('Back'),
-          headerIdentity: L.Text('Ana'),
+          topToolbarLeading: L.Text('Back'),
+          topToolbarIdentity: L.Text('Ana'),
           messageLabels: { copy: 'Copy' },
         }).titleAlign(align),
       ),
@@ -136,10 +136,10 @@ const chats: ParityCase[] = [
         title="Headline"
         status="ready"
         onSubmit={press}
-        headerLeading={<Text>Back</Text>}
-        headerIdentity={<Text>Ana</Text>}
+        topToolbarLeading={<Text>Back</Text>}
+        topToolbarIdentity={<Text>Ana</Text>}
         messageLabels={{ copy: 'Copy' }}
-        headerTitleAlign={align}
+        topToolbarTitleAlign={align}
       />
     ),
   })),

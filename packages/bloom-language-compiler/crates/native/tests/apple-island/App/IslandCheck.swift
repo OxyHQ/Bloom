@@ -11,13 +11,16 @@ struct IslandCheck: App {
     IslandKeyedSuggestions__register()
     NewSkill__register()
     ControlFace__register()
+    BloomIslands.register("KeyboardPowerCheck") { _, _ in AnyView(KeyboardPowerCheck()) }
     registerMeasuredNote()
     registerHostedPanel()
   }
 
   var body: some Scene {
     WindowGroup {
-      if ProcessInfo.processInfo.arguments.contains("-settings-select") {
+      if ProcessInfo.processInfo.arguments.contains("-keyboard-power") {
+        KeyboardPowerHost()
+      } else if ProcessInfo.processInfo.arguments.contains("-settings-select") {
         ChoicesCheckScreen()
       } else if ProcessInfo.processInfo.arguments.contains("-host-slots") {
         HostedPanelCheck()
@@ -143,6 +146,29 @@ private struct PressCheck: View {
         .bloomOnPress { opens += 1 }
         .bloomOnLongPress { holds += 1 }
       SwiftUI.Text("\(opens) opens, \(holds) holds").accessibilityIdentifier("receipts")
+    }
+  }
+}
+
+private struct KeyboardPowerCheck: View {
+  @State private var open = false
+  var body: some View {
+    SwiftUI.Button("Power") { open = true }
+      .background(KeyboardOverlay($open) {
+        SwiftUI.Button("Pick power") { open = false }
+          .frame(maxWidth: .infinity, minHeight: 50)
+      })
+  }
+}
+
+private struct KeyboardPowerHost: View {
+  @State private var draft = ""
+  var body: some View {
+    SwiftUI.VStack {
+      BloomIslandRoot(name: "KeyboardPowerCheck", props: "{}") { _, _ in }
+        .frame(width: 90, height: 44).clipped()
+      SwiftUI.TextField("Draft", text: $draft)
+      Spacer()
     }
   }
 }

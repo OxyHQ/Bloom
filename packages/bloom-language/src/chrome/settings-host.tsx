@@ -75,7 +75,7 @@ export function SettingsHost({ node, render, press }: NodeHostProps) {
     page: selection?.[0],
     onPageChange: selection?.[1],
     initialView: values.initialView as SettingsView | undefined,
-    headerPresentation: values.presentation as SettingsModalProps['headerPresentation'],
+    topToolbarPresentation: values.presentation as SettingsModalProps['topToolbarPresentation'],
     testID: values.testID as string | undefined,
   });
   return <SettingsModal {...props} />;

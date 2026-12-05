@@ -147,7 +147,7 @@ test('a cold link to a sheet stays open after the pager reports its first page',
   link.initial = 'demo://about';
   const table = bloomRouter(spec);
   registerNavigation(table);
-  const app = navigationRoot((route: Route) => Text(tagOf(route)));
+  const app = navigationRoot([], [], undefined, (route: Route) => Text(tagOf(route)));
   let r: ReactTestRenderer | undefined;
   await act(async () => {
     r = TestRenderer.create(toElement(app));

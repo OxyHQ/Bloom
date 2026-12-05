@@ -6,7 +6,7 @@
 export { ChatBackground } from './ChatBackground';
 export { ChatDateHeader } from './ChatDateHeader';
 export { ChatEmptyState } from './ChatEmptyState';
-export { ChatHeader } from './ChatHeader';
+export { ChatTopToolbar } from './ChatTopToolbar';
 export { ChatInfoPanel } from './ChatInfoPanel.web';
 export { ChatSplitLayout } from './ChatSplitLayout.web';
 export { PinnedMessageBar } from './PinnedMessageBar';
@@ -15,7 +15,7 @@ export {
   chatBackgroundExtremes,
   chatBackgroundReferenceSurfaces,
   CHAT_COMPACT_BREAKPOINT,
-  CHAT_HEADER_HEIGHT,
+  CHAT_TOP_TOOLBAR_HEIGHT,
   CHAT_INFO_PANE_WIDTH,
   CHAT_LIST_PANE_WIDTH,
   CHAT_SPLIT_BREAKPOINT,
@@ -30,9 +30,9 @@ export type {
   ChatDateHeaderPlacement,
   ChatDateHeaderProps,
   ChatEmptyStateProps,
-  ChatHeaderMarker,
-  ChatHeaderProps,
-  ChatHeaderStatusTone,
+  ChatTopToolbarMarker,
+  ChatTopToolbarProps,
+  ChatTopToolbarStatusTone,
   ChatIconComponent,
   ChatInfoAction,
   ChatInfoPanelProps,

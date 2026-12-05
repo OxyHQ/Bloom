@@ -1,3 +1,4 @@
+import type { Surface as PlateSurface } from '../surface/Surface';
 /**
  * The message input bar of a person-to-person chat: a radius-24 pill with a
  * left attach button, an autosizing field, an emoji button and a right control
@@ -8,6 +9,7 @@
  * app owns drafts per conversation and a composer that kept its own would lose
  * them on every navigation.
  */
+import { useKeyboardImage } from './keyboard-content/use-keyboard-image';
 import React, { type ComponentRef, useCallback, useMemo, useRef, useState } from 'react';
 import {
   StyleSheet,
@@ -32,9 +34,9 @@ import { RiForbidLine } from '../icons/remix/RiForbidLine';
 import { RiMic2Line } from '../icons/remix/RiMic2Line';
 import { RiSendPlaneLine } from '../icons/remix/RiSendPlaneLine';
 import { useControllableState } from '../hooks/use-controllable-state';
-import { useTextareaAutosize } from '../hooks/use-textarea-autosize';
+import { useIntrinsicFieldSizing, useTextareaAutosize } from '../hooks/use-textarea-autosize';
 import { ChatComposerBar, ChatComposerControl } from './ChatComposerBar';
-import { composerAction } from './composer-bar.generated';
+import { composerAction, composerLineLimit } from './composer-bar.generated';
 import { CHAT_DISC_SIZE, chatFieldSlot, separatedChatFieldSlot } from './bar-layout';
 import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
@@ -64,10 +66,12 @@ const SWAP_CSS_EASING = 'cubic-bezier(0, 0, 0.2, 1)';
 
 /** Platform dependencies are bound once; shared rendering adds no wrapper. */
 export function createChatComposer({
+  Surface,
   ComposerAttachmentStrip,
   ComposerIconButton,
   SuggestionList,
 }: {
+  Surface: typeof PlateSurface;
   ComposerAttachmentStrip: typeof ComposerAttachmentStripComponent;
   ComposerIconButton: typeof ComposerIconButtonComponent;
   SuggestionList: typeof SuggestionListComponent;
@@ -149,6 +153,7 @@ export function createChatComposer({
     onSend,
     sendOn = 'enter',
     maxLines = DEFAULT_MAX_LINES,
+    autoGrow = true,
     minLines = 1,
     disabled = false,
     notice,
@@ -177,6 +182,9 @@ export function createChatComposer({
     onEditLast,
     showKeyboardHint = false,
     inputRef,
+    onKeyboardImage,
+    onKeyboardImageError,
+    keyboardImageScope,
     onFocus,
     onBlur,
     labels: labelOverrides,
@@ -204,13 +212,19 @@ export function createChatComposer({
       onChange: onValueChange,
     });
 
+    const setKeyboardEditor = useKeyboardImage(
+      onKeyboardImage,
+      onKeyboardImageError,
+      keyboardImageScope,
+    );
     const localRef = useRef<ComponentRef<typeof TextInput> | null>(null);
     const setFieldRef = useCallback(
       (node: ComponentRef<typeof TextInput> | null) => {
         localRef.current = node;
+        setKeyboardEditor(node);
         if (inputRef) inputRef.current = node;
       },
-      [inputRef],
+      [inputRef, setKeyboardEditor],
     );
 
     const requestedLineHeight = StyleSheet.flatten(inputStyle)?.lineHeight;
@@ -220,22 +234,14 @@ export function createChatComposer({
       requestedLineHeight > 0
         ? requestedLineHeight
         : LINE_HEIGHT;
-    const minHeight = Math.max(1, minLines) * lineHeight;
-    const maxHeight = Math.max(1, minLines, maxLines) * lineHeight;
+    const minHeight = composerLineLimit(autoGrow, minLines) * lineHeight;
+    const maxHeight = composerLineLimit(autoGrow, Math.max(minLines, maxLines)) * lineHeight;
     const [contentHeight, setContentHeight] = useState(minHeight);
     const height = Math.min(maxHeight, Math.max(minHeight, contentHeight));
 
-    /**
-     * Web autosize measures the node, native reads `onContentSizeChange`.
-     *
-     * They are not interchangeable: react-native-web reports `scrollHeight`,
-     * which never falls below the height already applied, so a field grown to six
-     * lines and then emptied would stay six lines tall. `useTextareaAutosize`
-     * collapses the node to measure it only when the draft may have got SHORTER —
-     * collapsing on every keystroke re-laid-out the whole page three times a key.
-     */
+    const intrinsic = useIntrinsicFieldSizing(IS_WEB);
     useTextareaAutosize(localRef, text, {
-      enabled: IS_WEB,
+      enabled: IS_WEB && autoGrow && !intrinsic,
       height,
       minHeight,
       onMeasure: setContentHeight,
@@ -391,6 +397,7 @@ export function createChatComposer({
 
         {recorder ?? (
           <ChatComposerBar
+            plateSurface={Surface}
             separatedControls={separate}
             leadingControl={attachControl}
             innerAction={showSend ? sendControl : null}
@@ -443,18 +450,20 @@ export function createChatComposer({
                     value={text}
                     onChangeText={setText}
                     onKeyPress={onKeyPress}
-                    onContentSizeChange={onContentSizeChange}
+                    onContentSizeChange={IS_WEB || !autoGrow ? undefined : onContentSizeChange}
                     onFocus={onFocus}
                     onBlur={onBlur}
                     placeholder={placeholder}
                     placeholderTextColor={palette.textPlaceholder}
                     selectionColor={palette.accent}
                     cursorColor={palette.accent}
-                    scrollEnabled={height >= maxHeight}
+                    scrollEnabled={intrinsic || height >= maxHeight}
                     style={[
                       {
                         width: '100%',
-                        height,
+                        ...(intrinsic
+                          ? { fieldSizing: 'content', minHeight, overflowY: 'auto' }
+                          : { height }),
                         maxHeight,
                         padding: 0,
                         margin: 0,

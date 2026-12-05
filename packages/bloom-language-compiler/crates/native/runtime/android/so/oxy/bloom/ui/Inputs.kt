@@ -95,6 +95,108 @@ import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 /** `.keyboard()`: the keyboard a text input asks for (React Native's `keyboardType`). */
 enum class Keyboard { default, emailAddress, numeric, numberPad, decimalPad, phonePad, url, webSearch }
 
+/** The top toolbar and its search share presentation while the text remains the caller's binding. */
+internal val LocalTopToolbarSearch = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
+
+/**
+ * `Search($query)`: Bloom's search field (src/search), the field presentation: a [TextField] shell
+ * that is a pill, 44 tall under a finger (Bloom's touch target; 36 is its look on a pointer), the
+ * magnifying glass first, and the ✕ while it has text, which calls `.onClearText` and keeps the
+ * focus. Its name is `.label()` (the system's "Search" by default), its placeholder too unless
+ * `.placeholder()` says otherwise. The return key is the search key: it runs `.onSubmit` and leaves
+ * the field. No autocorrect and no capitals unless asked; a press that focuses it selects its text.
+ *
+ * `.collapsible()` draws the top toolbar's search button until `.presented` (or the button) opens
+ * the field, and in a bottom toolbar or a button group the field is the toolbar's own plate.
+ */
+@Composable
+fun Search(
+  text: Binding<String>,
+  label: String? = null,
+  placeholder: String? = null,
+  size: ControlSize = ControlSize.md,
+  disabled: Boolean = false,
+  keyboard: Keyboard? = null,
+  inputMode: InputMode? = null,
+  autocapitalize: Autocapitalize? = null,
+  autocorrect: Boolean? = null,
+  submitLabel: SubmitLabel? = null,
+  onSubmit: (() -> Unit)? = null,
+  onClearText: (() -> Unit)? = null,
+  autoFocus: Boolean = false,
+  maxLength: Long? = null,
+  focused: Binding<Boolean>? = null,
+  editable: Boolean = true,
+  collapsible: Boolean = false,
+  presented: Binding<Boolean>? = null,
+  modifier: Modifier = Modifier,
+) {
+  val topToolbar = LocalTopToolbarSearch.current
+  val local = topToolbar ?: androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+  val open = collapsible && (presented?.value ?: local.value)
+  if (topToolbar != null && presented != null) androidx.compose.runtime.SideEffect { topToolbar.value = open }
+  val change: (Boolean) -> Unit = { value -> if (presented != null) presented.set(value) else local.value = value }
+  val searchName = label ?: androidx.compose.ui.res.stringResource(android.R.string.search_go)
+  val cancel = androidx.compose.ui.res.stringResource(android.R.string.cancel)
+  val trigger = remember { FocusRequester() }
+  var restore by remember { mutableStateOf(false) }
+  val dismiss = { restore = true; change(false) }
+  androidx.activity.compose.BackHandler(open) { dismiss() }
+  if (collapsible && !open) {
+    Box(modifier.focusRequester(trigger)) { TopToolbarIconButton(Icons.search, searchName, !disabled) { change(true) } }
+    if (restore) LaunchedEffect(Unit) { trigger.requestFocus(); restore = false }
+    return
+  }
+  val inBottomToolbar = LocalFloatingBottomToolbarInput.current
+  val inGroup = LocalButtonGroup.current
+  if (!open && !inBottomToolbar && !inGroup) {
+    FieldInput(
+      text, searchName, placeholder ?: searchName, size, disabled, invalid = false, icon = Icons.search,
+      trailingIcon = null, keyboard = keyboard, inputMode = inputMode, autocapitalize = autocapitalize,
+      autocorrect = autocorrect, contentType = null, submitLabel = submitLabel, onSubmit = onSubmit,
+      autoFocus = autoFocus, maxLength = maxLength, focused = focused, editable = editable,
+      revealable = false, secure = false, shape = CircleShape, minHeight = SEARCH_TOUCH_HEIGHT,
+      search = true, onClearText = onClearText, modifier = modifier,
+    )
+    return
+  }
+  val ownsPlate = inBottomToolbar && !inGroup
+  var editing by remember { mutableStateOf(false) }
+  val focusManager = LocalFocusManager.current
+  val focusBinding = if (ownsPlate) Binding({ focused?.get() ?: editing }, { value ->
+    editing = value
+    if (focused != null && focused.get() != value) focused.set(value)
+  }) else focused
+  Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    val plate = if (ownsPlate) Modifier.weight(1f).bloomGlass(GlassValue.regular).padding(vertical = Space.xs)
+      else Modifier.weight(1f)
+    CompositionLocalProvider(LocalButtonGroup provides (inGroup || ownsPlate), LocalBottomToolbarSearchControls provides ownsPlate) {
+      Row(plate, verticalAlignment = Alignment.CenterVertically) {
+        if (open && !ownsPlate) TopToolbarIconButton(Icons.close, cancel, dismiss)
+        TextField(
+          text, label = searchName, placeholder = placeholder ?: searchName, size = size,
+          disabled = disabled, keyboard = keyboard, inputMode = inputMode, autocapitalize = autocapitalize,
+          autocorrect = autocorrect, submitLabel = submitLabel ?: SubmitLabel.search, onSubmit = onSubmit,
+          autoFocus = autoFocus || open, maxLength = maxLength, focused = focusBinding, editable = editable,
+          modifier = Modifier.weight(1f),
+          icon = if (inBottomToolbar) Icons.search else null, bare = inBottomToolbar || inGroup,
+        )
+        if (!ownsPlate && text.value.isNotEmpty() && onClearText != null) {
+          TopToolbarIconButton(Icons.close, "Clear search query", !disabled, onClearText)
+        }
+      }
+    }
+    if (ownsPlate && editing) {
+      Spacer(Modifier.width(Space.sm))
+      TopToolbarIconButton(Icons.close, cancel, !disabled) {
+        if (onClearText != null) onClearText() else text.set("")
+        focusManager.clearFocus()
+        if (open) dismiss()
+      }
+    }
+  }
+}
+
 /** `.inputMode()`: the kind of text it takes; it wins over `.keyboard()`, as in React Native. */
 enum class InputMode { none, text, decimal, numeric, tel, search, email, url }
 
@@ -426,10 +528,11 @@ fun TextField(
   revealable: Boolean = false,
   secure: Boolean = false,
   modifier: Modifier = Modifier,
+  bare: Boolean = false,
 ) = FieldInput(
   text, label, placeholder, size, disabled, invalid, icon, trailingIcon, keyboard, inputMode,
   autocapitalize, autocorrect, contentType, submitLabel, onSubmit, autoFocus, maxLength, focused,
-  editable, revealable, secure, modifier = modifier,
+  editable, revealable, secure, modifier = modifier, bare = bare,
 )
 
 /**
@@ -466,6 +569,7 @@ internal fun FieldInput(
   search: Boolean = false,
   onClearText: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
+  bare: Boolean = false,
 ) {
   val field = LocalFieldControl.current
   val isInvalid = invalid || field?.invalid == true
@@ -527,13 +631,21 @@ internal fun FieldInput(
     isDisabled -> palette.iconDisabled
     else -> palette.icon
   }
-  val valueStyle = inputStyle(if (size == ControlSize.xs) Font.caption1Regular else Font.bodyRegular, textColor)
+  val inPlate = bare && LocalBottomToolbarSearchControls.current
+  val valueStyle = if (inPlate) {
+    textStyleOf(Font.body, TextUnit.Unspecified).copy(color = textColor, fontFamily = BloomFonts.sans())
+  } else inputStyle(if (size == ControlSize.xs) Font.caption1Regular else Font.bodyRegular, textColor)
   val name = field?.label ?: label
   val autofill = contentType?.autofill()
     ?: if (secure && contentType == null) androidx.compose.ui.autofill.ContentType.Password else null
-  var shell = modifier.fillMaxWidth().height(h).bloomMaterial(shape, fill)
-  if (!isInvalid) shell = shell.border(1.dp, palette.restBorder, shape)
-  shell = shell.border(2.dp, ring, shape)
+  var shell = modifier.fillMaxWidth()
+  if (bare) {
+    shell = shell.heightIn(min = h)
+  } else {
+    shell = shell.height(h).bloomMaterial(shape, fill)
+    if (!isInvalid) shell = shell.border(1.dp, palette.restBorder, shape)
+    shell = shell.border(2.dp, ring, shape)
+  }
   Row(
     shell.padding(horizontal = fieldPadding(size)),
     verticalAlignment = Alignment.CenterVertically,
@@ -541,7 +653,12 @@ internal fun FieldInput(
     if (icon != null) {
       Icon(icon, IconSize.md, iconColor, Modifier.padding(end = 2.dp))
     }
-    Box(Modifier.weight(1f).fillMaxHeight().padding(start = 4.dp), contentAlignment = Alignment.CenterStart) {
+    val contentHeight = when {
+      inPlate -> Modifier.padding(vertical = Space.sm)
+      bare -> Modifier
+      else -> Modifier.fillMaxHeight()
+    }
+    Box(Modifier.weight(1f).then(contentHeight).padding(start = 4.dp), contentAlignment = Alignment.CenterStart) {
       if (value.isEmpty() && placeholder != null) {
         BasicText(placeholder, style = valueStyle.copy(color = placeholderColor), maxLines = 1)
       }
@@ -682,42 +799,6 @@ fun SecureField(
   text, label, placeholder, size, disabled, invalid, icon, trailingIcon, keyboard, inputMode,
   autocapitalize, autocorrect, contentType, textContentType, submitLabel, onSubmit, autoFocus,
   maxLength, focused, editable, revealable, secure = true, modifier = modifier,
-)
-
-/**
- * `Search($query)`: Bloom's search field (src/search), the field presentation: a [TextField] shell
- * that is a pill, 44 tall under a finger (Bloom's touch target; 36 is its look on a pointer), the
- * magnifying glass first, and the ✕ while it has text, which calls `.onClearText` and keeps the
- * focus. Its name is `.label()` ("Search" by default), its placeholder too unless `.placeholder()`
- * says otherwise. The return key is the search key: it runs `.onSubmit` and leaves the field. No
- * autocorrect and no capitals unless asked; a press that focuses it selects its text.
- */
-@Composable
-fun Search(
-  text: Binding<String>,
-  label: String = "Search",
-  placeholder: String? = label,
-  size: ControlSize = ControlSize.md,
-  disabled: Boolean = false,
-  keyboard: Keyboard? = null,
-  inputMode: InputMode? = null,
-  autocapitalize: Autocapitalize? = null,
-  autocorrect: Boolean? = null,
-  submitLabel: SubmitLabel? = null,
-  onSubmit: (() -> Unit)? = null,
-  onClearText: (() -> Unit)? = null,
-  autoFocus: Boolean = false,
-  maxLength: Long? = null,
-  focused: Binding<Boolean>? = null,
-  editable: Boolean = true,
-  modifier: Modifier = Modifier,
-) = FieldInput(
-  text, label, placeholder, size, disabled, invalid = false, icon = Icons.search, trailingIcon = null,
-  keyboard = keyboard, inputMode = inputMode, autocapitalize = autocapitalize, autocorrect = autocorrect,
-  contentType = null, submitLabel = submitLabel, onSubmit = onSubmit, autoFocus = autoFocus,
-  maxLength = maxLength, focused = focused, editable = editable, revealable = false, secure = false,
-  shape = CircleShape, minHeight = SEARCH_TOUCH_HEIGHT, search = true, onClearText = onClearText,
-  modifier = modifier,
 )
 
 /**

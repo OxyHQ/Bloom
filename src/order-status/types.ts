@@ -24,7 +24,7 @@ export type OrderStatusDensity = 'comfortable' | 'compact';
 
 /**
  * `vertical` stacks the steps with their notes; `horizontal` lays them on one
- * rail for a wide header. One component, because the DATA is identical and a
+ * rail for a wide top toolbar. One component, because the DATA is identical and a
  * screen that switches at a breakpoint must not switch components.
  */
 export type OrderStatusOrientation = 'vertical' | 'horizontal';

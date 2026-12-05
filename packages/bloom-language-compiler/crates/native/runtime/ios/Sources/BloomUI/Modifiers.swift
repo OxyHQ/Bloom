@@ -117,6 +117,11 @@ extension View {
   public func bloomDisabled(_ disabled: Bool = true) -> some View {
     self.disabled(disabled)
   }
+
+  /// `.haptics(false)`: nothing inside plays a haptic (`HapticModifier` asks `bloomHapticsEnabled`).
+  public func bloomHaptics(_ enabled: Bool) -> some View {
+    environment(\.bloomHapticsEnabled, enabled)
+  }
 }
 
 // ---- layout -------------------------------------------------------------------------

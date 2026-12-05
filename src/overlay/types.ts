@@ -40,6 +40,8 @@ export interface OverlayRootProps {
    * surfaces (menus, popovers, tooltips), toasts and the shell drawers do not.
    */
   modal?: boolean;
+  /** Backing of a presented panel whose resting glass belongs to its own coordinate space. */
+  surfaceFill?: string;
   /**
    * Keep the app's bottom edge instead of starting a fresh one. A surface
    * normally sits OVER the app, so whatever the app parks at its bottom edge

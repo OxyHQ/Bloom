@@ -206,13 +206,13 @@ export interface CallScreenLabels extends CallStatusLabels {
 
 export interface CallScreenProps extends CallSurfaceProps {
   mode?: CallMode;
-  /** The immersive voice stage places the caller in the header over a full-bleed accent gradient. */
+  /** The immersive voice stage places the caller in the top toolbar over a full-bleed accent gradient. */
   presentation?: 'standard' | 'immersive';
   /** Decorative, full-bleed background behind the caller and controls when no video is shown. */
   backdrop?: ReactNode;
-  /** The host conversation's header, including its identity and navigation actions. */
-  header?: ReactNode;
-  /** The status and controls below the immersive voice header. Occupies its remaining safe area. */
+  /** The host conversation's top toolbar, including its identity and navigation actions. */
+  topToolbar?: ReactNode;
+  /** The status and controls below the immersive voice top toolbar. Occupies its remaining safe area. */
   voiceBody?: ReactNode;
   /** A live identity visual (e.g. an animated character) in place of the source avatar. */
   avatarSlot?: ReactNode;

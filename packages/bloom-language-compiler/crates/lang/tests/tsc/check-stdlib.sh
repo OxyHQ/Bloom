@@ -19,7 +19,7 @@ cp "$std/text.ts" "$out/text.ts"
 # The language's runtime, as far as the standard library names it.
 cat > "$out/bloom-language.d.ts" <<'TS'
 declare module '@oxy.so/bloom-language' {
-  export type Child = { readonly kind: string } | string | number | null | undefined;
+  export type Child = { readonly kind: string } | string | number | null | undefined | Node;
   export type Binding<T> = readonly [value: T, set: (value: T) => void];
   export type IconComponent = import('react').ComponentType<{ width?: number; height?: number; fill?: string }>;
   export function Embed(content: unknown): Child;
@@ -35,6 +35,8 @@ declare module '@oxy.so/bloom-language' {
     $set(field: string, value: unknown): void;
     $subscribe(fields: readonly string[], listener: () => void): () => void;
   }
+  export function useObserved(model: Observable, fields: readonly string[]): number;
+  export function view<P extends object = Record<string, never>>(body: (props: P) => Child): (props: P) => Child;
 }
 // The values a module imports from the entry that exports them (`/core`, `/text`), as the root's.
 declare module '@oxy.so/bloom-language/core' {

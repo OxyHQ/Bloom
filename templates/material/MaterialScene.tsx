@@ -14,7 +14,7 @@ import { Button } from '../../src/button';
 import { Chip } from '../../src/chip';
 import { BlurIsland } from '../../src/blur';
 import { Text } from '../../src/typography';
-import { PageHeader } from '../../src/page-header';
+import { TopToolbar } from '../../src/top-toolbar';
 import { Screen, ScreenScrollView } from '../../src/screen';
 import { TabBar, TabBarButton } from '../../src/tab-bar';
 import {
@@ -119,8 +119,8 @@ export function MaterialScene({
       <OverlayInertBoundary style={{ flex: 1 }}>
         <Screen
           style={{ backgroundColor: 'transparent' }}
-          header={
-            <PageHeader
+          topToolbar={
+            <TopToolbar
               title="Material comparison"
               presentation="floating"
               scrim="none"

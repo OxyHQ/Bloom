@@ -12,6 +12,7 @@ import { createRoot, type Root } from 'react-dom/client';
 
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
 
+import { Composer } from '../composer';
 import { ComposerPanel, ComposerPill } from '../composer-panel';
 import type { ComposerPanelAttachment } from '../composer-panel';
 import { isComposerEmpty } from '../composer-panel/shared';
@@ -59,6 +60,45 @@ function click(element: HTMLElement) {
 }
 
 const photo: ComposerPanelAttachment = { id: 'p', name: 'Photo.png', kind: 'image' };
+
+it.each(['chat', 'pill'] as const)(
+  'keeps the draft and editor when the %s layout changes growth policy',
+  (layout) => {
+    const text = 'first\nsecond\nthird';
+    const draw = (autoGrow: boolean) => {
+      mount(
+        <Composer
+          layout={layout}
+          testID="composer"
+          value={text}
+          autoGrow={autoGrow}
+          maxLines={2}
+        />,
+      );
+    };
+    draw(false);
+    const field = container.querySelector('textarea')!;
+    const chatCapsule = field.closest('[data-bloom-chat-composer-capsule]');
+    const add = container.querySelector('[data-testid="composer-add"]');
+    expect(add).not.toBeNull();
+    if (layout === 'chat') {
+      expect(chatCapsule).not.toBeNull();
+      expect(chatCapsule!.contains(add)).toBe(false);
+      expect(field.placeholder).toBe('Message');
+    } else {
+      expect(chatCapsule).toBeNull();
+      expect(field.closest('[data-bloom-composer-pill]')!.contains(add)).toBe(true);
+    }
+    Object.defineProperty(field, 'scrollHeight', { configurable: true, value: 60 });
+    expect(field.style.height).toBe('20px');
+    draw(true);
+    expect(container.querySelector('textarea')).toBe(field);
+    expect(field.style.height).toBe('40px');
+    draw(false);
+    expect(field.value).toBe(text);
+    expect(field.style.height).toBe('20px');
+  },
+);
 
 describe('isComposerEmpty — the one rule both composers ask', () => {
   it('is empty with no draft and no attachment', () => {

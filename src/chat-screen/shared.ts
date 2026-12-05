@@ -16,7 +16,7 @@ import { BREAKPOINTS } from '../styles/breakpoints';
 export const IS_NATIVE = Platform.OS !== 'web';
 
 /**
- * Below this the chat header takes its compact form — a back button, tighter
+ * Below this the chat top toolbar takes its compact form — a back button, tighter
  * gutters. It is the width at which a desktop list pane stops fitting beside a
  * conversation, which is the same question "is there anywhere to go back to".
  */
@@ -25,8 +25,8 @@ export const CHAT_COMPACT_BREAKPOINT = BREAKPOINTS.lg;
 /** Below this `ChatSplitLayout` shows ONE pane instead of two or three. */
 export const CHAT_SPLIT_BREAKPOINT = 900;
 
-/** The header's row height, both forms. */
-export const CHAT_HEADER_HEIGHT = 60;
+/** The top toolbar's row height, both forms. */
+export const CHAT_TOP_TOOLBAR_HEIGHT = 60;
 
 /** Default widths of the two fixed panes. */
 export const CHAT_LIST_PANE_WIDTH = 340;
@@ -46,7 +46,7 @@ export const CHAT_PATTERN_TILE = 120;
  *
  * Two families of surface, and they are not interchangeable:
  *
- *   - CHROME (`surface`) — the header, the pinned bar, the info panel. These sit
+ *   - CHROME (`surface`) — the top toolbar, the pinned bar, the info panel. These sit
  *     in the page, so they take the card colour and separate from it with a
  *     hairline.
  *   - FLOATING (`floating*`) — the date pill and the two round jump buttons, which
@@ -58,7 +58,7 @@ export interface ChatScreenPaint {
   isDark: boolean;
   accent: Ramp;
   neutral: Ramp;
-  /** The chrome surface: header, pinned bar, info panel. */
+  /** The chrome surface: top toolbar, pinned bar, info panel. */
   surface: string;
   /** A quieter fill inside the chrome — a section, a search field, a thumbnail. */
   surfaceSubtle: string;

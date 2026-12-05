@@ -1,0 +1,5 @@
+let package = Package(
+  name: "MatchedSheet",
+  platforms: [.android(26), .iOS(18)],
+  targets: [.module("MatchedSheet")]
+)

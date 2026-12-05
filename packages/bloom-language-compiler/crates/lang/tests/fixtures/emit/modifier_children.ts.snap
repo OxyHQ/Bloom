@@ -1,6 +1,6 @@
-import { Button, Header, Text, inlineView } from "@oxy.so/bloom-language/core";
+import { Button, Text, TopToolbar, inlineView } from "@oxy.so/bloom-language/core";
 
-const $view0 = Header(Text("title")).toolbar(Text("a"), Text("b"));
+const $view0 = TopToolbar(Text("title")).toolbar(Text("a"), Text("b"));
 const $view1 = Button(Text("menu"));
 const $view2 = Button(Text("search")).label("Search");
 export interface ProbeProps {

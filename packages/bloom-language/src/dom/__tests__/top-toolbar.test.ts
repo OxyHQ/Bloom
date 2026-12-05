@@ -1,0 +1,146 @@
+/** @jest-environment jsdom */
+import {
+  $signal,
+  Button,
+  Search,
+  m$search,
+  m$collapsible,
+  m$toolbarLeading,
+  Dialog,
+  TopToolbar,
+  m$backLabel,
+  m$bottomToolbar,
+  m$glass,
+  m$topToolbar,
+  m$topToolbarPlacement,
+  m$headingLevel,
+  m$onBack,
+  m$presentation,
+  m$scrollEdge,
+  m$toolbar,
+  ScrollView,
+  Text,
+} from '../index';
+
+test('the floating top toolbar and action share one viewport, keeping focus and reactive labels', async () => {
+  const back = jest.fn();
+  const [name, rename] = $signal('Back');
+  const scroller = ScrollView(Text('First message'));
+  const topToolbar = m$toolbar(
+    m$headingLevel(m$onBack(m$backLabel(TopToolbar('Conversation'), name), back), 2),
+    Button('More'),
+  );
+  const panel = m$topToolbarPlacement(m$topToolbar(scroller, topToolbar), 'overlay');
+  document.body.append(panel);
+  expect(panel.querySelectorAll('.bl-scroll')).toHaveLength(1);
+  expect(panel.querySelector('header [role=heading]')?.getAttribute('aria-level')).toBe('2');
+  const control = panel.querySelector('button')!;
+  control.focus();
+  rename('Return');
+  await Promise.resolve();
+  expect(control.getAttribute('aria-label')).toBe('Return');
+  expect(document.activeElement).toBe(control);
+  control.click();
+  expect(back).toHaveBeenCalledTimes(1);
+  expect(panel.querySelector('header')?.contains(scroller)).toBe(false);
+  expect(panel.querySelector('.bl-top-toolbar-trailing')?.textContent).toBe('More');
+  panel.remove();
+});
+
+test('conventional bars, explicit edge modes, disabled chrome and sheet headers stay distinct', () => {
+  const s = ScrollView();
+  const h = m$scrollEdge(m$presentation(TopToolbar('Bar'), 'bar'), 'none');
+  const host = m$topToolbar(m$topToolbarPlacement(s, 'overlay'), h);
+  expect(host.dataset.topToolbarPlacement).toBe('overlay');
+  expect(h.dataset.presentation).toBe('bar');
+  expect(h.dataset.scrollEdge).toBe('none');
+  expect(m$topToolbar(ScrollView(), false).querySelector('header')).toBeNull();
+  const dialog = Dialog();
+  expect(m$topToolbar(dialog, { title: 'Actions' })).toBe(dialog);
+});
+
+test('a transparent overlay bottom toolbar retains its mounted scroller and glass action', async () => {
+  const [options, change] = $signal({ placement: 'overlay', scrollEdge: 'auto' });
+  const scroller = ScrollView(Text('Reading'));
+  const reply = m$glass(Button('Reply'));
+  const host = m$bottomToolbar(scroller, reply, options);
+  document.body.append(host);
+  reply.focus();
+  scroller.scrollTop = 80;
+  change({ placement: 'overlay', scrollEdge: 'none' });
+  await Promise.resolve();
+  expect(host.dataset.bottomToolbarScrollEdge).toBe('none');
+  expect(host.dataset.bottomToolbarPlacement).toBe('overlay');
+  expect(host.querySelector('.bl-scroll')).toBe(scroller);
+  expect(scroller.scrollTop).toBe(80);
+  expect(reply.classList.contains('bl-material')).toBe(true);
+  expect(document.activeElement).toBe(reply);
+  host.remove();
+});
+
+test('search replaces the top toolbar title for editing and returns focus and its draft on Escape', async () => {
+  const draft = $signal('Existing');
+  const search = m$collapsible(Search(draft));
+  const menu = Button('Menu');
+  const topToolbar = m$search(m$toolbarLeading(TopToolbar('Agents'), menu), search);
+  document.body.append(topToolbar);
+  await Promise.resolve();
+  const trigger = search.querySelector<HTMLButtonElement>('.bl-search-toggle')!;
+  const input = search.querySelector('input')!;
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  trigger.click();
+  await Promise.resolve();
+  expect(document.activeElement).toBe(input);
+  expect(topToolbar.querySelector('.bl-top-toolbar-search [data-search-open]')).toBe(search);
+  input.value = 'Alia';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await Promise.resolve();
+  expect(document.activeElement).toBe(trigger);
+  expect(draft[0]()).toBe('Alia');
+  expect(topToolbar.querySelector('.bl-top-toolbar-leading button')).toBe(menu);
+  trigger.click();
+  await Promise.resolve();
+  expect(input.value).toBe('Alia');
+  topToolbar.remove();
+});
+
+test("a collapsed search's toggle glyph has a size where no action sets one", () => {
+  // The toggle sits on the field's own box: `--bl-tf-glyph` is set only under a text field's own actions (the clear and reveal
+  // buttons), so the action icon falls back to the field's icon size, or the magnifier is 0 by 0.
+  const css = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '../nodes.css'),
+    'utf8',
+  ) as string;
+  const rule = css.match(/\.bl-tf-action-icon > svg \{([^}]*)\}/)?.[1] ?? '';
+  expect(rule).toContain('width: var(--bl-tf-glyph, var(--bl-tf-icon-size))');
+  expect(rule).toContain('height: var(--bl-tf-glyph, var(--bl-tf-icon-size))');
+});
+
+test('the soft scroll edge is a smoothstep in the safe areas, on a touch window only', () => {
+  const css = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '../nodes.css'),
+    'utf8',
+  ) as string;
+  const touch = css.slice(
+    css.indexOf('@media (pointer: coarse) {\n  .bl-top-toolbar-screen.bl-top-toolbar-screen:has'),
+  );
+  const stops = [
+    ...touch
+      .slice(0, touch.indexOf('}\n  .bl-bottom-toolbar-screen'))
+      .matchAll(/rgba\(0, 0, 0, ([0-9.]+)\) /g),
+  ].map((m) => Number(m[1]));
+  // 17 stops, clear at the edge and whole at the end, no slope at either (a smoothstep: 3t² − 2t³).
+  expect(stops).toHaveLength(17);
+  expect(stops[0]).toBe(0);
+  expect(stops[16]).toBe(1);
+  expect(stops[8]).toBeCloseTo(0.5, 3);
+  expect(stops[4]).toBeCloseTo(3 * 0.25 ** 2 - 2 * 0.25 ** 3, 3);
+  expect(stops[1]! - stops[0]!).toBeLessThan(0.02);
+  expect(touch).toContain('env(safe-area-inset-top, 0px) + 40px');
+  expect(touch).toContain('env(safe-area-inset-bottom, 0px) + 40px');
+  // A desktop window, with no safe area, has no mask.
+  expect(css).toMatch(
+    /@media \(pointer: fine\) \{[^@]*data-scroll-edge="soft"[^@]*linear-gradient\(#000, #000\)/,
+  );
+});

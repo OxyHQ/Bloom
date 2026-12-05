@@ -58,7 +58,7 @@ it('confirms a zero-due recurring quote only by notifying the host', () => {
   expect(input.formatAmount).toHaveBeenCalledWith(0, 'JPY');
   expect(input.formatAmount).toHaveBeenCalledWith(599, 'JPY');
 });
-it('uses host-owned card entry and keeps branding in the fixed footer', () => {
+it('uses host-owned card entry and keeps branding in the fixed bottom toolbar', () => {
   const input = props();
   input.step = 'card';
   input.cardEntry = <Text>Provider fields</Text>;

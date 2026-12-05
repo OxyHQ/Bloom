@@ -11,7 +11,7 @@ import {
   RiKey2Line,
   RiBankCardLine,
 } from '../icons/remix';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { alert } from '../surfaces';
 import { Text } from '../typography';
 import { DocumentList } from './DocumentList';
@@ -307,7 +307,7 @@ function TenantDashboardDemo() {
 
   return (
     <Page>
-      <PageHeader title="Your home" />
+      <TopToolbar title="Your home" />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 24 }}>
         <View style={{ flexBasis: 400, flexShrink: 1, flexGrow: 1, minWidth: 0, gap: 24 }}>
           {lease}

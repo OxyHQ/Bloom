@@ -24,6 +24,7 @@
 
 import { bind, type Child, doc, el, insert } from './core';
 import { checkMark, type Floating, openFloating } from './floating';
+import { RiArrowLeftSLine, RiArrowRightSLine } from './glyphs.generated';
 import { Icon, type BloomElement } from './nodes';
 import { $v, onCleanup, type Value } from './reactive';
 import { colors } from './tokens.generated';
@@ -33,6 +34,9 @@ interface Row extends BloomElement {
   $run?: () => unknown;
   $keepOpen?: boolean;
   $tag?: string;
+  /** A submenu's row: the rows it opens, and its title. */
+  $submenu?: HTMLElement;
+  $title?: Value<string>;
 }
 
 /** A section: its selection, which its rows are the choices of. */
@@ -177,6 +181,25 @@ export function Section(...rows: Child[]): BloomElement {
   });
 }
 
+/**
+ * `Submenu("Share") { Item(…) … }`: a row with a chevron whose rows replace the menu's own (one level deep, as on
+ * Android's glass menu); its header, a row with the title, returns to the menu. Its rows are built once with the
+ * view and kept in the row while the menu shows its own.
+ */
+export function Submenu(title: Value<string>, ...rows: Child[]): BloomElement {
+  const row = Item(title) as Row;
+  row.classList.add('bl-menu-sub');
+  row.setAttribute('aria-haspopup', 'menu');
+  row.appendChild(Icon(RiArrowRightSLine));
+  const sub = el('div', 'bl-menu-subrows');
+  sub.hidden = true;
+  insert(sub, rows);
+  row.appendChild(sub);
+  row.$submenu = sub;
+  row.$title = title;
+  return row;
+}
+
 /** The enabled rows of `panel`, in document order. */
 function enabledRows(panel: HTMLElement): HTMLElement[] {
   return Array.from(panel.querySelectorAll<HTMLElement>(ROWS)).filter(
@@ -219,6 +242,17 @@ export function Menu(trigger: Child, ...rows: Child[]): BloomElement {
   panel.appendChild(list);
 
   let floating: Floating | null = null;
+  let waitingForAnchor: MutationObserver | undefined;
+  let tintObserver: MutationObserver | undefined;
+  const syncTint = () => {
+    const tint =
+      control.ownerDocument.defaultView
+        ?.getComputedStyle(control)
+        .getPropertyValue('--bl-trigger-menu-surface')
+        .trim() || wrapper.closest<HTMLElement>('.bl-menu')?.style.getPropertyValue('--bl-fill');
+    if (tint) panel.style.setProperty('--bl-fill', tint);
+    else panel.style.removeProperty('--bl-fill');
+  };
   let binding: readonly [Value<boolean>, (open: boolean) => unknown] | null = null;
   /** Where focus lands as the menu opens: a keyboard open's edge, or nowhere (a pointer's). */
   let edge: 'first' | 'last' | null = null;
@@ -229,21 +263,89 @@ export function Menu(trigger: Child, ...rows: Child[]): BloomElement {
   };
   const show = () => {
     if (floating) return;
+    // A controlled menu may already be open while its dialog is still detached.
+    // Take the anchor's actual modal rank only once the trigger is on the page.
+    if (!wrapper.isConnected) {
+      if (!waitingForAnchor) {
+        waitingForAnchor = new MutationObserver(() => {
+          if (wrapper.isConnected) show();
+        });
+        waitingForAnchor.observe(doc().body, { childList: true, subtree: true });
+      }
+      return;
+    }
+    waitingForAnchor?.disconnect();
+    waitingForAnchor = undefined;
     for (const section of panel.querySelectorAll<SectionElement>('.bl-menu-section'))
       section.$mark?.();
+    syncTint();
+    const Observer = control.ownerDocument.defaultView?.MutationObserver;
+    if (Observer) {
+      tintObserver = new Observer(syncTint);
+      tintObserver.observe(control, { attributes: true, attributeFilter: ['class', 'style'] });
+    }
     floating = openFloating({
       anchor: wrapper,
       trigger: control,
       panel,
       minWidth: MIN_WIDTH,
       dismiss: () => setOpen(false),
+      closeWithOwner: (dismissed) => {
+        hide();
+        if (dismissed) void binding?.[1](false);
+      },
     });
     control.setAttribute('aria-expanded', 'true');
     list.scrollTop = 0;
     if (edge) land(edge);
     edge = null;
   };
+  // The submenu shown in place of the menu's rows, and the row it came from.
+  let level: { readonly node: HTMLElement; readonly from: Row } | null = null;
+  const leave = () => {
+    if (!level) return;
+    const { node, from } = level;
+    level = null;
+    const rows = from.$submenu;
+    if (rows) {
+      rows.hidden = true;
+      from.appendChild(rows);
+    }
+    node.remove();
+    list.hidden = false;
+    from.focus({ preventScroll: true });
+  };
+  const enter = (from: Row) => {
+    const rows = from.$submenu;
+    if (!rows) return;
+    const node = el('div', 'bl-menu-list bl-menu-level');
+    const back = el('div', 'bl-menu-item bl-menu-back') as Row;
+    back.setAttribute('role', 'menuitem');
+    back.tabIndex = -1;
+    back.appendChild(Icon(RiArrowLeftSLine));
+    const text = el('span', 'bl-menu-text');
+    bind(from.$title as Value<string>, (t) => {
+      text.textContent = t ?? '';
+    });
+    back.appendChild(text);
+    back.$run = leave;
+    back.$keepOpen = true;
+    rows.hidden = false;
+    node.append(back, rows);
+    list.hidden = true;
+    panel.appendChild(node);
+    level = { node, from };
+    node.addEventListener('click', choose);
+    for (const section of rows.querySelectorAll<SectionElement>('.bl-menu-section'))
+      section.$mark?.();
+    land('first');
+  };
   const hide = () => {
+    leave();
+    waitingForAnchor?.disconnect();
+    waitingForAnchor = undefined;
+    tintObserver?.disconnect();
+    tintObserver = undefined;
     floating?.close();
     floating = null;
     control.setAttribute('aria-expanded', 'false');
@@ -281,14 +383,19 @@ export function Menu(trigger: Child, ...rows: Child[]): BloomElement {
 
   // Choosing: the row's action (its section's selection, else its own), then the menu closes
   // unless the row keeps it open.
-  list.addEventListener('click', (event) => {
+  const choose = (event: Event) => {
     const row = (event.target as HTMLElement | null)?.closest(ROWS) as Row | null;
     if (!row || row.getAttribute('aria-disabled') === 'true') return;
+    if (row.$submenu && !row.$submenu.contains(event.target as globalThis.Node)) {
+      enter(row);
+      return;
+    }
     const section = selectionOf(row);
     if (section && row.$tag !== undefined) void section.$selection?.[1](row.$tag);
     else void row.$run?.();
     if (!row.$keepOpen) setOpen(false);
-  });
+  };
+  list.addEventListener('click', choose);
   // The keys inside the open menu: arrows (wrapping), Home and End, Enter and Space.
   panel.addEventListener('keydown', (event) => {
     if (event.defaultPrevented) return;
@@ -338,5 +445,10 @@ export function Menu(trigger: Child, ...rows: Child[]): BloomElement {
     testID: (v: Value<string>) => bind(v, (id) => panel.setAttribute('data-testid', id)),
     // `.menuStyle(.dropdown)`: on the web every menu is Bloom's dropdown.
     menuStyle: () => {},
+    // `.menuWidth(361)`: the panel's own width, in place of its content's.
+    menuWidth: (v: Value<number>) =>
+      bind(v, (w) => {
+        panel.style.width = `${w}px`;
+      }),
   });
 }

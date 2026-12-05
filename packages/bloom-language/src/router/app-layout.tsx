@@ -9,7 +9,7 @@
  * shell-panels.ts), and `.destinations(...)` puts Bloom's pager above the shell.
  *
  * The app runs edge to edge on a device: the shell draws no safe-area frame,
- * because the pages own the device's edges. Each screen's `PageHeader` (or the
+ * because the pages own the device's edges. Each screen's `TopToolbar` (or the
  * system navigation bar) keeps its controls below the status bar while its
  * paint and the scrolling content reach behind it; the bottom bar, the FAB and
  * the reveal drawer clear their own insets. A semantic `layout` would otherwise

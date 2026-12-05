@@ -1,0 +1,14 @@
+public struct ContextBar: View {
+  @Binding var selected: String
+  let create: () -> Void
+  let markRead: () -> Void
+  public var body: some View {
+    BottomBar(Tab(route: "home", title: "Home", icon: "home"), Tab(route: "alerts", title: "Alerts", icon: "notification3"))
+      .selection($selected)
+      .action(if selected == "alerts" {
+        FAB(Icon(.check)).label("Mark read").onPress { markRead() }
+      } else {
+        FAB(Icon(.add)).label("Create").onPress { create() }
+      })
+  }
+}

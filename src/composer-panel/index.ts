@@ -1,7 +1,12 @@
+export type {
+  ComposerKeyboardImage,
+  KeyboardImageError,
+} from '../chat-composer/keyboard-content/types';
 export { ComposerPanel } from './ComposerPanel';
 export { ComposerAttachments } from './ComposerAttachments';
 export { ModelPicker } from './ModelPicker';
 export { ComposerPanelStatusTab } from './ComposerPanelStatusTab';
+export { Composer } from '../composer/Composer';
 export { ComposerPill } from './ComposerPill';
 export { ComposerStatusBar } from './ComposerStatusBar';
 export {
@@ -20,6 +25,7 @@ export type {
   ComposerPanelProps,
   ComposerPanelStatusTabProps,
   ComposerPillLabels,
+  ComposerProps,
   ComposerPillProps,
   ComposerVoiceState,
   ComposerStatusBarFolder,

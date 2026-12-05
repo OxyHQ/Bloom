@@ -1,3 +1,4 @@
+import { PresentationSurface } from '../floating/lens/lens-cover';
 import { BloomScope } from '../appearance/BloomScope';
 import { pointerEventsStyle } from '../styles/pointer-events';
 import { ScreenScope } from '../layout/screen-scope';
@@ -48,6 +49,7 @@ import { BlurView } from 'expo-blur';
 import { useIsRtl } from '../hooks/use-is-rtl';
 import { backdropDimStyle, blurTintColor, clampBackdropNumber } from './backdrop-paint';
 import { useReducedTransparency } from '../theme/reduced-transparency';
+import { CrossWindowBlur } from '../blur/CrossWindowBlur';
 import { useWindowedBlurTarget } from '../blur/blur-target';
 import {
   Platform,
@@ -124,6 +126,7 @@ export function OverlayRoot({
   zIndex,
   onRequestClose,
   modal = false,
+  surfaceFill,
   inheritBottomEdge = false,
 }: OverlayRootProps) {
   // On the root rather than in each surface: every portaled surface mounts one
@@ -135,6 +138,15 @@ export function OverlayRoot({
   // whole life of the app, so holding a rank would keep the live set permanently
   // non-empty — the counter would never reset and depths would climb for the
   // rest of the session.
+  const content = (
+    <BloomScope controlDensity="default">
+      {surfaceFill === undefined ? (
+        children
+      ) : (
+        <PresentationSurface fill={surfaceFill}>{children}</PresentationSurface>
+      )}
+    </BloomScope>
+  );
   return zIndex === undefined ? (
     <StackedOverlayRoot
       style={style}
@@ -142,7 +154,7 @@ export function OverlayRoot({
       modal={modal}
       inheritBottomEdge={inheritBottomEdge}
     >
-      <BloomScope controlDensity="default">{children}</BloomScope>
+      {content}
     </StackedOverlayRoot>
   ) : (
     <PinnedOverlayRoot
@@ -152,7 +164,7 @@ export function OverlayRoot({
       modal={modal}
       inheritBottomEdge={inheritBottomEdge}
     >
-      <BloomScope controlDensity="default">{children}</BloomScope>
+      {content}
     </PinnedOverlayRoot>
   );
 }
@@ -244,10 +256,10 @@ interface BackdropLayerProps {
    */
   blurTarget?: ReturnType<typeof useWindowedBlurTarget>;
   /**
-   * Transparency is reduced: the blur layer is its tint alone, a plain view
-   * with nothing blurred under it (`blurTintColor`), under the same dim.
+   * The platform paints only the tint when transparency is reduced or when an
+   * Android backdrop shares its window with the content beneath it.
    */
-  reduced: boolean;
+  tintOnly: boolean;
   blurIntensity: number;
   blurTint: 'light' | 'dark' | 'default';
   dimStyle: ViewStyle;
@@ -264,7 +276,7 @@ interface BackdropLayerProps {
  */
 function AnimatedBackdropLayers({
   blurTarget,
-  reduced,
+  tintOnly,
   progress,
   blurIntensity,
   blurTint,
@@ -285,7 +297,7 @@ function AnimatedBackdropLayers({
 
   return (
     <>
-      {blurIntensity > 0 && reduced ? (
+      {blurIntensity > 0 && tintOnly ? (
         <Animated.View
           style={[
             [
@@ -298,17 +310,19 @@ function AnimatedBackdropLayers({
           ]}
         />
       ) : blurIntensity > 0 ? (
-        <AnimatedBlurView
-          intensity={blurIntensity}
-          tint={blurTint}
-          // A blur method ONLY alongside a target. Without one expo-blur
-          // falls back to "none" and warns twice per mount, and WITH one in the
-          // wrong window it segfaults — so the two props travel together or not
-          // at all. `blur/blur-target.tsx` is what guarantees this is
-          // `undefined` anywhere it would be unsafe.
-          {...(blurTarget ? { blurMethod: 'dimezisBlurView' as const, blurTarget } : null)}
-          style={[[StyleSheet.absoluteFill, layerStyle, blurFade], pointerEventsStyle('none')]}
-        />
+        <CrossWindowBlur source={blurTarget}>
+          <AnimatedBlurView
+            intensity={blurIntensity}
+            tint={blurTint}
+            // A blur method ONLY alongside a target. Without one expo-blur
+            // falls back to "none" and warns twice per mount, and WITH one in the
+            // wrong window it segfaults — so the two props travel together or not
+            // at all. `blur/blur-target.tsx` is what guarantees this is
+            // `undefined` anywhere it would be unsafe.
+            {...(blurTarget ? { blurMethod: 'dimezisBlurView' as const, blurTarget } : null)}
+            style={[[StyleSheet.absoluteFill, layerStyle, blurFade], pointerEventsStyle('none')]}
+          />
+        </CrossWindowBlur>
       ) : null}
       <Animated.View
         style={[
@@ -338,7 +352,7 @@ function AnimatedBackdropLayers({
  */
 function StaticBackdropLayers({
   blurTarget,
-  reduced,
+  tintOnly,
   blurIntensity,
   blurTint,
   dimStyle,
@@ -348,7 +362,7 @@ function StaticBackdropLayers({
 }: BackdropLayerProps) {
   return (
     <>
-      {blurIntensity > 0 && reduced ? (
+      {blurIntensity > 0 && tintOnly ? (
         <View
           style={[
             [
@@ -361,18 +375,20 @@ function StaticBackdropLayers({
           ]}
         />
       ) : blurIntensity > 0 ? (
-        <BlurView
-          intensity={blurIntensity}
-          tint={blurTint}
-          // Blur method and target travel together — see the animated pair.
-          {...(blurTarget ? { blurMethod: 'dimezisBlurView' as const, blurTarget } : null)}
-          // Opacity last, as in the animated pair: the level this component
-          // resolved wins over anything `layerStyle` happens to carry.
-          style={[
-            [StyleSheet.absoluteFill, layerStyle, { opacity: staticOpacity }],
-            pointerEventsStyle('none'),
-          ]}
-        />
+        <CrossWindowBlur source={blurTarget}>
+          <BlurView
+            intensity={blurIntensity}
+            tint={blurTint}
+            // Blur method and target travel together — see the animated pair.
+            {...(blurTarget ? { blurMethod: 'dimezisBlurView' as const, blurTarget } : null)}
+            // Opacity last, as in the animated pair: the level this component
+            // resolved wins over anything `layerStyle` happens to carry.
+            style={[
+              [StyleSheet.absoluteFill, layerStyle, { opacity: staticOpacity }],
+              pointerEventsStyle('none'),
+            ]}
+          />
+        </CrossWindowBlur>
       ) : null}
       <View
         style={[
@@ -440,7 +456,7 @@ export const Backdrop = memo(function Backdrop({
 
   const layerProps: BackdropLayerProps = {
     blurTarget,
-    reduced,
+    tintOnly: reduced || (Platform.OS === 'android' && !blurTarget),
     blurIntensity: clampBackdropNumber(blurIntensity, BACKDROP_BLUR_INTENSITY, 100),
     blurTint,
     dimStyle: backdropDimStyle(resolvedDimColor, dimGradient, rtl),

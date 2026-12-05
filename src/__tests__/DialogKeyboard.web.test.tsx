@@ -379,7 +379,7 @@ describe('bottom dialog panel semantics', () => {
     expect(panel.tabIndex).toBe(-1);
   });
 
-  it('includes navigation header controls within the named dialog', () => {
+  it('includes navigation top toolbar controls within the named dialog', () => {
     mount(
       <Dialog
         open
@@ -588,7 +588,7 @@ it('renders detached bottom placement on the same web modal surface', () => {
 });
 
 it.each(['bottom', 'center', 'left'] as const)(
-  'includes a fixed footer inside the %s modal keyboard boundary',
+  'includes a fixed bottom toolbar inside the %s modal keyboard boundary',
   (placement) => {
     mount(
       <Dialog

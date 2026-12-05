@@ -468,7 +468,7 @@
   },
   "enums": {
     "pressOpenTab": ["report", "reselect"],
-    "menuStyle": ["platform", "dropdown"],
+    "menuStyle": ["platform", "dropdown", "sheet"],
     "physicalEdge": ["all", "top", "bottom", "horizontal", "vertical", "left", "right"],
     "edge": [
       "all",
@@ -505,6 +505,7 @@
     "buttonShape": ["circle", "pill", "fit"],
     "fabShape": ["circle", "rounded", "squircle"],
     "linkTone": ["primary", "secondary", "text"],
+    "bottomBarStyle": ["glass", "bare"],
     "appearance": ["solid", "subtle", "outline", "plain"],
     "tone": [
       "neutral",
@@ -568,13 +569,13 @@
       "bottom-leading",
       "bottom-trailing"
     ],
-    "headerPresentation": ["floating", "bar", "navigation"],
+    "topToolbarPresentation": ["floating", "bar", "navigation"],
     "settingsPresentation": ["bar", "floating"],
-    "headerTone": ["default", "onImage"],
+    "topToolbarTone": ["default", "onImage"],
     "scrimFalloff": ["smooth", "linear"],
     "titleReveal": ["auto", "always", "onScroll", "onDock"],
     "titleDisplay": ["large", "inline"],
-    "scrollEdge": ["auto", "always", "none"],
+    "scrollEdge": ["auto", "always", "none", "soft", "softToolbar"],
     "textStyle": [
       "title",
       "subtitle",
@@ -672,6 +673,7 @@
     "avatarColor": ["neutral", "blue", "lime", "pink"],
     "presence": ["online", "idle", "busy", "offline"],
     "iconCircleSize": ["2xs", "xs", "sm", "md", "lg", "xl", "2xl", "3xl"],
+    "composerLayout": ["chat", "pill"],
     "avatarLayout": ["stack", "row", "cluster", "conversation"],
     "avatarOverflow": ["count", "truncate"],
     "badgeStyle": ["solid", "subtle", "outlined", "onMedia"],
@@ -982,7 +984,7 @@
     "sidebarVariant": ["panel", "rail"],
     "sidebarSurface": ["card", "plain", "docked"],
     "sidebarSize": ["sm", "md", "lg"],
-    "footerPinning": ["absolute", "document", "inline", "sticky"],
+    "bottomToolbarPinning": ["absolute", "document", "inline", "sticky"],
     "settingsView": ["navigation", "page"],
     "shellLayout": ["workspace", "collection-detail", "feed", "deck", "catalog", "map-browser"],
     "panelAppearance": ["separated", "joined", "plain"],
@@ -1069,7 +1071,7 @@
     "scrollSurfaceStyle": ["primary", "secondary", "full"],
     "resizeHandleStyle": ["grip", "pill"],
     "modePresentation": ["segmented", "toggle"],
-    "teamPlacement": ["footer", "header"],
+    "teamPlacement": ["bottomToolbar", "topToolbar"],
     "hourFormat": ["12h", "24h"],
     "timeFieldSize": ["sm", "md"],
     "ratingSize": ["sm", "md"],
@@ -1593,6 +1595,7 @@
     "background": ["color", "overlayAlignment?"],
     "overlay": ["value", "overlayAlignment?"],
     "shadow": ["shadow"],
+    "aliaLight": ["corner?", "value?"],
     "ring": ["ring", "borderWidth?", "space?"],
     "position": ["edges"],
     "offset": ["offset"],
@@ -1667,6 +1670,7 @@
     "accessibilityValue": ["accessibilityValue"],
     "stopPropagation": ["value?"],
     "loadingIndicator": ["value"],
+    "decoration": ["view"],
     "hoverForeground": ["color"],
     "editable": ["value"],
     "control": ["value"],
@@ -1714,8 +1718,8 @@
     "navigationBarBackButtonHidden": ["value?"],
     "scrollEdge": ["scrollEdge"],
     "scrollY": ["value"],
-    "presentation": ["headerPresentation"],
-    "header": ["value"],
+    "presentation": ["topToolbarPresentation"],
+    "topToolbar": ["value"],
     "sheet": ["value", "value", "value?"],
     "onReselect": ["value"],
     "primaryAction": ["value", "value", "value"],
@@ -1723,12 +1727,12 @@
     "shell": ["value"],
     "tag": ["value"],
     "actions": ["value"],
-    "footer": ["value", "value?"],
+    "bottomToolbar": ["value", "value?"],
     "headingLevel": ["value"],
     "backLabel": ["value"],
     "inPage": ["value?"],
     "safeArea": ["value?"],
-    "tone": ["headerTone"],
+    "tone": ["topToolbarTone"],
     "scrimColor": ["color"],
     "scrimFalloff": ["scrimFalloff"],
     "titleReveal": ["titleReveal"],
@@ -1897,11 +1901,15 @@
     "screenKind": ["screenKind"],
     "screenScroll": ["screenScroll"],
     "documentScroll": ["value?"],
-    "headerPlacement": ["chromePlacement"],
+    "topToolbarPlacement": ["chromePlacement"],
     "underlay": ["value"],
     "floatingAction": ["value", "value?"],
     "contentClearance": ["space"],
     "navigationScope": ["navigationScope"],
+    "tabBarStyle": ["bottomBarStyle"],
+    "menuWidth": ["number"],
+    "presentationCornerRadius": ["number"],
+    "presentationBackground": ["color"],
     "contentMargins": ["edge?", "space"],
     "contentGrows": ["value?"],
     "refreshable": ["refresh", "refreshTint?"],
@@ -1912,6 +1920,7 @@
     "dragIndicator": ["dragIndicator"],
     "material": ["buttonMaterial"],
     "sizing": ["sheetSizing"],
+    "bleed": ["value?"],
     "interactiveDismissDisabled": ["value?"],
     "onDismissAttempt": ["value"],
     "manualActivation": ["value?"],
@@ -1927,7 +1936,7 @@
     "logo": ["value"],
     "account": ["value"],
     "width": ["columnWidth"],
-    "pinning": ["footerPinning"],
+    "pinning": ["bottomToolbarPinning"],
     "ignoresSafeArea": ["value?"],
     "query": ["value"],
     "filter": ["value"],
@@ -1960,6 +1969,9 @@
     "contentMaxWidth": ["space"],
     "reserveBottomBarSpace": ["value?"],
     "sidebarAfter": ["value"],
+    "search": ["value"],
+    "titleVisual": ["children"],
+    "titleAction": ["value", "value?"],
     "accessory": ["value"],
     "colorPreset": ["colorPreset"],
     "seed": ["value"],
@@ -1967,9 +1979,10 @@
     "replacesBottomBar": ["value?"],
     "screenBackground": ["color"],
     "reselectTop": ["value", "value"],
-    "initialHeaderHeight": ["space"],
-    "initialFooterHeight": ["space"],
+    "initialTopToolbarHeight": ["space"],
+    "initialBottomToolbarHeight": ["space"],
     "colorScope": ["colorScopeMode"],
+    "haptics": ["value"],
     "keyboardAvoiding": ["flex?"],
     "avoidsKeyboard": ["keyboardBehavior", "padding?"],
     "provider": ["value", "value?"],
@@ -2231,6 +2244,9 @@
     "filled": ["value?"],
     "mono": ["value?"],
     "frosted": ["value?"],
+    "autoGrow": ["value"],
+    "expandOnFocus": ["value"],
+    "maxLines": ["number"],
     "methodTitleAlign": ["methodTitleAlign"],
     "methodTitleVariant": ["typeRamp"],
     "multiline": ["value?"],
@@ -2308,6 +2324,7 @@
     "clipped",
     "opacity",
     "shadow",
+    "aliaLight",
     "glass",
     "blur",
     "foreground",
@@ -2340,14 +2357,14 @@
     "title",
     "titleDisplay",
     "subtitle",
-    "header",
+    "topToolbar",
     "toolbar",
     "toolbarLeading",
     "onBack",
     "navigationBarBackButtonHidden",
     "backLabel",
     "headingLevel",
-    "footer",
+    "bottomToolbar",
     "sheet",
     "alert",
     "dialog",
@@ -2370,12 +2387,13 @@
     "screenKind",
     "screenScroll",
     "documentScroll",
-    "headerPlacement",
+    "topToolbarPlacement",
     "scrollEdge",
     "underlay",
     "floatingAction",
     "contentClearance",
     "navigationScope",
+    "tabBarStyle",
     "colorPreset",
     "seed",
     "screenActive",
@@ -2383,9 +2401,10 @@
     "screenBackground",
     "expandedPanel",
     "reselectTop",
-    "initialHeaderHeight",
-    "initialFooterHeight",
+    "initialTopToolbarHeight",
+    "initialBottomToolbarHeight",
     "colorScope",
+    "haptics",
     "keyboardAvoiding",
     "provider",
     "ownScreen",
@@ -2436,7 +2455,7 @@
       "accessibility": "what assistive technology reads, and test ids",
       "motion": "transforms and animation: scale, rotation, transitions, matched geometry",
       "presentation": "presents another view from this one: a sheet, an alert, a dialog, a popover",
-      "screen": "the screen's chrome when the view is a screen's root: title, toolbar, header, scroll binding",
+      "screen": "the screen's chrome when the view is a screen's root: title, toolbar, top toolbar, scroll binding",
       "environment": "a value set for the views inside: the environment, variants, control size, providers",
       "identity": "the view's identity and host: its key, ref and layout callback",
       "node": "an option of the node it is chained on, read by that node's own implementation"
@@ -2472,6 +2491,7 @@
         "clipped",
         "opacity",
         "shadow",
+        "aliaLight",
         "glass",
         "blur",
         "glassID",
@@ -2537,29 +2557,30 @@
         "title",
         "titleDisplay",
         "subtitle",
-        "header",
+        "topToolbar",
         "toolbar",
         "toolbarLeading",
         "onBack",
         "navigationBarBackButtonHidden",
         "backLabel",
-        "footer",
+        "bottomToolbar",
         "onReselect",
         "screenKind",
         "screenScroll",
         "documentScroll",
-        "headerPlacement",
+        "topToolbarPlacement",
         "scrollEdge",
         "floatingAction",
         "contentClearance",
         "navigationScope",
+        "tabBarStyle",
         "screenActive",
         "replacesBottomBar",
         "screenBackground",
         "expandedPanel",
         "reselectTop",
-        "initialHeaderHeight",
-        "initialFooterHeight",
+        "initialTopToolbarHeight",
+        "initialBottomToolbarHeight",
         "keyboardAvoiding",
         "ownScreen",
         "inContent"
@@ -2572,6 +2593,7 @@
         "colorPreset",
         "seed",
         "colorScope",
+        "haptics",
         "provider",
         "modifier"
       ],
@@ -2739,6 +2761,7 @@
         "iconSize",
         "stopPropagation",
         "loadingIndicator",
+        "decoration",
         "hoverForeground"
       ],
       "densities": ["default", "compact"],
@@ -2767,7 +2790,7 @@
     },
     "menu": {
       "constructors": ["Menu"],
-      "modifiers": ["actions", "menuStyle", "presented"]
+      "modifiers": ["actions", "menuStyle", "menuWidth", "presented"]
     },
     "menuItem": {
       "constructors": ["Item"],
@@ -2834,8 +2857,8 @@
         "dismissOnBackdrop",
         "scrollable",
         "testID",
-        "header",
-        "footer",
+        "topToolbar",
+        "bottomToolbar",
         "page",
         "frame",
         "padding",
@@ -2877,8 +2900,8 @@
       "universal": false,
       "modifiers": []
     },
-    "header": {
-      "constructors": ["Header"],
+    "topToolbar": {
+      "constructors": ["TopToolbar"],
       "universal": false,
       "modifiers": [
         "titleDisplay",
@@ -2896,6 +2919,11 @@
         "inPage",
         "safeArea",
         "titleAlign",
+        "titleVisual",
+        "titleAction",
+        "titleLayout",
+        "titleAppearance",
+        "search",
         "accessory",
         "tone",
         "scrimColor",
@@ -2907,7 +2935,8 @@
     "bottomBar": {
       "constructors": ["BottomBar"],
       "universal": false,
-      "modifiers": ["selection", "action", "minimize", "progress", "hide", "testID", "id"]
+      "modifiers": ["selection", "style", "action", "minimize", "progress", "hide", "testID", "id"],
+      "style": "bottomBarStyle"
     },
     "tab": {
       "constructors": ["Tab"],
@@ -3116,25 +3145,26 @@
         "title",
         "titleDisplay",
         "subtitle",
-        "header",
+        "topToolbar",
         "toolbar",
         "toolbarLeading",
         "onBack",
         "navigationBarBackButtonHidden",
         "backLabel",
         "headingLevel",
-        "footer",
+        "bottomToolbar",
         "sheet",
         "onReselect",
         "screenKind",
         "screenScroll",
         "documentScroll",
-        "headerPlacement",
+        "topToolbarPlacement",
         "scrollEdge",
         "underlay",
         "floatingAction",
         "contentClearance",
         "navigationScope",
+        "tabBarStyle",
         "colorPreset",
         "seed",
         "screenActive",
@@ -3142,9 +3172,10 @@
         "screenBackground",
         "expandedPanel",
         "reselectTop",
-        "initialHeaderHeight",
-        "initialFooterHeight",
+        "initialTopToolbarHeight",
+        "initialBottomToolbarHeight",
         "colorScope",
+        "haptics",
         "keyboardAvoiding",
         "provider",
         "ownScreen"
@@ -3397,15 +3428,20 @@
       "constructors": ["BottomSheet"],
       "universal": false,
       "modifiers": [
+        "glassID",
+        "glassTransition",
         "detached",
         "dragIndicator",
+        "presentationCornerRadius",
+        "presentationBackground",
         "material",
         "scrollable",
         "sizing",
+        "bleed",
         "interactiveDismissDisabled",
         "onDismissAttempt",
         "manualActivation",
-        "footer",
+        "bottomToolbar",
         "progress",
         "label",
         "id"
@@ -3417,9 +3453,9 @@
       "universal": false,
       "modifiers": [
         "selection",
-        "header",
+        "topToolbar",
         "toolbar",
-        "footer",
+        "bottomToolbar",
         "variant",
         "surface",
         "size",
@@ -3444,7 +3480,7 @@
         "id"
       ],
       "size": "sidebarSize",
-      "params": { "footer": ["view"] }
+      "params": { "bottomToolbar": ["view"] }
     },
     "navItem": {
       "constructors": ["NavItem"],
@@ -3504,7 +3540,7 @@
     "rail": {
       "constructors": ["Rail"],
       "universal": false,
-      "modifiers": ["selection", "header", "footer", "width", "testID", "id"],
+      "modifiers": ["selection", "topToolbar", "bottomToolbar", "width", "testID", "id"],
       "params": { "width": ["space"] }
     },
     "railItem": {
@@ -3562,7 +3598,7 @@
         "hideBelow",
         "panelAppearance",
         "panelChrome",
-        "footer",
+        "bottomToolbar",
         "id"
       ],
       "params": {
@@ -3570,7 +3606,7 @@
         "minWidth": ["panelWidth"],
         "maxWidth": ["panelWidth"],
         "panelAppearance": ["panelSurface"],
-        "footer": ["view"]
+        "bottomToolbar": ["view"]
       }
     },
     "destination": {
@@ -3603,10 +3639,11 @@
       "universal": false,
       "modifiers": ["testID", "id"]
     },
-    "pageFooter": {
-      "constructors": ["PageFooter"],
+    "bottomToolbar": {
+      "constructors": ["BottomToolbar"],
       "universal": false,
       "modifiers": [
+        "presentation",
         "toolbar",
         "pinning",
         "scrollEdge",
@@ -3614,7 +3651,8 @@
         "contentMargins",
         "testID",
         "id"
-      ]
+      ],
+      "params": { "presentation": ["settingsPresentation"] }
     },
     "scrollArea": {
       "constructors": ["ScrollArea"],
@@ -3709,7 +3747,7 @@
     },
     "settingsSelect": {
       "constructors": ["SettingsSelect"],
-      "modifiers": ["compact", "size", "disabled", "width"],
+      "modifiers": ["compact", "size", "disabled", "width", "menuStyle"],
       "size": "controlSize",
       "params": { "width": ["space"] }
     },
@@ -4504,7 +4542,11 @@
       "modifiers": ["size", "mood", "paused", "interactive", "portrait"],
       "size": "avatarSize"
     },
-    "chatComposer": { "constructors": ["ChatComposer"], "modifiers": ["disabled", "activeIndex"] },
+    "chatComposer": {
+      "constructors": ["ChatComposer"],
+      "modifiers": ["disabled", "activeIndex", "autoGrow"],
+      "params": { "autoGrow": ["boolean"] }
+    },
     "compactComposer": { "constructors": ["CompactComposer"], "modifiers": ["disabled"] },
     "composerBanner": {
       "constructors": ["ComposerBanner"],
@@ -4596,9 +4638,54 @@
       "modifiers": ["tint", "activeTint", "activeIndex"],
       "tint": "color"
     },
+    "powerSelector": {
+      "constructors": ["PowerSelector"],
+      "signature": ["binding", "value", "string", "action"],
+      "modifiers": []
+    },
+    "keyboardOverlay": {
+      "constructors": ["KeyboardOverlay"],
+      "signature": ["binding", "...children"],
+      "modifiers": []
+    },
+    "detentTrack": {
+      "constructors": ["DetentTrack"],
+      "signature": ["binding", "value", "action?"],
+      "modifiers": []
+    },
+    "composerFocusLayout": {
+      "constructors": ["ComposerFocusLayout"],
+      "signature": ["view", "view", "view", "view?"],
+      "modifiers": []
+    },
     "composerPanel": {
       "constructors": ["ComposerPanel"],
       "modifiers": ["disabled", "model", "effort", "voiceState", "permission"]
+    },
+    "composer": {
+      "constructors": ["Composer"],
+      "modifiers": [
+        "disabled",
+        "surface",
+        "frosted",
+        "autoGrow",
+        "expandOnFocus",
+        "maxLines",
+        "layout",
+        "placeholder",
+        "onSubmit",
+        "model",
+        "effort",
+        "voiceState",
+        "permission"
+      ],
+      "params": {
+        "surface": ["boolean?"],
+        "autoGrow": ["boolean"],
+        "expandOnFocus": ["boolean"],
+        "layout": ["composerLayout"],
+        "maxLines": ["number"]
+      }
     },
     "composerPill": {
       "constructors": ["ComposerPill"],
@@ -4606,14 +4693,27 @@
         "disabled",
         "surface",
         "frosted",
+        "autoGrow",
+        "expandOnFocus",
+        "maxLines",
+        "layout",
+        "placeholder",
+        "onSubmit",
         "model",
         "effort",
         "voiceState",
         "permission"
       ],
-      "params": { "surface": ["boolean?"] }
+      "params": {
+        "surface": ["boolean?"],
+        "autoGrow": ["boolean"],
+        "expandOnFocus": ["boolean"],
+        "layout": ["composerLayout"],
+        "maxLines": ["number"]
+      }
     },
     "composerPanelStatusTab": { "constructors": ["ComposerPanelStatusTab"], "modifiers": [] },
+    "suggestionStack": { "constructors": ["SuggestionStack"], "modifiers": [] },
     "aiChatShell": {
       "constructors": ["AiChatShell"],
       "modifiers": ["sidebarSurface", "sidebarScrollbarSide", "surface", "navOpen", "panelOpen"],
@@ -4632,8 +4732,8 @@
       "modifiers": ["tint", "selectable"],
       "tint": "aiChatLineTone"
     },
-    "aiChatHeader": { "constructors": ["AiChatHeader"], "modifiers": [] },
-    "aiChatMobileHeader": { "constructors": ["AiChatMobileHeader"], "modifiers": [] },
+    "aiChatTopToolbar": { "constructors": ["AiChatTopToolbar"], "modifiers": [] },
+    "aiChatMobileTopToolbar": { "constructors": ["AiChatMobileTopToolbar"], "modifiers": [] },
     "aiChatCodePanel": { "constructors": ["AiChatCodePanel"], "modifiers": ["tab"] },
     "aiChatGalleryPanel": { "constructors": ["AiChatGalleryPanel"], "modifiers": ["tab"] },
     "statCard": {
@@ -4716,8 +4816,8 @@
       "style": "chatDateHeaderStyle"
     },
     "chatEmptyState": { "constructors": ["ChatEmptyState"], "modifiers": [] },
-    "chatHeader": {
-      "constructors": ["ChatHeader"],
+    "chatTopToolbar": {
+      "constructors": ["ChatTopToolbar"],
       "modifiers": [
         "tint",
         "presentation",
@@ -5117,6 +5217,7 @@
       "size": "lockupSize"
     },
     "ambientPhoto": { "constructors": ["AmbientPhoto"], "modifiers": [] },
+    "ambientField": { "constructors": ["AmbientField"], "modifiers": ["paused"] },
     "calendarView": {
       "constructors": ["CalendarView"],
       "modifiers": ["density", "month"],
@@ -5337,6 +5438,7 @@
     "RiQuillPenLine": "square.and.pencil",
     "RiRefreshLine": "arrow.clockwise",
     "RiRepeat2Line": "arrow.2.squarepath",
+    "RiReplyLine": "arrowshape.turn.up.left",
     "RiSearchFill": "magnifyingglass",
     "RiSearchLine": "magnifyingglass",
     "RiSendPlaneLine": "paperplane",
@@ -5397,7 +5499,7 @@
     "Dialog": ["...children"],
     "Popover": ["...children"],
     "ConnectionStatus": [],
-    "Header": ["value?"],
+    "TopToolbar": ["value?"],
     "BottomBar": ["...children"],
     "Tab": ["string", "icon"],
     "Action": ["icon", "string", "value?"],
@@ -5465,7 +5567,7 @@
     "Destination": ["string", "value"],
     "Toolbar": ["...children"],
     "StickySection": ["...children"],
-    "PageFooter": ["...children"],
+    "BottomToolbar": ["...children"],
     "ScrollArea": ["...children"],
     "ScrollSurface": ["...children"],
     "AutoHideBar": ["view", "...children"],
@@ -5607,17 +5709,23 @@
     "StageBarsCard": ["value?"],
     "StepsCard": ["value", "value?"],
     "TokensChartCard": ["value", "value?"],
+    "PowerSelector": ["binding", "value", "string", "action"],
+    "KeyboardOverlay": ["binding", "...children"],
+    "DetentTrack": ["binding", "value", "action?"],
+    "ComposerFocusLayout": ["view", "view", "view", "view?"],
     "ComposerPanel": ["binding", "value?"],
+    "Composer": ["binding", "value?"],
     "ComposerPill": ["binding", "value?"],
     "ComposerPanelStatusTab": ["value?"],
+    "SuggestionStack": ["value", "value"],
     "AiChatShell": ["view", "value"],
     "AiChatContainer": ["view", "value?"],
     "AiChatThread": ["view", "value?"],
     "AiChatUserMessage": ["view", "value?"],
     "AiChatAssistantMessage": ["view", "value?"],
     "AiChatMessageLine": ["label"],
-    "AiChatHeader": ["view"],
-    "AiChatMobileHeader": ["string"],
+    "AiChatTopToolbar": ["view"],
+    "AiChatMobileTopToolbar": ["string"],
     "AiChatCodePanel": ["string", "value?"],
     "AiChatGalleryPanel": ["value", "value?"],
     "StatCard": ["value"],
@@ -5640,7 +5748,7 @@
     "ChatBackground": ["view?", "value?"],
     "ChatDateHeader": ["string", "value?"],
     "ChatEmptyState": ["value?"],
-    "ChatHeader": ["string", "value?"],
+    "ChatTopToolbar": ["string", "value?"],
     "ChatInfoPanel": ["value?"],
     "PinnedMessageBar": ["value", "value?"],
     "ScrollToBottomButton": ["value?"],
@@ -5769,6 +5877,7 @@
     "Lockup": ["string", "value?"],
     "LockupSkeleton": ["value?"],
     "AmbientPhoto": ["value", "value?"],
+    "AmbientField": ["value?"],
     "CalendarView": ["value", "value?"],
     "CalendarViewHeader": ["value", "value"],
     "CalendarViewMonthGrid": ["value", "value", "value?"],
@@ -5816,12 +5925,14 @@
     "accessibilityHidden",
     "active",
     "activeDestination",
+    "aliaLight",
     "allowsHitTesting",
     "autoResize",
     "autoplay",
     "backLabel",
     "badge",
     "bar",
+    "bleed",
     "bloomOnly",
     "border",
     "chevron",
@@ -5946,6 +6057,7 @@
     "tail",
     "themeToggle",
     "tint",
+    "titleAction",
     "total",
     "verified",
     "wrap",
@@ -5954,9 +6066,9 @@
   "elementFields": {
     "$comment": "GENERATED by scripts/generate-signatures.mjs: each modifier's object fields TS types as a React element (ReactNode), where a Bloom view crosses as toElement(view). Do not edit.",
     "buttons": ["label"],
-    "header": ["left", "right", "titleContent"],
     "linkView": ["children"],
     "logo": ["icon", "wordmark"],
-    "sectionIndex": ["empty", "footer", "header"]
+    "sectionIndex": ["empty", "footer", "header"],
+    "topToolbar": ["left", "right", "titleContent"]
   }
 }

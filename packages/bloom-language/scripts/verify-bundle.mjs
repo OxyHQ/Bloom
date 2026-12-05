@@ -65,6 +65,8 @@ const families = readdirSync(join(packageRoot, 'src/entries'))
   .filter((file) => file.endsWith('.ts'))
   .map((file) => file.slice(0, -'.ts'.length))
   .filter((entry) => !slices.includes(entry))
+  // `/glass-presentation` is a policy helper (`glassPresentationOf`), not a family: no `controls/` module.
+  .filter((entry) => entry !== 'glass-presentation')
   .sort();
 /** Each chrome slice's module (`src/chrome/<module>.ts`) and the Bloom families only it draws. */
 const CHROME = {
@@ -72,12 +74,12 @@ const CHROME = {
   'settings-modal': { module: 'settings', bloom: ['settings-modal'] },
   sidebar: { module: 'sidebar', bloom: ['sidebar'] },
   rail: { module: 'rail', bloom: ['rail'] },
-  'page-footer': { module: 'page-footer', bloom: ['page-footer'] },
+  'bottom-toolbar': { module: 'bottom-toolbar', bloom: ['bottom-toolbar'] },
   layout: { module: 'layout', bloom: [] },
 };
 const chromeOf = (input) =>
   input.match(
-    /packages\/bloom-language\/lib\/module\/chrome\/(command|settings|sidebar|rail|page-footer|edge-scrim|layout)(-hosts?)?\.js$/,
+    /packages\/bloom-language\/lib\/module\/chrome\/(command|settings|sidebar|rail|bottom-toolbar|edge-scrim|layout)(-hosts?)?\.js$/,
   )?.[1];
 
 /**

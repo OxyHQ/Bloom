@@ -15,7 +15,7 @@ import { APP_SHELL_MESSAGES } from './messages';
 import type { NotificationBellProps } from './types';
 
 /**
- * `NotificationBell`: the header's bell with the unread count on the
+ * `NotificationBell`: the top toolbar's bell with the unread count on the
  * glyph, and the notification center in a popover under it.
  *
  *   trigger   medium secondary icon button (36), RiNotificationLine 20

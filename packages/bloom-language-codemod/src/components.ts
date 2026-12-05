@@ -46,7 +46,7 @@ import { type Arg, LANGUAGE_PACKAGE } from './table';
  *   `fontWeight` (a weight chosen by a plain condition included), as `.font()`,
  *   `.leading()` and `.weight()` (the modifier name is unused);
  * - `content`: a text (as `string`), or an element as a view (as `view`): a
- *   header's title or subtitle;
+ *   top toolbar's title or subtitle;
  * - `placement`: Bloom's responsive placement, a static token
  *   (`placement="bottom"`) or an object of them (`{ base: 'bottom', md: 'center' }`),
  *   as `.presentAt(base, tiers)`.
@@ -129,7 +129,7 @@ export interface PropRule {
   readonly last?: boolean;
   /**
    * Props that are the modifier's options object after its value
-   * (`bottomBarPlacement` to `.footer(view, { placement })`), each by its key
+   * (`bottomBarPlacement` to `.bottomToolbar(view, { placement })`), each by its key
    * and form; given without this prop, each is a reason.
    */
   readonly options?: Readonly<
@@ -178,7 +178,7 @@ export interface ComponentRule {
   readonly props?: Readonly<Record<string, PropRule>>;
   /** The element's children as the constructor's rest arguments, each a view. */
   readonly children?: boolean;
-  /** Modifiers with no argument the node always takes (a `Header` drawn as Bloom's PageHeader: `.inPage()`). */
+  /** Modifiers with no argument the node always takes (a `TopToolbar` drawn as Bloom's TopToolbar: `.inPage()`). */
   readonly always?: readonly string[];
   /**
    * A Bloom component (`module#export`) it is drawn only inside (a screen's
@@ -356,7 +356,7 @@ const SETTINGS_SELECT: ComponentRule = {
 };
 
 /** `module#export` to its rule. */
-export const COMPONENT_RULES: Readonly<Record<string, ComponentRule>> = {
+const CURRENT_COMPONENT_RULES: Readonly<Record<string, ComponentRule>> = {
   // parity/overlays.cases.tsx, a presented dialog: its `open` and `onClose` one binding.
   '@oxy.so/bloom/dialog#Dialog': {
     node: 'Dialog',
@@ -369,8 +369,8 @@ export const COMPONENT_RULES: Readonly<Record<string, ComponentRule>> = {
       label: p('label', 'string'),
       actions: p('buttons', 'items'),
       placement: p('presentAt', 'placement'),
-      header: p('header', 'items'),
-      footer: p('footer', 'view'),
+      header: p('topToolbar', 'items'),
+      footer: p('bottomToolbar', 'view'),
       width: { ...p('frame', 'token', SPACE), key: 'width' },
       maxWidth: { ...p('frame', 'token', SPACE), key: 'maxWidth' },
       contentPadding: p('padding', 'token', SPACE),
@@ -465,13 +465,13 @@ export const COMPONENT_RULES: Readonly<Record<string, ComponentRule>> = {
       testID: p('testID', 'string'),
     },
   },
-  // parity/navigation.cases.tsx: the page's footer, its actions its toolbar.
-  '@oxy.so/bloom/page-footer#PageFooter': {
-    node: 'PageFooter',
+  // parity/navigation.cases.tsx: the page's bottom toolbar, its actions its toolbar.
+  '@oxy.so/bloom/bottom-toolbar#BottomToolbar': {
+    node: 'BottomToolbar',
     children: true,
     props: {
       actions: p('toolbar', 'view'),
-      position: p('pinning', 'token', tokens('footerPinning')),
+      position: p('pinning', 'token', tokens('bottomToolbarPinning')),
       scrim: p('scrollEdge', 'token', tokens('scrollEdge')),
       testID: p('testID', 'string'),
     },
@@ -821,9 +821,9 @@ export const COMPONENT_RULES: Readonly<Record<string, ComponentRule>> = {
       size: p('size', 'token', tokens('controlSize')),
     },
   },
-  // parity/screen.cases.tsx and header cases: Bloom's PageHeader, in the page on every platform.
-  '@oxy.so/bloom/page-header#PageHeader': {
-    node: 'Header',
+  // parity/screen.cases.tsx and top toolbar cases: Bloom's TopToolbar, in the page on every platform.
+  '@oxy.so/bloom/top-toolbar#TopToolbar': {
+    node: 'TopToolbar',
     params: [{ prop: 'title', form: 'content', optional: true }],
     always: ['inPage'],
     props: {
@@ -835,11 +835,11 @@ export const COMPONENT_RULES: Readonly<Record<string, ComponentRule>> = {
       backLabel: p('backLabel', 'string'),
       headingLevel: p('headingLevel', 'number'),
       scrim: p('scrollEdge', 'token', tokens('scrollEdge')),
-      presentation: p('presentation', 'token', tokens('headerPresentation')),
+      presentation: p('presentation', 'token', tokens('topToolbarPresentation')),
       safeArea: p('safeArea', 'flag'),
       titleAlign: p('titleAlign', 'token', tokens('titleAlign')),
       accessory: p('accessory', 'view'),
-      tone: p('tone', 'token', tokens('headerTone')),
+      tone: p('tone', 'token', tokens('topToolbarTone')),
       scrimFalloff: p('scrimFalloff', 'token', tokens('scrimFalloff')),
       // A theme colour as its role, an app colour (`#000000`) as its own.
       scrimColor: p('scrimColor', 'ink'),
@@ -1102,34 +1102,37 @@ export const KEPT: Readonly<Record<string, string>> = {
     'a Bloom AppShellPanel is a `Panel(id, content)` of an `AppLayout`’s `.panels()` in the language, not a node a region holds',
 };
 
-/** Bloom Screen's `bottomBarKeyboardBehavior`, the footer's `keyboard`: the same names. */
-const FOOTER_KEYBOARD = { hide: 'hide', visible: 'visible', follow: 'follow' } as const;
+/** Bloom Screen's `bottomBarKeyboardBehavior`, the bottom toolbar's `keyboard`: the same names. */
+const BOTTOM_TOOLBAR_KEYBOARD = { hide: 'hide', visible: 'visible', follow: 'follow' } as const;
 
 /**
  * A Bloom `Screen` returned by a route (parity/screen.cases.tsx, `ScreenHost`):
  * its one child is the body's root, and several (a fragment's included) are a
- * `Group`'s; its props are the root's screen modifiers. Its header element is
- * its view: Bloom's PageHeader is `Header(…).inPage()`, the Screen's own header
- * on every platform (a bare `Header` would be the system bar on iOS in a native
- * stack). Its bottom bar is the screen's `.footer()`.
+ * `Group`'s; its props are the root's screen modifiers. Its top toolbar element is
+ * its view: Bloom's TopToolbar is `TopToolbar(…).inPage()`, the Screen's own top toolbar
+ * on every platform (a bare `TopToolbar` would be the system bar on iOS in a native
+ * stack). Its bottom bar is the screen's `.bottomToolbar()`.
  */
 export const SCREEN: ComponentRule = {
   node: 'screen',
   children: true,
   fragments: true,
   props: {
-    header: p('header', 'element'),
+    topToolbar: p('topToolbar', 'element'),
+    // Bloom 22 named the same slot `header`: apps the codemod reads still write it.
+    header: p('topToolbar', 'element'),
     bottomBar: {
-      ...p('footer', 'element'),
+      ...p('bottomToolbar', 'element'),
       options: {
         bottomBarPlacement: ['placement', 'token', tokens('chromePlacement')],
-        bottomBarKeyboardBehavior: ['keyboard', 'token', FOOTER_KEYBOARD],
+        bottomBarKeyboardBehavior: ['keyboard', 'token', BOTTOM_TOOLBAR_KEYBOARD],
       },
     },
     scroll: p('screenScroll', 'token', tokens('screenScroll')),
     kind: p('screenKind', 'token', tokens('screenKind')),
     documentScroll: p('documentScroll', 'flag'),
-    headerPlacement: p('headerPlacement', 'token', tokens('chromePlacement')),
+    topToolbarPlacement: p('topToolbarPlacement', 'token', tokens('chromePlacement')),
+    headerPlacement: p('topToolbarPlacement', 'token', tokens('chromePlacement')),
     contentClearance: p('contentClearance', 'token', SPACE),
     navigationScope: p('navigationScope', 'token', tokens('navigationScope')),
     colorPreset: p('colorPreset', 'token', tokens('colorPreset')),
@@ -1137,6 +1140,21 @@ export const SCREEN: ComponentRule = {
     reselect: p('onReselect', 'reselect'),
     testID: p('testID', 'string'),
   },
+};
+
+/**
+ * The rules by the component an app writes. The codemod reads apps written against Bloom 22, whose
+ * `PageHeader` and `PageFooter` are today's `TopToolbar` and `BottomToolbar`, so both names reach the
+ * same rule: keying the rules by the new names alone leaves a 22-era page's toolbar as JSX.
+ */
+export const COMPONENT_RULES: Readonly<Record<string, ComponentRule>> = {
+  ...CURRENT_COMPONENT_RULES,
+  '@oxy.so/bloom/page-header#PageHeader': CURRENT_COMPONENT_RULES[
+    '@oxy.so/bloom/top-toolbar#TopToolbar'
+  ] as ComponentRule,
+  '@oxy.so/bloom/page-footer#PageFooter': CURRENT_COMPONENT_RULES[
+    '@oxy.so/bloom/bottom-toolbar#BottomToolbar'
+  ] as ComponentRule,
 };
 
 /** The rule for a Bloom component, when the checked-out language draws its node. */

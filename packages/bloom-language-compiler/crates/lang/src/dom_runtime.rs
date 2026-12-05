@@ -35,13 +35,21 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("index.ts", include_str!("../../../../bloom-language/src/dom/index.ts")),
     ("reactive.ts", include_str!("../../../../bloom-language/src/dom/reactive.ts")),
     ("core.ts", include_str!("../../../../bloom-language/src/dom/core.ts")),
+    ("app-nodes.ts", include_str!("../../../../bloom-language/src/dom/app-nodes.ts")),
+    ("top-toolbar.ts", include_str!("../../../../bloom-language/src/dom/top-toolbar.ts")),
+    ("bottom-bar.ts", include_str!("../../../../bloom-language/src/dom/bottom-bar.ts")),
+    ("bottom-toolbar.ts", include_str!("../../../../bloom-language/src/dom/bottom-toolbar.ts")),
     ("nodes.ts", include_str!("../../../../bloom-language/src/dom/nodes.ts")),
+    ("alia-light.ts", include_str!("../../../../bloom-language/src/dom/alia-light.ts")),
     ("modifiers.ts", include_str!("../../../../bloom-language/src/dom/modifiers.ts")),
     ("environment.ts", include_str!("../../../../bloom-language/src/dom/environment.ts")),
     ("tokens.generated.ts", include_str!("../../../../bloom-language/src/dom/tokens.generated.ts")),
     ("icons.generated.ts", include_str!("../../../../bloom-language/src/dom/icons.generated.ts")),
     ("glyphs.generated.ts", include_str!("../../../../bloom-language/src/dom/glyphs.generated.ts")),
     ("overlay.ts", include_str!("../../../../bloom-language/src/dom/overlay.ts")),
+    ("sheet-drag.ts", include_str!("../../../../bloom-language/src/dom/sheet-drag.ts")),
+    ("glass-presentation.ts", include_str!("../../../../bloom-language/src/dom/glass-presentation.ts")),
+    ("sheet.ts", include_str!("../../../../bloom-language/src/dom/sheet.ts")),
     ("floating.ts", include_str!("../../../../bloom-language/src/dom/floating.ts")),
     ("listbox.ts", include_str!("../../../../bloom-language/src/dom/listbox.ts")),
     ("observable.ts", include_str!("../../../../bloom-language/src/dom/observable.ts")),
@@ -49,13 +57,59 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("open-url.ts", include_str!("../../../../bloom-language/src/dom/open-url.ts")),
     ("insets.ts", include_str!("../../../../bloom-language/src/dom/insets.ts")),
     ("navigation.ts", include_str!("../../../../bloom-language/src/dom/navigation.ts")),
+    ("keyboard-overlay.ts", include_str!("../../../../bloom-language/src/dom/keyboard-overlay.ts")),
+    ("chat-shell.ts", include_str!("../../../../bloom-language/src/dom/chat-shell.ts")),
+    ("power-selector.ts", include_str!("../../../../bloom-language/src/dom/power-selector.ts")),
+    (
+        "power-selector.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/power-selector.generated.ts"),
+    ),
+    ("navigator.ts", include_str!("../../../../bloom-language/src/dom/navigator.ts")),
+    ("composer-states.ts", include_str!("../../../../bloom-language/src/dom/composer-states.ts")),
+    ("composer.ts", include_str!("../../../../bloom-language/src/dom/composer.ts")),
+    (
+        "composer-bar.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/composer-bar.generated.ts"),
+    ),
+    (
+        "portable-composer.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/portable-composer.generated.ts"),
+    ),
     ("text-field.ts", include_str!("../../../../bloom-language/src/dom/text-field.ts")),
     ("text-field.generated.ts", include_str!("../../../../bloom-language/src/dom/text-field.generated.ts")),
     ("menu.ts", include_str!("../../../../bloom-language/src/dom/menu.ts")),
+    ("display.ts", include_str!("../../../../bloom-language/src/dom/display.ts")),
+    ("list.ts", include_str!("../../../../bloom-language/src/dom/list.ts")),
+    ("chat.ts", include_str!("../../../../bloom-language/src/dom/chat.ts")),
+    ("markdown.ts", include_str!("../../../../bloom-language/src/dom/markdown.ts")),
+    (
+        "markdown-parser.generated.js",
+        include_str!("../../../../bloom-language/src/dom/markdown-parser.generated.js"),
+    ),
+    (
+        "agent-portraits.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/agent-portraits.generated.ts"),
+    ),
+    ("theme.ts", include_str!("../../../../bloom-language/src/dom/theme.ts")),
+    ("paint.ts", include_str!("../../../../bloom-language/src/dom/paint.ts")),
+    (
+        "paint-engine.generated.js",
+        include_str!("../../../../bloom-language/src/dom/paint-engine.generated.js"),
+    ),
+    ("structure.generated.ts", include_str!("../../../../bloom-language/src/dom/structure.generated.ts")),
 ];
 
+/// The language's string helpers (the strings and their break table, nothing of the UI): what the
+/// standard library's `text.ts` re-exports. A DOM build bundles the compiler's copy, under
+/// [`TEXT_DIR`], so an app with no `node_modules` resolves it.
+pub const TEXT: &str = "@oxy.so/bloom-language/text";
+
+/// Where the embedded copy of [`TEXT`] is, beside the runtime's files.
+const TEXT_DIR: &str = "text";
+
 /// Each published specifier and the file of the embedded copy it resolves to in a DOM build.
-pub const SPECIFIERS: &[(&str, &str)] = &[(MODULE, "index.ts"), (GLYPHS, "glyphs.generated.ts")];
+pub const SPECIFIERS: &[(&str, &str)] =
+    &[(MODULE, "index.ts"), (GLYPHS, "glyphs.generated.ts"), (TEXT, "text/text.ts")];
 
 /// The stylesheet's module (`STYLESHEET`, the CSS as a `String.raw` template, which the React
 /// host injects).
@@ -78,10 +132,20 @@ pub fn dir(root: &Path) -> PathBuf {
 pub fn ensure(root: &Path) -> std::io::Result<PathBuf> {
     let dir = dir(root);
     std::fs::create_dir_all(&dir)?;
-    for (name, contents) in SOURCES.iter().copied().chain([("bloom.css", stylesheet())]) {
-        let path = dir.join(name);
+    let text =
+        crate::stdlib::LANGUAGE_TEXT.iter().map(|(name, contents)| (format!("{TEXT_DIR}/{name}"), *contents));
+    let files = SOURCES
+        .iter()
+        .map(|(name, contents)| (name.to_string(), *contents))
+        .chain([("bloom.css".to_string(), stylesheet())])
+        .chain(text);
+    for (name, contents) in files {
+        let path = dir.join(&name);
         if std::fs::read_to_string(&path).ok().as_deref() == Some(contents) {
             continue;
+        }
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
         }
         std::fs::write(&path, contents)?;
     }

@@ -332,7 +332,7 @@ export interface AgentChatComposerProps {
 // ---------------------------------------------------------------------------
 
 export interface AgentChatLabels {
-  /** Header title fallback. `'New chat'` in English. */
+  /** Top toolbar title fallback. `'New chat'` in English. */
   newChat?: string;
   /** Empty-state heading. `'What can I help with?'` in English. */
   emptyTitle?: string;
@@ -354,7 +354,7 @@ export interface AgentChatProps {
   composerPhase?: ComposerLoaderPhase;
   /** Shows the error line under the transcript. Default: `status === 'error'`. */
   error?: boolean;
-  /** Header title. Default: the active thread's title, else `labels.newChat`. */
+  /** Top toolbar title. Default: the active thread's title, else `labels.newChat`. */
   title?: string;
 
   /** Composer text, controlled. Uncontrolled when omitted (cleared on submit). */
@@ -372,16 +372,16 @@ export interface AgentChatProps {
   /** Replaces the whole empty state (e.g. an "Add an API key" notice). */
   emptyState?: ReactNode;
 
-  /** Leading header slot — a phone nav toggle mounts here. */
-  headerLeading?: ReactNode;
-  /** Avatar/name composition in PageHeader's title slot. Owns its accessible semantics. */
-  headerIdentity?: ReactNode;
-  /** Defaults to center when headerIdentity is supplied, otherwise start. */
-  headerTitleAlign?: import('../page-header/types').PageHeaderTitleAlign;
+  /** Leading top toolbar slot — a phone nav toggle mounts here. */
+  topToolbarLeading?: ReactNode;
+  /** Avatar/name composition in TopToolbar's title slot. Owns its accessible semantics. */
+  topToolbarIdentity?: ReactNode;
+  /** Defaults to center when topToolbarIdentity is supplied, otherwise start. */
+  topToolbarTitleAlign?: import('../top-toolbar/types').TopToolbarTitleAlign;
   /** Shared ComposerPill integrations; draft, submit and generation state are owned by AgentChat. */
   composerProps?: AgentChatComposerProps['composerProps'];
 
-  // Actions (header, right)
+  // Actions (top toolbar, right)
   onShare?: AgentChatActionsProps['onShare'];
   /** Also shown in the history rail footer. */
   onExport?: () => void;

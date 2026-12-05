@@ -119,10 +119,10 @@ export interface DialogView extends PresentedNode {
   buttons(value: readonly DialogAction[]): DialogView;
   /** Where it presents: `base`, and from each breakpoint `tiers` names up (Bloom's responsive placement). */
   presentAt(base: DialogPlacement, tiers?: DialogTiers): DialogView;
-  /** Bloom's dialog header: a collapsing title, its slots and its layout. */
-  header(value: DialogHeaderConfig): DialogView;
-  /** A view pinned under the content (Bloom's `footer`). */
-  footer(content: Child): DialogView;
+  /** Bloom's dialog top toolbar: a collapsing title, its slots and its layout. */
+  topToolbar(value: DialogHeaderConfig): DialogView;
+  /** A view pinned under the content (Bloom's `bottomToolbar`). */
+  bottomToolbar(content: Child): DialogView;
   /** A page of a dialog that navigates (Bloom's `frame`: its key, header and travel). */
   page(value: DialogScreenFrame): DialogView;
   /** Its width and its ceiling. */
@@ -371,14 +371,14 @@ export function drawDialog(
   const panel = own.panelFrame;
   const children: readonly Child[] = isNode(content) ? content.children : [];
   const at = own.presentAt;
-  const footer = isNode(content) ? lastOf(content, 'footer')?.content : undefined;
+  const bottomToolbar = isNode(content) ? lastOf(content, 'bottomToolbar')?.content : undefined;
   return createElement(
     BloomDialog,
     {
       key,
       ...presentation,
-      header: own.header as DialogHeaderConfig | undefined,
-      footer: one(render, footer),
+      header: own.topToolbar as DialogHeaderConfig | undefined,
+      footer: one(render, bottomToolbar),
       frame: own.page as DialogScreenFrame | undefined,
       width: space(own.frame?.width as SpaceToken | undefined),
       maxWidth: space(own.frame?.maxWidth as SpaceToken | undefined),

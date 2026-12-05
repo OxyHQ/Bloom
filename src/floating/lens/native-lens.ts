@@ -81,6 +81,7 @@ export interface Lens {
     style?: StyleProp<ViewStyle>;
     children?: ReactNode;
   }>;
+  LensPresentationSurface: ComponentType<{ fill: string; children?: ReactNode }>;
   useInLensBase: () => boolean;
   useLensBaseMenu: (menu: LensMenu | null) => LensHandle | null;
   /** Marks a screen covered: its bases draw their lens in their place, against `fill`. */

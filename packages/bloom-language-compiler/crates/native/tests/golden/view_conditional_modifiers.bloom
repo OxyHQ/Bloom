@@ -1,0 +1,11 @@
+// A modifier chain on a conditional view is each branch's own: the view that is drawn wears it.
+public struct Titled: View {
+  let title: String?
+
+  public var body: some View {
+    VStack {
+      (title != none ? Text(title) : Text("Untitled")).font(.headline).foreground(.muted)
+      (title != none ? Text(title) : Text("")).padding(.all, .sm)
+    }
+  }
+}

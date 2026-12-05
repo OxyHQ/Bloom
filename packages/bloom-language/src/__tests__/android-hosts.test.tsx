@@ -61,6 +61,9 @@ jest.mock(
   },
   { virtual: true },
 );
+// The lens reaches `expo-blur` through the screen's blur target (`src/blur/blur-target.tsx`, which draws a `BlurTargetView`): the
+// package is absent from the language tests, so its target view is a host name here, as the lens view is.
+jest.mock('expo-blur', () => ({ BlurTargetView: 'BlurTargetView' }), { virtual: true });
 const LENS_MENU = '../../../../src/lens/menu/components';
 jest.mock('../../../../src/lens/menu/components/menu-trigger/menu-trigger', () =>
   jest.requireActual(`${LENS_MENU}/menu-trigger/menu-trigger.android`),
@@ -415,6 +418,15 @@ describe('the menu is the lens menu', () => {
 });
 
 describe('the bottom bar', () => {
+  it('sizes both layers of an icon-only destination for its compact selection', () => {
+    const tree = mount(
+      toElement(BottomBar(Tab('Home', Glyph).id('home').activeIcon(Glyph)).style('bare')),
+    );
+    const [item] = only(tree, 'BottomBar').props.items;
+    expect(item.icon.props).toEqual({ width: 21, height: 21 });
+    expect(item.activeIcon.props).toEqual({ width: 21, height: 21 });
+  });
+
   it('is Bloom’s BottomBar with the tabs, the selection and the FAB as its action', () => {
     const onSelect = jest.fn();
     const r = mount(

@@ -98,10 +98,10 @@ export function useWindowControlsRoom(): WindowControlsRoom {
  * the window's top edge, or a panel's content with no `Screen` of its own),
  * the room its top bar keeps clear at its leading edge for the window's
  * controls. Zero everywhere else, without the `window` capability and while
- * the window is full screen. `PageHeader` keeps it itself; a header of an
+ * the window is full screen. `TopToolbar` keeps it itself; a header of an
  * application's own keeps it with `paddingInlineStart`.
  */
-export function useWindowHeaderRoom(): number {
+export function useWindowTopToolbarRoom(): number {
   return useWindowChrome()?.leading ?? 0;
 }
 

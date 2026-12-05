@@ -45,6 +45,8 @@ pub struct Table {
     pub root: String,
     pub sheets: Vec<String>,
     pub tabs: Vec<Tab>,
+    /// The icon of the bar's action, when the app writes it as a literal (the DOM's navigator needs its glyph).
+    pub action_icon: Option<String>,
 }
 
 /// A case's path segment: its name in kebab-case (`trendGraph` is `trend-graph`), as every
@@ -156,6 +158,7 @@ struct Call {
     root: Expr,
     sheets: Vec<Expr>,
     tabs: Vec<Expr>,
+    action: Option<Expr>,
     file: std::path::PathBuf,
 }
 
@@ -187,6 +190,7 @@ fn find_call(package: &Package) -> Option<Call> {
                     root: root.value.clone(),
                     sheets: list(arg("sheets")),
                     tabs: list(arg("tabs")),
+                    action: arg("action").map(|a| a.value.clone()),
                     file: file.clone(),
                 });
             }
@@ -233,6 +237,17 @@ fn enums(package: &Package) -> BTreeMap<String, Vec<Case>> {
 
 /// The app's route table, when its root view has a `NavigationStack`.
 pub fn table(package: &Package) -> Result<Option<Table>, String> {
+    read(package, true)
+}
+
+/// [`table`] for a navigator that is handed the tabs, the sheets and the action as values when it
+/// starts (the DOM's): a tab's title or icon the app computes is not an error, and only the
+/// literal icons are returned (`Tab::icon`), for the glyphs the entry must import.
+pub fn routes(package: &Package) -> Result<Option<Table>, String> {
+    read(package, false)
+}
+
+fn read(package: &Package, strict: bool) -> Result<Option<Table>, String> {
     let Some(call) = find_call(package) else { return Ok(None) };
     let at = call.file.display();
     let enum_name = enum_of(&call.root)
@@ -261,44 +276,103 @@ pub fn table(package: &Package) -> Result<Option<Table>, String> {
     }
     let mut sheets = Vec::new();
     for sheet in &call.sheets {
-        let name =
-            case_name(sheet).ok_or_else(|| format!("{at}: `sheets:` lists cases: `[Route.compose]`"))?;
-        known(&name).ok_or_else(|| format!("{at}: `{enum_name}` has no case `.{name}`"))?;
+        let Some(name) = case_name(sheet) else {
+            if strict {
+                return Err(format!("{at}: `sheets:` lists cases: `[Route.compose]`"));
+            }
+            continue;
+        };
+        if known(&name).is_none() {
+            if strict {
+                return Err(format!("{at}: `{enum_name}` has no case `.{name}`"));
+            }
+            continue;
+        }
         sheets.push(name);
     }
     let mut tabs = Vec::new();
     for tab in &call.tabs {
         let ExprKind::Call(c) = &tab.kind else {
-            return Err(format!("{at}: `tabs:` lists `Tab(route:title:icon:)`s"));
+            if strict {
+                return Err(format!("{at}: `tabs:` lists `Tab(route:title:icon:)`s"));
+            }
+            continue;
         };
         let arg = |label: &str| c.args.iter().find(|a| a.label.as_ref().is_some_and(|l| l.name == label));
-        let (Some(route), Some(title), Some(icon)) = (
-            arg("route").and_then(|a| case_name(&a.value)),
-            arg("title").and_then(|a| string(&a.value)),
-            arg("icon").and_then(|a| string(&a.value)),
-        ) else {
-            return Err(format!("{at}: a tab is `Tab(route: Route.home, title: \"Home\", icon: \"home\")`"));
-        };
-        match known(&route) {
-            Some(c) if c.params.is_empty() => {}
-            _ => {
+        let route = arg("route").and_then(|a| case_name(&a.value));
+        let title = arg("title").and_then(|a| string(&a.value));
+        let icon = arg("icon").and_then(|a| string(&a.value));
+        let (Some(route), Some(title), Some(icon)) = (route.clone(), title.clone(), icon.clone()) else {
+            if strict {
                 return Err(format!(
-                    "{at}: a tab's route is a plain case of `{enum_name}`: `.{route}` is not"
+                    "{at}: a tab is `Tab(route: Route.home, title: \"Home\", icon: \"home\")`"
+                ));
+            }
+            // A title the app computes: the navigator is handed it. The icon, when it is written, is the glyph to import.
+            if let (Some(route), Some(icon)) = (route, icon) {
+                tabs.push(Tab { case: route, title: title.unwrap_or_default(), icon });
+            }
+            continue;
+        };
+        if strict {
+            match known(&route) {
+                Some(c) if c.params.is_empty() => {}
+                _ => {
+                    return Err(format!(
+                        "{at}: a tab's route is a plain case of `{enum_name}`: `.{route}` is not"
+                    ));
+                }
+            }
+            let glyph = bloom_lang::bloomui::icon_component(&icon);
+            if !bloom_lang::bloomui::icon_exists(&glyph) {
+                return Err(format!(
+                    "{at}: the tab icon \"{icon}\" is not an icon of Bloom's set (no `{glyph}`)"
                 ));
             }
         }
-        let glyph = bloom_lang::bloomui::icon_component(&icon);
-        if !bloom_lang::bloomui::icon_exists(&glyph) {
-            return Err(format!(
-                "{at}: the tab icon \"{icon}\" is not an icon of Bloom's set (no `{glyph}`)"
-            ));
-        }
         tabs.push(Tab { case: route, title, icon });
     }
-    if !tabs.is_empty() && !tabs.iter().any(|t| t.case == root) {
+    if strict && !tabs.is_empty() && !tabs.iter().any(|t| t.case == root) {
         return Err(format!("{at}: with `tabs:`, the root `.{root}` is one of the tabs"));
     }
-    Ok(Some(Table { enum_name, cases, root, sheets, tabs }))
+    let action_icon = call.action.as_ref().and_then(|a| match &a.kind {
+        ExprKind::Call(c) => c
+            .args
+            .iter()
+            .find(|arg| arg.label.as_ref().is_some_and(|l| l.name == "icon"))
+            .and_then(|arg| string(&arg.value)),
+        _ => None,
+    });
+    Ok(Some(Table { enum_name, cases, root, sheets, tabs, action_icon }))
+}
+
+/// The table as the DOM runtime's `installRoutes` takes it (`src/dom/navigator.ts`): the root case, each
+/// case's associated values (label and type, in order) and the tab bar's pages.
+pub fn dom_table(table: &Table) -> String {
+    use crate::json::{Value, object};
+    let text = |s: &str| Value::String(s.to_string());
+    let routes = table
+        .cases
+        .iter()
+        .map(|c| {
+            let params = c
+                .params
+                .iter()
+                .map(|(label, ty)| object([("label", text(label)), ("type", text(ty))]))
+                .collect();
+            (c.name.clone(), Value::Array(params))
+        })
+        .collect();
+    let tabs = table
+        .tabs
+        .iter()
+        .map(|t| object([("case", text(&t.case)), ("title", text(&t.title)), ("icon", text(&t.icon))]))
+        .collect();
+    crate::json::write(&object([
+        ("root", text(&table.root)),
+        ("routes", Value::Object(routes)),
+        ("tabs", Value::Array(tabs)),
+    ]))
 }
 
 fn quote(s: &str) -> String {
@@ -398,10 +472,7 @@ pub fn write_routes(build: &Path, std_routing: &str, table: &Table) -> Result<St
 /// The tab bar's glyph for a tab, and its filled shape when Bloom's set has one.
 fn tab_icons(tab: &Tab) -> (String, Option<String>) {
     let icon = bloom_lang::bloomui::icon_component(&tab.icon);
-    let fill = icon
-        .strip_suffix("Line")
-        .map(|base| format!("{base}Fill"))
-        .filter(|f| bloom_lang::bloomui::icon_exists(f));
+    let fill = bloom_lang::bloomui::selected_tab_glyph(&icon);
     (icon, fill)
 }
 

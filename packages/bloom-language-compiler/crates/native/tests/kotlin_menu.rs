@@ -43,3 +43,52 @@ fn a_menus_label_is_its_name() {
     assert!(problems.is_empty(), "{problems:?}");
     assert!(text.contains("label = title"), "{text}");
 }
+
+/// The menu and its actions must be composed inside the owning sheet, including on dismissal.
+#[test]
+fn a_menu_is_scoped_to_the_sheet_that_displays_it() {
+    let source = r#"public struct Menus: View {
+  @State var open = false
+  var body: some View {
+    VStack { Button("Open").onPress { open = true } }
+      .sheet(open, {
+        BottomSheet {
+          Menu(Button("Actions")) { Item("Close").keepOpen().onPress { open = false } }
+        }.material(.flat).dragIndicator(.hidden).detached().label("Actions")
+      }, { onDismiss: { open = false } })
+  }
+}"#;
+    let (text, problems) = emit("sheet", source);
+    assert!(problems.is_empty(), "{problems:?}");
+    let (_, sheet) = text.split_once("BloomSheet(open = open, ").expect("native sheet");
+    assert!(sheet.contains("onOpenChange = ") && sheet.contains("open = false"), "{text}");
+    assert!(sheet.contains("detached = true") && sheet.contains("label = \"Actions\""), "{text}");
+    assert!(
+        sheet.contains("material = SheetMaterial.flat") && sheet.contains("showDragIndicator = false"),
+        "{text}"
+    );
+    assert!(sheet.contains("\"Actions\"") && sheet.contains("\"Close\""), "{text}");
+}
+
+/// A sheet that is a camera's panel: attached, no handle, its top corners 34 and its content to the edges.
+#[test]
+fn a_sheet_takes_its_corner_and_bleeds() {
+    let source = r#"public struct Menus: View {
+  @State var open = false
+  var body: some View {
+    VStack { Text("x") }
+      .sheet(open, {
+        BottomSheet { Text("panel").safeAreaPadding(.bottom) }
+          .material(.flat).detached(false).dragIndicator(.hidden).presentationCornerRadius(34).bleed()
+      }, { onDismiss: { open = false } })
+  }
+}"#;
+    let (text, problems) = emit("bleed", source);
+    assert!(problems.is_empty(), "{problems:?}");
+    let (_, sheet) = text.split_once("BloomSheet(open = open, ").expect("native sheet");
+    assert!(sheet.contains("detached = false") && sheet.contains("showDragIndicator = false"), "{text}");
+    assert!(sheet.contains("cornerRadius = androidx.compose.ui.unit.Dp((34L).toFloat())"), "{text}");
+    assert!(sheet.contains("bleed = true"), "{text}");
+    // The controls over a bleeding panel keep clear of the gesture bar.
+    assert!(sheet.contains(".bloomSafeAreaPadding(\"bottom\")"), "{text}");
+}

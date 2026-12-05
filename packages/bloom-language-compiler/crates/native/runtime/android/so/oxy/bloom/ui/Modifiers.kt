@@ -17,6 +17,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.getValue
@@ -537,6 +540,23 @@ fun Modifier.bloomZIndex(value: Long): Modifier = zIndex(value.toFloat())
 fun Modifier.bloomZIndex(value: Double): Modifier = zIndex(value.toFloat())
 
 /**
+ * `.safeAreaPadding(.bottom)`: the view's [edge] (`all`, `top`, `bottom`, `horizontal`, `vertical`, `left`, `right`) keeps clear of the
+ * system bars and the display's cutout, as the web's `env(safe-area-inset-*)` does: a camera's controls above the gesture bar.
+ */
+fun Modifier.bloomSafeAreaPadding(edge: String): Modifier = composed {
+  val sides = when (edge) {
+    "top" -> WindowInsetsSides.Top
+    "bottom" -> WindowInsetsSides.Bottom
+    "horizontal" -> WindowInsetsSides.Horizontal
+    "vertical" -> WindowInsetsSides.Vertical
+    "left" -> WindowInsetsSides.Left
+    "right" -> WindowInsetsSides.Right
+    else -> WindowInsetsSides.Vertical + WindowInsetsSides.Horizontal
+  }
+  Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(sides))
+}
+
+/**
  * Where the view last pressed through `.onPress` is in its window (px), and when: what a host
  * presents from it (an island's "…" menu grows out of the glyph that was pressed).
  */
@@ -594,7 +614,7 @@ object Environment {
 
   /**
    * `@Environment(\.contentInsets)`: the room a full-bleed view keeps clear, in points: the
-   * window's safe area plus the resting chrome the screen draws over its content (its header's band,
+   * window's safe area plus the resting chrome the screen draws over its content (its top toolbar's band,
    * the stack's bottom bar with its gap, [LocalChromeInsets]). Outside a screen, the safe area.
    * The keyboard is not in it.
    */
@@ -603,7 +623,7 @@ object Environment {
       val safe = safeArea
       val chrome = LocalChromeInsets.current
       return SafeAreaPoints(
-        top = safe.top + chrome.top.value.toDouble(),
+        top = safe.top + (chrome.top - chrome.status).value.toDouble(),
         leading = safe.leading,
         // The bar's footprint already holds the navigation bar's inset.
         bottom = maxOf(safe.bottom, chrome.bottom.value.toDouble()),
@@ -671,7 +691,7 @@ val LocalScrollOffset = androidx.compose.runtime.staticCompositionLocalOf<Scroll
 
 /**
  * A lazy list's offset from its top: exact while its first item is in view, and past any range a
- * header's transition spans once it is not (its rows' heights above are not known).
+ * top toolbar's transition spans once it is not (its rows' heights above are not known).
  */
 fun listScrollOffset(state: androidx.compose.foundation.lazy.LazyListState): Float =
   if (state.firstVisibleItemIndex == 0) state.firstVisibleItemScrollOffset.toFloat() else Float.MAX_VALUE

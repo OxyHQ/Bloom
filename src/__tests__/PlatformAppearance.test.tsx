@@ -299,18 +299,13 @@ describe('reduce transparency', () => {
     expect(inApp(ui, true).toJSON()).toEqual(inApp(ui, false).toJSON());
   });
 
-  it('draws a progressive blur’s layers as their tint', () => {
-    const full = inApp(<ProgressiveBlur intensity={9} />, false);
-    const reduced = inApp(<ProgressiveBlur intensity={9} />, true);
-    const layers = blurViews(full).length;
-    expect(layers).toBeGreaterThan(1);
+  it('disables the native edge effect without substituting a colour when transparency is reduced', () => {
+    const reduced = inApp(<ProgressiveBlur intensity={9} testID="edge" />, true);
     expect(blurViews(reduced)).toHaveLength(0);
-    expect(fills(reduced).filter((fill) => fill === blurTintColor('light', 9))).toHaveLength(
-      layers,
-    );
+    expect(reduced.getByTestId('edge').children).toHaveLength(0);
   });
 
-  it('takes the web progressive blur’s backdrop filter away and keeps its tail', () => {
+  it('removes the web progressive effect entirely with reduced transparency', () => {
     const style = (reduced: boolean) =>
       hostNodes(inApp(<WebProgressiveBlur />, reduced).toJSON())
         .map((node) => resolvedStyle(node.props.style))
@@ -320,8 +315,8 @@ describe('reduce transparency', () => {
     expect(full?.backdropFilter).toMatch(/^blur\(/);
     expect(reduced?.backdropFilter).toBeUndefined();
     expect(reduced?.WebkitBackdropFilter).toBeUndefined();
-    expect(reduced?.backgroundImage).toBe(full?.backgroundImage);
-    expect(reduced?.maskImage).toBe(full?.maskImage);
+    expect(full?.backgroundImage).toBeUndefined();
+    expect(reduced).toBeUndefined();
   });
 });
 

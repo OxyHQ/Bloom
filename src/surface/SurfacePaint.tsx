@@ -6,6 +6,7 @@ import { Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 import { webDataSet } from '../styles/web-data';
 import { adoptStyleSheet } from '../styles/adopt-style-sheet';
 import type { WebCssStyle } from '../styles/web-view-style';
+import type { ScreenLensTarget } from './use-sibling-lens-target';
 import { surfaceMaterialCss } from './web-material';
 import { useThemeRecipe } from '../theme/use-theme-paint';
 import { ServerStyleSheet } from '../styles/ServerStyleSheet';
@@ -54,6 +55,8 @@ export const SurfacePaint = memo(function SurfacePaint({
   presence,
   presenceMs,
   floating = false,
+  siblingTarget,
+  neutralSibling,
   testID,
 }: {
   sheen?: boolean;
@@ -63,6 +66,8 @@ export const SurfacePaint = memo(function SurfacePaint({
    * resolves its panel material, and older platforms paint its semantic fill.
    */
   floating?: boolean;
+  siblingTarget?: ScreenLensTarget;
+  neutralSibling?: boolean;
   /**
    * The inset highlight rim. A host that draws its own border turns this off,
    * or the two read as one double stroke.
@@ -210,7 +215,8 @@ export const SurfacePaint = memo(function SurfacePaint({
       >
         <NativeLensPaint
           geometry={geometry}
-          body={body}
+          body={siblingTarget !== undefined && neutralSibling ? 'transparent' : body}
+          siblingTarget={siblingTarget}
           dark={isDark}
           rim={rim}
           sheen={sheen}

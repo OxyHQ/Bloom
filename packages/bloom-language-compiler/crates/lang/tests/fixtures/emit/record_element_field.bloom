@@ -1,5 +1,5 @@
 // A view value in a record field TS types `ReactNode` crosses raw: a Dialog header's `right`
-// (Bloom's `DialogHeaderConfig.right: ReactNode`) is emitted `.header({ right: saveAction })`,
+// (Bloom's `DialogHeaderConfig.right: ReactNode`) is emitted `.topToolbar({ right: saveAction })`,
 // so the Dialog gets the Node object ("Objects are not valid as a React child" on draw).
 // Mention: EventEditor (Compose), its 13 EventEditor.test cases.
 // Expected: `right: toElement(saveAction)`, as a view given to a TS `ReactNode` prop crosses.
@@ -9,7 +9,7 @@ public struct Editor: View {
   let saveAction = Button(Text("Save")).onPress { }
   var body: some View {
     Dialog { Text("Body") }
-      .header({ title: "Create", largeTitle: false, right: saveAction })
+      .topToolbar({ title: "Create", largeTitle: false, right: saveAction })
       .presented(Binding(get: visible, set: { _ in onClose() }))
   }
 }

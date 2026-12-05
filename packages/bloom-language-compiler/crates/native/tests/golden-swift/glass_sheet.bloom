@@ -1,0 +1,19 @@
+public struct AskAlia: View {
+  @Namespace private var scope
+  @State private var presented = false
+  @State private var messages = 0
+
+  var body: some View {
+    Button("Ask Alia").style(.glass).glassID("ask", scope)
+      .onPress { presented = true }
+      .sheet(presented) {
+        BottomSheet {
+          VStack {
+            Text("Ask Alia")
+            Button("Send").onPress { messages += 1 }
+            Button("Close").onPress { presented = false }
+          }
+        }.glassID("ask", scope).glassTransition(.matchedGeometry)
+      }
+  }
+}

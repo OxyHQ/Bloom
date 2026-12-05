@@ -1,0 +1,8 @@
+// The app's own version, as `App(version:, build:)` of Package.bloom declares it: read where it is shown.
+public struct About: View {
+  public var body: some View {
+    VStack {
+      Text("Version \(Bundle.main.version) (\(Bundle.main.build))")
+    }
+  }
+}

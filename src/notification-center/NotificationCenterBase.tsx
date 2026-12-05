@@ -1,5 +1,5 @@
 import { Badge } from '../badge';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { UnreadBadge } from '../chat-indicators';
 import type React from 'react';
 import { memo, useCallback, useMemo, useState } from 'react';
@@ -252,7 +252,7 @@ export function createNotificationCenter({
         <View
           style={{ gap: 12, paddingTop: 16, paddingLeft: 16, paddingRight: 16, paddingBottom: 6 }}
         >
-          <PageHeader
+          <TopToolbar
             title={title}
             subtitle={unreadCount === 0 ? messages.noUnread : messages.unread(unreadCount)}
             onBack={null}

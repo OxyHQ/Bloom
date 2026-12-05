@@ -18,7 +18,7 @@ import type { DirectionsStepsProps } from './types';
  * The turn list: what to do, where, and how far away it is.
  *
  *   leg header  a 16 mode glyph, the leg's title at the section rung
- *               (`caption-1-semibold`, secondary — `address`' own header), the
+ *               (`caption-1-semibold`, secondary — `address`' own top toolbar), the
  *               line badge, and the leg's reading pushed right. A leg with no
  *               title draws no header, so a single-leg drive is just steps.
  *   step        `AddressRow` with the maneuver glyph in its tile: the row, the

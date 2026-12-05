@@ -46,12 +46,12 @@ export function useAiChatPlatform(): AiChatPlatform {
 
 /**
  * What `AiChatShell` publishes: read it with `useAiChatShell()`. The chat
- * container's mobile header runs on it, and so does anything a host needs to
+ * container's mobile top toolbar runs on it, and so does anything a host needs to
  * know about the frame around its own nav.
  */
 export interface AiChatShellState {
-  /** The chat surface extends behind system chrome and its header owns the device inset. */
-  headerSafeArea?: boolean;
+  /** The chat surface extends behind system chrome and its top toolbar owns the device inset. */
+  topToolbarSafeArea?: boolean;
   /** The context panel is currently hidden by the shared responsive layout. */
   compact: boolean;
   /** The navigation panel is currently hidden by the shared responsive layout. */
@@ -81,6 +81,14 @@ export interface AiChatShellState {
 
 export const AiChatShellContext = createContext<AiChatShellState | null>(null);
 
+/** Commands do not change when the drawer opens or its panels resize. */
+type ShellActions = Pick<AiChatShellState, 'openNav' | 'closeNav' | 'openPanel'>;
+export const AiChatShellActionsContext = createContext<ShellActions | null>(null);
+
+export function useAiChatShellActions(): ShellActions | null {
+  return useContext(AiChatShellActionsContext);
+}
+
 export function useAiChatShell(): AiChatShellState | null {
   return useContext(AiChatShellContext);
 }
@@ -95,6 +103,6 @@ export interface AiChatChromeInsets {
 export function useAiChatChromeInsets(): AiChatChromeInsets | null {
   const screen = useScreenContext();
   return screen
-    ? { top: screen.overlayHeaderHeight ?? screen.topInset, bottom: screen.bottomInset }
+    ? { top: screen.overlayTopToolbarHeight ?? screen.topInset, bottom: screen.bottomInset }
     : null;
 }

@@ -1,0 +1,14 @@
+{
+  "name": "display-nodes",
+  "description": "The display and chat nodes the native Gemies app draws (Avatar, AgentAvatar, Badge, Chip, Skeleton, EmptyState, MessageBubble, TypingBubble, Markdown, Card), as one .bloom on the web (the DOM build) and on Android (the Kotlin runtime), on the gemies preset in the light scheme.",
+  "widths": [390, 1280],
+  "height": 844,
+  "scheme": "light",
+  "preset": "gemies",
+  "web": { "dom": true, "wait": 1000 },
+  "native": { "wait": 3500 },
+  "regions": [
+    { "name": "marks", "x": 0, "y": 0, "w": 390, "h": 140 },
+    { "name": "bubbles", "x": 0, "y": 420, "w": 390, "h": 300 }
+  ]
+}

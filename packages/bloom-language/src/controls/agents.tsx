@@ -242,7 +242,7 @@ export interface ConversationSidebarView extends ViewModifiers<ConversationSideb
   modesPresentation(value: ModesPresentation): ConversationSidebarView;
   /** The web scrollbar's side: `end` (default) or `start`. */
   scrollbarSide(value: ScrollbarSide): ConversationSidebarView;
-  /** The team switcher in the `footer` (default) or the `header`. */
+  /** The team switcher in the `bottomToolbar` (default) or the `topToolbar`. */
   teamPlacement(value: TeamPlacement): ConversationSidebarView;
 }
 /** Bloom `Questionnaire`: questions asked one at a time. */

@@ -1,3 +1,4 @@
+import { InputPlate } from '../text-field/InputPlate';
 import { resolveSurfaceMaterial } from '../surface/resolve-surface-material';
 import { resolveButtonPalette } from '../button/shared';
 import { StyleSheet, Text } from 'react-native';
@@ -620,7 +621,12 @@ describe('ComposerAttachments', () => {
 function pillRow(pill: ReturnType<ReturnType<typeof renderIn>['getByTestId']>) {
   const row = pill.findAll((node) => {
     const style = resolvedStyle(node.props.style);
-    return style.flexDirection === 'row' && style.padding === 8 && style.gap === 10;
+    return (
+      style.flexDirection === 'row' &&
+      style.paddingHorizontal === 8 &&
+      style.paddingVertical === 8 &&
+      style.gap === 10
+    );
   })[0];
   return resolvedStyle(row!.props.style);
 }
@@ -754,11 +760,19 @@ describe('ComposerPill', () => {
     expect(submit).toHaveBeenCalledWith('');
   });
 
-  it('draws the 52px pill with the surface and shadow, and drops both inside a loader', () => {
-    const { getByTestId, rerender } = renderIn(<ComposerPill testID="pill" />);
+  it('draws the 52px pill on the shared input plate, and drops it inside a loader', () => {
+    const { getByTestId, rerender, UNSAFE_getAllByType, UNSAFE_queryAllByType } = renderIn(
+      <ComposerPill testID="pill" />,
+    );
     expect(resolvedStyle(getByTestId('pill').props.style)).toMatchObject({ borderRadius: 9999 });
-    expect(pillRow(getByTestId('pill'))).toMatchObject({ height: 52, padding: 8, gap: 10 });
-    expect(resolvedStyle(getByTestId('pill').props.style).boxShadow).toBeTruthy();
+    expect(pillRow(getByTestId('pill'))).toMatchObject({
+      height: 52,
+      paddingHorizontal: 8,
+      paddingVertical: 8,
+      gap: 10,
+    });
+    // The surface is the shared input plate under the row; the pill itself is transparent.
+    expect(UNSAFE_getAllByType(InputPlate)).toHaveLength(1);
     rerender(
       <BloomThemeProvider mode="light" colorPreset="teal">
         <ComposerPill testID="pill" surface={false} />
@@ -767,6 +781,7 @@ describe('ComposerPill', () => {
     expect(resolvedStyle(getByTestId('pill').props.style)).toMatchObject({
       backgroundColor: 'transparent',
     });
+    expect(UNSAFE_queryAllByType(InputPlate)).toHaveLength(0);
   });
 
   it('submits the text from send, and greys send out while disabled', () => {

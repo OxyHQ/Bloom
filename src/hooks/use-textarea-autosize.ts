@@ -1,4 +1,10 @@
-import { type ComponentRef, useLayoutEffect, useRef, type RefObject } from 'react';
+import {
+  type ComponentRef,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+  type RefObject,
+} from 'react';
 import type { TextInput } from 'react-native';
 
 /**
@@ -86,6 +92,20 @@ export function measureTextarea(node: AutosizeNode, collapse: boolean): number {
   return measured;
 }
 
+const subscribeToStaticCapability = () => () => {};
+const unavailable = () => false;
+const supportsFieldSizing = () =>
+  typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content') === true;
+
+/** A supporting browser lays out wrapped text and clamps it in the same layout as its controls. */
+export function useIntrinsicFieldSizing(enabled: boolean): boolean {
+  return useSyncExternalStore(
+    subscribeToStaticCapability,
+    enabled ? supportsFieldSizing : unavailable,
+    unavailable,
+  );
+}
+
 export function useTextareaAutosize(
   ref: RefObject<ComponentRef<typeof TextInput> | null>,
   text: string,
@@ -99,7 +119,7 @@ export function useTextareaAutosize(
   useLayoutEffect(() => {
     if (!enabled) return;
     const node = ref.current as unknown as AutosizeNode | null;
-    if (!node?.style || typeof node.scrollHeight !== 'number') return;
+    if (!node?.style || !('scrollHeight' in node)) return;
     const previous = last.current;
     last.current = { text, minHeight };
     const onlyGrew =
@@ -112,7 +132,7 @@ export function useTextareaAutosize(
   useLayoutEffect(() => {
     if (!enabled || placeholder === undefined) return;
     const node = ref.current as unknown as AutosizeNode | null;
-    if (!node?.style || typeof node.scrollHeight !== 'number') return;
+    if (!node?.style || !('scrollHeight' in node)) return;
     const measured = measureTextarea(node, latest.current.height > latest.current.minHeight);
     if (measured > 0) latest.current.onMeasure(measured);
   }, [enabled, ref, placeholder]);
@@ -132,7 +152,7 @@ export function useTextareaAutosize(
       if (measured > 0) current.onMeasure(measured);
     });
     // The first delivery also repairs a measurement made before initial layout
-    // (for example a fixed footer whose column bounds arrive after mount).
+    // (for example a fixed bottom toolbar whose column bounds arrive after mount).
     observer.observe(node);
     return () => observer.disconnect();
   }, [enabled, ref]);

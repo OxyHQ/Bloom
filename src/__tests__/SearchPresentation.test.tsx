@@ -116,7 +116,7 @@ it('clears only when the composition explicitly requests close-and-clear', () =>
   expect(clear).toHaveBeenCalledTimes(1);
 });
 
-it('returns a compact header row after closing even when opening made the input wide', () => {
+it('returns a compact top toolbar row after closing even when opening made the input wide', () => {
   const onActiveChange = jest.fn();
   const input = { current: { focus: jest.fn(), blur: jest.fn() } };
   const { result, unmount } = renderHook(

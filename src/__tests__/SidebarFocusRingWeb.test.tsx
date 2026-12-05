@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  *
- * The sidebar rows have a shared focus ring, while the PageHeader actions
+ * The sidebar rows have a shared focus ring, while the TopToolbar actions
  * inherit the Button ring. Exercise the web implementations of both.
  */
 import type React from 'react';

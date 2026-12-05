@@ -23,7 +23,7 @@ function wrap(children: React.ReactNode) {
 it('reserves measured chrome once and preserves consumer content padding', () => {
   const tree = render(
     wrap(
-      <Screen scroll="content" testID="screen" header={<View />} bottomBar={<View />}>
+      <Screen scroll="content" testID="screen" topToolbar={<View />} bottomBar={<View />}>
         <ScreenScrollView
           testID="scroll"
           contentContainerStyle={{ paddingTop: 8, paddingBottom: 12 }}
@@ -31,7 +31,7 @@ it('reserves measured chrome once and preserves consumer content padding', () =>
       </Screen>,
     ),
   );
-  fireEvent(tree.getByTestId('screen-header'), 'layout', {
+  fireEvent(tree.getByTestId('screen-top-toolbar'), 'layout', {
     nativeEvent: { layout: { height: 70 } },
   });
   fireEvent(tree.getByTestId('screen-bottom'), 'layout', {
@@ -122,9 +122,9 @@ it('seeds custom chrome footprints before any layout and positions a standalone 
       <Screen
         scroll="content"
         testID="screen"
-        header={<View />}
+        topToolbar={<View />}
         primaryAction={<View testID="action" />}
-        headerHeight={88}
+        topToolbarHeight={88}
         bottomBarHeight={96}
       >
         <ScreenScrollView testID="scroll" />
@@ -489,18 +489,18 @@ it.each(['light', 'dark'] as const)(
   },
 );
 
-it('defaults to reserving chrome around a native scroll view, its content running under the header', () => {
-  // The scroller pads its own content clear of the header: padding the content box ended the
-  // scroller at the header's foot, and every row was cut there in a hard line (Mention's Home,
-  // Pixel 8a), with nothing under the header for its scroll edge to fade.
+it('defaults to reserving chrome around a native scroll view, its content running under the top toolbar', () => {
+  // The scroller pads its own content clear of the top toolbar: padding the content box ended the
+  // scroller at the top toolbar's foot, and every row was cut there in a hard line (Mention's Home,
+  // Pixel 8a), with nothing under the top toolbar for its scroll edge to fade.
   const tree = render(
     wrap(
-      <Screen testID="default" header={<View />} bottomBar={<View />}>
+      <Screen testID="default" topToolbar={<View />} bottomBar={<View />}>
         <ScreenScrollView testID="default-list" />
       </Screen>,
     ),
   );
-  fireEvent(tree.getByTestId('default-header'), 'layout', {
+  fireEvent(tree.getByTestId('default-top-toolbar'), 'layout', {
     nativeEvent: { layout: { height: 70 } },
   });
   fireEvent(tree.getByTestId('default-bottom'), 'layout', {
@@ -518,15 +518,15 @@ it('defaults to reserving chrome around a native scroll view, its content runnin
   );
 });
 
-it('pads a native content box clear of the header while no scroller has bound', () => {
+it('pads a native content box clear of the top toolbar while no scroller has bound', () => {
   const tree = render(
     wrap(
-      <Screen testID="plain" header={<View />}>
+      <Screen testID="plain" topToolbar={<View />}>
         <View />
       </Screen>,
     ),
   );
-  fireEvent(tree.getByTestId('plain-header'), 'layout', {
+  fireEvent(tree.getByTestId('plain-top-toolbar'), 'layout', {
     nativeEvent: { layout: { height: 70 } },
   });
   expect(resolvedStyle(tree.getByTestId('plain-content').props.style)).toMatchObject({
@@ -534,19 +534,19 @@ it('pads a native content box clear of the header while no scroller has bound', 
   });
 });
 
-it('keeps its root a native parent so the header slot can overflow it', () => {
-  // A floating header's scroll-edge fade runs past the header's own box. A
-  // collapsable root let Fabric hoist the header slot into react-native-screens'
+it('keeps its root a native parent so the top toolbar slot can overflow it', () => {
+  // A floating top toolbar's scroll-edge fade runs past the top toolbar's own box. A
+  // collapsable root let Fabric hoist the top toolbar slot into react-native-screens'
   // Screen, which clips each child to its bounds on Android: the fade stopped
-  // half-opaque at the header's foot (Mention Videos, Pixel 8a).
+  // half-opaque at the top toolbar's foot (Mention Videos, Pixel 8a).
   const tree = render(
     wrap(
-      <Screen testID="screen" headerPlacement="overlay" header={<View />}>
+      <Screen testID="screen" topToolbarPlacement="overlay" topToolbar={<View />}>
         <View />
       </Screen>,
     ),
   );
   const root = tree.getByTestId('screen');
   expect(root.props.collapsable).toBe(false);
-  expect(root).toContainElement(tree.getByTestId('screen-header'));
+  expect(root).toContainElement(tree.getByTestId('screen-top-toolbar'));
 });

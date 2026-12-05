@@ -46,7 +46,7 @@ const result = await Bun.build({
     {
       name: 'bloom-dom-runtime',
       setup(build) {
-        build.onResolve({ filter: /^@oxy\.so\/bloom-language\/dom(\/.*)?$/ }, (args) => {
+        build.onResolve({ filter: /^@oxy\.so\/bloom-language\/(dom(\/.*)?|text)$/ }, (args) => {
           const file = RUNTIME[args.path];
           if (!file) return { errors: [{ text: `${args.path}: not a module of the DOM runtime` }] };
           return { path: `${import.meta.dir}/.bloom/dom/${file}` };
@@ -57,6 +57,27 @@ const result = await Bun.build({
         build.onResolve({ filter: /^@oxy\.so\/bloom-language\/router(\/.*)?$/ }, (args) => ({
           errors: [{ text: `${args.importer}: imports the React router (${args.path}), which the DOM does not draw; a place to go is navigate("/path")` }],
         }));
+      },
+    },
+    {
+      // The standard library's navigator (`Navigation.bloom`'s `./routing`, React's) is the runtime's own on
+      // the DOM: a stack of screens over the browser's history (`navigator.ts`).
+      name: 'bloom-navigator',
+      setup(build) {
+        build.onResolve({ filter: /^\.\/routing$/ }, (args) =>
+          args.importer.includes('/.bloom/std/Bloom/')
+            ? { path: `${import.meta.dir}/.bloom/dom/navigator.ts` }
+            : undefined,
+        );
+      },
+    },
+    {
+      // A native module's TurboModule spec (`NativeBloomStorage`): the web has none, as `isAvailable()`
+      // says (`null`), so the stores keep their values in `localStorage` and nothing reaches React.
+      name: 'no-native-modules',
+      setup(build) {
+        build.onResolve({ filter: /(^|\/)NativeBloom(?!\w*Bridge$)\w+$/ }, (args) => ({ path: args.path, namespace: 'no-native-module' }));
+        build.onLoad({ filter: /.*/, namespace: 'no-native-module' }, () => ({ contents: 'export default null;\n', loader: 'js' }));
       },
     },
     {
@@ -85,7 +106,29 @@ pub struct DomOptions {
     pub view: Option<String>,
     /// A development build (`#if DEBUG`, readable names, no minifying).
     pub dev: bool,
+    /// `--base /path/`: where the page is served from (`/` by default). Every address the page loads, its assets, its fonts and its
+    /// pictures, and the routes the app draws, are under it.
+    pub base: String,
 }
+
+/// `--base` as the page writes it: a leading and a trailing slash (`app` is `/app/`), `/` for none.
+pub fn normalize_base(base: &str) -> String {
+    let trimmed = base.trim().trim_matches('/');
+    if trimmed.is_empty() { "/".into() } else { format!("/{trimmed}/") }
+}
+
+/// The page that starts an app: its stylesheet and its entry at the base (an address a deep route like `/agents/p2` resolves
+/// to the same file), and, when the entry does not start, a message where a blank page would be.
+pub fn index_html(title: &str, base: &str) -> String {
+    let title = title.replace('<', "&lt;");
+    let base = normalize_base(base);
+    format!(
+        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><base href=\"{base}\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><title>{title}</title>\n<link rel=\"stylesheet\" href=\"{base}bloom.css\"><script>{BOOT_GUARD}</script><script type=\"module\" src=\"{base}entry.js\"></script></head><body><div id=\"bloom-connection\" role=\"status\" aria-live=\"polite\" aria-atomic=\"true\"></div><div id=\"root\" style=\"height:100%\"></div><noscript>This app needs JavaScript.</noscript></body></html>\n"
+    )
+}
+
+/// What a page shows when its entry fails to load or throws before anything is drawn: a line of text, never a blank page.
+const BOOT_GUARD: &str = "(function(){function fail(){var r=document.getElementById('root');if(r&&!r.firstChild){var m=document.createElement('p');m.setAttribute('role','alert');m.style.cssText='font:16px system-ui,sans-serif;padding:24px;text-align:center';m.textContent='The app could not start. Reload the page to try again.';r.appendChild(m);}var c=document.getElementById('bloom-connection');if(c)c.textContent='The app could not start.';}window.addEventListener('error',function(e){var t=e.target;if((t&&t.tagName==='SCRIPT')||(document.getElementById('root')&&!document.getElementById('root').firstChild))fail();},true);window.addEventListener('unhandledrejection',function(){var r=document.getElementById('root');if(r&&!r.firstChild)fail();});})();";
 
 /// Serve the compiled output with the bundler that produced it. Only the files in this
 /// build are routable. Source files, package metadata and host dependencies stay private.
@@ -179,15 +222,24 @@ pub(super) fn compile_graph(
         dev,
         ..package.options(false)
     };
-    let dirs: Vec<PathBuf> = package.source_dirs().into_iter().chain([std_dir.clone()]).collect();
+    let dependencies = dependency_roots(package)?;
+    let base = mirror_base(package)?;
+    let dirs: Vec<PathBuf> = package
+        .source_dirs()
+        .into_iter()
+        .chain([std_dir.clone()])
+        .chain(dependencies.iter().cloned())
+        .collect();
     let mut seen = std::collections::BTreeSet::new();
     let mut level = entries.to_vec();
     let mut ok = true;
     while !level.is_empty() {
         level.retain(|f| seen.insert(f.clone()));
         let results = crate::parallel::map(&level, jobs, |file| {
-            let source = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
-            Ok::<_, String>(bloom_lang::compile(&source, &file.to_string_lossy(), &compile))
+            // A web build reads the file's `.web.bloom` alternative where it has one, as its own.
+            let read = web_alternative(file);
+            let source = std::fs::read_to_string(&read).map_err(|e| format!("{}: {e}", read.display()))?;
+            Ok::<_, String>(bloom_lang::compile(&source, &read.to_string_lossy(), &compile))
         });
         let mut next = Vec::new();
         for (file, result) in level.iter().zip(results) {
@@ -198,7 +250,7 @@ pub(super) fn compile_graph(
                 ok = false;
                 continue;
             }
-            let rel = file.strip_prefix(root).unwrap_or(file);
+            let rel = file.strip_prefix(&base).unwrap_or(file);
             write(&out.join(format!("{}.ts", rel.to_string_lossy())), &output.code)?;
             for dep in output.dependencies {
                 let dep = if dep.is_absolute() {
@@ -206,9 +258,17 @@ pub(super) fn compile_graph(
                 } else {
                     std::env::current_dir().unwrap_or_default().join(dep)
                 };
-                let dep = crate::files::normalize(&dep);
+                // A file is reached under its own name, whichever alternative the checker named.
+                let dep = base_of(&crate::files::normalize(&dep));
                 let module = dirs.iter().any(|d| dep.starts_with(d));
-                if module && dep.extension().is_some_and(|e| e == "bloom") && !seen.contains(&dep) {
+                // (A package's manifest is read by the checker, never built.)
+                let manifest =
+                    dep.file_name().is_some_and(|n| bloom_lang::package::is_manifest(&n.to_string_lossy()));
+                if module
+                    && !manifest
+                    && dep.extension().is_some_and(|e| e == "bloom")
+                    && !seen.contains(&dep)
+                {
                     next.push(dep);
                 }
             }
@@ -220,14 +280,71 @@ pub(super) fn compile_graph(
     Ok(ok)
 }
 
+/// `X.web.bloom` or `X.native.bloom` as the `X.bloom` they are alternatives of; any other file as it is.
+fn base_of(file: &Path) -> PathBuf {
+    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    for platform in [".web.bloom", ".native.bloom"] {
+        if let Some(stem) = name.strip_suffix(platform) {
+            return file.with_file_name(format!("{stem}.bloom"));
+        }
+    }
+    file.to_path_buf()
+}
+
+/// The roots of the packages `package` depends on by `path:`, transitively: their modules are built
+/// with the package's (`.package("OxyCore", path: …)`).
+pub(super) fn dependency_roots(package: &Package) -> Result<Vec<PathBuf>, String> {
+    let loaded = bloom_lang::modules::load(&package.root);
+    let graph = loaded.as_ref().as_ref().map_err(|_| "Package.bloom does not evaluate".to_string())?;
+    let mut out = Vec::new();
+    for package in bloom_lang::modules::dependency_packages(graph)? {
+        out.push(package.root.clone());
+        // A module may live outside its package's directory (`.module("Surfaces", path: "../src/ui")`).
+        for module in &package.modules {
+            if !module.dir.starts_with(&package.root) && !out.iter().any(|d| module.dir.starts_with(d)) {
+                out.push(module.dir.clone());
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The directory the build's output mirrors: the package's own root, or, with dependencies on disk, the
+/// nearest directory that holds them all. Each file is built at its path from there, so the relative
+/// specifiers the compiler wrote between files (`../../sdk/bloom/Sources/X.bloom`) still name them.
+pub(super) fn mirror_base(package: &Package) -> Result<PathBuf, String> {
+    let mut base = package.root.clone();
+    for root in dependency_roots(package)? {
+        while !root.starts_with(&base) {
+            if !base.pop() {
+                break;
+            }
+        }
+    }
+    Ok(base)
+}
+
+/// The file a web build reads for `file`: its `.web.bloom` alternative when there is one.
+fn web_alternative(file: &Path) -> PathBuf {
+    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    match name.strip_suffix(".bloom") {
+        Some(stem) => {
+            let alternative = file.with_file_name(format!("{stem}.web.bloom"));
+            if alternative.is_file() { alternative } else { file.to_path_buf() }
+        }
+        None => file.to_path_buf(),
+    }
+}
+
 pub(super) fn prepare_runtime(package: &Package, out: &Path) -> Result<(), String> {
     let root = &package.root;
     let std_dir = bloom_lang::stdlib::dir(root);
     // The runtime, and the files the standard library and the modules import that are not
     // `.bloom` (the std's `text.ts`, an app's own TS), at their paths.
     bloom_lang::dom_runtime::ensure(out).map_err(|e| format!("{}: {e}", out.display()))?;
-    for dir in package.source_dirs().into_iter().chain([std_dir]) {
-        copy_sources(root, &dir, out)?;
+    let base = mirror_base(package)?;
+    for dir in package.source_dirs().into_iter().chain([std_dir]).chain(dependency_roots(package)?) {
+        copy_sources(&base, &dir, out)?;
     }
     Ok(())
 }
@@ -241,18 +358,57 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
         return Ok(false);
     };
     prepare_runtime(package, &out)?;
-    let rel = entry_file.strip_prefix(root).unwrap_or(&entry_file).to_string_lossy().replace('\\', "/");
+    let base = mirror_base(package)?;
+    let rel = entry_file.strip_prefix(&base).unwrap_or(&entry_file).to_string_lossy().replace('\\', "/");
+    // The package's own root in the output, where its standard library is.
+    let at = root.strip_prefix(&base).unwrap_or(Path::new("")).to_string_lossy().replace('\\', "/");
+    let std_at = if at.is_empty() { String::new() } else { format!("{at}/") };
     let connection = out.join(".bloom/dom/connection-status.ts");
     write(&connection, include_str!("dom/connection-status.ts"))?;
     write(
         &out.join(".bloom/dom/connection-messages.json"),
         include_str!("../../native/runtime/connection-messages.json"),
     )?;
+    let catalog_calls = crate::library::catalogs(root)?;
+    let catalog_setup = if catalog_calls.is_empty() {
+        String::new()
+    } else {
+        format!("import {{ registerCatalog }} from \"./{std_at}.bloom/std/Bloom/runtime\";\n{catalog_calls}")
+    };
+    // `App(version:, build:)` of Package.bloom, where `Bundle.main` reads it (the defaults the Android
+    // manifest has when the package declares none).
+    let app = &package.manifest.app;
+    // `App(resources:)`: the pictures the app draws by name (`Image("gemies-welcome")`), each served from `resources/<file name>`
+    // (where the Android build packs it), by its name without the extension.
+    let resources: Vec<String> = app
+        .resources
+        .iter()
+        .filter_map(|file| {
+            let name = Path::new(file).file_name()?.to_string_lossy().into_owned();
+            let stem = Path::new(&name).file_stem()?.to_string_lossy().into_owned();
+            Some(format!("{stem:?}: {:?}", format!("resources/{name}")))
+        })
+        .collect();
+    write(
+        &out.join(".bloom/dom/app-info.ts"),
+        &format!(
+            "// Generated by `bloom build web --renderer dom`. Do not edit.\n(globalThis as {{ __bloomApp?: unknown }}).__bloomApp = {{ version: {:?}, build: {}, base: {:?}, resources: {{ {} }} }};\n",
+            app.version.as_deref().unwrap_or("1.0.0"),
+            app.build.unwrap_or(1),
+            normalize_base(&options.base),
+            resources.join(", ")
+        ),
+    )?;
+    // The app's routes, from the `Routable` enum its `NavigationStack` names, for the DOM's navigator.
+    let routes = match crate::navigation::routes(package)? {
+        Some(table) => dom_routes(&table)?,
+        None => String::new(),
+    };
     let entry = out.join("entry.ts");
     write(
         &entry,
         &format!(
-            "// Generated by `bloom build web --renderer dom`. Do not edit.\nimport {{ mount }} from \"{runtime}\";\nimport {{ {view} }} from \"./{rel}\";\nimport {{ observeConnection }} from \"./.bloom/dom/connection-status\";\nimport messages from \"./.bloom/dom/connection-messages.json\";\n\nobserveConnection(document.getElementById(\"bloom-connection\")!, messages);\nperformance.mark(\"bloom-start\");\nmount({view}, document.getElementById(\"root\")!);\n",
+            "// Generated by `bloom build web --renderer dom`. Do not edit.\nimport \"./.bloom/dom/app-info\";\nimport {{ mount }} from \"{runtime}\";\nimport {{ {view} }} from \"./{rel}\";\nimport {{ observeConnection }} from \"./.bloom/dom/connection-status\";\nimport messages from \"./.bloom/dom/connection-messages.json\";\n{routes}{catalog_setup}\nobserveConnection(document.getElementById(\"bloom-connection\")!, messages);\nperformance.mark(\"bloom-start\");\nmount({view}, document.getElementById(\"root\")!);\n",
             runtime = bloom_lang::dom_runtime::MODULE,
         ),
     )?;
@@ -290,31 +446,19 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
         }
     }
     let css = &prune_stylesheet(bloom_lang::dom_runtime::stylesheet(), &bundle);
-    // Bloom's faces (`fonts/font-face-css.web.ts`), where the package's Bloom install ships them:
-    // each declared, and loaded by the browser only when a text uses it (the display face, a
-    // dialog's title).
-    let mut faces = String::new();
-    for face in FACES {
-        // The text face always; another only where the page's stylesheet names it.
-        if face.family != "Inter" && !css.contains(face.family) {
-            continue;
-        }
-        let Some(font) = find_font(root, face.file) else { continue };
-        faces.push_str(&format!(
-            "@font-face{{font-family:{};src:url({}) format('woff2');font-weight:{};font-display:swap}}\n",
-            face.family, face.file, face.weight
-        ));
-        std::fs::copy(&font, dist.join(face.file)).map_err(|e| format!("{}: {e}", font.display()))?;
+    let faces = font_faces(root, &app.fonts, css, &dist)?;
+    if !app.resources.is_empty() {
+        std::fs::create_dir_all(dist.join("resources")).map_err(|e| e.to_string())?;
+    }
+    for file in &app.resources {
+        let from = root.join(file);
+        let name = from.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        std::fs::copy(&from, dist.join("resources").join(&name))
+            .map_err(|e| format!("`App(resources:)` names {file}: {e}"))?;
     }
     let chrome = include_str!("dom/application.css");
     write(&dist.join("bloom.css"), &format!("{faces}{css}{chrome}"))?;
-    let title = package.manifest.name.replace('<', "&lt;");
-    write(
-        &dist.join("index.html"),
-        &format!(
-            "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{title}</title>\n<link rel=\"stylesheet\" href=\"bloom.css\"><script type=\"module\" src=\"entry.js\"></script></head><body><div id=\"bloom-connection\" role=\"status\" aria-live=\"polite\" aria-atomic=\"true\"></div><div id=\"root\" style=\"height:100%\"></div></body></html>\n"
-        ),
-    )?;
+    write(&dist.join("index.html"), &index_html(&package.manifest.name, &options.base))?;
     println!("bloom: web build (DOM renderer) in {}", crate::build::shown(&dist));
     Ok(true)
 }
@@ -357,19 +501,76 @@ fn copy_sources(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// One of Bloom's faces: its family, its file in `src/fonts/assets/` and its weights.
+/// One of Bloom's faces: its family, its file in `src/fonts/assets/`, the names a file the app packs may have for it
+/// (`App(fonts:)`, by its name without the extension) and its weights.
 struct Face {
     family: &'static str,
     file: &'static str,
+    packed: &'static [&'static str],
     weight: &'static str,
 }
 
-/// Bloom's faces on the web (`fonts/font-face-css.web.ts`): the text face and the display face.
+/// Bloom's faces on the web (`fonts/font-face-css.web.ts`): the text face and the display face. The names a packed file
+/// may have are the ones the Android runtime reads (`InterVariable.ttf` or `Inter.ttf`, and the two display faces).
 const FACES: &[Face] = &[
-    Face { family: "Inter", file: "InterVariable.woff2", weight: "100 900" },
-    Face { family: "BlomusModernus", file: "BlomusModernus-Regular.woff2", weight: "400" },
-    Face { family: "BlomusModernus", file: "BlomusModernus-Bold.woff2", weight: "700" },
+    Face {
+        family: "Inter",
+        file: "InterVariable.woff2",
+        packed: &["InterVariable", "Inter"],
+        weight: "100 900",
+    },
+    Face {
+        family: "BlomusModernus",
+        file: "BlomusModernus-Regular.woff2",
+        packed: &["BlomusModernus-Regular"],
+        weight: "400",
+    },
+    Face {
+        family: "BlomusModernus",
+        file: "BlomusModernus-Bold.woff2",
+        packed: &["BlomusModernus-Bold"],
+        weight: "700",
+    },
 ];
+
+/// The `@font-face` rules of a page, and the font files they name copied into `dist`. The app's own fonts
+/// (`App(fonts:)`, relative to `root`) come first, each copied to `fonts/<file name>` as it is (a `.ttf` or `.otf`);
+/// where it packs none for a face, Bloom's own (`.woff2`) is used where the package's Bloom install ships them. Each is
+/// declared and loaded by the browser only when a text uses it (the display face, a dialog's title); the text face is
+/// always declared.
+fn font_faces(root: &Path, packed: &[String], css: &str, dist: &Path) -> Result<String, String> {
+    let mut faces = String::new();
+    for face in FACES {
+        // The text face always; another only where the page's stylesheet names it.
+        if face.family != "Inter" && !css.contains(face.family) {
+            continue;
+        }
+        let own = packed.iter().find(|file| {
+            let path = Path::new(file.as_str());
+            path.file_stem().and_then(|s| s.to_str()).is_some_and(|stem| face.packed.contains(&stem))
+        });
+        if let Some(file) = own {
+            let from = root.join(file);
+            let name = from.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let format = if name.to_ascii_lowercase().ends_with(".otf") { "opentype" } else { "truetype" };
+            let to = dist.join("fonts");
+            std::fs::create_dir_all(&to).map_err(|e| format!("{}: {e}", to.display()))?;
+            std::fs::copy(&from, to.join(&name)).map_err(|e| format!("`App(fonts:)` names {file}: {e}"))?;
+            faces.push_str(&format!(
+                "@font-face{{font-family:{};src:url(fonts/{name}) format('{format}');font-weight:{};font-display:swap}}\n",
+                face.family, face.weight
+            ));
+            continue;
+        }
+        let Some(font) = find_font(root, face.file) else { continue };
+        faces.push_str(&format!(
+            "@font-face{{font-family:{};src:url({}) format('woff2');font-weight:{};font-display:swap}}\n",
+            face.family, face.file, face.weight
+        ));
+        std::fs::copy(&font, dist.join(face.file)).map_err(|e| format!("{}: {e}", font.display()))?;
+    }
+    Ok(faces)
+}
 
 /// A face of Bloom's (`file`), where the package's Bloom install ships it.
 fn find_font(root: &Path, file: &str) -> Option<PathBuf> {
@@ -416,6 +617,47 @@ fn prune_stylesheet(css: &str, bundle: &str) -> String {
     out.lines().filter(|l| !l.trim().is_empty()).collect::<Vec<_>>().join("\n") + "\n"
 }
 
+/// The entry's lines that install the route table, with the glyphs of the icons its tabs name (the bar
+/// draws them from Bloom's set, by the paths imported here).
+fn dom_routes(table: &crate::navigation::Table) -> Result<String, String> {
+    let mut imports = Vec::new();
+    let mut icons = Vec::new();
+    let mut named: Vec<&str> =
+        table.tabs.iter().map(|t| t.icon.as_str()).chain(table.action_icon.as_deref()).collect();
+    named.sort_unstable();
+    named.dedup();
+    for name in named {
+        let line = bloom_lang::bloomui::icon_component(name);
+        if !bloom_lang::bloomui::icon_exists(&line) {
+            return Err(format!(
+                "the icon \"{name}\" of the navigation's tabs is not an icon of Bloom's set (no `{line}`)"
+            ));
+        }
+        let filled = bloom_lang::bloomui::selected_tab_glyph(&line);
+        let mut entry = format!("{name:?}: [{line}");
+        imports.push(line);
+        if let Some(filled) = filled {
+            entry.push_str(&format!(", {filled}"));
+            imports.push(filled);
+        }
+        entry.push(']');
+        icons.push(entry);
+    }
+    imports.sort();
+    imports.dedup();
+    let glyphs = if imports.is_empty() {
+        String::new()
+    } else {
+        format!("import {{ {} }} from \"{}\";\n", imports.join(", "), bloom_lang::dom_runtime::GLYPHS)
+    };
+    Ok(format!(
+        "import {{ installRoutes }} from \"{}\";\n{glyphs}installRoutes({}, {{{}}});\n",
+        bloom_lang::dom_runtime::MODULE,
+        crate::navigation::dom_table(table),
+        icons.join(", ")
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -454,7 +696,8 @@ mod tests {
     fn only_the_pages_own_modules_are_compiled() {
         let package = package("closure");
         let out = package.dot().join("build-dom");
-        let options = DomOptions { jobs: 1, view: Some("Settings/Page".into()), dev: false };
+        let options =
+            DomOptions { jobs: 1, view: Some("Settings/Page".into()), dev: false, base: "/".into() };
         let page = compile_page(&package, &options, &out).unwrap();
         assert_eq!(page.map(|(_, view)| view).as_deref(), Some("Page"));
         assert!(out.join("Sources/Settings/Page.bloom.ts").is_file());
@@ -463,6 +706,80 @@ mod tests {
         let legacy = DomOptions { view: Some("Legacy/Old".into()), ..options };
         assert!(compile_page(&package, &legacy, &out).unwrap().is_none());
         let _ = std::fs::remove_dir_all(&package.root);
+    }
+
+    /// The app's own fonts are declared as they are (`App(fonts:)`), in place of Bloom's install, and the display face
+    /// only where a stylesheet names it.
+    #[test]
+    fn the_page_loads_its_files_from_the_base_so_a_deep_route_finds_them() {
+        let page = index_html("Gemies", "/");
+        // Absolute to the base: `/agents/p2` asks for `/bloom.css`, not `/agents/bloom.css`.
+        assert!(page.contains("<base href=\"/\">"), "{page}");
+        assert!(page.contains("href=\"/bloom.css\""), "{page}");
+        assert!(page.contains("src=\"/entry.js\""), "{page}");
+        assert!(!page.contains("href=\"bloom.css\"") && !page.contains("src=\"entry.js\""), "{page}");
+        // A page that cannot start says so where it would be blank.
+        assert!(page.contains("The app could not start"), "{page}");
+        assert!(
+            page.find("The app could not start").unwrap() < page.find("entry.js").unwrap(),
+            "the guard is set before the entry loads"
+        );
+        // Under a subpath, every file is under it.
+        let nested = index_html("Gemies", "app/v2");
+        assert!(
+            nested.contains("<base href=\"/app/v2/\">")
+                && nested.contains("href=\"/app/v2/bloom.css\"")
+                && nested.contains("src=\"/app/v2/entry.js\""),
+            "{nested}"
+        );
+        assert_eq!(normalize_base(""), "/");
+        assert_eq!(normalize_base("/x"), "/x/");
+        assert_eq!(normalize_base("/x/y/"), "/x/y/");
+    }
+
+    #[test]
+    fn a_page_declares_the_fonts_the_app_packs() {
+        let root = std::env::temp_dir().join(format!("bloom-dom-fonts-{}", std::process::id()));
+        let dist = root.join("dist");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("Resources/Fonts")).unwrap();
+        std::fs::create_dir_all(&dist).unwrap();
+        for file in
+            ["InterVariable.ttf", "BlomusModernus-Regular.ttf", "BlomusModernus-Bold.otf", "Other.ttf"]
+        {
+            std::fs::write(root.join("Resources/Fonts").join(file), file).unwrap();
+        }
+        let packed: Vec<String> =
+            ["InterVariable.ttf", "BlomusModernus-Regular.ttf", "BlomusModernus-Bold.otf", "Other.ttf"]
+                .iter()
+                .map(|f| format!("Resources/Fonts/{f}"))
+                .collect();
+        let faces = font_faces(&root, &packed, ".x{font-family:BlomusModernus}", &dist).unwrap();
+        assert!(
+            faces.contains(
+                "font-family:Inter;src:url(fonts/InterVariable.ttf) format('truetype');font-weight:100 900"
+            ),
+            "{faces}"
+        );
+        assert!(faces.contains("font-family:BlomusModernus;src:url(fonts/BlomusModernus-Regular.ttf) format('truetype');font-weight:400"), "{faces}");
+        assert!(
+            faces.contains("url(fonts/BlomusModernus-Bold.otf) format('opentype');font-weight:700"),
+            "{faces}"
+        );
+        assert!(!faces.contains("Other"), "a file that is not one of Bloom's faces is not a face: {faces}");
+        for file in ["InterVariable.ttf", "BlomusModernus-Regular.ttf", "BlomusModernus-Bold.otf"] {
+            assert!(dist.join("fonts").join(file).is_file(), "{file} is copied");
+        }
+        assert!(!dist.join("fonts/Other.ttf").exists());
+        // No stylesheet names the display face: only the text face is declared.
+        let _ = std::fs::remove_dir_all(dist.join("fonts"));
+        let text_only = font_faces(&root, &packed, ".x{}", &dist).unwrap();
+        assert!(text_only.contains("Inter") && !text_only.contains("BlomusModernus"), "{text_only}");
+        // A file the package names that is not there stops the build by its path.
+        let missing =
+            font_faces(&root, &["Resources/Fonts/Gone/Inter.ttf".to_string()], ".x{}", &dist).unwrap_err();
+        assert!(missing.contains("Resources/Fonts/Gone/Inter.ttf"), "{missing}");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

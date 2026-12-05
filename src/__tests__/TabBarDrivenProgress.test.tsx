@@ -200,6 +200,7 @@ function member(kind: string): MockGesture {
 }
 
 type BarProps = {
+  appearance?: 'glass' | 'bare';
   activeIndex?: number;
   activeProgress?: { value: number };
   onIndexChange?: (index: number) => void;
@@ -207,9 +208,10 @@ type BarProps = {
   focusedIndex?: number;
 };
 
-function Bar({ activeIndex, activeProgress, onIndexChange, focusedIndex }: BarProps) {
+function Bar({ appearance, activeIndex, activeProgress, onIndexChange, focusedIndex }: BarProps) {
   return (
     <TabBar
+      appearance={appearance}
       activeIndex={activeIndex}
       // The prop's type is reanimated's `SharedValue`; the mock's box is
       // structurally the `.value` half of it, which is all the bar touches.
@@ -239,14 +241,16 @@ function Bar({ activeIndex, activeProgress, onIndexChange, focusedIndex }: BarPr
  * of a referentially identical element, so each pass builds a fresh one. Same
  * helper, for the same reason, as `TabBarNoSelection.test.tsx`.
  */
-function mountBar(props: BarProps = {}) {
+function mountBar(props: BarProps = {}, containerWidth = 375) {
   let current = props;
   const utils = render(withTheme(<Bar {...current} />));
   const host = utils.UNSAFE_root.findAll(
     (node) => typeof node.type === 'string' && typeof node.props.onLayout === 'function',
   )[0];
   if (host)
-    fireEvent(host, 'layout', { nativeEvent: { layout: { width: 375, height: 58, x: 0, y: 0 } } });
+    fireEvent(host, 'layout', {
+      nativeEvent: { layout: { width: containerWidth, height: 58, x: 0, y: 0 } },
+    });
   const paint = () => utils.rerender(withTheme(<Bar {...current} />));
   paint();
   return {
@@ -414,4 +418,63 @@ describe('without the prop nothing changes', () => {
     expect(springs).toHaveBeenCalledWith(2, expect.anything());
     expect(translateXOf(highlight(bar.root))).toBeCloseTo(translateXFor(2));
   });
+});
+
+it('keeps one moving selection on the bare rail and names the destination only during a scrub', () => {
+  const selected = jest.fn();
+  const bar = mountBar({ appearance: 'bare', activeIndex: 0, onIndexChange: selected });
+  function visibleTitles() {
+    return bar.root
+      .findAll(
+        (node) =>
+          typeof node.type === 'string' &&
+          node.props.pointerEvents === 'none' &&
+          node.props.importantForAccessibility === 'no-hide-descendants' &&
+          flattenStyle(node.props.style).opacity === 1,
+      )
+      .flatMap((node) =>
+        node
+          .findAll(
+            (child) => typeof child.type === 'string' && typeof child.props.children === 'string',
+          )
+          .map((child) => child.props.children),
+      );
+  }
+  expect(
+    bar.root.findAll(
+      (node) => (node.type as { displayName?: string }).displayName === 'TabBarSurface',
+    ),
+  ).toHaveLength(0);
+  expect(visibleTitles()).toEqual([]);
+  expect(highlight(bar.root)).toMatchObject({ width: 70, height: 46 });
+  const pan = member('Pan');
+  act(() => {
+    pan.start?.({ x: 36 });
+    pan.update?.({ x: 4 + 108 * 1.5 });
+  });
+  bar.paint();
+  expect(visibleTitles()).toEqual(['Search']);
+  expect(translateXOf(highlight(bar.root))).toBe(4 + 108 + (108 - 70) / 2);
+  act(() => {
+    pan.update?.({ x: 4 + 108 * 2.5 });
+  });
+  bar.paint();
+  expect(visibleTitles()).toEqual(['You']);
+  expect(selected).not.toHaveBeenCalled();
+  act(() => {
+    pan.finalize?.();
+  });
+  bar.paint();
+  expect(visibleTitles()).toEqual([]);
+  expect(selected.mock.calls).toEqual([[2]]);
+});
+
+it('fits the bare selection and its scrub lanes into a narrow panel', () => {
+  const selected = jest.fn();
+  const bar = mountBar({ appearance: 'bare', activeIndex: 1, onIndexChange: selected }, 224);
+  const cell = (224 - 2 * 12 - 2 * 4) / 3;
+  expect(highlight(bar.root)).toMatchObject({ width: cell, height: 46 });
+  expect(translateXOf(highlight(bar.root))).toBe(4 + cell);
+  act(() => member('Tap').end?.({ x: 4 + 2.5 * cell }, true));
+  expect(selected.mock.calls).toEqual([[2]]);
 });

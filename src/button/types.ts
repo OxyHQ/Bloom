@@ -366,7 +366,7 @@ export interface ButtonGroupProps {
   /** Flat segments with a gap, sharing the outer pill. Default false. */
   separated?: boolean;
   /**
-   * The group's material. Without one the group takes its region's: in a floating header, a toolbar or a
+   * The group's material. Without one the group takes its region's: in a floating top toolbar, a toolbar or a
    * bar it is on the lens; in a page's content it is not, and the group and its members keep their scope's
    * size (`md` by default), as the buttons beside it do. `'lens'` puts it on the lens anywhere: the group
    * and its members are then Bloom's floating size, whatever `size` says (44 under a finger, 36 under a fine

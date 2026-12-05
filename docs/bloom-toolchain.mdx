@@ -117,6 +117,18 @@ barrel. The module is never compiled into the app. The package's compiled code c
 copy of the standard library files it reaches. The React Native and web builds only: the
 native build does not read it yet.
 
+A package on disk is a dependency the same way: `.package("OxyCore", path: "../core/bloom")` makes
+every `.module` of that package importable by the targets that list `"OxyCore"` in their
+`dependencies:` (`import OxyCore`, `import OxyDeviceSession`). The dependency's own manifest is read
+for its modules, each file is checked against its own package, and its `public` names are the
+module's exports. The native build (`bloom-native`, `bloom build android`) compiles the modules
+the app imports, and the ones they import in turn, into the app's program under the app's Kotlin
+package, and `bloom build android` also copies the Kotlin of the `.native` targets of every package it
+depends on. Two packages with a module of one name are B0807, and a module of the app with the
+name of a dependency's is the same error. The TypeScript library build (`--lib`) cannot place a
+module outside its package: a dependency that is also an npm package (`npm:`) is imported from
+that package's `bloom` entry instead.
+
 Nothing depends on an `.app` or `.tests` target, and a binding module depends only
 on other binding modules. Mistakes are reported with the fix: an unknown argument
 names the closest one, an unknown target or package says which exist, and a cycle
@@ -352,6 +364,23 @@ Native's own Gradle plugin (ADR 0002, section 7):
 
   Every field has a default: the id `so.bloom.<name>`, version 1.0.0, build 1, the scheme
   `<name>`, Bloom's icon and a white splash.
+- **Permissions, declared permissions and queries.** Every Android build writes them into the
+  manifest from the same fields (React Native's, the standalone native app's and a store release):
+
+  ```swift
+  app: App(id: "ai.gemies.app",
+           permissions: [.camera, "so.oxy.permission.IDENTITY"],
+           declaredPermissions: ["so.oxy.permission.DEVICE_SESSION"],
+           queries: [.package("so.oxy.commons"), .provider("so.oxy.commons.identity")]),
+  ```
+
+  - `permissions:` are `<uses-permission>`: a leading-dot name, or any string as Android names it.
+  - `declaredPermissions:` are `<permission android:protectionLevel="signature">`: what the app
+    defines for the apps signed with its own key. Another app that declares the same name under
+    another key cannot be installed beside it, so the key is the ecosystem's (see
+    [the store release](#the-store-release-and-the-ecosystem-key)).
+  - `queries:` are `<queries>`: the `.package("<application id>")` and `.provider("<authority>")`
+    the app can see on Android 11+; what is not listed does not exist for it.
 - **The launcher icon.** It comes from the same fields in every Android build: React Native's,
   the native host's (`bloom-native --android-project`) and a store release.
   - `icon:` is a square PNG, scaled to 48dp at each density (mdpi to xxxhdpi), the round icon
@@ -410,6 +439,29 @@ Native's own Gradle plugin (ADR 0002, section 7):
   `expo-font`, `expo`'s lens check) are answered by small shims until their Bloom modules
   land. Any other Expo package does not resolve: an optional `require` falls back, and an
   import fails the build.
+
+### The store release and the ecosystem key
+
+`bloom build android --store` is the same for the two Android builds it serves: the standalone
+application (no React Native: Compose and Bloom's runtime) and the hybrid build of an adopted app. It
+writes `.bloom/dist/android/<Name>.aab` and one APK per ABI, and it is the only build a store
+receives.
+
+- **Which build.** `--target native` asks for the standalone application and `--target react-native`
+  for the hybrid build, whatever the manifest implies (a package that adopts an Expo app builds
+  the hybrid, any other the standalone one): `bloomc build android --target native --store` is what
+  OxyHQ/oxy's `android-release.yml` runs for `builder: bloom-native`. `--target native` of a package
+  that adopts an app is an error naming `adopt:`, and `--target native --with-expo` is one too.
+- **The key.** With `BLOOM_ANDROID_KEYSTORE`, `BLOOM_ANDROID_KEYSTORE_PASSWORD` and
+  `BLOOM_ANDROID_KEY_ALIAS` the release is signed with that key (the ecosystem's, on Oxy's build
+  machine); without them a key of the app's own is made under `BLOOM_KEYSTORES` and kept.
+- **The pin.** With `BLOOM_ANDROID_CERT_SHA256` every artifact must carry that certificate, or the
+  build fails and the previous release stays as it was: this is what the `oxyVerifyReleaseSigning` of
+  `withOxyReleaseSigning` is for the Expo build.
+- **An app that declares permissions must pin its key.** `App(declaredPermissions:)` makes the app
+  the owner of the names on every device it is installed on; released under another key it blocks
+  the apps signed with the right one (`INSTALL_FAILED_DUPLICATE_PERMISSION`). So a `--store` build
+  of such an app without `BLOOM_ANDROID_CERT_SHA256` is refused before Gradle runs.
 
 ### An existing Expo app (hybrid mode)
 
@@ -545,7 +597,7 @@ target is an error (B0823).
 | Code | Means |
 |---|---|
 | B0801 | no such module, or a file importing its own module |
-| B0802 | a module not in the target's dependencies, or an app or test target imported |
+| B0802 | a module (or the package that holds it) not in the target's dependencies, or an app or test target imported |
 | B0803 | a name `internal` to another module |
 | B0804 | a name `private` to another file |
 | B0805 | a dependency cycle |

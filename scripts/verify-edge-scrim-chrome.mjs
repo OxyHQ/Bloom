@@ -1,6 +1,6 @@
 /**
- * Raster gate for real header/footer hosts. A footer holds its measured chrome opaque and fades in
- * the external tail. A floating header holds only what its first gradient stops hold (the status
+ * Raster gate for real top and bottom toolbar hosts. A bottom toolbar holds its measured chrome opaque and fades in
+ * the external tail. A floating top toolbar holds only what its first gradient stops hold (the status
  * bar; nothing in a browser) and fades from there, smoothly, to nothing past its foot.
  */
 import assert from 'node:assert/strict';
@@ -22,8 +22,12 @@ try {
   for (const width of [390, 1280])
     for (const theme of ['light', 'dark']) {
       for (const specimen of [
-        { story: 'blocks-page-header--floating', owner: 'header', edge: 'top' },
-        { story: 'blocks-page-footer--wrapped-actions', owner: 'message-footer', edge: 'bottom' },
+        { story: 'blocks-top-toolbar--floating', owner: 'topToolbar', edge: 'top' },
+        {
+          story: 'blocks-bottom-toolbar--wrapped-actions',
+          owner: 'message-bottom-toolbar',
+          edge: 'bottom',
+        },
       ]) {
         const page = await browser.newPage();
         const errors = [];
@@ -54,7 +58,7 @@ try {
                 ['auto', 'scroll'].includes(getComputedStyle(node).overflowY) &&
                 node.scrollHeight > node.clientHeight + 80,
             );
-            // A screen that scrolls the document (the floating header story) has no scroller div.
+            // A screen that scrolls the document (the floating top toolbar story) has no scroller div.
             const scroller = candidates[0] ?? document.scrollingElement;
             scroller.scrollTop = Math.min(250, (scroller.scrollHeight - scroller.clientHeight) / 2);
             return scroller.scrollTop > 40;
@@ -142,7 +146,7 @@ try {
         );
         for (let i = 1; i < tailDelta.length; i++)
           assert(tailDelta[i] > tailDelta[i - 1], `${name}: fade progresses smoothly`);
-        // No step: past the islands (the header's last 10px is its inset below them, and the
+        // No step: past the islands (the top toolbar's last 10px is its inset below them, and the
         // glass over the diagnostic backing is not the ramp), no row lets through much more
         // than its neighbour.
         let step = 0;

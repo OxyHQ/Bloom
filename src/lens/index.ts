@@ -11,6 +11,7 @@ export {
   LensBase,
   LensBaseContext,
   LensCover,
+  LensPresentationSurface,
   useInLensBase,
   useLensBaseMenu,
   type LensBaseProps,

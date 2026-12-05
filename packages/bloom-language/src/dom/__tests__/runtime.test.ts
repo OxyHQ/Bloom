@@ -8,6 +8,7 @@ import { act, createContext, createElement, useContext, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import {
+  BottomSheet,
   Button,
   contentInsets,
   defineEnvironment,
@@ -29,6 +30,7 @@ import {
   Divider,
   EdgeScrim,
   m$checked,
+  m$decoration,
   m$color,
   m$frame,
   m$aspectRatio,
@@ -36,6 +38,11 @@ import {
   m$textCase,
   m$destructive,
   m$keepOpen,
+  m$sheet,
+  m$glassID,
+  m$glassTransition,
+  m$detached,
+  m$onDismissAttempt,
   m$selection,
   m$tag,
   m$title,
@@ -59,7 +66,7 @@ import {
   m$textAlign,
   m$monospacedDigit,
   m$dismissOnBackdrop,
-  m$header,
+  m$topToolbar,
   m$label,
   m$accessibilityHidden,
   m$onDismissed,
@@ -95,13 +102,15 @@ import {
 } from '../index';
 import { installConstructedStyleSheets } from '../../../../../src/__tests__/support/constructed-style-sheets';
 import { $reactView, BloomDomHost } from '../react';
+import * as domPaint from '../paint';
 import {
   BloomThemeContext,
+  ThemeScopeContext,
   buildTheme,
   resolveButtonPalette,
   resolveSurfaceLayer,
 } from '@oxy.so/bloom/dom-paints';
-import { SurfaceLevelProvider } from '../../../../../src/styles/surface-levels';
+import { SurfaceLevelProvider } from '@oxy.so/bloom/styles';
 import type { Observation } from '../index';
 import type { BloomElement } from '../nodes';
 
@@ -228,6 +237,24 @@ describe('signals', () => {
 });
 
 describe('branches and lists', () => {
+  test('unmounts the active arm before children read a cleared selection', async () => {
+    const [selection, select] = $signal<{ id: string } | undefined>({ id: 'first' });
+    const parent = host();
+    mount(() => {
+      const item = $derive(selection);
+      return $switch(
+        () => (item() ? 0 : 1),
+        [() => Text($r(() => item()!.id)), () => Text('empty')],
+      );
+    }, parent);
+    select({ id: 'second' });
+    await flush();
+    expect(parent.textContent).toBe('second');
+    select(undefined);
+    await flush();
+    expect(parent.textContent).toBe('empty');
+  });
+
   test('a branch is built again only when its arm changes, and its effects go with it', async () => {
     const [n, setN] = $signal(1);
     const built: string[] = [];
@@ -1282,6 +1309,122 @@ describe('a view exported to React ($reactView)', () => {
     }
     await act(async () => root.unmount());
   });
+  test.each(['light', 'dark'] as const)(
+    'reuses %s surface paints across roots and remounts',
+    async (mode) => {
+      const theme = buildTheme('gemies', mode);
+      const context = {
+        theme,
+        mode,
+        colorPreset: 'gemies' as const,
+        setColorPreset() {},
+        setMode() {},
+        resetTheme() {},
+      };
+      const Controller = $reactView(() => Button(Text('Open')));
+      function panel(fill: string, level: 1 | 2 = 1) {
+        return createElement(
+          BloomThemeContext.Provider,
+          { value: context },
+          createElement(SurfaceLevelProvider, { fill, level, children: createElement(Controller) }),
+        );
+      }
+      const first = host();
+      const second = host();
+      const root1 = createRoot(first);
+      const root2 = createRoot(second);
+      const read = (element: Element) =>
+        element.querySelector<HTMLElement>('[data-bloom-dom]')!.dataset.bloomDomPalette!;
+      const calculate = jest.spyOn(domPaint, 'domStyleParts');
+      try {
+        await act(async () => root1.render(panel('#223344')));
+        const shared = read(first);
+        const calculated = calculate.mock.calls.length;
+        expect(calculated).toBeGreaterThan(1); // the base sheet and its button variant
+        await act(async () => root2.render(panel('#223344')));
+        expect(read(second)).toBe(shared);
+        expect(calculate).toHaveBeenCalledTimes(calculated);
+        await act(async () => root1.render(null));
+        expect(document.getElementById(`bloom-dom-${shared}`)).not.toBeNull();
+        await act(async () => root2.render(null));
+        expect(document.getElementById(`bloom-dom-${shared}`)).toBeNull();
+        await act(async () => root1.render(panel('#223344')));
+        expect(read(first)).toBe(shared);
+        expect(calculate).toHaveBeenCalledTimes(calculated);
+        await act(async () => root2.render(panel('#223344', 2)));
+        expect(read(second)).not.toBe(shared);
+        await act(async () => root2.render(panel('#abcdef')));
+        expect(read(second)).not.toBe(shared);
+        // A changing custom fill cannot retain an unlimited collection of CSS.
+        for (let shade = 0; shade < 12; shade++) {
+          await act(async () => root2.render(panel(`rgb(${shade}, 30, 50)`)));
+        }
+        await act(async () => root1.render(panel('#223344')));
+        expect(read(first)).toBe(shared); // still mounted after the recent-fill cache evicted it
+        await act(async () => root2.render(null));
+        await act(async () => root2.render(panel('#223344')));
+        expect(read(second)).not.toBe(shared); // a new host must recalculate an evicted fill
+      } finally {
+        calculate.mockRestore();
+        await act(async () => {
+          root1.unmount();
+          root2.unmount();
+        });
+      }
+    },
+  );
+  test('a different token scope or theme never reuses another root’s colors', async () => {
+    const first = host();
+    const second = host();
+    const root1 = createRoot(first);
+    const root2 = createRoot(second);
+    const colors = { '--custom-accent': '#f07028' };
+    const light = buildTheme('gemies', 'light');
+    const dark = buildTheme('blue', 'dark');
+    function scoped(theme: typeof light, vars: Record<string, string>) {
+      const palette = { theme, vars };
+      return createElement(
+        BloomThemeContext.Provider,
+        {
+          value: {
+            theme,
+            mode: theme.mode,
+            colorPreset: 'gemies',
+            setColorPreset() {},
+            setMode() {},
+            resetTheme() {},
+          },
+        },
+        createElement(
+          ThemeScopeContext.Provider,
+          { value: { ...palette, resolveMode: () => palette } },
+          createElement(CardComponent, { title: 'Device' }),
+        ),
+      );
+    }
+    function sheet(container: Element) {
+      const id = container.querySelector<HTMLElement>('[data-bloom-dom]')?.dataset.bloomDomPalette;
+      return document.getElementById(`bloom-dom-${id}`)?.textContent;
+    }
+    try {
+      await act(async () => {
+        root1.render(scoped(light, colors));
+        root2.render(scoped(dark, colors));
+      });
+      const original = sheet(first);
+      expect(original).toContain('color-scheme:light;');
+      expect(sheet(second)).toContain('color-scheme:dark;');
+      await act(async () => root2.render(scoped(light, { '--custom-accent': '#336699' })));
+      expect(sheet(second)).toContain('--custom-accent:#336699');
+      expect(sheet(first)).toBe(original);
+      expect(original).toContain('--custom-accent:#f07028');
+    } finally {
+      await act(async () => {
+        root1.unmount();
+        root2.unmount();
+      });
+    }
+  });
   test('changing an embedded palette preserves the view and its controls', async () => {
     const container = host();
     const root = createRoot(container);
@@ -1340,7 +1483,7 @@ describe('Dialog: presented by its binding, modal over the page', () => {
         ),
       );
       d = m$label(d, 'Add panel');
-      d = m$header(d, { title: 'Add panel' });
+      d = m$topToolbar(d, { title: 'Add panel' });
       if (options.dismissOnBackdrop === false) d = m$dismissOnBackdrop(d, false);
       d = m$onDismissed(d, () => dismissed.push(1));
       return m$presented(d, [open, (v: boolean) => setOpen(v)] as const);
@@ -1358,6 +1501,187 @@ describe('Dialog: presented by its binding, modal over the page', () => {
     (document.activeElement ?? document.body).dispatchEvent(event);
     return event;
   };
+
+  test('closing a modal releases its controlled menu before restoring focus; reopening starts clean', async () => {
+    jest.useFakeTimers();
+    const [visible, setVisible] = $signal(false);
+    const [options, setOptions] = $signal(false);
+    const page = host();
+    const opener = document.createElement('button');
+    page.append(opener);
+    const dispose = mount(
+      () =>
+        m$presented(
+          Dialog(
+            m$presented(Menu(Button(Text('Actions')), m$keepOpen(Item('Choice'))), [
+              options,
+              setOptions,
+            ]),
+          ),
+          [visible, setVisible],
+        ),
+      page,
+    );
+    try {
+      opener.focus();
+      setVisible(true);
+      await Promise.resolve();
+      jest.runAllTicks();
+      const trigger = document.querySelector<HTMLButtonElement>('[aria-haspopup=menu]')!;
+      trigger.click();
+      await Promise.resolve();
+      jest.runAllTicks();
+      document.querySelector<HTMLElement>('[role=menuitem]')!.focus();
+      setVisible(false);
+      await Promise.resolve();
+      jest.runAllTicks();
+      expect(options()).toBe(false);
+      expect(document.querySelector('.bl-floating-backdrop')).toBeNull();
+      expect(document.activeElement).toBe(opener);
+
+      // Reopen inside the old exit animation, and unmount with the new menu open.
+      setVisible(true);
+      await Promise.resolve();
+      jest.runAllTicks();
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      trigger.click();
+      await Promise.resolve();
+      jest.runAllTicks();
+      expect(document.querySelectorAll('.bl-floating-backdrop')).toHaveLength(1);
+      dispose();
+      jest.runAllTimers();
+      expect(
+        document.querySelector('[role=dialog], [role=menu], .bl-floating-backdrop'),
+      ).toBeNull();
+      expect(page.hasAttribute('inert')).toBe(false);
+      expect(document.body.style.overflow).not.toBe('hidden');
+    } finally {
+      dispose();
+      jest.runOnlyPendingTimers();
+      jest.useRealTimers();
+    }
+  });
+
+  test('an initially presented menu waits for its cached dialog to be mounted', async () => {
+    const [dialog, setDialog] = $signal(false);
+    const [menu, setMenu] = $signal(true);
+    const dispose = mount(
+      () =>
+        m$presented(
+          Dialog(m$presented(Menu(Button(Text('Actions')), Item('First')), [menu, setMenu])),
+          [dialog, setDialog],
+        ),
+      host(),
+    );
+    try {
+      await flush();
+      expect(document.querySelector('[role=menu]')).toBeNull();
+      setDialog(true);
+      await flush();
+      expect(document.querySelector('.bl-dialog-root > [role=menu]')).not.toBeNull();
+      setDialog(false);
+      await flush();
+      expect(menu()).toBe(false);
+      expect(document.querySelector('.bl-floating-backdrop')).toBeNull();
+    } finally {
+      dispose();
+    }
+  });
+
+  test('a sheet mounts content on demand and asks before user dismissal, preserving its trigger', async () => {
+    const [open, setOpen] = $signal(false);
+    const [title, setTitle] = $signal('Options');
+    const onDismiss = jest.fn(() => setOpen(false));
+    let builds = 0;
+    let allowed = false;
+    const app = host();
+    const trigger = m$onPress(Button(Text('Open')), () => setOpen(true)) as HTMLButtonElement;
+    const dispose = mount(
+      () =>
+        m$sheet(
+          trigger,
+          open,
+          () => {
+            builds++;
+            return m$onDismissAttempt(
+              m$detached(BottomSheet(Button(Text('Close')))),
+              () => allowed,
+            );
+          },
+          $r(() => ({ title: title(), onDismiss })),
+        ),
+      app,
+    );
+    try {
+      expect(app.firstElementChild).toBe(trigger);
+      expect(builds).toBe(0);
+      trigger.focus();
+      trigger.click();
+      await flush();
+      const panel = document.querySelector<HTMLElement>('[role=dialog]')!;
+      expect(panel.getAttribute('aria-label')).toBe('Options');
+      expect(panel.closest('.bl-bottom-sheet-root.bl-sheet-detached')).not.toBeNull();
+      setTitle('Actions');
+      await flush();
+      expect(panel.querySelector('h2')).toBeNull();
+      expect(panel.getAttribute('aria-label')).toBe('Actions');
+      key('Escape');
+      await flush();
+      expect(open()).toBe(true);
+      expect(onDismiss).not.toHaveBeenCalled();
+      allowed = true;
+      key('Escape');
+      await flush();
+      expect(open()).toBe(false);
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(trigger);
+      expect(builds).toBe(1);
+    } finally {
+      dispose();
+    }
+  });
+
+  test('the shorthand can dismiss a sheet without an animation implementation; explicit ownership takes precedence', async () => {
+    for (const controlled of [false, true]) {
+      const [open, setOpen] = $signal(false);
+      const namespace = {};
+      const owner = jest.fn();
+      const write = jest.fn(() => setOpen(false));
+      const app = host();
+      const dispose = mount(() => {
+        const trigger = m$glassID(
+          m$onPress(Button('Ask'), () => setOpen(true)),
+          'ask',
+          namespace,
+        );
+        return m$sheet(
+          trigger,
+          open,
+          () => [
+            m$glassTransition(
+              m$glassID(BottomSheet(Text('Answer')), 'ask', namespace),
+              'matchedGeometry',
+            ),
+          ],
+          controlled ? { onDismiss: owner } : undefined,
+          write,
+        );
+      }, app);
+      try {
+        app.querySelector('button')!.click();
+        await flush();
+        const panel = document.querySelector('.bl-bottom-sheet-root [role=dialog]');
+        expect(panel?.textContent).toContain('Answer');
+        (document.querySelector('.bl-dialog-backdrop') as HTMLButtonElement).click();
+        await flush();
+        expect(open()).toBe(controlled);
+        expect(write).toHaveBeenCalledTimes(controlled ? 0 : 1);
+        expect(owner).toHaveBeenCalledTimes(controlled ? 1 : 0);
+      } finally {
+        dispose();
+      }
+    }
+  });
 
   test('in the flow it is nothing; presented, a layer at the end of the body with the page inert', async () => {
     const { setOpen, app, dialog, opener, dispose } = page();
@@ -1921,6 +2245,23 @@ describe("Menu: a trigger and its rows (Bloom's web DropdownMenu)", () => {
     dispose();
   });
 
+  test('the portalled panel follows its trigger paint and releases it on a neutral trigger', async () => {
+    const { trigger, dispose } = build();
+    trigger.style.setProperty('--bl-trigger-menu-surface', 'rgb(40, 70, 90)');
+    trigger.focus();
+    key(trigger, 'ArrowDown');
+    const panel = menu() as HTMLElement;
+    expect(panel.style.getPropertyValue('--bl-fill')).toBe('rgb(40, 70, 90)');
+    expect(panel.contains(document.activeElement)).toBe(true);
+    trigger.classList.replace('bl-tone-accent', 'bl-tone-neutral');
+    trigger.style.removeProperty('--bl-trigger-menu-surface');
+    await flush();
+    expect(panel.style.getPropertyValue('--bl-fill')).toBe('');
+    key(panel, 'Escape');
+    expect(document.activeElement).toBe(trigger);
+    dispose();
+  });
+
   test('.presented binds whether it is open', async () => {
     const [open, setOpen] = $signal(false);
     const root = host();
@@ -2001,4 +2342,19 @@ describe("EdgeScrim: Bloom's scrim, an SVG gradient over its box", () => {
     expect(first?.id).not.toBe(second?.id);
     dispose();
   });
+});
+
+test('a decoration is inert, inside the original control and beneath its label', () => {
+  const onPress = jest.fn();
+  const control = m$onPress(m$decoration(Button(Text('Ask Alia')), Text('Light')), onPress);
+  const light = control.firstElementChild as HTMLElement;
+  expect(light.className).toBe('bl-button-decoration');
+  expect(light.inert).toBe(true);
+  expect(light.getAttribute('aria-hidden')).toBe('true');
+  expect(light.nextElementSibling?.textContent).toBe('Ask Alia');
+  m$decoration(control, Text('Second'));
+  expect(control.querySelectorAll('.bl-button-decoration')).toHaveLength(1);
+  expect(light.textContent).toBe('Second');
+  control.click();
+  expect(onPress).toHaveBeenCalledTimes(1);
 });

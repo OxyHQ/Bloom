@@ -1,5 +1,5 @@
 import { fn } from 'storybook/test';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { AvatarGroup } from '../avatar-group';
 import { List, ListItem, type ListItemProps } from '../list';
 import { UnreadBadge } from '../chat-indicators';
@@ -336,10 +336,10 @@ function ConversationsScreen() {
   );
 
   return (
-    <AppShell header={null} scroll="fixed" contentMaxWidth="none">
+    <AppShell topToolbar={null} scroll="fixed" contentMaxWidth="none">
       <Screen
-        header={
-          <PageHeader
+        topToolbar={
+          <TopToolbar
             title={archived ? 'Archived chats' : 'Chats'}
             onBack={archived ? () => setArchived(false) : null}
             safeArea={false}
@@ -447,7 +447,7 @@ function PaneAndDetail({
   const open = useMemo(() => [...PINNED, ...ALL].find((chat) => chat.id === selected), [selected]);
   return (
     <AppShell
-      header={null}
+      topToolbar={null}
       scroll="fixed"
       contentMaxWidth="none"
       panelLayout={{
@@ -460,8 +460,8 @@ function PaneAndDetail({
             minWidth: 280,
             content: (
               <Screen
-                header={
-                  <PageHeader
+                topToolbar={
+                  <TopToolbar
                     title={archived ? 'Archived chats' : 'Chats'}
                     onBack={archived ? () => setArchived(false) : null}
                     accessory={
@@ -512,8 +512,8 @@ function PaneAndDetail({
             span: 1,
             content: (
               <Screen
-                header={
-                  <PageHeader
+                topToolbar={
+                  <TopToolbar
                     title={open?.name ?? 'Conversation'}
                     onBack={() => setDetailOpen(false)}
                   />

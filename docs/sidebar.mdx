@@ -31,7 +31,7 @@ Give it a height (it fills `100%`); its width is its own.
 Use `primaryAction` for the sidebar's main command. Bloom reuses `Fab` with its action tone and controlled `collapsed` state,
 50px tall and full-width when expanded, a 50px circle with a 26px glyph when collapsed or in
 `variant="rail"`. It occupies the sticky footer inside the shared whole-sidebar scroll viewport, so long
-navigation lists do not push it out of reach while the footer fits. The expanded label follows the sidebar's existing
+navigation lists do not push it out of reach while the bottom toolbar fits. The expanded label follows the sidebar's existing
 collapse animation and reduced-motion setting; the button keeps one focus target.
 
 ```tsx
@@ -50,7 +50,7 @@ The sidebar does not create a composer or any other application-specific UI.
 
 By default the action sits at the bottom. `primaryActionPlacement="top"` draws the same
 button — same `Fab`, same 2px inset that lines it up with the rows, same collapse to the
-named icon button — in the fixed header instead: under the header row and `toolbar`, above
+named icon button — in the fixed top toolbar instead: under the top toolbar row and `toolbar`, above
 the modes and search. Use it when the main command (Compose, New post) should lead the
 sidebar. `variant="rail"` keeps the action at the bottom, and the collapsed lane stays at
 least 50px wide in both placements. `AppShell` passes it through
@@ -69,7 +69,7 @@ least 50px wide in both placements. `AppShell` passes it through
 | export | |
 | --- | --- |
 | `Sidebar` | the rail |
-| `SidebarModeSwitcher` | a vertical segmented control of icon + label modes (Search / Computer); the `modes` prop renders it under the header |
+| `SidebarModeSwitcher` | a vertical segmented control of icon + label modes (Search / Computer); the `modes` prop renders it under the top toolbar |
 | `SidebarItem` | one navigation row, a full pill: rest / hover / selected (solid accent fill with the primary foreground — no gradient, ring or highlight), optional badge (collapsed, it moves over the icon's top-end corner; `collapsedBadge` overrides it there), `collapsed` 36px square |
 | `SidebarUserMenu` | the account trigger (2px hover pill outside its box; a long name truncates beside its 16px chevron instead of overlapping it) and its menu |
 | `SidebarAccountMenuContent` | that menu's body, for another trigger |
@@ -133,19 +133,19 @@ product names, task labels, destinations and progress belong to the app.
 - `href` makes it a real anchor on web; `onPress` a button (with both, `onPress` wins so a router can navigate — pass it on native, where there is no anchor). With neither it is decoration, named by `accessibilityLabel` or a string `wordmark`.
 - Give a mark, a wordmark or both. Wordmark only disappears when collapsed.
 
-The logo leads the header beside the collapse (or close) control; `account`, if given too, moves to its own row under it. Collapsed, the mark sits above the expand control. `variant="rail"` shows the mark only, centred above the items.
+The logo leads the top toolbar beside the collapse (or close) control; `account`, if given too, moves to its own row under it. Collapsed, the mark sits above the expand control. `variant="rail"` shows the mark only, centred above the items.
 
 ## Team first: a workspace app
 
 By default the account switcher heads the panel and the team is the card at its
 foot — a product whose person comes first. A workspace app, where the space you
-are in leads, sets `teamPlacement="header"`: the team becomes the switcher at
+are in leads, sets `teamPlacement="topToolbar"`: the team becomes the switcher at
 the top (avatar, name, up/down chevron) and the account the card at the foot
 (avatar, name and `email`).
 
 ```tsx
 <Sidebar
-  teamPlacement="header"
+  teamPlacement="topToolbar"
   team={{
     name: workspace.name,
     avatar: { source: workspace.avatar, initials: 'A', shape: 'squircle' },
@@ -208,12 +208,12 @@ the top (avatar, name, up/down chevron) and the account the card at the foot
 />
 ```
 
-- `toolbar` is a sticky row under the header (logo, account, collapse control) and above the modes: the header stays. `header` replaces the header row instead; `header={false}` draws none. A conversations sidebar puts its search and tools in `toolbar` ([`ConversationSidebar`](./conversation-sidebar.mdx)).
-- The default segmented switch between sidebar modes renders under the header and above quick search. Standalone it is `SidebarModeSwitcher` (`modes`, `value`, `onValueChange`).
+- `toolbar` is a sticky row under the top toolbar (logo, account, collapse control) and above the modes: the top toolbar stays. `topToolbar` replaces the top toolbar row instead; `topToolbar={false}` draws none. A conversations sidebar puts its search and tools in `toolbar` ([`ConversationSidebar`](./conversation-sidebar.mdx)).
+- The default segmented switch between sidebar modes renders under the top toolbar and above quick search. Standalone it is `SidebarModeSwitcher` (`modes`, `value`, `onValueChange`).
 - Track p4, radius 20, background-tertiary (neutral-200 / neutral-800). Rows are 32 tall and 4 apart: an 18px icon in a 32 box, 4 gap, `body-2-medium`. The selected row's 32px pill — card / neutral-700 with shadow-xs, the sidebar theme toggle's thumb — slides 200ms ease between rows, instantly under reduced motion.
 - Rest is text-secondary, selected text-primary. On web a `shortcut` hint (`caption-2`, text-tertiary) appears at the row's end on hover.
 - Collapsed, labels and hints collapse and the icons stay pinned. It is a `radiogroup` of `radio` rows, named `"Mode"` unless `modesLabel` / `accessibilityLabel` says otherwise. The sidebar binds the shortcuts itself — see [Keyboard shortcuts](#keyboard-shortcuts).
-- For exactly two modes, `modesPresentation="toggle"` uses a 28px `Button` in the expanded header, beside collapse. It keeps the second mode's icon and exposes `aria-pressed`; `modesLabel` supplies a stable accessible name. The tooltip names the destination. Collapsed sidebars center it in its own row. Standalone, use `SidebarModeSwitcher presentation="toggle"`. Three or more modes retain the segmented presentation.
+- For exactly two modes, `modesPresentation="toggle"` uses a 28px `Button` in the expanded top toolbar, beside collapse. It keeps the second mode's icon and exposes `aria-pressed`; `modesLabel` supplies a stable accessible name. The tooltip names the destination. Collapsed sidebars center it in its own row. Standalone, use `SidebarModeSwitcher presentation="toggle"`. Three or more modes retain the segmented presentation.
 
 
 A mode can select an application layout without navigating. For a Standard/Deck
@@ -251,7 +251,7 @@ radios. See [Compose application layouts](/docs/bloom/main/compose-layouts).
 />
 ```
 
-- One viewport scrolls the entire sidebar. Header controls and footer actions are sticky sections inside it (a shared overlay scrollbar on web, touch scrolling without a visible bar on Android and iOS). With a `tree`: the primary rows, then 24 below them the tree — its label (body-medium text-secondary, inset 8 so it starts where its rows' glyph, avatar or label does; its `actions` end 4 in, as the rows' do) and, 10 below, the folders 4 apart. The footer gains 12 on top.
+- One viewport scrolls the entire sidebar. Top toolbar controls and bottom toolbar actions are sticky sections inside it (a shared overlay scrollbar on web, touch scrolling without a visible bar on Android and iOS). With a `tree`: the primary rows, then 24 below them the tree — its label (body-medium text-secondary, inset 8 so it starts where its rows' glyph, avatar or label does; its `actions` end 4 in, as the rows' do) and, 10 below, the folders 4 apart. The bottom toolbar gains 12 on top.
 - A folder row is p 8 with a 20px folder glyph (open while expanded) and the label; its rows are py 5 / pr 8 / pl 36 with the label and a `meta` chip (radius 4, background-tertiary, px 4 / py 1, caption-1-medium), background-secondary-hover while selected or hovered. A curved 1px icon-quaternary connector drops from the folder glyph into each row. The rows' height and opacity ease open and shut together over 300ms; collapsed rows leave the tab order.
 - Quick search filters the tree too: a folder whose label matches keeps every row, otherwise only its matching rows, held open while the query is set. "No results" counts every section.
 - The tree hides while collapsed.
@@ -508,7 +508,7 @@ defaults and what each names: [`AppShell`, Labels](/docs/bloom/main/app-shell).
 
 After expanding, the account trigger's hover pill stays off until the pointer leaves it, so a stationary pointer does not light it up.
 
-On web every control takes the same keyboard focus ring: one stylesheet rule on `[data-bloom-sidebar]:focus-visible` painting `var(--bloom-sidebar-ring)`. A control with the hook but without the variable matches the rule and paints nothing — the collapse button, the `mobile` close button and the flat header's search button shipped that way, focusable and invisible while focused. Each part sets the variable on itself; `SidebarFocusRingWeb.test.tsx` fails for any hooked control that resolves no ring colour.
+On web every control takes the same keyboard focus ring: one stylesheet rule on `[data-bloom-sidebar]:focus-visible` painting `var(--bloom-sidebar-ring)`. A control with the hook but without the variable matches the rule and paints nothing — the collapse button, the `mobile` close button and the flat top toolbar's search button shipped that way, focusable and invisible while focused. Each part sets the variable on itself; `SidebarFocusRingWeb.test.tsx` fails for any hooked control that resolves no ring colour.
 
 ## Keyboard shortcuts
 
@@ -558,38 +558,38 @@ height.
 
 ### Scroll overflow cues
 
-Panel and rail use one full-size `ScrollSurface` and its isolated metrics. Header, navigation, primary action and footer all belong to that same scroll content.
+Panel and rail use one full-size `ScrollSurface` and its isolated metrics. Top toolbar, navigation, primary action and bottom toolbar all belong to that same scroll content.
 As content moves underneath the sticky controls, a gradient in the sidebar surface colour fades the rows behind them. The gradient sits behind the buttons, at both ends. Its inner tip extends a short distance into the list and the visible middle stays clear even in a short viewport.
 The top fade appears after scrolling down. The bottom fade appears when more rows remain below, including at first layout. Resizing or filtering updates both cues. Decorative layers pass through pointer input and stay outside the accessibility tree.
 
 ### Collapse motion
 
 Panel width and horizontal padding, navigation gaps, labels, mode-switcher
-geometry, header controls and footer surfaces follow the same 300ms collapse
+geometry, top toolbar controls and bottom toolbar surfaces follow the same 300ms collapse
 progress. Reversing the control continues from its current position. Reduced
 motion applies the target layout immediately. Mode selection has its own
 indicator timing; its position is calculated from the current animated row
 height so selection and collapse can happen together.
 
-Header and footer sections stick inside the shared viewport; padding belongs to the content, not an expanded inner scroller. When their combined height leaves less than 48px for navigation, they return to normal flow so every control remains reachable.
+Top toolbar and bottom toolbar sections stick inside the shared viewport; padding belongs to the content, not an expanded inner scroller. When their combined height leaves less than 48px for navigation, they return to normal flow so every control remains reachable.
 
-Historical layout: the destination-only viewport used a header overlap of up to 20px and lateral margins of −8px. Its rectangular fades reached outside rounded corners, and separate chrome could consume the viewport on short screens. The current full-sidebar owner removes that overlap and compensating padding.
+Historical layout: the destination-only viewport used a top toolbar overlap of up to 20px and lateral margins of −8px. Its rectangular fades reached outside rounded corners, and separate chrome could consume the viewport on short screens. The current full-sidebar owner removes that overlap and compensating padding.
 
 
-### Custom persistent footer
+### Custom persistent bottom toolbar
 
-`footer` adds content below the existing bottom controls, in its sticky footer. Pass a node or `({ collapsed }) => ReactNode`. A rail reports `collapsed: true`; a mobile panel reports `false`, even when its controlled `collapsed` prop is true. Desktop panels report their current rendered state.
+`bottomToolbar` adds content below the existing bottom controls, in its sticky footer. Pass a node or `({ collapsed }) => ReactNode`. A rail reports `collapsed: true`; a mobile panel reports `false`, even when its controlled `collapsed` prop is true. Desktop panels report their current rendered state.
 
 ```tsx
 <Sidebar
   items={items}
-  footer={({ collapsed }) => (
+  bottomToolbar={({ collapsed }) => (
     <ProfileButton compact={collapsed} onPress={openAccount} />
   )}
 />
 ```
 
-`ProfileButton` above is an application component: the app retains authentication, account selection and menu behavior. The slot adds no account behavior and does not replace `account`, theme, secondary navigation, team or plan controls. Omit `account` if your footer replaces the built-in account switcher. Footer content should fit the compact rail width and provide an accessible name when it hides its label.
+`ProfileButton` above is an application component: the app retains authentication, account selection and menu behavior. The slot adds no account behavior and does not replace `account`, theme, secondary navigation, team or plan controls. Omit `account` if your bottom toolbar replaces the built-in account switcher. Footer content should fit the compact rail width and provide an accessible name when it hides its label.
 
 Navigation items accept `onLongPress` for secondary touch actions, in both panel and rail. Keep the same action available in a keyboard-accessible menu; long press alone is not discoverable or keyboard accessible.
 
@@ -598,7 +598,7 @@ Navigation items accept `onLongPress` for secondary touch actions, in both panel
 Use `content` for conversation history or other application-owned rows. It follows
 items/tree inside Sidebar's existing scroll viewport; `onScroll` observes that
 viewport after its edge fades update. Compose `SidebarItem`/`SidebarFolder` here,
-not another scroller. Header, primary action and footer use the shared sticky sections. Content remains
+not another scroller. Top toolbar, primary action and bottom toolbar use the shared sticky sections. Content remains
 mounted while collapsed, but is hidden from focus, pointers and accessibility and
 contracts with the panel's animation. `variant="rail"` omits this expanded content.
 Quick search only filters built-in rows/tree; use `showSearch={false}` when the
@@ -625,8 +625,8 @@ lift gesture instead; its avatar remains available for selection.
 Pass content-only menu items (including submenus and radio groups) through
 `contextMenu`. ListItem owns desktop right click, keyboard menu and hover actions,
 and hides the overflow button on touch. Pass the selected name or count as
-`contextualHeader.title`, a cancel button as `leading` and the row's existing
-menu as `actions`. The sidebar updates its fixed `PageHeader` in place and keeps its
+`contextualTopToolbar.title`, a cancel button as `leading` and the row's existing
+menu as `actions`. The sidebar updates its fixed `TopToolbar` in place and keeps its
 collapse or drawer-close button available. Clearing the selection restores the logo. `disabled`
 blocks selection, navigation, disclosure, dragging and incoming drops. Existing `actions` remains
 an independent slot for indicators or other controls owned by the application.
@@ -635,11 +635,11 @@ an independent slot for indicators or other controls owned by the application.
 `arrangement` places the logo and the primary action one by one;
 `contentAlignment="center"` is the preset that groups both. Everything grouped
 is centred, with the destinations, as one block in the room **above** the
-persistent footer. The controls (collapse, mode toggle) stay pinned at the top
-and the `footer` at the bottom.
+persistent bottom toolbar. The controls (collapse, mode toggle) stay pinned at the top
+and the `bottomToolbar` at the bottom.
 
 ```tsx
-<Sidebar arrangement={{ logo: 'group', primaryAction: 'group' }} footer={<Account />} />
+<Sidebar arrangement={{ logo: 'group', primaryAction: 'group' }} bottomToolbar={<Account />} />
 ```
 
 | Part | Values | Default |
@@ -649,27 +649,27 @@ and the `footer` at the bottom.
 
 A part that is given wins over the preset, so `contentAlignment="center"` with
 `arrangement={{ logo: 'top' }}` pins the logo and groups the action. A consumer's
-own `header` replaces the row the logo sits in, and the mobile drawer keeps its
-own header, so `logo: 'group'` applies to the panel's built-in header only. The
+own `topToolbar` replaces the row the logo sits in, and the mobile drawer keeps its
+own top toolbar, so `logo: 'group'` applies to the panel's built-in top toolbar only. The
 destination region can still shrink and scroll on short screens. Keep an account
-control in `footer`; avoid centring the whole sidebar with `style`, which also
-moves its footer. A rail keeps its own column and does not read `arrangement`.
+control in `bottomToolbar`; avoid centring the whole sidebar with `style`, which also
+moves its bottom toolbar. A rail keeps its own column and does not read `arrangement`.
 
 The existing `primaryActionPlacement="top"` continues to pin the action in the
-header, including with `contentAlignment="center"`. An explicit
+top toolbar, including with `contentAlignment="center"`. An explicit
 `arrangement.primaryAction` overrides that placement.
 
 ## Shared material
 
 Card and docked sidebar surfaces paint the shared Surface material ([Surface](./surface.mdx)) beneath their contents; plain surfaces and the navigation rail retain their existing fill. The current logo, modes, scoped sizes, tree, custom content, RTL layout, safe edges and scroll behavior are unchanged. Storybook: **Blocks / Sidebar / Glass Panel**.
 
-`header` replaces the account/logo header inside the shared viewport’s sticky header. A render function receives `{ collapsed }`. `contentPadding` changes the expanded inset and the measured width of app-owned content together; omit it to preserve the size's default inset. Navigation rows also accept `style`; collapsed rows retain the sidebar's square geometry.
+`topToolbar` replaces the account/logo top toolbar inside the shared viewport’s sticky header. A render function receives `{ collapsed }`. `contentPadding` changes the expanded inset and the measured width of app-owned content together; omit it to preserve the size's default inset. Navigation rows also accept `style`; collapsed rows retain the sidebar's square geometry.
 
 `SidebarToolbar` lays out a controlled `search` (`value`, `onValueChange`, `open`, `onOpenChange`, optional names and placeholder) and its `actions` in one row of equal slots 8 apart, however many actions there are (with none, the search is the whole row): the closed search is the first slot and each action fills its own (`width: '100%'`). Opening search expands it across those slots, focuses its input and removes hidden actions from interaction, accessibility and web tab order. Close and Escape clear the query and restore the search trigger. Leaving the field (blur) closes an empty search too; with text in it, it stays open so the filter is never hidden. The 300ms width and 200ms action fade/transform respect reduced motion. Buttons and fields reuse Bloom's existing bases.
 
 `SidebarItem` accepts `leading` in place of an icon, a secondary `description`, and `selectedAppearance="neutral"` for a tertiary surface instead of the default accent selection. Descriptive rows constrain both text lines for ellipsis and collapse them together. Existing icon-only rows and default selection retain their previous recipe. Press events, native holds, trigger ARIA props and refs reach the host for `asChild` menu composition.
 
-Multi Agent Chat uses these pieces with one sidebar scroll owner. Chrome measured its panel at 260×876px, toolbar at 244×36px, conversation rows at 244×54px and footer actions at 36px. Real pointer checks cover search filtering, close, right-click actions and renaming. Native context-menu hold composition is covered by Jest; device rendering and motion remain separate verification.
+Multi Agent Chat uses these pieces with one sidebar scroll owner. Chrome measured its panel at 260×876px, toolbar at 244×36px, conversation rows at 244×54px and bottom toolbar actions at 36px. Real pointer checks cover search filtering, close, right-click actions and renaming. Native context-menu hold composition is covered by Jest; device rendering and motion remain separate verification.
 
 ### Shared surface paint
 

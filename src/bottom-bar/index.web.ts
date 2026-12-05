@@ -5,3 +5,4 @@
 
 export { BottomBar } from './BottomBar.web';
 export type { BottomBarProps } from './types';
+export { BottomBarBackdropProvider } from '../layout/bottom-bar-slot';

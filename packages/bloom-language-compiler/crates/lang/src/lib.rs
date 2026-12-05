@@ -36,6 +36,7 @@ pub mod native;
 pub mod nested;
 pub mod package;
 mod parser;
+pub mod portable_composer;
 pub mod refresh;
 mod routes;
 mod sourcemap;

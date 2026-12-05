@@ -143,6 +143,7 @@ describe('web never reaches the lens', () => {
       [
         at('floating/lens/native-lens.ts'),
         at('surface/SurfacePaint.tsx'),
+        at('bottom-sheet/BottomSheet.tsx'),
         at('app-shell/AppShellEngine.tsx'),
       ],
       'native',
@@ -151,6 +152,7 @@ describe('web never reaches the lens', () => {
     expect(reached.has(at('lens/index.ts'))).toBe(true);
     expect(reached.has(at('surface/native-lens-paint.native.tsx'))).toBe(true);
     expect(reached.has(at('app-shell/NativeRevealContent.native.tsx'))).toBe(true);
+    expect(reached.has(at('bottom-sheet/native-glass-morph.native.tsx'))).toBe(true);
   });
 
   test('detects a lens reached from a web module, by require() or import', () => {

@@ -124,7 +124,7 @@ const TRACKS: PopularTrack[] = [
 
 function Page({ children, width = 1280 }: { children: React.ReactNode; width?: number }) {
   return (
-    <AppShell header={null} scroll="page" contentWidth={width}>
+    <AppShell topToolbar={null} scroll="page" contentWidth={width}>
       {children}
     </AppShell>
   );
@@ -563,10 +563,10 @@ export const StickyTopBarOnScroll: Story = {
     const [playing, setPlaying] = useState(false);
     const { progress, onScroll } = useMediaHeaderScroll({ start: 260, end: 340 });
     return (
-      <AppShell header={null} scroll="fixed" contentMaxWidth="none">
+      <AppShell topToolbar={null} scroll="fixed" contentMaxWidth="none">
         <Screen
-          headerPlacement="overlay"
-          header={
+          topToolbarPlacement="overlay"
+          topToolbar={
             <StickyMediaTopBar
               title="Lanterns Over Kessel Bay"
               artworkColor="#1f3b73"

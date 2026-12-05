@@ -1,0 +1,35 @@
+// `WebSocket` (stdlib/Bloom/WebSocket.bloom), run on the JVM against a local server: what each closure sees.
+
+/// A connection that tells `log` each event as a line: `open`, `text:…`, `bytes:<count>:<first>`, `error`, `close:<code>:<reason>`.
+public func connect(_ url: String, _ headers: [String: String], _ signal: TaskSignal?, _ log: (String) -> Void) -> WebSocket {
+  WebSocket.connect(
+    url,
+    headers: headers,
+    protocols: [],
+    cancellation: signal,
+    onOpen: { log("open") },
+    onMessage: { text in log("text:\(text)") },
+    onBinary: { bytes in log("bytes:\(bytes.count):\(bytes.first ?? -1)") },
+    onClose: { code, reason in log("close:\(code):\(reason)") },
+    onError: { message in log("error") },
+  )
+}
+
+/// A binary message of `count` bytes counting up from `start`.
+public func sendCounting(_ socket: WebSocket, _ start: Int, _ count: Int) -> Bool {
+  var bytes: [Int] = []
+  for index in 0..<count { bytes.append(start + index) }
+  return socket.sendBytes(bytes)
+}
+
+/// The waits of `WebSocketBackoff.realtime` after attempts 0 to 7, with no jitter spread (`unit` 0.5).
+public func realtimeWaits() -> [Double] {
+  var waits: [Double] = []
+  for attempt in 0..<8 { waits.append(WebSocketBackoff.realtime.delay(afterAttempt: attempt)) }
+  return waits
+}
+
+/// The shortest and longest wait after the third failure (`unit` 0 and 1).
+public func jitterBounds() -> [Double] {
+  [WebSocketBackoff.realtime.delay(afterAttempt: 3, unit: 0.0), WebSocketBackoff.realtime.delay(afterAttempt: 3, unit: 1.0)]
+}

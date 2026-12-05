@@ -1,4 +1,4 @@
-import type { HeaderAction } from '../page-header/types';
+import type { ToolbarAction } from '../top-toolbar/types';
 import type { TypeScaleVariant } from '../typography/scale';
 import type { TypographyMode } from '../typography/TypographyScope';
 import type { AppColorName } from '../theme/color-presets';
@@ -13,7 +13,7 @@ import type { ResponsiveDialogPlacement } from './placement';
 export type { DialogPlacement, ResponsiveDialogPlacement } from './placement';
 
 /**
- * Config for the Dialog's OWN navigation header — a DISTINCT surface mode from
+ * Config for the Dialog's OWN navigation top toolbar — a DISTINCT surface mode from
  * the declarative `title`/`description`/`actions` centered-heading path. When
  * present it turns the Dialog into a scrolling page with a sticky, gradient top
  * bar (left + right slots) and a large collapsing title that lives in the
@@ -95,15 +95,15 @@ export interface DialogHeaderConfig {
 
   /**
    * Trailing icon buttons (share / more / sort), rendered as frosted circles
-   * New commands use HeaderAction IDs/labels and adapt to the measured header.
+   * New commands use ToolbarAction IDs/labels and adapt to the measured top toolbar.
    * Essential actions and the primary/close controls never enter overflow.
    * Legacy accessibilityLabel entries remain supported for static lists; migrate
    * reordered or translated commands to stable IDs and label.
    */
   actions?: Array<
-    | HeaderAction
-    | (Omit<HeaderAction, 'id' | 'label'> & {
-        /** Existing static lists may omit ID; new actions should supply HeaderAction. */
+    | ToolbarAction
+    | (Omit<ToolbarAction, 'id' | 'label'> & {
+        /** Existing static lists may omit ID; new actions should supply ToolbarAction. */
         id?: string;
         accessibilityLabel: string;
       })
@@ -260,7 +260,7 @@ export type DialogAction = {
  * be a responsive map that collapses to a bottom-sheet on narrow viewports.
  */
 export type DialogProps = React.PropsWithChildren<{
-  /** Screen mode: shared header and animated in-place navigation, independent of the router. */
+  /** Screen mode: shared top toolbar and animated in-place navigation, independent of the router. */
   frame?: DialogScreenFrame;
   /** Standard optical surface, or a plain fill without blur/sheen. Default surface. */
   material?: 'surface' | 'flat';
@@ -357,7 +357,7 @@ export type DialogProps = React.PropsWithChildren<{
   /** Whether to render the drag handle in bottom-sheet mode. Defaults to `true`. */
   showHandle?: boolean;
   /**
-   * Turns on the Dialog's OWN navigation header (see {@link DialogHeaderConfig}).
+   * Turns on the Dialog's OWN navigation top toolbar (see {@link DialogHeaderConfig}).
    * When present the Dialog renders a sticky gradient nav bar + a large
    * collapsing title over its own scroll content, and its content is inset below
    * the bar — a DISTINCT mode from the declarative
@@ -462,7 +462,7 @@ export interface DialogScreenFrame {
   key: string;
   /** Incoming screen travel; defaults forward. none disables content motion. */
   direction?: 'forward' | 'backward' | 'none';
-  /** Shared page header; omitted fields inherit the Dialog's header defaults. */
+  /** Shared top toolbar; omitted fields inherit the Dialog's header defaults. */
   header?: DialogHeaderConfig;
   /** Optional pixel target for content with its own scroller. */
   size?: { height?: number; maxWidth?: number };
@@ -480,7 +480,7 @@ export interface DetailDialogProps {
   label: string;
   /** Side detail by default; center retains the same material and slot geometry. */
   mode?: 'side' | 'center';
-  /** Identity/title rendered by the shared PageHeader. */
+  /** Identity/title rendered by the shared TopToolbar. */
   header?: React.ReactNode;
   subtitle?: string;
   actions?: React.ReactNode;

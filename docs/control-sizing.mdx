@@ -9,7 +9,7 @@ order: 13
 This page explains why a Bloom control is the size it is. It covers what Apple ships
 and documents, the principles behind those numbers, and what Bloom does on each
 platform and input. The [Button](./button.mdx), [Button.Group](./button-group.mdx) and
-[PageHeader](./page-header.mdx) guides describe the current implementation. This page
+[TopToolbar](./top-toolbar.mdx) guides describe the current implementation. This page
 is the reasoning they follow, plus the gaps that remain.
 
 Each number is labelled with where it comes from. **Documented** means an Apple or W3C
@@ -43,7 +43,7 @@ puts it as one rule: "a button needs a hit region of at least 44x44 pt — in vi
 | visionOS button (documented) | 28 | 32 | 44 | 52 | 64 | [HIG Buttons › visionOS](https://developer.apple.com/design/human-interface-guidelines/buttons#visionOS) |
 | macOS push button, through macOS 15 (measured, cell frame) | 16 | 19 | 22 | — | — | AppKit cell metrics as Firefox mirrors them, [`nsNativeThemeCocoa.mm` `pushButtonSettings`](https://searchfox.org/firefox-main/source/widget/cocoa/nsNativeThemeCocoa.mm) |
 | macOS 26 Tahoe | "slightly taller" | "slightly taller" | "slightly taller" | capsule | new (`NSControl.ControlSize.extraLarge`, macOS 26.0) | [WWDC25 310](https://developer.apple.com/videos/play/wwdc2025/310/), [323](https://developer.apple.com/videos/play/wwdc2025/323/), [AppKit](https://developer.apple.com/documentation/appkit/nscontrol/controlsize-swift.enum/extralarge) |
-| iOS 26 / 27 bar button on Liquid Glass (measured by Bloom) | — | — | 44 | — | — | [PageHeader](./page-header.mdx): a 44 pt back circle and a 44 pt share-and-more capsule |
+| iOS 26 / 27 bar button on Liquid Glass (measured by Bloom) | — | — | 44 | — | — | [TopToolbar](./top-toolbar.mdx): a 44 pt back circle and a 44 pt share-and-more capsule |
 
 Notes on the table:
 
@@ -212,7 +212,7 @@ The input decides, never the device name. On the web Bloom reads the **primary**
 Rules that follow from the table:
 
 - **A hit area never covers what it does not own.** Native `hitSlop` and the web's 44 px
-  box grow into empty space. A floating header covers scrolling content, so a target
+  box grow into empty space. A floating top toolbar covers scrolling content, so a target
   that grows past the bar reaches into the page under it. Under a fine pointer, keep a
   floating control's target inside its own row. Under touch, the 44 visible control is
   the target, so nothing grows.
@@ -228,7 +228,7 @@ Rules that follow from the table:
 - `size` is Bloom's `controlSize`: an environment value that `BloomScope` sets on a
   container. The nearest scope wins, and an explicit prop wins over the scope.
 - Region roles override it the way Apple's bars do. A floating region (the lens:
-  floating header, toolbar, bottom bar) resolves its controls' size from the input: `md`
+  floating top toolbar, toolbar, bottom bar) resolves its controls' size from the input: `md`
   under a fine pointer, `lg` under touch. A caller's `size` inside it is ignored, as a
   bar button's is on iOS, so one glass button is never smaller than its neighbour.
   `FLOATING_CONTROL_SIZE` should then be a function of the input, not a constant `lg`.
@@ -263,11 +263,38 @@ Rules that follow from the table:
 - **Desktop platforms have no font scale**, as macOS has no Dynamic Type. The web
   follows browser zoom, which scales CSS pixels and so the whole scale with them.
 
+## Measured on the DOM and on Android
+
+The DOM draws the same scale as Android's Compose runtime (`ControlSize` in `Views.kt`: xs 24, sm 32, md 36, lg 44, for every button style).
+`scripts` in the Gemies web harness (`gaudit.mjs`) measures every control of the app's screens with `getBoundingClientRect`, groups them by
+size token and role, and fails when two controls of one group differ; the table is what it measures on the Gemies app at 1280 (fine
+pointer) and 390 (touch).
+
+| Token / role | DOM, fine pointer | DOM, touch (host box) | Android (dp) |
+| --- | --- | --- | --- |
+| `xs` | 24 | 44 (visible 24) | 24 |
+| `sm` (a row's "…", the sidebar's close) | 32 | 44 (visible 32) | 32 |
+| `md` (composer add, voice, power control; sidebar "New") | 36 | 44 (visible 36) | 36 |
+| `lg` (sidebar search, catalogue and create) | 44 | 44 | 44 |
+| Floating chrome: toolbar circles, back, search toggle and field, a glass button without `lg` | 36 (`--bl-control-floating`) | 44 | 44 (`ChromeMetrics.control`) |
+| Messenger bar's outer discs and its editor's line | 44 and 36 (editor at least `md`) | same | `outerDiscEdge`, same |
+| Tab bar items | 44 (a target) | 44 | 48 target |
+
+Rules this audit settled:
+
+- **One token, one height.** A control that is a member of a group takes the group's size; the composer's power control used to ask for
+  `lg` (44) beside buttons that are `md` (36), so it now takes the composer's.
+- **Floating chrome** is one variable, `--bl-control-floating` (`--bl-control-md` under a fine pointer, `--bl-control-lg` under touch), which
+  the toolbar's circles, its back button, its search toggle and field and the glass buttons read. They were a mix of 36 and constants of 44.
+- **Intended platform differences:** a fine pointer draws floating chrome at 36 where Android (always touch) draws 44; under touch the DOM
+  grows the host to 44 and keeps the visible control at its size (Android's `hitSlop` does the same to 48). Avatars are sized by their
+  frame (`Avatar(...).frame(width:height:)`), not by a size token, so a sidebar's 36 and a list's 40 are both correct.
+
 ## Gaps against this recommendation
 
 1. **Floating size ignores the input.** `FLOATING_CONTROL_SIZE` is a constant `lg`, so
    every lens control is 44 even under a mouse (`src/button/shared.ts`,
-   `GroupBase.tsx`, `PageHeader.tsx`, `lens-material.ts`). The fix in progress makes
+   `GroupBase.tsx`, `TopToolbar.tsx`, `lens-material.ts`). The fix in progress makes
    page-content groups `md`, and floating chrome 36 visible under a fine pointer and 44
    on touch. That fix gives fine-pointer chrome a 44 hit area. This page recommends the
    visual box with contiguous gaps, kept inside the bar, because Apple does not grow

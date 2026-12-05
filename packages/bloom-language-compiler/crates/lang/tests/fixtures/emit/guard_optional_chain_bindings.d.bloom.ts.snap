@@ -1,0 +1,11 @@
+export interface Leaf {
+  name: string | undefined;
+  count: number | undefined;
+}
+export interface Tree {
+  left: Leaf | undefined;
+  right: Leaf | undefined;
+}
+export declare function both(tree: Tree | undefined | null): string | undefined;
+export declare function three(tree: Tree | undefined | null): number;
+export declare function entries(payload: Tree | undefined | null, o: Readonly<Record<string, Leaf>>): string | undefined;

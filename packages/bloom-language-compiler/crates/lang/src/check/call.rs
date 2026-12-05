@@ -2693,7 +2693,7 @@ impl Checker<'_> {
         ty
     }
 
-    /// A modifier's object literal (`.header({ right: saveAction })`), a list of them or either
+    /// A modifier's object literal (`.topToolbar({ right: saveAction })`), a list of them or either
     /// branch of a ternary: the views in its `fields` (those TS types `ReactNode`) cross as
     /// React elements, as a view given to a TS prop does.
     fn element_fields(&mut self, value: &Expr, fields: &[&str]) {
@@ -3874,7 +3874,7 @@ impl Checker<'_> {
     }
 
     /// `.sidebar(value)` on an `AppLayout`: `value` is a `Sidebar` node, whose rows, look and
-    /// footer Bloom's `AppShell` draws as its sidebar, rail and drawer. Any other view is B0502,
+    /// bottom toolbar Bloom's `AppShell` draws as its sidebar, rail and drawer. Any other view is B0502,
     /// with no machine fix: a `Sidebar`'s arguments are its rows' data, never a view. (A
     /// destination's `.sidebar(Bool)` is another.)
     fn shell_sidebar(&mut self, value: &Expr) {
@@ -3893,7 +3893,7 @@ impl Checker<'_> {
         );
     }
 
-    /// A builder of one parameter of type `ty` (a sidebar's `.footer { collapsed in … }`): each
+    /// A builder of one parameter of type `ty` (a sidebar's `.bottomToolbar { collapsed in … }`): each
     /// line a child, as `builder_closure`'s, drawn again from the value it is handed.
     fn param_builder(&mut self, closure: &Closure, ty: Ty) {
         self.push();
@@ -3977,7 +3977,7 @@ impl Checker<'_> {
             self.boundary(&arg.value, ty.as_ref());
             self.ref_object = false;
             // Props Bloom cannot read (`ScreenProps extends ViewProps`) are a React component's:
-            // a Bloom view given to one is an element there (`header: toElement(Header(…))`).
+            // a Bloom view given to one is an element there (`topToolbar: toElement(TopToolbar(…))`).
             if fields.is_none() {
                 self.element(&arg.value);
                 // A callback prop of one (`FlatList`'s `renderItem`): the view it gives, too,
@@ -4426,9 +4426,9 @@ impl Checker<'_> {
                 // The trailing closure.
                 let trailing = call.trailing.as_ref().expect("counted");
                 match kind {
-                    // `Sidebar().footer { collapsed in … }`: drawn from whether the sidebar is folded.
+                    // `Sidebar().bottomToolbar { collapsed in … }`: drawn from whether the sidebar is folded.
                     ParamKind::View
-                        if name.name == "footer"
+                        if name.name == "bottomToolbar"
                             && trailing.params.len() == 1
                             && matches!(self.resolve(recv), Ty::View(Some("sidebar"))) =>
                     {

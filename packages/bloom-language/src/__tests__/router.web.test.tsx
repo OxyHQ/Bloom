@@ -1,4 +1,4 @@
-/** The web: the route in place (the document scrolls), Bloom's bar and PageHeader. */
+/** The web: the route in place (the document scrolls), Bloom's bar and TopToolbar. */
 import { createElement } from 'react';
 
 import { Glyph, hosts, mount, only, quietRenderer } from './support/mount';
@@ -12,8 +12,12 @@ import { ExpandedPanelContext } from '../router/shell-preference';
 jest.mock('../router/stack', () => jest.requireActual('../router/stack.web.tsx'));
 jest.mock('../router/tabs', () => jest.requireActual('../router/tabs.tsx'));
 jest.mock('../router/bar', () => jest.requireActual('../router/bar.tsx'));
-jest.mock('../router/screen-header', () => jest.requireActual('../router/screen-header.tsx'));
-jest.mock('../platform/header-host', () => jest.requireActual('../platform/header-host.tsx'));
+jest.mock('../router/screen-top-toolbar', () =>
+  jest.requireActual('../router/screen-top-toolbar.tsx'),
+);
+jest.mock('../platform/top-toolbar-host', () =>
+  jest.requireActual('../platform/top-toolbar-host.tsx'),
+);
 
 quietRenderer();
 
@@ -32,11 +36,11 @@ describe('the router on the web', () => {
     expect(only(r, 'BottomBar').props.items).toHaveLength(1);
   });
 
-  it('the tabs route in place (Bloom’s web pager), and a screen’s header is PageHeader', () => {
+  it('the tabs route in place (Bloom’s web pager), and a screen’s header is TopToolbar', () => {
     expect(only(mount(createElement(layout(() => TabView()))), 'TabPagerLayout')).toBeTruthy();
     const Page = screen(() => Text('a').title('Saved'));
     const r = mount(createElement(Page));
-    expect(only(r, 'PageHeader').props.title).toBe('Saved');
+    expect(only(r, 'TopToolbar').props.title).toBe('Saved');
     expect(hosts(r, 'StackScreen')).toHaveLength(0);
   });
 
@@ -50,7 +54,7 @@ describe('the router on the web', () => {
       .panelGap('none')
       .reserveBottomBarSpace()
       .panels(
-        Panel('main').panelRole('main').width(620).footer(Text('Sign in')),
+        Panel('main').panelRole('main').width(620).bottomToolbar(Text('Sign in')),
         Panel('context', Text('Right bar'))
           .panelRole('context')
           .width(350)
@@ -80,7 +84,7 @@ describe('the router on the web', () => {
       appearance: 'plain',
       chrome: 'none',
     });
-    // The page is the main panel's screen, its header its own, and it tells the shell around it
+    // The page is the main panel's screen, its top toolbar its own, and it tells the shell around it
     // which panel fills the row.
     const reported: (string | undefined)[] = [];
     const screen = mount(
@@ -90,18 +94,18 @@ describe('the router on the web', () => {
         main.content,
       ),
     );
-    expect(only(screen, 'PageHeader').props.title).toBe('Insights');
+    expect(only(screen, 'TopToolbar').props.title).toBe('Insights');
     expect(reported).toEqual(['main']);
   });
 
-  it("an AppLayout's .sidebar is AppShell's sidebar: its look, and a footer of whether it is folded", () => {
+  it("an AppLayout's .sidebar is AppShell's sidebar: its look, and a bottom toolbar of whether it is folded", () => {
     const sidebar = Sidebar()
       .surface('plain')
       .size('md')
       .contentAlignment('center')
       .searchable(false)
       .themeToggle(false)
-      .footer((collapsed: boolean) => Text(collapsed ? 'In' : 'Sign in'));
+      .bottomToolbar((collapsed: boolean) => Text(collapsed ? 'In' : 'Sign in'));
     const r = mount(toElement(AppLayout(Text('a')).sidebar(sidebar)));
     const props = only(r, 'AppShell').props.sidebar;
     expect(props).toMatchObject({
@@ -113,16 +117,16 @@ describe('the router on the web', () => {
     });
     // Its rows stay the destinations': the sidebar names none of its own.
     expect(props.items).toBeUndefined();
-    const folded = mount(<>{props.footer({ collapsed: true })}</>);
+    const folded = mount(<>{props.bottomToolbar({ collapsed: true })}</>);
     expect(hosts(folded, 'Text').map((t) => t.props.children)).toContain('In');
-    const open = mount(<>{props.footer({ collapsed: false })}</>);
+    const open = mount(<>{props.bottomToolbar({ collapsed: false })}</>);
     expect(hosts(open, 'Text').map((t) => t.props.children)).toContain('Sign in');
   });
 
-  it('a footer that is a view stays a view', () => {
-    const r = mount(toElement(AppLayout(Text('a')).sidebar(Sidebar().footer(Text('v1')))));
+  it('a bottom toolbar that is a view stays a view', () => {
+    const r = mount(toElement(AppLayout(Text('a')).sidebar(Sidebar().bottomToolbar(Text('v1')))));
     const props = only(r, 'AppShell').props.sidebar;
-    expect(typeof props.footer).not.toBe('function');
-    expect(props.footer).toBeTruthy();
+    expect(typeof props.bottomToolbar).not.toBe('function');
+    expect(props.bottomToolbar).toBeTruthy();
   });
 });

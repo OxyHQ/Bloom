@@ -7,7 +7,7 @@ import {
   RiSearchLine,
   RiSettings3Line,
 } from '@oxy.so/bloom/icons';
-import { PageFooter } from '@oxy.so/bloom/page-footer';
+import { BottomToolbar } from '@oxy.so/bloom/bottom-toolbar';
 import { Rail } from '@oxy.so/bloom/rail';
 import { Sidebar } from '@oxy.so/bloom/sidebar';
 import { Text } from '@oxy.so/bloom/typography';
@@ -309,9 +309,9 @@ const sidebars: ParityCase[] = [
           .variant('rail')
           .collapsed([true, noop])
           .themeToggle(false)
-          .header(L.Text('Oxy'))
+          .topToolbar(L.Text('Oxy'))
           .toolbar(L.Text('tools'))
-          .footer(L.Text('me'))
+          .bottomToolbar(L.Text('me'))
           .label('Navigation')
           .testID('nav'),
       ),
@@ -322,9 +322,9 @@ const sidebars: ParityCase[] = [
         collapsed
         onCollapsedChange={noop}
         showThemeToggle={false}
-        header={<Text>Oxy</Text>}
+        topToolbar={<Text>Oxy</Text>}
         toolbar={<Text>tools</Text>}
-        footer={<Text>me</Text>}
+        bottomToolbar={<Text>me</Text>}
         accessibilityLabel="Navigation"
         testID="nav"
       />
@@ -361,8 +361,8 @@ const rails: ParityCase[] = [
           L.RailItem('Settings', L.Icon(RiSettings3Line).foreground('muted')).id('settings'),
         )
           .selection(['home', select])
-          .header(L.Text('O'))
-          .footer(L.Text('me'))
+          .topToolbar(L.Text('O'))
+          .bottomToolbar(L.Text('me'))
           .width('96')
           .testID('rail'),
       ),
@@ -390,8 +390,8 @@ const rails: ParityCase[] = [
             ]}
             activeId="home"
             onSelect={select}
-            header={<Text>O</Text>}
-            footer={<Text>me</Text>}
+            topToolbar={<Text>O</Text>}
+            bottomToolbar={<Text>me</Text>}
             width={96}
             testID="rail"
           />
@@ -404,44 +404,44 @@ const rails: ParityCase[] = [
 const footers: ParityCase[] = [
   {
     // Mention's video replies: the composer row padded 8 on each side, on the scrim as the page scrolls.
-    name: 'a page footer with its row’s margins',
+    name: 'a bottom toolbar with its row’s margins',
     language: () =>
       toElement(
-        L.PageFooter(L.Text('Reply'))
+        L.BottomToolbar(L.Text('Reply'))
           .scrollEdge('auto')
           .contentMargins('left', 'sm')
           .contentMargins('right', 'sm'),
       ),
     bloom: () => (
-      <PageFooter scrim="auto" contentContainerStyle={{ paddingLeft: 8, paddingRight: 8 }}>
+      <BottomToolbar scrim="auto" contentContainerStyle={{ paddingLeft: 8, paddingRight: 8 }}>
         <Text>Reply</Text>
-      </PageFooter>
+      </BottomToolbar>
     ),
   },
   {
-    name: 'a page footer with its actions',
-    language: () => toElement(L.PageFooter(L.Text('2 selected')).toolbar(L.Text('Delete'))),
+    name: 'a bottom toolbar with its actions',
+    language: () => toElement(L.BottomToolbar(L.Text('2 selected')).toolbar(L.Text('Delete'))),
     bloom: () => (
-      <PageFooter actions={<Text>Delete</Text>}>
+      <BottomToolbar actions={<Text>Delete</Text>}>
         <Text>2 selected</Text>
-      </PageFooter>
+      </BottomToolbar>
     ),
   },
-  ...ENUMS.footerPinning.map((pinning) => ({
+  ...ENUMS.bottomToolbarPinning.map((pinning) => ({
     name: `pinned ${pinning}`,
     // A document footer is fixed where its anchor measures, in the window.
     ...(pinning === 'document' ? { isolated: true as const } : {}),
-    language: () => toElement(L.PageFooter().toolbar(L.Text('Save')).pinning(pinning)),
-    bloom: () => <PageFooter actions={<Text>Save</Text>} position={pinning} />,
+    language: () => toElement(L.BottomToolbar().toolbar(L.Text('Save')).pinning(pinning)),
+    bloom: () => <BottomToolbar actions={<Text>Save</Text>} position={pinning} />,
   })),
   ...ENUMS.scrollEdge.map((edge) => ({
     name: `scrim ${edge}, no safe area`,
     language: () =>
       toElement(
-        L.PageFooter().toolbar(L.Text('Save')).scrollEdge(edge).ignoresSafeArea().testID('foot'),
+        L.BottomToolbar().toolbar(L.Text('Save')).scrollEdge(edge).ignoresSafeArea().testID('foot'),
       ),
     bloom: () => (
-      <PageFooter actions={<Text>Save</Text>} scrim={edge} safeArea={false} testID="foot" />
+      <BottomToolbar actions={<Text>Save</Text>} scrim={edge} safeArea={false} testID="foot" />
     ),
   })),
 ];

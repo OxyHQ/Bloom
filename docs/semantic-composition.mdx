@@ -91,7 +91,7 @@ reading measure and body padding without another scroll viewport or surface.
 Body adaptation follows the available body container, not the window width.
 
 ```tsx
-<Screen kind="document" header={pageHeader}>
+<Screen kind="document" header={topToolbar}>
   <ScreenScrollView>
     <ScreenContent width={fullWidth ? 'full' : 'readable'}>
       {editor}
@@ -195,7 +195,7 @@ unresolved state-loss defects cannot be relabeled as complete adoption.
 
 Semantic shells default to `safeArea={true}`. The existing shell frame/navigation
 owns physical device edges once; explicit `false` and legacy variants retain their
-previous behavior. Descendant PageHeaders inherit consumed top edges unless their
+previous behavior. Descendant TopToolbars inherit consumed top edges unless their
 own `safeArea` prop is explicit. Ordinary Screens and bounded panels preserve this
 ownership; independent dialogs, sheets and overlays reset it and retain the physical
 device insets.

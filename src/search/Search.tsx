@@ -1,3 +1,15 @@
+import {
+  compactInputHeight,
+  controlSize,
+  inlineInputGap,
+  inlineInputInset,
+  inlineInputLineHeight,
+} from '../chat-composer/composer-bar.generated';
+import { useFloatingBottomToolbar } from '../layout/FloatingControlScope';
+import { Fab } from '../fab';
+import { FabDiameterContext } from '../fab/fab-diameter';
+import { ScreenHostContext } from '../screen/context';
+import { useTakeBottomEdge } from '../layout/bottom-edge';
 import { SearchTransition } from './SearchTransition';
 import { useBloomAppearance } from '../appearance/context';
 import {
@@ -12,12 +24,20 @@ import {
   forwardRef,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
   type ComponentRef,
 } from 'react';
-import { Platform, StyleSheet, View, type TextInput } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type TextInput,
+} from 'react-native';
 
 import { useFieldMembership } from '../field/membership';
 import { TextFieldGroupContext } from '../text-field/TextField';
@@ -85,6 +105,11 @@ export const Search: RefComponent<SearchProps, ComponentRef<typeof TextInput>> =
     { size: typeof triggerProps?.size === 'number' ? undefined : triggerProps?.size },
     { size: 'md', tone: 'neutral' },
   );
+  const floatingBottomToolbar = useFloatingBottomToolbar();
+  const { fontScale } = useWindowDimensions();
+  const bottomToolbarHeight =
+    compactInputHeight + (IS_WEB ? 0 : Math.max(0, fontScale - 1) * inlineInputLineHeight);
+  const bottomToolbarField = presentation === 'field' && floatingBottomToolbar;
   const triggerStyle = StyleSheet.flatten(triggerProps?.style);
   const triggerHeight = resolveButtonGeometry(
     typeof triggerProps?.size === 'number' ? triggerProps.size : scope.size,
@@ -144,6 +169,22 @@ export const Search: RefComponent<SearchProps, ComponentRef<typeof TextInput>> =
     },
     inputRef,
   );
+  const editingBottomToolbar = bottomToolbarField && display.editing && !isDisabled;
+  const { active } = useContext(ScreenHostContext);
+  useTakeBottomEdge(editingBottomToolbar && active);
+  useEffect(() => {
+    if (editingBottomToolbar && !active) inputRef.current?.blur();
+  }, [active, editingBottomToolbar]);
+  const cancelBottomToolbar = useCallback(() => {
+    if (valueProp === undefined) {
+      inputRef.current?.clear();
+      setDraft('');
+    }
+    if (onClearText) onClearText();
+    else (onValueChange ?? onChangeText)?.('');
+    inputRef.current?.blur();
+    display.blur();
+  }, [display.blur, onChangeText, onClearText, onValueChange, valueProp]);
   const pressedRef = useRef(false);
   const valueRef = useRef(value);
   valueRef.current = value;
@@ -189,12 +230,13 @@ export const Search: RefComponent<SearchProps, ComponentRef<typeof TextInput>> =
       if (event.defaultPrevented) return;
       if (
         event.nativeEvent.key === 'Escape' &&
-        display.collapsible &&
+        (display.collapsible || editingBottomToolbar) &&
         !(event.nativeEvent as { isComposing?: boolean }).isComposing
       ) {
         event.preventDefault?.();
         event.stopPropagation?.();
-        display.close();
+        if (editingBottomToolbar) cancelBottomToolbar();
+        else display.close();
         return;
       }
       const current = tokensRef.current;
@@ -205,14 +247,21 @@ export const Search: RefComponent<SearchProps, ComponentRef<typeof TextInput>> =
         onRemoveToken(last.key);
       }
     },
-    [onKeyPress, onRemoveToken, display.collapsible, display.close],
+    [
+      onKeyPress,
+      onRemoveToken,
+      display.collapsible,
+      display.close,
+      editingBottomToolbar,
+      cancelBottomToolbar,
+    ],
   );
 
   const fieldContent = (
     <FieldBox
       {...direction}
-      style={[presentation === 'field' ? containerStyle : undefined]}
-      baseStyle={[a.w_full, a.relative]}
+      style={presentation === 'field' && !bottomToolbarField ? containerStyle : undefined}
+      baseStyle={[bottomToolbarField ? styles.flexField : a.w_full, a.relative]}
       onFocusCapture={presentation === 'field' ? undefined : display.focus}
       onBlurCapture={
         presentation === 'field'
@@ -223,12 +272,17 @@ export const Search: RefComponent<SearchProps, ComponentRef<typeof TextInput>> =
       }
     >
       <TextField
+        material="lens"
         disabled={isDisabled}
-        chromeInset={visualInset}
+        chromeInset={bottomToolbarField ? 0 : visualInset}
         style={
           StyleSheet.flatten([
             presentation !== 'field' && { height },
             touch && { minHeight: 44 },
+            bottomToolbarField && {
+              minHeight: bottomToolbarHeight,
+              paddingHorizontal: inlineInputInset,
+            },
             fieldStyle,
           ]) ?? undefined
         }
@@ -250,7 +304,25 @@ export const Search: RefComponent<SearchProps, ComponentRef<typeof TextInput>> =
           ) : undefined
         }
       >
-        {!display.collapsible && <TextFieldIcon icon={MagnifyingGlassIcon} size={iconSize} />}
+        {bottomToolbarField ? (
+          <Pressable
+            accessible={false}
+            focusable={false}
+            tabIndex={-1}
+            disabled={isDisabled}
+            importantForAccessibility="no"
+            onPress={() => inputRef.current?.focus()}
+            style={[a.z_20, styles.leadingControl]}
+          >
+            <MagnifyingGlassIcon
+              width={iconSize ?? 20}
+              height={iconSize ?? 20}
+              fill={isDisabled ? theme.colors.textTertiary : theme.colors.text}
+            />
+          </Pressable>
+        ) : (
+          !display.collapsible && <TextFieldIcon icon={MagnifyingGlassIcon} size={iconSize} />
+        )}
         {hasTokens ? (
           <SearchTokens tokens={tokens} onRemoveToken={onRemoveToken} disabled={isDisabled} />
         ) : null}
@@ -270,7 +342,7 @@ export const Search: RefComponent<SearchProps, ComponentRef<typeof TextInput>> =
           autoCapitalize="none"
           {...rest}
           disabled={isDisabled}
-          style={style}
+          style={bottomToolbarField ? [styles.fieldText, style] : style}
           onPressIn={handlePressIn}
           onFocus={handleFocus}
           onBlur={(event) => {
@@ -278,7 +350,9 @@ export const Search: RefComponent<SearchProps, ComponentRef<typeof TextInput>> =
             onBlur?.(event);
           }}
           onKeyPress={
-            tokens === undefined && presentation === 'field' ? onKeyPress : handleKeyPress
+            tokens === undefined && presentation === 'field' && !editingBottomToolbar
+              ? onKeyPress
+              : handleKeyPress
           }
           onSelectionChange={tokens === undefined ? onSelectionChange : handleSelectionChange}
         />
@@ -307,6 +381,30 @@ export const Search: RefComponent<SearchProps, ComponentRef<typeof TextInput>> =
       </TextField>
     </FieldBox>
   );
+  if (bottomToolbarField) {
+    return (
+      <FieldBox
+        style={[styles.bottomToolbarRow, containerStyle]}
+        onBlurCapture={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) display.blur();
+        }}
+      >
+        {fieldContent}
+        {editingBottomToolbar && (
+          <FabDiameterContext.Provider value={bottomToolbarHeight}>
+            <Fab
+              shape="circle"
+              appearance="subtle"
+              tone="neutral"
+              icon={X}
+              accessibilityLabel={closeLabel ?? common.cancel}
+              onPress={cancelBottomToolbar}
+            />
+          </FabDiameterContext.Provider>
+        )}
+      </FieldBox>
+    );
+  }
   if (presentation === 'field') return fieldContent;
   return (
     <View style={[{ width: '100%', minWidth: 0 }, containerStyle]}>
@@ -372,3 +470,21 @@ function caretAtStart(
   if (text === '') return true;
   return selection != null && selection.start === 0 && selection.end === 0;
 }
+
+const styles = StyleSheet.create({
+  bottomToolbarRow: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: inlineInputInset,
+  },
+  flexField: { flex: 1, minWidth: 0 },
+  leadingControl: {
+    width: controlSize,
+    minHeight: controlSize,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginInlineEnd: inlineInputGap,
+  },
+  fieldText: { paddingLeft: 0, paddingRight: 0 },
+});

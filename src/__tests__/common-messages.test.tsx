@@ -4,7 +4,7 @@ import { render } from '@testing-library/react-native';
 import { Announcement } from '../announcement';
 import { COMMON_MESSAGES } from '../locale/common-messages';
 import { BLOOM_LANGUAGES, LocaleProvider } from '../locale';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { messagesIn } from './support/messages-in';
 
@@ -54,24 +54,24 @@ describe('COMMON_MESSAGES', () => {
 });
 
 describe('families speak the common words in the locale', () => {
-  it('names a PageHeader back button from the locale, and a backLabel still wins', () => {
+  it('names a TopToolbar back button from the locale, and a backLabel still wins', () => {
     const onBack = jest.fn();
     expect(
       renderIn(
         'es',
-        <PageHeader presentation="bar" title="Bandeja" onBack={onBack} testID="h" />,
+        <TopToolbar presentation="bar" title="Bandeja" onBack={onBack} testID="h" />,
       ).getByLabelText('Atrás'),
     ).toBeTruthy();
     expect(
       renderIn(
         'de',
-        <PageHeader presentation="bar" title="Inbox" onBack={onBack} testID="h" />,
+        <TopToolbar presentation="bar" title="Inbox" onBack={onBack} testID="h" />,
       ).getByLabelText('Zurück'),
     ).toBeTruthy();
     expect(
       renderIn(
         'es',
-        <PageHeader
+        <TopToolbar
           presentation="bar"
           title="Bandeja"
           onBack={onBack}
@@ -86,7 +86,7 @@ describe('families speak the common words in the locale', () => {
     expect(
       renderIn(
         undefined,
-        <PageHeader presentation="bar" title="Inbox" onBack={() => {}} testID="h" />,
+        <TopToolbar presentation="bar" title="Inbox" onBack={() => {}} testID="h" />,
       ).getByLabelText('Back'),
     ).toBeTruthy();
   });

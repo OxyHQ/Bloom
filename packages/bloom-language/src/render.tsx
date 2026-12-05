@@ -46,7 +46,7 @@ import {
   Image as ShapeImage,
 } from '@oxy.so/bloom/shapes';
 import { ResponsiveGrid } from '@oxy.so/bloom/grid';
-import { openExternal } from '@oxy.so/bloom/hooks';
+import { BloomHapticsProvider, openExternal } from '@oxy.so/bloom/hooks';
 import {
   Blockquote,
   H1,
@@ -115,7 +115,7 @@ import type { GlassMember } from './platform/glass-host.types';
 import { type InsetRoom, insetsOf, NO_INSETS, SafeAreaInsets } from './chrome/safe-area-inset';
 import { MenuHost } from './platform/menu-host';
 import { DropdownMenuHost } from './platform/menu-dropdown';
-import { HeaderHost } from './platform/header-host';
+import { TopToolbarHost } from './platform/top-toolbar-host';
 import { BottomBarHost } from './platform/bottom-bar-host';
 import { ScrollViewHost } from './chrome/scroll-view-host';
 import { ScrollAreaHost, ScrollSurfaceHost } from './chrome/scroll-area-hosts';
@@ -595,6 +595,7 @@ function motionPlan(node: Node, layers: readonly Layer[]): MotionPlan {
   // A glass's identity is the engine's own motion: `materialize` fades the glass
   // in and out where it is, `matchedGeometry` (the default) grows it out of the
   // glass with its id. A transition or matched geometry the chain names wins.
+  if (glassID !== undefined) motion.glassSource = glassID;
   if (glassTransition === 'materialize') {
     motion.stable = true;
     motion.transition ??= opacity;
@@ -1618,6 +1619,11 @@ function drawNode(
       dialog: confirmation.content,
       render: (child: Child) => renderChild(child, inner, undefined),
     });
+  // `.haptics(false)`: nothing inside vibrates, as Bloom's own `BloomHapticsProvider` has it (the person's
+  // setting still applies on top: `true` is never louder than they asked).
+  const haptics = ownValue(p, 'haptics');
+  if (haptics !== undefined)
+    element = draw(BloomHapticsProvider, { key: reactKey, enabled: haptics.value }, element);
   const alert = ownValue(p, 'alert')?.value;
   const dialog = ownValue(p, 'dialog')?.value;
   const popover = ownValue(p, 'popover')?.value;
@@ -2939,7 +2945,8 @@ function renderHost(
         leading: leadingView === undefined ? undefined : renderNode(leadingView, ctx, undefined),
         trailing: trailingView === undefined ? undefined : renderNode(trailingView, ctx, undefined),
         // `null`: no spinner while loading (the label or glyph stays).
-        loadingIndicator: loadingIndicatorOf(ownValue(p, 'loadingIndicator')?.value, ctx),
+        loadingIndicator: buttonViewSlot(ownValue(p, 'loadingIndicator')?.value, ctx),
+        decoration: buttonViewSlot(ownValue(p, 'decoration')?.value, ctx),
         // A circle is Bloom's square icon button; a pill, its wide one; fit
         // grows with its content, never narrower than it is tall.
         iconOnly: iconOnly ? true : undefined,
@@ -3060,8 +3067,8 @@ function renderHost(
       if (!boxed) return menu;
       return drawHost(palette, View, boxOf('host', 'M'), hostProps(undefined, key), menu);
     }
-    case 'header':
-      return draw(HeaderHost, {
+    case 'topToolbar':
+      return draw(TopToolbarHost, {
         key,
         node,
         render: (child: Child) => renderChild(child, ctx, undefined),
@@ -3132,7 +3139,7 @@ function renderHost(
     case 'panel':
     case 'destination':
       return null as unknown as ReactElement;
-    // The chrome (a command palette, the settings, a sidebar, a rail, a page footer, the
+    // The chrome (a command palette, the settings, a sidebar, a rail, a bottom toolbar, the
     // layout family's toolbar, auto-hide bar, resize handle and sticky section) is drawn by
     // the host its family's module registers beside its constructors (`chrome/command.ts`…),
     // as a control is (the default case): it loads only with the nodes that need it.
@@ -3943,8 +3950,8 @@ function buttonInks(p: Plan): (readonly [string, ColorName, number?])[] {
   return inks;
 }
 
-/** A button's `.loadingIndicator()`: `null` draws none, a view is drawn in the spinner's place. */
-function loadingIndicatorOf(value: ViewNode | null | undefined, ctx: Context): ReactNode {
+/** Draws an authored view for a button slot and preserves the loading indicator’s explicit null. */
+function buttonViewSlot(value: ViewNode | null | undefined, ctx: Context): ReactNode {
   if (value === undefined || value === null) return value;
   return renderNode(value as Node, ctx, undefined);
 }

@@ -1,4 +1,4 @@
-import { PageHeader } from '../page-header/PageHeader';
+import { TopToolbar } from '../top-toolbar/TopToolbar';
 import { ScreenScope } from '../layout/screen-scope';
 import { ScrollMetricsProvider } from '../layout/scroll-metrics';
 import { SurfacePaint } from '../surface/SurfacePaint';
@@ -142,7 +142,7 @@ export function createChatInfoPanel({
       title = messages.info,
       onClose,
       closeLabel = common.close,
-      headerActions,
+      toolbarActions,
       cover,
       coverSource,
       coverHeight = 160,
@@ -467,16 +467,16 @@ export function createChatInfoPanel({
       </View>
     );
 
-    const header = (
-      <PageHeader
+    const topToolbar = (
+      <TopToolbar
         title={title}
         safeArea={false}
         sticky={false}
         onBack={null}
-        testID={testID ? `${testID}-header` : undefined}
+        testID={testID ? `${testID}-top-toolbar` : undefined}
         actions={
           <>
-            {headerActions}
+            {toolbarActions}
             {onClose ? (
               <Button
                 iconOnly
@@ -529,7 +529,7 @@ export function createChatInfoPanel({
               documentScroll={false}
               navigationScope="isolated"
               contentClearance={0}
-              header={header}
+              topToolbar={topToolbar}
             >
               <ScreenScrollView
                 style={{ flexGrow: 1, flexShrink: 1, minHeight: 0 }}
@@ -542,7 +542,7 @@ export function createChatInfoPanel({
           ) : (
             <ScreenScope inheritSafeArea>
               <ScrollMetricsProvider>
-                {header}
+                {topToolbar}
                 {body}
               </ScrollMetricsProvider>
             </ScreenScope>

@@ -113,7 +113,7 @@
   background-color: var(--background);
   opacity: var(--bl-dialog-collapse, 0);
 }
-/* The scroll edge (`page-header`'s scrim): the page's colour from the top, eased out over 68px. */
+/* The scroll edge (`top-toolbar`'s scrim): the page's colour from the top, eased out over 68px. */
 .bl-dialog-bar::after {
   content: "";
   position: absolute;
@@ -253,4 +253,144 @@
 }
 .bl-dialog-actions-row > .bl-dialog-action {
   width: 100%;
+}
+
+/* The screen's sheet shares the dialog material. An explicit BottomSheet stays at the
+   bottom on every viewport; other sheet content centres from Bloom's md breakpoint. */
+.bl-bottom-sheet-root {
+  align-items: end;
+  padding: max(16px, env(safe-area-inset-top)) 0 0;
+}
+.bl-bottom-sheet-root > .bl-dialog {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 28px 28px 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@media (max-width: 767px) {
+  .bl-sheet-root {
+    align-items: end;
+    padding: max(16px, env(safe-area-inset-top)) 0 0;
+  }
+  .bl-sheet-root > .bl-dialog {
+    max-width: 100%;
+    max-height: 100%;
+    border-radius: 28px 28px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+.bl-sheet-root > .bl-dialog:not(.bl-material) {
+  background-color: var(--bl-surface, var(--background));
+}
+.bl-sheet-detached {
+  padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+.bl-sheet-detached > .bl-dialog {
+  border-radius: 28px;
+}
+.bl-sheet-fill > .bl-dialog {
+  height: 100%;
+}
+.bl-sheet-own-scroll .bl-dialog-body {
+  overflow-y: hidden;
+}
+.bl-sheet-root .bl-sheet-grip {
+  flex: 0 0 36px;
+  width: 100%;
+  touch-action: none;
+  cursor: grab;
+  display: grid;
+  place-items: center;
+}
+.bl-sheet-root .bl-sheet-grip::before {
+  content: "";
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.3;
+}
+.bl-sheet-root .bl-sheet-grip[hidden] {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .bl-bottom-sheet-root > .bl-dialog {
+    max-width: min(800px, 100%);
+    max-height: 85%;
+  }
+}
+.bl-bottom-sheet-root > .bl-dialog {
+  animation-name: bl-sheet-enter;
+  transition: translate 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.bl-bottom-sheet-root > .bl-dialog[data-dragging] {
+  transition: none;
+  user-select: none;
+}
+.bl-bottom-sheet-root.bl-leaving:not(.bl-sheet-glass-matched) > .bl-dialog {
+  translate: 0 calc(100% + 16px);
+  transition-duration: 150ms;
+}
+.bl-bottom-sheet-root .bl-sheet-grip + .bl-dialog-body .bl-dialog-content {
+  padding-top: 0;
+}
+@keyframes bl-sheet-enter {
+  from {
+    transform: translateY(calc(100% + 16px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-bottom-sheet-root > .bl-dialog {
+    animation: none;
+    transition: none;
+  }
+  .bl-bottom-sheet-root.bl-leaving:not(.bl-sheet-glass-matched) > .bl-dialog {
+    translate: none;
+  }
+}
+/* Matching uses the real sheet. The trigger stays mounted for keyboard focus and return. */
+.bl-sheet-glass-origin {
+  opacity: 0;
+}
+.bl-button-decoration[popover] {
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: var(--bl-handoff-width);
+  height: var(--bl-handoff-height);
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  transform-origin: top left;
+}
+.bl-button-decoration[popover]::backdrop {
+  display: none;
+}
+.bl-dialog-root.bl-sheet-glass-matched {
+  animation: none;
+}
+.bl-sheet-glass-matched > .bl-dialog {
+  animation: none;
+  transform-origin: top left;
+}
+
+/* A sheet's own corner (`.presentationCornerRadius`) and a bleeding one (`.bleed()`): content to the panel's edges, under the safe area. */
+.bl-sheet-root[style*="--bl-sheet-radius"] > .bl-dialog {
+  border-radius: var(--bl-sheet-radius) var(--bl-sheet-radius) 0 0;
+}
+.bl-sheet-root.bl-sheet-detached[style*="--bl-sheet-radius"] > .bl-dialog {
+  border-radius: var(--bl-sheet-radius);
+}
+.bl-sheet-bleed > .bl-dialog {
+  padding-bottom: 0;
+  overflow: hidden;
+}
+.bl-sheet-bleed .bl-dialog-content {
+  padding: 0;
+}
+.bl-sheet-bleed > .bl-dialog {
+  border-width: 0;
 }

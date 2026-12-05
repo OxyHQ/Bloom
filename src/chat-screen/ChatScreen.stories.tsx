@@ -9,7 +9,7 @@ import { AppShell } from '../app-shell';
 import { ChatComposer } from '../chat-composer';
 import { MessageBubble } from '../message-bubble';
 import { List } from '../list';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { Search } from '../search';
 import { RiChat3Line } from '../icons/remix/RiChat3Line';
 
@@ -36,7 +36,7 @@ import { Text } from '../typography';
 import { ChatBackground } from './ChatBackground';
 import { ChatDateHeader } from './ChatDateHeader';
 import { ChatEmptyState } from './ChatEmptyState';
-import { ChatHeader } from './ChatHeader';
+import { ChatTopToolbar } from './ChatTopToolbar';
 import { ChatInfoPanel } from './ChatInfoPanel';
 import { ChatSplitLayout } from './ChatSplitLayout';
 import { PinnedMessageBar } from './PinnedMessageBar';
@@ -191,7 +191,7 @@ function ConversationList({
 }) {
   return (
     <View style={{ flex: 1 }}>
-      <PageHeader title="Chats" onBack={null} />
+      <TopToolbar title="Chats" onBack={null} />
       <List
         items={MEMBERS.slice(0, 5).map((member) => ({
           id: member.id,
@@ -359,14 +359,14 @@ function Conversation({
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   return (
     <View style={{ flex: 1, minHeight: 0 }}>
-      <ChatHeader
+      <ChatTopToolbar
         title={member.name}
         status={member.subtitle}
         avatarSource={member.source}
         presence={member.status}
         compact={compact}
         onPressBack={onBack}
-        onPressHeader={onOpenInfo}
+        onPressTopToolbar={onOpenInfo}
         onPressSearch={() => setSearchOpen(!searchOpen)}
         accessory={
           searchOpen ? (
@@ -418,7 +418,7 @@ function ConversationWorkspace() {
   const [member, setMember] = useState(MEMBERS[0]!);
   const [listWidth, setListWidth] = useState(340);
   return (
-    <AppShell header={null} scroll="fixed" contentMaxWidth="none">
+    <AppShell topToolbar={null} scroll="fixed" contentMaxWidth="none">
       <ChatSplitLayout
         testID="split"
         pane={pane}
@@ -460,12 +460,12 @@ export const FullScreen: Story = {
   render: () => <ConversationWorkspace />,
 };
 
-/** Every header state, in both modes. */
-export const HeaderStates: Story = {
+/** Every top toolbar state, in both modes. */
+export const TopToolbarStates: Story = {
   render: () => (
     <Surface>
       <Caption>online · verified</Caption>
-      <ChatHeader
+      <ChatTopToolbar
         title="Ana Restrepo"
         marker="verified"
         status="online"
@@ -478,7 +478,7 @@ export const HeaderStates: Story = {
         onPressMore={fn().mockName('onPressMore')}
       />
       <Caption>last seen · bot marker · back button</Caption>
-      <ChatHeader
+      <ChatTopToolbar
         title="Wayfinder"
         marker="bot"
         status="last seen recently"
@@ -489,7 +489,7 @@ export const HeaderStates: Story = {
         onPressMore={fn().mockName('onPressMore')}
       />
       <Caption>group roster · channel marker</Caption>
-      <ChatHeader
+      <ChatTopToolbar
         title="Canal Loft Crew"
         marker="channel"
         status="5 members, 2 online"
@@ -499,7 +499,7 @@ export const HeaderStates: Story = {
         onPressMore={fn().mockName('onPressMore')}
       />
       <Caption>typing — wins over the status line</Caption>
-      <ChatHeader
+      <ChatTopToolbar
         title="Canal Loft Crew"
         status="5 members, 2 online"
         typingLabel="Ana is typing…"
@@ -508,7 +508,7 @@ export const HeaderStates: Story = {
         onPressMore={fn().mockName('onPressMore')}
       />
       <Caption>connecting — wins over everything</Caption>
-      <ChatHeader
+      <ChatTopToolbar
         title="Ana Restrepo"
         status="online"
         typingLabel="Ana is typing…"
@@ -521,12 +521,12 @@ export const HeaderStates: Story = {
   ),
 };
 
-/** Selection mode replaces the header outright. */
+/** Selection mode replaces the top toolbar outright. */
 export const SelectionMode: Story = {
   render: () => (
     <Surface>
       <Caption>3 selected</Caption>
-      <ChatHeader
+      <ChatTopToolbar
         title="Ana Restrepo"
         status="online"
         avatarSource={AVATAR_ANA}
@@ -541,7 +541,7 @@ export const SelectionMode: Story = {
         onDelete={fn().mockName('onDelete')}
       />
       <Caption>1 selected — a count is a count, not a plural rule</Caption>
-      <ChatHeader
+      <ChatTopToolbar
         title="Ana Restrepo"
         selectionCount={1}
         onClearSelection={fn().mockName('onClearSelection')}

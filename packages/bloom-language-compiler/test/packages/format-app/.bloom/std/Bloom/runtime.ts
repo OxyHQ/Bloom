@@ -622,6 +622,124 @@ export async function request(
   }
 }
 
+/**
+ * `request`, the body handed to `onChunk` as it arrives: text a chunk at a time (decoded as a stream,
+ * so a character is never split), over `fetch`'s `ReadableStream`. A status outside 200–299 has its
+ * body read whole into `text`, and `onChunk` is never called. A `fetch` with no stream body (React
+ * Native's) delivers the whole body as one chunk when it is there.
+ */
+export async function requestStream(
+  method: string,
+  url: string,
+  headers: Readonly<Record<string, string>>,
+  body: string | undefined,
+  signal: AbortSignal | undefined,
+  timeoutMs: number,
+  onChunk: (chunk: string) => void,
+): Promise<HTTPReply> {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener('abort', abort);
+  // The timeout is the connection's: a stream that is flowing is not cut off by it.
+  const timer = timeoutMs > 0 ? setTimeout(abort, timeoutMs) : undefined;
+  try {
+    const response = await fetch(url, { method, headers, body, signal: controller.signal });
+    if (timer !== undefined) clearTimeout(timer);
+    const out: Record<string, string> = {};
+    response.headers.forEach((value, key) => {
+      out[key] = value;
+    });
+    if (response.status < 200 || response.status > 299) {
+      return { status: response.status, text: await response.text(), headers: out };
+    }
+    const reader = response.body?.getReader();
+    if (reader === undefined) {
+      const text = await response.text();
+      if (text.length > 0) onChunk(text);
+    } else {
+      const decoder = new TextDecoder();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const text = decoder.decode(value, { stream: true });
+        if (text.length > 0) onChunk(text);
+      }
+      const rest = decoder.decode();
+      if (rest.length > 0) onChunk(rest);
+    }
+    return { status: response.status, text: '', headers: out };
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
+}
+
+/**
+ * `HTTPClient.upload`: a `multipart/form-data` request over `XMLHttpRequest` (its upload events are the progress `fetch` has none of): the text `fields`
+ * and the file at `fileURL` (a `blob:` URL a picker, the camera or the recorder gave) as the part `fileField` named `fileName`. The `content-type` is the
+ * browser's own (it writes the boundary); `onProgress` hears the share sent, 0 to 1; an aborted `signal` or the timeout ends it.
+ */
+export async function requestUpload(
+  method: string,
+  url: string,
+  headers: Readonly<Record<string, string>>,
+  fields: Readonly<Record<string, string>>,
+  fileField: string,
+  fileURL: string,
+  fileName: string,
+  mimeType: string,
+  signal: AbortSignal | undefined,
+  timeoutMs: number,
+  onProgress: (share: number) => void,
+): Promise<HTTPReply> {
+  const blob = await (await fetch(fileURL)).blob();
+  const form = new FormData();
+  for (const [name, value] of Object.entries(fields)) form.append(name, value);
+  form.append(fileField, mimeType ? new Blob([blob], { type: mimeType }) : blob, fileName);
+  return new Promise<HTTPReply>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, url);
+    for (const [name, value] of Object.entries(headers)) {
+      if (name.toLowerCase() !== 'content-type') xhr.setRequestHeader(name, value);
+    }
+    if (timeoutMs > 0) xhr.timeout = timeoutMs;
+    const abort = () => xhr.abort();
+    signal?.addEventListener('abort', abort);
+    const done = () => signal?.removeEventListener('abort', abort);
+    onProgress(0);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0)
+        onProgress(Math.min(1, event.loaded / event.total));
+    };
+    xhr.onload = () => {
+      done();
+      onProgress(1);
+      const out: Record<string, string> = {};
+      for (const line of xhr
+        .getAllResponseHeaders()
+        .trim()
+        .split(/[\r\n]+/)) {
+        const at = line.indexOf(':');
+        if (at > 0) out[line.slice(0, at).trim().toLowerCase()] = line.slice(at + 1).trim();
+      }
+      resolve({ status: xhr.status, text: xhr.responseText, headers: out });
+    };
+    xhr.onerror = () => {
+      done();
+      reject(new Error('network error'));
+    };
+    xhr.ontimeout = () => {
+      done();
+      reject(new Error('timeout'));
+    };
+    xhr.onabort = () => {
+      done();
+      reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+    };
+    xhr.send(form);
+  });
+}
+
 /** The status of an `HTTPError` (thrown by `HTTPClient`), or `undefined`. */
 export function errorStatus(error: unknown): number | undefined {
   const status =
@@ -913,6 +1031,36 @@ export function logLine(level: string, subsystem: string, category: string, mess
   }
 }
 
+/**
+ * The running app's own version (`App(version:, build:)` of Package.bloom): what the host that builds
+ * the app sets as `globalThis.__bloomApp` (the DOM build's entry does), and the version of an app that
+ * has none otherwise.
+ */
+function bundle(): { version?: string; build?: number } {
+  return (globalThis as { __bloomApp?: { version?: string; build?: number } }).__bloomApp ?? {};
+}
+
+export function bundleVersion(): string {
+  return bundle().version ?? '0.0.0';
+}
+
+export function bundleBuild(): number {
+  return bundle().build ?? 0;
+}
+
+/** A window the desktop's way fits: 768 CSS pixels wide (the web's `md`) and a fine pointer. */
+const REGULAR = '(min-width: 768px) and (pointer: fine)';
+
+export function viewportRegular(): boolean {
+  const match = (globalThis as { matchMedia?: (query: string) => MediaQueryList }).matchMedia;
+  return match ? match(REGULAR).matches : false;
+}
+
+export function observeViewport(onChange: () => void): void {
+  const match = (globalThis as { matchMedia?: (query: string) => MediaQueryList }).matchMedia;
+  match?.(REGULAR).addEventListener('change', onChange);
+}
+
 export function isDevelopment(): boolean {
   return typeof __DEV__ !== 'undefined' ? __DEV__ : false;
 }
@@ -1060,4 +1208,12 @@ export function refreshRun(
         .finally(() => set(false));
     },
   ];
+}
+
+/** The preferred locale as a renderer-owned subscription. */
+export function observeLocalization(
+  onChange: () => void,
+  previous?: { state(): string; dispose(): void },
+) {
+  return previous ?? { state: preferredLocale, dispose: subscribeLocale(onChange) };
 }

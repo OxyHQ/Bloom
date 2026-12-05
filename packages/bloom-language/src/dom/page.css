@@ -19,3 +19,37 @@ button {
   margin: 0;
   cursor: pointer;
 }
+
+.bl-bottom-toolbar,
+.bl-bottom-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bl-bottom-toolbar {
+  width: 100%;
+}
+.bl-bottom-toolbar-actions {
+  margin-inline-start: auto;
+}
+.bl-toolbar-group {
+  flex: none;
+  align-items: center;
+  gap: 0;
+  border-radius: 9999px;
+}
+.bl-bottom-toolbar[data-presentation="floating"] {
+  --bl-bottom-toolbar-control-size: 36px;
+}
+.bl-bottom-toolbar[data-presentation="floating"] .bl-button {
+  min-block-size: var(--bl-bottom-toolbar-control-size);
+}
+/* The portable composer puts .xs (4px) above and below its compact control. */
+.bl-tf[data-input-plate="floating"] {
+  min-block-size: calc(var(--bl-bottom-toolbar-control-size) + 8px);
+}
+@media (pointer: coarse) {
+  .bl-bottom-toolbar[data-presentation="floating"] {
+    --bl-bottom-toolbar-control-size: 44px;
+  }
+}

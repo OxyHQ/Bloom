@@ -10,7 +10,7 @@ import type { DialogScreenFrame } from '../dialog/types';
 import { DialogFrameContent } from '../dialog/DialogFrameContent';
 import { DialogMorphContent, useDialogMorph } from '../dialog/DialogMorph';
 
-it('activates the shared header from a frame and preserves content state on navigation', () => {
+it('activates the shared top toolbar from a frame and preserves content state on navigation', () => {
   let control: ReturnType<typeof useDialogControl>;
   let mounts = 0;
   function Body() {

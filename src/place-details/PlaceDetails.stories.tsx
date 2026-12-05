@@ -512,7 +512,7 @@ function PlaceScreen() {
   const phone = width < 768;
   return (
     <AppShell
-      header={null}
+      topToolbar={null}
       scroll="fixed"
       contentMaxWidth="none"
       panelLayout={{

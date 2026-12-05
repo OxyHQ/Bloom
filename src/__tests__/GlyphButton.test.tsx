@@ -271,7 +271,8 @@ describe('Button paint', () => {
         decoration={<View testID="dot" />}
       />,
     );
-    expect(getByTestId('dot')).toBeTruthy();
+    // A decoration is decorative: the button hides it from assistive technology, so the query must say so.
+    expect(getByTestId('dot', { includeHiddenElements: true })).toBeTruthy();
   });
 });
 

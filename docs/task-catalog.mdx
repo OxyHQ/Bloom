@@ -33,13 +33,13 @@ Choose joined panels for one continuous workspace; choose separated panels when 
 
 ```tsx
 import { AppShell } from '@oxy.so/bloom/app-shell';
-import { PageHeader } from '@oxy.so/bloom/page-header';
+import { TopToolbar } from '@oxy.so/bloom/top-toolbar';
 import { Screen, ScreenScrollView } from '@oxy.so/bloom/screen';
 ```
 
 Runnable component: [workspace.tsx](./examples/workspace.tsx). Story: `blocks-app-shell--continuous-workspace` (`ContinuousWorkspace`).
 
-Canonical guides: [semantic-composition](./semantic-composition.mdx), [compose-layouts](./compose-layouts.mdx), [app-shell](./app-shell.mdx), [screen](./screen.mdx), [page-header](./page-header.mdx).
+Canonical guides: [semantic-composition](./semantic-composition.mdx), [compose-layouts](./compose-layouts.mdx), [app-shell](./app-shell.mdx), [screen](./screen.mdx), [top-toolbar](./top-toolbar.mdx).
 
 - **state:** Application owns data, navigation, permissions and persistence. Stable panel IDs preserve UI identity.
 - **scroll:** AppShell bounds the viewport; each Screen owns its region. ScreenScrollView binds to that owner.
@@ -66,7 +66,7 @@ Screen scroll=none reserves header/footer around a canvas with its own gestures.
 import { MapControls, MapLayerPicker } from '@oxy.so/bloom/map-controls';
 import { Text } from '@oxy.so/bloom/typography';
 import { AppShell } from '@oxy.so/bloom/app-shell';
-import { PageHeader } from '@oxy.so/bloom/page-header';
+import { TopToolbar } from '@oxy.so/bloom/top-toolbar';
 import { Screen } from '@oxy.so/bloom/screen';
 ```
 
@@ -156,13 +156,13 @@ A Screen with its header and content owner hosts domain filters/results. Use Vir
 
 ```tsx
 import { AppShell } from '@oxy.so/bloom/app-shell';
-import { PageHeader } from '@oxy.so/bloom/page-header';
+import { TopToolbar } from '@oxy.so/bloom/top-toolbar';
 import { Screen, ScreenScrollView } from '@oxy.so/bloom/screen';
 ```
 
 Runnable component: [discovery.tsx](./examples/discovery.tsx). Story: `blocks-app-shell--modular-expanding-feed` (`ModularExpandingFeed`).
 
-Canonical guides: [semantic-composition](./semantic-composition.mdx), [compose-layouts](./compose-layouts.mdx), [screen](./screen.mdx), [list](./list.mdx), [page-header](./page-header.mdx).
+Canonical guides: [semantic-composition](./semantic-composition.mdx), [compose-layouts](./compose-layouts.mdx), [screen](./screen.mdx), [list](./list.mdx), [top-toolbar](./top-toolbar.mdx).
 
 - **state:** Application owns data, navigation, permissions and persistence. Stable panel IDs preserve UI identity.
 - **scroll:** AppShell bounds the viewport; each Screen owns its region. ScreenScrollView binds to that owner.
@@ -183,18 +183,18 @@ Runtime evidence for this example: web **not run**, Android **not run**, iOS **n
 
 Search: dashboard, charts, metrics, tools, console. Status: **recommended**.
 
-ResponsiveGrid chooses columns from its local host and preserves children while resizing. Use chart cards for data encoding and shared HeaderActions for semantic action overflow.
+ResponsiveGrid chooses columns from its local host and preserves children while resizing. Use chart cards for data encoding and shared ToolbarActions for semantic action overflow.
 
 ```tsx
 import { AppShell } from '@oxy.so/bloom/app-shell';
 import { ResponsiveGrid } from '@oxy.so/bloom/grid';
-import { PageHeader } from '@oxy.so/bloom/page-header';
+import { TopToolbar } from '@oxy.so/bloom/top-toolbar';
 import { Screen, ScreenScrollView } from '@oxy.so/bloom/screen';
 ```
 
 Runnable component: [dashboard.tsx](./examples/dashboard.tsx). Story: `templates-home-dashboard--default` (`Default`).
 
-Canonical guides: [semantic-composition](./semantic-composition.mdx), [compose-layouts](./compose-layouts.mdx), [grid](./grid.mdx), [chart-cards](./chart-cards.mdx), [page-header](./page-header.mdx).
+Canonical guides: [semantic-composition](./semantic-composition.mdx), [compose-layouts](./compose-layouts.mdx), [grid](./grid.mdx), [chart-cards](./chart-cards.mdx), [top-toolbar](./top-toolbar.mdx).
 
 - **state:** Application owns data, navigation, permissions and persistence. Stable panel IDs preserve UI identity.
 - **scroll:** AppShell bounds the viewport; each Screen owns its region. ScreenScrollView binds to that owner.

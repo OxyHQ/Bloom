@@ -9,7 +9,7 @@ import {
   ChatBackground,
   ChatDateHeader,
   ChatEmptyState,
-  ChatHeader,
+  ChatTopToolbar,
   ChatInfoPanel,
   PinnedMessageBar,
   ScrollToBottomButton,
@@ -154,10 +154,10 @@ const screen: ParityCase[] = [
     ),
   },
   {
-    name: 'ChatHeader',
+    name: 'ChatTopToolbar',
     language: () =>
       toElement(
-        L.ChatHeader('Ana Lima', {
+        L.ChatTopToolbar('Ana Lima', {
           status: 'online',
           avatarName: 'Ana Lima',
           onPressBack: press,
@@ -166,7 +166,7 @@ const screen: ParityCase[] = [
         }),
       ),
     bloom: () => (
-      <ChatHeader
+      <ChatTopToolbar
         title="Ana Lima"
         status="online"
         avatarName="Ana Lima"
@@ -177,17 +177,17 @@ const screen: ParityCase[] = [
     ),
   },
   ...ENUMS.chatStatusTone.map((tone) => ({
-    name: `ChatHeader status ${tone}, an avatar size, an accessory`,
+    name: `ChatTopToolbar status ${tone}, an avatar size, an accessory`,
     language: () =>
       toElement(
-        L.ChatHeader('Ana Lima', {
+        L.ChatTopToolbar('Ana Lima', {
           status: 'typing…',
           avatarSize: '36',
           accessory: L.Text('★'),
         }).tint(tone),
       ),
     bloom: () => (
-      <ChatHeader
+      <ChatTopToolbar
         title="Ana Lima"
         status="typing…"
         avatarSize={36}
@@ -196,17 +196,17 @@ const screen: ParityCase[] = [
       />
     ),
   })),
-  ...ENUMS.headerPresentation.flatMap((presentation) =>
+  ...ENUMS.topToolbarPresentation.flatMap((presentation) =>
     ENUMS.titleLayout.map((titleLayout) => ({
-      name: `ChatHeader ${presentation}, title ${titleLayout}`,
+      name: `ChatTopToolbar ${presentation}, title ${titleLayout}`,
       language: () =>
         toElement(
-          L.ChatHeader('Ana Lima', { status: 'online', avatarName: 'Ana Lima' })
+          L.ChatTopToolbar('Ana Lima', { status: 'online', avatarName: 'Ana Lima' })
             .presentation(presentation)
             .titleLayout(titleLayout),
         ),
       bloom: () => (
-        <ChatHeader
+        <ChatTopToolbar
           title="Ana Lima"
           status="online"
           avatarName="Ana Lima"
@@ -218,15 +218,15 @@ const screen: ParityCase[] = [
   ),
   ...ENUMS.titleAlign.flatMap((titleAlign) =>
     ENUMS.titleAppearance.map((titleAppearance) => ({
-      name: `ChatHeader title ${titleAlign}, ${titleAppearance}`,
+      name: `ChatTopToolbar title ${titleAlign}, ${titleAppearance}`,
       language: () =>
         toElement(
-          L.ChatHeader('Ana Lima', { status: 'online', avatarName: 'Ana Lima' })
+          L.ChatTopToolbar('Ana Lima', { status: 'online', avatarName: 'Ana Lima' })
             .titleAlign(titleAlign)
             .titleAppearance(titleAppearance),
         ),
       bloom: () => (
-        <ChatHeader
+        <ChatTopToolbar
           title="Ana Lima"
           status="online"
           avatarName="Ana Lima"
@@ -236,18 +236,18 @@ const screen: ParityCase[] = [
       ),
     })),
   ),
-  ...NODE_DENSITIES.chatHeader.flatMap((density) =>
+  ...NODE_DENSITIES.chatTopToolbar.flatMap((density) =>
     [true, false].map((divider) => ({
-      name: `ChatHeader bar, ${density}, ${divider ? 'a divider' : 'no divider'}`,
+      name: `ChatTopToolbar bar, ${density}, ${divider ? 'a divider' : 'no divider'}`,
       language: () =>
         toElement(
-          L.ChatHeader('Ana Lima', { status: 'online', onPressBack: press })
+          L.ChatTopToolbar('Ana Lima', { status: 'online', onPressBack: press })
             .presentation('bar')
             .density(density)
             .dividers(divider),
         ),
       bloom: () => (
-        <ChatHeader
+        <ChatTopToolbar
           title="Ana Lima"
           status="online"
           onPressBack={press}

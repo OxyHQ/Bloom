@@ -108,8 +108,14 @@ public struct Toggle: View {
 public struct Button<Label: View>: View {
   let label: Label
   var action: (@MainActor () -> Void)?
-  var side: Tokens.ControlSize = .md
-  var appearance: Tokens.ButtonStyle = .solid
+  private var explicitSize: Tokens.ControlSize?
+  private var explicitStyle: Tokens.ButtonStyle?
+  @Environment(\.bloomControlSize) private var inheritedSize
+  @Environment(\.bloomButtonStyle) private var inheritedStyle
+  var side: Tokens.ControlSize { explicitSize ?? inheritedSize }
+  var appearance: Tokens.ButtonStyle { explicitStyle ?? inheritedStyle }
+  private var decorationView: AnyView?
+  @Environment(\.bloomSourceDecorationVisible) private var bloomSourceDecorationVisible
   var buttonShape: Tokens.ButtonShape?
   var tone: Tokens.Tone? = nil
   var isLoading = false
@@ -135,7 +141,10 @@ public struct Button<Label: View>: View {
 
   struct Metrics { let height: CGFloat, padding: CGFloat, labelPadding: CGFloat, font: Tokens.Font, weight: Tokens.Weight }
   var metrics: Metrics {
-    switch appearance == .glass || appearance == .glassProminent ? .lg : side {
+    Self.metrics(for: appearance == .glass || appearance == .glassProminent ? .lg : side)
+  }
+  static func metrics(for size: Tokens.ControlSize) -> Metrics {
+    switch size {
     case .xs: Metrics(height: 24, padding: 8, labelPadding: 2, font: .caption1, weight: .semibold)
     case .sm: Metrics(height: 32, padding: 8, labelPadding: 2, font: .body, weight: .medium)
     case .md: Metrics(height: 36, padding: 8, labelPadding: 4, font: .body, weight: .medium)
@@ -202,6 +211,11 @@ public struct Button<Label: View>: View {
       .background {
         if let fillOverride { shape.fill(palette.color(fillOverride)) }
       }
+      .background {
+        if let decorationView, bloomSourceDecorationVisible {
+          decorationView.allowsHitTesting(false).accessibilityHidden(true)
+        }
+      }
       .bloomPress(material, in: shape, pressedFill: appearance == .plain ? "primarySubtle" : nil) { action?() }
       // A custom ButtonStyle draws its own disabled face, including author-supplied colours.
       .opacity(isDisabled ? 0.5 : 1)
@@ -211,6 +225,11 @@ public struct Button<Label: View>: View {
   }
 
   /// Keep the hit target, VoiceOver element and its styled face on the same native control.
+  public func decoration<Decoration: View>(_ view: Decoration) -> Self {
+    var button = self
+    button.decorationView = AnyView(view)
+    return button
+  }
   public func shape(_ shape: Tokens.ButtonShape) -> Self { var b = self; b.buttonShape = shape; return b }
   public func pressed(_ value: Bool = true) -> Self { var b = self; b.isPressed = value; return b }
   public func bloomLabel(_ text: String) -> Self { var b = self; b.accessibilityTitle = text; return b }
@@ -225,8 +244,8 @@ public struct Button<Label: View>: View {
   public func loading(_ value: Bool = true) -> Self { var b = self; b.isLoading = value; return b }
   public func bloomDisabled(_ value: Bool = true) -> Self { var b = self; b.isDisabled = value; return b }
 
-  public func size(_ size: Tokens.ControlSize) -> Self { var b = self; b.side = size; return b }
-  public func style(_ style: Tokens.ButtonStyle) -> Self { var b = self; b.appearance = style; return b }
+  public func size(_ size: Tokens.ControlSize) -> Self { var b = self; b.explicitSize = size; return b }
+  public func style(_ style: Tokens.ButtonStyle) -> Self { var b = self; b.explicitStyle = style; return b }
   /// `.tint(.danger)`: the button's tone (its fill's role and its label's).
   public func tint(_ tone: Tokens.Tone) -> Self { var b = self; b.tone = tone; return b }
   public func bloomOnPress(_ action: @escaping @MainActor () -> Void) -> Self { var b = self; b.action = action; return b }
@@ -309,4 +328,51 @@ struct SoftBurst: Shape {
     return path
   }
 }
+/// A floating action reuses the same native material, hit target and accessibility action as Button.
+public struct FAB<Leading: View, Detail: View>: View {
+  let leading: Leading
+  let detail: Detail
+  private var appearance: Tokens.Appearance = .solid
+  private var silhouette: Tokens.FabShape = .squircle
+  private var side: Tokens.ControlSize = .md
+  private var tone: Tokens.Tone = .accent
+  private var compact = false
+  private var title: String?
+  private var press: @MainActor () -> Void = {}
+  private var disabled = false
+
+  public init(_ leading: Leading, @ViewBuilder detail: () -> Detail) {
+    self.leading = leading; self.detail = detail()
+  }
+  public init(_ leading: Leading) where Detail == EmptyView { self.init(leading) { EmptyView() } }
+
+  public func style(_ value: Tokens.Appearance) -> Self { var b = self; b.appearance = value; return b }
+  public func shape(_ value: Tokens.FabShape) -> Self { var b = self; b.silhouette = value; return b }
+  public func size(_ value: Tokens.ControlSize) -> Self { var b = self; b.side = value; return b }
+  public func tint(_ value: Tokens.Tone) -> Self { var b = self; b.tone = value; return b }
+  public func collapsed(_ value: Bool = true) -> Self { var b = self; b.compact = value; return b }
+  public func bloomLabel(_ value: String) -> Self { var b = self; b.title = value; return b }
+  public func bloomDisabled(_ value: Bool = true) -> Self { var b = self; b.disabled = value; return b }
+  public func bloomOnPress(_ action: @escaping @MainActor () -> Void) -> Self { var b = self; b.press = action; return b }
+
+  public var body: some View {
+    let geometry: (Double, Double) = switch side {
+    case .xs: (40, 20); case .sm: (48, 24); case .md: (50, 26); case .lg: (64, 32)
+    }
+    let extended = !compact && Detail.self != EmptyView.self
+    let button = Button(action: press) {
+      SwiftUI.HStack(spacing: 8) {
+        if let glyph = leading as? Icon { glyph.size(geometry.1) } else { leading }
+        if extended { detail }
+      }
+    }
+    .style(Tokens.ButtonStyle(rawValue: appearance.rawValue) ?? .solid)
+    .tint(tone)
+    .bloomFrame(width: extended ? nil : geometry.0, height: geometry.0)
+    .bloomCorner((geometry.0 * (silhouette == .circle ? 0.5 : 0.28)).rounded())
+    .bloomDisabled(disabled)
+    if let title { button.bloomLabel(title) } else { button }
+  }
+}
+
 #endif

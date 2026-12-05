@@ -1,0 +1,26 @@
+// Alia's light on a page: the "Ask Alia" pill (lit, then a twin with no light as the control), the composer's card
+// lit, and a paused light. `scripts/alia-light-device.mjs` runs it.
+public struct App: View {
+  @State var draft: String = ""
+  public var body: some View {
+    VStack(spacing: .xl) {
+      Spacer()
+      HStack {
+        Button("Ask Alia").onPress { }.testID("lit").aliaLight()
+        Spacer()
+        Button("Ask Alia").onPress { }.testID("plain")
+      }.padding(.horizontal, .xl)
+      HStack {
+        Spacer()
+        Text("Paused").padding(.lg).corner(.xl).background(.card).aliaLight(.xl, true).testID("paused")
+        Spacer()
+      }
+      Spacer()
+      Composer($draft, { layout: "pill", expandOnFocus: true }).aliaLight(.xl).padding(.horizontal, .md)
+    }
+    .frame(maxWidth: .full, maxHeight: .full)
+    .background(.background)
+    .colorPreset(.gemies)
+    .colorScope(.dark)
+  }
+}

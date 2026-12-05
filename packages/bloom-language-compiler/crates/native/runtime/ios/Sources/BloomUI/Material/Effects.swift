@@ -9,7 +9,7 @@
 // - `BloomProgressiveBlur`: the band under the tab bar (src/progressive-blur/ProgressiveBlur.tsx:
 //   ten stacked blurs anchored to the edge, at 100…16% of the band, and the tail gradient in the
 //   surface fill).
-// - `BloomHeaderScrim`: the header's flat smoothstep scrim (src/page-header/EdgeScrim.tsx).
+// - `BloomTopToolbarScrim`: the top toolbar's flat smoothstep scrim (src/top-toolbar/EdgeScrim.tsx).
 #if canImport(SwiftUI)
 import SwiftUI
 
@@ -21,12 +21,13 @@ public enum BloomMotion {
   public static let expand = Animation.spring(response: 0.38, dampingFraction: 1)
   /// `SELECTION_FADE`: 160 ms, Reanimated's default in-out quad.
   public static let selectionFade = Animation.timingCurve(0.455, 0.03, 0.515, 0.955, duration: 0.16)
-  /// A sheet's present, return and pan dismiss: mass 0.8, stiffness 300, damping 25.
+  /// The sheet's spring when a drag returns to its resting position.
   public static func sheet(velocity: Double = 0) -> Animation {
     .interpolatingSpring(mass: 0.8, stiffness: 300, damping: 25, initialVelocity: velocity)
   }
-  /// A sheet's programmatic leave: stiffness 250.
-  public static let sheetLeave = Animation.interpolatingSpring(mass: 0.8, stiffness: 250, damping: 25)
+  /// A presented sheet travels once between its endpoints, including over long matched distances.
+  public static let sheetEnter = Animation.timingCurve(0.20, 0.80, 0.20, 1, duration: 0.28)
+  public static let sheetLeave = Animation.timingCurve(0.35, 0, 0.65, 1, duration: 0.20)
   /// A sheet's and its backdrop's fade: 250 ms in-out quad.
   public static let sheetFade = Animation.timingCurve(0.455, 0.03, 0.515, 0.955, duration: 0.25)
 }
@@ -107,13 +108,13 @@ public struct BloomProgressiveBlur: View {
   }
 }
 
-/// The header's scrim: the page's fill, opaque behind the status bar, then fading by smoothstep
-/// across the header row and 12 more, shown as the content scrolls under it (`progress`:
+/// The top toolbar's scrim: the page's fill, opaque behind the status bar, then fading by smoothstep
+/// across the top toolbar row and 12 more, shown as the content scrolls under it (`progress`:
 /// `clamp(scrollY / 20)`).
-public struct BloomHeaderScrim: View {
-  /// The header row under the status bar (Bloom's 56).
+public struct BloomTopToolbarScrim: View {
+  /// The top toolbar row under the status bar (Bloom's 56).
   public static let rowHeight = 56.0
-  /// How far past the header the scrim runs (`OUTER_INSET`).
+  /// How far past the top toolbar the scrim runs (`OUTER_INSET`).
   public static let outerInset = 12.0
   /// How far the content scrolls before the scrim is whole (`scrollThreshold`).
   public static let threshold = 20.0
@@ -163,7 +164,7 @@ public struct BloomHeaderScrim: View {
   }
 }
 
-/// The scroll offset of the screen's scroll view, for the chrome over it (the header's scrim, the
+/// The scroll offset of the screen's scroll view, for the chrome over it (the top toolbar's scrim, the
 /// tab bar's minimize): BloomUI's `ScrollView` and `VirtualList` set it.
 public struct BloomScrollOffsetKey: PreferenceKey {
   public static let defaultValue = 0.0
@@ -188,10 +189,10 @@ extension View {
     .preference(key: BloomScrollOffsetKey.self, value: offset.wrappedValue)
   }
 
-  /// The header's scrim over the view, driven by its scroll view's offset.
-  public func bloomHeaderScrim(fill: BloomColor = BloomColor(.background)) -> some View {
+  /// The top toolbar's scrim over the view, driven by its scroll view's offset.
+  public func bloomTopToolbarScrim(fill: BloomColor = BloomColor(.background)) -> some View {
     overlayPreferenceValue(BloomScrollOffsetKey.self, alignment: .top) { y in
-      BloomHeaderScrim(progress: BloomHeaderScrim.progress(scrollY: y), fill: fill)
+      BloomTopToolbarScrim(progress: BloomTopToolbarScrim.progress(scrollY: y), fill: fill)
     }
   }
 }

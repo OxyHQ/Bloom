@@ -2,7 +2,7 @@
  * The claim REGISTRY behind `bottom-edge` and `top-edge`, written once.
  *
  * `bottom-edge.tsx` carried this store inline while it was the only edge with
- * claimants. A floating page header is the second — it parks at the TOP edge
+ * claimants. A floating top toolbar is the second — it parks at the TOP edge
  * and the content under it has the same question the FAB had about the tab bar:
  * how much of the edge is already taken. The two registries are the same object
  * with a different context, so the object moved here rather than being written

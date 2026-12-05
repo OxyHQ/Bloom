@@ -1,0 +1,11 @@
+// What a conversation with nothing in it shows: its title defaults, the notice is the app's to write.
+public struct Blank: View {
+  public var body: some View {
+    ChatEmptyState({
+      description: "Say hello",
+      notice: "Replies are generated",
+      illustration: AgentAvatar({ preset: "gus" }).size(.xl),
+      action: Button("Start").onPress { },
+    })
+  }
+}

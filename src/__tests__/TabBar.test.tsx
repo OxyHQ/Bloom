@@ -415,6 +415,20 @@ describe('TabBar', () => {
       expect(theme.activeTint).not.toBe(theme.inactiveTint);
     });
 
+    it('uses neutral selection ink on a bare rail in each scheme', () => {
+      renderWithTheme(
+        <ThemeProbe
+          onColors={(colors) => {
+            expect(resolveTabBarTheme(colors, undefined, 'dark').activeTint).toBe(colors.white);
+            expect(resolveTabBarTheme(colors, undefined, 'light').activeTint).toBe(colors.black);
+            expect(
+              resolveTabBarTheme(colors, { activeTint: colors.primary }, 'dark').activeTint,
+            ).toBe(colors.primary);
+          }}
+        />,
+      );
+    });
+
     it('paints the highlight with the resolved highlight token', () => {
       const theme = readTheme();
       const screen = renderWithTheme(<Bar activeIndex={0} />);

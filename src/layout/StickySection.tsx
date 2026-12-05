@@ -7,7 +7,7 @@ import {
   webSurfaceStickyTopPlus,
   type WebCssStyle,
 } from '../styles/web-view-style';
-import { useHeaderDockContext } from './header-dock';
+import { useToolbarDockContext } from './toolbar-dock';
 import { useTopEdgeInset } from './top-edge';
 
 export interface StickySectionProps extends ViewProps {
@@ -17,7 +17,7 @@ export interface StickySectionProps extends ViewProps {
 
 /** One docking section. Native lists retain ownership of stickyHeaderIndices. */
 export function StickySection({ children, offset, style, onLayout, ...props }: StickySectionProps) {
-  const dock = useHeaderDockContext();
+  const dock = useToolbarDockContext();
   const top = useTopEdgeInset();
   const fill = useSurfaceFill();
   const marker = useRef<ComponentRef<typeof View>>(null);

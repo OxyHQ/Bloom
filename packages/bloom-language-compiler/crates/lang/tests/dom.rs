@@ -251,14 +251,14 @@ fn what_the_runtime_does_not_draw_is_an_error_naming_it() {
             ("Package.bloom", MANIFEST),
             (
                 "Sources/Settings/Chart.bloom",
-                "public struct Chart: View {\n  var body: some View {\n    Avatar(\"a.png\")\n  }\n}\n",
+                "public struct Chart: View {\n  var body: some View {\n    AvatarGroup([])\n  }\n}\n",
             ),
         ],
     );
     let out = build(&root, "Sources/Settings/Chart.bloom", &dom());
     let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
     assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
-    assert!(out.diagnostics[0].message.contains("`Avatar`"), "{}", out.diagnostics[0].message);
+    assert!(out.diagnostics[0].message.contains("`AvatarGroup`"), "{}", out.diagnostics[0].message);
     // The same module for React compiles.
     let react = build(&root, "Sources/Settings/Chart.bloom", &Options::default());
     assert!(react.diagnostics.is_empty(), "{:#?}", react.diagnostics);
@@ -498,7 +498,7 @@ public struct AddPanel: View {
           .spacing(.xl),
       )
       .label("Add panel")
-      .header({ title: "Add panel" })
+      .topToolbar({ title: "Add panel" })
       .frame(maxWidth: "480")
       .dismissOnBackdrop(true)
       .presented(Binding(get: open, set: { _ in open = false }))
@@ -512,10 +512,75 @@ public struct AddPanel: View {
     let out = build(&root, "Sources/Settings/AddPanel.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     let js = out.code;
-    assert!(js.contains("m$presented(m$dismissOnBackdrop(m$frame(m$header(m$label(Dialog("), "{js}");
+    assert!(js.contains("m$presented(m$dismissOnBackdrop(m$frame(m$topToolbar(m$label(Dialog("), "{js}");
     assert!(js.contains("{ title: \"Add panel\" }"), "{js}");
     assert!(js.contains("[$r(() => open()), (_: boolean) => {"), "{js}");
     assert!(!js.contains("\"react"), "{js}");
+}
+
+#[test]
+fn sheet_presents_a_lazy_bottom_sheet_with_a_menu() {
+    let source = r#"public struct Actions: View {
+  @State var visible = false
+  var body: some View {
+    Button("Open").onPress { visible = true }.sheet(visible, {
+      BottomSheet {
+        Menu(Button("Actions")) { Item("Close").keepOpen().onPress { visible = false } }
+      }.detached().label("Options")
+    }, { title: "Options", onDismiss: { visible = false } })
+  }
+}"#;
+    let file = "Sources/Settings/Actions.bloom";
+    let root = package("sheet", &[("Package.bloom", MANIFEST), (file, source)]);
+    let out = build(&root, file, &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for call in [
+        "m$sheet(",
+        "$r(() => visible())",
+        "() => m$label(m$detached(BottomSheet(",
+        "Menu(Button(",
+        "onDismiss: () =>",
+    ] {
+        assert!(out.code.contains(call), "Missing {call}: {}", out.code);
+    }
+}
+
+#[test]
+fn a_glass_sheet_closes_through_the_owners_writable_signal_only() {
+    let make = |declaration: &str, condition: &str| {
+        format!(
+            r#"public struct Actions: View {{
+        @Namespace private var glass
+        {declaration}
+        var body: some View {{
+          Button("Ask").glassID("ask", glass).sheet({condition}) {{
+            BottomSheet {{ Text("Ready") }}.glassID("ask", glass).glassTransition(.matchedGeometry)
+          }}
+        }}
+        }}"#
+        )
+    };
+    let file = "Sources/Settings/Actions.bloom";
+    for (name, declaration, condition, setter) in [
+        ("state", "@State var open = false", "open", Some("() => setOpen(false)")),
+        ("binding", "@Binding var open: Bool", "open", Some("() => props.open[1](false)")),
+        ("controlled", "let open: Bool", "open == true", None),
+    ] {
+        let src = make(declaration, condition);
+        let root = package(&format!("glass-sheet-{name}"), &[("Package.bloom", MANIFEST), (file, &src)]);
+        let out = build(&root, file, &dom());
+        assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+        assert!(
+            out.code.contains("m$glassTransition(") && out.code.matches("m$glassID(").count() == 2,
+            "{}",
+            out.code
+        );
+        if let Some(setter) = setter {
+            assert!(out.code.contains(setter), "{}", out.code);
+        } else {
+            assert!(!out.code.contains("(false)"), "{}", out.code);
+        }
+    }
 }
 
 /// Inside a React app (`react_exports`, the Metro adapter's per-module renderer): each exported
@@ -974,8 +1039,9 @@ fn a_menu_draws_its_rows() {
     assert!(js.contains("from \"@oxy.so/bloom-language/dom/glyphs\";"), "{js}");
     assert!(!js.contains("@oxy.so/bloom/icons") && !js.contains("\"react"), "{js}");
 
+    // A submenu is a row that opens its own rows (`Submenu`), one level deep.
     let root = package(
-        "menu_unsupported",
+        "menu_submenu",
         &[
             ("Package.bloom", MANIFEST),
             (
@@ -994,9 +1060,8 @@ fn a_menu_draws_its_rows() {
         ],
     );
     let out = build(&root, "Sources/Settings/More.bloom", &dom());
-    let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
-    assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
-    assert!(out.diagnostics[0].message.contains("`Submenu`"), "{}", out.diagnostics[0].message);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("Submenu(\"Share\", Item(\"Copy link\"))"), "{}", out.code);
 }
 
 /// `if let` in a body (the bench's Unwrapped screen): each unwrapped value a computation made
@@ -1207,13 +1272,253 @@ fn a_multiline_chat_draft_uses_the_dom_field_binding() {
     assert!(out.code.contains("m$multiline(TextField([draft, setDraft] as const"), "{}", out.code);
 }
 
-/// What a search does not draw on the DOM yet (its collapsing, its tokens) is an error naming it.
+/// What the DOM does not draw yet is an error naming it. (`.collapsible` on a search and the router's screen focus are drawn now,
+/// so this uses a modifier the DOM runtime has no function for.)
 #[test]
-fn a_collapsible_search_is_named_on_the_dom() {
-    let source = "public struct Find: View {\n  @State private var q = \"\"\n  var body: some View {\n    Search($q).collapsible()\n  }\n}\n";
+fn an_undrawn_modifier_is_named_on_the_dom() {
+    let source = "public struct Find: View {\n  var body: some View {\n    Text(\"Find\")\n      .allowsHitTesting(false)\n  }\n}\n";
     let root = package("find", &[("Package.bloom", MANIFEST), ("Sources/Settings/Find.bloom", source)]);
     let out = build(&root, "Sources/Settings/Find.bloom", &dom());
     let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
     assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
-    assert!(out.diagnostics[0].message.contains("`.collapsible`"), "{}", out.diagnostics[0].message);
+    assert!(out.diagnostics[0].message.contains("`.allowsHitTesting`"), "{}", out.diagnostics[0].message);
+}
+
+#[test]
+fn static_chat_shell_navigation_is_built_only_when_its_presentation_reads_it() {
+    let source = r#"public struct Adaptive: View {
+  var body: some View {
+    AiChatShell(Text("Conversation"), { sidebar: Text("Desktop"), mobileSidebar: Text("Mobile") })
+  }
+}
+"#;
+    let file = "Sources/Settings/Adaptive.bloom";
+    let root = package("adaptive_navigation", &[("Package.bloom", MANIFEST), (file, source)]);
+    let out = build(&root, file, &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("get sidebar()") && out.code.contains("get mobileSidebar()"), "{}", out.code);
+}
+
+#[test]
+fn a_floating_bottom_toolbar_shares_its_button_material_and_preserves_the_group() {
+    let source = r#"public struct Actions: View {
+        var body: some View {
+            BottomToolbar(Button("New"), ToolbarGroup(Button("Search"), Button("Account"))).presentation(.floating)
+        }
+    }"#;
+    let output = compile(source, "Actions.bloom", &dom());
+    assert!(output.diagnostics.is_empty(), "{:#?}", output.diagnostics);
+    for symbol in
+        ["bottomToolbarControlEnvironment(\"floating\")", "ToolbarGroup($provide", "buttonStyle, \"plain\""]
+    {
+        assert!(output.code.contains(symbol), "expected {symbol} in {}", output.code);
+    }
+}
+
+/// `.haptics(enabled)` is an environment value for a device that vibrates; the web has nothing to turn
+/// off, so the DOM builds the view as it is (before, `B0960`: the modifier was not drawn at all).
+#[test]
+fn haptics_is_a_modifier_the_web_has_nothing_to_draw_for() {
+    let source = r#"public struct Quiet: View {
+  let haptics: Bool
+  var body: some View {
+    VStack { Text("hola") }.haptics(haptics)
+  }
+}
+"#;
+    let root = package("haptics", &[("Package.bloom", MANIFEST), ("Sources/Settings/Quiet.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Quiet.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(out.code.contains("m$haptics"), "{}", out.code);
+}
+
+/// `.aliaLight(corner, paused)` is Alia's light: the DOM draws it (`m$aliaLight`, `src/dom/alia-light.ts`), the corner
+/// as a token of the corner scale and the pause as a value of the app, followed when it changes.
+#[test]
+fn alia_light_is_drawn_round_the_view_with_its_corner_and_its_pause() {
+    let source = r#"public struct Launcher: View {
+  let busy: Bool
+  var body: some View {
+    VStack {
+      Button("Ask Alia").onPress { }.aliaLight()
+      Text("Card").padding(.md).corner(.xl).aliaLight(.xl, busy)
+    }
+  }
+}
+"#;
+    let root =
+        package("alia-light", &[("Package.bloom", MANIFEST), ("Sources/Settings/Launcher.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Launcher.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(out.code.contains("m$aliaLight(") && out.code.contains("\"xl\""), "{}", out.code);
+    assert!(out.code.contains("busy"), "the pause is the app's value: {}", out.code);
+}
+
+/// The display and chat nodes are the DOM runtime's: a view that draws each compiles with no B0960 and
+/// calls the runtime's function with the arguments the program wrote (a record stays a record).
+#[test]
+fn the_display_and_chat_nodes_are_drawn() {
+    let source = r#"public struct Gallery: View {
+      @State var on = false
+      var body: some View {
+        VStack {
+          Avatar("", { name: "Nate" }).size(.lg).verified()
+          AgentAvatar({ preset: "blue_beret" }).size(.xl).label("Alia")
+          Badge("3").tint(.success).size(.sm)
+          Badge(120).max(99)
+          Chip("Swift").toggle($on).style(.outline)
+          Skeleton("circle").frame(width: "4xl", height: "4xl")
+          SkeletonGroup { Skeleton("text") }
+          EmptyState("No messages").icon(.chat3).description("Say hello")
+          Card { Text("in a card") }.style(.outline).axis(.horizontal)
+          Image("data:image/png;base64,AAAA", "Mark").contentFit(.contain)
+          MessageBubble("incoming", "hello").groupPosition(.last)
+          MessageBubble("outgoing", Markdown("**hi**").streaming())
+          TypingBubble().label("Typing")
+        }
+      }
+    }"#;
+    let root = package("gallery", &[("Package.bloom", MANIFEST), ("Sources/Settings/Gallery.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Gallery.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for call in [
+        "Avatar(",
+        "AgentAvatar(",
+        "Badge(",
+        "Chip(",
+        "Skeleton(",
+        "SkeletonGroup(",
+        "EmptyState(",
+        "Card(",
+        "Image(",
+        "MessageBubble(",
+        "TypingBubble(",
+        "Markdown(",
+        "m$groupPosition(",
+        "m$streaming(",
+        "m$toggle(",
+        "m$axis(",
+    ] {
+        assert!(out.code.contains(call), "no `{call}` in:\n{}", out.code);
+    }
+    assert!(
+        out.code.contains("{ name: \"Nate\" }") && out.code.contains("{ preset: \"blue_beret\" }"),
+        "{}",
+        out.code
+    );
+}
+
+/// The camera is the DOM runtime's: a program that draws a `CameraPreview` over its controller and takes a photo compiles with
+/// no B0960, the preview re-read where the controller's camera, flash, torch or zoom change, and a bleeding sheet's own modifiers
+/// reach the runtime.
+#[test]
+fn the_camera_and_a_bleeding_sheet_are_drawn() {
+    let source = r#"public struct Panel: View {
+      @State var open = true
+      @State private var camera = CameraController()
+      var body: some View {
+        VStack { Text("under") }
+          .sheet(open, {
+            BottomSheet {
+              ZStack {
+                CameraPreview(camera: camera).frame(maxWidth: .full, maxHeight: .full)
+                Button(Icon(.camera)).label("Take").onPress {
+                  Task.run { _ in let photo = await camera.capture() }
+                }
+              }.aspectRatio(0.75).safeAreaPadding(.bottom)
+            }
+            .detached(false).dragIndicator(.hidden).presentationCornerRadius(34).bleed()
+          }, { onDismiss: { open = false } })
+      }
+    }"#;
+    let root =
+        package("camera_panel", &[("Package.bloom", MANIFEST), ("Sources/Settings/Panel.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Panel.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for part in [
+        "CameraController$$init(",
+        "CameraPreview(",
+        "m$presentationCornerRadius(",
+        "m$bleed(",
+        "m$safeAreaPadding(",
+    ] {
+        assert!(out.code.contains(part), "no `{part}` in:\n{}", out.code);
+    }
+}
+
+/// A view's own `init` is not a handle (a caller's ref reaches `public func`s, and `init` is how the view is made): it draws.
+#[test]
+fn a_view_with_an_explicit_init_is_drawn() {
+    let source = "public struct MenuButton: View {\n  public init() {}\n  public var body: some View { Button(Text(\"Menu\")) }\n}\n";
+    let root = package(
+        "explicit_init",
+        &[("Package.bloom", MANIFEST), ("Sources/Settings/MenuButton.bloom", source)],
+    );
+    let out = build(&root, "Sources/Settings/MenuButton.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+}
+
+/// A view's own function that returns a view reads its models where the body calls it: the body is drawn again when one changes.
+#[test]
+fn a_view_function_that_draws_subscribes_the_view_to_the_models_it_reads() {
+    let source = "@Observable\npublic final class Roster {\n  public static let shared = Roster()\n  public private(set) var names: [String] = []\n  public init() {}\n  public func set(_ next: [String]) { names = next }\n}\n\npublic struct Panel: View {\n  private let roster = Roster.shared\n\n  func list() -> some View {\n    VStack {\n      for name in roster.names { Text(name) }\n    }\n  }\n\n  public var body: some View {\n    list()\n  }\n}\n";
+    let root = package("roster", &[("Package.bloom", MANIFEST), ("Sources/Settings/Panel.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Panel.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("roster$observed("), "{}", out.code);
+    assert!(out.code.contains("const $view = $r(() => { roster$observed(); return list()"), "{}", out.code);
+}
+
+/// The window's size class is observed: a view that reads `Viewport.shared.regular` through a member is drawn again when it changes.
+#[test]
+fn a_view_reading_the_viewport_is_subscribed_to_it() {
+    let source = "public struct Pick: View {\n  private let viewport = Viewport.shared\n  public var body: some View {\n    if viewport.regular { Text(\"menu\") } else { Text(\"slider\") }\n  }\n}\n";
+    let root = package("viewport", &[("Package.bloom", MANIFEST), ("Sources/Settings/Pick.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Pick.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("viewport$observed"), "{}", out.code);
+}
+
+/// A class another file declares and this one constructs (`Dictation()`) is imported as a value, not as a type.
+#[test]
+fn a_constructed_class_is_imported_as_a_value() {
+    let model =
+        "@Observable\npublic final class Recorder {\n  public var level: Int = 0\n  public init() {}\n}\n";
+    let model_without_init =
+        "@Observable\npublic final class Dictation {\n  public var phase: String = \"idle\"\n}\n";
+    let view = "import Sources\n\npublic struct Mic: View {\n  @State private var dictation: Dictation = Dictation()\n  public var body: some View { Text(dictation.phase) }\n}\n";
+    let _ = model;
+    let root = package(
+        "constructed",
+        &[
+            ("Package.bloom", MANIFEST),
+            ("Sources/Settings/Dictation.bloom", model_without_init),
+            ("Sources/Settings/Mic.bloom", &view.replace("import Sources\n\n", "")),
+        ],
+    );
+    let out = build(&root, "Sources/Settings/Mic.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("new Dictation()"), "{}", out.code);
+    assert!(!out.code.contains("import { type Dictation"), "{}", out.code);
+}
+
+/// `.onScreenFocus` / `.onScreenBlur` are the runtime's screen focus: the body each time the screen is in front, its cleanup each time it is not.
+#[test]
+fn a_screens_focus_effects_are_drawn() {
+    let source = "public struct Home: View {\n  @State private var seen = 0\n  public var body: some View {\n    Text(\"home\")\n      .onScreenFocus { seen = 1 }\n      .onScreenBlur { seen = 2 }\n  }\n}\n";
+    let root = package("focus", &[("Package.bloom", MANIFEST), ("Sources/Settings/Home.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Home.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert_eq!(out.code.matches("$screenFocus(").count(), 2, "{}", out.code);
+    assert!(!out.code.contains("$effect("), "{}", out.code);
+}
+
+/// A pill `Composer`'s files, suggestions and recording are drawn on the DOM (they were a B0960).
+#[test]
+fn a_pill_composers_states_are_drawn() {
+    let source = "public struct Bar: View {\n  @State private var draft = \"\"\n  @State private var hits = 0\n  public var body: some View {\n    Composer($draft, { layout: \"pill\", expandOnFocus: true, leading: Text(\"+\"), attachments: [], onRemoveAttachment: { id in hits = 1 }, suggestions: [], onSelectSuggestion: { hint, index in hits = 2 }, recording: false, levels: [], onCancelRecording: { hits = 3 }, onStopRecording: { hits = 4 }, onSendRecording: { hits = 5 } })\n  }\n}\n";
+    let root = package("pill", &[("Package.bloom", MANIFEST), ("Sources/Settings/Bar.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Bar.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("onSelectSuggestion"), "{}", out.code);
 }

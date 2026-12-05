@@ -1,9 +1,7 @@
 package so.oxy.bloom.glassmenu.chrome
 
-import android.graphics.Color
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import so.oxy.bloom.glassmenu.backdrop.GlassBackdrop
 import so.oxy.bloom.glassmenu.overlay.GlassDevGuard
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
@@ -25,7 +23,6 @@ class GlassChromeHost(context: android.content.Context, appContext: AppContext) 
       }
     }
   }
-  private var attachedRoot: ViewGroup? = null
 
   var labels: List<String>
     get() = overlay.labels
@@ -56,18 +53,14 @@ class GlassChromeHost(context: android.content.Context, appContext: AppContext) 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
     val root = rootView as? ViewGroup ?: return
-    attachedRoot = root
     GlassDevGuard.warnIfInOverscrollScroll(this)
     if (overlay.parent == null) {
       root.addView(overlay, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
     }
-    GlassBackdrop.forRoot(root).register(overlay) { Color.BLACK }
   }
 
   override fun onDetachedFromWindow() {
-    attachedRoot?.let { GlassBackdrop.forRoot(it).unregister(overlay) }
     (overlay.parent as? ViewGroup)?.removeView(overlay)
-    attachedRoot = null
     super.onDetachedFromWindow()
   }
 }

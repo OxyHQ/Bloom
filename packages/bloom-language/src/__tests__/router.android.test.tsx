@@ -13,7 +13,7 @@ import {
   Embed,
   FAB,
   Group,
-  Header,
+  TopToolbar,
   Icon,
   NavItem,
   ScrollView,
@@ -33,6 +33,8 @@ import {
   Stack,
   TabView,
 } from '../router';
+import { registerGlassSource } from '../motion/presentation-source';
+import { transitionNamespace } from '../motion/namespace';
 import { InPagerContext } from '../router/pager';
 import { AppShellMenuButton } from '../controls/app-shell-menu-button';
 
@@ -46,9 +48,13 @@ jest.mock('expo-router', () => {
 jest.mock('../router/stack', () => jest.requireActual('../router/stack.tsx'));
 jest.mock('../router/tabs', () => jest.requireActual('../router/tabs.tsx'));
 jest.mock('../router/bar', () => jest.requireActual('../router/bar.tsx'));
-jest.mock('../router/screen-header', () => jest.requireActual('../router/screen-header.tsx'));
+jest.mock('../router/screen-top-toolbar', () =>
+  jest.requireActual('../router/screen-top-toolbar.tsx'),
+);
 jest.mock('../router/sheet-host', () => jest.requireActual('../router/sheet-host.tsx'));
-jest.mock('../platform/header-host', () => jest.requireActual('../platform/header-host.tsx'));
+jest.mock('../platform/top-toolbar-host', () =>
+  jest.requireActual('../platform/top-toolbar-host.tsx'),
+);
 
 quietRenderer();
 
@@ -347,7 +353,7 @@ describe('AppLayout on Android', () => {
 });
 
 describe('screen() on Android', () => {
-  it('the root’s chrome is Bloom’s Screen and PageHeader; its view is the content', () => {
+  it('the root’s chrome is Bloom’s Screen and TopToolbar; its view is the content', () => {
     const refresh = jest.fn();
     const Notifications = screen(function notifications() {
       return VStack(Text('row'))
@@ -361,7 +367,7 @@ describe('screen() on Android', () => {
     // Bloom's own default: the screen's viewport scrolls (`auto`) when the body names no kind.
     expect(s.props.scroll).toBeUndefined();
     expect(s.props.reselect.refresh).toBe(refresh);
-    const header = only(r, 'PageHeader');
+    const header = only(r, 'TopToolbar');
     expect(header.props).toMatchObject({ title: 'Notifications', presentation: 'floating' });
     expect(header.props.titleVariant).toBe('title-1-bold');
     expect(header.props.actions).toBeTruthy();
@@ -383,36 +389,38 @@ describe('screen() on Android', () => {
   });
 
   it('no header, or a header node of the screen’s own', () => {
-    const Bare = screen(() => Text('a').header(false));
+    const Bare = screen(() => Text('a').topToolbar(false));
     expect(only(mount(createElement(Bare)), 'Screen').props.header).toBeUndefined();
-    const Own = screen(() => Text('a').header(Header('Own').presentation('bar')));
-    expect(only(mount(createElement(Own)), 'PageHeader').props).toMatchObject({
+    const Own = screen(() => Text('a').topToolbar(TopToolbar('Own').presentation('bar')));
+    expect(only(mount(createElement(Own)), 'TopToolbar').props).toMatchObject({
       title: 'Own',
       presentation: 'bar',
     });
-    const Custom = screen(() => Text('a').header(Embed(createElement('MyHeader'))));
+    const Custom = screen(() => Text('a').topToolbar(Embed(createElement('MyHeader'))));
     const r = mount(createElement(Custom));
     expect(hosts(r, 'MyHeader')).toHaveLength(1);
-    expect(hosts(r, 'PageHeader')).toHaveLength(0);
+    expect(hosts(r, 'TopToolbar')).toHaveLength(0);
   });
 
   it('the chrome of the branch a root Group draws, the Group’s own first', () => {
     const Job = screen((props: { loading: boolean }) =>
       Group(
-        props.loading ? Text('…').header(false) : Text('job').title('Job').toolbar(Text('Edit')),
+        props.loading
+          ? Text('…').topToolbar(false)
+          : Text('job').title('Job').toolbar(Text('Edit')),
       ),
     );
     expect(
       only(mount(createElement(Job, { loading: true })), 'Screen').props.header,
     ).toBeUndefined();
     const loaded = mount(createElement(Job, { loading: false }));
-    expect(only(loaded, 'PageHeader').props.title).toBe('Job');
-    expect(only(loaded, 'PageHeader').props.actions).toBeTruthy();
+    expect(only(loaded, 'TopToolbar').props.title).toBe('Job');
+    expect(only(loaded, 'TopToolbar').props.actions).toBeTruthy();
     // The Group's own title wins; two drawn children declare nothing for it.
     const Own = screen(() => Group(Text('a').title('Inner')).title('Outer'));
-    expect(only(mount(createElement(Own)), 'PageHeader').props.title).toBe('Outer');
+    expect(only(mount(createElement(Own)), 'TopToolbar').props.title).toBe('Outer');
     const Two = screen(() => Group(Text('a').title('A'), Text('b')));
-    expect(only(mount(createElement(Two)), 'PageHeader').props.title).toBeUndefined();
+    expect(only(mount(createElement(Two)), 'TopToolbar').props.title).toBeUndefined();
   });
 
   it('a back of the screen’s own, and the footer over the content following the keyboard', () => {
@@ -421,10 +429,13 @@ describe('screen() on Android', () => {
       Text('post')
         .title('Post')
         .onBack(back)
-        .footer(Embed(createElement('Composer')), { placement: 'overlay', keyboard: 'follow' }),
+        .bottomToolbar(Embed(createElement('Composer')), {
+          placement: 'overlay',
+          keyboard: 'follow',
+        }),
     );
     const r = mount(createElement(Post));
-    expect(only(r, 'PageHeader').props.onBack).toBe(back);
+    expect(only(r, 'TopToolbar').props.onBack).toBe(back);
     const s = only(r, 'Screen');
     expect(s.props).toMatchObject({
       bottomBarPlacement: 'overlay',
@@ -433,7 +444,7 @@ describe('screen() on Android', () => {
     expect(s.props.bottomBar).toBeTruthy();
   });
 
-  it('the root’s testID names the Screen; a screen takes props; the back’s name and the heading level reach PageHeader', () => {
+  it('the root’s testID names the Screen; a screen takes props; the back’s name and the heading level reach TopToolbar', () => {
     const back = jest.fn();
     const Post = screen(function post(props: { id: string }) {
       return VStack(Text(props.id))
@@ -450,7 +461,7 @@ describe('screen() on Android', () => {
       (i) => typeof i.type === 'string' && i.props.testID === 'post-screen',
     );
     expect(named.map((i) => i.type)).toEqual(['Screen']);
-    expect(only(r, 'PageHeader').props).toMatchObject({
+    expect(only(r, 'TopToolbar').props).toMatchObject({
       backLabel: 'Back to the feed',
       headingLevel: 2,
       onBack: back,
@@ -458,7 +469,7 @@ describe('screen() on Android', () => {
     expect(hosts(r, 'Text').some((t) => t.props.children === 'p7')).toBe(true);
   });
 
-  it('the root’s scroll, kind, insets, underlay, floating action and scroll edge reach Screen and PageHeader', () => {
+  it('the root’s scroll, kind, insets, underlay, floating action and scroll edge reach Screen and TopToolbar', () => {
     const Feed = screen(() =>
       ScrollView(Text('row'))
         .title('Feed')
@@ -466,7 +477,7 @@ describe('screen() on Android', () => {
         .screenKind('collection')
         .screenScroll('content')
         .documentScroll()
-        .headerPlacement('overlay')
+        .topToolbarPlacement('overlay')
         .underlay(Embed(createElement('Wallpaper')))
         .floatingAction(FAB(Icon(Glyph)).label('New'), { placement: 'center', visibility: 'alone' })
         .contentClearance('2xl')
@@ -478,7 +489,7 @@ describe('screen() on Android', () => {
       kind: 'collection',
       scroll: 'content',
       documentScroll: true,
-      headerPlacement: 'overlay',
+      topToolbarPlacement: 'overlay',
       primaryActionPlacement: 'center',
       primaryActionVisibility: 'alone',
       contentClearance: 24,
@@ -486,7 +497,7 @@ describe('screen() on Android', () => {
     });
     expect(s.props.underlay).toBeTruthy();
     expect(s.props.primaryAction).toBeTruthy();
-    expect(only(r, 'PageHeader').props.scrim).toBe('always');
+    expect(only(r, 'TopToolbar').props.scrim).toBe('always');
     expect(hosts(r, 'ScreenScrollView')).toHaveLength(1);
   });
 
@@ -497,15 +508,15 @@ describe('screen() on Android', () => {
         .seed('#8e5137')
         .screenActive(false)
         .replacesBottomBar()
-        .initialHeaderHeight('64')
-        .initialFooterHeight('96'),
+        .initialTopToolbarHeight('64')
+        .initialBottomToolbarHeight('96'),
     );
     expect(only(mount(createElement(Tinted)), 'Screen').props).toMatchObject({
       colorPreset: 'rose',
       seed: '#8e5137',
       active: false,
       replacesBottomBar: true,
-      headerHeight: 64,
+      topToolbarHeight: 64,
       bottomBarHeight: 96,
     });
     // What the chain leaves out stays Bloom's default.
@@ -515,7 +526,7 @@ describe('screen() on Android', () => {
       'seed',
       'active',
       'replacesBottomBar',
-      'headerHeight',
+      'topToolbarHeight',
       'bottomBarHeight',
     ])
       expect(plain[name]).toBeUndefined();
@@ -534,12 +545,12 @@ describe('screen() on Android', () => {
     const ringing = mount(createElement(Call, { state: 'ringing' }));
     expect(hosts(ringing, 'Screen')).toHaveLength(0);
     // The Screen's chrome is not drawn; its sheets are, over the surface.
-    expect(hosts(ringing, 'PageHeader')).toHaveLength(0);
+    expect(hosts(ringing, 'TopToolbar')).toHaveLength(0);
     expect(hosts(ringing, 'IncomingCall')).toHaveLength(1);
     expect(only(ringing, 'Dialog').props.open).toBe(true);
     const none = mount(createElement(Call, { state: 'none' }));
     expect(only(none, 'Screen')).toBeTruthy();
-    expect(only(none, 'PageHeader').props.title).toBe('Call');
+    expect(only(none, 'TopToolbar').props.title).toBe('Call');
     expect(mount(createElement(Call, { state: 'idle' })).toJSON()).toBeNull();
     // `.ownScreen(false)` is a Screen again.
     const Again = screen(() => Text('a').ownScreen(false));
@@ -679,7 +690,7 @@ describe('screen() on Android', () => {
             .interactiveDismissDisabled()
             .onDismissAttempt(attempt)
             .manualActivation()
-            .footer(Text('apply'), { behavior: 'viewport' })
+            .bottomToolbar(Text('apply'), { behavior: 'viewport' })
             .label('Filters'),
         { onDismiss: dismiss },
       );
@@ -717,6 +728,59 @@ describe('screen() on Android', () => {
     expect(dismiss).toHaveBeenCalledTimes(1);
   });
 
+  it('matches a sheet to its live registered glass control and remeasures on dismissal', () => {
+    const namespace = transitionNamespace();
+    const sameNameElsewhere = transitionNamespace();
+    let x = 32;
+    const measure = () => ({ x, y: 88, width: 90, height: 36, nativeTag: 42 });
+    const release = registerGlassSource(namespace, 'ask', measure);
+    const releaseOther = registerGlassSource(sameNameElsewhere, 'ask', () => ({
+      ...measure(),
+      x: 900,
+    }));
+    try {
+      const App = screen(() =>
+        Text('home').sheet(true, () =>
+          BottomSheet(Text('details')).glassID('ask', namespace).glassTransition('matchedGeometry'),
+        ),
+      );
+      const r = mount(createElement(App));
+      const sheet = only(r, 'BottomSheet');
+      expect(sheet.props).toMatchObject({
+        open: true,
+        presentationOrigin: measure(),
+        presentationOriginNativeTag: 42,
+        presentationTransition: 'matchedGeometry',
+      });
+      x = 15;
+      const receive = jest.fn();
+      sheet.props.measurePresentationOrigin(receive);
+      expect(receive).toHaveBeenCalledWith(measure());
+      act(() => r.unmount());
+    } finally {
+      release();
+      releaseOther();
+    }
+    const Unmounted = screen(() =>
+      Text('home').sheet(true, () => BottomSheet(Text('details')).glassID('ask', namespace)),
+    );
+    expect(
+      only(mount(createElement(Unmounted)), 'BottomSheet').props.presentationOrigin,
+    ).toBeUndefined();
+  });
+
+  it('materializes in place even when the sheet has a source identity', () => {
+    const ns = transitionNamespace();
+    const App = screen(() =>
+      Text('home').sheet(true, () =>
+        BottomSheet(Text('details')).glassID('ask', ns).glassTransition('materialize'),
+      ),
+    );
+    const sheet = only(mount(createElement(App)), 'BottomSheet');
+    expect(sheet.props.presentationTransition).toBe('materialize');
+    expect(sheet.props.measurePresentationOrigin).toBeUndefined();
+  });
+
   it('a BottomSheet with no options hands Bloom none, so its defaults hold', () => {
     const r = mount(
       createElement(screen(() => Text('a').sheet(true, () => BottomSheet(Text('b'))))),
@@ -737,12 +801,12 @@ describe('screen() on Android', () => {
 
   it('a sidebar row’s navigate() goes through the screen’s navigator', () => {
     const Nav = screen(() =>
-      Sidebar(NavItem('Post', Glyph).onPress(navigate('/p/[id]', { id: '7' }))).header(false),
+      Sidebar(NavItem('Post', Glyph).onPress(navigate('/p/[id]', { id: '7' }))).topToolbar(false),
     );
     const r = mount(createElement(Nav));
     only(r, 'Sidebar').props.items[0].onPress();
     expect(router.push).toHaveBeenCalledWith({ pathname: '/p/[id]', params: { id: '7' } });
-    expect(only(r, 'Sidebar').props.header).toBe(false);
+    expect(only(r, 'Sidebar').props.topToolbar).toBe(false);
   });
 
   it('navigate() pushes through the screen’s navigator', () => {

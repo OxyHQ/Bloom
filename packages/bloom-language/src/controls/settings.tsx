@@ -22,7 +22,7 @@ import type { BloomSize } from '@oxy.so/bloom/appearance';
 
 import type { Binding } from '../binding';
 import { Node, type Child, type IconComponent, type ViewModifiers, type ViewNode } from '../node';
-import { resolveSpace, type SpaceToken } from '../tokens';
+import { resolveSpace, type MenuStyle, type SpaceToken } from '../tokens';
 import { defined } from '../chrome/defined';
 import { type ControlRenderer, defineControls } from './draw';
 import type { ContentType, Keyboard } from './inputs';
@@ -45,7 +45,7 @@ export interface SettingsChoice<T extends string> {
 export interface SettingsSectionView extends ViewModifiers<SettingsSectionView> {
   /** A muted line under the label. */
   description(value: string): SettingsSectionView;
-  /** An action at the header's end, bottom-aligned with the label (Bloom's `action`). */
+  /** An action at the top toolbar's end, bottom-aligned with the label (Bloom's `action`). */
   trailing(...value: Child[]): SettingsSectionView;
   /** The label's inset (12 by default; Bloom's Tools page uses 8). */
   inset(value: SpaceToken): SettingsSectionView;
@@ -65,6 +65,8 @@ export interface SettingsSelectView extends ViewModifiers<SettingsSelectView> {
   disabled(value?: boolean): SettingsSelectView;
   /** The web dropdown's width; the native sheet sizes itself. */
   width(value: SpaceToken): SettingsSelectView;
+  /** How its choices open: `platform` (the default), a `dropdown` or a `sheet`. */
+  menuStyle(value: MenuStyle): SettingsSelectView;
 }
 /** Bloom `SettingsTextField`: it edits a draft and commits it on submit or blur. */
 export interface SettingsTextFieldView extends ViewNode {

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Button } from '../button';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { Screen, ScreenScrollView } from '../screen';
 import { Text } from '../typography';
 import { AppShell } from './index';
@@ -35,8 +35,8 @@ function ReadingPanel({
   return (
     <Screen
       testID={`groups-${title.toLowerCase()}-screen`}
-      header={
-        <PageHeader
+      topToolbar={
+        <TopToolbar
           title={title}
           actions={
             onOpen ? (
@@ -101,7 +101,7 @@ function SplitExample({
       testID="groups-shell"
       variant={deckSwitch ? 'feed' : undefined}
       contentMaxWidth={deckSwitch ? undefined : 'none'}
-      header={null}
+      topToolbar={null}
       gutter={8}
       scroll={documentFlow ? 'document' : 'fixed'}
       panelLayout={{
@@ -153,7 +153,7 @@ function SplitExample({
                     placement: 'bottom',
                     label: 'Likes',
                   },
-                  headerActions: (
+                  toolbarActions: (
                     <Button testID="groups-close" onPress={() => setOpen(false)}>
                       Close likes
                     </Button>
@@ -249,14 +249,14 @@ export const EmailFlow: Story = {
       <AppShell
         testID="flow-shell"
         contentMaxWidth="none"
-        header={null}
+        topToolbar={null}
         gutter={8}
         scroll="fixed"
         panelLayout={{
           mode: 'flow',
           axis: 'vertical',
-          header: (
-            <PageHeader
+          topToolbar: (
+            <TopToolbar
               title="Emails"
               actions={
                 <Button testID="flow-add" onPress={() => setCount(count + 1)}>
@@ -292,15 +292,15 @@ export const HorizontalFlow: Story = {
       <AppShell
         testID="horizontal-shell"
         contentMaxWidth="none"
-        header={null}
+        topToolbar={null}
         gutter={8}
         scroll="fixed"
         panelLayout={{
           mode: 'flow',
           axis: 'horizontal',
           horizontalScroll: 'contained',
-          header: (
-            <PageHeader
+          topToolbar: (
+            <TopToolbar
               title="Columns"
               actions={
                 <Button testID="horizontal-add" onPress={() => setCount(count + 1)}>
@@ -329,7 +329,7 @@ function ReorderGroupsExample() {
   const [order, setOrder] = useState<readonly string[]>(['main', 'first', 'second']);
   return (
     <AppShell
-      header={null}
+      topToolbar={null}
       scroll="fixed"
       contentMaxWidth="none"
       panelLayout={{

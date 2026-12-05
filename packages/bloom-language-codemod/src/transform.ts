@@ -1578,7 +1578,7 @@ export function transformSource(source: string, options: TransformOptions): File
   };
   /**
    * Each `{name}` in JSX where `name` is a `const` holding an element
-   * (`const header = <PageHeader … />`, or `toElement(Header(…))`).
+   * (`const topToolbar = <TopToolbar … />`, or `toElement(TopToolbar(…))`).
    */
   const elementReads = new Set<AnyNode>();
   recast.visit(ast, {
@@ -2129,7 +2129,7 @@ export function transformSource(source: string, options: TransformOptions): File
    * `.colorScope(mode)`, a `<KeyboardAvoidingView>` filling (`flex: 1`) with
    * React Native's behavior (`Platform.OS === 'ios' ? 'padding' : 'height'`)
    * `.keyboardAvoiding()`, and a `…Provider` with no props (Bloom's
-   * `HeaderDockProvider`, an app's own) `.provider(Name)`. Anything else around it is the reason it stays JSX.
+   * `ToolbarDockProvider`, an app's own) `.provider(Name)`. Anything else around it is the reason it stays JSX.
    */
   type Peeled =
     | { readonly screen: AnyNode; readonly mods: readonly PropMod[] }
@@ -3103,7 +3103,7 @@ export function transformSource(source: string, options: TransformOptions): File
    * A route's Screen by `SCREEN`: its one child is the body's root, and several
    * (a fragment's, a comment or a condition among them) a `Group` of them, which
    * draws no view of its own; its props are the root's screen modifiers, with no
-   * header `.header(false)`.
+   * top toolbar `.topToolbar(false)`.
    */
   function convertScreen(node: AnyNode): { ir: Ir } | { reasons: Reason[] } {
     const inner = convertComponent(node, SCREEN);
@@ -3126,8 +3126,8 @@ export function transformSource(source: string, options: TransformOptions): File
         ? view
         : { type: 'component', node: 'Group', within: undefined, args, props: [], key: null };
     const props = inner.ir.props;
-    if (!props.some((prop) => prop.name === 'header'))
-      props.unshift({ name: 'header', args: [false] });
+    if (!props.some((prop) => prop.name === 'topToolbar'))
+      props.unshift({ name: 'topToolbar', args: [false] });
     props.push(...(screenOuter.get(node)?.mods ?? []));
     return { ir: { type: 'screen', content: root, props } };
   }

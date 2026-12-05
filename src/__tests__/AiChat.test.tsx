@@ -27,16 +27,17 @@ import {
   AiChatContainer,
   AiChatFeedbackRow,
   AiChatGalleryPanel,
-  AiChatHeader,
+  AiChatTopToolbar,
   AiChatImageGeneration,
   AiChatLinkChip,
   AiChatMessageLine,
-  AiChatMobileHeader,
+  AiChatMobileTopToolbar,
   AiChatShell,
   AiChatStrong,
   AiChatThread,
   AiChatUserMessage,
   useAiChatShell,
+  useAiChatShellActions,
 } from '../ai-chat';
 import type { AiChatGeneration } from '../ai-chat';
 import { distributeGenerations } from '../ai-chat/AiChatGalleryPanelBase';
@@ -364,16 +365,16 @@ describe('AiChatImageGeneration', () => {
 });
 
 describe('AiChatCodePanel', () => {
-  it('draws its title and tabs in a PageHeader that grows with the system font', () => {
+  it('draws its title and tabs in a TopToolbar that grows with the system font', () => {
     const { getByLabelText, getByText } = renderIn(
       <AiChatCodePanel code="x" changeCount={1} additions={1} />,
     );
     expect(getByLabelText('Panel view')).toBeTruthy();
-    let header = getByText('Code').parent;
-    while (header && resolvedStyle(header.props.style).minHeight === undefined)
-      header = header.parent;
-    if (!header) throw new Error('no PageHeader row');
-    expect(resolvedStyle(header.props.style).height).toBeUndefined();
+    let topToolbar = getByText('Code').parent;
+    while (topToolbar && resolvedStyle(topToolbar.props.style).minHeight === undefined)
+      topToolbar = topToolbar.parent;
+    if (!topToolbar) throw new Error('no TopToolbar row');
+    expect(resolvedStyle(topToolbar.props.style).height).toBeUndefined();
   });
 
   it('shows the summary, the changed file and every line of the code, and switches to the browser tab', () => {
@@ -574,7 +575,7 @@ describe('AiChatShell', () => {
     // the conversation stays mounted beneath it rather than being replaced.
     const { getByLabelText, getByText } = renderWithPortal(
       <AiChatShell sidebar={null} panel={() => <Text>Panel body</Text>} panelLabel="Code">
-        <AiChatMobileHeader title="Agentic chat" />
+        <AiChatMobileTopToolbar title="Agentic chat" />
       </AiChatShell>,
     );
     expect(getByText('Agentic chat')).toBeTruthy();
@@ -627,7 +628,7 @@ describe('AiChatShell', () => {
     expect(source).toMatch(/collapsed: false, collapseDisabled: true/);
   });
 
-  it("centres a header's own title node between the shell's buttons", () => {
+  it("centres a top toolbar's own title node between the shell's buttons", () => {
     const { getByLabelText, getByText, getByTestId } = renderWithPortal(
       <AiChatShell
         sidebar={null}
@@ -635,38 +636,38 @@ describe('AiChatShell', () => {
         panel={() => null}
         panelLabel="Code"
       >
-        <AiChatHeader testID="header">
+        <AiChatTopToolbar testID="top-toolbar">
           <Text>Alia + Sindi</Text>
-        </AiChatHeader>
+        </AiChatTopToolbar>
       </AiChatShell>,
     );
     expect(getByText('Alia + Sindi')).toBeTruthy();
-    expect(resolvedStyle(getByTestId('header-bar').props.style).minHeight).toBe(56);
+    expect(resolvedStyle(getByTestId('top-toolbar-bar').props.style).minHeight).toBe(56);
     expect(getByLabelText('Open navigation')).toBeTruthy();
     fireEvent.press(getByLabelText('Open code'));
     expect(getByLabelText('Code')).toBeTruthy();
   });
 
-  it('draws a header with its title alone outside a shell', () => {
+  it('draws a top toolbar with its title alone outside a shell', () => {
     const { getByText, queryByLabelText } = renderIn(
-      <AiChatHeader>
+      <AiChatTopToolbar>
         <Text>Alia</Text>
-      </AiChatHeader>,
+      </AiChatTopToolbar>,
     );
     expect(getByText('Alia')).toBeTruthy();
     expect(queryByLabelText('Open navigation')).toBeNull();
   });
 
-  it('lets the conversation PageHeader grow with the system font', () => {
-    // The context panel's header is its own (`AiChatCodePanel`, a gallery): the
+  it('lets the conversation TopToolbar grow with the system font', () => {
+    // The context panel's top toolbar is its own (`AiChatCodePanel`, a gallery): the
     // shell no longer draws one around it.
     const { getByTestId } = renderIn(
       <AiChatShell sidebar={null} panel={() => null} panelLabel="Code">
-        <AiChatMobileHeader testID="header" title="Agentic chat" />
+        <AiChatMobileTopToolbar testID="top-toolbar" title="Agentic chat" />
       </AiChatShell>,
     );
-    expect(resolvedStyle(getByTestId('header-bar').props.style).minHeight).toBe(56);
-    expect(resolvedStyle(getByTestId('header').props.style).height).toBeUndefined();
+    expect(resolvedStyle(getByTestId('top-toolbar-bar').props.style).minHeight).toBe(56);
+    expect(resolvedStyle(getByTestId('top-toolbar').props.style).height).toBeUndefined();
   });
 
   it('names the resize separator', () => {
@@ -694,6 +695,11 @@ describe('AiChatShell', () => {
     let openNav = () => {};
     let closeNav = () => {};
     const seen: boolean[] = [];
+    const commands = jest.fn();
+    function CommandReader() {
+      commands(useAiChatShellActions());
+      return null;
+    }
     function Probe() {
       const shell = useAiChatShell();
       seen.push(!!shell?.navPresented);
@@ -704,19 +710,22 @@ describe('AiChatShell', () => {
       return null;
     }
     renderIn(
-      <AiChatShell sidebar={null} mobileSidebar={<AiChatMobileHeader title="nav" />}>
+      <AiChatShell sidebar={null} mobileSidebar={<AiChatMobileTopToolbar title="nav" />}>
         <Probe />
+        <CommandReader />
       </AiChatShell>,
     );
     expect(seen[seen.length - 1]).toBe(false);
+    const initialCommands = commands.mock.calls.length;
     act(() => openNav());
     expect(seen[seen.length - 1]).toBe(true);
     act(() => closeNav());
+    expect(commands).toHaveBeenCalledTimes(initialCommands);
     expect(seen[seen.length - 1]).toBe(false);
   });
 
-  it('renders nothing for the mobile header outside a shell', () => {
-    const { queryByText } = renderIn(<AiChatMobileHeader title="Alone" />);
+  it('renders nothing for the mobile top toolbar outside a shell', () => {
+    const { queryByText } = renderIn(<AiChatMobileTopToolbar title="Alone" />);
     expect(queryByText('Alone')).toBeNull();
   });
 });
@@ -740,14 +749,17 @@ describe('palette', () => {
   });
 });
 
-describe('AiChatContainer application header', () => {
-  it('supports a header without a duplicate breadcrumb or dead actions', () => {
+describe('AiChatContainer application top toolbar', () => {
+  it('supports a top toolbar without a duplicate breadcrumb or dead actions', () => {
     const screen = renderIn(
-      <AiChatContainer header={<Text>Application header</Text>} composer={<Text>Compose</Text>}>
+      <AiChatContainer
+        topToolbar={<Text>Application top toolbar</Text>}
+        composer={<Text>Compose</Text>}
+      >
         <Text>Thread</Text>
       </AiChatContainer>,
     );
-    expect(screen.getByText('Application header')).toBeTruthy();
+    expect(screen.getByText('Application top toolbar')).toBeTruthy();
     expect(screen.queryByLabelText('Chat location')).toBeNull();
     expect(screen.queryByLabelText('Share chat')).toBeNull();
     expect(screen.queryByLabelText('More options')).toBeNull();

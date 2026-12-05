@@ -506,18 +506,28 @@ mod tests {
         let first_file = b.modules.keys().next().unwrap().clone();
         let shared = Shared::new(b);
         let token = "t0ken".to_string();
-        let probe = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = probe.local_addr().unwrap().port();
-        drop(probe);
-        let hosts = vec![format!("127.0.0.1:{port}")];
-        let addr = start(
-            shared.clone(),
-            Config { token: token.clone(), hosts },
-            IpAddr::V4(Ipv4Addr::LOCALHOST),
-            port,
-        )
-        .expect("starts");
-        (shared, addr, token, first_file)
+        // A free port is probed, then released and bound again: another process (a parallel test run) can take it between
+        // the two, so a taken port is tried again with another.
+        let mut attempt = 0;
+        loop {
+            let probe = TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = probe.local_addr().unwrap().port();
+            drop(probe);
+            let hosts = vec![format!("127.0.0.1:{port}")];
+            match start(
+                shared.clone(),
+                Config { token: token.clone(), hosts },
+                IpAddr::V4(Ipv4Addr::LOCALHOST),
+                port,
+            ) {
+                Ok(addr) => return (shared, addr, token, first_file),
+                Err(error) if attempt < 20 => {
+                    attempt += 1;
+                    eprintln!("the test server's port {port} was taken ({error:?}); trying another");
+                }
+                Err(error) => panic!("starts: {error:?}"),
+            }
+        }
     }
 
     fn auth(token: &str) -> String {

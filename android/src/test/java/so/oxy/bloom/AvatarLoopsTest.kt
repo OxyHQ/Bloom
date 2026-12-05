@@ -1,6 +1,5 @@
 package so.oxy.bloom
 
-import com.facebook.react.bridge.BridgeReactContext
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -71,8 +70,10 @@ class AvatarLoopsTest {
 
   @Test
   fun registersTheVersionedSurface() {
-    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-    val manager = BloomPackage().createViewManagers(context).single { it.name == "BloomAvatarSurfaceV1" }
+    // The manager itself: the package also builds `ReactViewManager`s, which read React Native's feature
+    // flags from a native library the JVM does not have.
+    val manager = AvatarSurfaceManager()
+    assertEquals("BloomAvatarSurfaceV1", manager.name)
     val events = manager.exportedCustomDirectEventTypeConstants!!
     assertEquals(mapOf("registrationName" to "onLoop"), events["topLoop"])
     assertEquals(mapOf("registrationName" to "onCapture"), events["topCapture"])

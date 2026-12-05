@@ -26,6 +26,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -36,8 +37,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -51,15 +54,16 @@ class MenuSelection<T>(val get: () -> T?, val set: (T) -> Unit)
 
 /**
  * `.menuStyle(…)`: `platform` (the default) is the platform's menu, `dropdown` Bloom's own. On
- * this runtime both are Bloom's menu, presented as a phone presents it (the lens menu is next).
+ * this runtime both are a glass panel anchored to the control ([AnchoredMenu]); `sheet` is the detached bottom sheet,
+ * asked for by name (a long list, or an app that wants it).
  */
-enum class MenuStyle { platform, dropdown }
+enum class MenuStyle { platform, dropdown, sheet }
 
 /** The selection of the section being drawn, which its items check themselves against. */
 private val LocalMenuSelection = staticCompositionLocalOf<MenuSelection<Any?>?> { null }
 
 /** Closes the menu a row is drawn in (a row closes it once chosen); `null` outside a menu. */
-private val LocalMenuDismiss = staticCompositionLocalOf<(() -> Unit)?> { null }
+internal val LocalMenuDismiss = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /** Whether a view is drawn among a menu's rows (a `Divider` is then the menu's separator). */
 val LocalInMenu = staticCompositionLocalOf { false }
@@ -108,9 +112,17 @@ fun Menu(
   menuStyle: MenuStyle = MenuStyle.platform,
   presented: Binding<Boolean>? = null,
   label: String? = null,
+  // `.menuWidth(361)`: the glass panel's own width in dp, in place of its content's.
+  menuWidth: Number? = null,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
+  // The engine's glass menu where the device draws it (API 33, animators on): the panel grows out of the trigger. Else the
+  // anchored panel below; `.menuStyle(.sheet)` is the sheet by name.
+  if (menuStyle != MenuStyle.sheet && supportsGlassMenu()) {
+    GlassMenu(trigger, presented, label, modifier, menuWidth = menuWidth?.toFloat(), content = content)
+    return
+  }
   var own by remember { mutableStateOf(false) }
   val open = presented?.get() ?: own
   val setOpen: (Boolean) -> Unit = { next -> if (presented != null) presented.set(next) else own = next }
@@ -123,10 +135,46 @@ fun Menu(
     ) { setOpen(true) }.semantics { if (label != null) contentDescription = label },
   ) {
     CompositionLocalProvider(LocalTriggerPress provides { setOpen(true) }) { trigger() }
+    // Anchored to the control: a glass panel grown out of it, as the web's menu is, closed by Back, a press outside
+    // or a row. The popup is placed against this box, the control's.
+    if (menuStyle != MenuStyle.sheet) AnchoredMenu(open, setOpen, label) {
+      CompositionLocalProvider(LocalMenuDismiss provides { setOpen(false) }, LocalInMenu provides true) {
+        MenuRows(content)
+      }
+    }
   }
-  BloomSheet(open = open, onOpenChange = setOpen, gap = MenuGeometry.rowGap) {
-    CompositionLocalProvider(LocalMenuDismiss provides { setOpen(false) }, LocalInMenu provides true) {
-      MenuRows(content)
+  if (menuStyle == MenuStyle.sheet) {
+    BloomSheet(maxWidth = SheetGeometry.pickerWidth, open = open, onOpenChange = setOpen, gap = MenuGeometry.rowGap) {
+      CompositionLocalProvider(LocalMenuDismiss provides { setOpen(false) }, LocalInMenu provides true) {
+        MenuRows(content)
+      }
+    }
+  }
+}
+
+/**
+ * `ContextMenu(view, Item(…), Item(…))`: a long press on `view` opens the rows (Bloom `ContextMenu`): the engine's glass menu
+ * growing out of the press where the device draws it (API 33, animators on), else the anchored panel under the view. A press
+ * that is not held is the view's own. The view keeps its place in its stack (the menu is its box, not a trigger at the start).
+ */
+@Composable
+fun ContextMenu(
+  trigger: @Composable () -> Unit,
+  vararg rows: @Composable () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val content: @Composable () -> Unit = { for (row in rows) row() }
+  if (supportsGlassMenu()) {
+    GlassMenu(trigger, null, null, modifier, longPress = true, content = content)
+    return
+  }
+  var open by remember { mutableStateOf(false) }
+  Box(modifier.onHeld { open = true }) {
+    trigger()
+    AnchoredMenu(open, { open = it }, null) {
+      CompositionLocalProvider(LocalMenuDismiss provides { open = false }, LocalInMenu provides true) {
+        MenuRows(content)
+      }
     }
   }
 }
@@ -181,6 +229,12 @@ private fun MenuRows(content: @Composable () -> Unit) {
 /** A menu's separator: one pixel of the border, reaching past the panel's 8dp padding, 2dp above and below. */
 @Composable
 fun MenuSeparator(modifier: Modifier = Modifier) {
+  val collector = LocalMenuCollector.current
+  if (collector != null) {
+    LocalMenuPass.current
+    collector.divider()
+    return
+  }
   val border = Colors.border
   Box(
     modifier
@@ -202,6 +256,14 @@ fun MenuSeparator(modifier: Modifier = Modifier) {
 @Suppress("UNCHECKED_CAST")
 @Composable
 fun Section(selection: MenuSelection<*>? = null, title: String? = null, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+  val collector = LocalMenuCollector.current
+  if (collector != null) {
+    LocalMenuPass.current
+    collector.beginSection(title)
+    CompositionLocalProvider(LocalMenuSelection provides (selection as MenuSelection<Any?>?)) { content() }
+    collector.endSection()
+    return
+  }
   Column(modifier.layoutId(MenuChild.section), verticalArrangement = Arrangement.spacedBy(MenuGeometry.rowGap)) {
     if (title != null) {
       Text(
@@ -213,6 +275,31 @@ fun Section(selection: MenuSelection<*>? = null, title: String? = null, modifier
     }
     CompositionLocalProvider(LocalMenuSelection provides (selection as MenuSelection<Any?>?)) { MenuRows(content) }
   }
+}
+
+/**
+ * `Submenu("Share") { Item(…) … }`: a row that opens its own rows (the lens menu's submenu, in place of the menu on a phone, one
+ * level deep). Where the menu is not the lens, its rows are the heading's section: a panel that is not the lens has no second level.
+ */
+@Composable
+fun Submenu(
+  title: String,
+  icon: IconData? = null,
+  iconSize: IconSize? = null,
+  iconForeground: Color? = null,
+  disabled: Boolean = false,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
+  val collector = LocalMenuCollector.current
+  if (collector != null) {
+    LocalMenuPass.current
+    val outer = collector.beginSubmenu()
+    content()
+    collector.endSubmenu(outer, title, icon, disabled)
+    return
+  }
+  Section(title = title, modifier = modifier) { if (!disabled) content() }
 }
 
 /**
@@ -240,6 +327,19 @@ fun Item(
   val selection = LocalMenuSelection.current
   val dismiss = LocalMenuDismiss.current
   val choice = selection != null && tag != null
+  val collector = LocalMenuCollector.current
+  if (collector != null) {
+    LocalMenuPass.current
+    // The glass menu reads its rows: this one is data, not drawn.
+    collector.add(
+      MenuRow(
+        title, icon, subtitle, destructive, disabled, keepOpen,
+        checked = if (choice) selection!!.get() == tag else checked,
+        press = { if (choice) selection!!.set(tag!!); onPress?.invoke() },
+      ),
+    )
+    return
+  }
   val chosen = if (choice) selection!!.get() == tag else checked == true
   val gutter = choice || checked != null
   val source = remember { MutableInteractionSource() }
@@ -294,26 +394,69 @@ fun Item(
   }
 }
 
-/** `TextEditor($text)`: a text field of several lines, growing with its text. */
+/** The editor stays multiline even when its visible viewport is a single line. Compose owns
+ * wrapping, selection, composition and vertical scrolling once the visible line limit is reached. */
 @Composable
-fun TextEditor(text: Binding<String>, modifier: Modifier = Modifier) {
-  val fg = currentForeground
-  Box(
-    modifier
-      .fillMaxWidth()
-      .heightIn(min = 88.dp)
+fun TextEditor(
+  text: Binding<String>,
+  label: String = "",
+  placeholder: String? = null,
+  rows: Long? = null,
+  autoResize: Long? = null,
+  disabled: Boolean = false,
+  modifier: Modifier = Modifier,
+  useDefaultBackground: Boolean = true,
+) {
+  val minRows = (rows ?: 1L).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+  val maxRows = (autoResize ?: rows ?: Int.MAX_VALUE.toLong())
+    .coerceIn(minRows.toLong(), Int.MAX_VALUE.toLong()).toInt()
+  val enabled = !disabled && LocalFieldControl.current?.disabled != true
+  val style = textStyleOf(Font.body, TextUnit.Unspecified).copy(
+    color = if (enabled) currentForeground else Colors.textTertiary, fontFamily = BloomFonts.sans(),
+  )
+  val value = text.get()
+  val name = label.ifEmpty { placeholder.orEmpty() }
+  // Preserve the minimum of existing unconfigured editors; explicit row counts use the font's
+  // actual line height at the current scale instead of assuming a dp height or counting newlines.
+  val minimum = if (rows == null && autoResize == null) Modifier.heightIn(min = 88.dp) else Modifier
+  BasicTextField(
+    value = value,
+    onValueChange = { text.set(it) },
+    enabled = enabled,
+    minLines = minRows,
+    maxLines = maxRows,
+    textStyle = wholePx(style),
+    modifier = modifier.fillMaxWidth().then(minimum)
       .clip(RoundedCornerShape(Corner.md))
-      .background(Colors.mutedFill)
-      .padding(horizontal = Space.md, vertical = Space.sm),
-  ) {
-    BasicTextField(
-      value = text.get(),
-      onValueChange = { text.set(it) },
-      textStyle = wholePx(Font.body.copy(color = fg)),
-      modifier = Modifier.fillMaxWidth(),
-    )
-  }
+      .then(if (useDefaultBackground) Modifier.background(Colors.mutedFill) else Modifier)
+      .semantics { if (name.isNotEmpty()) contentDescription = name },
+    decorationBox = { input ->
+      Box(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm)) {
+        if (value.isEmpty() && !placeholder.isNullOrEmpty()) {
+          // A composer at rest (`LocalPlaceholderRest`, 1 folded to 0 focused) draws its placeholder centred in the field.
+          val rest = LocalPlaceholderRest.current
+          // Centred while the composer is folded and at the start as it opens (`rest`).
+          val centred = if (rest == null) Modifier else Modifier.layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints.copy(minWidth = 0))
+            val width = constraints.maxWidth.takeIf { it != androidx.compose.ui.unit.Constraints.Infinity } ?: placeable.width
+            layout(width, placeable.height) { placeable.placeRelative(((width - placeable.width) * 0.5f * rest().coerceIn(0f, 1f)).toInt(), 0) }
+          }
+          BasicText(
+            placeholder, modifier = Modifier.clearAndSetSemantics {}.then(centred),
+            style = wholePx(style.copy(color = Colors.textTertiary)), maxLines = minRows,
+          )
+        }
+        input()
+      }
+    },
+  )
 }
+
+/**
+ * How much a composer is at rest, 1 (folded) to 0 (focused and open): the field's placeholder is centred by that much. Provided
+ * by the pill (`ComposerFocusLayout`); none elsewhere, where a placeholder is at the start.
+ */
+internal val LocalPlaceholderRest = staticCompositionLocalOf<(() -> Float)?> { null }
 
 /** What an error boundary's fallback is given: `retry()` draws the content again. */
 class ErrorBoundaryContext(val error: Throwable, val retry: () -> Unit)

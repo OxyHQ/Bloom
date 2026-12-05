@@ -21,3 +21,10 @@ class GlassMenuItemRecord : Record {
   // Action row: its cells (one icon action each), in order. Null for every other row.
   @Field val actions: List<GlassMenuItemRecord>? = null
 }
+
+/** The engine's row for this prop (its submenu and action rows with it). */
+fun GlassMenuItemRecord.toEngine(): so.oxy.bloom.glassmenu.records.GlassMenuItem = so.oxy.bloom.glassmenu.records.GlassMenuItem(
+  id = id, title = title, subtitle = subtitle, icon = icon, iconPath = iconPath, iconSlot = iconSlot, checked = checked,
+  destructive = destructive, disabled = disabled, keepOpen = keepOpen, separator = separator, heading = heading,
+  items = items?.map { it.toEngine() }, actions = actions?.map { it.toEngine() },
+)

@@ -1,8 +1,0 @@
----
-package: '@oxy.so/bloom-language-compiler'
-bump: minor
-section: Added
----
-
-- On Kotlin, `Header(…).titleReveal(.onDock)` docks the floating header as Bloom's `HeaderDockProvider` does. Over the last 12 before the screen's first sticky row reaches the header, the header's band turns opaque (the surface's fill, over the status bar too) and its title fades in. `.onScroll` fades the title in over the first 20 of scroll. A profile's name shows once its tab strip docks.
-- On Kotlin, `.scrollEdge(…)` on a screen or its header draws Bloom's scroll-edge scrim behind the floating header: the surface's colour solid over the status bar, then fading across the header's row. `.auto` fades it in over the first 20 of scroll, `.always` keeps it and `.none` draws none. A docking header's scrim gives way to its fill. A screen without the modifier is drawn as before.

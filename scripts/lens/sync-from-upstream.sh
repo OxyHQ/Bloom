@@ -28,6 +28,12 @@ if [ -d "$TS_UP" ]; then
     cp "$TS_UP/$f" "$TS_DST/$f"
   done
   (cd "$TS_DST" && for p in "$HERE"/patches/chrome/*.patch; do patch -p1 < "$p"; done)
+  # Bloom names its bars toolbars: upstream's glass-toolbar is the bottom one and its glass-header the top one.
+  # Rename the bottom one first so the two names never meet.
+  (cd "$TS_DST" && mv glass-toolbar.tsx glass-bottom-toolbar.tsx && mv glass-header.tsx glass-top-toolbar.tsx \
+    && sed -i.bak -e 's/GlassToolbar/GlassBottomToolbar/g' -e 's/toolbarNodes/bottomToolbarNodes/g' glass-bottom-toolbar.tsx \
+    && sed -i.bak -e 's/GlassHeader/GlassTopToolbar/g' -e 's/THeaderVariant/TTopToolbarVariant/g' -e 's/headerNodes/topToolbarNodes/g' glass-top-toolbar.tsx \
+    && rm -f ./*.bak)
 fi
 # The menu's JavaScript, verbatim: the Menu, its trigger and trigger button, its content, rows, labels, separators,
 # submenus and action rows, the icon host, the context, constants and interface (upstream src/ without its web files

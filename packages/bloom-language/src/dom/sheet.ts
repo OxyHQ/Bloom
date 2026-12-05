@@ -1,0 +1,157 @@
+// The DOM sheet presentation reuses the dialog layer for focus, Escape, scroll lock and backdrop.
+import { installSheetDrag } from './sheet-drag';
+import { bind, type Child, el, insert, mount, type Node } from './core';
+import { sheetGlassMotion, type GlassIdentity } from './glass-presentation';
+import { ownCall } from './environment';
+import { type BloomElement, dialogSurface } from './nodes';
+import { $r, $v, context, onCleanup, type Value } from './reactive';
+
+interface SheetOptions {
+  readonly title?: string;
+  readonly onDismiss?: () => void;
+}
+interface Body {
+  children: readonly Child[];
+  identity?: GlassIdentity;
+  transition?: Value<string>;
+  detached?: Value<boolean>;
+  dragIndicator?: Value<string>;
+  material?: Value<string>;
+  scrollable?: Value<boolean>;
+  sizing?: Value<string>;
+  presentationCornerRadius?: Value<number>;
+  bleed?: Value<boolean>;
+  interactiveDismissDisabled?: Value<boolean>;
+  label?: Value<string | undefined>;
+  onDismissAttempt?: () => boolean;
+}
+const bodies = new WeakMap<BloomElement, Body>();
+
+/** BottomSheet is a content descriptor. Outside a sheet its template paints nothing. */
+export function BottomSheet(...children: Child[]): BloomElement {
+  const node: BloomElement = el('template');
+  const body: Body = { children };
+  bodies.set(node, body);
+  node.$own = {
+    glassID: (id: Value<string>, namespace: Value<object>) => {
+      body.identity = { id, namespace };
+    },
+    glassTransition: (transition: Value<string>) => {
+      body.transition = transition;
+    },
+    detached: (value: Value<boolean> = true) => {
+      body.detached = value;
+    },
+    dragIndicator: (value: Value<string>) => {
+      body.dragIndicator = value;
+    },
+    material: (value: Value<string>) => {
+      body.material = value;
+    },
+    scrollable: (value: Value<boolean> = true) => {
+      body.scrollable = value;
+    },
+    sizing: (value: Value<string>) => {
+      body.sizing = value;
+    },
+    presentationCornerRadius: (value: Value<number>) => {
+      body.presentationCornerRadius = value;
+    },
+    bleed: (value: Value<boolean> = true) => {
+      body.bleed = value;
+    },
+    interactiveDismissDisabled: (value: Value<boolean> = true) => {
+      body.interactiveDismissDisabled = value;
+    },
+    label: (value: Value<string>) => {
+      body.label = value;
+    },
+    onDismissAttempt: (allow: () => boolean) => {
+      body.onDismissAttempt = allow;
+    },
+  };
+  return node;
+}
+
+export function m$sheet(
+  node: Node,
+  open: Value<boolean>,
+  content: () => Node,
+  options?: Value<SheetOptions>,
+  dismissState?: () => void,
+): Node {
+  const scope = context();
+  const motion = sheetGlassMotion();
+  let body: Body | undefined;
+  const dismiss = () => {
+    if (body?.onDismissAttempt?.() !== false) ($v(options)?.onDismiss ?? dismissState)?.();
+  };
+  function mountBody(root: HTMLElement, panel: HTMLElement, inner: HTMLElement) {
+    const release = mount(
+      () => {
+        const child = content();
+        const single = Array.isArray(child) && child.length === 1 ? child[0] : child;
+        body = single instanceof HTMLElement ? bodies.get(single as BloomElement) : undefined;
+        const descriptor = body;
+        root.classList.add('bl-sheet-root');
+        root.classList.toggle('bl-bottom-sheet-root', !!descriptor);
+        ownCall(surface, 'label', [$r(() => $v(descriptor?.label) ?? $v(options)?.title)]);
+        if (!descriptor) return child;
+        bind(descriptor.detached ?? false, (value) =>
+          root.classList.toggle('bl-sheet-detached', value),
+        );
+        bind(descriptor.material ?? 'surface', (value) =>
+          panel.classList.toggle('bl-material', value !== 'flat'),
+        );
+        bind(descriptor.sizing ?? 'content', (value) =>
+          root.classList.toggle('bl-sheet-fill', value === 'fill'),
+        );
+        // `.presentationCornerRadius(34)`: the panel's corner (its top ones, or all four when it is detached).
+        bind(descriptor.presentationCornerRadius, (value) => {
+          if (value == null) root.style.removeProperty('--bl-sheet-radius');
+          else root.style.setProperty('--bl-sheet-radius', `${value}px`);
+        });
+        // `.bleed()`: the content runs to the panel's edges (and under the safe area), as a camera or a map does.
+        bind(descriptor.bleed ?? false, (value) =>
+          root.classList.toggle('bl-sheet-bleed', !!value),
+        );
+        bind(descriptor.scrollable ?? true, (value) =>
+          root.classList.toggle('bl-sheet-own-scroll', !value),
+        );
+        const grip = el('div', 'bl-sheet-grip');
+        grip.setAttribute('aria-hidden', 'true');
+        bind(descriptor.dragIndicator ?? 'visible', (value) => {
+          grip.hidden = value === 'hidden';
+        });
+        panel.prepend(grip);
+        const removeDrag = installSheetDrag(
+          panel,
+          grip,
+          () => !!$v(descriptor.interactiveDismissDisabled),
+          dismiss,
+        );
+        onCleanup(() => {
+          removeDrag();
+          grip.remove();
+        });
+        const children = el('div', 'bl-sheet-content');
+        insert(children, descriptor.children);
+        return children;
+      },
+      inner,
+      undefined,
+      scope ?? undefined,
+    );
+    return () => {
+      motion.release();
+      release();
+      body = undefined;
+    };
+  }
+  const surface = dialogSurface([], mountBody, (panel, show) =>
+    motion.play(panel, body?.identity, $v(body?.transition), show),
+  );
+  // A controlled presentation asks its owner to close. A programmatic close only changes the binding.
+  ownCall(surface, 'presented', [[open, dismiss]]);
+  return node;
+}

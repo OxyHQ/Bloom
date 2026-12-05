@@ -21,7 +21,7 @@ function presenting(sheet: BottomSheetView) {
   return (
     <ScreenHost
       root={L.Text('a')
-        .header(false)
+        .topToolbar(false)
         .sheet(true, () => sheet, { onDismiss: noop })}
     />
   );
@@ -87,7 +87,8 @@ export const SHEET_CASES: ParityCase[] = [
   },
   ...(['sheet', 'viewport'] as const).map((behavior) => ({
     name: `a footer, ${behavior}`,
-    language: () => presenting(L.BottomSheet(L.Text('b')).footer(L.Text('apply'), { behavior })),
+    language: () =>
+      presenting(L.BottomSheet(L.Text('b')).bottomToolbar(L.Text('apply'), { behavior })),
     bloom: () => bloom({ footer: <Text>apply</Text>, footerBehavior: behavior }),
   })),
 ].map(presented);

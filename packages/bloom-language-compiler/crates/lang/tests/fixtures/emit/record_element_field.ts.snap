@@ -26,7 +26,7 @@ saveAction = $[0];
 }
 let $t0;
 if ($[1] !== visible || $[2] !== onClose) {
-$t0 = $view1.header({ title: "Create", largeTitle: false, right: toElement(saveAction) }).presented([visible, (_: boolean) => onClose()] as const);
+$t0 = $view1.topToolbar({ title: "Create", largeTitle: false, right: toElement(saveAction) }).presented([visible, (_: boolean) => onClose()] as const);
 $[1] = visible;
 $[2] = onClose;
 $[3] = $t0;

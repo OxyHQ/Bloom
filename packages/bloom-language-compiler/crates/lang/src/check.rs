@@ -3780,7 +3780,7 @@ impl<'o> Checker<'o> {
             // The device's safe-area insets as the view is drawn (`top`, `leading`, `bottom`,
             // `trailing`), the standard library's `EdgeInsets`: drawn again when they change.
             // `\.contentInsets`: the room a full-bleed view keeps clear, the safe area plus the
-            // chrome the screen draws over its content (its header, the bottom bar): the same type.
+            // chrome the screen draws over its content (its top toolbar, the bottom bar): the same type.
             "safeAreaInsets" | "contentInsets" => Some(match self.type_names.get("EdgeInsets").cloned() {
                 Some(TypeName::Def(def)) => Ty::Adt(def, Vec::new()),
                 _ => Ty::Foreign(
@@ -3992,7 +3992,9 @@ impl<'o> Checker<'o> {
             closure: false,
             written: HashSet::default(),
             task: false,
-            render: false,
+            // A view's own function that returns a view (`func panelContent() -> some View`) draws where it is called: what it
+            // reads of an `@Observable` model subscribes the view, as its body's reads do.
+            render: self.view.is_some() && matches!(self.resolve(&fn_ty.ret), Ty::View(_)),
             spawn: false,
             cleanup: false,
             throws: false,
@@ -4233,7 +4235,7 @@ impl<'o> Checker<'o> {
                 surface.members.iter().any(|m| {
                     m.visibility == Visibility::Public
                         && !m.modifiers.is_static
-                        && matches!(m.kind, TypeMemberKind::Func(_))
+                        && matches!(&m.kind, TypeMemberKind::Func(f) if f.name.name != "init")
                 })
             });
             if let (Some(first), false) = (forwarded_refs(v).first(), has_funcs)
@@ -4276,6 +4278,10 @@ impl<'o> Checker<'o> {
                 continue;
             }
             let TypeMemberKind::Func(f) = &member.kind else { continue };
+            // A view's own `init` makes it; it is no function a caller's ref can reach.
+            if f.name.name == "init" {
+                continue;
+            }
             let ty = self.fn_signature(f);
             fields.push(FieldDef {
                 name: f.name.name.clone(),
@@ -4599,6 +4605,7 @@ impl<'o> Checker<'o> {
                             self.unique_id_state = saved;
                             ty
                         }
+                        StateAttr::Namespace => Ty::Foreign("Bloom.Namespace".into()),
                         StateAttr::Ref => self.expr(&state.value, declared.as_ref()),
                         // The caller's ref, `ViewRef<T>?`.
                         StateAttr::Forwarded => declared.unwrap_or(Ty::Unknown),

@@ -7,10 +7,13 @@
  * The base is the real one (`@oxy.so/bloom/lens`, its Android menu trigger); only its native view is
  * a stand-in, whose props are the contract with the engine.
  */
-import { createElement } from 'react';
+import { createElement, createRef, Fragment } from 'react';
 import { Text } from 'react-native';
 import { act, render } from '@testing-library/react-native';
 
+import { Portal, PortalOutlet, PortalProvider } from '../portal';
+import BottomSheet, { type BottomSheetRef } from '../bottom-sheet';
+import { Dialog, useDialogControl } from '../dialog';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { SurfaceLevelProvider } from '../styles/surface-levels';
 import { stackSceneLayout } from '../panel-routing/expo-router';
@@ -57,6 +60,116 @@ function restBackdrop(tree: ReturnType<typeof render>): string | undefined {
   expect(views).toHaveLength(1);
   return views[0]?.props.restBackdrop;
 }
+
+function SheetControl({ name }: { name: string }) {
+  const lens = getNativeLens()!;
+  const sharesPresenter = lens.useInLensBase();
+  return (
+    <lens.LensBase>
+      <Text>
+        {name}
+        {sharesPresenter ? ' under presenter' : ' in sheet'}
+      </Text>
+    </lens.LensBase>
+  );
+}
+
+function PresentedDialog({ placement }: { placement: 'center' | 'end' }) {
+  const control = useDialogControl();
+  return (
+    <Dialog
+      control={control}
+      startOpen
+      placement={placement}
+      panelStyle={{ backgroundColor: FILL }}
+    >
+      <SheetControl name="Dialog" />
+    </Dialog>
+  );
+}
+
+describe('lens ownership in a presented sheet', () => {
+  it.each(['center', 'end'] as const)(
+    "draws the %s dialog's controls with its panel",
+    (placement) => {
+      const lens = getNativeLens()!;
+      const tree = render(
+        <BloomThemeProvider fonts={false}>
+          <PortalProvider>
+            <lens.LensBase>
+              <PresentedDialog placement={placement} />
+            </lens.LensBase>
+            <PortalOutlet />
+          </PortalProvider>
+        </BloomThemeProvider>,
+      );
+      expect(tree.getByText('Dialog in sheet')).toBeTruthy();
+      expect(
+        tree.UNSAFE_root.findAll((node) => (node.type as unknown) === 'BloomLensMenu').map(
+          (node) => node.props.restBackdrop,
+        ),
+      ).toEqual([undefined, FILL]);
+    },
+  );
+
+  it('resolves an anchor at its native portal outlet', () => {
+    const lens = getNativeLens()!;
+    const tree = render(
+      <BloomThemeProvider fonts={false}>
+        <PortalProvider>
+          <lens.LensBase>
+            <Portal>
+              <SheetControl name="Portaled" />
+            </Portal>
+          </lens.LensBase>
+          <PortalOutlet />
+        </PortalProvider>
+      </BloomThemeProvider>,
+    );
+    expect(tree.getByText('Portaled in sheet')).toBeTruthy();
+  });
+
+  it.each(['modal', 'portal'])(
+    'keeps nested sheets on their own surface in the %s host',
+    (host) => {
+      const Provider = host === 'portal' ? PortalProvider : Fragment;
+      const outer = createRef<BottomSheetRef>();
+      const inner = createRef<BottomSheetRef>();
+      const lens = getNativeLens()!;
+      const tree = render(
+        <BloomThemeProvider fonts={false}>
+          <Provider>
+            <lens.LensBase>
+              <Text>Presenter</Text>
+              <BottomSheet ref={outer} backgroundFill={FILL}>
+                <SheetControl name="Outer" />
+                <BottomSheet ref={inner} backgroundFill="#abcdef">
+                  <SheetControl name="Inner" />
+                </BottomSheet>
+              </BottomSheet>
+            </lens.LensBase>
+            {host === 'portal' && <PortalOutlet />}
+          </Provider>
+        </BloomThemeProvider>,
+      );
+      const backgrounds = () =>
+        tree.UNSAFE_root.findAll((node) => (node.type as unknown) === 'BloomLensMenu').map(
+          (node) => node.props.restBackdrop,
+        );
+      expect(backgrounds()).toEqual([undefined]);
+      act(() => outer.current!.present());
+      expect(tree.getByText('Outer in sheet')).toBeTruthy();
+      expect(backgrounds()).toEqual([undefined, FILL]);
+      act(() => inner.current!.present());
+      expect(tree.getByText('Inner in sheet', { includeHiddenElements: true })).toBeTruthy();
+      expect(backgrounds()).toEqual([undefined, FILL, '#abcdef']);
+      act(() => outer.current!.dismiss());
+      expect(backgrounds()).toEqual([undefined]);
+      act(() => outer.current!.present());
+      expect(backgrounds()).toEqual([undefined, FILL]);
+    },
+  );
+});
 
 describe('a lens base on a covered screen is drawn in its place', () => {
   it('in front, the window draws it; covered, it draws itself against the fill', () => {

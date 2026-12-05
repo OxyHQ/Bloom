@@ -9,10 +9,10 @@ Start with [Compose application layouts](/docs/bloom/main/compose-layouts) for t
 
 # AppShell
 
-`AppShell`, with `AppShellPanel`, `AppShellPanels`, `useAppShellPanel`, `AppShellHeader`, `AppShellMenuButton`, `useAppShell`, `NotificationBell` and `ProOfferCard`.
+`AppShell`, with `AppShellPanel`, `AppShellPanels`, `useAppShellPanel`, `AppShellTopToolbar`, `AppShellMenuButton`, `useAppShell`, `NotificationBell` and `ProOfferCard`.
 
-`AppShellHeader` maps the shell's title, breadcrumb and navigation action into
-PageHeader. It has no separate header renderer or typography/spacing recipe.
+`AppShellTopToolbar` maps the shell's title, breadcrumb and navigation action into
+TopToolbar. It has no separate top toolbar renderer or typography/spacing recipe.
 
 
 ```tsx
@@ -92,7 +92,7 @@ A route written once for both platforms —
 <AppShell variant="feed" panels scroll="page" sidebar={sidebar} bottomBar={<Tabs />}>
   <AppShellPanel>
     {/* the router's outlet; each route is: */}
-    <Screen documentScroll header={<PageHeader title="Notes" safeArea={false} />}>
+    <Screen documentScroll topToolbar={<TopToolbar title="Notes" safeArea={false} />}>
       <ScreenScrollView contentContainerClassName="gap-4 p-4" onEndReached={fetchNextPage}>…</ScreenScrollView>
     </Screen>
   </AppShellPanel>
@@ -108,7 +108,7 @@ inside it. `scroll="page"` resolves to `document` on web and `fixed` on native:
 - **Web:** identical to `scroll="document"` (the window scrolls; the route's
   `Screen documentScroll` keeps `ScreenScrollView` in document flow).
 - **Native:** no shell `ScrollView`. A panel fills the screen under its pinned
-  header, and the route's `ScreenScrollView` scrolls inside it. The shell pads
+  top toolbar, and the route's `ScreenScrollView` scrolls inside it. The shell pads
   nothing; it hands the occupied bottom edge (bottom bar, floating action) to the
   routes' Screens as their bottom inset, so content scrolls under the bar and the
   last row clears it plus the Screen's 16 of clearance. A shell without its own
@@ -146,7 +146,7 @@ clearance is reserved automatically. Do not render a `ContentPanel` inside an
 
 The content **is** the screen: one area, edge to edge, no reading column, no max
 width, no padding, exactly one viewport tall. A map, a board, an editor, a photo
-viewer. The header (if you pass one) sits above it in flow, because a toolbar
+viewer. The top toolbar (if you pass one) sits above it in flow, because a toolbar
 over a map belongs to the map; `topBar`, `bottomBar`, `floatingAction` and
 `overlay` float over it as everywhere else.
 
@@ -163,12 +163,12 @@ the page instead of the canvas.
 
 A single centred column and no navigation at all — sign-in, onboarding, a
 reader. A `sidebar` passed to a `focus` shell is ignored (and `AppShellMenuButton`
-renders nothing, because there is no drawer to open). The header and all three
-bar slots still work, so a sign-up flow gets its pinned footer CTA:
+renders nothing, because there is no drawer to open). The top toolbar and all three
+bar slots still work, so a sign-up flow gets its pinned bottom toolbar CTA:
 
 ```tsx
 <AppShell variant="focus" contentWidth={480} title="Create your account"
-  bottomBarVisibility="always" bottomBar={<Footer />}>
+  bottomBarVisibility="always" bottomBar={<BottomToolbar />}>
   {form}
 </AppShell>
 ```
@@ -223,22 +223,22 @@ context, downward; nothing below ever reports back):
 - **Viewport geometry and bottom clearance** per mode — below.
 
 A PANEL (`AppShellPanel`) draws a surface (a [`ContentPanel`](/docs/bloom/main/content-panel)
-underneath) and nothing else: `header` (chrome spanning it), `scroll`,
+underneath) and nothing else: `topToolbar` (chrome spanning it), `scroll`,
 `colorPreset`, `appearance`, `chrome`, `errorBoundary`. A GROUP
 (`AppShellPanels`) lays several out:
 
-- **One workspace header.** Put chrome spanning every panel in `layout.header`.
-  The compositor uses its existing `Screen` to reserve the header once; the
+- **One workspace top toolbar.** Put chrome spanning every panel in `layout.topToolbar`.
+  The compositor uses its existing `Screen` to reserve the top toolbar once; the
   tracks measure the remaining space and their own `ScreenScrollView`s retain
-  scrolling. In a joined group the header and tracks share one Surface. In a
-  separated group the header sits above the individual panel surfaces. Keep
-  the property present and use `header: null` to temporarily hide it without
+  scrolling. In a joined group the top toolbar and tracks share one Surface. In a
+  separated group the top toolbar sits above the individual panel surfaces. Keep
+  the property present and use `topToolbar: null` to temporarily hide it without
   remounting panel content. Stable panel IDs preserve editors and open overlays
   when sibling panels appear or disappear.
 - **Inherit an existing surface.** `appearance="plain"` (or
   `layout.appearance: 'plain'`) uses joined geometry and dividers without
   painting another material. Use it for a local workspace inside a Dialog that
-  already owns its Surface. It supports the same shared header and scrolling
+  already owns its Surface. It supports the same shared top toolbar and scrolling
   contracts; it does not introduce another viewport or scroll owner.
 - **Sizes without arithmetic.** A panel with `width` rests at it and shrinks
   down to its `minWidth`; a panel without one takes the room left, never below
@@ -333,7 +333,7 @@ phone, and a negative margin is wrong the moment the page's padding changes.
 <AppShell
   variant="feed"
   sidebar={sidebar}
-  topBar={<PhoneHeader leading={<AppShellMenuButton />} />}
+  topBar={<PhoneTopToolbar leading={<AppShellMenuButton />} />}
   bottomBar={<Tabs />}
   floatingAction={<Button iconOnly leadingIcon={RiQuillPenLine} accessibilityLabel="Compose" />}
 >
@@ -344,8 +344,8 @@ phone, and a negative margin is wrong the moment the page's padding changes.
 - **`topBar`** is a sibling ABOVE the shell's columns, so it spans the shell edge
   to edge without escaping the frame's padding. Sticky to the top with document
   scroll; simply outside the scroller otherwise. It takes the TOP safe-area inset
-  as padding. `header` is the in-column page heading and is unaffected — a shell
-  may have both — but while a `topBar` is drawn the default header does not add a
+  as padding. `topToolbar` is the in-column page heading and is unaffected — a shell
+  may have both — but while a `topBar` is drawn the default top toolbar does not add a
   SECOND hamburger under it; put an `AppShellMenuButton` in the bar.
   Not drawn under `drawer="reveal"`, which slides the whole page sideways.
 - **`bottomBar`** is pinned to the bottom of the viewport (document scroll) or of
@@ -391,7 +391,7 @@ drawer clears the top and bottom device edges the frame leaves it, so without
 `safeArea` it still sits below the status bar while the pages reach behind it.
 Web geometry is unchanged; `safeArea` defaults to `false` for existing embedded shells.
 
-Without `safeArea` the pages own the top edge: each route's `PageHeader` pads its
+Without `safeArea` the pages own the top edge: each route's `TopToolbar` pads its
 controls below the inset while its paint and the scrolling content run behind the
 status bar, edge to edge. With it, the frame pads the top and paints the shell
 background there, so nothing reaches behind the status bar. Semantic layouts turn
@@ -400,7 +400,7 @@ it on; an app whose pages should run edge to edge passes `safeArea={false}`.
 When bottom chrome is visible, the bottom-bar slot or floating action retains
 ownership of the bottom inset. Otherwise the frame reserves it. There is no
 second bottom inset around a bar. Set `safeArea={false}` on descendant
-`PageHeader` components because the shell already protects their top edge.
+`TopToolbar` components because the shell already protects their top edge.
 The real `SafeAreaInsetsContext` remains intact for fullscreen dialogs.
 
 `topBarVisibility` / `bottomBarVisibility` are `compact` (the default — only
@@ -526,8 +526,8 @@ overlapping another, and no console error.
 
 ## Layout
 
-- `lg` and up: the rail sits in flow; the content column is centred, max `contentMaxWidth` (1300), header then content 16 apart.
-- Below `lg` the header shows a menu button. `drawer="overlay"` is the default; dashboard and feed also take `drawer="reveal"`:
+- `lg` and up: the rail sits in flow; the content column is centred, max `contentMaxWidth` (1300), top toolbar then content 16 apart.
+- Below `lg` the top toolbar shows a menu button. `drawer="overlay"` is the default; dashboard and feed also take `drawer="reveal"`:
   - `overlay` — a drawer over the page on a 40% black backdrop (portaled through `OverlayRoot`, so it ranks with every other overlay).
   - `reveal` — the rail waits flat beneath the page; the page slides 272 toward the end edge (right in LTR, left in RTL) and rounds to 32 while the rail scales in from 0.94 (325ms). Pressing the page closes it.
 - `drawerOpen` / `onDrawerOpenChange` control it.
@@ -676,7 +676,7 @@ look like the app that picked the row above it.
 ```tsx
 // Social reader: a framed column that fills the screen, a nav with no edge.
 <AppShell variant="feed" panels scroll="fixed" sidebar={{ items, surface: 'plain', size: 'lg' }}>
-  <AppShellPanel header={<PageHeader title="Home" />}>{feed}</AppShellPanel>
+  <AppShellPanel topToolbar={<TopToolbar title="Home" />}>{feed}</AppShellPanel>
 </AppShell>
 
 // Workspace: a column flush to the window, the page bounded, its own scrollers.
@@ -685,7 +685,7 @@ look like the app that picked the row above it.
 </AppShell>
 
 // Marketplace: no rail at all — the navigation is the bar across the top.
-<AppShell topBar={<MarketHeader />} topBarVisibility="always" contentMaxWidth={1280}>
+<AppShell topBar={<MarketTopToolbar />} topBarVisibility="always" contentMaxWidth={1280}>
   {results}
 </AppShell>
 ```
@@ -707,28 +707,28 @@ A `docked` nav is flush to the window: the shell drops its start (left in LTR) a
 
 ## Opening the drawer without a title
 
-The default header renders whenever it has something to show, and below `lg` the menu button counts — so `<AppShell sidebar={…}>` with no `title` still gets a hamburger, and nothing at all while the sidebar sits in flow.
+The default top toolbar renders whenever it has something to show, and below `lg` the menu button counts — so `<AppShell sidebar={…}>` with no `title` still gets a hamburger, and nothing at all while the sidebar sits in flow.
 
-A page that draws its own `header` keeps the drawer reachable with either:
+A page that draws its own `topToolbar` keeps the drawer reachable with either:
 
 ```tsx
 import { AppShellMenuButton, useAppShell } from '@oxy.so/bloom/app-shell';
 
-<AppShell sidebar={sidebar} header={<MyHeader leading={<AppShellMenuButton />} />}>…</AppShell>
+<AppShell sidebar={sidebar} topToolbar={<MyTopToolbar leading={<AppShellMenuButton />} />}>…</AppShell>
 
-function MyHeader() {
+function MyTopToolbar() {
   const { drawerAvailable, drawerOpen, openDrawer, closeDrawer, toggleDrawer } = useAppShell();
   …
 }
 ```
 
-`AppShellMenuButton` hides while the sidebar is in flow. In web compositor shells, its display follows the shell’s container queries from the server-rendered first frame, so put it directly in the header’s leading slot without a `drawerAvailable` conditional. The hidden button contributes no width or flex gap. `useAppShell()` works anywhere inside the shell (the header, the page, the aside); `drawerAvailable` says whether there is a drawer to open right now.
+`AppShellMenuButton` hides while the sidebar is in flow. In web compositor shells, its display follows the shell’s container queries from the server-rendered first frame, so put it directly in the top toolbar’s leading slot without a `drawerAvailable` conditional. The hidden button contributes no width or flex gap. `useAppShell()` works anywhere inside the shell (the top toolbar, the page, the aside); `drawerAvailable` says whether there is a drawer to open right now.
 
-`header={null}` means **no header**: not the default one, and not the menu button either — the page has said it owns that corner, so it also owns getting the drawer open (`useAppShell()`, an `AppShellMenuButton` of its own). Leave `header` off to get the default.
+`topToolbar={null}` means **no top toolbar**: not the default one, and not the menu button either — the page has said it owns that corner, so it also owns getting the drawer open (`useAppShell()`, an `AppShellMenuButton` of its own). Leave `topToolbar` off to get the default.
 
 ## A fixed screen
 
-`scroll="fixed"` makes the shell exactly one screen tall (`100dvh` on web, its parent on native) and scrolls nothing: the header stays, and the content column fills the height left under it (`flex: 1`). The page owns its scrolling — a chat with a pinned composer, a map, a board:
+`scroll="fixed"` makes the shell exactly one screen tall (`100dvh` on web, its parent on native) and scrolls nothing: the top toolbar stays, and the content column fills the height left under it (`flex: 1`). The page owns its scrolling — a chat with a pinned composer, a map, a board:
 
 ```tsx
 <AppShell scroll="fixed" sidebar={sidebar} title="Chat">
@@ -847,13 +847,13 @@ via `BloomProvider locale`; a prop still wins:
 
 | Prop | Default | Names |
 | --- | --- | --- |
-| `drawerOpenLabel` | `"Open navigation"` | the header's hamburger (also `AppShellHeader` `menuLabel`, `AppShellMenuButton` `accessibilityLabel`) |
+| `drawerOpenLabel` | `"Open navigation"` | the top toolbar's hamburger (also `AppShellTopToolbar` `menuLabel`, `AppShellMenuButton` `accessibilityLabel`) |
 | `drawerCloseLabel` | `"Close navigation"` | the overlay drawer's backdrop and the `reveal` page veil |
 | `resizeLabel` (`AppShellPanel`) | `"Resize panes"` | a resizable panel's divider |
 | `sidebar.accessibilityLabel` | `"Sidebar"` | the navigation landmark (panel and rail) |
 | `sidebar.collapseLabel` / `expandLabel` | `"Collapse sidebar"` / `"Expand sidebar"` | the collapse control, per state |
 | `sidebar.closeLabel` | `"Close sidebar"` | the drawer sidebar's own close button |
-| `sidebar.searchLabel` / `searchButtonLabel` | `"Quick Search"` / `"Search"` | the search button (panel / flat mobile header) |
+| `sidebar.searchLabel` / `searchButtonLabel` | `"Quick Search"` / `"Search"` | the search button (panel / flat mobile top toolbar) |
 | `sidebar.filterLabel` / `clearSearchLabel` | `"Filter navigation"` / `"Clear navigation search"` | the search field and its clear button |
 | `sidebar.account.menuLabel` / `team.menuLabel` | `"Account menu"` / `` `${name} menu` `` | the switcher menus |
 
@@ -878,7 +878,7 @@ A live ray-field WebGL backdrop and animated Pro logo are brand artwork and are 
 
 # AppShell
 
-`AppShell` composes `Screen`, `PageHeader`, `ScreenScrollView` and navigation.
+`AppShell` composes `Screen`, `TopToolbar`, `ScreenScrollView` and navigation.
 Use `navigation={[{ value, label, icon }]}`, `value` and `onValueChange` once.
 `navigationPlacement="auto"` chooses bottom below 768, rail from 768 through 1023,
 and sidebar from 1024. Explicit `bottom`, `rail` or `sidebar` overrides that choice.
@@ -891,7 +891,7 @@ compose row stays): one floating action on screen at a time.
 An action the app draws for the shell itself (the FAB of a `bottomBar` it passes)
 steps aside the same way when it reads `useScreenActionClaimed()` from
 `@oxy.so/bloom/app-shell/hooks`; the Bloom language's `BottomBar` does.
-`header` overrides the default header; `title`, `breadcrumb` and `actions` configure
+`topToolbar` overrides the default top toolbar; `title`, `breadcrumb` and `actions` configure
 that default. `contentMaxWidth` defaults to 1300. `overlay` stays in the screen's
 content tree, before its chrome; dialogs and toasts should use their proper outlets.
 
@@ -950,14 +950,14 @@ For a centered feed whose navigation belongs beside the reading column, use
 aside as one group; `"edge"` preserves the existing edge-aligned layout.
 
 
-### Header width inside a panel
+### Top toolbar width inside a panel
 
-An `AppShellPanel`'s `header` spans the full panel width. The
-shell leaves body padding to the screen; PageHeader owns the insets of its title
-and action islands. Padding a shared header/body wrapper shortened the scrim by
+An `AppShellPanel`'s `topToolbar` spans the full panel width. The
+shell leaves body padding to the screen; TopToolbar owns the insets of its title
+and action islands. Padding a shared top toolbar/body wrapper shortened the scrim by
 one gutter on each side (32px total at gutter16), leaving scrolling content
 visible beside it. Both document and bounded panel layouts use this separation.
-The real-browser mask check also asserts the header’s left/right edges match the
+The real-browser mask check also asserts the top toolbar’s left/right edges match the
 panel at rest and during scroll.
 
 `navigationGap` controls the space between the sidebar and content independently of
@@ -967,10 +967,10 @@ plain navigation up to the reading panel while retaining the panel frame insets.
 A content-aligned shell with a plain sidebar and no top bar has no root padding,
 whichever way it scrolls: native resolves every shell to container scroll, and
 the same layout draws the same frame there as on the web. The sidebar spans the viewport; the reading/context group
-owns the vertical gutter, which still supplies the panel mask and header inset.
+owns the vertical gutter, which still supplies the panel mask and top toolbar inset.
 The social template uses an 8px gutter, matching the compact framed layout.
 
-Dashboard and feed take `drawer="reveal"` on compact screens (the default is the portaled `overlay` drawer): the page slides aside and rounds its corners to expose the sidebar. While it is open the drawer is modal: focus moves in and Tab stays inside, Escape, Android back and the VoiceOver escape gesture close it, and the page and its veil leave the accessibility tree. Feed keeps the same page wrapper and content subtree when navigation crosses between compact and desktop; the desktop navigation stays in the body row. Choosing a row, an action row, the compose action or the logo in the drawer closes it. Put `AppShellMenuButton` in a custom header’s `leading` slot; it hides automatically when navigation is in flow. Shells without navigation do not acquire a sidebar or drawer.
+Dashboard and feed take `drawer="reveal"` on compact screens (the default is the portaled `overlay` drawer): the page slides aside and rounds its corners to expose the sidebar. While it is open the drawer is modal: focus moves in and Tab stays inside, Escape, Android back and the VoiceOver escape gesture close it, and the page and its veil leave the accessibility tree. Feed keeps the same page wrapper and content subtree when navigation crosses between compact and desktop; the desktop navigation stays in the body row. Choosing a row, an action row, the compose action or the logo in the drawer closes it. Put `AppShellMenuButton` in a custom top toolbar’s `leading` slot; it hides automatically when navigation is in flow. Shells without navigation do not acquire a sidebar or drawer.
 
 
 Under a [`TabPagerProvider`](/docs/bloom/main/tab-pager) the shell fills this slot
@@ -1049,13 +1049,13 @@ the root supplies its surface, framing, scroll scope and optional navigation his
 />
 ```
 
-Routes declare `Screen scroll="auto"` with their own `header` and `bottomBar`;
+Routes declare `Screen scroll="auto"` with their own `topToolbar` and `bottomBar`;
 set their descriptor's `scroll` to `content` (the default). The same route then
 owns document scrolling in a feed and its column scrolling in a Deck. Persistent
-workspace controls can use descriptor `headerActions`, composed into the route's
-existing PageHeader actions inside the panel navigation scope. Descriptor `header` and
+workspace controls can use descriptor `toolbarActions`, composed into the route's
+existing TopToolbar actions inside the panel navigation scope. Descriptor `topToolbar` and
 `scroll="panel"` remain compatibility adapters for content that does not declare
-a Screen. Do not supply a second route header through those legacy props.
+a Screen. Do not supply a second route top toolbar through those legacy props.
 
 The JSX `AppShellPanels` family now translates its children into this same shared
 renderer; it retains its own-container breakpoint semantics. Its panels use the
@@ -1102,10 +1102,10 @@ its ordinary inline visibility; `visible: false` hides both presentations.
 `activePanel` continues to select collapsed tracks, so it does not replace the
 conversation when opening this dialog. `useAppShellPanel().presentation` is
 `'floating'` inside the floating surface. Keep the route's same `Screen` and
-`PageHeader`: the host composes dismissal into its header actions, while the
-surface owns focus, Escape/Back and the animated exit. No second modal header or
+`TopToolbar`: the host composes dismissal into its top toolbar actions, while the
+surface owns focus, Escape/Back and the animated exit. No second modal top toolbar or
 scroll wrapper is added. Each surface has its own Screen scope; bounded panels
-use their own viewport, and their header and bottom bar read that viewport's
+use their own viewport, and their top toolbar and bottom bar read that viewport's
 metrics. The descriptor retains panel navigation history across presentation changes. Content moves between inline and modal hosts
 at the breakpoint; keep component-local edits that must survive that move in the
 workspace's state. Hidden inline tracks retain content; closed Dialogs follow the
@@ -1170,18 +1170,18 @@ the new owner. The browser may clamp the offset if the content becomes shorter.
 Panel descriptors can declare `bottomBar` for shared panel chrome (an account
 prompt, connection state, or workspace controls). The first route `Screen`
 composes it below its local bottom bar or primary action and measures their
-combined footprint once. Nested Screens do not repeat the host footer. This
+combined footprint once. Nested Screens do not repeat the host bottom toolbar. This
 requires route content to use `Screen`; it never inserts another scroll owner or
-Screen around the router outlet. Add/remove the footer without remounting the route.
+Screen around the router outlet. Add/remove the bottom toolbar without remounting the route.
 
-Document Screen footers also stay above the host's bottom frame and reserved
+Document Screen bottom toolbars also stay above the host's bottom frame and reserved
 chrome, rather than painting underneath its rounded mask.
 
 For controlled panel order, set `onPanelOrderChange(ids)` on the layout and
 `reorderable: true` on movable descriptors. The callback receives every panel ID;
 fixed and hidden descriptor slots keep their indices. `reorderLabel` names each
 panel for the localized grip and announcement. Bloom composes the grip into the
-route Screen header actions. Pointer/touch dragging uses the same Pan gesture and
+route Screen top toolbar actions. Pointer/touch dragging uses the same Pan gesture and
 order model on native and web. Native continuous translation stays in Reanimated
 shared-value worklets. Keyboard arrows, Home and End reorder on web; native
 accessibility actions move before/after. Escape or a cancelled gesture restores
@@ -1241,7 +1241,7 @@ transitions specifically for document Decks. See the complete
 ```tsx
 const panel = {
   id: 'inbox', width: 380, minWidth: 320, resizable: true, scroll: 'panel',
-  header: <PanelToolbar />,
+  topToolbar: <PanelToolbar />,
   navigation: {
     initialEntries: [{ key: 'inbox', name: 'list' }],
     render: (entry, navigation) => entry.name === 'list'
@@ -1251,7 +1251,7 @@ const panel = {
 };
 ```
 
-Both header and content can call `usePanelNavigation()`. Shared link adapters can call
+Both top toolbar and content can call `usePanelNavigation()`. Shared link adapters can call
 `useOptionalPanelNavigation()` to use a panel history when present and fall back to their
 host router outside a panel. The controller exposes `entry`,
 `entries`, `index`, `push`, `replace`, `go`, `back`, `forward`, `canGoBack`, and `canGoForward`.
@@ -1397,7 +1397,7 @@ an unconditional shadow.
 
 ### Lightweight panel hooks
 
-Route screens and reusable headers should import `useAppShell`, `useAppShellPanel`,
+Route screens and reusable top toolbars should import `useAppShell`, `useAppShellPanel`,
 `usePanelScrollContainer`, `usePanelNavigation`, and `useOptionalPanelNavigation`
 from `@oxy.so/bloom/app-shell/hooks`. This entry shares the shell contexts and
 panel history without pulling shell rendering and sidebar components into the
@@ -1552,7 +1552,7 @@ browser tab's page, an editor, a native view) never happen:
   panel the `surfaceColor` its content paints and its drop zones step off
   that fill, as they do off a painted panel. The mode
   is for `split` layouts with bounded flow; `deck`, document flow, a workspace
-  `header`, panel `navigation` and `floating` panels are not part of it.
+  `topToolbar`, panel `navigation` and `floating` panels are not part of it.
 
 The **Retained Panels** story counts each iframe's loads while panels rotate,
 stack, hide and come back: every count stays at 1.
@@ -1567,7 +1567,7 @@ window's own backdrop between them. Nothing about it is positioned by hand.
 <BloomScope panelRadius={10}>
   <AppShell
     background="transparent"              // the window's material shows between regions
-    header={null}
+    topToolbar={null}
     navigationAlign="content"             // with surface 'plain': flush to the window
     navigationGap={0}
     navFrom={0}
@@ -1628,19 +1628,19 @@ nothing but its shape (`windowControls`, default `auto`):
   top inset); a `render` sidebar receives it with the rest of its props and
   keeps it itself, with a `WindowDragRegion` band.
 - **Without one** (none, hidden by its dock, or collapsed into a drawer), a
-  `topBar` in flow starts after their room (`room.leading`), or else the header
+  `topBar` in flow starts after their room (`room.leading`), or else the top toolbar
   does (less the frame's start inset), and it moves the window. A
-  `header={null}` page owns that corner itself.
+  `topToolbar={null}` page owns that corner itself.
 - **A top bar across the window** (`topBarVisibility="always"` above a sidebar)
   is the one that keeps the room; the sidebar below it keeps none.
 - **Panels beside a flush sidebar** (the desktop window above: `navFrom={0}`,
-  a `plain` or `docked` sidebar, no top bar or header): the sidebar keeps the
-  room, and the panels' headers along the window's top edge are the window's
-  toolbar and move it; hidden by its dock, the first panel's header keeps the
+  a `plain` or `docked` sidebar, no top bar or top toolbar): the sidebar keeps the
+  room, and the panels' top toolbars along the window's top edge are the window's
+  toolbar and move it; hidden by its dock, the first panel's top toolbar keeps the
   room ([Panes beside a sidebar](/docs/window#panes-beside-a-sidebar)).
-- **Panels and nothing else** (no sidebar, top bar or header): the panels are
-  the window's title area. They fill the window, the first one's header keeps
-  the room, and every panel header along the top edge moves the window
+- **Panels and nothing else** (no sidebar, top bar or top toolbar): the panels are
+  the window's title area. They fill the window, the first one's top toolbar keeps
+  the room, and every panel top toolbar along the top edge moves the window
   ([Panes as the title area](/docs/window#panes-as-the-title-area)).
 - **`windowControls="overlay"`**: full-bleed content keeps no room, and the
   controls float over it on a plate of the surface material.
@@ -1754,7 +1754,7 @@ children, which needs the New Architecture on macOS.
 
 ### Semantic safe areas
 
-A semantic `layout` defaults the existing native `safeArea` owner on. PageHeaders
+A semantic `layout` defaults the existing native `safeArea` owner on. TopToolbars
 inherit frame-consumed top edges, while their explicit `safeArea` prop still wins.
 `useContentSafeAreaInsets` from `@oxy.so/bloom/layout` gives custom inline content the
 remaining edges. Raw physical insets remain available to independent overlays.

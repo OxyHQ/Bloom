@@ -51,7 +51,7 @@ The core `panel-routing` entry does not import Expo.
 `useBackWithFallback(fallback)` from the same entry is the app's route Back:
 `router.back()` while the router has history, otherwise `router.replace(fallback)`,
 the way out of a page a deep link opened. Pass it once to `BloomProvider back`
-and every route screen's `PageHeader` offers it with no `onBack`
+and every route screen's `TopToolbar` offers it with no `onBack`
 ([BloomProvider](/docs/provider)).
 
 A native stack inside an AppShell panel takes `stackSceneLayout` as its
@@ -81,7 +81,7 @@ this keeps shell rendering and sidebar code out of route-only imports.
 The main application route can remain `content: <RouteSlot />` without panel
 `navigation`. Independent histories in extra columns do not replace that route.
 Keep its descriptor ID and React position stable when changing layouts. Persistent
-`headerActions` and `bottomBar` belong on the descriptor and are composed by the
+`toolbarActions` and `bottomBar` belong on the descriptor and are composed by the
 first route Screen, rather than an outer Screen wrapper.
 
 Use `usePanelScrollContainer<HTMLElement>()` from `app-shell/hooks` to bind virtualized

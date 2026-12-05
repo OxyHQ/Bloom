@@ -62,7 +62,7 @@ export function ChatSidebar(props: ChatSidebarProps) {
       {...props.sidebarProps}
       testID="multi-agent-chat-sidebar"
       // The template's panel has no logo or collapse control: the tools are its whole top.
-      header={false}
+      topToolbar={false}
       surface={props.sidebarProps?.surface ?? 'card'}
       // Desktop retains the ordinary Sidebar card; compact reveal supplies plain.
       style={[

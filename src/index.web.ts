@@ -261,8 +261,8 @@ export {
   AutoHideBar,
   useScrollOffset,
   ScreenScope,
-  HeaderDockProvider,
-  useHeaderDockInset,
+  ToolbarDockProvider,
+  useToolbarDockInset,
   StickySection,
 } from './layout/index.web';
 export type {
@@ -318,8 +318,8 @@ export * from './patient-info-card';
 export * from './sidebar';
 export * from './window';
 export * from './app-shell/index.web';
-export * from './page-header/index.web';
-export * from './page-footer';
+export * from './top-toolbar/index.web';
+export * from './bottom-toolbar';
 export * from './bottom-promo';
 export * from './notification-center/index.web';
 export * from './theme-toggle';
@@ -626,7 +626,7 @@ export {
   chatBackgroundReferenceSurfaces,
   ChatDateHeader,
   ChatEmptyState,
-  ChatHeader,
+  ChatTopToolbar,
   ChatInfoPanel,
   ChatSplitLayout,
   JumpToMentionButton,
@@ -641,9 +641,9 @@ export type {
   ChatDateHeaderPlacement,
   ChatDateHeaderProps,
   ChatEmptyStateProps,
-  ChatHeaderMarker,
-  ChatHeaderProps,
-  ChatHeaderStatusTone,
+  ChatTopToolbarMarker,
+  ChatTopToolbarProps,
+  ChatTopToolbarStatusTone,
   ChatInfoAction,
   ChatInfoPanelProps,
   ChatInfoPanelVariant,

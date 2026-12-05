@@ -42,7 +42,7 @@ it('isolates each panel independently while keeping shell navigation usable', ()
   const view = render(
     <Provider>
       <AppShell
-        header={null}
+        topToolbar={null}
         bottomBarVisibility="always"
         bottomBar={<Text>Bottom navigation</Text>}
         sidebar={{ items: [{ key: 'home', label: 'Home', icon: RiHomeLine }] }}

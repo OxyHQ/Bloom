@@ -33,7 +33,7 @@ controls to the front. Add a new subgroup to `storySort` when its position matte
 ## Composing examples
 
 Stories and templates are consumers of Bloom. Use the existing Button, List,
-PageHeader, Card, Screen and other complete components for surrounding UI.
+TopToolbar, Card, Screen and other complete components for surrounding UI.
 Keep business fixtures and local interaction state in the story; do not duplicate
 component paint, control sizing, selection, search or navigation behavior there.
 

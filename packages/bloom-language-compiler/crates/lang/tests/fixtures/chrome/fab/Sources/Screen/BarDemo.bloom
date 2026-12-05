@@ -1,0 +1,10 @@
+public struct BarDemo: View {
+  @State var selected: String = "home"
+  @State var message: String = "Ready"
+  public var body: some View {
+    VStack {
+      Text(message)
+      ContextBar(selected: $selected, create: { message = "Created" }, markRead: { message = "Read" })
+    }
+  }
+}

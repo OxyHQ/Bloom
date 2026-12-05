@@ -7,7 +7,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { PlayButton } from '../media-controls/PlayButton';
 import { Text } from '../typography';
 import { useMediaHeaderPaint } from './parts';
@@ -23,7 +23,7 @@ const FadeView = Animated.createAnimatedComponent(View);
 /**
  * The compact bar that takes over when the header scrolls away.
  *
- *   height     PageHeader intrinsic height (explicit height override supported)
+ *   height     TopToolbar intrinsic height (explicit height override supported)
  *   fill       the band's top colour (the tinted artwork colour)
  *   content    leading · PlayButton small accent · title (title-2-bold,
  *              one line, the band's text colour) · trailing
@@ -85,7 +85,7 @@ function StickyMediaTopBarComponent({
       ref={presence.ref}
       testID={testID}
     >
-      <PageHeader
+      <TopToolbar
         onBack={null}
         sticky={false}
         safeArea={false}

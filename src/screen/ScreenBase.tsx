@@ -1,5 +1,12 @@
+import {
+  ScreenChromeBackdrop,
+  ScreenChromeUnderlay,
+  useScreenChromeUnderlay,
+  useMountedBlurTarget,
+} from '../blur/blur-target';
 import { SafeAreaConsumedContext } from '../layout/safe-area-ownership';
 import { useAppShellPanel } from '../app-shell/context';
+import { ScrollEdgeContext, useScrollEdge } from './scroll-edge';
 import { ScreenKindContext } from './content';
 import { useThemeRecipe } from '../theme/use-theme-paint';
 import { resolvePaintMode } from '../theme/paint';
@@ -10,7 +17,15 @@ import type { ScrollBarProps } from '../layout/types';
 import type { BloomColorScopeProps } from '../theme/color-scope/ColorScope';
 import type { useScrollRestoration as UseScrollRestoration } from '../scroll/use-scroll-restoration';
 import type React from 'react';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Platform, View, StyleSheet } from 'react-native';
 import { useKeyboardVisible } from '../hooks/use-keyboard-visible';
 import { useBorderBoxSize } from '../hooks/use-border-box-size';
@@ -41,8 +56,8 @@ import { useOptionalScrollRestorationContext } from '../scroll/context';
 import { useScreenViewportBinding, createScreenViewportRestoration } from './use-screen-viewport';
 import {
   ScreenContext,
-  ScreenFooterContext,
-  ScreenHeaderContext,
+  ScreenBottomToolbarContext,
+  ScreenTopToolbarContext,
   ScreenNavigationContext,
 } from './context';
 import { useScreenWindowBinding } from './use-screen-window-scroll';
@@ -52,6 +67,7 @@ import { ScreenActionOwnerContext, useScreenActionClaim } from '../app-shell/scr
 import type { ScreenProps } from './types';
 import type { ProfileColor } from '../theme/color-presets';
 import { useCssSafeAreaInsets, NO_SAFE_AREA_INSETS } from '../hooks/use-css-safe-area-insets';
+import type { ScreenKeyboardMotion } from './context';
 import type { ScreenKeyboardComponents } from './keyboard-components';
 import { usePlatformWindow } from '../platform-surface/context';
 import { useWindowFullscreen } from '../window/use-window';
@@ -65,6 +81,8 @@ import {
 import { WindowControls } from '../window/WindowControls';
 import { WindowDragRegion } from '../window/WindowDragRegion';
 import { EXPANDED_HEIGHT } from '../tab-bar/shared';
+
+const NoKeyboardMotion = createContext<{ reanimated?: ScreenKeyboardMotion }>({});
 
 export function createScreen(
   ScrollBar: ComponentType<ScrollBarProps>,
@@ -90,17 +108,19 @@ export function createScreen(
     colorPreset,
     seed,
     kind,
-    header,
+    topToolbar,
     scroll = kind === 'canvas'
       ? 'none'
       : kind === 'table' || kind === 'collection'
         ? 'content'
         : 'auto',
-    headerPlacement = 'inset',
+    topToolbarPlacement = 'inset',
     bottomBarPlacement = 'inset',
+    bottomBarScrollEdge,
     bottomBar,
     underlay,
     bottomBarKeyboardBehavior = 'hide',
+    keyboardBottomInset,
     replacesBottomBar = false,
     primaryAction: declaredPrimaryAction,
     primaryActionVisibility = 'always',
@@ -109,7 +129,7 @@ export function createScreen(
     active: requestedActive = true,
     navigationScope = 'inherit',
     documentScroll,
-    headerHeight,
+    topToolbarHeight,
     bottomBarHeight,
     contentClearance = 16,
     children,
@@ -117,6 +137,11 @@ export function createScreen(
     testID,
     ...props
   }: ScreenProps) {
+    const { attach, target, Host: ContentHost, readingKey } = useMountedBlurTarget('screen');
+    const { attach: attachUnderlay, target: localUnderlay } = useMountedBlurTarget();
+    const inheritedUnderlay = useScreenChromeUnderlay();
+    const backgroundSource = underlay != null ? localUnderlay : inheritedUnderlay;
+    const android = Platform.OS === 'android';
     const panel = useAppShellPanel();
     const primaryAction =
       primaryActionVisibility === 'alone' && !panel.alone ? null : declaredPrimaryAction;
@@ -163,10 +188,10 @@ export function createScreen(
     // With the platform's `window` capability, a Screen nothing else holds the
     // window's corner for (no shell, no settings layout, no other screen, no
     // overlay) IS the window's content: it draws the controls in its corner
-    // and its header is the window's title area. Inside a shell, the shell may
+    // and its top toolbar is the window's title area. Inside a shell, the shell may
     // hand that chrome down (a panel along the window's top edge): the first
-    // Screen there takes it. Either way the header row moves the window and
-    // keeps the controls' room at its leading edge (`PageHeader` keeps it in
+    // Screen there takes it. Either way the top toolbar row moves the window and
+    // keeps the controls' room at its leading edge (`TopToolbar` keeps it in
     // its own bar); the content below is untouched.
     // Not `useWindow()`: a screen re-renders when the window enters or leaves
     // full screen, not each time it is activated.
@@ -244,26 +269,33 @@ export function createScreen(
       lastBottom.current = height;
       setMeasuredBottom(height);
     };
-    const headerSize = useBorderBoxSize(({ height }) => setTop(height));
-    const footerSize = useBorderBoxSize(({ height }) => setBottom(height));
-    const safeTopConsumed = useContext(SafeAreaConsumedContext).top > 0;
+    const topToolbarSize = useBorderBoxSize(({ height }) => setTop(height));
+    const bottomToolbarSize = useBorderBoxSize(({ height }) => setBottom(height));
+    const consumedSafeArea = useContext(SafeAreaConsumedContext);
+    const safeTopConsumed = consumedSafeArea.top > 0;
     const top =
       measuredTop ??
-      headerHeight ??
+      topToolbarHeight ??
       56 + (Platform.OS === 'web' || safeTopConsumed ? 0 : (insets?.top ?? 0));
     const bottom =
       measuredBottom ?? bottomBarHeight ?? EXPANDED_HEIGHT + windowEdgeGap(insets?.bottom ?? 0);
-    const keyboardVisible = useKeyboardVisible();
+    const inheritedEdge = useScrollEdge();
+    const bottomToolbarEdge = bottomBarScrollEdge === 'none' ? 'none' : inheritedEdge;
+    const hasBottomChrome = Boolean(bottomBar || primaryAction || host.bottomBar);
+    const keyboardVisible = useKeyboardVisible(
+      active && (!hasBottomChrome || bottomBarKeyboardBehavior === 'hide'),
+    );
     // A desktop window's keys are physical: there is no on-screen keyboard for
     // its bars to follow (and following one subscribes to every resize).
     const keyboardFollow =
       getKeyboardComponents !== null &&
       Platform.OS !== 'web' &&
       platformWindow == null &&
-      bottomBarKeyboardBehavior === 'follow';
-    const hasBottom =
-      (!keyboardVisible || bottomBarKeyboardBehavior !== 'hide') &&
-      Boolean(bottomBar || primaryAction || host.bottomBar);
+      (bottomBarKeyboardBehavior === 'follow' || bottomBarKeyboardBehavior === 'chat');
+    const keyboardChat = keyboardFollow && bottomBarKeyboardBehavior === 'chat';
+    const motionContext = keyboardChat ? getKeyboardComponents?.().KeyboardContext : undefined;
+    const keyboardMotion = useContext(motionContext ?? NoKeyboardMotion).reanimated;
+    const hasBottom = hasBottomChrome && (!keyboardVisible || bottomBarKeyboardBehavior !== 'hide');
     // The app's own bottom navigation (an `AppShell` bottom bar) already owns the
     // bottom edge. This screen's bar stacks ON it, never under it, and the content
     // clears both — unless this screen's bar replaces it: then the screen takes the
@@ -271,14 +303,18 @@ export function createScreen(
     // stacks on it.
     const edgeInset = useBottomEdgeInset();
     useTakeBottomEdge(active && replacesBottomBar);
-    const navigationEdge = replacesBottomBar ? 0 : edgeInset;
+    const chatRestInset =
+      bottomBarKeyboardBehavior === 'chat'
+        ? (keyboardBottomInset ?? (insets?.bottom ?? 0) - consumedSafeArea.bottom)
+        : 0;
+    const navigationEdge = Math.max(replacesBottomBar ? 0 : edgeInset, chatRestInset);
     // On native a panel can reach under the app's bottom bar
     // (`reserveBottomBarSpace={false}`). A screen without a bar of its own pads
     // nothing there, so its scroller clears that bar instead.
     const scrollsUnderBar = Platform.OS !== 'web' && !hasBottom && !!region?.underBottomBar;
     // On web the bar already floats over the scrolled content (sticky in the
     // document, inside the viewport otherwise); only native reserved it. A
-    // footer holding nothing but the floating action always floats: a FAB sits
+    // bottom toolbar holding nothing but the floating action always floats: a FAB sits
     // over the content, whose scroller pads its end clear of it, never above a
     // band the content stops short of.
     const actionOnly = primaryAction != null && bottomBar == null && host.bottomBar == null;
@@ -290,12 +326,12 @@ export function createScreen(
         (ownsViewport &&
           (host.kind ? host.kind === 'document' : !region || region.flow === 'document'))) &&
       Platform.OS === 'web';
-    const reservedTop = header && headerPlacement === 'inset' ? top : 0;
-    // On native the screen's own scroller takes the header's height as the top inset of its
-    // content once it binds (`useScreenScroll`), so the content runs under the header and the
-    // header's scroll edge fades it, as the web's viewport does. Padding the content box instead
-    // ended the scroller at the header's foot, and every row was cut there in a hard line
-    // (Mention's Home, Pixel 8a). Until a scroller binds, the box is padded clear of the header.
+    const reservedTop = topToolbar && topToolbarPlacement === 'inset' ? top : 0;
+    // On native the screen's own scroller takes the top toolbar's height as the top inset of its
+    // content once it binds (`useScreenScroll`), so the content runs under the top toolbar and the
+    // top toolbar's scroll edge fades it, as the web's viewport does. Padding the content box instead
+    // ended the scroller at the top toolbar's foot, and every row was cut there in a hard line
+    // (Mention's Home, Pixel 8a). Until a scroller binds, the box is padded clear of the top toolbar.
     const [topClaims, setTopClaims] = useState(0);
     const claimTopInset = useCallback(() => {
       setTopClaims((claims) => claims + 1);
@@ -329,10 +365,14 @@ export function createScreen(
           scroll === 'none' ||
           ((document || ownsViewport) && !keyboardFollow && !scrollsUnderBar && !bottomOverlaid),
         keyboardFollow,
-        keyboardFooterHeight: hasBottom ? bottom : 0,
+        keyboardChat,
+        keyboardMotion,
+        keyboardChatOffset: keyboardChat ? navigationEdge : 0,
+        keyboardBottomToolbarHeight: hasBottom ? bottom : 0,
         documentScroll: document,
-        headerOverlays: header != null && headerPlacement === 'overlay',
-        overlayHeaderHeight: header != null && headerPlacement === 'overlay' ? top : undefined,
+        topToolbarOverlays: topToolbar != null && topToolbarPlacement === 'overlay',
+        overlayTopToolbarHeight:
+          topToolbar != null && topToolbarPlacement === 'overlay' ? top : undefined,
         topInset: reservedTop,
         bottomInset:
           keyboardVisible && !hasBottom
@@ -352,8 +392,8 @@ export function createScreen(
         collapseProgress,
         collapseTarget,
         activeScrollerId,
-        header,
-        headerPlacement,
+        topToolbar,
+        topToolbarPlacement,
         hasBottom,
         top,
         bottom,
@@ -366,6 +406,8 @@ export function createScreen(
         scroll,
         reservedTop,
         keyboardVisible,
+        keyboardChat,
+        keyboardMotion,
         navigationEdge,
         keyboardFollow,
         scrollsUnderBar,
@@ -400,7 +442,7 @@ export function createScreen(
           '--bloom-screen-viewport-top': `${(document ? (region?.viewportInset.top ?? 0) : 0) + reservedTop}px`,
         } as WebCssStyle)
       : undefined;
-    const documentHeaderStyle: WebCssStyle = {
+    const documentTopToolbarStyle: WebCssStyle = {
       position: WEB_POSITION_STICKY,
       top: WEB_SURFACE_STICKY_TOP,
       zIndex: Z_INDEX.floating,
@@ -409,34 +451,40 @@ export function createScreen(
       transitionDuration: 'var(--bloom-panel-inset-duration, 0ms)',
       transitionTimingFunction: 'ease-in-out',
     };
-    const headerSlotStyle = document
-      ? documentHeaderStyle
+    const topToolbarSlotStyle = document
+      ? documentTopToolbarStyle
       : ({ position: 'absolute', top: 0, left: 0, right: 0, zIndex: Z_INDEX.floating } as const);
-    const headerNode = header ? (
+    const topToolbarNode = topToolbar ? (
       platformWindow != null ? (
         // The same node whether or not it is the window's chrome right now (a
-        // full-screen window, a panel that leaves the top edge), so the header
+        // full-screen window, a panel that leaves the top edge), so the top toolbar
         // is never remounted. As chrome it takes the presses nothing inside
         // takes, so it is no longer `box-none`.
         <WindowDragRegion
           disabled={windowChrome == null}
-          testID={testID ? `${testID}-header` : undefined}
+          testID={testID ? `${testID}-top-toolbar` : undefined}
           pointerEvents={windowChrome == null ? 'box-none' : undefined}
-          {...headerSize}
-          style={headerSlotStyle}
+          {...(Platform.OS === 'web' && { dataSet: { bloomReadingSlot: 'top' } })}
+          {...topToolbarSize}
+          style={topToolbarSlotStyle}
         >
           <WindowChromeProvider value={windowChrome}>
-            <ScreenHeaderContext.Provider value={value}>{header}</ScreenHeaderContext.Provider>
+            <ScreenTopToolbarContext.Provider value={value}>
+              {topToolbar}
+            </ScreenTopToolbarContext.Provider>
           </WindowChromeProvider>
         </WindowDragRegion>
       ) : (
         <View
-          testID={testID ? `${testID}-header` : undefined}
+          testID={testID ? `${testID}-top-toolbar` : undefined}
           pointerEvents="box-none"
-          {...headerSize}
-          style={headerSlotStyle}
+          {...(Platform.OS === 'web' && { dataSet: { bloomReadingSlot: 'top' } })}
+          {...topToolbarSize}
+          style={topToolbarSlotStyle}
         >
-          <ScreenHeaderContext.Provider value={value}>{header}</ScreenHeaderContext.Provider>
+          <ScreenTopToolbarContext.Provider value={value}>
+            {topToolbar}
+          </ScreenTopToolbarContext.Provider>
         </View>
       )
     ) : null;
@@ -480,14 +528,16 @@ export function createScreen(
           {primaryAction}
         </View>
       ) : null);
-    const Footer =
+    const BottomToolbar =
       keyboardFollow && getKeyboardComponents ? getKeyboardComponents().KeyboardStickyView : View;
     const bottomNode = hasBottom ? (
-      <Footer
+      <BottomToolbar
         {...(keyboardFollow ? { enabled: active } : {})}
+        {...(keyboardChat ? { offset: { closed: -navigationEdge, opened: 0 } } : {})}
         testID={testID ? `${testID}-bottom` : undefined}
         pointerEvents="box-none"
-        {...footerSize}
+        {...(Platform.OS === 'web' && { dataSet: { bloomReadingSlot: 'bottom' } })}
+        {...bottomToolbarSize}
         style={
           document
             ? {
@@ -508,17 +558,21 @@ export function createScreen(
               }
         }
       >
-        <ScreenFooterContext.Provider value={value}>
+        <ScreenBottomToolbarContext.Provider value={value}>
           {host.bottomBar ? (
             <View>
-              {localBottom}
+              <ScrollEdgeContext.Provider value={bottomToolbarEdge}>
+                {localBottom}
+              </ScrollEdgeContext.Provider>
               {host.bottomBar}
             </View>
           ) : (
-            localBottom
+            <ScrollEdgeContext.Provider value={bottomToolbarEdge}>
+              {localBottom}
+            </ScrollEdgeContext.Provider>
           )}
-        </ScreenFooterContext.Provider>
-      </Footer>
+        </ScreenBottomToolbarContext.Provider>
+      </BottomToolbar>
     ) : null;
     const screen = (
       <SurfaceLevelProvider
@@ -547,15 +601,17 @@ export function createScreen(
                     <ScrollOffsetProvider value={ownsViewport ? value.scrollY : inheritedOffset}>
                       <View
                         {...props}
-                        // The header and footer slots overflow this root by design:
-                        // a floating header's scroll-edge fade runs past its own box
+                        // The top toolbar and bottom toolbar slots overflow this root by design:
+                        // a floating top toolbar's scroll-edge fade runs past its own box
                         // (SCRIM_TAIL_RATIO). Without a stacking context Fabric
                         // hoists those slots into the nearest native parent, which
                         // under react-native-screens is a view that clips each child
                         // to its own bounds, so the fade stopped half-opaque at the
-                        // header's foot (Mention Videos, Pixel 8a).
+                        // top toolbar's foot (Mention Videos, Pixel 8a).
                         collapsable={false}
                         testID={testID}
+                        {...(Platform.OS === 'web' &&
+                          !document && { dataSet: { bloomReadingScreen: '' } })}
                         style={[
                           document
                             ? {
@@ -574,6 +630,11 @@ export function createScreen(
                               },
                           surfaceFillVars(paintedSurface.paint),
                           viewportCss,
+                          Platform.OS === 'web' &&
+                            ({
+                              '--bl-reading-top': `${top}px`,
+                              '--bl-reading-bottom': `${bottom + navigationEdge}px`,
+                            } as WebCssStyle),
                           style,
                         ]}
                       >
@@ -589,6 +650,8 @@ export function createScreen(
                         ) : null}
                         {underlay != null ? (
                           <View
+                            ref={android ? attachUnderlay : undefined}
+                            collapsable={false}
                             testID={testID ? `${testID}-underlay` : undefined}
                             pointerEvents="none"
                             style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}
@@ -596,8 +659,18 @@ export function createScreen(
                             {underlay}
                           </View>
                         ) : null}
-                        {headerNode}
-                        <View
+                        {topToolbarNode && (
+                          <ScreenChromeUnderlay value={backgroundSource}>
+                            <ScreenChromeBackdrop value={target}>
+                              {topToolbarNode}
+                            </ScreenChromeBackdrop>
+                          </ScreenChromeUnderlay>
+                        )}
+                        <ContentHost
+                          {...(readingKey ? { readingKey } : {})}
+                          collapsable={false}
+                          ref={android && (topToolbar != null || hasBottom) ? attach : undefined}
+                          {...(Platform.OS === 'web' && { dataSet: { bloomReadingContent: '' } })}
                           testID={testID ? `${testID}-content` : undefined}
                           style={
                             document
@@ -716,8 +789,12 @@ export function createScreen(
                               insets={{ start: reservedTop, end: reservedBottom }}
                             />
                           ) : null}
-                        </View>
-                        {bottomNode}
+                        </ContentHost>
+                        {bottomNode && (
+                          <ScreenChromeUnderlay value={backgroundSource}>
+                            <ScreenChromeBackdrop value={target}>{bottomNode}</ScreenChromeBackdrop>
+                          </ScreenChromeUnderlay>
+                        )}
                         {windowControlsNode}
                       </View>
                     </ScrollOffsetProvider>
@@ -730,7 +807,7 @@ export function createScreen(
       </SurfaceLevelProvider>
     );
     if (platformWindow == null) return screen;
-    // The chrome stops at this screen's header: its content (a nested screen,
+    // The chrome stops at this screen's top toolbar: its content (a nested screen,
     // a shell) is below it. While it is the window's content nothing inside is
     // at the corner.
     const content = <WindowChromeProvider value={null}>{screen}</WindowChromeProvider>;

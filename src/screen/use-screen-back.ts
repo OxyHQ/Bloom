@@ -9,7 +9,7 @@ export function resolveScreenBack(host: ScreenHostValue): (() => void) | undefin
 }
 
 /**
- * The Back this screen's `PageHeader` offers, for content that navigates back
+ * The Back this screen's `TopToolbar` offers, for content that navigates back
  * itself (after a delete, on a cancel). `undefined` where there is none: a
  * panel's history root, a root page, an overlay.
  */

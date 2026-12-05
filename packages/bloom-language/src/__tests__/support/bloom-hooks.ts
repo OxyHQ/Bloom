@@ -1,3 +1,5 @@
+import { createElement, type ReactElement, type ReactNode } from 'react';
+
 /** Stands in for Bloom's link opening: a test reads what was opened. */
 export const opened: string[] = [];
 export function openExternal(href: string): void {
@@ -13,3 +15,14 @@ export function useWindowBreakpoint(): 'base' | 'sm' | 'md' | 'lg' | 'xl' | '2xl
 }
 
 export { mergeRefs, usePrefersReducedMotion } from './bloom-runtime';
+
+/** Stands in for Bloom's haptics provider: a host that carries what it was told (`enabled`). */
+export function BloomHapticsProvider({
+  enabled = true,
+  children,
+}: {
+  enabled?: boolean;
+  children?: ReactNode;
+}): ReactElement {
+  return createElement('bloom-haptics', { enabled }, children);
+}

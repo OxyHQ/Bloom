@@ -1,0 +1,11 @@
+// An agent's avatar is the still portrait of its preset: a literal, or a preset the app computes.
+public struct Team: View {
+  let preset: String
+
+  public var body: some View {
+    HStack {
+      AgentAvatar({ preset: "blue_beret" }).size(.xl).label("Gemie").portrait()
+      AgentAvatar({ preset: preset })
+    }
+  }
+}

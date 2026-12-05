@@ -12,4 +12,4 @@ section: Added
 - `AppLayout` takes `.drawer(.overlay | .reveal)`, `.gutter(space)`, `.panelGap(space)` and
   `.reserveBottomBarSpace()`; a `Panel` takes `.sticky()`, `.hideBelow(breakpoint or points)`,
   `.panelAppearance(.solid | .plain)`, `.panelChrome(.elevated | .border | .none)` and
-  `.footer { … }` (Bloom's panel `bottomBar`), and its widths take points (`.width(620)`).
+  `.bottomToolbar { … }` (Bloom's panel `bottomBar`), and its widths take points (`.width(620)`).

@@ -16,8 +16,19 @@ import kotlinx.coroutines.launch
 
 /** A task's cancellation: `aborted` once `cancel()` was called (the web's `AbortSignal`). */
 class TaskSignal {
+  private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+
   @Volatile var aborted: Boolean = false
-    internal set
+    internal set(value) {
+      field = value
+      if (value) listeners.forEach { it() }
+    }
+
+  /** Runs [listener] when the signal fires (now, when it already has): the web's `signal.addEventListener('abort')`. */
+  fun onAbort(listener: () -> Unit) {
+    listeners.add(listener)
+    if (aborted) listener()
+  }
 }
 
 /** A value to come, which `await` waits for (the web's `Promise`). */

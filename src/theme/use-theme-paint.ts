@@ -20,7 +20,7 @@ import type { Theme, ThemeColors } from './types';
  * only when its paint does. Keyed on `resolve` itself, every caller's inline
  * function made a new recipe at every render: a Screen drawing again (its
  * bottom bar's text changing) published new fill modes and redrew everything
- * that reads its surface, the whole header and toolbar with it.
+ * that reads its surface, the whole top toolbar and toolbar with it.
  */
 export function useThemeRecipe<T>(
   resolve: (theme: Theme, documentMode: 'light' | 'dark', documentPreset?: AppColorName) => T,

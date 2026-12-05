@@ -28,7 +28,7 @@ import { CharacterControls } from './CharacterControls';
 import { CustomColorPicker } from './CustomColorPicker';
 import { EmotionPicker } from './EmotionPicker';
 import { GlossArt } from './GlossArt';
-import { PageHeader } from '../page-header/PageHeader';
+import { TopToolbar } from '../top-toolbar/TopToolbar';
 import { useDialogContext } from '../dialog/context';
 import { SurfaceLevelProvider } from '../styles/surface-levels';
 import { useSurfaceBacking } from '../surface/use-surface-backing';
@@ -182,8 +182,8 @@ export function AgentCreatorBase(props: AgentCreatorProps) {
             scroll="auto"
             documentScroll={false}
             contentClearance={0}
-            header={
-              <PageHeader
+            topToolbar={
+              <TopToolbar
                 title={agent.name || messages.newBot}
                 titleAlign="center"
                 sticky={false}

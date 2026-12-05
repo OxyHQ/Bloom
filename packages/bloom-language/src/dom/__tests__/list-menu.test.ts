@@ -1,0 +1,203 @@
+/** @jest-environment jsdom */
+// `VirtualList` and `Submenu` on the DOM: the rows a list keeps and when it asks for more, and the menu level a
+// submenu opens in place of the menu's rows.
+jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
+
+import {
+  $signal,
+  Button,
+  Item,
+  m$emptyState,
+  m$footerContent,
+  m$headerContent,
+  m$id,
+  m$itemKey,
+  m$onEndReached,
+  m$onPress,
+  m$scrollPosition,
+  Menu,
+  mount,
+  Section,
+  Submenu,
+  Text,
+  VirtualList,
+} from '../index';
+
+const flush = () => Promise.resolve();
+
+describe('VirtualList', () => {
+  it('draws a row for each item, keeping a row by its key as the list changes', async () => {
+    const [items, setItems] = $signal([
+      { id: 'a', text: 'A' },
+      { id: 'b', text: 'B' },
+    ]);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const built = jest.fn();
+    const dispose = mount(
+      (() =>
+        m$itemKey(
+          VirtualList(items, ({ item }) => {
+            built(item.id);
+            return m$id(Text(item.text), item.id);
+          }),
+          (item: { id: string }) => item.id,
+        )) as never,
+      host,
+    );
+    await flush();
+    await flush();
+    expect(host.querySelectorAll('.bl-text').length).toBe(2);
+    expect(built).toHaveBeenCalledTimes(2);
+    setItems([
+      { id: 'b', text: 'B' },
+      { id: 'a', text: 'A' },
+      { id: 'c', text: 'C' },
+    ]);
+    await flush();
+    expect([...host.querySelectorAll('.bl-text')].map((n) => n.textContent)).toEqual([
+      'B',
+      'A',
+      'C',
+    ]);
+    expect(built).toHaveBeenCalledTimes(3);
+    expect(host.querySelector('[data-bl-id="c"]')?.textContent).toBe('C');
+    dispose();
+    host.remove();
+  });
+
+  it('draws its header and footer, and its empty state only while it has no rows', async () => {
+    const [items, setItems] = $signal<string[]>([]);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount(
+      (() =>
+        m$emptyState(
+          m$footerContent(
+            m$headerContent(
+              VirtualList(items, ({ item }) => Text(item)),
+              Text('head'),
+            ),
+            Text('foot'),
+          ),
+          Text('nothing'),
+        )) as never,
+      host,
+    );
+    await flush();
+    const empty = host.querySelector('.bl-vlist-empty') as HTMLElement;
+    const body = host.querySelector('.bl-vlist-body') as HTMLElement;
+    expect(empty.hidden).toBe(false);
+    expect(body.hidden).toBe(true);
+    expect(host.querySelector('.bl-vlist-header')?.textContent).toBe('head');
+    expect(host.querySelector('.bl-vlist-footer')?.textContent).toBe('foot');
+    setItems(['one']);
+    await flush();
+    await flush();
+    expect(empty.hidden).toBe(true);
+    expect(body.hidden).toBe(false);
+    dispose();
+    host.remove();
+  });
+
+  it('asks for more once for each length when the scroll reaches the end', async () => {
+    const [items, setItems] = $signal(['a', 'b']);
+    const more = jest.fn();
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount(
+      (() =>
+        m$onEndReached(
+          VirtualList(items, ({ item }) => Text(item)),
+          more,
+        )) as never,
+      host,
+    );
+    await flush();
+    // jsdom lays nothing out: every box is 0 high, so the list is at its end.
+    expect(more).toHaveBeenCalledTimes(1);
+    const list = host.querySelector('.bl-vlist') as HTMLElement;
+    list.dispatchEvent(new Event('scroll'));
+    expect(more).toHaveBeenCalledTimes(1);
+    setItems(['a', 'b', 'c']);
+    await flush();
+    list.dispatchEvent(new Event('scroll'));
+    expect(more).toHaveBeenCalledTimes(2);
+    dispose();
+    host.remove();
+  });
+
+  it('scrolls to the row whose id is written, then writes none back', async () => {
+    const [position, setPosition] = $signal<string | null>(null);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount(
+      (() =>
+        m$scrollPosition(
+          VirtualList(['a', 'b'], ({ item }) => m$id(Text(item), item)),
+          {
+            id: [position, setPosition],
+          },
+        )) as never,
+      host,
+    );
+    await flush();
+    const list = host.querySelector('.bl-vlist') as HTMLElement;
+    list.scrollTo = jest.fn() as never;
+    setPosition('b');
+    await flush();
+    expect(list.scrollTo).toHaveBeenCalledTimes(1);
+    expect(position()).toBe(null);
+    dispose();
+    host.remove();
+  });
+});
+
+describe('Submenu', () => {
+  it('replaces the menu rows with its own, a header returns to them, and a row of it runs and closes the menu', async () => {
+    const copied = jest.fn();
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount(
+      (() =>
+        Menu(
+          Button(Text('More')),
+          Section(
+            Item('Top'),
+            Submenu('Share', m$onPress(Item('Copy link'), copied), Item('Email')),
+          ),
+        )) as never,
+      host,
+    );
+    (host.querySelector('button') as HTMLElement).click();
+    await flush();
+    const panel = document.querySelector('.bl-menu') as HTMLElement;
+    const list = panel.querySelector('.bl-menu-list:not(.bl-menu-level)') as HTMLElement;
+    expect(list.hidden).toBe(false);
+    (panel.querySelector('.bl-menu-sub') as HTMLElement).click();
+    expect(list.hidden).toBe(true);
+    const level = panel.querySelector('.bl-menu-level') as HTMLElement;
+    expect([...level.querySelectorAll('.bl-menu-text')].map((n) => n.textContent)).toEqual([
+      'Share',
+      'Copy link',
+      'Email',
+    ]);
+    // The header returns to the menu's rows.
+    (level.querySelector('.bl-menu-back') as HTMLElement).click();
+    expect(panel.querySelector('.bl-menu-level')).toBeNull();
+    expect(list.hidden).toBe(false);
+    expect(document.querySelector('.bl-menu')).not.toBeNull();
+    // A row of the submenu runs and the menu closes.
+    (panel.querySelector('.bl-menu-sub') as HTMLElement).click();
+    const copy = [...panel.querySelectorAll('.bl-menu-level .bl-menu-item')].find(
+      (r) => r.textContent === 'Copy link',
+    )!;
+    (copy as HTMLElement).click();
+    expect(copied).toHaveBeenCalledTimes(1);
+    await flush();
+    // The panel leaves with its closing motion; the trigger says it is closed.
+    expect(host.querySelector('button')?.getAttribute('aria-expanded')).toBe('false');
+    dispose();
+    host.remove();
+  });
+});

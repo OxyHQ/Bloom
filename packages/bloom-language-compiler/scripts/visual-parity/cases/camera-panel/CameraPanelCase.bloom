@@ -1,0 +1,39 @@
+// The camera panel: a screen under a dimmed attached sheet whose content is the live preview with its controls over it.
+public struct CameraPanelCase: View {
+  @State private var open = true
+  @State private var camera = CameraController()
+  public var body: some View {
+    VStack(spacing: "md") {
+      Spacer()
+      Text("Hey, early bird").font(.title2)
+      Spacer()
+    }
+    .frame(maxWidth: .full, maxHeight: .full)
+    .background(.background)
+    .sheet(open, {
+      BottomSheet {
+        ZStack {
+          CameraPreview(camera: camera).frame(maxWidth: .full, maxHeight: .full)
+          VStack(spacing: "md") {
+            Spacer()
+            HStack(spacing: "md") {
+              Button(Icon(.arrowLeft)).label("Back").style(.glass).shape(.circle).onPress { open = false }
+              Spacer()
+              Button(Icon(.camera)).label("Take photo").size(.lg).shape(.circle).onPress { }
+              Spacer()
+              Button(Icon(.more)).label("More").style(.glass).shape(.circle).onPress { camera.flip() }
+            }
+          }
+          .padding("lg")
+          .safeAreaPadding(.bottom)
+        }
+        .aspectRatio(0.75)
+      }
+      .detached(false)
+      .dragIndicator(.hidden)
+      .material(.flat)
+      .presentationCornerRadius(34)
+      .bleed()
+    }, { title: "Camera", onDismiss: { open = false } })
+  }
+}

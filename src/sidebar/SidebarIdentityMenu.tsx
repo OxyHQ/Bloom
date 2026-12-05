@@ -51,7 +51,7 @@ export interface SidebarIdentityMenuProps {
   menuLabel: string;
   /** Repaints the card (a `plain` panel sits it on the panel colour). */
   style?: StyleProp<ViewStyle>;
-  /** The switcher's 32px avatar background (the flat mobile header repaints it). */
+  /** The switcher's 32px avatar background (the flat mobile top toolbar repaints it). */
   avatarBackground?: string;
   /** Switcher: no hover pill until the pointer next leaves (set after expanding). */
   suppressHover?: boolean;
@@ -65,7 +65,7 @@ export interface SidebarIdentityMenuProps {
  * The trigger and popover both identity menus share — the account and the team
  * — in either of the two places a sidebar puts an identity.
  *
- *   switcher   the header's: 32px avatar + body-medium name + 16px up/down
+ *   switcher   the top toolbar's: 32px avatar + body-medium name + 16px up/down
  *              chevron (icon-tertiary), gap 8 / 2; hover draws a 2px
  *              full-radius pill that reaches 6px past the sides and 5px past
  *              top and bottom without moving layout. Collapsed: the rail's

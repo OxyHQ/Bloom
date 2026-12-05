@@ -24,6 +24,11 @@
  * over the screen in front of them (Mention: Home's header over the settings modal opened by a deep
  * link). In its place the lens is under whatever covers it, as the rest of its screen is.
  */
+import { excludeFromPortalBridge } from '../portal/context-bridge';
+import { useScreenChromeBackdrop } from '../blur/blur-target';
+import { useSiblingLensTargetId } from '../surface/use-sibling-lens-target';
+import { LensMaterialProvider } from '../floating/lens/lens-material';
+import { InsideMenuTrigger, LensOriginContext } from '../floating/lens/context';
 import {
   createContext,
   useContext,
@@ -81,12 +86,33 @@ interface BaseHandle {
   close: () => void;
 }
 
-export const LensBaseContext = createContext<BaseHandle | null>(null);
+export const LensBaseContext = excludeFromPortalBridge(createContext<BaseHandle | null>(null));
 LensBaseContext.displayName = 'BloomLensBase';
 
-/** The fill the bases of a covered screen draw their lens against; `null` on a screen in front. */
-const LensCoverContext = createContext<string | null>(null);
-LensCoverContext.displayName = 'BloomLensCover';
+/** The local fill for resting glass in a moving presentation or a covered screen. */
+const RestBackdropContext = excludeFromPortalBridge(createContext<string | null>(null));
+RestBackdropContext.displayName = 'BloomLensRestBackdrop';
+
+/** A presentation owns its anchors. Its resting glass moves and clips with its native view. */
+export function LensPresentationSurface({
+  fill,
+  children,
+}: {
+  fill: string;
+  children?: ReactNode;
+}) {
+  return (
+    <LensBaseContext.Provider value={null}>
+      <RestBackdropContext.Provider value={fill}>
+        <LensMaterialProvider value="surface">
+          <InsideMenuTrigger.Provider value={false}>
+            <LensOriginContext.Provider value={null}>{children}</LensOriginContext.Provider>
+          </InsideMenuTrigger.Provider>
+        </LensMaterialProvider>
+      </RestBackdropContext.Provider>
+    </LensBaseContext.Provider>
+  );
+}
 
 export interface LensCoverProps {
   /** Something is in front of this screen: a stack scene over it, a modal overlay over the app. */
@@ -101,9 +127,9 @@ export interface LensCoverProps {
  * covered too, whatever it says (the scene on top of a stack in the app under a modal).
  */
 export function LensCover({ covered, fill, children }: LensCoverProps) {
-  const outer = useContext(LensCoverContext);
+  const outer = useContext(RestBackdropContext);
   const value = outer ?? (covered ? fill : null);
-  return <LensCoverContext.Provider value={value}>{children}</LensCoverContext.Provider>;
+  return <RestBackdropContext.Provider value={value}>{children}</RestBackdropContext.Provider>;
 }
 
 export interface LensBaseProps {
@@ -141,8 +167,10 @@ export function LensBase({
   children,
 }: LensBaseProps) {
   // On a covered screen the lens is drawn in its place (see the top of this file).
-  const coverFill = useContext(LensCoverContext);
-  const backdrop = restBackdrop ?? coverFill ?? undefined;
+  const localBackdrop = useContext(RestBackdropContext);
+  const backdrop = restBackdrop ?? localBackdrop ?? undefined;
+  const chrome = useScreenChromeBackdrop();
+  const targetId = useSiblingLensTargetId(backdrop && !localBackdrop ? chrome : undefined);
   const native = useRef<IMenuHandle | null>(null);
   const [held, setHeld] = useState<Held | null>(null);
   const [pending, setPending] = useState(false);
@@ -184,6 +212,7 @@ export function LensBase({
         cornerRadius={cornerRadius}
         config={trigger}
         restBackdrop={backdrop}
+        backdropTargetId={targetId}
         openOnTap={openOnTap}
         members={members}
         blend={blend}

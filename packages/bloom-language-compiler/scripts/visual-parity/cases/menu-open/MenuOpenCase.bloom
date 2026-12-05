@@ -1,0 +1,26 @@
+// The chat's attach menu: a button at the composer's start that opens Add and Share.
+public struct MenuOpenCase: View {
+  public var body: some View {
+    VStack(spacing: .none) {
+      Spacer()
+      HStack(spacing: .md) {
+        Menu(Icon("add").size(.md).padding(.md)) {
+          Section {
+            Item("Files").icon(.fileText)
+          }.title("Add")
+          Section {
+            Item("Poll").icon(.barChartBox)
+            Item("Contact").icon(.user)
+            Item("Location").icon(.mapPin)
+          }.title("Share")
+        }.menuWidth(361)
+        Text("Message").foregroundStyle(.muted)
+        Spacer()
+      }.padding(.horizontal, .md).padding(.bottom, .md)
+    }
+    .frame(maxWidth: .full, maxHeight: .full)
+    .background(.background)
+    .colorPreset(.gemies)
+    .colorScope(.dark)
+  }
+}

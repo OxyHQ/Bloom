@@ -15,7 +15,7 @@ export interface ScreenProps extends ViewProps {
    * engine. Claimed like a preset: it themes the same content, panel and shell.
    */
   seed?: string;
-  header?: ReactNode;
+  topToolbar?: ReactNode;
   /**
    * auto (the default) uses the host's document/column viewport. content lets an explicit list
    * bind the scroll/inset contract. none reserves chrome around a bounded canvas
@@ -23,13 +23,15 @@ export interface ScreenProps extends ViewProps {
    */
   scroll?: 'auto' | 'content' | 'none';
   /** Overlay chrome paints above content without reserving its height. */
-  headerPlacement?: 'inset' | 'overlay';
+  topToolbarPlacement?: 'inset' | 'overlay';
   /**
    * `overlay` floats `bottomBar` over the content, whose scroller pads its end
    * clear of it (a reply prompt under a thread). `inset` (default) keeps the
    * content above it (a chat composer the thread is anchored to).
    */
   bottomBarPlacement?: 'inset' | 'overlay';
+  /** Per-screen bottom toolbar paint. The root's transparent policy also covers this slot. */
+  bottomBarScrollEdge?: 'auto' | 'none';
   /** Disable all descendant scroll writers when a navigator retains this screen. */
   active?: boolean;
   /** inherit shell navigation motion; shared establishes a shell; isolated resets it for a modal. */
@@ -38,10 +40,10 @@ export interface ScreenProps extends ViewProps {
   documentScroll?: boolean;
   bottomBar?: ReactNode;
   /**
-   * A layer behind everything the screen draws — header, content and bottom bar — filling the whole
+   * A layer behind everything the screen draws — top toolbar, content and bottom bar — filling the whole
    * screen box and never interactive: a wallpaper, a gradient, an animated field. A child laid out
    * `position: absolute; inset: 0` fills only the content area, which stops where an inset bottom
-   * bar begins; this one reaches under the bar (and under an overlay header). It is clipped to the
+   * bar begins; this one reaches under the bar (and under an overlay top toolbar). It is clipped to the
    * screen's box.
    */
   underlay?: ReactNode;
@@ -51,7 +53,9 @@ export interface ScreenProps extends ViewProps {
    * keep the focused input above it. Requires react-native-keyboard-controller and
    * its root KeyboardProvider. Web retains the ordinary Screen viewport.
    */
-  bottomBarKeyboardBehavior?: 'hide' | 'visible' | 'follow';
+  bottomBarKeyboardBehavior?: 'hide' | 'visible' | 'follow' | 'chat';
+  /** Resting inset for a chat bottom toolbar. Defaults to the safe area the host has not consumed. */
+  keyboardBottomInset?: number;
   /**
    * This screen's own bar takes the place of the app's bottom navigation (an
    * `AppShell` bottom bar): a post's reply prompt with the tabs docked beside it.
@@ -80,7 +84,7 @@ export interface ScreenProps extends ViewProps {
    */
   reselect?: import('./reselect').ScreenReselectHandler;
   /** Initial footprint before layout; include any safe area in custom values. */
-  headerHeight?: number;
+  topToolbarHeight?: number;
   bottomBarHeight?: number;
   /** Extra visual clearance beyond the measured bottom chrome. */
   contentClearance?: number;

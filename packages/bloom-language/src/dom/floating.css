@@ -46,6 +46,13 @@
     filter: blur(2px);
   }
 }
+/* A morphing panel is moved by its own animation (floating.ts): the fade is not played, and when it closes it holds its resting box under it. */
+.bl-floating-morph.bl-floating-in {
+  animation: none;
+}
+.bl-floating-morph.bl-floating-out {
+  animation: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .bl-floating-in,
   .bl-floating-out {

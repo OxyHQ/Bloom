@@ -4,7 +4,7 @@
 import { StrictMode, Suspense } from "react"
 
 struct Loading: Screen {
-  var body: some View { Text("loading").header(false) }
+  var body: some View { Text("loading").topToolbar(false) }
 }
 
 public struct Probe: View {

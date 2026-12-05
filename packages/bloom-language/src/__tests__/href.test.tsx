@@ -20,8 +20,12 @@ jest.mock('react-native', () => ({
 jest.mock('../router/stack', () => jest.requireActual('../router/stack.web.tsx'));
 jest.mock('../router/tabs', () => jest.requireActual('../router/tabs.tsx'));
 jest.mock('../router/bar', () => jest.requireActual('../router/bar.tsx'));
-jest.mock('../router/screen-header', () => jest.requireActual('../router/screen-header.tsx'));
-jest.mock('../platform/header-host', () => jest.requireActual('../platform/header-host.tsx'));
+jest.mock('../router/screen-top-toolbar', () =>
+  jest.requireActual('../router/screen-top-toolbar.tsx'),
+);
+jest.mock('../platform/top-toolbar-host', () =>
+  jest.requireActual('../platform/top-toolbar-host.tsx'),
+);
 
 quietRenderer();
 

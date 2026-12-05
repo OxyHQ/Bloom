@@ -153,6 +153,9 @@ function useLensBaseMenu(menu: LensMenu | null) {
 
 export const stubLens: Lens = {
   LensBase: LensBase as Lens['LensBase'],
+  LensPresentationSurface: ({ children }) => (
+    <BaseContext.Provider value={null}>{children}</BaseContext.Provider>
+  ),
   useInLensBase: () => useContext(BaseContext) !== null,
   useLensBaseMenu,
 };

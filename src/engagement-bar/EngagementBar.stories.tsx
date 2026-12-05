@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import { EngagementAction, EngagementBar, EngagementGroup } from './index';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { RiArrowDownSLine } from '../icons/remix/RiArrowDownSLine';
 import { RiArrowUpSLine } from '../icons/remix/RiArrowUpSLine';
 import { RiBarChartBoxLine } from '../icons/remix/RiBarChartBoxLine';
@@ -31,7 +31,7 @@ function MediaRailExample() {
   const [liked, setLiked] = useState(false);
   return (
     <View testID="media-example" style={{ width: 320, height: 480, backgroundColor: '#808080' }}>
-      <PageHeader
+      <TopToolbar
         testID="media-header"
         title="Video"
         placement="overlay"

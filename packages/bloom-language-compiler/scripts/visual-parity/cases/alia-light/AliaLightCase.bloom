@@ -1,0 +1,18 @@
+// The "Ask Alia" button of the design's toolbar, lit: the pill with Alia's light (`.aliaLight()`) beside the round
+// action, on the gemies preset in the dark scheme. The light is paused at its resting frame so the capture is the same
+// every time; the design's capture (a frame of the Pixel recording) has it somewhere else on its orbit.
+public struct AliaLightCase: View {
+  public var body: some View {
+    VStack(spacing: .none) {
+      HStack(spacing: .sm) {
+        Text("Gemies").font(.md).padding(.leading, .md)
+        Spacer()
+        Button("Ask Alia").style(.glass).onPress { }.aliaLight(.full, true)
+        Button(Icon(.sparklingFill)).style(.solid).tint(.action).shape(.circle).label("Light").onPress { }
+      }.padding(.horizontal, .md).padding(.top, .xxxxl).padding(.top, .xxxl)
+      Spacer()
+    }
+    .frame(maxWidth: .full, maxHeight: .full)
+    .background(.background)
+  }
+}

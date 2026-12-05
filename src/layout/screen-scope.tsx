@@ -12,13 +12,13 @@ import { ScreenContext, ScreenNavigationContext } from '../screen/context';
  * a bottom sheet or a detail panel is a second screen drawn over the first, and
  * both contracts reach into it from outside:
  *
- *   - A header inside a full-screen dialog CLAIMS the top edge of the screen
+ *   - A top toolbar inside a full-screen dialog CLAIMS the top edge of the screen
  *     underneath it. The claim combines with `max`, so the page behind the modal
- *     is padded for a header it cannot see — and when the modal closes the claim
+ *     is padded for a top toolbar it cannot see — and when the modal closes the claim
  *     unregisters, so the padding appears and disappears with the modal.
  *   - Chrome inside the sheet READS the page's scroll offset and follows a
  *     scroller the user is not touching. The sheet's own list scrolls and the
- *     sheet's header does not react; the page behind scrolls and it does.
+ *     sheet's top toolbar does not react; the page behind scrolls and it does.
  *
  * Neither throws, neither warns, and both look like layout decisions.
  *

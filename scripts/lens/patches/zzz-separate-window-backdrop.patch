@@ -1,0 +1,13 @@
+diff --git a/backdrop/GlassBackdrop.kt b/backdrop/GlassBackdrop.kt
+index f3180666..907f2f81 100644
+--- a/backdrop/GlassBackdrop.kt
++++ b/backdrop/GlassBackdrop.kt
+@@ -209,7 +209,7 @@ class GlassBackdrop private constructor(private val root: ViewGroup) :
+     // overflowed). Direct children of the root (the menu overlay) are excluded from the loop instead.
+     val hidden = ArrayList<View>()
+     for (view in excluded) {
+-      if (view.parent !== root && view.visibility == View.VISIBLE) {
++      if (view.rootView === root && view.parent !== root && view.visibility == View.VISIBLE) {
+         view.visibility = View.INVISIBLE
+         hidden.add(view)
+       }

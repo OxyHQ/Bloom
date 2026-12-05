@@ -1,0 +1,35 @@
+// The camera's panel over a screen whose chrome records its content for the glass (a top toolbar and a bottom toolbar), as the Gemies chat is:
+// the live preview must show, not black (`scripts/camera-chrome-device.mjs`).
+public struct App: View {
+  @State private var open = true
+  @State private var camera = CameraController()
+  public var body: some View {
+    VStack(spacing: .md) {
+      Spacer()
+      Text("Hey, early bird").font(.title2)
+      Spacer()
+    }
+    .frame(maxWidth: .full, maxHeight: .full)
+    .topToolbar(TopToolbar("Camera"))
+    .bottomToolbar(Text("Composer"), { placement: "overlay", scrollEdge: "none", keyboard: "follow" })
+    .sheet(open, {
+      BottomSheet {
+        ZStack {
+          CameraPreview(camera: camera).frame(maxWidth: .full, maxHeight: .full)
+          VStack(spacing: "md") {
+            Spacer()
+            Button(Icon(.camera)).label("Take photo").size(.lg).shape(.circle).onPress { }
+          }
+          .padding("lg")
+          .safeAreaPadding(.bottom)
+        }
+        .aspectRatio(0.75)
+      }
+      .detached(false)
+      .dragIndicator(.hidden)
+      .material(.flat)
+      .presentationCornerRadius(34)
+      .bleed()
+    }, { title: "Camera", onDismiss: { open = false } })
+  }
+}

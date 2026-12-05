@@ -1,0 +1,25 @@
+// A top toolbar whose whole title (a visual and its text) is one button, with a trailing button of its own
+// (`scripts/title-action-device.mjs`): a tap on the title runs the title's action, a tap on the trailing button does not.
+struct MoreButton: View {
+  let onPress: () -> Void
+  var body: some View {
+    Button(Icon(.more)).style(.glass).shape(.circle).label("More").onPress { onPress() }
+  }
+}
+
+public struct App: View {
+  @State private var note = "idle"
+  public var body: some View {
+    VStack(spacing: .md) {
+      Text("Note: \(note)").label("note")
+    }
+    .padding(.top, "120")
+    .padding(.horizontal, .md)
+    .topToolbar(
+      TopToolbar("Pepe")
+        .titleVisual { Icon(.user) }
+        .titleAction("Open Pepe") { note = "title" }
+        .toolbar(MoreButton(onPress: { note = "more" })),
+    )
+  }
+}

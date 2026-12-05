@@ -1,7 +1,7 @@
 import { AppShell } from '../app-shell';
 import { Screen, ScreenScrollView } from '../screen';
-import { PageHeader } from '../page-header';
-import { PageFooter } from '../page-footer';
+import { TopToolbar } from '../top-toolbar';
+import { BottomToolbar } from '../bottom-toolbar';
 import { fn } from 'storybook/test';
 import React, { useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
@@ -836,8 +836,8 @@ function MobileFlow({
 
   return (
     <Screen
-      header={
-        <PageHeader
+      topToolbar={
+        <TopToolbar
           title={searched ? 'Search ready' : 'Find a home'}
           subtitle={
             searched
@@ -847,7 +847,7 @@ function MobileFlow({
         />
       }
       bottomBar={
-        <PageFooter
+        <BottomToolbar
           actions={
             <Button icon={RiSearchLine} onPress={() => setSearched(true)}>
               Search
@@ -864,7 +864,7 @@ function MobileFlow({
           >
             Clear all
           </Button>
-        </PageFooter>
+        </BottomToolbar>
       }
       style={{ backgroundColor: theme.colors.backgroundSecondary }}
     >
@@ -1048,7 +1048,7 @@ export const CompactFlow: StoryObj<{ mode: HomeSearchMode }> = {
   argTypes: { mode: { control: 'select', options: ['rent', 'buy', 'stays', 'swap'] } },
   render: (args) => (
     <AppShell
-      header={null}
+      topToolbar={null}
       scroll="fixed"
       contentMaxWidth="none"
       panelLayout={{

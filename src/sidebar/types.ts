@@ -138,10 +138,12 @@ export interface SidebarItemProps {
   testID?: string;
 }
 
-/** A fixed header row whose search expands across the adjacent action slots. */
+/** A fixed top toolbar row whose search expands across the adjacent action slots. */
 export interface SidebarToolbarProps {
   actions?: ReadonlyArray<ReactNode>;
   search: {
+    /** Another search location owns the shared editor; keep only the toolbar trigger. */
+    triggerOnly?: boolean;
     value: string;
     onValueChange: (value: string) => void;
     open: boolean;
@@ -299,7 +301,7 @@ export interface SidebarLogoViewProps {
 export interface SidebarAccount {
   name: string;
   /**
-   * A second line: the email or handle. The card form (`teamPlacement="header"`
+   * A second line: the email or handle. The card form (`teamPlacement="topToolbar"`
    * puts the account at the foot) draws it under the name, and the menu heads
    * with the avatar, name and this line in that form.
    */
@@ -324,7 +326,7 @@ export interface SidebarAccount {
 /**
  * How an identity menu's trigger is drawn:
  *
- * - `switcher` the header's trigger: avatar, name and an up/down chevron, a
+ * - `switcher` the top toolbar's trigger: avatar, name and an up/down chevron, a
  *   hover pill drawn outside its box; the menu opens top-aligned
  * - `card`     the foot's card: a filled, rounded row with the avatar, name and
  *   second line, and a chevron chip; the menu opens bottom-aligned
@@ -333,7 +335,7 @@ export type SidebarIdentityForm = 'switcher' | 'card';
 
 export interface SidebarTeamMenuProps {
   team: SidebarTeam;
-  /** Defaults to `card`; a `Sidebar` with `teamPlacement="header"` draws `switcher`. */
+  /** Defaults to `card`; a `Sidebar` with `teamPlacement="topToolbar"` draws `switcher`. */
   form?: SidebarIdentityForm;
   collapsed?: boolean;
   /** Switcher form: suppresses the hover pill until the pointer next leaves (set after expanding). */
@@ -348,7 +350,7 @@ export interface SidebarTeamMenuProps {
 
 export interface SidebarUserMenuProps {
   account: SidebarAccount;
-  /** Defaults to `switcher`; a `Sidebar` with `teamPlacement="header"` draws `card`. */
+  /** Defaults to `switcher`; a `Sidebar` with `teamPlacement="topToolbar"` draws `card`. */
   form?: SidebarIdentityForm;
   collapsed?: boolean;
   /** Suppresses the hover pill until the pointer next leaves (set after expanding). */
@@ -361,7 +363,7 @@ export interface SidebarUserMenuProps {
   testID?: string;
 }
 
-export interface SidebarContextualHeader {
+export interface SidebarContextualTopToolbar {
   title: ReactNode;
   leading?: ReactNode;
   actions?: ReactNode;
@@ -369,18 +371,18 @@ export interface SidebarContextualHeader {
 
 export interface SidebarProps {
   /**
-   * Replaces the account/logo header row (logo, account, the collapse control). The panel still
-   * owns its fixed chrome and scroll area. `false` draws no header row at all.
+   * Replaces the account/logo top toolbar row (logo, account, the collapse control). The panel still
+   * owns its fixed chrome and scroll area. `false` draws no top toolbar row at all.
    */
-  header?: ReactNode | ((state: { collapsed: boolean }) => ReactNode);
+  topToolbar?: ReactNode | ((state: { collapsed: boolean }) => ReactNode);
   /**
-   * Replace the expanded PageHeader's identity and add actions, while keeping the sidebar's
+   * Replace the expanded TopToolbar's identity and add actions, while keeping the sidebar's
    * collapse or drawer-close control. The normal identity returns in a collapsed panel.
-   * `header` takes precedence when it replaces the whole row.
+   * `topToolbar` takes precedence when it replaces the whole row.
    */
-  contextualHeader?: SidebarContextualHeader;
+  contextualTopToolbar?: SidebarContextualTopToolbar;
   /**
-   * A sticky row UNDER the header, above the modes and quick search: the header (logo, account,
+   * A sticky row UNDER the top toolbar, above the modes and quick search: the top toolbar (logo, account,
    * collapse control) stays. A conversations sidebar puts its search and tools here.
    */
   toolbar?: ReactNode | ((state: { collapsed: boolean }) => ReactNode);
@@ -388,14 +390,14 @@ export interface SidebarProps {
   contentPadding?: number;
   /**
    * `center` is the preset that centres the logo, the destinations and the primary action as one
-   * group in the room above the persistent footer; `start` (default) pins the logo at the top and
-   * the primary action above the footer. Say `arrangement` for a part-by-part choice.
+   * group in the room above the persistent bottom toolbar; `start` (default) pins the logo at the top and
+   * the primary action above the bottom toolbar. Say `arrangement` for a part-by-part choice.
    */
   contentAlignment?: 'start' | 'center';
   /**
    * Where each part sits, overriding what `contentAlignment` implies: the logo pinned at the top
-   * or grouped with the destinations, the primary action pinned above the footer or grouped with
-   * them. The controls (collapse, mode toggle) are always pinned at the top and the `footer` at
+   * or grouped with the destinations, the primary action pinned above the bottom toolbar or grouped with
+   * them. The controls (collapse, mode toggle) are always pinned at the top and the `bottomToolbar` at
    * the bottom. Panel variant; a rail keeps its own column.
    */
   arrangement?: SidebarArrangement;
@@ -412,9 +414,9 @@ export interface SidebarProps {
   onScroll?: ScrollViewProps['onScroll'];
   /** Additional sticky bottom content inside the shared sidebar scroll viewport.
    * Receives the rendered state: true in a rail, false in a mobile panel.
-   * Existing account/theme/team controls remain; omit account when supplying your own account footer.
+   * Existing account/theme/team controls remain; omit account when supplying your own account bottom toolbar.
    */
-  footer?: ReactNode | ((state: { collapsed: boolean }) => ReactNode);
+  bottomToolbar?: ReactNode | ((state: { collapsed: boolean }) => ReactNode);
   /** Persistent primary action below destinations. Its label collapses to a named icon button. */
   primaryAction?: {
     label: string;
@@ -423,8 +425,8 @@ export interface SidebarProps {
     disabled?: boolean;
   };
   /**
-   * Where `primaryAction` sits. `bottom` (the default) is the sticky footer, below the destinations.
-   * `top` draws the same button in the fixed header, under the header row and `toolbar` and above the
+   * Where `primaryAction` sits. `bottom` (the default) is the sticky bottom toolbar, below the destinations.
+   * `top` draws the same button in the fixed top toolbar, under the top toolbar row and `toolbar` and above the
    * modes and search, so the app's main command (Compose, New post) leads the sidebar. `variant="rail"`
    * keeps it at the bottom.
    */
@@ -440,7 +442,7 @@ export interface SidebarProps {
   /** Primary navigation rows. */
   items?: SidebarNavItem[];
   /**
-   * A mode switcher under the header (Search / Computer): a vertical segmented
+   * A mode switcher under the top toolbar (Search / Computer): a vertical segmented
    * control of icon + label rows. Rendered when given; see `SidebarModeSwitcher`.
    */
   modes?: ReadonlyArray<SidebarMode>;
@@ -514,9 +516,9 @@ export interface SidebarProps {
   searchShortcut?: boolean;
   /** Names the quick-search button (`"Quick Search"` in English). */
   searchLabel?: string;
-  /** Names the search button in a flat `mobile` header (`"Search"` in English). */
+  /** Names the search button in a flat `mobile` top toolbar (`"Search"` in English). */
   searchButtonLabel?: string;
-  /** Placeholder. Defaults `"Search navigation…"`, or `"Search..."` in a flat `mobile` header. */
+  /** Placeholder. Defaults `"Search navigation…"`, or `"Search..."` in a flat `mobile` top toolbar. */
   searchPlaceholder?: string;
   /** Names the search field (`"Filter navigation"` in English). */
   filterLabel?: string;
@@ -527,7 +529,7 @@ export interface SidebarProps {
 
   /**
    * The brand at the top: a mark and/or a wordmark. In the panel it takes the
-   * header row beside the collapse control — the account switcher, if given
+   * top toolbar row beside the collapse control — the account switcher, if given
    * too, moves to its own row under it. The rail shows the mark above its
    * items.
    */
@@ -535,19 +537,19 @@ export interface SidebarProps {
   account?: SidebarAccount;
   team?: SidebarTeam;
   /**
-   * Which identity leads. `footer` (the default): the account switcher heads
+   * Which identity leads. `bottomToolbar` (the default): the account switcher heads
    * the panel and the team is the card at its foot — a product whose person
-   * comes first. `header`: the team (the workspace you are in) is the switcher
+   * comes first. `topToolbar`: the team (the workspace you are in) is the switcher
    * at the top and the account becomes the card at the foot — a workspace app,
    * where changing workspace is the first thing in the panel.
    */
-  teamPlacement?: 'header' | 'footer';
+  teamPlacement?: 'topToolbar' | 'bottomToolbar';
 
   /**
    * Labelled sections under the primary rows: each lists its own rows directly
    * (a "Recently viewed" list) and/or expandable folders (the AI chat's
    * "Repositories", a user's saved folders). One section or several, in order.
-   * Quick search filters them too. With a tree, the header and search stay put
+   * Quick search filters them too. With a tree, the top toolbar and search stay put
    * and only the rows scroll. Hidden while collapsed.
    */
   tree?: SidebarTree | ReadonlyArray<SidebarTree>;
@@ -784,9 +786,9 @@ export interface SidebarOnboardingCardProps {
   steps: ReadonlyArray<SidebarOnboardingStep>;
   /** Number of incomplete steps shown, in caller order. Default 2. */
   visibleCount?: number;
-  /** Opens the welcome flow from the header; without it the title is static. */
+  /** Opens the welcome flow from the top toolbar; without it the title is static. */
   onPress?: () => void;
-  /** Opens the full guide. Omit to hide the footer action. */
+  /** Opens the full guide. Omit to hide the bottom toolbar action. */
   onSeeAll?: () => void;
   /** Localized "See all" by default. */
   seeAllLabel?: string;

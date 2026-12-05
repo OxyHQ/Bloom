@@ -9,7 +9,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { tintedMenuSurface } from '../floating/menu-surface-tint';
 import { SurfacePaint } from '../surface/SurfacePaint';
 import { Button } from '../button/Button';
-import { PageHeader } from '../page-header/PageHeader';
+import { TopToolbar } from '../top-toolbar/TopToolbar';
 import { BlurIsland } from '../blur';
 import { TabBar, TabBarButton } from '../tab-bar';
 import { RiSearchLine } from '../icons/remix/RiSearchLine';
@@ -609,7 +609,7 @@ describe('a ButtonGroup with the lens material', () => {
   });
 });
 
-describe('a floating PageHeader', () => {
+describe('a floating TopToolbar', () => {
   it('draws its action group with the lens without a prop, and the bar presentation does not', () => {
     const actions = (
       <Button.Group accessibilityLabel="Header actions">
@@ -617,12 +617,12 @@ describe('a floating PageHeader', () => {
       </Button.Group>
     );
     // Floating: the window draws the group's lens over what moves behind it.
-    const floating = wrap(<PageHeader title="Inbox" actions={actions} />);
+    const floating = wrap(<TopToolbar title="Inbox" actions={actions} />);
     expect(floating.getAllByTestId('native-lens').length).toBeGreaterThan(0);
     expect(props()?.restBackdrop).toBeUndefined();
     floating.unmount();
     // A bar: the same lens, drawn in its place against the bar.
-    const bar = wrap(<PageHeader title="Inbox" presentation="bar" actions={actions} />);
+    const bar = wrap(<TopToolbar title="Inbox" presentation="bar" actions={actions} />);
     expect(bar.getAllByTestId('native-lens').length).toBeGreaterThan(0);
     expect(props()?.restBackdrop).toBeTruthy();
   });

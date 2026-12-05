@@ -419,6 +419,7 @@ export { RiReplay10Line } from './RiReplay10Line';
 export { RiReplay15Line } from './RiReplay15Line';
 export { RiReplay30Line } from './RiReplay30Line';
 export { RiReplay5Line } from './RiReplay5Line';
+export { RiReplyLine } from './RiReplyLine';
 export { RiResetLeftLine } from './RiResetLeftLine';
 export { RiResetRightLine } from './RiResetRightLine';
 export { RiRestaurantLine } from './RiRestaurantLine';

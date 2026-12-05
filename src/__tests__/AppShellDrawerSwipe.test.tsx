@@ -146,7 +146,7 @@ describe('AppShell drawerSwipe: off', () => {
           />,
         ),
       );
-      fireEvent.press(screen.getByTestId('shell-header-menu'));
+      fireEvent.press(screen.getByTestId('shell-top-toolbar-menu'));
       expect(onDrawerOpenChange).toHaveBeenCalledWith(true);
       expect(pans).not.toHaveBeenCalled();
     },

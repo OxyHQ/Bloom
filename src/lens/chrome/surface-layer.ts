@@ -55,7 +55,7 @@ export const sizeClassOf = (width: number): TSizeClass =>
 export const CHROME_METRICS = {
   // Circular glass button (search, FAB, toolbar circles, call buttons).
   circle: 56,
-  // Height of a capsule bar (compact header, segmented control, toolbar pill).
+  // Height of a capsule bar (compact top toolbar, segmented control, toolbar pill).
   bar: 52,
   // Gap between separate glass shapes and the window side.
   gap: 8,
