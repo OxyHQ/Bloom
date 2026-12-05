@@ -65,6 +65,8 @@ const families = readdirSync(join(packageRoot, 'src/entries'))
   .filter((file) => file.endsWith('.ts'))
   .map((file) => file.slice(0, -'.ts'.length))
   .filter((entry) => !slices.includes(entry))
+  // `/glass-presentation` is a policy helper (`glassPresentationOf`), not a family: no `controls/` module.
+  .filter((entry) => entry !== 'glass-presentation')
   .sort();
 /** Each chrome slice's module (`src/chrome/<module>.ts`) and the Bloom families only it draws. */
 const CHROME = {
