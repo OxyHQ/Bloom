@@ -118,6 +118,52 @@ describe('a pill Composer', () => {
   });
 });
 
+describe('the action of a Composer holding files', () => {
+  // An empty draft with something to send is send, not the microphone (React's `canSend`): attaching a file turns the voice
+  // button into send and removing it brings the microphone back, in the pill and in the chat layout alike.
+  for (const layout of ['pill', 'chat'] as const) {
+    it(`is send while a file waits and the draft is empty, and the microphone again without it (${layout})`, async () => {
+      const [draft, write] = $signal('');
+      const [files, setFiles] = $signal<{ id: string; name: string; kind: string }[]>([]);
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const dispose = mount(
+        () =>
+          Composer(
+            [draft, write],
+            $r(() => ({
+              layout,
+              expandOnFocus: layout === 'pill',
+              accessoryLabel: 'Add',
+              onAccessory: () => {},
+              onSubmit: () => {},
+              onMicrophone: () => {},
+              attachments: files(),
+            })) as never,
+          ),
+        host,
+      );
+      const label = (name: string) => host.querySelector(`button[aria-label="${name}"]`);
+      try {
+        expect(label('Voice message')).not.toBeNull();
+        expect(label('Send message')).toBeNull();
+        setFiles([{ id: 'a', name: 'photo.png', kind: 'image' }]);
+        await Promise.resolve();
+        expect(label('Voice message')).toBeNull();
+        const send = label('Send message') as HTMLButtonElement | null;
+        expect(send).not.toBeNull();
+        expect(send!.disabled).toBe(false);
+        setFiles([]);
+        await Promise.resolve();
+        expect(label('Voice message')).not.toBeNull();
+        expect(label('Send message')).toBeNull();
+      } finally {
+        dispose();
+      }
+    });
+  }
+});
+
 describe('the screen focus', () => {
   it('runs when the screen is in front, its cleanup when it is not, and again on return', async () => {
     const log: string[] = [];

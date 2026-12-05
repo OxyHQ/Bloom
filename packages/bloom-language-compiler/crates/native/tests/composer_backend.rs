@@ -140,3 +140,21 @@ fn the_pill_draws_its_states_in_the_slots_the_options_name() {
     assert_eq!(view.matches("val above = above").count(), 2, "{view}");
     assert_eq!(view.matches("val recordingRow = recordingRow").count(), 2, "{view}");
 }
+
+/// With files waiting the action is send, not the microphone: the composer hands the bar whether it holds attachments
+/// (`hasAttachments`), and the bar's three choices (the app's empty action, the microphone, a disabled send) read it.
+#[test]
+fn a_composer_with_files_hands_the_bar_whether_it_holds_attachments() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui");
+    let view = std::fs::read_to_string(root.join("PortableComposer.generated.kt")).unwrap();
+    assert_eq!(view.matches("message.isEmpty() && !hasAttachments").count(), 3, "{view}");
+    assert_eq!(view.matches("PortableMessageAction(draft.value, hasAttachments,").count(), 4, "{view}");
+    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden");
+    let with = std::fs::read_to_string(golden.join("composer_states.kt")).unwrap();
+    assert!(with.contains("hasAttachments = files.isNotEmpty()"), "{with}");
+    // The chat layout's attachments are the stack's own rows; the bar still learns that it holds some.
+    let chat = std::fs::read_to_string(golden.join("composer_parts.kt")).unwrap();
+    assert!(chat.contains("hasAttachments = files.isNotEmpty()"), "{chat}");
+    let without = std::fs::read_to_string(golden.join("chat_composer.kt")).unwrap();
+    assert!(without.contains("hasAttachments = false"), "{without}");
+}

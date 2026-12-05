@@ -5773,6 +5773,8 @@ impl<'a> Emitter<'a> {
                     };
                     if chain.name == "Composer" {
                         self.composer_slots = self.composer_pill_slots(chain.call, indent + 1);
+                    } else if let Some(held) = self.composer_attachments_held(chain.call) {
+                        self.composer_slots.insert("hasAttachments".into(), held);
                     }
                     if extras.is_empty() {
                         let drawn = self.view_expr(&view, indent, outer);
@@ -5780,6 +5782,7 @@ impl<'a> Emitter<'a> {
                         drawn
                     } else {
                         let bar = self.view_expr(&view, indent + 1, outer);
+                        self.composer_slots.clear();
                         // Suggestions, a banner and the attachments over the bar, as one stack.
                         let p = pad(indent);
                         Some(format!(
@@ -7777,6 +7780,13 @@ impl<'a> Emitter<'a> {
                     children.push(&a.value);
                     continue;
                 }
+                // Whether the composer holds files to send (the `attachments` option, non-empty): the action is then send even with an
+                // empty draft. The slots hold it as the Kotlin condition; with no `attachments` option it is `false`.
+                ("PortableComposer", Some("hasAttachments")) => {
+                    let held = self.composer_slots.get("hasAttachments").cloned();
+                    args.push(format!("hasAttachments = {}", held.unwrap_or_else(|| "false".to_string())));
+                    continue;
+                }
                 // A composer's own parts (`leading`, `modeControl`, `trailing`, `emptyAction`): a view held as a
                 // composable lambda, or `null` when the option is not given.
                 (
@@ -9060,6 +9070,17 @@ impl<'a> Emitter<'a> {
         out
     }
 
+    /// Whether a composer's `attachments` option holds files, as a Kotlin condition (`attachments.isNotEmpty()`), or `None` when the
+    /// composer has no such option: what makes its action send while the draft is empty.
+    fn composer_attachments_held(&mut self, call: &Call) -> Option<String> {
+        let Some(ExprKind::Record(fields)) = call.args.get(1).map(|a| &a.value.kind) else { return None };
+        let files = fields.iter().find_map(|f| match f {
+            RecordEntry::Field { key, value } if key.name == "attachments" => Some(value),
+            _ => None,
+        })?;
+        Some(format!("{}.isNotEmpty()", wrap_postfix(&self.expr(files))))
+    }
+
     /// The slots a pill `Composer`'s options draw: `attachments` (the app's list of structs, with `onRemoveAttachment`) as the
     /// tile row in the card, `suggestions` (with `onSelectSuggestion`) over the card, and `recording` (a Bool, with `levels` and
     /// `onCancelRecording`, `onStopRecording`, `onSendRecording`) as the row that takes the field's place.
@@ -9077,6 +9098,9 @@ impl<'a> Emitter<'a> {
             })
         };
         let p = pad(indent);
+        if let Some(held) = self.composer_attachments_held(call) {
+            slots.insert("hasAttachments".into(), held);
+        }
         if let Some(files) = find("attachments") {
             let rows = self.struct_list(files, "ComposerTile", &["id", "name", "kind", "src"], "attachments");
             let remove = find("onRemoveAttachment").map(|r| self.handler(r));
