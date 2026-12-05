@@ -44,19 +44,19 @@ echo "device $ANDROID_SERIAL: ${W}x${H}, $(a shell getprop ro.product.model | tr
 frames() { # prints: frames janky p50 p90 p95 p99
   local t; t=$(a shell dumpsys gfxinfo "$PKG")
   printf '%s %s %s %s %s %s\n' \
-    "$(grep -m1 'Total frames rendered' <<<"$t" | grep -o '[0-9]*' | head -1)" \
+    "$(grep -m1 'Total frames rendered' <<<"$t" | sed -E 's/.*: ([0-9]+).*/\1/')" \
     "$(grep -m1 'Janky frames' <<<"$t" | sed -E 's/.*: ([0-9]+) .*/\1/')" \
-    "$(grep -m1 '50th percentile' <<<"$t" | grep -o '[0-9]*' | head -1)" \
-    "$(grep -m1 '90th percentile' <<<"$t" | grep -o '[0-9]*' | head -1)" \
-    "$(grep -m1 '95th percentile' <<<"$t" | grep -o '[0-9]*' | head -1)" \
-    "$(grep -m1 '99th percentile' <<<"$t" | grep -o '[0-9]*' | head -1)"
+    "$(grep -m1 '50th percentile' <<<"$t" | sed -E 's/.*: ([0-9]+)ms.*/\1/')" \
+    "$(grep -m1 '90th percentile' <<<"$t" | sed -E 's/.*: ([0-9]+)ms.*/\1/')" \
+    "$(grep -m1 '95th percentile' <<<"$t" | sed -E 's/.*: ([0-9]+)ms.*/\1/')" \
+    "$(grep -m1 '99th percentile' <<<"$t" | sed -E 's/.*: ([0-9]+)ms.*/\1/')"
 }
-recomposed() { a logcat -d -s BloomRecompose:V 2>/dev/null | grep -o 'BloomRecompose: [A-Za-z]*' | sort | uniq -c | awk '{printf "%s=%s ", $3, $1}'; }
+recomposed() { a logcat -d -s BloomRecompose:V 2>/dev/null | grep -o 'BloomRecompose: [A-Za-z]*' | sort | uniq -c | awk '{printf "%s=%s ", $3, $1}' || true; }
 reset() { a shell dumpsys gfxinfo "$PKG" reset >/dev/null; a logcat -c || true; }
 
 field_center() { # the centre of the first EditText, "x y"
   a shell uiautomator dump /sdcard/perf-pixel.xml >/dev/null
-  a shell cat /sdcard/perf-pixel.xml | tr '>' '\n' | grep 'EditText' | head -1 | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' | awk '{printf "%d %d", ($1+$3)/2, ($2+$4)/2}'
+  a shell cat /sdcard/perf-pixel.xml | tr '>' '\n' | grep 'EditText' | head -1 | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' | awk '{printf "%d %d\n", ($1+$3)/2, ($2+$4)/2}'
 }
 
 session() { # session <label> <route> <run> <apk>
@@ -76,8 +76,12 @@ session() { # session <label> <route> <run> <apk>
   echo "$label $route $run scroll $(frames) | $(recomposed)" >>"$out/rows"
   read -r fx fy < <(field_center)
   reset
-  a shell input tap "$fx" "$fy"
-  sleep 1.5
+  # A first tap may not focus the field (the page is still settling): tap again until the keyboard is up.
+  for _ in 1 2 3 4; do
+    a shell input tap "$fx" "$fy"
+    sleep 1.5
+    a shell dumpsys input_method | grep -q 'mInputShown=true' && break
+  done
   for i in 1 2 3 4 5; do
     a shell input text 'a%sline%sof%stext%sthat%sfills%sthe%scomposer%sfield%sacross%sseveral%slines%s'
     sleep 0.3
