@@ -157,10 +157,7 @@ internal val LocalTopToolbarPlacement = staticCompositionLocalOf { ChromePlaceme
 /** Set by the top toolbar to its edge when that is `soft` or `softToolbar`: the screen's chrome fades the content ([softEdges]). */
 internal val LocalSoftEdge = staticCompositionLocalOf<androidx.compose.runtime.MutableState<ScrollEdge?>?> { null }
 
-private fun smoothstep(t: Float): Float {
-  val x = t.coerceIn(0f, 1f)
-  return x * x * (3f - 2f * x)
-}
+// The soft edge profile is `smoothstep` of SuggestionStackMotion.kt (the same curve, clamped to 0..1).
 
 /**
  * The content taken to transparent at the top ([topFrom] to [topTo]: clear above `from`, whole below `to`) and at the bottom
