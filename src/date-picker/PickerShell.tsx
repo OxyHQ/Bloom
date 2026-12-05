@@ -44,8 +44,11 @@ export function PickerShell({
   testID,
   trailingIcon,
   sideOffset = 4,
+  onWarm,
   children,
 }: {
+  /** Pointer over, press down on or focus of the trigger: an open is likely. */
+  onWarm?: () => void;
   /** A glyph after the label (the meeting scheduler's chevron). */
   trailingIcon?: BloomIconComponent;
   /** Gap between trigger and popup. The pickers use 4, the scheduler 8. */
@@ -87,6 +90,9 @@ export function PickerShell({
           testID={testID}
           appearance="outline"
           tone="neutral"
+          onHoverIn={onWarm}
+          onPressIn={onWarm}
+          onFocus={onWarm}
         >
           {triggerText}
         </Button>
