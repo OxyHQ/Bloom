@@ -5378,7 +5378,14 @@ export interface ViewModifiers<Self> extends ViewNode, ScreenModifiers<Self> {
    * `.keyboardShortcut("k", "command", "textFields")`: a key of a physical keyboard that presses the view. `command` is Cmd on a Mac
    * and Ctrl elsewhere; the modifiers are held exactly; `textFields` lets it fire in a text field, `global` over a modal.
    */
-  keyboardShortcut(key: string, ...flags: ShortcutFlag[]): Self;
+  keyboardShortcut(
+    key: string,
+    a?: ShortcutFlag,
+    b?: ShortcutFlag,
+    c?: ShortcutFlag,
+    d?: ShortcutFlag,
+    e?: ShortcutFlag,
+  ): Self;
 }
 
 export interface StackView extends ViewModifiers<StackView> {
@@ -6022,6 +6029,8 @@ export interface ScrollViewNode extends ViewModifiers<ScrollViewNode> {
    * of it: a filter bar over a list, a composer under a chat.
    */
   safeAreaInset(edge: InsetEdge, view: ViewNode, spacing?: SpaceToken): ScrollViewNode;
+  /** The key its scroll position is stored under, so Back finds it where it was left. */
+  restorationKey(value: string): ScrollViewNode;
   /**
    * SwiftUI's `safeAreaBar`: a `safeAreaInset` that is a bar, with Bloom's
    * scroll edge scrim under it, so the content fades as it scrolls beneath.
@@ -6490,7 +6499,10 @@ interface ScrollAreaModifiers<Self> extends ViewModifiers<Self> {
  * Bloom `ScrollArea`: a scroll of its own (not the screen's) with Bloom's
  * scroll bar. Its box modifiers are a view around it, as a `ScrollView`'s are.
  */
-export type ScrollAreaView = ScrollAreaModifiers<ScrollAreaView>;
+export type ScrollAreaView = ScrollAreaModifiers<ScrollAreaView> & {
+  /** The key its scroll position is stored under, so Back finds it where it was left. */
+  restorationKey(value: string): ScrollAreaView;
+};
 
 /**
  * Bloom `ScrollSurface`: a `ScrollArea` on a surface, its ends fading into it,
