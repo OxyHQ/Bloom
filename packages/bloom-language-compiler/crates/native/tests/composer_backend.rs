@@ -40,7 +40,10 @@ fn every_circular_control_of_a_bar_has_the_bars_one_edge() {
     assert_eq!(view.matches(", controlEdge, onSubmit").count(), 3, "{view}");
     assert_eq!(view.matches(", islandEdge, onSubmit").count(), 1, "{view}");
     assert!(!view.contains("outerDiscEdge"), "the islands take the pill's measures, not a disc of their own");
-    assert!(view.contains("bloomFrame(minHeight = (compactInputHeight).toDouble())"), "the islands' capsule is as high as a pill: {view}");
+    assert!(
+        view.contains("bloomFrame(minHeight = (compactInputHeight).toDouble())"),
+        "the islands' capsule is as high as a pill: {view}"
+    );
     assert!(
         bar.contains("val outerDiscSize = Math.addExact(controlSize, Math.multiplyExact(2L, capsuleInset))"),
         "{bar}"

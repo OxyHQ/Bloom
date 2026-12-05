@@ -9,6 +9,7 @@ import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { decode } from '../../../scripts/visual-parity/png.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const serial = process.env.ANDROID_SERIAL;
@@ -59,6 +60,52 @@ check(Math.abs(startP - 8) <= 0.6 && Math.abs(startC - 8) <= 0.6, `and 8 dp from
 check(Math.abs(height(micC) - height(chat)) <= 1 && Math.abs(width(micC) - height(chat)) <= 1, `the islands' action is a circle as high as the capsule (${dp(width(micC)).toFixed(1)} x ${dp(height(micC)).toFixed(1)} dp)`);
 check(Math.abs(width(micP) - width(addP)) <= 1, `the pill's own mic is the pill's control size (${dp(width(micP)).toFixed(1)} dp)`);
 check(chat[2] - micC[2] <= 1, 'the action circle ends at the composer\'s end edge');
+// The action in each of its states is a circle of 52 dp, read in the glass's own pixels over the red page: the voice button of an empty draft, send with
+// text and stop while it streams (the glass kept the radius of its size's rung, 44, so at 52 it was a rounded square). The box is 52 dp across and no row
+// of its left edge is more than 2 px off the circle's.
+const shot = decode(execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }));
+const px = (x, y) => {
+  const k = (y * shot.width + x) * 4;
+  return [shot.data[k], shot.data[k + 1], shot.data[k + 2]];
+};
+const page = px(4, 400);
+const differs = ([r, g, b]) => Math.abs(r - page[0]) + Math.abs(g - page[1]) + Math.abs(b - page[2]) > 45;
+for (const [state, name] of [['voice', 'Dictate voice'], ['send', 'Send message'], ['stop', 'Stop generating']]) {
+  const node = out[name];
+  if (!node) {
+    check(false, `the ${state} action is on screen`);
+    continue;
+  }
+  let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (let y = node[1] - 3; y < node[3] + 3; y++)
+    for (let x = node[0] - 3; x < node[2] + 3; x++)
+      if (differs(px(x, y))) {
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+        y0 = Math.min(y0, y);
+        y1 = Math.max(y1, y);
+      }
+  const w = x1 - x0 + 1;
+  const h = y1 - y0 + 1;
+  const want = 52 * density;
+  check(Math.abs(w - want) <= 2 && Math.abs(h - want) <= 2, `${state}: the action's glass is ${dp(w).toFixed(1)} x ${dp(h).toFixed(1)} dp (52 wanted)`);
+  const r = Math.min(w, h) / 2;
+  const cx = x0 + w / 2;
+  const cy = y0 + h / 2;
+  let worst = 0;
+  for (let y = Math.ceil(y0 + r * 0.25); y <= Math.floor(y1 - r * 0.25); y++) {
+    let left = -1;
+    for (let x = x0 - 2; x <= x1; x++)
+      if (differs(px(x, y))) {
+        left = x;
+        break;
+      }
+    // (The glass may be a pixel taller than wide: an ellipse of the two half axes.)
+    const edge = cx - (w / 2) * Math.sqrt(Math.max(0, 1 - ((y + 0.5 - cy) / (h / 2)) ** 2));
+    worst = Math.max(worst, Math.abs(left - edge));
+  }
+  check(worst <= 2, `${state}: the action is a circle (no row of its edge is more than ${worst.toFixed(1)} px off, 2 allowed; a rounded square is 13)`);
+}
 adb('shell', 'am', 'force-stop', 'so.bloom.composerislands');
 rmSync(dir, { recursive: true, force: true });
 process.exit(failures.length ? 1 : 0);
