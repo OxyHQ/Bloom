@@ -224,7 +224,11 @@ impl Env {
             "@oxy.so/bloom-language/dom/reactive" => return runtime("reactive.ts"),
             "@oxy.so/bloom-language/dom/dev" => return Ok(Some("@dev/dev.ts".into())),
             // The standard library's navigator is the runtime's own on the DOM.
-            "./routing" if importer.contains("/.bloom/std/Bloom/") => return runtime("navigator.ts"),
+            "./routing"
+                if importer.starts_with(".bloom/std/Bloom/") || importer.contains("/.bloom/std/Bloom/") =>
+            {
+                return runtime("navigator.ts");
+            }
             _ => {}
         }
         if spec.starts_with("@oxy.so/bloom-language/router") {
@@ -1282,8 +1286,8 @@ pub fn serve(package: &Package, options: DevOptions) -> Result<bool, String> {
 mod tests {
     use super::*;
 
-    fn env(files: &[(&str, &str)]) -> (Env, PathBuf) {
-        let base = std::env::temp_dir().join(format!("bloom-devweb-{}-{}", std::process::id(), files.len()));
+    fn env(name: &str, files: &[(&str, &str)]) -> (Env, PathBuf) {
+        let base = std::env::temp_dir().join(format!("bloom-devweb-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         for (path, text) in files {
             let path = base.join(path);
@@ -1296,12 +1300,15 @@ mod tests {
 
     #[test]
     fn specifiers_resolve_as_the_production_bundle_does() {
-        let (env, base) = env(&[
-            ("Sources/A/View.bloom", "x"),
-            ("Sources/A/helper.ts", "export const a = 1;"),
-            ("Sources/A/data.json", "{}"),
-            (".bloom/std/Bloom/runtime.ts", "export {}"),
-        ]);
+        let (env, base) = env(
+            "specifiers",
+            &[
+                ("Sources/A/View.bloom", "x"),
+                ("Sources/A/helper.ts", "export const a = 1;"),
+                ("Sources/A/data.json", "{}"),
+                (".bloom/std/Bloom/runtime.ts", "export {}"),
+            ],
+        );
         let id = "Sources/B/Page.bloom";
         assert_eq!(env.resolve(id, "../A/View.bloom"), Ok(Some("Sources/A/View.bloom".into())));
         assert_eq!(env.resolve(id, "../A/helper"), Ok(Some("Sources/A/helper.ts".into())));
@@ -1315,10 +1322,12 @@ mod tests {
         assert_eq!(env.resolve(id, "../NativeBloomStorage"), Ok(Some("@dev/null.js".into())));
         assert!(env.resolve(id, "@oxy.so/bloom-language/router").unwrap_err().contains("React router"));
         assert!(env.resolve(id, "lodash").unwrap_err().contains("node_modules"));
-        assert_eq!(
-            env.resolve(".bloom/std/Bloom/Navigation.bloom", "./routing"),
-            Ok(Some("@rt/navigator.ts".into()))
-        );
+        // The standard library of a package at the mirror's root, and of one nested in it.
+        for importer in
+            [".bloom/std/Bloom/Navigation.bloom", "App/packages/x/.bloom/std/Bloom/Navigation.bloom"]
+        {
+            assert_eq!(env.resolve(importer, "./routing"), Ok(Some("@rt/navigator.ts".into())), "{importer}");
+        }
         // The runtime's own imports stay inside it.
         assert_eq!(env.resolve("@rt/index.ts", "./core"), Ok(Some("@rt/core.ts".into())));
         assert_eq!(env.resolve("@dev/client.ts", "./info.js"), Ok(Some("@dev/info.ts".into())));
@@ -1327,8 +1336,10 @@ mod tests {
 
     #[test]
     fn a_web_fork_is_the_file_the_page_reads() {
-        let (env, base) =
-            env(&[("a.ts", "1"), ("a.web.ts", "2"), ("Sources/V.bloom", "x"), ("Sources/V.web.bloom", "y")]);
+        let (env, base) = env(
+            "fork",
+            &[("a.ts", "1"), ("a.web.ts", "2"), ("Sources/V.bloom", "x"), ("Sources/V.web.bloom", "y")],
+        );
         assert!(env.file_of("a.ts").ends_with("a.web.ts"));
         assert!(env.file_of("Sources/V.bloom").ends_with("V.web.bloom"));
         let _ = std::fs::remove_dir_all(base);
