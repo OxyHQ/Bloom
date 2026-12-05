@@ -75,4 +75,13 @@ fn a_tab_carries_its_badge() {
     assert!(text.contains("icon = \"robot2\").badge(TabBadge__dot)"), "{text}");
     assert!(text.contains(".badge(TabBadge__count(3L).tinted(TabBadgeTone.info))"), "{text}");
     assert!(text.contains("icon = \"sparkling\"),"), "the first tab has no badge: {text}");
+    // `Route` has a case with associated values, so it is a sealed interface and each tab's route a subtype of it: a tab that carries a badge (a call of
+    // its own, with no expected type) is a `Tab<Route.Gemies>`, which has to fit the stack's `List<Tab<Route>>`: `Tab` is covariant.
+    assert!(text.contains("sealed interface Route"), "{text}");
+    let navigation = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("runtime/android/so/oxy/bloom/ui/Navigation.kt"),
+    )
+    .expect("Navigation.kt");
+    assert!(navigation.contains("class Tab<out T>("), "Tab is invariant in its route");
 }

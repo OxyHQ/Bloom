@@ -2,6 +2,9 @@ public enum Route: Routable {
   case alia
   case gemies
   case activity
+  // A case with associated values makes `Route` a sealed interface on Kotlin: each tab's route is then a subtype of it (`Route.Gemies`), and a
+  // tab's `.badge` has to give back a `Tab` that still fits the stack's `[Tab<Route>]`.
+  case detail(id: String)
 }
 
 public struct App: View {
@@ -19,6 +22,7 @@ public struct App: View {
       case .alia: Page(name: "Alia page")
       case .gemies: Page(name: "Gemies page")
       case .activity: Page(name: "Activity page")
+      case .detail(let id): Page(name: "Detail \(id)")
       }
     }
     .tabBarStyle(.bare)

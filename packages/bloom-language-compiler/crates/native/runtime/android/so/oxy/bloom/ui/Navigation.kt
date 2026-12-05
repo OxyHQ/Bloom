@@ -97,8 +97,11 @@ fun interface RouteTable {
   fun route(segments: List<String>): Any?
 }
 
-/** A tab of a `NavigationStack`: its route, title and icon name. */
-class Tab<T>(val route: T, val title: String, val icon: String, val marker: TabBadge? = null) {
+/**
+ * A tab of a `NavigationStack`: its route, title and icon name. `out T`: a tab of one case (`Route.Notifications`, a subtype of the sealed `Route` an enum
+ * with associated values becomes) is a tab of the route type, so `Tab(route: Route.notifications, …).badge(.dot)` fits the stack's `[Tab<Route>]` beside the others.
+ */
+class Tab<out T>(val route: T, val title: String, val icon: String, val marker: TabBadge? = null) {
   /** `Tab(...).badge(.dot)`: the tab with a badge on it (`null` takes it off). */
   fun badge(badge: TabBadge?): Tab<T> = Tab(route, title, icon, badge)
 }
