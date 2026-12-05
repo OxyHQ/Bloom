@@ -23,8 +23,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -167,16 +166,18 @@ fun PullToRefresh(
 @Composable
 private fun RefreshArc(color: Color, progress: Float, spin: Boolean) {
   val turn = rememberInfiniteTransition(label = "refresh")
-  val angle by turn.animateFloat(0f, 360f, infiniteRepeatable(tween(1332, easing = LinearEasing)), label = "angle")
-  val sweep by turn.animateFloat(20f, 270f, infiniteRepeatable(tween(666, easing = LinearEasing), RepeatMode.Reverse), label = "sweep")
-  val rotation = if (spin) angle else progress * 288f - 90f
-  val arc = if (spin) sweep else 288f * progress * 0.8f
+  // The spinning angle and sweep change every frame: they are read in the layer and the draw scope, never while composing.
+  val angle = turn.animateFloat(0f, 360f, infiniteRepeatable(tween(1332, easing = LinearEasing)), label = "angle")
+  val sweep = turn.animateFloat(20f, 270f, infiniteRepeatable(tween(666, easing = LinearEasing), RepeatMode.Reverse), label = "sweep")
   Canvas(
     Modifier
       .size(ARC_RADIUS * 2 + ARC_STROKE)
-      .rotate(rotation)
-      .alpha(if (spin) 1f else (0.3f + 0.7f * progress)),
+      .graphicsLayer {
+        rotationZ = if (spin) angle.value else progress * 288f - 90f
+        alpha = if (spin) 1f else (0.3f + 0.7f * progress)
+      },
   ) {
+    val arc = if (spin) sweep.value else 288f * progress * 0.8f
     val stroke = ARC_STROKE.toPx()
     val inset = stroke / 2f
     drawArc(

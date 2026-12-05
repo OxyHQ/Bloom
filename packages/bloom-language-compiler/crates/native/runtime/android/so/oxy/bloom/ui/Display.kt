@@ -29,7 +29,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -74,7 +74,8 @@ fun Skeleton(
   leading: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
   modifier: Modifier = Modifier,
 ) {
-  val opacity = (LocalShimmer.current ?: rememberShimmer()).value
+  // The shimmer's opacity is read in the layer (draw), not here: it changes every frame, and a skeleton must not recompose for that.
+  val shimmer = LocalShimmer.current ?: rememberShimmer()
   val form = when (shape) {
     "circle" -> CircleShape
     "pill" -> RoundedCornerShape(percent = 50)
@@ -90,7 +91,7 @@ fun Skeleton(
     else -> Font.body.lineHeight.value
   }
   val line = if (shape == "text") Modifier.height(lineHeight.dp) else Modifier
-  Box(modifier.then(line).alpha(opacity).clip(form).background(Colors.mutedFill).clearAndSetSemantics { })
+  Box(modifier.then(line).graphicsLayer { alpha = shimmer.value }.clip(form).background(Colors.mutedFill).clearAndSetSemantics { })
 }
 
 /** `SkeletonGroup { … }`: the shapes of what is loading, announced once as `label`, pulsing together. */
