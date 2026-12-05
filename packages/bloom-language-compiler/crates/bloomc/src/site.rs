@@ -69,7 +69,6 @@ const RESERVED_DIRS: &[&str] = &["resources", "fonts"];
 
 impl Site {
     /// A site that says only its name and where it is served from.
-    #[cfg(test)]
     pub fn plain(name: &str, base: &str) -> Site {
         Site {
             name: name.to_string(),

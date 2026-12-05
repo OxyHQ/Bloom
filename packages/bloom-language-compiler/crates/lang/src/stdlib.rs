@@ -89,6 +89,11 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("routing-expo.ts", include_str!("../../../stdlib/Bloom/routing-expo.ts")),
     ("router.ts", include_str!("../../../stdlib/Bloom/router.ts")),
     ("models.ts", include_str!("../../../stdlib/Bloom/models.ts")),
+    // Its durable store on Android and iOS (SQLite), a file of its own so that the web's
+    // (`.web.ts`) carries none of expo-sqlite, its devtools hook or the SQLite persister.
+    ("data-store.ts", include_str!("../../../stdlib/Bloom/data-store.ts")),
+    ("data-store.web.ts", include_str!("../../../stdlib/Bloom/data-store.web.ts")),
+    ("data-sql.ts", include_str!("../../../stdlib/Bloom/data-sql.ts")),
     // The document picker: Bloom's native module, or the app's installed one during a port;
     // a hidden file input on the web (not `documents.ts`: a case-blind file system reads it as
     // `Documents.ts`).

@@ -318,6 +318,8 @@ struct Emitter<'a> {
     dom: Option<dom::DomView>,
     /// What the file imports from the DOM runtime (`@oxy.so/bloom-language/dom`).
     dom_imports: BTreeSet<String>,
+    /// `Options::devtools`: where this file's nodes and views are, for their origins (`dom.rs`).
+    dev_site: Option<dom::DevSite>,
     /// The extern modules' namespaces (`crate::externs`), each to its specifier: a read of
     /// `__extern0.a` is the name `__extern0$a`, imported alone (`extern_imports`).
     extern_modules: HashMap<String, String>,
@@ -330,7 +332,7 @@ struct Emitter<'a> {
     default_imports: BTreeMap<String, BTreeSet<String>>,
 }
 
-pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, options: &Options) -> Emitted {
+pub fn emit(file: &File, ck: &CheckResult, source: &str, filename: &str, options: &Options) -> Emitted {
     let names: HashSet<String> = ck.locals.iter().map(|l| l.name.clone()).collect();
     let mut defaults = HashMap::default();
     for item in &file.items {
@@ -489,6 +491,7 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
             .collect(),
         dom: None,
         dom_imports: BTreeSet::new(),
+        dev_site: dom::DevSite::of(options, filename, source),
         extern_modules: HashMap::default(),
         extern_imports: BTreeMap::new(),
         own_bindings: HashSet::default(),
@@ -1097,6 +1100,17 @@ impl<'a> Emitter<'a> {
             // The React interop host's names (`$reactView`) are `/dom/react`'s.
             let (react, values): (Vec<&String>, Vec<&String>) =
                 values.into_iter().partition(|n| crate::dom_runtime::REACT_NAMES.contains(&n.as_str()));
+            // The development tools' (`$devAt`) are `/dom/dev`'s, which only `bloom dev web` serves.
+            let (dev, values): (Vec<&String>, Vec<&String>) =
+                values.into_iter().partition(|n| crate::dom_runtime::DEV_NAMES.contains(&n.as_str()));
+            if !dev.is_empty() {
+                let names: Vec<&str> = dev.iter().map(|n| n.as_str()).collect();
+                out.s(&format!(
+                    "import {{ {} }} from {};\n",
+                    names.join(", "),
+                    string_literal(crate::dom_runtime::DEV)
+                ));
+            }
             if !react.is_empty() {
                 let names: Vec<&str> = react.iter().map(|n| n.as_str()).collect();
                 out.s(&format!(
