@@ -463,6 +463,37 @@ are round, there is no handle and it is one fill.
   `preventAutoHide()`, by `hide()`. Not written because whether the `.task` that calls `preventAutoHide()` runs before the first draw
   decides the semantics, and that needs a device measurement this branch did not make.
 
+### The welcome deck's opening is magnetic and keeps its text (2026-12-05)
+
+Measured by the Gemies app on an emulator (`docs/native-migration.md`, "la baraja `SuggestionStack` no es magnética"): the deck rested half
+open after a drag back (the touch on the open deck switched the snap off), the snap looked at the position only and ran a second animation
+after the page's own fling, the container changed height during a gesture, and a card lost its text half way (the cover faded out over
+0 to 0.5 of the opening and the detail in over 0.42 to 0.95) while the detail of the first card, which slid down inside it without being
+clipped, painted over the card beneath.
+
+On Kotlin (`SuggestionStack.kt`, `SuggestionStackMotion.kt`): one progress (0 folded, 1 open, from the scroll offset) drives the stack's fan,
+the cards' width, and the cover and the detail of each card (`detailAt`: a smoothstep over 0.22 to 0.48 of the opening, the cover is
+`1 - detail`, so their opacities add up to one and the two overlap for a quarter of the opening only); a card clips what it holds to its own
+bounds; the container is the page's natural height at all times. The opening between 0 and `stop` is a fling behaviour of its own
+(`DeckFling`): a release (a fling that starts inside it or would land in it) glides to 0 or `stop` in one critically damped spring that
+carries the finger's velocity on and never leaves its range, the end chosen from the position and the velocity (`snapTarget`: above 120 dp/s the
+direction, below it where the page is heading 150 ms on, nearer end); past `stop` the page's own fling runs untouched (`flingIsFree`). A page
+left between the ends some other way (cancelled or interrupted gesture, an accessibility scroll action) glides to the nearer end once it has
+been still for 60 ms; a normal release never reaches it. The draw phase reads the progress (`graphicsLayer` blocks): nothing recomposes per frame,
+only when the deck crosses its open threshold.
+
+Checked: `scripts/suggestion-stack-conformance.sh` (163 checks: the ramps, the release rules, the earlier `motion.ts` numbers) and
+`scripts/suggestion-deck-device.mjs` on an emulator (125 checks over `tests/suggestion-deck`: slow drags short of and past the middle, flicks
+both ways, drags back 400, 560, 700 and 1500 px after opening, a finger held at four positions and let go, held back from the open deck, a touch
+interrupting the glide, a press on the cover, a fling inside the open deck, a fast fling back into the opening; each rests on an end, runs one
+animation after its release, never runs the safety net's settle, moves one way only after the release, and leaves the cover in the
+accessibility tree exactly while the deck is folded). The runtime logs each frame and each release under the tag `BloomDeck` when it is set
+to VERBOSE (`setprop log.tag.BloomDeck VERBOSE`): the test reads those lines, because an emulator draws in software (4 to 7 frames in 400 to
+800 ms after a release) and cannot show whether a phone holds 60 or 120 frames a second. **Not measured: the smoothness on a phone** (the fling
+is a spring on the scroll state, the layers are in the draw phase, nothing is recomposed per frame; whether it holds the display's rate is for
+the phone). The same emulator run against the earlier runtime (with only the log added) fails 16 of 125 checks: five gestures rest between
+the ends (scroll 64 to 304 dp of 311, progress 0.44 to 1.0).
+
 ### Not asked for here
 
 `ColorPreset` cannot be made from a string, so an app that stores the person's accent as a name maps it
