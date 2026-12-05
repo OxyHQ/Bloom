@@ -679,7 +679,8 @@ fun TopToolbar(
   val pushed = LocalPushedScreen.current
   // A screen pushed over another draws Back by itself (SwiftUI's navigation bar does): the screen's
   // own `.onBack` when it has one, else the stack's, unless `.navigationBarBackButtonHidden()`.
-  val back: (() -> Unit)? = onBack ?: if (pushed && !backHidden) ::dismiss else null
+  val hidden = backHidden || LocalBackHidden.current
+  val back: (() -> Unit)? = onBack ?: if (pushed && !hidden) ::dismiss else null
   val lift = if (pushed) m.pushedLift else 0.dp
   val foot = if (pushed) m.pushedFoot else 0.dp
   val scroll = LocalScreenScroll.current
@@ -1148,11 +1149,15 @@ fun ScreenChrome(
   bottomToolbarScrollEdge: ScrollEdge = ScrollEdge.auto,
   progressiveTopToolbar: Boolean = topToolbar != null,
   underlay: (@Composable () -> Unit)? = null,
+  // `.navigationBarBackButtonHidden(…)` on the screen's root: no top toolbar within the screen draws the stack's Back.
+  backHidden: Boolean = false,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
+  val hide = backHidden || LocalBackHidden.current
+  val reaching: @Composable () -> Unit = { CompositionLocalProvider(LocalBackHidden provides hide, content = content) }
   if (underlay == null) {
-    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, progressiveTopToolbar = progressiveTopToolbar, modifier = modifier, content = content)
+    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, progressiveTopToolbar = progressiveTopToolbar, modifier = modifier, content = reaching)
     return
   }
   val host = LocalScreenUnderlay.current
@@ -1162,11 +1167,11 @@ fun ScreenChrome(
       host.value = { latest() }
       onDispose { host.value = null }
     }
-    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, progressiveTopToolbar = progressiveTopToolbar, modifier = modifier, content = content)
+    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, progressiveTopToolbar = progressiveTopToolbar, modifier = modifier, content = reaching)
   } else {
     Box(Modifier.fillMaxSize()) {
       ScreenUnderlay(underlay)
-      ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, progressiveTopToolbar = progressiveTopToolbar, modifier = modifier, content = content)
+      ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, progressiveTopToolbar = progressiveTopToolbar, modifier = modifier, content = reaching)
     }
   }
 }
@@ -1217,6 +1222,12 @@ private fun ScreenChromeBody(
     )
   }
 }
+
+/**
+ * Set by a screen's chrome whose root says `.navigationBarBackButtonHidden(true)`: the top toolbars within it (the screen's own, its default one
+ * and one a view of the app draws) draw no Back of the stack's, as SwiftUI's modifier hides the navigation bar's whichever view draws it.
+ */
+internal val LocalBackHidden = staticCompositionLocalOf { false }
 
 /** Set by a chrome for the screens within it: one with a top toolbar of its own tells it, and the outer chrome's default toolbar is not drawn. */
 internal val LocalInnerTopToolbar = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }

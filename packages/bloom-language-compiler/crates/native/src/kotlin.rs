@@ -6849,6 +6849,8 @@ impl<'a> Emitter<'a> {
                 // `.navigationBarBackButtonHidden()`: a pushed screen draws no Back of its own.
                 "navigationBarBackButtonHidden" => {
                     let v = call.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value));
+                    // The top toolbars within the screen draw no Back of the stack's either (`ScreenChrome`'s `backHidden`).
+                    own.push(format!("backHidden = {v}"));
                     args.push(format!("backHidden = {v}"));
                 }
                 "topToolbar" => match call.args.first().map(|a| &a.value) {
@@ -6948,6 +6950,11 @@ impl<'a> Emitter<'a> {
                                             let v = self.expr(&a.value);
                                             args.push(format!("backLabel = {v}"));
                                         }
+                                    }
+                                    // `TopToolbar(…).navigationBarBackButtonHidden()`: this toolbar draws no Back of the stack's.
+                                    "navigationBarBackButtonHidden" => {
+                                        let v = c.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value));
+                                        args.push(format!("backHidden = {v}"));
                                     }
                                     // The floating Android row has an inline title. A large title
                                     // needs a collapsing layout this renderer does not provide.
