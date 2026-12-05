@@ -12,7 +12,7 @@ const check = (name, ok, detail) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${nam
 for (const width of [1280, 390]) for (const route of ['/@mira', '/@pepe', '/c/preview-group']) {
   const p = await b.newPage({ viewport: { width, height: width < 600 ? 844 : 800 }, deviceScaleFactor: 1 });
   await p.addInitScript(() => localStorage.setItem('bloom.kv:gemies.preferences:previewSession', 'true'));
-  await p.goto('http://localhost:4317' + route); await p.waitForTimeout(2500);
+  await p.goto((process.env.BASE ?? 'http://localhost:4317') + route); await p.waitForTimeout(2500);
   const sample = () => p.evaluate(() => {
     const bar = [...document.querySelectorAll('.bl-chat-pane .bl-top-toolbar')].find((t) => !t.hasAttribute('data-empty') && t.getBoundingClientRect().height > 0);
     if (!bar) return null;
@@ -22,7 +22,7 @@ for (const width of [1280, 390]) for (const route of ['/@mira', '/@pepe', '/c/pr
     const visual = bar.querySelector('.bl-top-toolbar-visual');
     const pane = document.querySelector('.bl-chat-pane') ?? bar.closest('.bl-top-toolbar-screen');
     const pr = pane.getBoundingClientRect();
-    return { bar: box(bar), controls, title: title && visual && visual.getBoundingClientRect().width > 0 ? box(title) : null, paneCx: pr.left + pr.width / 2, position: getComputedStyle(bar).position };
+    return { bar: box(bar), controls, title: title && visual && visual.getBoundingClientRect().width > 0 ? box(title) : null, paneCx: pr.left + (pr.width - (parseFloat(getComputedStyle(document.querySelector('.bl-chat-shell')).getPropertyValue('--bl-pane-inset-end')) || 0)) / 2, position: getComputedStyle(bar).position };
   });
   const tag = `${width} ${route}`;
   const first = await sample();

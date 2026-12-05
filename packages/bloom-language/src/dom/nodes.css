@@ -1075,23 +1075,6 @@
   height: 100%;
   min-height: 0;
 }
-/* The screens of a card that bleeds to the window's edge (`--bl-pane-bleed`): what is drawn over the scroller stays inside the card (the toolbars, the room the
-   content leaves, the ambient under it), and only the scroller, its box and its bar, reach the edge. */
-.bl-chat-pane .bl-navigation-screens .bl-top-toolbar,
-.bl-chat-pane .bl-navigation-screens .bl-screen-bottom-toolbar {
-  margin-inline-end: var(--bl-pane-bleed, 0px);
-}
-.bl-chat-pane
-  .bl-navigation-screens
-  :is(.bl-top-toolbar-viewport, .bl-bottom-toolbar-viewport, .bl-underlaid)
-  > :is(.bl-scroll, .bl-vlist)
-  > * {
-  margin-inline-end: var(--bl-pane-bleed, 0px);
-  max-width: calc(100% - var(--bl-pane-bleed, 0px));
-}
-.bl-chat-pane .bl-navigation-screens .bl-underlay {
-  inset-inline-end: var(--bl-pane-bleed, 0px);
-}
 /* A stack that holds a scroll region gives way to the room it is in (Compose's Column measures its children within what it was given): it may shrink,
    and the region scrolls, instead of the stack taking the length of what the region holds and pushing the screen's bottom off the panel. */
 :is(.bl-v, .bl-h):has(.bl-vlist, .bl-scroll) {
@@ -1677,23 +1660,6 @@ body:has(> #root > .bl-chat-shell) {
     transform: none !important;
     border-radius: var(--bl-chat-pane-radius);
     margin: var(--bl-chat-pane-gap) var(--bl-chat-pane-gap) var(--bl-chat-pane-gap) 0;
-    /* The card is a decoration (its fill and radius); what scrolls in it is not clipped to it on the window's side: the screens reach the window's edge
-       (`--bl-pane-bleed`, the card's gap), so a wheel over the gap scrolls the panel and the scrollbar is at the window's edge, not inside the card. */
-    --bl-pane-bleed: var(--bl-chat-pane-gap);
-    overflow: visible;
-    clip-path: inset(
-      0 calc(-1 * var(--bl-pane-bleed)) 0 0 round var(--bl-chat-pane-radius) 0 0
-        var(--bl-chat-pane-radius)
-    );
-  }
-  .bl-chat-shell:dir(rtl) > .bl-chat-pane {
-    clip-path: inset(
-      0 0 0 calc(-1 * var(--bl-pane-bleed)) round 0 var(--bl-chat-pane-radius)
-        var(--bl-chat-pane-radius) 0
-    );
-  }
-  .bl-chat-pane > .bl-navigation-tabs {
-    margin-inline-end: calc(-1 * var(--bl-pane-bleed));
   }
   .bl-chat-shell[data-open="true"] > .bl-chat-shield {
     display: none;
@@ -4588,4 +4554,243 @@ body:has(> #root > .bl-chat-shell) {
   align-self: stretch;
   justify-self: stretch;
   min-height: 0;
+}
+
+/* ---- Document flow, the default for a screen the navigator draws (`docs/dom-web-app/screen-and-chrome.md`) -------------------------------------------------------
+   One main panel scrolls with the DOCUMENT: the browser's scrollbar, scroll restoration, address bar, find in page and a wheel anywhere in the window. The panel does not
+   move: its frame (the card: fill, radius, gap) is a fixed rectangle behind the content, and a fixed rectangle with a hole in the same shape hides whatever the content does
+   outside it. The toolbars and the composer are sticky over the content; the edge is not a mask on the content (that is in the document's coordinates and moves with it)
+   but the toolbar's and the composer's own layer: a backdrop blur under a mask, fixed to the bar. A root that fills the height (`.frame(maxHeight: .full)`) is the other
+   mode, bounded panels: each one a viewport with its own scroll (the rules above). The two are told apart by `html:not(:has(#root > .bl-fill-h))`. */
+html:not(:has(#root > .bl-fill-h)) #root:has(> .bl-chat-shell),
+html:not(:has(#root > .bl-fill-h)) #root > .bl-z:has(> .bl-chat-shell) {
+  block-size: auto;
+  min-block-size: 100vh;
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
+  min-block-size: 100dvh;
+}
+html:not(:has(#root > .bl-fill-h)) .bl-chat-shell {
+  --bl-frame-top: 0px;
+  --bl-frame-bottom: 0px;
+  --bl-frame-start: 0px;
+  --bl-frame-end: 0px;
+  --bl-frame-radius: 0px;
+  height: auto;
+  flex: 1 0 auto;
+  overflow: visible;
+  overflow-x: clip;
+}
+/* The frame: the card, fixed behind the content (the fill) and over it (a hole of the same shape in a veil of the page's colour). */
+html:not(:has(#root > .bl-fill-h)) .bl-chat-shell::before,
+html:not(:has(#root > .bl-fill-h)) .bl-chat-shell::after {
+  content: "";
+  position: fixed;
+  inset-block: var(--bl-frame-top) var(--bl-frame-bottom);
+  inset-inline: var(--bl-frame-start) var(--bl-frame-end);
+  border-radius: var(--bl-frame-radius);
+  pointer-events: none;
+  transition:
+    inset 200ms ease-out,
+    border-radius 200ms ease-out;
+}
+html:not(:has(#root > .bl-fill-h)) .bl-chat-shell::before {
+  z-index: 0;
+  background: var(--bl-chat-pane-fill);
+}
+html:not(:has(#root > .bl-fill-h)) .bl-chat-shell::after {
+  z-index: 2;
+  box-shadow: 0 0 0 100vmax var(--background);
+}
+html:not(:has(#root > .bl-fill-h)) .bl-chat-shell[data-open="true"] {
+  --bl-frame-top: var(--bl-chat-pane-gap);
+  --bl-frame-bottom: var(--bl-chat-pane-gap);
+  --bl-frame-start: var(--bl-chat-nav-width);
+  --bl-frame-end: calc(-1 * var(--bl-chat-nav-width));
+  --bl-frame-radius: var(--bl-chat-pane-radius);
+}
+@media (min-width: 768px) {
+  html:not(:has(#root > .bl-fill-h)) .bl-chat-shell,
+  html:not(:has(#root > .bl-fill-h)) .bl-chat-shell[data-open="true"] {
+    --bl-frame-top: var(--bl-chat-pane-gap);
+    --bl-frame-bottom: var(--bl-chat-pane-gap);
+    --bl-frame-start: var(--bl-chat-dock-width, 260px);
+    --bl-frame-end: var(--bl-chat-pane-gap);
+    --bl-frame-radius: var(--bl-chat-pane-radius);
+  }
+  html:not(:has(#root > .bl-fill-h)) .bl-chat-shell[data-collapsed="true"] {
+    --bl-frame-start: calc(var(--bl-chat-dock-width, 0px) + var(--bl-chat-pane-gap));
+  }
+}
+html:not(:has(#root > .bl-fill-h)) .bl-chat-shell > .bl-chat-nav {
+  position: sticky;
+  inset-block-start: 0;
+  align-self: start;
+  block-size: 100vh;
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
+  block-size: 100dvh;
+  z-index: 3;
+}
+html:not(:has(#root > .bl-fill-h)) .bl-chat-shell > .bl-chat-pane {
+  position: relative;
+  z-index: 1;
+  min-block-size: 100vh;
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
+  min-block-size: 100dvh;
+  margin: 0;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+  /* `clip` is not a scroller: the sticky bars still stick to the window, and what spills past the panel (a glow, the composer's foot) adds no scroll. */
+  overflow: clip;
+}
+html:not(:has(#root > .bl-fill-h)) .bl-chat-shell[data-open="true"] > .bl-chat-shield {
+  position: fixed;
+}
+/* The drawer is open on a narrow window: the page under it does not scroll. */
+@media (max-width: 767.98px) {
+  html:not(:has(#root > .bl-fill-h)):has(.bl-chat-shell[data-open="true"]) {
+    overflow: hidden;
+  }
+}
+/* The card's room: what the panel shows sits inside the frame, the screens between its top and bottom gap and its end gap. */
+html:not(:has(#root > .bl-fill-h)) .bl-chat-shell {
+  --bl-pane-inset-end: 0px;
+}
+@media (min-width: 768px) {
+  html:not(:has(#root > .bl-fill-h)) .bl-chat-shell {
+    --bl-pane-inset-end: var(--bl-chat-pane-gap);
+  }
+}
+html:not(:has(#root > .bl-fill-h)) .bl-chat-pane > .bl-navigation-tabs {
+  flex: 1 0 auto;
+  block-size: auto;
+  margin-block: var(--bl-frame-top) var(--bl-frame-bottom);
+  margin-inline-end: var(--bl-pane-inset-end);
+}
+html:not(:has(#root > .bl-fill-h)) .bl-chat-shell[data-open="true"] .bl-chat-pane > .bl-navigation-tabs {
+  margin-block: var(--bl-chat-pane-gap);
+}
+
+/* The screens are columns of the page: as high as their content and at least as high as the room the panel has. */
+html:not(:has(#root > .bl-fill-h)) .bl-navigation-tabs > .bl-navigation-screens {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  overflow: visible;
+}
+html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens > :is(.bl-z, .bl-top-toolbar-screen, .bl-bottom-toolbar-screen, .bl-underlaid, .bl-scroll, .bl-vlist),
+html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens :is(.bl-top-toolbar-viewport, .bl-bottom-toolbar-viewport, .bl-underlaid) > :is(.bl-scroll, .bl-vlist),
+html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens :is(.bl-z:not([style]) > :only-child, .bl-top-toolbar-viewport > :only-child):is(.bl-underlaid, .bl-top-toolbar-screen, .bl-bottom-toolbar-screen) {
+  flex: 1 0 auto;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+}
+html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens :is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen) {
+  height: auto;
+  flex: 1 0 auto;
+}
+html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens > .bl-z {
+  height: auto;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+/* The stacks that held a scroll region gave way to a bounded room: the page grows with its content instead. */
+html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens :is(.bl-v, .bl-h):has(.bl-vlist, .bl-scroll) {
+  flex-shrink: 0;
+}
+
+/* The chrome is sticky over the content, inside the frame. */
+html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens .bl-top-toolbar-screen > .bl-top-toolbar {
+  position: sticky;
+  inset-block-start: var(--bl-frame-top);
+  grid-row: 1 / -1;
+  align-self: start;
+}
+html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens .bl-bottom-toolbar-screen > .bl-screen-bottom-toolbar {
+  position: sticky;
+  inset-block-end: var(--bl-frame-bottom);
+  grid-row: 1 / -1;
+  align-self: end;
+}
+/* The edge is the bar's own layer, not a mask on the content: a soft edge is a blur of what is under the bar, faded by a mask, fixed to the bar. */
+html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens .bl-top-toolbar-viewport,
+html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens .bl-bottom-toolbar-viewport {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+html:not(:has(#root > .bl-fill-h)) .bl-top-toolbar[data-scroll-edge="softToolbar"]:not([data-presentation="content"])::before,
+html:not(:has(#root > .bl-fill-h)) .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scroll-edge="softToolbar"] > .bl-screen-bottom-toolbar::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: 0 0 calc(-1 * var(--bl-reading-transition));
+  -webkit-backdrop-filter: blur(var(--bl-progressive-edge-radius));
+  backdrop-filter: blur(var(--bl-progressive-edge-radius));
+  -webkit-mask-image: var(--bl-progressive-edge-mask);
+  mask-image: var(--bl-progressive-edge-mask);
+}
+html:not(:has(#root > .bl-fill-h)) .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scroll-edge="softToolbar"] > .bl-screen-bottom-toolbar::before {
+  inset: calc(-1 * var(--bl-reading-transition)) 0 0;
+  z-index: -1;
+}
+/* The page with something under it (`.underlay`: the ambient) keeps it where the window is, not where the page's content is. */
+html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens .bl-underlaid > .bl-underlay {
+  position: sticky;
+  inset: 0 auto auto 0;
+  inline-size: 100%;
+  block-size: 100vh;
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
+  block-size: 100dvh;
+  /* It takes no room of its own, and starts where the panel's room starts (the frame's top gap above it is not the panel's). */
+  margin-block-start: calc(-1 * var(--bl-frame-top, 0px));
+  margin-block-end: calc(-100vh + var(--bl-frame-top, 0px));
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
+  margin-block-end: calc(-100dvh + var(--bl-frame-top, 0px));
+  flex: none;
+}
+/* A bare tab bar floats over the screen at the window's bottom and takes no room of its own. */
+html:not(:has(#root > .bl-fill-h)) .bl-navigation-tabs > .bl-bottom-bar[data-appearance="bare"] {
+  position: sticky;
+  inset: auto 0 0 0;
+  z-index: 5;
+  height: 0;
+  align-items: flex-end;
+  pointer-events: none;
+  padding: 0 8px;
+}
+html:not(:has(#root > .bl-fill-h)) .bl-navigation-tabs > .bl-bottom-bar[data-appearance="bare"] > * {
+  pointer-events: auto;
+  margin-block-end: calc(max(16px, env(safe-area-inset-bottom, 0px)) + 24.6px);
+}
+/* A row a list scrolls to (`.scrollPosition`) lands below the toolbar, not under it. */
+html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens .bl-vlist [data-bl-id] {
+  scroll-margin-block-start: calc(var(--bl-top-toolbar-inset, 56px) + var(--bl-frame-top, 0px));
+}
+/* The deck on the document's scroll: its timeline is the root's, its snap points the page's, and the room it opens in is the window's (the card's gaps less). */
+html:not(:has(#root > .bl-fill-h)) .bl-suggestion-deck {
+  --deck-room: 100vh;
+  --deck-room: 100dvh;
+  container-type: normal;
+  scroll-timeline: none;
+  overflow-x: clip;
+}
+@media (min-width: 768px) {
+  html:not(:has(#root > .bl-fill-h)) .bl-chat-shell .bl-suggestion-deck {
+    --deck-room: calc(100vh - 2 * var(--bl-chat-pane-gap));
+    --deck-room: calc(100dvh - 2 * var(--bl-chat-pane-gap));
+  }
+}
+html:not(:has(#root > .bl-fill-h)) .bl-suggestion-column {
+  padding: clamp(16px, calc(var(--deck-room) * 0.39), calc(var(--deck-room) - 155px)) 16px 24px;
+  --deck-opening: clamp(140px, calc(var(--deck-room) * 0.24), 200px);
+}
+html:not(:has(#root > .bl-fill-h)):has(.bl-suggestion-deck[data-has-items]) {
+  scroll-timeline: --bloom-deck block;
+  scroll-snap-type: y mandatory;
+  scroll-padding-block-start: var(--bl-top-toolbar-height, 56px);
+}
+html:not(:has(#root > .bl-fill-h)) .bl-suggestion-deck[data-has-items] .bl-suggestion-stage {
+  min-height: calc(var(--deck-room) + var(--deck-opening));
 }

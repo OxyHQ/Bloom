@@ -58,9 +58,17 @@ test('a root that fills the height is the window: its panels are bounded viewpor
   expect(sheet).toMatch(/#root > \.bl-fill-h \{\s*flex: 1 1 0;\s*min-height: 0;/);
 });
 
-test('the card bleeds to the window: the scroller reaches the edge, what is drawn over it stays in the card', () => {
+test('document flow is the default: the frame is fixed behind the content, the chrome is sticky, the edge is the bar\'s own layer', () => {
   const sheet = css();
-  expect(sheet).toMatch(/--bl-pane-bleed: var\(--bl-chat-pane-gap\);\s*overflow: visible;/);
-  expect(sheet).toMatch(/\.bl-chat-pane > \.bl-navigation-tabs \{\s*margin-inline-end: calc\(-1 \* var\(--bl-pane-bleed\)\);/);
-  expect(sheet).toMatch(/\.bl-top-toolbar,\s*\.bl-chat-pane \.bl-navigation-screens \.bl-screen-bottom-toolbar \{\s*margin-inline-end: var\(--bl-pane-bleed, 0px\);/);
+  const d = 'html:not\\(:has\\(#root > \\.bl-fill-h\\)\\)';
+  // the frame (the card) is a fixed fill and a fixed veil with a hole of the same shape
+  expect(sheet).toMatch(new RegExp(d + ' \\.bl-chat-shell::before,\\s*' + d + ' \\.bl-chat-shell::after \\{[^}]*position: fixed;'));
+  expect(sheet).toMatch(/box-shadow: 0 0 0 100vmax var\(--background\);/);
+  // the toolbar and the composer stick over the content, inside the frame
+  expect(sheet).toMatch(new RegExp(d + ' \\.bl-navigation-screens \\.bl-top-toolbar-screen > \\.bl-top-toolbar \\{\\s*position: sticky;'));
+  expect(sheet).toMatch(new RegExp(d + ' \\.bl-navigation-screens \\.bl-bottom-toolbar-screen > \\.bl-screen-bottom-toolbar \\{\\s*position: sticky;'));
+  // the soft edge is not a mask on the content: the bars draw it
+  expect(sheet).toMatch(/\.bl-top-toolbar-viewport,\s*html:not\(:has\(#root > \.bl-fill-h\)\) \.bl-navigation-screens \.bl-bottom-toolbar-viewport \{\s*-webkit-mask-image: none;/);
+  // the deck's timeline is the root's
+  expect(sheet).toMatch(/scroll-timeline: --bloom-deck block;\s*scroll-snap-type: y mandatory;/);
 });

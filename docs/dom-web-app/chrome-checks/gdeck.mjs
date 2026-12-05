@@ -11,12 +11,12 @@ for (const [w, reduced, touch] of [[1280, false, false], [390, false, true], [12
   const ctx = await b.newContext({ viewport: { width: w, height: w < 600 ? 844 : 800 }, reducedMotion: reduced ? 'reduce' : 'no-preference', hasTouch: touch, isMobile: touch });
   const p = await ctx.newPage();
   await p.addInitScript(() => localStorage.setItem('bloom.kv:gemies.preferences:previewSession', 'true'));
-  await p.goto('http://localhost:4317/'); await p.waitForTimeout(2500);
+  await p.goto(((process.env.BASE ?? 'http://localhost:4317') + '/')); await p.waitForTimeout(2500);
   const tag = `${w}${touch ? ' touch' : ''}${reduced ? ' reduced motion' : ''}`;
-  const geometry = await p.evaluate(() => { const d = document.querySelector('.bl-suggestion-deck'); return d ? { top: d.scrollTop, max: d.scrollHeight - d.clientHeight, snap: getComputedStyle(d).scrollSnapType } : null; });
+  const geometry = await p.evaluate(() => { const d = document.querySelector('.bl-suggestion-deck'); const r = document.scrollingElement; return d ? { top: r.scrollTop, max: r.scrollHeight - innerHeight, snap: getComputedStyle(document.documentElement).scrollSnapType } : null; });
   check(`${tag}: the deck is there, at rest at the top`, geometry && geometry.top === 0, JSON.stringify(geometry));
   // record the scroll position every frame while the cover is pressed
-  await p.evaluate(() => { const d = document.querySelector('.bl-suggestion-deck'); window.__s = []; const t0 = performance.now(); const tick = () => { window.__s.push([Math.round(performance.now() - t0), Math.round(d.scrollTop * 10) / 10]); if (performance.now() - t0 < 1200) requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+  await p.evaluate(() => { const d = document.scrollingElement; window.__s = []; const t0 = performance.now(); const tick = () => { window.__s.push([Math.round(performance.now() - t0), Math.round(d.scrollTop * 10) / 10]); if (performance.now() - t0 < 1200) requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
   await p.evaluate(() => document.querySelector('.bl-suggestion-summary').click());
   await p.waitForTimeout(1300);
   const samples = await p.evaluate(() => window.__s);
@@ -33,7 +33,7 @@ for (const [w, reduced, touch] of [[1280, false, false], [390, false, true], [12
     const ys = samples.map(([, y]) => y); let back = 0; for (let i = 1; i < ys.length; i++) if (ys[i] + 0.5 < ys[i - 1]) back++;
     check(`${tag}: it never goes back`, back === 0, String(back) + ' ' + JSON.stringify(samples.slice(0, 8)));
   }
-  const snapBack = await p.evaluate(() => getComputedStyle(document.querySelector('.bl-suggestion-deck')).scrollSnapType);
+  const snapBack = await p.evaluate(() => getComputedStyle(document.documentElement).scrollSnapType);
   check(`${tag}: the snap is back after the glide`, snapBack === geometry.snap, `${snapBack} vs ${geometry.snap}`);
   await ctx.close();
 }
