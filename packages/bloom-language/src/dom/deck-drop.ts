@@ -90,11 +90,12 @@ export class DropZones {
   /** The zone the pointer is on, when it is on one. */
   active: DropEdge | undefined;
   private near: DropEdge | undefined;
+  readonly panel: HTMLElement;
+  private readonly rtl: boolean;
 
-  constructor(
-    readonly panel: HTMLElement,
-    private readonly rtl: boolean,
-  ) {
+  constructor(panel: HTMLElement, rtl: boolean) {
+    this.panel = panel;
+    this.rtl = rtl;
     this.layer = el('div', 'bl-deck-zones');
     this.layer.setAttribute('aria-hidden', 'true');
     for (const edge of ['start', 'end', 'top', 'bottom'] as const) {
