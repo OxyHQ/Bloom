@@ -2633,6 +2633,12 @@ function argbFromHex(hex) {
   const v = h.length === 6 ? `ff${h}` : h;
   return parseInt(v, 16) >>> 0;
 }
+function hexFromArgb(argb) {
+  const r = redFromArgb(argb).toString(16).padStart(2, "0");
+  const g = greenFromArgb(argb).toString(16).padStart(2, "0");
+  const b = blueFromArgb(argb).toString(16).padStart(2, "0");
+  return `#${r}${g}${b}`;
+}
 function argbFromXyz(x, y, z) {
   const m = XYZ_TO_SRGB;
   const linearR = m[0][0] * x + m[0][1] * y + m[0][2] * z;
@@ -3455,6 +3461,33 @@ class Hct {
   }
 }
 
+
+var AVATAR_SKIN_MIN_TONE = 45;
+var cache = new Map;
+function normalizeAvatarSkinColor(hex) {
+  const key = hex.toLowerCase();
+  if (!/^#[0-9a-f]{6}$/.test(key))
+    throw new Error("Invalid avatar body color.");
+  const cached = cache.get(key);
+  if (cached !== undefined)
+    return cached;
+  const argb = argbFromHex(key);
+  let result = key;
+  if (lstarFromArgb(argb) < AVATAR_SKIN_MIN_TONE) {
+    const color = Hct.fromInt(argb);
+    let target = AVATAR_SKIN_MIN_TONE + 0.2;
+    let lifted = Hct.from(color.hue, color.chroma, target);
+    while (lifted.tone < AVATAR_SKIN_MIN_TONE && target < 100) {
+      target += 0.2;
+      lifted = Hct.from(color.hue, color.chroma, target);
+    }
+    result = hexFromArgb(lifted.toInt());
+  }
+  if (cache.size >= 256)
+    cache.delete(cache.keys().next().value);
+  cache.set(key, result);
+  return result;
+}
 
 class TonalPalette {
   hue;
@@ -5464,6 +5497,7 @@ export {
   compositeOnto,
   filterColor,
   fontFamilies,
+  normalizeAvatarSkinColor,
   paintDeclarations,
   parseLook,
   parseRgba,
