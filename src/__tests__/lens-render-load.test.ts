@@ -72,7 +72,7 @@ describe('lens: a still lets go of its buffer without waiting for the GPU', () =
     expect(target).toMatch(/HardwareBufferRenderer\(buffer\)/);
     expect(target).not.toMatch(/setSurface|ImageReader/);
     // The bitmap is handed over only once the GPU has drawn it.
-    expect(flat(target)).toMatch(/result\.fence\.awaitForever\(\)/);
+    expect(flat(target)).toMatch(/result\.fence\.use \{ fence -> .*fence\.awaitForever\(\)/);
   });
 });
 
