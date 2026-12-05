@@ -391,9 +391,46 @@ export function SuggestionStack(
   column.appendChild(stage);
   e.append(home, column);
 
-  // The wheel: one turn takes the opening to its end in one smooth scroll, and the turns that follow it (a notch's tail, a trackpad's
-  // momentum) are held until it lands. Touch and the keyboard go through the CSS snap (`nodes.css`), which rests on the same two ends.
+  // Where the CSS snap puts the stage: its top less its scroll margin and the viewport's scroll padding (a toolbar's room).
+  const stopTop = () => {
+    const edge =
+      (parseFloat(getComputedStyle(stage).scrollMarginTop) || 0) +
+      (parseFloat(getComputedStyle(e).scrollPaddingTop) || 0);
+    return stage.getBoundingClientRect().top - e.getBoundingClientRect().top + e.scrollTop - edge;
+  };
+  // The opening's own motion, the one of the native apps (`glide` in `SuggestionStack.kt`): a critically damped spring of medium-low
+  // stiffness, 1 - (1 + wt)e^(-wt) with w = 20 rad/s, about 330 ms to rest, and none under `prefers-reduced-motion`. The CSS snap is
+  // lifted while it runs (it would pull each frame to an end) and put back when it lands, so a finger or a key still rests on the ends.
   let gliding = false;
+  const glide = (to: number) => {
+    const reduced =
+      typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const from = e.scrollTop;
+    if (reduced || Math.abs(to - from) < 1 || typeof requestAnimationFrame !== 'function') {
+      e.scrollTop = to;
+      return;
+    }
+    gliding = true;
+    const snap = e.style.scrollSnapType;
+    e.style.scrollSnapType = 'none';
+    const omega = 20;
+    const started = performance.now();
+    const step = (now: number) => {
+      const t = (now - started) / 1000;
+      const progress = 1 - (1 + omega * t) * Math.exp(-omega * t);
+      if (t >= 0.45 || progress > 0.9995) {
+        e.scrollTop = to;
+        e.style.scrollSnapType = snap;
+        gliding = false;
+        return;
+      }
+      e.scrollTop = from + (to - from) * progress;
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
+  // The wheel: one turn takes the opening to its end in one glide, and the turns that follow it (a notch's tail, a trackpad's momentum)
+  // are held until it lands. Touch and the keyboard go through the CSS snap (`nodes.css`), which rests on the same two ends.
   e.addEventListener(
     'wheel',
     (event) => {
@@ -402,31 +439,16 @@ export function SuggestionStack(
         event.preventDefault();
         return;
       }
-      // Where the CSS snap puts the stage: its top less its scroll margin and the viewport's scroll padding (a toolbar's room).
-      const edge =
-        (parseFloat(getComputedStyle(stage).scrollMarginTop) || 0) +
-        (parseFloat(getComputedStyle(e).scrollPaddingTop) || 0);
-      const stopAt =
-        stage.getBoundingClientRect().top - e.getBoundingClientRect().top + e.scrollTop - edge;
-      const to = deckWheelTarget(e.scrollTop, event.deltaY, stopAt);
+      const to = deckWheelTarget(e.scrollTop, event.deltaY, stopTop());
       if (to === null) return;
       event.preventDefault();
-      gliding = true;
-      const land = () => {
-        gliding = false;
-        clearTimeout(timer);
-        e.removeEventListener('scrollend', land);
-      };
-      const timer = setTimeout(land, 700);
-      e.addEventListener('scrollend', land);
-      const reduced =
-        typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-      e.scrollTo({ top: to, behavior: reduced ? ('instant' as ScrollBehavior) : 'smooth' });
+      glide(to);
     },
     { passive: false },
   );
   const choose = (id: string) => void $v(options).onSelect(id);
-  const open = () => stop.scrollIntoView({ block: 'start', behavior: 'instant' as ScrollBehavior });
+  // A press on the first cover opens the deck the same way.
+  const open = () => glide(stopTop());
   bind(options, (given) => {
     title.textContent = given.greeting;
     subtitle.textContent = given.subtitle ?? '';
