@@ -1838,3 +1838,19 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 
 /* The composer's editor is a line of the scale beside its buttons: at least `md`, so its text is centred on theirs (the messenger bar's outer discs are 44 on both targets). */
 .bl-composer .bl-tf { min-height: var(--bl-control-md) }
+
+/*needs:bl-media*/
+/* ImageMessage (`message-media`): one photo fitted to its aspect ratio, or the packed grid of an album; its corners are the bubble's. */
+.bl-media { position: relative; flex: none; max-width: 100%; overflow: hidden; background: var(--muted); border-radius: var(--bl-media-radius, 16px); isolation: isolate }
+.bl-media-album { overflow: visible; background: none }
+.bl-media-cell { position: absolute; overflow: hidden; background: var(--muted) }
+.bl-media-photo { display: block; width: 100%; height: 100%; object-fit: cover }
+.bl-media-more { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgb(0 0 0 / 50%); color: #fff; font-size: 22px; font-weight: 600 }
+/* The bubble sets the media's corners by how the media sits in it. */
+.bl-msg[data-media-fit="bleed"] > .bl-bubble { padding: 0; overflow: hidden; --bl-media-radius: 0px }
+.bl-msg[data-media-fit="bleed"] > .bl-bubble > .bl-media { max-width: none }
+.bl-msg[data-media-fit="bleed"] > .bl-bubble > :not(.bl-media) { display: block; padding: 8px 12px }
+.bl-msg[data-media-fit="inset"] > .bl-bubble, .bl-msg:not([data-media-fit]) > .bl-bubble:has(> .bl-media) { padding: 6px; --bl-media-radius: 12px }
+.bl-msg[data-media-fit="inset"] > .bl-bubble > :not(.bl-media) { display: block; padding: 6px 6px 2px }
+.bl-msg[data-media-fit="bare"] > .bl-bubble { padding: 0; background: none; box-shadow: none; --bl-media-radius: 16px }
+/*end*/

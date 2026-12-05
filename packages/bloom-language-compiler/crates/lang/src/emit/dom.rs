@@ -88,6 +88,7 @@ pub(crate) const NODES: &[&str] = &[
     "Markdown",
     "MessageBubble",
     "TypingBubble",
+    "ImageMessage",
     // The app's own nodes (`app-nodes.ts`): a scroll region, a gradient, tabs, and the AI chat's turns.
     "ScrollArea",
     "LinearGradient",
