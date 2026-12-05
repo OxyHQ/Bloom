@@ -34,20 +34,6 @@ export function TopToolbar(title?: Child): BloomElement {
   insert(text, title);
   row.append(leading, heading, trailing);
   topToolbar.appendChild(row);
-  // A centred title is centred over the toolbar, not between whatever its two sides hold: both side columns are as wide as the wider side
-  // (`--bl-toolbar-side`, published on layout changes only), so a lone ☰ or "…" never pushes the title off the panel's centre.
-  if (typeof ResizeObserver !== 'undefined') {
-    const sides = new ResizeObserver(() => {
-      const wide = Math.max(
-        leading.getBoundingClientRect().width,
-        trailing.getBoundingClientRect().width,
-      );
-      topToolbar.style.setProperty('--bl-toolbar-side', `${Math.ceil(wide)}px`);
-    });
-    sides.observe(leading);
-    sides.observe(trailing);
-    onCleanup(() => sides.disconnect());
-  }
   // A toolbar with nothing in it (no control, no title, no visual: a docked sidebar's screen has no menu button) draws no veil, blur or fade:
   // there is nothing to read under, so the content is whole to the window's edge.
   if (typeof MutationObserver !== 'undefined') {

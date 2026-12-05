@@ -2818,6 +2818,12 @@ body:has(> #root > .bl-chat-shell) {
 }
 /*end*/
 /*needs:bl-vlist*/
+/* The mark at the foot of a list that asks for more (`.onEndReached`): an observer watches it, so nothing is measured on a scroll. */
+.bl-vlist-end {
+  flex: none;
+  height: 1px;
+  pointer-events: none;
+}
 .bl-vlist {
   display: flex;
   flex-direction: column;
@@ -2997,14 +3003,12 @@ body:has(> #root > .bl-chat-shell) {
 }
 
 /* A centred title is centred over the toolbar's width (the panel's), never between whatever the two sides hold: three columns, the side
-   ones at least as wide as the wider side (`--bl-toolbar-side`, measured), so the title sits on the middle whatever the sides hold. It
+   ones equal (`1fr` each, `min-width: 0`), so the title sits on the middle whatever the sides hold, with nothing measured. It
    shortens (an ellipsis) before it reaches a control. The controls sit on the first 56px line, centred there, and so does an inline title; a
    stacked title (the portrait over the name) hangs from the top of the toolbar, as the sides' tops do, so the circles keep one line. */
 .bl-top-toolbar[data-title-align="center"] .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search)) {
   display: grid;
-  grid-template-columns:
-    minmax(var(--bl-toolbar-side, 0px), 1fr) minmax(0, auto)
-    minmax(var(--bl-toolbar-side, 0px), 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
   align-items: start;
   padding-inline: 12px;
 }

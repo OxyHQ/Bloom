@@ -9,7 +9,7 @@ Gemies (`claude/gemies-native-next`, checked at v79 and v84 `fb33b4a6b`) for the
 
 | Area | Change | Where |
 | --- | --- | --- |
-| Top toolbar | A centred title is centred over the toolbar, not between its sides (three columns, the side ones as wide as the wider side); the controls hang from the first 56 px line. | `top-toolbar.ts`, `nodes.css` |
+| Top toolbar | A centred title is centred over the toolbar, not between its sides (three equal `1fr` columns, nothing measured); the controls hang from the first 56 px line. | `top-toolbar.ts`, `nodes.css` |
 | Top toolbar | The overlay placement set on the content holds when `.underlay` wrapped it first; the list runs under the toolbar from the panel's top. | `top-toolbar.ts` |
 | Title action | A title that is a button takes the pointer back from the toolbar strip (`pointer-events`), and a computed label (`$r(...)`, a function) is the button's name, not its action. | `nodes.css`, `top-toolbar.ts` |
 | Scroll edge | `.scrollEdge(.softToolbar)`: the 17-stop smoothstep over the 56 px above a toolbar's foot (top) or top (bottom), any pointer; a toolbar with it floats over its list whatever the placement says, and the list starts below the toolbar's real height. | `nodes.css` |
@@ -17,13 +17,15 @@ Gemies (`claude/gemies-native-next`, checked at v79 and v84 `fb33b4a6b`) for the
 | Modifiers | `.onHover` (pointer over, or focus inside; never a touch), `.allowsHitTesting`; a right click runs `.onLongPress`; a child that grows marks itself (`data-grows`) so its stack fills the column and also gives way (a bubble capped at `"4/5"` is 4/5 of the room there is). | `modifiers.ts`, `nodes.css`, `emit/dom.rs` |
 | Markdown | A code block or table scrolls in its own box and does not widen its container (`contain: inline-size`); images are `max-width: 100%`. | `nodes.css` |
 | Composer | The focus composer stays open while a menu of its own holds the focus, takes the focus back when it closes, hands its openness to the composer that replaces it, folds on Escape. | `composer.ts`, `nodes.css` |
-| Deck | The opening glides on the native spring (about 330 ms, none under reduced motion). | `app-nodes.ts` |
+| Deck | The opening is the browser's own smooth scroll to the stage's snap point (instant under reduced motion), nothing measured or scripted per frame. | `app-nodes.ts` |
 | Typing bubble | A pill inside its node, so the node's `.padding` is room around it. | `chat.ts`, `nodes.css` |
 | Lists | A `VirtualList` built inside a reactive child no longer rebuilds itself for ever; a flush that runs 200000 computations throws instead of freezing the tab. | `list.ts`, `reactive.ts` |
 | Sections | A settings section fills its column. | `nodes.css` |
 | `defineTokens` | The DOM resolves `@oxy.so/bloom-language/core` to `app-tokens.ts` (a table of values). | `app-tokens.ts`, `dom_runtime.rs`, `bloomc/src/dom.rs` |
 | Tabs | `Tab(…).badge(…)` is still the table's tab, so its glyph is imported. | `bloomc/src/navigation.rs` |
 | Route addresses | **Provisional**: a `/// path: /@[username]` line above a route case is its address on the DOM (drawn, found, `%40`, push/back/reload). `claude/route-override` replaces this with the first-class mechanism and takes this branch's DOM side and `gatroute.mjs` as its base. | `navigator.ts`, `bloomc/src/navigation.rs` |
+
+See `layout-audit.md` for everything that still measures and what replaces it, with the reads per interaction before and after (`gperf.mjs`).
 
 ## Chrome checks (`chrome-checks/`)
 

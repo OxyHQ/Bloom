@@ -28,14 +28,10 @@ for (const [w, reduced, touch] of [[1280, false, false], [390, false, true], [12
   check(`${tag}: it ends open, at the stop`, end > 40, String(end));
   if (reduced) check(`${tag}: no animation (no position between)`, mid.length === 0, String(mid.length));
   else {
-    check(`${tag}: it glides (at least 6 frames between)`, mid.length >= 6, String(mid.length));
-    check(`${tag}: in about 330ms (landing within 200-600ms of its start)`, started && landed && landed[0] - started[0] >= 200 && landed[0] - started[0] <= 600, `${started?.[0]}→${landed?.[0]}`);
-    const ys = samples.map(([, y]) => y); let back = 0; // (A frame or two of jitter in the first 100ms is the page's own layout settling under the click, seen once in ten runs in headless Chrome.)
-    for (let i = 1; i < ys.length; i++) if (samples[i][0] > 100 && ys[i] + 1.5 < ys[i - 1]) back++;
-    check(`${tag}: it never goes back`, back === 0, String(back) + ' ' + JSON.stringify(samples.filter((_, i) => ys[i] < ys[Math.max(0, i - 1)] - 1.5 || (i > 0 && ys[i - 1] < ys[Math.max(0, i - 2)] - 1.5)).slice(0, 4)) + ' last ' + JSON.stringify(samples.slice(-3)));
-    // ease-out: the first half of the travel takes less than half the time
-    const half = samples.find(([, y]) => y >= end / 2);
-    check(`${tag}: ease-out (half the travel in under a third of the time)`, half && (half[0] - started[0]) < (landed[0] - started[0]) / 3 + 17, `${half?.[0] - started?.[0]} of ${landed[0] - started[0]}`);
+    check(`${tag}: it glides (positions between the ends)`, mid.length >= 6, String(mid.length));
+    check(`${tag}: it lands within 800ms of its start`, started && landed && landed[0] - started[0] <= 800, `${started?.[0]}→${landed?.[0]}`);
+    const ys = samples.map(([, y]) => y); let back = 0; for (let i = 1; i < ys.length; i++) if (ys[i] + 0.5 < ys[i - 1]) back++;
+    check(`${tag}: it never goes back`, back === 0, String(back) + ' ' + JSON.stringify(samples.slice(0, 8)));
   }
   const snapBack = await p.evaluate(() => getComputedStyle(document.querySelector('.bl-suggestion-deck')).scrollSnapType);
   check(`${tag}: the snap is back after the glide`, snapBack === geometry.snap, `${snapBack} vs ${geometry.snap}`);
