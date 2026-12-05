@@ -186,6 +186,7 @@ function fontRoleCss(): string {
 }
 const tokens = {
   space: scale('space'),
+  hitSlop: scale('hitSlop'),
   corner: scale('corner'),
   fontSize: scale('fontSize'),
   leading: scale('leading'),

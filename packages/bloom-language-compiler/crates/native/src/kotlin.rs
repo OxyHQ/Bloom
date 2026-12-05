@@ -6035,6 +6035,12 @@ impl<'a> Emitter<'a> {
                 }
                 // Read with the view's `.onPress` (above); with no press it has nothing to fade.
                 "pressFade" if pressable => {}
+                // `.hitSlop(.md)`, `.hitSlop(.top, 12)`: Compose widens every press to 48 dp around its view
+                // (the minimum touch target, centred, which moves no layout), which is what a slop of the
+                // control scale asks for (a 24 dp control and the `lg` slop, 12 each side, are 48). A press
+                // reaches no further without moving layout: Compose reads `touchBoundsExpansion` for a
+                // stylus only, so a view that needs more is padded (`docs/bloom-language-modifiers.mdx`).
+                "hitSlop" => {}
                 // `.role(.button)`: what a screen reader calls the view.
                 "role"
                     if let [a] = call.args.as_slice()

@@ -1356,6 +1356,20 @@ fn alia_light_is_drawn_round_the_view_with_its_corner_and_its_pause() {
 
 /// The display and chat nodes are the DOM runtime's: a view that draws each compiles with no B0960 and
 /// calls the runtime's function with the arguments the program wrote (a record stays a record).
+/// `.hitSlop` is a DOM modifier (a press that reaches past the view), not a B0960.
+#[test]
+fn a_hit_slop_is_drawn() {
+    let source = r#"public struct Slop: View {
+      var body: some View {
+        VStack { Text("x") }.onPress { }.hitSlop(.md).hitSlop(.top, .none)
+      }
+    }"#;
+    let root = package("slop", &[("Package.bloom", MANIFEST), ("Sources/Settings/Slop.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Slop.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$hitSlop("), "{}", out.code);
+}
+
 /// Mention's G11: the bars, the trend line and the capped row of pills are DOM nodes (no B0960).
 #[test]
 fn the_meter_nodes_are_drawn() {
