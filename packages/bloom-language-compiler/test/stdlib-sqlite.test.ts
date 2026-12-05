@@ -1,8 +1,8 @@
-// `@Model`'s SQLite in a Bloom build (stdlib/Bloom/models.ts): `nativeDatabase` over the
+// `@Model`'s SQLite in a Bloom build (stdlib/Bloom/data-sql.ts): `nativeDatabase` over the
 // `sql…` functions of `BloomStorage`, here a stand-in over Node's SQLite that frames rows as
 // the Kotlin side does (`Databases.rows`), under BloomData's persister without JSON functions.
 import { sqlitePersister } from '../../bloom-data/src/sqlite';
-import { decodeRows, nativeDatabase } from '../stdlib/Bloom/models';
+import { decodeRows, nativeDatabase } from '../stdlib/Bloom/data-sql';
 
 type Row = Record<string, string | number | bigint | null | Uint8Array>;
 interface Db {

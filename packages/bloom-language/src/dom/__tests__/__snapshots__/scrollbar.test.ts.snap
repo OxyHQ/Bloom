@@ -1,0 +1,16 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`the scrollbar stylesheet is the shipped CSS, as a golden 1`] = `
+"@supports (scrollbar-color: auto){:where(*){scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--faint-foreground) 50%,transparent) transparent}
+[data-scrollbar=never],[data-scrollbar=hidden]{scrollbar-width:none}
+[data-scrollbar=hover]:not(:hover,:focus-within){scrollbar-color:transparent transparent}
+@media(hover:none)and (pointer:coarse){:where(*){scrollbar-width:none}
+[data-scrollbar=always]{scrollbar-width:thin}}}
+@supports not (scrollbar-color: auto){:where(*)::-webkit-scrollbar{width:8px;height:8px}
+:where(*)::-webkit-scrollbar-thumb{border:2px solid transparent;border-radius:9999px;background-clip:content-box;background-color:color-mix(in srgb,var(--faint-foreground) 50%,transparent)}
+:where(*)::-webkit-scrollbar-track,:where(*)::-webkit-scrollbar-corner{background:transparent}
+[data-scrollbar=never]::-webkit-scrollbar,[data-scrollbar=hidden]::-webkit-scrollbar{display:none}
+[data-scrollbar=hover]:not(:hover,:focus-within)::-webkit-scrollbar-thumb{background-color:transparent}
+@media(hover:none)and (pointer:coarse){:where(*)::-webkit-scrollbar{display:none}
+[data-scrollbar=always]::-webkit-scrollbar{display:block}}}"
+`;
