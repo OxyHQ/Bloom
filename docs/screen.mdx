@@ -469,3 +469,11 @@ The screen publishes its painted backing to descendant surfaces. An explicit
 are composited over that backing. This keeps neutral controls legible on a
 dark camera screen inside a light app. A color scope alone changes the palette,
 not the actual backing; nested surface elevation and prepaint modes are retained.
+
+## One screen, one chrome
+
+A screen is one panel with one top toolbar, one bottom toolbar and, where the app has tabs, the tab bar. A view that declares a toolbar of its own inside the
+view of another screen does not add a second bar: the inner toolbar replaces the outer one (Compose: `LocalInnerTopToolbar` in `ScreenChrome`; the DOM
+renderer: `data-toolbar` on the screen). The back button belongs to the bar that is drawn. On the web the main panel scrolls with the document and its
+chrome is `position: sticky`. The model, how each backend does it and the checks are in
+[`docs/dom-web-app/screen-and-chrome.md`](./dom-web-app/screen-and-chrome.md).

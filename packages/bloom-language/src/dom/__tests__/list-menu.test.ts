@@ -188,11 +188,14 @@ describe('VirtualList', () => {
       host,
     );
     await flush();
-    const list = host.querySelector('.bl-vlist') as HTMLElement;
-    list.scrollTo = jest.fn() as never;
+    const scrollIntoView = jest.fn();
+    HTMLElement.prototype.scrollIntoView = scrollIntoView as never;
     setPosition('b');
     await flush();
-    expect(list.scrollTo).toHaveBeenCalledTimes(1);
+    // the browser finds the place, in the scroller that holds the row (the document's, or the list's own)
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView.mock.instances[0]).toBe(host.querySelector('[data-bl-id="b"]'));
+    delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
     expect(position()).toBe(null);
     dispose();
     host.remove();

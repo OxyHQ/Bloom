@@ -28,3 +28,30 @@ test('a settings section fills its column whatever the column aligns to', () => 
 test('a ZStack that holds screens, and a page with an underlay, fill their cell like a screen does', () => {
   expect(css()).toMatch(/\.bl-z > \.bl-z:has\(> :is\(\.bl-bottom-toolbar-screen, \.bl-top-toolbar-screen\)\)/);
 });
+
+test('one screen, one chrome: of two toolbars one is the screen and the other draws nothing', () => {
+  const sheet = css();
+  // a toolbar with its own content in an inner screen replaces the outer; one that only has Back gives way to any inner and to a contentful outer
+  expect(sheet).toMatch(
+    /\.bl-top-toolbar-screen:has\(\.bl-top-toolbar-viewport \.bl-top-toolbar-screen\[data-toolbar="content"\]\) > \.bl-top-toolbar,[^{]*\{\s*display: none;/,
+  );
+  expect(sheet).toMatch(
+    /\.bl-top-toolbar-screen\[data-toolbar="content"\] \.bl-top-toolbar-screen\[data-toolbar="back"\] > \.bl-top-toolbar \{\s*display: none;/,
+  );
+  expect(sheet).toMatch(/\.bl-top-toolbar-screen\[data-toolbar="none"\],[^{]*\{\s*display: contents;/);
+  expect(sheet).toMatch(/\[data-no-back\] \.bl-top-toolbar-back \{\s*display: none;/);
+});
+
+test('the main panel scrolls with the document: screens are columns of the page, chrome sticks to the window', () => {
+  const sheet = css();
+  expect(sheet).toMatch(/\.bl-navigation-tabs > \.bl-navigation-screens \{\s*display: flex;\s*flex-direction: column;\s*flex: 1 0 auto;/);
+  expect(sheet).toMatch(/\.bl-navigation-screens \.bl-top-toolbar-screen > \.bl-top-toolbar \{\s*position: sticky;\s*inset-block-start: 0;/);
+  expect(sheet).toMatch(/\.bl-navigation-screens \.bl-bottom-toolbar-screen > \.bl-screen-bottom-toolbar \{\s*position: sticky;\s*inset-block-end: 0;/);
+  expect(sheet).toMatch(/\.bl-chat-nav \{[^}]*position: sticky;/);
+  // no fixed height from the window on the page: it is as high as its content
+  expect(sheet).not.toMatch(/body:has\(> #root > \.bl-chat-shell\) \{\s*height: 100vh/);
+  expect(sheet).not.toMatch(/\.bl-navigation-tabs > \.bl-navigation-screens \{[^}]*overflow: auto/);
+  // the deck's timeline and snap points are the root's
+  expect(sheet).toMatch(/animation-timeline: scroll\(root block\)/);
+  expect(sheet).not.toMatch(/--bloom-deck/);
+});

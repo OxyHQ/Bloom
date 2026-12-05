@@ -1041,6 +1041,34 @@
 }
 /*end*/
 
+/* One screen, one chrome. A screen is one panel with one top toolbar and one bottom toolbar; a view that declares its own (`.topToolbar`) inside another
+   screen's view (a screen that wraps what it shows, to give a fallback its Back) is not a second panel: one of them is the screen and the other draws
+   nothing (its toolbar is not drawn and its box and its ZStacks give way, `display: contents`), and the navigator's screen holds the chrome that is left at
+   the whole of its height. The screen says what its toolbar has (`data-toolbar`: `none`, `back` for only the Back the navigator gives, `content` for a
+   title, a control or a visual of its own). A toolbar with content stays over one that has only Back or nothing, and the inner one over the outer when
+   both have the same (Compose's inner toolbar replaces the default one). */
+.bl-top-toolbar-screen[data-toolbar="none"],
+.bl-top-toolbar-screen[data-toolbar="none"] > .bl-top-toolbar-viewport,
+.bl-top-toolbar-screen:has(.bl-top-toolbar-viewport .bl-top-toolbar-screen[data-toolbar="content"]),
+.bl-top-toolbar-screen:has(.bl-top-toolbar-viewport .bl-top-toolbar-screen[data-toolbar="content"]) > .bl-top-toolbar-viewport,
+.bl-top-toolbar-screen[data-toolbar="back"]:has(.bl-top-toolbar-viewport .bl-top-toolbar-screen[data-toolbar="back"]),
+.bl-top-toolbar-screen[data-toolbar="back"]:has(.bl-top-toolbar-viewport .bl-top-toolbar-screen[data-toolbar="back"]) > .bl-top-toolbar-viewport,
+.bl-top-toolbar-screen[data-toolbar="content"] .bl-top-toolbar-screen[data-toolbar="back"],
+.bl-top-toolbar-screen[data-toolbar="content"] .bl-top-toolbar-screen[data-toolbar="back"] > .bl-top-toolbar-viewport,
+.bl-z:not([style]):has(> :only-child:is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen, .bl-underlaid)),
+.bl-z:not([style]):has(> .bl-z:only-child:not([style])) {
+  display: contents;
+}
+.bl-top-toolbar-screen:has(.bl-top-toolbar-viewport .bl-top-toolbar-screen[data-toolbar="content"]) > .bl-top-toolbar,
+.bl-top-toolbar-screen[data-toolbar="back"]:has(.bl-top-toolbar-viewport .bl-top-toolbar-screen[data-toolbar="back"]) > .bl-top-toolbar,
+.bl-top-toolbar-screen[data-toolbar="content"] .bl-top-toolbar-screen[data-toolbar="back"] > .bl-top-toolbar {
+  display: none;
+}
+/* `.navigationBarBackButtonHidden()` on a screen: the Back of the toolbar drawn in it is not drawn. */
+[data-no-back] .bl-top-toolbar-back {
+  display: none;
+}
+
 /* Screen chrome and its sole viewport. The floating material sits behind the controls. */
 .bl-top-toolbar-screen {
   position: relative;
@@ -1240,17 +1268,19 @@
 .bl-navigation-tabs {
   display: flex;
   flex-direction: column;
-  block-size: 100%;
-  min-block-size: 0;
+  flex: 1 0 auto;
 }
+/* The screen in front is a column of the panel: as high as its content and at least as high as the room the panel has (the document scrolls, not the screen). */
 .bl-navigation-tabs > .bl-navigation-screens {
-  display: block;
-  flex: 1 1 0;
-  min-block-size: 0;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
 }
 .bl-navigation-tabs > .bl-bottom-bar {
   flex: none;
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
   padding: 8px 8px max(8px, env(safe-area-inset-bottom));
 }
 .bl-navigation-tabs > .bl-bottom-bar[hidden] {
@@ -1508,17 +1538,19 @@
   }
 }
 
-body:has(> #root > .bl-chat-shell) {
-  height: 100vh;
-  /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
-  height: 100dvh;
-}
+/* The page is as high as the shell it holds, and at least the window: the document scrolls (`docs/dom-web-app/screen-and-chrome.md`). */
 #root:has(> .bl-chat-shell) {
-  block-size: 100vh;
+  min-block-size: 100vh;
   /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
-  block-size: 100dvh;
+  min-block-size: 100dvh;
   display: flex;
   flex-direction: column;
+}
+/* The drawer is open: the page under it does not scroll. */
+@media (max-width: 767.98px) {
+  html:has(.bl-chat-shell[data-open="true"]) {
+    overflow: hidden;
+  }
 }
 .bl-chat-shell {
   --bl-chat-nav-width: min(260px, 86%);
@@ -1532,14 +1564,20 @@ body:has(> #root > .bl-chat-shell) {
   position: relative;
   display: grid;
   min-width: 0;
-  min-height: 0;
-  height: 100%;
-  flex: 1;
+  flex: 1 0 auto;
   isolation: isolate;
-  overflow: clip;
+  /* The drawer's pane slides out of the shell sideways: that is not page width (`clip` leaves the other axis alone, so sticky bars still stick). */
+  overflow-x: clip;
 }
+/* The sidebar is a column of the window: it stays as the document scrolls and scrolls inside itself. */
 .bl-chat-nav {
   grid-area: 1 / 1;
+  position: sticky;
+  inset-block-start: 0;
+  align-self: start;
+  block-size: 100vh;
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
+  block-size: 100dvh;
   inline-size: var(--bl-chat-nav-width);
   min-height: 0;
   overflow: auto;
@@ -1554,6 +1592,7 @@ body:has(> #root > .bl-chat-shell) {
   min-width: 0;
   position: relative;
   background: var(--bl-chat-pane-fill);
+  /* `clip` rounds the card without making it a scroller: what is inside sticks to the window, not to the card. */
   overflow: clip;
   transition:
     transform 200ms ease-out,
@@ -3410,24 +3449,31 @@ body:has(> #root > .bl-chat-shell) {
 /*end*/
 
 /*needs:bl-suggestion-deck*/
-/* SuggestionStack: Bloom's web deck (`suggestion-stack/stack-css.ts`) with the deck as its own scroll region and timeline. */
+/* SuggestionStack: Bloom's web deck (`suggestion-stack/stack-css.ts`) on the document's scroll: its timeline is the root's, its snap points the page's,
+   and the room it opens in is the window's (`--deck-room`; the card of the docked panel leaves its gap above and below). */
 .bl-suggestion-deck {
+  --deck-room: 100vh;
+  --deck-room: 100dvh;
   width: 100%;
   min-width: 0;
-  container-type: size;
-  scroll-timeline: --bloom-deck block;
-  overflow-x: hidden;
+  overflow-x: clip;
   display: block;
   position: relative;
   z-index: 1;
   background: transparent;
 }
+@media (min-width: 768px) {
+  .bl-chat-shell .bl-suggestion-deck {
+    --deck-room: calc(100vh - 2 * var(--bl-chat-pane-gap));
+    --deck-room: calc(100dvh - 2 * var(--bl-chat-pane-gap));
+  }
+}
 .bl-suggestion-column {
   box-sizing: border-box;
   width: min(100%, 620px);
   margin-inline: auto;
-  padding: clamp(16px, 39cqh, calc(100cqh - 155px)) 16px 24px;
-  --deck-opening: clamp(140px, 24cqh, 200px);
+  padding: clamp(16px, calc(var(--deck-room) * 0.39), calc(var(--deck-room) - 155px)) 16px 24px;
+  --deck-opening: clamp(140px, calc(var(--deck-room) * 0.24), 200px);
   --deck-cover: 72px;
   --deck-gap: 16px;
 }
@@ -3518,15 +3564,16 @@ body:has(> #root > .bl-chat-shell) {
 @supports (animation-timeline: scroll()) and (animation-range: 0px 100px) {
   /* The Screen always has enough travel to open the deck, even with a single card. */
   .bl-suggestion-deck[data-has-items] .bl-suggestion-stage {
-    min-height: calc(100cqh + var(--deck-opening));
+    min-height: calc(var(--deck-room) + var(--deck-opening));
   }
   /* The opening is magnetic, as it is on the native apps: the page rests on two snap positions only, the top (the `home` mark) and the
      stop (where the stage's top meets the toolbar). The stage is taller than the viewport, so every position that it covers is a valid
      rest too: past the stop the cards scroll freely, and nothing rests between the ends. The browser picks the end at the start of a
      fling from where it lands and the direction it goes, in the one animation of the platform's own scrolling (no script, no second
      animation, and it stays on the compositor). */
-  .bl-suggestion-deck[data-has-items] {
+  html:has(.bl-suggestion-deck[data-has-items]) {
     scroll-snap-type: y mandatory;
+    scroll-padding-block-start: var(--bl-top-toolbar-height, 56px);
   }
   .bl-suggestion-home {
     position: absolute;
@@ -3547,7 +3594,7 @@ body:has(> #root > .bl-chat-shell) {
     animation-duration: auto;
     animation-fill-mode: both;
     animation-timing-function: linear;
-    animation-timeline: --bloom-deck;
+    animation-timeline: scroll(root block);
     animation-range: 0px var(--deck-opening);
   }
   /* Each card grows from its own cover into its intrinsic grid track. The next card
@@ -3708,7 +3755,7 @@ body:has(> #root > .bl-chat-shell) {
       transform: translateY(100%) scaleX(calc(1 - var(--deck-depth) * 0.028));
       clip-path: inset(0 0 calc(100% - var(--deck-cover)) 0 round 24px);
       animation: bl-deck-surface linear both;
-      animation-timeline: --bloom-deck;
+      animation-timeline: scroll(root block);
       animation-range: 0px var(--deck-opening);
     }
     .bl-suggestion-shell {
@@ -3760,7 +3807,7 @@ body:has(> #root > .bl-chat-shell) {
       pointer-events: none;
       box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 14%, transparent);
       animation: bl-deck-rim linear both;
-      animation-timeline: --bloom-deck;
+      animation-timeline: scroll(root block);
       animation-range: 0px var(--deck-opening);
     }
     @keyframes bl-deck-rim {
@@ -3825,10 +3872,9 @@ body:has(> #root > .bl-chat-shell) {
   justify-self: stretch;
 }
 #root > .bl-z:has(> .bl-chat-shell) {
-  block-size: 100vh;
+  min-block-size: 100vh;
   /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
-  block-size: 100dvh;
-  min-height: 0;
+  min-block-size: 100dvh;
 }
 
 /* A composer takes its column's width (a text field is greedy), whatever its parent aligns to. */
@@ -3908,15 +3954,19 @@ body:has(> #root > .bl-chat-shell) {
   --bl-tab-bar: calc(86.2px + max(0px, 16px - env(safe-area-inset-bottom, 0px)));
   position: relative;
 }
+/* It sticks to the window's bottom and takes no room of its own (a box of no height, its tabs rising from its edge). */
 .bl-navigation-tabs > .bl-bottom-bar[data-appearance="bare"] {
-  position: absolute;
+  position: sticky;
   inset: auto 0 0 0;
   z-index: 5;
+  height: 0;
+  align-items: flex-end;
   pointer-events: none;
-  padding: 0 8px calc(max(16px, env(safe-area-inset-bottom, 0px)) + 24.6px);
+  padding: 0 8px;
 }
 .bl-navigation-tabs > .bl-bottom-bar[data-appearance="bare"] > * {
   pointer-events: auto;
+  margin-block-end: calc(max(16px, env(safe-area-inset-bottom, 0px)) + 24.6px);
 }
 .bl-navigation-tabs > .bl-navigation-screens {
   padding-block-end: 0;
@@ -4476,13 +4526,54 @@ body:has(> #root > .bl-chat-shell) {
 .bl-empty-view { display: none !important }
 /*end*/
 
-/* A screen whose body is a ZStack (a thread with something laid over it) is the screen's size, not its content's: the stack is one cell of the
-   screen's height and what it holds stretches to it, so a long list scrolls inside it and the bars stay on the screen. */
-.bl-navigation-screens > .bl-z {
-  height: 100%;
+/* The main panel scrolls with the document (`docs/dom-web-app/screen-and-chrome.md`). A screen the navigator draws is a column of the page: as high as
+   its content and at least as high as the room the panel has, and the scroll is the document's (the browser's scrollbar, its restoration on back and forward,
+   anchors, find in page, the mobile address bar folding). Its chrome sticks to the window: the top toolbar to the top, the bottom toolbar (a composer) to the
+   bottom, over the content, which has room reserved for them. Only what is laid out in a box of its own (a sheet, a dialog, a menu, the sidebar) scrolls inside it. */
+.bl-navigation-screens > :is(.bl-z, .bl-top-toolbar-screen, .bl-bottom-toolbar-screen, .bl-underlaid, .bl-scroll, .bl-vlist),
+.bl-navigation-screens :is(.bl-top-toolbar-viewport, .bl-bottom-toolbar-viewport, .bl-underlaid) > :is(.bl-scroll, .bl-vlist) {
+  flex: 1 0 auto;
+  height: auto;
   min-height: 0;
+  max-height: none;
+  overflow: visible;
+}
+/* A row a list scrolls to (`.scrollPosition`) lands below the toolbar, not under it. */
+.bl-navigation-screens .bl-vlist [data-bl-id] {
+  scroll-margin-block-start: var(--bl-top-toolbar-inset, 56px);
+}
+.bl-navigation-screens > .bl-z {
   grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
+}
+.bl-navigation-screens :is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen) {
+  height: auto;
+  flex: 1 0 auto;
+}
+.bl-navigation-screens .bl-top-toolbar-screen > .bl-top-toolbar {
+  position: sticky;
+  inset-block-start: 0;
+  grid-row: 1 / -1;
+  align-self: start;
+}
+.bl-navigation-screens .bl-bottom-toolbar-screen > .bl-screen-bottom-toolbar {
+  position: sticky;
+  inset-block-end: 0;
+  grid-row: 1 / -1;
+  align-self: end;
+}
+/* The page with something under it (`.underlay`: the ambient) keeps it where the window is, not where the page's content is. */
+.bl-navigation-screens .bl-underlaid > .bl-underlay {
+  position: sticky;
+  inset: 0 auto auto 0;
+  inline-size: 100%;
+  block-size: 100vh;
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
+  block-size: 100dvh;
+  margin-block-end: -100vh;
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
+  margin-block-end: -100dvh;
+  flex: none;
 }
 .bl-z > :is(.bl-bottom-toolbar-screen, .bl-top-toolbar-screen),
 /* a ZStack that holds screens (a screen that switches between two, or wraps one) is a screen too: the size of the cell it is in */

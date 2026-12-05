@@ -42,7 +42,7 @@ const open = async (w, route) => { const ctx = await b.newContext({ viewport: { 
 }
 {
   const { p, ctx } = await open(390, '/@pepe');
-  rows.push(await diff(p, '390: open the reveal drawer', () => p.click('.bl-chat-pane .bl-top-toolbar-leading button')));
+  rows.push(await diff(p, '390: open the reveal drawer', () => p.click('.bl-chat-pane .bl-top-toolbar-leading button:not([aria-label="Back"]) >> visible=true')));
   await ctx.close();
 }
 writeFileSync(`/tmp/gperf-${label}.json`, JSON.stringify(rows, null, 1));

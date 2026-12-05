@@ -35,6 +35,11 @@ export const environmentValues = Object.freeze({
   buttonStyle: Object.freeze({ name: 'buttonStyle', defaultValue: undefined }) as EnvironmentKey<
     string | undefined
   >,
+  /** What a pushed screen's Back does: the navigator gives it to every screen it draws over another, and the top toolbar drawn there takes it. */
+  navigationBack: Object.freeze({
+    name: 'navigationBack',
+    defaultValue: undefined,
+  }) as EnvironmentKey<(() => void) | undefined>,
 });
 
 /** An app's own environment value (`EnvironmentKey("session", default: v)`): define each once. */

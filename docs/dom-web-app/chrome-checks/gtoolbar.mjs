@@ -17,7 +17,7 @@ for (const width of [1280, 390]) for (const route of ['/@mira', '/@pepe', '/c/pr
     const bar = [...document.querySelectorAll('.bl-chat-pane .bl-top-toolbar')].find((t) => !t.hasAttribute('data-empty') && t.getBoundingClientRect().height > 0);
     if (!bar) return null;
     const box = (e) => { const r = e.getBoundingClientRect(); return { top: r.top, cy: r.top + r.height / 2, cx: r.left + r.width / 2, w: r.width, h: r.height }; };
-    const controls = [...bar.querySelectorAll('.bl-top-toolbar-leading button, .bl-top-toolbar-trailing button')].map(box).filter((c) => c.w > 0);
+    const controls = [...bar.querySelectorAll('.bl-top-toolbar-leading button, .bl-top-toolbar-trailing button')].map((b) => ({ ...box(b), back: b.classList.contains('bl-top-toolbar-back') })).filter((c) => c.w > 0);
     const title = bar.querySelector('.bl-top-toolbar-title');
     const visual = bar.querySelector('.bl-top-toolbar-visual');
     const pane = document.querySelector('.bl-chat-pane') ?? bar.closest('.bl-top-toolbar-screen');
@@ -51,7 +51,7 @@ for (const width of [1280, 390]) for (const route of ['/@mira', '/@pepe', '/c/pr
   check(`${tag}: the controls share one vertical centre`, cys.length < 2 || Math.max(...cys) - Math.min(...cys) <= 1, cys.join(','));
   if (!first.title) console.log(`note ${tag}: this thread draws no title visual (the app's header gives it none)`);
   if (first.title) check(`${tag}: the title is on the panel's middle`, Math.abs(first.title.cx - first.paneCx) <= 1, `${first.title.cx} vs ${first.paneCx}`);
-  if (width >= 768) check(`${tag}: no menu button when docked`, first.controls.every((c) => c.cx > first.paneCx), 'a control on the leading side');
+  if (width >= 768) check(`${tag}: no menu button when docked`, first.controls.every((c) => c.back || c.cx > first.paneCx), 'a control on the leading side');
   await p.close();
 }
 await b.close();

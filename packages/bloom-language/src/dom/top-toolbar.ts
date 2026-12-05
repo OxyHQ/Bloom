@@ -1,10 +1,10 @@
 // A screen owns the scroller; the top toolbar is its sibling, so its material can sample
 // content and its controls never inherit the scroll or the material's mask.
 import { bind, el, insert, type Child, type Node } from './core';
-import { ownCall } from './environment';
+import { $env, environmentValues, ownCall } from './environment';
 import { RiArrowLeftLine } from './glyphs.generated';
 import { Button, Icon, type BloomElement } from './nodes';
-import { isGetter, onCleanup, type Value } from './reactive';
+import { isGetter, onCleanup, untrack, type Value } from './reactive';
 
 // Chrome is outside the scroller. Publish its size only on layout changes; scrolling needs no JS.
 export function measureReadingEdge(chrome: HTMLElement, side: 'top' | 'bottom') {
@@ -47,6 +47,14 @@ export function TopToolbar(title?: Child): BloomElement {
         !row.querySelector('button, a, input, [role="button"], .bl-top-toolbar-visual') &&
         !(text.textContent ?? '').trim();
       topToolbar.toggleAttribute('data-empty', empty);
+      // What the screen's toolbar has to draw: nothing, only Back (the one the navigator gives a pushed screen) or something of its own. A view that
+      // wraps another screen's view does not stack its toolbar on it: one of the two is the screen (`nodes.css`, one screen, one chrome).
+      const own =
+        (text.textContent ?? '').trim() !== '' ||
+        row.querySelector(
+          'button:not(.bl-top-toolbar-back), a, input, [role="button"], .bl-top-toolbar-visual',
+        ) !== null;
+      topToolbar.parentElement?.setAttribute('data-toolbar', empty ? 'none' : own ? 'content' : 'back');
     };
     const watch = new MutationObserver(sync);
     watch.observe(row, { childList: true, subtree: true, characterData: true });
@@ -170,6 +178,9 @@ export function TopToolbar(title?: Child): BloomElement {
       leading.prepend(back);
     },
   };
+  // A toolbar drawn in a screen pushed over another has its Back (the navigator gives it, `navigationBack`): a later `.onBack` replaces or removes it.
+  const pushedBack = untrack($env(environmentValues.navigationBack));
+  if (pushedBack) (topToolbar.$own.onBack as (action: () => void) => void)(pushedBack);
   return topToolbar;
 }
 

@@ -142,7 +142,53 @@ describe('a pushed screen', () => {
     navigationPush('detail');
     await settle();
     expect(document.body.textContent).toContain('detail');
+    // The screen that asks for none holds its toolbar's Back, and the stylesheet does not draw it (`[data-no-back] .bl-top-toolbar-back`).
+    const back = document.querySelector('.bl-top-toolbar-back');
+    expect(back === null || back.closest('[data-no-back]') !== null).toBe(true);
+    dispose();
+  });
+
+  it('tells its screen whether the toolbar has only Back or something of its own (data-toolbar)', async () => {
+    const dispose = mount(
+      (() =>
+        navigationRoot([], [], undefined, (route: string) =>
+          route === 'detail'
+            ? m$title(VStack(Text('a')), 'Detail')
+            : route === 'bare'
+              ? m$title(VStack(Text('b')), '')
+              : m$title(VStack(Text(route)), route),
+        )) as never,
+      document.body,
+    );
+    await settle();
+    navigationPush('detail');
+    await settle();
+    await Promise.resolve();
+    expect(document.querySelector('.bl-top-toolbar-screen')?.getAttribute('data-toolbar')).toBe('content');
+    navigationPush('bare');
+    await settle();
+    await Promise.resolve();
+    expect(document.querySelector('.bl-top-toolbar-screen')?.getAttribute('data-toolbar')).toBe('back');
+    dispose();
+  });
+
+  it('gives the Back of a pushed screen to the toolbar drawn deep in its view, not to a wrapper', async () => {
+    const dispose = mount(
+      (() =>
+        navigationRoot([], [], undefined, (route: string) =>
+          route === 'detail'
+            ? VStack(m$title(VStack(Text('detail')), 'Detail'))
+            : m$title(VStack(Text(route)), route),
+        )) as never,
+      document.body,
+    );
+    await settle();
     expect(document.querySelector('.bl-top-toolbar-back')).toBeNull();
+    navigationPush('detail');
+    await settle();
+    const back = document.querySelector('.bl-top-toolbar-back');
+    expect(back).not.toBeNull();
+    expect(back?.closest('.bl-top-toolbar-leading')).not.toBeNull();
     dispose();
   });
 });

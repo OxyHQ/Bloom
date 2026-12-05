@@ -14,7 +14,7 @@ for (const w of [1280, 390]) {
   const p = await ctx.newPage(); p.on('pageerror', (e) => console.log('pageerror', e.message));
   await p.addInitScript(() => localStorage.setItem('bloom.kv:gemies.preferences:previewSession', 'true'));
   await p.goto('http://localhost:4317/@pepe'); await p.waitForTimeout(2500);
-  if (w < 600) { await p.click('.bl-chat-pane .bl-top-toolbar-leading button'); await p.waitForTimeout(700); }
+  if (w < 600) { await p.click('.bl-chat-pane .bl-top-toolbar-leading button:not([aria-label="Back"]) >> visible=true'); await p.waitForTimeout(700); }
   const tag = `${w}${w < 600 ? ' drawer' : ' docked'}`;
   const info = await p.evaluate(() => { const nav = document.querySelector('.bl-chat-nav'); const sc = nav.querySelector('.bl-scroll'); const bar = nav.querySelector('.bl-top-toolbar'); const foot = nav.querySelector('.bl-screen-bottom-toolbar'); const cs = getComputedStyle(bar); return { top: Math.round(bar.getBoundingClientRect().height), foot: Math.round(foot.getBoundingClientRect().height), padTop: getComputedStyle(sc).paddingTop, padBottom: getComputedStyle(sc).paddingBottom, bg: cs.backgroundColor, blur: getComputedStyle(bar, '::before').backdropFilter, scrollable: sc.scrollHeight - sc.clientHeight, H: innerHeight, navW: Math.round(nav.getBoundingClientRect().width) }; });
   console.log(`     ${JSON.stringify(info)}`);

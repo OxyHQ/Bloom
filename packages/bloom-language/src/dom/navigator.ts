@@ -6,6 +6,7 @@
 // The DOM build gives the entry the route table (`installRoutes`, from the enum), as the Android build
 // gives its router its own. A route is the value the compiler emits for a case: `{ kind: "detail", id }`.
 import { el, insert, type Node } from './core';
+import { $provide, environmentValues } from './environment';
 import {
   matchSlots,
   type Params,
@@ -249,11 +250,16 @@ export function navigationRoot<R>(
       return untrack(() => {
         const routes = stack();
         const front = routes[routes.length - 1]!;
-        const screen =
+        const draw = () =>
           front.kind === NOT_FOUND
             ? notFoundScreen(String(front.path ?? ''))
             : destination((plainRoutes() ? front.kind : front) as R);
-        if (routes.length > 1) giveBack(screen);
+        // A screen pushed over another gets Back: every top toolbar drawn in it takes it (`navigationBack`), so the one that is drawn has
+        // it, whichever level of the screen's own view declared that toolbar.
+        const screen =
+          routes.length > 1
+            ? $provide([[environmentValues.navigationBack, navigationBack]], draw)
+            : draw();
         replacing(screen);
         return screen;
       });
@@ -319,18 +325,4 @@ function tabBar(tabs: readonly TabValue[], action: TabValue | undefined): BloomE
     (bar.$own?.action as (content: Node) => void)(button);
   }
   return bar;
-}
-
-/** Back in the top toolbar of a screen pushed over another, unless the screen drew its own. */
-function giveBack(screen: Node): void {
-  if (!(screen instanceof HTMLElement) || !screen.classList.contains('bl-top-toolbar-screen'))
-    return;
-  const toolbar = screen.querySelector<BloomElement>(':scope > .bl-top-toolbar');
-  if (
-    !toolbar ||
-    toolbar.querySelector('.bl-top-toolbar-back') ||
-    screen.hasAttribute('data-no-back')
-  )
-    return;
-  (toolbar.$own?.onBack as ((action: () => void) => void) | undefined)?.(navigationBack);
 }
