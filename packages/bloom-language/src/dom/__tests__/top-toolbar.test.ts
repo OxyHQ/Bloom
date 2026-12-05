@@ -179,8 +179,7 @@ test('a content top toolbar is the app view across the row, with no heading role
   expect(css).toMatch(
     /\.bl-top-toolbar\[data-presentation=\\?"?content\\?"?\]::before\{display:none/,
   );
-
-test('a centred title is centred over the toolbar by three columns, the sides as wide as the wider side', () => {
+});
 
 test('a centred title is centred over the toolbar by three equal columns, with nothing measured', () => {
   const bar = m$titleAlign(TopToolbar('Muse'), 'center');
