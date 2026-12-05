@@ -45,3 +45,44 @@ fn scaffold_runs_filtered_tests_and_reports_failures_without_installing_a_host()
     assert!(!app.join(".bloom/build").exists());
     fs::remove_dir_all(&root).unwrap();
 }
+
+/// A module that draws an avatar (the DOM runtime's `agent-avatar` modules, and the generated tables they import) loads in `bloom test`
+/// and builds with `--renderer dom`: the runtime the CLI embeds holds every module the runtime imports (`agent-avatar-account-colors.generated`
+/// was missing, and every package that draws an `AgentAvatar` failed with `Cannot find module`).
+#[test]
+fn a_package_that_draws_an_agent_avatar_tests_and_builds_for_the_dom() {
+    if Command::new("bun").arg("--version").output().is_err() {
+        eprintln!("Bun is unavailable; skipping the standalone runner integration");
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("bloom-standalone-avatars-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    for dir in ["Sources/Faces", "Sources/FacesCore", "Tests/FacesTests"] {
+        fs::create_dir_all(root.join(dir)).unwrap();
+    }
+    fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Faces\",\n  platforms: [.web],\n  targets: [\n    .app(\"Faces\", dependencies: [\"FacesCore\"]),\n    .module(\"FacesCore\"),\n    .tests(\"FacesTests\", dependencies: [\"FacesCore\"]),\n  ]\n)\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("Sources/FacesCore/Gemie.bloom"),
+        "public struct Gemie {\n  public var id: String\n  public var name: String\n  public var preset: String\n  public var accountColor: String? = none\n}\n\npublic func tint(_ gemie: Gemie) -> String { gemie.accountColor ?? \"none\" }\n\npublic struct Mark: View {\n  public let who: Gemie\n  public var body: some View {\n    AgentAvatar({ preset: who.preset, accountColor: who.accountColor })\n  }\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("Sources/Faces/App.bloom"),
+        "import FacesCore\n\npublic struct App: View {\n  public var body: some View {\n    VStack {\n      AgentAvatar({ preset: \"blue_beret\", accountColor: \"violet\" })\n      AvatarGroup([Gemie(id: \"a\", name: \"Pepe\", preset: \"blue_beret\", accountColor: \"sky\")]).layout(.conversation).size(.lg)\n    }\n  }\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("Tests/FacesTests/FacesTests.bloom"),
+        "import FacesCore\n\ntest(\"the account colour is the gemie's paint\") {\n  #expect(tint(Gemie(id: \"a\", name: \"Pepe\", preset: \"blue_beret\", accountColor: \"sky\")) == \"sky\")\n}\n",
+    )
+    .unwrap();
+    let tested = bloom(&root, &["test"]);
+    assert!(tested.status.success() && log(&tested).contains("1 pass"), "{}", log(&tested));
+    let built = bloom(&root, &["build", "web", "--renderer", "dom"]);
+    assert!(built.status.success(), "{}", log(&built));
+    fs::remove_dir_all(&root).unwrap();
+}

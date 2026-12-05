@@ -3,6 +3,9 @@
 // structure is a change to a file a reviewer reads), and how it answers its own modifiers and its state.
 jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
+import { inflateRawSync } from 'node:zlib';
+import { setBavInflater } from '../agent-avatar-bav';
+
 import {
   $signal,
   AgentAvatar,
@@ -162,17 +165,26 @@ describe('Avatar', () => {
 });
 
 describe('AgentAvatar', () => {
-  it('draws the portrait of its preset as clipped, filled paths', () => {
-    const html = drawn(() => AgentAvatar({ preset: 'blue_beret' }));
+  beforeAll(() => setBavInflater((bytes) => new Uint8Array(inflateRawSync(bytes))));
+  // The portrait arrives from the preset's baked file (a lazy chunk), so it is drawn a moment after the node.
+  // Its looks, motion and halo are `agent-avatar.test.ts`'s.
+  it('draws the portrait of its preset as clipped, filled paths', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount((() => AgentAvatar({ preset: 'blue_beret' })) as never, host);
+    for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
+    const html = host.innerHTML;
+    dispose();
+    host.remove();
     expect(html).toContain('<svg');
     expect(html).toContain('clip-path="url(#');
     expect(html.length).toBeGreaterThan(5000);
   });
 
   it('draws an empty box for a preset it has no portrait for', () => {
-    expect(drawn(() => AgentAvatar({ preset: 'nobody' }))).toBe(
-      '<span class="bl-agent-avatar" role="img"></span>',
-    );
+    const html = drawn(() => AgentAvatar({ preset: 'nobody' }));
+    expect(html).toContain('class="bl-agent-avatar" role="img"');
+    expect(html).not.toContain('<path');
   });
 });
 
