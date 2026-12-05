@@ -1,8 +1,6 @@
-diff --git a/packages/native/Sources/Shell/DrawerChrome.web.bloom Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check9/Gemies/packages/native/Sources/Shell/DrawerChrome.web.bloom
-index f5bafea..0f73ae4 100644
 --- a/packages/native/Sources/Shell/DrawerChrome.web.bloom
-+++ Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check9/Gemies/packages/native/Sources/Shell/DrawerChrome.web.bloom
-@@ -23,7 +23,7 @@ public struct DrawerCloseButton: View {
++++ b/packages/native/Sources/Shell/DrawerChrome.web.bloom
+@@ -23,7 +23,7 @@
        .tint(.neutral)
        .size(.sm)
        .label(text.collapseMenu)
@@ -11,11 +9,9 @@ index f5bafea..0f73ae4 100644
      } else {
        Button(Icon(.close))
        .shape(.circle)
-diff --git a/packages/native/Sources/Shell/MenuButton.web.bloom Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check9/Gemies/packages/native/Sources/Shell/MenuButton.web.bloom
-index d961f0e..4d99afe 100644
 --- a/packages/native/Sources/Shell/MenuButton.web.bloom
-+++ Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check9/Gemies/packages/native/Sources/Shell/MenuButton.web.bloom
-@@ -6,19 +6,30 @@ import ShellKit
++++ b/packages/native/Sources/Shell/MenuButton.web.bloom
+@@ -6,19 +6,30 @@
  public struct MenuButton: View {
    private let prefs = Preferences.shared
    private let viewport = Viewport.shared
@@ -48,11 +44,9 @@ index d961f0e..4d99afe 100644
      }
    }
  }
-diff --git a/packages/native/Sources/Gemies/App.bloom Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check9/Gemies/packages/native/Sources/Gemies/App.bloom
-index e1eecfe..5ce6e47 100644
 --- a/packages/native/Sources/Gemies/App.bloom
-+++ Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check9/Gemies/packages/native/Sources/Gemies/App.bloom
-@@ -177,7 +177,7 @@ public struct App: View {
++++ b/packages/native/Sources/Gemies/App.bloom
+@@ -177,7 +177,7 @@
      ZStack {
        AiChatShell(
          AppStack(),
@@ -61,3 +55,65 @@ index e1eecfe..5ce6e47 100644
        )
        .navOpen(Binding(get: menu.open, set: { on in if on { menu.show() } else { menu.hide() } }))
        // TEMPORARY: says that the preview's example data is shown (Preview.bloom).
+--- a/packages/sdk/bloom/Sources/GemieThread/ThreadActions.web.bloom
++++ b/packages/sdk/bloom/Sources/GemieThread/ThreadActions.web.bloom
+@@ -10,7 +10,15 @@
+   let shown: Bool
+   let actions: () -> View
+ 
+-  var body: some View { actions() }
++  var body: some View {
++    if touch {
++      actions()
++    } else {
++      // A fine pointer: the group is there while the row is hovered or holds the keyboard's focus (`ThreadHoverFrame`), and lets the
++      // pointer through while it is not.
++      actions().opacity(shown ? .opaque : .transparent).allowsHitTesting(shown)
++    }
++  }
+ }
+ 
+ /// A 24px round button holding a 16px glyph.
+@@ -37,10 +45,12 @@
+   }
+ }
+ 
+-/// The frame a turn's row hovers in: nothing until the DOM draws `.onHover`.
++/// The frame a turn's row hovers in: the pointer over it, or the keyboard's focus inside it, is `onHover(true)`.
+ struct ThreadHoverFrame: View {
+   let onHover: (Bool) -> Void
+   let inner: View
+ 
+-  var body: some View { inner }
++  var body: some View {
++    inner.onHover({ onHover(true) }, { onHover(false) })
++  }
+ }
+--- a/packages/sdk/bloom/Sources/GemieSidebar/SidebarHover.web.bloom
++++ b/packages/sdk/bloom/Sources/GemieSidebar/SidebarHover.web.bloom
+@@ -0,0 +1,25 @@
++/// How the sidebar's rows answer a pointer on the web: the pointer over a row, or the keyboard's focus inside it, is `onHover(true)` (the DOM's `.onHover`).
++
++/// The frame a row hovers in.
++struct SidebarHoverFrame: View {
++  let onHover: (Bool) -> Void
++  let inner: View
++
++  var body: some View { inner.onHover({ onHover(true) }, { onHover(false) }) }
++}
++
++/// A row's portrait (`ListItemBase.tsx`, the identity box): its portrait, or the selection mark once chosen. Pressing it does what pressing the row does.
++struct SidebarIdentity: View {
++  let size: Double
++  let checked: Bool
++  let avatar: () -> View
++  let onToggle: () -> Void
++
++  var body: some View {
++    if checked {
++      AvatarSelectionMark(size: size, checked: true)
++    } else {
++      ZStack { avatar() }.frame(width: size, height: size)
++    }
++  }
++}
