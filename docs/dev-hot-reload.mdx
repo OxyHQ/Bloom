@@ -1,0 +1,125 @@
+---
+title: 'Development: hot reload and inspector'
+description: 'bloom dev web saves into the browser in tens of milliseconds with the state kept, shows compiler errors over the page and inspects every node back to its line; bloom dev android rebuilds and comes back at the same screen (ADR 0006).'
+---
+
+# Development: hot reload and inspector
+
+Save a `.bloom` file and see the app change, with its state where you left it. Point at any
+node and find the line that drew it. This is [ADR 0006](./adr/0006-hot-reload-and-inspector.md).
+
+```bash
+cd MyApp                 # a package: Package.bloom beside Sources/
+bloom dev web            # http://localhost:8081/ (the next free port if it is taken)
+bloom dev web --port 4317 --editor cursor
+bloom dev android        # the running emulator, or --device <serial>
+```
+
+## The web: `bloom dev web`
+
+The command compiles the page once, serves it, and watches the package. Nothing is bundled and
+nothing is written to disk: each module is served from memory as an ES module (`/@m/<path>`), the
+DOM runtime is the compiler's own copy, and a save compiles only what it changed.
+
+What a save does:
+
+| You save | The page |
+|---|---|
+| a view's body: text, a modifier, a new line | the view is built again in place; the other views keep their `@State`, the scroll and the focus; the route stays |
+| a new `.bloom` file, used by a view you also save | it is compiled with the rest and drawn |
+| a function, a type or a constant another file imports | the files that import it are compiled again if what they see of it changed (its interface), and the views among them are built again in place |
+| a mistake | nothing changes; the **error overlay** shows `file:line:column`, the code, the message and the compiler's frame over the last good page, and closes by itself on the next save that compiles |
+| `Package.bloom`, a font, a picture or a string catalog | the page reloads, back at its route, scroll and typed text |
+
+A view is built again by the same function with its old props, under the same parent, and finds its
+`@State` again by *where it is* (`/App:0/Chat:0`, the state's name and type): change a state's
+type and that state starts again; add a line above a list and its scroll stays, because scroll is
+found by what an element is (`data-bloom-src`), not by its position.
+
+What does not carry over, as in React's Fast Refresh: a module that creates its own state (an
+`@Observable` store) is created again when it, or a file it imports, changes; the effects of a
+rebuilt view (`.task`, `.onAppear`) run again; and a view whose body is not one element is rebuilt
+as part of the view above it (the whole page, at worst, with its state kept, which then is a reload
+in all but name).
+
+### Latency
+
+The milliseconds from the file being written to the change being in the DOM, and drawn (two animation
+frames later), ten typical changes (four texts, three styles, three new views), median, in a headless
+Chromium on the same machine (a release `bloom`; the machine was shared with other builds):
+
+| App | Start | First load, drawn | Save to DOM | Save to painted |
+|---|---|---|---|---|
+| Probe (a counter, a field, a list; 66 modules) | 0.2 s | | 48 ms | 67 ms |
+| Gemies (the whole app; 164 modules) | 1.25 s | 152 ms | 60 ms | 73 ms |
+
+For comparison, `bloom build web --dev` of Gemies (the bundle the page was served from before) takes 1.1 s warm
+and keeps nothing of the page. The first change after the server starts also warms the compiler's caches, and
+takes about 150 to 250 ms. While idle the server uses 0.1% of a core and about 50 MB. `test/dev-web.browser.mjs
+--report` prints the rows.
+
+### The inspector
+
+`Alt+Shift+I` turns it on (`Esc` or the same keys turn it off); a page that has been drawn has it
+loaded.
+
+- **Hover** a node: it is outlined, with its content, padding and margin boxes, and a label with its
+  view, its origin (`Sources/Shell/WelcomeHome.bloom:21:5`), its size and its padding and margin.
+- **Click**: opens the file at that line and column in your editor (`vscode://file/…` by default;
+  `--editor cursor|zed|idea|windsurf|vscode-insiders`, or a template with `{file}`, `{line}`,
+  `{column}`; `$BLOOM_EDITOR` too). **Shift+click** copies the absolute path instead.
+- **Alt+click** does the first of those whether the inspector is on or not.
+- The **panel** lists the view tree (a view and the views it drew) and, for the one you select, its
+  `@State` (names and current values), its props and the environment values set above it.
+
+Every drawn node carries `data-bloom-src="Sources/Shell/WelcomeHome.bloom:21:5"` and
+`data-bloom-view="WelcomeHome"`, so the browser's own tools find the line too.
+
+### Nothing of this is in a production build
+
+`bloom build web` does not know any of it: the compile option that adds origins and instances
+(`Options::devtools`) is set only by `bloom dev web`; the tools are modules the dev server serves and a
+production module never imports. A production bundle has no `$dev…`, no `data-bloom-src`, no event
+source (`bloomc/tests/dev_web.rs` checks it), and its bytes are the ones `origin/main`'s compiler
+makes (compared on two apps: the same 131 and 278 files).
+
+### What there is not
+
+- A phone on the LAN: the server listens on the loopback only.
+- Source maps from the served JavaScript to the `.bloom` line (the origins on the nodes cover
+  *what drew this*; a thrown error's stack names the generated line).
+- Hot reload of a native or React-hosted app; this is the DOM renderer's.
+
+## Android: `bloom dev android`
+
+What `bloom run android` did once, as a loop: it emits the Kotlin, builds (`:app:assembleDebug`, the
+Gradle daemon stays warm), `adb install -r`, and starts the app. On every save of a source, a
+dependency's source, a resource or the manifest it does it again, and the app **comes back at the
+screens it was at**: the debug build carries a content provider (`app/src/debug/`, so a release
+build and a plain `bloom run android` do not) that writes the navigation's route stack to a file as
+it changes; the next build reads it with `run-as` before replacing the app and opens the same routes
+again by deep link, in order.
+
+The app is a new process, so a screen's own state, its scroll and what is typed in a field are not
+kept. A mistake in the source prints its diagnostics and leaves the last good app on the device.
+
+It picks the one running emulator, never a phone by itself (`--device` or `$ANDROID_SERIAL` names one).
+
+Measured on a small app (two tabs and a pushed screen), an arm64 API 35 emulator and a warm Gradle daemon on a
+shared machine: the first build takes 20 s; after that a save is 2.8 s median until the app is drawn again at
+the same screens (the Kotlin build 0.8 to 1.3 s, install and start 1.4 to 2.2 s). A larger app builds longer.
+
+Why not hot reload on Android, what Atrium does and does not do today, and the design for a Compose
+hot swap of our own are in [ADR 0006](./adr/0006-hot-reload-and-inspector.md).
+
+## Under the hood
+
+- `crates/bloomc/src/devweb.rs`: the server (`std::net`, no new crate), the modules, the incremental
+  compile, the watcher (it looks at the stamps of the files a page was built from every 25 ms; a
+  burst of saves is one), the live channel (`/@dev/events`, server-sent events: `hello`, `update`,
+  `reload`, `error`).
+- `crates/bloomc/src/dom/dev/`: what the page runs in development: `dev.ts` (instances, state cells,
+  the swap), `place.ts` (scroll, focus, typed text, kept by what an element is), `client.ts` (the
+  channel, the overlay, the reload), `inspector.ts`, `info.ts` (the editor link).
+- `crates/lang/src/emit/dom.rs`: `$devAt`, `$devView` and `$devState`, emitted only under
+  `Options::devtools`.
