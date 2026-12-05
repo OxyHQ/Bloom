@@ -15,7 +15,7 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "mdpi")
+@Config(sdk = [34], qualifiers = "mdpi")
 class TypingWaveTest {
   @Test fun restInkIsSolidForOddAndEvenDiametersAndLeavesTheGapsClear() {
     for ((dot, width) in listOf(10 to 40, 5 to 21)) {
