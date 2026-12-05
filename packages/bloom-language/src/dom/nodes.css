@@ -4469,7 +4469,11 @@ body:has(> #root > .bl-chat-shell) {
   grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
 }
-.bl-z > :is(.bl-bottom-toolbar-screen, .bl-top-toolbar-screen) {
+.bl-z > :is(.bl-bottom-toolbar-screen, .bl-top-toolbar-screen),
+/* a ZStack that holds screens (a screen that switches between two, or wraps one) is a screen too: the size of the cell it is in */
+.bl-z > .bl-z:has(> :is(.bl-bottom-toolbar-screen, .bl-top-toolbar-screen)),
+/* ...and so is a page with something under it (`.underlay`): the box of the page, not the length of its content */
+.bl-z > .bl-underlaid {
   align-self: stretch;
   justify-self: stretch;
   min-height: 0;

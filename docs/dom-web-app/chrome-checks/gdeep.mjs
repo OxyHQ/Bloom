@@ -6,11 +6,9 @@ const require = createRequire('/Users/nate/Developer/OxyHQ/Gemies/package.json')
 const { chromium } = require('playwright-core');
 const exe = globSync('/Users/nate/.cache/puppeteer/chrome-headless-shell/*/chrome-headless-shell-mac-arm64/chrome-headless-shell')[0];
 const origin = process.argv[2] ?? 'http://localhost:4317';
-const routes = ['/agents/p2', '/settings/general', '/gemies', '/c/1', '/notifications', '/settings', '/nowhere/at/all'];
-// The routes of production (v83): a gemie's chat is `/@handle`, its page `/@handle/details`, and only Alia's conversations are `/c/:id`. Until the app
-// serves them (it says "Page not found") they are listed as pending, not failed; once it does, they must draw.
-const pending = ['/@pepe', '/@mira', '/@pepe/details', '/c/preview-alia', '/@alia'];
-routes.push(...pending);
+// The routes of production: a gemie's chat is `/@handle`, its page `/@handle/details`, and only Alia's and the groups' conversations are `/c/:id`.
+const routes = ['/@pepe', '/@mira', '/@pepe/details', '/c/preview-alia', '/c/preview-group', '/@zzz', '/settings/general', '/gemies', '/notifications', '/settings', '/agents/p2', '/nowhere/at/all'];
+const notFound = { '/nowhere/at/all': 'Page not found', '/@zzz': 'This gemie is not here' };
 const b = await chromium.launch({ executablePath: exe });
 let failed = 0;
 for (const width of [1280, 390]) {
@@ -25,12 +23,8 @@ for (const width of [1280, 390]) {
     await page.goto(origin + route); await page.waitForTimeout(1800);
     const root = await page.evaluate(() => ({ children: document.getElementById('root')?.childElementCount ?? 0, text: (document.getElementById('root')?.innerText ?? '').trim().slice(0, 40).replace(/\n/g, ' | '), path: location.pathname }));
     if (!root.children || !root.text) problems.push('blank #root');
-    if (route === '/nowhere/at/all' && !(await page.evaluate(() => document.body.innerText.includes('Page not found')))) problems.push('no not-found screen');
-    if (pending.includes(route) && (await page.evaluate(() => document.body.innerText.includes('Page not found')))) {
-      console.log(`pend ${width} ${route} -> not served by the app yet (v83)`);
-      await page.close();
-      continue;
-    }
+    if (notFound[route] && !(await page.evaluate((t) => document.body.innerText.includes(t), notFound[route]))) problems.push(`no "${notFound[route]}"`);
+    if (!notFound[route] && (await page.evaluate(() => /Page not found|This gemie is not here/.test(document.body.innerText)))) problems.push('a real route says it is not found');
     console.log(`${problems.length ? 'FAIL' : 'ok  '} ${width} ${route} -> ${root.path} "${root.text}" ${problems.join('; ')}`);
     if (problems.length) failed++;
     await page.close();

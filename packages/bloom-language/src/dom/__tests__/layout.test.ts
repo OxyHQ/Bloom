@@ -24,3 +24,7 @@ test('the typing bubble is a pill inside its node, so the node\'s padding is roo
 test('a settings section fills its column whatever the column aligns to', () => {
   expect(css()).toMatch(/\.bl-settings-section \{[^}]*align-self: stretch/);
 });
+
+test('a ZStack that holds screens, and a page with an underlay, fill their cell like a screen does', () => {
+  expect(css()).toMatch(/\.bl-z > \.bl-z:has\(> :is\(\.bl-bottom-toolbar-screen, \.bl-top-toolbar-screen\)\)/);
+});

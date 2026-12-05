@@ -1,7 +1,7 @@
-# The DOM renderer draws Gemies' web app (branch `claude/web-app4`, 2026-12)
+# The DOM renderer draws Gemies' web app (branch `claude/web-app5`, 2026-12)
 
-`claude/web-app4` is `claude/web-app3` merged with `claude/chrome-match`, `claude/avatars`, `claude/composer-islands` and `claude/frame-fraction`. It builds
-Gemies (`claude/gemies-native-next`, checked at v79 and v84 `fb33b4a6b`) for the web from the same `.bloom` sources as Android, with
+`claude/web-app5` is `claude/web-app4` merged with `claude/route-override` and `claude/chrome-match`; `claude/web-app4` was `claude/web-app3` merged with `claude/chrome-match`, `claude/avatars`, `claude/composer-islands` and `claude/frame-fraction`. It builds
+Gemies (`claude/gemies-native-next`, checked at v79, v84 and v87 `1d2d0452e`) for the web from the same `.bloom` sources as Android, with
 `bloom build web --renderer dom`. This is what it changed in the DOM renderer (`packages/bloom-language/src/dom`, `crates/lang/src/emit/dom.rs`,
 `crates/bloomc`), the app patches the web still needs, and the Chrome checks that pin it.
 
@@ -20,20 +20,19 @@ Gemies (`claude/gemies-native-next`, checked at v79 and v84 `fb33b4a6b`) for the
 | Deck | The opening is the browser's own smooth scroll to the stage's snap point (instant under reduced motion), nothing measured or scripted per frame. | `app-nodes.ts` |
 | Typing bubble | A pill inside its node, so the node's `.padding` is room around it. | `chat.ts`, `nodes.css` |
 | Lists | A `VirtualList` built inside a reactive child no longer rebuilds itself for ever; a flush that runs 200000 computations throws instead of freezing the tab. | `list.ts`, `reactive.ts` |
-| Sections | A settings section fills its column. | `nodes.css` |
+| Sections | A settings section fills its column; a ZStack that holds screens, and a page with an underlay, fill the cell they are in like a screen does (a chat or a gemie's page was drawn in its column's width, or as tall as its content). | `nodes.css` |
 | `defineTokens` | The DOM resolves `@oxy.so/bloom-language/core` to `app-tokens.ts` (a table of values). | `app-tokens.ts`, `dom_runtime.rs`, `bloomc/src/dom.rs` |
 | Tabs | `Tab(…).badge(…)` is still the table's tab, so its glyph is imported. | `bloomc/src/navigation.rs` |
-| Route addresses | **Provisional**: a `/// path: /@[username]` line above a route case is its address on the DOM (drawn, found, `%40`, push/back/reload). `claude/route-override` replaces this with the first-class mechanism and takes this branch's DOM side and `gatroute.mjs` as its base. | `navigator.ts`, `bloomc/src/navigation.rs` |
+| Route addresses | A route case has an address of its own with `@route("/@:handle")` (`claude/route-override`): drawn, found by it (a `%40` link too), push, back, forward and reload follow it. `harness/atroute-App.bloom` and `chrome-checks/gatroute.mjs` pin it. | `navigator.ts`, `route-pattern.ts`, `bloomc/src/navigation.rs` |
 
 See `layout-audit.md` for everything that still measures and what replaces it, with the reads per interaction before and after (`gperf.mjs`).
 
 ## Chrome checks (`chrome-checks/`)
 
-Playwright scripts (bun, `playwright-core`) against the served app on :4317, or a harness app: `gdeep` (deep links; the routes of v83 are listed as pending until the
-app serves them), `gaudit` (control sizes), `gtoolbar`, `gtitle`, `gcollapse`, `ghover`, `gcomposer`, `gdeck`, `gtyping`, `gtab`, `gdrsoft` (the real drawer's fades);
+Playwright scripts (bun, `playwright-core`) against the served app on :4317, or a harness app: `gdeep` (deep links: `/@pepe`, `/@pepe/details`, `/@zzz` says "This gemie is not here", `/c/preview-alia`), `gaudit` (control sizes), `gtoolbar`, `gtitle`, `gcollapse`, `ghover`, `gcomposer`, `gdeck`, `gtyping`, `gtab`, `gdrsoft` (the real drawer's fades), `gv87` (56 buttons, the composer's circle);
 harness apps `softedge-App.bloom` (`gsoft`), `mdedge-App.bloom` (`gmd4`), `harness/atroute-App.bloom` (`gatroute`).
 
-## App patch (`gemies-web-check7.patch`, against `fb33b4a6b`)
+## App patch (`gemies-web-check8.patch`, against v87 `1d2d0452e`)
 
 Web-only changes the app still needs (applied only in the scratch copy): the docked drawer's glyph calls `MenuState.shared.collapse()`; `MenuButton.web` draws the
 menu button when docked and folded (read `MenuState` from a member: a direct read of the shared model is not observed); `App.bloom` passes `sidebarCollapsed`
