@@ -11,6 +11,7 @@ import {
   AiChatUserMessage,
   AmbientField,
   ContextMenu,
+  Image,
   Item,
   LinearGradient,
   m$alignment,
@@ -168,5 +169,16 @@ describe('SuggestionStack', () => {
     expect(h.querySelectorAll('.bl-suggestion-item')).toHaveLength(2);
     h.querySelectorAll<HTMLElement>('.bl-suggestion-button')[1]?.click();
     expect(picked).toEqual(['b']);
+  });
+});
+
+describe('Image', () => {
+  it('draws a bare name as the picture the app packs under it, and an address as it is', () => {
+    (globalThis as { __bloomApp?: unknown }).__bloomApp = { resources: { welcome: 'resources/welcome.webp' } };
+    const h = host();
+    mount((() => ZStack(Image('welcome'), Image('https://example.com/a.png'), Image('unknown'))) as never, h);
+    const sources = [...h.querySelectorAll('img')].map((img) => img.getAttribute('src'));
+    expect(sources).toEqual(['resources/welcome.webp', 'https://example.com/a.png', 'unknown']);
+    delete (globalThis as { __bloomApp?: unknown }).__bloomApp;
   });
 });

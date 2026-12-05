@@ -1762,3 +1762,16 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 .bl-z > :is(.bl-v, .bl-h):not([role], [tabindex]),
 .bl-z > :is(.bl-v, .bl-h) :is(.bl-v, .bl-h, .bl-spacer):not([role], [tabindex]) { pointer-events: none }
 .bl-z > :is(.bl-v, .bl-h) :is(button, a, input, textarea, select, label, [role], [tabindex], [contenteditable]) { pointer-events: auto }
+
+/* The composer's editor sits bare in the pill: the field's fill, resting outline and focus ring are the pill's, not the editor's. */
+.bl-composer .bl-tf > :is(.bl-tf-paint, .bl-tf-rest, .bl-tf-ring) { display: none }
+
+/*needs:bl-chat-turn*/
+/* A reply in a row (beside its menu) takes what is left and wraps, as Compose's weight does. */
+.bl-h > .bl-chat-assistant { flex: 1 1 0; min-width: 0 }
+.bl-chat-user { width: auto; align-self: flex-end }
+.bl-chat-user-card { max-width: calc(50vw + 6px) }
+/*end*/
+
+/* A column in a row gives way when the row is short of room, and its text wraps (a view is as wide as it needs, no wider than it is offered). */
+.bl-h > .bl-v { flex-shrink: 1; min-width: 0 }
