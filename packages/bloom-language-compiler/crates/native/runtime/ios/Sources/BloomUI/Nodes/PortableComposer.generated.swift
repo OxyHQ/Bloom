@@ -164,13 +164,6 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
   public var body: some View {
     if layout == "pill" && expandOnFocus {
       ComposerFocusLayout(PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1), HStack(alignment: .center, spacing: .xs) {
-          if let leading = leading {
-            leading
-          } else if let accessory = onAccessory {
-            Button(accessoryLabel)
-            .style(.plain)
-            .bloomOnPress { accessory() }
-          }
           if let mode = modeControl {
             mode
           }
@@ -181,9 +174,6 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
             Button(accessoryLabel)
             .style(.plain)
             .bloomOnPress { accessory() }
-          }
-          if let compact = compactModeControl {
-            compact
           }
         })
       .bloomPadding(.all, pillInset)

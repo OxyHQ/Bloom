@@ -267,6 +267,28 @@ The pill's two buttons were already drawn (`onMicrophone` and `emptyAction` take
 takes its place when there is text: `composerAction`, shared with React Native); the animation between the folded and the expanded pill is
 `ComposerFocusLayout`'s one interpolation of the heights, and the frames between are not sampled by the test.
 
+### The pill that expands: one add button, and a bar that never drops through the tab bar (2026-12-05)
+
+The owner saw the Alia tab's composer "separate" when it takes focus. There is no launcher or Alia sheet in the native app to morph (the
+only matched-geometry code is `AliaSheetPresentation.bloom`, which nothing presents), so what he sees is the pill expanding on focus and folding
+back. Recorded on an emulator with the animator scale at 10 (`screenrecord`, frames extracted with AVFoundation: there is no ffmpeg here) and
+read frame by frame, it had two faults. (1) Two add buttons: `ComposerFocusLayout` drew the add button in the folded line (fading out) and
+again in the toolbar row below (fading in), at two places, so mid-way there were two ghosts that never travelled. Bloom's React pill
+(`ComposerFocusRows`) has one: the leading control stays docked at the pill's foot at its start, folded or not, and only the field beside it moves
+(its start inset goes from the add button's width plus 10 to 8) while the mode control fades in after it. The Kotlin, Swift and DOM layouts do that
+now: the 4th child of `ComposerFocusLayout` is that persistent start control (it never fades), the toolbar row (the mode control) is docked to the foot and
+appears in the second half of the expansion, not over the field's line while the pill is still growing; `PortableComposer` hands the add button to
+the 4th child only, and `compactModeControl` (the mode control's icon beside the folded add button) is accepted and no longer drawn by the pill that
+expands on focus, as React's pill draws none while folded (the owner had discarded it). (2) The bar dropped through the tab bar: a bottom toolbar
+that follows the keyboard excluded the app's own bar under the screen (`outer.bottom`) while the keyboard was up, so when the keyboard left the composer
+went down to the foot of the window over the tab bar and jumped back up at the end (the recording shows the tabs through the glass). The room under
+the bar is now the largest of the system's, the keyboard's and the app's bar, one continuous value, and the keyboard gap grows from nothing as the
+keyboard rises past the app's bar. Checked: `scripts/composer-pill-device.mjs` (52 dp, controls where they were with the add button docked),
+`scripts/composer-keyboard-device.mjs` (`tests/composer-keyboard`: the keyboard raises the composer, and after it the composer rests at the same
+place above the tab bar; a dump of the screen waits for the screen to be idle, so the frames between are the recording's, not an automated sample) and
+`menu-device.mjs` (the 12 dp gap to the keyboard). Not done: the light (`.aliaLight`) was already following the pill's edge in the recording
+(it is drawn on the pill's own box); the launcher-to-sheet join in the lens engine waits for an app that presents the sheet.
+
 ### The gap between the composer and the keyboard (2026-12-05)
 
 `.bottomToolbar(view, { placement: "overlay", keyboard: "follow", keyboardGap: 8 })`: a bar that follows the keyboard keeps

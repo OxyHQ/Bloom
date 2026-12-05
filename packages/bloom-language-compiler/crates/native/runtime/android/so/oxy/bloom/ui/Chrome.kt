@@ -1023,9 +1023,19 @@ private fun ScreenChromeBody(
         Box(
           Modifier.fillMaxWidth()
             .onFocusChanged { typingInBottomToolbar = it.hasFocus }
-            .windowInsetsPadding(bottomToolbarInsets.union(WindowInsets(bottom = if (keyboardUp && keyboardPolicy == BottomToolbarKeyboard.follow) 0.dp else outer.bottom)))
-            // Riding the keyboard, a gap of its own (Apple's and ChatGPT's composers do not touch it).
-            .padding(bottom = if (keyboardUp && keyboardPolicy == BottomToolbarKeyboard.follow) bottomToolbarKeyboardGap.toFloat().dp else 0.dp),
+            // The room under the bar is the largest of the system's, the keyboard's (while it follows) and the app's own bar under the
+            // screen (`outer.bottom`): one continuous value, so the bar rides the keyboard down to the foot of the tab bar and stops
+            // there, instead of dropping through the tab bar when the keyboard leaves and jumping back above it.
+            .windowInsetsPadding(bottomToolbarInsets.union(WindowInsets(bottom = outer.bottom)))
+            // Riding the keyboard, a gap of its own (Apple's and ChatGPT's composers do not touch it): it grows from nothing as the
+            // keyboard rises past the app's bar and shrinks to nothing as it goes back, with no step when it leaves.
+            .then(if (keyboardPolicy == BottomToolbarKeyboard.follow) Modifier.layout { measurable, constraints ->
+              val placeable = measurable.measure(constraints)
+              val floor = outer.bottom.roundToPx()
+              val room = (ime.getBottom(this) - floor).coerceAtLeast(0)
+              val extra = minOf(bottomToolbarKeyboardGap.toFloat().dp.roundToPx(), room)
+              layout(placeable.width, placeable.height + extra) { placeable.placeRelative(0, 0) }
+            } else Modifier),
         ) {
           CompositionLocalProvider(LocalScreenBackdrop provides backdrop) { bottomToolbar() }
         }

@@ -80,17 +80,6 @@ fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, 
     }, {
       HStack(alignment = VAlign.center, spacing = Space.xs) {
         run {
-          val leading = leading
-          if (leading != null) {
-            leading()
-          } else run {
-            val accessory = onAccessory
-            if (accessory != null) {
-              Button(accessoryLabel, style = ButtonStyle.plain, onPress = { accessory() })
-            }
-          }
-        }
-        run {
           val mode = modeControl
           if (mode != null) {
             mode()
@@ -110,12 +99,6 @@ fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, 
             if (accessory != null) {
               Button(accessoryLabel, style = ButtonStyle.plain, onPress = { accessory() })
             }
-          }
-        }
-        run {
-          val compact = compactModeControl
-          if (compact != null) {
-            compact()
           }
         }
       }

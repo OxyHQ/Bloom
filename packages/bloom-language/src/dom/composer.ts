@@ -105,19 +105,18 @@ export function ComposerFocusLayout(editor: Child, accessory: Child, action: Chi
   insert(field, editor);
   insert(toolbar, accessory);
   insert(submit, action);
-  // The folded pill's start (the add button, the mode control's icon) sits at the field's line while the pill is
-  // folded: the field makes room for it, and both give way to the toolbar row as focus enters.
+  // The pill's start (the add button) stays at the foot of the pill, folded or focused, as in the React pill: the field
+  // makes room for it while folded and takes the whole line above the toolbar row once focus enters, where the mode
+  // control (the accessory) fades in after it.
   if (collapsed !== undefined) {
     const start = el('div', 'bl-focus-composer-start');
-    start.style.cssText = 'position:absolute;inset-inline-start:0;inset-block-end:0;display:flex;align-items:center;transition:opacity 200ms ease-out';
+    start.style.cssText = 'position:absolute;inset-inline-start:0;inset-block-end:0;display:flex;align-items:center';
+    toolbar.style.paddingInlineStart = 'calc(var(--bl-composer-start-width, 0px) + 6px)';
     field.style.transition = 'padding-inline-start 200ms ease-out, padding-inline-end 200ms ease-out';
     insert(start, collapsed);
     root.append(start);
     const open = (focused: boolean) => {
-      start.style.opacity = focused ? '0' : '1';
-      start.style.visibility = focused ? 'hidden' : 'visible';
-      start.inert = focused;
-      field.style.paddingInlineStart = focused ? '0px' : 'var(--bl-composer-start-width, 0px)';
+      field.style.paddingInlineStart = focused ? '0px' : 'calc(var(--bl-composer-start-width, 0px) + 10px)';
     };
     open(false);
     root.addEventListener('focusin', () => open(true));

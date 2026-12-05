@@ -35,9 +35,12 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import kotlin.math.roundToInt
+
+private val INLINE_GAP = 10.dp
 
 private val composerEaseOut = CubicBezierEasing(0f, 0f, 0.58f, 1f)
 
@@ -146,7 +149,9 @@ fun ComposerFocusLayout(
     } else Modifier).focusGroup().clipToBounds(),
     content = {
       Box(Modifier.onFocusChanged { editorFocused = it.hasFocus }.focusGroup()) { editor() }
-      Box(Modifier.graphicsLayer { alpha = progress() }.then(
+      // The mode control appears once the pill is tall enough to hold its row clear of the field's line (the second half of the
+      // expansion, and the first of the fold back), not over the line while the pill is still growing.
+      Box(Modifier.graphicsLayer { alpha = ((progress() - 0.5f) * 2f).coerceIn(0f, 1f) }.then(
         if (active) Modifier else Modifier.clearAndSetSemantics {}.pointerInput(Unit) {
           awaitPointerEventScope {
             while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
@@ -156,16 +161,11 @@ fun ComposerFocusLayout(
         if (drawAccessory) accessory()
       }
       Box { action() }
-      // What the folded pill shows at its start (the add button, the mode control's icon): it fades out as the
-      // field takes the line and the toolbar row below takes its own.
+      // The start control (the add button): one view that stays where it is, docked to the pill's foot at the start, folded or
+      // expanded, as in Bloom's React pill (`ComposerFocusRows`, whose leading control never moves). Only the field beside it
+      // moves, and the mode control that fades in after it.
       if (collapsed != null) {
-        Box(Modifier.graphicsLayer { alpha = 1f - progress() }.then(
-          if (!active) Modifier else Modifier.clearAndSetSemantics {}.pointerInput(Unit) {
-            awaitPointerEventScope {
-              while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
-            }
-          }
-        )) { collapsed() }
+        Box { collapsed() }
       }
     },
   ) { children, bounds ->
@@ -173,21 +173,26 @@ fun ComposerFocusLayout(
     val actionBox = children[2].measure(loose)
     val start = if (children.size > 3) children[3].measure(loose) else null
     val startWidth = start?.width ?: 0
+    // The gap between the start control and what follows it: the field folded (`inlineInputGap`), the mode control expanded.
+    val gap = INLINE_GAP.roundToPx()
     val width = if (bounds.hasBoundedWidth) bounds.maxWidth else {
       bounds.constrainWidth(children[0].maxIntrinsicWidth(Constraints.Infinity) + actionBox.width + startWidth)
     }
     val f = progress()
-    val fieldOffset = (startWidth * (1f - f)).roundToInt()
+    val fieldOffset = if (start == null) 0 else ((startWidth + gap) * (1f - f)).roundToInt()
     val fieldWidth = (width - (actionBox.width * (1f - f)).roundToInt() - fieldOffset).coerceAtLeast(0)
     val field = children[0].measure(loose.copy(minWidth = fieldWidth, maxWidth = fieldWidth))
-    val toolbar = children[1].measure(loose.copy(maxWidth = (width - actionBox.width).coerceAtLeast(0)))
+    val modesStart = if (start == null) 0 else startWidth + gap
+    val modes = children[1].measure(loose.copy(maxWidth = (width - modesStart - actionBox.width).coerceAtLeast(0)))
     val compact = maxOf(field.height, actionBox.height, start?.height ?: 0)
-    val expanded = field.height + maxOf(actionBox.height, toolbar.height)
+    val toolbarRow = maxOf(actionBox.height, modes.height, start?.height ?: 0)
+    val expanded = field.height + toolbarRow
     val height = bounds.constrainHeight((compact + (expanded - compact) * f).roundToInt())
     layout(width, height) {
       field.placeRelative(fieldOffset, 0)
-      start?.placeRelative(0, compact - start.height)
-      toolbar.placeRelative(0, field.height)
+      // Docked to the foot: the controls of the toolbar row never leave it, the pill grows above them.
+      start?.placeRelative(0, height - start.height)
+      modes.placeRelative(modesStart, height - modes.height)
       actionBox.placeRelative(width - actionBox.width, height - actionBox.height)
     }
   }

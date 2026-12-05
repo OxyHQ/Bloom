@@ -86,11 +86,12 @@ fn a_composer_draws_the_apps_own_parts_in_its_slots() {
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui");
     let view = std::fs::read_to_string(root.join("PortableComposer.generated.kt")).unwrap();
-    // The focus card's row and the pill's own row both hold the add button, then the mode control.
+    // The focus card holds the mode control apart from the add button (which stays at the pill's foot, folded or not), and the
+    // pill's own row holds the add button, then the mode control.
     assert_eq!(view.matches("val mode = modeControl").count(), 2, "{view}");
-    assert_eq!(view.matches("val leading = leading").count(), 4, "{view}");
-    // The folded pill draws the add button and the mode control's icon at the start of its line.
-    assert!(view.contains("val compact = compactModeControl"), "{view}");
+    assert_eq!(view.matches("val leading = leading").count(), 3, "{view}");
+    // The pill that expands on focus draws no folded mode icon, as Bloom's React pill does not.
+    assert!(!view.contains("val compact = compactModeControl"), "{view}");
     // Three layouts hand the action the app's own; the microphone stays beside it, one disc of the bar's edge.
     assert_eq!(view.matches(", onMicrophone, emptyAction)").count(), 4, "{view}");
     assert_eq!(view.matches("PortableMicrophone(").count(), 3, "{view}");
