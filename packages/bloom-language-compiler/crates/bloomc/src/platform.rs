@@ -15,6 +15,8 @@ pub struct Mode {
     pub generate: bool,
     /// A store release (`--store`): the AAB and one APK per ABI (`android::build`).
     pub store: bool,
+    /// `bloom dev android`: the debug build also carries the route recorder (`standalone::DEV_FILES`).
+    pub dev: bool,
     pub device: Option<String>,
     pub jobs: usize,
     pub allow_ts_imports: bool,
@@ -27,6 +29,7 @@ impl Mode {
             with_expo: args.with_expo,
             generate: args.generate,
             store: args.store,
+            dev: false,
             device: args.device.clone(),
             jobs: check.jobs,
             allow_ts_imports: check.allow_ts_imports,

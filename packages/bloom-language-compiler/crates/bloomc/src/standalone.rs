@@ -22,7 +22,7 @@ fn diagnostics(problems: Vec<Problem>) -> String {
         .join("\n")
 }
 
-fn emit(package: &Package, platform: &str, output: &Path) -> Result<(), String> {
+fn emit(package: &Package, platform: &str, output: &Path, dev: bool) -> Result<(), String> {
     let (target, minimum) = package
         .manifest
         .platforms
@@ -64,6 +64,11 @@ fn emit(package: &Package, platform: &str, output: &Path) -> Result<(), String> 
             let source = output.join("app/src/main/kotlin");
             for file in files {
                 crate::project::write(&source.join(file.path), &file.text)?;
+            }
+            if dev {
+                for (path, text) in dev_files(&id) {
+                    crate::project::write(&output.join(path), &text)?;
+                }
             }
             native_kotlin(package, &source)
         }
@@ -283,7 +288,7 @@ fn product(package: &Package, platform: &str, mode: &Mode, run: bool) -> Result<
     if staging.exists() {
         fs::remove_dir_all(&staging).map_err(io)?;
     }
-    emit(package, platform, &staging)?;
+    emit(package, platform, &staging, mode.dev)?;
     let dir = native.join(platform);
     sync_generated(&staging, &dir, false)?;
     fs::remove_dir_all(&staging).map_err(io)?;
@@ -329,4 +334,238 @@ pub(crate) fn run(package: &Package, platform: &str, mode: &Mode) -> Result<bool
         _ => unreachable!(),
     }
     Ok(true)
+}
+
+// ---- `bloom dev android` ---------------------------------------------------------------------------
+
+/// The file the debug build's recorder keeps the route stack in (`files/`, read with `run-as`).
+const ROUTE_FILE: &str = "bloom-dev-route";
+
+/// What only a `bloom dev android` build carries, in the debug source set (`app/src/debug/`, so a
+/// release build, and a plain `bloom run android`, hold none of it): a content provider, which the
+/// system starts with the app, that writes the navigation's route stack to a file as it changes. The
+/// next build reads it before it replaces the app, and opens the same routes again.
+fn dev_files(id: &str) -> Vec<(String, String)> {
+    let manifest = format!(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n  <application>\n    <provider android:name=\"so.oxy.bloom.dev.RouteRecorder\" android:authorities=\"{id}.bloomdev\" android:exported=\"false\" />\n  </application>\n</manifest>\n"
+    );
+    let recorder = format!(
+        r#"package so.oxy.bloom.dev
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.net.Uri
+import so.oxy.bloom.ui.Navigation
+
+/**
+ * `bloom dev android`: the route stack, one address a line (the tab in front, then each screen
+ * pushed over it), written to `files/{ROUTE_FILE}` as it changes.
+ */
+class RouteRecorder : ContentProvider() {{
+  override fun onCreate(): Boolean {{
+    val file = java.io.File(context!!.filesDir, "{ROUTE_FILE}")
+    val thread = Thread {{
+      var last = ""
+      while (true) {{
+        val now = runCatching {{ routes() }}.getOrDefault("")
+        if (now != last && now.isNotEmpty()) {{
+          last = now
+          runCatching {{ file.writeText(now) }}
+        }}
+        Thread.sleep(250)
+      }}
+    }}
+    thread.isDaemon = true
+    thread.name = "bloom-dev-route"
+    thread.start()
+    return true
+  }}
+
+  private fun routes(): String {{
+    val nav = Navigation.navigator ?: return ""
+    val lines = mutableListOf(nav.href(nav.selected))
+    for (entry in nav.entries.toList()) if (!entry.leaving) lines.add(nav.href(entry.route))
+    return lines.joinToString("\n")
+  }}
+
+  override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?): Cursor? = null
+  override fun getType(uri: Uri): String? = null
+  override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+  override fun delete(uri: Uri, s: String?, a: Array<String>?): Int = 0
+  override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<String>?): Int = 0
+}}
+"#
+    );
+    vec![
+        ("app/src/debug/AndroidManifest.xml".into(), manifest),
+        ("app/src/debug/kotlin/so/oxy/bloom/dev/RouteRecorder.kt".into(), recorder),
+    ]
+}
+
+/// What a save changes on disk, as a stamp: the package's sources, its dependencies' and its manifest.
+fn watched(package: &Package) -> Vec<(PathBuf, Option<(std::time::SystemTime, u64)>)> {
+    let mut dirs = package.source_dirs();
+    dirs.extend(crate::dom::dependency_roots(package).unwrap_or_default());
+    dirs.push(package.root.join("Resources"));
+    let mut files: Vec<PathBuf> = vec![package.root.join(bloom_lang::package::MANIFEST)];
+    for dir in dirs {
+        collect(&dir, &mut files);
+    }
+    files.sort();
+    files.dedup();
+    files
+        .into_iter()
+        .map(|file| {
+            let stamp = fs::metadata(&file).ok().and_then(|m| Some((m.modified().ok()?, m.len())));
+            (file, stamp)
+        })
+        .collect()
+}
+
+fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let path = entry.path();
+        if path.is_dir() {
+            if !name.starts_with('.') && name != "node_modules" && name != "build" {
+                collect(&path, out);
+            }
+        } else if name.ends_with(".bloom")
+            || name.ends_with(".kt")
+            || name.ends_with(".json")
+            || name.ends_with(".png")
+            || name.ends_with(".webp")
+            || name.ends_with(".ttf")
+        {
+            out.push(path);
+        }
+    }
+}
+
+fn adb_output(serial: &str, args: &[&str]) -> Option<String> {
+    let out = Command::new("adb").arg("-s").arg(serial).args(args).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// The route stack the running app last wrote (one address a line), or none.
+fn recorded_routes(serial: &str, id: &str) -> Vec<String> {
+    adb_output(serial, &["exec-out", "run-as", id, "cat", &format!("files/{ROUTE_FILE}")])
+        .map(|text| text.lines().map(str::to_string).filter(|l| l.starts_with('/')).collect())
+        .unwrap_or_default()
+}
+
+/// The app started, and every route of the stack opened again over it, in order.
+fn launch(package: &Package, serial: &str, id: &str, routes: &[String]) -> Result<(), String> {
+    let scheme =
+        package.manifest.app.schemes.first().cloned().unwrap_or_else(|| package.manifest.name.to_lowercase());
+    let activity = bloom_native::android::namespace_of(id);
+    let component = format!("{id}/{activity}.MainActivity");
+    match routes.split_first() {
+        // A first start: the app opens at its root.
+        None => run_in(&package.root, "adb", &["-s", serial, "shell", "am", "start", "-n", &component]),
+        Some((first, rest)) => {
+            let open = |path: &str| {
+                let link = format!("{scheme}://{path}");
+                run_in(
+                    &package.root,
+                    "adb",
+                    &[
+                        "-s",
+                        serial,
+                        "shell",
+                        "am",
+                        "start",
+                        "-W",
+                        "-a",
+                        "android.intent.action.VIEW",
+                        "-d",
+                        &link,
+                        "-n",
+                        &component,
+                    ],
+                )
+            };
+            open(first)?;
+            for path in rest {
+                open(path)?;
+            }
+            Ok(())
+        }
+    }
+}
+
+fn changed(
+    a: &[(PathBuf, Option<(std::time::SystemTime, u64)>)],
+    b: &[(PathBuf, Option<(std::time::SystemTime, u64)>)],
+) -> bool {
+    a != b
+}
+
+/// `bloom dev android`: builds and installs the app on the running emulator, and again on every
+/// save of a source, the app coming back at the screens it was at (the route stack; a screen's own
+/// state is not kept: the app is a new process).
+pub(crate) fn dev(package: &Package, mode: &Mode) -> Result<bool, String> {
+    let serial = device(mode)?;
+    let id = application_id(package);
+    let dev_mode = Mode {
+        release: false,
+        with_expo: false,
+        generate: false,
+        store: false,
+        dev: true,
+        device: Some(serial.clone()),
+        jobs: mode.jobs,
+        allow_ts_imports: mode.allow_ts_imports,
+    };
+    let mut routes: Vec<String> = Vec::new();
+    let mut first = true;
+    loop {
+        let started = std::time::Instant::now();
+        match product(package, "android", &dev_mode, true) {
+            Ok(Some(artifact)) => {
+                let built = started.elapsed();
+                if !first {
+                    routes = recorded_routes(&serial, &id);
+                }
+                let installing = std::time::Instant::now();
+                let installed = run_in(
+                    &package.root,
+                    "adb",
+                    &["-s", &serial, "install", "-r", "-d", &artifact.to_string_lossy()],
+                );
+                match installed.and_then(|()| launch(package, &serial, &id, &routes)) {
+                    Ok(()) => println!(
+                        "bloom dev: {} in {:.1} s (build {:.1} s, install and start {:.1} s){}",
+                        if first { "running" } else { "reloaded" },
+                        started.elapsed().as_secs_f64(),
+                        built.as_secs_f64(),
+                        installing.elapsed().as_secs_f64(),
+                        if routes.len() > 1 {
+                            format!(", back at {}", routes.join(" > "))
+                        } else {
+                            String::new()
+                        }
+                    ),
+                    Err(error) => eprintln!("bloom dev: {error}"),
+                }
+            }
+            Ok(None) => {}
+            Err(error) => eprintln!(
+                "bloom dev: {error}\nbloom dev: the app on the device is the last good build; save again to retry"
+            ),
+        }
+        first = false;
+        // The next save (a burst of them is one).
+        let seen = watched(package);
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            let now = watched(package);
+            if changed(&seen, &now) {
+                std::thread::sleep(std::time::Duration::from_millis(150));
+                break;
+            }
+        }
+    }
 }
