@@ -1509,6 +1509,7 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 .bl-vlist { display: flex; flex-direction: column; overflow-y: auto; box-sizing: border-box; min-height: 0; min-width: 0; flex: 1 1 auto; -webkit-overflow-scrolling: touch }
 .bl-vlist-body { display: flex; flex-direction: column; flex: none; min-width: 0 }
 .bl-vlist-body > *, .bl-vlist-body > .bl-context-menu > * { width: 100%; max-width: var(--bl-vlist-column, 664px); margin-inline: auto; box-sizing: border-box }
+.bl-navigation-tabs .bl-vlist-body { padding-block-end: var(--bl-tab-bar, 0px) }
 .bl-vlist-body > * { content-visibility: auto; contain-intrinsic-size: auto var(--bl-vlist-item, 64px) }
 .bl-vlist [hidden] { display: none }
 /*end*/
@@ -1794,7 +1795,7 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 .bl-navigation-tabs > .bl-bottom-bar[data-appearance="bare"] > * { pointer-events: auto }
 .bl-navigation-tabs > .bl-navigation-screens { padding-block-end: 0 }
 .bl-navigation-tabs .bl-screen-bottom-toolbar { padding-bottom: calc(env(safe-area-inset-bottom) + var(--bl-tab-bar, 0px)) }
-.bl-navigation-tabs :is(.bl-scroll, .bl-vlist-body) { padding-block-end: var(--bl-tab-bar, 0px) }
+.bl-navigation-tabs .bl-scroll { padding-block-end: var(--bl-tab-bar, 0px) }
 @media (min-width: 768px) { .bl-chat-shell .bl-navigation-tabs { --bl-tab-bar: 0px } }
 /* The drawer's card carries its own shadow while it is slid over the sidebar. */
 .bl-chat-shell[data-open="true"] > .bl-chat-pane { box-shadow: 0 8px 32px rgb(0 0 0 / 16%), 0 0 0 1px color-mix(in srgb, var(--foreground) 8%, transparent) }

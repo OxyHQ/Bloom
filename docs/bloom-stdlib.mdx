@@ -1009,6 +1009,23 @@ The app's bundle: its version and its build number.
 - `var version: String`: `App(version: "1.2.0")`: the version people read (major.minor.patch).
 - `var build: Int`: `App(build: 1200)`: the number a store orders releases by (Android's `versionCode`).
 
+## Viewport
+
+Bloom (app): the size class of the window the app is drawn in, for a view that is one thing on a phone and another on a
+desktop or a tablet (a bottom sheet or a menu, a slider or a popover).
+
+```swift
+if Viewport.shared.regular { Menu(…) } else { Slider(…) }
+
+```
+
+`regular` is a window at least 600 points wide (768 CSS pixels on the web) that is driven by a fine pointer on the web;
+anything else (a phone, a touch screen) is compact. It is observed: a view that reads it is drawn again when the window crosses.
+Android reads the width when the app starts; the web follows the window.
+
+### `final class Viewport`
+
+
 ## Pasteboard
 
 Bloom (I/O): the system pasteboard, UIKit's `UIPasteboard.general`.

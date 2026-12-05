@@ -982,6 +982,19 @@ export function bundleBuild(): number {
   return bundle().build ?? 0;
 }
 
+/** A window the desktop's way fits: 768 CSS pixels wide (the web's `md`) and a fine pointer. */
+const REGULAR = '(min-width: 768px) and (pointer: fine)';
+
+export function viewportRegular(): boolean {
+  const match = (globalThis as { matchMedia?: (query: string) => MediaQueryList }).matchMedia;
+  return match ? match(REGULAR).matches : false;
+}
+
+export function observeViewport(onChange: () => void): void {
+  const match = (globalThis as { matchMedia?: (query: string) => MediaQueryList }).matchMedia;
+  match?.(REGULAR).addEventListener('change', onChange);
+}
+
 export function isDevelopment(): boolean {
   return typeof __DEV__ !== 'undefined' ? __DEV__ : false;
 }
