@@ -54,8 +54,33 @@ export function routeSegment(name: string): string {
   return name.replace(/[A-Z]/g, (c, at: number) => `${at > 0 ? '-' : ''}${c.toLowerCase()}`);
 }
 
-/** `/` for the root, `/c/42` for `c(id: "42")`; an Optional last value that is `none` is left off. */
+/** What the page is served under (`--base`): `/`, or `/app/`. The build writes it where `Bundle.main` reads the app's version. */
+function webBase(): string {
+  const base = (globalThis as { __bloomApp?: { base?: string } }).__bloomApp?.base ?? '/';
+  return base.endsWith('/') ? base : `${base}/`;
+}
+
+/** An address of the page as the app's routes name it: without the base. */
+function withoutBase(path: string): string {
+  const base = webBase();
+  if (base === '/') return path;
+  if (path === base.slice(0, -1)) return '/';
+  return path.startsWith(base) ? `/${path.slice(base.length)}` : path;
+}
+
+/** The route kind of the screen an address that names none of the app's draws. */
+const NOT_FOUND = '$notFound';
+
+/** `/` for the root, `/c/42` for `c(id: "42")`; an Optional last value that is `none` is left off. Under the page's base. */
 export function routePath(route: Route): string {
+  const path = routePathInApp(route);
+  const base = webBase();
+  return base === '/' || route.kind === NOT_FOUND ? path : `${base.slice(0, -1)}${path}`;
+}
+
+function routePathInApp(route: Route): string {
+  // The address of a page that is not found stays what was typed.
+  if (route.kind === NOT_FOUND) return String(route.path ?? '/');
   const { root } = installed();
   const params = installed().routes[route.kind] ?? [];
   const values = params.map(({ label }) => route[label]);
@@ -122,8 +147,11 @@ function stackAt(state: unknown): readonly Route[] {
   const held = (state as { bloomStack?: readonly Route[] } | null)?.bloomStack;
   if (held && held.length > 0) return held;
   const { root } = installed();
-  const named = routeOfPath(globalThis.location?.pathname ?? '/');
-  if (!named || named.kind === root) return [{ kind: root }];
+  const path = globalThis.location?.pathname ?? '/';
+  const named = routeOfPath(withoutBase(path));
+  // An address the app has no screen for is a screen that says so, over the root: never a blank page.
+  if (!named) return [{ kind: root }, { kind: NOT_FOUND, path: path + (globalThis.location?.search ?? '') }];
+  if (named.kind === root) return [{ kind: root }];
   // A tab's page is the stack's one screen; any other screen opens over the root.
   return table?.tabs.some((tab) => tab.case === named.kind) ? [named] : [{ kind: root }, named];
 }
@@ -197,7 +225,10 @@ export function navigationRoot<R>(
       return untrack(() => {
         const routes = stack();
         const front = routes[routes.length - 1]!;
-        const screen = destination((plainRoutes() ? front.kind : front) as R);
+        const screen =
+          front.kind === NOT_FOUND
+            ? notFoundScreen(String(front.path ?? ''))
+            : destination((plainRoutes() ? front.kind : front) as R);
         if (routes.length > 1) giveBack(screen);
         replacing(screen);
         return screen;
@@ -214,6 +245,26 @@ export function navigationRoot<R>(
     host.appendChild(bar);
   }
   return host;
+}
+
+/** The screen of an address the app has no route for: what it is, and the way back to the root. */
+function notFoundScreen(path: string): Node {
+  const screen = el('div', 'bl-not-found');
+  screen.setAttribute('role', 'main');
+  const title = el('h1', 'bl-not-found-title');
+  title.textContent = 'Page not found';
+  const text = el('p', 'bl-not-found-text');
+  text.textContent = path;
+  const home = el('a', 'bl-not-found-home');
+  home.setAttribute('href', webBase());
+  home.textContent = 'Go to the start';
+  home.addEventListener('click', (event) => {
+    event.preventDefault();
+    const { root } = installed();
+    navigationReplace(plainRoutes() ? root : { kind: root });
+  });
+  screen.append(title, text, home);
+  return screen;
 }
 
 /** The tab bar: a tab is the stack's one screen, so choosing it replaces the page (and the address). */

@@ -27,6 +27,7 @@ import {
   Text,
   ZStack,
 } from '../index';
+import { deckWheelTarget } from '../app-nodes';
 
 const host = () => {
   const e = document.createElement('div');
@@ -150,6 +151,20 @@ describe('AmbientField and alignment', () => {
   });
 });
 
+describe('deckWheelTarget', () => {
+  it('opens the deck on a turn forward, folds it on a turn back, and leaves the open deck to the page', () => {
+    expect(deckWheelTarget(0, 100, 300)).toBe(300);
+    expect(deckWheelTarget(120, 4, 300)).toBe(300);
+    expect(deckWheelTarget(300, 100, 300)).toBeNull();
+    expect(deckWheelTarget(700, 100, 300)).toBeNull();
+    expect(deckWheelTarget(300, -100, 300)).toBe(0);
+    expect(deckWheelTarget(180, -100, 300)).toBe(0);
+    expect(deckWheelTarget(0, -100, 300)).toBeNull();
+    expect(deckWheelTarget(700, -100, 300)).toBeNull();
+    expect(deckWheelTarget(0, 100, 0)).toBeNull();
+  });
+});
+
 describe('SuggestionStack', () => {
   it('draws the greeting over the cards and chooses by their action', () => {
     const picked: string[] = [];
@@ -169,6 +184,21 @@ describe('SuggestionStack', () => {
     expect(h.querySelectorAll('.bl-suggestion-item')).toHaveLength(2);
     h.querySelectorAll<HTMLElement>('.bl-suggestion-button')[1]?.click();
     expect(picked).toEqual(['b']);
+  });
+
+  it('marks the top snap position of its opening before the column that holds the cards', () => {
+    const h = host();
+    mount(
+      (() =>
+        SuggestionStack([{ id: 'a', icon: 'A', title: 'First', body: 'one', actionLabel: 'Go' }], {
+          greeting: 'Hello',
+          onSelect: () => undefined,
+        })) as never,
+      h,
+    );
+    const deck = h.querySelector('.bl-suggestion-deck') as HTMLElement;
+    expect(deck.firstElementChild?.classList.contains('bl-suggestion-home')).toBe(true);
+    expect(deck.children[1]?.classList.contains('bl-suggestion-column')).toBe(true);
   });
 });
 

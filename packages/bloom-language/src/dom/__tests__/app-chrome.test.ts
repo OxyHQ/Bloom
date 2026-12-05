@@ -9,6 +9,7 @@ import {
   installRoutes,
   m$navigationBarBackButtonHidden,
   m$offset,
+  m$lines,
   m$onBack,
   m$replacesBottomBar,
   m$tabBarStyle,
@@ -144,3 +145,19 @@ describe('an offset', () => {
 });
 
 void m$onBack;
+
+describe('a text that does not fit', () => {
+  it('ends in an ellipsis on one line, held to its column, and clamps at n lines', () => {
+    const one = m$lines(Text('A long line of text that does not fit'), 1);
+    expect(one.style.overflow).toBe('hidden');
+    expect(one.style.textOverflow).toBe('ellipsis');
+    expect(one.style.whiteSpace).toBe('nowrap');
+    // As wide as its column at most, and free to shrink inside a flex row: the two things that make the ellipsis appear.
+    expect(one.style.maxWidth).toBe('100%');
+    expect(['0', '0px']).toContain(one.style.minWidth);
+    const three = m$lines(Text('Another'), 3);
+    expect(three.style.display).toBe('-webkit-box');
+    expect(three.style.getPropertyValue('-webkit-line-clamp')).toBe('3');
+    expect(three.style.maxWidth).toBe('100%');
+  });
+});

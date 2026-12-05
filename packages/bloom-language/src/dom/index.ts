@@ -84,7 +84,7 @@ export {
   Skeleton,
   SkeletonGroup,
 } from './display';
-export { MessageBubble, TypingBubble } from './chat';
+export { ImageMessage, MessageBubble, TypingBubble } from './chat';
 export { Markdown } from './markdown';
 export { VirtualList } from './list';
 export { Observable } from './observable';

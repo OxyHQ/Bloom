@@ -63,7 +63,7 @@ const USAGE: &str = "usage:
   bloom init --adopt
   bloom check [--tsc] [--project <dir>] [--allow-ts-imports] [--jobs N] [paths…]
   bloom fmt [--check] [--fix | --fix-only] [--jobs N] [paths…]
-  bloom build web|android|ios [--release] [--store] [--target native|react-native] [--with-expo] [--generate] [--renderer react|dom] [--view Module/View]
+  bloom build web|android|ios [--release] [--store] [--target native|react-native] [--with-expo] [--generate] [--renderer react|dom] [--view Module/View] [--base /path/]
   bloom run web|android|ios [--release] [--device <serial>] [--with-expo]
   bloom run atrium [--lan] [--port N] [--platform android|ios]
   bloom test [filter]
@@ -99,6 +99,8 @@ struct Args {
     renderer: Option<bloom_lang::Renderer>,
     /// `build web --renderer dom --view Module/View`: the view the page mounts.
     view: Option<String>,
+    /// `build web --renderer dom --base /path/`: where the page is served from.
+    web_base: Option<String>,
     /// `bloomc build <package> --out <dir> --lib`: a plain npm library (`.js` + `.d.ts`).
     lib: bool,
     /// `--lib --emit ts`: TypeScript sources with `.js` specifiers, for a package's own tsc.
@@ -226,7 +228,11 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
                     n.parse().ok().filter(|&n| n > 0).ok_or(format!("--number {n}: not a patch number"))?,
                 );
             }
-            "--base" => args.base = Some(value(&mut raw, "--base", "a patch package")?.into()),
+            // `patch --base <dir>` is the package a patch is built against; `build web --base /path/` is where the page is served from.
+            "--base" if args.command == "patch" => {
+                args.base = Some(value(&mut raw, "--base", "a patch package")?.into())
+            }
+            "--base" => args.web_base = Some(value(&mut raw, "--base", "a path (/app/)")?),
             "--text" => args.text = true,
             "--atrium" => args.atrium = true,
             "--lan" => args.lan = true,
@@ -352,6 +358,7 @@ fn run_package(platform: &str, args: &Args, check: &project::CheckOptions) -> Re
             jobs: check.jobs,
             view: args.view.clone(),
             dev: args.dev || (run && !args.release),
+            base: dom::normalize_base(args.web_base.as_deref().unwrap_or("/")),
         };
         if !dom::build(&package, &options)? {
             return Ok(false);
