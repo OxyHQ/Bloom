@@ -1141,7 +1141,9 @@ public struct Fixed: View {
     );
     let out = build(&root, "Sources/Settings/Fixed.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    assert!(out.code.contains("Icon(on() ? RiVolumeMuteLine : RiVolumeUpLine)"), "{}", out.code);
+    // The ternary stays Icon's (reactive) value: it is not turned into a `$switch` branch of views.
+    assert!(out.code.contains("on() ? RiVolumeMuteLine : RiVolumeUpLine"), "{}", out.code);
+    assert!(!out.code.contains("$switch((on"), "{}", out.code);
 }
 
 /// Bloom's `EdgeScrim` (the bench's Scrims screen): its edge a token, its colour the node's own
