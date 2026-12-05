@@ -79,7 +79,7 @@ One data format, one engine of record. The engine's frames are baked offline and
   `color` or a hex, else the preset's; the eyes are inked to read on it (`resolveVectorEyeInk` and `vectorEyeBaseOutline` ported). The clock is a coroutine that sleeps to the
   next grid frame and writes the stored frame only when it changes, read in the draw phase, so a held frame redraws nothing. Out of view
   (`onVisibilityChanged`), with the app out of the foreground (lifecycle), with `ValueAnimator.areAnimatorsEnabled()` false, as a portrait or paused: the still. An
-  accessory other than the preset's own is its still (the preset's clips are authored for its own). At most 24 avatars move at once (`AvatarBudget`). `AvatarGroup`: gemie
+  accessory other than the preset's own is its still (the preset's clips are authored for its own). One clock serves every moving avatar (`AvatarClock`, section 8). `AvatarGroup`: gemie
   members (`preset`, `color`, `bodyColor`, `accessory` fields of the app's struct), `.layout(.stack | .row | .conversation)` with `computeConversationLayout` ported,
   `.motion`, the gap cut transparent (an offscreen layer and `BlendMode.Clear`) or painted in `.ringColor`. `AgentAvatarSelection(character, $selected, label)`, `.size`,
   `.selecting`, `.revealOnHover` (a pointer), `.onToggle`: one checkbox node (role, state, label) always; a press toggles only while the mark shows.
@@ -125,11 +125,11 @@ Scroll of 10 still avatars, four runs of the old static `AgentAvatar` (the clipp
 
 A still avatar scrolls as before. Cutting the outlines with their clips (it looked cheaper for a moving avatar) was three times worse in a scroll and was dropped. The shipped build, scrolling the same
 ten avatars in three runs each: still 31 to 42 ms (90th 48 to 89), moving 36 to 40 ms (90th 73 to 85): no difference beyond the noise on this emulator. An avatar that moves costs a frame of the
-screen every 33 ms while it does (above), which is the number to check on a phone, and the reason for the budget of 24 and for the pauses (out of view, backgrounded, animations off).
+screen every 33 ms while it does (above), which is the number to check on a phone, and the reason for the pauses (out of view, backgrounded, animations off) and for the one clock (section 8).
 
 ## 4. Not checked
 
-* Any phone GPU (the Pixel `55151FDCH001L5` was off limits): the frame times above are an upper bound; whether 24 moving avatars scroll at 60 fps is open. `AvatarBudget.Cap` is the dial.
+* Any phone GPU (the Pixel `55151FDCH001L5` was off limits): the frame times above are an upper bound; whether a screen of moving avatars scrolls at 60 fps is open (the cap of 24 that was the dial here is gone, section 8).
 * A real browser: the DOM was checked in jsdom (255 tests) and by compiling; `DecompressionStream`, IntersectionObserver, `:hover` and the look against the captures were not seen.
 * The look of the frames against `renderVectorFrame` frame by frame on Kotlin: the data was tested against it in TypeScript (the DOM decoder, first idle frame of the nine presets to 1/32 of a unit); on Android the
   captures were compared by eye (`/tmp` shots, not committed) and by the colour and geometry checks above.
@@ -215,3 +215,42 @@ with `.navigationBarBackButtonHidden(false)` around `ChatBody()` and its outer `
 not in `dom_runtime.rs`'s `SOURCES`), so any package that draws an `AgentAvatar` failed with `Cannot find module './agent-avatar-account-colors.generated'`. Added; and `dom_runtime::every_module_the_embedded_runtime_imports_is_embedded`
 (every relative import of every embedded file is embedded: it fails without the entry) and the `bloomc` integration test `a_package_that_draws_an_agent_avatar_tests_and_builds_for_the_dom` (`bloom test` and
 `bloom build web --renderer dom` over a package that uses `AgentAvatar({ …, accountColor })` and an `AvatarGroup` member's `accountColor`).
+
+## 8. Cost review: "fast, efficient, no tricks, done from the root"
+
+**Where the cost was.** Measured per thread (`/proc/<pid>/task/*/stat`, 10 s of 10 animated avatars on the list screen): the main thread was nearly idle and the
+`RenderThread` took 250 to 420 ticks (25 to 40% of a core, a software GPU: this emulator, never a phone). The `uiautomator dump` that took 29 s is that thread, not ours:
+it waits for a screen that has stopped drawing, and the emulator's GPU never lets it. With the animations off it takes 2 s. What the old code did on the main thread was
+still wasteful, so that is what was changed:
+
+* one coroutine, one `delay` and one `AvatarShot` allocation for every avatar for every frame (`DefaultExecutor` woke 12 ticks in 10 s for 10 avatars);
+* a wake for every grid frame (30 a second) even in a pose held for three seconds: the clips now carry, for each grid slot, the next slot that shows another stored frame
+  (`BavClip.change`), so a held pose is not woken for;
+* state read in composition (`loops`, `AvatarBudget.allowed`, the shot): a new frame recomposed the avatar, and each avatar had its own observer of the lifecycle;
+* the files were read, parsed and their `Path`s made on first draw (the main thread): they are now read and every outline, clip and silhouette is made (`BavFile.warm`)
+  on `Dispatchers.IO` once per preset, stills included, and kept;
+* strokes and regexes allocated for each frame and each paint.
+
+**What it is now.** `AvatarClock` is one `Handler` timer on the main looper, armed for the earliest moment any registered avatar needs a frame and not armed at all when none is
+registered. An avatar registers (`AvatarRunner`) only while it is animatable, in view (`onVisibilityChanged`) and the app is STARTED (one lifecycle observer for all avatars,
+not one each); otherwise it is not in the list and nothing wakes for it. A tick writes two state objects (`shown`, `fade`), read only in the draw phase of a `Canvas` that has
+its own `graphicsLayer`: a new frame redraws that avatar's layer and neither recomposes it nor re-records the list it scrolls in. Drawing allocates nothing (the halo's and the inks'
+`Stroke`s are kept; the frames' `Path`s are shared). Measured, 10 s of 10 avatars: main-thread ticks 48 to 27 (the coroutine thread, 12 to 0), and 0 ticks on every thread of the
+process with the app in the background.
+
+**The render thread did not change, and cannot from here**: RenderThread ticks were within noise (254 to 323 for 10 avatars, 905 to 1,024 for 35 on the emulator) before and after. Two
+other designs were measured and dropped: a texture (`CompositingStrategy.Offscreen`) per avatar, so unchanged avatars are pasted (no cheaper here, and a GPU buffer each), and the
+earlier pre-cut outline (`Path.op`, section 3). `dumpsys gfxinfo` between builds is ±2x on this emulator (scroll median 53 vs 53 ms, 97 vs 112 frames for 10 avatars; 35 avatars: 200 to 450 vs
+150 ms): there is no verdict in it, and none is claimed.
+
+**The cap (`AvatarBudget.Cap = 24`) was a trick and is gone.** It hid the cost of drawing a screen of moving characters by freezing the 25th. The root costs it was containing are the ones above (a
+wake and an allocation per avatar per frame, drawing in composition, a decode on first draw); a character now costs a draw when, and only when, its pose changes. The 35-avatar test screen on this
+emulator (every one of them now moves, where 24 did) renders 6 frames in 8 s: it cannot render 35 moving characters at all, with or without the cap, and a phone is unmeasured. If a phone shows
+that it needs a limit, it is a limit on what a screen asks for, not a silent still.
+
+**The DOM** was already shaped this way and is unchanged except for one allocation: one `requestAnimationFrame` loop for every avatar (`tickers`, started by the first, stopped when
+none is left), an `IntersectionObserver` and `prefers-reduced-motion` per face that take it out of the loop, `visibilitychange` implied by `requestAnimationFrame` itself (a stalled tab's
+delta is clamped to 64 ms), attributes written only when they differ from what is written (`written`), and no layout reads (no `getBoundingClientRect`, no `offset*`). The per-frame copy of the
+ticker set (`[...tickers]`) is gone: a Set may be changed while it is walked. **The painted halo** (DOM) against the transparent gap (Kotlin) is not a trick: the DOM's cut-out would be an SVG
+`mask` per avatar that the page must rasterise again for every frame, where a stroke in the surface's colour is one path; it needs the surface's colour, which `withHalo` is given, and is wrong on
+a gradient: say so rather than hide it. A mask is the answer if a surface ever is not flat; none is today.

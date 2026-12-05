@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -103,18 +105,24 @@ fun AgentAvatarSelection(
       return@Box
     }
     val context = LocalContext.current
-    val still = remember(preset) { AgentAvatarFiles.still(context, preset) }
+    var still by remember(preset) { androidx.compose.runtime.mutableStateOf(AgentAvatarFiles.peekStill(preset)) }
+    if (still == null && !AgentAvatarFiles.isMissing(preset)) {
+      androidx.compose.runtime.LaunchedEffect(preset) {
+        still = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AgentAvatarFiles.loadStill(context.applicationContext, preset) }
+      }
+    }
+    val file = still
     val own = AvatarAccessories.indexOf(AgentAvatarPresets.accessory[preset] ?: "none")
     val worn = accessory?.let { AvatarAccessories.indexOf(it) }?.takeIf { it >= 0 } ?: own
-    val frame = still?.let { it.stills[worn] ?: it.stills[own] }
+    val frame = file?.let { it.stills[worn] ?: it.stills[own] }
     val fill = if (on) Colors.primary else Colors.muted
     val tick = Colors.onPrimary
     Canvas(Modifier.size(size)) {
       // Clippo's wire has no body to fill: its mark is a disc, as Bloom's is.
-      if (preset == "clippo" || frame == null || still == null) {
+      if (preset == "clippo" || frame == null || file == null) {
         drawCircle(fill, radius = this.size.minDimension / 2f, style = Fill)
       } else {
-        drawAvatarSilhouette(frame, still, fill)
+        drawAvatarSilhouette(frame, file, fill)
       }
       if (on) {
         val side = this.size.minDimension * 0.6f

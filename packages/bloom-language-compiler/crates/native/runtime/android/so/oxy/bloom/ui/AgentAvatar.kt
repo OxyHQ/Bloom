@@ -16,7 +16,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -24,6 +23,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
@@ -48,8 +48,6 @@ import bloom.bloomthemeengine.colorengine.hctFrom
 import bloom.bloomthemeengine.colorengine.hctFromInt
 import bloom.bloomthemeengine.colorengine.lstarFromArgb
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
@@ -60,8 +58,24 @@ internal const val AvatarCropX = 52f
 internal const val AvatarCropY = 70f
 internal const val AvatarCropSide = 216f
 
-/** A gap cut round a character's silhouette, [width] wide: painted in [color], or (without one) cut out of what is behind. */
-class AvatarHalo(val width: Dp, val color: Color? = null)
+/**
+ * A gap cut round a character's silhouette, [width] wide: painted in [color], or (without one) cut out of what is behind (which needs the
+ * group the character is drawn in to be one layer: [AvatarGroup] is).
+ */
+class AvatarHalo(val width: Dp, val color: Color? = null) {
+  private var gap = -1f
+  private var stroke: Stroke? = null
+
+  /** The round stroke of the gap `gap` canvas units wide, kept: drawing a frame allocates nothing. */
+  internal fun stroke(gap: Float): Stroke {
+    val kept = stroke
+    if (kept != null && this.gap == gap) return kept
+    return Stroke(gap * 2f, join = StrokeJoin.Round).also { stroke = it; this.gap = gap }
+  }
+}
+
+private val Hex6 = Regex("#[0-9a-fA-F]{6}")
+private val Hex3 = Regex("#[0-9a-fA-F]{3}")
 
 // ---- paint -----------------------------------------------------------------------------------------------
 
@@ -92,8 +106,8 @@ internal fun avatarBodyPaint(file: BavFile, color: String?, bodyColor: String?, 
   fun hex(text: String): Int? {
     val t = text.trim()
     return when {
-      Regex("#[0-9a-fA-F]{6}").matches(t) -> t.substring(1).toInt(16)
-      Regex("#[0-9a-fA-F]{3}").matches(t) -> t.substring(1).map { "$it$it" }.joinToString("").toInt(16)
+      Hex6.matches(t) -> t.substring(1).toInt(16)
+      Hex3.matches(t) -> t.substring(1).map { "$it$it" }.joinToString("").toInt(16)
       else -> null
     }
   }
@@ -116,7 +130,10 @@ private fun contrast(a: Int, b: Int): Double {
 private const val EyeLight = 0xF6F7F2
 
 /** A slot as it is drawn: its fill and stroke as colours, its stroke's width in canvas units. */
-internal class AvatarInk(val fill: Color, val stroke: Color?, val strokeWidth: Float)
+internal class AvatarInk(val fill: Color, val stroke: Color?, val strokeWidth: Float) {
+  /** The stroke's style, made once (a frame is drawn with no allocation). */
+  val style: Stroke? = if (stroke != null && strokeWidth > 0f) Stroke(strokeWidth, cap = StrokeCap.Butt, join = StrokeJoin.Miter) else null
+}
 
 /**
  * The slots' colours for a body paint: the body's slots take it, and an eye's ink is made readable on it (light ink on a
@@ -170,10 +187,10 @@ internal fun DrawScope.drawAvatarFrame(
         val outline = frame.silhouette(file)
         if (halo.color == null) {
           drawPath(outline, Color.Black, alpha, Fill, blendMode = BlendMode.Clear)
-          drawPath(outline, Color.Black, alpha, Stroke(gap * 2f, join = StrokeJoin.Round), blendMode = BlendMode.Clear)
+          drawPath(outline, Color.Black, alpha, halo.stroke(gap), blendMode = BlendMode.Clear)
         } else {
           drawPath(outline, halo.color, alpha, Fill)
-          drawPath(outline, halo.color, alpha, Stroke(gap * 2f, join = StrokeJoin.Round))
+          drawPath(outline, halo.color, alpha, halo.stroke(gap))
         }
       }
       for (i in paths.indices) {
@@ -195,9 +212,7 @@ internal fun DrawScope.drawAvatarFrame(
 
 private fun DrawScope.drawEntry(path: Path, ink: AvatarInk, fill: Float, opacity: Float) {
   if (fill > 0f) drawPath(path, ink.fill, fill, Fill)
-  if (ink.stroke != null && ink.strokeWidth > 0f) {
-    drawPath(path, ink.stroke, opacity, Stroke(ink.strokeWidth, cap = StrokeCap.Butt, join = StrokeJoin.Miter))
-  }
+  if (ink.style != null) drawPath(path, ink.stroke!!, opacity, ink.style)
 }
 
 /** A character's silhouette filled in [color], in the box of the avatar it is the selection mark of. */
@@ -223,6 +238,10 @@ internal class AvatarPlayback {
   private var cycles = 1
   private var entranceStart = Long.MIN_VALUE
 
+  /** When the frame [sample] returned gives way to another (nanoseconds, [System.nanoTime]'s clock). */
+  var nextChange = 0L
+    private set
+
   fun play(next: Int, now: Long, repeats: Int = 1) {
     clip = next
     start = now
@@ -238,9 +257,10 @@ internal class AvatarPlayback {
   fun entrance(now: Long): Float =
     if (entranceStart == Long.MIN_VALUE) 1f else ((now - entranceStart) / ENTRANCE_NANOS.toFloat()).coerceIn(0f, 1f)
 
-  val entering: Boolean get() = entranceStart != Long.MIN_VALUE
-
-  /** The stored frame the clock is on, after it has run on to [now]: a clip that ends hands over to idle (or loops work). */
+  /**
+   * The stored frame the clock is on, after it has run on to [now]: a clip that ends hands over to idle (or loops work). Allocates
+   * nothing, and sets [nextChange] to the moment another frame is due.
+   */
   fun sample(clips: Array<BavClip?>, now: Long): BavFrame? {
     var current = clips[clip] ?: clips[ClipIdle] ?: return null
     var elapsed = (now - start) / 1e9f
@@ -260,21 +280,101 @@ internal class AvatarPlayback {
       }
     }
     val seconds = if (clip == ClipIdle) elapsed % current.duration else min(elapsed, current.duration)
-    val slot = min(current.count - 1, (seconds / current.duration * current.count).toInt())
-    return current.frames[current.grid[max(0, slot)]]
-  }
-
-  /** The nanoseconds to the next grid frame of the playing clip. */
-  fun untilNextFrame(clips: Array<BavClip?>, now: Long): Long {
-    val current = clips[clip] ?: clips[ClipIdle] ?: return 1_000_000_000L / GRID_FPS
-    val step = 1e9f * current.duration / current.count
-    val into = (now - start).toFloat() % step
-    return max(1_000_000L, (step - into).toLong())
+    val slot = max(0, min(current.count - 1, (seconds / current.duration * current.count).toInt()))
+    val cycleStart = now - (seconds * 1e9f).toLong()
+    nextChange = max(now + 1_000_000L, cycleStart + (current.change[slot] * (current.duration / current.count) * 1e9f).toLong())
+    return current.frames[current.grid[slot]]
   }
 
   companion object {
-    const val GRID_FPS = 30
     const val ENTRANCE_NANOS = 250_000_000L
+  }
+}
+
+/**
+ * One moving avatar, as the clock sees it: its clips, its playback, and the two numbers its draw reads. [tick] runs when a frame of
+ * its own is due and writes only what changed, so a character that holds a pose redraws nothing and is not woken for it.
+ */
+internal class AvatarRunner(
+  private val clips: Array<BavClip?>,
+  private val shown: androidx.compose.runtime.MutableState<BavFrame>,
+  private val fade: androidx.compose.runtime.MutableFloatState,
+) {
+  val playback = AvatarPlayback()
+  private var last: BavFrame? = null
+
+  /** When this avatar next needs the clock ([System.nanoTime]'s clock). */
+  var due = 0L
+    private set
+
+  fun tick(now: Long) {
+    val frame = playback.sample(clips, now)
+    if (frame != null && frame !== last) {
+      last = frame
+      shown.value = frame
+    }
+    val entrance = playback.entrance(now)
+    if (entrance != fade.floatValue) fade.floatValue = entrance
+    // Fading in is a frame at a time; otherwise the next change of pose is the next wake.
+    due = if (entrance < 1f) now + FadeStepNanos else playback.nextChange
+  }
+
+  fun play(clip: Int, repeats: Int = 1) {
+    playback.play(clip, System.nanoTime(), repeats)
+    due = 0L
+    AvatarClock.wake()
+  }
+
+  fun enter() {
+    playback.enter(System.nanoTime())
+    due = 0L
+    AvatarClock.wake()
+  }
+
+  private companion object {
+    const val FadeStepNanos = 16_000_000L
+  }
+}
+
+/**
+ * The one clock of every moving avatar. A single main-thread timer, set to the earliest moment any registered avatar needs a frame, and
+ * not set at all while none is registered (the avatars out of view, the app in the background, or the system's animations off take no part):
+ * a screen of avatars costs one wake for each change of pose of any of them, and nothing between.
+ */
+internal object AvatarClock {
+  private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+  private val runners = ArrayList<AvatarRunner>()
+  private val wakeUp = Runnable { run() }
+
+  fun add(runner: AvatarRunner) {
+    runners.add(runner)
+    runner.tick(System.nanoTime())
+    schedule()
+  }
+
+  fun remove(runner: AvatarRunner) {
+    runners.remove(runner)
+    if (runners.isEmpty()) handler.removeCallbacks(wakeUp) else schedule()
+  }
+
+  fun wake() = schedule()
+
+  private fun run() {
+    val now = System.nanoTime()
+    for (i in runners.indices) {
+      val runner = runners[i]
+      if (runner.due <= now) runner.tick(now)
+    }
+    schedule()
+  }
+
+  private fun schedule() {
+    handler.removeCallbacks(wakeUp)
+    if (runners.isEmpty()) return
+    var at = Long.MAX_VALUE
+    for (i in runners.indices) at = min(at, runners[i].due)
+    val delay = max(0L, (at - System.nanoTime() + 999_999L) / 1_000_000L)
+    handler.postDelayed(wakeUp, delay)
   }
 }
 
@@ -331,82 +431,67 @@ fun AgentAvatar(
   workingCycles: Long = 1,
   halo: AvatarHalo? = null,
 ) {
-  val context = LocalContext.current
-  val still = remember(preset) { AgentAvatarFiles.still(context, preset) }
+  val context = LocalContext.current.applicationContext
+  // The still is read and made once, off the main thread; the first avatar of a preset waits a frame for it, the rest find it kept.
+  var still by remember(preset) { mutableStateOf(AgentAvatarFiles.peekStill(preset)) }
+  if (still == null && !AgentAvatarFiles.isMissing(preset)) {
+    LaunchedEffect(preset) { still = withContext(Dispatchers.IO) { AgentAvatarFiles.loadStill(context, preset) } }
+  }
   val named = if (label == null) Modifier else Modifier.semantics { contentDescription = label }
-  if (still == null) {
+  val file = still
+  if (file == null) {
     androidx.compose.foundation.layout.Box(modifier.size(size).then(named))
     return
   }
   val own = AvatarAccessories.indexOf(AgentAvatarPresets.accessory[preset] ?: "none")
   val worn = accessory?.let { AvatarAccessories.indexOf(it) }?.takeIf { it >= 0 } ?: own
-  val body = remember(still, color, bodyColor, accountColor) { avatarBodyPaint(still, color, bodyColor, accountColor) }
-  val frozen = still.stills[worn] ?: still.stills[own] ?: BavFrame(IntArray(0))
+  val body = remember(file, color, bodyColor, accountColor) { avatarBodyPaint(file, color, bodyColor, accountColor) }
+  val frozen = file.stills[worn] ?: file.stills[own] ?: BavFrame(IntArray(0)).also { it.file = file }
   val animatable = !portrait && !paused && worn == own && ValueAnimator.areAnimatorsEnabled()
 
-  // Visible, and the app in the foreground: nothing is drawn otherwise.
+  // In view, and the app in the foreground: nothing moves otherwise (an avatar that is not registered is not woken, ever).
   var visible by remember { mutableStateOf(true) }
   val resumed = rememberResumed()
-  val token = remember { Any() }
-  val wants = animatable && visible && resumed
-  androidx.compose.runtime.DisposableEffect(wants) {
-    if (wants) AvatarBudget.ask(token)
-    onDispose { AvatarBudget.release(token) }
-  }
-  val running = wants && token in AvatarBudget.allowed
   var loops by remember(preset) { mutableStateOf(AgentAvatarFiles.peekLoops(preset)) }
   if (animatable && loops == null) {
-    LaunchedEffect(preset) { loops = withContext(Dispatchers.IO) { AgentAvatarFiles.loops(context, preset) } }
+    LaunchedEffect(preset) { loops = withContext(Dispatchers.IO) { AgentAvatarFiles.loadLoops(context, preset) } }
   }
 
-  // What is on screen is a stored frame and the file whose slots and shapes it names.
-  val stillInks = remember(still, body) { avatarInks(still, body) }
+  val stillInks = remember(file, body) { avatarInks(file, body) }
   val loopInks = remember(loops, body) { loops?.let { avatarInks(it, body) } }
-  var shown by remember(preset) { mutableStateOf(AvatarShot(false, frozen), androidx.compose.runtime.neverEqualPolicy()) }
-  var fade by remember { mutableFloatStateOf(1f) }
-  val playback = remember(preset) { AvatarPlayback() }
-  // The keys play when they change, not when the avatar first appears.
-  val keys = remember { longArrayOf(reactionKey ?: Long.MIN_VALUE, workingKey ?: Long.MIN_VALUE, idleKey ?: Long.MIN_VALUE, entranceKey ?: Long.MIN_VALUE) }
-  val cycles = rememberUpdatedState(workingCycles.toInt())
-
-  val clips = loops?.clips
-  if (running && clips != null) {
-    LaunchedEffect(preset, reactionKey, workingKey, idleKey, entranceKey, loops) {
-      val now = System.nanoTime()
-      if (reactionKey != null && reactionKey != keys[0]) playback.play(ClipReaction, now)
-      if (workingKey != null && workingKey != keys[1]) playback.play(ClipWork, now, cycles.value)
-      if (idleKey != null && idleKey != keys[2]) playback.play(ClipIdle, now)
-      if (entranceKey != null && entranceKey != keys[3]) playback.enter(now)
+  val shown = remember(preset) { mutableStateOf(frozen) }
+  val fade = remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
+  val played = loops
+  val runner = remember(played) { played?.let { AvatarRunner(it.clips, shown, fade) } }
+  val running = animatable && visible && resumed && runner != null
+  if (runner != null) {
+    androidx.compose.runtime.DisposableEffect(runner, running) {
+      if (running) AvatarClock.add(runner)
+      onDispose { if (running) AvatarClock.remove(runner) }
+    }
+    // The keys play when they change, not when the avatar first appears.
+    val keys = remember { longArrayOf(reactionKey ?: Long.MIN_VALUE, workingKey ?: Long.MIN_VALUE, idleKey ?: Long.MIN_VALUE, entranceKey ?: Long.MIN_VALUE) }
+    LaunchedEffect(runner, reactionKey, workingKey, idleKey, entranceKey) {
+      if (running) {
+        if (reactionKey != null && reactionKey != keys[0]) runner.play(ClipReaction)
+        if (workingKey != null && workingKey != keys[1]) runner.play(ClipWork, workingCycles.toInt())
+        if (idleKey != null && idleKey != keys[2]) runner.play(ClipIdle)
+        if (entranceKey != null && entranceKey != keys[3]) runner.enter()
+      }
       keys[0] = reactionKey ?: Long.MIN_VALUE
       keys[1] = workingKey ?: Long.MIN_VALUE
       keys[2] = idleKey ?: Long.MIN_VALUE
       keys[3] = entranceKey ?: Long.MIN_VALUE
     }
-    LaunchedEffect(preset, loops) {
-      var last: BavFrame? = null
-      while (isActive) {
-        val now = System.nanoTime()
-        playback.sample(clips, now)?.let {
-          // A held frame is not a new one: nothing is redrawn for it.
-          if (it !== last) {
-            last = it
-            shown = AvatarShot(true, it)
-          }
-        }
-        val f = playback.entrance(now)
-        if (f != fade) fade = f
-        delay(max(1L, playback.untilNextFrame(clips, now) / 1_000_000L))
-      }
-    }
   }
   // Asked to hold still (a portrait, paused, animations off, another accessory): the preset's rest pose.
-  if (!animatable) LaunchedEffect(frozen) { shown = AvatarShot(false, frozen); fade = 1f }
+  if (!animatable) LaunchedEffect(frozen) { shown.value = frozen; fade.floatValue = 1f }
 
-  val tap = if (interactive && clips != null) {
-    Modifier.pointerInput(preset, loops) {
+  val tap = if (interactive && runner != null) {
+    Modifier.pointerInput(runner) {
       awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Main)
-        if (waitForUpOrCancellation() != null) playback.play(ClipReaction, System.nanoTime())
+        if (waitForUpOrCancellation() != null && running) runner.play(ClipReaction)
       }
     }
   } else Modifier
@@ -414,54 +499,38 @@ fun AgentAvatar(
   Canvas(
     modifier
       .size(size)
+      // Its own layer: a new frame of this avatar re-records this avatar's display list, not the scrolling content it sits in. Not a
+      // texture of its own (measured: no cheaper, and a GPU buffer for each avatar), and a halo cut out of what is behind (a group's
+      // gap) reaches the group's layer through it.
+      .graphicsLayer()
       .then(named)
       .onVisibilityChanged(minFractionVisible = 0.01f) { visible = it }
       .then(tap),
   ) {
-    val shot = shown
-    val played = loops
-    if (shot.loop && played != null && loopInks != null) {
-      drawAvatarFrame(shot.frame, loopInks, played, fade, halo)
-    } else {
-      drawAvatarFrame(shot.frame, stillInks, still, fade, halo)
-    }
+    // The only thing read here is the state the clock writes: a new frame redraws this avatar and nothing else.
+    val frame = shown.value
+    if (frame.file === file) drawAvatarFrame(frame, stillInks, file, fade.floatValue, halo)
+    else loopInks?.let { drawAvatarFrame(frame, it, frame.file, fade.floatValue, halo) }
   }
 }
 
-/** A frame on screen: its stored entries, and whether they name the loops file's slots (else the still's). */
-internal class AvatarShot(val loop: Boolean, val frame: BavFrame)
-
-/**
- * How many avatars move at once. Each animated frame is a fill of a few clipped outlines, cheap on a phone's GPU, but a screen of
- * a hundred characters is not: past [Cap] the others keep their rest pose until one of these is out of view or still.
- * First asked, first served, so what was moving keeps moving.
- */
-internal object AvatarBudget {
-  const val Cap = 24
-  private val asked = LinkedHashSet<Any>()
-  /** The avatars that may move: the first [Cap] that asked. Read it in composition and it recomposes when it changes. */
-  var allowed by mutableStateOf<Set<Any>>(emptySet())
-    private set
-
-  private fun settle() {
-    allowed = asked.take(Cap).toSet()
-  }
-
-  fun ask(token: Any) { if (asked.add(token)) settle() }
-  fun release(token: Any) { if (asked.remove(token)) settle() }
-}
-
-/** Whether the app is in the foreground (its lifecycle at least STARTED). */
+/** Whether the app is in the foreground (its lifecycle at least STARTED): one observer for each lifecycle, whatever draws. */
 @Composable
 internal fun rememberResumed(): Boolean {
   val owner = LocalLifecycleOwner.current
-  var started by remember { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
-  androidx.compose.runtime.DisposableEffect(owner) {
-    val observer = androidx.lifecycle.LifecycleEventObserver { _, _ ->
-      started = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+  return Foreground.of(owner).value
+}
+
+private object Foreground {
+  private val states = java.util.WeakHashMap<androidx.lifecycle.LifecycleOwner, androidx.compose.runtime.MutableState<Boolean>>()
+
+  fun of(owner: androidx.lifecycle.LifecycleOwner): androidx.compose.runtime.MutableState<Boolean> = synchronized(states) {
+    states.getOrPut(owner) {
+      val state = mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+      owner.lifecycle.addObserver(
+        androidx.lifecycle.LifecycleEventObserver { _, _ -> state.value = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) },
+      )
+      state
     }
-    owner.lifecycle.addObserver(observer)
-    onDispose { owner.lifecycle.removeObserver(observer) }
   }
-  return started
 }
