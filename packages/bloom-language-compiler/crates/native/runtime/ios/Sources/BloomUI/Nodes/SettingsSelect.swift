@@ -87,7 +87,7 @@ public struct SettingsSelect<Item>: View {
     case .xs: (.caption1, 8, 5, 4, 14, 28)
     case .sm: (.body2, 10, 6, 6, 16, 32)
     case .md: (.body, 12, 7, 8, 18, 36)
-    case .lg: (.headline, 16, 10, 8, 20, 44)
+    case .lg, .xl: (.headline, 16, 10, 8, 20, 44)
     }
     #if os(iOS)
     let height: CGFloat = max(44, metrics.height)

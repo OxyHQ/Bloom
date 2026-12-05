@@ -116,7 +116,8 @@ export const ENUMS = {
     "xs",
     "sm",
     "md",
-    "lg"
+    "lg",
+    "xl"
   ],
   "glassMaterial": [
     "regular",

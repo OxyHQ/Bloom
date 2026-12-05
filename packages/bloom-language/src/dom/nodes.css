@@ -392,8 +392,8 @@
   }
 }
 /* A button on glass is at the input's size (36 under a fine pointer). */
-.bl-button.bl-button-glass:not(.bl-button-lg),
-.bl-button.bl-button-glassProminent:not(.bl-button-lg) {
+.bl-button.bl-button-glass:not(.bl-button-lg, .bl-button-xl),
+.bl-button.bl-button-glassProminent:not(.bl-button-lg, .bl-button-xl) {
   height: var(--bl-control-floating);
 }
 /* ...unless the chain asks for the large one: then it is the large button's own size (the control size's), so a row of glass and solid

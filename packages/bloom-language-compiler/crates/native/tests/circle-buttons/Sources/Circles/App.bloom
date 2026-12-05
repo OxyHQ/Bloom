@@ -1,0 +1,29 @@
+// A glass circle button at any size: its radius follows the smaller side of the box it is given, so a `.frame(width: "56", height: "56")` or
+// `"64"` (a profile's round actions, a glyph over a label) is a circle, and `.size(.xl)` (56, the control scale's rung above `lg`) is a circle of
+// its own. The menu's trigger is the same button. On a red page the glass's silhouette is read by pixel.
+public struct App: View {
+  public var body: some View {
+    VStack(spacing: .lg) {
+      HStack(spacing: .lg) {
+        Button(Icon(.phone)).style(.glass).tint(.neutral).shape(.circle).size(.lg).label("lg44")
+        Button(Icon(.phone)).style(.glass).tint(.neutral).shape(.circle).size(.lg).frame(width: "56", height: "56").label("frame56")
+        Button(Icon(.phone)).style(.glass).tint(.neutral).shape(.circle).size(.xl).label("xl56")
+        Button(Icon(.phone)).style(.glass).tint(.neutral).shape(.circle).size(.xl).frame(width: "64", height: "64").label("frame64")
+      }
+      HStack(spacing: .lg) {
+        Menu(Button(Icon(.moreVertical)).style(.glass).tint(.neutral).shape(.circle).size(.xl).label("menu56")) {
+          Item("Share")
+          Item("Delete")
+        }
+        Menu(Button(Icon(.moreVertical)).style(.glass).tint(.neutral).shape(.circle).size(.lg).frame(width: "64", height: "64").label("menu64")) {
+          Item("Share")
+          Item("Delete")
+        }
+      }
+    }
+    .padding(.horizontal, .lg)
+    .padding(.top, .xl)
+    .frame(width: .full, height: .full)
+    .underlay(VStack {}.background(.error).frame(width: .full, height: .full))
+  }
+}

@@ -179,7 +179,12 @@ Notes on the table:
 
 ### The scale
 
-Bloom has one scale: `xs` 24, `sm` 32, `md` 36, `lg` 44. A control's visible height
+Bloom has one scale: `xs` 24, `sm` 32, `md` 36, `lg` 44, `xl` 56. `xl` is the language's own rung
+(`.size(.xl)`, token `controlSize`), above the four of Bloom's React components: it is for the
+round actions of a profile (a 56 circle with its label under it) and other "standout" buttons,
+and it is drawn by Button on the DOM and Android, with the large button's type and 16 of side
+room (20 on Android's pill follow button). Other controls (a text field, a select, a row) read
+`xl` as `lg`. A control's visible height
 comes from it. `md` is the normal size of an app ([UI architecture](./ui-architecture.mdx)).
 Compact density (`BloomScope controlDensity="compact"`) is a second set of metrics on
 the same size names: xs, sm, md and lg are 24, 26, 28 and 32. It plays the role of
@@ -191,7 +196,7 @@ the same size names: xs, sm, md and lg are 24, 26, 28 and 32. It plays the role 
 | `sm` 32 | small (visionOS small is 32) | Secondary rows and toolbars inside content |
 | `md` 36 | regular | Every ordinary control, and floating chrome under a fine pointer |
 | `lg` 44 | iOS bar button; visionOS regular | Floating chrome on touch, and a sheet's primary action |
-| (none) | large 52 / extra large 64 | Apple's "most important action" sizes. Bloom has no rung for them; see the gaps. |
+| `xl` 56 | visionOS large 52 / extra large 64; macOS 26 large capsule | The standout actions: a profile's round buttons (a glyph in a 56 circle, its label under it). A circle at any `.frame` stays a circle: the glass's radius is half the smaller side of its box. |
 
 ### Visible size and hit area, per platform and input
 
@@ -265,7 +270,7 @@ Rules that follow from the table:
 
 ## Measured on the DOM and on Android
 
-The DOM draws the same scale as Android's Compose runtime (`ControlSize` in `Views.kt`: xs 24, sm 32, md 36, lg 44, for every button style).
+The DOM draws the same scale as Android's Compose runtime (`ControlSize` in `Views.kt`: xs 24, sm 32, md 36, lg 44, xl 56, for every button style).
 `scripts` in the Gemies web harness (`gaudit.mjs`) measures every control of the app's screens with `getBoundingClientRect`, groups them by
 size token and role, and fails when two controls of one group differ; the table is what it measures on the Gemies app at 1280 (fine
 pointer) and 390 (touch).
@@ -276,6 +281,7 @@ pointer) and 390 (touch).
 | `sm` (a row's "…", the sidebar's close) | 32 | 44 (visible 32) | 32 |
 | `md` (composer add, voice, power control; sidebar "New") | 36 | 44 (visible 36) | 36 |
 | `lg` (sidebar search, catalogue and create) | 44 | 44 | 44 |
+| `xl` (a profile's round actions) | 56 | 56 | 56 |
 | Floating chrome: toolbar circles, back, search toggle and field, a glass button without `lg` | 36 (`--bl-control-floating`) | 44 | 44 (`ChromeMetrics.control`) |
 | Messenger bar's outer discs and its editor's line | 44 and 36 (editor at least `md`) | same | `outerDiscEdge`, same |
 | Tab bar items | 44 (a target) | 44 | 48 target |

@@ -70,7 +70,7 @@ type S = {
   "appearance": "solid" | "subtle" | "outline" | "plain";
   "tone": "neutral" | "accent" | "vivid" | "support" | "action" | "success" | "warning" | "danger" | "info";
   "engagementTone": "primary" | "vivid" | "secondary" | "tertiary" | "success" | "warning" | "error" | "info";
-  "controlSize": "xs" | "sm" | "md" | "lg";
+  "controlSize": "xs" | "sm" | "md" | "lg" | "xl";
   "glassMaterial": "regular" | "clear";
   "glassTransition": "matchedGeometry" | "materialize";
   "buttonStyle": "solid" | "subtle" | "outline" | "plain" | "glass" | "glassProminent";
