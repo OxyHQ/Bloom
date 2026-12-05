@@ -53,6 +53,14 @@ const check = (ok, what) => {
   if (!ok) failures.push(what);
 };
 
+// A page of the stack with an underlay: red under the status bar and the camera's cutout too (the stack's screen leaves their room clear
+// around the content, not around the underlay).
+{
+  const top = decode(execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }));
+  const at = (x, y) => [...top.data.slice((y * top.width + x) * 4, (y * top.width + x) * 4 + 3)];
+  const red = ([r, g, b]) => r > 150 && g < 70 && b < 80;
+  check(red(at(Math.round(top.width * 0.7), 20)) && red(at(Math.round(top.width * 0.5), 20)), "a stack page's underlay is drawn under the status bar and the camera's cutout");
+}
 const all = nodes();
 check(['Alia', 'Gemies', 'Activity'].every((name) => all.some((n) => n.desc === name)), 'the bar has its three tabs');
 check(!all.some((n) => ['Alia', 'Gemies', 'Activity'].includes(n.text)), 'the bare bar draws no labels');

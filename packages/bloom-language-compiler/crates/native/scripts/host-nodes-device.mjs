@@ -95,5 +95,7 @@ const red = ([r, g, b]) => r > 150 && g < 70 && b < 80;
 const band = (Number(adb('shell', 'wm', 'size').match(/(\d+)x(\d+)/)[1]) / 1080) * 250;
 check(red(pixel(Math.round(shot.width * 0.7), Math.round(band))), "the underlay is behind the top toolbar's band");
 check(red(pixel(Math.round(shot.width * 0.7), Math.round(shot.height * 0.7))), "the underlay is behind the content");
+// Under the status bar and the display cutout: the activity draws edge to edge, and the screen's underlay is across the whole window.
+check(red(pixel(Math.round(shot.width * 0.7), 20)) && red(pixel(Math.round(shot.width * 0.5), 20)), "the underlay is drawn under the status bar and the camera's cutout");
 rmSync(dir, { recursive: true, force: true });
 process.exit(failures.length ? 1 : 0);

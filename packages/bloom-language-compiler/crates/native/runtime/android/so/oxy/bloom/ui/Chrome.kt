@@ -819,11 +819,10 @@ val LocalLabelType = staticCompositionLocalOf<Pair<androidx.compose.ui.text.Text
 internal val LocalIconSize = staticCompositionLocalOf<Dp?> { null }
 
 /**
- * A screen's floating chrome: its content edge to edge, the top toolbar over its top, and the room the
- * top toolbar covers added to the insets in scope, so the content's scroll starts below it. `bottomToolbar`:
- * the screen's own bar at its foot, over the content, its measured height added to the bottom
- * inset; with `replacesBottomBar`, the app's bottom bar steps aside while the screen is in front.
- * `topToolbarPlacement = overlay`: the content's first view starts under the top toolbar ([ChromeInsets.underlay]).
+ * A screen's floating chrome ([ScreenChromeBody]) and its `.underlay(…)`: a layer behind the whole screen, the system bars' room
+ * included. A screen the navigation stack draws leaves the bars' room clear around its content, so its underlay is handed up
+ * to the stack's screen ([LocalScreenUnderlay]), which draws it across the whole window under the padding; with none there
+ * (the app's root view) the chrome draws it in a box of the whole window around its own padded body.
  */
 @Composable
 fun ScreenChrome(
@@ -838,6 +837,48 @@ fun ScreenChrome(
   bottomToolbarScrollEdge: ScrollEdge = ScrollEdge.auto,
   progressiveTopToolbar: Boolean = topToolbar != null,
   underlay: (@Composable () -> Unit)? = null,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
+  if (underlay == null) {
+    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarScrollEdge = bottomToolbarScrollEdge, progressiveTopToolbar = progressiveTopToolbar, modifier = modifier, content = content)
+    return
+  }
+  val host = LocalScreenUnderlay.current
+  if (host != null) {
+    val latest by androidx.compose.runtime.rememberUpdatedState(underlay)
+    androidx.compose.runtime.DisposableEffect(host) {
+      host.value = { latest() }
+      onDispose { host.value = null }
+    }
+    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarScrollEdge = bottomToolbarScrollEdge, progressiveTopToolbar = progressiveTopToolbar, modifier = modifier, content = content)
+  } else {
+    Box(Modifier.fillMaxSize()) {
+      ScreenUnderlay(underlay)
+      ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarScrollEdge = bottomToolbarScrollEdge, progressiveTopToolbar = progressiveTopToolbar, modifier = modifier, content = content)
+    }
+  }
+}
+
+/**
+ * A screen's floating chrome: its content edge to edge, the top toolbar over its top, and the room the
+ * top toolbar covers added to the insets in scope, so the content's scroll starts below it. `bottomToolbar`:
+ * the screen's own bar at its foot, over the content, its measured height added to the bottom
+ * inset; with `replacesBottomBar`, the app's bottom bar steps aside while the screen is in front.
+ * `topToolbarPlacement = overlay`: the content's first view starts under the top toolbar ([ChromeInsets.underlay]).
+ */
+@Composable
+private fun ScreenChromeBody(
+  topToolbar: (@Composable () -> Unit)?,
+  ownScreen: Boolean = false,
+  background: Color? = null,
+  bottomToolbar: (@Composable () -> Unit)? = null,
+  replacesBottomBar: Boolean = false,
+  topToolbarPlacement: ChromePlacement = ChromePlacement.inset,
+  bottomToolbarPlacement: ChromePlacement = ChromePlacement.inset,
+  bottomToolbarKeyboard: BottomToolbarKeyboard = BottomToolbarKeyboard.hide,
+  bottomToolbarScrollEdge: ScrollEdge = ScrollEdge.auto,
+  progressiveTopToolbar: Boolean = topToolbar != null,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
@@ -874,7 +915,6 @@ fun ScreenChrome(
   val screen = if (ownScreen || behindStatus || outer.status > 0.dp) filled else filled.windowInsetsPadding(safeTop)
   if ((topToolbar == null && bottomToolbar == null) || ownScreen) {
     Box(screen.fillMaxSize()) {
-      if (underlay != null) ScreenUnderlay(underlay)
       content()
     }
     return
@@ -920,9 +960,6 @@ fun ScreenChrome(
     remember(layer, base) { ScreenBackdrop(layer, base) }
   } else null
   Box(screen.fillMaxSize()) {
-    // Below the layer the toolbars sample and fade out: the progressive edge cuts the page away along the top and the foot, and what
-    // shows through is this (the wallpaper, as `.screenBackground` is).
-    if (underlay != null) ScreenUnderlay(underlay)
     CompositionLocalProvider(
       LocalChromeInsets provides outer.copy(
         top = top,
@@ -992,8 +1029,11 @@ fun ScreenChrome(
  * `.underlay(…)`: a layer behind the whole screen, its toolbars included, that is read as a picture (a wallpaper): it is in no
  * accessibility tree.
  */
+/** The underlay the screen in scope draws behind its padded content (set by the chrome, read by the stack's [Screen]). */
+internal val LocalScreenUnderlay = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.MutableState<(@Composable () -> Unit)?>?> { null }
+
 @Composable
-private fun BoxScope.ScreenUnderlay(content: @Composable () -> Unit) {
+internal fun BoxScope.ScreenUnderlay(content: @Composable () -> Unit) {
   Box(Modifier.matchParentSize().clearAndSetSemantics { }) { content() }
 }
 

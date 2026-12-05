@@ -35,5 +35,6 @@ struct Page: View {
       }
     }
     .title(name)
+    .underlay(VStack {}.background(.error).frame(width: .full, height: .full))
   }
 }

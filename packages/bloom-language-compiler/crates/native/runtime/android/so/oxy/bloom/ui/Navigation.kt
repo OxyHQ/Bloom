@@ -435,8 +435,13 @@ private fun Screen(content: @Composable () -> Unit) {
   val edge = remember { mutableStateOf(false) }
   val top = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
   val sides = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
-  Box(Modifier.fillMaxSize().then(if (own.value) Modifier else Modifier.windowInsetsPadding(if (edge.value) sides else top))) {
-    CompositionLocalProvider(LocalOwnScreen provides own, LocalScreenEdge provides edge) { content() }
+  // The screen's underlay (`.underlay(…)`) is drawn across the whole window, under the system bars' room its content leaves clear.
+  val underlay = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
+  Box(Modifier.fillMaxSize()) {
+    underlay.value?.let { layer -> ScreenUnderlay(layer) }
+    Box(Modifier.fillMaxSize().then(if (own.value) Modifier else Modifier.windowInsetsPadding(if (edge.value) sides else top))) {
+      CompositionLocalProvider(LocalOwnScreen provides own, LocalScreenEdge provides edge, LocalScreenUnderlay provides underlay) { content() }
+    }
   }
 }
 

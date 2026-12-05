@@ -215,6 +215,19 @@ Reported by the Gemies native app (`docs/native-migration.md` there), closed one
   (a composer in a floating bottom toolbar that follows the keyboard, a top toolbar and a row, each with a menu). The expanded pill
   does not draw its `trailing` slot (observed, not fixed here: the composer is the chat nodes' branch).
 
+### The camera's black strip (2026-12-05)
+
+The generated activity was already edge to edge over the display cutout (`enableEdgeToEdge()` sets `layoutInDisplayCutoutMode`
+to `always` from API 30 and `shortEdges` on 28 and 29: the emulator's window reported `always`). What left a strip was the
+screen: the navigation stack's `Screen` keeps the status bar's and the cutout's room clear around the content (so the toolbars and
+the first row start below them), and a screen's `.underlay(…)` (the ambient field) was drawn inside that padding, so the strip
+showed the page colour under it (near black in the dark Gemies preset). `ScreenChrome` now hands its underlay up to the
+stack's `Screen` (`LocalScreenUnderlay`), which draws it across the whole window under the padding; outside a stack the chrome draws
+it in a box of the whole window around its own padded body. Checked on an emulator with the tall cutout overlay
+(`cmd overlay enable --user 0 com.android.internal.display.cutout.emulation.tall`), online (`captive_portal_mode 0`, or the
+offline banner covers the band): a pixel row of a screenshot under the status bar and the cutout is the underlay's colour, in an app
+with no stack (`host-nodes-device.mjs`) and in a stack's page (`tab-bar-device.mjs`).
+
 ### Not asked for here
 
 `ColorPreset` cannot be made from a string, so an app that stores the person's accent as a name maps it
