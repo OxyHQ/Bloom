@@ -12,7 +12,7 @@ import type { BloomElement } from './nodes';
 import { disable, ownCall, stopInherited } from './environment';
 import { $v, isGetter, onCleanup, type Value } from './reactive';
 import * as tokens from './tokens.generated';
-import { scopeTo, setPreset, setScheme, setSeed } from './theme';
+import { claimColour, scopeTo, startClaim, setPreset, setScheme, setSeed } from './theme';
 import { mountAliaLight } from './alia-light';
 import { restoreScroll } from './scroll-restoration';
 import { keyboardShortcut } from './shortcuts';
@@ -947,13 +947,21 @@ export function m$colorScope(node: Node, mode: Value<string | null | undefined>)
 
 export function m$colorPreset(node: Node, preset: Value<string | null | undefined>): BloomElement {
   const e = element(node);
-  bind(preset, (value) => scopeTo(e, (target) => setPreset(target, value ?? undefined)));
+  startClaim(e);
+  bind(preset, (value) => {
+    scopeTo(e, (target) => setPreset(target, value ?? undefined));
+    claimColour(e, 'preset', value ?? undefined);
+  });
   return e;
 }
 
 export function m$seed(node: Node, seed: Value<string | null | undefined>): BloomElement {
   const e = element(node);
-  bind(seed, (value) => scopeTo(e, (target) => setSeed(target, value ?? undefined)));
+  startClaim(e);
+  bind(seed, (value) => {
+    scopeTo(e, (target) => setSeed(target, value ?? undefined));
+    claimColour(e, 'seed', value ?? undefined);
+  });
   return e;
 }
 

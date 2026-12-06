@@ -8,6 +8,7 @@
 // the same `domStyleParts` that bakes the page's stylesheet, so any preset or any colour works and a page that
 // names none carries none of it. A theme on the app's root view is the page's too (its background and what
 // shows past the view), as the root's is on Android.
+import { onCleanup } from './reactive';
 import * as engine from './paint-engine.generated';
 import { domStyleParts, modeRules, scopedModes } from './paint';
 import { DOM_PAINT_SPEC } from './structure.generated';
@@ -80,9 +81,17 @@ function scopeOf(key: string, palette: Palette): string {
   return name;
 }
 
-/** The page's root element, when `view` is the app's root view (what the entry mounted into `#root`). */
+/**
+ * The page's root element, when `view` is the app's root view: what the entry mounted into `#root`, or a view that is all there is of it (a struct's own
+ * wrapper holds it and nothing else), as `MentionWebApp`'s shell is.
+ */
 function page(view: HTMLElement): HTMLElement | null {
-  const host = view.parentElement;
+  let top: HTMLElement = view;
+  while (top.parentElement && top.parentElement.id !== 'root') {
+    if (top.parentElement.children.length !== 1) return null;
+    top = top.parentElement;
+  }
+  const host = top.parentElement;
   return host?.id === 'root' && host.parentElement === globalThis.document?.body
     ? globalThis.document.documentElement
     : null;
@@ -103,19 +112,106 @@ export function setScheme(target: HTMLElement, mode: string | undefined): void {
   else target.setAttribute('data-bloom-scheme', mode);
 }
 
+/**
+ * A view's colour is one scope from its preset and its seed together (`.colorPreset(p).seed(s)`): the seed rides over the preset, a none of
+ * either leaves the other, and both none draw the view in the colour of what is around it. Each is kept apart so one cannot erase the other.
+ * A screen's colour (below) is a claim laid over what the view it is claimed for owns, and wins while it is there.
+ */
+const ownColour = new WeakMap<HTMLElement, { preset?: string; seed?: string }>();
+const claimsOn = new WeakMap<HTMLElement, Claim[]>();
+
+function applyColour(target: HTMLElement): void {
+  const stack = claimsOn.get(target);
+  const own = stack?.length ? stack[stack.length - 1] : ownColour.get(target);
+  if (own?.seed !== undefined) {
+    target.setAttribute('data-bloom-scope', scopeOf(`seed:${own.seed}`, seeds(own.seed)));
+  } else if (own?.preset !== undefined) {
+    target.setAttribute('data-bloom-scope', scopeOf(`preset:${own.preset}`, presets(own.preset)));
+  } else {
+    target.removeAttribute('data-bloom-scope');
+  }
+}
+
+/**
+ * A screen's colour (Bloom `Screen`'s `colorPreset` / `seed`) reaches past the screen: its panel, and, outside a Deck, the shell around it (the
+ * page: sidebar, bars and background), restored when the screen leaves. In a Deck each panel keeps its own, so a profile opened in one panel
+ * colours that panel alone. The claim is the screen's, laid over what its targets own and taken back with it.
+ */
+interface Claim {
+  preset?: string;
+  seed?: string;
+  targets?: HTMLElement[];
+  released?: boolean;
+}
+
+const claimOf = new WeakMap<HTMLElement, Claim>();
+
+/** The screen host a view is the content of (its wrappers hold nothing else), or null when the view is not a screen. */
+function screenHost(view: HTMLElement): HTMLElement | null {
+  let top = view;
+  for (;;) {
+    const parent = top.parentElement;
+    if (!parent) return null;
+    if (parent.classList.contains('bl-top-toolbar-screen')) return parent;
+    if (!parent.classList.contains('bl-top-toolbar-viewport') && parent.children.length !== 1) return null;
+    top = parent;
+  }
+}
+
+function claimTargets(view: HTMLElement): HTMLElement[] {
+  const host = screenHost(view);
+  if (!host) return [];
+  const panel = host.closest<HTMLElement>('.bl-deck-panel, .bl-card-panel');
+  const targets = panel ? [panel] : [];
+  if (!host.closest('.bl-deck-panel')) targets.push(globalThis.document.documentElement);
+  return targets;
+}
+
+function syncClaim(claim: Claim): void {
+  const wants = !claim.released && (claim.preset !== undefined || claim.seed !== undefined);
+  for (const target of claim.targets ?? []) {
+    const stack = claimsOn.get(target) ?? [];
+    const at = stack.indexOf(claim);
+    if (wants && at < 0) stack.push(claim);
+    if (!wants && at >= 0) stack.splice(at, 1);
+    claimsOn.set(target, stack);
+    applyColour(target);
+  }
+}
+
+/**
+ * Opens the view's claim, once, in the owner that builds the view (not in a computation of a value, which runs again): the claim ends with that owner.
+ */
+export function startClaim(view: HTMLElement): void {
+  if (claimOf.has(view)) return;
+  const made: Claim = {};
+  claimOf.set(view, made);
+  queueMicrotask(() => {
+    if (made.released) return;
+    made.targets = claimTargets(view);
+    syncClaim(made);
+  });
+  onCleanup(() => {
+    made.released = true;
+    syncClaim(made);
+  });
+}
+
+/** Sets one part of the view's claim (`undefined` takes it back). */
+export function claimColour(view: HTMLElement, part: 'preset' | 'seed', value: string | undefined): void {
+  const claim = claimOf.get(view);
+  if (!claim) return;
+  claim[part] = value;
+  if (claim.targets) syncClaim(claim);
+}
+
 /** A preset's name must be one the engine knows; a seed is given over it (the view names none while it has one). */
 export function setPreset(target: HTMLElement, preset: string | undefined): void {
-  if (preset === undefined) {
-    target.removeAttribute('data-bloom-scope');
-    return;
-  }
-  target.setAttribute('data-bloom-scope', scopeOf(`preset:${preset}`, presets(preset)));
+  ownColour.set(target, { ...ownColour.get(target), preset });
+  applyColour(target);
 }
 
 export function setSeed(target: HTMLElement, seed: string | undefined): void {
-  if (seed === undefined) {
-    target.removeAttribute('data-bloom-scope');
-    return;
-  }
-  target.setAttribute('data-bloom-scope', scopeOf(`seed:${seed}`, seeds(seed)));
+  ownColour.set(target, { ...ownColour.get(target), seed });
+  applyColour(target);
 }
