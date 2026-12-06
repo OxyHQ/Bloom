@@ -24,9 +24,8 @@ const clamp = (value: number, low: number, high: number): number => Math.min(hig
 /** The element that scrolls the row's panels across: the page (the row is not a scroller). */
 const pageScroller = (): Element => document.scrollingElement ?? document.documentElement;
 
-/** The step of an arrow key on a separator, in points (the kit's), and of Shift + arrow. */
+/** The step of an arrow key on a separator, in points (the kit's `ResizeHandle`: 16, no faster with Shift, no Home or End: measured on the original). */
 const NUDGE = 16;
-const NUDGE_FAST = 64;
 /** How near the row's edge a dragged panel starts scrolling it, and the most it scrolls per frame. */
 const EDGE = 48;
 const EDGE_STEP = 24;
@@ -209,7 +208,7 @@ export function DeckPanel(...children: Child[]): BloomElement {
 
 /**
  * `DeckSeparator()`: the divider after a panel. `.resizeRange(min, max)` bounds the width of the panel before it; a drag with the primary button (the pointer is
- * captured, so it follows outside the divider), or the arrow keys (16 points, 64 with Shift; Home and End go to the ends), hand the new width to
+ * captured, so it follows outside the divider), or the arrow keys (16 points), hand the new width to
  * `.onResize(width)`. While it drags, only that panel's width is written, so nothing renders until the drag ends.
  */
 export function DeckSeparator(): BloomElement {
@@ -292,14 +291,11 @@ export function DeckSeparator(): BloomElement {
   e.addEventListener('keydown', (event) => {
     const panel = target();
     if (!panel || drag) return;
-    const step = event.shiftKey ? NUDGE_FAST : NUDGE;
     const direction = rtl() ? -1 : 1;
     const width = panel.getBoundingClientRect().width;
     let next: number | undefined;
-    if (event.key === 'ArrowRight') next = width + step * direction;
-    else if (event.key === 'ArrowLeft') next = width - step * direction;
-    else if (event.key === 'Home') next = low;
-    else if (event.key === 'End') next = Number.isFinite(high) ? high : undefined;
+    if (event.key === 'ArrowRight') next = width + NUDGE * direction;
+    else if (event.key === 'ArrowLeft') next = width - NUDGE * direction;
     if (next === undefined) return;
     event.preventDefault();
     next = clamp(next, low, high);
@@ -561,7 +557,7 @@ function partLimits(part: HTMLElement): { min: number; max: number } {
 
 /**
  * `DeckPartSeparator()`: the handle between the two cards of a split panel, in the gap (`role="separator"`, `aria-orientation="horizontal"`): the same grip as a column's,
- * on a strip 20 across that straddles the gap. A drag, or the arrow keys (Up and Down 16, Shift 64, Home and End), trade height between the card before it and the one
+ * on a strip 20 across that straddles the gap. A drag, or the arrow keys (Up and Down 16), trade height between the card before it and the one
  * after it: the pair keeps its total, each stays within its limits (an engagement panel is never taller than its content). `.onResizePair(before, after)`
  * receives the two heights, which become the parts' weights.
  */
@@ -650,15 +646,12 @@ export function DeckPartSeparator(): BloomElement {
   e.addEventListener('keydown', (event) => {
     const p = pair();
     if (!p || drag) return;
-    const step = event.shiftKey ? NUDGE_FAST : NUDGE;
     const first = height(p.a);
     const total = first + height(p.b);
     const { low, high } = range(p, total);
     let next: number | undefined;
-    if (event.key === 'ArrowUp') next = first - step;
-    else if (event.key === 'ArrowDown') next = first + step;
-    else if (event.key === 'Home') next = low;
-    else if (event.key === 'End') next = high;
+    if (event.key === 'ArrowUp') next = first - NUDGE;
+    else if (event.key === 'ArrowDown') next = first + NUDGE;
     if (next === undefined) return;
     event.preventDefault();
     next = clamp(next, low, high);

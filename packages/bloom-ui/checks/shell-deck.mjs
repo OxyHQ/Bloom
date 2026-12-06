@@ -109,14 +109,16 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1200]]) {
   await p.mouse.move(box.x + 4 + 80, 300); await p.mouse.down(); await p.mouse.move(box.x + 700, 300, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(200);
   check('it never goes past the widest (620)', (await cols(p))[0].w === 620, String((await cols(p))[0].w));
   await sep.focus();
-  await p.keyboard.press('Home'); await p.waitForTimeout(150);
-  check('Home takes it to the narrowest (300)', (await cols(p))[0].w === 300, String((await cols(p))[0].w));
-  await p.keyboard.press('ArrowRight'); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(150);
-  check('the arrow keys move it by 16 (300 -> 332)', (await cols(p))[0].w === 332 && (await sep.getAttribute('aria-valuenow')) === '332', `${(await cols(p))[0].w} ${await sep.getAttribute('aria-valuenow')}`);
-  await p.keyboard.press('Shift+ArrowRight'); await p.waitForTimeout(150);
-  check('Shift moves it by 64', (await cols(p))[0].w === 396, String((await cols(p))[0].w));
+  const w0 = (await cols(p))[0].w;
+  await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(150);
+  check(`ArrowLeft narrows it by 16 (${w0} -> ${(await cols(p))[0].w}), the separator's value follows`, (await cols(p))[0].w === w0 - 16 && (await sep.getAttribute('aria-valuenow')) === String(w0 - 16), `${(await cols(p))[0].w} ${await sep.getAttribute('aria-valuenow')}`);
+  await p.keyboard.press('Shift+ArrowLeft'); await p.waitForTimeout(150);
+  check('Shift does not make it faster (measured on the original: the kit\'s ResizeHandle takes the two arrows alone, 16 each)', (await cols(p))[0].w === w0 - 32, String((await cols(p))[0].w));
+  await p.keyboard.press('Home'); await p.keyboard.press('End'); await p.waitForTimeout(150);
+  check('Home and End leave the width alone', (await cols(p))[0].w === w0 - 32, String((await cols(p))[0].w));
+  await p.keyboard.press('ArrowRight'); await p.waitForTimeout(150);
   await p.reload(); await p.waitForSelector('.bl-deck-panel'); await p.waitForTimeout(400);
-  check('the width is saved and comes back', (await cols(p))[0].w === 396, String((await cols(p))[0].w));
+  check('the width is saved and comes back', (await cols(p))[0].w === w0 - 16, String((await cols(p))[0].w));
   await ctx.close();
 }
 
@@ -221,9 +223,6 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1200]]) {
   check(`it stops at the least of the card (224): ${moved[0].h}`, moved[0].h === 224, JSON.stringify(moved));
   await sep.focus(); await p.keyboard.press('ArrowDown'); await p.waitForTimeout(150);
   check('the arrow keys move it by 16', (await cards(1))[0].h === 240, String((await cards(1))[0].h));
-  await p.keyboard.press('End'); await p.waitForTimeout(150);
-  const end = await cards(1);
-  check(`End gives the first card all it may have: the other keeps its least (128): ${end[1].h}`, end[1].h <= 130 && end[1].h >= 126, JSON.stringify(end));
   // another one: the open one shows it instead
   await p.locator('.bl-deck-panel').nth(1).locator('.bl-deck-part').first().getByText('Open split').click(); await p.waitForTimeout(600);
   check('opening another instead of closing shows it in the same card (never a third)', (await cards(1)).length === 2, JSON.stringify(await cards(1)));

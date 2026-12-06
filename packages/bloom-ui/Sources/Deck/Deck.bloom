@@ -358,6 +358,8 @@ public final class DeckState {
     }
     let part = DeckPartState(id: "\(host)~\(counter)", source: path, transient: true)
     counter = counter + 1
+    // The two cards share the column equally to begin with (each of weight 1), whatever a divider did to the host's share the last time.
+    for own in panel.parts { own.weight = 1.0 }
     panel.parts = panel.parts + [part]
   }
 
@@ -365,11 +367,16 @@ public final class DeckState {
   public func closeSplit(host: String) {
     guard let panel = find(host) else { return }
     panel.parts = panel.parts.filter { p in !p.transient }
+    // Alone again, the card takes the whole column: a weight under 1 would fill only that much of it.
+    for own in panel.parts { own.weight = 1.0 }
   }
 
   /// Closes every engagement panel (an account that changes: they are not shared between accounts).
   public func closeSplits() {
-    for panel in [leading] + panels { panel.parts = panel.parts.filter { p in !p.transient } }
+    for panel in [leading] + panels {
+      panel.parts = panel.parts.filter { p in !p.transient }
+      for own in panel.parts { own.weight = 1.0 }
+    }
   }
 
   /// Two neighbouring screens traded room: the pair keeps its share of the panel, split as `before` and `after` say.

@@ -3050,32 +3050,29 @@ body:has(> #root > .bl-chat-shell) {
   outline: 2px solid var(--ring, var(--primary));
   outline-offset: 0;
 }
+/* The add slot: a strip 64 wide and 96 high at the row's end edge (held at the window's end edge while the row goes on past it), out of the flow, the button in its middle, shown while the
+   pointer or the focus is on the strip (the original's `trailing`). What the app puts in is shown through its buttons, whatever views wrap them (a `Group` is no box). */
 .bl-deck-add {
   position: sticky;
   inset-inline-end: 0;
   flex: none;
-  width: 0;
-  align-self: center;
-  z-index: 210;
-}
-.bl-deck-add::before {
-  content: "";
-  position: absolute;
-  inset-inline-end: 0;
-  inset-block-start: -48px;
+  box-sizing: border-box;
   width: 64px;
   height: 96px;
+  margin-inline-start: -64px;
+  padding: 8px;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 210;
 }
-.bl-deck-add > * {
-  position: absolute;
-  inset-inline-end: var(--bl-panel-gap);
-  inset-block-start: 0;
-  transform: translateY(-50%);
+.bl-deck-add button {
   opacity: 0;
   transition: opacity 150ms ease;
 }
-.bl-deck-add:hover > *,
-.bl-deck-add:focus-within > * {
+.bl-deck-add:hover button,
+.bl-deck-add:focus-within button {
   opacity: 1;
 }
 .bl-deck-live {
@@ -3090,7 +3087,7 @@ body:has(> #root > .bl-chat-shell) {
   .bl-deck-panel,
   .bl-deck-part,
   .bl-deck-grip,
-  .bl-deck-add > * {
+  .bl-deck-add button {
     transition: none;
   }
 }
