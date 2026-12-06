@@ -35,7 +35,9 @@ struct Page: View {
   }
 
   public var body: some View {
-    ScrollView {
+    // A ZStack around the scroller, as a feed over its overlay is: it must be as bounded as the scroller is.
+    ZStack {
+      ScrollView {
       VStack(alignment: .leading, spacing: .none) {
         Button("Tap \(taps)").onPress { taps = taps + 1 }
         Button("Navigation menu").onPress { model.menuOpen = !model.menuOpen }
@@ -46,6 +48,7 @@ struct Page: View {
         for i in 0..<60 {
           Text("\(title()) row \(i)").frame(width: .full, height: .xl).background(.primary)
         }
+      }
       }
     }
     .topToolbar(TopToolbar(title()).scrollEdge(.softToolbar))

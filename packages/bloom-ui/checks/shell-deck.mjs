@@ -91,6 +91,22 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1200]]) {
   await ctx.close();
 }
 
+// ---- every panel scrolls vertically on its own, the main panel's too (a screen that is a ZStack around its scroller, as a feed over its overlay is, must be as bounded as the scroller)
+{
+  const { p, ctx } = await fresh(1600, 900);
+  const scrollTops = () => p.evaluate(() => [...document.querySelectorAll('.bl-deck-row > .bl-deck-panel')].map((c) => { const s = [...c.querySelectorAll('.bl-scroll, .bl-vlist')].find((e) => e.scrollHeight > e.clientHeight + 1); return s ? Math.round(s.scrollTop) : null; }));
+  const bounded = await p.evaluate(() => [...document.querySelectorAll('.bl-deck-row > .bl-deck-panel')].map((c) => { const s = c.querySelector('.bl-scroll'); return s ? [Math.round(s.clientHeight), s.scrollHeight > s.clientHeight] : null; }));
+  check('each panel\'s scroller is as tall as its card (bounded) and has more to scroll', bounded.every((x) => x && x[1] && x[0] < 900), JSON.stringify(bounded));
+  const panelsNow = await panels(p);
+  for (let i = 0; i < panelsNow.length; i++) {
+    const before = await scrollTops();
+    await p.mouse.move(panelsNow[i].left + 100, 450); await p.mouse.wheel(0, 400); await p.waitForTimeout(350);
+    const after = await scrollTops();
+    check(`the wheel over panel ${i} scrolls that panel alone (${before[i]} -> ${after[i]})`, after[i] > before[i] && after.every((t, j) => j === i || t === before[j]), JSON.stringify([before, after]));
+  }
+  await ctx.close();
+}
+
 // ---- resize (F4)
 {
   const { p, ctx } = await fresh(1280, 800);
@@ -165,6 +181,8 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1200]]) {
 {
   const { p, ctx } = await fresh(1280, 800);
   const gear = (n) => p.locator('.bl-deck-panel:not(.bl-deck-ghost) button[aria-label="Panel settings"]').nth(n);
+  // The add strip is where the row ends (the original's `trailing`): the page is scrolled to its end first.
+  await p.mouse.move(700, 450); await p.mouse.wheel(900, 0); await p.waitForTimeout(500);
   await p.getByText('Add panel').click(); await p.waitForTimeout(80);
   const growing = (await panels(p)).at(-1);
   await p.waitForTimeout(1300);
@@ -323,6 +341,7 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1300], [1280, 500]]) {
   // 1100 wide: a column's width is its basis, and it takes the room that is left up to 620, so 500 is only seen where there is no more room than that
   const { p, ctx } = await fresh(1100, 1000);
   await p.evaluate(() => { document.querySelectorAll('.bl-deck-panel').forEach((c) => { c.__kept = c.dataset.deckId; }); });
+  await p.mouse.move(700, 450); await p.mouse.wheel(900, 0); await p.waitForTimeout(500);
   await p.getByText('Apply remote').click(); await p.waitForTimeout(900);
   const state = await p.evaluate(() => [...document.querySelectorAll('.bl-deck-row > .bl-deck-panel:not(.bl-deck-ghost)')].map((c) => ({ id: c.dataset.deckId, w: Math.round(c.getBoundingClientRect().width), kept: c.__kept ?? null })));
   check('a snapshot from elsewhere replaces the columns with the ones it names, at its widths; the main panel stays', state.length === 2 && state[0].id === 'main' && state[0].w === 390 && state[1].id === 'deck-1' && state[1].w === 500, JSON.stringify(state));
