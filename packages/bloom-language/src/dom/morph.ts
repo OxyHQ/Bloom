@@ -53,6 +53,9 @@ function nameToolbars(): void {
       const key = identity(control);
       if (key) give(control, `${scope}:${key}`);
     }
+    // The capsule a group of controls sits in is one thing from screen to screen, whoever is in it: the nth group of the side, so it grows or shrinks as members come and go.
+    const side = bar.classList.contains('bl-top-toolbar-leading') ? 'leading' : bar.classList.contains('bl-top-toolbar-trailing') ? 'trailing' : 'bottom';
+    bar.querySelectorAll<HTMLElement>('.bl-button-group').forEach((group, nth) => give(group, `${scope}:${side}-group-${nth}`));
   }
 }
 
