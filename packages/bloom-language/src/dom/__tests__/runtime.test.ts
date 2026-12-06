@@ -1538,7 +1538,7 @@ describe('Dialog: presented by its binding, modal over the page', () => {
       await Promise.resolve();
       jest.runAllTicks();
       expect(options()).toBe(false);
-      expect(document.querySelector('.bl-floating-backdrop')).toBeNull();
+      expect(document.querySelector('[role=menu]:not(.bl-floating-out)')).toBeNull();
       expect(document.activeElement).toBe(opener);
 
       // Reopen inside the old exit animation, and unmount with the new menu open.
@@ -1549,12 +1549,10 @@ describe('Dialog: presented by its binding, modal over the page', () => {
       trigger.click();
       await Promise.resolve();
       jest.runAllTicks();
-      expect(document.querySelectorAll('.bl-floating-backdrop')).toHaveLength(1);
+      expect(document.querySelectorAll('[role=menu]')).toHaveLength(1);
       dispose();
       jest.runAllTimers();
-      expect(
-        document.querySelector('[role=dialog], [role=menu], .bl-floating-backdrop'),
-      ).toBeNull();
+      expect(document.querySelector('[role=dialog], [role=menu]')).toBeNull();
       expect(page.hasAttribute('inert')).toBe(false);
       expect(document.body.style.overflow).not.toBe('hidden');
     } finally {
@@ -1584,7 +1582,7 @@ describe('Dialog: presented by its binding, modal over the page', () => {
       setDialog(false);
       await flush();
       expect(menu()).toBe(false);
-      expect(document.querySelector('.bl-floating-backdrop')).toBeNull();
+      expect(document.querySelector('[role=menu]:not(.bl-floating-out)')).toBeNull();
     } finally {
       dispose();
     }
@@ -2009,7 +2007,9 @@ describe("SettingsSelect: a trigger and its list (Bloom's web Select)", () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(trigger);
     trigger.click();
-    (document.querySelector('.bl-floating-backdrop') as HTMLElement).click();
+    // A press outside (nothing is laid over the page): it closes the list, and its click reaches nothing.
+    behind.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    behind.click();
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(pressed).toBe(0);
     behind.remove();
@@ -2240,7 +2240,9 @@ describe("Menu: a trigger and its rows (Bloom's web DropdownMenu)", () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(trigger);
     trigger.click();
-    (document.querySelector('.bl-floating-backdrop') as HTMLElement).click();
+    // A press outside (nothing is laid over the page): it closes the list, and its click reaches nothing.
+    behind.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    behind.click();
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(pressed).toBe(0);
     behind.remove();

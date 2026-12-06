@@ -135,6 +135,16 @@ band silently eats presses.
 Verify dismissal in a real browser. Jest cannot see inheritance through a
 portal, and the markup is valid either way.
 
+## Modal and anchored surfaces scroll differently
+
+A dialog or a sheet is **modal**: the page under it is `inert` and does not scroll (the body's overflow is locked, the scrollbar's width kept as padding), and its backdrop catches the press outside.
+
+An anchored surface (a menu, a context menu, a select's list, in the DOM runtime `packages/bloom-language/src/dom/floating.ts`) is **not**. Nothing is laid over the page: a full-screen transparent catcher (`position: fixed; inset: 0`) takes the wheel and the touch away from a scroller that is a panel's column (the Deck's, the compact shell's), because the event's target is the catcher and the catcher is not inside that scroller. So one rule, the same in every host (the document, a Deck panel's column, a sheet, the compact shell), and the one `FloatingPanel` already has for its non-modal path (`modal={false}`: Menubar, HoverCard, the hover menu):
+
+- Scrolling is never the surface's: no catcher layer, no `inert`, no lock on the body.
+- A press outside (`pointerdown`, capture phase, on the document) closes the innermost surface, and the click that completes that press is swallowed, so a press that closes a menu activates nothing behind it (its trigger included) and cannot dismiss the dialog the menu is in. A touch that starts on the page is such a press: the menu closes and the scroll goes on. Escape and Tab are unchanged.
+- The surface stays attached to its anchor while anything scrolls: it is placed again once an animation frame (`observeViewportChanges`), and never closes on scroll. A scroll inside the surface's own list moves nothing.
+
 ## Not everything overlay-shaped is in the stack
 
 The **web** tooltip is not portaled and has no rank; the native one is and does.

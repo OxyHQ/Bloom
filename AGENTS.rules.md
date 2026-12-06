@@ -128,6 +128,7 @@ Two surfaces; CenteredDialog/ResponsiveSheet removed without shims. API/migratio
 
 - Drive Dialog with `useDialogControl()`, not controlled open/onClose; documented race on controlled path
 - AlertDialog/Command bridge imperative Dialog; reuse actions, not custom confirm rows
+- DOM anchored surfaces (Menu, ContextMenu, Select list: `bloom-language/src/dom/floating.ts`) are NOT modal: no full-screen catcher layer (it swallowed the wheel and touch of a panel's column: owner, Mention web, a menu open and the feed would not scroll), no `inert`, no body lock (those are the dialog's/sheet's, `overlay.ts`); outside press = capture `pointerdown` on the document, its click swallowed; the panel is placed again once a frame on scroll, never closed. menu-scroll.test.ts, docs/overlay.mdx
 - Menu behavior belongs in `floating/menu-*`. Flyout intent requires pointer movement, keyboard or press; layout moving under parked pointer is not intent
 - Mock Dialog tests `surface.dismiss(result)` prop boundary: surface-prompts.test.tsx
 - Guard disabled asChild in `cloneTrigger`, not only child (docs/dropdown-menu.mdx). Chrome masks unguarded Pressable; Jest's disabled-ignoring mock catches it. PopoverTriggerDisabled.test.tsx, scripts/verify-trigger-disabled.mjs

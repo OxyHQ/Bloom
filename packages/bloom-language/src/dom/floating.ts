@@ -10,12 +10,19 @@
 //   under a modal is inert), above the modal's own parts. Outside one it is a surface of its own: a
 //   rank in Bloom's overlay registry, in Bloom's portal root in a React app, so it paints above
 //   every surface open now.
-// - **Dismissal**: the panel is a modal surface (`FloatingPanel`'s default): a transparent layer
-//   over the page catches the press outside it, which closes the panel and goes no further (the
-//   press that closes a menu activates nothing behind it, its trigger included). Escape closes this
-//   panel alone (a menu inside a dialog keeps the dialog), never during an IME composition; Tab
-//   closes it and hands focus back to its trigger. Focus inside the panel goes back to the trigger
-//   when it closes.
+// - **Dismissal**: nothing is laid over the page. A press outside the panel (a `pointerdown` in the capture
+//   phase on the document, as `FloatingPanel`'s non-modal path does it) closes it, and the click that
+//   completes that press is swallowed, so it goes no further (the press that closes a menu activates
+//   nothing behind it, its trigger included, and a menu inside a dialog cannot dismiss the dialog with
+//   the same press). Only the innermost open panel closes. Escape closes this panel alone (a menu inside
+//   a dialog keeps the dialog), never during an IME composition; Tab closes it and hands focus back to
+//   its trigger. Focus inside the panel goes back to the trigger when it closes.
+// - **Scrolling is never the panel's.** An anchored surface is not modal: no layer over the page catches the
+//   wheel or a touch, no `inert`, no lock on the body (a dialog's, `overlay.ts`). What is under the panel
+//   scrolls as it would without it, in the document, in a panel's column or in a sheet alike, and the panel
+//   stays attached to its anchor: it is placed again, once a frame, as anything scrolls or the viewport
+//   changes (`observeViewportChanges` in Bloom's `FloatingPanel`; the original never closes on scroll). A touch
+//   that starts on the page is a press outside, which closes it, and the scroll goes on.
 // - **Motion**: the panel is one surface that goes from its trigger's rectangle and corner to its own (`surfaceMorph`
 //   of the Compose runtime): one interpolation of the box, a critically damped feel over 340ms to open and 300ms to
 //   close, the trigger fading in place over the first third (under the surface), the rows entering over `0.45..0.85` of
@@ -118,6 +125,28 @@ const open: HTMLElement[] = [];
 /** A panel's exit, pending: a panel opened again before it ends stays. */
 const exits = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
 
+/**
+ * The click that completes the press being dispatched (a `pointerdown`) is swallowed: it reaches nothing. A press that never clicks (a touch that
+ * turned into a scroll) leaves the guard until the next press or key, which is a new gesture.
+ */
+function swallowClickOf(): void {
+  const target = doc();
+  const release = () => {
+    target.removeEventListener('click', swallow, true);
+    target.removeEventListener('pointerdown', release, true);
+    target.removeEventListener('keydown', release, true);
+  };
+  const swallow = (event: Event) => {
+    event.stopPropagation();
+    event.preventDefault();
+    release();
+  };
+  // Added during the press's own dispatch, so they take the events that come after it.
+  target.addEventListener('click', swallow, true);
+  target.addEventListener('pointerdown', release, true);
+  target.addEventListener('keydown', release, true);
+}
+
 /** Opens `o.panel` under `o.anchor`. */
 export function openFloating(o: FloatingOptions): Floating {
   const { anchor, panel } = o;
@@ -132,16 +161,11 @@ export function openFloating(o: FloatingOptions): Floating {
   owner?.children.add(closeWithOwner);
   const rank = modal ? undefined : acquireRank();
   const z = String(rank === undefined ? 2 : rankZ(rank));
-  const backdrop = el('div', 'bl-floating-backdrop');
   let releasePalette: (() => void) | undefined;
-  backdrop.setAttribute('aria-hidden', 'true');
-  backdrop.style.zIndex = z;
   panel.style.zIndex = z;
-  backdrop.addEventListener('click', () => o.dismiss());
-  if (modal) modal.append(backdrop, panel);
+  if (modal) modal.append(panel);
   else {
-    releasePalette = followPortalPalette(anchor, backdrop, panel);
-    mountSurface(backdrop);
+    releasePalette = followPortalPalette(anchor, panel);
     mountSurface(panel);
   }
 
@@ -262,11 +286,28 @@ export function openFloating(o: FloatingOptions): Floating {
   open.push(panel);
   doc().addEventListener('keydown', onKey);
 
-  const onLayout = () => place();
+  let closed = false;
+  // A press outside the panel closes the innermost one, and its click goes no further.
+  const onPressOutside = (event: Event) => {
+    if (open[open.length - 1] !== panel || panel.contains(event.target as Node | null)) return;
+    swallowClickOf();
+    o.dismiss();
+  };
+  doc().addEventListener('pointerdown', onPressOutside, true);
+
+  // Placed again once a frame while anything scrolls (a scroller's events come several a frame) or the viewport
+  // changes; a scroll inside the panel (its own list) moves nothing it is placed against.
+  let frame = 0;
+  const onLayout = (event?: Event) => {
+    if (frame !== 0 || panel.contains((event?.target as Node | null) ?? null)) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      if (!closed) place();
+    });
+  };
   globalThis.addEventListener('resize', onLayout);
   globalThis.addEventListener('scroll', onLayout, true);
 
-  let closed = false;
   const close = () => {
     if (closed) return;
     closed = true;
@@ -274,8 +315,9 @@ export function openFloating(o: FloatingOptions): Floating {
     releasePalette?.();
     if (rank !== undefined) releaseRank(rank);
     doc().removeEventListener('keydown', onKey);
+    doc().removeEventListener('pointerdown', onPressOutside, true);
     open.splice(open.indexOf(panel), 1);
-    backdrop.remove();
+    cancelAnimationFrame(frame);
     globalThis.removeEventListener('resize', onLayout);
     globalThis.removeEventListener('scroll', onLayout, true);
     if (panel.contains(doc().activeElement)) o.trigger.focus({ preventScroll: true });
