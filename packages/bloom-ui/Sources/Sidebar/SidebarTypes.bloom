@@ -8,6 +8,9 @@ public struct SidebarNavItem: Identifiable {
   public let icon: (Bool, IconSize) -> View
   /// What pressing the row does; without one the sidebar's `onNavigate` gets the row's `id` (`sidebarItemAction`).
   public var onPress: (() -> Unit)? = none
+  /// The row's address. The web draws the row as a link to it (the address on hover, a new tab on a middle click or a held modifier key, a copy from the menu, crawlable), the
+  /// current page announced when it is selected; a plain click or tap is still the row's press (the app's own navigation).
+  public var href: String? = none
   /// A row of the foot's secondary list (`secondaryItems`) rather than of the destinations.
   public var secondary: Bool = false
 }
@@ -26,6 +29,8 @@ public struct SidebarLogo {
   public let icon: () -> View
   public let label: String
   public var onPress: (() -> Unit)? = none
+  /// The mark's address, drawn as a link on the web as a row's is (`SidebarNavItem.href`).
+  public var href: String? = none
 }
 
 /// The persistent primary action (`primaryAction`): a glyph and a label that collapses to the named glyph.

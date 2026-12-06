@@ -282,7 +282,13 @@ inside a view every expression is too.
   scheme opens in a tab of its own. The compiler applies it after the rest of the chain, so every
   other modifier reaches the view, whichever side of `.link` it is written. The view's own
   `.onPress` takes a plain click in place of the opening (an app's own route push) and the
-  browser keeps the rest; `none` is no link. A `Button` or a list row is B0960 for now.
+  browser keeps the rest; `none` is no link, and the view is then the button its `.onPress` made it
+  (its tab stop and role come back). What a linked view says of itself to assistive technology
+  (`.label`, `.hint`, `.accessibilityState`) describes the link, so the compiler applies those to the
+  anchor too, and a selected link is `aria-current="page"` (`aria-selected` is not a link's state).
+  A `Button` or a list row is B0960 for now. BloomUI's sidebar uses it: `SidebarNavItem(href:)` and
+  `SidebarLogo(href:)` draw the row or the mark as an anchor (docked, drawer and rail), the row's
+  press still the app's own navigation.
 - **An error boundary** (`ErrorBoundary { content }`, `.fallback`, `.onError`, `.resetKey`, `.title`,
   `.message`, `.retryLabel`) draws the content, or a fallback in its place when the content throws
   while it is drawn or when a part of it is drawn again (a branch, a binding, an effect; React's

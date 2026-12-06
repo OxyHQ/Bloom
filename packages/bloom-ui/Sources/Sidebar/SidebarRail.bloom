@@ -40,33 +40,36 @@ public struct SidebarRailItem: View {
   public var body: some View {
     let glyphOnly = labels == .hidden
     let pill = selection == .pill
-    VStack(alignment: .leading, spacing: .none) {
-      VStack(alignment: .center, spacing: "xs") {
-        ZStack { item.icon(selected, "22") }
-          .foreground(selected ? (pill ? .onPrimary : .foreground) : .muted)
-          .frame(width: RAIL_INDICATOR_WIDTH, height: RAIL_INDICATOR_HEIGHT)
-          .background(selected && pill ? .primary : .transparent)
-          .corner(.full)
-          .when(.hovered) { v in v.background(selected && pill ? .primary : .popover) }
-        if !glyphOnly {
-          Text(item.label)
-            .font("2xs")
-            .leading("14px")
-            .weight(selected ? .medium : .regular)
-            .foreground(selected ? .foreground : .muted)
-            .lines(1)
-            .textAlign(.center)
-        }
+    let row = VStack(alignment: .center, spacing: "xs") {
+      ZStack { item.icon(selected, "22") }
+        .foreground(selected ? (pill ? .onPrimary : .foreground) : .muted)
+        .frame(width: RAIL_INDICATOR_WIDTH, height: RAIL_INDICATOR_HEIGHT)
+        .background(selected && pill ? .primary : .transparent)
+        .corner(.full)
+        .when(.hovered) { v in v.background(selected && pill ? .primary : .popover) }
+      if !glyphOnly {
+        Text(item.label)
+          .font("2xs")
+          .leading("14px")
+          .weight(selected ? .medium : .regular)
+          .foreground(selected ? .foreground : .muted)
+          .lines(1)
+          .textAlign(.center)
       }
-        .frame(width: .full, minHeight: glyphOnly ? 48.0 : 64.0)
-        .padding(.vertical, .sm)
-        .corner("xl")
-        .when(.focused) { v in v.ring(.primary, .thick) }
-        .role(.button)
-        .accessibilityState(selected: selected)
-        .label(item.label)
-        .id("sidebar-rail-item")
-        .onPress { onPress() }
+    }
+      .frame(width: .full, minHeight: glyphOnly ? 48.0 : 64.0)
+      .padding(.vertical, .sm)
+      .corner("xl")
+      .when(.focused) { v in v.ring(.primary, .thick) }
+      .id("sidebar-rail-item")
+      .onPress { onPress() }
+    VStack(alignment: .leading, spacing: .none) {
+      // With an address the destination is a link (`SidebarNavItem.href`), as in the docked panel.
+      if let href = item.href {
+        row.label(item.label).accessibilityState(selected: selected).link(href)
+      } else {
+        row.role(.button).label(item.label).accessibilityState(selected: selected)
+      }
     }
     .frame(width: .full)
   }

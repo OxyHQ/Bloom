@@ -17,7 +17,7 @@ public struct SidebarLogoView: View {
   public var stretch: Bool = true
 
   public var body: some View {
-    HStack(alignment: .center, spacing: .none) {
+    let mark = HStack(alignment: .center, spacing: .none) {
       ZStack { logo.icon() }
         .frame(width: collapsed ? geometry.collapsedLane : geometry.expandedLane, height: SIDEBAR_LOGO_SIZE)
         .shrink(.never)
@@ -25,9 +25,13 @@ public struct SidebarLogoView: View {
     .frame(width: stretch ? .full : .fit)
     .corner("10")
     .when(.focused) { v in v.ring(.primary, .thick) }
-    .role(.button)
-    .label(logo.label)
     .id("sidebar-logo")
     .onPress(logo.onPress)
+    // With an address the mark is a link, as a destination is (`SidebarLogo.href`).
+    if let href = logo.href {
+      mark.label(logo.label).link(href)
+    } else {
+      mark.role(.button).label(logo.label)
+    }
   }
 }

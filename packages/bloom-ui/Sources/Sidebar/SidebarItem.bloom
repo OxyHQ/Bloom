@@ -19,29 +19,32 @@ public struct SidebarItem: View {
   public var body: some View {
     let metrics = sidebarMetrics(size)
     // The row sits in a box of its own: the caller's `.id(item.id)` (the row's identity in the list) names this box, and the row keeps the stylesheet's hook.
-    VStack(alignment: .leading, spacing: .none) {
-      HStack(alignment: .center, spacing: .none) {
-        HStack(alignment: .center, spacing: .sm) {
-          item.icon(selected, metrics.rowIconSize)
-          SidebarLabel(collapsed: collapsed) {
-            Text(item.label).font(metrics.rowLabel).weight(.medium).lines(1)
-          }
+    let row = HStack(alignment: .center, spacing: .none) {
+      HStack(alignment: .center, spacing: .sm) {
+        item.icon(selected, metrics.rowIconSize)
+        SidebarLabel(collapsed: collapsed) {
+          Text(item.label).font(metrics.rowLabel).weight(.medium).lines(1)
         }
-          .when(collapsed) { v in v.spacing(.none) }
       }
-      .foreground(selected ? .onPrimary : .muted)
-      .padding(.horizontal, metrics.rowPadding)
-      .padding(.vertical, metrics.rowPaddingVertical)
-      .frame(width: .full, minHeight: metrics.rowMinHeight)
-      .background(selected ? .primary : .transparent)
-      .corner(.full)
-      .when(.hovered) { v in v.background(selected ? .primary : .popover) }
-      .when(.focused) { v in v.ring(.primary, .thick) }
-      .role(.button)
-      .accessibilityState(selected: selected)
-      .label(item.label)
-      .id("sidebar-item")
-      .onPress { onPress() }
+        .when(collapsed) { v in v.spacing(.none) }
+    }
+    .foreground(selected ? .onPrimary : .muted)
+    .padding(.horizontal, metrics.rowPadding)
+    .padding(.vertical, metrics.rowPaddingVertical)
+    .frame(width: .full, minHeight: metrics.rowMinHeight)
+    .background(selected ? .primary : .transparent)
+    .corner(.full)
+    .when(.hovered) { v in v.background(selected ? .primary : .popover) }
+    .when(.focused) { v in v.ring(.primary, .thick) }
+    .id("sidebar-item")
+    .onPress { onPress() }
+    VStack(alignment: .leading, spacing: .none) {
+      // With an address the row is a link: it says what it is, and whether it is the current page, as a link does.
+      if let href = item.href {
+        row.label(item.label).accessibilityState(selected: selected).link(href)
+      } else {
+        row.role(.button).label(item.label).accessibilityState(selected: selected)
+      }
     }
     .frame(width: .full)
   }
