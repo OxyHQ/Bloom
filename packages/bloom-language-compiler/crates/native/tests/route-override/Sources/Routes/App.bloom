@@ -21,6 +21,10 @@ public enum Route: Routable {
   @route("/plans/:tier")
   case plan(tier: Tier)
   case search(query: String?)
+  @route("/feeds/view")
+  case feedView(descriptor: String)
+  @route("/find")
+  case find(page: Int?)
   @route("/:slug")
   case anything(slug: String)
 }
@@ -38,6 +42,8 @@ public struct App: View {
       case .gemieDetails(let handle): Screen(title: "details \(handle)", next: Route.home)
       case .plan(let tier): Screen(title: "plan \(tier.rawValue)", next: Route.home)
       case .search(let query): Screen(title: "search \(query ?? "-")", next: Route.home)
+      case .feedView(let descriptor): Screen(title: "feed \(descriptor)", next: Route.home)
+      case .find(let page): Screen(title: "find \(page ?? 1)", next: Route.home)
       case .anything(let slug): Screen(title: "slug \(slug)", next: Route.home)
       }
     }

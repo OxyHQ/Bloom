@@ -22,6 +22,9 @@ fn a_case_is_served_at_its_own_address() {
     // A raw-valued enum is its raw value in the path; an Optional last value is left off when it is none.
     assert!(text.contains("listOf(\"plans\", \"${tier.rawValue}\")"), "{text}");
     assert!(text.contains("listOf(\"search\") + listOfNotNull(query?.let { \"${it}\" })"), "{text}");
+    // A label the path does not name is the query's: the path is what `href` writes.
+    assert!(text.contains("data class FeedView(val descriptor: String) : Route { override val routeSegments: List<String> get() = listOf(\"feeds\", \"view\") }"), "{text}");
+    assert!(text.contains("data class Find(val page: Long?) : Route { override val routeSegments: List<String> get() = listOf(\"find\") }"), "{text}");
     // A case without one is as it was.
     assert!(text.contains("data class C(val id: String) : Route { override val routeSegments: List<String> get() = listOf(\"c\", \"${id}\") }"), "{text}");
 }
@@ -43,6 +46,15 @@ fn the_table_tries_the_cases_by_how_fixed_their_first_segment_is() {
     assert!(text.contains("if (v0 != null) return Agent(v0)"), "{text}");
     // The `@` is the address's own: a prefix, then the value.
     assert!(text.contains("segments[0].substring(1)"), "{text}");
+}
+
+#[test]
+fn a_link_has_no_query_so_only_an_optional_one_is_opened() {
+    let text = emit("tests/route-override");
+    // `/find` opens `find(page: null)`; `/feeds/view` needs its required `descriptor`, which a path does not hold, so it opens no case.
+    assert!(text.contains("segments.size == 1 && segments[0] == \"find\""), "{text}");
+    assert!(text.contains("val v0 = null\n          return Find(v0)"), "{text}");
+    assert!(!text.contains("return FeedView("), "{text}");
 }
 
 #[test]

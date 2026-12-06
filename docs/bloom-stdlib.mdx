@@ -1901,8 +1901,11 @@ public enum Route: Routable {
 ```
 
 The pattern is a path: segments between `/`, each a literal (`details`), a value (`:id`) or a literal prefix and a value (`@:handle`:
-`:` ends the prefix and starts the value's label). Every `:label` is one of the case's labels, once; every label is in the path, except
-an Optional last one, which a path may leave off (not after a prefix). A case's address is its pattern, the `@` written as it is (never
+`:` ends the prefix and starts the value's label). Every `:label` is one of the case's labels, once. A label the path does not name is the address's
+query (`@route("/feeds/view")` over `case feedView(descriptor: String)` is `/feeds/view?descriptor=trending`): an Optional one may be left off, any other is
+required, and an address without it names no case; an Optional last value may also be left off the path (not after a prefix). The DOM reads and writes the
+query; a Kotlin table is given a link's path alone, so it opens such a case only when its query values are all Optional (`null`), and its `href` is the path.
+A case's address is its pattern, the `@` written as it is (never
 `%40`), the values percent-encoded; a link written `%40pepe` is read as `@pepe`. A path names the case that matches it, the cases tried by how
 fixed their first segment is: a literal one (`settings`, `agents/:id`) first, then a prefix and a value (`@:handle`), then a bare value
 (`/:slug`), fewer values first, then as declared. So a static route wins over a dynamic one and `/@pepe` is never taken for a static

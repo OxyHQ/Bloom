@@ -2921,8 +2921,6 @@ impl<'a> Emitter<'a> {
         for (_, _, _, v) in order {
             let class = upper_first(&v.name.name);
             let n = v.payload.len();
-            // Only the last value may be absent, and only when it is Optional.
-            let optional_last = v.payload.last().is_some_and(|p| matches!(p.ty.kind, TypeKind::Optional(_)));
             let (pattern, _) = self.route_pattern(v);
             let labels: Vec<String> = v
                 .payload
@@ -2930,6 +2928,9 @@ impl<'a> Emitter<'a> {
                 .enumerate()
                 .map(|(i, p)| p.name.as_ref().map(|n| n.name.clone()).unwrap_or(format!("_{i}")))
                 .collect();
+            // Only the last value of the path may be absent from it, and only when it is Optional.
+            let optional_last = v.payload.last().is_some_and(|p| matches!(p.ty.kind, TypeKind::Optional(_)))
+                && labels.last().is_some_and(|l| pattern.params().contains(&l.as_str()));
             // The segment each value comes from, and what makes the segment match.
             let mut conds = Vec::new();
             let mut values: Vec<Option<String>> = vec![None; n];
@@ -2988,6 +2989,16 @@ impl<'a> Emitter<'a> {
                     }
                 }
             }
+            // A label the path does not name is the address's query, and a link's path carries none: an Optional one is `null`, a required one opens no case.
+            let mut query_none = vec![false; n];
+            for (index, label) in labels.iter().enumerate() {
+                if !pattern.params().contains(&label.as_str())
+                    && matches!(v.payload[index].ty.kind, TypeKind::Optional(_))
+                {
+                    values[index] = Some("null".to_string());
+                    query_none[index] = true;
+                }
+            }
             if !convertible || values.iter().any(|v| v.is_none()) {
                 continue;
             }
@@ -3022,8 +3033,10 @@ impl<'a> Emitter<'a> {
                 let _ = writeln!(out, "          val v{i} = {value}");
             }
             // A value that did not convert (`"abc".toLongOrNull()`) is no match: the next case is tried.
-            let required: Vec<String> =
-                (0..n).filter(|i| optional_index != Some(*i)).map(|i| format!("v{i} != null")).collect();
+            let required: Vec<String> = (0..n)
+                .filter(|i| optional_index != Some(*i) && !query_none[*i])
+                .map(|i| format!("v{i} != null"))
+                .collect();
             let guard =
                 if required.is_empty() { String::new() } else { format!("if ({}) ", required.join(" && ")) };
             let args: Vec<String> = (0..n).map(|i| format!("v{i}")).collect();

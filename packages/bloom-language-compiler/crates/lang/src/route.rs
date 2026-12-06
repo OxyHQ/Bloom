@@ -5,6 +5,10 @@
 //! `/@pepe` is `gemie(handle: "pepe")`). A parameter names one of the case's labels; every label is in the pattern, except an Optional last
 //! one, which a path may leave off. A parameter is a whole segment or the end of one: `:` is a parameter only after the prefix.
 //!
+//! A label the path does not name is the address's query: `@route("/feeds/view")` over `case feedView(descriptor: String)` is
+//! `/feeds/view?descriptor=trending` (the shape Mention's Deck feeds have). An Optional one may be left off; any other is required, so the
+//! address that lacks it names no case. The DOM's navigator reads and writes the query; a Kotlin table has only a link's path (`kotlin.rs`).
+//!
 //! A path names the case that matches it. Cases are tried by how fixed their first segment is: a literal one (`settings`, `c/:id`) before a
 //! prefix and a parameter (`@:handle`) before a bare parameter (`:slug`), each group in declaration order, so a static route wins over a
 //! dynamic one and `/@pepe` can never be taken for a static route (a kebab-case name has no `@`).
@@ -73,8 +77,8 @@ impl Pattern {
         self.segments.iter().filter_map(|s| s.param.as_deref()).collect()
     }
 
-    /// Checks the pattern against a case's labels: each parameter is a label, once; each label is a parameter, but an Optional
-    /// last one, which may be left off the path. `Err` is the message.
+    /// Checks the pattern against a case's labels: each parameter is a label, once. A label the path does not name is the address's query, which
+    /// is no error: an Optional value may be left off it, any other is required. `Err` is the message.
     pub fn check(&self, labels: &[(String, bool)]) -> Result<(), String> {
         let params = self.params();
         for (i, name) in params.iter().enumerate() {
@@ -95,11 +99,6 @@ impl Pattern {
                 "`:{name}` is Optional, so a prefix before it (`{}`) would be left standing when it is none",
                 last.prefix
             ));
-        }
-        for (i, (label, optional)) in labels.iter().enumerate() {
-            if !params.contains(&label.as_str()) && !(*optional && i + 1 == labels.len()) {
-                return Err(format!("`{label}` is in no `:{label}` of the path"));
-            }
         }
         Ok(())
     }
@@ -134,10 +133,12 @@ mod tests {
         let p = parse("/@:handle").unwrap();
         assert!(p.check(&[("handle".into(), false)]).is_ok());
         assert!(p.check(&[("handle".into(), false), ("tab".into(), true)]).is_ok());
-        assert!(p.check(&[("handle".into(), false), ("tab".into(), false)]).is_err());
+        // A label the path does not name is the query's, required unless Optional.
+        assert!(p.check(&[("handle".into(), false), ("tab".into(), false)]).is_ok());
         assert!(p.check(&[("other".into(), false)]).is_err());
         // An Optional value with a prefix would leave the prefix behind.
         assert!(p.check(&[("handle".into(), true)]).is_err());
         assert!(parse("/search/:q").unwrap().check(&[("q".into(), true)]).is_ok());
+        assert!(parse("/feeds/view").unwrap().check(&[("descriptor".into(), false)]).is_ok());
     }
 }

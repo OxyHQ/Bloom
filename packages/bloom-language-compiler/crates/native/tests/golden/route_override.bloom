@@ -19,6 +19,11 @@ public enum Route: Routable {
   @route("/plans/:tier")
   case plan(tier: Tier)
   case search(query: String?)
+  // A label the path does not name is the address's query: a link's path carries none, so a Kotlin table opens a case whose query values are all Optional (`null`).
+  @route("/feeds/view")
+  case feedView(descriptor: String)
+  @route("/find")
+  case find(page: Int?)
   @route("/:slug")
   case anything(slug: String)
 }

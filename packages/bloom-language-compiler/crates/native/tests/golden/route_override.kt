@@ -23,6 +23,8 @@ sealed interface Route : Routable {
   data class GemieDetails(val handle: String) : Route { override val routeSegments: List<String> get() = listOf("@${handle}", "details") }
   data class Plan(val tier: Tier) : Route { override val routeSegments: List<String> get() = listOf("plans", "${tier.rawValue}") }
   data class Search(val query: String?) : Route { override val routeSegments: List<String> get() = listOf("search") + listOfNotNull(query?.let { "${it}" }) }
+  data class FeedView(val descriptor: String) : Route { override val routeSegments: List<String> get() = listOf("feeds", "view") }
+  data class Find(val page: Long?) : Route { override val routeSegments: List<String> get() = listOf("find") }
   data class Anything(val slug: String) : Route { override val routeSegments: List<String> get() = listOf("${slug}") }
 
   override val routeTable: RouteTable? get() = Companion
@@ -42,6 +44,12 @@ sealed interface Route : Routable {
       run {
         if (segments.size == 2 && segments[0] == "agents" && segments[1] == "new") {
           return AgentNew
+        }
+      }
+      run {
+        if (segments.size == 1 && segments[0] == "find") {
+          val v0 = null
+          return Find(v0)
         }
       }
       run {

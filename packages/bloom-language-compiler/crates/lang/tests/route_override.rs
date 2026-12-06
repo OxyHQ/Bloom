@@ -25,6 +25,10 @@ fn a_route_that_names_the_cases_values_is_accepted() {
         "@route(\"/search/:query\")\n  case search(query: String?)",
         "@route(\"/search\")\n  case search(query: String?)",
         "@route(\"/:slug\")\n  case anything(slug: String)",
+        // A label the path does not name is the address's query: required, or Optional and left off.
+        "@route(\"/feeds/view\")\n  case feedView(descriptor: String)",
+        "@route(\"/agents/:id\")\n  case agentTab(id: Int, tab: String?)",
+        "@route(\"/search\")\n  case find(query: String, page: Int, exact: Bool)",
     ] {
         assert_eq!(codes(&enum_with(case)), vec![], "{case}");
     }
@@ -34,14 +38,14 @@ fn a_route_that_names_the_cases_values_is_accepted() {
 fn a_route_that_does_not_fit_its_case_says_why() {
     let cases = [
         ("@route(\"/@:name\")\n  case gemie(handle: String)", "is no associated value"),
-        ("@route(\"/@\")\n  case gemie(handle: String)", "is in no `:handle`"),
         ("@route(\"/a/:id/:id\")\n  case x(id: String)", "twice"),
         ("@route(\"@:handle\")\n  case gemie(handle: String)", "starts with `/`"),
         ("@route(\"/a//b\")\n  case x", "empty segment"),
         ("@route(\"/@:\")\n  case x", "parameter is `:name`"),
         ("@route(\"/a\")\n  case x(String)", "need labels"),
         ("@route(\"/a/:n\")\n  case x(n: [String])", "no value a path segment holds"),
-        ("@route(\"/a/:q\")\n  case x(q: String?, other: String)", "is in no `:other`"),
+        // A query value is held to the same types as a path's.
+        ("@route(\"/a\")\n  case x(n: [String], m: String)", "no value a path segment holds"),
     ];
     for (case, why) in cases {
         let found = codes(&enum_with(case));
