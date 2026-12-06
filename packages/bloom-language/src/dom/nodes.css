@@ -3723,13 +3723,21 @@ body:has(> #root > .bl-chat-shell) {
   box-shadow: inset 0 -1px 0 var(--border);
   gap: 0;
 }
+/* The kit's `underline` Tabs (src/tabs/Tabs.tsx, variant colours): an idle label is `text`, the selected label and its mark are the accent
+   (`primarySubtleForeground` for the label, `primary` for the line). */
+.bl-tabs-underline > .bl-tabitem {
+  color: var(--foreground);
+}
+.bl-tabs-underline > .bl-tabitem[aria-selected="true"] {
+  color: var(--primary-text);
+}
 .bl-tabs-underline > .bl-tabitem[aria-selected="true"]::after {
   content: "";
   position: absolute;
   inset: auto 8px 0;
   height: 2px;
   border-radius: 2px;
-  background: var(--foreground);
+  background: var(--primary);
 }
 .bl-tabs-pill > .bl-tabitem {
   border-radius: 9999px;
