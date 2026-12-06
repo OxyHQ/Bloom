@@ -54,6 +54,30 @@ fn a_literal_preset_is_the_runtimes_enum() {
     assert!(!text.contains("systemBars"), "a view that is not the app's root leaves the bars: {text}");
 }
 
+/// The rest of the recipe: the accents a brand pins, the engine's variant and its contrast level are the scope's own parameters, and the runtime's
+/// `ColorScope`, `ColorVariant` and `seedPaletteColors` take them.
+#[test]
+fn a_recipe_pins_accents_a_variant_and_a_contrast() {
+    let source = "public struct Card: View {\n  public var body: some View {\n    Text(\"x\").seed(\"#1d9bf0\").secondarySeed(\"#ffb300\").tertiarySeed(\"#00a88f\").colorVariant(.expressive).contrast(0.5)\n  }\n}\n";
+    let text = emit("recipe", source);
+    assert!(
+        text.contains(
+            "ColorScope(seed = \"#1d9bf0\", secondarySeed = \"#ffb300\", tertiarySeed = \"#00a88f\", variant = ColorVariant.expressive, contrast = (0.5)?.toDouble()) {"
+        ),
+        "{text}"
+    );
+    let tokens = kotlin("Tokens.kt");
+    for needed in [
+        "enum class ColorVariant { vivid, vibrant, expressive, tonalSpot, neutral, monochrome }",
+        "secondarySeed: String? = null,",
+        "variant: ColorVariant? = null,",
+        "contrast: Double? = null,",
+        "contrastLevel = contrastLevel,",
+    ] {
+        assert!(tokens.contains(needed), "Tokens.kt lacks `{needed}`");
+    }
+}
+
 fn kotlin(file: &str) -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui").join(file);
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))

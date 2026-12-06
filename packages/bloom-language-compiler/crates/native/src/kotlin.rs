@@ -735,6 +735,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         // `.colorPreset(.gemies)` and `.colorScope(.dark)`: the runtime's own enums (`ColorScope`).
         (_, "colorPreset") => "ColorPreset",
         (_, "colorScope") => "ColorScopeMode",
+        (_, "colorVariant") => "ColorVariant",
         ("HStack", "alignment" | "align") => "VAlign",
         ("VStack", "alignment" | "align") => "HAlign",
         ("ZStack", "alignment") => "Align",
@@ -6404,14 +6405,19 @@ impl<'a> Emitter<'a> {
                 "haptics" if let [a] = call.args.as_slice() => {
                     haptics = Some(self.expr(&a.value));
                 }
-                "colorPreset" | "seed" | "colorScope" if let [a] = call.args.as_slice() => {
+                "colorPreset" | "seed" | "colorScope" | "secondarySeed" | "tertiarySeed" | "colorVariant" | "contrast"
+                    if let [a] = call.args.as_slice() =>
+                {
                     let value = match *name {
-                        "seed" => self.expr(&a.value),
+                        "seed" | "secondarySeed" | "tertiarySeed" => self.expr(&a.value),
+                        // The engine's contrast level is a `Double`; a whole number written as one is an integer.
+                        "contrast" => format!("({})?.toDouble()", self.expr(&a.value)),
                         _ => self.token_or_expr(chain.name, name, &a.value),
                     };
                     let param = match *name {
                         "colorPreset" => "preset",
                         "colorScope" => "scope",
+                        "colorVariant" => "variant",
                         other => other,
                     };
                     theme.push(format!("{param} = {value}"));

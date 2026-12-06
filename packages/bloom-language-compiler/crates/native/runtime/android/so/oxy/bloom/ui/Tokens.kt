@@ -95,8 +95,22 @@ val LocalDark = staticCompositionLocalOf { false }
 /** The preset in scope, by name: a scope that sets only the scheme keeps the colour. */
 private val LocalPreset = staticCompositionLocalOf { DEFAULT_PRESET }
 
-/** The seed in scope (`.seed(…)`), kept by a scope that sets only the scheme. */
-private val LocalSeed = staticCompositionLocalOf<String?> { null }
+/**
+ * The seed recipe in scope (`.seed(…)`, `.secondarySeed(…)`, `.tertiarySeed(…)`, `.colorVariant(…)`, `.contrast(…)`), kept by a scope that sets only the scheme
+ * and tuned by one that sets only some of it.
+ */
+private data class SeedRecipe(
+  val seed: String? = null,
+  val secondary: String? = null,
+  val tertiary: String? = null,
+  val variant: ColorVariant? = null,
+  val contrast: Double? = null,
+)
+
+private val LocalRecipe = staticCompositionLocalOf { SeedRecipe() }
+
+/** `.colorVariant(…)`: how the engine turns a seed's tones into roles (`vivid` is every preset's). */
+enum class ColorVariant { vivid, vibrant, expressive, tonalSpot, neutral, monochrome }
 
 /** `.colorScope(…)`: the scheme a screen or an app is drawn in. */
 enum class ColorScopeMode { light, dark }
@@ -142,13 +156,20 @@ fun BloomThemeProvider(
   seed: String? = null,
   secondarySeed: String? = null,
   tertiarySeed: String? = null,
+  variant: ColorVariant? = null,
+  contrast: Double? = null,
   content: @Composable () -> Unit,
 ) {
   val preset0 = BloomPresets.palette(preset, dark) ?: BloomTheme.defaultPalette(dark)
   // A seed's theme (a colour the person picked, an ambient accent), resolved on the device by
-  // Bloom's colour engine, the one the TypeScript engine's goldens hold.
-  val base = if (seed == null) preset0 else remember(preset0, seed, secondarySeed, tertiarySeed, dark) {
-    preset0.with(seedPaletteColors(seed, dark, secondarySeed, tertiarySeed))
+  // Bloom's colour engine, the one the TypeScript engine's goldens hold. A preset that is only
+  // tuned (a variant, a contrast, an accent) is its seed's recipe, solved the same way.
+  val tuned = seed != null || variant != null || contrast != null || secondarySeed != null || tertiarySeed != null
+  val recipe = remember(preset, seed, secondarySeed, tertiarySeed, variant, contrast) {
+    if (!tuned) null else seedRecipeFor(preset, seed, secondarySeed, tertiarySeed, variant, contrast)
+  }
+  val base = if (recipe == null) preset0 else remember(preset0, recipe, dark) {
+    preset0.with(seedPaletteColors(recipe.seed!!, dark, recipe.secondary, recipe.tertiary, recipe.variant?.engine(), recipe.contrast ?: 0.0))
   }
   // A theme resolved elsewhere (an island's host app: its accents, seed or ambient colour) wins
   // over the preset's own colours, token by token.
@@ -157,7 +178,7 @@ fun BloomThemeProvider(
     LocalPalette provides palette,
     LocalDark provides dark,
     LocalPreset provides preset,
-    LocalSeed provides seed,
+    LocalRecipe provides (recipe ?: SeedRecipe()),
     LocalThemeColors provides (colors ?: emptyMap()),
     // `backing`: the surface fill the host draws the island on (its `useSurfaceFill()`), what a
     // lens in the island's page samples.
@@ -166,10 +187,35 @@ fun BloomThemeProvider(
   )
 }
 
+private fun ColorVariant.engine(): SchemeVariant? = SchemeVariant.entries.firstOrNull { it.name == name }
 
 /**
- * `.colorPreset(…)`, `.seed(…)` and `.colorScope(…)`: the view and what is inside it drawn in a
- * colour recipe and a scheme of its own, the rest of the theme kept. A scope that names no preset
+ * The seed recipe of a tuned scope. With a seed it is that seed's; with none, the preset's own seed (`BloomPresets.seed`: its hex, variant and accents) is
+ * tuned, so a preset whose tokens are authored by hand has no seed and stays as it is. None of the five: no recipe.
+ */
+private fun seedRecipeFor(
+  preset: String,
+  seed: String?,
+  secondary: String?,
+  tertiary: String?,
+  variant: ColorVariant?,
+  contrast: Double?,
+): SeedRecipe? {
+  if (seed != null) return SeedRecipe(seed, secondary, tertiary, variant, contrast)
+  val own = BloomPresets.seed(preset) ?: return null
+  return SeedRecipe(
+    own.hex,
+    secondary ?: own.secondary,
+    tertiary ?: own.tertiary,
+    variant ?: ColorVariant.entries.firstOrNull { it.name == own.variant },
+    contrast,
+  )
+}
+
+
+/**
+ * `.colorPreset(…)`, `.seed(…)`, `.secondarySeed(…)`, `.tertiarySeed(…)`, `.colorVariant(…)`, `.contrast(…)` and `.colorScope(…)`: the view and what is inside
+ * it drawn in a colour recipe and a scheme of its own, the rest of the theme kept. A scope that names no preset
  * keeps the one in scope (and its seed); one that names a preset leaves the seed behind (a seed is
  * given over its preset). No scheme (`.colorScope(nil)`) is the scheme in scope: the device's at
  * the app's root. A value that changes (the person's accent or appearance, read from the app's
@@ -183,6 +229,10 @@ fun ColorScope(
   preset: ColorPreset? = null,
   scope: ColorScopeMode? = null,
   seed: String? = null,
+  secondarySeed: String? = null,
+  tertiarySeed: String? = null,
+  variant: ColorVariant? = null,
+  contrast: Double? = null,
   systemBars: Boolean = false,
   content: @Composable () -> Unit,
 ) {
@@ -192,13 +242,30 @@ fun ColorScope(
     null -> LocalDark.current
   }
   val name = preset?.token ?: LocalPreset.current
-  val inheritedSeed = LocalSeed.current
-  val seeded = seed ?: if (preset == null) inheritedSeed else null
+  // A scope that names a preset leaves the recipe of the one around it behind; one that names none keeps it and
+  // tunes it with what it says (a seed given over its preset, an accent, a variant, a contrast).
+  val inherited = if (preset == null) LocalRecipe.current else SeedRecipe()
+  val recipe = SeedRecipe(
+    seed ?: inherited.seed,
+    secondarySeed ?: inherited.secondary,
+    tertiarySeed ?: inherited.tertiary,
+    variant ?: inherited.variant,
+    contrast ?: inherited.contrast,
+  )
   if (systemBars) {
     val bars = LocalSystemBars.current
     SideEffect { bars?.scheme(dark) }
   }
-  BloomThemeProvider(preset = name, dark = dark, seed = seeded, content = content)
+  BloomThemeProvider(
+    preset = name,
+    dark = dark,
+    seed = recipe.seed,
+    secondarySeed = recipe.secondary,
+    tertiarySeed = recipe.tertiary,
+    variant = recipe.variant,
+    contrast = recipe.contrast,
+    content = content,
+  )
 }
 
 /**
@@ -257,12 +324,14 @@ fun seedPaletteColors(
   secondarySeed: String? = null,
   tertiarySeed: String? = null,
   variant: SchemeVariant? = null,
+  contrastLevel: Double = 0.0,
 ): Map<String, Long> {
   val tokens: Map<String, String> = seedTokens(
     SeedThemeOptions(
       seed = seed,
       isDark = dark,
       variant = variant,
+      contrastLevel = contrastLevel,
       secondarySeed = secondarySeed,
       tertiarySeed = tertiarySeed,
     ),

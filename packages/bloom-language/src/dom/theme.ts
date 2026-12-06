@@ -24,17 +24,119 @@ interface Palette {
   readonly vars: (mode: Mode) => Record<string, string>;
 }
 
-const presets = (name: string): Palette => ({
-  theme: (mode) => engine.buildTheme(name as never, mode),
-  vars: (mode) => engine.buildScopeVars(name as never, mode),
-});
+/**
+ * A view's colour: the recipe the engine solves, as Bloom's `BloomColorScope` and `BloomThemeProvider` take it (`colorPreset`, `seed`, `secondaryColor`,
+ * `tertiaryColor`; the engine's scheme variant and contrast level). A seed rides over a preset; the rest tune whichever is there.
+ */
+export interface Recipe {
+  preset?: string;
+  seed?: string;
+  /** Pins the secondary accent family to a colour (`#rrggbb`) instead of the derived rotation. */
+  secondary?: string;
+  /** Pins the tertiary accent family likewise. */
+  tertiary?: string;
+  /** The engine's scheme variant: how the seed's tones become roles. A preset's own when none. */
+  variant?: string;
+  /** −1 (low) … 0 (normal) … 1 (high). */
+  contrast?: number;
+}
 
-const seeds = (seed: string): Palette => ({
-  theme: (mode) => engine.buildThemeFromSeed(seed, mode),
-  vars: (mode) => engine.buildSeedScopeVars({ seed, mode }),
-});
+export const VARIANTS: readonly string[] = [
+  'vivid',
+  'vibrant',
+  'expressive',
+  'tonalSpot',
+  'neutral',
+  'monochrome',
+];
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** What a recipe may say, checked where it is given: a colour is `#rrggbb`, a variant one of the engine's, a contrast a number from -1 to 1. */
+export function checkRecipePart(part: keyof Recipe, value: string | number | undefined): void {
+  if (value === undefined) return;
+  if (part === 'seed' || part === 'secondary' || part === 'tertiary') {
+    if (typeof value !== 'string' || !HEX.test(value)) {
+      throw new TypeError(
+        `A ${part === 'seed' ? 'seed' : `${part} seed`} is a colour as "#rrggbb": ${JSON.stringify(value)}`,
+      );
+    }
+  } else if (part === 'variant') {
+    if (typeof value !== 'string' || !VARIANTS.includes(value)) {
+      throw new TypeError(
+        `A colour variant is one of ${VARIANTS.join(', ')}: ${JSON.stringify(value)}`,
+      );
+    }
+  } else if (part === 'contrast') {
+    if (typeof value !== 'number' || !(value >= -1 && value <= 1)) {
+      throw new TypeError(`A contrast is a number from -1 to 1: ${JSON.stringify(value)}`);
+    }
+  }
+}
+
+/** Whether a recipe names a colour of its own (a preset or a seed), or only tunes the one around it. */
+const hasBase = (r: Recipe | undefined) => r?.preset !== undefined || r?.seed !== undefined;
+const isEmpty = (r: Recipe | undefined) => !r || Object.values(r).every((v) => v === undefined);
+
+const keyOf = (r: Recipe) =>
+  JSON.stringify([
+    r.preset ?? null,
+    r.seed ?? null,
+    r.secondary ?? null,
+    r.tertiary ?? null,
+    r.variant ?? null,
+    r.contrast ?? null,
+  ]);
+
+/**
+ * The palette of a recipe. A preset with nothing to tune is the engine's preset (its hand-authored tokens included). One that is tuned (a variant or a
+ * contrast level) is its seed's recipe, solved as a seed, so a preset whose tokens are authored (`oxy`) loses them to the engine's roles; its accents
+ * pin the engine's pair (`secondaryHex`, `tertiaryHex`) when none is given.
+ */
+function paletteOf(r: Recipe): Palette | undefined {
+  let { seed, variant, secondary, tertiary } = r;
+  const { contrast } = r;
+  if (
+    seed === undefined &&
+    r.preset !== undefined &&
+    (variant !== undefined || contrast !== undefined)
+  ) {
+    const recipe = (
+      engine.APP_COLOR_PRESETS as Record<
+        string,
+        { hex: string; variant: string; secondaryHex?: string; tertiaryHex?: string }
+      >
+    )[r.preset];
+    if (!recipe) throw new TypeError(`Not a colour preset of Bloom's: ${JSON.stringify(r.preset)}`);
+    seed = recipe.hex;
+    variant ??= recipe.variant;
+    secondary ??= recipe.secondaryHex;
+    tertiary ??= recipe.tertiaryHex;
+  }
+  if (seed !== undefined) {
+    const accents = { secondarySeed: secondary, tertiarySeed: tertiary };
+    const options = { seed, variant: variant as never, contrastLevel: contrast, ...accents };
+    return {
+      theme: (mode) => engine.buildThemeFromSeed(seed!, mode, variant as never, contrast, accents),
+      vars: (mode) => engine.buildSeedScopeVars({ ...options, mode }),
+    };
+  }
+  if (r.preset !== undefined) {
+    const name = r.preset as never;
+    const accents =
+      secondary !== undefined || tertiary !== undefined
+        ? { secondaryHex: secondary, tertiaryHex: tertiary }
+        : undefined;
+    return {
+      theme: (mode) => engine.buildTheme(name, mode, false, accents),
+      vars: (mode) => engine.buildScopeVars(name, mode, accents),
+    };
+  }
+  return undefined;
+}
 
 const injected = new Map<string, string>();
+/** Each scope's recipe, by name: what a scope that only tunes a colour (`.contrast`, `.variant`) takes over. */
+const recipeOf = new Map<string, Recipe>();
 let next = 0;
 
 /**
@@ -42,10 +144,12 @@ let next = 0;
  * and returns the name: its variables (the engine's, the `--color-*` aliases left out: the DOM does not read
  * them) and the paints `domStyleParts` bakes (surfaces, dialogs, menus, every button style and tone).
  */
-function scopeOf(key: string, palette: Palette): string {
+function scopeOf(recipe: Recipe, palette: Palette): string {
+  const key = keyOf(recipe);
   const held = injected.get(key);
   if (held) return held;
   const name = `scope-${++next}`;
+  recipeOf.set(name, recipe);
   const root = `[data-bloom-scope="${name}"]`;
   const doc = globalThis.document;
   const variables = (mode: Mode) =>
@@ -113,8 +217,7 @@ export function scopeTo(view: HTMLElement, change: (target: HTMLElement) => void
  * background and text in both schemes, as Bloom's `getThemeBootstrap` does for the React host. The app's first frame takes over, and the style goes.
  */
 interface PageTheme {
-  preset?: string;
-  seed?: string;
+  recipe?: Recipe;
   scheme?: Mode;
   /** The page's background and text, light then dark. */
   bg?: [string, string];
@@ -122,18 +225,12 @@ interface PageTheme {
 }
 
 function pageTheme(html: HTMLElement): PageTheme {
-  const own = ownColour.get(html);
+  const own = effective(html, ownColour.get(html));
   const scheme = html.getAttribute('data-bloom-scheme');
   const saved: PageTheme = scheme === 'light' || scheme === 'dark' ? { scheme } : {};
-  const palette =
-    own?.seed !== undefined
-      ? seeds(own.seed)
-      : own?.preset !== undefined
-        ? presets(own.preset)
-        : undefined;
-  if (palette) {
-    if (own?.seed !== undefined) saved.seed = own.seed;
-    else saved.preset = own?.preset;
+  const palette = own && paletteOf(own);
+  if (own && palette) {
+    saved.recipe = own;
     const light = palette.theme('light').colors;
     const dark = palette.theme('dark').colors;
     saved.bg = [light.background, dark.background];
@@ -193,18 +290,35 @@ export function setScheme(target: HTMLElement, mode: string | undefined): void {
  * either leaves the other, and both none draw the view in the colour of what is around it. Each is kept apart so one cannot erase the other.
  * A screen's colour (below) is a claim laid over what the view it is claimed for owns, and wins while it is there.
  */
-const ownColour = new WeakMap<HTMLElement, { preset?: string; seed?: string }>();
+const ownColour = new WeakMap<HTMLElement, Recipe>();
 const claimsOn = new WeakMap<HTMLElement, Claim[]>();
+
+/** The recipe a view draws: its own, over the colour in scope when it only tunes one (a contrast, a variant, an accent) and names none. */
+function effective(target: HTMLElement, own: Recipe | undefined): Recipe | undefined {
+  if (isEmpty(own)) return undefined;
+  if (hasBase(own)) return own;
+  const above = target.parentElement
+    ?.closest<HTMLElement>('[data-bloom-scope]')
+    ?.getAttribute('data-bloom-scope');
+  const inherited = (above && recipeOf.get(above)) || { preset: 'oxy' };
+  return {
+    ...inherited,
+    ...Object.fromEntries(Object.entries(own!).filter(([, v]) => v !== undefined)),
+  };
+}
 
 function applyColour(target: HTMLElement): void {
   const stack = claimsOn.get(target);
   const own = stack?.length ? stack[stack.length - 1] : ownColour.get(target);
-  if (own?.seed !== undefined) {
-    target.setAttribute('data-bloom-scope', scopeOf(`seed:${own.seed}`, seeds(own.seed)));
-  } else if (own?.preset !== undefined) {
-    target.setAttribute('data-bloom-scope', scopeOf(`preset:${own.preset}`, presets(own.preset)));
-  } else {
-    target.removeAttribute('data-bloom-scope');
+  const recipe = effective(target, own);
+  const palette = recipe && paletteOf(recipe);
+  if (recipe && palette) target.setAttribute('data-bloom-scope', scopeOf(recipe, palette));
+  else target.removeAttribute('data-bloom-scope');
+  // A view that only tunes the colour in scope draws over whatever that is now: the colour around it changing (a screen's claim, the app's) draws it again.
+  if (!isEmpty(own) && !hasBase(own)) target.setAttribute('data-bloom-tunes', '');
+  else target.removeAttribute('data-bloom-tunes');
+  for (const inner of Array.from(target.querySelectorAll<HTMLElement>('[data-bloom-tunes]'))) {
+    if (inner !== target) applyColour(inner);
   }
 }
 
@@ -213,9 +327,7 @@ function applyColour(target: HTMLElement): void {
  * page: sidebar, bars and background), restored when the screen leaves. In a Deck each panel keeps its own, so a profile opened in one panel
  * colours that panel alone. The claim is the screen's, laid over what its targets own and taken back with it.
  */
-interface Claim {
-  preset?: string;
-  seed?: string;
+interface Claim extends Recipe {
   targets?: HTMLElement[];
   released?: boolean;
 }
@@ -264,7 +376,7 @@ function leaveTargets(claim: Claim): void {
 }
 
 function syncClaim(claim: Claim): void {
-  const wants = !claim.released && (claim.preset !== undefined || claim.seed !== undefined);
+  const wants = !claim.released && !isEmpty(claim);
   for (const target of claim.targets ?? []) {
     const stack = claimsOn.get(target) ?? [];
     const at = stack.indexOf(claim);
@@ -325,24 +437,34 @@ export function startClaim(view: HTMLElement): void {
 /** Sets one part of the view's claim (`undefined` takes it back). */
 export function claimColour(
   view: HTMLElement,
-  part: 'preset' | 'seed',
-  value: string | undefined,
+  part: keyof Recipe,
+  value: string | number | undefined,
 ): void {
   const claim = claimOf.get(view);
   if (!claim) return;
-  claim[part] = value;
+  (claim as Record<string, unknown>)[part] = value;
   if (claim.targets) syncClaim(claim);
+}
+
+/** Sets one part of the view's own colour (`undefined` takes it back); the view and what is inside it are drawn in the recipe the parts make. */
+export function setColour(
+  target: HTMLElement,
+  part: keyof Recipe,
+  value: string | number | undefined,
+): void {
+  checkRecipePart(part, value);
+  ownColour.set(target, { ...ownColour.get(target), [part]: value });
+  applyColour(target);
+  // A view built before it is in the page has no colour around it yet: the one it tunes is read once it is.
+  if (!hasBase(ownColour.get(target))) queueMicrotask(() => applyColour(target));
+  if (isPage(target)) recordPage();
 }
 
 /** A preset's name must be one the engine knows; a seed is given over it (the view names none while it has one). */
 export function setPreset(target: HTMLElement, preset: string | undefined): void {
-  ownColour.set(target, { ...ownColour.get(target), preset });
-  applyColour(target);
-  if (isPage(target)) recordPage();
+  setColour(target, 'preset', preset);
 }
 
 export function setSeed(target: HTMLElement, seed: string | undefined): void {
-  ownColour.set(target, { ...ownColour.get(target), seed });
-  applyColour(target);
-  if (isPage(target)) recordPage();
+  setColour(target, 'seed', seed);
 }

@@ -9,4 +9,4 @@ section: Added
   `<head>` of `bloom build web` and `bloom dev web` paints it as `#bloom-prepaint`, after the stylesheet, before any script runs, and the runtime removes it
   when the app's first frame is drawn. An app that names no colour for the page forgets what an older version saved. The page also writes
   `<meta name="theme-color">` (one per system scheme with a `media` query, so a system switch follows with no script; one for a scheme the app chose),
-  as Bloom's React host does. The first visit of a browser still shows the stylesheet's default until the app runs.
+  as Bloom's React host does. The first visit of a browser still shows the stylesheet's default until the app runs (see ADR 0009).

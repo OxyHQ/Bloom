@@ -41,10 +41,7 @@ beforeEach(() => {
 
 describe("a screen's colour", () => {
   it('is claimed by its panel and, outside a Deck, by the shell around it (the app root view and the page), and ends with the screen', async () => {
-    const { app, own, panel, end } = shell(
-      'bl-card-panel',
-      (view) => m$colorPreset(view, 'rose') as HTMLElement,
-    );
+    const { app, own, panel, end } = shell('bl-card-panel', (view) => m$colorPreset(view, 'rose') as HTMLElement);
     await settle();
     const rose = scopeOf(panel)!;
     expect(rose).toMatch(/^scope-/);
@@ -60,10 +57,7 @@ describe("a screen's colour", () => {
   });
 
   it('stays in its panel in a Deck: the shell keeps the app’s colour', async () => {
-    const { app, panel, end } = shell(
-      'bl-deck-panel',
-      (view) => m$colorPreset(view, 'rose') as HTMLElement,
-    );
+    const { app, panel, end } = shell('bl-deck-panel', (view) => m$colorPreset(view, 'rose') as HTMLElement);
     const own = scopeOf(app)!;
     await settle();
     expect(scopeOf(panel)).toMatch(/^scope-/);
@@ -80,9 +74,7 @@ describe("a screen's colour", () => {
     const { app, panel } = shell('bl-card-panel', (view) => m$seed(view, '#ff6a00') as HTMLElement);
     await settle();
     expect(scopeOf(panel)).toBe(scopeOf(app));
-    expect(
-      document.head.querySelector(`style[data-bloom-scope-style="${scopeOf(panel)}"]`)!.textContent,
-    ).toContain('--primary:');
+    expect(document.head.querySelector(`style[data-bloom-scope-style="${scopeOf(panel)}"]`)!.textContent).toContain('--primary:');
   });
 });
 

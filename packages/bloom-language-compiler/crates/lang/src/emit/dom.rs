@@ -198,6 +198,10 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "colorScope",
     "colorPreset",
     "seed",
+    "secondarySeed",
+    "tertiarySeed",
+    "colorVariant",
+    "contrast",
     // A node's own.
     "title",
     "description",

@@ -19,7 +19,7 @@ describe("the page's own colour", () => {
     mount(() => m$colorPreset(VStack(Text('app')), 'blue'), document.getElementById('root')!);
     await settle();
     const page = saved();
-    expect(page.preset).toBe('blue');
+    expect(page.recipe).toEqual({ preset: 'blue' });
     expect(page.bg).toHaveLength(2);
     expect(page.bg[0]).toMatch(/^rgb\(/);
     expect(page.bg[0]).not.toBe(page.bg[1]);
@@ -34,8 +34,7 @@ describe("the page's own colour", () => {
     );
     await settle();
     const page = saved();
-    expect(page.seed).toBe('#ff6a00');
-    expect(page.preset).toBeUndefined();
+    expect(page.recipe).toEqual({ seed: '#ff6a00' });
     expect(page.scheme).toBe('dark');
   });
 
@@ -69,7 +68,7 @@ describe('the prepaint style', () => {
     mount(() => m$colorPreset(VStack(Text('app')), 'blue'), document.getElementById('root')!);
     await settle();
     expect(document.getElementById(PREPAINT_ID)).toBeNull();
-    expect(saved().preset).toBe('blue');
+    expect(saved().recipe.preset).toBe('blue');
   });
 
   it('goes with what an older version of the app saved, when this one names no colour for the page', async () => {

@@ -5570,10 +5570,8 @@
   "text-tertiary-text": {
    "count": 3,
    "apps": 1,
-   "status": "token",
-   "scale": "color",
-   "value": "--tertiary-text",
-   "language": ".foreground(…)"
+   "status": "mapped",
+   "language": ".foreground('tertiaryText')"
   },
   "text-white/75": {
    "count": 3,

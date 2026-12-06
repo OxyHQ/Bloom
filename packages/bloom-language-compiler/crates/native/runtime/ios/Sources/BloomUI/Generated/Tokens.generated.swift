@@ -798,7 +798,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .sm }
   }
 
-  /// `color`: 34 token(s).
+  /// `color`: 38 token(s).
   public enum Color: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case foreground = "foreground"
     case muted = "muted"
@@ -832,6 +832,10 @@ public enum Tokens {
     case accent = "accent"
     case errorText = "errorText"
     case infoText = "infoText"
+    case vivid = "vivid"
+    case onVivid = "onVivid"
+    case secondaryText = "secondaryText"
+    case tertiaryText = "tertiaryText"
     case surfaceFill = "surfaceFill"
     case raisedFill = "raisedFill"
     public static let clear: Color = .transparent
@@ -875,6 +879,10 @@ public enum Tokens {
       case .accent: "accent"
       case .errorText: "errorSubtleForeground"
       case .infoText: "infoSubtleForeground"
+      case .vivid: "vivid"
+      case .onVivid: "vividForeground"
+      case .secondaryText: "secondarySubtleForeground"
+      case .tertiaryText: "tertiarySubtleForeground"
       case .surfaceFill: "surfaceFill"
       case .raisedFill: "raisedFill"
       }
@@ -953,7 +961,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .teal }
   }
 
-  /// `colorRole`: 34 token(s).
+  /// `colorRole`: 38 token(s).
   public enum ColorRole: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case foreground = "foreground"
     case muted = "muted"
@@ -987,6 +995,10 @@ public enum Tokens {
     case accent = "accent"
     case errorText = "errorText"
     case infoText = "infoText"
+    case vivid = "vivid"
+    case onVivid = "onVivid"
+    case secondaryText = "secondaryText"
+    case tertiaryText = "tertiaryText"
     case surfaceFill = "surfaceFill"
     case raisedFill = "raisedFill"
 
@@ -1029,6 +1041,10 @@ public enum Tokens {
       case .accent: "accent"
       case .errorText: "errorSubtleForeground"
       case .infoText: "infoSubtleForeground"
+      case .vivid: "vivid"
+      case .onVivid: "vividForeground"
+      case .secondaryText: "secondarySubtleForeground"
+      case .tertiaryText: "tertiarySubtleForeground"
       case .surfaceFill: "surfaceFill"
       case .raisedFill: "raisedFill"
       }
@@ -1042,6 +1058,19 @@ public enum Tokens {
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .light }
+  }
+
+  /// `colorVariant`: 6 token(s).
+  public enum ColorVariant: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case vivid = "vivid"
+    case vibrant = "vibrant"
+    case expressive = "expressive"
+    case tonalSpot = "tonalSpot"
+    case neutral = "neutral"
+    case monochrome = "monochrome"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .vivid }
   }
 
   /// `columnWidth`: 12 token(s).
@@ -2722,7 +2751,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .grip }
   }
 
-  /// `ring`: 35 token(s).
+  /// `ring`: 39 token(s).
   public enum Ring: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case foreground = "foreground"
     case muted = "muted"
@@ -2756,6 +2785,10 @@ public enum Tokens {
     case accent = "accent"
     case errorText = "errorText"
     case infoText = "infoText"
+    case vivid = "vivid"
+    case onVivid = "onVivid"
+    case secondaryText = "secondaryText"
+    case tertiaryText = "tertiaryText"
     case surfaceFill = "surfaceFill"
     case raisedFill = "raisedFill"
     case none = "none"
@@ -3977,6 +4010,10 @@ extension BloomColor {
   public static var accent: BloomColor { BloomColor(.accent) }
   public static var errorText: BloomColor { BloomColor(.errorText) }
   public static var infoText: BloomColor { BloomColor(.infoText) }
+  public static var vivid: BloomColor { BloomColor(.vivid) }
+  public static var onVivid: BloomColor { BloomColor(.onVivid) }
+  public static var secondaryText: BloomColor { BloomColor(.secondaryText) }
+  public static var tertiaryText: BloomColor { BloomColor(.tertiaryText) }
   public static var surfaceFill: BloomColor { BloomColor(.surfaceFill) }
   public static var raisedFill: BloomColor { BloomColor(.raisedFill) }
 }

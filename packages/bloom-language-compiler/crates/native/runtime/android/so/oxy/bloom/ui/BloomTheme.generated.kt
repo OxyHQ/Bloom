@@ -291,6 +291,10 @@ object Colors {
   val accent: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.accent
   val errorText: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.errorText
   val infoText: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.infoText
+  val vivid: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.vivid
+  val onVivid: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.vividForeground
+  val secondaryText: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.secondaryText
+  val tertiaryText: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.tertiaryText
   val surfaceFill: Color @Composable @ReadOnlyComposable get() = LocalBacking.current ?: page
   val raisedFill: Color @Composable @ReadOnlyComposable get() = LocalBacking.current?.let { surfaceFillOn(it) } ?: BloomTheme.palette.card
 }
