@@ -1685,6 +1685,8 @@ body:has(> #root > .bl-chat-shell) {
   --bl-chat-pane-fill: var(--bl-panel-fill);
   --bl-chat-pane-radius: var(--bl-panel-radius);
   --bl-chat-pane-gap: var(--bl-panel-gap);
+  /* The room the page keeps above and below while the drawer slides it aside (under 768): the theme's own gap, in every app. `--bl-chat-pane-gap` is the docked page's and an app may set it. */
+  --bl-chat-reveal-inset: var(--bl-panel-gap);
   background: var(--background);
   position: relative;
   display: grid;
@@ -1729,50 +1731,21 @@ body:has(> #root > .bl-chat-shell) {
   transition-delay: 0s;
 }
 .bl-chat-shell[data-open="true"] > .bl-chat-pane {
-  transform: translateX(calc(var(--bl-chat-nav-width) + var(--bl-chat-reveal-gap, 0px)));
+  transform: translateX(var(--bl-chat-nav-width));
   border-radius: var(--bl-chat-pane-radius);
-  margin-block: var(--bl-chat-pane-gap);
-}
-/* A flat reveal (Mention's feed layout): the page is the page's own fill and square while it slides. */
-@media (max-width: 767.98px) {
-  /* The drawer's sidebar inset (the original's panel is 4 from the start edge and 8 from the top and bottom): the column is that much wider, the sidebar fills what is left. */
-  .bl-chat-shell {
-    --bl-chat-nav-width: calc(min(260px, 86%) + var(--bl-chat-nav-inset, 0px));
-  }
-  .bl-chat-nav {
-    box-sizing: border-box;
-    padding-block: var(--bl-chat-nav-inset-block, 0px);
-    padding-inline-start: var(--bl-chat-nav-inset, 0px);
-  }
-  .bl-chat-shell[data-reveal-flat="true"] {
-    --bl-chat-pane-fill: var(--background);
-  }
-  .bl-chat-shell[data-reveal-flat="true"][data-open="true"] > .bl-chat-pane {
-    border-radius: 0;
-    margin-block: 0;
-  }
+  margin-block: var(--bl-chat-reveal-inset);
 }
 /* The pane's frame (`card-frame.ts`: the card's `::before` and its veil, read from `--bl-panel-gap`, `--bl-card-radius` and `--bl-panel-fill`) is the shell's STATE, one rule set for every
    host (the document: Gemies; a bounded window: Mention's compact page, `app-shell-bounded`): a narrow window's page fills the window while the drawer is shut, so the frame has no gap and no
-   curve; it is the card slid aside, with its gap and radius, while the drawer is open; a flat reveal (Mention's feed layout) stays the page's own fill, square and full height while it
-   slides; from 768 the page is the card beside the docked sidebar. Left to the page's defaults (12 and no radius) a bounded page shows a band of the window's colour above and below its
-   toolbar and its tab bar, and a square card beside the rail. */
+   curve; it is the card slid aside, with its gap and radius, while the drawer is open (the same card in every app: Gemies', Mention's); from 768 the page is the card beside the docked
+   sidebar. Left to the page's defaults (12 and no radius) a bounded page shows a band of the window's colour above and below its toolbar and its tab bar, and a square card beside the rail. */
 .bl-chat-shell > .bl-chat-pane {
   --bl-panel-gap: 0px;
   --bl-card-radius: 0px;
 }
 .bl-chat-shell[data-open="true"] > .bl-chat-pane {
-  --bl-panel-gap: var(--bl-chat-pane-gap);
+  --bl-panel-gap: var(--bl-chat-reveal-inset);
   --bl-card-radius: var(--bl-chat-pane-radius);
-}
-@media (max-width: 767.98px) {
-  .bl-chat-shell[data-reveal-flat="true"] > .bl-chat-pane {
-    --bl-panel-fill: var(--bl-chat-pane-fill);
-  }
-  .bl-chat-shell[data-reveal-flat="true"][data-open="true"] > .bl-chat-pane {
-    --bl-panel-gap: 0px;
-    --bl-card-radius: 0px;
-  }
 }
 @media (min-width: 768px) {
   .bl-chat-shell > .bl-chat-pane {
@@ -1781,13 +1754,13 @@ body:has(> #root > .bl-chat-shell) {
   }
 }
 .bl-chat-shell:dir(rtl)[data-open="true"] > .bl-chat-pane {
-  transform: translateX(calc(-1 * (var(--bl-chat-nav-width) + var(--bl-chat-reveal-gap, 0px))));
+  transform: translateX(calc(-1 * var(--bl-chat-nav-width)));
 }
 .bl-chat-shell[data-open="true"] > .bl-chat-shield {
   display: block;
   position: absolute;
   inset: 0;
-  inset-inline-start: calc(var(--bl-chat-nav-width) + var(--bl-chat-reveal-gap, 0px));
+  inset-inline-start: var(--bl-chat-nav-width);
 }
 @media (min-width: 768px) {
   .bl-chat-shell {

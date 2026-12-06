@@ -404,7 +404,7 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1300], [1280, 500]]) {
   await ctx.close();
 }
 
-// ---- the compact window's reveal drawer, drawn by the chat shell's base (one implementation): the sidebar waits under the page, which slides aside (measured on Mention's original at 420x860: 284 = the panel's 4, its 260 and 20)
+// ---- the compact window's reveal drawer, drawn by the chat shell's base (one implementation): the sidebar waits under the page, which slides aside as Gemies' does: by the sidebar's width (260), as a card 12 from the window's top and bottom, 24 round
 {
   const ctx = await b.newContext({ viewport: { width: 420, height: 860 } });
   const p = await ctx.newPage();
@@ -422,14 +422,14 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1300], [1280, 500]]) {
   await p.evaluate(() => { window.__page = document.querySelector('[data-navigation="page"]'); });
   await p.getByText('Navigation menu').click(); await p.waitForTimeout(500);
   const open = await geo();
-  check('open: the page slid by the sidebar\'s width and the gap (284), flat, the sidebar uncovered full height, a shield over what is left of the page', open.open === 'true' && open.page.x === 284 && open.page.y === 0 && open.radius === '0px' && open.nav.x === 0 && open.nav.w === 260 && open.nav.h === 860 && open.navVisible === 'visible' && open.shield === 'block', JSON.stringify(open));
-  check('open, flat: the frame is the page\'s own, square and full height while it slides', open.frameGap === '0px' && open.frameRadius === '0px', JSON.stringify(open));
+  check('open: the page slid by the sidebar\'s width (260) as a card (12 above and below, 24 round), the sidebar uncovered full height, a shield over what is left of the page', open.open === 'true' && open.page.x === 260 && open.page.y === 12 && open.page.h === 836 && open.radius === '24px' && open.nav.x === 0 && open.nav.w === 260 && open.nav.h === 860 && open.navVisible === 'visible' && open.shield === 'block', JSON.stringify(open));
+  check('open: the frame is the card\'s (12 gap, 24 curve) while it slides, as Gemies\'', open.frameGap === '12px' && open.frameRadius === '24px', JSON.stringify(open));
   check('the window does not scroll sideways while it is open', (await p.evaluate(() => scrollX)) === 0 && (await p.evaluate(() => document.documentElement.scrollWidth)) <= 420);
   check('the same main stack, mounted once', await p.evaluate(() => document.querySelector('[data-navigation="page"]') === window.__page && document.querySelectorAll('[data-navigation="page"]').length === 1));
   check('focus goes into the sidebar while it is open', await p.evaluate(() => document.activeElement?.closest('.bl-chat-nav') !== null));
   await p.keyboard.press('Escape'); await p.waitForTimeout(100);
   const sliding = await geo();
-  check(`Escape closes it, and the sidebar is still in sight while the page slides back over it (page at ${sliding.page.x})`, sliding.open === 'false' && sliding.navVisible === 'visible' && sliding.page.x < 284 && sliding.page.x > 0, JSON.stringify(sliding));
+  check(`Escape closes it, and the sidebar is still in sight while the page slides back over it (page at ${sliding.page.x})`, sliding.open === 'false' && sliding.navVisible === 'visible' && sliding.page.x < 260 && sliding.page.x > 0, JSON.stringify(sliding));
   await p.waitForTimeout(400);
   const shut = await geo();
   check('then the page is back at 0, the sidebar out of sight, and focus is back on the page', shut.page.x === 0 && shut.navVisible === 'hidden' && (await p.evaluate(() => document.activeElement?.closest('.bl-chat-nav') === null)), JSON.stringify(shut));

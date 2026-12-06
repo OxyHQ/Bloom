@@ -14,17 +14,10 @@ interface ChatShellSlots {
   /** What the sidebar docked (from 768) shows instead of `sidebar`: its narrow form (a rail), in a column `railWidth` wide. The drawer below 768 is `mobileSidebar ?? sidebar`. */
   readonly rail?: Child;
   readonly railWidth?: number | string;
-  /** How much further than the sidebar's width the page slides when the drawer is open, in px: none by default. */
-  readonly revealGap?: number | string;
-  /** The drawer's sidebar sits this far in from the start edge and from the top and bottom, in px (Mention's panel: 4 and 8): the column is that much wider. Under 768 only. */
-  readonly navInset?: number | string;
-  readonly navInsetBlock?: number | string;
-  /** The room the page keeps from the window's edge and from the column, in px (Gemies' 12; Mention's `gutter` 8). */
+  /** The room the docked page (from 768) keeps from the window's edge and from the column, in px (Gemies' 12; Mention's `gutter` 8). The compact window's drawer is the same in every app and has no such number. */
   readonly paneGap?: number | string;
   /** The docked page is at most this wide, the column and the page centred together (Mention's 620). */
   readonly pageMaxWidth?: number | string;
-  /** Whether the page is a card while the drawer is open (radius and a gap above and below: Gemies'); `false` keeps it flat, as Mention's feed layout does. */
-  readonly revealFramed?: boolean;
 }
 
 const points = (value: number | string | undefined): number => {
@@ -63,7 +56,11 @@ export function AiChatShell(content: Child, slots: Value<ChatShellSlots>): Bloom
         hasRail = 'rail' in options;
         insert(
           navigation,
-          mobile ? (options.mobileSidebar ?? options.sidebar) : hasRail ? options.rail : options.sidebar,
+          mobile
+            ? (options.mobileSidebar ?? options.sidebar)
+            : hasRail
+              ? options.rail
+              : options.sidebar,
         );
       },
       true,
@@ -116,13 +113,11 @@ export function AiChatShell(content: Child, slots: Value<ChatShellSlots>): Bloom
     const options = $v(slots);
     collapsed = !!options.sidebarCollapsed;
     shell.dataset.collapsed = String(collapsed);
-    // The drawer's travel, its look while open, and the docked rail: what is the app's to say about the shared reveal.
-    shell.style.setProperty('--bl-chat-reveal-gap', `${points(options.revealGap)}px`);
-    shell.dataset.revealFlat = String(options.revealFramed === false);
-    shell.style.setProperty('--bl-chat-nav-inset', `${points(options.navInset)}px`);
-    shell.style.setProperty('--bl-chat-nav-inset-block', `${points(options.navInsetBlock)}px`);
-    if ('paneGap' in options) shell.style.setProperty('--bl-chat-pane-gap', `${points(options.paneGap)}px`);
-    if ('pageMaxWidth' in options) shell.style.setProperty('--bl-chat-page-max', `${points(options.pageMaxWidth)}px`);
+    // What is the app's to say: the docked page and rail (from 768). The compact window's drawer takes no number: it is drawn the same in every app (`nodes.css`).
+    if ('paneGap' in options)
+      shell.style.setProperty('--bl-chat-pane-gap', `${points(options.paneGap)}px`);
+    if ('pageMaxWidth' in options)
+      shell.style.setProperty('--bl-chat-page-max', `${points(options.pageMaxWidth)}px`);
     if ('railWidth' in options) {
       shell.style.setProperty('--bl-chat-dock-width', `${points(options.railWidth)}px`);
       shell.style.setProperty('--bl-chat-dock-min', `${points(options.railWidth)}px`);

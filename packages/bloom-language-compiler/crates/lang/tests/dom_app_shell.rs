@@ -65,14 +65,17 @@ fn the_compact_window_is_the_chat_shells_reveal_drawer() {
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     // both forms of the compact window (one sidebar for the drawer and the docked column; the drawer's sidebar and the rail) are `AiChatShell`
     assert_eq!(out.code.matches("AiChatShell(").count(), 2, "{}", out.code);
-    // the app's numbers reach the node as its slots: the page's travel, the drawer's inset, the page's room and whether it is a card while it slides
-    for slot in ["revealGap", "navInset", "navInsetBlock", "pageMaxWidth", "paneGap", "revealFramed", "mobileSidebar", "railWidth"] {
-        // a number the app may change is read where it is used (`get revealGap() {…}`), a fixed one is a field
+    // the app's numbers reach the node as its slots: the docked page's room (from 768) and the sidebars. The compact drawer takes no number: it is the same in every app.
+    for slot in ["pageMaxWidth", "paneGap", "mobileSidebar", "railWidth"] {
+        // a number the app may change is read where it is used (`get paneGap() {…}`), a fixed one is a field
         assert!(
             out.code.contains(&format!("get {slot}()")) || out.code.contains(&format!("{slot}:")),
             "the shell does not give AiChatShell `{slot}`: {}",
             out.code
         );
+    }
+    for slot in ["revealGap", "navInset", "navInsetBlock", "revealFramed"] {
+        assert!(!out.code.contains(slot), "the drawer takes no number of the app's, `{slot}` came back: {}", out.code);
     }
     // the app's binding is the shell's state, and the shell is a bounded window under the id the page's rules read
     assert_eq!(out.code.matches("m$navOpen(").count(), 2, "{}", out.code);

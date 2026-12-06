@@ -111,7 +111,6 @@ public struct App: View {
       },
       bar: HStack(spacing: .lg) { Text("Tab Home"); Text("Tab Clips") }.padding(.md).background(.surface),
       drawer: .reveal,
-      revealGap: 24.0,
       drawerOpen: Binding(get: model.menuOpen, set: { on in model.menuOpen = on })
     )
   }

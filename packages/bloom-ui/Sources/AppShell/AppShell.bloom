@@ -115,13 +115,9 @@ public struct AppShell: View {
   public var railWidth: Double = 64.0
   /// How the sidebar arrives in a window narrower than `lg`.
   public var drawer: ShellDrawer = .overlay
-  /// How much further than the sidebar's width the page slides when the drawer is `.reveal` and open, in points (Mention's feed layout leaves 24 between the sidebar and the page).
-  public var revealGap: Double = 0.0
-  /// The drawer's sidebar sits this far in from the start edge, and from the top and bottom, in points (Mention's panel: 4 and 8); the page slides that much further.
-  /// The room the compact page keeps from the window's edge and from the docked column, in points (the `gutter`, as a number: Mention's 8, Gemies' 12).
+  /// The room the docked page (768 and over, under `.reveal`) keeps from the window's edge and from the docked column, in points (the `gutter`, as a number: Mention's 8, Gemies' 12). The
+  /// reveal drawer itself takes no number: it is drawn the same in every app (the card slid by the sidebar's width, 12 above and below, 24 round).
   public var compactGutter: Double = 12.0
-  public var drawerInset: Double = 0.0
-  public var drawerInsetBlock: Double = 0.0
   /// Whether the compact drawer is open (the sidebar over the screen, or the page slid aside).
   @Binding var drawerOpen: Bool
   /// The sidebar's width, in points.
@@ -298,12 +294,8 @@ public struct AppShell: View {
         compactPage(screen),
         {
           sidebar: VStack { side.grow() }.spacing(.none).frame(height: .full),
-          revealGap: revealGap,
-          navInset: drawerInset,
-          navInsetBlock: drawerInsetBlock,
           pageMaxWidth: mainWidth + compactGutter,
           paneGap: compactGutter,
-          revealFramed: false,
         },
       )
       .navOpen($drawerOpen)
@@ -313,8 +305,8 @@ public struct AppShell: View {
     }
   }
 
-  /// The compact window, drawn by the base the chat shell is (`AiChatShell`, one implementation for every app): the sidebar under the page, which slides aside by its width and
-  /// `revealGap` (200 ms, ease-out) to uncover it, what is left of the page a scrim that closes it (Escape too), focus going into the sidebar and back; from 768 the sidebar is docked,
+  /// The compact window, drawn by the base the chat shell is (`AiChatShell`, one implementation for every app): the sidebar under the page, which slides aside by its width
+  /// (the card Gemies draws, 200 ms, ease-out) to uncover it, what is left of the page a scrim that closes it (Escape too), focus going into the sidebar and back; from 768 the sidebar is docked,
   /// as the `rail` when the app gives one (`railWidth` wide). The drawer shows `mobileSidebar`, else `sidebar`.
   func compactShell(_ screen: View) -> View {
     if let rail {
@@ -326,12 +318,8 @@ public struct AppShell: View {
             mobileSidebar: VStack { drawerView.grow() }.spacing(.none).frame(height: .full),
             rail: VStack { rail.grow() }.spacing(.none).frame(height: .full),
             railWidth: railWidth,
-            revealGap: revealGap,
-            navInset: drawerInset,
-            navInsetBlock: drawerInsetBlock,
             pageMaxWidth: mainWidth + compactGutter,
             paneGap: compactGutter,
-            revealFramed: false,
           },
         )
         .navOpen($drawerOpen)
