@@ -216,7 +216,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "countFormat",
     "showZeroCounts",
     "link",
-    // An error boundary's own (`ErrorBoundary`; `title` and `message` are the shared ones).
+    // An error boundary's own (`ErrorBoundary`; `title`, `message` and `onError` are the shared ones).
     "retryLabel",
     "resetKey",
     "fallback",

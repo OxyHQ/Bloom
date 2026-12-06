@@ -474,6 +474,12 @@ impl Emitter<'_> {
                 Err(reason) => self.unsupported(e.span, reason),
             };
         }
+        // A SwiftUI view cannot throw while it draws (Swift's errors are values, handled where they are made), so there is nothing for
+        // a boundary to catch: B0960 rather than a call to a view the runtime does not have (its `.resetKey` and `.fallback` would be
+        // taken for what they are not).
+        if ctor.as_deref() == Some("ErrorBoundary") && !self.decls.views.contains_key("ErrorBoundary") {
+            return self.unsupported(e.span, "`ErrorBoundary` (a SwiftUI view cannot fail while it draws)");
+        }
         let base = self.view_base(chain.base, ctor.as_deref(), indent);
         let (mut own, mut rest) = (Vec::new(), Vec::new());
         // A Bloom border and adjacent corner describe one shape. SwiftUI propagates
