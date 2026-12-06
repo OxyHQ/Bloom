@@ -556,6 +556,8 @@ fn copy_sources(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
 struct Face {
     family: &'static str,
     file: &'static str,
+    /// The face itself, in the compiler: a page needs nothing installed beside the package to have its fonts.
+    bytes: &'static [u8],
     packed: &'static [&'static str],
     weight: &'static str,
 }
@@ -566,18 +568,21 @@ const FACES: &[Face] = &[
     Face {
         family: "Inter",
         file: "InterVariable.woff2",
+        bytes: include_bytes!("../../../../../src/fonts/assets/InterVariable.woff2"),
         packed: &["InterVariable", "Inter"],
         weight: "100 900",
     },
     Face {
         family: "BlomusModernus",
         file: "BlomusModernus-Regular.woff2",
+        bytes: include_bytes!("../../../../../src/fonts/assets/BlomusModernus-Regular.woff2"),
         packed: &["BlomusModernus-Regular"],
         weight: "400",
     },
     Face {
         family: "BlomusModernus",
         file: "BlomusModernus-Bold.woff2",
+        bytes: include_bytes!("../../../../../src/fonts/assets/BlomusModernus-Bold.woff2"),
         packed: &["BlomusModernus-Bold"],
         weight: "700",
     },
@@ -585,7 +590,7 @@ const FACES: &[Face] = &[
 
 /// The `@font-face` rules of a page, and the font files they name copied into `dist`. The app's own fonts
 /// (`App(fonts:)`, relative to `root`) come first, each copied to `fonts/<file name>` as it is (a `.ttf` or `.otf`);
-/// where it packs none for a face, Bloom's own (`.woff2`) is used where the package's Bloom install ships them. Each is
+/// where it packs none for a face, Bloom's own (`.woff2`, carried by the compiler) is used. Each is
 /// declared and loaded by the browser only when a text uses it (the display face, a dialog's title); the text face is
 /// always declared.
 pub(crate) fn font_faces(root: &Path, packed: &[String], css: &str, dist: &Path) -> Result<String, String> {
@@ -612,23 +617,14 @@ pub(crate) fn font_faces(root: &Path, packed: &[String], css: &str, dist: &Path)
             ));
             continue;
         }
-        let Some(font) = find_font(root, face.file) else { continue };
         faces.push_str(&format!(
             "@font-face{{font-family:{};src:url({}) format('woff2');font-weight:{};font-display:swap}}\n",
             face.family, face.file, face.weight
         ));
-        std::fs::copy(&font, dist.join(face.file)).map_err(|e| format!("{}: {e}", font.display()))?;
+        let to = dist.join(face.file);
+        std::fs::write(&to, face.bytes).map_err(|e| format!("{}: {e}", to.display()))?;
     }
     Ok(faces)
-}
-
-/// A face of Bloom's (`file`), where the package's Bloom install ships it.
-fn find_font(root: &Path, file: &str) -> Option<PathBuf> {
-    let candidates = [
-        format!("node_modules/@oxy.so/bloom/src/fonts/assets/{file}"),
-        format!(".bloom/build/node_modules/@oxy.so/bloom/src/fonts/assets/{file}"),
-    ];
-    root.ancestors().flat_map(|dir| candidates.iter().map(move |c| dir.join(c))).find(|p| p.is_file())
 }
 
 /// The stylesheet with each `/*needs:a,b*/ … /*end*/` part kept only when the bundle names all it
@@ -803,6 +799,33 @@ mod tests {
         assert_eq!(normalize_base(""), "/");
         assert_eq!(normalize_base("/x"), "/x/");
         assert_eq!(normalize_base("/x/y/"), "/x/y/");
+    }
+
+    #[test]
+    fn a_page_has_blooms_own_fonts_with_nothing_installed_beside_the_package() {
+        // A package with no `node_modules` and no `App(fonts:)` (a pure Bloom package) still draws in Bloom's faces: the compiler carries them.
+        let root = std::env::temp_dir().join(format!("bloom-dom-own-fonts-{}", std::process::id()));
+        let dist = root.join("dist");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&dist).unwrap();
+        let faces = font_faces(&root, &[], ".x{font-family:BlomusModernus}", &dist).unwrap();
+        assert!(
+            faces.contains("font-family:Inter;src:url(InterVariable.woff2) format('woff2');font-weight:100 900"),
+            "{faces}"
+        );
+        assert!(faces.contains("font-family:BlomusModernus;src:url(BlomusModernus-Regular.woff2)"), "{faces}");
+        assert!(faces.contains("url(BlomusModernus-Bold.woff2) format('woff2');font-weight:700"), "{faces}");
+        for file in ["InterVariable.woff2", "BlomusModernus-Regular.woff2", "BlomusModernus-Bold.woff2"] {
+            let bytes = std::fs::read(dist.join(file)).unwrap();
+            assert_eq!(&bytes[..4], b"wOF2", "{file} is a woff2 file");
+        }
+        // Only the text face where no stylesheet names the display face.
+        let _ = std::fs::remove_dir_all(&dist);
+        std::fs::create_dir_all(&dist).unwrap();
+        let text_only = font_faces(&root, &[], ".x{}", &dist).unwrap();
+        assert!(text_only.contains("Inter") && !text_only.contains("BlomusModernus"), "{text_only}");
+        assert!(!dist.join("BlomusModernus-Bold.woff2").exists());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
