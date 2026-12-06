@@ -713,7 +713,8 @@ mod tests {
         };
         assert!(PREPAINT.contains(&format!("getItem('{}')", constant("PAGE_THEME_KEY"))));
         assert!(PREPAINT.contains(&format!("s.id='{}'", constant("PREPAINT_ID"))));
-        let page = index_html_with("Demo", "/", "<script type=\"module\" src=\"/entry.js\"></script>");
+        let page =
+            index_html_with(&Site::plain("Demo", "/"), "<script type=\"module\" src=\"/entry.js\"></script>");
         let (link, prepaint, entry) = (
             page.find("bloom.css").unwrap(),
             page.find("getItem('bloom.page-theme')").unwrap(),
