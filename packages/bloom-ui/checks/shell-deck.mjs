@@ -357,6 +357,32 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1300], [1280, 500]]) {
   await ctx.close();
 }
 
+// ---- the compact window's reveal drawer: the sidebar waits under the page, the page slides aside (measured on Mention's original at 420x860: 284 = the sidebar's 260 and 24)
+{
+  const ctx = await b.newContext({ viewport: { width: 420, height: 860 } });
+  const p = await ctx.newPage();
+  await p.goto(url); await p.waitForSelector('.bl-navigation-stack', { state: 'attached' }); await p.waitForTimeout(600);
+  const geo = () => p.evaluate(() => {
+    const page = document.querySelector('[data-bl-id="app-shell-reveal-page"]');
+    const nav = document.querySelector('[data-bl-id="app-shell-reveal-nav"]');
+    const scrim = document.querySelector('[data-bl-id="app-shell-reveal-scrim"]');
+    const r = (e) => e && (({ x, y, width, height }) => ({ x: Math.round(x), y: Math.round(y), w: Math.round(width), h: Math.round(height) }))(e.getBoundingClientRect());
+    return { page: r(page), nav: nav && !nav.hidden ? r(nav) : null, navHidden: nav?.hidden, scrim: r(scrim), docX: document.documentElement.scrollWidth };
+  });
+  const closed = await geo();
+  check('compact: the page fills the window, the sidebar is under it and out of sight, no scrim', closed.page.x === 0 && closed.page.w === 420 && closed.page.h === 860 && closed.navHidden === true && closed.scrim === null, JSON.stringify(closed));
+  await p.evaluate(() => { window.__page = document.querySelector('[data-navigation="page"]'); });
+  await p.getByText('Navigation menu').click(); await p.waitForTimeout(500);
+  const open = await geo();
+  check('open: the page slid by the sidebar\'s width and the gap (284), the sidebar uncovered full height (260 wide), a scrim over what is left of the page', open.page.x === 284 && open.nav && open.nav.x === 0 && open.nav.w === 260 && open.nav.h === 860 && open.scrim && open.scrim.x === 284 && open.scrim.w === 420 - 284 + 284, JSON.stringify(open));
+  check('the window does not scroll sideways while it is open', open.docX <= 420 + 284 && (await p.evaluate(() => scrollX)) === 0, JSON.stringify(open.docX));
+  check('the same main stack, mounted once', await p.evaluate(() => document.querySelector('[data-navigation="page"]') === window.__page && document.querySelectorAll('[data-navigation="page"]').length === 1));
+  await p.mouse.click(380, 300); await p.waitForTimeout(500);
+  const shut = await geo();
+  check('a press on the scrim closes it: the page is back at 0', shut.page.x === 0 && shut.scrim === null && shut.navHidden === true, JSON.stringify(shut));
+  await ctx.close();
+}
+
 // ---- compact: no Deck, and nothing of it drawn
 {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });

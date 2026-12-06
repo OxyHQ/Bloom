@@ -2790,6 +2790,32 @@ body:has(> #root > .bl-chat-shell) {
   }
 }
 /*end*/
+/*needs:app-shell-reveal-page*/
+/* The reveal drawer (a window narrower than `lg`): the page slides toward the end to uncover the sidebar under it, as the kit's reveal does (200 ms, ease-out); the scrim is what is
+   left of the page. The sidebar is behind the page, full height, and the page is a box of the window's size. */
+[data-bl-id="app-shell-bounded"]:has(> [data-bl-id="app-shell-reveal-page"]) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  overflow: clip;
+}
+[data-bl-id="app-shell-reveal-page"] {
+  transition: transform 200ms ease-out;
+  background: var(--background);
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+[data-bl-id="app-shell-reveal-nav"] {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-bl-id="app-shell-reveal-page"] {
+    transition: none;
+  }
+}
+/*end*/
 /*needs:app-shell-sticky-column*/
 /* A side column in the page's flow is the height of the window, held at its top as the page scrolls (sticky): the sidebar's rows are distributed over that height (its footer
    at the window's foot, its destinations between), whatever the page under it holds. Taller content scrolls inside it. */

@@ -46,6 +46,15 @@ public enum ShellPresentation {
   case framed
 }
 
+/// How the sidebar arrives in a window narrower than `lg`.
+public enum ShellDrawer {
+  /// Over the screen.
+  case overlay
+  /// The sidebar waits full height under the page, which slides toward the end to uncover it (Mention's and Gemies' drawer): the shell is bounded, and what is left of the page is a
+  /// scrim that closes it.
+  case reveal
+}
+
 /// Who scrolls.
 public enum ShellScroll {
   /// The page scrolls: the root has no height of its own, the sidebar and the context panel are sticky columns, the bottom bar is sticky.
@@ -98,7 +107,11 @@ public struct AppShell: View {
   /// BloomUI's `Deck`, as a builder: from `lg` the shell draws it in the room beside the sidebar, with `main` (and `footer`) as its first panel and its own panels after it;
   /// `none` for none. A shell with a Deck is bounded from `lg` by itself.
   public var deck: (() -> View)? = none
-  /// Whether the compact drawer is open (the sidebar over the screen).
+  /// How the sidebar arrives in a window narrower than `lg`.
+  public var drawer: ShellDrawer = .overlay
+  /// How much further than the sidebar's width the page slides when the drawer is `.reveal` and open, in points (Mention's feed layout leaves 24 between the sidebar and the page).
+  public var revealGap: Double = 0.0
+  /// Whether the compact drawer is open (the sidebar over the screen, or the page slid aside).
   @Binding var drawerOpen: Bool
   /// The sidebar's width, in points.
   public var navWidth: Double = 260.0
@@ -120,9 +133,12 @@ public struct AppShell: View {
   /// Whether the Deck is drawn: one is given and the window is `lg` wide or more. Below it `main` is the screen and the Deck is never made.
   func decked() -> Bool { deck != none && viewport.wide }
 
-  /// Whether the panels are bounded viewports: when asked for (a split) and with a Deck (from `lg`).
+  /// Whether the compact window draws the sidebar as a reveal drawer: asked for, and narrower than `lg`.
+  func revealed() -> Bool { drawer == .reveal && !viewport.wide }
+
+  /// Whether the panels are bounded viewports: when asked for (a split), with a Deck (from `lg`) and with a reveal drawer (the page that slides is a box of the window's size).
   func bounded() -> Bool {
-    if decked() { true } else if let scroll { scroll == .bounded } else { false }
+    if decked() || revealed() { true } else if let scroll { scroll == .bounded } else { false }
   }
 
   /// A side column: out of the compact window, in flow from `lg`. Bounded, a cell the height of the window holding a screen;
@@ -196,7 +212,7 @@ public struct AppShell: View {
     if let build = deck, viewport.wide {
       // From `lg`: the sidebar and the Deck, whose first panel is `main`. Below it this branch is not drawn (the Deck is never made), and `main` is `panel()`'s.
       HStack(spacing: .none) {
-        if let sidebar { column(sidebar, navWidth) }
+        if viewport.wide, let sidebar { column(sidebar, navWidth) }
         deckColumn(build, screen)
       }
       // As wide as the sidebar and the panels, at least the window: wider, the page scrolls across, the sidebar held at its start (the original's page deck).
@@ -208,7 +224,7 @@ public struct AppShell: View {
       VStack(spacing: .none) { screen.grow() }.frame(width: .full).grow()
     } else if style == .centered {
       HStack(spacing: gap) {
-        if let sidebar { column(sidebar, navWidth) }
+        if viewport.wide, let sidebar { column(sidebar, navWidth) }
         panel(screen)
         if let context { aside(context) }
       }
@@ -217,7 +233,7 @@ public struct AppShell: View {
       .grow()
     } else {
       HStack(spacing: .none) {
-        if let sidebar { column(sidebar, navWidth) }
+        if viewport.wide, let sidebar { column(sidebar, navWidth) }
         panel(screen)
         if let context { aside(context) }
       }
@@ -238,7 +254,7 @@ public struct AppShell: View {
           bar.frame(width: .full).sticky(.bottom).when(.lg) { v in v.hidden() }
         }
       }
-      if let sidebar, drawerOpen {
+      if drawer == .overlay, let sidebar, drawerOpen {
         // The compact drawer: the sidebar over the screen, a press on the rest closes it. Never in a window from `lg`.
         ZStack {
           Spacer()
@@ -257,10 +273,40 @@ public struct AppShell: View {
     .panelGap(gutter)
   }
 
+  /// The reveal drawer (a window narrower than `lg`): the sidebar full height under the page, the page slid toward the end by the sidebar's width (and `revealGap`) while it is open,
+  /// and what is left of the page a scrim that closes it. The sidebar is out of the tab order and the accessibility tree while it is closed.
+  func revealShell(_ screen: View) -> View {
+    ZStack {
+      if let sidebar {
+        VStack(spacing: .none) { sidebar.grow() }
+          .frame(width: navWidth, height: .full)
+          .hidden(!drawerOpen)
+          .id("app-shell-reveal-nav")
+      }
+      shell(screen)
+        .offset(x: drawerOpen ? navWidth + revealGap : 0.0)
+        .id("app-shell-reveal-page")
+      if drawerOpen {
+        Spacer()
+          .frame(width: .full, height: .full)
+          .background(.black.opacity(0.1))
+          .offset(x: navWidth + revealGap)
+          .onPress { drawerOpen = false }
+          .label("Close navigation")
+          .id("app-shell-reveal-scrim")
+      }
+    }
+    .alignment(.topLeading)
+    .frame(maxHeight: .full)
+    .id("app-shell-bounded")
+  }
+
   public var body: some View {
     // The main screen is built once, here, whatever layout draws it: the shell moves it between layouts (standard, Deck, compact) and never builds it again.
     let screen = kept
-    if bounded() {
+    if revealed() {
+      revealShell(screen)
+    } else if bounded() {
       // As tall as the window whatever holds it (`app-shell-bounded`: 100dvh): the app's own views around the shell are plain stacks that give it no height.
       shell(screen).frame(maxHeight: .full).id("app-shell-bounded")
     } else {
