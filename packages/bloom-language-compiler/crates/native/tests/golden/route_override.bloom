@@ -24,6 +24,9 @@ public enum Route: Routable {
   case feedView(descriptor: String)
   @route("/find")
   case find(page: Int?)
+  // `@redirect` is the DOM's (an address that replaces its own entry): Kotlin has no address bar, so the case is drawn as its own screen.
+  @redirect("/")
+  case gone
   @route("/:slug")
   case anything(slug: String)
 }

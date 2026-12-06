@@ -64,6 +64,11 @@ export interface RouteTable {
   readonly root: string;
   /** Cases that live at an address of their own (`gemie: "/@:handle"`, their `@route`): `:label` is that value, the rest is as written. */
   readonly paths?: Readonly<Record<string, string>>;
+  /**
+   * Cases that redirect (`@redirect("/")`): the path each sends to. A redirecting case is an address, not a screen of its own: once its screen has appeared the stack replaces
+   * its entry with the route the path names, and an address that names one opens the stack at that entry alone (nothing under it, no tape to seed in the browser).
+   */
+  readonly redirects?: Readonly<Record<string, string>>;
   readonly routes: Readonly<Record<string, Params>>;
   readonly tabs: readonly {
     readonly case: string;
@@ -345,8 +350,18 @@ function stackAtAddress(): readonly Route[] {
   if (!named)
     return [{ kind: root }, { kind: NOT_FOUND, path: path + (globalThis.location?.search ?? '') }];
   if (named.kind === root) return [{ kind: root }];
-  // A tab's page is the stack's one screen; any other screen opens over the root.
-  return table?.tabs.some((tab) => tab.case === named.kind) ? [named] : [{ kind: root }, named];
+  // A tab's page is the stack's one screen, and so is a redirect's (it is replaced as soon as it has appeared, so nothing is under it and the browser's tape is not seeded);
+  // any other screen opens over the root.
+  return table?.tabs.some((tab) => tab.case === named.kind) || redirectOf(named)
+    ? [named]
+    : [{ kind: root }, named];
+}
+
+/** Where a case with `@redirect` sends: the route its path names (`/` is the root), or none for a case that does not redirect. */
+function redirectOf(route: Route): Route | undefined {
+  const to = installed().redirects?.[route.kind];
+  if (to === undefined) return undefined;
+  return routeOfPath(to) ?? { kind: NOT_FOUND, path: to };
 }
 
 /** The address of a route inside the app (no base): what a history entry holds. */
@@ -709,6 +724,12 @@ export function navigationRoot<R>(
         if (index > 0) given.push([environmentValues.navigationBack, () => navigator.go(-1)]);
         const screen = $provide(given, draw);
         replacing(screen);
+        // A redirecting case has had its screen drawn (the app's effect on it runs); now its entry is replaced, as expo-router's `Redirect` does: no new entry anywhere.
+        const sent = redirectOf(front);
+        if (sent)
+          queueMicrotask(() => {
+            if (latest.entries[latest.index]?.key === here) navigator.replace(sent);
+          });
         // The box holds the screen in front alone: its place is read from, and written to, what it holds (the screen may only be a region until it is inserted).
         places.enter(screens, here);
         if (!first) arrived(host, announcer, screens);

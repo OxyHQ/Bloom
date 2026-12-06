@@ -25,6 +25,8 @@ fn a_case_is_served_at_its_own_address() {
     // A label the path does not name is the query's: the path is what `href` writes.
     assert!(text.contains("data class FeedView(val descriptor: String) : Route { override val routeSegments: List<String> get() = listOf(\"feeds\", \"view\") }"), "{text}");
     assert!(text.contains("data class Find(val page: Long?) : Route { override val routeSegments: List<String> get() = listOf(\"find\") }"), "{text}");
+    // `@redirect` is the DOM's: on Android the case is an ordinary one, served at its name, with its own screen.
+    assert!(text.contains("data object Gone : Route { override val routeSegments: List<String> get() = listOf(\"gone\") }"), "{text}");
     // A case without one is as it was.
     assert!(text.contains("data class C(val id: String) : Route { override val routeSegments: List<String> get() = listOf(\"c\", \"${id}\") }"), "{text}");
 }

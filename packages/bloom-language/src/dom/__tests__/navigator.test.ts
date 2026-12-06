@@ -145,6 +145,58 @@ describe('the stack', () => {
   });
 });
 
+describe('a case that redirects (`@redirect("/")`)', () => {
+  const redirecting = {
+    root: 'home',
+    redirects: { deck: '/' },
+    routes: { home: [], deck: [], c: [{ label: 'id', type: 'String' }] },
+    tabs: [],
+  };
+  const drawn: string[] = [];
+  const seen = (route: { kind: string; [label: string]: unknown }) => {
+    drawn.push(route.kind);
+    return screen(route);
+  };
+  beforeEach(() => {
+    installRoutes(redirecting as never);
+    drawn.length = 0;
+  });
+
+  it('opens at the target with no entry added to the browser: its screen is drawn once, then replaced', async () => {
+    history.replaceState(null, '', '/deck');
+    const before = history.length;
+    const dispose = mount(() => navigationRoot([], [], undefined, seen), document.body);
+    try {
+      await settle();
+      // The redirecting screen appeared (the app's effect on it ran) and was replaced by the root: nothing was seeded under it, nothing pushed.
+      expect(drawn).toEqual(['deck', 'home']);
+      expect(location.pathname).toBe('/');
+      expect(history.length).toBe(before);
+      expect(shown()).toContain('home:');
+      expect(navigationCanGoBack()).toBe(false);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('replaces the entry it was pushed as: the stack keeps the screen under it and goes to the target', async () => {
+    history.replaceState(null, '', '/c/1');
+    const dispose = mount(() => navigationRoot([], [], undefined, seen), document.body);
+    try {
+      await settle();
+      navigationPush({ kind: 'deck' });
+      await settle();
+      expect(drawn.slice(-2)).toEqual(['deck', 'home']);
+      expect(location.pathname).toBe('/');
+      navigationBack();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(location.pathname).toBe('/c/1');
+    } finally {
+      dispose();
+    }
+  });
+});
+
 describe('the tab bar', () => {
   const bar = () => document.querySelector<HTMLElement>('.bl-bottom-bar');
   const tabButtons = () => [...document.querySelectorAll<HTMLElement>('.bl-bottom-tab')];

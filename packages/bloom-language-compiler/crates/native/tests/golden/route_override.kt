@@ -25,6 +25,7 @@ sealed interface Route : Routable {
   data class Search(val query: String?) : Route { override val routeSegments: List<String> get() = listOf("search") + listOfNotNull(query?.let { "${it}" }) }
   data class FeedView(val descriptor: String) : Route { override val routeSegments: List<String> get() = listOf("feeds", "view") }
   data class Find(val page: Long?) : Route { override val routeSegments: List<String> get() = listOf("find") }
+  data object Gone : Route { override val routeSegments: List<String> get() = listOf("gone") }
   data class Anything(val slug: String) : Route { override val routeSegments: List<String> get() = listOf("${slug}") }
 
   override val routeTable: RouteTable? get() = Companion
@@ -50,6 +51,11 @@ sealed interface Route : Routable {
         if (segments.size == 1 && segments[0] == "find") {
           val v0 = null
           return Find(v0)
+        }
+      }
+      run {
+        if (segments.size == 1 && segments[0] == "gone") {
+          return Gone
         }
       }
       run {

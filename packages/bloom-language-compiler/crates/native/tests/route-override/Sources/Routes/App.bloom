@@ -25,6 +25,8 @@ public enum Route: Routable {
   case feedView(descriptor: String)
   @route("/find")
   case find(page: Int?)
+  @redirect("/")
+  case gone
   @route("/:slug")
   case anything(slug: String)
 }
@@ -44,6 +46,7 @@ public struct App: View {
       case .search(let query): Screen(title: "search \(query ?? "-")", next: Route.home)
       case .feedView(let descriptor): Screen(title: "feed \(descriptor)", next: Route.home)
       case .find(let page): Screen(title: "find \(page ?? 1)", next: Route.home)
+      case .gone: Screen(title: "gone", next: Route.home)
       case .anything(let slug): Screen(title: "slug \(slug)", next: Route.home)
       }
     }

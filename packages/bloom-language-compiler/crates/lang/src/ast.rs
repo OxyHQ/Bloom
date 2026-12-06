@@ -391,6 +391,9 @@ pub struct Variant {
     /// `@route("/@:handle")` before a case of a `Routable` enum: the path the case is served under, in place of its name
     /// in kebab-case (a string literal; see `route.rs`).
     pub route: Option<Expr>,
+    /// `@redirect("/")` before a case of a `Routable` enum: the case is an address, not a screen of its own. Once its screen has
+    /// appeared the stack replaces its entry with the route the path names (a string literal; see `route.rs`).
+    pub redirect: Option<Expr>,
     pub span: Span,
 }
 

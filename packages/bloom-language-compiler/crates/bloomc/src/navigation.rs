@@ -30,6 +30,9 @@ pub struct Case {
     /// The address the case is served at when it is not its name and its values: its `@route("/@:handle/details")` (a `:label` is that
     /// value, the rest is as written, an `@` too). The Kotlin host, the DOM's navigator and the router's table read it.
     pub path: Option<String>,
+    /// Where the case sends, when it has `@redirect("/")`: the case is an address, not a screen of its own, and the DOM's navigator replaces its entry with the route this path names
+    /// once its screen has appeared. Kotlin reads none (no address bar: a deep link opens the case's own screen).
+    pub redirect: Option<String>,
     /// The values an enum parameter (an enum with raw values) can take, as the text a path holds (its raw values): (label, values).
     pub one_of: Vec<(String, Vec<String>)>,
 }
@@ -209,7 +212,16 @@ fn find_call(package: &Package) -> Option<Call> {
 
 /// The path a case's `@route("/@:handle")` gives it (its string literal), when it has one.
 fn case_route(v: &Variant) -> Option<String> {
-    match &v.route.as_ref()?.kind {
+    literal(v.route.as_ref()?)
+}
+
+/// The path a case's `@redirect("/")` sends to (its string literal), when it has one.
+fn case_redirect(v: &Variant) -> Option<String> {
+    literal(v.redirect.as_ref()?)
+}
+
+fn literal(e: &Expr) -> Option<String> {
+    match &e.kind {
         ExprKind::Str { parts, .. } => {
             let mut out = String::new();
             for part in parts {
@@ -294,6 +306,7 @@ fn enums(package: &Package) -> BTreeMap<String, Vec<Case>> {
                         })
                         .collect(),
                     path: case_route(v),
+                    redirect: case_redirect(v),
                     name: v.name.name.clone(),
                     params: v
                         .payload
@@ -354,6 +367,13 @@ fn read(package: &Package, strict: bool) -> Result<Option<Table>, String> {
     if strict && let Some(case) = cases.iter().find(|c| c.path.is_some()) {
         return Err(format!(
             "{at}: `{enum_name}.{}` has a `@route`, which this build's router does not read (the web and the native Kotlin build do)",
+            case.name
+        ));
+    }
+    // A redirect is the DOM's (the navigator replaces the entry): the router's and expo-router's tables have no such case, and the Kotlin host draws the case's own screen.
+    if strict && let Some(case) = cases.iter().find(|c| c.redirect.is_some()) {
+        return Err(format!(
+            "{at}: `{enum_name}.{}` has a `@redirect`, which this build's router does not read (the web does; the native Kotlin build draws the case's own screen)",
             case.name
         ));
     }
@@ -471,6 +491,11 @@ pub fn dom_table(table: &Table) -> String {
         vec![("root", text(&table.root)), ("routes", Value::Object(routes)), ("tabs", Value::Array(tabs))];
     if !paths.is_empty() {
         fields.push(("paths", Value::Object(paths.into_iter().collect())));
+    }
+    let redirects: Vec<(String, Value)> =
+        table.cases.iter().filter_map(|c| c.redirect.as_ref().map(|r| (c.name.clone(), text(r)))).collect();
+    if !redirects.is_empty() {
+        fields.push(("redirects", Value::Object(redirects.into_iter().collect())));
     }
     crate::json::write(&Value::Object(fields.into_iter().map(|(k, v)| (k.to_string(), v)).collect()))
 }
@@ -709,6 +734,22 @@ public struct App: View {
         // An app with none has no `paths`.
         let plain = dom_table(&super::table(&self::package("plain", APP)).unwrap().unwrap());
         assert!(!plain.contains("paths"), "{plain}");
+    }
+
+    /// `@redirect("/")` above a case: the DOM's route table carries where it sends, and the router's (the Expo and RN builds) refuses it.
+    #[test]
+    fn a_case_can_redirect() {
+        let app = APP.replace(
+            "  case compose\n}",
+            "  @redirect(\"/\")\n  case deck\n  case compose\n}",
+        );
+        let package = package("redirect", &app);
+        let json = dom_table(&routes(&package).unwrap().unwrap());
+        assert!(json.contains("\"redirects\":{\"deck\":\"/\"}"), "{json}");
+        let why = super::table(&package).unwrap_err();
+        assert!(why.contains("`Route.deck` has a `@redirect`"), "{why}");
+        let plain = dom_table(&super::table(&self::package("plain-redirect", APP)).unwrap().unwrap());
+        assert!(!plain.contains("redirects"), "{plain}");
     }
 
     /// An enum with raw values as a case's value is its raw type in the table, and the values it can be travel with it (`oneOf`).

@@ -65,6 +65,12 @@
 // route (a case's name has no `@`). It is read by the native Kotlin host (`Navigation.open`, `href`, `gemies://@pepe` and `https://gemies.ai/@pepe`
 // links: `App(schemes:, links:)`'s filters admit every path) and the DOM's navigator (the address bar, `pushState`, `popstate`, a reload).
 // The React router (`--with-expo`, the React Native build) does not read it, and `bloom build` says so.
+//
+// `@redirect("/")` above a case makes it an address and not a screen of its own (`/deck` of an app that turns a mode on and goes home): once the case's screen has
+// appeared (the app's effect on it runs) the stack replaces its entry with the route the path names, as expo-router's `Redirect` does, so no entry of the redirecting
+// case is left in the stack or the browser's history. A page opened at it starts with that entry alone (nothing under it, no tape seeded in the browser), so the
+// browser's Back leaves the app as at any first page. The case has no values and the path is a route's (`/` the root, a query allowed). The DOM reads it; Android has
+// no address bar, so the case is an ordinary one there, drawn with its own screen.
 
 extern module "./routing" {
   private func navigationRoot<R>(_ tabs: [Tab<R>], _ sheets: [R], _ action: Tab<R>?, _ destination: (R) -> View) -> View

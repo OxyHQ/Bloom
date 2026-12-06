@@ -3099,6 +3099,9 @@ impl<'o> Checker<'o> {
             .iter()
             .any(|c| matches!(&c.kind, TypeKind::Named { name, .. } if name.name == "Routable"));
         for (variant, def) in e.variants.iter().zip(variants) {
+            if let Some(written) = &variant.redirect {
+                self.check_redirect(e, routable, variant, written);
+            }
             let Some(written) = &variant.route else { continue };
             let report = |me: &mut Self, message: String, label: &str| {
                 me.report(
@@ -3182,6 +3185,47 @@ impl<'o> Checker<'o> {
                     "the path and the case's values differ",
                 );
             }
+        }
+    }
+
+    /// `@redirect("/")` on a case of a `Routable` enum (`route.rs`): a string literal path (a route's, `/` the root, with an optional query) over a case that has
+    /// no values, since the address it stands for holds nothing the target could use.
+    fn check_redirect(&mut self, e: &EnumDecl, routable: bool, variant: &Variant, written: &Expr) {
+        let report = |me: &mut Self, message: String, label: &str| {
+            me.report(
+                Diagnostic::error("B0106", written.span, message)
+                    .label(label.to_string())
+                    .help("write it as `@redirect(\"/\")` above a case of a `Routable` enum that has no values")
+                    .spec("45-enums-option-and-result"),
+            );
+        };
+        if !routable {
+            report(
+                self,
+                format!("`@redirect` is for a case of a `Routable` enum, and `{}` is not", e.name.name),
+                "this enum is not `Routable`",
+            );
+            return;
+        }
+        let text = match &written.kind {
+            ExprKind::Str { parts, .. } if parts.iter().all(|p| matches!(p, StrPart::Text(_))) => plain_text(parts),
+            _ => {
+                report(self, "a redirect is a string literal".to_string(), "not a plain string");
+                return;
+            }
+        };
+        let path = text.split_once('?').map_or(text.as_str(), |(path, _)| path);
+        if path != "/"
+            && let Err(why) = crate::route::parse(path)
+        {
+            report(self, format!("the redirect `{text}` of `{}`: {why}", variant.name.name), "not a path");
+        }
+        if !variant.payload.is_empty() {
+            report(
+                self,
+                format!("`{}` redirects, so it has no values: its address holds nothing the target could use", variant.name.name),
+                "a redirect has no values",
+            );
         }
     }
 

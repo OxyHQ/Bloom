@@ -65,3 +65,21 @@ fn an_enum_with_raw_values_is_a_value_a_path_holds() {
     let source = "public enum Tier: String {\n  case free\n  case pro\n}\n\npublic enum Route: Routable {\n  case home\n  @route(\"/plans/:tier\")\n  case plan(tier: Tier)\n}\n";
     assert_eq!(codes(source), vec![]);
 }
+
+#[test]
+fn a_redirect_is_a_path_over_a_case_with_no_values() {
+    for case in ["@redirect(\"/\")\n  case deck", "@redirect(\"/settings\")\n  case old", "@redirect(\"/feeds/view?descriptor=trending\")\n  case legacy"] {
+        assert_eq!(codes(&enum_with(case)), vec![], "{case}");
+    }
+    let cases = [
+        ("@redirect(\"home\")\n  case deck", "starts with `/`"),
+        ("@redirect(\"/a//b\")\n  case deck", "empty segment"),
+        ("@redirect(\"/\")\n  case deck(id: String)", "has no values"),
+    ];
+    for (case, why) in cases {
+        let found = codes(&enum_with(case));
+        assert!(found.iter().any(|(_, m)| m.contains(why)), "{case}: {found:?}");
+    }
+    let source = "public enum Tab {\n  @redirect(\"/\")\n  case a\n}\n";
+    assert!(codes(source).iter().any(|(_, m)| m.contains("`Routable` enum")), "{source}");
+}
