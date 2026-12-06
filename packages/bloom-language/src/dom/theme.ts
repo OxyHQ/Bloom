@@ -359,7 +359,7 @@ function claimTargets(view: HTMLElement): HTMLElement[] {
     targets.push(doc.documentElement);
     for (let up = host.parentElement; up; up = up.parentElement) {
       const own = ownColour.get(up);
-      if (own && (own.preset !== undefined || own.seed !== undefined)) targets.push(up);
+      if (hasBase(own)) targets.push(up);
     }
   }
   return targets;
