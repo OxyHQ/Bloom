@@ -1091,15 +1091,25 @@ export function bundleBuild(): number {
 
 /** A window the desktop's way fits: 768 CSS pixels wide (the web's `md`) and a fine pointer. */
 const REGULAR = '(min-width: 768px) and (pointer: fine)';
+/** A window wide enough for panels side by side: 1024 CSS pixels (the web's `lg`, where `AppShell` docks its sidebar). */
+const WIDE = '(min-width: 1024px)';
+
+type Media = (query: string) => MediaQueryList;
 
 export function viewportRegular(): boolean {
-  const match = (globalThis as { matchMedia?: (query: string) => MediaQueryList }).matchMedia;
+  const match = (globalThis as { matchMedia?: Media }).matchMedia;
   return match ? match(REGULAR).matches : false;
 }
 
+export function viewportWide(): boolean {
+  const match = (globalThis as { matchMedia?: Media }).matchMedia;
+  return match ? match(WIDE).matches : false;
+}
+
 export function observeViewport(onChange: () => void): void {
-  const match = (globalThis as { matchMedia?: (query: string) => MediaQueryList }).matchMedia;
+  const match = (globalThis as { matchMedia?: Media }).matchMedia;
   match?.(REGULAR).addEventListener('change', onChange);
+  match?.(WIDE).addEventListener('change', onChange);
 }
 
 export function isDevelopment(): boolean {

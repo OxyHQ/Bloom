@@ -27,6 +27,8 @@ const panels = (p) => p.evaluate(() => [...document.querySelectorAll('.bl-deck-r
   const sc = [...c.querySelectorAll('.bl-scroll')].find((e) => e.scrollHeight > e.clientHeight);
   return { id: c.dataset.deckId, left: Math.round(r.left), top: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), radius: getComputedStyle(c.querySelector('.bl-deck-part') ?? c).borderTopLeftRadius, title: c.querySelector('.bl-top-toolbar-title-line')?.textContent, scrollTop: sc ? Math.round(sc.scrollTop) : null, inner: sc ? [sc.scrollHeight, sc.clientHeight] : null };
 }));
+/** The saved columns: every panel but the first, which is the shell's main screen (the page's stack). */
+const cols = async (p) => (await panels(p)).slice(1);
 const fresh = async (w, h) => {
   const ctx = await b.newContext({ viewport: { width: w, height: h } });
   const p = await ctx.newPage();
@@ -35,27 +37,27 @@ const fresh = async (w, h) => {
   await p.goto(url); await p.waitForSelector('.bl-deck-panel', { state: 'attached' }); await p.waitForTimeout(500);
   return { p, ctx, errors };
 };
-const ids = async (p) => (await panels(p)).map((x) => x.id);
+const ids = async (p) => (await cols(p)).map((x) => x.id);
 
 // ---- the frame: geometry, heights, scroll, sizes (F1)
 for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1200]]) {
   const { p, ctx, errors } = await fresh(w, h);
   const tag = `${w}x${h}`;
   const cs = await panels(p);
-  check(`${tag}: three panels, 8 from the window's top and bottom, each as tall as the window less the gaps`, cs.length === 3 && cs.every((c) => c.top === 8 && c.h === h - 16), JSON.stringify(cs));
-  check(`${tag}: 28 round, 8 between them`, cs.every((c) => c.radius === '28px') && Math.abs(cs[1].left - (cs[0].left + cs[0].w) - 8) <= 1 && Math.abs(cs[2].left - (cs[1].left + cs[1].w) - 8) <= 1, JSON.stringify(cs.map((c) => [c.left, c.w, c.radius])));
+  check(`${tag}: the main panel and three columns, 8 from the window's top and bottom, each as tall as the window less the gaps`, cs.length === 4 && cs[0].id === 'main' && cs.every((c) => c.top === 8 && c.h === h - 16), JSON.stringify(cs));
+  check(`${tag}: 28 round, 8 between them`, cs.every((c) => c.radius === '28px') && Math.abs(cs[1].left - (cs[0].left + cs[0].w) - 8) <= 1 && Math.abs(cs[2].left - (cs[1].left + cs[1].w) - 8) <= 1 && Math.abs(cs[3].left - (cs[2].left + cs[2].w) - 8) <= 1, JSON.stringify(cs.map((c) => [c.left, c.w, c.radius])));
   check(`${tag}: the first starts at the sidebar's edge (260)`, cs[0].left === 260, String(cs[0].left));
   check(`${tag}: the document has no bar (${await p.evaluate(() => document.documentElement.scrollHeight)} of ${h})`, await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth));
   check(`${tag}: each panel scrolls inside itself`, cs.every((c) => c.inner && c.inner[0] > c.inner[1]), JSON.stringify(cs.map((c) => c.inner)));
   const mask = await p.evaluate(() => [...document.querySelectorAll('.bl-deck-panel .bl-top-toolbar-viewport')].map((v) => { const s = getComputedStyle(v); return (s.maskImage !== 'none' ? s.maskImage : s.webkitMaskImage) || 'none'; }));
-  check(`${tag}: the soft edge is on each panel's viewport`, mask.length === 3 && mask.every((m) => m !== 'none'), JSON.stringify(mask));
+  check(`${tag}: the soft edge is on each panel's viewport`, mask.length === 4 && mask.every((m) => m !== 'none'), JSON.stringify(mask));
   const widths = cs.map((c) => c.w);
   if (w === 1280) {
-    check(`${tag}: panels do not shrink below their width (390) and the deck scrolls across`, widths.every((x) => x === 390) && (await p.evaluate(() => { const r = document.querySelector('.bl-deck-row'); return r.scrollWidth > r.clientWidth; })), JSON.stringify(widths));
+    check(`${tag}: the main panel is 390 at every width, and panels do not shrink below their width (390) and the deck scrolls across`, widths.every((x) => x === 390) && (await p.evaluate(() => { const r = document.querySelector('.bl-deck-row'); return r.scrollWidth > r.clientWidth; })), JSON.stringify(widths));
   } else if (w === 1920) {
-    check(`${tag}: they share the room that is left, equally, between 390 and 620`, widths.every((x) => x === widths[0]) && widths[0] > 390 && widths[0] <= 620, JSON.stringify(widths));
+    check(`${tag}: the main panel stays 390 and the columns share the room that is left, equally, between 390 and 620`, widths[0] === 390 && widths.slice(1).every((x) => x === widths[1]) && widths[1] > 390 && widths[1] <= 620, JSON.stringify(widths));
   } else {
-    check(`${tag}: they stop growing at the widest (620)`, widths.every((x) => x === 620), JSON.stringify(widths));
+    check(`${tag}: the columns stop growing at the widest (620), the main panel stays 390`, widths[0] === 390 && widths.slice(1).every((x) => x === 620), JSON.stringify(widths));
   }
   // The wheel over a panel scrolls that panel alone.
   await p.mouse.move(cs[1].left + 100, 500); await p.mouse.wheel(0, 500); await p.waitForTimeout(400);
@@ -66,31 +68,51 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1200]]) {
   await ctx.close();
 }
 
+// ---- no layout shift while the page loads: the panels the Deck is first drawn with are at their width from the first frame
+{
+  const ctx = await b.newContext({ viewport: { width: 1600, height: 900 } });
+  const p = await ctx.newPage();
+  await p.addInitScript(() => {
+    window.__seen = [];
+    const sample = () => {
+      const w = [...document.querySelectorAll('.bl-deck-row > .bl-deck-panel')].map((c) => Math.round(c.getBoundingClientRect().width));
+      if (w.length) window.__seen.push(w.join(','));
+      if (performance.now() < 1500) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  await p.goto(url); await p.waitForSelector('.bl-deck-panel', { state: 'attached' }); await p.waitForTimeout(1800);
+  const seen = [...new Set(await p.evaluate(() => window.__seen))];
+  check('the panels are drawn at their width from the first frame (no growing from nothing at load)', seen.length === 1 && seen[0] === '390,390,390,390', JSON.stringify(seen));
+  await ctx.close();
+}
+
 // ---- resize (F4)
 {
   const { p, ctx } = await fresh(1280, 800);
+  check('the main panel has no handle: a divider after each column and none after it (3 of 4 panels)', (await p.locator('.bl-deck-separator').count()) === 3 && (await p.evaluate(() => document.querySelector('.bl-deck-row > .bl-deck-panel').nextElementSibling?.classList.contains('bl-deck-separator'))) === false, '');
   const sep = p.locator('.bl-deck-separator').first();
   check('the divider is a separator with its range and a label', (await sep.getAttribute('role')) === 'separator' && (await sep.getAttribute('aria-orientation')) === 'vertical' && (await sep.getAttribute('aria-label'))?.startsWith('Resize'), String(await sep.getAttribute('aria-label')));
   const box = (await p.locator('.bl-deck-separator').first().boundingBox());
-  const before = (await panels(p))[0];
+  const before = (await cols(p))[0];
   await p.mouse.move(box.x + 4, 300); await p.mouse.down(); await p.mouse.move(box.x + 4 + 80, 300, { steps: 6 });
-  const during = (await panels(p))[0];
+  const during = (await cols(p))[0];
   check(`dragging the divider widens the panel live (${before.w} -> ${during.w})`, during.w === before.w + 80, JSON.stringify([before.w, during.w]));
   check('while it drags the row is marked and nothing else moved', await p.evaluate(() => document.querySelector('.bl-deck-row').hasAttribute('data-deck-resizing')), '');
   await p.mouse.up(); await p.waitForTimeout(200);
-  const done = (await panels(p))[0];
+  const done = (await cols(p))[0];
   check(`the width is kept when it ends (${done.w})`, done.w === before.w + 80 && !(await p.evaluate(() => document.querySelector('.bl-deck-row').hasAttribute('data-deck-resizing'))), JSON.stringify(done));
   await p.mouse.move(box.x + 4 + 80, 300); await p.mouse.down(); await p.mouse.move(box.x + 700, 300, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(200);
-  check('it never goes past the widest (620)', (await panels(p))[0].w === 620, String((await panels(p))[0].w));
+  check('it never goes past the widest (620)', (await cols(p))[0].w === 620, String((await cols(p))[0].w));
   await sep.focus();
   await p.keyboard.press('Home'); await p.waitForTimeout(150);
-  check('Home takes it to the narrowest (300)', (await panels(p))[0].w === 300, String((await panels(p))[0].w));
+  check('Home takes it to the narrowest (300)', (await cols(p))[0].w === 300, String((await cols(p))[0].w));
   await p.keyboard.press('ArrowRight'); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(150);
-  check('the arrow keys move it by 16 (300 -> 332)', (await panels(p))[0].w === 332 && (await sep.getAttribute('aria-valuenow')) === '332', `${(await panels(p))[0].w} ${await sep.getAttribute('aria-valuenow')}`);
+  check('the arrow keys move it by 16 (300 -> 332)', (await cols(p))[0].w === 332 && (await sep.getAttribute('aria-valuenow')) === '332', `${(await cols(p))[0].w} ${await sep.getAttribute('aria-valuenow')}`);
   await p.keyboard.press('Shift+ArrowRight'); await p.waitForTimeout(150);
-  check('Shift moves it by 64', (await panels(p))[0].w === 396, String((await panels(p))[0].w));
+  check('Shift moves it by 64', (await cols(p))[0].w === 396, String((await cols(p))[0].w));
   await p.reload(); await p.waitForSelector('.bl-deck-panel'); await p.waitForTimeout(400);
-  check('the width is saved and comes back', (await panels(p))[0].w === 396, String((await panels(p))[0].w));
+  check('the width is saved and comes back', (await cols(p))[0].w === 396, String((await cols(p))[0].w));
   await ctx.close();
 }
 
@@ -98,12 +120,13 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1200]]) {
 {
   const { p, ctx } = await fresh(1920, 1000);
   const start = await ids(p);
+  check('the main panel has no grip: three grips for the four panels, none moves the main panel', (await p.locator('.bl-deck-handle').count()) === 3 && (await p.locator('.bl-deck-panel').first().locator('.bl-deck-handle').count()) === 0, '');
   const handle = p.locator('.bl-deck-handle').first();
   check('each panel has a grip named for it', (await handle.getAttribute('aria-label')) === `Reorder ${start[0]}`, String(await handle.getAttribute('aria-label')));
-  const hb = await handle.boundingBox(); const [first0, second, third] = await panels(p);
+  const hb = await handle.boundingBox(); const [first0, second, third] = await cols(p);
   await p.mouse.move(hb.x + 10, hb.y + 10); await p.mouse.down();
   await p.mouse.move(hb.x + 10 + (second.left - first0.left) * 0.75, hb.y + 10, { steps: 5 });
-  const mid = await p.evaluate(() => [...document.querySelectorAll('.bl-deck-row > .bl-deck-panel')].map((c) => [c.dataset.deckId, c.style.transform, c.style.zIndex]));
+  const mid = await p.evaluate(() => [...document.querySelectorAll('.bl-deck-row > .bl-deck-panel')].slice(1).map((c) => [c.dataset.deckId, c.style.transform, c.style.zIndex]));
   check('dragging a grip moves the panel with the pointer and the others make way', mid[0][1].startsWith('translateX(') && mid[0][2] === '3' && mid[1][1].startsWith('translateX(-'), JSON.stringify(mid));
   await p.mouse.move(hb.x + 10 + (third.left - first0.left) + 10, hb.y + 10, { steps: 5 });
   await p.mouse.up(); await p.waitForTimeout(500);
@@ -141,7 +164,7 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1200]]) {
   await p.waitForTimeout(1300);
   const added = await panels(p);
   check(`a new panel comes in from nothing (${growing?.w}px at 80 ms, then ${added.at(-1)?.w})`, growing && growing.w < 300 && added.at(-1).w === 390, JSON.stringify(growing));
-  check('Add panel adds one at the end', added.length === 4, JSON.stringify(added.map((c) => c.id)));
+  check('Add panel adds one at the end (after the three columns, the main panel stays first)', added.length === 5 && added[0].id === 'main', JSON.stringify(added.map((c) => c.id)));
   const row = await p.evaluate(() => { const r = document.querySelector('.bl-deck-row'); const c = [...document.querySelectorAll('.bl-deck-panel')].at(-1).getBoundingClientRect(); const b = r.getBoundingClientRect(); return { scrollLeft: Math.round(r.scrollLeft), visible: c.left >= b.left - 1 && c.right <= b.right + 1 }; });
   check('the new panel is scrolled into view', row.scrollLeft > 0 && row.visible, JSON.stringify(row));
   // The settings: a dialog.
@@ -156,12 +179,12 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1200]]) {
   const going = await p.evaluate(() => { const c = document.querySelector('.bl-deck-ghost[data-closing]'); return c ? Math.round(c.getBoundingClientRect().width) : null; });
   check(`a panel that goes narrows and is still there at 150 ms (${going}px)`, going !== null && going < 390, String(going));
   await p.waitForTimeout(800);
-  check('the picture of the removed panel is gone and the panel with it', (await p.locator('.bl-deck-ghost').count()) === 0 && (await panels(p)).length === 3, JSON.stringify(await ids(p)));
+  check('the picture of the removed panel is gone and the panel with it', (await p.locator('.bl-deck-ghost').count()) === 0 && (await cols(p)).length === 3, JSON.stringify(await ids(p)));
   for (let i = 0; i < 2; i++) {
     await p.waitForTimeout(500); await gear(0).click(); await p.waitForTimeout(400);
     await p.getByRole('dialog').getByText('Remove panel').click(); await p.waitForTimeout(900);
   }
-  check('the last panel stays (its Remove is off)', (await panels(p)).length === 1, JSON.stringify(await ids(p)));
+  check('the last column stays (its Remove is off); the main panel is not one of them', (await cols(p)).length === 1 && (await panels(p)).length === 2, JSON.stringify(await ids(p)));
   await ctx.close();
 }
 
@@ -214,30 +237,57 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1200]]) {
   await ctx.close();
 }
 
-// ---- each panel's own history (F2)
+// ---- the main panel is the page's stack; each column has a history of its own (F2)
 {
   const { p, ctx } = await fresh(1920, 1000);
   const titles = async () => (await panels(p)).map((c) => c.title);
-  check('each panel starts from its source', JSON.stringify(await titles()) === JSON.stringify(['Home', 'List', 'List']), JSON.stringify(await titles()));
-  const url0 = await p.evaluate(() => location.pathname);
-  await p.locator('.bl-deck-panel').nth(1).getByText('Open detail').click(); await p.waitForTimeout(400);
-  check('a press in a panel goes to that panel alone', JSON.stringify(await titles()) === JSON.stringify(['Home', 'Detail List', 'List']), JSON.stringify(await titles()));
-  check('the page\'s address does not follow', (await p.evaluate(() => location.pathname)) === url0, await p.evaluate(() => location.pathname));
-  await p.locator('.bl-deck-panel').nth(2).getByText('Open detail').click(); await p.waitForTimeout(400);
-  check('another panel navigates on its own', JSON.stringify(await titles()) === JSON.stringify(['Home', 'Detail List', 'Detail List']), JSON.stringify(await titles()));
-  await p.locator('.bl-deck-panel').nth(1).locator('.bl-top-toolbar-back').click(); await p.waitForTimeout(400);
-  check('Back in a panel goes back in that panel alone', JSON.stringify(await titles()) === JSON.stringify(['Home', 'List', 'Detail List']), JSON.stringify(await titles()));
+  const navs = () => p.evaluate(() => [...document.querySelectorAll('.bl-navigation-stack')].map((s) => s.dataset.navigation));
   const path = () => p.evaluate(() => [...document.querySelectorAll('.bl-text')].find((e) => e.textContent?.startsWith('path:'))?.textContent);
-  check('the pathname is the active panel\'s screen (the first panel: Home, "/")', (await path()) === 'path:/', String(await path()));
+  const addr = () => p.evaluate(() => location.pathname);
+  check('one page stack (the main panel\'s) and one for each column: the app\'s stack is mounted once, none hidden beside it', JSON.stringify(await navs()) === JSON.stringify(['page', 'panel:deck-1#0', 'panel:deck-2#0', 'panel:deck-3#0']), JSON.stringify(await navs()));
+  check('the page stack is inside the first panel', await p.evaluate(() => document.querySelector('.bl-deck-row > .bl-deck-panel').querySelector('[data-navigation="page"]') !== null));
+  check('each panel starts from its source (the main panel from the root)', JSON.stringify(await titles()) === JSON.stringify(['Home', 'List', 'List', 'List']), JSON.stringify(await titles()));
+  const hist0 = await p.evaluate(() => history.length);
+  await p.locator('.bl-deck-panel').nth(1).getByText('Open detail').click(); await p.waitForTimeout(400);
+  check('a press in a column goes to that column alone', JSON.stringify(await titles()) === JSON.stringify(['Home', 'Detail List', 'List', 'List']), JSON.stringify(await titles()));
+  check('the address and the browser\'s history do not follow a column', (await addr()) === '/' && (await p.evaluate(() => history.length)) === hist0, `${await addr()} ${await p.evaluate(() => history.length)} / ${hist0}`);
+  await p.locator('.bl-deck-panel').nth(2).getByText('Open detail').click(); await p.waitForTimeout(400);
+  check('another column navigates on its own', JSON.stringify(await titles()) === JSON.stringify(['Home', 'Detail List', 'Detail List', 'List']), JSON.stringify(await titles()));
+  await p.locator('.bl-deck-panel').nth(1).locator('.bl-top-toolbar-back').click(); await p.waitForTimeout(400);
+  check('Back in a column goes back in that column alone', JSON.stringify(await titles()) === JSON.stringify(['Home', 'List', 'Detail List', 'List']) && (await addr()) === '/', JSON.stringify(await titles()));
+  check('the pathname is the main panel\'s screen ("/")', (await path()) === 'path:/', String(await path()));
+  // A press in the main panel goes to the main panel, and the address follows it.
   await p.locator('.bl-deck-panel').nth(0).getByText('Open detail').click(); await p.waitForTimeout(400);
-  check('the active panel moves it (/detail/Home)', (await path()) === 'path:/detail/Home', String(await path()));
-  await p.locator('.bl-deck-panel').nth(0).locator('.bl-top-toolbar-back').click(); await p.waitForTimeout(400);
+  check('a press in the main panel moves the main panel and the address (/detail/Home)', (await path()) === 'path:/detail/Home' && (await addr()) === '/detail/Home' && JSON.stringify(await titles()) === JSON.stringify(['Detail Home', 'List', 'Detail List', 'List']), `${await path()} ${await addr()} ${JSON.stringify(await titles())}`);
+  check('a new entry of the browser\'s history', (await p.evaluate(() => history.length)) === hist0 + 1);
+  // The sidebar is outside every panel: its press goes to the main panel even right after a column was used.
+  await p.locator('.bl-deck-panel').nth(3).getByText('Open detail').click(); await p.waitForTimeout(400);
+  await p.getByText('Sidebar list').click(); await p.waitForTimeout(400);
+  check('a press on the sidebar goes to the main panel, not to the column last used', JSON.stringify(await titles()) === JSON.stringify(['List', 'List', 'Detail List', 'Detail List']) && (await addr()) === '/list', `${JSON.stringify(await titles())} ${await addr()}`);
+  // The browser's Back and Forward move the main panel.
+  await p.goBack(); await p.waitForTimeout(500);
+  check('the browser\'s Back moves the main panel alone', (await addr()) === '/detail/Home' && JSON.stringify(await titles()) === JSON.stringify(['Detail Home', 'List', 'Detail List', 'Detail List']), `${await addr()} ${JSON.stringify(await titles())}`);
+  await p.goForward(); await p.waitForTimeout(500);
+  check('and Forward', (await addr()) === '/list' && (await titles())[0] === 'List', `${await addr()} ${JSON.stringify(await titles())}`);
+  await p.locator('.bl-deck-panel').nth(0).locator('.bl-top-toolbar-back').click(); await p.waitForTimeout(500);
   const before = (await panels(p)).length;
   await p.locator('.bl-deck-panel').nth(1).getByText('Open beside').click(); await p.waitForTimeout(900);
   const after = await panels(p);
-  check('a link with newPanel opens its route in a new panel at the end', after.length === before + 1 && after.at(-1).title === 'Detail beside', JSON.stringify(after.map((c) => c.title)));
+  check('a link with newPanel opens its route in a new column at the end', after.length === before + 1 && after.at(-1).title === 'Detail beside', JSON.stringify(after.map((c) => c.title)));
   await p.reload(); await p.waitForSelector('.bl-deck-panel'); await p.waitForTimeout(500);
-  check('each panel\'s history is saved and comes back', JSON.stringify(await titles()) === JSON.stringify(['Home', 'List', 'Detail List', 'Detail beside']), JSON.stringify(await titles()));
+  check('each column\'s history is saved and comes back; the main panel is the address\'s', JSON.stringify((await titles()).slice(1)) === JSON.stringify(['List', 'Detail List', 'Detail List', 'Detail beside']), JSON.stringify(await titles()));
+  await ctx.close();
+}
+
+// ---- the main panel's engagement panel: it opens under the main panel, in the same panel
+{
+  const { p, ctx } = await fresh(1920, 1000);
+  await p.locator('.bl-deck-panel').nth(0).getByText('Open split').click(); await p.waitForTimeout(900);
+  const parts = await p.evaluate(() => [...document.querySelector('.bl-deck-row > .bl-deck-panel').querySelectorAll(':scope > .bl-deck-part:not(.bl-deck-ghost)')].map((c) => ({ h: Math.round(c.getBoundingClientRect().height), close: !!c.querySelector('button[aria-label="Close"]'), grip: !!c.querySelector('.bl-deck-handle') })));
+  check('the main panel splits: two cards, the second with a close and no grip, the first with neither', parts.length === 2 && parts[1].close && !parts[1].grip && !parts[0].close && !parts[0].grip, JSON.stringify(parts));
+  check('the main panel stays 390 wide', Math.round((await panels(p))[0].w) === 390);
+  await p.locator('.bl-deck-panel').nth(0).locator('button[aria-label="Close"]').click(); await p.waitForTimeout(900);
+  check('and closes the same way', (await p.evaluate(() => document.querySelector('.bl-deck-row > .bl-deck-panel').querySelectorAll(':scope > .bl-deck-part:not(.bl-deck-ghost)').length)) === 1);
   await ctx.close();
 }
 
@@ -246,7 +296,7 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1300], [1280, 500]]) {
   const { p, ctx } = await fresh(w, h);
   const tag = `mentionlike ${w}x${h}`;
   const cs = await panels(p);
-  check(`${tag}: each panel is as tall as the window less the gaps (${cs.map((c) => c.h).join(',')})`, cs.length === 3 && cs.every((c) => c.top === 8 && c.h === h - 16), JSON.stringify(cs));
+  check(`${tag}: each panel is as tall as the window less the gaps (${cs.map((c) => c.h).join(',')})`, cs.length === 4 && cs.every((c) => c.top === 8 && c.h === h - 16), JSON.stringify(cs));
   check(`${tag}: the document has no bar`, await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight));
   const side = await p.evaluate(() => { const c = document.querySelector('[data-bl-id="app-shell-column"]'); return { scroll: c.scrollHeight, client: c.clientHeight, overflow: getComputedStyle(c).overflowY, h: Math.round(c.getBoundingClientRect().height) }; });
   check(`${tag}: the sidebar ${h < 640 ? 'scrolls inside itself (taller than the window)' : 'fits, the column as tall as the window'}`, h < 640 ? side.scroll > side.client && side.overflow === 'auto' && side.h === h : side.scroll <= side.client + 1 && side.h === h, JSON.stringify(side));
@@ -267,22 +317,32 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1300], [1280, 500]]) {
 
 // ---- sync: a snapshot from elsewhere
 {
-  const { p, ctx } = await fresh(1920, 1000);
+  // 1100 wide: a column's width is its basis, and it takes the room that is left up to 620, so 500 is only seen where there is no more room than that
+  const { p, ctx } = await fresh(1100, 1000);
   await p.evaluate(() => { document.querySelectorAll('.bl-deck-panel').forEach((c) => { c.__kept = c.dataset.deckId; }); });
   await p.getByText('Apply remote').click(); await p.waitForTimeout(900);
   const state = await p.evaluate(() => [...document.querySelectorAll('.bl-deck-row > .bl-deck-panel:not(.bl-deck-ghost)')].map((c) => ({ id: c.dataset.deckId, w: Math.round(c.getBoundingClientRect().width), kept: c.__kept ?? null })));
-  check('a snapshot from elsewhere replaces the panels with the ones it names, at its widths', state.length === 1 && state[0].id === 'deck-1' && state[0].w === 500, JSON.stringify(state));
-  check('a panel it names that was there is the same one on the screen (not drawn again)', state[0]?.kept === 'deck-1', JSON.stringify(state));
+  check('a snapshot from elsewhere replaces the columns with the ones it names, at its widths; the main panel stays', state.length === 2 && state[0].id === 'main' && state[0].w === 390 && state[1].id === 'deck-1' && state[1].w === 500, JSON.stringify(state));
+  check('a column it names that was there is the same one on the screen (not drawn again), and so is the main panel', state[1]?.kept === 'deck-1' && state[0]?.kept === 'main', JSON.stringify(state));
   await p.reload(); await p.waitForSelector('.bl-deck-panel'); await p.waitForTimeout(500);
-  check('and it is saved as the Deck\'s own', (await panels(p)).length === 1 && (await panels(p))[0].w === 500, JSON.stringify(await panels(p)));
+  check('and it is saved as the Deck\'s own', (await panels(p)).length === 2 && (await panels(p))[1].w === 500, JSON.stringify(await panels(p)));
   await ctx.close();
 }
 
-// ---- compact: no Deck
+// ---- compact: no Deck, and nothing of it drawn
 {
-  const { p, ctx } = await fresh(390, 844);
-  const state = await p.evaluate(() => ({ deck: [...document.querySelectorAll('.bl-deck-row')].filter((e) => e.getBoundingClientRect().width > 0).length, titles: [...document.querySelectorAll('.bl-top-toolbar-title-line')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.textContent) }));
-  check('390: no Deck, the main screen alone', state.deck === 0 && JSON.stringify(state.titles) === '["Home"]', JSON.stringify(state));
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await ctx.newPage();
+  await p.goto(url); await p.waitForSelector('.bl-navigation-stack', { state: 'attached' }); await p.waitForTimeout(500);
+  const state = await p.evaluate(() => ({ panels: document.querySelectorAll('.bl-deck-panel').length, navs: [...document.querySelectorAll('.bl-navigation-stack')].map((s) => s.dataset.navigation), titles: [...document.querySelectorAll('.bl-top-toolbar-title-line')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.textContent) }));
+  check('390: no Deck drawn at all (no panel, no column stack), the main screen alone, in its stack: the page\'s', state.panels === 0 && JSON.stringify(state.navs) === '["page"]' && JSON.stringify(state.titles) === '["Home"]', JSON.stringify(state));
+  // Crossing `lg` in either direction draws the Deck or takes it away, and the page's stack is one at each size.
+  await p.setViewportSize({ width: 1400, height: 900 }); await p.waitForTimeout(800);
+  const wide = await p.evaluate(() => ({ panels: document.querySelectorAll('.bl-deck-row > .bl-deck-panel').length, navs: [...document.querySelectorAll('.bl-navigation-stack')].map((s) => s.dataset.navigation) }));
+  check('resized to 1400: the Deck is drawn, the page stack once, in the first panel', wide.panels === 4 && wide.navs.filter((n) => n === 'page').length === 1 && wide.navs.length === 4, JSON.stringify(wide));
+  await p.setViewportSize({ width: 800, height: 900 }); await p.waitForTimeout(800);
+  const narrow = await p.evaluate(() => ({ panels: document.querySelectorAll('.bl-deck-panel').length, navs: [...document.querySelectorAll('.bl-navigation-stack')].map((s) => s.dataset.navigation) }));
+  check('and back to 800: the Deck is gone, the page stack once', narrow.panels === 0 && JSON.stringify(narrow.navs) === '["page"]', JSON.stringify(narrow));
   await ctx.close();
 }
 await b.close(); server.close();

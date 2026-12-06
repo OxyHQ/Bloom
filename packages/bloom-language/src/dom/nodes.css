@@ -2791,9 +2791,10 @@ body:has(> #root > .bl-chat-shell) {
 .bl-deck-row > .bl-deck-panel:first-child {
   margin-inline-start: 0;
 }
-/* A panel comes in from nothing, and goes out to nothing (its inert picture, `ghosts` in `deck.ts`). */
+/* A panel comes in from nothing, and goes out to nothing (its inert picture, `ghosts` in `deck.ts`). Only in a row that is ready (`data-deck-ready`, set once the row has
+   been drawn): the panels a row is first drawn with are there from the first frame, never growing from nothing (no layout shift while the page loads). */
 @starting-style {
-  .bl-deck-panel {
+  .bl-deck-row[data-deck-ready] > .bl-deck-panel {
     flex-basis: 0px;
     max-width: 0px;
     margin-inline-start: 0;
@@ -2801,7 +2802,7 @@ body:has(> #root > .bl-chat-shell) {
   }
 }
 @starting-style {
-  .bl-deck-panel.bl-deck-ghost {
+  .bl-deck-row[data-deck-ready] > .bl-deck-panel.bl-deck-ghost {
     flex-basis: var(--bl-pw, 390px);
     max-width: var(--bl-pmax, none);
     margin-inline-start: var(--bl-panel-gap);
@@ -2846,13 +2847,13 @@ body:has(> #root > .bl-chat-shell) {
   margin-block-start: var(--bl-panel-gap);
 }
 @starting-style {
-  .bl-deck-part {
+  .bl-deck-row[data-deck-ready] .bl-deck-part {
     flex-grow: 0.0001;
     opacity: 0;
   }
 }
 @starting-style {
-  .bl-deck-part.bl-deck-ghost {
+  .bl-deck-row[data-deck-ready] .bl-deck-part.bl-deck-ghost {
     flex-grow: var(--bl-part-w, 1);
     opacity: 1;
   }

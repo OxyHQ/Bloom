@@ -22,10 +22,13 @@
 //   bounded, each card is a clipped box that holds its screen's scroller. The same card Gemies' shell draws (`--bl-panel-*`).
 // - **Slots** (the extension point, no fork): `sidebar`, `main`, `context` (`none` for none) and `bar` (`none` for none); each a
 //   screen, or a stack of screens.
-// - **Deck** (`deck`: BloomUI's `Deck`, docs/adr/0008-deck.md): several different panels side by side. From `lg` it takes the place of `main`, in the room
-//   beside the sidebar (which keeps its width), and the page has no vertical bar: each panel is a card that holds its own screen, scroller and soft edge, and
-//   the Deck scrolls across when they do not fit. There is no context panel with a Deck. Below `lg` there is no Deck: `main` is the screen, as the
-//   compact window always is.
+// - **Deck** (`deck`: a builder of BloomUI's `Deck`, docs/adr/0008-deck.md): several different panels side by side. From `lg` (`Viewport.shared.wide`) the shell is bounded
+//   and the Deck takes the room beside the sidebar (which keeps its width): the page has no vertical bar, each panel is a card that holds its own screen, scroller and
+//   soft edge, and the Deck scrolls across when they do not fit. `main` is not drawn twice: it is the Deck's FIRST panel (its `footer` too), the one mount of the app's
+//   stack, which keeps the address bar. There is no context panel with a Deck. Below `lg` there is no Deck, and nothing of it is drawn: `main` is the screen, as the
+//   compact window always is. The builder is a closure so that a Deck is made only where it is drawn.
+
+import Deck
 
 /// How the shell is presented: where its columns sit. The behaviour is the same in each.
 public enum ShellStyle {
@@ -92,8 +95,9 @@ public struct AppShell: View {
   public var footer: View? = none
   /// The compact tabs, at the bottom of a window narrower than `lg`; `none` for none.
   public var bar: View? = none
-  /// BloomUI's `Deck`: from `lg` it takes the place of `main` (a Deck of panels, each with its own screen); `none` for none. A Deck needs `scroll: .bounded`.
-  public var deck: View? = none
+  /// BloomUI's `Deck`, as a builder: from `lg` the shell draws it in the room beside the sidebar, with `main` (and `footer`) as its first panel and its own panels after it;
+  /// `none` for none. A shell with a Deck is bounded from `lg` by itself.
+  public var deck: (() -> View)? = none
   /// Whether the compact drawer is open (the sidebar over the screen).
   @Binding var drawerOpen: Bool
   /// The sidebar's width, in points.
@@ -107,9 +111,14 @@ public struct AppShell: View {
   /// The room between the window's edge and the panels (a space token): a framed panel keeps it from each edge. Mention's is 8 (`gutter={8}`), Bloom's own 12.
   public var gutter: Space = .md
 
-  /// Whether the panels are bounded viewports: only when asked for (a Deck, a split).
+  private let viewport = Viewport.shared
+
+  /// Whether the Deck is drawn: one is given and the window is `lg` wide or more. Below it `main` is the screen and the Deck is never made.
+  func decked() -> Bool { deck != none && viewport.wide }
+
+  /// Whether the panels are bounded viewports: when asked for (a split) and with a Deck (from `lg`).
   func bounded() -> Bool {
-    if let scroll { scroll == .bounded } else { false }
+    if decked() { true } else if let scroll { scroll == .bounded } else { false }
   }
 
   /// A side column: out of the compact window, in flow from `lg`. Bounded, a cell the height of the window holding a screen;
@@ -165,21 +174,24 @@ public struct AppShell: View {
     }
   }
 
-  /// The Deck: the room that is left from `lg` (out of the compact window), the Deck scrolling across inside it. It is a function that takes the view, so the shell
-  /// draws the Deck once: a `View?` prop is built each time it is read.
-  func deckColumn(_ view: View) -> View {
-    VStack(spacing: .none) { view.grow() }.grow().shrink(.normal).hidden().when(.lg) { v in v.hidden(false) }
+  /// The Deck: the room that is left, the Deck scrolling across inside it. The main panel (the screen and its footer) is what the Deck draws first (`deckLeading`): it is
+  /// built there, once, and this is the only place it is drawn in a shell with a Deck.
+  func deckColumn(_ build: () -> View) -> View {
+    VStack(spacing: .none) { build().grow() }
+      .grow()
+      .shrink(.normal)
+      .environment(deckLeadingOn, true)
+      .environment(deckLeading, { ShellMain(main: main, footer: footer, bounded: true) })
   }
 
   /// The columns of a window from `lg`; in a compact one only the main panel shows. A shell of the main panel alone adds
   /// no column: the screen draws its own.
   func columns() -> View {
-    if let deck {
+    if let build = deck, viewport.wide {
+      // From `lg`: the sidebar and the Deck, whose first panel is `main`. Below it this branch is not drawn (the Deck is never made), and `main` is `panel()`'s.
       HStack(spacing: .none) {
         if let sidebar { column(sidebar, navWidth) }
-        // Compact: the main panel alone. From `lg` the Deck takes its place and the room that is left (it scrolls across inside it).
-        panel().when(.lg) { v in v.hidden() }
-        deckColumn(deck)
+        deckColumn(build)
       }
       .frame(width: .full)
       .grow()

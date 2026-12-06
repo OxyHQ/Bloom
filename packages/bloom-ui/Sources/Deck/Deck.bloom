@@ -5,12 +5,17 @@
 //       defaults: [DeckPanelState(id: "deck-0", source: "/explore"), DeckPanelState(id: "deck-1", source: "/feeds/view?descriptor=trending")],
 //     )
 //
-//     AppShell(style: .docked, presentation: .framed, scroll: .bounded, sidebar: …, main: routedScreen, deck: Deck(
+//     AppShell(presentation: .framed, sidebar: …, main: routedScreen, deck: { Deck(
 //       state: deck,
 //       title: { panel in sourceTitle(panel.source) },
 //       screen: { part in NavigationStack(root: Route.home) { route in RouteScreen(route: route) } },
 //       add: AddPanelButton(),
-//     ))
+//     ) })
+//
+// The shell's own main screen is the Deck's FIRST panel (`deckLeading`: AppShell puts it there): the one mount of the app's page stack, a card like the others, fixed
+// (the panel width, no handle, no grip, no gear) and never saved, which owns the address bar, the browser's Back and Forward and every press from outside a panel (the
+// sidebar). The panels of `state` are the saved columns after it, each with a history of its own that never touches the address. Below `lg` (`Viewport.shared.wide`) the
+// shell draws no Deck: its main panel alone.
 //
 // What the app declares: the panels' sources (paths of its own routes), what draws a screen (a `NavigationStack`, which keeps the panel's own history because the Deck draws
 // it inside a `NavigationPanel`), the add action, and, if it wants, the options of its own in a panel's settings (`settings:`). What the Deck owns: the state (`DeckState`: the
@@ -39,8 +44,6 @@ public struct DeckPanelRecord: Codable, Equatable {
   public var source: String
   public var width: Double = 390.0
   public var resizable: Bool = true
-  public var flexible: Bool = true
-  public var controls: Bool = true
   public var appearance: String = "solid"
   public var parts: [DeckPartRecord] = []
 }
@@ -86,29 +89,23 @@ public final class DeckPanelState {
   public var width: Double
   /// Whether it can be resized (its handle works).
   public var resizable: Bool
-  /// Whether it takes its share of the room that is left, up to the Deck's widest (its width is its basis); `false` is a fixed panel (the app's main panel).
-  public var flexible: Bool
-  /// Whether the panel has the grip and the settings button in its toolbars; the app's main panel has none, as in the original.
-  public var controls: Bool
   /// `solid` (the cards have the panel's fill) or `plain` (none).
   public var appearance: String
   /// Its screens, in order: one, or two while an engagement panel is open on it.
   public var parts: [DeckPartState]
 
-  public init(id: String, source: String, width: Double = 390.0, resizable: Bool = true, flexible: Bool = true, controls: Bool = true) {
+  public init(id: String, source: String, width: Double = 390.0, resizable: Bool = true) {
     self.id = id
     self.source = source
     self.width = width
     self.resizable = resizable
-    self.flexible = flexible
-    self.controls = controls
     self.appearance = "solid"
     self.parts = [DeckPartState(id: "\(id)#0", source: source)]
   }
 
   func record() -> DeckPanelRecord {
     DeckPanelRecord(
-      id: id, source: source, width: width, resizable: resizable, flexible: flexible, controls: controls, appearance: appearance,
+      id: id, source: source, width: width, resizable: resizable, appearance: appearance,
       parts: parts.filter { p in !p.transient }.map { p in p.record() },
     )
   }
@@ -117,9 +114,13 @@ public final class DeckPanelState {
 /// The Deck's state: its panels in order, the active one, and the room for one more. Saved under `key` on every change, and read back when it is made.
 @Observable
 public final class DeckState {
-  public let key: String
+  public private(set) var key: String
+  /// The saved columns, in order. The shell's main screen is not one of them: it is the panel before them (`leading`).
   public var panels: [DeckPanelState]
-  /// The panel the address bar and a bare `push` follow; the one last added.
+  /// The first panel, the shell's main screen (`deckLeading`): fixed at the panel width, never saved, not in `panels`. It is here for what a panel has besides its screen: the
+  /// engagement panel that opens under it (`openSplit(host: "main", …)`).
+  public let leading: DeckPanelState
+  /// The column the person last added or went to (what `apply` and `remove` keep). The address bar is the leading panel's when there is one; with none, this panel's.
   public var active: String? = none
   /// A panel to scroll into view: `revealId`, once for each `revealKey`.
   public var revealId: String? = none
@@ -128,7 +129,8 @@ public final class DeckState {
   public let minWidth: Double
   public let maxWidth: Double
   public let panelWidth: Double
-  private let defaults: [DeckPanelState]
+  /// The panels it starts with (as saved data: the states of a Deck in use are changed, these are not).
+  private let defaults: [DeckPanelRecord]
   private var counter: Int = 0
   /// Called with the snapshot each time the Deck saves it: the app's sync (the account's copy) takes it from here.
   @ObservationIgnored public var onSave: ((DeckSnapshot) -> Unit)? = none
@@ -147,24 +149,40 @@ public final class DeckState {
     self.minWidth = minWidth
     self.maxWidth = maxWidth
     self.panelWidth = panelWidth
-    self.defaults = defaults
+    self.defaults = defaults.map { p in p.record() }
+    self.leading = DeckPanelState(id: "main", source: "/", width: panelWidth, resizable: false)
     self.panels = defaults
     self.active = defaults.first?.id
-    if let saved = KeyValueStore(name: "bloom.deck").value(DeckSnapshot.self, for: key) {
-      let kept = saved.panels.map { r in
-        let panel = DeckPanelState(id: r.id, source: r.source, width: min(maxWidth, max(minWidth, r.width)), resizable: r.resizable, flexible: r.flexible, controls: r.controls)
-        panel.appearance = r.appearance == "plain" ? "plain" : "solid"
-        if !r.parts.isEmpty {
-          panel.parts = r.parts.map { q in DeckPartState(id: q.id, source: q.source, history: q.history, weight: q.weight) }
-        }
-        return panel
+    load()
+  }
+
+  /// The workspace saved under `key`, else the defaults.
+  private func load() {
+    let saved = KeyValueStore(name: "bloom.deck").value(DeckSnapshot.self, for: key)
+    let records = saved?.panels ?? []
+    let from = records.isEmpty ? defaults : records
+    let kept = from.map { r in
+      let panel = DeckPanelState(id: r.id, source: r.source, width: min(maxWidth, max(minWidth, r.width)), resizable: r.resizable)
+      panel.appearance = r.appearance == "plain" ? "plain" : "solid"
+      if !r.parts.isEmpty {
+        panel.parts = r.parts.map { q in DeckPartState(id: q.id, source: q.source, history: q.history, weight: q.weight) }
       }
-      if !kept.isEmpty {
-        self.panels = kept
-        self.active = kept.contains { p in p.id == saved.active } ? saved.active : kept.first?.id
-        self.counter = saved.next
-      }
+      return panel
     }
+    panels = kept
+    active = kept.contains { p in p.id == saved?.active } ? saved?.active : kept.first?.id
+    counter = records.isEmpty ? 0 : (saved?.next ?? 0)
+  }
+
+  /// Takes the workspace saved under another key (the defaults when none): another viewer's, whose columns replace these. What is open on the old one stays saved under it;
+  /// an engagement panel closes (they are not shared between accounts). Nothing is saved or sent for the change itself.
+  public func use(_ next: String) {
+    if next == key { return }
+    key = next
+    closeSplits()
+    applying = true
+    load()
+    applying = false
   }
 
   /// The Deck as plain data: what is saved under its key, and what a sync sends. An engagement panel is not in it.
@@ -188,11 +206,9 @@ public final class DeckState {
     var next: [DeckPanelState] = []
     for r in received.panels {
       let width = min(maxWidth, max(minWidth, r.width))
-      let panel = find(r.id) ?? DeckPanelState(id: r.id, source: r.source, width: width, resizable: r.resizable, flexible: r.flexible, controls: r.controls)
+      let panel = find(r.id) ?? DeckPanelState(id: r.id, source: r.source, width: width, resizable: r.resizable)
       panel.width = width
       panel.resizable = r.resizable
-      panel.flexible = r.flexible
-      panel.controls = r.controls
       panel.appearance = r.appearance == "plain" ? "plain" : "solid"
       if !r.parts.isEmpty {
         let open = panel.parts.filter { p in p.transient }
@@ -219,11 +235,15 @@ public final class DeckState {
   /// The last panel stays: a Deck is never empty.
   public var canRemove: Bool { panels.count > 1 }
 
-  public func find(_ id: String) -> DeckPanelState? { panels.first { p in p.id == id } }
+  /// The panel `id` names: a saved column, or the leading one.
+  public func find(_ id: String) -> DeckPanelState? {
+    if id == leading.id { return leading }
+    return panels.first { p in p.id == id }
+  }
 
   /// The screen `id` names, in whichever panel holds it.
   public func findPart(_ id: String) -> DeckPartState? {
-    for panel in panels {
+    for panel in [leading] + panels {
       if let part = panel.parts.first(where: { p in p.id == id }) { return part }
     }
     return none
@@ -231,7 +251,7 @@ public final class DeckState {
 
   /// The panel that holds the screen `id`.
   public func panelOf(_ partId: String) -> DeckPanelState? {
-    panels.first { panel in panel.parts.contains { p in p.id == partId } }
+    ([leading] + panels).first { panel in panel.parts.contains { p in p.id == partId } }
   }
 
   /// The screen after `id` in its panel.
@@ -284,7 +304,7 @@ public final class DeckState {
   public func resize(_ id: String, to width: Double) {
     guard let panel = find(id) else { return }
     // The width is the panel's basis: as in the original, a resized panel still takes its share of the room that is left (the others do too), so widths settle once the
-    // window has room to spare; `flexible: false` is only what the app makes of a fixed panel.
+    // window has room to spare.
     panel.width = min(maxWidth, max(minWidth, width))
     save()
   }
@@ -320,7 +340,6 @@ public final class DeckState {
   public func reset(_ id: String) {
     guard let panel = find(id) else { return }
     panel.width = panelWidth
-    panel.flexible = true
     panel.resizable = true
     panel.appearance = "solid"
     for part in panel.parts { part.history = none }
@@ -350,7 +369,7 @@ public final class DeckState {
 
   /// Closes every engagement panel (an account that changes: they are not shared between accounts).
   public func closeSplits() {
-    for panel in panels { panel.parts = panel.parts.filter { p in !p.transient } }
+    for panel in [leading] + panels { panel.parts = panel.parts.filter { p in !p.transient } }
   }
 
   /// Two neighbouring screens traded room: the pair keeps its share of the panel, split as `before` and `after` say.
@@ -373,9 +392,7 @@ public struct DeckPanelActions: View {
   public var settings: ((DeckPanelState) -> View)? = none
 
   public var body: some View {
-    if panel.controls {
-      DeckPanelControls(state: state, panel: panel, title: title, settings: settings)
-    }
+    DeckPanelControls(state: state, panel: panel, title: title, settings: settings)
   }
 }
 
@@ -483,9 +500,91 @@ public let deckOpenSplit = EnvironmentKey(
 /// What a screen outside a Deck's panel gets for `deckOpenSplit`: nothing opens.
 public func noSplit(_ path: String) {}
 
+/// The Deck's first panel when the shell gives it one (`AppShell(deck:)` sets it around the Deck): a builder of the shell's main screen, drawn once, in a card of the
+/// row like the saved columns but fixed. Outside a shell, and where nothing sets it, there is no first panel.
+public let deckLeading = EnvironmentKey(
+  "deckLeading",
+  default: { DeckNoActions() },
+)
+
+/// Whether a first panel (`deckLeading`) is given: then the address bar and every bare press belong to its stack, and the saved columns keep their own histories apart.
+public let deckLeadingOn = EnvironmentKey(
+  "deckLeadingOn",
+  default: false,
+)
+
+/// Whether a view is drawn inside one of a Deck's panels, the first or a saved column (`@Environment(\.deckHosted)`): the screen opens an engagement panel with
+/// `deckOpenSplit` there, and goes to a page elsewhere.
+public let deckHosted = EnvironmentKey(
+  "deckHosted",
+  default: false,
+)
+
+/// One column of the Deck: its cards (a screen, and an engagement panel under it while one is open), at the panel's width. The first panel (`panel.id == state.leading.id`) draws
+/// `deckLeading` in its own card, fixed, and its stack is the page's; a saved column draws its `screen` in a `NavigationPanel` of its own, a history that is saved with it.
+struct DeckColumn: View {
+  public let state: DeckState
+  public let panel: DeckPanelState
+  public let title: (DeckPanelState) -> String
+  public let screen: (DeckPartState) -> View
+  public var settings: ((DeckPanelState) -> View)? = none
+  public let first: Bool
+  @Environment(\.deckLeading) private var leading
+  @Environment(\.deckLeadingOn) private var leadingOn
+
+  public var body: some View {
+    DeckPanel {
+      for part in panel.parts {
+        DeckPart {
+          if first && !part.transient {
+            VStack(spacing: .none) { leading() }
+              .environment(deckOpenSplit, { path in state.openSplit(host: panel.id, path: path) })
+              .grow()
+              .shrink(.normal)
+          } else {
+            NavigationPanel(
+              id: part.id,
+              // With a first panel the address bar is its stack's: the columns never own it.
+              active: { !leadingOn && state.active == panel.id },
+              source: part.source,
+              state: { part.history },
+              onChange: { h in state.navigate(part.id, h) },
+              openPanel: { path in state.add(path) },
+            ) {
+              screen(part)
+            }
+              .environment(deckPanelActions, { DeckScreenActions(state: state, panel: panel, part: part, title: title(panel), settings: settings) })
+              .environment(deckOpenSplit, { path in state.openSplit(host: panel.id, path: path) })
+              .grow()
+              .shrink(.normal)
+          }
+        }
+        .panelId(part.id)
+        .partWeight(part.weight)
+        .partTransient(part.transient)
+        .id(part.id)
+        if let next = state.partAfter(part.id) {
+          DeckPartSeparator()
+            .label("Resize \(title(panel))")
+            .onResizePair { before, after in state.resizePair(part.id, next.id, before, after) }
+            .id("\(part.id)-separator")
+        }
+      }
+    }
+    .panelId(panel.id)
+    .panelWidth(panel.width)
+    .panelGrow(!first)
+    .resizeRange(first ? panel.width : state.minWidth, first ? panel.width : state.maxWidth)
+    .deckActive(state.active == panel.id)
+    .deckAppearance(panel.appearance)
+    .label(title(panel))
+    .id(panel.id)
+  }
+}
+
 /// The Deck: its panels in a row that scrolls along itself, each a column of the width its state says, with a handle after each (resizable ones) and `add` (the app's "add a
 /// panel") at the end. `screen` draws what a screen shows (give it a `NavigationStack`: the panel's own history); `title` names a panel; `settings` is the app's options in a
-/// panel's settings.
+/// panel's settings. In a shell (`AppShell(deck:)`) the row starts with the shell's main screen (`deckLeading`), fixed, then the saved columns of `state`.
 public struct Deck: View {
   public let state: DeckState
   public let title: (DeckPanelState) -> String
@@ -495,48 +594,15 @@ public struct Deck: View {
   /// The room between the panels and from the window's edge, and the panels' corner radius, in points.
   public var gap: Double = 8.0
   public var radius: Double = 28.0
+  @Environment(\.deckLeadingOn) private var leadingOn
 
   public var body: some View {
     DeckRow {
+      if leadingOn {
+        DeckColumn(state: state, panel: state.leading, title: title, screen: screen, settings: settings, first: true)
+      }
       for panel in state.panels {
-        DeckPanel {
-          for part in panel.parts {
-            DeckPart {
-              NavigationPanel(
-                id: part.id,
-                active: { state.active == panel.id },
-                source: part.source,
-                state: { part.history },
-                onChange: { h in state.navigate(part.id, h) },
-                openPanel: { path in state.add(path) },
-              ) {
-                screen(part)
-              }
-                .environment(deckPanelActions, { DeckScreenActions(state: state, panel: panel, part: part, title: title(panel), settings: settings) })
-                .environment(deckOpenSplit, { path in state.openSplit(host: panel.id, path: path) })
-                .grow()
-                .shrink(.normal)
-            }
-            .panelId(part.id)
-            .partWeight(part.weight)
-            .partTransient(part.transient)
-            .id(part.id)
-            if let next = state.partAfter(part.id) {
-              DeckPartSeparator()
-                .label("Resize \(title(panel))")
-                .onResizePair { before, after in state.resizePair(part.id, next.id, before, after) }
-                .id("\(part.id)-separator")
-            }
-          }
-        }
-        .panelId(panel.id)
-        .panelWidth(panel.width)
-        .panelGrow(panel.flexible)
-        .resizeRange(state.minWidth, state.maxWidth)
-        .deckActive(state.active == panel.id)
-        .deckAppearance(panel.appearance)
-        .label(title(panel))
-        .id(panel.id)
+        DeckColumn(state: state, panel: panel, title: title, screen: screen, settings: settings, first: false)
         if panel.resizable {
           DeckSeparator()
             .resizeRange(state.minWidth, state.maxWidth)
@@ -547,6 +613,7 @@ public struct Deck: View {
       }
       if let add { DeckAdd { add } }
     }
+    .environment(deckHosted, true)
     .revealPanel(state.revealId, state.revealKey)
     .deckGap(gap)
     .deckRadius(radius)

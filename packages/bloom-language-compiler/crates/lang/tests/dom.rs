@@ -1616,6 +1616,17 @@ fn a_view_reading_the_viewport_is_subscribed_to_it() {
     assert!(out.code.contains("viewport$observed"), "{}", out.code);
 }
 
+/// The window being `lg` wide is observed too: a shell that draws a Deck only from `lg` is drawn again when the window crosses it.
+#[test]
+fn a_view_reading_the_wide_viewport_is_subscribed_to_it() {
+    let source = "public struct Shell: View {\n  private let viewport = Viewport.shared\n  public var body: some View {\n    if viewport.wide { Text(\"deck\") } else { Text(\"main\") }\n  }\n}\n";
+    let root = package("viewportwide", &[("Package.bloom", MANIFEST), ("Sources/Settings/Shell.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Shell.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("viewport$observed"), "{}", out.code);
+    assert!(out.code.contains(".wide"), "{}", out.code);
+}
+
 /// A class another file declares and this one constructs (`Dictation()`) is imported as a value, not as a type.
 #[test]
 fn a_constructed_class_is_imported_as_a_value() {

@@ -6,5 +6,9 @@ package so.oxy.bloom.std
 internal fun viewportRegular(): Boolean =
   BloomPlatform.context.resources.configuration.screenWidthDp >= 600
 
+// Wide is the web's `lg` (1024): 1024 dp, which a tablet in landscape reaches.
+internal fun viewportWide(): Boolean =
+  BloomPlatform.context.resources.configuration.screenWidthDp >= 1024
+
 @Suppress("UNUSED_PARAMETER")
 internal fun observeViewport(onChange: () -> Unit) {}

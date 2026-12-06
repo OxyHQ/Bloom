@@ -36,13 +36,14 @@ struct Page: View {
   }
 }
 
-/// A sidebar of plain rows, shorter than a window of 800 and taller than one of 500, as Mention's is.
+/// A sidebar of plain rows, shorter than a window of 800 and taller than one of 500, as Mention's is. A press on its button is a press outside every panel: it goes to the main panel.
 struct Rows: View {
   @Environment(\.pathname) private var pathname
 
   public var body: some View {
     VStack(alignment: .leading, spacing: .none) {
       Text("path:\(pathname)")
+      Button("Sidebar list").onPress { push(Route.list) }
       for i in 0..<9 {
         Text("Row \(i)").frame(width: .full, height: "5xl").shrink(.never)
       }
@@ -52,28 +53,27 @@ struct Rows: View {
 
 public struct App: View {
   @State private var open = false
+  /// The saved columns: the main panel is the shell's own (the page's stack), the Deck's first panel, and is not one of them.
   private let deck = DeckState(
     key: "check.deck",
     defaults: [
-      DeckPanelState(id: "deck-0", source: "/"),
       DeckPanelState(id: "deck-1", source: "/list"),
       DeckPanelState(id: "deck-2", source: "/list"),
+      DeckPanelState(id: "deck-3", source: "/list"),
     ],
   )
 
   /// What another device's snapshot says: one panel, 500 wide, fixed.
   func remote() {
-    deck.apply(DeckSnapshot(panels: [DeckPanelRecord(id: "deck-1", source: "/list", width: 500.0, resizable: true, flexible: false, controls: true, appearance: "solid", parts: [])], active: "deck-1", next: 9))
+    deck.apply(DeckSnapshot(panels: [DeckPanelRecord(id: "deck-1", source: "/list", width: 500.0, resizable: true, appearance: "solid", parts: [])], active: "deck-1", next: 9))
   }
 
   func shellInside() -> View {
     AppShell(
-      style: .docked,
       presentation: .framed,
-      scroll: .bounded,
       sidebar: Rows(),
-      main: Page(route: Route.home),
-      deck: Deck(
+      main: NavigationStack(root: Route.home) { route in Page(route: route) },
+      deck: { Deck(
         state: deck,
         title: { panel in panel.id },
         screen: { part in NavigationStack(root: Route.home) { route in Page(route: route) } },
@@ -81,7 +81,7 @@ public struct App: View {
           Button("Add panel").onPress { deck.add("/list") }
           Button("Apply remote").onPress { remote() }
         }.frame(width: "120").padding(.top, .md),
-      ),
+      ) },
       bar: HStack(spacing: .lg) { Text("Tab Home"); Text("Tab Clips") }.padding(.md).background(.surface),
       drawerOpen: $open
     )

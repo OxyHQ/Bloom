@@ -3,12 +3,14 @@
 //
 //     if Viewport.shared.regular { Menu(…) } else { Slider(…) }
 //
-// `regular` is a window at least 600 points wide (768 CSS pixels on the web) that is driven by a fine pointer on the web;
+// `wide` is the window from `lg` (1024), where panels fit side by side (AppShell's docked sidebar, a Deck): a view that is one structure there and another below it reads
+// it, so the other is never drawn (hidden) beside it. `regular` is a window at least 600 points wide (768 CSS pixels on the web) that is driven by a fine pointer on the web;
 // anything else (a phone, a touch screen) is compact. It is observed: a view that reads it is drawn again when the window crosses.
 // Android reads the width when the app starts; the web follows the window.
 
 extern module "./runtime" {
   private func viewportRegular() -> Bool
+  private func viewportWide() -> Bool
   private func observeViewport(_ onChange: () -> Void)
 }
 
@@ -20,9 +22,15 @@ public final class Viewport {
   /// A window wide enough, and a pointer fine enough, for the desktop's way of doing a thing.
   public private(set) var regular: Bool = viewportRegular()
 
+  /// A window at least 1024 points wide (the web's `lg`), whatever its pointer: room for panels side by side. Observed like `regular`.
+  public private(set) var wide: Bool = viewportWide()
+
   public init() {}
 
-  func update() { regular = viewportRegular() }
+  func update() {
+    regular = viewportRegular()
+    wide = viewportWide()
+  }
 
   static func launch() -> Viewport {
     let window = Viewport()

@@ -40,8 +40,11 @@ function settle(panel: HTMLElement): void {
 /** The time a panel takes to land in its slot, and the others to make way (the kit's). */
 const MOVE_MS = 150;
 
+/** The panels of the row a grip can move: a fixed one (`.panelGrow(false)`: the shell's main screen, first in the row) is never moved, and nothing is moved past it. */
 const panelsOf = (row: Element): HTMLElement[] =>
-  [...row.children].filter((c): c is HTMLElement => c instanceof HTMLElement && c.classList.contains('bl-deck-panel'));
+  [...row.children].filter(
+    (c): c is HTMLElement => c instanceof HTMLElement && c.classList.contains('bl-deck-panel') && !c.hasAttribute('data-deck-fixed'),
+  );
 
 /** The visually hidden live region the row announces moves in. */
 function announce(row: Element, text: string): void {
@@ -97,6 +100,9 @@ export function DeckRow(...children: Child[]): BloomElement {
   insert(e, children);
   let revealed: string | undefined;
   ghosts(e, 'bl-deck-panel');
+  // The row is ready two frames after it is drawn: what it was drawn with is there from the first frame, and only a panel that comes later grows from nothing (the sheet's
+  // `@starting-style` is scoped to a ready row).
+  requestAnimationFrame(() => requestAnimationFrame(() => e.setAttribute('data-deck-ready', '')));
   e.$own = {
     ...e.$own,
     revealPanel: (id: Value<string | null | undefined>, key: Value<string | null | undefined>) =>
@@ -158,6 +164,7 @@ export function DeckPanel(...children: Child[]): BloomElement {
   const fit = () => {
     if (wanted <= 0) return;
     // The sheet makes the box of these (`flex: grow 0 width`), so a panel that comes or goes, or is resized by a key, can move from one size to the other.
+    e.toggleAttribute('data-deck-fixed', !grows);
     e.style.setProperty('--bl-pw', `${clamp(wanted, low, high)}px`);
     e.style.setProperty('--bl-pgrow', grows ? '1' : '0');
     if (grows && Number.isFinite(high)) e.style.setProperty('--bl-pmax', `${high}px`);
