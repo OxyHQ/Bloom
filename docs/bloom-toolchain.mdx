@@ -302,6 +302,10 @@ inside a view every expression is too.
   as it is, since Compose cannot catch what a subtree throws while it composes (`.resetKey` draws it
   anew; `.onError` and `.fallback` are kept for the API). SwiftUI is B0960: a Swift view cannot fail
   while it draws.
+- **The document's head** (`.documentTitle`, `.documentMeta`, `.documentLink`, `.documentLanguage`,
+  `.documentStructuredData`) is claimed by the view while it is drawn and let go with it: the page shows
+  the newest claim, then the one under it, then the head `App(...)` wrote. Android sets the activity's
+  title and nothing else; SwiftUI drops them. See [the document's head](document-head.md).
 - **Timing**, as every backend's: a write schedules one flush in a microtask; the flush applies the
   DOM's computations first, then `.onChange` and `effect`, before the next frame. `.task` starts
   once the view is drawn and is aborted when it goes away.
