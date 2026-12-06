@@ -6526,6 +6526,12 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-suggest
   position: relative;
   min-width: 0;
 }
+/* In a run of text (a `@mention` of a post's body) the trigger is inline, so the line flows through it and it breaks across lines with the words. */
+.bl-text .bl-hover-card,
+.bl-raw .bl-hover-card {
+  display: inline;
+  align-self: auto;
+}
 /* `HoverCardPanel`: the menu surface (`floating.css`) with its inset (`HOVER_CARD_INSET`, 15px) in place of its rows', and unclipped: a card's content is
    arbitrary, and `UserHoverCard`'s footer is documented as unclipped. As wide as its content, whatever its trigger is. Nothing is laid over the page, and
    the card takes no press the page does not (`pointer-events` are its own only). `.padded(false)`: no surface, no inset (its content paints one). */

@@ -641,3 +641,8 @@ test('side and align reach the placement of the open card', () => {
   expect(style.bottom).toBe(`${800 - 300 + 8}px`);
   expect(style.top).toBe('');
 });
+
+test('in a run of text the trigger is inline, so the line flows through it', () => {
+  const css = readFileSync(join(__dirname, '../nodes.css'), 'utf8');
+  expect(css).toMatch(/\.bl-text \.bl-hover-card,\s*\.bl-raw \.bl-hover-card \{\s*display: inline;/);
+});
