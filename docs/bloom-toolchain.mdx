@@ -283,6 +283,14 @@ inside a view every expression is too.
   other modifier reaches the view, whichever side of `.link` it is written. The view's own
   `.onPress` takes a plain click in place of the opening (an app's own route push) and the
   browser keeps the rest; `none` is no link. A `Button` or a list row is B0960 for now.
+- **Motion** (`.animation(motion)`, `.animatesColors()`, `.delay()`) is browser transitions, so the
+  box's own changes (opacity, offset, rotation) run on the compositor and a theme switch or
+  `prefers-reduced-motion` is at once. `.animation` is a scope in CSS custom properties: the
+  motion token's length and curve (a spring is its closed form sampled into `linear()`, the same
+  numbers native plays) are set on the view and inherited by the `.animatesColors()` views
+  inside, so a hover wash is `.animation(.dismiss).animatesColors()`. With a value
+  (`.animation(.fade, x)`) only a change of that value plays. `.transition`, `.keyframes`,
+  `.repeatForever`, `.phases` and `.matchedGeometry` are B0960 for now.
 - **Timing**, as every backend's: a write schedules one flush in a microtask; the flush applies the
   DOM's computations first, then `.onChange` and `effect`, before the next frame. `.task` starts
   once the view is drawn and is aborted when it goes away.

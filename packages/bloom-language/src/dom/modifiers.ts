@@ -390,6 +390,127 @@ export function m$rotation(node: Node, v: Value<string | number>): BloomElement 
   return e;
 }
 
+// ---- motion ------------------------------------------------------------------------------
+
+/**
+ * `.animation(motion)` is a scope in CSS custom properties, which inherit as a scope does: the motion's length and curve
+ * (`--bl-motion-duration`, `--bl-motion-easing`, from `tokens.motion`: a cubic-bezier, or a spring as its closed form
+ * sampled into `linear()`, the numbers native plays) are set on the view and read by it and by every
+ * `.animatesColors()` view inside. `--bl-motion-on` is the scope's gate (`.animation(motion, value:)` opens it for the
+ * length of the motion each time the value changes) and `--bl-motion-delay` the view's own wait (`.delay()`).
+ * The rules that play them are `nodes.css`'s `.bl-animated` and `.bl-animates-colors`: browser transitions, which run
+ * on the compositor for the box's own properties (opacity and transforms), and are none under
+ * `prefers-reduced-motion`.
+ */
+function motionOf(
+  token: string,
+): { readonly duration: number; readonly easing: string } | undefined {
+  return tokens.motion[token];
+}
+
+/** A duration token (`fast`, `250`) in milliseconds. */
+function milliseconds(token: string | number): number {
+  const known = tokens.duration[token as string];
+  return Number(known ?? token) || 0;
+}
+
+/**
+ * `.animation(motion, value)`: changes to the view's opacity, offset, scale and rotation play with `motion` (a token:
+ * `fade`, `dismiss`, the spring `select`…) as browser transitions; so do the colour changes of the `.animatesColors()`
+ * views inside it. With a `value`, only a change of that value plays them (the view's other changes are at once).
+ * Not drawn yet: what `.animation` also scopes natively (a matched geometry, `.transition`, `.keyframes`, `.phases`).
+ */
+export function m$animation(
+  node: Node,
+  motion: Value<string>,
+  value?: Value<unknown>,
+): BloomElement {
+  const e = element(node);
+  e.classList.add('bl-animated');
+  let play: { readonly duration: number; readonly easing: string } | undefined;
+  bind(motion, (token) => {
+    play = motionOf(token);
+    if (play === undefined) {
+      e.style.removeProperty('--bl-motion-duration');
+      e.style.removeProperty('--bl-motion-easing');
+      return;
+    }
+    e.style.setProperty('--bl-motion-duration', `${play.duration}ms`);
+    e.style.setProperty('--bl-motion-easing', play.easing);
+  });
+  if (value === undefined) return e;
+  // Shut until the value changes, open for the motion's length (and the view's wait) after it does.
+  e.style.setProperty('--bl-motion-on', '0');
+  let shut: ReturnType<typeof setTimeout> | undefined;
+  let first = true;
+  bind(value, () => {
+    if (first) {
+      first = false;
+      return;
+    }
+    const wait = Number.parseFloat(e.style.getPropertyValue('--bl-motion-delay')) || 0;
+    e.style.setProperty('--bl-motion-on', '1');
+    clearTimeout(shut);
+    shut = setTimeout(
+      () => e.style.setProperty('--bl-motion-on', '0'),
+      (play?.duration ?? 0) + wait + 50,
+    );
+  });
+  onCleanup(() => clearTimeout(shut));
+  return e;
+}
+
+let stillOnThemeSwitch = false;
+
+/**
+ * A theme switch (the system's scheme, the page's `.dark`, a `.colorScope`) changes colours at once, not with an
+ * `.animatesColors()` view's motion: for the frame that draws the switch the transitions are none
+ * (`data-bl-theme-switching` on the page). Watched once, by the first view that animates its colours.
+ */
+function watchThemeSwitch(): void {
+  const document = globalThis.document;
+  if (stillOnThemeSwitch || document === undefined || typeof MutationObserver === 'undefined')
+    return;
+  stillOnThemeSwitch = true;
+  const root = document.documentElement;
+  const hold = () => {
+    root.setAttribute('data-bl-theme-switching', '');
+    // The switch is drawn by the next frame: the transitions come back after it.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => root.removeAttribute('data-bl-theme-switching')),
+    );
+  };
+  new MutationObserver(hold).observe(root, {
+    attributes: true,
+    attributeFilter: ['class', 'style', 'data-bloom-scheme', 'data-bloom-scope'],
+  });
+  new MutationObserver(hold).observe(root, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['data-bloom-scheme', 'data-bloom-scope'],
+  });
+  globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener('change', hold);
+}
+
+/**
+ * `.animatesColors()`: the view's colour changes (its fill, border, outline and text colour: a hover wash, Tailwind's
+ * `transition-colors`) play with the `.animation()` in scope, its own or one above it; with none they are at once, and
+ * a theme switch is at once too.
+ */
+export function m$animatesColors(node: Node): BloomElement {
+  const e = element(node);
+  e.classList.add('bl-animates-colors');
+  watchThemeSwitch();
+  return e;
+}
+
+/** `.delay(.fast)`: what the view plays (its `.animation()`'s changes) waits that long before it starts. */
+export function m$delay(node: Node, value: Value<string | number>): BloomElement {
+  const e = element(node);
+  bindStyle(e, value, (token) => ({ '--bl-motion-delay': `${milliseconds(token)}ms` }));
+  return e;
+}
+
 /** `.anchor(.topLeading)` (`.rotationEffect(_, anchor:)`): the point the view turns about. */
 export function m$anchor(node: Node, v: Value<string>): BloomElement {
   const e = element(node);

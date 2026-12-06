@@ -1650,3 +1650,32 @@ fn a_link_on_a_button_is_not_drawn() {
     assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
     assert!(out.diagnostics[0].message.contains("`.link` on a `Button`"), "{}", out.diagnostics[0].message);
 }
+
+/// `.animation(motion)`, `.animatesColors()` and `.delay()` are the runtime's transitions: a hover wash that fades in
+/// over a motion. The rest of the motion family the runtime does not play yet stays B0960.
+#[test]
+fn a_hover_wash_plays_over_a_motion() {
+    let source = "public struct Row: View {\n  @State private var hovered = false\n  @State private var seen = 0\n  public var body: some View {\n    HStack { Text(\"post\") }\n      .background(hovered ? .surface : .background)\n      .onHover({ hovered = true }, { hovered = false })\n      .animation(.dismiss)\n      .animatesColors()\n      .opacity(.half)\n      .animation(.fade, seen)\n      .delay(\"250\")\n  }\n}\n";
+    let root = package("animation", &[("Package.bloom", MANIFEST), ("Sources/Settings/Row.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Row.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for call in ["m$animation(", "m$animatesColors(", "m$delay("] {
+        assert!(out.code.contains(call), "{call}: {}", out.code);
+    }
+    assert!(out.code.contains("\"dismiss\"") && out.code.contains("\"250\""), "{}", out.code);
+    // A gated motion's value is a getter: the runtime opens the motion when it changes.
+    assert!(
+        out.code.contains("m$animation(") && out.code.contains("\"fade\", $r(() => seen())"),
+        "{}",
+        out.code
+    );
+
+    // The rest of the motion family (a loop here; `.transition`, `.keyframes`, `.phases`, `.matchedGeometry`) is still named.
+    let source = "public struct Fly: View {\n  public var body: some View {\n    Text(\"x\").repeatForever(.spin)\n  }\n}\n";
+    let root =
+        package("animation_loop", &[("Package.bloom", MANIFEST), ("Sources/Settings/Fly.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Fly.bloom", &dom());
+    let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
+    assert!(out.diagnostics[0].message.contains("`.repeatForever`"), "{}", out.diagnostics[0].message);
+}
