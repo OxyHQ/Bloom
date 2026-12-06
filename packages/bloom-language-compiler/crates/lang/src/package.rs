@@ -138,6 +138,10 @@ pub struct AppSettings {
     pub adaptive_icon: Option<AdaptiveIcon>,
     /// The launch background, `#RRGGBB`; by default white.
     pub splash: Option<String>,
+    /// `title:`: the page's title where it says more than the app's name (`"Mention: a social
+    /// network connected to the Fediverse"`): the `<title>` and the Open Graph and Twitter title.
+    /// The manifest's name and the site name stay `displayName:`; by default the title is that too.
+    pub title: Option<String>,
     /// `description:`: what the app is, in a sentence. The web build writes it as the page's
     /// `description`, its Open Graph and Twitter description and the web manifest's.
     pub description: Option<String>,
@@ -153,6 +157,11 @@ pub struct AppSettings {
     /// `url:`: where the app is served from on the web, an `https` address (`"https://gemies.ai"`).
     /// With it the page names its canonical address and the Open Graph card its image.
     pub url: Option<String>,
+    /// `socialImage:`: the picture a link preview shows (a `.png` or `.jpg` of the package, a
+    /// 1200 by 630 card), written as it is; by default the icon, as a small card.
+    pub social_image: Option<String>,
+    /// `socialImageAlt:`: what `socialImage:` shows, in words, for the card's `og:image:alt`.
+    pub social_image_alt: Option<String>,
     /// An image centered on the launch background, relative to the package root.
     pub splash_image: Option<String>,
     /// `fonts: ["Resources/Fonts/Inter.ttf", …]`: font files (`.ttf`, `.otf`) the app packs, relative to the
@@ -1508,6 +1517,7 @@ impl Eval<'_> {
             "version",
             "build",
             "displayName",
+            "title",
             "schemes",
             "links",
             "icon",
@@ -1519,6 +1529,8 @@ impl Eval<'_> {
             "themeColor",
             "themeColorDark",
             "url",
+            "socialImage",
+            "socialImageAlt",
             "fonts",
             "resources",
             "permissions",
@@ -1536,11 +1548,14 @@ impl Eval<'_> {
         let icon = text(self, "icon");
         let splash = text(self, "splash");
         let splash_image = text(self, "splashImage");
+        let title = text(self, "title");
         let description = text(self, "description");
         let lang = text(self, "lang");
         let theme_color = text(self, "themeColor");
         let theme_color_dark = text(self, "themeColorDark");
         let url = text(self, "url");
+        let social_image = text(self, "socialImage");
+        let social_image_alt = text(self, "socialImageAlt");
         let mut settings = AppSettings {
             id,
             version,
@@ -1548,11 +1563,14 @@ impl Eval<'_> {
             icon,
             splash,
             splash_image,
+            title,
             description,
             lang,
             theme_color,
             theme_color_dark,
             url,
+            social_image,
+            social_image_alt,
             ..AppSettings::default()
         };
         if let Some(v) = self.take(&mut args, "adaptiveIcon") {
@@ -1672,6 +1690,17 @@ impl Eval<'_> {
                         .toolchain(SPEC),
                 );
             }
+        }
+        if let Some(image) = &settings.social_image
+            && !["png", "jpg", "jpeg"]
+                .contains(&image.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str())
+        {
+            self.error(
+                Diagnostic::error("B0811", args.span, format!("`socialImage:` \"{image}\" is not a .png or .jpg"))
+                    .label("expected the card's picture, a .png or a .jpg")
+                    .help("name a file of the package, relative to its root, such as `socialImage: \"Resources/card.jpg\"`")
+                    .toolchain(SPEC),
+            );
         }
         for (label, extensions) in
             [("fonts", &["ttf", "otf"][..]), ("resources", &["png", "jpg", "jpeg", "webp"][..])]
@@ -2618,6 +2647,27 @@ let package = Package(
         assert!(e.iter().any(|e| e.contains("`themeColorDark:` \"#12\" is not a colour")), "{e:?}");
         assert!(e.iter().any(|e| e.contains("\"1\" is not a language tag")), "{e:?}");
         assert!(e.iter().any(|e| e.contains("is not an https address")), "{e:?}");
+    }
+
+    /// What the link preview and the page's title say: `title:`, `socialImage:` and its words.
+    #[test]
+    fn reads_the_title_and_the_social_image_of_the_page() {
+        let m = parse(
+            r##"let package = Package(
+  name: "Demo",
+  app: App(title: "Demo: a network", socialImage: "assets/og-image.jpg", socialImageAlt: "Two people"),
+  targets: [.app("Demo")]
+)"##,
+            "Package.bloom",
+        )
+        .unwrap();
+        assert_eq!(m.app.title.as_deref(), Some("Demo: a network"));
+        assert_eq!(m.app.social_image.as_deref(), Some("assets/og-image.jpg"));
+        assert_eq!(m.app.social_image_alt.as_deref(), Some("Two people"));
+        let e = errors(
+            "let package = Package(name: \"A\", app: App(socialImage: \"card.gif\"), targets: [.app(\"A\")])",
+        );
+        assert!(e.iter().any(|e| e.contains("`socialImage:` \"card.gif\" is not a .png or .jpg")), "{e:?}");
     }
 
     /// The permissions an Oxy app shares with its siblings: asked by name, declared with the

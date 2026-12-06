@@ -34,3 +34,5 @@ oxc_span = { workspace = true }
 rayon = "1.12"
 getrandom = { version = "0.3.4", default-features = false }
 
+[dev-dependencies]
+png.workspace = true

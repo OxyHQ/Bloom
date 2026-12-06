@@ -10,14 +10,32 @@ fn bloom(dir: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_bloom")).current_dir(dir).args(args).output().unwrap()
 }
 
-/// A square PNG of `side` pixels (only its header is read).
+/// A square PNG of `side` pixels: a green disc on a transparent ground.
 fn png(side: u32) -> Vec<u8> {
-    let mut bytes = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13];
-    bytes.extend_from_slice(b"IHDR");
-    bytes.extend_from_slice(&side.to_be_bytes());
-    bytes.extend_from_slice(&side.to_be_bytes());
-    bytes.extend_from_slice(&[8, 6, 0, 0, 0, 0, 0, 0, 0]);
-    bytes
+    let mut out = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut out, side, side);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder.write_header().unwrap();
+        let (c, r) = (side as f32 / 2.0, side as f32 * 0.4);
+        let data: Vec<u8> = (0..side * side)
+            .flat_map(|i| {
+                let (x, y) = ((i % side) as f32 - c, (i / side) as f32 - c);
+                if x * x + y * y <= r * r { [0, 68, 3, 255] } else { [0, 0, 0, 0] }
+            })
+            .collect();
+        writer.write_image_data(&data).unwrap();
+    }
+    out
+}
+
+/// The width and height of a PNG file.
+fn size_of(file: &Path) -> (u32, u32) {
+    let bytes = fs::read(file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+    let word = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
+    assert_eq!(&bytes[1..4], b"PNG", "{}", file.display());
+    (word(16), word(20))
 }
 
 fn new_app(name: &str) -> (PathBuf, PathBuf) {
@@ -39,6 +57,12 @@ fn build(app: &Path) -> PathBuf {
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
     app.join(".bloom/dist/web")
 }
+
+/// A JPEG header of 1200 by 630 (only the header is read).
+const CARD: &[u8] = &[
+    0xFF, 0xD8, 0xFF, 0xC0, 0, 17, 8, 0x02, 0x76, 0x04, 0xB0, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xFF,
+    0xD9,
+];
 
 /// An app that says nothing of itself still has a head a browser can use: the theme's own colours for
 /// the browser's chrome, a manifest, the name as the title, and no icon, address or card image it was not given.
@@ -77,13 +101,15 @@ fn an_app_that_says_nothing_still_gets_theme_colours_and_a_manifest() {
 fn the_head_the_manifest_the_icons_and_public_come_from_the_package() {
     let (dir, app) = new_app("full");
     fs::create_dir_all(app.join("Resources")).unwrap();
-    fs::write(app.join("Resources/AppIcon.png"), png(256)).unwrap();
+    fs::write(app.join("Resources/AppIcon.png"), png(1024)).unwrap();
+    fs::write(app.join("Resources/Fg.png"), png(432)).unwrap();
+    fs::write(app.join("Resources/card.jpg"), CARD).unwrap();
     let manifest = fs::read_to_string(app.join("Package.bloom")).unwrap();
     fs::write(
         app.join("Package.bloom"),
         manifest.replace(
             "  dependencies: [",
-            "  app: App(id: \"so.oxy.demo\", displayName: \"Demo & Co\", description: \"Create gemies.\", lang: \"pt-BR\", themeColor: \"#112233\", themeColorDark: \"#000011\", splash: \"#223344\", url: \"https://demo.example\", icon: \"Resources/AppIcon.png\"),\n  dependencies: [",
+            "  app: App(id: \"so.oxy.demo\", displayName: \"Demo & Co\", title: \"Demo: gemies\", description: \"Create gemies.\", lang: \"pt-BR\", themeColor: \"#112233\", themeColorDark: \"#000011\", splash: \"#223344\", url: \"https://demo.example\", icon: \"Resources/AppIcon.png\", adaptiveIcon: AdaptiveIcon(foreground: \"Resources/Fg.png\", background: \"#004403\"), socialImage: \"Resources/card.jpg\", socialImageAlt: \"Two gemies\"),\n  dependencies: [",
         ),
     )
     .unwrap();
@@ -96,16 +122,22 @@ fn the_head_the_manifest_the_icons_and_public_come_from_the_package() {
     let html = fs::read_to_string(dist.join("index.html")).unwrap();
     for expected in [
         "<html lang=\"pt-BR\">",
-        "<title>Demo &amp; Co</title>",
+        "<title>Demo: gemies</title>",
+        "<meta property=\"og:site_name\" content=\"Demo &amp; Co\">",
+        "<meta name=\"application-name\" content=\"Demo &amp; Co\">",
+        "<meta name=\"apple-mobile-web-app-title\" content=\"Demo &amp; Co\">",
         "name=\"description\" content=\"Create gemies.\"",
         "<meta name=\"theme-color\" content=\"#112233\" media=\"(prefers-color-scheme: light)\">",
         "<meta name=\"theme-color\" content=\"#000011\" media=\"(prefers-color-scheme: dark)\">",
         "<link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\">",
-        "<link rel=\"icon\" type=\"image/png\" sizes=\"256x256\" href=\"/icon.png\">",
-        "<link rel=\"apple-touch-icon\" href=\"/icon.png\">",
+        "<link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"/icons/icon-32.png\">",
+        "<link rel=\"icon\" type=\"image/png\" sizes=\"192x192\" href=\"/icons/icon-192.png\">",
+        "<link rel=\"apple-touch-icon\" href=\"/apple-touch-icon.png\">",
         "<link rel=\"canonical\" href=\"https://demo.example/\">",
-        "og:image\" content=\"https://demo.example/icon.png\"",
-        "twitter:card",
+        "og:image\" content=\"https://demo.example/card.jpg\"",
+        "og:image:width\" content=\"1200\"",
+        "og:image:alt\" content=\"Two gemies\"",
+        "twitter:card\" content=\"summary_large_image\"",
     ] {
         assert!(html.contains(expected), "{expected} is not in {html}");
     }
@@ -118,16 +150,29 @@ fn the_head_the_manifest_the_icons_and_public_come_from_the_package() {
         "\"lang\":\"pt-BR\"",
         "\"background_color\":\"#223344\"",
         "\"theme_color\":\"#112233\"",
-        "\"sizes\":\"256x256\"",
-        "\"src\":\"/icon.png\"",
+        "\"name\":\"Demo & Co\"",
+        "\"src\":\"/icons/icon-192.png\"",
+        "\"src\":\"/icons/icon-512.png\"",
+        "\"src\":\"/icons/maskable-512.png\"",
+        "\"purpose\":\"maskable\"",
     ] {
         assert!(manifest.contains(expected), "{expected} is not in {manifest}");
     }
-    assert_eq!(fs::read(dist.join("icon.png")).unwrap(), png(256));
-    // The same PNG in an ICO: a browser asks for `/favicon.ico` whatever the page links.
+    // The favicon set, scaled from the 1024-pixel icon, and the card's picture as it is.
+    for (file, side) in [
+        ("icons/icon-32.png", 32),
+        ("icons/icon-192.png", 192),
+        ("icons/icon-512.png", 512),
+        ("icons/maskable-512.png", 512),
+        ("apple-touch-icon.png", 180),
+    ] {
+        assert_eq!(size_of(&dist.join(file)), (side, side), "{file}");
+    }
+    assert_eq!(fs::read(dist.join("card.jpg")).unwrap(), CARD);
+    // An ICO of 16, 32 and 48: a browser asks for `/favicon.ico` whatever the page links.
     let ico = fs::read(dist.join("favicon.ico")).unwrap();
-    assert_eq!(&ico[..6], &[0, 0, 1, 0, 1, 0]);
-    assert!(ico.ends_with(&png(256)));
+    assert_eq!(&ico[..6], &[0, 0, 1, 0, 3, 0]);
+    assert_eq!((ico[6], ico[22], ico[38]), (16, 32, 48));
     assert_eq!(fs::read_to_string(dist.join("robots.txt")).unwrap(), "User-agent: *\n");
     assert!(dist.join(".well-known/assetlinks.json").is_file() && dist.join("sw.js").is_file());
     fs::remove_dir_all(dir).unwrap();

@@ -10,26 +10,65 @@ The old Gemies web build had a `theme-color`, a `manifest.json`, a `sw.js` and i
 
 | Field | Becomes | If missing |
 | --- | --- | --- |
-| `displayName:` | `<title>`, manifest `name` and `short_name`, `og:title`, `og:site_name` | the package's name |
+| `displayName:` | manifest `name` and `short_name`, `og:site_name`, `application-name`, `apple-mobile-web-app-title` (what a home screen labels the app) | the package's name |
+| `title:` | `<title>`, `og:title`, `twitter:title` (`"Mention: a social network connected to the Fediverse"`) | `displayName:` |
 | `description:` | `description`, `og:description`, `twitter:description`, manifest `description` | not written |
 | `lang:` | `<html lang>`, manifest `lang` (a BCP 47 tag: `"es"`, `"pt-BR"`) | `"en"` |
 | `themeColor:` | `<meta name="theme-color" media="(prefers-color-scheme: light)">`, manifest `theme_color` (`#RRGGBB`) | the theme's page background (read from the stylesheet's own `--background`, so it never drifts from what the page paints) |
 | `themeColorDark:` | the same under a dark scheme | `themeColor:` where given, else the theme's dark page background |
 | `splash:` | manifest `background_color` | the light theme colour |
-| `url:` | `canonical`, `og:url`, and an absolute `og:image` and `twitter:image` (`"https://gemies.ai"`) | not written: a card image must be absolute, so an app that does not say where it is served has none |
+| `url:` | `canonical`, `og:url`, and an absolute `og:image` and `twitter:image` (`"https://gemies.ai"`): the site's origin | not written: a card image must be absolute, so an app that does not say where it is served has none |
+| `socialImage:` | the link preview's picture: a `.png` or `.jpg` of the package, copied as it is under its own file name, with `og:image:width`, `height` and `type` read from its header, and `twitter:card` `summary_large_image` | the icon at 512 pixels, as a small card (`summary`) |
+| `socialImageAlt:` | `og:image:alt`, `twitter:image:alt` | not written |
 | `icon:` | see below | no icon, no icon links |
+| `adaptiveIcon:` | with a `background:` (a colour or a PNG), the maskable icon (see below) | no maskable icon |
+
+```swift
+app: App(
+  displayName: "Gemies",
+  description: "Create your Gemies. Let them work together.",
+  themeColor: "#004403",
+  url: "https://gemies.ai",
+  icon: "assets/icon-1024.png",
+  adaptiveIcon: AdaptiveIcon(foreground: "assets/adaptive-icon-foreground.png", background: "#004403"),
+  socialImage: "assets/og-image.jpg",
+  socialImageAlt: "Two people arrange a pink clover, a green frog and a silver paperclip.",
+)
+```
 
 A wrong value (a colour that is not `#RRGGBB`, a `lang:` that is not a tag, a `url:` that is not `https`) is a `B0811` diagnostic, not a head with a broken tag.
 
 ## Icons
 
-- `icon:` a square PNG: written as `icon.png`, listed in the manifest with its size (read from the PNG's header), linked as `rel="icon"` and `rel="apple-touch-icon"`, and wrapped as `favicon.ico` (an ICO container holding the PNG as it is, which every browser reads) when it is 256 px or less. A PNG that is not square is an error naming the file.
-- `icon:` an icon pack's directory: its `web/` folder is copied as it is (a `favicon.ico` there is the favicon), and each square `web/*.png` is a manifest icon.
-- The page asks for `/favicon.ico` whatever it links: an app whose icon is larger than 256 px has the linked PNG, and `public/favicon.ico` can add the file.
+- `icon:` a square PNG (1024 pixels is the usual; at least 512 is what an installable app needs): scaled, by the code that scales Android's launcher icons (`crates/androidres`, `Raster`), to the whole set, so no tool has to be run by hand:
+
+  | File | Size | Used as |
+  | --- | --- | --- |
+  | `favicon.ico` | 16, 32 and 48 in one ICO (PNG images) | `<link rel="icon" sizes="any">`; a browser asks for `/favicon.ico` whatever the page links |
+  | `icons/icon-32.png`, `icons/icon-192.png` | 32, 192 | `<link rel="icon" type="image/png" sizes>` |
+  | `icons/icon-192.png`, `icons/icon-512.png` | 192, 512 | the manifest's `any` icons, which Chrome asks of an installable app |
+  | `apple-touch-icon.png` | 180 | `<link rel="apple-touch-icon">` |
+  | `icons/maskable-512.png` | 512 | the manifest's `maskable` icon: `adaptiveIcon:`'s foreground over its background (a colour, or a PNG), each showing its middle 76% (66 of 108 dp, the adaptive icon's safe zone, becomes the 80% a maskable icon keeps its mark in) at 512 |
+
+  A size larger than the icon is not written (nothing is enlarged), and a page with a smaller icon lists the sizes it has. Reductions average the pixels they cover (premultiplied alpha, so a transparent edge never darkens); the rare enlargement (a 432-pixel adaptive layer to 512) is bilinear.
+- `icon:` an icon pack's directory: its `web/` folder is copied as it is (a `favicon.ico` there is the favicon), and each square `web/*.png` is a manifest icon; the largest is the page's icon and its touch icon. A pack makes no maskable icon.
+- A file of `public/` with the same name wins over a generated one (`public/favicon.ico`).
 
 ## `manifest.webmanifest`
 
-`name`, `short_name`, `description`, `lang`, `start_url`, `scope` and `id` (the `--base`), `display: standalone`, `background_color`, `theme_color` and `icons`. Served as `application/manifest+json`.
+`name`, `short_name`, `description`, `lang`, `start_url`, `scope` and `id` (the `--base`), `display: standalone`, `background_color`, `theme_color` and `icons` (each with its `purpose`). Served as `application/manifest+json`.
+
+## What the head holds
+
+In this order: `description`, `theme-color` for each colour scheme (a `media` query each), `application-name`, `mobile-web-app-capable` and `apple-mobile-web-app-capable` (the manifest says `display: standalone`), `apple-mobile-web-app-title`, the manifest link, the icon links, `canonical`, and Open Graph and Twitter's basics (`og:type`, `og:site_name`, `og:title`, `og:description`, `og:url`, the card and its image). `crates/bloomc/src/site.rs` has the golden of the whole head.
+
+## Installable?
+
+Chrome's install criteria for a web app are a manifest with `name` or `short_name`, `icons` of 192 and 512 pixels, `start_url` and a `display` of `standalone`, `fullscreen` or `minimal-ui` (and the page served over HTTPS). A service worker is **not** among them: since Chrome 108 on desktop and 112 on Android an app is installable without one, so the build writes none and the app's own `public/sw.js` is optional. `Page.getInstallabilityErrors` (Chrome DevTools Protocol) reports no errors for a built page; `crates/bloomc/scripts/web-identity-chrome.mjs` asserts it.
+
+## `bloom dev web`
+
+The dev server serves the same files: the head, the manifest, the favicon set and `public/` are those of the build, and a save of the icon, the adaptive layers or the card's picture rebuilds them.
 
 ## `public/`
 
@@ -49,4 +88,4 @@ The `<title>` is the app's name on every route, as the Codex era's was. The lang
 
 ## Where it is
 
-`crates/bloomc/src/site.rs` (the head, the manifest, the icons, `public/`), `crates/bloomc/src/dom.rs` (the build), `crates/bloomc/src/dom/serve.js` (the test server), `crates/lang/src/package.rs` (the `App(…)` fields). Tests: `crates/bloomc/tests/web_site.rs` builds real packages and starts the server.
+`crates/bloomc/src/site.rs` (the head, the manifest, the icons, `public/`), `crates/androidres/src/raster.rs` (the pixels: decode, scale, lay one picture over another, encode), `crates/bloomc/src/dom.rs` (the build), `crates/bloomc/src/devweb.rs` (`bloom dev web`), `crates/bloomc/src/dom/serve.js` (the test server), `crates/lang/src/package.rs` (the `App(…)` fields). Tests: `crates/bloomc/tests/web_site.rs` builds real packages and starts the server, `crates/bloomc/tests/dev_web.rs` the dev server, and `crates/bloomc/scripts/web-identity-chrome.mjs` loads a build in Chrome.

@@ -59,8 +59,9 @@ fn get(port: u16, path: &str, host: &str) -> (String, String) {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
     stream.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
     write!(stream, "GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n").unwrap();
-    let mut text = String::new();
-    stream.read_to_string(&mut text).unwrap();
+    let mut bytes = Vec::new();
+    stream.read_to_end(&mut bytes).unwrap();
+    let text = String::from_utf8_lossy(&bytes);
     let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
     (head.lines().next().unwrap_or("").to_string(), body.to_string())
 }
@@ -247,4 +248,50 @@ fn a_production_build_has_none_of_the_tools() {
     let module = fs::read_to_string(app.join(".bloom/build-dom/Sources/Probe/App.bloom.ts")).unwrap();
     assert!(!module.contains("$dev"), "{module}");
     let _ = fs::remove_dir_all(app.parent().unwrap());
+}
+
+/// `bloom dev web` serves the page's identity as the build writes it: the head, the manifest, the favicon set and `public/`.
+#[test]
+fn the_dev_page_has_the_head_the_manifest_and_the_icons_of_the_build() {
+    let app = app("identity");
+    let manifest = fs::read_to_string(app.join("Package.bloom")).unwrap();
+    fs::write(
+        app.join("Package.bloom"),
+        manifest.replace(
+            "  dependencies: [",
+            "  app: App(displayName: \"Probe App\", description: \"Probing.\", themeColor: \"#004403\", icon: \"icon.png\"),\n  dependencies: [",
+        ),
+    )
+    .unwrap();
+    let mut icon = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut icon, 512, 512);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder.write_header().unwrap().write_image_data(&[200; 512 * 512 * 4]).unwrap();
+    }
+    fs::write(app.join("icon.png"), icon).unwrap();
+    fs::create_dir_all(app.join("public")).unwrap();
+    fs::write(app.join("public/robots.txt"), "User-agent: *\n").unwrap();
+    fs::write(app.join("Sources/Probe/App.bloom"), APP.replace("TITLE", "one")).unwrap();
+    let dev = start(&app);
+    let host = format!("localhost:{}", dev.port);
+    let (_, page) = get(dev.port, "/", &host);
+    for expected in [
+        "<title>Probe App</title>",
+        "name=\"description\" content=\"Probing.\"",
+        "name=\"theme-color\" content=\"#004403\"",
+        "<link rel=\"manifest\" href=\"/manifest.webmanifest\">",
+        "<link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\">",
+        "<link rel=\"apple-touch-icon\" href=\"/apple-touch-icon.png\">",
+    ] {
+        assert!(page.contains(expected), "{expected} is not in {page}");
+    }
+    let (status, manifest) = get(dev.port, "/manifest.webmanifest", &host);
+    assert!(status.contains("200") && manifest.contains("\"name\":\"Probe App\""), "{status} {manifest}");
+    for file in
+        ["/favicon.ico", "/apple-touch-icon.png", "/icons/icon-192.png", "/icons/icon-512.png", "/robots.txt"]
+    {
+        assert!(get(dev.port, file, &host).0.contains("200"), "{file}");
+    }
 }

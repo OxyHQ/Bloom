@@ -1,0 +1,8 @@
+// The page the head is checked on: it says nothing of itself, `Package.bloom` does.
+public struct App: View {
+  public var body: some View {
+    VStack {
+      Text("Identity")
+    }
+  }
+}
