@@ -5085,3 +5085,50 @@ body:has(> #root > .bl-chat-shell) {
   opacity: 0.85;
 }
 /*end*/
+
+/*needs:bl-animated*/
+/* `.animation(motion)`: changes to the view's own box (opacity, offset, scale, rotation) play as browser transitions, over the
+   motion's length and curve (`--bl-motion-duration`, `--bl-motion-easing`: set by the `.animation()` in scope and inherited
+   by what is inside it). `--bl-motion-on` is that scope's gate (`.animation(motion, value:)` opens it while a change of the
+   value plays) and `--bl-motion-delay` the view's own wait (`.delay()`). None under reduced motion, nor for the frame that
+   draws a theme switch. */
+@media (prefers-reduced-motion: no-preference) {
+  .bl-animated {
+    --bl-motion-delay: 0ms;
+    transition-property: opacity, transform, translate, scale, rotate;
+    transition-duration: calc(var(--bl-motion-duration, 0ms) * var(--bl-motion-on, 1));
+    transition-timing-function: var(--bl-motion-easing, ease);
+    transition-delay: calc(var(--bl-motion-delay) * var(--bl-motion-on, 1));
+  }
+  [data-bl-theme-switching] .bl-animated {
+    transition: none !important;
+  }
+}
+/*end*/
+
+/*needs:bl-animates-colors*/
+/* `.animatesColors()`: the view's colour changes (fill, border, outline, text) play with the `.animation()` in scope, its own
+   or one above it (Tailwind's `transition-colors`); with none, the length is 0 and they change at once. */
+@media (prefers-reduced-motion: no-preference) {
+  .bl-animates-colors {
+    --bl-motion-delay: 0ms;
+    transition-property: color, background-color, border-color, outline-color, fill, stroke;
+    transition-duration: calc(var(--bl-motion-duration, 0ms) * var(--bl-motion-on, 1));
+    transition-timing-function: var(--bl-motion-easing, ease);
+    transition-delay: calc(var(--bl-motion-delay) * var(--bl-motion-on, 1));
+  }
+  [data-bl-theme-switching] .bl-animates-colors {
+    transition: none !important;
+  }
+}
+/*end*/
+
+/*needs:bl-animated,bl-animates-colors*/
+@media (prefers-reduced-motion: no-preference) {
+  .bl-animated.bl-animates-colors {
+    transition-property:
+      opacity, transform, translate, scale, rotate, color, background-color, border-color,
+      outline-color, fill, stroke;
+  }
+}
+/*end*/

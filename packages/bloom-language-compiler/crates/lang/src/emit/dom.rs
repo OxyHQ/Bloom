@@ -164,9 +164,13 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "glass",
     "blur",
     "hidden",
-    // Motion: a turn (`.rotationEffect`'s lowering) and the point it turns about.
+    // Motion: a turn (`.rotationEffect`'s lowering) and the point it turns about, and the browser's
+    // transitions: a change of the view's box (and, with `.animatesColors()`, its colours) played over a motion.
     "rotation",
     "anchor",
+    "animation",
+    "animatesColors",
+    "delay",
     // Type.
     "font",
     "weight",
