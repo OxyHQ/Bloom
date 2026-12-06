@@ -2716,9 +2716,10 @@ body:has(> #root > .bl-chat-shell) {
 }
 /*end*/
 /*needs:bl-deck-row*/
-/* BloomUI's Deck (`deck.ts`, ADR 0008). The row is a flex row of panels that scrolls along itself with no bar; a panel is the shared card (`bl-card-panel`) of
-   its own width (the width is the state's, written inline) that never shrinks, `--bl-panel-gap` from the window's edge and from the next panel (a panel's start
-   margin; the row's end padding closes the last). The divider after a panel is a flex item with no width of its own: its grip is a strip across the gap. */
+/* BloomUI's Deck (`deck.ts`, ADR 0008). The row is a flex row of panels that scrolls along itself with no bar. A panel is a column of the row: `flex: grow 0 width` from
+   custom properties (`--bl-pw`, `--bl-pgrow`, `--bl-pmax`) so that a panel that comes, goes or is resized by a key moves from one size to the other (380 ms, the kit's),
+   never shrinks, and is `--bl-panel-gap` from the window's edge and from the next panel (its start margin; the row's end padding closes the last). The handle between two
+   panels is a flex item with no width of its own: its strip is across the gap, 20 wide, as the kit's. */
 .bl-deck-row {
   display: flex;
   flex-direction: row;
@@ -2738,18 +2739,24 @@ body:has(> #root > .bl-chat-shell) {
   display: none;
 }
 .bl-deck-panel {
+  display: flex;
+  flex-direction: column;
+  position: relative;
   flex: var(--bl-pgrow, 0) 0 var(--bl-pw, 390px);
   max-width: var(--bl-pmax, none);
   box-sizing: border-box;
+  margin: var(--bl-panel-gap) 0 var(--bl-panel-gap) var(--bl-panel-gap);
+  min-width: 0;
   transition:
     flex-basis 380ms cubic-bezier(0.4, 0, 0.2, 1),
     max-width 380ms cubic-bezier(0.4, 0, 0.2, 1),
     margin 380ms cubic-bezier(0.4, 0, 0.2, 1),
     opacity 380ms cubic-bezier(0.4, 0, 0.2, 1);
-  margin: var(--bl-panel-gap) 0 var(--bl-panel-gap) var(--bl-panel-gap);
-  min-width: 0;
 }
-/* A panel comes in from nothing, and goes out to nothing: its size is a custom property the sheet reads, so the move is the browser's. */
+.bl-deck-row > .bl-deck-panel:first-child {
+  margin-inline-start: 0;
+}
+/* A panel comes in from nothing, and goes out to nothing (its inert picture, `ghosts` in `deck.ts`). */
 @starting-style {
   .bl-deck-panel {
     flex-basis: 0px;
@@ -2758,7 +2765,6 @@ body:has(> #root > .bl-chat-shell) {
     opacity: 0;
   }
 }
-/* The picture of a panel that left (`deck.ts`) starts at the size it had, not at nothing. */
 @starting-style {
   .bl-deck-panel.bl-deck-ghost {
     flex-basis: var(--bl-pw, 390px);
@@ -2779,16 +2785,6 @@ body:has(> #root > .bl-chat-shell) {
 .bl-deck-row[data-deck-reordering] > .bl-deck-panel {
   transition: none;
 }
-.bl-deck-row > .bl-deck-panel:first-child {
-  margin-inline-start: 0;
-}
-.bl-deck-row[data-deck-snap] {
-  scroll-snap-type: x proximity;
-  scroll-padding-inline: var(--bl-panel-gap);
-}
-.bl-deck-row[data-deck-snap] > .bl-deck-panel {
-  scroll-snap-align: start;
-}
 .bl-deck-row[data-deck-resizing],
 .bl-deck-row[data-deck-reordering] {
   user-select: none;
@@ -2796,44 +2792,127 @@ body:has(> #root > .bl-chat-shell) {
 .bl-deck-row[data-deck-resizing] {
   cursor: col-resize;
 }
-.bl-deck-separator {
+/* The cards of a panel: one, or two (an engagement panel open on it) with the gap between them; each the shared card, clipped, a bounded box that holds its screen's
+   scroller. They share the column by weight (1 each) and are never shorter than 224 (an engagement panel 128). */
+.bl-deck-part {
+  flex: var(--bl-part-w, 1) 1 0;
+  min-height: 224px;
+  min-width: 0;
+  margin: 0;
+  transition:
+    flex-grow 380ms cubic-bezier(0.4, 0, 0.2, 1),
+    margin 380ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 380ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.bl-deck-part[data-transient] {
+  min-height: 128px;
+}
+.bl-deck-part + .bl-deck-part-separator + .bl-deck-part {
+  margin-block-start: var(--bl-panel-gap);
+}
+@starting-style {
+  .bl-deck-part {
+    flex-grow: 0.0001;
+    opacity: 0;
+  }
+}
+@starting-style {
+  .bl-deck-part.bl-deck-ghost {
+    flex-grow: var(--bl-part-w, 1);
+    opacity: 1;
+  }
+}
+.bl-deck-part[data-closing] {
+  flex-grow: 0.0001;
+  min-height: 0;
+  margin-block: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.bl-deck-panel[data-appearance="plain"] > .bl-deck-part {
+  background: transparent;
+}
+.bl-deck-row[data-deck-resizing] .bl-deck-part {
+  transition: none;
+}
+/* The handles. A column's is a strip 20 across the gap after the panel; a card's is the same across the gap between the two. The grip (15 by 25 for the column's, 25 by 15
+   for the card's, radius 4, a hairline, three lines 2 apart) shows when the pointer is on the strip, the keyboard is on the handle or it drags, and follows the pointer along
+   the edge. */
+.bl-deck-separator,
+.bl-deck-part-separator {
   position: relative;
   flex: none;
-  width: 0;
   z-index: 2;
-  cursor: col-resize;
   touch-action: none;
   outline: none;
 }
+.bl-deck-separator {
+  width: 0;
+  cursor: col-resize;
+}
+.bl-deck-part-separator {
+  height: 0;
+  cursor: row-resize;
+}
 .bl-deck-separator-grip {
   position: absolute;
-  inset-block: 0;
-  inset-inline-start: 0;
-  width: var(--bl-panel-gap);
-  margin-inline: -4px;
-  padding-inline: 4px;
-  box-sizing: content-box;
+  --bl-grip-position: 50%;
 }
-.bl-deck-separator-grip::after {
-  content: "";
+.bl-deck-separator > .bl-deck-separator-grip {
+  inset-block: 0;
+  inset-inline-start: calc(var(--bl-panel-gap) / 2 - 10px);
+  width: 20px;
+}
+.bl-deck-part-separator > .bl-deck-separator-grip {
+  inset-inline: 0;
+  inset-block-start: calc(var(--bl-panel-gap) / 2 - 10px);
+  height: 20px;
+}
+.bl-deck-grip {
   position: absolute;
-  inset-block: calc(50% - 18px) auto;
-  inset-inline-start: calc(50% - 2px);
-  width: 4px;
-  height: 36px;
-  border-radius: 2px;
-  background: var(--foreground);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--background);
   opacity: 0;
   transition: opacity 150ms ease;
 }
-.bl-deck-separator:hover .bl-deck-separator-grip::after,
-.bl-deck-separator:focus-visible .bl-deck-separator-grip::after {
-  opacity: 0.32;
+.bl-deck-separator > .bl-deck-separator-grip > .bl-deck-grip {
+  width: 15px;
+  height: 25px;
+  inset-inline-start: 2.5px;
+  inset-block-start: calc(var(--bl-grip-position) - 12.5px);
+  flex-direction: row;
 }
-.bl-deck-separator[data-dragging] .bl-deck-separator-grip::after {
-  opacity: 0.55;
+.bl-deck-part-separator > .bl-deck-separator-grip > .bl-deck-grip {
+  width: 25px;
+  height: 15px;
+  inset-block-start: 2.5px;
+  inset-inline-start: calc(var(--bl-grip-position) - 12.5px);
+  flex-direction: column;
 }
-.bl-deck-separator:focus-visible .bl-deck-separator-grip {
+.bl-deck-grip-line {
+  flex: none;
+  background: var(--muted-foreground);
+}
+.bl-deck-separator .bl-deck-grip-line {
+  width: 1px;
+  height: 13px;
+}
+.bl-deck-part-separator .bl-deck-grip-line {
+  width: 13px;
+  height: 1px;
+}
+:is(.bl-deck-separator, .bl-deck-part-separator):hover .bl-deck-grip,
+:is(.bl-deck-separator, .bl-deck-part-separator):focus-visible .bl-deck-grip,
+:is(.bl-deck-separator, .bl-deck-part-separator)[data-dragging] .bl-deck-grip {
+  opacity: 1;
+}
+:is(.bl-deck-separator, .bl-deck-part-separator):focus-visible .bl-deck-separator-grip {
   outline: 2px solid var(--ring, var(--primary));
   outline-offset: -2px;
   border-radius: 6px;
@@ -2892,161 +2971,6 @@ body:has(> #root > .bl-chat-shell) {
 .bl-deck-add:focus-within > * {
   opacity: 1;
 }
-.bl-deck-panel {
-  position: relative;
-  container: bl-deck-panel / inline-size;
-}
-/* A split panel: its screens (`DeckPart`) side by side or one over the other, each a bounded box that shares the panel by its weight; a row of parts under a panel
-   narrower than 520 points stacks (the axis answers to the panel's width). */
-.bl-deck-parts {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 0;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-}
-.bl-deck-parts[data-axis="horizontal"] {
-  flex-direction: row;
-}
-.bl-deck-part {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-}
-.bl-deck-part-separator {
-  position: relative;
-  flex: none;
-  z-index: 2;
-  background: var(--border);
-  touch-action: none;
-  outline: none;
-  width: 100%;
-  height: 1px;
-  cursor: row-resize;
-}
-.bl-deck-parts[data-axis="horizontal"] > .bl-deck-part-separator {
-  width: 1px;
-  height: 100%;
-  cursor: col-resize;
-}
-.bl-deck-part-separator > .bl-deck-separator-grip {
-  inset-block: -6px;
-  inset-inline: 0;
-  width: auto;
-  height: 13px;
-  margin: 0;
-  padding: 0;
-}
-.bl-deck-part-separator > .bl-deck-separator-grip::after {
-  inset-block: calc(50% - 2px) auto;
-  inset-inline-start: calc(50% - 18px);
-  width: 36px;
-  height: 4px;
-}
-.bl-deck-parts[data-axis="horizontal"] > .bl-deck-part-separator > .bl-deck-separator-grip {
-  inset-block: 0;
-  inset-inline: -6px;
-  width: 13px;
-  height: auto;
-}
-.bl-deck-parts[data-axis="horizontal"] > .bl-deck-part-separator > .bl-deck-separator-grip::after {
-  inset-block: calc(50% - 18px) auto;
-  inset-inline-start: calc(50% - 2px);
-  width: 4px;
-  height: 36px;
-}
-.bl-deck-part-separator:hover > .bl-deck-separator-grip::after,
-.bl-deck-part-separator:focus-visible > .bl-deck-separator-grip::after {
-  opacity: 0.32;
-}
-.bl-deck-part-separator[data-dragging] > .bl-deck-separator-grip::after {
-  opacity: 0.55;
-}
-@container bl-deck-panel (max-width: 519px) {
-  .bl-deck-parts[data-axis="horizontal"] {
-    flex-direction: column;
-  }
-  .bl-deck-parts[data-axis="horizontal"] > .bl-deck-part-separator {
-    width: 100%;
-    height: 1px;
-    cursor: row-resize;
-  }
-  .bl-deck-parts[data-axis="horizontal"] > .bl-deck-part-separator > .bl-deck-separator-grip {
-    inset-block: -6px;
-    inset-inline: 0;
-    width: auto;
-    height: 13px;
-  }
-  .bl-deck-parts[data-axis="horizontal"] > .bl-deck-part-separator > .bl-deck-separator-grip::after {
-    inset-block: calc(50% - 2px) auto;
-    inset-inline-start: calc(50% - 18px);
-    width: 36px;
-    height: 4px;
-  }
-}
-/* What a panel dragged over another shows (`deck-drop.ts`): four zones that wait past the edge, slide in, grow, and the one the pointer is on is the split. */
-.bl-deck-zones {
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  pointer-events: none;
-  direction: ltr;
-}
-.bl-deck-zone {
-  position: absolute;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 0.5px solid var(--border);
-  border-radius: 20px;
-  background: var(--muted);
-  color: var(--foreground);
-  transition:
-    left 110ms cubic-bezier(0.25, 0.1, 0.25, 1),
-    top 110ms cubic-bezier(0.25, 0.1, 0.25, 1),
-    width 110ms cubic-bezier(0.25, 0.1, 0.25, 1),
-    height 110ms cubic-bezier(0.25, 0.1, 0.25, 1),
-    opacity 110ms ease;
-}
-.bl-deck-zone[data-stage="enter"] {
-  opacity: 0;
-}
-.bl-deck-zone::before {
-  content: "";
-  position: absolute;
-  inset: 9.5px;
-  border-radius: 12px;
-  border: 1px dashed color-mix(in srgb, var(--foreground) 24%, transparent);
-}
-.bl-deck-zone[data-stage="active"] {
-  border-color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 14%, var(--background));
-}
-.bl-deck-zone[data-stage="active"]::before {
-  border-color: var(--primary);
-  border-width: 2px;
-}
-.bl-deck-zone-label {
-  position: relative;
-  max-width: 100%;
-  padding: 0 14px;
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 600;
-  text-align: center;
-  opacity: 0;
-}
-.bl-deck-zone[data-stage="grown"] > .bl-deck-zone-label,
-.bl-deck-zone[data-stage="active"] > .bl-deck-zone-label {
-  opacity: 1;
-}
 .bl-deck-live {
   position: absolute;
   width: 1px;
@@ -3057,9 +2981,9 @@ body:has(> #root > .bl-chat-shell) {
 }
 @media (prefers-reduced-motion: reduce) {
   .bl-deck-panel,
-  .bl-deck-separator-grip::after,
-  .bl-deck-add > *,
-  .bl-deck-zone {
+  .bl-deck-part,
+  .bl-deck-grip,
+  .bl-deck-add > * {
     transition: none;
   }
 }

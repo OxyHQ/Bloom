@@ -1788,10 +1788,10 @@
     "panelGrow": ["value?"],
     "deckGap": ["value"],
     "deckRadius": ["value"],
-    "deckSnap": ["value?"],
     "partWeight": ["value"],
     "onResizePair": ["value"],
-    "onSplit": ["value"],
+    "deckAppearance": ["value"],
+    "partTransient": ["value?"],
     "leadingView": ["children"],
     "selected": ["value?"],
     "highlighted": ["value?"],
@@ -2972,12 +2972,12 @@
     "deckRow": {
       "constructors": ["DeckRow"],
       "signature": ["...children"],
-      "modifiers": ["revealPanel", "deckGap", "deckRadius", "deckSnap", "label"]
+      "modifiers": ["revealPanel", "deckGap", "deckRadius", "label"]
     },
     "deckPanel": {
       "constructors": ["DeckPanel"],
       "signature": ["...children"],
-      "modifiers": ["panelId", "panelWidth", "panelGrow", "resizeRange", "deckActive", "label"]
+      "modifiers": ["panelId", "panelWidth", "panelGrow", "resizeRange", "deckActive", "deckAppearance", "label"]
     },
     "deckSeparator": {
       "constructors": ["DeckSeparator"],
@@ -2989,15 +2989,10 @@
       "signature": ["string", "string?"],
       "modifiers": []
     },
-    "deckParts": {
-      "constructors": ["DeckParts"],
-      "signature": ["...children"],
-      "modifiers": ["axis"]
-    },
     "deckPart": {
       "constructors": ["DeckPart"],
       "signature": ["...children"],
-      "modifiers": ["panelId", "partWeight"]
+      "modifiers": ["panelId", "partWeight", "partTransient"]
     },
     "deckPartSeparator": {
       "constructors": ["DeckPartSeparator"],
@@ -3012,7 +3007,7 @@
     "deckHandle": {
       "constructors": ["DeckHandle"],
       "signature": [],
-      "modifiers": ["panelId", "onMove", "onSplit", "label"]
+      "modifiers": ["panelId", "onMove", "label"]
     },
     "actionBar": {
       "constructors": ["ActionBar"],
@@ -5579,7 +5574,6 @@
     "DeckPanel": ["...children"],
     "DeckSeparator": [],
     "SVGIcon": ["string", "string?"],
-    "DeckParts": ["...children"],
     "DeckPart": ["...children"],
     "DeckPartSeparator": [],
     "DeckAdd": ["...children"],
@@ -6027,7 +6021,6 @@
     "count",
     "coverFill",
     "deckActive",
-    "deckSnap",
     "detached",
     "disabled",
     "divider",
@@ -6101,6 +6094,7 @@
     "ownScreen",
     "page",
     "panelGrow",
+    "partTransient",
     "peek",
     "pinned",
     "portrait",

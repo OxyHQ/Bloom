@@ -77,7 +77,6 @@ fn the_deck_draws_its_row_panels_dividers_and_grips() {
         "m$onResize(",
         "m$onMove(",
         "m$revealPanel(",
-        "m$deckSnap(",
         "NavigationPanel(",
         "\"deckPanelActions\"",
     ] {
