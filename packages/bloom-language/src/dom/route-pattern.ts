@@ -68,8 +68,9 @@ export function pathOf(slots: readonly Slot[], route: Record<string, unknown>): 
     }
     const value = route[slot.param];
     if ((value === undefined || value === null) && index === slots.length - 1) continue;
-    // The `@` of a prefix is the address's own; only a value is escaped.
-    parts.push(`${slot.prefix}${encodeURIComponent(String(value ?? ''))}`);
+    // The `@` of a prefix is the address's own; only a value is escaped, and the `@` inside a value stays one too: a fediverse handle's
+    // address is `/@ana@mastodon.social`, the spelling every link to it already uses, and `@` is a legal path character.
+    parts.push(`${slot.prefix}${encodeURIComponent(String(value ?? '')).replace(/%40/g, '@')}`);
   }
   return `/${parts.join('/')}`;
 }

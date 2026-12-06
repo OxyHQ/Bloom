@@ -339,6 +339,9 @@ describe('a case at an address of its own', () => {
     expect(routePath({ kind: 'gemie', username: 'pepe' })).toBe('/@pepe');
     expect(routePath({ kind: 'gemieDetails', username: 'pepe' })).toBe('/@pepe/details');
     expect(routePath({ kind: 'gemie', username: 'a b' })).toBe('/@a%20b');
+    // A handle with an instance keeps its own `@`, as the address people link to spells it, and is read back from either spelling.
+    expect(routePath({ kind: 'gemie', username: 'ana@mastodon.social' })).toBe('/@ana@mastodon.social');
+    expect(routePath({ kind: 'gemieDetails', username: 'ana@mastodon.social' })).toBe('/@ana@mastodon.social/details');
     // A case with no address of its own is as it was.
     expect(routePath({ kind: 'c', id: 'preview-alia' })).toBe('/c/preview-alia');
   });
@@ -349,6 +352,8 @@ describe('a case at an address of its own', () => {
     expect(routeOfPath('/@pepe/details')).toEqual({ kind: 'gemieDetails', username: 'pepe' });
     expect(routeOfPath('/@a%20b')).toEqual({ kind: 'gemie', username: 'a b' });
     expect(routeOfPath('/%40pepe')).toEqual({ kind: 'gemie', username: 'pepe' });
+    expect(routeOfPath('/@ana@mastodon.social')).toEqual({ kind: 'gemie', username: 'ana@mastodon.social' });
+    expect(routeOfPath('/@ana%40mastodon.social')).toEqual({ kind: 'gemie', username: 'ana@mastodon.social' });
     expect(routeOfPath('/%40pepe/details')).toEqual({ kind: 'gemieDetails', username: 'pepe' });
     expect(routeOfPath('/c/preview-alia')).toEqual({ kind: 'c', id: 'preview-alia' });
     expect(routeOfPath('/@pepe/other')).toBeUndefined();
