@@ -1,0 +1,58 @@
+//! `@route("/@:handle")` on the Kotlin backend: the case's `routeSegments` (what `href` writes and a push shows) and the enum's table (what a deep link
+//! opens). A literal first segment is tried before a prefix and a value, that before a bare value; fewer values first, then as declared. Opened on a device
+//! by `scripts/route-override-device.mjs`.
+
+use std::path::Path;
+
+fn emit(root: &str) -> String {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(root);
+    let app = bloom_native::load(&root).unwrap_or_else(|problems| panic!("{}", problems[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    files.iter().map(|file| file.text.as_str()).collect()
+}
+
+#[test]
+fn a_case_is_served_at_its_own_address() {
+    let text = emit("tests/route-override");
+    assert!(text.contains("data class Gemie(val handle: String) : Route { override val routeSegments: List<String> get() = listOf(\"@${handle}\") }"), "{text}");
+    assert!(text.contains("listOf(\"@${handle}\", \"details\")"), "{text}");
+    assert!(text.contains("data object AgentNew : Route { override val routeSegments: List<String> get() = listOf(\"agents\", \"new\") }"), "{text}");
+    assert!(text.contains("listOf(\"agents\", \"${id}\")"), "{text}");
+    // A raw-valued enum is its raw value in the path; an Optional last value is left off when it is none.
+    assert!(text.contains("listOf(\"plans\", \"${tier.rawValue}\")"), "{text}");
+    assert!(text.contains("listOf(\"search\") + listOfNotNull(query?.let { \"${it}\" })"), "{text}");
+    // A case without one is as it was.
+    assert!(text.contains("data class C(val id: String) : Route { override val routeSegments: List<String> get() = listOf(\"c\", \"${id}\") }"), "{text}");
+}
+
+#[test]
+fn the_table_tries_the_cases_by_how_fixed_their_first_segment_is() {
+    let text = emit("tests/route-override");
+    let at =
+        |needle: &str| text.find(needle).unwrap_or_else(|| panic!("{needle} is not in the table: {text}"));
+    let settings = at("segments[0] == \"settings\"");
+    let agent_new = at("segments[1] == \"new\"");
+    let agent = at("toLongOrNull()");
+    let gemie = at("segments[0].startsWith(\"@\") && segments[0].length > 1) {");
+    let anything = at("return Anything(");
+    assert!(settings < gemie && agent_new < agent && agent < gemie, "static routes first: {text}");
+    assert!(gemie < anything, "a prefix and a value before a bare value: {text}");
+    // An enum with raw values is read by its raw value; a value that does not read is no match (the next case is tried).
+    assert!(text.contains("Tier.entries.firstOrNull { it.rawValue.toString() == segments[1] }"), "{text}");
+    assert!(text.contains("if (v0 != null) return Agent(v0)"), "{text}");
+    // The `@` is the address's own: a prefix, then the value.
+    assert!(text.contains("segments[0].substring(1)"), "{text}");
+}
+
+#[test]
+fn the_runtime_keeps_the_at_sign_and_reads_the_authority() {
+    let navigation = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui/Navigation.kt"),
+    )
+    .expect("Navigation.kt");
+    // `href` does not escape the `@` (`/@pepe`, not `/%40pepe`); `gemies://@pepe` has `@pepe` for authority, where `Uri.getHost()` loses the `@`.
+    assert!(navigation.contains(".replace(\"%40\", \"@\")"));
+    assert!(navigation.contains("val authority = uri.authority"));
+    assert!(!navigation.contains("val host = uri.host"));
+}

@@ -4,10 +4,10 @@ import AtRouteKit
 public enum Route: Routable {
   case alia
   /// A gemie's chat.
-  /// path: /@[username]
+  @route("/@:username")
   case gemie(username: String)
   /// A gemie's page.
-  /// path: /@[username]/details
+  @route("/@:username/details")
   case gemieDetails(username: String)
   case c(id: String)
 }
