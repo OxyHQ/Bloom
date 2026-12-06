@@ -1,0 +1,13 @@
+// A library view that links to a screen without knowing the app's enum: the route is a parameter of any `Routable` (the Gemies drawer's logo links to `/`).
+public struct Logo: View {
+  public let home: Routable
+
+  public var body: some View {
+    NavigationLink(home) {
+      HStack(spacing: .sm) {
+        Icon(.user)
+        Text("Gemies").label("logo-text")
+      }
+    }
+  }
+}

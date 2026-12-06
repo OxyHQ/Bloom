@@ -604,6 +604,7 @@ const NODES: &[&str] = &[
     "ActionBar",
     "Action",
     "NavigationStack",
+    "NavigationLink",
     "Divider",
     "Tabs",
     "TabItem",
@@ -1954,8 +1955,9 @@ impl<'a> Emitter<'a> {
         }
     }
 
-    /// The derived `Codable` members of the file's types, from the checked tree (`codable.rs`:
-    /// `T$$decode`, `T$$encode` and `T$$self`, typed by the checker), by their type.
+    /// The derived `Codable` and `Validatable` members of the file's types, from the checked tree
+    /// (`codable.rs`: `T$$decode`, `T$$encode` and `T$$self`; `validate.rs`: `T$$validate`,
+    /// `T$$validateInto` and `T$$decodeInto`; typed by the checker), by their type.
     fn derived_items(&self) -> Vec<(String, Item)> {
         self.file
             .lowered
@@ -1969,7 +1971,8 @@ impl<'a> Emitter<'a> {
                     _ => return None,
                 };
                 let (owner, member, true) = bloom_lang::backend::demangle(name)? else { return None };
-                matches!(member, "decode" | "encode" | "self").then(|| (owner.to_string(), i.clone()))
+                matches!(member, "decode" | "encode" | "self" | "validate" | "validateInto" | "decodeInto")
+                    .then(|| (owner.to_string(), i.clone()))
             })
             .collect()
     }
@@ -6871,6 +6874,18 @@ impl<'a> Emitter<'a> {
                         args.push(format!("title = {v}"));
                     }
                 }
+                // `.subtitle(…)`: the line under the screen's title, as the `TopToolbar(…)`'s own (below).
+                "subtitle" => {
+                    if let Some(a) = call.args.first() {
+                        if matches!(self.ty_of(&a.value), Some(Ty::View(_))) {
+                            let view = self.view_arg(&a.value, indent + 2);
+                            args.push(format!("subtitleView = {view}"));
+                        } else {
+                            let v = self.expr(&a.value);
+                            args.push(format!("subtitle = {{ {v} }}"));
+                        }
+                    }
+                }
                 "toolbar" | "toolbarLeading" => {
                     let slot = if *name == "toolbar" { "toolbar" } else { "leading" };
                     let views = self.chrome_views(call, indent + 2);
@@ -6901,6 +6916,8 @@ impl<'a> Emitter<'a> {
                 // `.navigationBarBackButtonHidden()`: a pushed screen draws no Back of its own.
                 "navigationBarBackButtonHidden" => {
                     let v = call.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value));
+                    // The top toolbars within the screen draw no Back of the stack's either (`ScreenChrome`'s `backHidden`).
+                    own.push(format!("backHidden = {v}"));
                     args.push(format!("backHidden = {v}"));
                 }
                 "topToolbar" => match call.args.first().map(|a| &a.value) {
@@ -6966,6 +6983,20 @@ impl<'a> Emitter<'a> {
                                         let views = self.chrome_views(c, indent + 2);
                                         args.push(format!("titleVisual = {views}"));
                                     }
+                                    // `.subtitle(…)`: the line under the name, in the title's capsule. A text is passed as a lambda that
+                                    // the line reads itself, so a status that changes ("Thinking…") recomposes the line and not the bar; a
+                                    // view takes the line's place as it is.
+                                    "subtitle" => {
+                                        if let Some(a) = c.args.first() {
+                                            if matches!(self.ty_of(&a.value), Some(Ty::View(_))) {
+                                                let view = self.view_arg(&a.value, indent + 2);
+                                                args.push(format!("subtitleView = {view}"));
+                                            } else {
+                                                let v = self.expr(&a.value);
+                                                args.push(format!("subtitle = {{ {v} }}"));
+                                            }
+                                        }
+                                    }
                                     "titleLayout" | "titleAppearance" => {
                                         if let Some(a) = c.args.first() {
                                             let v = self.token_or_expr("TopToolbar", m, &a.value);
@@ -6986,6 +7017,11 @@ impl<'a> Emitter<'a> {
                                             let v = self.expr(&a.value);
                                             args.push(format!("backLabel = {v}"));
                                         }
+                                    }
+                                    // `TopToolbar(…).navigationBarBackButtonHidden()`: this toolbar draws no Back of the stack's.
+                                    "navigationBarBackButtonHidden" => {
+                                        let v = c.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value));
+                                        args.push(format!("backHidden = {v}"));
                                     }
                                     // The floating Android row has an inline title. A large title
                                     // needs a collapsing layout this renderer does not provide.
@@ -9191,6 +9227,11 @@ impl<'a> Emitter<'a> {
             ("Button", Some(c)) => {
                 args.push(format!("onPress = {}", self.closure(c)));
                 format!("{p}Button({})\n", args.join(", "))
+            }
+            // `NavigationLink(route) { content }`: the runtime's pressable that pushes the route.
+            ("NavigationLink", Some(c)) => {
+                let content = self.view_closure(c, indent);
+                format!("{p}NavigationLink({}) {content}\n", args.join(", "))
             }
             ("NavigationStack", Some(c)) => {
                 let content = self.view_closure(c, indent);

@@ -982,6 +982,7 @@ export const m$titleAppearance = /* @__PURE__ */ ownModifier('titleAppearance');
 export const m$titleVisual = /* @__PURE__ */ ownModifier('titleVisual');
 export const m$titleAction = /* @__PURE__ */ topToolbarModifier('titleAction');
 export const m$title = /* @__PURE__ */ topToolbarModifier('title');
+export const m$subtitle = /* @__PURE__ */ topToolbarModifier('subtitle');
 export const m$description = /* @__PURE__ */ ownModifier('description');
 export const m$descriptionLines = /* @__PURE__ */ ownModifier('descriptionLines');
 export const m$leadingView = /* @__PURE__ */ ownModifier('leadingView');

@@ -251,6 +251,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "titleAppearance",
     "titleVisual",
     "titleAction",
+    "subtitle",
     "safeAreaPadding",
     "bleed",
     "interactiveDismissDisabled",

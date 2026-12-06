@@ -3069,6 +3069,55 @@ body:has(> #root > .bl-chat-shell) {
   min-height: 0;
   box-sizing: border-box;
 }
+/* A title's second line (`.subtitle`): the name's status or handle in the capsule, under the name, smaller and muted. It opens and closes in height
+   (a grid row from 0 to 1fr, with a fade) and keeps its last text while it closes; it is a polite live region. */
+.bl-top-toolbar-title-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.bl-top-toolbar-title-name {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bl-top-toolbar-title-subtitle {
+  display: grid;
+  grid-template-rows: 0fr;
+  max-width: 100%;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows 160ms ease-out,
+    opacity 160ms ease-out,
+    visibility 0s linear 160ms;
+}
+.bl-top-toolbar-title-subtitle[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.bl-top-toolbar-title-subtitle-line {
+  min-height: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+  color: var(--muted-foreground);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-top-toolbar-title-subtitle {
+    transition: none;
+  }
+}
 
 /* A ZStack's `.alignment(…)`: where what it holds sits in the cell (`overlayAlignment`; leading and trailing follow the writing direction). */
 .bl-z[data-alignment="top"] {
@@ -4985,3 +5034,31 @@ body:has(> #root > .bl-chat-shell) {
   justify-self: stretch;
   min-height: 0;
 }
+
+/*needs:bl-nav-link*/
+/* `NavigationLink`: an `<a>` that is the content it wraps, with the look of a button's states (no underline, the colour it is in; a focus ring only
+   for the keyboard; a small scale and fade while it is pressed). It is a block, so a row in a stack is tappable across, and a flex item is its content's size. */
+.bl-nav-link {
+  display: block;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.bl-nav-link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bl-nav-link {
+    transition:
+      scale 120ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      opacity 120ms ease-out;
+  }
+}
+.bl-nav-link:active {
+  scale: 0.98;
+  opacity: 0.85;
+}
+/*end*/

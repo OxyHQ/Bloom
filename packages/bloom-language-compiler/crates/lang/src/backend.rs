@@ -27,6 +27,8 @@ pub use crate::types::{
     ClassDef, Def, DefId, DefKind, Display, FieldDef, FieldDefault, FnTy, Origin, ParamTy, RawValue,
     RequirementDef, StrSet, Ty, VariantDef,
 };
+/// Whether a type's conformances name `Validatable` (`validate.rs`).
+pub use crate::validate::conforms as conforms_validatable;
 use crate::{Ast, Diagnostic, Options};
 
 /// A `.bloom` file, checked: the tree as the checker saw it, and what it found.
