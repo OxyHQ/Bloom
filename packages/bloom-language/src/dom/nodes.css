@@ -2590,6 +2590,9 @@ body:has(> #root > .bl-chat-shell) {
 .bl-card-panel {
   --bl-card-radius: var(--bl-panel-radius);
   background: var(--bl-panel-fill);
+  /* The surface a view in the panel is drawn on (`surfaceFill`): the panel's own fill, as BloomUI's AppShell publishes it, so a banner or a scrim
+     that takes "the fill under it" matches the card and not the page behind the card. */
+  --bloom-surface: var(--bl-panel-fill);
   box-shadow: none;
   margin: var(--bl-panel-gap);
 }

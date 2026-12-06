@@ -80,9 +80,17 @@ function scopeOf(key: string, palette: Palette): string {
   return name;
 }
 
-/** The page's root element, when `view` is the app's root view (what the entry mounted into `#root`). */
+/**
+ * The page's root element, when `view` is the app's root view: what the entry mounted into `#root`, or a view that is all there is of it (a struct's own
+ * wrapper holds it and nothing else), as `MentionWebApp`'s shell is.
+ */
 function page(view: HTMLElement): HTMLElement | null {
-  const host = view.parentElement;
+  let top: HTMLElement = view;
+  while (top.parentElement && top.parentElement.id !== 'root') {
+    if (top.parentElement.children.length !== 1) return null;
+    top = top.parentElement;
+  }
+  const host = top.parentElement;
   return host?.id === 'root' && host.parentElement === globalThis.document?.body
     ? globalThis.document.documentElement
     : null;
@@ -103,19 +111,30 @@ export function setScheme(target: HTMLElement, mode: string | undefined): void {
   else target.setAttribute('data-bloom-scheme', mode);
 }
 
+/**
+ * A view's colour is one scope from its preset and its seed together (`.colorPreset(p).seed(s)`): the seed rides over the preset, a none of
+ * either leaves the other, and both none draw the view in the colour of what is around it. Each is kept apart so one cannot erase the other.
+ */
+const ownColour = new WeakMap<HTMLElement, { preset?: string; seed?: string }>();
+
+function applyColour(target: HTMLElement): void {
+  const own = ownColour.get(target);
+  if (own?.seed !== undefined) {
+    target.setAttribute('data-bloom-scope', scopeOf(`seed:${own.seed}`, seeds(own.seed)));
+  } else if (own?.preset !== undefined) {
+    target.setAttribute('data-bloom-scope', scopeOf(`preset:${own.preset}`, presets(own.preset)));
+  } else {
+    target.removeAttribute('data-bloom-scope');
+  }
+}
+
 /** A preset's name must be one the engine knows; a seed is given over it (the view names none while it has one). */
 export function setPreset(target: HTMLElement, preset: string | undefined): void {
-  if (preset === undefined) {
-    target.removeAttribute('data-bloom-scope');
-    return;
-  }
-  target.setAttribute('data-bloom-scope', scopeOf(`preset:${preset}`, presets(preset)));
+  ownColour.set(target, { ...ownColour.get(target), preset });
+  applyColour(target);
 }
 
 export function setSeed(target: HTMLElement, seed: string | undefined): void {
-  if (seed === undefined) {
-    target.removeAttribute('data-bloom-scope');
-    return;
-  }
-  target.setAttribute('data-bloom-scope', scopeOf(`seed:${seed}`, seeds(seed)));
+  ownColour.set(target, { ...ownColour.get(target), seed });
+  applyColour(target);
 }
