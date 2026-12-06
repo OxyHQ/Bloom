@@ -1551,6 +1551,10 @@ export const m$selection = /* @__PURE__ */ ownModifier('selection');
 export const m$menuStyle = /* @__PURE__ */ ownModifier('menuStyle');
 export const m$menuWidth = /* @__PURE__ */ ownModifier('menuWidth');
 export const m$message = /* @__PURE__ */ ownModifier('message');
+// An error boundary's own (`error-boundary.ts`).
+export const m$retryLabel = /* @__PURE__ */ ownModifier('retryLabel');
+export const m$resetKey = /* @__PURE__ */ ownModifier('resetKey');
+export const m$fallback = /* @__PURE__ */ ownModifier('fallback');
 export const m$buttons = /* @__PURE__ */ ownModifier('buttons');
 
 // A text field's and a search's own (`TextField`, `SecureField`, `Search`).

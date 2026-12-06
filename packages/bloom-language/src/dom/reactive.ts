@@ -26,7 +26,15 @@ interface Computation {
   readonly cleanups: (() => void)[];
   /** What the mount gave everything under it (the React host), inherited from the owner. */
   context: Context | null;
+  /** Where an error this computation throws goes: the nearest `root(…, catcher)` around it (an `ErrorBoundary`). */
+  catcher: Catcher | null;
 }
+
+/**
+ * What takes the error a computation throws while it runs again (a branch, a binding, an effect): an `ErrorBoundary`'s. It may throw the
+ * error on, which is what a boundary does while its content is still being built, so that the build itself fails.
+ */
+export type Catcher = (error: unknown) => void;
 
 /** What a mount gives every node under it. */
 export interface Context {
@@ -143,12 +151,18 @@ function run(c: Computation): void {
   const prevOwner = owner;
   listener = c;
   owner = c;
+  let failure: { readonly error: unknown } | undefined;
   try {
     c.fn();
+  } catch (error) {
+    // With a boundary around, the error is its (told once the computation is out of the way); with none it is the page's.
+    if (!c.catcher) throw error;
+    failure = { error };
   } finally {
     listener = prevListener;
     owner = prevOwner;
   }
+  if (failure) c.catcher?.(failure.error);
 }
 
 function computation(fn: () => void, user: boolean): Computation {
@@ -162,6 +176,7 @@ function computation(fn: () => void, user: boolean): Computation {
     owned: [],
     cleanups: [],
     context: owner?.context ?? null,
+    catcher: owner?.catcher ?? null,
   };
   if (owner) owner.owned.push(c);
   return c;
@@ -170,6 +185,11 @@ function computation(fn: () => void, user: boolean): Computation {
 /** The context the current computation was made under. */
 export function context(): Context | null {
   return owner?.context ?? null;
+}
+
+/** The catcher the current computation was made under (an `ErrorBoundary`'s, or none). */
+export function catcherAround(): Catcher | null {
+  return owner?.catcher ?? null;
 }
 
 /** Marks `fn` as a getter the runtime binds (the compiler's `$r(() => …)`). */
@@ -235,18 +255,21 @@ export function onCleanup(fn: () => void): void {
 /**
  * A root that owns what `fn` creates; `fn` gets its `dispose`. A `detached` root is not owned by
  * the computation around it (a list's row outlives the run of the list that built it); its
- * creator disposes it.
+ * creator disposes it. A `catcher` takes the errors the computations under the root throw when
+ * they run again (`ErrorBoundary`); without one they go to the catcher around the root.
  */
 export function root<T>(
   fn: (dispose: () => void) => T,
   detached = false,
   given?: Context | null,
+  catcher?: Catcher,
 ): T {
   const parent = owner;
   if (detached) owner = null;
   const c = computation(() => {}, false);
-  // A detached root keeps the context it was made in; a mount gives its own.
+  // A detached root keeps the context and the catcher it was made in; a mount gives its own context.
   c.context = given ?? parent?.context ?? null;
+  c.catcher = catcher ?? parent?.catcher ?? null;
   owner = parent;
   const prevOwner = owner;
   const prevListener = listener;

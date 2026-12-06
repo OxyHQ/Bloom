@@ -35,7 +35,7 @@ export interface BloomElement extends HTMLElement {
 }
 
 /** Gives `e` its own modifiers; a node of `kind` then takes the built-in values set above it. */
-function own(
+export function own(
   e: BloomElement,
   handlers: Record<string, (...args: never[]) => void>,
   kind?: string,

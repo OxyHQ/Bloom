@@ -6022,3 +6022,51 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-suggest
   opacity: 0.85;
 }
 /*end*/
+
+/*needs:bl-error-boundary*/
+/* `ErrorBoundary`: a column like a `VStack`, whose children are the content or, after a failure, the fallback. The default fallback
+   is `error-boundary/ErrorBoundary.tsx`'s: centred, a title, a message and a retry button (the primary pill, a ring for the keyboard). */
+.bl-error-fallback {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 20px;
+  gap: 12px;
+  text-align: center;
+}
+.bl-error-title {
+  margin: 0;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 700;
+  color: var(--foreground);
+}
+.bl-error-message {
+  margin: 0 0 12px;
+  padding: 0 16px;
+  font-size: 17px;
+  line-height: 22px;
+  color: var(--muted-foreground);
+}
+.bl-error-retry {
+  appearance: none;
+  border: 0;
+  border-radius: 9999px;
+  padding: 10px 24px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--primary-foreground);
+  background: var(--primary);
+  cursor: pointer;
+}
+.bl-error-retry:active {
+  opacity: 0.7;
+}
+.bl-error-retry:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+/*end*/
