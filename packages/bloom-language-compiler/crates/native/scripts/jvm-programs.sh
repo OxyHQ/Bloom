@@ -125,6 +125,6 @@ bash "$HERE/scripts/grid-columns-conformance.sh" || status=1
 bash "$HERE/scripts/character-kinds-conformance.sh" || status=1
 # Where a scrolling tab strip scrolls to show its chosen tab (Tabs.tsx's revealTrigger).
 bash "$HERE/scripts/tabs-reveal-conformance.sh" || status=1
-# Atrium's loader (ADR 0005) against a local dev server: manifest, hashes, ETags, long poll, token.
-bash "$HERE/scripts/atrium-loader-conformance.sh" || status=1
+# BloomGO's loader (ADR 0005) against a local dev server: manifest, hashes, ETags, long poll, token.
+bash "$HERE/scripts/bloomgo-loader-conformance.sh" || status=1
 exit $status

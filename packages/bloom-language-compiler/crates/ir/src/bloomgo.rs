@@ -1,6 +1,6 @@
-//! Atrium's bundle (ADR 0005, D6): a whole project as Bloom IR, for the app that runs Bloom apps.
+//! BloomGO's bundle (ADR 0005, D6): a whole project as Bloom IR, for the app that runs Bloom apps.
 //!
-//! The manifest is `bloom-atrium/1`, a sibling of the patch manifest ([`crate::package`]): the same
+//! The manifest is `bloom-go/1`, a sibling of the patch manifest ([`crate::package`]): the same
 //! canonical JSON, the same SHA-256 of every module, the same IR decoder and verifier. Where a patch
 //! replaces a few functions of one build, a bundle carries every module of a project.
 //!
@@ -23,9 +23,9 @@ use crate::json::{self, Value};
 use crate::sha256::hex_digest;
 use crate::verify as ir_verify;
 
-pub const FORMAT: &str = "bloom-atrium";
+pub const FORMAT: &str = "bloom-go";
 pub const VERSION: i64 = 1;
-/// The runtime catalog this compiler builds for (`atriumRuntime`, ADR 0005 D3). An Atrium release
+/// The runtime catalog this compiler builds for (`bloomGoRuntime`, ADR 0005 D3). A BloomGO release
 /// declares the highest it supports; a bundle for a higher one is refused with the fix.
 pub const RUNTIME: i64 = 1;
 /// The largest module a device accepts.
@@ -85,7 +85,7 @@ pub fn build(modules: &BTreeMap<String, Module>, options: &Options) -> Bundle {
         .with(
             "runtime",
             Value::obj()
-                .with("atrium", RUNTIME)
+                .with("bloomgo", RUNTIME)
                 .with("ir", format!("{}.{}", crate::ir::MAJOR, crate::ir::MINOR)),
         )
         .with(
@@ -116,7 +116,7 @@ pub struct Verified {
 }
 
 /// Checks `manifest` and every module it lists, fetched by `fetch` (a path of the bundle to its
-/// bytes), against `supported`, the highest runtime catalog this Atrium has.
+/// bytes), against `supported`, the highest runtime catalog this BloomGO has.
 pub fn verify(
     manifest: &[u8],
     supported: i64,
@@ -132,14 +132,14 @@ pub fn verify(
         other => return Err(format!("manifest version {other:?}: this reads {VERSION}")),
     }
     let runtime = m.get("runtime").ok_or("the manifest names no runtime")?;
-    let needs = runtime.int("atrium").ok_or("the manifest names no Atrium runtime")?;
+    let needs = runtime.int("bloomgo").ok_or("the manifest names no BloomGO runtime")?;
     if needs > supported {
         return Err(format!(
-            "this project needs Atrium runtime {needs}; this Atrium has {supported}: update Atrium"
+            "this project needs BloomGO runtime {needs}; this BloomGO has {supported}: update BloomGO"
         ));
     }
     if needs < 1 {
-        return Err(format!("Atrium runtime {needs} does not exist"));
+        return Err(format!("BloomGO runtime {needs} does not exist"));
     }
     let ir = runtime.str("ir").ok_or("the manifest names no IR version")?;
     let expected = format!("{}.{}", crate::ir::MAJOR, crate::ir::MINOR);
@@ -282,17 +282,17 @@ mod tests {
     }
 
     #[test]
-    fn a_newer_runtime_says_to_update_atrium() {
+    fn a_newer_runtime_says_to_update_bloomgo() {
         let bundle = build(&modules(), &options());
         let error = verify(&bundle.manifest, 0, &mut serve(&bundle)).unwrap_err();
-        assert!(error.contains("update Atrium"), "{error}");
+        assert!(error.contains("update BloomGO"), "{error}");
     }
 
     #[test]
     fn another_format_is_refused() {
         let manifest = br#"{"format":"bloom-patch","version":1}"#;
         let mut fetch = |_: &str| -> Result<Vec<u8>, String> { Err("unused".into()) };
-        assert!(verify(manifest, RUNTIME, &mut fetch).unwrap_err().contains("not a bloom-atrium"));
+        assert!(verify(manifest, RUNTIME, &mut fetch).unwrap_err().contains("not a bloom-go"));
         assert!(verify(b"\xff", RUNTIME, &mut fetch).is_err());
         assert!(verify(b"{", RUNTIME, &mut fetch).is_err());
     }

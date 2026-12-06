@@ -32,8 +32,10 @@
 
 mod adopt;
 mod android;
-mod atrium;
 mod bind;
+mod bloomgo;
+mod bloomgo_adb;
+mod bloomgo_cli;
 mod build;
 mod complete;
 mod deps;
@@ -69,7 +71,7 @@ const USAGE: &str = "usage:
   bloom fmt [--check] [--fix | --fix-only] [--jobs N] [paths…]
   bloom build web|android|ios [--release] [--store] [--target native|react-native] [--with-expo] [--generate] [--renderer react|dom] [--view Module/View] [--base /path/]
   bloom run web|android|ios [--release] [--device <serial>] [--with-expo]
-  bloom run atrium [--lan] [--port N] [--platform android|ios]
+  bloom run go [--lan] [--port N] [--platform android|ios] [--no-interactive]
   bloom dev web [--port N] [--view Module/View] [--editor vscode|cursor|zed|idea|<URL template>]
   bloom dev android [--device <serial>]
   bloom test [filter]
@@ -80,7 +82,7 @@ const USAGE: &str = "usage:
   bloom gen illustrations <dir>… --out <dir> [--check]
   bloom lsp
   bloom ir [--platform android|ios] [--text] [--out <dir>]
-  bloom ir --atrium [--platform android|ios] [--out <dir>]
+  bloom ir --go [--platform android|ios] [--out <dir>]
   bloom abi [--platform android|ios] [--out <file>]
   bloom patch --abi <record> [--cold-start] [--channel <name>] [--number N] [--base <dir>] [--out <dir>]
   bloomc build <dir> --out <dir> [--jobs N] [--no-cache] [--dev] [--platform web|android|ios] [--renderer react|dom] [--lib [--emit js|ts]]";
@@ -152,11 +154,13 @@ struct Args {
     base: Option<PathBuf>,
     /// `ir --text`: the IR as text.
     text: bool,
-    /// `ir --atrium`: the project as an Atrium bundle (ADR 0005).
-    atrium: bool,
-    /// `run atrium --lan`: listen on the network, not only the loopback.
+    /// `ir --go`: the project as a BloomGO bundle (ADR 0005).
+    bloomgo: bool,
+    /// `run go --lan`: listen on the network, not only the loopback.
     lan: bool,
-    /// `run atrium --port N`, `dev web --port N`: the dev server's port (a free one by default).
+    /// `run go --no-interactive`: no key menu, only lines, whatever the terminal is.
+    no_interactive: bool,
+    /// `run go --port N`, `dev web --port N`: the dev server's port (a free one by default).
     port: Option<u16>,
     /// `dev web --editor`: how the inspector opens a file.
     editor: Option<String>,
@@ -242,8 +246,9 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
             }
             "--base" => args.web_base = Some(value(&mut raw, "--base", "a path (/app/)")?),
             "--text" => args.text = true,
-            "--atrium" => args.atrium = true,
+            "--go" => args.bloomgo = true,
             "--lan" => args.lan = true,
+            "--no-interactive" => args.no_interactive = true,
             "--editor" => args.editor = Some(value(&mut raw, "--editor", "an editor or a URL template")?),
             "--port" => {
                 let n = value(&mut raw, "--port", "a port")?;
@@ -444,11 +449,16 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
             _ => Err("build takes a platform (web, android or ios), or <dir> --out <dir>".to_string()),
         },
         "run" => {
-            let platform = one(args, "a platform (web, android, ios or atrium)")?;
-            if platform == "atrium" {
-                return atrium::serve(
+            let platform = one(args, "a platform (web, android, ios or go)")?;
+            if platform == "go" {
+                return bloomgo::serve(
                     &project::require(&[])?,
-                    &atrium::ServeOptions { platform: args.platform, lan: args.lan, port: args.port },
+                    &bloomgo::ServeOptions {
+                        platform: args.platform,
+                        lan: args.lan,
+                        port: args.port,
+                        no_interactive: args.no_interactive,
+                    },
                 );
             }
             run_package(&platform, args, &check_options)
@@ -508,7 +518,7 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
             _ => Err("gen takes what to generate: `bloom gen illustrations <dir>… --out <dir>`".into()),
         },
         "lsp" => lsp::serve(std::io::stdin().lock(), std::io::stdout().lock()),
-        "ir" if args.atrium => atrium::ir(&project::require(&[])?, args.platform, args.out.as_deref()),
+        "ir" if args.bloomgo => bloomgo::ir(&project::require(&[])?, args.platform, args.out.as_deref()),
         "ir" => updates::ir(&project::require(&[])?, args.platform, args.text, args.out.as_deref()),
         "abi" => updates::abi(&project::require(&[])?, args.platform, args.out.as_deref()),
         "patch" => updates::patch(
