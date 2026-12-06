@@ -9,7 +9,6 @@
 // names none carries none of it. A theme on the app's root view is the page's too (its background and what
 // shows past the view), as the root's is on Android.
 import { onCleanup } from './reactive';
-import { MOVED } from './scroll-restoration';
 import * as engine from './paint-engine.generated';
 import { domStyleParts, modeRules, scopedModes } from './paint';
 import { DOM_PAINT_SPEC } from './structure.generated';
@@ -164,7 +163,15 @@ function claimTargets(view: HTMLElement): HTMLElement[] {
   if (!host) return [];
   const panel = host.closest<HTMLElement>('.bl-deck-panel, .bl-card-panel');
   const targets = panel ? [panel] : [];
-  if (!host.closest('.bl-deck-panel')) targets.push(globalThis.document.documentElement);
+  if (!host.closest('.bl-deck-panel')) {
+    // The shell takes it: the page, and every view around the screen that has a colour of its own (the app's root view says its own preset), which would
+    // otherwise keep reading its variables under the page's and leave the sidebar, the rail and the bars in the app's colour.
+    targets.push(globalThis.document.documentElement);
+    for (let up = host.parentElement; up; up = up.parentElement) {
+      const own = ownColour.get(up);
+      if (own && (own.preset !== undefined || own.seed !== undefined)) targets.push(up);
+    }
+  }
   return targets;
 }
 
@@ -190,6 +197,35 @@ function syncClaim(claim: Claim): void {
   }
 }
 
+/** The claims that are alive: each keeps its targets right as the page's structure changes (a stack moved from one layout to another, a view attached late). */
+const live = new Set<{ view: HTMLElement; claim: Claim }>();
+let watcher: MutationObserver | undefined;
+
+const sameTargets = (a: readonly HTMLElement[], b: readonly HTMLElement[]) =>
+  a.length === b.length && a.every((target, i) => target === b[i]);
+
+function retarget(view: HTMLElement, claim: Claim): void {
+  if (claim.released) return;
+  const next = claimTargets(view);
+  if (claim.targets && sameTargets(claim.targets, next)) return;
+  leaveTargets(claim);
+  claim.targets = next;
+  syncClaim(claim);
+}
+
+/**
+ * One observer of the page's structure for every claim: a claim's targets are what is around its screen NOW (its panel, the shell and the views of a colour around it), so
+ * whenever the tree changes they are worked out again, and a claim made before its screen was in the page, or one whose stack is moved (Deck on or off), lands where the screen is.
+ * The work is a walk up from the screen when the tree changes, and nothing while it does not.
+ */
+function watch(): void {
+  if (watcher || typeof MutationObserver === 'undefined') return;
+  watcher = new MutationObserver(() => {
+    for (const { view, claim } of live) retarget(view, claim);
+  });
+  watcher.observe(globalThis.document.documentElement, { childList: true, subtree: true });
+}
+
 /**
  * Opens the view's claim, once, in the owner that builds the view (not in a computation of a value, which runs again): the claim ends with that owner.
  */
@@ -197,27 +233,14 @@ export function startClaim(view: HTMLElement): void {
   if (claimOf.has(view)) return;
   const made: Claim = {};
   claimOf.set(view, made);
-  let off: (() => void) | undefined;
-  queueMicrotask(() => {
-    if (made.released) return;
-    made.targets = claimTargets(view);
-    syncClaim(made);
-    // The stack that draws the screen may be moved to another layout (the shell's Deck, the standard shell): its host says so, and the claim goes to what is around the screen now.
-    const host = view.closest('.bl-navigation-stack');
-    if (!host) return;
-    const retarget = () => {
-      if (made.released) return;
-      leaveTargets(made);
-      made.targets = claimTargets(view);
-      syncClaim(made);
-    };
-    host.addEventListener(MOVED, retarget);
-    off = () => host.removeEventListener(MOVED, retarget);
-  });
+  const entry = { view, claim: made };
+  live.add(entry);
+  watch();
+  queueMicrotask(() => retarget(view, made));
   onCleanup(() => {
     made.released = true;
+    live.delete(entry);
     syncClaim(made);
-    off?.();
   });
 }
 

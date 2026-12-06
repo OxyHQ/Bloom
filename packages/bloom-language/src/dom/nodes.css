@@ -1634,9 +1634,15 @@ body:has(> #root > .bl-chat-shell) {
 }
 /* The panel card's tokens, one set for every shell: Gemies' pane (`.bl-chat-shell`) and a `Card(…).pinned()` panel (`.bl-card-panel`) read these. */
 :root {
-  --bl-panel-fill: light-dark(color-mix(in srgb, var(--card) 75%, var(--background)), var(--card));
   --bl-panel-radius: 24px;
   --bl-panel-gap: 12px;
+}
+/* The fill is made of the theme's variables, and a custom property resolves its `var()`s where it is declared: declared on the page alone it would hold the page's colours down every
+   colour scope (a profile's, a Deck panel's) and the panel would stay the app's colour. Declared with each scope it is made again from the scope's own. */
+:root,
+[data-bloom-scope],
+[data-bloom-scheme] {
+  --bl-panel-fill: light-dark(color-mix(in srgb, var(--card) 75%, var(--background)), var(--card));
 }
 .bl-chat-shell {
   --bl-chat-nav-width: min(260px, 86%);

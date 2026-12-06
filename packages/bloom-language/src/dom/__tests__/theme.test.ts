@@ -86,3 +86,69 @@ describe('a seed', () => {
     expect(view.getAttribute('data-bloom-scope')).not.toBe(first);
   });
 });
+
+describe('a screen’s colour', () => {
+  // A claim lives as long as the owner that builds its screen; a test has no owner, so each one gets the runtime afresh, with no claim of another on the page's element.
+  let api: typeof import('../index');
+  beforeEach(() => {
+    jest.resetModules();
+    api = require('../index');
+  });
+  const div = (cls: string, ...kids: HTMLElement[]) => {
+    const e = document.createElement('div');
+    e.className = cls;
+    e.append(...kids);
+    return e;
+  };
+  /** A screen as the navigator draws it: its view in a viewport in a screen host, in a panel, under the app's root view that has a colour of its own. */
+  const shell = (panelClass: string) => {
+    const screen = api.m$colorPreset(api.VStack(api.Text('profile')), 'orange');
+    const host = div('bl-top-toolbar-screen', div('bl-top-toolbar-viewport', screen));
+    const panel = div(panelClass, host);
+    const app = api.m$colorPreset(api.VStack(api.Text('app')), 'blue');
+    const sidebar = div('side');
+    app.append(sidebar, panel);
+    document.getElementById('root')!.appendChild(app);
+    return { screen, host, panel, app };
+  };
+  const scope = (e: Element) => e.getAttribute('data-bloom-scope');
+
+  it('is the whole shell’s outside a Deck: the page, and the app’s own root view that would hide it, give the sidebar the screen’s colour', async () => {
+    const { screen, panel, app } = shell('bl-card-panel');
+    await settle();
+    const orange = scope(screen);
+    expect(orange).toMatch(/^scope-/);
+    expect(scope(panel)).toBe(orange);
+    expect(scope(app)).toBe(orange);
+    expect(scope(document.documentElement)).toBe(orange);
+  });
+
+  it('is its panel’s alone in a Deck: the page and the app keep their colour', async () => {
+    const { screen, panel, app } = shell('bl-deck-panel');
+    await settle();
+    expect(scope(panel)).toBe(scope(screen));
+    expect(scope(app)).not.toBe(scope(screen));
+    expect(scope(document.documentElement)).not.toBe(scope(screen));
+  });
+
+  it('follows its stack when it is moved to another layout, and gives everything back when the screen leaves', async () => {
+    const { screen, host, panel, app } = shell('bl-card-panel');
+    await settle();
+    const orange = scope(screen);
+    const blue = scope(app) === orange ? null : scope(app);
+    expect(blue).toBeNull();
+    // The stack goes into a Deck's panel: the shell lets go of the colour, the panel keeps it.
+    const deck = div('bl-deck-panel');
+    app.append(deck);
+    deck.append(host);
+    await settle();
+    expect(scope(deck)).toBe(orange);
+    expect(scope(panel)).not.toBe(orange);
+    expect(scope(app)).not.toBe(orange);
+    expect(scope(document.documentElement)).not.toBe(orange);
+    // The screen is gone (its view is taken out of the page): its colour is nowhere.
+    host.remove();
+    await settle();
+    expect(scope(deck)).not.toBe(orange);
+  });
+});
