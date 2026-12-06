@@ -317,7 +317,8 @@ export function m$corner(node: Node, v: Value<string | number>): BloomElement {
   bindStyle(e, v, (r) => {
     // `.infinite` is a view's `INFINITE_RADIUS` (Tailwind's `rounded-full`), as on the React path.
     if (r === 'infinite') return { 'border-radius': 'calc(infinity * 1px)', overflow: 'hidden' };
-    const t = typeof r === 'number' ? r : tokens.corner[r];
+    // A rung named by its own value (`"15"`) is not in the generated table: it is the number it spells.
+    const t = typeof r === 'number' ? r : (tokens.corner[r] ?? (/^\d+(\.\d+)?$/.test(r) ? Number(r) : undefined));
     return { 'border-radius': t === undefined ? String(r) : px(t), overflow: 'hidden' };
   });
   return e;
