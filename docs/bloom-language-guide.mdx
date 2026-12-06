@@ -904,6 +904,67 @@ public func roundTrip(_ event: Event) throws -> Event {
 }
 ```
 
+## Validation
+
+A struct that declares `Validatable` checks its own fields, with the rules written next to them as
+attributes and derived at compile time like `Codable`'s coders. `T.validate(value)` is every
+problem of any value, a form's model included; a type that is also `Decodable` validates as it
+decodes and throws one `ValidationError` of all the problems, each with its path.
+
+```bloom
+public struct Address: Codable, Validatable {
+  @MinLength(1) public let street: String
+  @Pattern("^[0-9]{5}$") public let zip: String
+}
+
+func isStrong(_ password: String) -> Bool { password.count >= 8 }
+
+func passwordsMatch(_ signup: Signup) -> Bool { signup.password == signup.confirm }
+
+@Refine(passwordsMatch, "Passwords differ", path: "confirm")
+public struct Signup: Codable, Validatable {
+  @MinLength(2) @MaxLength(40) public let name: String
+  @Email public let email: String
+  @Min(18, message: "You must be an adult") public let age: Int
+  @Refine(isStrong, "Too weak", code: "weak") public let password: String
+  public let confirm: String
+  @MinCount(1) @MaxCount(5) public let interests: [String]
+  @Valid public let address: Address?
+}
+
+// A value built in code: every issue at once, none when it holds.
+public func problems(_ draft: Signup) -> [String] {
+  Signup.validate(draft).map { "\($0.path): \($0.message)" }
+}
+
+// JSON: every field is read, and the error holds every problem (`address.zip`, `interests[1]`, …).
+public func load(_ text: String) throws -> Signup {
+  try JSON.decode(Signup.self, from: text)
+}
+```
+
+- `@Min`/`@Max` bound an `Int` or `Double`, `@MinLength`/`@MaxLength` a `String` (in characters),
+  `@MinCount`/`@MaxCount` the entries of a list or dictionary, `@Pattern("…")` is a JS regular
+  expression the string must match (checked for syntax when you compile), `@Email` and `@Url`
+  are the two shapes everyone needs, and `@Refine(f, "message")` is any rule you write as a
+  function. A field that is `none` is not checked.
+- `@Valid` checks the struct, list or dictionary of structs a field holds, under the field's path.
+  Write it on every field of a `Validatable` type (leaving it out warns, B0838). A rule for
+  each element of a list goes on a small `@Transparent` struct of its own, so a rule is written
+  once and reused.
+- An issue is `ValidationIssue(path:code:message:)`. Branch on `code` (`min`, `email`, `required`,
+  `invalid_type`, …), show `message`, and point at the field by `path`.
+- Messages are localizable by key: the built-in ones are `validation.min`, `validation.email`, …
+  in your catalogs, and your own `message:` is a key whose text is its default.
+
+A rule on the wrong kind of field is an error where it is written.
+
+```bloom fails B0834
+public struct Bad: Validatable {
+  @Min(1) public let name: String
+}
+```
+
 ## Views
 
 A view is a struct that conforms to `View`. Its stored properties are its inputs, `@State` holds
