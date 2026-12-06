@@ -111,3 +111,30 @@ export function migrateVocabulary(dir: string, write: boolean): Array<[string, n
 export function installedSpec(): { modifiers: Record<string, unknown>; nodes: Record<string, unknown> } {
   return JSON.parse(readFileSync(join(LANGUAGE_PACKAGE, 'spec/language.json'), 'utf8'));
 }
+
+/** Whether the language speaks the names before the toolbar rename (`.header(`, `Header(`). */
+export const isLegacyVocabulary = (spec: { modifiers: Record<string, unknown> }): boolean =>
+  !('topToolbar' in spec.modifiers);
+
+const turned = (table: Readonly<Record<string, string>>): Record<string, string> =>
+  Object.fromEntries(Object.entries(table).map(([from, to]) => [to, from]));
+
+/**
+ * What the codemod writes, in the names of a language before the toolbar rename: its modifiers and
+ * nodes by `MODIFIERS` and `NODES` turned round, and the language imports that name them. The codemod
+ * knows one vocabulary (the language's now); an app on a released language before it builds with the
+ * other.
+ */
+export function toLegacyVocabulary(code: string): string {
+  const modifiers = turned(MODIFIERS);
+  const nodes = turned(NODES);
+  const modifierCalls = new RegExp(`\\.(${Object.keys(modifiers).join('|')})(?=\\()`, 'g');
+  const nodeCalls = new RegExp(`(?<![\\w.$])(${Object.keys(nodes).join('|')})(?=\\()`, 'g');
+  const nodeNames = new RegExp(`\\b(${Object.keys(nodes).join('|')})\\b`, 'g');
+  return code
+    .replace(/import\s*\{[^}]*\}\s*from\s*'@oxy\.so\/bloom-language(?:\/[\w-]+)?'/g, (statement) =>
+      statement.replace(nodeNames, (name) => nodes[name] as string),
+    )
+    .replace(modifierCalls, (_, name: string) => `.${modifiers[name]}`)
+    .replace(nodeCalls, (_, name: string) => nodes[name] as string);
+}

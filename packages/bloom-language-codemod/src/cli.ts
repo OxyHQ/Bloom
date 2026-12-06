@@ -134,7 +134,7 @@ async function vocabulary(): Promise<void> {
 function checkPin(app: string): string | undefined {
   const pin = (
     JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf8')) as {
-      bloomPin: { language: string; spec: string };
+      bloomPin: { language: string; spec: string; legacy: { language: string; spec: string } };
     }
   ).bloomPin;
   const installed = join(
@@ -142,13 +142,13 @@ function checkPin(app: string): string | undefined {
     'spec/language.json',
   );
   const digest = createHash('sha256').update(readFileSync(installed)).digest('hex');
-  if (digest === pin.spec) return undefined;
+  if (digest === pin.spec || digest === pin.legacy.spec) return undefined;
   const version = (
     JSON.parse(readFileSync(join(dirname(installed), '..', 'package.json'), 'utf8')) as {
       version: string;
     }
   ).version;
-  return `the language the app installs (@oxy.so/bloom-language ${version}) speaks another vocabulary than the one this codemod is pinned to (${pin.language}, spec ${pin.spec.slice(0, 12)}): what it writes would not compile there. Install the language and the compiler from the Bloom commit of this codemod (they are released together), run \`vocabulary\` over the app's own sources, then convert.`;
+  return `the language the app installs (@oxy.so/bloom-language ${version}) speaks another vocabulary than the one this codemod is pinned to (${pin.language} of this checkout, spec ${pin.spec.slice(0, 12)}; or the released ${pin.legacy.language} before the toolbar rename): what it writes would not compile there. Install the language and the compiler from the Bloom commit of this codemod (they are released together), run \`vocabulary\` over the app's own sources, then convert.`;
 }
 
 async function main(): Promise<void> {
@@ -189,6 +189,9 @@ async function main(): Promise<void> {
       import('./transform'),
     ]);
   const { packageCandidates, packageRoot, tailwind } = tailwindModule;
+  const { installedSpec, isLegacyVocabulary, toLegacyVocabulary } = await import('./vocabulary');
+  // An app on a released language before the toolbar rename builds with its names, not the language's now.
+  const legacy = isLegacyVocabulary(installedSpec());
   const out = resolve(arg('--out') ?? join(app, '.bloom-language-codemod'));
   const filesFilter = arg('--files')
     ? new Set(
@@ -246,6 +249,7 @@ async function main(): Promise<void> {
       console.error(`${file}: ${(error as Error).message}`);
       continue;
     }
+    if (legacy && result.changed) result = { ...result, code: toLegacyVocabulary(result.code) };
     results.push({ file, result });
     if (!result.changed) continue;
     if (filesFilter && !filesFilter.has(file)) continue;

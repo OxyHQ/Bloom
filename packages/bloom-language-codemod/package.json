@@ -63,6 +63,10 @@
   "packageManager": "bun@1.4.3",
   "bloomPin": {
     "language": "2.15.0",
-    "spec": "407f05bccd7ce21039051b7da9f7bbfde594fae7ce6240b491f1420b1021fa54"
+    "spec": "407f05bccd7ce21039051b7da9f7bbfde594fae7ce6240b491f1420b1021fa54",
+    "legacy": {
+      "language": "2.15.0",
+      "spec": "66ad02d8d25c17f39cb5fb98ecac91f49011ca437a8967eec46900f9f0b186fd"
+    }
   }
 }
