@@ -176,6 +176,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "onPress",
     "onLongPress",
     "onHover",
+    "link",
     "allowsHitTesting",
     "disabled",
     "role",
@@ -388,6 +389,9 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "buttonStyle",
 ];
 
+/// The nodes `.link(href)` is drawn on: a stack and a text (the anchor wraps the element they are).
+const LINKABLE: &[&str] = &["VStack", "HStack", "ZStack", "Group", "Text", "RawText"];
+
 /// The modifiers that set an environment value for what is inside the view (spec §7.4): the chain
 /// they are in is built under `$provide`. `.disabled()` is also the view's own.
 const ENVIRONMENT_SETTERS: &[&str] = &["environment", "disabled", "controlSize", "buttonStyle"];
@@ -463,6 +467,10 @@ pub(super) struct DomView {
     provided: HashMap<ExprId, String>,
     /// A chain's base that is not a node (a view, a branch), built under its chain's entries.
     provided_base: HashMap<ExprId, String>,
+    /// The calls of the chains already read for a `.link(href)` (so each chain is read once, at its outermost call).
+    link_scanned: HashSet<ExprId>,
+    /// The `.link(href)` calls the chain's outermost call applies after the rest of the chain.
+    link_hoisted: HashSet<ExprId>,
 }
 
 impl Emitter<'_> {
@@ -1817,7 +1825,20 @@ impl Emitter<'_> {
                 if !MODIFIERS.contains(&name.name.as_str()) {
                     return Some(self.dom_unsupported(name.span, format!("`.{}`", name.name)));
                 }
+                // `.link(href)` in the chain: the link wraps what the rest of the chain built.
+                if let Some(link) = self.dom_hoist_link(expr) {
+                    let built = self.dom_call(expr, call)?;
+                    let Some(href) = link.args.first() else { return Some(built) };
+                    let function = self.dom_import("m$link");
+                    let mut out = Frag::at(link.callee.span, format!("{function}("));
+                    out.f(built).s(", ").f(self.dom_placed(&href.value)).s(")");
+                    return Some(out);
+                }
                 let receiver = self.dom_receiver(receiver);
+                // Hoisted: the outermost call of the chain applies it (`dom_hoist_link`).
+                if self.dom.as_ref().is_some_and(|d| d.link_hoisted.contains(&expr.id)) {
+                    return Some(receiver);
+                }
                 // A value for what is inside: its chain is built under `$provide`, which holds it.
                 if matches!(name.name.as_str(), "environment" | "controlSize" | "buttonStyle") {
                     return Some(receiver);
@@ -2152,6 +2173,52 @@ impl Emitter<'_> {
         } else {
             dom.provided_base.insert(base.id, name);
         }
+    }
+
+    /// At a chain's outermost call: the `.link(href)` the chain holds, when it is not the outermost call itself.
+    /// The runtime's link is an `<a>` around the view (`m$link`), so it is applied last: every other modifier of
+    /// the chain, whichever side of `.link` it is written, reaches the view and not the anchor. The chain's own
+    /// `.link` then builds as its receiver. A node the DOM has no link for (a `Button` is a `<button>`, and an
+    /// anchor does not hold one) is B0960, once.
+    fn dom_hoist_link<'e>(&mut self, outer: &'e Expr) -> Option<&'e Call> {
+        if self.dom.as_ref().is_none_or(|d| d.link_scanned.contains(&outer.id)) {
+            return None;
+        }
+        let mut ids = Vec::new();
+        let mut link: Option<&'e Expr> = None;
+        let mut at = outer;
+        while let ExprKind::Call(call) = &at.kind {
+            let ExprKind::Field(receiver, name) = &call.callee.kind else { break };
+            if !matches!(
+                self.ck.calls.get(&at.id),
+                Some(CallRes::Modifier { .. } | CallRes::Task | CallRes::OnChange(_))
+            ) {
+                break;
+            }
+            ids.push(at.id);
+            if name.name == "link" && matches!(self.ck.calls.get(&at.id), Some(CallRes::Modifier { .. })) {
+                link = Some(at);
+            }
+            at = unparen(receiver);
+        }
+        let dom = self.dom.as_mut().expect("the view");
+        dom.link_scanned.extend(ids);
+        let link = link?;
+        if let (ExprKind::Call(_), Some(CallRes::Node(ctor))) = (&at.kind, self.ck.calls.get(&at.id))
+            && !LINKABLE.contains(ctor)
+        {
+            let ExprKind::Call(call) = &link.kind else { return None };
+            let ExprKind::Field(_, name) = &call.callee.kind else { return None };
+            let (ctor, span) = (*ctor, name.span);
+            self.dom_unsupported(span, format!("`.link` on a `{ctor}` (only a stack or a text)"));
+            return None;
+        }
+        if link.id == outer.id {
+            return None;
+        }
+        self.dom.as_mut().expect("the view").link_hoisted.insert(link.id);
+        let ExprKind::Call(call) = &link.kind else { return None };
+        Some(call)
     }
 
     // ---- effects -----------------------------------------------------------------
