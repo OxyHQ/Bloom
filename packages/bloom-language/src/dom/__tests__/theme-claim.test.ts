@@ -1,6 +1,10 @@
 /** @jest-environment jsdom */
-import { m$colorPreset, m$seed, Text, VStack } from '../index';
-import { root } from '../reactive';
+// A claim lives as long as the owner that builds its screen, and a test has no owner to end it: each test gets the runtime afresh, with no claim of another on the page.
+let m$colorPreset: typeof import('../index').m$colorPreset;
+let m$seed: typeof import('../index').m$seed;
+let Text: typeof import('../index').Text;
+let VStack: typeof import('../index').VStack;
+let root: typeof import('../reactive').root;
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const scopeOf = (e: Element) => e.getAttribute('data-bloom-scope');
@@ -25,6 +29,9 @@ function shell(panelClass: string, screenColour: (view: HTMLElement) => HTMLElem
 }
 
 beforeEach(() => {
+  jest.resetModules();
+  ({ m$colorPreset, m$seed, Text, VStack } = require('../index'));
+  ({ root } = require('../reactive'));
   document.head.innerHTML = '';
   document.body.innerHTML = '<div id="root"></div>';
   document.documentElement.removeAttribute('data-bloom-scope');
@@ -75,5 +82,32 @@ describe("a screen's colour", () => {
     expect(
       document.head.querySelector(`style[data-bloom-scope-style="${scopeOf(panel)}"]`)!.textContent,
     ).toContain('--primary:');
+  });
+});
+
+describe("a screen's colour as the tree is now", () => {
+  it('follows its stack when it moves to a Deck panel, and every view of a colour of its own around it takes it', async () => {
+    const { app, own, panel } = shell(
+      'bl-card-panel',
+      (view) => m$colorPreset(view, 'rose') as HTMLElement,
+    );
+    // A view between the app and the panel that has a colour of its own.
+    const middle = m$colorPreset(VStack(Text('middle')), 'teal') as HTMLElement;
+    app.appendChild(middle);
+    middle.appendChild(panel);
+    await settle();
+    const rose = scopeOf(panel)!;
+    expect(scopeOf(middle)).toBe(rose);
+    expect(scopeOf(app)).toBe(rose);
+    // The stack goes into a Deck's panel: the shell lets go, the panel keeps it.
+    const deck = document.createElement('div');
+    deck.className = 'bl-deck-panel';
+    app.appendChild(deck);
+    deck.appendChild(panel.firstElementChild!);
+    await settle();
+    expect(scopeOf(deck)).toBe(rose);
+    expect(scopeOf(app)).toBe(own);
+    expect(scopeOf(document.documentElement)).toBe(own);
+    expect(scopeOf(middle)).not.toBe(rose);
   });
 });

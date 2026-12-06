@@ -1521,6 +1521,14 @@ body:has(> #root > .bl-chat-shell) {
   display: flex;
   flex-direction: column;
 }
+/* The pane's fill is made of the theme's variables, and a custom property resolves its `var()`s where it is declared: declared on the shell alone it would hold the shell's colours down
+   every colour scope inside it (an agent's, a screen's), so each scope makes it again from its own. */
+.bl-chat-shell [data-bloom-scope] {
+  --bl-chat-pane-fill: light-dark(
+    color-mix(in srgb, var(--card) 75%, var(--background)),
+    var(--card)
+  );
+}
 .bl-chat-shell {
   --bl-chat-nav-width: min(260px, 86%);
   --bl-chat-pane-fill: light-dark(

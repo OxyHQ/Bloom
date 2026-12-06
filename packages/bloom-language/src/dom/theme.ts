@@ -235,26 +235,32 @@ function screenHost(view: HTMLElement): HTMLElement | null {
   }
 }
 
-/** The app's root view: what the entry mounted into `#root`, the element the page's colour is read from and the shell's own scope lives on. */
-function appRoot(from: HTMLElement): HTMLElement | null {
-  let top: HTMLElement = from;
-  while (top.parentElement && top.parentElement.id !== 'root') top = top.parentElement;
-  return top.parentElement?.id === 'root' ? top : null;
-}
-
 function claimTargets(view: HTMLElement): HTMLElement[] {
-  const host = screenHost(view);
+  const doc = globalThis.document;
+  const host = doc && screenHost(view);
   if (!host) return [];
   const panel = host.closest<HTMLElement>('.bl-deck-panel, .bl-card-panel');
   const targets = panel ? [panel] : [];
   if (!host.closest('.bl-deck-panel')) {
-    // The shell is the app's root view, which may own a colour of its own (`.colorPreset(.blue)` on the app): the claim is laid over that one, or its
-    // variables, set on the root view, would hide the page's from the sidebar, the bars and everything else the shell draws.
-    const root = appRoot(host);
-    if (root) targets.push(root);
-    targets.push(globalThis.document.documentElement);
+    // The shell takes it: the page, and every view around the screen that has a colour of its own (the app's root view says its own preset), which would
+    // otherwise keep reading its variables under the page's and leave the sidebar, the rail and the bars in the app's colour.
+    targets.push(doc.documentElement);
+    for (let up = host.parentElement; up; up = up.parentElement) {
+      const own = ownColour.get(up);
+      if (own && (own.preset !== undefined || own.seed !== undefined)) targets.push(up);
+    }
   }
   return targets;
+}
+
+/** The claim leaves the targets it is on (it is about to be laid on others). */
+function leaveTargets(claim: Claim): void {
+  for (const target of claim.targets ?? []) {
+    const stack = claimsOn.get(target);
+    const at = stack?.indexOf(claim) ?? -1;
+    if (stack && at >= 0) stack.splice(at, 1);
+    applyColour(target);
+  }
 }
 
 function syncClaim(claim: Claim): void {
@@ -269,6 +275,35 @@ function syncClaim(claim: Claim): void {
   }
 }
 
+/** The claims that are alive: each keeps its targets right as the page's structure changes (a stack moved from one layout to another, a view attached late). */
+const live = new Set<{ view: HTMLElement; claim: Claim }>();
+let watcher: MutationObserver | undefined;
+
+const sameTargets = (a: readonly HTMLElement[], b: readonly HTMLElement[]) =>
+  a.length === b.length && a.every((target, i) => target === b[i]);
+
+function retarget(view: HTMLElement, claim: Claim): void {
+  if (claim.released) return;
+  const next = claimTargets(view);
+  if (claim.targets && sameTargets(claim.targets, next)) return;
+  leaveTargets(claim);
+  claim.targets = next;
+  syncClaim(claim);
+}
+
+/**
+ * One observer of the page's structure for every claim: a claim's targets are what is around its screen NOW (its panel, the shell and the views of a colour
+ * around it), so whenever the tree changes they are worked out again, and a claim made before its screen was in the page, or one whose stack is moved
+ * (Deck on or off), lands where the screen is. The work is a walk up from the screen when the tree changes, and nothing while it does not.
+ */
+function watch(): void {
+  if (watcher || typeof MutationObserver === 'undefined') return;
+  watcher = new MutationObserver(() => {
+    for (const { view, claim } of live) retarget(view, claim);
+  });
+  watcher.observe(globalThis.document.documentElement, { childList: true, subtree: true });
+}
+
 /**
  * Opens the view's claim, once, in the owner that builds the view (not in a computation of a value, which runs again): the claim ends with that owner.
  */
@@ -276,13 +311,13 @@ export function startClaim(view: HTMLElement): void {
   if (claimOf.has(view)) return;
   const made: Claim = {};
   claimOf.set(view, made);
-  queueMicrotask(() => {
-    if (made.released) return;
-    made.targets = claimTargets(view);
-    syncClaim(made);
-  });
+  const entry = { view, claim: made };
+  live.add(entry);
+  watch();
+  queueMicrotask(() => retarget(view, made));
   onCleanup(() => {
     made.released = true;
+    live.delete(entry);
     syncClaim(made);
   });
 }
