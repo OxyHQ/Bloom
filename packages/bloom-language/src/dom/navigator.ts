@@ -38,6 +38,7 @@ import {
   type Slot,
   valueCount,
 } from './route-pattern';
+import { morph } from './morph';
 import { barTab, BottomBar, FAB, type TabBadgeValue } from './bottom-bar';
 import { Icon, type BloomElement } from './nodes';
 import {
@@ -527,10 +528,13 @@ export function navigationRoot<R>(
     latest = state();
   });
   const commit = (next: NavigationState) => {
+    // The state is the stack's at once (what the next call reads); the screen it draws changes as a transformation of the toolbars (`morph.ts`).
     latest = next;
-    if (!controlled) setOwn(next);
-    options?.onChange?.(serializeHistory(next));
-    syncPathname();
+    morph(() => {
+      if (!controlled) setOwn(next);
+      options?.onChange?.(serializeHistory(next));
+      syncPathname();
+    });
   };
 
   const screens = el('div', 'bl-navigation-screens');

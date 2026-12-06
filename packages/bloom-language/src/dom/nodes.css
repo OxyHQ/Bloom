@@ -1316,6 +1316,21 @@
     }
   }
 }
+/* A change of screen moves the controls the bars share (`morph.ts`): the browser carries each named control from its place in the bar to its place in the next one. The page
+   under them changes at once, and the screen's own fade-in (above) is what the person sees arrive. */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(*) {
+    animation-duration: 280ms;
+    animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  ::view-transition-old(root) {
+    animation: none;
+    opacity: 0;
+  }
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}
 .bl-sr-only {
   position: absolute;
   width: 1px;

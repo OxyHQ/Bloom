@@ -541,9 +541,10 @@ describe('.sticky and .zIndex', () => {
     );
     const [bar, foot] = [...root.querySelectorAll('.bl-text')] as HTMLElement[];
     expect(bar!.style.position).toBe('sticky');
-    expect(bar!.style.top).toBe('0px');
+    // At the edge of the panel it is in (`--bl-frame-*`, the room a framed panel keeps from the window), at the window's own (0) where it is not in one.
+    expect(bar!.style.top).toBe('var(--bl-frame-top, 0px)');
     expect(foot!.style.position).toBe('sticky');
-    expect(foot!.style.bottom).toBe('0px');
+    expect(foot!.style.bottom).toBe('var(--bl-frame-bottom, 0px)');
     expect(foot!.style.top).toBe('');
     dispose();
   });
