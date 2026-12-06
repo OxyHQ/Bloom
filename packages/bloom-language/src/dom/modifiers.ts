@@ -1213,6 +1213,16 @@ export function m$seed(node: Node, seed: Value<string | null | undefined>): Bloo
   return e;
 }
 
+/**
+ * `.panelGap(.sm)`: the room a framed panel keeps from the window's edge and from the next panel, for the view and what is inside it (the shell's `gutter`). It is the page's
+ * tokens' own (`--bl-panel-gap`), so the panels, the toolbars that stick at their edge and a Deck's rows all read it.
+ */
+export function m$panelGap(node: Node, value: Value<string | number | null | undefined>): BloomElement {
+  const e = element(node);
+  bindStyle(e, value, (gap) => ({ '--bl-panel-gap': space(gap) }));
+  return e;
+}
+
 // ---- a node's own --------------------------------------------------------------------
 
 /**

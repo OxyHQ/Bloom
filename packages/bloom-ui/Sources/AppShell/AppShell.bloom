@@ -104,6 +104,8 @@ public struct AppShell: View {
   public var contextWidth: Double = 350.0
   /// The room between the columns of a centered shell (a space token).
   public var gap: Space = .sm
+  /// The room between the window's edge and the panels (a space token): a framed panel keeps it from each edge. Mention's is 8 (`gutter={8}`), Bloom's own 12.
+  public var gutter: Space = .md
 
   /// Whether the panels are bounded viewports: only when asked for (a Deck, a split).
   func bounded() -> Bool {
@@ -233,6 +235,7 @@ public struct AppShell: View {
       }
     }
     .frame(width: .full)
+    .panelGap(gutter)
   }
 
   public var body: some View {

@@ -2423,6 +2423,7 @@
     "initialTopToolbarHeight",
     "initialBottomToolbarHeight",
     "colorScope",
+    "panelGap",
     "haptics",
     "keyboardAvoiding",
     "provider",
@@ -2612,6 +2613,7 @@
         "colorPreset",
         "seed",
         "colorScope",
+        "panelGap",
         "haptics",
         "provider",
         "modifier"
