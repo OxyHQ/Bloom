@@ -2648,6 +2648,9 @@ impl<'o> Checker<'o> {
         }
         self.forwarded_handles(file);
         self.conformances(file);
+        for item in &file.items {
+            self.validatable_rules(item);
+        }
         // `var title = "a".uppercased()`: each such field's type, before anything reads it.
         self.infer_field_types(file, true);
         let mut screens = 0;
@@ -5275,6 +5278,63 @@ impl<'o> Checker<'o> {
                         .spec("10-modules-and-interop"),
                     );
                 }
+            }
+        }
+    }
+
+    /// `@Valid` is on a field of a `Validatable` type (B0839), and a field of one has it (B0838, a
+    /// warning: its constraints would never run, and a decode would report it as one opaque issue).
+    fn validatable_rules(&mut self, item: &Item) {
+        let ItemKind::Struct(s) = &item.kind else { return };
+        let Some(surface) = &s.surface else { return };
+        if !crate::validate::conforms(&surface.conformances) {
+            return;
+        }
+        for field in &s.fields {
+            let Some(member) = surface.members.iter().find(
+                |m| matches!(&m.kind, TypeMemberKind::Stored { name, .. } if name.name == field.name.name),
+            ) else {
+                continue;
+            };
+            let valid = member.modifiers.attrs.iter().find(|a| a.name.name == "Valid");
+            // What `@Valid` reads: the type itself, through `?`, `[T]` and `[String: T]`.
+            let mut inner = &field.ty;
+            while let TypeKind::Optional(e) | TypeKind::List(e) | TypeKind::Map(_, e) = &inner.kind {
+                inner = e;
+            }
+            let TypeKind::Named { name, args, .. } = &inner.kind else { continue };
+            if !args.is_empty() || crate::validate::is_plain_value(&name.name) {
+                continue;
+            }
+            let ty = self.resolve_type(inner);
+            if matches!(self.resolve(&ty), Ty::Unknown) {
+                continue;
+            }
+            match (valid, self.conforms(&ty, "Validatable")) {
+                (Some(attr), false) => self.report(
+                    Diagnostic::error(
+                        "B0839",
+                        attr.span,
+                        format!("`@Valid` checks a `Validatable` type; `{}` is not one", name.name),
+                    )
+                    .label("nothing to check")
+                    .help(format!("declare `{}: Validatable`, or remove `@Valid`", name.name))
+                    .spec("44-structs"),
+                ),
+                (None, true) => self.report(
+                    Diagnostic::warning(
+                        "B0838",
+                        field.name.span,
+                        format!(
+                            "`{}` holds a `Validatable` `{}` and nothing checks it",
+                            field.name.name, name.name
+                        ),
+                    )
+                    .label("its constraints do not run")
+                    .help(format!("write `@Valid` on `{}`", field.name.name))
+                    .spec("44-structs"),
+                ),
+                _ => {}
             }
         }
     }

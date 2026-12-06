@@ -1,0 +1,390 @@
+// Bloom (data): `Validatable`, declarative validation of values and of decoded JSON.
+//
+// A struct that conforms to `Validatable` gets its checks at compile time
+// (`crates/lang/src/validate.rs`), written as plain Bloom beside the type, with no reflection:
+// each constraint is an attribute on the field it limits.
+//
+//     public struct Signup: Codable, Validatable {
+//       @MinLength(2) @MaxLength(40) public let name: String
+//       @Email public let email: String
+//       @Min(18) public let age: Int
+//       @Pattern("^[a-z0-9_]+$") public let handle: String
+//       @MinCount(1) @MaxCount(5) public let interests: [String]
+//       @Valid public let address: Address?
+//     }
+//
+//     let issues = Signup.validate(draft)              // [ValidationIssue]: every problem, at once
+//     let signup = try JSON.decode(Signup.self, from: text)   // throws a `ValidationError`
+//
+// `T.validate(value)` checks any value (a form's model, built in code). A type that is also
+// `Decodable` validates as it decodes: `T.decode` reads every field, keeps going past the one
+// that is wrong, and throws one `ValidationError` holding all the issues, each with its path
+// (`address.street`, `interests[2]`). Nothing is allocated on the way through but one
+// `ValidationReport`: a path is joined only for a nested value and for an issue, never per field.
+//
+// The constraints, all of them optional, each taking a trailing `message:`:
+//
+//     @Min(n) @Max(n)                  Int and Double: a bound
+//     @MinLength(n) @MaxLength(n)      String: its length in characters
+//     @MinCount(n) @MaxCount(n)        [T] and [String: T]: how many
+//     @Pattern("…")                    String: the JS regular expression finds a match
+//     @Email @Url                      String: an address, an absolute URL
+//     @Refine(isStrong, "Too weak")    any field: a `(T) -> Bool` that must hold
+//     @Valid                           T, T?, [T], [String: T] of a Validatable T: checked too
+//
+// A rule for what is inside a list goes on a small `@Transparent` struct of its own that is
+// `Validatable` (`struct Handle { @Pattern("^[a-z]+$") let raw: String }`), reached with `@Valid`.
+// `@Refine(check, "message")` also goes on the struct, with `check: (Self) -> Bool` for a rule
+// across fields (`path:` names the field the issue is reported at). A message is a localization
+// key whose own text is its default (`String.localized(message, defaultValue: message)`), so
+// a catalog translates it; the built-in messages are the keys `validation.<code>`
+// (`validation.min`, `validation.email`, …), with `{min}`, `{max}`, `{expected}` and `{found}`
+// filled in, and an app's catalog overrides them. A field that is `none` is not checked.
+
+/// A type whose values are checked by the constraints on its fields. A struct that declares it
+/// gets `T.validate(value)` (and, when it is `Decodable`, a `T.decode` that reports every issue)
+/// derived at compile time; there is nothing to implement. A field of such a type is checked too
+/// where it is marked `@Valid`.
+public protocol Validatable {}
+
+/// One problem found in a value: where (`address.street`, `tags[2]`; empty for the value itself),
+/// a stable `code` to branch or translate on, and a `message` to show.
+public struct ValidationIssue: Equatable {
+  /// Where the problem is: the field names joined by `.`, an index as `[2]`.
+  public let path: String
+  /// What is wrong, stable across languages: `required`, `invalid_type`, `min`, `max`,
+  /// `min_length`, `max_length`, `min_count`, `max_count`, `pattern`, `email`, `url`, `refine`
+  /// (or the code a `@Refine(…, code:)` gives).
+  public let code: String
+  /// What is wrong, in the preferred locale.
+  public let message: String
+}
+
+/// Why a value did not validate or decode: every issue it has, in the order found.
+public struct ValidationError: Equatable {
+  public let issues: [ValidationIssue]
+  /// "2 issues: name: Length must be at least 2; email: Invalid email address".
+  public let message: String
+}
+
+extension ValidationError {
+  /// The messages of the issues at `path`.
+  public func messages(at path: String) -> [String] {
+    self.issues.filter { $0.path == path }.map { $0.message }
+  }
+}
+
+/// Collects the issues of one validation or decode, naming each by where it is. The derived
+/// code of a `Validatable` type checks each field through it, passing the field's `key`; a nested
+/// value is entered (`enter`) so that its own fields' paths start with its key, and left again.
+/// A hand-written check can add an issue (`add`) the same way.
+///
+/// Where a value is, is a string joined only when something is entered, never per field: a
+/// struct of plain fields that holds costs the report and its calls, no allocation at all.
+public final class ValidationReport {
+  /// The issues found so far, in order.
+  public private(set) var issues: [ValidationIssue] = []
+  /// Where the value being checked is (`address`, `tags[2]`); empty at the root.
+  private var base: String = ""
+
+  public init() {}
+
+  /// Whether no issue was found.
+  public var isValid: Bool { self.issues.isEmpty }
+
+  // ---- Paths ------------------------------------------------------------------------------
+
+  /// Goes into the field `key` (nothing for an empty one). Hand back what it returns to `leave`.
+  public func enter(_ key: String) -> String {
+    let saved = self.base
+    if !key.isEmpty { self.base = saved.isEmpty ? key : saved + "." + key }
+    return saved
+  }
+
+  /// Goes into the element `index` of a list; `leave` it with what this returns.
+  public func enterIndex(_ index: Int) -> String {
+    let saved = self.base
+    self.base = saved + "[\(index)]"
+    return saved
+  }
+
+  /// Comes back out to where `enter` or `enterIndex` found the report.
+  public func leave(_ saved: String) {
+    self.base = saved
+  }
+
+  /// Where `key` is, inside the value being checked.
+  private func path(_ key: String) -> String {
+    if key.isEmpty { return self.base }
+    return self.base.isEmpty ? key : self.base + "." + key
+  }
+
+  /// Records an issue at the field `key` of the value being checked (`""`: the value itself).
+  public func add(_ key: String, _ code: String, _ message: String) {
+    self.issues.append(ValidationIssue(path: self.path(key), code: code, message: message))
+  }
+
+  // ---- Rules ------------------------------------------------------------------------------
+  // Each takes the value, its limit, the field's `key` and `message`, the text the field's
+  // attribute gave in place of the built-in one, and records an issue when the value does not
+  // hold.
+
+  /// `value` is at least `limit`.
+  public func min(_ value: Double, _ limit: Double, _ key: String, _ message: String?) {
+    if value >= limit { return }
+    self.fail(key, "min", message, "Must be at least {min}", ["min": shown(limit)])
+  }
+
+  /// `value` is at most `limit`.
+  public func max(_ value: Double, _ limit: Double, _ key: String, _ message: String?) {
+    if value <= limit { return }
+    self.fail(key, "max", message, "Must be at most {max}", ["max": shown(limit)])
+  }
+
+  /// `value` has at least `limit` characters.
+  public func minLength(_ value: String, _ limit: Int, _ key: String, _ message: String?) {
+    if value.count >= limit { return }
+    self.fail(key, "min_length", message, "Length must be at least {min}", ["min": "\(limit)"])
+  }
+
+  /// `value` has at most `limit` characters.
+  public func maxLength(_ value: String, _ limit: Int, _ key: String, _ message: String?) {
+    if value.count <= limit { return }
+    self.fail(key, "max_length", message, "Length must be at most {max}", ["max": "\(limit)"])
+  }
+
+  /// A collection of `count` has at least `limit` entries.
+  public func minCount(_ count: Int, _ limit: Int, _ key: String, _ message: String?) {
+    if count >= limit { return }
+    self.fail(key, "min_count", message, "Count must be at least {min}", ["min": "\(limit)"])
+  }
+
+  /// A collection of `count` has at most `limit` entries.
+  public func maxCount(_ count: Int, _ limit: Int, _ key: String, _ message: String?) {
+    if count <= limit { return }
+    self.fail(key, "max_count", message, "Count must be at most {max}", ["max": "\(limit)"])
+  }
+
+  /// The regular expression `pattern` (JS's syntax) finds a match in `value`; anchor it with
+  /// `^` and `$` to match the whole.
+  public func pattern(_ value: String, _ pattern: String, _ key: String, _ message: String?) {
+    if Regex(pattern: pattern).isMatch(value) { return }
+    self.fail(key, "pattern", message, "Invalid format", [:])
+  }
+
+  /// `value` looks like an email address: something, an `@`, a host with a dot.
+  public func email(_ value: String, _ key: String, _ message: String?) {
+    if value.wholeMatch(of: Regex(pattern: "[^\\s@]+@[^\\s@.]+(\\.[^\\s@.]+)+")) != none { return }
+    self.fail(key, "email", message, "Invalid email address", [:])
+  }
+
+  /// `value` is an absolute URL.
+  public func url(_ value: String, _ key: String, _ message: String?) {
+    if URL.parse(value) != none { return }
+    self.fail(key, "url", message, "Invalid URL", [:])
+  }
+
+  /// `holds` (the result of a `@Refine` function) is true; `code` and `message` are the
+  /// refinement's own.
+  public func refine(_ holds: Bool, _ key: String, _ message: String, _ code: String) {
+    if holds { return }
+    self.fail(key, code, message, message, [:])
+  }
+
+  /// Records `code` with its message: `custom` (a key, or text, localized), else `fallback`
+  /// under the key `validation.<code>`; `args` fill the `{name}`s of either.
+  private func fail(_ key: String, _ code: String, _ custom: String?, _ fallback: String, _ args: [String: String]) {
+    let message =
+      custom.map { String.localized($0, args: args, defaultValue: $0) }
+      ?? String.localized("validation.\(code)", args: args, defaultValue: fallback)
+    self.add(key, code, message)
+  }
+
+  // ---- Nested values ----------------------------------------------------------------------
+
+  /// `check` of `value`, the field `key`'s own (`Address.validateInto`), its issues under `key`.
+  public func checkNested<T>(_ value: T, _ key: String, _ check: (T, ValidationReport) -> Void) {
+    let saved = self.enter(key)
+    check(value, self)
+    self.leave(saved)
+  }
+
+  /// `check` of each element of `items`, under `key` and the element's index.
+  public func checkEach<T>(_ items: [T], _ key: String, _ check: (T, ValidationReport) -> Void) {
+    let saved = self.enter(key)
+    var at = 0
+    while at < items.count {
+      let inner = self.enterIndex(at)
+      check(items[at], self)
+      self.leave(inner)
+      at += 1
+    }
+    self.leave(saved)
+  }
+
+  /// `check` of each value of `entries`, under `key` and the entry's key, in key order.
+  public func checkEntries<T>(_ entries: [String: T], _ key: String, _ check: (T, ValidationReport) -> Void) {
+    let saved = self.enter(key)
+    for name in entries.keys.sorted() {
+      let inner = self.enter(name)
+      if let value = entries[name] { check(value, self) }
+      self.leave(inner)
+    }
+    self.leave(saved)
+  }
+
+  // ---- Decoding ---------------------------------------------------------------------------
+
+  /// `json` decoded by `decoder`, the field `key`'s; when it does not, the problem is recorded
+  /// here and the result is `none`: `required` for a value that is absent, else `invalid_type`
+  /// with the decoder's own message ("expected an integer, found a string").
+  public func decoded<T>(_ json: JSONValue, _ key: String, _ decoder: (JSONValue, String) throws -> T) -> T? {
+    if jsonIsAbsent(json) {
+      self.unexpected(key, "a value", "nothing")
+      return none
+    }
+    do {
+      return try decoder(json, "")
+    } catch {
+      let text = error.localizedDescription
+      self.add(key, "invalid_type", text.prefix(1).uppercased() + text.dropFirst(1))
+    }
+    return none
+  }
+
+  /// `decoded`, except that absent or `null` is `none` with no issue (an optional field).
+  public func decodedOptional<T>(_ json: JSONValue, _ key: String, _ decoder: (JSONValue, String) throws -> T) -> T? {
+    if jsonIsAbsentOrNull(json) { return none }
+    return self.decoded(json, key, decoder)
+  }
+
+  /// `parser` of `json`, the field `key`'s (a `Validatable` type's own `decodeInto`: its issues
+  /// go to this report, under `key`); `none` when absent or `null`, with no issue.
+  public func parsedOptional<T>(_ json: JSONValue, _ key: String, _ parser: (JSONValue, ValidationReport) -> T?) -> T? {
+    if jsonIsAbsentOrNull(json) { return none }
+    let saved = self.enter(key)
+    let result = parser(json, self)
+    self.leave(saved)
+    return result
+  }
+
+  /// `parser` of `json`, a field that must be there: absent or `null` is `required`.
+  public func parsedRequired<T>(_ json: JSONValue, _ key: String, _ parser: (JSONValue, ValidationReport) -> T?) -> T? {
+    if jsonIsAbsentOrNull(json) {
+      self.unexpected(key, "a value", "nothing")
+      return none
+    }
+    let saved = self.enter(key)
+    let result = parser(json, self)
+    self.leave(saved)
+    return result
+  }
+
+  /// The object `json` is, to read its fields; when it is not one, the problem is recorded
+  /// at the value itself and `false` returned.
+  public func isObject(_ json: JSONValue) -> Bool {
+    if jsonIsObject(json) { return true }
+    self.unexpected("", "an object", jsonFound(json))
+    return false
+  }
+
+  /// The elements of the array `json` is; when it is not one, the problem is recorded and the
+  /// result is `none`.
+  public func items(_ json: JSONValue) -> [JSONValue]? {
+    if let items = json.array { return items }
+    self.unexpected("", "an array", jsonFound(json))
+    return none
+  }
+
+  /// `expected` was wanted and `found` was there: `required` when nothing was.
+  private func unexpected(_ key: String, _ expected: String, _ found: String) {
+    if found == "nothing" {
+      self.add(key, "required", String.localized("validation.required", defaultValue: "Required"))
+    } else {
+      let args = ["expected": expected, "found": found]
+      let fallback = "Expected {expected}, found {found}"
+      self.add(key, "invalid_type", String.localized("validation.invalid_type", args: args, defaultValue: fallback))
+    }
+  }
+
+  /// What the decode produced, or, with any issue (or no value), the `ValidationError` of them.
+  public func finish<T>(_ result: T?) throws -> T {
+    if let value = result, self.issues.isEmpty { return value }
+    throw ValidationReport.failure(self.issues)
+  }
+
+  /// The error for `issues`.
+  public static func failure(_ issues: [ValidationIssue]) -> ValidationError {
+    let shown = issues.map { $0.path.isEmpty ? $0.message : "\($0.path): \($0.message)" }.joined("; ")
+    return ValidationError(issues: issues, message: "\(issues.count) issues: \(shown)")
+  }
+}
+
+/// `check` of `value`, every issue it finds: what a `Validatable` type's `T.validate` is.
+public func validating<T>(_ value: T, _ check: (T, ValidationReport) -> Void) -> [ValidationIssue] {
+  let report = ValidationReport()
+  check(value, report)
+  return report.issues
+}
+
+/// The `T` that `json` holds, read with `parser`, or the `ValidationError` of every issue found
+/// on the way: what a `Validatable` and `Decodable` type's `T.decode` is.
+public func decodeValidating<T>(
+  _ json: JSONValue,
+  _ parser: (JSONValue, ValidationReport) -> T?,
+) throws -> T {
+  let report = ValidationReport()
+  return try report.finish(parser(json, report))
+}
+
+/// The parser of what `decoder` decodes (a plain value, a list's element): its one problem, if
+/// any, recorded at the current path.
+public func plainParser<T>(
+  _ decoder: (JSONValue, String) throws -> T,
+) -> (JSONValue, ValidationReport) -> T? {
+  { json, report in report.decoded(json, "", decoder) }
+}
+
+/// The parser of lists of what `element` parses (for a `@Valid` field of `[T]`): each element
+/// entered by index, `none` unless every one parsed.
+public func listParser<T>(
+  _ element: (JSONValue, ValidationReport) -> T?,
+) -> (JSONValue, ValidationReport) -> [T]? {
+  { json, report in
+    guard let items = report.items(json) else { return none }
+    var out: [T] = []
+    var ok = true
+    var at = 0
+    while at < items.count {
+      let saved = report.enterIndex(at)
+      if let item = element(items[at], report) { out.append(item) } else { ok = false }
+      report.leave(saved)
+      at += 1
+    }
+    return ok ? out : none
+  }
+}
+
+/// The parser of objects of what `element` parses (for a `@Valid` field of `[String: T]`): each
+/// value entered by key, `none` unless every one parsed.
+public func mapParser<T>(
+  _ element: (JSONValue, ValidationReport) -> T?,
+) -> (JSONValue, ValidationReport) -> [String: T]? {
+  { json, report in
+    if !report.isObject(json) { return none }
+    var out: [String: T] = [:]
+    var ok = true
+    for key in jsonKeysOf(json) {
+      let saved = report.enter(key)
+      if let value = element(jsonMemberOf(json, key), report) { out[key] = value } else { ok = false }
+      report.leave(saved)
+    }
+    return ok ? out : none
+  }
+}
+
+/// A number as a message says it: `18`, not `18.0`; `0.5` as it is.
+private func shown(_ n: Double) -> String {
+  if let whole = Int(exactly: n) { return "\(whole)" }
+  return "\(n)"
+}

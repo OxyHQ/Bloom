@@ -1,0 +1,318 @@
+import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
+import { Error$localizedDescription } from "../../.bloom/std/Bloom/Core.bloom";
+import { Array$$encode, type Codec, Dictionary$$encode, Double$$decode, Double$$encode, Int$$decode, Int$$encode, type JSONValue, Optional$$encode, String$$decode, String$$encode, jsonMemberOf, jsonObject, JSON$$decode } from "../../.bloom/std/Bloom/JSON.bloom";
+import { type Validatable, type ValidationError, type ValidationIssue, type ValidationReport, ValidationReport$checkEach, ValidationReport$checkEntries, ValidationReport$checkNested, ValidationReport$decoded, ValidationReport$decodedOptional, ValidationReport$email, ValidationReport$isObject, ValidationReport$max, ValidationReport$maxCount, ValidationReport$maxLength, ValidationReport$min, ValidationReport$minCount, ValidationReport$minLength, ValidationReport$parsedOptional, ValidationReport$parsedRequired, ValidationReport$pattern, ValidationReport$refine, ValidationReport$url, decodeValidating, listParser, mapParser, plainParser, validating, ValidationError$messages } from "../../.bloom/std/Bloom/Validation.bloom";
+function $mapOption<T, U>(value: T | null | undefined, f: (value: T) => U): U | undefined {
+  return value == null ? undefined : f(value);
+}
+
+export const CheckedTag$$Validatable: import("../../.bloom/std/Bloom/Validation.bloom").Validatable$Witness<CheckedTag> = {  };
+export const CheckedHandle$$Validatable: import("../../.bloom/std/Bloom/Validation.bloom").Validatable$Witness<CheckedHandle> = {  };
+export const CheckedAddress$$Validatable: import("../../.bloom/std/Bloom/Validation.bloom").Validatable$Witness<CheckedAddress> = {  };
+export const CheckedSignup$$Validatable: import("../../.bloom/std/Bloom/Validation.bloom").Validatable$Witness<CheckedSignup> = {  };
+export const CheckedDraft$$Validatable: import("../../.bloom/std/Bloom/Validation.bloom").Validatable$Witness<CheckedDraft> = {  };
+export interface CheckedTag {
+  readonly label: string;
+}
+
+export function CheckedTag$$encode(value: CheckedTag): unknown {
+return jsonObject({ "label": String$$encode(value.label) });
+}
+
+export const CheckedTag$$self: Codec<CheckedTag> = { decode: CheckedTag$$decode, encode: CheckedTag$$encode };
+
+export function CheckedTag$$validateInto(value: CheckedTag, report: ValidationReport): void {
+ValidationReport$minLength(report, value.label, 1, "label", undefined);
+ValidationReport$maxLength(report, value.label, 8, "label", undefined);
+}
+
+export function CheckedTag$$validate(value: CheckedTag): readonly ValidationIssue[] {
+return validating(value, CheckedTag$$validateInto);
+}
+
+export function CheckedTag$$decodeInto(value: unknown, report: ValidationReport): CheckedTag | undefined {
+if (!ValidationReport$isObject(report, value)) {
+return undefined;
+}
+const f_label = ValidationReport$decoded(report, jsonMemberOf(value, "label"), "label", String$$decode);
+if (f_label != null) {
+ValidationReport$minLength(report, f_label, 1, "label", undefined);
+ValidationReport$maxLength(report, f_label, 8, "label", undefined);
+}
+if (f_label != null) {
+const result = { label: f_label };
+return result;
+}
+return undefined;
+}
+
+export function CheckedTag$$decode(value: unknown, at: string): CheckedTag {
+return decodeValidating(value, CheckedTag$$decodeInto);
+}
+
+export type CheckedHandle = string;
+
+export function CheckedHandle$$encode(value: CheckedHandle): unknown {
+return String$$encode(value);
+}
+
+export const CheckedHandle$$self: Codec<CheckedHandle> = { decode: CheckedHandle$$decode, encode: CheckedHandle$$encode };
+
+export function CheckedHandle$$validateInto(value: CheckedHandle, report: ValidationReport): void {
+ValidationReport$pattern(report, value, "^[a-z0-9_]+$", "", "Lowercase letters, digits and _");
+}
+
+export function CheckedHandle$$validate(value: CheckedHandle): readonly ValidationIssue[] {
+return validating(value, CheckedHandle$$validateInto);
+}
+
+export function CheckedHandle$$decodeInto(value: unknown, report: ValidationReport): CheckedHandle | undefined {
+const f_raw = ValidationReport$decoded(report, value, "", String$$decode);
+if (f_raw != null) {
+ValidationReport$pattern(report, f_raw, "^[a-z0-9_]+$", "", "Lowercase letters, digits and _");
+}
+if (f_raw != null) {
+const result = f_raw;
+return result;
+}
+return undefined;
+}
+
+export function CheckedHandle$$decode(value: unknown, at: string): CheckedHandle {
+return decodeValidating(value, CheckedHandle$$decodeInto);
+}
+
+export interface CheckedAddress {
+  readonly street: string;
+  readonly zip: string;
+}
+
+export function CheckedAddress$$encode(value: CheckedAddress): unknown {
+return jsonObject({ "street": String$$encode(value.street), "zip": String$$encode(value.zip) });
+}
+
+export const CheckedAddress$$self: Codec<CheckedAddress> = { decode: CheckedAddress$$decode, encode: CheckedAddress$$encode };
+
+export function CheckedAddress$$validateInto(value: CheckedAddress, report: ValidationReport): void {
+ValidationReport$minLength(report, value.street, 1, "street", undefined);
+ValidationReport$pattern(report, value.zip, "^[0-9]{5}$", "zip", undefined);
+}
+
+export function CheckedAddress$$validate(value: CheckedAddress): readonly ValidationIssue[] {
+return validating(value, CheckedAddress$$validateInto);
+}
+
+export function CheckedAddress$$decodeInto(value: unknown, report: ValidationReport): CheckedAddress | undefined {
+if (!ValidationReport$isObject(report, value)) {
+return undefined;
+}
+const f_street = ValidationReport$decoded(report, jsonMemberOf(value, "street"), "street", String$$decode);
+if (f_street != null) {
+ValidationReport$minLength(report, f_street, 1, "street", undefined);
+}
+const f_zip = ValidationReport$decoded(report, jsonMemberOf(value, "zip"), "zip", String$$decode);
+if (f_zip != null) {
+ValidationReport$pattern(report, f_zip, "^[0-9]{5}$", "zip", undefined);
+}
+if ((f_street != null) && (f_zip != null)) {
+const result = { street: f_street, zip: f_zip };
+return result;
+}
+return undefined;
+}
+
+export function CheckedAddress$$decode(value: unknown, at: string): CheckedAddress {
+return decodeValidating(value, CheckedAddress$$decodeInto);
+}
+
+export function isStrong(password: string): boolean {
+return $characterCount(password) >= 8;
+}
+
+export function passwordsMatch(signup: CheckedSignup): boolean {
+return signup.password === signup.confirm;
+}
+
+export interface CheckedSignup {
+  readonly name: string;
+  readonly handle: CheckedHandle;
+  readonly email: string;
+  readonly age: number;
+  readonly weight: number | undefined;
+  readonly password: string;
+  readonly confirm: string;
+  readonly interests: readonly string[];
+  readonly address: CheckedAddress | undefined;
+  readonly tags: readonly CheckedTag[];
+  readonly labels: Readonly<Record<string, CheckedTag>>;
+  readonly site: string | undefined;
+  likes: number;
+}
+
+export function CheckedSignup$$encode(value: CheckedSignup): unknown {
+return jsonObject({ "name": String$$encode(value.name), "handle": CheckedHandle$$encode(value.handle), "email": String$$encode(value.email), "age": Int$$encode(value.age), "weight": Optional$$encode(value.weight, Double$$encode), "pw": String$$encode(value.password), "confirm": String$$encode(value.confirm), "interests": Array$$encode(value.interests, String$$encode), "address": Optional$$encode(value.address, CheckedAddress$$encode), "tags": Array$$encode(value.tags, CheckedTag$$encode), "labels": Dictionary$$encode(value.labels, CheckedTag$$encode), "site": Optional$$encode(value.site, String$$encode), "likes": Int$$encode(value.likes) });
+}
+
+export const CheckedSignup$$self: Codec<CheckedSignup> = { decode: CheckedSignup$$decode, encode: CheckedSignup$$encode };
+
+export function CheckedSignup$$validateInto(value: CheckedSignup, report: ValidationReport): void {
+ValidationReport$minLength(report, value.name, 2, "name", undefined);
+ValidationReport$maxLength(report, value.name, 12, "name", undefined);
+ValidationReport$checkNested(report, value.handle, "handle", CheckedHandle$$validateInto);
+ValidationReport$email(report, value.email, "email", undefined);
+ValidationReport$min(report, value.age, 18.0, "age", undefined);
+ValidationReport$max(report, value.age, 130.0, "age", undefined);
+if (value.weight != null) {
+ValidationReport$min(report, value.weight, 0.5, "weight", "Too light");
+}
+ValidationReport$refine(report, isStrong(value.password), "pw", "Too weak", "weak");
+ValidationReport$minCount(report, value.interests.length, 1, "interests", undefined);
+ValidationReport$maxCount(report, value.interests.length, 3, "interests", undefined);
+if (value.address != null) {
+ValidationReport$checkNested(report, value.address, "address", CheckedAddress$$validateInto);
+}
+ValidationReport$checkEach(report, value.tags, "tags", CheckedTag$$validateInto);
+ValidationReport$checkEntries(report, value.labels, "labels", CheckedTag$$validateInto);
+if (value.site != null) {
+ValidationReport$url(report, value.site, "site", undefined);
+}
+ValidationReport$refine(report, passwordsMatch(value), "confirm", "Passwords differ", "refine");
+}
+
+export function CheckedSignup$$validate(value: CheckedSignup): readonly ValidationIssue[] {
+return validating(value, CheckedSignup$$validateInto);
+}
+
+export function CheckedSignup$$decodeInto(value: unknown, report: ValidationReport): CheckedSignup | undefined {
+if (!ValidationReport$isObject(report, value)) {
+return undefined;
+}
+const f_name = ValidationReport$decoded(report, jsonMemberOf(value, "name"), "name", String$$decode);
+if (f_name != null) {
+ValidationReport$minLength(report, f_name, 2, "name", undefined);
+ValidationReport$maxLength(report, f_name, 12, "name", undefined);
+}
+const f_handle = ValidationReport$parsedRequired(report, jsonMemberOf(value, "handle"), "handle", CheckedHandle$$decodeInto);
+const f_email = ValidationReport$decoded(report, jsonMemberOf(value, "email"), "email", String$$decode);
+if (f_email != null) {
+ValidationReport$email(report, f_email, "email", undefined);
+}
+const f_age = ValidationReport$decoded(report, jsonMemberOf(value, "age"), "age", Int$$decode);
+if (f_age != null) {
+ValidationReport$min(report, f_age, 18.0, "age", undefined);
+ValidationReport$max(report, f_age, 130.0, "age", undefined);
+}
+const f_weight = ValidationReport$decodedOptional(report, jsonMemberOf(value, "weight"), "weight", Double$$decode);
+if (f_weight != null) {
+ValidationReport$min(report, f_weight, 0.5, "weight", "Too light");
+}
+const f_password = ValidationReport$decoded(report, jsonMemberOf(value, "pw"), "pw", String$$decode);
+if (f_password != null) {
+ValidationReport$refine(report, isStrong(f_password), "pw", "Too weak", "weak");
+}
+const f_confirm = ValidationReport$decoded(report, jsonMemberOf(value, "confirm"), "confirm", String$$decode);
+const f_interests = ValidationReport$parsedRequired(report, jsonMemberOf(value, "interests"), "interests", listParser(plainParser(String$$decode)));
+if (f_interests != null) {
+ValidationReport$minCount(report, f_interests.length, 1, "interests", undefined);
+ValidationReport$maxCount(report, f_interests.length, 3, "interests", undefined);
+}
+const f_address = ValidationReport$parsedOptional(report, jsonMemberOf(value, "address"), "address", CheckedAddress$$decodeInto);
+const f_tags = ValidationReport$parsedRequired(report, jsonMemberOf(value, "tags"), "tags", listParser(CheckedTag$$decodeInto));
+const f_labels = ValidationReport$parsedRequired(report, jsonMemberOf(value, "labels"), "labels", mapParser(CheckedTag$$decodeInto));
+const f_site = ValidationReport$decodedOptional(report, jsonMemberOf(value, "site"), "site", String$$decode);
+if (f_site != null) {
+ValidationReport$url(report, f_site, "site", undefined);
+}
+const f_likes = ValidationReport$decodedOptional(report, jsonMemberOf(value, "likes"), "likes", Int$$decode) ?? 0;
+if ((f_name != null) && (f_handle != null) && (f_email != null) && (f_age != null) && (f_password != null) && (f_confirm != null) && (f_interests != null) && (f_tags != null) && (f_labels != null)) {
+const result = { name: f_name, handle: f_handle, email: f_email, age: f_age, weight: f_weight, password: f_password, confirm: f_confirm, interests: f_interests, address: f_address, tags: f_tags, labels: f_labels, site: f_site, likes: f_likes };
+ValidationReport$refine(report, passwordsMatch(result), "confirm", "Passwords differ", "refine");
+return result;
+}
+return undefined;
+}
+
+export function CheckedSignup$$decode(value: unknown, at: string): CheckedSignup {
+return decodeValidating(value, CheckedSignup$$decodeInto);
+}
+
+export interface CheckedDraft {
+  title: string;
+  stars: number;
+  tag: CheckedTag | undefined;
+}
+
+export function CheckedDraft$$validateInto(value: CheckedDraft, report: ValidationReport): void {
+ValidationReport$minLength(report, value.title, 3, "title", "Title is too short");
+ValidationReport$max(report, value.stars, 10.0, "stars", undefined);
+if (value.tag != null) {
+ValidationReport$checkNested(report, value.tag, "tag", CheckedTag$$validateInto);
+}
+}
+
+export function CheckedDraft$$validate(value: CheckedDraft): readonly ValidationIssue[] {
+return validating(value, CheckedDraft$$validateInto);
+}
+
+export function decodeSignup(text: string): CheckedSignup {
+return JSON$$decode(CheckedSignup$$self, text);
+}
+
+export function signupIssues(text: string): readonly string[] {
+try {
+JSON$$decode(CheckedSignup$$self, text);
+return [];
+} catch ($error) {
+{
+const error = $error as Error;
+{
+return error.issues.map(($0: ValidationIssue) => `${$0.path}|${$0.code}|${$0.message}`);
+}
+}
+}
+}
+
+export function signupError(text: string): string {
+try {
+JSON$$decode(CheckedSignup$$self, text);
+return "";
+} catch ($error) {
+{
+const error = $error as Error;
+{
+return error.message;
+}
+}
+}
+}
+
+export function validateSignup(signup: CheckedSignup): readonly string[] {
+return CheckedSignup$$validate(signup).map(($0: ValidationIssue) => `${$0.path}|${$0.code}|${$0.message}`);
+}
+
+export function validateDraft(draft: CheckedDraft): readonly string[] {
+return CheckedDraft$$validate(draft).map(($0: ValidationIssue) => `${$0.path}|${$0.code}|${$0.message}`);
+}
+
+export function draft(title: string, stars: number, tag: string | undefined): CheckedDraft {
+return { title: title, stars: stars, tag: $mapOption(tag, ($0: string) => ({ label: $0 })) };
+}
+
+export function signup(name: string, password: string, confirm: string): CheckedSignup {
+return { name: name, handle: "ok_1", email: "a@b.co", age: 30, weight: undefined, password: password, confirm: confirm, interests: ["x"], address: undefined, tags: [], labels: {}, site: undefined, likes: 0 };
+}
+
+export function messagesAt(text: string, path: string): readonly string[] {
+try {
+JSON$$decode(CheckedSignup$$self, text);
+return [];
+} catch ($error) {
+{
+const error = $error as Error;
+{
+return ValidationError$messages(error, path);
+}
+}
+}
+}
+
