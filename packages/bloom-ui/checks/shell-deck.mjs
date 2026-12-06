@@ -413,14 +413,17 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1300], [1280, 500]]) {
     const shell = document.querySelector('.bl-chat-shell');
     const r = (e) => e && (({ x, y, width, height }) => ({ x: Math.round(x), y: Math.round(y), w: Math.round(width), h: Math.round(height) }))(e.getBoundingClientRect());
     const nav = shell.querySelector('.bl-chat-nav');
-    return { open: shell.dataset.open, page: r(shell.querySelector('.bl-chat-pane')), nav: r(nav), navVisible: getComputedStyle(nav).visibility, shield: getComputedStyle(shell.querySelector('.bl-chat-shield')).display, radius: getComputedStyle(shell.querySelector('.bl-chat-pane')).borderTopLeftRadius };
+    return { open: shell.dataset.open, page: r(shell.querySelector('.bl-chat-pane')), nav: r(nav), navVisible: getComputedStyle(nav).visibility, shield: getComputedStyle(shell.querySelector('.bl-chat-shield')).display, radius: getComputedStyle(shell.querySelector('.bl-chat-pane')).borderTopLeftRadius, frameGap: getComputedStyle(shell.querySelector('.bl-chat-pane')).getPropertyValue('--bl-panel-gap').trim(), frameRadius: getComputedStyle(shell.querySelector('.bl-chat-pane')).getPropertyValue('--bl-card-radius').trim() };
   });
   const closed = await geo();
   check('compact: the page fills the window, flat; the sidebar is under it and out of sight', closed.page.x === 0 && closed.page.w === 420 && closed.page.h === 860 && closed.navVisible === 'hidden' && closed.shield === 'none' && closed.radius === '0px', JSON.stringify(closed));
+  // the page's frame (the card's `::before` and its veil) is the shell's state in a bounded window too: no gap and no curve, so no band of the window's colour over the toolbar and the tab bar
+  check('compact: the page\'s frame has no gap and no curve while the drawer is shut', closed.frameGap === '0px' && closed.frameRadius === '0px', JSON.stringify(closed));
   await p.evaluate(() => { window.__page = document.querySelector('[data-navigation="page"]'); });
   await p.getByText('Navigation menu').click(); await p.waitForTimeout(500);
   const open = await geo();
   check('open: the page slid by the sidebar\'s width and the gap (284), flat, the sidebar uncovered full height, a shield over what is left of the page', open.open === 'true' && open.page.x === 284 && open.page.y === 0 && open.radius === '0px' && open.nav.x === 0 && open.nav.w === 260 && open.nav.h === 860 && open.navVisible === 'visible' && open.shield === 'block', JSON.stringify(open));
+  check('open, flat: the frame is the page\'s own, square and full height while it slides', open.frameGap === '0px' && open.frameRadius === '0px', JSON.stringify(open));
   check('the window does not scroll sideways while it is open', (await p.evaluate(() => scrollX)) === 0 && (await p.evaluate(() => document.documentElement.scrollWidth)) <= 420);
   check('the same main stack, mounted once', await p.evaluate(() => document.querySelector('[data-navigation="page"]') === window.__page && document.querySelectorAll('[data-navigation="page"]').length === 1));
   check('focus goes into the sidebar while it is open', await p.evaluate(() => document.activeElement?.closest('.bl-chat-nav') !== null));
@@ -443,6 +446,8 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1300], [1280, 500]]) {
   await p.goto(url); await p.waitForSelector('.bl-chat-shell', { state: 'attached' }); await p.waitForTimeout(600);
   const g = await p.evaluate(() => { const s = document.querySelector('.bl-chat-shell'); const r = (e) => { const x = e.getBoundingClientRect(); return [Math.round(x.x), Math.round(x.width)]; }; return { nav: r(s.querySelector('.bl-chat-nav')), page: r(s.querySelector('.bl-chat-pane')) }; });
   check('900: the sidebar is docked beside the page, no drawer', g.nav[1] > 0 && g.page[0] >= g.nav[0] + g.nav[1] - 1, JSON.stringify(g));
+  const frame = await p.evaluate(() => { const pane = document.querySelector('.bl-chat-pane'); const css = getComputedStyle(pane); return { gap: css.getPropertyValue('--bl-panel-gap').trim(), radius: css.getPropertyValue('--bl-card-radius').trim(), corner: css.borderTopLeftRadius }; });
+  check('900: the page is the card beside the rail, its frame with the page\'s gap and curve', frame.gap !== '0px' && frame.radius !== '0px' && frame.radius !== '' && frame.corner === frame.radius, JSON.stringify(frame));
   await ctx.close();
 }
 

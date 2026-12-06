@@ -1752,6 +1752,34 @@ body:has(> #root > .bl-chat-shell) {
     margin-block: 0;
   }
 }
+/* The pane's frame (`card-frame.ts`: the card's `::before` and its veil, read from `--bl-panel-gap`, `--bl-card-radius` and `--bl-panel-fill`) is the shell's STATE, one rule set for every
+   host (the document: Gemies; a bounded window: Mention's compact page, `app-shell-bounded`): a narrow window's page fills the window while the drawer is shut, so the frame has no gap and no
+   curve; it is the card slid aside, with its gap and radius, while the drawer is open; a flat reveal (Mention's feed layout) stays the page's own fill, square and full height while it
+   slides; from 768 the page is the card beside the docked sidebar. Left to the page's defaults (12 and no radius) a bounded page shows a band of the window's colour above and below its
+   toolbar and its tab bar, and a square card beside the rail. */
+.bl-chat-shell > .bl-chat-pane {
+  --bl-panel-gap: 0px;
+  --bl-card-radius: 0px;
+}
+.bl-chat-shell[data-open="true"] > .bl-chat-pane {
+  --bl-panel-gap: var(--bl-chat-pane-gap);
+  --bl-card-radius: var(--bl-chat-pane-radius);
+}
+@media (max-width: 767.98px) {
+  .bl-chat-shell[data-reveal-flat="true"] > .bl-chat-pane {
+    --bl-panel-fill: var(--bl-chat-pane-fill);
+  }
+  .bl-chat-shell[data-reveal-flat="true"][data-open="true"] > .bl-chat-pane {
+    --bl-panel-gap: 0px;
+    --bl-card-radius: 0px;
+  }
+}
+@media (min-width: 768px) {
+  .bl-chat-shell > .bl-chat-pane {
+    --bl-panel-gap: var(--bl-chat-pane-gap);
+    --bl-card-radius: var(--bl-chat-pane-radius);
+  }
+}
 .bl-chat-shell:dir(rtl)[data-open="true"] > .bl-chat-pane {
   transform: translateX(calc(-1 * (var(--bl-chat-nav-width) + var(--bl-chat-reveal-gap, 0px))));
 }
@@ -5663,23 +5691,8 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-chat-sh
   overflow: visible;
   overflow-x: clip;
 }
-/* The pane is the card: the frame (fill, radius, gap) is a pinned panel's (`card-frame.ts`, `.bl-card-pinned`), the page's one. Its gap and radius are the
-   shell's state: the whole window while the drawer is shut on a narrow window, the card slid aside with its gap while it is open, the card beside the
-   docked sidebar from 768. */
-html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-chat-shell > .bl-chat-pane {
-  --bl-panel-gap: 0px;
-  --bl-card-radius: 0px;
-}
-html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-chat-shell[data-open="true"] > .bl-chat-pane {
-  --bl-panel-gap: var(--bl-chat-pane-gap);
-  --bl-card-radius: var(--bl-chat-pane-radius);
-}
-@media (min-width: 768px) {
-  html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-chat-shell > .bl-chat-pane {
-    --bl-panel-gap: var(--bl-chat-pane-gap);
-    --bl-card-radius: var(--bl-chat-pane-radius);
-  }
-}
+/* The pane is the card: the frame (fill, radius, gap) is a pinned panel's (`card-frame.ts`, `.bl-card-pinned`), the page's one. Its gap and radius are the shell's
+   state, drawn the same whoever holds the shell (the document or a bounded window: `.bl-chat-pane`'s own rules, near the top of this file). */
 html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-chat-shell > .bl-chat-nav {
   position: sticky;
   inset-block-start: 0;

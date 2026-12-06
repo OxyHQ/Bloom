@@ -53,6 +53,34 @@ fn the_app_shell_draws_on_the_dom() {
     assert!(out.code.contains("m$pinned(Card(m$grow("), "{}", out.code);
 }
 
+/// The compact window's reveal drawer is the chat shell's base (`AiChatShell`), the one Gemies draws: the shell is a configuration of it, with the app's binding as its state, the
+/// numbers of the drawer as the slots the DOM node reads, and the id every bounded shell has (the page's rules tell the document from a bounded window by it). No second drawer.
+#[test]
+fn the_compact_window_is_the_chat_shells_reveal_drawer() {
+    let root = package("reveal");
+    let path = root.join("Sources/Shell/AppShell.bloom");
+    let options =
+        Options { renderer: Renderer::Dom, platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let out = compiled(path, options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    // both forms of the compact window (one sidebar for the drawer and the docked column; the drawer's sidebar and the rail) are `AiChatShell`
+    assert_eq!(out.code.matches("AiChatShell(").count(), 2, "{}", out.code);
+    // the app's numbers reach the node as its slots: the page's travel, the drawer's inset, the page's room and whether it is a card while it slides
+    for slot in ["revealGap", "navInset", "navInsetBlock", "pageMaxWidth", "paneGap", "revealFramed", "mobileSidebar", "railWidth"] {
+        // a number the app may change is read where it is used (`get revealGap() {…}`), a fixed one is a field
+        assert!(
+            out.code.contains(&format!("get {slot}()")) || out.code.contains(&format!("{slot}:")),
+            "the shell does not give AiChatShell `{slot}`: {}",
+            out.code
+        );
+    }
+    // the app's binding is the shell's state, and the shell is a bounded window under the id the page's rules read
+    assert_eq!(out.code.matches("m$navOpen(").count(), 2, "{}", out.code);
+    assert_eq!(out.code.matches("\"app-shell-bounded\"").count(), 4, "{}", out.code);
+    // the compact window is chosen by one condition, and the overlay drawer is a different value of the same option, not another reveal
+    assert!(!out.code.contains("app-shell-reveal"), "{}", out.code);
+}
+
 /// BloomUI's `Deck` (ADR 0009): the row, a card for each panel at its width, the divider and the grip, with the panel's own history and toolbar controls.
 #[test]
 fn the_deck_draws_its_row_panels_dividers_and_grips() {
