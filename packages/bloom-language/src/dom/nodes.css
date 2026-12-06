@@ -4737,7 +4737,7 @@ body:has(> #root > .bl-chat-shell) {
 .bl-fade {
   transition: opacity 150ms ease-out;
 }
-.bl-fade:is(.bl-pressable, button, a):active:not(:disabled, [aria-disabled='true']) {
+.bl-fade:is(.bl-pressable, button, a):active:not(:disabled, [aria-disabled="true"]) {
   opacity: var(--bl-fade, 0.2);
   transition: none;
 }
@@ -4848,7 +4848,7 @@ body:has(> #root > .bl-chat-shell) {
   position: relative;
 }
 .bl-button-group:not(.bl-group-flush, .bl-group-separated) > * + *::before {
-  content: '';
+  content: "";
   position: absolute;
   inset-inline-start: -1px;
   top: 20%;
@@ -4960,7 +4960,7 @@ body:has(> #root > .bl-chat-shell) {
   border-radius: 9999px;
   background: var(--muted);
 }
-.bl-bottom-tab[aria-selected='true'] .bl-bottom-avatar {
+.bl-bottom-tab[aria-selected="true"] .bl-bottom-avatar {
   background: var(--primary);
 }
 /*end*/
