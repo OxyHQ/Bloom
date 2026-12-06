@@ -6398,6 +6398,15 @@ impl<'a> Emitter<'a> {
                         }
                     }
                 }
+                // `.documentTitle(title)`: the activity's title while the view is composed (the runtime's `BloomDocumentTitle`, beside the view). The
+                // rest of the document's head (`.documentMeta`, `.documentLink`, `.documentLanguage`, `.documentStructuredData`) is the web's:
+                // Android has no document, so they draw nothing.
+                "documentTitle" => {
+                    if let Some(title) = call.args.first() {
+                        let _ = writeln!(effects, "{p}BloomDocumentTitle({})", self.expr(&title.value));
+                    }
+                }
+                "documentMeta" | "documentLink" | "documentLanguage" | "documentStructuredData" => {}
                 "task" | "onAppear" => {
                     let body = call.trailing.as_deref().map(|c| c.body.clone()).unwrap_or_default();
                     // `.task(id: v)`: the effect restarts (the old one cancelled) when `v` changes.

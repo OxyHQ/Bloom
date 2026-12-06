@@ -517,6 +517,20 @@ impl Emitter<'_> {
                 "`.keyboardShortcut` (a key of a hardware keyboard is not drawn on SwiftUI yet)",
             );
         }
+        // The document's head is the web's (`.documentTitle`, `.documentMeta`, `.documentLink`, `.documentLanguage`, `.documentStructuredData`):
+        // SwiftUI has no document, so they draw nothing.
+        if !own
+            && matches!(
+                name.name.as_str(),
+                "documentTitle"
+                    | "documentMeta"
+                    | "documentLink"
+                    | "documentLanguage"
+                    | "documentStructuredData"
+            )
+        {
+            return String::new();
+        }
         if name.name == "bottomToolbar" && !own && call.args.len() < 2 {
             let bar = if let Some(content) = &call.trailing {
                 self.view_closure(content, indent)

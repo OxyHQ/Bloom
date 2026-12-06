@@ -1,0 +1,15 @@
+// The document's head is the web's. On Android `.documentTitle(title)` is the activity's title while the view is composed (the runtime's
+// `BloomDocumentTitle`, beside the view); `.documentMeta`, `.documentLink`, `.documentLanguage` and `.documentStructuredData` draw nothing, since
+// Android has no document. On the DOM they are `m$documentTitle` and its kin (`packages/bloom-language/src/dom/document-head.ts`).
+public struct Profile: View {
+  let name: String
+  let bio: String?
+  var body: some View {
+    VStack { Text(name) }
+      .documentTitle("\(name) · Mention")
+      .documentMeta("description", bio)
+      .documentLink("canonical", "https://mention.earth/@pepe")
+      .documentLanguage("es")
+      .documentStructuredData("{}")
+  }
+}

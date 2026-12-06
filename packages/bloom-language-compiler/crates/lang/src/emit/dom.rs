@@ -239,6 +239,12 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "onPress",
     "onLongPress",
     "keyboardShortcut",
+    // The document's head, claimed while the view is drawn (`document-head.ts`).
+    "documentTitle",
+    "documentLanguage",
+    "documentMeta",
+    "documentLink",
+    "documentStructuredData",
     "onDoubleTap",
     "hitSlop",
     "pressFade",
