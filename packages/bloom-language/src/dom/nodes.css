@@ -5212,17 +5212,20 @@ body:has(> #root > .bl-chat-shell) {
 }
 /*end*/
 /* `.inverted()` on a Button: the theme's text colour as the fill and its background as the label (Bloom's
-   `inverted`), at every state. The selector outweighs the palette's own (`.bl-button-<style>.bl-tone-<tone>`). */
+   `inverted`), at every state. The fill is the surface material's (`Button.web.tsx` hands `inverted` the
+   text colour as the button's colour; the material paints it at its 0.72, over what is behind) and the
+   solid button's own hairline shadow, so a banner's "Continue with Oxy" is the slate the React button is,
+   not an opaque ink. The selector outweighs the palette's own (`.bl-button-<style>.bl-tone-<tone>`). */
 /*needs:bl-inverted*/
 :root .bl-button.bl-button.bl-inverted {
-  --bl-btn-bg: var(--foreground);
+  --bl-btn-bg: color-mix(in srgb, var(--foreground) 72%, transparent);
   --bl-btn-fg: var(--background);
   --bl-btn-bd: transparent;
   --bl-btn-bw: 0px;
-  --bl-btn-sh: none;
-  --bl-btn-h: color-mix(in srgb, var(--foreground) 88%, var(--background));
-  --bl-btn-a: color-mix(in srgb, var(--foreground) 76%, var(--background));
-  --bl-btn-d: color-mix(in srgb, var(--foreground) 40%, var(--background));
+  --bl-btn-sh: 0 1px 2px 0 light-dark(rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.18));
+  --bl-btn-h: color-mix(in srgb, color-mix(in srgb, var(--foreground) 88%, var(--background)) 72%, transparent);
+  --bl-btn-a: color-mix(in srgb, color-mix(in srgb, var(--foreground) 76%, var(--background)) 72%, transparent);
+  --bl-btn-d: color-mix(in srgb, color-mix(in srgb, var(--foreground) 40%, var(--background)) 72%, transparent);
   --bl-btn-dfg: color-mix(in srgb, var(--background) 70%, var(--foreground));
 }
 /*end*/

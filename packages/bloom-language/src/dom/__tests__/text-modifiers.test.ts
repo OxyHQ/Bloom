@@ -26,6 +26,7 @@ import {
   Text,
   VStack,
 } from '../index';
+import { STYLESHEET } from '../styles.generated';
 
 function mounted(build: () => unknown): { host: HTMLElement; dispose: () => void } {
   const host = document.createElement('div');
@@ -162,6 +163,16 @@ describe('.inverted', () => {
     await Promise.resolve();
     expect(e.classList.contains('bl-inverted')).toBe(false);
     dispose();
+  });
+
+  // Button.web.tsx hands `inverted` the text colour as the button's colour and the surface material paints it at 0.72 with the solid
+  // button's hairline shadow: a signed-out banner's "Continue with Oxy" is slate (68,90,108 over the page), not an opaque ink.
+  it('paints the fill at the surface material\'s 0.72, with the solid button\'s hairline shadow, at every state', () => {
+    const rule = STYLESHEET.split('/*needs:bl-inverted*/')[1]!.split('/*end*/')[0]!;
+    for (const state of ['bg', 'h', 'a', 'd']) {
+      expect(rule).toMatch(new RegExp(`--bl-btn-${state}: color-mix\\(in srgb, [^;]*72%, transparent\\);`));
+    }
+    expect(rule).toContain('--bl-btn-sh: 0 1px 2px 0 light-dark(rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.18));');
   });
 });
 
