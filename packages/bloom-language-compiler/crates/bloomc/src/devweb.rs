@@ -987,6 +987,8 @@ struct Request {
     path: String,
     query: String,
     host: Option<String>,
+    /// The browser is navigating (it asks for a page: `Accept` names `text/html`), not loading a file.
+    navigates: bool,
     /// `Connection: close`: the connection ends with the response.
     close: bool,
 }
@@ -1000,6 +1002,7 @@ fn read_request(reader: &mut BufReader<TcpStream>) -> Option<Request> {
     let method = parts.next()?.to_string();
     let target = parts.next()?.to_string();
     let mut host = None;
+    let mut navigates = false;
     let mut close = line.contains("HTTP/1.0");
     let mut seen = 0;
     loop {
@@ -1018,13 +1021,15 @@ fn read_request(reader: &mut BufReader<TcpStream>) -> Option<Request> {
         if let Some((name, value)) = header.split_once(':') {
             if name.eq_ignore_ascii_case("host") {
                 host = Some(value.trim().to_string());
+            } else if name.eq_ignore_ascii_case("accept") {
+                navigates = value.contains("text/html");
             } else if name.eq_ignore_ascii_case("connection") && value.trim().eq_ignore_ascii_case("close") {
                 close = true;
             }
         }
     }
     let (path, query) = target.split_once('?').map_or((target.as_str(), ""), |(p, q)| (p, q));
-    Some(Request { method, path: percent_decode(path), query: query.to_string(), host, close })
+    Some(Request { method, path: percent_decode(path), query: query.to_string(), host, navigates, close })
 }
 
 fn percent_decode(text: &str) -> String {
@@ -1175,10 +1180,12 @@ fn handle(shared: &Shared, mut stream: TcpStream) {
                         head_only,
                     ),
                 }
-            } else if path.rsplit('/').next().is_some_and(|name| name.contains('.')) {
+            } else if !request.navigates && path.rsplit('/').next().is_some_and(|name| name.contains('.')) {
+                // A file the page asks for (a script, an image) that is not there. A page a browser navigates to is
+                // a route of the app even when its last segment has a dot (`/@ana@mastodon.social`), as in production.
                 respond(&mut stream, "404 Not Found", "text/plain", "no-store", b"Not found", head_only)
             } else {
-                // A route of the app (no file extension) is the app's page.
+                // A route of the app is the app's page.
                 let page = index_page(shared, &site);
                 respond(
                     &mut stream,

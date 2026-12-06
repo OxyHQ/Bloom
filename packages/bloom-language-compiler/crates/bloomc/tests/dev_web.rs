@@ -65,6 +65,17 @@ fn get(port: u16, path: &str, host: &str) -> (String, String) {
     (head.lines().next().unwrap_or("").to_string(), body.to_string())
 }
 
+/// One navigation: a GET that asks for a page, as a browser does when the address is typed or reloaded.
+fn navigate(port: u16, path: &str, host: &str) -> (String, String) {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+    write!(stream, "GET {path} HTTP/1.1\r\nHost: {host}\r\nAccept: text/html,application/xhtml+xml\r\nConnection: close\r\n\r\n").unwrap();
+    let mut text = String::new();
+    stream.read_to_string(&mut text).unwrap();
+    let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
+    (head.lines().next().unwrap_or("").to_string(), body.to_string())
+}
+
 /// The server's events, one JSON line each.
 struct Events {
     reader: BufReader<TcpStream>,
@@ -134,6 +145,11 @@ fn the_page_is_its_modules_with_their_origins_and_a_live_channel_tells_it_what_a
     // A route of the app is the same page; a missing file is not.
     assert!(get(dev.port, "/agents/p2", &host).1.contains("modulepreload"));
     assert!(get(dev.port, "/missing.png", &host).0.contains("404"));
+    // A route whose last segment has a dot (`/@ana@mastodon.social`) is a route when the browser navigates to it, and a missing file when
+    // something loads it.
+    let (status, page) = navigate(dev.port, "/@ana%40mastodon.social", &host);
+    assert!(status.contains("200") && page.contains("modulepreload"), "{status}");
+    assert!(get(dev.port, "/@ana@mastodon.social", &host).0.contains("404"));
     // Only the loopback's name is answered.
     assert!(get(dev.port, "/", "evil.example").0.contains("421"));
 
