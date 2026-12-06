@@ -228,3 +228,175 @@ describe('with the view', () => {
     expect(presses).toHaveBeenCalledTimes(3);
   });
 });
+
+describe('a key written as a chord', () => {
+  it('takes its modifiers from the text, with or without flags', () => {
+    const inline = shortcut('Mod+K');
+    const mixed = shortcut('Shift+J', ['command']);
+    press({ key: 'k', metaKey: true });
+    press({ key: 'J', metaKey: true, shiftKey: true });
+    expect(inline.presses).toHaveBeenCalledTimes(1);
+    expect(mixed.presses).toHaveBeenCalledTimes(1);
+    press({ key: 'k' });
+    expect(inline.presses).toHaveBeenCalledTimes(1);
+  });
+
+  it('matches by the physical key where the layout types something else', () => {
+    const s = shortcut('k', ['command']);
+    press({ key: 'л', code: 'KeyK', metaKey: true });
+    expect(s.presses).toHaveBeenCalledTimes(1);
+  });
+
+  it('is no shortcut when the text is no chord', () => {
+    const s = shortcut('Hyper+K');
+    press({ key: 'k' });
+    press({ key: 'Hyper' });
+    expect(s.presses).not.toHaveBeenCalled();
+  });
+});
+
+describe('a sequence', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('does its thing at the last key, and not before', () => {
+    const go = shortcut('g h');
+    press({ key: 'g' });
+    expect(go.presses).not.toHaveBeenCalled();
+    press({ key: 'h' });
+    expect(go.presses).toHaveBeenCalledTimes(1);
+    // Done: the next h is just an h.
+    press({ key: 'h' });
+    expect(go.presses).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the keys of a sequence that is not complete, and not the ones of another', () => {
+    shortcut('g h');
+    expect(press({ key: 'g' }).defaultPrevented).toBe(true);
+    expect(press({ key: 'h' }).defaultPrevented).toBe(true);
+    expect(press({ key: 'x' }).defaultPrevented).toBe(false);
+  });
+
+  it('picks the sequence the second key names among those the first started', () => {
+    const home = shortcut('g h');
+    const notifications = shortcut('g n');
+    press({ key: 'g' });
+    press({ key: 'n' });
+    expect(notifications.presses).toHaveBeenCalledTimes(1);
+    expect(home.presses).not.toHaveBeenCalled();
+  });
+
+  it('starts over when the next key is not the one it waits for, and that key is a first key', () => {
+    const go = shortcut('g h');
+    const search = shortcut('/');
+    press({ key: 'g' });
+    press({ key: '/' });
+    expect(search.presses).toHaveBeenCalledTimes(1);
+    press({ key: 'h' });
+    expect(go.presses).not.toHaveBeenCalled();
+  });
+
+  it('gives up after a second', () => {
+    const go = shortcut('g h');
+    press({ key: 'g' });
+    jest.advanceTimersByTime(1001);
+    press({ key: 'h' });
+    expect(go.presses).not.toHaveBeenCalled();
+  });
+
+  it('takes the flags in every step, and each step exactly', () => {
+    const chords = shortcut('k s', ['command']);
+    press({ key: 'k', metaKey: true });
+    press({ key: 's' });
+    expect(chords.presses).not.toHaveBeenCalled();
+    press({ key: 'k', metaKey: true });
+    press({ key: 's', metaKey: true });
+    expect(chords.presses).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a text field its keys, unless the shortcut says `.textFields`', () => {
+    const field = document.createElement('input');
+    document.body.appendChild(field);
+    const plain = shortcut('g h');
+    press({ key: 'g' }, field);
+    press({ key: 'h' }, field);
+    expect(plain.presses).not.toHaveBeenCalled();
+    const asked = shortcut('x y', ['textFields']);
+    press({ key: 'x' }, field);
+    press({ key: 'y' }, field);
+    expect(asked.presses).toHaveBeenCalledTimes(1);
+  });
+
+  it('is let go with its view while it waits', () => {
+    const go = shortcut('g h');
+    press({ key: 'g' });
+    go.dispose();
+    press({ key: 'h' });
+    expect(go.presses).not.toHaveBeenCalled();
+  });
+});
+
+describe('a closure', () => {
+  function hook(key: string, flags: string[], run: () => void, host?: HTMLElement) {
+    const element = host ?? document.createElement('div');
+    if (!element.isConnected) document.body.appendChild(element);
+    const dispose = root((stop) => {
+      keyboardShortcut(element, key, flags, run);
+      return stop;
+    });
+    drawn.push(dispose);
+    return { element, dispose };
+  }
+
+  it('runs instead of pressing the view it is on', () => {
+    const run = jest.fn();
+    const { element } = hook('j', [], run);
+    const clicks = jest.fn();
+    element.addEventListener('click', clicks);
+    press({ key: 'j' });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(clicks).not.toHaveBeenCalled();
+  });
+
+  it('is a sequence too', () => {
+    const run = jest.fn();
+    hook('g p', [], run);
+    press({ key: 'g' });
+    press({ key: 'p' });
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('`.scoped`', () => {
+  it('is live only while the focus is inside the view that declares it', () => {
+    const panel = document.createElement('section');
+    const inside = document.createElement('button');
+    const outside = document.createElement('button');
+    panel.appendChild(inside);
+    document.body.append(panel, outside);
+    const run = jest.fn();
+    const element = panel;
+    drawn.push(
+      root((stop) => {
+        keyboardShortcut(element, 'j', ['scoped'], run);
+        return stop;
+      }),
+    );
+    press({ key: 'j' });
+    outside.focus();
+    press({ key: 'j' });
+    expect(run).not.toHaveBeenCalled();
+    inside.focus();
+    press({ key: 'j' });
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('is a shortcut of the screen when it is not scoped: the focus anywhere', () => {
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    outside.focus();
+    const s = shortcut('j');
+    press({ key: 'j' });
+    expect(s.presses).toHaveBeenCalledTimes(1);
+  });
+});

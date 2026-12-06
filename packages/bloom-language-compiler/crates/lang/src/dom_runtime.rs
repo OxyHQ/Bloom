@@ -71,6 +71,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("listbox.ts", include_str!("../../../../bloom-language/src/dom/listbox.ts")),
     ("observable.ts", include_str!("../../../../bloom-language/src/dom/observable.ts")),
     ("navigate.ts", include_str!("../../../../bloom-language/src/dom/navigate.ts")),
+    ("chord.ts", include_str!("../../../../bloom-language/src/dom/chord.ts")),
+    ("kbd.ts", include_str!("../../../../bloom-language/src/dom/kbd.ts")),
     ("shortcuts.ts", include_str!("../../../../bloom-language/src/dom/shortcuts.ts")),
     ("command.ts", include_str!("../../../../bloom-language/src/dom/command.ts")),
     ("open-url.ts", include_str!("../../../../bloom-language/src/dom/open-url.ts")),

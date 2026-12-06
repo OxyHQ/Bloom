@@ -1539,7 +1539,7 @@ Takes only the modifiers above (no universal modifiers).
 
 ### `kbd`
 
-- `Kbd(keys: string)`: Bloom `Kbd`: a key cap reading `keys`.
+- `Kbd(keys: string)`: Bloom `Kbd`: a key cap reading `keys`. The DOM reads `keys` as the text of a shortcut (`Kbd("Mod+K")`, `Kbd("g h")`: the chords `.keyboardShortcut` takes) and writes it as the platform does (`⌘K`, `Ctrl+K`), a pill for each chord; a text that is no chord is drawn as it is.
 
 Imported from `@oxy.so/bloom-language/containers`.
 
@@ -2495,17 +2495,17 @@ Token sets:
 
 Modifiers:
 
-- [`.contentMargins()`](bloom-language-modifiers.mdx#contentmargins) `(value: SpaceToken)` or `(edge: Edge, value: SpaceToken)`: Room around the content, inside the scroll (the content container's padding).
-- [`.contentGrows()`](bloom-language-modifiers.mdx#contentgrows) `(on?: boolean)`: The content container grows to fill the scroll (`flexGrow: 1` on React Native's `contentContainerStyle`), so content shorter than the viewport (an empty state) can centre or sit at its bottom; `false` (an `items.length === 0` written as a boolean) leaves it the content's height.
-- [`.spacing()`](bloom-language-modifiers.mdx#spacing) `(value: SpaceToken)`: The gap between the content's children.
-- [`.axis()`](bloom-language-modifiers.mdx#axis) `(value: Axis)`: `horizontal` scrolls across; `vertical` by default.
-- [`.scrollbar()`](bloom-language-modifiers.mdx#scrollbar) `(value: ScrollbarVisibility)`: When its bar shows: as it scrolls (`scroll`, default), on `hover`, `always`, `never`.
-- [`.scrollbarSide()`](bloom-language-modifiers.mdx#scrollbarside) `(value: ScrollbarSide)`: The inline edge a vertical bar sits on (`end` by default); the web's, as the platform draws a native one.
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: ScrollbarSize)`: The bar's thickness: `sm` (default) or `md`.
-- [`.scrollDismissesKeyboard()`](bloom-language-modifiers.mdx#scrolldismisseskeyboard) `(value: KeyboardDismiss)`: A drag `immediately` dismisses the keyboard, or drags it away `interactively`; `never` by default.
-- [`.keyboardTaps()`](bloom-language-modifiers.mdx#keyboardtaps) `(value: KeyboardTaps)`: Whether a tap with the keyboard up reaches the content: `handled` by a control, `always`, or `never` (default).
-- [`.safeAreaInset()`](bloom-language-modifiers.mdx#safeareainset) `(edge: InsetEdge, view: ViewNode, spacing?: SpaceToken)`: SwiftUI's `safeAreaInset`: `view` pinned at the scroll's `edge`, and the content inset by its measured height (and `spacing`), so it scrolls clear of it: a filter bar over a list, a composer under a chat.
-- [`.safeAreaBar()`](bloom-language-modifiers.mdx#safeareabar) `(edge: InsetEdge, view: ViewNode)`: SwiftUI's `safeAreaBar`: a `safeAreaInset` that is a bar, with Bloom's scroll edge scrim under it, so the content fades as it scrolls beneath.
+- [`.contentMargins()`](bloom-language-modifiers.mdx#contentmargins)
+- [`.contentGrows()`](bloom-language-modifiers.mdx#contentgrows)
+- [`.spacing()`](bloom-language-modifiers.mdx#spacing)
+- [`.axis()`](bloom-language-modifiers.mdx#axis)
+- [`.scrollbar()`](bloom-language-modifiers.mdx#scrollbar)
+- [`.scrollbarSide()`](bloom-language-modifiers.mdx#scrollbarside)
+- [`.size()`](bloom-language-modifiers.mdx#size)
+- [`.scrollDismissesKeyboard()`](bloom-language-modifiers.mdx#scrolldismisseskeyboard)
+- [`.keyboardTaps()`](bloom-language-modifiers.mdx#keyboardtaps)
+- [`.safeAreaInset()`](bloom-language-modifiers.mdx#safeareainset)
+- [`.safeAreaBar()`](bloom-language-modifiers.mdx#safeareabar)
 
 And every universal modifier.
 

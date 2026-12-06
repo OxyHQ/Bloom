@@ -73,6 +73,7 @@ pub const TOKEN_PARAMS: &[TokenParam] = &[
     TokenParam { label: "keyboardShortcut(shortcutFlag)", constructor: "HStack", call: "HStack().keyboardShortcut(v, v, v, @)", sets: &["shortcutFlag"], tokens: &[], opacity: false },
     TokenParam { label: "keyboardShortcut(shortcutFlag)", constructor: "HStack", call: "HStack().keyboardShortcut(v, v, v, v, @)", sets: &["shortcutFlag"], tokens: &[], opacity: false },
     TokenParam { label: "keyboardShortcut(shortcutFlag)", constructor: "HStack", call: "HStack().keyboardShortcut(v, v, v, v, v, @)", sets: &["shortcutFlag"], tokens: &[], opacity: false },
+    TokenParam { label: "keyboardShortcut(shortcutFlag)", constructor: "HStack", call: "HStack().keyboardShortcut(v, v, v, v, v, v, @)", sets: &["shortcutFlag"], tokens: &[], opacity: false },
     TokenParam { label: "screenKind(screenKind)", constructor: "HStack", call: "HStack().screenKind(@)", sets: &["screenKind"], tokens: &[], opacity: false },
     TokenParam { label: "screenScroll(screenScroll)", constructor: "HStack", call: "HStack().screenScroll(@)", sets: &["screenScroll"], tokens: &[], opacity: false },
     TokenParam { label: "topToolbarPlacement(chromePlacement)", constructor: "HStack", call: "HStack().topToolbarPlacement(@)", sets: &["chromePlacement"], tokens: &[], opacity: false },

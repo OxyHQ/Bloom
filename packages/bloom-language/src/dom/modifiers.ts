@@ -904,16 +904,20 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
 }
 
 /**
- * `.keyboardShortcut("k", .command, .textFields)`: a physical key that presses the view (`shortcuts.ts`). Its own function, so a page
- * that never declares a shortcut carries none of the engine.
+ * `.keyboardShortcut("k", .command, .textFields)`: a physical key that presses the view (`shortcuts.ts`); with a closure
+ * (`.keyboardShortcut("j") { … }`) it runs that. Its own function, so a page that never declares a shortcut carries none of the engine.
  */
 export function m$keyboardShortcut(
   node: Node,
   key: Value<string>,
-  ...flags: readonly Value<string>[]
+  ...rest: readonly (Value<string> | (() => unknown))[]
 ): BloomElement {
   const e = element(node);
-  keyboardShortcut(e.$control ?? e, key, flags);
+  // The flags are tokens (strings, or getters of them); a closure, when there is one, is last.
+  const last = rest[rest.length - 1];
+  const run = typeof last === 'function' && !isGetter(last as Value<string>) ? (last as () => unknown) : undefined;
+  const flags = (run ? rest.slice(0, -1) : rest) as readonly Value<string>[];
+  keyboardShortcut(e.$control ?? e, key, flags, run);
   return e;
 }
 

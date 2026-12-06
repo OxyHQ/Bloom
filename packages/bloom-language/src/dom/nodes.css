@@ -6256,3 +6256,40 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-suggest
   }
 }
 /*end*/
+
+/*needs:bl-kbd-group*/
+/* `Kbd`: a shortcut's hint (kit `Kbd`): a fully rounded neutral pill for each chord, the label in the muted ink. `sm` steps the ramp down
+   one rung (caption-2 for caption-1; 1px for 2px above and below). */
+.bl-kbd-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.bl-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 2px 4px;
+  border-radius: 9999px;
+  background: var(--popover);
+  color: var(--muted-foreground);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.bl-kbd-sm .bl-kbd {
+  padding-block: 1px;
+  font-size: 11px;
+  line-height: 15px;
+}
+.bl-kbd-then {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 16px;
+}
+/*end*/

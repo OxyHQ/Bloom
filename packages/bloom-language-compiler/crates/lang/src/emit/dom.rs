@@ -127,6 +127,8 @@ pub(crate) const NODES: &[&str] = &[
     "Action",
     // A subtree and the fallback drawn when it fails (`error-boundary.ts`).
     "ErrorBoundary",
+    // A shortcut's hint (`kbd.ts`).
+    "Kbd",
     // The command palette (`command.ts`): the palette, its groups and its commands.
     "Command",
     "CommandGroup",

@@ -6317,13 +6317,35 @@ impl<'a> Emitter<'a> {
                         })
                         .collect();
                     let key = call.args.first().map(|a| self.expr(&a.value));
-                    let press = chain
-                        .mods
-                        .iter()
-                        .find(|(n, _)| *n == "onPress")
-                        .map(|(_, c)| match c.trailing.as_deref() {
-                            Some(cl) => self.closure(cl),
-                            None => c.args.first().map(|a| self.press_action(&a.value)).unwrap_or_default(),
+                    // What the DOM reads in the key's text (a chord with its modifiers in it, a sequence of keys: `chord.ts`) and in a flag
+                    // (`.scoped`, the focus inside the view) is not drawn on Android: a plain key and its flags are.
+                    let text = call.args.first().and_then(|a| match &a.value.kind {
+                        ExprKind::Str { parts, .. } => match parts.as_slice() {
+                            [StrPart::Text(t)] => Some(t.as_str()),
+                            _ => None,
+                        },
+                        _ => None,
+                    });
+                    if let Some(text) = text
+                        && (text.trim().contains(char::is_whitespace) || (text.len() > 1 && text.contains('+')))
+                    {
+                        self.unsupported(call.callee.span, "`.keyboardShortcut` with a key sequence or a chord written in its text");
+                        continue;
+                    }
+                    if flags.iter().any(|f| f == "scoped") {
+                        self.unsupported(call.callee.span, "`.keyboardShortcut` with `.scoped` (a panel's focus)");
+                        continue;
+                    }
+                    // A closure runs in place of the press; without one the view's own press runs.
+                    let press = call
+                        .trailing
+                        .as_deref()
+                        .map(|cl| self.closure(cl))
+                        .or_else(|| {
+                            chain.mods.iter().find(|(n, _)| *n == "onPress").map(|(_, c)| match c.trailing.as_deref() {
+                                Some(cl) => self.closure(cl),
+                                None => c.args.first().map(|a| self.press_action(&a.value)).unwrap_or_default(),
+                            })
                         })
                         .or_else(|| {
                             matches!(chain.name, "Button" | "FAB" | "Action" | "Item")

@@ -74,3 +74,29 @@ fn a_palette_is_the_runtimes_command_nodes() {
     }
     assert!(js.contains("\"add\", \"new\""), "{js}");
 }
+
+#[test]
+fn a_closure_a_sequence_and_the_scoped_flag_are_the_runtimes() {
+    let source = "public struct Keys: View {\n  @State private var n = 0\n  public var body: some View {\n    VStack {\n      Text(\"a\").keyboardShortcut(\"j\", .scoped) { n += 1 }\n      Button(\"Home\") { n = 0 }.keyboardShortcut(\"g h\")\n      Button(\"Palette\") { n = 1 }.keyboardShortcut(\"Mod+K\", .textFields)\n      Kbd(\"g h\")\n      Kbd(\"Mod+K\").size(.sm)\n    }\n  }\n}\n";
+    let root = package("closure", &[("Package.bloom", MANIFEST), ("Sources/Settings/Keys.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Keys.bloom");
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    // The closure is the last argument, after the key and its flags.
+    assert!(js.contains("\"j\", \"scoped\", () => {"), "{js}");
+    assert!(js.contains("\"g h\")"), "{js}");
+    assert!(js.contains("\"Mod+K\", \"textFields\")"), "{js}");
+    assert!(js.contains("Kbd(\"g h\")") && js.contains("m$size(Kbd(\"Mod+K\"), \"sm\")"), "{js}");
+}
+
+#[test]
+fn a_flag_outside_the_set_is_an_error_with_a_closure_too() {
+    let source = "public struct Bar: View {\n  var body: some View {\n    Text(\"x\").keyboardShortcut(\"k\", .panel) {}\n  }\n}\n";
+    let root = package("scoped", &[("Package.bloom", MANIFEST), ("Sources/Settings/Bar.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Bar.bloom");
+    assert!(
+        out.diagnostics.iter().any(|d| d.message.contains("shortcutFlag") && d.message.contains("`.panel`")),
+        "{:#?}",
+        out.diagnostics
+    );
+}

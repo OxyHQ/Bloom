@@ -1476,8 +1476,18 @@ export interface PinchSpec {
 
 export type SwipeDirection = 'left' | 'right' | 'up' | 'down';
 
-/** A flag of `.keyboardShortcut`: a modifier (`command`, `control`, `option`, `shift`) or where it is live (`global`, `textFields`). */
-export type ShortcutFlag = 'command' | 'control' | 'option' | 'shift' | 'global' | 'textFields';
+/**
+ * A flag of `.keyboardShortcut`: a modifier (`command`, `control`, `option`, `shift`) or where it is live (`global` over a modal,
+ * `textFields` in a text field, `scoped` only while the focus is inside the view).
+ */
+export type ShortcutFlag =
+  | 'command'
+  | 'control'
+  | 'option'
+  | 'shift'
+  | 'global'
+  | 'textFields'
+  | 'scoped';
 /** How a text's change plays (`.contentTransition()`): the whole text rolls, or each character that changed. */
 export type ContentTransition = 'roll' | 'numeric';
 
@@ -3606,10 +3616,10 @@ export class Node {
     return this.with({ kind: 'onDoubleTap', key: 'onDoubleTap', value });
   }
   /**
-   * `.keyboardShortcut("k", "command")`: a physical key that presses the view. Drawn by the DOM runtime (`dom/shortcuts.ts`) and
-   * Kotlin (`BloomShortcut`); the React renderer, which the DOM and Kotlin replace, draws nothing for it.
+   * `.keyboardShortcut("k", "command")`: a physical key that presses the view, or runs a closure. Drawn by the DOM runtime
+   * (`dom/shortcuts.ts`) and Kotlin (`BloomShortcut`); the React renderer, which the DOM and Kotlin replace, draws nothing for it.
    */
-  keyboardShortcut(_key: string, ..._flags: ShortcutFlag[]): Node {
+  keyboardShortcut(_key: string, ..._rest: (ShortcutFlag | (() => void))[]): Node {
     return this;
   }
   contentTransition(value: ContentTransition, direction?: number): Node {
@@ -5466,17 +5476,12 @@ export interface ViewModifiers<Self> extends ViewNode, ScreenModifiers<Self> {
    */
   onDoubleTap(action: () => void): Self;
   /**
-   * `.keyboardShortcut("k", "command", "textFields")`: a key of a physical keyboard that presses the view. `command` is Cmd on a Mac
-   * and Ctrl elsewhere; the modifiers are held exactly; `textFields` lets it fire in a text field, `global` over a modal.
+   * `.keyboardShortcut("k", "command", "textFields")`: a key of a physical keyboard that presses the view, or, with a closure
+   * (`.keyboardShortcut("j", () => next())`), runs it. `key` is a chord in the kit's grammar (`"Mod+K"`) or, with spaces, a sequence
+   * (`"g h"`). `command` is Cmd on a Mac and Ctrl elsewhere; the modifiers are held exactly; `textFields` lets it fire in a text field,
+   * `global` over a modal, `scoped` only while the focus is inside the view.
    */
-  keyboardShortcut(
-    key: string,
-    a?: ShortcutFlag,
-    b?: ShortcutFlag,
-    c?: ShortcutFlag,
-    d?: ShortcutFlag,
-    e?: ShortcutFlag,
-  ): Self;
+  keyboardShortcut(key: string, ...rest: (ShortcutFlag | (() => void))[]): Self;
 }
 
 export interface StackView extends ViewModifiers<StackView> {

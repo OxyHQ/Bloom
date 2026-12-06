@@ -576,7 +576,11 @@ export function TabItem<V extends string>(value: V, label: string): TabItemView<
   return new Node('tabItem', { value, label } satisfies TabItemProps, NONE);
 }
 
-/** Bloom `Kbd`: a key cap reading `keys`. */
+/**
+ * Bloom `Kbd`: a key cap reading `keys`. The DOM reads `keys` as the text of a shortcut (`Kbd("Mod+K")`, `Kbd("g h")`: the chords
+ * `.keyboardShortcut` takes) and writes it as the platform does (`⌘K`, `Ctrl+K`), a pill for each chord; a text that is no chord is
+ * drawn as it is.
+ */
 export function Kbd(keys: string): KbdView {
   return new Node('kbd', { keys } satisfies KbdProps, NONE);
 }

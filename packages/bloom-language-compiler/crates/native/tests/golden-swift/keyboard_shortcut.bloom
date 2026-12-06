@@ -1,0 +1,11 @@
+// `.keyboardShortcut` is a key of a hardware keyboard that presses a view: drawn on the DOM and on Android, B0960 on SwiftUI (which has its
+// own `.keyboardShortcut` for a menu's button only), not a call the runtime does not have.
+public struct Shortcuts: View {
+  @State private var count = 0
+  var body: some View {
+    VStack {
+      Button("Count") { count += 1 }.keyboardShortcut("/", .command)
+      Text("Next").keyboardShortcut("j") { count += 1 }
+    }
+  }
+}

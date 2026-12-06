@@ -153,7 +153,7 @@ type S = {
   "avatarMotion": "auto" | "always" | "never";
   "safeArea": "device" | "content";
   "cursor": "auto" | "default" | "pointer" | "grab" | "grabbing" | "text" | "move" | "not-allowed";
-  "shortcutFlag": "command" | "control" | "option" | "shift" | "global" | "textFields";
+  "shortcutFlag": "command" | "control" | "option" | "shift" | "global" | "textFields" | "scoped";
   "submitLabel": "done" | "go" | "next" | "search" | "send";
   "textareaResize": "none" | "vertical";
   "labelSize": "xs" | "sm" | "md";
@@ -453,6 +453,7 @@ type UniversalChecks = [
   Expect<"keyboardShortcut(shortcutFlag)", Ok<At<Any['keyboardShortcut'], '3'>, S['shortcutFlag']>>,
   Expect<"keyboardShortcut(shortcutFlag)", Ok<At<Any['keyboardShortcut'], '4'>, S['shortcutFlag']>>,
   Expect<"keyboardShortcut(shortcutFlag)", Ok<At<Any['keyboardShortcut'], '5'>, S['shortcutFlag']>>,
+  Expect<"keyboardShortcut(shortcutFlag)", Ok<At<Any['keyboardShortcut'], '6'>, S['shortcutFlag']>>,
   Expect<"screenKind(screenKind)", Ok<At<Any['screenKind'], '0'>, S['screenKind']>>,
   Expect<"screenScroll(screenScroll)", Ok<At<Any['screenScroll'], '0'>, S['screenScroll']>>,
   Expect<"topToolbarPlacement(chromePlacement)", Ok<At<Any['topToolbarPlacement'], '0'>, S['chromePlacement']>>,

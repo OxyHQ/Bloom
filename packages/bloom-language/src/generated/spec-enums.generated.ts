@@ -698,7 +698,8 @@ export const ENUMS = {
     "option",
     "shift",
     "global",
-    "textFields"
+    "textFields",
+    "scoped"
   ],
   "submitLabel": [
     "done",

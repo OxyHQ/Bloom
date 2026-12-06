@@ -37,6 +37,10 @@ fun Shortcuts(locked: Boolean, modifier: Modifier = Modifier) {
     BloomShortcut("j", command = false, control = false, option = false, shift = false, global = false, textFields = false, enabled = true, action = ({ 
     count = Math.addExact(count, 1000L)
 }))
+    Text("Next")
+    BloomShortcut("n", command = false, control = false, option = false, shift = false, global = false, textFields = false, enabled = true, action = ({ 
+    count = Math.addExact(count, 10000L)
+}))
   }
 }
 

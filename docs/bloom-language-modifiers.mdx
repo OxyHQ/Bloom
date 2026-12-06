@@ -2402,17 +2402,18 @@ The view follows a swipe toward `direction` and, released past a quarter of the 
 
 ### `keyboardShortcut`
 
-`.keyboardShortcut("k", "command", "textFields")`: a key of a physical keyboard that presses the view. `command` is Cmd on a Mac and Ctrl elsewhere; the modifiers are held exactly; `textFields` lets it fire in a text field, `global` over a modal.
+`.keyboardShortcut("k", "command", "textFields")`: a key of a physical keyboard that presses the view, or, with a closure (`.keyboardShortcut("j", () => next())`), runs it. `key` is a chord in the kit's grammar (`"Mod+K"`) or, with spaces, a sequence (`"g h"`). `command` is Cmd on a Mac and Ctrl elsewhere; the modifiers are held exactly; `textFields` lets it fire in a text field, `global` over a modal, `scoped` only while the focus is inside the view.
 
 - Category: `interaction`, presses, hovers, gestures and hit testing
-- Parameters: a value; [shortcutFlag](bloom-language-tokens.mdx#shortcutflag) (optional); [shortcutFlag](bloom-language-tokens.mdx#shortcutflag) (optional); [shortcutFlag](bloom-language-tokens.mdx#shortcutflag) (optional); [shortcutFlag](bloom-language-tokens.mdx#shortcutflag) (optional); [shortcutFlag](bloom-language-tokens.mdx#shortcutflag) (optional)
-- Signature: `.keyboardShortcut(key: string, ...flags: ShortcutFlag[])`
+- Parameters: a value; [shortcutFlag](bloom-language-tokens.mdx#shortcutflag) (optional); [shortcutFlag](bloom-language-tokens.mdx#shortcutflag) (optional); [shortcutFlag](bloom-language-tokens.mdx#shortcutflag) (optional); [shortcutFlag](bloom-language-tokens.mdx#shortcutflag) (optional); [shortcutFlag](bloom-language-tokens.mdx#shortcutflag) (optional); [shortcutFlag](bloom-language-tokens.mdx#shortcutflag) (optional); a value (optional)
+- Signature: `.keyboardShortcut(key: string, ...rest: (ShortcutFlag | (() => void))[])`
 - Taken by: every node (universal)
-- `shortcutFlag` tokens: `'command'`, `'control'`, `'option'`, `'shift'`, `'global'`, `'textFields'`
-- `shortcutFlag` tokens: `'command'`, `'control'`, `'option'`, `'shift'`, `'global'`, `'textFields'`
-- `shortcutFlag` tokens: `'command'`, `'control'`, `'option'`, `'shift'`, `'global'`, `'textFields'`
-- `shortcutFlag` tokens: `'command'`, `'control'`, `'option'`, `'shift'`, `'global'`, `'textFields'`
-- `shortcutFlag` tokens: `'command'`, `'control'`, `'option'`, `'shift'`, `'global'`, `'textFields'`
+- `shortcutFlag` tokens: `'command'`, `'control'`, `'option'`, `'shift'`, `'global'`, `'textFields'`, `'scoped'`
+- `shortcutFlag` tokens: `'command'`, `'control'`, `'option'`, `'shift'`, `'global'`, `'textFields'`, `'scoped'`
+- `shortcutFlag` tokens: `'command'`, `'control'`, `'option'`, `'shift'`, `'global'`, `'textFields'`, `'scoped'`
+- `shortcutFlag` tokens: `'command'`, `'control'`, `'option'`, `'shift'`, `'global'`, `'textFields'`, `'scoped'`
+- `shortcutFlag` tokens: `'command'`, `'control'`, `'option'`, `'shift'`, `'global'`, `'textFields'`, `'scoped'`
+- `shortcutFlag` tokens: `'command'`, `'control'`, `'option'`, `'shift'`, `'global'`, `'textFields'`, `'scoped'`
 
 ### `contentTransition`
 
@@ -4760,7 +4761,7 @@ The children that stay at the top once scrolled to it, by index (React Native's 
 
 ### `restorationKey`
 
-Where its scroll position is kept across visits.
+The key its scroll position is stored under, so Back finds it where it was left.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
