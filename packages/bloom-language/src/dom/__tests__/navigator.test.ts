@@ -49,6 +49,25 @@ beforeEach(() => {
 });
 
 describe('routes and paths', () => {
+  it('writes the values an address has no segment for as its query, and reads them back', () => {
+    installRoutes(
+      {
+        root: 'home',
+        paths: { feedView: '/feeds/view' },
+        routes: { home: [], feedView: [{ label: 'descriptor', type: 'String' }], page: [{ label: 'n', type: 'Int' }] },
+        tabs: [],
+      } as never,
+      glyphs,
+    );
+    expect(routePath({ kind: 'feedView', descriptor: 'trending' })).toBe('/feeds/view?descriptor=trending');
+    expect(routeOfPath('/feeds/view?descriptor=trending')).toEqual({ kind: 'feedView', descriptor: 'trending' });
+    expect(routeOfPath('/feeds/view?descriptor=a%20b#x')).toEqual({ kind: 'feedView', descriptor: 'a b' });
+    // A value that is not optional and is not in the query names no route.
+    expect(routeOfPath('/feeds/view')).toBeUndefined();
+    // A path value is still the path's.
+    expect(routePath({ kind: 'page', n: 3 })).toBe('/page/3');
+  });
+
   it('writes a case as its path and reads the path back', () => {
     expect(routePath({ kind: 'home' })).toBe('/');
     expect(routePath({ kind: 'c', id: 'a b' })).toBe('/c/a%20b');

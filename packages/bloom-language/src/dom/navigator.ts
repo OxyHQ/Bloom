@@ -33,6 +33,7 @@ import { defineStackHost, keepPlace, scrollPlaces, STACK_HOST } from './scroll-r
 import {
   matchSlots,
   type Params,
+  parameter,
   parsePattern,
   pathOf,
   rank,
@@ -148,12 +149,26 @@ function routePathInApp(route: Route): string {
   const values = params.map(({ label }) => route[label]);
   while (values.length > 0 && values[values.length - 1] === undefined) values.pop();
   if (route.kind === root && values.length === 0) return '/';
-  return pathOf(slotsOf(route.kind), route);
+  const slots = slotsOf(route.kind);
+  const path = pathOf(slots, route);
+  // A value the address has no segment for is the query (`@route("/feeds/view")` above `case feedView(descriptor: String)` is `/feeds/view?descriptor=trending`).
+  const query = new URLSearchParams();
+  for (const { label } of params) {
+    const value = route[label];
+    if (slots.some((slot) => slot.param === label) || value === undefined || value === null) continue;
+    query.append(label, String(value));
+  }
+  const rest = query.toString();
+  return rest ? `${path}?${rest}` : path;
 }
 
 /** The route a path names (`/c/42`, `/@pepe`), or `undefined` when it names none of the app's. */
-export function routeOfPath(path: string): Route | undefined {
+export function routeOfPath(address: string): Route | undefined {
   const { root, routes } = installed();
+  const [withQuery = ''] = address.split('#');
+  const at = withQuery.indexOf('?');
+  const path = at < 0 ? withQuery : withQuery.slice(0, at);
+  const query = new URLSearchParams(at < 0 ? '' : withQuery.slice(at + 1));
   const segments = path.split('/').filter((s) => s !== '');
   if (segments.length === 0) return { kind: root };
   const tried = Object.keys(routes)
@@ -165,8 +180,23 @@ export function routeOfPath(path: string): Route | undefined {
         a.index - b.index,
     );
   for (const { kind, slots } of tried) {
-    const named = matchSlots(kind, slots, segments, routes[kind] ?? []);
-    if (named) return named as Route;
+    const params = routes[kind] ?? [];
+    const named = matchSlots(kind, slots, segments, params);
+    if (!named) continue;
+    // The values the address has no segment for come from the query; one that is not optional and is not there names no route.
+    let complete = true;
+    for (const { label, type } of params) {
+      if (slots.some((slot) => slot.param === label)) continue;
+      const text = query.get(label);
+      if (text === null) {
+        if (!type.endsWith('?')) complete = false;
+        continue;
+      }
+      const value = parameter(type, text);
+      if (typeof value === 'number' && Number.isNaN(value)) complete = false;
+      else named[label] = value;
+    }
+    if (complete) return named as Route;
   }
   return undefined;
 }
@@ -310,7 +340,7 @@ function plainRoutes(): boolean {
 function stackAtAddress(): readonly Route[] {
   const { root } = installed();
   const path = globalThis.location?.pathname ?? '/';
-  const named = routeOfPath(withoutBase(path));
+  const named = routeOfPath(withoutBase(path) + (globalThis.location?.search ?? ''));
   // An address the app has no screen for is a screen that says so, over the root: never a blank page.
   if (!named)
     return [{ kind: root }, { kind: NOT_FOUND, path: path + (globalThis.location?.search ?? '') }];
