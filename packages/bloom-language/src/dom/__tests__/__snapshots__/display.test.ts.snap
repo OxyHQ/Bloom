@@ -16,6 +16,6 @@ exports[`Markdown draws every block of a document 1`] = `"<div class="bl-md bl-m
 
 exports[`MessageBubble and TypingBubble draws a text with its web address a link, on the side of its direction and its place in a run 1`] = `"<div class="bl-msg bl-msg-incoming bl-msg-last"><div class="bl-bubble"><span class="bl-bubble-text">See <a class="bl-bubble-link" href="https://gemies.ai" target="_blank" rel="noopener noreferrer">https://gemies.ai</a> now.</span></div></div>"`;
 
-exports[`MessageBubble and TypingBubble draws three dots, announced as typing 1`] = `"<div class="bl-typing" role="status" aria-label="Escribiendo"><span class="bl-typing-dot"></span><span class="bl-typing-dot"></span><span class="bl-typing-dot"></span></div>"`;
+exports[`MessageBubble and TypingBubble draws three dots, announced as typing 1`] = `"<div class="bl-typing" role="status" aria-label="Escribiendo"><span class="bl-typing-pill"><span class="bl-typing-dot"></span><span class="bl-typing-dot"></span><span class="bl-typing-dot"></span></span></div>"`;
 
 exports[`Skeleton draws its shape, decorative, inside a group announced once 1`] = `"<div class="bl-skeleton-group" role="status" aria-busy="true" aria-label="Loading"><div class="bl-skeleton bl-skeleton-circle" aria-hidden="true"></div><div class="bl-skeleton bl-skeleton-text" aria-hidden="true"></div></div>"`;
