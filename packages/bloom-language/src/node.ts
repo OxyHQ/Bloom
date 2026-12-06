@@ -6193,13 +6193,14 @@ export interface ScrollViewNode extends ViewModifiers<ScrollViewNode> {
    * Native's `stickyHeaderIndices`: a profile's tabs); `undefined` keeps none.
    * A pinned row docks the screen's top toolbar with no wiring from the app: the
    * toolbar floats, transparent over the content, while the row is still in the
-   * flow, and once the row is within 12 (px, dp) of being held under it the toolbar
-   * becomes the row's surface (the surface fill the row paints, no edge effect
-   * left between the two), so toolbar and row are one block whose foot is the
-   * row's edge. Android reads the dock from the list's state (0 to 1 over the
-   * 12dp, scroll-linked); the web changes over 150 ms (none under reduced
-   * motion) from one observer, and `.presentation(.bar)` toolbars, which are
-   * opaque already, are left alone.
+   * flow, and over the 12 before the row is held under it the toolbar becomes the
+   * row's surface (the surface fill the row paints, no edge effect left between
+   * the two), so toolbar and row are one block whose foot is the row's edge. The
+   * change is linked to the scroll, in both directions: Android reads it from the
+   * list's state per frame (12dp), the web from a scroll timeline on the row (the
+   * same rules in the document and in a Deck panel; an observer is the fallback
+   * where there are none). `.presentation(.bar)` toolbars, which are opaque
+   * already, are left alone.
    */
   stickyIndices(value: readonly number[] | undefined): ScrollViewNode;
   /**

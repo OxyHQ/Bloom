@@ -1,8 +1,8 @@
 //! A top toolbar that docks with the row pinned under it, on Kotlin: the screen's first sticky row (`.stickyIndices`) tells the screen's
 //! top toolbar how far it has docked (0 to 1 over the 12dp before it is held, from the list's own state), the toolbar's scrim fades out as
 //! it docks and its fill, the surface fill the row paints, fades in, so the toolbar and the row are one block. The toolbar learns it from
-//! the screen (`ScreenScroll`): the app wires nothing. The DOM runtime does the same change over time (`design-tokens/toolbar-dock.ts`),
-//! and the lead is the one number both share. These read the runtime's Kotlin: nothing here draws it (no device was connected).
+//! the screen (`ScreenScroll`): the app wires nothing. The DOM runtime does the same change linked to the scroll, with a CSS scroll timeline
+//! (`design-tokens/toolbar-dock.ts`), and the lead is the one number both share. These read the runtime's Kotlin: nothing here draws it (no device was connected).
 
 use std::path::Path;
 

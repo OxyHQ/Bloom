@@ -1,12 +1,19 @@
 /** @jest-environment jsdom */
 jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import {
   PINNED_TOP,
+  SCROLL_LINKED,
   TOOLBAR_DOCK_DURATION,
+  TOOLBAR_DOCK_FALLBACK_LEAD,
   TOOLBAR_DOCK_LEAD,
+  TOOLBAR_DOCK_TIMELINE,
   toolbarDockRules,
 } from '../../../../../src/design-tokens/toolbar-dock';
+import { DOCK_MARK, DOCK_TIMELINE, SCROLL_LINKED as RUNTIME_SCROLL_LINKED } from '../dock';
 import {
   $signal,
   m$background,
@@ -23,12 +30,13 @@ import {
 import { DOM_STRUCTURE } from '../structure.generated';
 import { STYLESHEET } from '../styles.generated';
 
-// A top toolbar docks with the row pinned under it (`design-tokens/toolbar-dock.ts`): the toolbar is the row's surface while the row is held
-// under it and floats (transparent, with its edge effect) before. jsdom measures no layout and draws no CSS, so these read the rules, the
-// attribute the runtime sets and the observer it sets it from; none of it is seen in a browser.
+// A top toolbar docks with the row pinned under it (`design-tokens/toolbar-dock.ts`): the toolbar is the row's surface while the row is held under it and floats
+// (transparent, with its edge effect) before. With scroll timelines the change is CSS, linked to the scroll; without them the observer sets an attribute. jsdom measures no
+// layout and draws no CSS, so these read the rules, the marks and the attribute the runtime sets; none of it is seen in a browser.
 
 const flush = () => Promise.resolve();
 const flat = (css: string) => css.replace(/\s+/g, ' ');
+const file = (name: string) => readFileSync(join(__dirname, '..', name), 'utf8');
 
 type Entry = Pick<IntersectionObserverEntry, 'isIntersecting'>;
 class FakeObserver {
@@ -47,87 +55,182 @@ class FakeObserver {
   disconnect() {
     this.disconnected = true;
   }
-  /** What the browser says when the mark crosses the window's top. */
   say(isIntersecting: boolean) {
     this.callback([{ isIntersecting }]);
   }
 }
 const live = () => FakeObserver.all.filter((o) => !o.disconnected);
 
+/** The browser has scroll timelines (or not): what `CSS.supports` answers the runtime. */
+function timelines(on: boolean) {
+  (globalThis as { CSS?: unknown }).CSS = {
+    supports: (condition: string) => on && condition === SCROLL_LINKED,
+  };
+}
+
 beforeEach(() => {
   FakeObserver.all = [];
   (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = FakeObserver;
+  timelines(true);
 });
 afterEach(() => {
   delete (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
+  delete (globalThis as { CSS?: unknown }).CSS;
   document.body.replaceChildren();
 });
 
 describe.each([
   ['the stylesheet', STYLESHEET],
   ['the structure table', DOM_STRUCTURE],
-])('the dock rules in %s', (_name, sheet) => {
-  const rules = toolbarDockRules();
-  // The part: from the mark's rule to the end of the toolbar's transition (the structure table drops the markers a page's build reads).
+])('the dock rules in %s', (name, sheet) => {
+  // The part: from the mark's rule to the end of the fallback (the structure table drops the markers a page's build reads).
   const from = sheet.indexOf('.bl-dock-mark{');
-  const motionAt = sheet.indexOf(
-    '@media(prefers-reduced-motion:no-preference){.bl-top-toolbar:not(',
-    from,
-  );
-  const kept = sheet.slice(from, sheet.indexOf('}}', motionAt) + 2);
+  const end = sheet.indexOf('transition:none}}', from) + 'transition:none}}'.length;
+  const part = sheet.slice(from, end);
+  const linked = part.slice(part.indexOf('@supports ('), part.indexOf('@supports not ('));
+  const fallback = part.slice(part.indexOf('@supports not ('));
+  const toolbar =
+    '.bl-top-toolbar:not([data-presentation=bar],[data-presentation=navigation],[data-presentation=content])';
 
   it('is a part only a page that pins a row keeps', () => {
-    if (_name === 'the stylesheet') expect(sheet).toContain('/*needs:bl-dock-mark*/.bl-dock-mark{');
-    // The class the part needs is the one the runtime gives the mark.
+    if (name === 'the stylesheet') expect(sheet).toContain('/*needs:bl-dock-mark*/.bl-dock-mark{');
+    expect(file('dock.ts')).toContain(`'${DOCK_MARK}'`);
+    expect(DOCK_MARK).toBe('bl-dock-mark');
+    expect(part.length).toBeGreaterThan(500);
+  });
+
+  it('links the toolbar to the row by a scroll timeline: the fill and the edge effect take one range, only opacity moves', () => {
+    expect(linked.startsWith(`@supports ${SCROLL_LINKED}{`)).toBe(true);
+    // The mark is the subject: as high as the lead, above the row, measured from the toolbar's foot in the row's own scrollport.
+    expect(linked).toContain(
+      `.bl-dock-mark{bottom:100%;height:${TOOLBAR_DOCK_LEAD}px;view-timeline-inset:${PINNED_TOP} 0px}`,
+    );
+    expect(TOOLBAR_DOCK_LEAD).toBe(12);
+    // The fill comes in and the edge effect goes out over the same range of the same timeline: at each frame `p` and `1 - p`.
+    expect(linked).toContain(
+      `${toolbar}::after{animation:bl-dock-in linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:exit}`,
+    );
+    expect(linked).toContain(
+      `${toolbar}::before{animation:bl-dock-out linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:exit}`,
+    );
+    expect(linked).toContain('@keyframes bl-dock-in{to{opacity:1}}');
+    expect(linked).toContain('@keyframes bl-dock-out{to{opacity:0}}');
+    // The animation IS the change: no transition, no time, no `animation-duration`, and nothing but opacity in the keyframes.
+    expect(linked).not.toMatch(/transition|animation-duration|\dms/);
     expect(
-      require('node:fs').readFileSync(require('node:path').join(__dirname, '../dock.ts'), 'utf8'),
-    ).toContain("'bl-dock-mark'");
-    expect(kept.length).toBeGreaterThan(200);
-    // What the part holds is what the tokens say, minified.
-    expect(kept).toContain('top:calc(-1*(var(--bl-chrome-top,var(--bl-frame-top,0px)) + 12px))');
-    expect(rules).toContain(`+ ${TOOLBAR_DOCK_LEAD}px`);
+      linked
+        .match(/@keyframes[^{]+\{(.*?)\}\}/g)
+        ?.every((k) => /^@keyframes[^{]+\{to\{opacity:[01]\}\}$/.test(k)),
+    ).toBe(true);
   });
 
-  it('makes the toolbar the surface the pinned row paints, and takes the edge effect from it, once a row of its screen is docked', () => {
-    // The screen's toolbar (its direct child) reads a docked row of its viewport; a bar that is opaque already and the app's own view are left alone.
-    const screen =
-      '.bl-top-toolbar-screen:has(>.bl-top-toolbar-viewport [data-docked])>.bl-top-toolbar:not([data-presentation=bar],[data-presentation=navigation],[data-presentation=content])';
-    expect(kept).toContain(`${screen}{background-color:var(--bloom-surface,var(--background))}`);
-    expect(kept).toContain(`${screen}::before{opacity:0}`);
-    // Not a per-screen opt-in: nothing in the rules names a screen, a tab or a page.
-    expect(kept).not.toMatch(/data-screen|bl-tabs|\.bl-vlist/);
+  it('scopes the timeline to the screen, so the screens of a Deck never share one', () => {
+    expect(linked).toContain(`.bl-top-toolbar-screen{timeline-scope:${TOOLBAR_DOCK_TIMELINE}}`);
+    expect(TOOLBAR_DOCK_TIMELINE).toBe(DOCK_TIMELINE);
+    // The sheet never names the timeline on the mark (the runtime does, on the first of each screen): two marks of one scope would resolve to none.
+    expect(part).not.toContain('view-timeline-name');
+    expect(part.match(/[{;]timeline-scope:/g)).toHaveLength(1);
   });
 
-  it('changes over a short time, and not at all under reduced motion', () => {
+  it('is the toolbar own box, from its top to its foot, as a layer behind the controls that is the surface the row paints', () => {
+    expect(part).toContain(
+      `${toolbar}::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-color:var(--bloom-surface,var(--background));opacity:0}`,
+    );
+    // A bar that is opaque already and the app's own view are left alone.
+    expect(toolbar).toContain('[data-presentation=bar]');
+    expect(toolbar).toContain('[data-presentation=navigation]');
+    expect(toolbar).toContain('[data-presentation=content]');
+  });
+
+  it('keeps the observer only where the browser has no scroll timelines, as good as a callback can be', () => {
+    expect(fallback.startsWith(`@supports not (${SCROLL_LINKED}){`)).toBe(true);
+    // Every rule of the observer's state is in the fallback, none in the linked part.
+    expect(linked).not.toContain('data-docked');
+    expect(fallback).toContain('[data-docked]');
+    // It flips before the row arrives: the mark reaches `TOOLBAR_DOCK_FALLBACK_LEAD` above where the row holds.
+    expect(TOOLBAR_DOCK_FALLBACK_LEAD).toBeGreaterThan(TOOLBAR_DOCK_LEAD);
+    expect(fallback).toContain(
+      `.bl-dock-mark{top:calc(-1*(${PINNED_TOP} + ${TOOLBAR_DOCK_FALLBACK_LEAD}px - var(--bl-dock-root-top,0px)));height:calc(${PINNED_TOP} + ${TOOLBAR_DOCK_FALLBACK_LEAD + 1}px - var(--bl-dock-root-top,0px))}`,
+    );
+    // The fill is there at once when docked, and leaves over the duration when the row is released; under reduced motion it leaves at once too.
     expect(TOOLBAR_DOCK_DURATION).toBe(150);
-    const motion =
-      kept.match(/@media\(prefers-reduced-motion:no-preference\)\{(.*?)\}\}/)?.[1] ?? '';
-    expect(motion).toContain('transition:background-color 150ms ease-out');
-    expect(motion).toContain('::before{transition:opacity 150ms ease-out');
-    // The transition is stated only there: a toolbar with reduced motion changes at once.
+    expect(fallback).toContain(
+      `@media(prefers-reduced-motion:no-preference){${toolbar}::after,${toolbar}::before{transition:opacity 150ms ease-out}}`,
+    );
+    expect(fallback).toContain(
+      `.bl-top-toolbar-screen:has(>.bl-top-toolbar-viewport [data-docked])>${toolbar}::after{opacity:1;transition:none}`,
+    );
+    expect(fallback).toContain(
+      `.bl-top-toolbar-screen:has(>.bl-top-toolbar-viewport [data-docked])>${toolbar}::before{opacity:0;transition:none}`,
+    );
     expect(
-      kept.replace(/@media\(prefers-reduced-motion:no-preference\)\{.*?\}\}/, ''),
-    ).not.toContain('transition');
+      fallback
+        .replace(/@media\(prefers-reduced-motion:no-preference\)\{.*?\}\}/, '')
+        .match(/transition:(?!none)/),
+    ).toBeNull();
   });
 
-  it('keeps the pinned row where the toolbar ends and the mark a lead above it', () => {
-    expect(PINNED_TOP).toBe('var(--bl-chrome-top,var(--bl-frame-top,0px))');
-    // The mark reaches from a lead above the place the row holds to just inside the row: its end is in the row, so it adds nothing to the page's scroll.
-    expect(kept).toContain('inset-inline:0');
-    expect(kept).toContain('height:calc(var(--bl-chrome-top,var(--bl-frame-top,0px)) + 13px)');
-    expect(kept).toContain('position:absolute');
-    expect(kept).toContain('pointer-events:none');
-  });
-
-  it('draws the toolbar from the window top to the foot of its row, so it meets the row with no seam', () => {
-    // The fill is on the toolbar's own box, the box the edge effect lives in (`top-edge-row.test.ts`): from the window's top, over the status bar and the cutout.
-    expect(sheet).toContain('.bl-top-toolbar{--bl-reading-transition:0px;');
-    expect(flat(kept)).not.toContain('--bl-top-inset');
+  it('is one rule set for every host: it names no host, so it applies in the document, a Deck panel, a card panel and the compact pane alike', () => {
+    for (const host of [
+      'bl-deck',
+      'bl-card',
+      'bl-chat',
+      'app-shell',
+      'bl-fill-h',
+      'bl-navigation',
+      'bl-dialog',
+      'bl-floating',
+      'html',
+      'body',
+      ':root',
+      'bounded',
+    ]) {
+      expect(part).not.toContain(host);
+    }
+    // Every selector of the part starts at the toolbar, the screen or the mark.
+    const selectors = [...part.matchAll(/(?:^|[{}])([^{}@]+)\{/g)]
+      .map((m) => m[1]!.trim())
+      .filter((s) => s !== 'to' && !s.startsWith('('));
+    expect(selectors.length).toBeGreaterThan(8);
+    for (const s of selectors)
+      expect(s).toMatch(/^(?:\.bl-dock-mark|\.bl-top-toolbar|\.bl-top-toolbar-screen)/);
   });
 });
 
-describe('the toolbar and the pinned row use one surface and one place', () => {
-  it('the row paints the surface fill the toolbar takes', () => {
+describe('the host says where the scroller starts, the screen does the rest', () => {
+  const nodes = file('nodes.css');
+
+  it('the toolbar foot is a variable every screen with a toolbar has, in its own scrollport: the toolbar height; the document adds the frame gap', () => {
+    // The default, for the screen in any host: the scroller spans the screen and starts under the toolbar.
+    expect(flat(nodes)).toContain(
+      ':where(.bl-top-toolbar-screen:has(> .bl-top-toolbar)) { --bl-chrome-top: var(--bl-reading-top, var(--bl-top-toolbar-inset, 56px)); }',
+    );
+    // The only thing a host says: the document's scrollport is the window, and its toolbar is held a gap below the window's top.
+    expect(nodes).toMatch(
+      /:where\(html:not\(:has\(#root > \.bl-fill-h, \[data-bl-id="app-shell-bounded"\]\)\)\) :where\(\.bl-navigation-screens\) \.bl-top-toolbar-screen:where\(\[data-toolbar="content"\], \[data-toolbar="back"\]\) \{\s*--bl-chrome-top: calc\(var\(--bl-frame-top, 0px\) \+ var\(--bl-reading-top/,
+    );
+    // The default has less weight than the host's rule, whatever the order (`:where` is nothing), and states no host.
+    const rule = nodes.slice(
+      nodes.indexOf(':where(.bl-top-toolbar-screen:has(> .bl-top-toolbar)) {'),
+    );
+    expect(rule.slice(0, rule.indexOf('}'))).not.toMatch(/deck|card|chat|bounded|fill-h|html/);
+  });
+
+  it('a pinned row, the mark and the sticky view hold at the same place: the one variable', () => {
+    expect(flat(nodes)).toContain(
+      '.bl-vlist-body > .bl-vlist-row[data-sticky] { position: sticky; top: var(--bl-chrome-top, var(--bl-frame-top, 0px)); z-index: 1; content-visibility: visible; }',
+    );
+    expect(PINNED_TOP.replace(/,/g, ', ')).toBe('var(--bl-chrome-top, var(--bl-frame-top, 0px))');
+    const host = document.createElement('div');
+    document.body.append(host);
+    const dispose = mount(() => m$sticky(Text('bar')), host);
+    expect((host.querySelector('.bl-text') as HTMLElement).style.top).toBe(
+      'var(--bl-chrome-top, var(--bl-frame-top, 0px))',
+    );
+    dispose();
+  });
+
+  it('the row paints the surface fill the toolbar layer takes', () => {
     const host = document.createElement('div');
     document.body.append(host);
     const dispose = mount(() => m$background(Text('tabs'), 'surfaceFill'), host);
@@ -136,181 +239,216 @@ describe('the toolbar and the pinned row use one surface and one place', () => {
     dispose();
   });
 
-  it('a pinned row and the mark share the place the row holds', () => {
-    const nodes = require('node:fs').readFileSync(
-      require('node:path').join(__dirname, '../nodes.css'),
-      'utf8',
-    ) as string;
-    expect(flat(nodes)).toContain(
-      '.bl-vlist-body > .bl-vlist-row[data-sticky] { position: sticky; top: var(--bl-chrome-top, var(--bl-frame-top, 0px)); z-index: 1; content-visibility: visible; }',
-    );
-    const host = document.createElement('div');
-    document.body.append(host);
-    const dispose = mount(() => m$sticky(Text('bar')), host);
-    expect((host.querySelector('.bl-text') as HTMLElement).style.top).toBe(
-      'var(--bl-chrome-top, var(--bl-frame-top, 0px))',
-    );
-    dispose();
-    expect(PINNED_TOP.replace(/,/g, ', ')).toBe('var(--bl-chrome-top, var(--bl-frame-top, 0px))');
+  it('the runtime and the stylesheet ask the browser for the same pieces', () => {
+    expect(RUNTIME_SCROLL_LINKED).toBe(SCROLL_LINKED);
   });
 });
 
-describe('a pinned row of a list', () => {
-  const build = async (items: Value<string[]>, pinned: number[] | Value<number[]>) => {
+/** A screen with a toolbar and a list that pins its first row, in whatever the host is: a document, a Deck panel, a card panel, a compact pane. */
+async function screen(host: HTMLElement, items: string[] = ['tabs', 'a', 'b']) {
+  const dispose = mount(
+    (() =>
+      m$topToolbar(
+        m$stickyIndices(
+          VirtualList(items, ({ item }) => Text(item as string)),
+          [0],
+        ),
+        TopToolbar('Profile'),
+      )) as never,
+    host,
+  );
+  await flush();
+  await flush();
+  const root = host.querySelector('.bl-top-toolbar-screen') as HTMLElement;
+  return {
+    root,
+    dispose,
+    mark: root.querySelector('.bl-vlist-row[data-sticky] > bl-dock-mark') as HTMLElement,
+  };
+}
+
+describe('with scroll timelines, the first mark of each screen is its timeline', () => {
+  it('names the mark of a pinned list row, on the row and not on the toolbar', async () => {
     const host = document.createElement('div');
     document.body.append(host);
-    const dispose = mount(
+    const { root, mark, dispose } = await screen(host);
+    expect(mark.style.getPropertyValue('view-timeline-name')).toBe('--bl-dock');
+    expect(mark.parentElement?.hasAttribute('data-sticky')).toBe(true);
+    // The toolbar is a direct child of the screen the timeline is scoped to; the mark is in the screen's viewport.
+    expect(root.querySelector(':scope > .bl-top-toolbar')).not.toBeNull();
+    expect(root.querySelector(':scope > .bl-top-toolbar-viewport bl-dock-mark')).toBe(mark);
+    // No observer, no attribute: nothing runs per frame and nothing is set when the row docks.
+    expect(live()).toHaveLength(0);
+    expect(root.querySelector('[data-docked]')).toBeNull();
+    dispose();
+  });
+
+  it('keeps the screens of a Deck apart: each panel is a screen with its own first mark, scoped to it', async () => {
+    const row = document.createElement('div');
+    row.className = 'bl-deck-row';
+    const panels = ['one', 'two'].map(() => {
+      const panel = document.createElement('div');
+      panel.className = 'bl-deck-panel';
+      row.append(panel);
+      return panel;
+    });
+    document.body.append(row);
+    const [a, b] = await Promise.all(panels.map((p) => screen(p)));
+    const marks = [a!.mark, b!.mark];
+    expect(marks.map((m) => m.style.getPropertyValue('view-timeline-name'))).toEqual([
+      '--bl-dock',
+      '--bl-dock',
+    ]);
+    // Each mark belongs to the screen of its own panel: a name looked up from one toolbar finds the mark of its own scope only.
+    expect(marks.map((m) => m.closest('.bl-top-toolbar-screen'))).toEqual([a!.root, b!.root]);
+    expect(a!.root).not.toBe(b!.root);
+    expect(a!.root.contains(b!.mark)).toBe(false);
+    a!.dispose();
+    b!.dispose();
+  });
+
+  it('the same in a card panel and in the compact pane: one runtime, no host named', async () => {
+    for (const cls of [
+      'bl-card bl-card-panel',
+      'bl-chat-pane',
+      'bl-navigation-screens',
+      'bl-dialog-root',
+    ]) {
+      const host = document.createElement('div');
+      host.className = cls;
+      document.body.append(host);
+      const { mark, dispose } = await screen(host);
+      expect(mark.style.getPropertyValue('view-timeline-name')).toBe('--bl-dock');
+      dispose();
+      host.remove();
+    }
+    expect(file('dock.ts')).not.toMatch(/deck|card-panel|chat-pane|navigation-screens/i);
+  });
+
+  it('names one mark per screen: a second pinned view takes none, and takes the name when the first goes', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const { root, mark: first, dispose } = await screen(host);
+    const view = m$sticky(VStack(Text('search')), 'top');
+    root.querySelector('.bl-top-toolbar-viewport')!.append(view);
+    const second = view.querySelector('bl-dock-mark') as HTMLElement;
+    expect(first.style.getPropertyValue('view-timeline-name')).toBe('--bl-dock');
+    expect(second.style.getPropertyValue('view-timeline-name')).toBe('none');
+    first.remove();
+    expect(second.style.getPropertyValue('view-timeline-name')).toBe('--bl-dock');
+    dispose();
+  });
+
+  it('takes the mark away with the row: a list that stops pinning, and a view whose edge becomes the bottom', async () => {
+    const [pinned, setPinned] = $signal([0]);
+    const host = document.createElement('div');
+    document.body.append(host);
+    const unpin = mount(
       (() =>
-        m$stickyIndices(
-          VirtualList(items as never, ({ item }) => Text(item as string)),
-          pinned as never,
+        m$topToolbar(
+          m$stickyIndices(
+            VirtualList(['tabs', 'a'], ({ item }) => Text(item as string)),
+            pinned as never,
+          ),
+          TopToolbar('x'),
         )) as never,
       host,
     );
     await flush();
     await flush();
-    return { host, dispose };
-  };
-  type Value<T> = T | (() => T);
+    expect(host.querySelectorAll(DOCK_MARK)).toHaveLength(1);
+    setPinned([]);
+    await flush();
+    expect(host.querySelectorAll(DOCK_MARK)).toHaveLength(0);
+    unpin();
 
-  it('carries one mark and one observer, whose root is the top edge of the window as a line', async () => {
-    const { host, dispose } = await build(['tabs', 'a', 'b'], [0]);
-    const rows = [...host.querySelectorAll('.bl-vlist-row')];
-    expect(rows.map((r) => r.querySelectorAll(':scope > .bl-dock-mark').length)).toEqual([1, 0, 0]);
-    const mark = rows[0]!.querySelector(':scope > .bl-dock-mark')!;
-    expect(mark.getAttribute('aria-hidden')).toBe('true');
-    expect(live()).toHaveLength(1);
-    expect(live()[0]!.targets).toEqual([mark]);
-    // The whole height off the bottom: the root is the line at the window's top, so the state is the observer's one boolean.
-    expect(live()[0]!.options?.rootMargin).toBe('0px 0px -100% 0px');
+    const [edge, setEdge] = $signal<string>('top');
+    const other = document.createElement('div');
+    document.body.append(other);
+    const dispose = mount(() => m$sticky(VStack(Text('x')), edge), other);
+    expect(other.querySelectorAll(DOCK_MARK)).toHaveLength(1);
+    setEdge('bottom');
+    await flush();
+    expect(other.querySelectorAll(DOCK_MARK)).toHaveLength(0);
+    setEdge('top');
+    await flush();
+    expect(other.querySelectorAll(DOCK_MARK)).toHaveLength(1);
     dispose();
   });
 
-  it('is docked while the mark crosses the top, and not before', async () => {
-    const { host, dispose } = await build(['tabs', 'a', 'b'], [0]);
-    const row = host.querySelector('.bl-vlist-row') as HTMLElement;
-    expect(row.hasAttribute('data-docked')).toBe(false);
+  it('a view with no screen (a sheet without a toolbar) has a mark that names and watches nothing', async () => {
+    const other = document.createElement('div');
+    document.body.append(other);
+    const dispose = mount(() => m$sticky(VStack(Text('x')), 'top'), other);
+    const mark = other.querySelector(DOCK_MARK) as HTMLElement;
+    expect(mark.style.getPropertyValue('view-timeline-name')).toBe('');
+    expect(live()).toHaveLength(0);
+    dispose();
+  });
+});
+
+describe('without scroll timelines, the observer sets the state, from the scroller of the row', () => {
+  beforeEach(() => timelines(false));
+
+  it('observes the mark with the window top as a line, and docks the row while it crosses', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const { root, mark, dispose } = await screen(host);
+    expect(mark.style.getPropertyValue('view-timeline-name')).toBe('');
+    expect(live()).toHaveLength(1);
+    expect(live()[0]!.targets).toEqual([mark]);
+    expect(live()[0]!.options?.rootMargin).toBe('0px 0px -100% 0px');
+    // The document scrolls here: the window is the root.
+    expect(live()[0]!.options?.root).toBeNull();
+    expect(mark.style.getPropertyValue('--bl-dock-root-top')).toBe('0px');
+    const row = mark.parentElement as HTMLElement;
     live()[0]!.say(true);
     expect(row.hasAttribute('data-docked')).toBe(true);
+    expect(root.querySelector(':scope > .bl-top-toolbar-viewport [data-docked]')).toBe(row);
     live()[0]!.say(false);
     expect(row.hasAttribute('data-docked')).toBe(false);
     dispose();
   });
 
-  it('stops watching, and leaves no mark or state, where the row stops being pinned or goes', async () => {
-    const [items, setItems] = $signal(['tabs', 'a', 'b']);
-    const [pinned, setPinned] = $signal([0]);
-    const { host, dispose } = await build(items, pinned);
-    const row = host.querySelector('.bl-vlist-row') as HTMLElement;
+  it('in a panel whose column scrolls, the column is the root and its padding is taken back', async () => {
+    const panel = document.createElement('div');
+    panel.className = 'bl-deck-panel';
+    const column = document.createElement('div');
+    column.style.overflowY = 'auto';
+    column.style.paddingTop = '56px';
+    panel.append(column);
+    document.body.append(panel);
+    const { mark, dispose } = await screen(column);
+    expect(live()[0]!.options?.root).toBe(column);
+    expect(mark.style.getPropertyValue('--bl-dock-root-top')).toBe('56px');
+    dispose();
+  });
+
+  it('leaves no state behind when the row goes', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const { mark, dispose } = await screen(host);
+    const row = mark.parentElement as HTMLElement;
     live()[0]!.say(true);
-    expect(row.hasAttribute('data-docked')).toBe(true);
-    // A row put before it moves the place, and the mark goes with the place: the new first row is the pinned one (a new observer), the old one is not.
-    setItems(['new', 'tabs', 'a', 'b']);
-    await flush();
-    const marks = [...host.querySelectorAll('.bl-vlist-row')].map(
-      (r) => r.querySelectorAll('.bl-dock-mark').length,
-    );
-    expect(marks).toEqual([1, 0, 0, 0]);
-    expect(host.querySelector('[data-docked]')).toBeNull();
-    expect(live()).toHaveLength(1);
-    setPinned([]);
-    await flush();
-    expect(host.querySelector('.bl-dock-mark')).toBeNull();
+    mark.remove();
     expect(live()).toHaveLength(0);
+    expect(row.hasAttribute('data-docked')).toBe(false);
     dispose();
   });
 
-  it('keeps its observer while the row stays pinned at another index', async () => {
-    const [pinned, setPinned] = $signal([0, 1]);
-    const { host, dispose } = await build(['tabs', 'more', 'a'], pinned);
-    expect(live()).toHaveLength(2);
-    const [first] = live();
-    setPinned([0]);
-    await flush();
-    expect(live()).toHaveLength(1);
-    expect(live()[0]).toBe(first);
-    expect(host.querySelectorAll('.bl-dock-mark')).toHaveLength(1);
-    dispose();
-  });
-
-  it('is not docked, and nothing throws, where the browser has no observer', async () => {
+  it('is not docked, and nothing throws, where there is no observer either', async () => {
     delete (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
-    const { host, dispose } = await build(['tabs', 'a'], [0]);
-    expect(host.querySelector('.bl-dock-mark')).toBeNull();
-    expect(host.querySelector('.bl-vlist-row[data-sticky]')).not.toBeNull();
-    expect(host.querySelector('[data-docked]')).toBeNull();
+    const host = document.createElement('div');
+    document.body.append(host);
+    const { root, dispose } = await screen(host);
+    expect(root.querySelector('[data-docked]')).toBeNull();
+    expect(root.querySelector('.bl-vlist-row[data-sticky]')).not.toBeNull();
     dispose();
   });
 });
 
-describe('a view held at the top', () => {
-  it('carries the mark of the pinned row; one held at the bottom does not', () => {
-    const host = document.createElement('div');
-    document.body.append(host);
-    const dispose = mount(
-      () =>
-        VStack(m$sticky(VStack(Text('search')), 'top'), m$sticky(VStack(Text('foot')), 'bottom')),
-      host,
-    );
-    const [top, bottom] = [...host.querySelectorAll('.bl-v')].filter(
-      (v) => (v as HTMLElement).style.position === 'sticky',
-    ) as HTMLElement[];
-    expect(top!.querySelectorAll(':scope > .bl-dock-mark')).toHaveLength(1);
-    expect(bottom!.querySelector('.bl-dock-mark')).toBeNull();
-    live()[0]!.say(true);
-    expect(top!.hasAttribute('data-docked')).toBe(true);
-    dispose();
-    expect(live()).toHaveLength(0);
-  });
-
-  it('takes the mark away when its edge becomes the bottom, and brings it back', async () => {
-    const [edge, setEdge] = $signal<string>('top');
-    const host = document.createElement('div');
-    document.body.append(host);
-    const dispose = mount(() => m$sticky(VStack(Text('x')), edge), host);
-    const view = host.querySelector('.bl-v') as HTMLElement;
-    expect(view.querySelector('.bl-dock-mark')).not.toBeNull();
-    live()[0]!.say(true);
-    setEdge('bottom');
-    await flush();
-    expect(view.querySelector('.bl-dock-mark')).toBeNull();
-    expect(view.hasAttribute('data-docked')).toBe(false);
-    setEdge('top');
-    await flush();
-    expect(view.querySelector('.bl-dock-mark')).not.toBeNull();
-    dispose();
-  });
-});
-
-describe('the screen that holds a pinned row', () => {
-  it('has its toolbar as the direct child the rules name, beside the viewport that holds the row', async () => {
-    const host = document.createElement('div');
-    document.body.append(host);
-    const dispose = mount(
-      (() =>
-        m$topToolbar(
-          m$stickyIndices(
-            VirtualList(['tabs', 'a'], ({ item }) => Text(item as string)),
-            [0],
-          ),
-          TopToolbar('Profile'),
-        )) as never,
-      host,
-    );
-    await flush();
-    await flush();
-    live()[0]!.say(true);
-    const screen = host.querySelector('.bl-top-toolbar-screen') as HTMLElement;
-    // The rules' selector, as the DOM states it: the toolbar a direct child of the screen, the docked row inside the screen's viewport.
-    expect(screen.querySelector(':scope > .bl-top-toolbar')).not.toBeNull();
-    expect(screen.querySelector(':scope > .bl-top-toolbar-viewport [data-docked]')).not.toBeNull();
-    expect(screen.querySelector(':scope > .bl-top-toolbar [data-docked]')).toBeNull();
-    // Nothing is wired by the app: the toolbar carries no state of its own for it.
-    expect(screen.querySelector('.bl-top-toolbar')?.hasAttribute('data-docked')).toBe(false);
-    dispose();
-  });
-
-  it('a bar that is opaque already is left as it is (the rules do not name it)', () => {
+describe('a bar that is opaque already', () => {
+  it('is left as it is: the rules do not name it', () => {
     const bar = m$presentation(TopToolbar('Bar'), 'bar') as HTMLElement;
     expect(bar.dataset.presentation).toBe('bar');
     expect(toolbarDockRules()).toContain('[data-presentation="bar"]');

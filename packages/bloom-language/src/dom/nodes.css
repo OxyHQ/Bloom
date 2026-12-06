@@ -1159,6 +1159,13 @@
 .bl-top-toolbar-screen:has(> .bl-top-toolbar[data-safe-area="off"]) {
   --bl-top-toolbar-inset: 56px;
 }
+/* The toolbar's foot in the coordinates of the screen's OWN scrollport: where a row pinned in the screen holds (`.stickyIndices`, `.sticky`) and what its dock is measured from
+   (`dock.ts`, `design-tokens/toolbar-dock.ts`). The scroller of a screen that has a toolbar spans the screen and starts under the toolbar (a Deck's panel, the compact pane, a sheet:
+   the host bounds the screen and the screen's scroller is its column), so the foot is the toolbar's own height. The document host, whose scrollport is the window and whose
+   toolbar is held a frame's gap below its top, adds that gap (below, with the page's chrome): the only thing a host says. */
+:where(.bl-top-toolbar-screen:has(> .bl-top-toolbar)) {
+  --bl-chrome-top: var(--bl-reading-top, var(--bl-top-toolbar-inset, 56px));
+}
 .bl-top-toolbar-viewport {
   display: flex;
   flex-direction: column;
@@ -3550,10 +3557,10 @@ body:has(> #root > .bl-chat-shell) {
   content-visibility: auto;
   contain-intrinsic-size: auto var(--bl-vlist-item, 64px);
 }
-/* `.stickyIndices([0])`: a pinned row (a profile's tab strip) is held where the chrome ends, right under the toolbar, while the rows after it scroll; it
-   keeps the toolbar's own height in every layout (`--bl-chrome-top`: the frame's gap and the bar's height), and only the frame's gap where the screen has no bar
-   (a Deck panel's own edge). It sits above the rows that scroll under it, and is laid out wherever it is (a row far down the list skips its layout, and so would clip the
-   mark it carries to tell the toolbar when it docks, `dock.ts`). */
+/* `.stickyIndices([0])`: a pinned row (a profile's tab strip) is held where the chrome ends, right under the toolbar, while the rows after it scroll: the same rule in the
+   document and in a panel, `--bl-chrome-top` being the toolbar's foot in the coordinates of the scroller the row sticks in (the window's, a panel's column), and only the
+   frame's gap where the screen has no bar. It sits above the rows that scroll under it, and is laid out wherever it is (a row far down the list skips its layout, and would
+   clip the mark it carries to dock the toolbar, `dock.ts`). */
 .bl-vlist-body > .bl-vlist-row[data-sticky] {
   position: sticky;
   top: var(--bl-chrome-top, var(--bl-frame-top, 0px));

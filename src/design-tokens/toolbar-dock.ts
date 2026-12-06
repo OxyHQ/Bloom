@@ -9,49 +9,90 @@
  * edge. Before the row reaches the toolbar the toolbar keeps its transparent look.
  *
  * The original is Bloom's `ToolbarDockProvider` (`layout/toolbar-dock.tsx`): the toolbar's scrim is `1 - progress`, its docked
- * fill (the surface fill) is `progress`, and `progress` runs 0 to 1 over the last 12 before the row is pinned. Mention's own search
- * did the same by hand (`TAB_DOCK_FADE_DISTANCE`). The Kotlin runtime keeps the 12dp lead and reads it from the list's state
- * (`LazyVirtualList`, `ScreenScroll.docked`). The DOM runs the same change over time, not over the scroll: a short transition
- * (the 150 ms ease-out of the screen's own fade-in), none under reduced motion.
+ * fill (the surface fill) is `progress`, and `progress` runs 0 to 1 over the last 12 before the row is pinned, linked to the scroll
+ * with no time in it. Mention's own search did the same by hand (`TAB_DOCK_FADE_DISTANCE`). The Kotlin runtime does it from the list's
+ * state, per frame (`LazyVirtualList`, `ScreenScroll.docked`: 12dp). The DOM does it with a scroll-driven animation, so the fill
+ * runs with the scroll on the compositor and a fling cannot get ahead of it: there is no state, no callback and no transition between the
+ * scroll and the pixels, in either direction.
  *
- * The state is derived with no measuring. A mark rides the pinned row (it spans from a lead above where the row holds to just inside the
- * row's top) and the browser says whether it crosses the window's top edge (one `IntersectionObserver`, `dom/dock.ts`, whose root is that edge as a
- * line): the row has `data-docked`, and the screen's toolbar styles itself from it (`:has`). Neither `@container scroll-state(stuck: top)` (Chrome
- * only) nor a scroll timeline (Chrome and Safari) is in all three engines; the observer is, and it reads no scroll position.
+ * ONE rule set for every host. A screen is the same in the document, in a Deck's panel, in the compact pane and in a sheet; the host
+ * says where its scroller is and where its toolbar ends, and nothing here forks on it:
+ * - the pinned row's mark is the subject of a view timeline, measured against the row's own nearest scroll container (the one the row
+ *   sticks in, whatever the host makes it: the window, a panel's column) with its start edge inset by `--bl-chrome-top`, the
+ *   toolbar's foot in that scrollport's coordinates (the host's variable, `nodes.css`);
+ * - the timeline's name is the same for every screen and its scope is the screen (`timeline-scope` on `.bl-top-toolbar-screen`), so two
+ *   panels of a Deck, each a screen, never share one; only the first mark a screen has is named (`dom/dock.ts`), since a name two marks of
+ *   a scope took would resolve to no timeline;
+ * - the toolbar's fill (its `::after`) and its edge effect (its `::before`) are animated by that timeline over the same range, the mark's
+ *   own height (`TOOLBAR_DOCK_LEAD`), so at every frame the fill is `p` and the edge effect `1 - p`: never both, never neither. Only opacity
+ *   moves, which the compositor does without the main thread.
+ * The scroll-linked change is no motion by time, so reduced motion leaves it as it is.
+ *
+ * A browser without scroll timelines (Firefox, still) keeps the observer: the mark crosses the top of the scroller and the browser says
+ * so (`data-docked` on the row), the toolbar's layers follow it. It can only be as good as a callback: the lead is longer
+ * (`TOOLBAR_DOCK_FALLBACK_LEAD`) so it flips before the row arrives, the fill comes in at once and leaves over `TOOLBAR_DOCK_DURATION`
+ * (none under reduced motion). A fast fling can still show a frame behind a toolbar that has not flipped yet there: only a timeline fixes that.
  */
 
-/** Where the toolbar starts to dock: this far (px) before the row is held under it. Bloom's `TAB_DOCK_FADE_DISTANCE`, Kotlin's `12.dp`. */
+/** Where the toolbar starts to dock: this far (px) before the row is held under it, the range of the scroll-linked change. Bloom's `TAB_DOCK_FADE_DISTANCE`, Kotlin's `12.dp`. */
 export const TOOLBAR_DOCK_LEAD = 12;
 
-/** The change of the toolbar's fill and of its edge effect, in ms: the motion of a screen's own fade-in. */
+/** Without scroll timelines: where the toolbar flips, before the row is held under it (the observer answers a frame or two late). */
+export const TOOLBAR_DOCK_FALLBACK_LEAD = 24;
+
+/** Without scroll timelines: how long the fill takes to leave when the row is released, in ms (the motion of a screen's own fade-in). It comes in at once. */
 export const TOOLBAR_DOCK_DURATION = 150;
+
+/** The timeline the screen's toolbar is linked to; its scope is the screen. */
+export const TOOLBAR_DOCK_TIMELINE = '--bl-dock';
+
+/** What the browser needs for the scroll-linked change: view timelines, their scope, their inset and the named range. */
+export const SCROLL_LINKED = `(animation-timeline: view()) and (timeline-scope: ${TOOLBAR_DOCK_TIMELINE}) and (view-timeline-inset: 0px) and (animation-range: exit)`;
 
 /** What the rules below leave alone: a bar that is opaque already (`bar`, `navigation`) and one that is the app's own view (`content`). */
 const FLOATING =
   ':not([data-presentation="bar"],[data-presentation="navigation"],[data-presentation="content"])';
 
-/** The screen whose content holds a docked row. A screen inside it (a view that wraps another's) is covered too: only the toolbar that is drawn shows. */
+/** The screen whose content holds a docked row (the fallback's state). A screen inside it (a view that wraps another's) is covered too: only the toolbar that is drawn shows. */
 const DOCKED = '.bl-top-toolbar-screen:has(>.bl-top-toolbar-viewport [data-docked])';
 
 /** Where a pinned row holds, as the row's own `top` says (`modifiers.ts`'s `.sticky`, the list's pinned row): the chrome's foot, else the frame's gap. */
 export const PINNED_TOP = 'var(--bl-chrome-top,var(--bl-frame-top,0px))';
 
-/** The mark's height past the row's top: the line must still cross it where the row is held (`PINNED_TOP` below the window's top). */
-const MARK_OVERLAP = 1;
+/** The surface a pinned row paints (`surfaceFill`). */
+const SURFACE = 'var(--bloom-surface,var(--background))';
+
+const FILL = `.bl-top-toolbar${FLOATING}::after`;
+const EDGE = `.bl-top-toolbar${FLOATING}::before`;
 
 /**
- * The rules of the dock (the stylesheet keeps them for a page whose runtime holds `bl-dock-mark`, the class it gives the mark). The mark is the row's own child,
- * out of its flow (no room, no gap), as wide as the row (a Deck panel scrolled partly out of the window still counts as in sight), from `TOOLBAR_DOCK_LEAD` above
- * the place the row holds to `MARK_OVERLAP` inside the row's top: it crosses the window's top while the row is held or within the lead of being held, never
- * before, and its end is in the row, so it adds nothing to the page's scroll.
+ * The rules of the dock (the stylesheet keeps them for a page whose runtime holds `bl-dock-mark`, the tag it gives the mark). The mark is the row's own child, out of its
+ * flow (no room, no gap, nothing for the page's scroll) and as wide as the row. The fill is the toolbar's own box, from the window's top (or the panel's) to the toolbar's
+ * foot, behind the controls, transparent until the dock moves it.
  */
 export function toolbarDockRules(): string {
+  const root = 'var(--bl-dock-root-top,0px)';
   return [
-    `.bl-dock-mark{position:absolute;inset-inline:0;top:calc(-1*(${PINNED_TOP} + ${TOOLBAR_DOCK_LEAD}px));height:calc(${PINNED_TOP} + ${TOOLBAR_DOCK_LEAD + MARK_OVERLAP}px);pointer-events:none}`,
-    // The toolbar is the row's surface; its edge effect (the layer under its controls) gives way, so no ramp is left between the two.
-    `${DOCKED}>.bl-top-toolbar${FLOATING}{background-color:var(--bloom-surface,var(--background))}`,
-    `${DOCKED}>.bl-top-toolbar${FLOATING}::before{opacity:0}`,
-    `@media (prefers-reduced-motion:no-preference){.bl-top-toolbar${FLOATING}{transition:background-color ${TOOLBAR_DOCK_DURATION}ms ease-out}.bl-top-toolbar${FLOATING}::before{transition:opacity ${TOOLBAR_DOCK_DURATION}ms ease-out}}`,
+    `.bl-dock-mark{position:absolute;inset-inline:0;pointer-events:none}`,
+    `${FILL}{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-color:${SURFACE};opacity:0}`,
+    // Scroll timelines: the mark is the row's `TOOLBAR_DOCK_LEAD` above its top, and the scrollport the timeline measures is shrunk by the toolbar's room, so the mark's
+    // exit (its top at the scrollport's start to its foot there) is the row's last `TOOLBAR_DOCK_LEAD` before it holds. Both layers take that one range.
+    `@supports ${SCROLL_LINKED}{`,
+    `.bl-top-toolbar-screen{timeline-scope:${TOOLBAR_DOCK_TIMELINE}}`,
+    `.bl-dock-mark{bottom:100%;height:${TOOLBAR_DOCK_LEAD}px;view-timeline-inset:${PINNED_TOP} 0px}`,
+    '@keyframes bl-dock-in{to{opacity:1}}',
+    '@keyframes bl-dock-out{to{opacity:0}}',
+    `${FILL}{animation:bl-dock-in linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:exit}`,
+    `${EDGE}{animation:bl-dock-out linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:exit}`,
+    '}',
+    // No scroll timelines: the observer's state. The mark reaches from the fallback lead above where the row holds to just inside the row, so it crosses the scroller's top
+    // while the row is held or within the lead of being held, never before.
+    `@supports not (${SCROLL_LINKED}){`,
+    `.bl-dock-mark{top:calc(-1*(${PINNED_TOP} + ${TOOLBAR_DOCK_FALLBACK_LEAD}px - ${root}));height:calc(${PINNED_TOP} + ${TOOLBAR_DOCK_FALLBACK_LEAD + 1}px - ${root})}`,
+    `@media (prefers-reduced-motion:no-preference){${FILL},${EDGE}{transition:opacity ${TOOLBAR_DOCK_DURATION}ms ease-out}}`,
+    `${DOCKED}>${FILL}{opacity:1;transition:none}`,
+    `${DOCKED}>${EDGE}{opacity:0;transition:none}`,
+    '}',
     '',
   ].join('\n');
 }
