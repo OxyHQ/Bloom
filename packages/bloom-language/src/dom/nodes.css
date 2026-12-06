@@ -1148,8 +1148,16 @@
   padding-block-start: var(--bl-top-toolbar-inset, 56px);
   scroll-padding-block-start: var(--bl-top-toolbar-inset, 56px);
 }
-.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-safe-area]) {
-  --bl-top-toolbar-inset: calc(56px + env(safe-area-inset-top));
+/* The room a toolbar's box takes above the content is its row plus the inset it pads by (below, `.bl-top-toolbar`): the device's safe area where the toolbar is at the
+   window's top (`--bl-top-inset`, `design-tokens/top-edge-inset.ts`), 0 in a panel that is a gap from the edge, and what `.safeArea()` says when it says. */
+.bl-top-toolbar-screen {
+  --bl-top-toolbar-inset: calc(56px + var(--bl-top-inset, 0px));
+}
+.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-safe-area="on"]) {
+  --bl-top-toolbar-inset: calc(56px + var(--bl-safe-top, 0px));
+}
+.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-safe-area="off"]) {
+  --bl-top-toolbar-inset: 56px;
 }
 .bl-top-toolbar-viewport {
   display: flex;
@@ -1393,8 +1401,16 @@
   pointer-events: none;
   z-index: 1;
 }
-.bl-top-toolbar[data-safe-area] {
-  padding-top: env(safe-area-inset-top);
+/* The toolbar's box (the effect's box: its blur and gradient are its `::before`) starts at the top of the window, behind the status bar and the camera cut-out, when the
+   toolbar is at the window's top, and the title and the buttons are pushed below the inset. A toolbar in a panel that is a gap from the edge pads by nothing. */
+.bl-top-toolbar {
+  padding-top: var(--bl-top-inset, 0px);
+}
+.bl-top-toolbar[data-safe-area="on"] {
+  padding-top: var(--bl-safe-top, 0px);
+}
+.bl-top-toolbar[data-safe-area="off"] {
+  padding-top: 0;
 }
 .bl-top-toolbar-row {
   position: relative;
@@ -5765,7 +5781,7 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-chat-sh
   --bl-chrome-bottom: var(--bl-frame-bottom, 0px);
 }
 :where(html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))) :where(.bl-navigation-screens) .bl-top-toolbar-screen:where([data-toolbar="content"], [data-toolbar="back"]) {
-  --bl-chrome-top: calc(var(--bl-frame-top, 0px) + var(--bl-reading-top, calc(56px + env(safe-area-inset-top, 0px))));
+  --bl-chrome-top: calc(var(--bl-frame-top, 0px) + var(--bl-reading-top, var(--bl-top-toolbar-inset, 56px)));
 }
 html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens .bl-bottom-toolbar-screen {
   --bl-chrome-bottom: calc(var(--bl-frame-bottom, 0px) + var(--bl-reading-bottom, 0px));

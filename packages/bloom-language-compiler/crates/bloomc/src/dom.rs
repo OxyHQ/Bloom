@@ -783,6 +783,25 @@ mod tests {
         let _ = std::fs::remove_dir_all(&package.root);
     }
 
+    /// A top toolbar's blur and gradient start behind the status bar and the camera cut-out (owner rule): the page draws under
+    /// them (`viewport-fit=cover`, or the browser keeps `env(safe-area-inset-top)` at 0 and the cut-out is a band of nothing), and
+    /// the stylesheet every page keeps, whatever it draws, says what a toolbar at the window's top owes and where it owes none.
+    #[test]
+    fn the_page_reaches_under_the_cut_out_and_the_stylesheet_keeps_what_a_toolbar_owes() {
+        let page = index_html_for("Gemies", "/", "");
+        assert!(page.contains("viewport-fit=cover"), "{page}");
+        let kept = super::prune_stylesheet(bloom_lang::dom_runtime::stylesheet(), "");
+        for rule in [
+            "body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--bl-top-inset:var(--bl-safe-top)}",
+            ".bl-top-toolbar{padding-top:var(--bl-top-inset,0px)}",
+        ] {
+            let bare = |s: &str| s.split_whitespace().collect::<String>();
+            assert!(bare(&kept).contains(&bare(rule)), "{rule}");
+        }
+        // The notice that draws above the app spends the inset, and `--bl-safe-top` reads what it says.
+        assert!(APPLICATION_CSS.contains("--bl-unconsumed-safe-top: 0px;"));
+    }
+
     /// The app's own fonts are declared as they are (`App(fonts:)`), in place of Bloom's install, and the display face
     /// only where a stylesheet names it.
     #[test]

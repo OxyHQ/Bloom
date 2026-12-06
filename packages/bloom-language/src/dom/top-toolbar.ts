@@ -153,8 +153,12 @@ export function TopToolbar(title?: Child): BloomElement {
       bind(v, (value) => {
         topToolbar.dataset.scrollEdge = value;
       }),
+    // `.safeArea(false)` pads by nothing, `.safeArea(true)` by the device's whole safe area; without it the toolbar pads by what its place owes (`--bl-top-inset`,
+    // `design-tokens/top-edge-inset.ts`: the safe area at the window's top, nothing in a panel that is a gap from the edge). `nodes.css` reads the attribute.
     safeArea: (v: Value<boolean> = true) =>
-      bind(v, (value) => topToolbar.toggleAttribute('data-safe-area', value)),
+      bind(v, (value) => {
+        topToolbar.dataset.safeArea = value ? 'on' : 'off';
+      }),
     titleAlign: (v: Value<string>) =>
       bind(v, (value) => {
         heading.style.textAlign = value === 'start' ? 'start' : value;

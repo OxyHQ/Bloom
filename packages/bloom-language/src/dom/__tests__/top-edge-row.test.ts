@@ -116,10 +116,8 @@ it('keeps the blur and the box on the toolbar: its ::before covers the toolbar a
   const css = flat(nodes);
   // The ::before is `inset: 0 0 calc(-1 * var(--bl-reading-transition))`: a top toolbar's variable is 0px, so its tail is 0.
   expect(css).toContain('inset: 0 0 calc(-1 * var(--bl-reading-transition));');
-  // The toolbar's box starts at the screen's top and holds the safe-area inset when the toolbar pads by it.
-  expect(css).toContain(
-    '.bl-top-toolbar[data-safe-area] { padding-top: env(safe-area-inset-top); }',
-  );
+  // The toolbar's box starts at the screen's top and holds the safe-area inset it owes (`top-edge-inset.test.ts`).
+  expect(css).toContain('.bl-top-toolbar { padding-top: var(--bl-top-inset, 0px); }');
   // A reduced-transparency preference still draws neither the blur nor the fade.
   expect(css).toMatch(
     /prefers-reduced-transparency: reduce\) \{ \.bl-top-toolbar:not\(\[data-scroll-edge="none"\]\)::before/,

@@ -99,7 +99,7 @@ from the kit's code.
   thread) its first message sits under the bar as before.
 - **The chrome's room as tokens** (what the content pins to): `--bl-chrome-top` and `--bl-chrome-bottom` are the frame's gap plus the bar's height, 0 where a screen has no bar (`:where()` rules, so a
   screen that gives way, which is not a chrome, states nothing and inherits the one under the bar that is drawn). The bar's height is its own row (`--bl-reading-top` and `-bottom`, published
-  by the observer that was already there, with `56px` plus the safe area as the value before it runs): the constant case needs no measure, a bar with a subtitle or an avatar is taller and the
+  by the observer that was already there, with `56px` plus the toolbar's inset as the value before it runs): the constant case needs no measure, a bar with a subtitle or an avatar is taller and the
   token follows it. A row of the content takes `top: var(--bl-chrome-top)` and sits right under the toolbar (stacked sticky); an element with an `id` or `data-bl-id` has
   `scroll-margin-block: var(--bl-chrome-top) var(--bl-chrome-bottom)`, so an anchor, `:target` and `scrollIntoView` land clear of both bars. The kit does the same: `ScreenBase` pins a document
   toolbar with `position: sticky` and publishes `--bloom-screen-viewport-top` (the reserved top) for the content's own sticky rows.
@@ -108,6 +108,17 @@ from the kit's code.
 - **The edge:** not a mask on the content (in the page's coordinates, it moves with it). A top toolbar and a bottom toolbar whose edge is `softToolbar` (and the default progressive one) draw a layer of their own:
   `backdrop-filter: blur()` under `mask-image: var(--bl-progressive-edge-mask)`, fixed to the bar. The foreground masks are off in this mode. A composer that declares no edge (`.scrollEdge(.none)`: Gemies' chat
   composer) has none.
+- **Where the edge starts: the window's top, always.** The toolbar's box is the effect's box (the blur and the gradient are its `::before`), so the effect starts at the top of the window,
+  behind the status bar and the camera cut-out, exactly when the box does, and ends where the row ends. A toolbar at the window's top pads its box by the safe area and its title and buttons sit
+  below it; a toolbar in a panel that is a gap from the edge pads by nothing (its box is already below the window's top, and the inset is not its to add). It is declarative, no toolbar measures
+  anything: two inherited custom properties (`design-tokens/top-edge-inset.ts`, generated into the stylesheet) say it. `--bl-safe-top` is `body`'s `var(--bl-unconsumed-safe-top, env(safe-area-inset-top, 0px))`
+  (the connection notice that draws above the app spends the inset and sets the first to 0, so nothing below owes it twice), and `--bl-top-inset` is what a toolbar here owes: `--bl-safe-top`
+  for the page, and in a frame that keeps a gap `max(0px, calc(var(--bl-safe-top) - 100 * <gap>))`, the one token the frame's own margin reads (`--bl-panel-gap` for a Deck's panel and a pinned card,
+  `--bl-chat-pane-gap` for the chat shell's docked page, from 768): a gap of 0 leaves the whole inset (a Deck with `deckGap(0)`, a flat page), any gap of a pixel takes all of it. The chat shell's page
+  keeps the inset on a narrow window while the drawer slides it (the toolbar does not jump), a sheet or dialog, a popover and a card in the flow reset it to 0. The inset also reaches the content's
+  room (`--bl-top-toolbar-inset` is 56 plus it) and the chrome token's first value. `.safeArea(false)` opts out, `.safeArea(true)` forces the device's whole safe area (`data-safe-area="off"` / `"on"`);
+  the page head has `viewport-fit=cover` (`bloomc`'s `index.html`), or the browser keeps the inset at 0. Kotlin has the same rule (`ScreenChrome`: a navigation screen's toolbar starts at the window's top, a
+  sheet, which sits below the status bar, does not add it again) and ignores `.safeArea()`.
 - **JS:** `onEndReached` observes a mark with the window as root, `.scrollPosition` is `scrollIntoView` with the row's `scroll-margin`, the deck's animation timeline is the root's (`scroll-timeline: --bloom-deck` on `html`),
   its snap points the page's, and its wheel glide scrolls the window.
 

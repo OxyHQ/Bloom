@@ -5993,7 +5993,7 @@ export interface TopToolbarView extends ViewNode {
   testID(value: string): TopToolbarView;
   /** Bloom's `TopToolbar` on iOS too, even in a native stack (no system bar). */
   inPage(value?: boolean): TopToolbarView;
-  /** Pads its top by the safe-area inset (Bloom's default: on native, not on the web). */
+  /** Pads its top by the device's safe area. Bloom's default: a toolbar at the top edge of the window pads by it, so its blur and gradient start behind the status bar and the camera; a toolbar in a panel a gap from the edge does not. `false` opts out, `true` forces it. */
   safeArea(value?: boolean): TopToolbarView;
   /** The title after the back button (`start`, the default) or centred on the bar. */
   titleAlign(value: TitleAlign): TopToolbarView;

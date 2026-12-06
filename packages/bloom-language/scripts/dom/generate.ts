@@ -28,6 +28,7 @@ import {
   readingEdgeStyles,
   topEdgeForegroundMask,
 } from '../../../../src/design-tokens/progressive-edge';
+import { topInsetRules } from '../../../../src/design-tokens/top-edge-inset';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { minify } from './minify';
@@ -311,6 +312,8 @@ const componentRules = (structureOnly = false) =>
     minify(
       `.bl-top-toolbar,.bl-screen-bottom-toolbar{--bl-progressive-edge-radius:${PROGRESSIVE_EDGE_RADIUS}px}.bl-top-toolbar{--bl-reading-transition:${PROGRESSIVE_TOP_EDGE_TAIL}px;--bl-progressive-edge-mask:${progressiveTopEdgeMask()}}.bl-screen-bottom-toolbar{--bl-reading-transition:${PROGRESSIVE_EDGE_LENGTH}px;--bl-progressive-edge-mask:${progressiveEdgeMask('bottom')}}`,
     ),
+    // Where a top toolbar sits: the safe area it owes at the window's top, nothing in a panel that is a gap from the edge.
+    minify(topInsetRules()),
     // Bloom's one web material: a surface's tint over its backdrop, frosted, with its edge light.
     minify(surfaceMaterialCss('.bl-material', 'var(--bl-fill)')),
     // Baked in the flow, as Bloom bakes it: the body is the tint over the backdrop filtered, and
