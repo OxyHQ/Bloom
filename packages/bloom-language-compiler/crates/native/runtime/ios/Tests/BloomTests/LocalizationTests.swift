@@ -22,6 +22,17 @@ import Testing
     BloomLocale.prefer(BloomLocale(identifier: ""))
     #expect(!BloomLocale.current.identifier.isEmpty)
   }
+
+  /// A region's name in the locale's language, as the web's `Intl.DisplayNames` writes it; `nil` for a code that names none.
+  @Test func namesARegionInTheLocalesLanguage() {
+    #expect(BloomLocale(identifier: "en").localizedString(forRegionCode: "ES") == "Spain")
+    #expect(BloomLocale(identifier: "es").localizedString(forRegionCode: "DE") == "Alemania")
+    #expect(BloomLocale(identifier: "es-MX").localizedString(forRegionCode: "es") == "España")
+    #expect(BloomLocale(identifier: "en").localizedString(forRegionCode: "419") == "Latin America")
+    #expect(BloomLocale(identifier: "en").localizedString(forRegionCode: "XX") == nil)
+    #expect(BloomLocale(identifier: "en").localizedString(forRegionCode: "Spain") == nil)
+    #expect(BloomLocale(identifier: "en").localizedString(forRegionCode: "") == nil)
+  }
 }
 
 @Suite(.serialized) struct LoggerTests {

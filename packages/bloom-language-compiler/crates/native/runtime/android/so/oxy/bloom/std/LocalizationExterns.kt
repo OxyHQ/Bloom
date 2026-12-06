@@ -76,6 +76,20 @@ internal fun localize(
 
 internal fun pluralCategoryOf(n: Double, locale: String): String = pluralRules(locale).select(n)
 
+/**
+ * The name of the region `code` in `locale`'s language (`Intl.DisplayNames`' region names on the web, Swift's
+ * `Locale.localizedString(forRegionCode:)`): the JDK's `getDisplayCountry`, which answers the code itself for one that
+ * names no region (the web's `fallback: "none"`: null, the caller shows the code).
+ */
+internal fun regionNameOf(code: String, locale: String): String? {
+  val region = code.uppercase()
+  // An ISO 3166 alpha-2 code or a UN M.49 one (`419`); anything else names no region.
+  if (!(region.length == 2 && region.all { it in 'A'..'Z' }) && !(region.length == 3 && region.all { it in '0'..'9' })) return null
+  val name = java.util.Locale.Builder().setRegion(region).build()
+    .getDisplayCountry(if (locale.isEmpty()) java.util.Locale.getDefault() else java.util.Locale.forLanguageTag(locale))
+  return name.takeIf { it.isNotEmpty() && it != region }
+}
+
 
 /** Where the Android project carries the package's catalogs (`Resources/Localizable/<locale>.json`). */
 private const val BUNDLED_CATALOGS = "bloom/localizable"
