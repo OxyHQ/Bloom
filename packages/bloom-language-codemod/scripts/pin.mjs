@@ -22,17 +22,23 @@ const LEGACY = [
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const language = join(root, '..', 'bloom-language');
 const { version } = JSON.parse(readFileSync(join(language, 'package.json'), 'utf8'));
-const spec = createHash('sha256').update(readFileSync(join(language, 'spec/language.json'))).digest('hex');
+const spec = createHash('sha256')
+  .update(readFileSync(join(language, 'spec/language.json')))
+  .digest('hex');
 const file = join(root, 'package.json');
 const pkg = JSON.parse(readFileSync(file, 'utf8'));
 const pin = { language: version, spec, legacy: LEGACY };
 if (process.argv.includes('--check')) {
   if (JSON.stringify(pkg.bloomPin) !== JSON.stringify(pin)) {
-    console.error(`bloomPin is stale (language ${version}, spec ${spec.slice(0, 12)}): run \`node scripts/pin.mjs\``);
+    console.error(
+      `bloomPin is stale (language ${version}, spec ${spec.slice(0, 12)}): run \`node scripts/pin.mjs\``,
+    );
     process.exit(1);
   }
 } else {
   pkg.bloomPin = pin;
   writeFileSync(file, `${JSON.stringify(pkg, null, 2)}\n`);
-  console.log(`bloomPin: language ${version}, spec ${spec.slice(0, 12)}; legacy ${LEGACY.map((l) => l.language).join(', ')}`);
+  console.log(
+    `bloomPin: language ${version}, spec ${spec.slice(0, 12)}; legacy ${LEGACY.map((l) => l.language).join(', ')}`,
+  );
 }

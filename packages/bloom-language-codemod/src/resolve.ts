@@ -438,9 +438,7 @@ export function resolveClassName(
     const held = conditions.every((c) => HELD.has(c));
     const fixed =
       conditions.length > 0
-        ? entry.mods?.find(
-            (m) => !VARIES.has(m.name) && (!held || HELD_EXCEPT.has(m.name)),
-          )
+        ? entry.mods?.find((m) => !VARIES.has(m.name) && (!held || HELD_EXCEPT.has(m.name)))
         : undefined;
     if (fixed) {
       fail(

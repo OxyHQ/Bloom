@@ -100,7 +100,10 @@ export function migrateVocabulary(dir: string, write: boolean): Array<[string, n
       code = code.replace(
         /import\s*\{([^}]*)\}\s*from\s*'@oxy\.so\/bloom-language(?:\/[\w-]+)?'/g,
         (statement) =>
-          statement.replace(new RegExp(`\\b(${Object.keys(NODES).join('|')})\\b`, 'g'), (n) => NODES[n] as string),
+          statement.replace(
+            new RegExp(`\\b(${Object.keys(NODES).join('|')})\\b`, 'g'),
+            (n) => NODES[n] as string,
+          ),
       );
     changed.push([relative(dir, path), renamed]);
     if (write) writeFileSync(path, code);
@@ -108,7 +111,10 @@ export function migrateVocabulary(dir: string, write: boolean): Array<[string, n
   return changed;
 }
 
-export function installedSpec(): { modifiers: Record<string, unknown>; nodes: Record<string, unknown> } {
+export function installedSpec(): {
+  modifiers: Record<string, unknown>;
+  nodes: Record<string, unknown>;
+} {
   return JSON.parse(readFileSync(join(LANGUAGE_PACKAGE, 'spec/language.json'), 'utf8'));
 }
 

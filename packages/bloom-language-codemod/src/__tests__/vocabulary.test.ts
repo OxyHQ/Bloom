@@ -76,7 +76,9 @@ describe('bloomPin', () => {
     const language = join(root, '..', 'bloom-language');
     expect(pin).toMatchObject({
       language: JSON.parse(readFileSync(join(language, 'package.json'), 'utf8')).version,
-      spec: createHash('sha256').update(readFileSync(join(language, 'spec/language.json'))).digest('hex'),
+      spec: createHash('sha256')
+        .update(readFileSync(join(language, 'spec/language.json')))
+        .digest('hex'),
     });
   });
 });

@@ -179,15 +179,21 @@ async function main(): Promise<void> {
     }
   }
   process.env.BLOOM_LANGUAGE_FROM = app;
-  const [{ BEFORE_BLOOM, corpusModule }, { overriddenClasses }, { report }, { loadTable }, tailwindModule, { transformSource }] =
-    await Promise.all([
-      import('./corpus'),
-      import('./overrides'),
-      import('./report'),
-      import('./table'),
-      import('./tailwind'),
-      import('./transform'),
-    ]);
+  const [
+    { BEFORE_BLOOM, corpusModule },
+    { overriddenClasses },
+    { report },
+    { loadTable },
+    tailwindModule,
+    { transformSource },
+  ] = await Promise.all([
+    import('./corpus'),
+    import('./overrides'),
+    import('./report'),
+    import('./table'),
+    import('./tailwind'),
+    import('./transform'),
+  ]);
   const { packageCandidates, packageRoot, tailwind } = tailwindModule;
   const { installedSpec, isLegacyVocabulary, toLegacyVocabulary } = await import('./vocabulary');
   // An app on a released language before the toolbar rename builds with its names, not the language's now.
@@ -270,9 +276,14 @@ async function main(): Promise<void> {
         method: result.changed ? 'codemod' : 'unchanged',
         candidates: result.candidates,
         converted: result.converted,
-        unconverted: [...new Set(result.unconverted.flatMap((u) => u.reasons.map((r) => r.code)))].sort(),
+        unconverted: [
+          ...new Set(result.unconverted.flatMap((u) => u.reasons.map((r) => r.code))),
+        ].sort(),
       }));
-    writeFileSync(resolve(arg('--manifest') as string), `${JSON.stringify({ files: manifest }, null, 1)}\n`);
+    writeFileSync(
+      resolve(arg('--manifest') as string),
+      `${JSON.stringify({ files: manifest }, null, 1)}\n`,
+    );
   }
   const { json, markdown } = report(results, { app, overridden });
   writeFileSync(join(out, 'report.generated.json'), `${JSON.stringify(json, null, 2)}\n`);

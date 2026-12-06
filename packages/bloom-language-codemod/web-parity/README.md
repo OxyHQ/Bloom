@@ -37,6 +37,20 @@ node web-parity/parity.mjs run --original http://localhost:4325 --candidate http
 Playwright is not a dependency: `PARITY_PLAYWRIGHT` is a path inside a project that has `playwright-core`
 (default: the Gemies checkout) and `PARITY_CHROME` the browser (default: puppeteer's chrome-headless-shell).
 
+## Elements the original does not draw twice the same
+
+The original is rendered three times per state. An element that differs between those renders (the Explore
+page's list measures its height a beat late, now and then) is `unstable in the original`: it is left out of the
+count, reported in its own column, and stored in `o-<case>.json` (`unstable`), so a state is never judged on noise
+the original itself makes.
+
+## A recorded network and the browser's CORS
+
+A response recorded from `http://localhost:4325` allows that origin only. `extract.mjs` copies the HAR with each
+`access-control-allow-origin` set to the origin of the page it answers (`harFor`), so the converted app can be
+served on any port. `har/profile.zip` holds a public profile of a real person and is not committed:
+run `record` to make it.
+
 ## Cases
 
 `cases.json` is the manifest: routes (with their recorded network), widths, themes, hover states and the components

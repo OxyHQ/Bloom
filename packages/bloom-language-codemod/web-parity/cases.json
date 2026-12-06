@@ -17,15 +17,8 @@
       "har": "har/profile.zip"
     }
   },
-  "widths": [
-    1280,
-    1024,
-    390
-  ],
-  "themes": [
-    "light",
-    "dark"
-  ],
+  "widths": [1280, 1024, 390],
+  "themes": ["light", "dark"],
   "height": 900,
   "hover": [
     {

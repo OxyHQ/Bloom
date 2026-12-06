@@ -16,7 +16,10 @@ const files = codemod.map((f) => {
   const c = classes.get(f.file);
   return {
     file: f.file,
-    method: f.method === 'codemod' ? 'codemod (className and style to Bloom chains, from the .tsx)' : 'unchanged (nothing the codemod converts)',
+    method:
+      f.method === 'codemod'
+        ? 'codemod (className and style to Bloom chains, from the .tsx)'
+        : 'unchanged (nothing the codemod converts)',
     presentational: c?.presentational ?? false,
     owners: c?.components ?? [],
     elementsConsidered: f.candidates,
@@ -26,4 +29,6 @@ const files = codemod.map((f) => {
   };
 });
 writeFileSync(out, `${JSON.stringify({ files }, null, 1)}\n`);
-console.log(`${files.length} files, ${files.filter((f) => f.method.startsWith('codemod')).length} converted by the codemod`);
+console.log(
+  `${files.length} files, ${files.filter((f) => f.method.startsWith('codemod')).length} converted by the codemod`,
+);

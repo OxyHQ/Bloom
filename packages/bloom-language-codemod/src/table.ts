@@ -103,9 +103,7 @@ export interface Table {
  */
 export const LANGUAGE_PACKAGE = dirname(
   createRequire(
-    process.env.BLOOM_LANGUAGE_FROM
-      ? join(process.env.BLOOM_LANGUAGE_FROM, 'noop.js')
-      : __filename,
+    process.env.BLOOM_LANGUAGE_FROM ? join(process.env.BLOOM_LANGUAGE_FROM, 'noop.js') : __filename,
   ).resolve('@oxy.so/bloom-language/package.json'),
 );
 
