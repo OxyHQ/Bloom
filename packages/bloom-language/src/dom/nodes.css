@@ -3540,6 +3540,14 @@ body:has(> #root > .bl-chat-shell) {
   content-visibility: auto;
   contain-intrinsic-size: auto var(--bl-vlist-item, 64px);
 }
+/* `.stickyIndices([0])`: a pinned row (a profile's tab strip) is held where the chrome ends, right under the toolbar, while the rows after it scroll; it
+   keeps the toolbar's own height in every layout (`--bl-chrome-top`: the frame's gap and the bar's height), and only the frame's gap where the screen has no bar
+   (a Deck panel's own edge). It sits above the rows that scroll under it. */
+.bl-vlist-body > .bl-vlist-row[data-sticky] {
+  position: sticky;
+  top: var(--bl-chrome-top, var(--bl-frame-top, 0px));
+  z-index: 1;
+}
 .bl-vlist [hidden] {
   display: none;
 }

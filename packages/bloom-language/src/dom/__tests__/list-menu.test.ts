@@ -15,6 +15,7 @@ import {
   m$onEndReached,
   m$onPress,
   m$scrollPosition,
+  m$stickyIndices,
   Menu,
   mount,
   Section,
@@ -26,6 +27,29 @@ import {
 const flush = () => Promise.resolve();
 
 describe('VirtualList', () => {
+  it('marks the rows its `.stickyIndices` name, by their place, as the list changes', async () => {
+    const [items, setItems] = $signal(['tabs', 'a', 'b']);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount(
+      (() => m$stickyIndices(VirtualList(items, ({ item }) => Text(item)), [0])) as never,
+      host,
+    );
+    await flush();
+    await flush();
+    const held = () =>
+      [...host.querySelectorAll('.bl-vlist-row')].map((row) => row.hasAttribute('data-sticky'));
+    // The strip is row 0 of the list, in the list's own body: the rows after it scroll under it.
+    expect(held()).toEqual([true, false, false]);
+    expect(host.querySelector('.bl-vlist-body > .bl-vlist-row[data-sticky]')?.textContent).toBe('tabs');
+    // A row put before it takes the place, so the mark follows the place and not the row.
+    setItems(['new', 'tabs', 'a', 'b']);
+    await flush();
+    expect(held()).toEqual([true, false, false, false]);
+    dispose();
+    host.remove();
+  });
+
   it('draws a row for each item, keeping a row by its key as the list changes', async () => {
     const [items, setItems] = $signal([
       { id: 'a', text: 'A' },

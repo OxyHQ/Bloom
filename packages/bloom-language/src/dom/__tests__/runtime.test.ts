@@ -541,10 +541,11 @@ describe('.sticky and .zIndex', () => {
     );
     const [bar, foot] = [...root.querySelectorAll('.bl-text')] as HTMLElement[];
     expect(bar!.style.position).toBe('sticky');
-    // At the edge of the panel it is in (`--bl-frame-*`, the room a framed panel keeps from the window), at the window's own (0) where it is not in one.
-    expect(bar!.style.top).toBe('var(--bl-frame-top, 0px)');
+    // Where the chrome ends (`--bl-chrome-top`: the frame's gap and the top toolbar's own height, right under the bar), else at the edge of the panel it is in
+    // (`--bl-frame-*`, the room a framed panel keeps from the window), at the window's own (0) where it is not in one.
+    expect(bar!.style.top).toBe('var(--bl-chrome-top, var(--bl-frame-top, 0px))');
     expect(foot!.style.position).toBe('sticky');
-    expect(foot!.style.bottom).toBe('var(--bl-frame-bottom, 0px)');
+    expect(foot!.style.bottom).toBe('var(--bl-chrome-bottom, var(--bl-frame-bottom, 0px))');
     expect(foot!.style.top).toBe('');
     dispose();
   });

@@ -75,6 +75,9 @@ test('document flow is the default: the frame is one pinned panel behind the con
   // the chrome's room is a token the content can pin to, and a scroll margin
   expect(sheet).toMatch(/--bl-chrome-top: calc\(var\(--bl-frame-top, 0px\) \+ var\(--bl-reading-top/);
   expect(sheet).toMatch(/scroll-margin-block: var\(--bl-chrome-top, 0px\) var\(--bl-chrome-bottom, 0px\);/);
+  // a row the list pins (`.stickyIndices`, a profile's tab strip) holds right under the toolbar: where the chrome ends, the frame's gap where there is no bar, above the rows
+  // that scroll under it
+  expect(sheet).toMatch(/\.bl-vlist-body > \.bl-vlist-row\[data-sticky\] \{\s*position: sticky;\s*top: var\(--bl-chrome-top, var\(--bl-frame-top, 0px\)\);\s*z-index: 1;/);
   // the soft edge is not a mask on the content: the bars draw it
   expect(sheet).toMatch(/\.bl-top-toolbar-viewport,\s*html:not\(:has\(#root > \.bl-fill-h, \[data-bl-id="app-shell-bounded"\]\)\) \.bl-navigation-screens \.bl-bottom-toolbar-viewport \{\s*-webkit-mask-image: none;/);
   // the deck's timeline is the root's

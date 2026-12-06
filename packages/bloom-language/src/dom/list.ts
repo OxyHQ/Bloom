@@ -6,7 +6,7 @@
 
 import { $each, bind, type Child, el, insert, type Node } from './core';
 import type { BloomElement } from './nodes';
-import { $signal, $v, type Getter, onCleanup, untrack, type Value } from './reactive';
+import { $signal, $v, effect, type Getter, onCleanup, untrack, type Value } from './reactive';
 
 /** What a row closure is given: its item and its place in the list. */
 export interface ListRow<T> {
@@ -31,6 +31,8 @@ export function VirtualList<T>(
   let key: ((item: T, index: number) => unknown) | undefined;
   let reached: (() => unknown) | undefined;
   let reachedAt = -1;
+  // `.stickyIndices`: the rows held at the chrome's foot as the page scrolls (`FlashList`'s `stickyHeaderIndices`).
+  let pinned: Value<readonly number[] | undefined> = undefined;
   // The rows start once the node's own chain has been applied (its `.itemKey` is read when a row is first kept), a
   // microtask after it is built.
   const [started, start] = $signal(false);
@@ -51,6 +53,8 @@ export function VirtualList<T>(
           )
         : undefined);
     if (named !== undefined && typeof named !== 'object') slot.dataset.blId = String(named);
+    // A pinned row is marked by its place, so a move of the list moves the mark with the row's index.
+    effect(() => slot.toggleAttribute('data-sticky', ($v(pinned) ?? []).includes(index())));
     insert(
       slot,
       untrack(() => row({ item: value, index: untrack(() => index()) })),
@@ -176,7 +180,9 @@ export function VirtualList<T>(
     columns: () => {},
     itemLayout: () => {},
     refreshable: () => {},
-    stickyIndices: () => {},
+    stickyIndices: (v: Value<readonly number[] | undefined>) => {
+      pinned = v;
+    },
     restorationKey: () => {},
     headerFitsContent: () => {},
     tuning: () => {},

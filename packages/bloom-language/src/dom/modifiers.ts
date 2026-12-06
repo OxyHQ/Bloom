@@ -435,8 +435,10 @@ export function m$opacity(node: Node, v: Value<string | number>): BloomElement {
 
 /**
  * `.sticky(edge)`: held at its scroll container's edge (the top by default) once scrolled to it, in
- * its parent's flow until then: the web's `position: sticky` at 0, as the React path draws it. Inside a framed panel, at the panel's own edge
- * (`--bl-frame-top` / `--bl-frame-bottom`, the room it keeps from the window), so it sits where the panel ends before it is held and does not move when it is.
+ * its parent's flow until then: the web's `position: sticky` at 0, as the React path draws it. Held at the chrome's foot
+ * (`--bl-chrome-top`: the frame's gap and the toolbar's own height, `nodes.css`), so a row pinned in a screen with a
+ * top toolbar sits right under it, and at the panel's own edge (`--bl-frame-top`, the room it keeps from the window) where the
+ * screen has no toolbar: it sits where it is before it is held and does not move when it is. The bottom edge is the frame's.
  */
 export function m$sticky(node: Node, edge: Value<string | null | undefined> = 'top'): BloomElement {
   const e = element(node);
@@ -444,7 +446,7 @@ export function m$sticky(node: Node, edge: Value<string | null | undefined> = 't
   if (ownCall(e.$control ?? e, 'sticky', [edge])) return e;
   bindStyle(e, edge, (v) => ({
     position: 'sticky',
-    [v ?? 'top']: v === 'bottom' || v === 'top' || v == null ? `var(--bl-frame-${v === 'bottom' ? 'bottom' : 'top'}, 0px)` : '0',
+    [v ?? 'top']: v === 'bottom' ? 'var(--bl-chrome-bottom, var(--bl-frame-bottom, 0px))' : v === 'top' || v == null ? 'var(--bl-chrome-top, var(--bl-frame-top, 0px))' : '0',
   }));
   return e;
 }
