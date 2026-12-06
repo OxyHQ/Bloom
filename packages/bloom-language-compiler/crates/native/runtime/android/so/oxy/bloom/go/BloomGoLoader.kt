@@ -1,5 +1,5 @@
-// Atrium's loader (ADR 0005, D4): fetches a project from the dev server `bloom run atrium` starts
-// (compiler crates/bloomc/src/atrium.rs), checks it as a device must, and waits for its next save.
+// BloomGO's loader (ADR 0005, D4): fetches a project from the dev server `bloom run go` starts
+// (compiler crates/bloomc/src/bloomgo.rs), checks it as a device must, and waits for its next save.
 // The VM gets the verified bytes and decodes the IR; nothing here runs project code.
 //
 // The server answers four things, all `GET`, all behind the session's token (`Authorization:
@@ -8,13 +8,13 @@
 // are `ir/<sha256>.blir`, so a manifest cannot send it anywhere else. A module is checked against
 // the manifest's size and SHA-256 before anything uses it, and a module whose hash the loader
 // already holds is not downloaded again, so a save fetches only what changed.
-package so.oxy.bloom.atrium
+package so.oxy.bloom.go
 
 import java.net.HttpURLConnection
 import java.security.MessageDigest
 
-/** `atrium://host:port/session#token`, what the QR code and the pasted link hold. */
-class AtriumLink(val host: String, val port: Int, val session: String, val token: String) {
+/** `bloomgo://host:port/session#token`, what the QR code and the pasted link hold. */
+class BloomGoLink(val host: String, val port: Int, val session: String, val token: String) {
   val baseUrl: String get() = "http://${if (host.contains(':')) "[$host]" else host}:$port"
 
   companion object {
@@ -23,54 +23,63 @@ class AtriumLink(val host: String, val port: Int, val session: String, val token
     private val SESSION = Regex("^[A-Za-z0-9_-]{1,128}$")
     private val TOKEN = Regex("^[A-Za-z0-9]{16,128}$")
 
-    fun parse(text: String): AtriumLink {
+    fun parse(text: String): BloomGoLink {
       val link = text.trim()
-      if (!link.startsWith("atrium://")) throw AtriumError("not an atrium:// link")
-      val parts = link.removePrefix("atrium://").split('#', limit = 2)
-      if (parts.size != 2) throw AtriumError("the link has no token")
+      if (!link.startsWith("bloomgo://")) throw BloomGoError("not an bloomgo:// link")
+      val parts = link.removePrefix("bloomgo://").split('#', limit = 2)
+      if (parts.size != 2) throw BloomGoError("the link has no token")
       val (before, token) = parts
-      if (!TOKEN.matches(token)) throw AtriumError("the link's token is not one this Atrium issues")
+      if (!TOKEN.matches(token)) throw BloomGoError("the link's token is not one this BloomGO issues")
       val slash = before.indexOf('/')
-      if (slash < 0) throw AtriumError("the link has no session")
+      if (slash < 0) throw BloomGoError("the link has no session")
       val authority = before.substring(0, slash)
       val session = before.substring(slash + 1)
-      if (!SESSION.matches(session)) throw AtriumError("the link's session is malformed")
+      if (!SESSION.matches(session)) throw BloomGoError("the link's session is malformed")
       val host: String
       val portText: String
       if (authority.startsWith("[")) {
         val close = authority.indexOf(']')
-        if (close < 0 || authority.getOrNull(close + 1) != ':') throw AtriumError("the link's address is malformed")
+        if (close < 0 || authority.getOrNull(close + 1) != ':') throw BloomGoError("the link's address is malformed")
         host = authority.substring(1, close)
         portText = authority.substring(close + 2)
-        if (!IPV6.matches(host)) throw AtriumError("the link's host is malformed")
+        if (!IPV6.matches(host)) throw BloomGoError("the link's host is malformed")
       } else {
         val colon = authority.lastIndexOf(':')
-        if (colon < 0) throw AtriumError("the link has no port")
+        if (colon < 0) throw BloomGoError("the link has no port")
         host = authority.substring(0, colon)
         portText = authority.substring(colon + 1)
-        if (!HOST.matches(host)) throw AtriumError("the link's host is malformed")
+        if (!HOST.matches(host)) throw BloomGoError("the link's host is malformed")
       }
-      val port = portText.toIntOrNull()?.takeIf { it in 1..65535 } ?: throw AtriumError("the link's port is not a port")
-      return AtriumLink(host, port, session, token)
+      val port = portText.toIntOrNull()?.takeIf { it in 1..65535 } ?: throw BloomGoError("the link's port is not a port")
+      return BloomGoLink(host, port, session, token)
     }
   }
 }
 
 /** A project that checked out: its manifest and each module's bytes by name. */
-class AtriumBundle(val manifest: AtriumManifest, val modules: Map<String, ByteArray>, val etag: String?)
+class BloomGoBundle(val manifest: BloomGoManifest, val modules: Map<String, ByteArray>, val etag: String?)
+
+/**
+ * Who is asking, which `bloom run go` shows in the developer's terminal ("Pixel 10 Pro (android)"):
+ * the name the person gave the device or its model, and `android` or `ios`. It is sent with the
+ * poll only, lives in the server's memory while the poll is open and is never written anywhere.
+ */
+class BloomGoDevice(val name: String, val platform: String)
 
 /** What `/poll` said: the server's revision, and whether its last compile failed (and why). */
-class AtriumPoll(val revision: Long, val failing: Boolean, val error: String?)
+class BloomGoPoll(val revision: Long, val failing: Boolean, val error: String?)
 
-class AtriumLoader(
-  val link: AtriumLink,
-  private val supported: Long = ATRIUM_RUNTIME,
+class BloomGoLoader(
+  val link: BloomGoLink,
+  private val supported: Long = BLOOMGO_RUNTIME,
   private val connectTimeoutMs: Int = 5_000,
   private val readTimeoutMs: Int = 15_000,
   /** How long a poll may wait: longer than the server's 25 seconds. */
   private val pollTimeoutMs: Int = 35_000,
+  /** Named in every poll, so the developer's terminal can say who is connected. */
+  private val device: BloomGoDevice? = null,
 ) {
-  private var held: AtriumBundle? = null
+  private var held: BloomGoBundle? = null
   private val byHash = HashMap<String, ByteArray>()
 
   /** How many module downloads this loader has made (for tests and the project bar). */
@@ -84,7 +93,7 @@ class AtriumLoader(
     val connection = try {
       url.openConnection() as HttpURLConnection
     } catch (e: java.io.IOException) {
-      throw AtriumError("cannot open ${link.host}:${link.port}: ${e.message}")
+      throw BloomGoError("cannot open ${link.host}:${link.port}: ${e.message}")
     }
     try {
       connection.requestMethod = "GET"
@@ -97,13 +106,13 @@ class AtriumLoader(
       val code = try {
         connection.responseCode
       } catch (e: java.io.IOException) {
-        throw AtriumError("cannot reach ${link.host}:${link.port}: ${e.message}")
+        throw BloomGoError("cannot reach ${link.host}:${link.port}: ${e.message}")
       }
       val stream = if (code in 200..299) connection.inputStream else connection.errorStream
       val body = stream?.use { readLimited(it, limit) } ?: ByteArray(0)
       return Reply(code, body, connection.getHeaderField("ETag"))
     } catch (e: java.io.IOException) {
-      throw AtriumError("lost ${link.host}:${link.port}: ${e.message}")
+      throw BloomGoError("lost ${link.host}:${link.port}: ${e.message}")
     } finally {
       connection.disconnect()
     }
@@ -117,11 +126,13 @@ class AtriumLoader(
       val n = input.read(buffer)
       if (n < 0) break
       total += n
-      if (total > limit) throw AtriumError("the server sent more than $limit bytes")
+      if (total > limit) throw BloomGoError("the server sent more than $limit bytes")
       out.write(buffer, 0, n)
     }
     return out.toByteArray()
   }
+
+  private fun form(text: String): String = java.net.URLEncoder.encode(text, "UTF-8")
 
   private fun refuse(path: String, reply: Reply): Nothing {
     val why = when (reply.code) {
@@ -130,20 +141,20 @@ class AtriumLoader(
       404 -> "$path is not there: the project may have been rebuilt"
       else -> "the server answered ${reply.code}"
     }
-    throw AtriumError(why)
+    throw BloomGoError(why)
   }
 
   /**
    * Fetches the manifest and every module not already held, and checks them. The same revision as
-   * the last call comes back from memory (the server's 304). Throws [AtriumError] with the first
+   * the last call comes back from memory (the server's 304). Throws [BloomGoError] with the first
    * thing wrong; the bundle held before stays.
    */
-  fun load(): AtriumBundle {
+  fun load(): BloomGoBundle {
     val previous = held
     val reply = get("/manifest.json", 1L shl 20, readTimeoutMs, previous?.etag)
     if (reply.code == 304 && previous != null) return previous
     if (reply.code != 200) refuse("/manifest.json", reply)
-    val manifest = parseAtriumManifest(reply.body, supported)
+    val manifest = parseBloomGoManifest(reply.body, supported)
     val modules = LinkedHashMap<String, ByteArray>()
     for (m in manifest.modules) {
       val cached = byHash[m.sha256]
@@ -151,20 +162,20 @@ class AtriumLoader(
       modules[m.name] = bytes
     }
     byHash.keys.retainAll(manifest.modules.map { it.sha256 }.toSet())
-    val bundle = AtriumBundle(manifest, modules, reply.etag)
+    val bundle = BloomGoBundle(manifest, modules, reply.etag)
     held = bundle
     return bundle
   }
 
-  private fun fetchModule(m: AtriumModule): ByteArray {
+  private fun fetchModule(m: BloomGoModule): ByteArray {
     val reply = get("/" + m.path, m.size + 1, readTimeoutMs)
     if (reply.code != 200) refuse("module `${m.name}`", reply)
     downloads++
     if (reply.body.size.toLong() != m.size) {
-      throw AtriumError("module `${m.name}`: ${reply.body.size} bytes, the manifest says ${m.size}")
+      throw BloomGoError("module `${m.name}`: ${reply.body.size} bytes, the manifest says ${m.size}")
     }
     val sha = MessageDigest.getInstance("SHA-256").digest(reply.body).joinToString("") { "%02x".format(it) }
-    if (sha != m.sha256) throw AtriumError("module `${m.name}`: its hash is not the manifest's: refused")
+    if (sha != m.sha256) throw BloomGoError("module `${m.name}`: its hash is not the manifest's: refused")
     byHash[m.sha256] = reply.body
     return reply.body
   }
@@ -173,14 +184,15 @@ class AtriumLoader(
    * Waits until the server's revision is above `revision` (or its compile status changes from
    * `failing`), up to the server's long-poll window, and says what it is.
    */
-  fun poll(revision: Long, failing: Boolean = false): AtriumPoll {
-    val reply = get("/poll?rev=$revision" + if (failing) "&error=1" else "", 64L * 1024, pollTimeoutMs)
+  fun poll(revision: Long, failing: Boolean = false): BloomGoPoll {
+    val query = "rev=$revision" + (if (failing) "&error=1" else "") + (device?.let { "&device=${form(it.name)}&platform=${form(it.platform)}" } ?: "")
+    val reply = get("/poll?$query", 64L * 1024, pollTimeoutMs)
     if (reply.code != 200) refuse("/poll", reply)
     @Suppress("UNCHECKED_CAST")
-    val body = AtriumJson.parse(String(reply.body, Charsets.UTF_8)) as? Map<String, Any?>
-      ?: throw AtriumError("the poll answer is not a JSON object")
-    return AtriumPoll(
-      revision = body["revision"] as? Long ?: throw AtriumError("the poll answer has no revision"),
+    val body = BloomGoJson.parse(String(reply.body, Charsets.UTF_8)) as? Map<String, Any?>
+      ?: throw BloomGoError("the poll answer is not a JSON object")
+    return BloomGoPoll(
+      revision = body["revision"] as? Long ?: throw BloomGoError("the poll answer has no revision"),
       failing = body["failing"] as? Boolean ?: false,
       error = body["error"] as? String,
     )
