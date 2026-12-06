@@ -30,6 +30,8 @@ export interface BloomElement extends HTMLElement {
   $control?: BloomElement;
   /** What it took from the environment, by own modifier: each stops when its chain names its own. */
   $inherited?: Record<string, () => void>;
+  /** A `.onPress` of its own is on it (a `.onDoubleTap` then holds its single tap for the double-tap window). */
+  $press?: boolean;
 }
 
 /** Gives `e` its own modifiers; a node of `kind` then takes the built-in values set above it. */

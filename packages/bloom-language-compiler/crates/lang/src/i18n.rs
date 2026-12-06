@@ -519,6 +519,19 @@ impl Lowering<'_> {
     }
 }
 
+/// Whether a view of `file` reads `@Environment(\.locale)`: the DOM renderer draws it from the standard library's
+/// locale observation (`observeLocalization`), which the module then imports.
+pub fn reads_locale(file: &File) -> bool {
+    file.items.iter().any(|item| {
+        let ItemKind::View(v) = &item.kind else { return false };
+        v.members.iter().any(|m| {
+            matches!(m, Member::State(s) if s.attr == StateAttr::Env
+                && matches!(&s.value.kind, ExprKind::KeyPath { path, .. }
+                    if path.first().is_some_and(|p| p.name == "locale")))
+        })
+    })
+}
+
 /// Lowers `file`'s localized strings against the catalogs of the package at `root`.
 /// Returns the standard library's names the file now uses (the lookup, the locale hook).
 pub fn lower(file: &mut File, root: &Path, diagnostics: &mut Vec<Diagnostic>) -> Vec<&'static str> {

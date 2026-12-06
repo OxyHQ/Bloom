@@ -322,6 +322,35 @@ and End jump, Enter and Space choose. Choosing closes it unless the row keeps it
 Tab and a press outside (which goes no further) close it, and focus goes back to the trigger.
 `.presented($open)` binds whether it is open. `Submenu` and `.actions` are B0960 for now.
 
+**What a whole app needs** (Mention's web, `docs/bloom-gaps/g15-dom-web.md` in Mention): the same `.bloom` that
+builds for Android builds for the web with no patch, so a piece Kotlin draws is drawn here with the same model.
+
+- `@Environment(\.locale)` is the standard library's `Locale` of the language strings are shown in (`Locale.prefer`,
+  else the device's), observed as `String(localized:)` is, so a change of language draws the places that read it.
+- An `@Observable` model is subscribed for the fields the view reads of it, wherever the view binds it: a member or a
+  prop, a body `let`, an `if let`, a `for` row's item. A model only a handler or a method reads is read when it runs.
+- A text's `.underline()`, `.strikethrough()` (both together draw both) and `.italic()`, its `.textShadow`; a wrapping
+  stack's `.horizontalSpacing` and `.verticalSpacing` (CSS `column-gap` and `row-gap`; `.spacing` is both);
+  `.position({ top:, leading: … })`, out of the flow and measured from the parent stack (a stack is positioned);
+  `.cursor`; `.pressFade(n)`, the view's own press at that opacity while pressed (`:active`, no script);
+  `.inverted()` on a button (the text colour as fill, the background as label); `.onDoubleTap`, which holds a
+  `.onPress` on the same view back for the double-tap window (300 ms) so the two are one gesture.
+- `.scrollLinked(over:scale:x:y:opacity:anchor:)` is a CSS scroll-driven animation (`animation-timeline:
+  scroll(nearest)`): the browser runs it off the main thread and nothing reads a scroll position. A browser without
+  scroll timelines leaves the view at the identity, as Android does with no enclosing scroll.
+- `.when(.lg) { v in v.hidden() }` is the width condition, the same on both backends: a media query on the web
+  (`bl-v-lg-width`: the variant's values as custom properties and one `!important` rule per breakpoint and property),
+  the window's width in dp on Android (`Environment.windowWidthDp`). The app's own boolean and `.web` hold as the view
+  renders. A scheme or a state (`.dark`, `.hovered`) is B0960. This is what BloomUI's `AppShell` is made of: one shell
+  (`.docked`, `.centered`; [ADR 0006](adr/0006-app-shell.md)) whose bottom bar exists only below `lg`.
+- `IconCircle`, `ButtonGroup` and `ListItem` (`.prefix`, `.content`, `.supporting`, `.trailing`, `.density`…) are drawn as
+  Kotlin draws them (`rows.ts`); the `"avatar"` tab icon is a disc the bar draws; `defineTokens` bundles.
+- Still B0960 or a failed bundle, for Mention's whole web: `AvatarGroup` (drawn in `claude/avatars`, PR #1698, with the agent
+  avatars it builds on), `VideoPlayer` and `Video` (the std's player pool, `@oxy.so/bloom-language/video-view`), the post row's
+  `ActionBar`/`Action`/`.countFormat`, `Text(..runs)`, `.autoplay`, `.screenBackground`, the islands, and a session (OxyHost is Android's).
+- The CSS of a piece is in the page only when it draws the piece (`/*needs:bl-…*/`): `.pressFade`, `.inverted` and
+  `.scrollLinked` ship nothing to a page that does not use them.
+
 What the runtime does not draw yet is **B0960**, naming the node or modifier; what has no meaning
 without React (a TS hook, a TS component, an `@Observable` model read in a view) is **B0961**:
 coverage is measurable, and nothing falls back silently. During the migration such a view is

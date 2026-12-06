@@ -107,6 +107,10 @@ pub(crate) const NODES: &[&str] = &[
     "ContextMenu",
     "AmbientField",
     "SuggestionStack",
+    // A card's and a list's rows and groups (`rows.ts`).
+    "IconCircle",
+    "ButtonGroup",
+    "ListItem",
 ];
 
 /// The standard library's views drawn with React alone, by their std file: a DOM view that calls one
@@ -176,12 +180,36 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "lines",
     "tracking",
     "textCase",
+    "underline",
+    "strikethrough",
+    "italic",
+    "textShadow",
+    // A wrapping stack's gaps, a pinned view, a view that follows the scroll.
+    "horizontalSpacing",
+    "verticalSpacing",
+    "position",
+    "scrollLinked",
+    // A list row's own (`ListItem`) and a button group's (`ButtonGroup`).
+    "content",
+    "supporting",
+    "supportingLines",
+    "density",
+    "compactPadding",
+    "active",
+    "dividers",
+    "separated",
+    // A variant under a condition (`.when(.lg) { v in v.hidden() }`).
+    "when",
     // Interaction and accessibility.
     "onPress",
     "onLongPress",
+    "onDoubleTap",
     "hitSlop",
     "onHover",
     "allowsHitTesting",
+    "pressFade",
+    "cursor",
+    "inverted",
     "disabled",
     "role",
     "label",
@@ -467,6 +495,12 @@ pub(super) struct DomView {
     /// Each `@Observable` model the view reads, through its observation (`model$observed()`):
     /// a read of a field it subscribed to runs again when that field is `$set`.
     observed: HashMap<LocalId, String>,
+    /// The models read while the view draws that are bound where it draws (a body `let`, an `if let`, a
+    /// row's item), with the fields it reads of each: subscribed where they are bound ([`Emitter::dom_observe_bound`]).
+    unbound: HashMap<LocalId, Vec<String>>,
+    /// The parameters of the `.when(…) { v in … }` closures being emitted: a modifier called on one is a method
+    /// of the variant's recorder (`v.hidden()`), not a modifier of a node.
+    variants: Vec<String>,
     /// The calls of a chain that sets the environment, and its node, by id: the environment's
     /// entries (a `$tN` constant) the views inside it are built under.
     provided: HashMap<ExprId, String>,
@@ -787,8 +821,11 @@ impl Emitter<'_> {
             }
             let member = info.props.contains(local) || info.members.iter().any(|m| m.contains(local));
             if !member {
-                let span = self.ck.locals[*local].span;
-                self.dom_unsupported(span, "an `@Observable` model bound in the body (hold it in a member)");
+                // A model bound where the view draws (a body `let`, an `if let`, a row's item) is subscribed
+                // there; one only a handler reads (a method's `if let p = player`) is read when it runs.
+                if !fields.is_empty() && self.ck.observed_drawn.contains(&(index, *local)) {
+                    self.dom.as_mut().expect("the view").unbound.insert(*local, fields.clone());
+                }
                 continue;
             }
             observe(self, *local, fields);
@@ -802,6 +839,19 @@ impl Emitter<'_> {
             .find_map(|s| if let StmtKind::Expr(e) = &s.kind { Some(e) } else { None });
         let mut drawn = Frag::of("null");
         let mut kids = self.dom_children(&v.body.stmts);
+        let left: Vec<LocalId> = {
+            let mut left: Vec<LocalId> =
+                self.dom.as_ref().expect("the view").unbound.keys().copied().collect();
+            left.sort_unstable();
+            left
+        };
+        for local in left {
+            let span = self.ck.locals[local].span;
+            self.dom_unsupported(
+                span,
+                "an `@Observable` model bound by a pattern or a closure (hold it in a member, a body `let`, an `if let` or a `for` row)",
+            );
+        }
         if kids.len() == 1 {
             drawn = kids.pop().expect("one");
         } else if !kids.is_empty() {
@@ -960,6 +1010,24 @@ impl Emitter<'_> {
                         self.push_stmt(Frag::at(state.span, format!("const {name} = {getter}();")));
                         self.dom.as_mut().expect("the view").getters.insert(local);
                     }
+                    // `@Environment(\.locale)`: the standard library's `Locale` of the one strings are shown
+                    // in (the app's `Locale.prefer`, else the device's), as Kotlin's `Environment.localeIdentifier`:
+                    // the same observation `String(localized:)` draws from, so a change of language draws the
+                    // places that read it again.
+                    StateAttr::Env if self.locale_key(state) => {
+                        let observe = self.dom_import("$observe");
+                        let derive = self.dom_import("$derive");
+                        self.push_stmt(Frag::at(
+                            state.span,
+                            format!(
+                                "const {name}$id = {observe}(($prev, $onChange) => observeLocalization($onChange, $prev));"
+                            ),
+                        ));
+                        self.push_stmt(Frag::of(format!(
+                            "const {name} = {derive}(() => ({{ identifier: {name}$id() }}));"
+                        )));
+                        self.dom.as_mut().expect("the view").getters.insert(local);
+                    }
                     // `@Environment(\.k)`: the value set above where the view is built (`$provide`),
                     // a getter read `x()`, so a reactive value reaches what reads it.
                     StateAttr::Env => {
@@ -983,9 +1051,15 @@ impl Emitter<'_> {
                                 member_path(&values, &path[0].name)
                             }
                             _ => {
+                                let key = match &state.value.kind {
+                                    ExprKind::KeyPath { path, .. } => {
+                                        path.iter().map(|p| p.name.as_str()).collect::<Vec<_>>().join(".")
+                                    }
+                                    _ => String::from("?"),
+                                };
                                 self.dom_unsupported(
                                     state.value.span,
-                                    "this `@Environment` value (`\\.locale`)",
+                                    format!("this `@Environment` value (`\\.{key}`)"),
                                 );
                                 return;
                             }
@@ -1013,9 +1087,44 @@ impl Emitter<'_> {
         }
     }
 
+    /// The subscription of an `@Observable` model bound where the view draws (a body `let`, an `if let`, a
+    /// `for` row's item): `const x$observed = $observed(() => x, [fields])`, every read of it after through it,
+    /// as a member's. `None` when the view reads nothing of it, or only in a handler.
+    fn dom_observe_bound(
+        &mut self,
+        local: LocalId,
+        name: Option<&str>,
+        read: Option<String>,
+    ) -> Option<(String, String)> {
+        let fields = self.dom.as_mut()?.unbound.remove(&local)?;
+        let read = read.or_else(|| self.dom_local(local)).unwrap_or_else(|| self.bound_local_name(local));
+        let observation = match name {
+            Some(name) => format!("{name}$observed"),
+            None => self.temp(),
+        };
+        let function = self.dom_import("$observed");
+        let fields: Vec<String> = fields.iter().map(|f| format!("{f:?}")).collect();
+        let line = format!("const {observation} = {function}(() => {read}, [{}]);", fields.join(", "));
+        self.dom.as_mut()?.observed.insert(local, format!("{observation}()"));
+        Some((observation, line))
+    }
+
     /// A `let` of a view (a member, or a line of its body): a computation when it reads something
     /// reactive, read `x()`; a constant otherwise.
     fn dom_let(&mut self, l: &LetStmt) {
+        self.dom_let_bound(l);
+        // A model the body binds is observed from here on.
+        if let PatternKind::Bind(name) = &l.pattern.kind
+            && let Some(local) = self.pattern_locals(&l.pattern).first().copied()
+        {
+            let name = self.bound_name(name);
+            if let Some((_, line)) = self.dom_observe_bound(local, Some(&name), None) {
+                self.push_stmt(Frag::of(line));
+            }
+        }
+    }
+
+    fn dom_let_bound(&mut self, l: &LetStmt) {
         let locals = self.pattern_locals(&l.pattern);
         // A view bound to a name is built where it is placed (`label()`), as React draws a node
         // where it is placed: under the environment there, once per place.
@@ -1544,6 +1653,13 @@ impl Emitter<'_> {
                         if value_reactive {
                             self.dom.as_mut().expect("the view").getters.insert(local);
                         }
+                        // A model it binds is observed: its reads go through the subscription.
+                        if let Some((observation, line)) =
+                            self.dom_observe_bound(local, None, Some(format!("{temp}()")))
+                        {
+                            self.push_stmt(Frag::of(line));
+                            self.aliases.insert(local, format!("{observation}()!"));
+                        }
                     }
                     tests.push(Frag::of(format!("({temp}() != null)")));
                 }
@@ -1657,9 +1773,23 @@ impl Emitter<'_> {
             [Stmt { kind: StmtKind::Expr(e), .. }] => self.dom_row_key(e),
             _ => None,
         };
+        // A row's item that is an `@Observable` model is subscribed in the row, for the fields it reads.
+        let observation = match &item.kind {
+            PatternKind::Bind(name) => self.local_at(name.span).and_then(|local| {
+                self.dom_observe_bound(local, None, Some(format!("{item_name}()"))).map(|(_, line)| line)
+            }),
+            _ => None,
+        };
         let row = self.dom_branch(&f.body.stmts);
         // `() => row` as `(item, index) => row`.
         let row_text = row.text.strip_prefix("() => ").map(str::to_string).unwrap_or(row.text.clone());
+        let row_text = match observation {
+            None => row_text,
+            Some(line) => match row_text.strip_prefix("{\n") {
+                Some(block) => format!("{{\n{line}\n{block}"),
+                None => format!("{{ {line} return {row_text}; }}"),
+            },
+        };
         let each = self.dom_import("$each");
         let mut out = Frag::at(span, format!("{each}("));
         out.f(Self::dom_thunk(prelude, iter));
@@ -1826,6 +1956,43 @@ impl Emitter<'_> {
                 if !MODIFIERS.contains(&name.name.as_str()) {
                     return Some(self.dom_unsupported(name.span, format!("`.{}`", name.name)));
                 }
+                // A modifier of a variant's chain (`v.hidden().frame(…)`): the recorder's method.
+                if self.dom_in_variant(receiver) {
+                    return Some(self.dom_variant_call(receiver, name, call));
+                }
+                if name.name == "when"
+                    && let Some(condition) = call.args.first().and_then(|a| match &a.value.kind {
+                        ExprKind::ImplicitMember(m) => Some(m.name.as_str()),
+                        ExprKind::Str { parts, .. } => match parts.as_slice() {
+                            [StrPart::Text(t)] => Some(t.as_str()),
+                            _ => None,
+                        },
+                        _ => None,
+                    })
+                    && matches!(condition, "dark" | "hovered" | "focused" | "pressed")
+                {
+                    return Some(self.dom_unsupported(
+                        call.callee.span,
+                        format!("`.when(.{condition})` (a breakpoint, a platform and the app's own boolean are drawn)"),
+                    ));
+                }
+                let variant_param = (name.name == "when")
+                    .then(|| {
+                        call.trailing
+                            .as_deref()
+                            .or_else(|| {
+                                call.args.get(1).and_then(|a| match &a.value.kind {
+                                    ExprKind::Closure(c) => Some(c),
+                                    _ => None,
+                                })
+                            })
+                            .and_then(|c| c.params.first())
+                            .map(|p| p.name.name.clone())
+                    })
+                    .flatten();
+                if let Some(param) = &variant_param {
+                    self.dom.as_mut().expect("the view").variants.push(param.clone());
+                }
                 let receiver = self.dom_receiver(receiver);
                 // A value for what is inside: its chain is built under `$provide`, which holds it.
                 if matches!(name.name.as_str(), "environment" | "controlSize" | "buttonStyle") {
@@ -1886,6 +2053,9 @@ impl Emitter<'_> {
                     } else {
                         values.push(self.closure(trailing));
                     }
+                }
+                if variant_param.is_some() {
+                    self.dom.as_mut().expect("the view").variants.pop();
                 }
                 if name.name == "sheet"
                     && let Some(open) = call.args.first()
@@ -2047,6 +2217,50 @@ impl Emitter<'_> {
         let provide = self.dom_import("$provide");
         let mut out = Frag::of(format!("{provide}({entries}, "));
         out.f(Self::dom_thunk(prelude, value)).s(")");
+        out
+    }
+
+    /// Whether `receiver`'s chain starts at the parameter of a `.when(…) { v in … }` closure being emitted.
+    fn dom_in_variant(&self, receiver: &Expr) -> bool {
+        let Some(dom) = &self.dom else { return false };
+        if dom.variants.is_empty() {
+            return false;
+        }
+        let mut at = receiver;
+        loop {
+            match &at.kind {
+                ExprKind::Paren(inner) => at = inner,
+                ExprKind::Call(c) => match &c.callee.kind {
+                    ExprKind::Field(inner, _) => at = inner,
+                    _ => return false,
+                },
+                ExprKind::Name(n) => return dom.variants.iter().any(|p| p == n),
+                _ => return false,
+            }
+        }
+    }
+
+    /// `v.frame(width: .full)` in a variant: `v.frame({ width: "full" })`, the recorder's method with its
+    /// positional arguments, then its labelled ones as one record.
+    fn dom_variant_call(&mut self, receiver: &Expr, name: &Ident, call: &Call) -> Frag {
+        let mut out = self.expr(receiver);
+        out.s(&format!(".{}", js_name(&name.name)));
+        let mut args: Vec<Frag> =
+            call.args.iter().filter(|a| a.label.is_none()).map(|a| self.expr(&a.value)).collect();
+        let labelled: Vec<&Arg> = call.args.iter().filter(|a| a.label.is_some()).collect();
+        if !labelled.is_empty() {
+            let entries: Vec<Frag> = labelled
+                .iter()
+                .map(|a| {
+                    let label = a.label.as_ref().expect("labelled");
+                    let mut entry = Frag::of(format!("{}: ", prop_key(&label.name)));
+                    entry.f(self.expr(&a.value));
+                    entry
+                })
+                .collect();
+            args.push(Frag::join(entries, ", ").wrap("{ ", " }"));
+        }
+        out.f(Frag::join(args, ", ").wrap("(", ")"));
         out
     }
 
@@ -2320,7 +2534,7 @@ mod tests {
         for node in super::NODES {
             assert!(words.contains(node), "`{node}` is not exported by src/dom/index.ts");
         }
-        let modifiers = ["modifiers.ts", "sheet.ts"]
+        let modifiers = ["modifiers.ts", "sheet.ts", "variants.ts"]
             .map(|file| std::fs::read_to_string(format!("{dir}/{file}")).expect(file));
         for name in super::MODIFIERS {
             if matches!(*name, "environment" | "buttonStyle") {
