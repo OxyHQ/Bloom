@@ -37,7 +37,7 @@ const screen = (route: { kind: string; [label: string]: unknown }) =>
   VStack(Text(`${route.kind}:${String(route.id ?? '')}|`));
 
 const panel = (o: PanelOptions, content: () => never) =>
-  navigationPanel(o.id, o.active, o.source, o.state, o.onChange, o.openPanel, content);
+  navigationPanel(o.id, o.active, o.source, o.state, o.onChange, o.openPanel, o.scroll, o.onScroll, content);
 
 const stacks = () => [...document.querySelectorAll<HTMLElement>('.bl-navigation-stack')];
 const front = (stack: number) =>

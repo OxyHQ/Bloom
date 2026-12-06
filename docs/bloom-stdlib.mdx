@@ -1053,12 +1053,44 @@ if Viewport.shared.regular { Menu(…) } else { Slider(…) }
 
 ```
 
-`regular` is a window at least 600 points wide (768 CSS pixels on the web) that is driven by a fine pointer on the web;
+`wide` is the window from `lg` (1024), where panels fit side by side (AppShell's docked sidebar, a Deck): a view that is one structure there and another below it reads
+it, so the other is never drawn (hidden) beside it. `regular` is a window at least 600 points wide (768 CSS pixels on the web) that is driven by a fine pointer on the web;
 anything else (a phone, a touch screen) is compact. It is observed: a view that reads it is drawn again when the window crosses.
 Android reads the width when the app starts; the web follows the window.
 
 ### `final class Viewport`
 
+
+## ColorPresets
+
+Bloom (theme): the colour presets by name, for an app that lets a person choose one (a Deck panel's base colour, an account's colour).
+
+```swift
+let offered = colorPresetNames().filter { name in !premiumColorPresetNames().contains(name) }
+Text("x").colorPreset(namedColorPreset(saved))
+
+```
+
+The lists are the theme's own (`APP_COLOR_NAMES`, `HANDLE_COLOR_NAMES`, `PREMIUM_COLOR_NAMES`), in the registry's order: a preset added or gated there is added or gated here,
+with nothing written twice. Who is *allowed* a preset is the app's rule (Mention lets a Deck panel wear any that is not premium): these are the data the rule reads. A preset
+that is in neither the handle nor the premium list is free. A name persisted is what `colorPresetNames` lists; `namedColorPreset(_:)` is how a stored name becomes the token
+`.colorPreset(…)` takes (none for a name no preset has any more: the view then inherits the colour around it).
+
+### `func colorPresets() -> [String]`
+
+Every preset's persisted name (`blue`, `forest-fire`), in the registry's order.
+
+### `func handleColorPresets() -> [String]`
+
+The presets only the account whose handle is their name may wear (`oxy` is @oxy's).
+
+### `func premiumColorPresets() -> [String]`
+
+The presets sold with a subscription.
+
+### `func namedColorPreset(_ name: String) -> ColorPreset?`
+
+The preset a persisted name stands for, or none when no preset has it.
 
 ## Pasteboard
 
@@ -2015,9 +2047,9 @@ The history of the stack this is called from, as plain data to save (`Navigation
 
 Opens `route` in a new panel of the host (a Deck's `openPanel`); `false`, and nothing opened, when the panel has no host that can.
 
-### `func NavigationPanel(id: String, active: (() -> Bool)? = none, source: String? = none, state: (() -> NavigationHistory?)? = none, onChange: ((NavigationHistory) -> Unit)? = none, openPanel: ((String) -> Unit)? = none, content: () -> View) -> View`
+### `func NavigationPanel(id: String, active: (() -> Bool)? = none, source: String? = none, state: (() -> NavigationHistory?)? = none, onChange: ((NavigationHistory) -> Unit)? = none, openPanel: ((String) -> Unit)? = none, scroll: (() -> [String: [Int]]?)? = none, onScroll: (([String: [Int]]) -> Unit)? = none, content: () -> View) -> View`
 
-A panel's stacks: every `NavigationStack` drawn in `content` keeps a history of its own (its screens, Back, Forward, scroll places), so the panels of a window navigate apart; without a panel a stack is the page's own, which the browser's history follows. Panels are for a shell that draws several (a Deck, a split).  - `id` names the panel (unique in the window, the same each time it is made again): it scopes its keys and scroll places. - `active` says whether the person is in this panel (a closure, read where the panel draws: a panel made again for each change would lose its screens). The active panel shows its screen in the browser's address bar and gets the browser's Back and Forward; the others never touch the address. - `source` is the path its stack starts from when it has no history yet (`/explore`); the app's root without one. - `state` and `onChange` keep the history where the host wants it. With `state` (a closure over the host's own state: a Deck's observable panel) the history is controlled: the stack draws what it returns and `onChange` asks to change it, so the host stores what it is given and the stack draws it back; `none` starts from `source`. With `onChange` alone the panel keeps its own history and tells the host each time (to save it). `NavigationHistory` is plain data. - `openPanel` opens a path in a new panel (the Deck's add): what `NavigationLink(…, newPanel: true)`, a ⌘/Ctrl-click on a link and `openInNewPanel(route)` call.  NavigationPanel(id: panel.id, active: { deck.active == panel.id }, source: panel.source, state: { panel.history }, onChange: { h in panel.history = h }, openPanel: { path in deck.add(path) }) { NavigationStack(root: Route.feed) { route in screen(route) } }
+A panel's stacks: every `NavigationStack` drawn in `content` keeps a history of its own (its screens, Back, Forward, scroll places), so the panels of a window navigate apart; without a panel a stack is the page's own, which the browser's history follows. Panels are for a shell that draws several (a Deck, a split).  - `id` names the panel (unique in the window, the same each time it is made again): it scopes its keys and scroll places. - `active` says whether the person is in this panel (a closure, read where the panel draws: a panel made again for each change would lose its screens). The active panel shows its screen in the browser's address bar and gets the browser's Back and Forward; the others never touch the address. - `source` is the path its stack starts from when it has no history yet (`/explore`); the app's root without one. - `state` and `onChange` keep the history where the host wants it. With `state` (a closure over the host's own state: a Deck's observable panel) the history is controlled: the stack draws what it returns and `onChange` asks to change it, so the host stores what it is given and the stack draws it back; `none` starts from `source`. With `onChange` alone the panel keeps its own history and tells the host each time (to save it). `NavigationHistory` is plain data. - `openPanel` opens a path in a new panel (the Deck's add): what `NavigationLink(…, newPanel: true)`, a ⌘/Ctrl-click on a link and `openInNewPanel(route)` call. - `scroll` and `onScroll` keep where each screen of the stack was scrolled to, by the entry's `key` (the pixels of each of its scrollers), where the host keeps the panel. `scroll` (a closure over the host's state) gives the places to put a screen back at when it is drawn, `none` for none held; `onScroll` is told all of them each time one is written (a screen left, the page hidden), so a reload, another device or another viewer's workspace restores them. Without `scroll` the session's own places are the ones restored. The DOM reads them; Android's stacks keep each screen's saved state by entry and read neither.  NavigationPanel(id: panel.id, active: { deck.active == panel.id }, source: panel.source, state: { panel.history }, onChange: { h in panel.history = h }, openPanel: { path in deck.add(path) }, scroll: { panel.places }, onScroll: { p in panel.places = p }) { NavigationStack(root: Route.feed) { route in screen(route) } }
 
 ## Dialogs
 

@@ -234,6 +234,12 @@ impl Env {
             {
                 return runtime("navigator.ts");
             }
+            // The standard library's colour presets are the runtime's own on the DOM (the engine's registry).
+            "./colors"
+                if importer.starts_with(".bloom/std/Bloom/") || importer.contains("/.bloom/std/Bloom/") =>
+            {
+                return runtime("theme.ts");
+            }
             _ => {}
         }
         if spec.starts_with("@oxy.so/bloom-language/router") {
@@ -1343,6 +1349,7 @@ mod tests {
             [".bloom/std/Bloom/Navigation.bloom", "App/packages/x/.bloom/std/Bloom/Navigation.bloom"]
         {
             assert_eq!(env.resolve(importer, "./routing"), Ok(Some("@rt/navigator.ts".into())), "{importer}");
+            assert_eq!(env.resolve(importer, "./colors"), Ok(Some("@rt/theme.ts".into())), "{importer}");
         }
         // The runtime's own imports stay inside it.
         assert_eq!(env.resolve("@rt/index.ts", "./core"), Ok(Some("@rt/core.ts".into())));

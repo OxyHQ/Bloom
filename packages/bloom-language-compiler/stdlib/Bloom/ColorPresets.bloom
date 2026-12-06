@@ -1,0 +1,28 @@
+// Bloom (theme): the colour presets by name, for an app that lets a person choose one (a Deck panel's base colour, an account's colour).
+//
+//     let offered = colorPresetNames().filter { name in !premiumColorPresetNames().contains(name) }
+//     Text("x").colorPreset(namedColorPreset(saved))
+//
+// The lists are the theme's own (`APP_COLOR_NAMES`, `HANDLE_COLOR_NAMES`, `PREMIUM_COLOR_NAMES`), in the registry's order: a preset added or gated there is added or gated here,
+// with nothing written twice. Who is *allowed* a preset is the app's rule (Mention lets a Deck panel wear any that is not premium): these are the data the rule reads. A preset
+// that is in neither the handle nor the premium list is free. A name persisted is what `colorPresetNames` lists; `namedColorPreset(_:)` is how a stored name becomes the token
+// `.colorPreset(…)` takes (none for a name no preset has any more: the view then inherits the colour around it).
+
+extern module "./colors" {
+  private func colorPresetNames() -> [String]
+  private func handleColorPresetNames() -> [String]
+  private func premiumColorPresetNames() -> [String]
+  private func colorPresetNamed(_ name: String) -> ColorPreset?
+}
+
+/// Every preset's persisted name (`blue`, `forest-fire`), in the registry's order.
+public func colorPresets() -> [String] { colorPresetNames() }
+
+/// The presets only the account whose handle is their name may wear (`oxy` is @oxy's).
+public func handleColorPresets() -> [String] { handleColorPresetNames() }
+
+/// The presets sold with a subscription.
+public func premiumColorPresets() -> [String] { premiumColorPresetNames() }
+
+/// The preset a persisted name stands for, or none when no preset has it.
+public func namedColorPreset(_ name: String) -> ColorPreset? { colorPresetNamed(name) }

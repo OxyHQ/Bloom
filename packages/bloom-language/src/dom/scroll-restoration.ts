@@ -7,8 +7,19 @@
  *
  * A panel's stack (`NavigationPanel`) has places of its own, apart from the page's and from every other panel's, by the panel's id and the entry's key: they are kept in memory
  * and in the session's storage under the panel (the page's history entry is the address bar's owner's, not the panel's), so a panel remade (a reload, a Deck that restores) comes back to them.
+ *
+ * A host that keeps the panel (a Deck's workspace, saved for each viewer and synced) owns the places instead (`PlaceHost`): it is told each time they are written (a screen left,
+ * the page hidden) and is where a screen is put back from, so what a reload, another device or another viewer's workspace holds is what is restored.
  */
-type Places = Record<string, readonly number[]>;
+export type Places = Record<string, readonly number[]>;
+
+/** A host that keeps a panel's places (`NavigationPanel`'s `scroll:` and `onScroll:`). */
+export interface PlaceHost {
+  /** The places the host holds for the panel, read each time a screen is drawn (the host's own state, so a workspace swapped for another's is the places restored); `undefined`: none held. */
+  readonly places?: (() => Places | undefined) | undefined;
+  /** The places were written (a screen was left, the page is being hidden): what the host saves. */
+  readonly changed?: ((places: Places) => void) | undefined;
+}
 
 const KEY = 'bloomScroll';
 const scrollers = (screen: Element) =>
@@ -51,7 +62,51 @@ function heldByPanel(scope: string): Places {
   }
 }
 
-export function scrollPlaces(scope?: string): ScrollPlaces {
+/** How long a place waits for content that is still arriving (a feed being read) before it is given up, in milliseconds. */
+const RESTORE_WAIT = 8000;
+
+/**
+ * Writes a screen's places into its scrollers. A list may not be there yet or may still be loading, and rows off screen are laid out as they are reached, so a place the box
+ * cannot hold yet is written again, one frame after the screen's tree changes (event driven: nothing is polled while it scrolls), until the box holds it, the person takes the scroll
+ * (the wheel, a touch, a key, a press), the screen goes, or `RESTORE_WAIT` has passed.
+ */
+function restore(screen: Element, tops: readonly number[]): void {
+  const write = (): boolean => {
+    const boxes = scrollers(screen);
+    let done = true;
+    tops.forEach((top, i) => {
+      const box = boxes[i];
+      if (!box) {
+        done = false;
+        return;
+      }
+      box.scrollTop = top;
+      if (Math.abs(box.scrollTop - top) > 1) done = false;
+    });
+    return done;
+  };
+  if (write()) return;
+  let frame = 0;
+  const taken = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+  const observer = new MutationObserver(() => {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      if (!screen.isConnected || write()) stop();
+    });
+  });
+  const timer = setTimeout(() => stop(), RESTORE_WAIT);
+  function stop(): void {
+    observer.disconnect();
+    clearTimeout(timer);
+    if (frame) cancelAnimationFrame(frame);
+    for (const type of taken) screen.removeEventListener(type, stop);
+  }
+  for (const type of taken) screen.addEventListener(type, stop, { passive: true, once: true });
+  observer.observe(screen, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
+}
+
+export function scrollPlaces(scope?: string, host?: PlaceHost): ScrollPlaces {
   let places: Places;
   if (scope === undefined) places = shared ??= held();
   else {
@@ -60,30 +115,24 @@ export function scrollPlaces(scope?: string): ScrollPlaces {
     places = found;
   }
   const place = (screen: Element) => scrollers(screen).map((e) => Math.round(e.scrollTop));
+  // A screen's place is written here and told to the host: which, when it holds the places, adds it to the ones it holds (not to what another workspace left in this session).
+  const write = (screen: Element, key: string) => {
+    const tops = place(screen);
+    places[key] = tops;
+    host?.changed?.(host.places ? { ...(host.places() ?? {}), [key]: tops } : { ...places });
+  };
   return {
     leave(screen, key) {
-      if (screen && key !== undefined) places[key] = place(screen);
+      if (screen && key !== undefined) write(screen, key);
     },
     enter(screen, key) {
-      const tops = places[key];
+      // The host's places, when it keeps them, are the only ones: they are what its workspace holds, whatever this session left.
+      const tops = (host?.places ? host.places() ?? {} : places)[key];
       if (!tops || tops.every((top) => top === 0)) return;
-      let frames = 0;
-      const restore = () => {
-        const boxes = scrollers(screen);
-        let done = true;
-        tops.forEach((top, i) => {
-          const box = boxes[i];
-          if (!box) return;
-          box.scrollTop = top;
-          if (Math.abs(box.scrollTop - top) > 1) done = false;
-        });
-        // Rows off screen are laid out as they are reached: write again while the place is still out of what the box can scroll to.
-        if (!done && frames++ < 6) requestAnimationFrame(restore);
-      };
-      requestAnimationFrame(restore);
+      requestAnimationFrame(() => restore(screen, tops));
     },
     persist(screen, key) {
-      if (screen && key !== undefined) places[key] = place(screen);
+      if (screen && key !== undefined) write(screen, key);
       if (scope !== undefined) {
         try {
           globalThis.sessionStorage?.setItem(storageKey(scope), JSON.stringify(places));

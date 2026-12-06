@@ -678,7 +678,7 @@ export interface ValueModifiers {
   contentClearance: SpaceToken;
   navigationScope: NavigationScope;
   tabBarStyle: 'glass' | 'bare';
-  colorPreset: ColorPreset;
+  colorPreset: ColorPreset | undefined;
   seed: string;
   screenActive: boolean;
   replacesBottomBar: boolean;
@@ -2995,7 +2995,7 @@ export class Node {
   tabBarStyle(value: 'glass' | 'bare'): Node {
     return this.set('tabBarStyle', value);
   }
-  colorPreset(value: ColorPreset): Node {
+  colorPreset(value: ColorPreset | undefined): Node {
     return this.set('colorPreset', value);
   }
   seed(value: string): Node {
@@ -4921,9 +4921,9 @@ export interface ScreenModifiers<Self> {
   /**
    * The screen's own colour recipe, one of Bloom's presets (Bloom `Screen`'s
    * `colorPreset`): its content, its panel and the shell around it, restored
-   * when it leaves.
+   * when it leaves. `undefined` takes none: the view is drawn in the colour around it.
    */
-  colorPreset(value: ColorPreset): Self;
+  colorPreset(value: ColorPreset | undefined): Self;
   /**
    * The screen's colours from one RGB seed (`#rrggbb`, Bloom `Screen`'s `seed`,
    * a colour the person chose): over `colorPreset`, the roles from Bloom's colour engine.

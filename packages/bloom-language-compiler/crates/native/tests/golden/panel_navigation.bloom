@@ -18,6 +18,7 @@ public struct Page: View {
 public struct Panels: View {
   @State private var active = "a"
   @State private var saved: NavigationHistory? = none
+  @State private var places: [String: [Int]]? = none
 
   public var body: some View {
     NavigationPanel(
@@ -27,6 +28,8 @@ public struct Panels: View {
       state: { saved },
       onChange: { h in saved = h },
       openPanel: { path in active = path },
+      scroll: { places },
+      onScroll: { p in places = p },
     ) {
       NavigationStack(root: Route.home) { route in Page() }
     }

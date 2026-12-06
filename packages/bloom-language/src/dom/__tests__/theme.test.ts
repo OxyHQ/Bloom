@@ -1,5 +1,11 @@
 /** @jest-environment jsdom */
 import { $signal, m$colorPreset, m$colorScope, m$seed, Text, VStack } from '../index';
+import {
+  colorPresetNamed,
+  colorPresetNames,
+  handleColorPresetNames,
+  premiumColorPresetNames,
+} from '../theme';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -150,5 +156,24 @@ describe('a screen’s colour', () => {
     host.remove();
     await settle();
     expect(scope(deck)).not.toBe(orange);
+  });
+});
+
+describe('the presets by name', () => {
+  it("are the theme's registry, with who may wear which", () => {
+    const names = colorPresetNames();
+    expect(names.slice(0, 3)).toEqual(['teal', 'blue', 'green']);
+    expect(names).toContain('forest-fire');
+    expect(handleColorPresetNames()).toEqual(['oxy', 'faircoin', 'gemies']);
+    expect(premiumColorPresetNames()).toEqual(['mono']);
+    // The lists are the registry's own names: a gated preset is one of them.
+    for (const gated of [...handleColorPresetNames(), ...premiumColorPresetNames()]) expect(names).toContain(gated);
+  });
+
+  it('turn a persisted name into the preset, and a name no preset has into none', () => {
+    expect(colorPresetNamed('forest-fire')).toBe('forest-fire');
+    expect(colorPresetNamed('blue')).toBe('blue');
+    expect(colorPresetNamed('constructor')).toBeUndefined();
+    expect(colorPresetNamed('no-such-colour')).toBeUndefined();
   });
 });

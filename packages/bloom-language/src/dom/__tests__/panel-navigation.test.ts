@@ -50,7 +50,7 @@ const screen = (route: { kind: string; [label: string]: unknown }) =>
 
 /** `NavigationPanel(...)` as the compiled call passes it: positional values. */
 const panel = (o: PanelOptions, content: () => never) =>
-  navigationPanel(o.id, o.active, o.source, o.state, o.onChange, o.openPanel, content);
+  navigationPanel(o.id, o.active, o.source, o.state, o.onChange, o.openPanel, o.scroll, o.onScroll, content);
 
 const stacks = () => [...document.querySelectorAll<HTMLElement>('.bl-navigation-stack')];
 const text = (panel: number) =>
@@ -483,6 +483,95 @@ describe('the scroll of a panel is its own', () => {
     } finally {
       w.dispose();
       style.remove();
+    }
+  });
+});
+
+describe('a host that keeps the places of a panel (`scroll:`, `onScroll:`)', () => {
+  const style = document.createElement('style');
+  beforeEach(() => {
+    style.textContent = '.bl-scroll { overflow-y: auto; }';
+    document.head.appendChild(style);
+  });
+  afterEach(() => style.remove());
+  const scroller = (panel: number) => stacks()[panel]!.querySelector<HTMLElement>('.bl-scroll')!;
+
+  it('is told the place of a screen when it is left, with the others the host holds, and it is the host that is restored from', async () => {
+    const told: Record<string, readonly number[]>[] = [];
+    // The workspace holds a place for the root of panel `a` already (a reload, another device).
+    let held: Record<string, readonly number[]> | undefined = { 'a-0': [90] };
+    const w = window2({
+      scroll: () => held,
+      onScroll: (places) => {
+        told.push(places);
+        held = places;
+      },
+    });
+    try {
+      await settle();
+      for (let i = 0; i < 8; i++) await frame();
+      // The root is drawn where the host's workspace says (90), not where the session left it (nothing).
+      expect(scroller(0).scrollTop).toBe(90);
+      scroller(0).scrollTop = 150;
+      touch(0);
+      navigationPush({ kind: 'c', id: '1' });
+      await settle();
+      expect(told.at(-1)).toEqual({ 'a-0': [150] });
+      navigationBack();
+      await settle();
+      for (let i = 0; i < 8; i++) await frame();
+      expect(scroller(0).scrollTop).toBe(150);
+      // Panel `b` has no host: its places are the session's, and nothing is told about them.
+      scroller(1).scrollTop = 30;
+      touch(1);
+      navigationPush({ kind: 'c', id: '2' });
+      await settle();
+      expect(told.every((places) => !('b-0' in places))).toBe(true);
+    } finally {
+      w.dispose();
+    }
+  });
+
+  it("restores from another workspace's places when the host's change (a viewer, a synced device), not from what this session left", async () => {
+    let held: Record<string, readonly number[]> | undefined = { 'a-0': [100] };
+    const w = window2({ scroll: () => held, onScroll: (places) => (held = places) });
+    try {
+      await settle();
+      scroller(0).scrollTop = 100;
+      touch(0);
+      navigationPush({ kind: 'c', id: '1' });
+      await settle();
+      // The viewer changed: the workspace they have holds 20 for the root, and the places this session left are not theirs.
+      held = { 'a-0': [20] };
+      navigationBack();
+      await settle();
+      for (let i = 0; i < 8; i++) await frame();
+      expect(scroller(0).scrollTop).toBe(20);
+      // The next place written goes onto theirs, not onto the other viewer's.
+      scroller(0).scrollTop = 35;
+      navigationPush({ kind: 'c', id: '3' });
+      await settle();
+      expect(held).toMatchObject({ 'a-0': [35] });
+    } finally {
+      w.dispose();
+    }
+  });
+
+  it('is told once more when the page is hidden, for a reload to come back to it', async () => {
+    const told: Record<string, readonly number[]>[] = [];
+    const w = window2({ scroll: () => told.at(-1), onScroll: (places) => told.push(places) });
+    try {
+      await settle();
+      scroller(0).scrollTop = 70;
+      window.dispatchEvent(new Event('pagehide'));
+      expect(told.at(-1)).toEqual({ 'a-0': [70] });
+      scroller(0).scrollTop = 71;
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(told.at(-1)).toEqual({ 'a-0': [71] });
+    } finally {
+      Reflect.deleteProperty(document, 'visibilityState');
+      w.dispose();
     }
   });
 });

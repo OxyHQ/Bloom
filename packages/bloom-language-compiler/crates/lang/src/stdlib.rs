@@ -26,6 +26,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Storage.bloom", include_str!("../../../stdlib/Bloom/Storage.bloom")),
     ("Bundle.bloom", include_str!("../../../stdlib/Bloom/Bundle.bloom")),
     ("Viewport.bloom", include_str!("../../../stdlib/Bloom/Viewport.bloom")),
+    ("ColorPresets.bloom", include_str!("../../../stdlib/Bloom/ColorPresets.bloom")),
     ("Pasteboard.bloom", include_str!("../../../stdlib/Bloom/Pasteboard.bloom")),
     // `Pasteboard`'s native interface, which no module imports (`system-clipboard.ts` calls its
     // bridge), so a web build carries no TurboModule.
@@ -77,6 +78,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("system-clipboard.ts", include_str!("../../../stdlib/Bloom/system-clipboard.ts")),
     ("system-clipboard.web.ts", include_str!("../../../stdlib/Bloom/system-clipboard.web.ts")),
     ("routing.ts", include_str!("../../../stdlib/Bloom/routing.ts")),
+    // `ColorPresets.bloom`'s: the theme's preset lists (the DOM build reads the runtime's own, `theme.ts`).
+    ("colors.ts", include_str!("../../../stdlib/Bloom/colors.ts")),
     // Dialogs.bloom's: Bloom's surfaces (`@oxy.so/bloom/surfaces`).
     ("system-dialogs.ts", include_str!("../../../stdlib/Bloom/system-dialogs.ts")),
     // The DOM's: a card over a dimmed page, no React (a web bundler reads it as `system-dialogs.ts`).

@@ -440,6 +440,10 @@ enum class ColorPreset(val token: String) { teal("teal"), blue("blue"), green("g
 
 object BloomPresets {
   val names: List<String> = listOf("teal", "blue", "green", "yellow", "red", "purple", "pink", "sky", "orange", "mint", "oxy", "faircoin", "pumpkin", "gray", "brown", "peach", "rose", "mono", "grove", "ember", "merlot", "cobalt", "jade", "pine", "olive", "lagoon", "navy", "azure", "violet", "lavender", "plum", "cherry", "chocolate", "graphite", "forest-fire", "malachite-rush", "moss-voltage", "viridian-orbit", "acid-canopy", "pacific-flare", "reef-pulse", "electric-tide", "arctic-signal", "ultramarine-gold", "midnight-citrus", "persimmon-wave", "solar-flux", "paprika-current", "crimson-spark", "flamenco-sun", "saffron-depth", "clay-current", "bronze-neon", "copper-field", "umber-signal", "amethyst-current", "ruby-current", "orchid-flare", "garnet-acid", "indigo-ember", "raspberry-gold", "ink-orange", "charcoal-lime", "pewter-current", "gemies")
+  /** The presets only the account whose handle is their name may wear (`HANDLE_COLOR_NAMES`). */
+  val handleNames: List<String> = listOf("oxy", "faircoin", "gemies")
+  /** The presets sold with a subscription (`PREMIUM_COLOR_NAMES`). */
+  val premiumNames: List<String> = listOf("mono")
 
   /** The palette of `preset` (an `AppColorName`) in a scheme; none for an unknown preset. */
   fun palette(preset: String, dark: Boolean): BloomPalette? {

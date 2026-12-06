@@ -262,3 +262,21 @@ export function setSeed(target: HTMLElement, seed: string | undefined): void {
   ownColour.set(target, { ...ownColour.get(target), seed });
   applyColour(target);
 }
+
+// ---- the presets by name (`stdlib/Bloom/ColorPresets.bloom`) ----------------------------------------
+//
+// What an app needs to offer a colour: the registry's names in its order, who may wear which (the theme's `gate`), and the token a persisted name stands for. They are the
+// engine's own lists (`APP_COLOR_NAMES`, `HANDLE_COLOR_NAMES`, `PREMIUM_COLOR_NAMES`), so a preset added or gated there is one here with nothing written twice.
+
+/** Every preset's persisted name, in the registry's order. */
+export const colorPresetNames = (): string[] => [...engine.APP_COLOR_NAMES];
+
+/** The presets only the account whose handle is their name may wear. */
+export const handleColorPresetNames = (): string[] => [...engine.HANDLE_COLOR_NAMES];
+
+/** The presets sold with a subscription. */
+export const premiumColorPresetNames = (): string[] => [...engine.PREMIUM_COLOR_NAMES];
+
+/** The preset a persisted name stands for, which on the DOM is the name itself (`.colorPreset` takes it); none for a name that is no preset (one since removed). */
+export const colorPresetNamed = (name: string): string | undefined =>
+  (engine.APP_COLOR_NAMES as readonly string[]).includes(name) ? name : undefined;

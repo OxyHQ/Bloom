@@ -85,7 +85,7 @@ extern module "./routing" {
   private func navigationCanGoForward() -> Bool
   private func navigationHistorySnapshot() -> NavigationHistory
   private func navigationOpenPanel<R>(_ route: R) -> Bool
-  private func navigationPanel(_ id: String, _ active: (() -> Bool)?, _ source: String?, _ state: (() -> NavigationHistory?)?, _ onChange: ((NavigationHistory) -> Unit)?, _ openPanel: ((String) -> Unit)?, _ content: () -> View) -> View
+  private func navigationPanel(_ id: String, _ active: (() -> Bool)?, _ source: String?, _ state: (() -> NavigationHistory?)?, _ onChange: ((NavigationHistory) -> Unit)?, _ openPanel: ((String) -> Unit)?, _ scroll: (() -> [String: [Int]]?)?, _ onScroll: (([String: [Int]]) -> Unit)?, _ content: () -> View) -> View
 }
 
 /// An enum whose cases are the app's screens: `NavigationStack`'s routes.
@@ -199,11 +199,16 @@ public func openInNewPanel<R>(_ route: R) -> Bool { navigationOpenPanel(route) }
 ///   controlled: the stack draws what it returns and `onChange` asks to change it, so the host stores what it is given and the stack draws it back; `none` starts from
 ///   `source`. With `onChange` alone the panel keeps its own history and tells the host each time (to save it). `NavigationHistory` is plain data.
 /// - `openPanel` opens a path in a new panel (the Deck's add): what `NavigationLink(…, newPanel: true)`, a ⌘/Ctrl-click on a link and `openInNewPanel(route)` call.
+/// - `scroll` and `onScroll` keep where each screen of the stack was scrolled to, by the entry's `key` (the pixels of each of its scrollers), where the host keeps the panel. `scroll` (a closure over
+///   the host's state) gives the places to put a screen back at when it is drawn, `none` for none held; `onScroll` is told all of them each time one is written (a screen left, the page
+///   hidden), so a reload, another device or another viewer's workspace restores them. Without `scroll` the session's own places are the ones restored. The DOM reads them; Android's
+///   stacks keep each screen's saved state by entry and read neither.
 ///
 ///     NavigationPanel(id: panel.id, active: { deck.active == panel.id }, source: panel.source,
-///                     state: { panel.history }, onChange: { h in panel.history = h }, openPanel: { path in deck.add(path) }) {
+///                     state: { panel.history }, onChange: { h in panel.history = h }, openPanel: { path in deck.add(path) },
+///                     scroll: { panel.places }, onScroll: { p in panel.places = p }) {
 ///       NavigationStack(root: Route.feed) { route in screen(route) }
 ///     }
-public func NavigationPanel(id: String, active: (() -> Bool)? = none, source: String? = none, state: (() -> NavigationHistory?)? = none, onChange: ((NavigationHistory) -> Unit)? = none, openPanel: ((String) -> Unit)? = none, content: () -> View) -> View {
-  navigationPanel(id, active, source, state, onChange, openPanel, content)
+public func NavigationPanel(id: String, active: (() -> Bool)? = none, source: String? = none, state: (() -> NavigationHistory?)? = none, onChange: ((NavigationHistory) -> Unit)? = none, openPanel: ((String) -> Unit)? = none, scroll: (() -> [String: [Int]]?)? = none, onScroll: (([String: [Int]]) -> Unit)? = none, content: () -> View) -> View {
+  navigationPanel(id, active, source, state, onChange, openPanel, scroll, onScroll, content)
 }

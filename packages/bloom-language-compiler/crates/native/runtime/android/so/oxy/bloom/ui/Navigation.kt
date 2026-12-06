@@ -147,6 +147,9 @@ class PanelHost internal constructor(val id: String) {
   internal var state: (() -> NavigationHistory?)? = null
   internal var onChange: ((NavigationHistory) -> Unit)? = null
   internal var openPanel: ((String) -> Unit)? = null
+  /** The scroll places a host keeps (`NavigationPanel`'s `scroll:` and `onScroll:`); a stack here keeps each screen's saved state by entry, so neither is read yet. */
+  internal var scroll: (() -> Map<String, List<Long>>?)? = null
+  internal var onScroll: ((Map<String, List<Long>>) -> Unit)? = null
 }
 
 /** A screen Back left, which Forward brings back. */
@@ -466,6 +469,7 @@ internal val LocalPanelHost = staticCompositionLocalOf<PanelHost?> { null }
  * state), so the panels of a window navigate apart; without a panel a stack is the page's own. The [active] panel is the one the system's Back goes to. [state] is a
  * history the host owns (the stack draws what it holds, [onChange] asks it to change); without it the panel keeps its own and [onChange] still tells the host. [source]
  * is the path the stack starts from when it has no history; [openPanel] opens a path in a new panel (`NavigationLink(…, newPanel: true)`, `openInNewPanel`).
+ * [scroll] and [onScroll] are the DOM's scroll places a host keeps by entry; a stack here holds each screen's saved state by entry and reads neither yet.
  */
 @Composable
 fun NavigationPanel(
@@ -475,6 +479,8 @@ fun NavigationPanel(
   state: (() -> NavigationHistory?)? = null,
   onChange: ((NavigationHistory) -> Unit)? = null,
   openPanel: ((String) -> Unit)? = null,
+  scroll: (() -> Map<String, List<Long>>?)? = null,
+  onScroll: ((Map<String, List<Long>>) -> Unit)? = null,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
@@ -484,6 +490,8 @@ fun NavigationPanel(
   host.state = state
   host.onChange = onChange
   host.openPanel = openPanel
+  host.scroll = scroll
+  host.onScroll = onScroll
   CompositionLocalProvider(LocalPanelHost provides host) { Box(modifier) { content() } }
 }
 

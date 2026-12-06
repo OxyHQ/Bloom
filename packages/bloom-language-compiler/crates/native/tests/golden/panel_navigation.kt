@@ -50,10 +50,13 @@ inline fun Page(modifier: Modifier = Modifier) {
 fun Panels(modifier: Modifier = Modifier) {
   var active by remember { mutableStateOf("a") }
   var saved by remember { mutableStateOf<NavigationHistory?>(null) }
+  var places by remember { mutableStateOf<Map<String, List<Long>>?>(null) }
   NavigationPanel(id = "a", active = { active == "a" }, source = "/", state = { saved }, onChange = { h -> 
     saved = h
 }, openPanel = { path -> 
     active = path
+}, scroll = { places }, onScroll = { p -> 
+    places = p
 }, modifier = modifier) {
     NavigationStack<Route>(root = Route.Home) { route ->
       Page()

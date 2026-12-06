@@ -36,6 +36,8 @@ public struct DeckPartRecord: Codable, Equatable {
   public var source: String
   public var history: NavigationHistory? = none
   public var weight: Double = 1.0
+  /// Where each screen of its history was scrolled to, by the entry's `key` (the pixels of each of its scrollers): the places a reload, another device or another viewer restores.
+  public var scroll: [String: [Int]]? = none
 }
 
 /// One panel as it is saved: how wide, how it looks, and the screens.
@@ -45,6 +47,10 @@ public struct DeckPanelRecord: Codable, Equatable {
   public var width: Double = 390.0
   public var resizable: Bool = true
   public var appearance: String = "solid"
+  /// The panel's own base colour (a preset's name), none to take the app's.
+  public var colorPreset: String? = none
+  /// The app's own switches for the panel (`DeckState.setOption`): only the ones that were changed are saved.
+  public var options: [String: Bool]? = none
   public var parts: [DeckPartRecord] = []
 }
 
@@ -64,19 +70,35 @@ public final class DeckPartState {
   public var history: NavigationHistory?
   /// Its share of the panel's height.
   public var weight: Double
+  /// Where each screen of its history was left scrolled to (`NavigationPanel`'s `onScroll:`), by the entry's key.
+  public var scroll: [String: [Int]]?
   /// An engagement panel: opened over the panel's own screen by `openSplit`, never saved, never taller than its content.
   public var transient: Bool
 
-  public init(id: String, source: String, history: NavigationHistory? = none, weight: Double = 1.0, transient: Bool = false) {
+  public init(id: String, source: String, history: NavigationHistory? = none, weight: Double = 1.0, scroll: [String: [Int]]? = none, transient: Bool = false) {
     self.id = id
     self.source = source
     self.history = history
     self.weight = weight
+    self.scroll = scroll
     self.transient = transient
   }
 
+  /// The places that still belong to a screen of its history (an entry the history has dropped keeps none), and only the ones that are somewhere: a screen at the top has nothing to restore.
+  func places() -> [String: [Int]]? {
+    guard let held = scroll else { return none }
+    var kept: [String: [Int]] = [:]
+    let keys = history?.entries.map { e in e.key } ?? ["\(id)-0"]
+    for key in keys {
+      guard let tops = held[key] else { continue }
+      let somewhere = tops.contains { top in top != 0 }
+      if somewhere { kept[key] = tops }
+    }
+    return kept.isEmpty ? none : kept
+  }
+
   func record() -> DeckPartRecord {
-    DeckPartRecord(id: id, source: source, history: history, weight: weight)
+    DeckPartRecord(id: id, source: source, history: history, weight: weight, scroll: places())
   }
 }
 
@@ -91,6 +113,10 @@ public final class DeckPanelState {
   public var resizable: Bool
   /// `solid` (the cards have the panel's fill) or `plain` (none).
   public var appearance: String
+  /// Its own base colour, a preset's name; none takes the app's (`Deck(colors:)` says which a panel may wear).
+  public var colorPreset: String?
+  /// The app's own switches for the panel, by name (`DeckState.option`): a switch not here is as the app says it is by default.
+  public var options: [String: Bool]
   /// Its screens, in order: one, or two while an engagement panel is open on it.
   public var parts: [DeckPartState]
 
@@ -100,12 +126,32 @@ public final class DeckPanelState {
     self.width = width
     self.resizable = resizable
     self.appearance = "solid"
+    self.colorPreset = none
+    self.options = [:]
     self.parts = [DeckPartState(id: "\(id)#0", source: source)]
+  }
+
+  /// The app's switch `key`: what was set, else `fallback` (the app's default for it). Read through the panel, so what shows it draws again when it is set.
+  public func option(_ key: String, _ fallback: Bool) -> Bool {
+    options[key] ?? fallback
+  }
+
+  /// The colour it is drawn in: its own, when the app lists it in `colors` (`Deck(colors:)`); none takes the colour around it.
+  public func wornColor(_ colors: [String]) -> ColorPreset? {
+    guard let name = colorPreset else { return none }
+    return colors.contains(name) ? namedColorPreset(name) : none
+  }
+
+  /// The colour the settings' picker shows: its own, when the app lists it, else `inherit`.
+  public func shownColor(_ colors: [String]) -> String {
+    guard let name = colorPreset else { return "inherit" }
+    return colors.contains(name) ? name : "inherit"
   }
 
   func record() -> DeckPanelRecord {
     DeckPanelRecord(
       id: id, source: source, width: width, resizable: resizable, appearance: appearance,
+      colorPreset: colorPreset, options: options.isEmpty ? none : options,
       parts: parts.filter { p in !p.transient }.map { p in p.record() },
     )
   }
@@ -164,8 +210,10 @@ public final class DeckState {
     let kept = from.map { r in
       let panel = DeckPanelState(id: r.id, source: r.source, width: min(maxWidth, max(minWidth, r.width)), resizable: r.resizable)
       panel.appearance = r.appearance == "plain" ? "plain" : "solid"
+      panel.colorPreset = r.colorPreset
+      panel.options = r.options ?? [:]
       if !r.parts.isEmpty {
-        panel.parts = r.parts.map { q in DeckPartState(id: q.id, source: q.source, history: q.history, weight: q.weight) }
+        panel.parts = r.parts.map { q in DeckPartState(id: q.id, source: q.source, history: q.history, weight: q.weight, scroll: q.scroll) }
       }
       return panel
     }
@@ -210,6 +258,8 @@ public final class DeckState {
       panel.width = width
       panel.resizable = r.resizable
       panel.appearance = r.appearance == "plain" ? "plain" : "solid"
+      panel.colorPreset = r.colorPreset
+      panel.options = r.options ?? [:]
       if !r.parts.isEmpty {
         let open = panel.parts.filter { p in p.transient }
         panel.parts = r.parts.map { q in
@@ -217,6 +267,7 @@ public final class DeckState {
           part.source = q.source
           part.history = q.history
           part.weight = q.weight
+          part.scroll = q.scroll
           return part
         } + open
       }
@@ -344,6 +395,27 @@ public final class DeckState {
     save()
   }
 
+  /// The panel's own base colour: a preset's name, or none for the app's.
+  public func setColorPreset(_ id: String, _ name: String?) {
+    guard let panel = find(id) else { return }
+    panel.colorPreset = name
+    save()
+  }
+
+  /// One of the app's own switches for the panel (a feed's live updates): `value` is kept under `key` and saved with the panel.
+  public func setOption(_ id: String, _ key: String, _ value: Bool) {
+    guard let panel = find(id) else { return }
+    panel.options[key] = value
+    save()
+  }
+
+  /// A screen's places changed (`NavigationPanel`'s `onScroll:`): where each screen of its history was scrolled to, saved with the panel.
+  public func setScroll(_ id: String, _ places: [String: [Int]]) {
+    guard let part = findPart(id) else { return }
+    part.scroll = places
+    save()
+  }
+
   /// A screen's own navigator changed: its history, to save with the panel.
   public func navigate(_ id: String, _ history: NavigationHistory) {
     guard let part = findPart(id) else { return }
@@ -363,7 +435,12 @@ public final class DeckState {
     panel.width = panelWidth
     panel.resizable = true
     panel.appearance = "solid"
-    for part in panel.parts { part.history = none }
+    panel.colorPreset = none
+    panel.options = [:]
+    for part in panel.parts {
+      part.history = none
+      part.scroll = none
+    }
     save()
   }
 
@@ -418,10 +495,17 @@ public struct DeckPanelActions: View {
   public let panel: DeckPanelState
   public let title: String
   public var settings: ((DeckPanelState) -> View)? = none
+  public var more: ((DeckPanelState) -> View)? = none
+  public var colors: [String] = []
 
   public var body: some View {
-    DeckPanelControls(state: state, panel: panel, title: title, settings: settings)
+    DeckPanelControls(state: state, panel: panel, title: title, settings: settings, more: more, colors: colors)
   }
+}
+
+/// A preset's name as the picker lists it: its first letter capitalised, as the original's colour row does (`forest-fire` is `Forest-fire`).
+func deckColorLabel(_ name: String) -> String {
+  String(name.prefix(1)).uppercased() + String(name.dropFirst())
 }
 
 /// The grip and the settings button, and the settings dialog.
@@ -430,6 +514,8 @@ struct DeckPanelControls: View {
   public let panel: DeckPanelState
   public let title: String
   public var settings: ((DeckPanelState) -> View)? = none
+  public var more: ((DeckPanelState) -> View)? = none
+  public var colors: [String] = []
   @State private var open: Bool = false
 
   public var body: some View {
@@ -446,17 +532,36 @@ struct DeckPanelControls: View {
         .onPress { open = true }
       Dialog(
         VStack {
-          if let settings { settings(panel) }
+          // The rows are one group, as the original's: the app's own (`settings:`, a column's feed), Allow resizing, Appearance and, when the app lets a panel take a colour
+          // (`colors:`), Base color; then the app's further groups (`more:`), then Reset and Remove.
           GroupedSection {
+            if let settings { settings(panel) }
             GroupedSectionItem("Allow resizing")
               .wrapControl()
               .trailing(Toggle(Binding(get: panel.resizable, set: { on in state.setResizable(panel.id, on) })).label("Allow resizing"))
+            GroupedSectionItem("Appearance")
+              .wrapControl()
+              .trailing(
+                SettingsSelect(
+                  "Appearance",
+                  Binding(get: panel.appearance, set: { value in state.setAppearance(panel.id, value) }),
+                  [{ value: "solid", label: "Surface" }, { value: "plain", label: "Plain" }],
+                ),
+              )
+            if !colors.isEmpty {
+              GroupedSectionItem("Base color")
+                .wrapControl()
+                .description("Profiles use their own color while open.")
+                .trailing(
+                  SettingsSelect(
+                    "Base color",
+                    Binding(get: panel.shownColor(colors), set: { value in state.setColorPreset(panel.id, value == "inherit" ? none : value) }),
+                    [{ value: "inherit", label: "App default" }] + colors.map { name in ({ value: name, label: deckColorLabel(name) }) },
+                  ),
+                )
+            }
           }
-          SettingsSelect(
-            "Appearance",
-            Binding(get: panel.appearance, set: { value in state.setAppearance(panel.id, value) }),
-            [{ value: "solid", label: "Surface" }, { value: "plain", label: "Plain" }],
-          )
+          if let more { more(panel) }
           HStack(spacing: .sm) {
             Button("Reset panel settings").style(.outline).tint(.neutral).grow().onPress { state.reset(panel.id) }
             Button("Remove panel").style(.subtle).tint(.danger).grow().disabled(!state.canRemove).onPress {
@@ -465,7 +570,6 @@ struct DeckPanelControls: View {
             }
           }
         }
-          .padding(.all, .xl)
           .spacing(.xl),
       )
       .title("Panel settings")
@@ -498,12 +602,14 @@ struct DeckScreenActions: View {
   public let part: DeckPartState
   public let title: String
   public var settings: ((DeckPanelState) -> View)? = none
+  public var more: ((DeckPanelState) -> View)? = none
+  public var colors: [String] = []
 
   public var body: some View {
     if part.transient {
       DeckSplitControls(state: state, panel: panel)
     } else {
-      DeckPanelActions(state: state, panel: panel, title: title, settings: settings)
+      DeckPanelActions(state: state, panel: panel, title: title, settings: settings, more: more, colors: colors)
     }
   }
 }
@@ -596,6 +702,8 @@ struct DeckColumn: View {
   public let title: (DeckPanelState) -> String
   public let screen: (DeckPartState) -> View
   public var settings: ((DeckPanelState) -> View)? = none
+  public var more: ((DeckPanelState) -> View)? = none
+  public var colors: [String] = []
   public let first: Bool
   @Environment(\.deckLeading) private var leading
   @Environment(\.deckLeadingOn) private var leadingOn
@@ -622,10 +730,12 @@ struct DeckColumn: View {
               state: { part.history },
               onChange: { h in state.navigate(part.id, h) },
               openPanel: { path in state.add(path) },
+              scroll: { part.scroll },
+              onScroll: { places in state.setScroll(part.id, places) },
             ) {
               screen(part)
             }
-              .environment(deckPanelActions, { DeckScreenActions(state: state, panel: panel, part: part, title: title(panel), settings: settings) })
+              .environment(deckPanelActions, { DeckScreenActions(state: state, panel: panel, part: part, title: title(panel), settings: settings, more: more, colors: colors) })
               .environment(deckOpenSplit, { path in state.openSplit(host: panel.id, path: path) })
               .grow()
               .shrink(.normal)
@@ -649,6 +759,8 @@ struct DeckColumn: View {
     .resizeRange(first ? panel.width : state.minWidth, first ? panel.width : state.maxWidth)
     .deckActive(state.active == panel.id)
     .deckAppearance(panel.appearance)
+    // The panel's own base colour, while the app still lets a panel wear it (the colour a screen claims, a profile's, is laid over it while that screen is in front).
+    .colorPreset(panel.wornColor(colors))
     .label(title(panel))
     .id(panel.id)
   }
@@ -663,6 +775,11 @@ public struct Deck: View {
   public let screen: (DeckPartState) -> View
   public var add: View? = none
   public var settings: ((DeckPanelState) -> View)? = none
+  /// Further groups of rows after the first in a panel's settings (a `GroupedSection` of the app's own: Mention's feed switches).
+  public var more: ((DeckPanelState) -> View)? = none
+  /// The presets a panel may take as its own base colour, in the order the picker lists them (`colorPresets()` and the app's rule of who may wear which; Mention's: any that is not
+  /// premium). None gives no Base color row, and a panel saved with a colour that is not listed draws in the app's.
+  public var colors: [String] = []
   /// The room between the panels and from the window's edge, and the panels' corner radius, in points.
   public var gap: Double = 8.0
   public var radius: Double = 28.0
@@ -671,10 +788,10 @@ public struct Deck: View {
   public var body: some View {
     DeckRow {
       if leadingOn {
-        DeckColumn(state: state, panel: state.leading, title: title, screen: screen, settings: settings, first: true)
+        DeckColumn(state: state, panel: state.leading, title: title, screen: screen, settings: settings, more: more, colors: colors, first: true)
       }
       for panel in state.panels {
-        DeckColumn(state: state, panel: panel, title: title, screen: screen, settings: settings, first: false)
+        DeckColumn(state: state, panel: panel, title: title, screen: screen, settings: settings, more: more, colors: colors, first: false)
         if panel.resizable {
           DeckSeparator()
             .resizeRange(state.minWidth, state.maxWidth)

@@ -298,6 +298,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/ViewportExterns.kt",
         include_str!("../runtime/android/so/oxy/bloom/std/ViewportExterns.kt"),
     ),
+    // ColorPresets.bloom's: the theme's preset lists and the token a persisted name stands for.
+    (
+        "ColorPresets",
+        "so/oxy/bloom/std/ColorPresetExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/ColorPresetExterns.kt"),
+    ),
     (
         "Pasteboard",
         "so/oxy/bloom/std/PasteboardExterns.kt",

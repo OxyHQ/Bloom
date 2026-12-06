@@ -55,7 +55,9 @@ no address bar: the system's Back goes to the active panel's stack (the page's, 
 ## Scroll, motion, accessibility
 
 - **Scroll.** A panel's places are its own (apart from the page's and the other panels'), by the panel's id and the entry's key: in memory, and in the session's storage under
-  `bloom.scroll.<panel id>` so a remade panel comes back to them. On Android each stack holds its screens' saved state by entry.
+  `bloom.scroll.<panel id>` so a remade panel comes back to them. A host that keeps the panel (a Deck's workspace, saved for each viewer and synced) owns the places instead: `NavigationPanel(scroll:, onScroll:)` hands it each place as it is written
+  (a screen left, the page hidden) and restores from what it holds, so a reload, another device or another viewer's workspace comes back to them. A place a list cannot hold yet (the
+  rows are still loading) is written again as the screen's tree changes, until it is held, the person takes the scroll or 8 s pass. On Android each stack holds its screens' saved state by entry.
 - **Motion.** A screen fades in as the chat's entrances do (150 ms, ease-out, off under reduced motion); `data-direction` on `.bl-navigation-screens` says `forward`, `back`
   or `replace` (the first screen has none). On Android the stack's slide runs per stack.
 - **Accessibility.** The stack has a polite live region that says the new screen's title; the focus goes to the screen that came in when the person was in that stack (or in

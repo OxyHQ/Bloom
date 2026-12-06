@@ -29,7 +29,7 @@ import {
   urlReplace,
   urlSeed,
 } from './navigation-url';
-import { defineStackHost, keepPlace, scrollPlaces, STACK_HOST } from './scroll-restoration';
+import { defineStackHost, keepPlace, type Places, scrollPlaces, STACK_HOST } from './scroll-restoration';
 import {
   matchSlots,
   type Params,
@@ -232,6 +232,10 @@ export interface PanelOptions {
   readonly onChange?: ((state: NavigationState) => void) | undefined;
   /** Opens a path in a new panel (a Deck's `add`), for `NavigationLink(…, newPanel: true)`, a ⌘/Ctrl-click and `openInNewPanel`. */
   readonly openPanel?: ((path: string) => void) | undefined;
+  /** The places the host holds for the panel's screens, by entry key (`scroll-restoration.ts`): where a screen is put back from. `undefined` for none yet; without it the session's. */
+  readonly scroll?: (() => Places | undefined) | undefined;
+  /** The places were written (a screen was left, the page is being hidden): what the host saves to restore them. */
+  readonly onScroll?: ((places: Places) => void) | undefined;
 }
 
 const panelKey = Object.freeze({
@@ -493,6 +497,8 @@ export function navigationPanel(
   state: (() => NavigationState | undefined) | undefined,
   onChange: ((state: NavigationState) => void) | undefined,
   openPanel: ((path: string) => void) | undefined,
+  scroll: (() => Places | undefined) | undefined,
+  onScroll: ((places: Places) => void) | undefined,
   content: () => Node,
 ): Node {
   const options: PanelOptions = {
@@ -502,6 +508,8 @@ export function navigationPanel(
     state,
     onChange,
     openPanel,
+    scroll,
+    onScroll,
   };
   return $provide([[panelKey, options]], content);
 }
@@ -592,7 +600,7 @@ export function navigationRoot<R>(
   announcer.setAttribute('aria-live', 'polite');
   announcer.setAttribute('aria-atomic', 'true');
   // Where each screen was left, by the entry that draws it: written back when it is drawn again (`scroll-restoration.ts`).
-  const places = scrollPlaces(panel ? keyScope : undefined);
+  const places = scrollPlaces(panel ? keyScope : undefined, { places: options?.scroll, changed: options?.onScroll });
   let drawn: string | undefined;
   const addressOfFront = () => addressOf(latest.entries[latest.index]!);
 
@@ -672,9 +680,15 @@ export function navigationRoot<R>(
     untrack(syncPathname);
   });
   const hide = () => places.persist(screens, drawn);
+  // The page is going away (a reload, a closed tab) or hidden (a phone's browser may never say `pagehide`): the place of the screen in front is written once.
+  const hidden = () => {
+    if (globalThis.document?.visibilityState === 'hidden') hide();
+  };
   globalThis.addEventListener?.('pagehide', hide);
+  globalThis.document?.addEventListener('visibilitychange', hidden);
   onCleanup(() => {
     globalThis.removeEventListener?.('pagehide', hide);
+    globalThis.document?.removeEventListener('visibilitychange', hidden);
     unregister();
     navigators.splice(navigators.indexOf(navigator), 1);
     if (used === navigator) used = undefined;

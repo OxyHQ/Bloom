@@ -22,6 +22,7 @@ export { tintedMenuSurface } from '../floating/menu-surface-tint';
 export { resolveMenuPalette } from '../floating/menu-palette';
 export { fontFamilies } from '../fonts/tokens';
 export { parseRgba } from '../theme/color-utils';
+export { APP_COLOR_NAMES, HANDLE_COLOR_NAMES, PREMIUM_COLOR_NAMES } from '../theme/color-presets';
 export { normalizeAvatarSkinColor } from '../agent-avatar/skin-color';
 export { paintDeclarations } from '../theme/paint';
 export { buildTheme } from '../theme/build-theme';

@@ -16,6 +16,63 @@ beforeEach(() => {
   globalThis.history.replaceState(null, '', '/');
 });
 
+describe('the place of a screen whose list is still loading', () => {
+  /** A scroller that holds only what its content allows (jsdom lays nothing out): `limit.max` is how far it can scroll. */
+  function scroller(limit: { max: number }) {
+    const screen = document.createElement('div');
+    const box = document.createElement('div');
+    box.className = 'bl-scroll';
+    box.style.overflowY = 'auto';
+    let top = 0;
+    Object.defineProperty(box, 'scrollTop', {
+      get: () => top,
+      set: (value: number) => {
+        top = Math.min(value, limit.max);
+      },
+    });
+    screen.appendChild(box);
+    document.body.appendChild(screen);
+    return { screen, box };
+  }
+
+  it('is written once the content can hold it, however late it comes', async () => {
+    const limit = { max: 0 };
+    const { screen, box } = scroller(limit);
+    scrollPlaces('late', { places: () => ({ k: [700] }) }).enter(screen, 'k');
+    for (let i = 0; i < 4; i++) await frame();
+    expect(box.scrollTop).toBe(0);
+    // Rows arrive, and the box can scroll that far.
+    limit.max = 1000;
+    box.appendChild(document.createElement('div'));
+    for (let i = 0; i < 4; i++) await frame();
+    expect(box.scrollTop).toBe(700);
+  });
+
+  it('is written when the scroller itself arrives after the screen', async () => {
+    const limit = { max: 1000 };
+    const screen = document.createElement('div');
+    document.body.appendChild(screen);
+    scrollPlaces('empty', { places: () => ({ k: [300] }) }).enter(screen, 'k');
+    for (let i = 0; i < 3; i++) await frame();
+    const { box } = scroller(limit);
+    screen.appendChild(box.parentElement!.firstElementChild!);
+    for (let i = 0; i < 4; i++) await frame();
+    expect(screen.querySelector<HTMLElement>('.bl-scroll')!.scrollTop).toBe(300);
+  });
+
+  it('is given up when the person takes the scroll: what they did stays', async () => {
+    const limit = { max: 0 };
+    const { screen, box } = scroller(limit);
+    scrollPlaces('taken', { places: () => ({ k: [700] }) }).enter(screen, 'k');
+    for (let i = 0; i < 3; i++) await frame();
+    screen.dispatchEvent(new Event('wheel'));
+    limit.max = 1000;
+    box.appendChild(document.createElement('div'));
+    for (let i = 0; i < 4; i++) await frame();
+    expect(box.scrollTop).toBe(0);
+  });
+});
+
 describe('the place of a screen', () => {
   it('is written back when the screen is drawn again after another was in front', async () => {
     // A scroller is one the moment it is drawn (jsdom lays nothing out): the place is written on the frame after, which a style set later would miss.
