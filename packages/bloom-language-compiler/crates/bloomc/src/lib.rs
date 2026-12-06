@@ -52,6 +52,7 @@ mod platform;
 mod project;
 mod qr;
 mod scaffold;
+mod site;
 mod standalone;
 mod testing;
 mod text;

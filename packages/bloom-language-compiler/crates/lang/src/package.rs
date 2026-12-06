@@ -138,6 +138,21 @@ pub struct AppSettings {
     pub adaptive_icon: Option<AdaptiveIcon>,
     /// The launch background, `#RRGGBB`; by default white.
     pub splash: Option<String>,
+    /// `description:`: what the app is, in a sentence. The web build writes it as the page's
+    /// `description`, its Open Graph and Twitter description and the web manifest's.
+    pub description: Option<String>,
+    /// `lang:`: the language of the page (`<html lang>` and the manifest's `lang`), a BCP 47 tag
+    /// such as `"en"` or `"pt-BR"`; by default `"en"`.
+    pub lang: Option<String>,
+    /// `themeColor:`: the colour a browser draws its own chrome in around the page (`theme-color`,
+    /// the manifest's `theme_color`), `#RRGGBB`; by default the theme's page background.
+    pub theme_color: Option<String>,
+    /// `themeColorDark:`: the same under a dark colour scheme; by default `themeColor:` where
+    /// given, else the theme's dark page background.
+    pub theme_color_dark: Option<String>,
+    /// `url:`: where the app is served from on the web, an `https` address (`"https://gemies.ai"`).
+    /// With it the page names its canonical address and the Open Graph card its image.
+    pub url: Option<String>,
     /// An image centered on the launch background, relative to the package root.
     pub splash_image: Option<String>,
     /// `fonts: ["Resources/Fonts/Inter.ttf", …]`: font files (`.ttf`, `.otf`) the app packs, relative to the
@@ -1499,6 +1514,11 @@ impl Eval<'_> {
             "adaptiveIcon",
             "splash",
             "splashImage",
+            "description",
+            "lang",
+            "themeColor",
+            "themeColorDark",
+            "url",
             "fonts",
             "resources",
             "permissions",
@@ -1516,8 +1536,25 @@ impl Eval<'_> {
         let icon = text(self, "icon");
         let splash = text(self, "splash");
         let splash_image = text(self, "splashImage");
-        let mut settings =
-            AppSettings { id, version, display_name, icon, splash, splash_image, ..AppSettings::default() };
+        let description = text(self, "description");
+        let lang = text(self, "lang");
+        let theme_color = text(self, "themeColor");
+        let theme_color_dark = text(self, "themeColorDark");
+        let url = text(self, "url");
+        let mut settings = AppSettings {
+            id,
+            version,
+            display_name,
+            icon,
+            splash,
+            splash_image,
+            description,
+            lang,
+            theme_color,
+            theme_color_dark,
+            url,
+            ..AppSettings::default()
+        };
         if let Some(v) = self.take(&mut args, "adaptiveIcon") {
             settings.adaptive_icon = self.adaptive_icon(v);
         }
@@ -1583,17 +1620,58 @@ impl Eval<'_> {
                 }
             }
         }
-        if let Some(splash) = &settings.splash
-            && !(splash.len() == 7
-                && splash.starts_with('#')
-                && splash[1..].chars().all(|c| c.is_ascii_hexdigit()))
-        {
-            self.error(
-                Diagnostic::error("B0811", args.span, format!("`splash:` \"{splash}\" is not a colour"))
-                    .label("expected \"#RRGGBB\"")
-                    .help("write a colour as `#rrggbb`")
+        for (label, colour) in [
+            ("splash", &settings.splash),
+            ("themeColor", &settings.theme_color),
+            ("themeColorDark", &settings.theme_color_dark),
+        ] {
+            if let Some(colour) = colour
+                && !(colour.len() == 7
+                    && colour.starts_with('#')
+                    && colour[1..].chars().all(|c| c.is_ascii_hexdigit()))
+            {
+                self.error(
+                    Diagnostic::error("B0811", args.span, format!("`{label}:` \"{colour}\" is not a colour"))
+                        .label("expected \"#RRGGBB\"")
+                        .help("write a colour as `#rrggbb`")
+                        .toolchain(SPEC),
+                );
+            }
+        }
+        if let Some(lang) = &settings.lang {
+            let valid = !lang.is_empty()
+                && lang.split('-').all(|part| {
+                    !part.is_empty() && part.len() <= 8 && part.chars().all(|c| c.is_ascii_alphanumeric())
+                })
+                && lang.split('-').next().is_some_and(|first| {
+                    (2..=3).contains(&first.len()) && first.chars().all(|c| c.is_ascii_alphabetic())
+                });
+            if !valid {
+                self.error(
+                    Diagnostic::error(
+                        "B0811",
+                        args.span,
+                        format!("`lang:` \"{lang}\" is not a language tag"),
+                    )
+                    .label("expected a BCP 47 tag, such as \"en\" or \"pt-BR\"")
+                    .help("write a language tag, such as `lang: \"es\"`")
                     .toolchain(SPEC),
-            );
+                );
+            }
+        }
+        if let Some(url) = &settings.url {
+            let host = url.strip_prefix("https://").unwrap_or("");
+            if host.is_empty()
+                || host.contains(|c: char| c.is_whitespace() || c == '?' || c == '#')
+                || host.starts_with('/')
+            {
+                self.error(
+                    Diagnostic::error("B0811", args.span, format!("`url:` \"{url}\" is not an https address"))
+                        .label("expected the address the app is served from, such as \"https://example.com\"")
+                        .help("write an `https://` address with no query or fragment, such as `url: \"https://example.com\"`")
+                        .toolchain(SPEC),
+                );
+            }
         }
         for (label, extensions) in
             [("fonts", &["ttf", "otf"][..]), ("resources", &["png", "jpg", "jpeg", "webp"][..])]
@@ -2514,6 +2592,32 @@ let package = Package(
         );
         assert!(e.iter().any(|e| e.contains("\"Demo\" is not a URL scheme")), "{e:?}");
         assert!(e.iter().any(|e| e.contains("\"white\" is not a colour")), "{e:?}");
+    }
+
+    /// What the web build says about the app: its description, language, theme colours and address.
+    #[test]
+    fn reads_what_the_web_page_says_about_the_app() {
+        let m = parse(
+            r##"let package = Package(
+  name: "Demo",
+  app: App(description: "Create gemies.", lang: "pt-BR", themeColor: "#112233", themeColorDark: "#000011", url: "https://demo.example"),
+  targets: [.app("Demo")]
+)"##,
+            "Package.bloom",
+        )
+        .unwrap();
+        assert_eq!(m.app.description.as_deref(), Some("Create gemies."));
+        assert_eq!(m.app.lang.as_deref(), Some("pt-BR"));
+        assert_eq!(m.app.theme_color.as_deref(), Some("#112233"));
+        assert_eq!(m.app.theme_color_dark.as_deref(), Some("#000011"));
+        assert_eq!(m.app.url.as_deref(), Some("https://demo.example"));
+        let e = errors(
+            "let package = Package(name: \"A\", app: App(themeColor: \"blue\", themeColorDark: \"#12\", lang: \"1\", url: \"http://a.b\"), targets: [.app(\"A\")])",
+        );
+        assert!(e.iter().any(|e| e.contains("`themeColor:` \"blue\" is not a colour")), "{e:?}");
+        assert!(e.iter().any(|e| e.contains("`themeColorDark:` \"#12\" is not a colour")), "{e:?}");
+        assert!(e.iter().any(|e| e.contains("\"1\" is not a language tag")), "{e:?}");
+        assert!(e.iter().any(|e| e.contains("is not an https address")), "{e:?}");
     }
 
     /// The permissions an Oxy app shares with its siblings: asked by name, declared with the

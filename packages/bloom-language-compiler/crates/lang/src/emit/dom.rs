@@ -103,6 +103,10 @@ pub(crate) const NODES: &[&str] = &[
     "ContextMenu",
     "AmbientField",
     "SuggestionStack",
+    // The command palette (`command.ts`): the palette, its groups and its commands.
+    "Command",
+    "CommandGroup",
+    "CommandItem",
 ];
 
 /// The standard library's views drawn with React alone, by their std file: a DOM view that calls one
@@ -175,6 +179,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // Interaction and accessibility.
     "onPress",
     "onLongPress",
+    "keyboardShortcut",
     "onHover",
     "allowsHitTesting",
     "disabled",
@@ -269,6 +274,13 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "safeArea",
     "dismissOnBackdrop",
     "onDismissed",
+    // A command palette's own (`Command`, `CommandItem`).
+    "subtitle",
+    "keywords",
+    "shortcut",
+    "emptyLabel",
+    "query",
+    "filter",
     // A menu's own (`Menu`, `Item`, `Section`).
     "icon",
     "iconSize",

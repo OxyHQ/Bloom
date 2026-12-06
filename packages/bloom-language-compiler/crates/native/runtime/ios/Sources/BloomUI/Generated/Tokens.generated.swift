@@ -3154,6 +3154,19 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .continuous }
   }
 
+  /// `shortcutFlag`: 6 token(s).
+  public enum ShortcutFlag: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case command = "command"
+    case control = "control"
+    case option = "option"
+    case shift = "shift"
+    case global = "global"
+    case textFields = "textFields"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .command }
+  }
+
   /// `shrink`: 3 token(s).
   public enum Shrink: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case never = "never"

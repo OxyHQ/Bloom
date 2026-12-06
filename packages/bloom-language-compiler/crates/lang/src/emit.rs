@@ -7799,7 +7799,14 @@ impl<'a> Emitter<'a> {
             CallRes::ToastKind(kind) => {
                 // As written: Bloom's member (`toast.error(m)`), its options an object only when
                 // some are named (an app's mocks of each spelling see the call they expect).
-                self.import_name(LANGUAGE, "toast");
+                // On the DOM it is the runtime's own (`toast.ts`): a region of the page's, never React's toaster.
+                let toast = if self.options.renderer == crate::Renderer::Dom {
+                    self.dom_import("$toast");
+                    "$toast"
+                } else {
+                    self.import_name(LANGUAGE, "toast");
+                    "toast"
+                };
                 let mut values: Vec<Frag> =
                     call.args.iter().filter(|a| a.label.is_none()).map(|a| self.expr(&a.value)).collect();
                 let named: Vec<Frag> = call
@@ -7815,7 +7822,7 @@ impl<'a> Emitter<'a> {
                 if !named.is_empty() {
                     values.push(Frag::join(named, ", ").wrap("{ ", " }"));
                 }
-                let mut out = Frag::at(call.callee.span, format!("toast.{kind}"));
+                let mut out = Frag::at(call.callee.span, format!("{toast}.{kind}"));
                 out.f(Frag::join(values, ", ").wrap("(", ")"));
                 out
             }
@@ -7833,6 +7840,10 @@ impl<'a> Emitter<'a> {
                 let name = if res == CallRes::Navigate && self.options.renderer == crate::Renderer::Dom {
                     self.dom_import("$navigate");
                     "$navigate"
+                } else if res == CallRes::Toast && self.options.renderer == crate::Renderer::Dom {
+                    // A toast is the runtime's own on the DOM (`toast.ts`).
+                    self.dom_import("$toast");
+                    "$toast"
                 } else {
                     let (module, name) =
                         if res == CallRes::Toast { (LANGUAGE, "toast") } else { (ROUTER, "navigate") };

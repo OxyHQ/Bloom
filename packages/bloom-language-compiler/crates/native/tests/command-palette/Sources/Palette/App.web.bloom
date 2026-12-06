@@ -1,0 +1,33 @@
+// The web build's page (`App.bloom` is what Android builds, with no palette). `.keyboardShortcut(…)` and `Command`: Cmd+K opens the palette (even from a text field), Cmd+/ and Cmd+, are shortcuts of the screen, `j` is a
+// bare key (a text field keeps it), Cmd+G is global and allowed in text fields (it still works over the palette, whose search is one), and a disabled view takes no shortcut. The palette's
+// commands set `last`. `scripts/command-palette-chrome.mjs` drives the web build; `scripts/command-palette-device.mjs` drives Android.
+public struct App: View {
+  @State private var open = false
+  @State private var count = 0
+  @State private var last = "none"
+  @State private var text = ""
+  public var body: some View {
+    VStack(spacing: .sm) {
+      Button("Commands") { open = true }.keyboardShortcut("k", .command, .textFields)
+      Button("Count") { count += 1 }.keyboardShortcut("/", .command)
+      Button("Settings") { last = "settings" }.keyboardShortcut(",", .command)
+      Button("Bare j") { last = "j" }.keyboardShortcut("j")
+      Button("Global") { last = "global" }.keyboardShortcut("g", .command, .global, .textFields)
+      Button("Off") { last = "off" }.keyboardShortcut("o", .command).disabled(true)
+      TextField($text, "Type here")
+      Text("count \(count)")
+      Text("last \(last)")
+      Command(
+        CommandGroup("Go to",
+          CommandItem("Open settings").icon(.settings).shortcut("⌘,").onPress { last = "go settings" },
+          CommandItem("New gemie").subtitle("Create one").keywords("add", "new").onPress { last = "new gemie" }
+        ),
+        CommandItem("Sign out").onPress { last = "sign out" },
+        CommandItem("Locked").disabled(true).onPress { last = "locked" }
+      )
+      .presented($open)
+    }
+    .frame(maxWidth: .full, maxHeight: .full)
+    .background(.background)
+  }
+}
