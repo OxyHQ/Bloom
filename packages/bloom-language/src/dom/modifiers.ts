@@ -1157,8 +1157,7 @@ export const m$contentFit = /* @__PURE__ */ ownModifier('contentFit');
 export const m$crossFade = /* @__PURE__ */ ownModifier('crossFade');
 export const m$onLoad = /* @__PURE__ */ ownModifier('onLoad');
 export const m$onError = /* @__PURE__ */ ownModifier('onError');
-// A command palette's own (`Command`, `CommandItem`: `command.ts`).
-export const m$subtitle = /* @__PURE__ */ ownModifier('subtitle');
+// A command palette's own (`Command`, `CommandItem`: `command.ts`); `.subtitle` is `m$subtitle`'s, which a palette item answers itself.
 export const m$keywords = /* @__PURE__ */ ownModifier('keywords');
 export const m$shortcut = /* @__PURE__ */ ownModifier('shortcut');
 export const m$emptyLabel = /* @__PURE__ */ ownModifier('emptyLabel');
