@@ -107,10 +107,20 @@ public struct AppShell: View {
   /// BloomUI's `Deck`, as a builder: from `lg` the shell draws it in the room beside the sidebar, with `main` (and `footer`) as its first panel and its own panels after it;
   /// `none` for none. A shell with a Deck is bounded from `lg` by itself.
   public var deck: (() -> View)? = none
+  /// The sidebar the reveal drawer shows (a window narrower than 768), when it is not `sidebar`: the drawer's form of the panel.
+  public var mobileSidebar: View? = none
+  /// The sidebar docked between 768 and `lg` under the reveal drawer: its narrow form (a rail), in a column `railWidth` wide.
+  public var rail: View? = none
+  public var railWidth: Double = 64.0
   /// How the sidebar arrives in a window narrower than `lg`.
   public var drawer: ShellDrawer = .overlay
   /// How much further than the sidebar's width the page slides when the drawer is `.reveal` and open, in points (Mention's feed layout leaves 24 between the sidebar and the page).
   public var revealGap: Double = 0.0
+  /// The drawer's sidebar sits this far in from the start edge, and from the top and bottom, in points (Mention's panel: 4 and 8); the page slides that much further.
+  /// The room the compact page keeps from the window's edge and from the docked column, in points (the `gutter`, as a number: Mention's 8, Gemies' 12).
+  public var compactGutter: Double = 12.0
+  public var drawerInset: Double = 0.0
+  public var drawerInsetBlock: Double = 0.0
   /// Whether the compact drawer is open (the sidebar over the screen, or the page slid aside).
   @Binding var drawerOpen: Bool
   /// The sidebar's width, in points.
@@ -273,39 +283,72 @@ public struct AppShell: View {
     .panelGap(gutter)
   }
 
-  /// The reveal drawer (a window narrower than `lg`): the sidebar full height under the page, the page slid toward the end by the sidebar's width (and `revealGap`) while it is open,
-  /// and what is left of the page a scrim that closes it. The sidebar is out of the tab order and the accessibility tree while it is closed.
-  func revealShell(_ screen: View) -> View {
-    ZStack {
-      if let sidebar {
-        VStack(spacing: .none) { sidebar.grow() }
-          .frame(width: navWidth, height: .full)
-          .hidden(!drawerOpen)
-          .id("app-shell-reveal-nav")
-      }
-      shell(screen)
-        .offset(x: drawerOpen ? navWidth + revealGap : 0.0)
-        .id("app-shell-reveal-page")
-      if drawerOpen {
-        Spacer()
-          .frame(width: .full, height: .full)
-          .background(.black.opacity(0.1))
-          .offset(x: navWidth + revealGap)
-          .onPress { drawerOpen = false }
-          .label("Close navigation")
-          .id("app-shell-reveal-scrim")
-      }
+  /// The compact page (a window narrower than `lg`): the screen with its footer, and the compact tab bar under it (the docked sidebar is the navigation from 768: no bar).
+  func compactPage(_ screen: View) -> View {
+    VStack(spacing: .none) {
+      ShellMain(main: screen, footer: footer, bounded: true).grow()
+      if let bar { bar.frame(width: .full).when(.md) { v in v.hidden() } }
     }
-    .alignment(.topLeading)
-    .frame(maxHeight: .full)
-    .id("app-shell-bounded")
+  }
+
+  /// The compact window with one sidebar for the drawer and the docked column (no rail).
+  func dockedShell(_ screen: View) -> View {
+    if let side = sidebar {
+      AiChatShell(
+        compactPage(screen),
+        {
+          sidebar: VStack { side.grow() }.spacing(.none).frame(height: .full),
+          revealGap: revealGap,
+          navInset: drawerInset,
+          navInsetBlock: drawerInsetBlock,
+          pageMaxWidth: mainWidth + compactGutter,
+          paneGap: compactGutter,
+          revealFramed: false,
+        },
+      )
+      .navOpen($drawerOpen)
+      .id("app-shell-bounded")
+    } else {
+      shell(screen).frame(maxHeight: .full).id("app-shell-bounded")
+    }
+  }
+
+  /// The compact window, drawn by the base the chat shell is (`AiChatShell`, one implementation for every app): the sidebar under the page, which slides aside by its width and
+  /// `revealGap` (200 ms, ease-out) to uncover it, what is left of the page a scrim that closes it (Escape too), focus going into the sidebar and back; from 768 the sidebar is docked,
+  /// as the `rail` when the app gives one (`railWidth` wide). The drawer shows `mobileSidebar`, else `sidebar`.
+  func compactShell(_ screen: View) -> View {
+    if let rail {
+      if let drawerView = mobileSidebar {
+        AiChatShell(
+          compactPage(screen),
+          {
+            sidebar: rail,
+            mobileSidebar: VStack { drawerView.grow() }.spacing(.none).frame(height: .full),
+            rail: VStack { rail.grow() }.spacing(.none).frame(height: .full),
+            railWidth: railWidth,
+            revealGap: revealGap,
+            navInset: drawerInset,
+            navInsetBlock: drawerInsetBlock,
+            pageMaxWidth: mainWidth + compactGutter,
+            paneGap: compactGutter,
+            revealFramed: false,
+          },
+        )
+        .navOpen($drawerOpen)
+        .id("app-shell-bounded")
+      } else {
+        dockedShell(screen)
+      }
+    } else {
+      dockedShell(screen)
+    }
   }
 
   public var body: some View {
     // The main screen is built once, here, whatever layout draws it: the shell moves it between layouts (standard, Deck, compact) and never builds it again.
     let screen = kept
     if revealed() {
-      revealShell(screen)
+      compactShell(screen)
     } else if bounded() {
       // As tall as the window whatever holds it (`app-shell-bounded`: 100dvh): the app's own views around the shell are plain stacks that give it no height.
       shell(screen).frame(maxHeight: .full).id("app-shell-bounded")

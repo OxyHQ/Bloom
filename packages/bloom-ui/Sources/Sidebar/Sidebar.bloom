@@ -38,24 +38,47 @@ public struct Sidebar: View {
   /// What the drawer's close control does (`onClose`): the shell shuts the drawer.
   public var onClose: () -> Unit = {}
   public var messages: SidebarMessages = SidebarMessages()
+  /// Which form it draws: both, by the window (`responsive`), or the one the shell chose.
+  public var form: SidebarForm = .responsive
 
   /// The sidebar is two forms of one panel, and the window says which shows (the kit's shell mounts the one it needs, `mobile`): from `lg` the docked panel, which collapses; below it
   /// the drawer's, which never does (`collapsed = mobile ? false : …`) and closes where the docked one collapses. The window decides in the stylesheet (`.when(.lg)`), nothing is measured.
   public var body: some View {
-    Group {
-    SidebarPanel(
-      state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, modes: modes, mode: mode,
-      modesPresentation: modesPresentation, modesLabel: modesLabel, modesFromLg: modesFromLg, onModeChange: onModeChange, primaryAction: primaryAction, footer: footer,
-      onClose: onClose, messages: messages, mobile: false, collapsed: state.collapsed,
-    )
-      .hidden()
-      .when(.lg) { v in v.hidden(false) }
-    SidebarPanel(
-      state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, modes: modes, mode: mode,
-      modesPresentation: modesPresentation, modesLabel: modesLabel, modesFromLg: modesFromLg, onModeChange: onModeChange, primaryAction: primaryAction, footer: footer,
-      onClose: onClose, messages: messages, mobile: true, collapsed: false,
-    )
-      .when(.lg) { v in v.hidden() }
+    switch form {
+    case .responsive:
+      Group {
+        SidebarPanel(
+          state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, modes: modes, mode: mode,
+          modesPresentation: modesPresentation, modesLabel: modesLabel, modesFromLg: modesFromLg, onModeChange: onModeChange, primaryAction: primaryAction, footer: footer,
+          onClose: onClose, messages: messages, mobile: false, collapsed: state.collapsed,
+        )
+          .hidden()
+          .when(.lg) { v in v.hidden(false) }
+        SidebarPanel(
+          state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, modes: modes, mode: mode,
+          modesPresentation: modesPresentation, modesLabel: modesLabel, modesFromLg: modesFromLg, onModeChange: onModeChange, primaryAction: primaryAction, footer: footer,
+          onClose: onClose, messages: messages, mobile: true, collapsed: false,
+        )
+          .when(.lg) { v in v.hidden() }
+      }
+    case .docked:
+      SidebarPanel(
+        state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, modes: modes, mode: mode,
+        modesPresentation: modesPresentation, modesLabel: modesLabel, modesFromLg: modesFromLg, onModeChange: onModeChange, primaryAction: primaryAction, footer: footer,
+        onClose: onClose, messages: messages, mobile: false, collapsed: state.collapsed,
+      )
+    case .drawer:
+      SidebarPanel(
+        state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, modes: modes, mode: mode,
+        modesPresentation: modesPresentation, modesLabel: modesLabel, modesFromLg: modesFromLg, onModeChange: onModeChange, primaryAction: primaryAction, footer: footer,
+        onClose: onClose, messages: messages, mobile: true, collapsed: false,
+      )
+    case .rail:
+      SidebarPanel(
+        state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, modes: modes, mode: mode,
+        modesPresentation: modesPresentation, modesLabel: modesLabel, modesFromLg: modesFromLg, onModeChange: onModeChange, primaryAction: primaryAction, footer: footer,
+        onClose: onClose, messages: messages, mobile: false, collapsed: true,
+      )
     }
   }
 }

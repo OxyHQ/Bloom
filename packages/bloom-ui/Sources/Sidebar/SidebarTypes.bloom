@@ -52,3 +52,13 @@ public final class SidebarState {
     if !disabled { collapsed = !collapsed }
   }
 }
+
+/// Which form of the panel a `Sidebar` draws. `responsive` draws both the docked and the drawer's and lets the window show one (`.when(.lg)`); a shell that chooses the form itself
+/// (`AppShell`'s `sidebar`, `mobileSidebar` and `rail`) asks for one: `docked` (from `lg`, collapsing), `drawer` (the reveal drawer, never collapsed) or `rail` (the docked panel
+/// folded to its glyphs, between 768 and `lg`).
+public enum SidebarForm {
+  case responsive
+  case docked
+  case drawer
+  case rail
+}

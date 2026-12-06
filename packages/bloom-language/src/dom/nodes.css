@@ -1668,6 +1668,8 @@ body:has(> #root > .bl-chat-shell) {
   overflow: auto;
   contain: layout paint;
   visibility: hidden;
+  /* Closing, the sidebar stays in sight while the page slides back over it (200 ms), then goes. */
+  transition: visibility 0s linear 200ms;
 }
 .bl-chat-pane {
   grid-area: 1 / 1;
@@ -1688,24 +1690,45 @@ body:has(> #root > .bl-chat-shell) {
 }
 .bl-chat-shell[data-open="true"] > .bl-chat-nav {
   visibility: visible;
+  transition-delay: 0s;
 }
 .bl-chat-shell[data-open="true"] > .bl-chat-pane {
-  transform: translateX(var(--bl-chat-nav-width));
+  transform: translateX(calc(var(--bl-chat-nav-width) + var(--bl-chat-reveal-gap, 0px)));
   border-radius: var(--bl-chat-pane-radius);
   margin-block: var(--bl-chat-pane-gap);
 }
+/* A flat reveal (Mention's feed layout): the page is the page's own fill and square while it slides. */
+@media (max-width: 767.98px) {
+  /* The drawer's sidebar inset (the original's panel is 4 from the start edge and 8 from the top and bottom): the column is that much wider, the sidebar fills what is left. */
+  .bl-chat-shell {
+    --bl-chat-nav-width: calc(min(260px, 86%) + var(--bl-chat-nav-inset, 0px));
+  }
+  .bl-chat-nav {
+    box-sizing: border-box;
+    padding-block: var(--bl-chat-nav-inset-block, 0px);
+    padding-inline-start: var(--bl-chat-nav-inset, 0px);
+  }
+  .bl-chat-shell[data-reveal-flat="true"] {
+    --bl-chat-pane-fill: var(--background);
+  }
+  .bl-chat-shell[data-reveal-flat="true"][data-open="true"] > .bl-chat-pane {
+    border-radius: 0;
+    margin-block: 0;
+  }
+}
 .bl-chat-shell:dir(rtl)[data-open="true"] > .bl-chat-pane {
-  transform: translateX(calc(-1 * var(--bl-chat-nav-width)));
+  transform: translateX(calc(-1 * (var(--bl-chat-nav-width) + var(--bl-chat-reveal-gap, 0px))));
 }
 .bl-chat-shell[data-open="true"] > .bl-chat-shield {
   display: block;
   position: absolute;
   inset: 0;
-  inset-inline-start: var(--bl-chat-nav-width);
+  inset-inline-start: calc(var(--bl-chat-nav-width) + var(--bl-chat-reveal-gap, 0px));
 }
 @media (min-width: 768px) {
   .bl-chat-shell {
-    grid-template-columns: var(--bl-chat-dock-width, 260px) minmax(0, 1fr);
+    grid-template-columns: var(--bl-chat-dock-width, 260px) minmax(0, var(--bl-chat-page-max, 1fr));
+    justify-content: center;
     transition: grid-template-columns 200ms ease-out;
   }
   /* A folded sidebar (the option `sidebarCollapsed`): its column is what `collapsedSidebarWidth` leaves (none by default) and the panel
@@ -1729,7 +1752,7 @@ body:has(> #root > .bl-chat-shell) {
     visibility: visible;
     inline-size: 100%;
     /* Folding moves the column, not the sidebar's layout: its rows keep their width and slide under the panel. */
-    min-inline-size: 260px;
+    min-inline-size: var(--bl-chat-dock-min, 260px);
   }
   .bl-chat-shell > .bl-chat-pane {
     grid-area: 1 / 2;
@@ -2793,32 +2816,6 @@ body:has(> #root > .bl-chat-shell) {
     animation: bl-deck-nav-overlap linear both;
     animation-timeline: scroll(root inline);
     animation-range: 0px 8px;
-  }
-}
-/*end*/
-/*needs:app-shell-reveal-page*/
-/* The reveal drawer (a window narrower than `lg`): the page slides toward the end to uncover the sidebar under it, as the kit's reveal does (200 ms, ease-out); the scrim is what is
-   left of the page. The sidebar is behind the page, full height, and the page is a box of the window's size. */
-[data-bl-id="app-shell-bounded"]:has(> [data-bl-id="app-shell-reveal-page"]) {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  overflow: clip;
-}
-[data-bl-id="app-shell-reveal-page"] {
-  transition: transform 200ms ease-out;
-  background: var(--background);
-  min-width: 0;
-  min-height: 0;
-  height: 100%;
-}
-[data-bl-id="app-shell-reveal-nav"] {
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-bl-id="app-shell-reveal-page"] {
-    transition: none;
   }
 }
 /*end*/

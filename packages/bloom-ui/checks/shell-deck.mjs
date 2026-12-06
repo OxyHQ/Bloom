@@ -356,29 +356,45 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1300], [1280, 500]]) {
   await ctx.close();
 }
 
-// ---- the compact window's reveal drawer: the sidebar waits under the page, the page slides aside (measured on Mention's original at 420x860: 284 = the sidebar's 260 and 24)
+// ---- the compact window's reveal drawer, drawn by the chat shell's base (one implementation): the sidebar waits under the page, which slides aside (measured on Mention's original at 420x860: 284 = the panel's 4, its 260 and 20)
 {
   const ctx = await b.newContext({ viewport: { width: 420, height: 860 } });
   const p = await ctx.newPage();
   await p.goto(url); await p.waitForSelector('.bl-navigation-stack', { state: 'attached' }); await p.waitForTimeout(600);
   const geo = () => p.evaluate(() => {
-    const page = document.querySelector('[data-bl-id="app-shell-reveal-page"]');
-    const nav = document.querySelector('[data-bl-id="app-shell-reveal-nav"]');
-    const scrim = document.querySelector('[data-bl-id="app-shell-reveal-scrim"]');
+    const shell = document.querySelector('.bl-chat-shell');
     const r = (e) => e && (({ x, y, width, height }) => ({ x: Math.round(x), y: Math.round(y), w: Math.round(width), h: Math.round(height) }))(e.getBoundingClientRect());
-    return { page: r(page), nav: nav && !nav.hidden ? r(nav) : null, navHidden: nav?.hidden, scrim: r(scrim), docX: document.documentElement.scrollWidth };
+    const nav = shell.querySelector('.bl-chat-nav');
+    return { open: shell.dataset.open, page: r(shell.querySelector('.bl-chat-pane')), nav: r(nav), navVisible: getComputedStyle(nav).visibility, shield: getComputedStyle(shell.querySelector('.bl-chat-shield')).display, radius: getComputedStyle(shell.querySelector('.bl-chat-pane')).borderTopLeftRadius };
   });
   const closed = await geo();
-  check('compact: the page fills the window, the sidebar is under it and out of sight, no scrim', closed.page.x === 0 && closed.page.w === 420 && closed.page.h === 860 && closed.navHidden === true && closed.scrim === null, JSON.stringify(closed));
+  check('compact: the page fills the window, flat; the sidebar is under it and out of sight', closed.page.x === 0 && closed.page.w === 420 && closed.page.h === 860 && closed.navVisible === 'hidden' && closed.shield === 'none' && closed.radius === '0px', JSON.stringify(closed));
   await p.evaluate(() => { window.__page = document.querySelector('[data-navigation="page"]'); });
   await p.getByText('Navigation menu').click(); await p.waitForTimeout(500);
   const open = await geo();
-  check('open: the page slid by the sidebar\'s width and the gap (284), the sidebar uncovered full height (260 wide), a scrim over what is left of the page', open.page.x === 284 && open.nav && open.nav.x === 0 && open.nav.w === 260 && open.nav.h === 860 && open.scrim && open.scrim.x === 284 && open.scrim.w === 420 - 284 + 284, JSON.stringify(open));
-  check('the window does not scroll sideways while it is open', open.docX <= 420 + 284 && (await p.evaluate(() => scrollX)) === 0, JSON.stringify(open.docX));
+  check('open: the page slid by the sidebar\'s width and the gap (284), flat, the sidebar uncovered full height, a shield over what is left of the page', open.open === 'true' && open.page.x === 284 && open.page.y === 0 && open.radius === '0px' && open.nav.x === 0 && open.nav.w === 260 && open.nav.h === 860 && open.navVisible === 'visible' && open.shield === 'block', JSON.stringify(open));
+  check('the window does not scroll sideways while it is open', (await p.evaluate(() => scrollX)) === 0 && (await p.evaluate(() => document.documentElement.scrollWidth)) <= 420);
   check('the same main stack, mounted once', await p.evaluate(() => document.querySelector('[data-navigation="page"]') === window.__page && document.querySelectorAll('[data-navigation="page"]').length === 1));
-  await p.mouse.click(380, 300); await p.waitForTimeout(500);
+  check('focus goes into the sidebar while it is open', await p.evaluate(() => document.activeElement?.closest('.bl-chat-nav') !== null));
+  await p.keyboard.press('Escape'); await p.waitForTimeout(100);
+  const sliding = await geo();
+  check(`Escape closes it, and the sidebar is still in sight while the page slides back over it (page at ${sliding.page.x})`, sliding.open === 'false' && sliding.navVisible === 'visible' && sliding.page.x < 284 && sliding.page.x > 0, JSON.stringify(sliding));
+  await p.waitForTimeout(400);
   const shut = await geo();
-  check('a press on the scrim closes it: the page is back at 0', shut.page.x === 0 && shut.scrim === null && shut.navHidden === true, JSON.stringify(shut));
+  check('then the page is back at 0, the sidebar out of sight, and focus is back on the page', shut.page.x === 0 && shut.navVisible === 'hidden' && (await p.evaluate(() => document.activeElement?.closest('.bl-chat-nav') === null)), JSON.stringify(shut));
+  await p.getByText('Navigation menu').click(); await p.waitForTimeout(500);
+  await p.mouse.click(380, 300); await p.waitForTimeout(500);
+  check('a press on the page that is left closes it', (await geo()).page.x === 0);
+  await ctx.close();
+}
+
+// ---- 768 to lg: the sidebar docked as the rail (a column of its own width), the page centred with it, no compact bar
+{
+  const ctx = await b.newContext({ viewport: { width: 900, height: 800 } });
+  const p = await ctx.newPage();
+  await p.goto(url); await p.waitForSelector('.bl-chat-shell', { state: 'attached' }); await p.waitForTimeout(600);
+  const g = await p.evaluate(() => { const s = document.querySelector('.bl-chat-shell'); const r = (e) => { const x = e.getBoundingClientRect(); return [Math.round(x.x), Math.round(x.width)]; }; return { nav: r(s.querySelector('.bl-chat-nav')), page: r(s.querySelector('.bl-chat-pane')) }; });
+  check('900: the sidebar is docked beside the page, no drawer', g.nav[1] > 0 && g.page[0] >= g.nav[0] + g.nav[1] - 1, JSON.stringify(g));
   await ctx.close();
 }
 

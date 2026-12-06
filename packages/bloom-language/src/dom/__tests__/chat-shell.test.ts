@@ -107,7 +107,7 @@ it('folds a docked sidebar with the option, keeping it mounted but out of reach,
 
 it('sizes the docked column from a variable the fold changes, and animates it', () => {
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../nodes.css'), 'utf8') as string;
-  expect(css).toContain('grid-template-columns: var(--bl-chat-dock-width, 260px) minmax(0, 1fr)');
+  expect(css).toContain('grid-template-columns: var(--bl-chat-dock-width, 260px) minmax(0, var(--bl-chat-page-max, 1fr))');
   expect(css).toMatch(/\.bl-chat-shell\[data-collapsed="true"\] \{\s*--bl-chat-dock-width: var\(--bl-chat-collapsed-width, 0px\)/);
   expect(css).toContain('transition: grid-template-columns 200ms ease-out');
 });
