@@ -9,6 +9,7 @@
 // names none carries none of it. A theme on the app's root view is the page's too (its background and what
 // shows past the view), as the root's is on Android.
 import { onCleanup } from './reactive';
+import { markPageSettled, PAGE_THEME_KEY } from './theme-prepaint';
 import * as engine from './paint-engine.generated';
 import { domStyleParts, modeRules, scopedModes } from './paint';
 import { DOM_PAINT_SPEC } from './structure.generated';
@@ -106,10 +107,85 @@ export function scopeTo(view: HTMLElement, change: (target: HTMLElement) => void
   });
 }
 
+/**
+ * What the page remembers of its own colour (the app root view's `.colorPreset` / `.seed` / `.colorScope`, never a screen's claim), so the next load paints it
+ * before any script runs: the entry `<head>` (`bloom build web`'s `index.html`) reads {@link PAGE_THEME_KEY} and writes `#bloom-prepaint`, the page's
+ * background and text in both schemes, as Bloom's `getThemeBootstrap` does for the React host. The app's first frame takes over, and the style goes.
+ */
+interface PageTheme {
+  preset?: string;
+  seed?: string;
+  scheme?: Mode;
+  /** The page's background and text, light then dark. */
+  bg?: [string, string];
+  fg?: [string, string];
+}
+
+function pageTheme(html: HTMLElement): PageTheme {
+  const own = ownColour.get(html);
+  const scheme = html.getAttribute('data-bloom-scheme');
+  const saved: PageTheme = scheme === 'light' || scheme === 'dark' ? { scheme } : {};
+  const palette =
+    own?.seed !== undefined
+      ? seeds(own.seed)
+      : own?.preset !== undefined
+        ? presets(own.preset)
+        : undefined;
+  if (palette) {
+    if (own?.seed !== undefined) saved.seed = own.seed;
+    else saved.preset = own?.preset;
+    const light = palette.theme('light').colors;
+    const dark = palette.theme('dark').colors;
+    saved.bg = [light.background, dark.background];
+    saved.fg = [light.text, dark.text];
+  }
+  return saved;
+}
+
+/** The browser's chrome (`theme-color`): the page's background in the scheme it is drawn in, and in each of the system's when the app follows it. */
+function syncThemeColor(page: PageTheme): void {
+  const head = globalThis.document?.head;
+  if (!head) return;
+  for (const stale of Array.from(head.querySelectorAll('meta[data-bloom-theme-color]')))
+    stale.remove();
+  if (!page.bg) return;
+  const add = (content: string, media?: string) => {
+    const meta = globalThis.document.createElement('meta');
+    meta.setAttribute('name', 'theme-color');
+    meta.setAttribute('content', content);
+    if (media) meta.setAttribute('media', media);
+    meta.setAttribute('data-bloom-theme-color', '');
+    head.appendChild(meta);
+  };
+  if (page.scheme) add(page.bg[page.scheme === 'dark' ? 1 : 0]);
+  else {
+    add(page.bg[0], '(prefers-color-scheme: light)');
+    add(page.bg[1], '(prefers-color-scheme: dark)');
+  }
+}
+
+function recordPage(): void {
+  const html = globalThis.document?.documentElement;
+  if (!html) return;
+  const saved = pageTheme(html);
+  markPageSettled();
+  syncThemeColor(saved);
+  try {
+    if (saved.bg || saved.scheme)
+      globalThis.localStorage?.setItem(PAGE_THEME_KEY, JSON.stringify(saved));
+    else globalThis.localStorage?.removeItem(PAGE_THEME_KEY);
+  } catch {
+    // No storage (a private window, blocked site data): the page paints its colour once the app runs, as before.
+  }
+}
+
+const isPage = (target: HTMLElement) => target === globalThis.document?.documentElement;
+
 export function setScheme(target: HTMLElement, mode: string | undefined): void {
   target.style.colorScheme = mode ?? '';
   if (mode === undefined) target.removeAttribute('data-bloom-scheme');
   else target.setAttribute('data-bloom-scheme', mode);
+  if (isPage(target)) recordPage();
 }
 
 /**
@@ -153,9 +229,17 @@ function screenHost(view: HTMLElement): HTMLElement | null {
     const parent = top.parentElement;
     if (!parent) return null;
     if (parent.classList.contains('bl-top-toolbar-screen')) return parent;
-    if (!parent.classList.contains('bl-top-toolbar-viewport') && parent.children.length !== 1) return null;
+    if (!parent.classList.contains('bl-top-toolbar-viewport') && parent.children.length !== 1)
+      return null;
     top = parent;
   }
+}
+
+/** The app's root view: what the entry mounted into `#root`, the element the page's colour is read from and the shell's own scope lives on. */
+function appRoot(from: HTMLElement): HTMLElement | null {
+  let top: HTMLElement = from;
+  while (top.parentElement && top.parentElement.id !== 'root') top = top.parentElement;
+  return top.parentElement?.id === 'root' ? top : null;
 }
 
 function claimTargets(view: HTMLElement): HTMLElement[] {
@@ -163,7 +247,13 @@ function claimTargets(view: HTMLElement): HTMLElement[] {
   if (!host) return [];
   const panel = host.closest<HTMLElement>('.bl-deck-panel, .bl-card-panel');
   const targets = panel ? [panel] : [];
-  if (!host.closest('.bl-deck-panel')) targets.push(globalThis.document.documentElement);
+  if (!host.closest('.bl-deck-panel')) {
+    // The shell is the app's root view, which may own a colour of its own (`.colorPreset(.blue)` on the app): the claim is laid over that one, or its
+    // variables, set on the root view, would hide the page's from the sidebar, the bars and everything else the shell draws.
+    const root = appRoot(host);
+    if (root) targets.push(root);
+    targets.push(globalThis.document.documentElement);
+  }
   return targets;
 }
 
@@ -198,7 +288,11 @@ export function startClaim(view: HTMLElement): void {
 }
 
 /** Sets one part of the view's claim (`undefined` takes it back). */
-export function claimColour(view: HTMLElement, part: 'preset' | 'seed', value: string | undefined): void {
+export function claimColour(
+  view: HTMLElement,
+  part: 'preset' | 'seed',
+  value: string | undefined,
+): void {
   const claim = claimOf.get(view);
   if (!claim) return;
   claim[part] = value;
@@ -209,9 +303,11 @@ export function claimColour(view: HTMLElement, part: 'preset' | 'seed', value: s
 export function setPreset(target: HTMLElement, preset: string | undefined): void {
   ownColour.set(target, { ...ownColour.get(target), preset });
   applyColour(target);
+  if (isPage(target)) recordPage();
 }
 
 export function setSeed(target: HTMLElement, seed: string | undefined): void {
   ownColour.set(target, { ...ownColour.get(target), seed });
   applyColour(target);
+  if (isPage(target)) recordPage();
 }

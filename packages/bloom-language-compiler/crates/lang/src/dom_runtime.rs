@@ -184,6 +184,7 @@ pub const SOURCES: &[(&str, &str)] = &[
         include_str!("../../../../bloom-language/src/dom/agent-avatars/purple_heart-still.generated.ts"),
     ),
     ("theme.ts", include_str!("../../../../bloom-language/src/dom/theme.ts")),
+    ("theme-prepaint.ts", include_str!("../../../../bloom-language/src/dom/theme-prepaint.ts")),
     ("paint.ts", include_str!("../../../../bloom-language/src/dom/paint.ts")),
     (
         "paint-engine.generated.js",
