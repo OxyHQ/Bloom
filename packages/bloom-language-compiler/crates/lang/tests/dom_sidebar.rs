@@ -7,9 +7,9 @@ use bloom_lang::{Options, Renderer, compile};
 
 const SIDEBAR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../bloom-ui/Sources/Sidebar");
 
-/// The Sidebar module as BloomUI declares it, copied into a package of its own.
-fn package() -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom-sidebar");
+/// The Sidebar module as BloomUI declares it, copied into a package of its own (one for each file: the tests run side by side).
+fn package(file: &str) -> PathBuf {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom-sidebar").join(file);
     let _ = std::fs::remove_dir_all(&root);
     let module = root.join("Sources/Sidebar");
     std::fs::create_dir_all(&module).unwrap();
@@ -27,7 +27,7 @@ fn package() -> PathBuf {
 
 /// One file of the module compiled on a thread with a main thread's stack (the checker recurses deep on a long file).
 fn compiled(file: &str) -> bloom_lang::Output {
-    let path = package().join("Sources/Sidebar").join(file);
+    let path = package(file).join("Sources/Sidebar").join(file);
     let source = std::fs::read_to_string(&path).unwrap();
     let options =
         Options { renderer: Renderer::Dom, platform: Some(bloom_lang::Platform::Web), ..Options::default() };
