@@ -51,7 +51,7 @@ fn the_app_shell_draws_on_the_dom() {
 
 const DECK: &str = include_str!("../../../../bloom-ui/Sources/Deck/Deck.bloom");
 
-/// BloomUI's `Deck` (ADR 0008): the row, a card for each panel at its width, the divider and the grip, with the panel's own history and toolbar controls.
+/// BloomUI's `Deck` (ADR 0009): the row, a card for each panel at its width, the divider and the grip, with the panel's own history and toolbar controls.
 #[test]
 fn the_deck_draws_its_row_panels_dividers_and_grips() {
     let root = package("deck");

@@ -1,4 +1,4 @@
-// Deck: several different panels side by side, each a screen of its own with its own history (docs/adr/0008-deck.md), as Mention's original has them.
+// Deck: several different panels side by side, each a screen of its own with its own history (docs/adr/0009-deck.md), as Mention's original has them.
 //
 //     @State private var deck = DeckState(
 //       key: "mention.deck",

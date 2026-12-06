@@ -1,4 +1,4 @@
-// BloomUI's `Deck` on the DOM (ADR 0008): the few nodes the `.bloom` module cannot say with layout alone.
+// BloomUI's `Deck` on the DOM (ADR 0009): the few nodes the `.bloom` module cannot say with layout alone.
 //
 // The Deck is `.bloom` (its state, its columns, its header, its add slot); what is here is what only a pointer, a key or the scroll can do:
 //

@@ -22,7 +22,7 @@
 //   bounded, each card is a clipped box that holds its screen's scroller. The same card Gemies' shell draws (`--bl-panel-*`).
 // - **Slots** (the extension point, no fork): `sidebar`, `main`, `context` (`none` for none) and `bar` (`none` for none); each a
 //   screen, or a stack of screens.
-// - **Deck** (`deck`: a builder of BloomUI's `Deck`, docs/adr/0008-deck.md): several different panels side by side. From `lg` (`Viewport.shared.wide`) the shell is bounded
+// - **Deck** (`deck`: a builder of BloomUI's `Deck`, docs/adr/0009-deck.md): several different panels side by side. From `lg` (`Viewport.shared.wide`) the shell is bounded
 //   and the Deck takes the room beside the sidebar (which keeps its width): the page has no vertical bar, each panel is a card that holds its own screen, scroller and
 //   soft edge, and the Deck scrolls across when they do not fit. `main` is not drawn twice: it is the Deck's FIRST panel (its `footer` too), the one mount of the app's
 //   stack, which keeps the address bar. There is no context panel with a Deck. Below `lg` there is no Deck, and nothing of it is drawn: `main` is the screen, as the

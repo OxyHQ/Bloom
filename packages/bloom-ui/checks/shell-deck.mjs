@@ -1,4 +1,4 @@
-// node shell-deck.mjs <dist> : BloomUI's `Deck` (ADR 0008) inside `AppShell(deck:)`, built from DeckShell-App.bloom, one check for each behaviour of the inventory
+// node shell-deck.mjs <dist> : BloomUI's `Deck` (ADR 0009) inside `AppShell(deck:)`, built from DeckShell-App.bloom, one check for each behaviour of the inventory
 // (docs/deck-inventory.md). Real pointer and key events in Chromium; every state is read back from the page, and from a reload for the saved ones.
 import http from 'node:http';
 import fs from 'node:fs';

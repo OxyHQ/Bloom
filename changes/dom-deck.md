@@ -4,7 +4,7 @@ bump: minor
 section: Added
 ---
 
-- BloomUI's `Deck` (ADR 0008): several different panels side by side, each a card of the shared frame with its own screen, scroller and soft edge, in a row
+- BloomUI's `Deck` (ADR 0009): several different panels side by side, each a card of the shared frame with its own screen, scroller and soft edge, in a row
   that scrolls along itself (the document has no vertical bar). The panels share the room that is left up to the widest (a panel that was resized keeps its
   width), `DeckState` holds them (their order, widths and histories, the active one) and saves them under a key. The DOM nodes `DeckRow`, `DeckPanel`,
   `DeckSeparator` (`role="separator"`, a drag or the arrow keys resize the panel before it, within its range) and `DeckHandle` (a drag moves a panel while the

@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 // A Deck whose first panel is the shell's main screen (`AppShell(deck:)`): that panel is fixed, so a grip moves only the saved columns, and the page's stack owns the
-// address bar while the columns' histories stay apart from it (`docs/adr/0008-deck.md`, `docs/panel-navigation.md`).
+// address bar while the columns' histories stay apart from it (`docs/adr/0009-deck.md`, `docs/panel-navigation.md`).
 jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import {
