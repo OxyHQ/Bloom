@@ -368,6 +368,8 @@ fun ScrollView(
   contentModifier: Modifier = Modifier,
   contentSpacing: Dp = 0.dp,
   contentAlignment: HAlign = HAlign.leading,
+  // `.contentGrows()`: the content is at least as tall as the scroll's own box (the web's `flex-grow`), so a short page still fills it.
+  contentGrows: Boolean = false,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val across = when (contentAlignment) {
@@ -404,8 +406,9 @@ fun ScrollView(
         androidx.compose.foundation.layout.Spacer(
           Modifier.height(chrome.top - chrome.underlay + if (insetEdge == InsetEdge.top) room else 0.dp),
         )
+        // The box's height is the floor of the content's: the constraint says it, nothing is measured after the fact.
         Column(
-          Modifier.fillMaxWidth().then(contentModifier),
+          Modifier.fillMaxWidth().then(if (contentGrows) Modifier.weight(1f, fill = true) else Modifier).then(contentModifier),
           verticalArrangement = Arrangement.spacedBy(contentSpacing),
           horizontalAlignment = across,
           content = content,
@@ -1178,11 +1181,17 @@ fun Icon(icon: IconData, size: IconSize? = null, foreground: Color? = null, modi
  * the box's own shape, so `.frame(height: …)` sets the width. It scales to fit, centred, as the DOM's `<svg>` does.
  */
 @Composable
-fun SVGIcon(path: String, viewBox: String = "0 0 24 24", modifier: Modifier = Modifier) {
+fun SVGIcon(
+  path: String,
+  viewBox: String = "0 0 24 24",
+  modifier: Modifier = Modifier,
+  /** The glyph's colour (`.foregroundStyle`); unspecified, the surrounding foreground. */
+  foreground: Color = Color.Unspecified,
+) {
   val parts = viewBox.trim().split(Regex("[ ,]+")).mapNotNull { it.toFloatOrNull() }
   val box = if (parts.size == 4 && parts[2] > 0f && parts[3] > 0f) parts else listOf(0f, 0f, 24f, 24f)
   val parsed = remember(path) { PathParser().parsePathString(path).toPath() }
-  val color = currentForeground
+  val color = if (foreground == Color.Unspecified) currentForeground else foreground
   Canvas(modifier.aspectRatio(box[2] / box[3])) {
     val s = minOf(this.size.width / box[2], this.size.height / box[3])
     translate((this.size.width - box[2] * s) / 2f - box[0] * s, (this.size.height - box[3] * s) / 2f - box[1] * s) {

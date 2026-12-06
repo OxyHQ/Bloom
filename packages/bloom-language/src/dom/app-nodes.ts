@@ -27,13 +27,87 @@ function length(v: string | number | null | undefined): string {
  * `ScrollArea { … }`: its children scroll in a column (or a row with `.axis(.horizontal)`) of the area's own box; `.scrollbar(.never)`
  * hides the bar, `.spacing` is the gap between children and `.contentMargins` the padding the content scrolls inside.
  */
+/**
+ * A horizontal strip a pointer can take hold of (the original's `PostAttachmentsRow` carousel on the web): where it overflows, a mouse press
+ * and drag scrolls it, the cursor is a hand (`grab`, `grabbing` while held), and a drag does not end as a tap on what the pointer let go over.
+ * A touch scrolls it natively; a keyboard click still goes through.
+ */
+function dragToScroll(element: HTMLElement): void {
+  const canDrag = () => element.scrollWidth > element.clientWidth;
+  const updateCursor = () => {
+    element.style.cursor = canDrag() ? 'grab' : '';
+  };
+  let dragging = false;
+  let suppressClick = false;
+  let startX = 0;
+  let startScroll = 0;
+  const stop = () => {
+    if (!dragging) return;
+    dragging = false;
+    window.removeEventListener('blur', cancel);
+    window.removeEventListener('mouseup', stop);
+    window.removeEventListener('mousemove', move);
+    element.style.removeProperty('user-select');
+    updateCursor();
+  };
+  // A release after the window lost focus can still dispatch a click: cancel that tap too.
+  const cancel = () => {
+    if (!dragging) return;
+    suppressClick = true;
+    stop();
+  };
+  const move = (event: MouseEvent) => {
+    if (!dragging) return;
+    event.preventDefault();
+    const walk = event.pageX - startX;
+    if (!suppressClick && Math.abs(walk) <= 5) return;
+    suppressClick = true;
+    element.scrollLeft = startScroll - walk;
+  };
+  element.addEventListener('pointerenter', updateCursor);
+  element.addEventListener('mousedown', (event) => {
+    if (event.button !== 0 || !canDrag()) return;
+    dragging = true;
+    suppressClick = false;
+    // No text selection, and no native image drag taking over the move; the click itself stays possible.
+    event.preventDefault();
+    startX = event.pageX;
+    startScroll = element.scrollLeft;
+    element.style.userSelect = 'none';
+    element.style.cursor = 'grabbing';
+    window.addEventListener('blur', cancel);
+    window.addEventListener('mouseup', stop);
+    window.addEventListener('mousemove', move);
+  });
+  element.addEventListener('dragstart', (event) => event.preventDefault());
+  // A dragged press is not a tap: stop it before the pressable under the pointer (and the post) sees it. Keyboard clicks have no detail.
+  element.addEventListener(
+    'click',
+    (event) => {
+      if (!suppressClick || event.detail === 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      suppressClick = false;
+    },
+    true,
+  );
+  updateCursor();
+}
+
 export function ScrollArea(...children: Child[]): BloomElement {
   // The page's scroll region (`bl-scroll`, what the toolbars' chrome looks for) as a column that gaps and pads its content.
   const e: BloomElement = el('div', 'bl-scroll bl-scroll-area');
   insert(e, children);
   return own(e, {
     axis: (v: Value<string>) =>
-      bind(v, (axis) => e.classList.toggle('bl-scroll-area-horizontal', axis === 'horizontal')),
+      bind(v, (axis) => {
+        const horizontal = axis === 'horizontal';
+        e.classList.toggle('bl-scroll-area-horizontal', horizontal);
+        if (horizontal && !e.dataset.drag) {
+          e.dataset.drag = '1';
+          dragToScroll(e);
+        }
+      }),
     spacing: (v: Value<string | number>) => bind(v, (s) => e.style.setProperty('gap', length(s))),
     contentMargins: (a: Value<string | number>, b?: Value<string | number>) => {
       const edge = b === undefined ? 'all' : String($v(a));
