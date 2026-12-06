@@ -762,6 +762,12 @@ impl<'a> Emitter<'a> {
         let attrs = self.attrs(modifiers, &[]);
         let generics = self.generics(&s.generics, &[]);
         let mut conforms = s.surface.as_ref().map(|b| self.conformances(&b.conformances)).unwrap_or_default();
+        // `Validatable` (ADR 0007) is the standard library's Bloom, which this backend does not compile (its
+        // standard library is Swift, by hand): the struct says so rather than name a protocol Swift lacks.
+        if s.surface.as_ref().is_some_and(|b| bloom_lang::backend::conforms_validatable(&b.conformances)) {
+            conforms.retain(|c| c != "Validatable");
+            self.unsupported(s.name.span, "`Validatable` (ADR 0007)");
+        }
         let field_tys: Vec<&TypeExpr> = s.fields.iter().map(|f| &f.ty).collect();
         if self.is_thrown(&s.name.name) && !conforms.iter().any(|c| c == "Error") {
             conforms.insert(0, "Error".into());

@@ -9,6 +9,8 @@ struct Project {
     gradle: String,
     activity: String,
     files: Vec<String>,
+    /// What the program and the standard library's Bloom emit as Kotlin, all in one text.
+    std: String,
 }
 
 fn project(tag: &str, view: &str, std: &[&str]) -> Project {
@@ -31,11 +33,16 @@ fn project(tag: &str, view: &str, std: &[&str]) -> Project {
         files.push(entry.strip_prefix(&out).unwrap().to_string_lossy().into_owned());
     }
     let activity = read("app/src/main/kotlin/ai/gemies/app/MainActivity.kt");
+    // The Kotlin the program's own and the standard library's Bloom compile to.
+    let (emitted, problems) = bloom_native::kotlin::emit_all(&program);
+    assert!(problems.is_empty(), "{}", problems[0].render(None));
+    let std = emitted.iter().map(|f| f.text.as_str()).collect::<Vec<_>>().join("\n");
     let project = Project {
         manifest: read("app/src/main/AndroidManifest.xml"),
         gradle: read("app/build.gradle.kts"),
         activity,
         files,
+        std,
     };
     let _ = std::fs::remove_dir_all(&root);
     project
@@ -143,4 +150,22 @@ fn an_app_that_uses_none_carries_none() {
         "{:?}",
         p.files
     );
+}
+
+const VALIDATING: &str = "public struct Signup: Codable, Validatable {\n  @MinLength(2) public let name: String\n  @Email public let email: String\n}\n\npublic struct App: View {\n  public var body: some View {\n    Text(Signup.validate(Signup(name: \"a\", email: \"b\")).isEmpty ? \"ok\" : \"bad\")\n  }\n}\n";
+
+#[test]
+fn an_app_that_validates_links_the_validation_module_and_what_it_reads() {
+    let p = project("validating", VALIDATING, &["JSON"]);
+    for declared in [
+        "class ValidationReport",
+        "fun <T> decodeValidating",
+        "data class Regex",
+        "fun jsonIsObject",
+        "fun String__localized",
+    ] {
+        assert!(p.std.contains(declared), "{declared} in the std Kotlin");
+    }
+    // No camera, socket or sockets library for a check of strings.
+    assert!(!p.gradle.contains("okhttp") && !p.gradle.contains("androidx.camera"), "{}", p.gradle);
 }
