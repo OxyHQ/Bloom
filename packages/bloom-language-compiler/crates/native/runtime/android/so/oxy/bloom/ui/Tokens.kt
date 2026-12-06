@@ -37,7 +37,8 @@ enum class HAlign { leading, center, trailing, start, end, stretch }
 /** An HStack's alignment of its children across. */
 enum class VAlign { top, center, bottom, start, end, baseline }
 
-enum class ControlSize { xs, sm, md, lg }
+/** Bloom's control scale: 24, 32, 36, 44 and `xl` 56 (docs/control-sizing.mdx), the circle buttons of a profile. */
+enum class ControlSize { xs, sm, md, lg, xl }
 enum class ButtonShape { circle, pill, fit }
 
 enum class ButtonStyle { solid, subtle, outline, plain, glass, glassProminent }

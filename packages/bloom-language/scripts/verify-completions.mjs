@@ -24,7 +24,11 @@ const colors = [...sets.color, ...sets.color.flatMap((c) => sets.opacity.map((o)
 
 /** `|` is the cursor; `expected` the completions it must offer. */
 const CASES = [
-  { code: "Button('Save').size('|')", expected: sets[nodes.button.size] },
+  // `xl` is the new Bloom's own control size: the React kit's types (what this editor service reads) have none.
+  {
+    code: "Button('Save').size('|')",
+    expected: sets[nodes.button.size].filter((size) => size !== 'xl'),
+  },
   { code: "Button('Save').style('|')", expected: sets[nodes.button.style] },
   { code: "Button('Save').density('|')", expected: nodes.button.densities },
   { code: "Avatar('x').size('|')", expected: sets.avatarSize },

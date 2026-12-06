@@ -67,14 +67,16 @@ const addresses: ParityCase[] = [
       />
     ),
   })),
-  ...ENUMS.controlSize.map((size) => ({
-    name: `AddressRow ${size}, selected`,
-    language: () =>
-      toElement(
-        L.AddressRow('Work', { icon: RiHome4Line, selected: true, role: 'radio' }).size(size),
-      ),
-    bloom: () => <AddressRow title="Work" icon={RiHome4Line} selected role="radio" size={size} />,
-  })),
+  ...ENUMS.controlSize
+    .filter((size) => size !== 'xl')
+    .map((size) => ({
+      name: `AddressRow ${size}, selected`,
+      language: () =>
+        toElement(
+          L.AddressRow('Work', { icon: RiHome4Line, selected: true, role: 'radio' }).size(size),
+        ),
+      bloom: () => <AddressRow title="Work" icon={RiHome4Line} selected role="radio" size={size} />,
+    })),
   {
     name: 'AddressRow no media, disabled',
     language: () =>

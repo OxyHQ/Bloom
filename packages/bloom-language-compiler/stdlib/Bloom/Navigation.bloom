@@ -37,12 +37,39 @@ extern module "./routing" {
 /// An enum whose cases are the app's screens: `NavigationStack`'s routes.
 public protocol Routable {}
 
+/// The colour of a tab's badge, by the role it speaks for (the app's accent by default).
+public enum TabBadgeTone {
+  case accent
+  case success
+  case warning
+  case danger
+  case info
+}
+
+/// A mark on a tab that something new is there: a dot (a reply has arrived), or a number (3 unread). `Tab(...).badge(.dot)`.
+public struct TabBadge: Equatable {
+  /// What the badge says: 0 is a dot, a positive number is drawn in the badge.
+  public let count: Int
+  public let tone: TabBadgeTone
+
+  /// A dot, 7 points across, at the top end of the tab's glyph.
+  public static var dot: TabBadge { TabBadge(count: 0, tone: .accent) }
+  /// A number (a count above 99 reads `99+`; 0 or less is no badge, a dot).
+  public static func count(_ count: Int) -> TabBadge { TabBadge(count: count, tone: .accent) }
+  /// The same badge in another tone.
+  public func tinted(_ tone: TabBadgeTone) -> TabBadge { TabBadge(count: count, tone: tone) }
+}
+
 /// A page of the tab bar: its route (a case without associated values), its title and its icon (a
-/// Bloom icon name, `"home"`, `"settings"`).
+/// Bloom icon name, `"home"`, `"settings"`). `.badge(.dot)` marks it with something new there (announced as "New activity").
 public struct Tab<R> {
   public let route: R
   public let title: String
   public let icon: String
+  public var marker: TabBadge? = none
+
+  /// The tab with a badge on it (`none` takes it off).
+  public func badge(_ badge: TabBadge?) -> Tab<R> { Tab(route: route, title: title, icon: icon, marker: badge) }
 }
 
 /// The app's navigation: `root` first, every other route pushed over it (`sheets:` presented as

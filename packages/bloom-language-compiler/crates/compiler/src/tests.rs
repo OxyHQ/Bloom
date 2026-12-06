@@ -1236,8 +1236,8 @@ fn the_toolbar_and_the_sticky_section_are_checked_against_the_spec() {
         "export const T = () => [Toolbar(Text('a')).trailing(Text('b')).accessory(Text('c')).size('sm').testID('t'), StickySection(Text('d')).testID('s')];\n",
     );
     assert!(fine.diagnostics.is_empty(), "{:?}", first_message(&fine));
-    let size = chrome("export const T = () => Toolbar().size('xl');\n");
-    assert_eq!(first_message(&size), Some("Unknown controlSize token 'xl' for .size()"));
+    let size = chrome("export const T = () => Toolbar().size('2xl');\n");
+    assert_eq!(first_message(&size), Some("Unknown controlSize token '2xl' for .size()"));
 }
 
 #[test]
@@ -1362,8 +1362,8 @@ fn the_settings_pages_rows_are_checked_against_the_spec() {
     assert!(fine.diagnostics.is_empty(), "{:?}", first_message(&fine));
     let keyboard = chrome("export const S = (t) => SettingsTextField('Email', t).keyboard('email');\n");
     assert_eq!(first_message(&keyboard), Some("Unknown keyboard token 'email' for .keyboard()"));
-    let size = chrome("export const S = (c, i) => SettingsSelect('A', c, i).size('xl');\n");
-    assert_eq!(first_message(&size), Some("Unknown controlSize token 'xl' for .size()"));
+    let size = chrome("export const S = (c, i) => SettingsSelect('A', c, i).size('2xl');\n");
+    assert_eq!(first_message(&size), Some("Unknown controlSize token '2xl' for .size()"));
     // A field takes only its own modifiers: it has no box (Bloom's takes no style).
     let boxed = chrome("export const S = (d) => SettingsDateField('B', d).padding('md');\n");
     assert!(first_message(&boxed).is_some_and(|m| m.contains(".padding()")), "{:?}", first_message(&boxed));
@@ -1553,7 +1553,7 @@ fn accordions_are_checked() {
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
-        ("Accordion(o).size('xl')", "Unknown controlSize token 'xl' for .size()"),
+        ("Accordion(o).size('2xl')", "Unknown controlSize token '2xl' for .size()"),
         ("Accordion(o).allowsMultiple(true)", ".allowsMultiple() takes 0 argument(s), not 1"),
         ("AccordionContent().indicator(o)", "AccordionContent has no modifier .indicator()"),
     ];
@@ -2047,7 +2047,7 @@ fn phone_inputs_are_checked() {
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
-        ("PhoneInput(t).size('xl')", "Unknown controlSize token 'xl' for .size()"),
+        ("PhoneInput(t).size('2xl')", "Unknown controlSize token '2xl' for .size()"),
         ("PhoneInput(t).showsInfo(true)", ".showsInfo() takes 0 argument(s), not 1"),
         ("PhoneInput(t).keyboard('numeric')", "PhoneInput has no modifier .keyboard()"),
     ];
@@ -2103,7 +2103,7 @@ fn input_groups_are_checked() {
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
-        ("InputGroup().size('xl')", "Unknown controlSize token 'xl' for .size()"),
+        ("InputGroup().size('2xl')", "Unknown controlSize token '2xl' for .size()"),
         ("InputGroupAddon('@').size('sm')", "InputGroupAddon has no modifier .size()"),
         ("InputGroup().divider()", "InputGroup has no modifier .divider()"),
     ];
@@ -2376,7 +2376,7 @@ fn the_chat_composer_family_is_checked() {
         ("ComposerBanner('reply', 'a').tint('gold')", "Unknown color token 'gold' for .tint()"),
         ("AttachmentMenu(i).style('tiles')", "Unknown attachmentLayout token 'tiles' for .style()"),
         ("ReactionPicker().size('lg')", "Unknown reactionPickerSize token 'lg' for .size()"),
-        ("SuggestionList('mention', i).size('xl')", "Unknown controlSize token 'xl' for .size()"),
+        ("SuggestionList('mention', i).size('2xl')", "Unknown controlSize token '2xl' for .size()"),
         ("ChatComposer(i).tint('accent')", "ChatComposer has no modifier .tint()"),
     ];
     for (chain, message) in cases {

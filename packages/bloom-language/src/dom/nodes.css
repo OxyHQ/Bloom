@@ -392,8 +392,8 @@
   }
 }
 /* A button on glass is at the input's size (36 under a fine pointer). */
-.bl-button.bl-button-glass:not(.bl-button-lg),
-.bl-button.bl-button-glassProminent:not(.bl-button-lg) {
+.bl-button.bl-button-glass:not(.bl-button-lg, .bl-button-xl),
+.bl-button.bl-button-glassProminent:not(.bl-button-lg, .bl-button-xl) {
   height: var(--bl-control-floating);
 }
 /* ...unless the chain asks for the large one: then it is the large button's own size (the control size's), so a row of glass and solid
@@ -404,6 +404,21 @@
 .bl-button.bl-shape-circle {
   aspect-ratio: 1;
   padding: 0;
+}
+/* The glyph of an icon-only button follows its size (Bloom's `ICON_BUTTON_ICON_SIZE`, `docs/control-sizing.mdx`, and the Kotlin runtime's `iconButtonGlyph`:
+   one table): 14, 16, 20, 20 and 24 at `xl`. A button is icon-only when its content is one icon (the first selector of each rule) or when it says `.iconOnly()`, which
+   also reaches an icon a view of the program draws inside wrappers (the second). An icon's own `.size(…)` is inline on it and wins. */
+.bl-button-xs .bl-button-label > .bl-icon:only-child,
+.bl-button-xs.bl-button-icon-only .bl-icon {
+  --bl-icon: 14px;
+}
+.bl-button-sm .bl-button-label > .bl-icon:only-child,
+.bl-button-sm.bl-button-icon-only .bl-icon {
+  --bl-icon: 16px;
+}
+.bl-button-xl .bl-button-label > .bl-icon:only-child,
+.bl-button-xl.bl-button-icon-only .bl-icon {
+  --bl-icon: 24px;
 }
 .bl-button.bl-loading {
   opacity: 0.7;
@@ -1109,6 +1124,91 @@
 .bl-bottom-bar[data-appearance="bare"] .bl-bottom-tab {
   background: transparent;
 }
+/* The bare bar's plate behind the tab in front: opaque and neutral (ChatGPT's #1f1f1f in the dark scheme, a light grey in the light one), the glyph
+   filled (the bar swaps the outline for it) and in the foreground colour rather than the accent. */
+.bl-bottom-bar[data-appearance="bare"] {
+  --bl-bar-plate: #e0e0e0;
+}
+@media (prefers-color-scheme: dark) {
+  .bl-bottom-bar[data-appearance="bare"] {
+    --bl-bar-plate: #1f1f1f;
+  }
+}
+:root[data-theme="dark"] .bl-bottom-bar[data-appearance="bare"],
+[data-bloom-scheme="dark"] .bl-bottom-bar[data-appearance="bare"] {
+  --bl-bar-plate: #1f1f1f;
+}
+:root[data-theme="light"] .bl-bottom-bar[data-appearance="bare"],
+[data-bloom-scheme="light"] .bl-bottom-bar[data-appearance="bare"] {
+  --bl-bar-plate: #e0e0e0;
+}
+.bl-bottom-bar[data-appearance="bare"] .bl-bottom-tabs {
+  gap: 0;
+  padding: 0;
+}
+.bl-bottom-bar[data-appearance="bare"] .bl-bottom-tab {
+  position: relative;
+  flex: 0 0 76.5px;
+  box-sizing: border-box;
+  width: 76.5px;
+  min-width: 0;
+  height: 50px;
+  min-height: 50px;
+  padding-inline: 0;
+  /* The tabs are 118.5 apart, the plate 76.5 wide. */
+  margin-inline: 21px;
+  color: var(--foreground);
+}
+.bl-bottom-bar[data-appearance="bare"] .bl-bottom-tab[aria-selected="true"] {
+  background: var(--bl-bar-plate);
+  color: var(--foreground);
+}
+.bl-bottom-bar[data-appearance="bare"] .bl-bottom-tab > svg,
+.bl-bottom-bar[data-appearance="bare"] .bl-bottom-tab > .bl-icon {
+  width: 24px;
+  height: 24px;
+}
+/* A tab's badge (Tab(...).badge(...)): a 6.5 dot (a number: a 16 pill) hanging from the glyph's top end, 0.86 of the glyph's half out. The glyph is cut by a
+   ring of the plate's colour round it, so the badge never touches the glyph. */
+.bl-bottom-tab-badge {
+  position: absolute;
+  inset-block-start: calc(50% - 12px * 0.86 - 3.25px);
+  inset-inline-start: calc(50% + 12px * 0.86 - 3.25px);
+  box-sizing: content-box;
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 999px;
+  background: var(--primary);
+  box-shadow: 0 0 0 1.5px var(--bl-tab-cut, var(--background));
+  pointer-events: none;
+}
+.bl-bottom-bar[data-appearance="bare"] .bl-bottom-tab[aria-selected="true"] > .bl-bottom-tab-badge {
+  --bl-tab-cut: var(--bl-bar-plate);
+}
+.bl-bottom-tab-badge[data-count] {
+  display: grid;
+  place-items: center;
+  inset-block-start: calc(50% - 12px * 0.86 - 8px);
+  inset-inline-start: calc(50% + 12px * 0.86 - 8px);
+  min-width: 8px;
+  width: auto;
+  height: 16px;
+  padding-inline: 4px;
+  font: 700 10px / 16px var(--font-sans, system-ui, sans-serif);
+  color: var(--primary-foreground, #000);
+}
+.bl-bottom-tab-badge[data-tone="success"] {
+  background: var(--success, var(--primary));
+}
+.bl-bottom-tab-badge[data-tone="warning"] {
+  background: var(--warning, var(--primary));
+}
+.bl-bottom-tab-badge[data-tone="danger"] {
+  background: var(--error, var(--primary));
+}
+.bl-bottom-tab-badge[data-tone="info"] {
+  background: var(--info, var(--primary));
+}
 .bl-bottom-action:empty {
   display: none;
 }
@@ -1230,6 +1330,32 @@
 .bl-top-toolbar:is([data-presentation="bar"], [data-presentation="navigation"]) {
   background-color: var(--background);
   border-bottom: 1px solid var(--border);
+}
+/* A top toolbar that is the app's own view (.presentation(.content): a drawer's logo, title and row of buttons): the view across the row, as it is. It has no
+   islands, no title type, no capsule and no veil or blur over what scrolls behind it; the list passes behind it and `.scrollEdge(.softToolbar)` fades it. */
+.bl-top-toolbar[data-presentation="content"] > .bl-top-toolbar-row {
+  display: block;
+  min-height: 0;
+  padding-inline: 0;
+}
+.bl-top-toolbar[data-presentation="content"]
+  :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing):empty {
+  display: none;
+}
+.bl-top-toolbar[data-presentation="content"] .bl-top-toolbar-title {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  font: inherit;
+  white-space: normal;
+  text-overflow: clip;
+  pointer-events: auto;
+}
+.bl-top-toolbar[data-presentation="content"] .bl-top-toolbar-title-text {
+  display: contents;
+}
+.bl-top-toolbar[data-presentation="content"]::before {
+  display: none;
 }
 .bl-top-toolbar:not(
   [data-presentation="bar"],
@@ -3702,9 +3828,10 @@ body:has(> #root > .bl-chat-shell) {
 }
 
 /* A bare tab bar floats over the screen (the screen's underlay reaches the bottom edge behind it); what sits at the bottom of a screen (its bottom toolbar, the end
-   of its scrolling content) keeps clear of it by the bar's height. */
+   of its scrolling content) keeps clear of it by the bar's height: the rail (50), the room under it (24.6 past the gesture area, never less than 16) and the 11.6 px the content keeps over the plate (ChatGPT's bar,
+   measured on a 420 dpi screen: plate 76.5 x 50 dp, tabs 118.5 apart, the plate 24.6 above the bar's gap, the composer 11.6 over it). */
 .bl-navigation-tabs:has(> .bl-bottom-bar[data-appearance="bare"]:not([hidden])) {
-  --bl-tab-bar: calc(var(--bl-bar-tab, 44px) + 24px);
+  --bl-tab-bar: calc(86.2px + max(0px, 16px - env(safe-area-inset-bottom, 0px)));
   position: relative;
 }
 .bl-navigation-tabs > .bl-bottom-bar[data-appearance="bare"] {
@@ -3712,6 +3839,7 @@ body:has(> #root > .bl-chat-shell) {
   inset: auto 0 0 0;
   z-index: 5;
   pointer-events: none;
+  padding: 0 8px calc(max(16px, env(safe-area-inset-bottom, 0px)) + 24.6px);
 }
 .bl-navigation-tabs > .bl-bottom-bar[data-appearance="bare"] > * {
   pointer-events: auto;

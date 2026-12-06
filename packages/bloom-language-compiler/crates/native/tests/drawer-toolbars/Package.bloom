@@ -1,0 +1,6 @@
+let package = Package(
+  name: "Drawer",
+  platforms: [.android(26)],
+  app: App(id: "so.bloom.drawer", version: "0.1.0", build: 1, displayName: "Drawer", schemes: ["drawer"]),
+  targets: [.app("Drawer")]
+)

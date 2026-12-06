@@ -392,13 +392,14 @@ private fun fieldHeight(size: ControlSize): Dp = when (size) {
   ControlSize.sm -> 32.dp
   ControlSize.md -> 36.dp
   ControlSize.lg -> 44.dp
+  ControlSize.xl -> 56.dp
 }
 
 private fun fieldPadding(size: ControlSize): Dp = when (size) {
   ControlSize.xs -> 4.dp
   ControlSize.sm -> 6.dp
   ControlSize.md -> 8.dp
-  ControlSize.lg -> 10.dp
+  ControlSize.lg, ControlSize.xl -> 10.dp
 }
 
 /** `TEXT_FIELD_RADIUS` (`radius-12`). */
@@ -850,7 +851,7 @@ fun Label(
   val ramp = when (size) {
     ControlSize.xs -> Font.body2Medium
     ControlSize.sm -> Font.bodyMedium
-    ControlSize.md, ControlSize.lg -> Font.headlineMedium
+    ControlSize.md, ControlSize.lg, ControlSize.xl -> Font.headlineMedium
   }
   val color = if (disabled) palette.placeholder else palette.text
   Row(modifier.padding(bottom = 4.dp).semantics { heading() }) {
@@ -1045,7 +1046,7 @@ private fun admonitionGeometry(size: ControlSize) = when (size) {
   ControlSize.xs -> AdmonitionGeometry(8.dp, 8.dp, 16.dp, 2.dp, TextStyle(fontSize = 12.sp, lineHeight = 18.sp))
   ControlSize.sm -> AdmonitionGeometry(12.dp, 10.dp, 18.dp, 3.dp, TextStyle(fontSize = 13.sp, lineHeight = 20.sp))
   ControlSize.md -> AdmonitionGeometry(16.dp, 12.dp, 20.dp, 4.dp, TextStyle(fontSize = 14.sp, lineHeight = 22.sp))
-  ControlSize.lg -> AdmonitionGeometry(20.dp, 16.dp, 24.dp, 6.dp, TextStyle(fontSize = 16.sp, lineHeight = 24.sp))
+  ControlSize.lg, ControlSize.xl -> AdmonitionGeometry(20.dp, 16.dp, 24.dp, 6.dp, TextStyle(fontSize = 16.sp, lineHeight = 24.sp))
 }
 
 /**

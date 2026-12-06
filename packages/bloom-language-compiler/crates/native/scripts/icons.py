@@ -25,7 +25,9 @@ out = pathlib.Path(args[1]) if args else here.parent / ("runtime/ios/Sources/Blo
 # The checker's OWN_ICONS and ICON_ALIASES (crates/lang/src/bloomui.rs).
 OWN = {"Like", "LikeFill", "Reply", "Repost", "MediaAttachment", "GifAttachment",
        "Share", "Bookmark", "BookmarkFill", "Menu"}
-ALIASES = {"verified": "verifiedBadge", "verifiedFill": "verifiedBadgeFill"}
+ALIASES = {"verified": "verifiedBadge", "verifiedFill": "verifiedBadgeFill",
+           # Remix names the vertical three dots `more-2`.
+           "moreVertical": "more2"}
 def glyph_of(text):
     """(paths, width, height, stroke width or None, cap, join) of a createSinglePathSVG file."""
     paths = re.findall(r"\bpath:\s*'([^']+)'", text)

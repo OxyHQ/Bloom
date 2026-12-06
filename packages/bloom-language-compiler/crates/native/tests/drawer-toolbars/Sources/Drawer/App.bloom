@@ -1,0 +1,94 @@
+// A chat app's drawer with a header of its own and a foot of its own, the list scrolling behind both: `free` is a `ScrollView` whose top bar is
+// the view itself (`TopToolbar(Header()).presentation(.content)`, no capsule, no title) with `.scrollEdge(.softToolbar)` fading the rows into
+// both bars; `stacked` is the same drawer as a fixed header over a list that grows (`VStack { Header(); ScrollView { … }.grow() }`), its foot
+// in `.bottomToolbar`, which used to leave the list without height.
+public enum Route: Routable {
+  case free
+  case stacked
+}
+
+public struct App: View {
+  public var body: some View {
+    NavigationStack(root: Route.free) { route in
+      switch route {
+      case .free: Shell(stacked: false)
+      case .stacked: Shell(stacked: true)
+      }
+    }
+  }
+}
+
+struct Shell: View {
+  let stacked: Bool
+  @State private var open = true
+  var body: some View {
+    AiChatShell(Text("Page"), {
+      sidebar: Drawer(stacked: stacked),
+      labels: { closeNavigation: "Close chats" }
+    }).navOpen($open)
+  }
+}
+
+struct Drawer: View {
+  let stacked: Bool
+  var body: some View {
+    if stacked {
+      StackedDrawer()
+    } else {
+      FreeDrawer()
+    }
+  }
+}
+
+// The logo, the title and a row of three buttons.
+struct Header: View {
+  var body: some View {
+    HStack(spacing: .sm) {
+      Text("Gemies").padding(.md)
+      Spacer()
+      Button(Icon(.search)).style(.glass).shape(.circle).label("Search")
+      Button(Icon(.store2)).style(.glass).shape(.circle).label("Catalog")
+      Button(Icon(.add)).style(.glass).shape(.circle).label("New")
+    }.padding(.horizontal, .md)
+  }
+}
+
+// Two rows: the main action and a plain one.
+struct Foot: View {
+  var body: some View {
+    VStack(spacing: .xs) {
+      Button("New chat").style(.solid).frame(width: .full)
+      Button("Settings").style(.plain).frame(width: .full)
+    }.padding(.md)
+  }
+}
+
+// Thirty rows of one solid colour: the pixels of a column under each bar are the fade and nothing else.
+struct Rows: View {
+  var body: some View {
+    VStack(spacing: .none) {
+      ForEach(Array(0..<30), id: \.self) { i in
+        Text("Chat \(i)").padding(.md).frame(width: .full).background(.primary)
+      }
+    }
+  }
+}
+
+struct FreeDrawer: View {
+  var body: some View {
+    ScrollView { Rows() }
+      .topToolbar(TopToolbar(Header()).presentation(.content))
+      .scrollEdge(.softToolbar)
+      .bottomToolbar(Foot(), { placement: "overlay", scrollEdge: "softToolbar" })
+  }
+}
+
+struct StackedDrawer: View {
+  var body: some View {
+    VStack(spacing: .none) {
+      Header()
+      ScrollView { Rows() }.grow()
+    }
+    .bottomToolbar(Foot(), { placement: "overlay", scrollEdge: "softToolbar" })
+  }
+}

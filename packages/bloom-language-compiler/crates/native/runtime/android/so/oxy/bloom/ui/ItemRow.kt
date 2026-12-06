@@ -37,7 +37,7 @@ private fun itemGeometry(size: ControlSize) = when (size) {
   ControlSize.xs -> ItemGeometry(28.dp, 8.dp, 6.dp, 6.dp)
   ControlSize.sm -> ItemGeometry(32.dp, 10.dp, 7.dp, 8.dp)
   ControlSize.md -> ItemGeometry(36.dp, 12.dp, 8.dp, 8.dp)
-  ControlSize.lg -> ItemGeometry(44.dp, 16.dp, 11.dp, 12.dp)
+  ControlSize.lg, ControlSize.xl -> ItemGeometry(44.dp, 16.dp, 11.dp, 12.dp)
 }
 
 /** The title's type by size (`CONTROL_LABEL_TYPE`). */
@@ -45,7 +45,7 @@ private fun itemTitleFont(size: ControlSize) = when (size) {
   ControlSize.xs -> Font.caption1Regular
   ControlSize.sm -> Font.body2Regular
   ControlSize.md -> Font.bodyRegular
-  ControlSize.lg -> Font.headlineRegular
+  ControlSize.lg, ControlSize.xl -> Font.headlineRegular
 }
 
 /**
