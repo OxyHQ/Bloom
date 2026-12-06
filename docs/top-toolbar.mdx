@@ -174,6 +174,20 @@ For a tinted edge, `scrimFalloff="linear"` fades the surface colour uniformly. A
 
 When the photo has no declared heading or docking relationship, choose an explicit reveal mode or a persistent scrim. The top toolbar cannot infer text inside arbitrary images.
 
+### A pinned row docks the toolbar
+
+A screen can pin a row under its top toolbar: a profile's tab strip (`StickySection` in the React kit, `VirtualList.stickyIndices([0])` or `.sticky(.top)` in the Bloom language). While the row is still in the flow the toolbar floats, transparent, with the edge effect above. Once the row is held under it the toolbar is **the same surface as the row**: the surface fill the row paints, opaque, with no blur or fade left between the two, so toolbar and row are one block whose foot is the row's own edge (its underline, its border). Apple's model is `UINavigationBar` with a pinned segmented control: `scrollEdgeAppearance` at the top, `standardAppearance` once the strip is held.
+
+The screen declares nothing: the toolbar learns it from the existence of the pinned row. The change starts 12 before the row is held and is complete when it is.
+
+| Where | How it is derived | The change |
+| --- | --- | --- |
+| React kit | `ToolbarDockProvider`: `progress` from the scroll offset and the section's offset; the scrim is `1 - progress`, the docked fill (the surface fill) is `progress` | scroll-linked over 12 |
+| Bloom language, Android | the list's own state (`LazyColumn`: where its first pinned row is, read in a draw layer: `ScreenScroll.docked`) | scroll-linked over 12dp |
+| Bloom language, DOM | a mark the pinned row carries, observed by one `IntersectionObserver` whose root is the window's top as a line: `data-docked` on the row, and the toolbar reads it with `:has` (`dom/dock.ts`, `design-tokens/toolbar-dock.ts`) | 150 ms ease-out, none under reduced motion |
+
+The DOM uses an observer because it is the one mechanism in every engine that reads no scroll position and measures nothing: `@container scroll-state(stuck: top)` is Chrome's alone and scroll timelines are not in Firefox. The `bar`, `navigation` and `content` presentations are left as they are (the first two are opaque already, the last is the app's own view). A pinned view that clips its own children (`.clipped()`) cannot carry the mark and never docks the toolbar; a list that scrolls in a box of its own docks against the window's top, not the box's. Swift has no emitter for pinned rows yet, so there is nothing to dock there.
+
 ### The same edge at the bottom
 
 Use `BottomToolbar` for chrome floating at the bottom of a scroller: it measures its content and safe area, protects that whole region, and fades only above it. Custom edge effects can use `EdgeScrim`, exported beside the top toolbar. `edge="bottom"` mirrors the ramp: the colour is solid at the bottom and fades to nothing above. Never paint such a bottom toolbar with a solid fill: a rectangle ends at its own top edge, and that edge is the line this effect exists to remove.

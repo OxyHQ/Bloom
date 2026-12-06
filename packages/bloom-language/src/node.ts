@@ -5145,7 +5145,8 @@ export interface ViewModifiers<Self> extends ViewNode, ScreenModifiers<Self> {
    * Web: held at its scroll container's `edge` (the top by default) once
    * scrolled to it, in its parent's flow until then (CSS `position: sticky`
    * at 0). React Native has no sticky position, so native draws the view in
-   * place; a list's or a scroll's own sticky rows are `.stickyIndices()`.
+   * place; a list's or a scroll's own sticky rows are `.stickyIndices()`. A view
+   * held at the top docks the screen's top toolbar (see `.stickyIndices()`).
    */
   sticky(edge?: StickyEdge): Self;
   /**
@@ -6190,6 +6191,15 @@ export interface ScrollViewNode extends ViewModifiers<ScrollViewNode> {
   /**
    * The children that stay at the top once scrolled to it, by index (React
    * Native's `stickyHeaderIndices`: a profile's tabs); `undefined` keeps none.
+   * A pinned row docks the screen's top toolbar with no wiring from the app: the
+   * toolbar floats, transparent over the content, while the row is still in the
+   * flow, and once the row is within 12 (px, dp) of being held under it the toolbar
+   * becomes the row's surface (the surface fill the row paints, no edge effect
+   * left between the two), so toolbar and row are one block whose foot is the
+   * row's edge. Android reads the dock from the list's state (0 to 1 over the
+   * 12dp, scroll-linked); the web changes over 150 ms (none under reduced
+   * motion) from one observer, and `.presentation(.bar)` toolbars, which are
+   * opaque already, are left alone.
    */
   stickyIndices(value: readonly number[] | undefined): ScrollViewNode;
   /**

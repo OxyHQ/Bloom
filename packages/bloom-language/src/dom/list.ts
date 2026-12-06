@@ -6,7 +6,8 @@
 
 import { $each, bind, type Child, el, insert, type Node } from './core';
 import type { BloomElement } from './nodes';
-import { $signal, $v, effect, type Getter, onCleanup, untrack, type Value } from './reactive';
+import { watchDock } from './dock';
+import { $derive, $signal, $v, effect, type Getter, onCleanup, untrack, type Value } from './reactive';
 
 /** What a row closure is given: its item and its place in the list. */
 export interface ListRow<T> {
@@ -53,8 +54,13 @@ export function VirtualList<T>(
           )
         : undefined);
     if (named !== undefined && typeof named !== 'object') slot.dataset.blId = String(named);
-    // A pinned row is marked by its place, so a move of the list moves the mark with the row's index.
-    effect(() => slot.toggleAttribute('data-sticky', ($v(pinned) ?? []).includes(index())));
+    // A pinned row is marked by its place, so a move of the list moves the mark with the row's index. While it is held it tells its screen's
+    // toolbar when it docks (`dock.ts`); the observer lasts as long as the row is pinned, not as long as its index stays the same.
+    const held = $derive(() => ($v(pinned) ?? []).includes(index()));
+    effect(() => {
+      slot.toggleAttribute('data-sticky', held());
+      if (held()) onCleanup(watchDock(slot));
+    });
     insert(
       slot,
       untrack(() => row({ item: value, index: untrack(() => index()) })),
