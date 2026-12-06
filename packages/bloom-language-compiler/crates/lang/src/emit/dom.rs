@@ -602,7 +602,32 @@ pub(super) struct DomView {
     link_hoisted: HashSet<ExprId>,
 }
 
+impl DomView {
+    /// A view (or a function that returns one) named `name`, nothing read yet.
+    pub(super) fn named(name: &str) -> Self {
+        DomView { name: name.to_string(), ..DomView::default() }
+    }
+}
+
 impl Emitter<'_> {
+    /// Whether `f` is a function that returns a view (or one that may be nothing) and is emitted outside any view: its body is
+    /// drawn by the DOM runtime as a view's is. A function inside a view is drawn under that view.
+    pub(super) fn dom_free_view_function(&self, f: &FnDecl) -> bool {
+        if self.options.renderer != crate::Renderer::Dom || self.dom.is_some() {
+            return false;
+        }
+        let ret = f
+            .ret
+            .as_ref()
+            .and_then(|r| self.ck.type_exprs.get(&r.span))
+            .or_else(|| self.ck.fn_rets.get(&f.span));
+        match ret {
+            Some(Ty::View(_)) => true,
+            Some(Ty::Option(inner)) => matches!(**inner, Ty::View(_)),
+            _ => false,
+        }
+    }
+
     /// Emitting a view for the DOM renderer.
     pub(super) fn in_dom_view(&self) -> bool {
         self.dom.is_some()

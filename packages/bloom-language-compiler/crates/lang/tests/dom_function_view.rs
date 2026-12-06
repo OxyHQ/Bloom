@@ -103,3 +103,35 @@ public struct Filters: View {
         println!("{js}");
     }
 }
+
+/// A function that returns a view and belongs to no view draws its nodes with the runtime's: the React kit's `Avatar`, from the language's
+/// `/core` (which the DOM resolves to its token table), is no export a page can import.
+#[test]
+fn a_function_outside_any_view_draws_its_nodes_with_the_runtimes() {
+    let root = package(
+        "free_function",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/Mark.bloom",
+                r#"func mark(_ uri: String?, _ name: String, _ size: AvatarSize) -> View { Avatar(uri, { name: name }).size(size) }
+
+func maybe(_ name: String?) -> View? {
+  if let name { Text(name) }
+}
+"#,
+            ),
+        ],
+    );
+    let out = build(&root, "Sources/Settings/Mark.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("Avatar(uri, { name: name })"), "{js}");
+    assert!(
+        js.lines().any(|l| l.starts_with("import {")
+            && l.contains("Avatar")
+            && l.ends_with("\"@oxy.so/bloom-language/dom\";")),
+        "{js}"
+    );
+    assert!(!js.contains("@oxy.so/bloom-language/core"), "{js}");
+}

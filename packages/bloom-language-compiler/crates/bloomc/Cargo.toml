@@ -34,3 +34,7 @@ oxc_span = { workspace = true }
 rayon = "1.12"
 getrandom = { version = "0.3.4", default-features = false }
 
+
+[dev-dependencies]
+# The parser's module record names (`tests/dev_web_links.rs` links the modules the dev server serves).
+oxc_syntax = { workspace = true }

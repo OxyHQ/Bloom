@@ -2759,7 +2759,16 @@ impl<'a> Emitter<'a> {
         // `@jsNull`: each `none` it returns is `null`.
         let outer = std::mem::replace(&mut self.null_ret, self.ck.js_null.contains(&f.span));
         self.live_depth += 1;
+        // On the DOM, a function that returns a view outside any view (`func mark() -> View { Avatar(…) }`) draws its nodes the way a
+        // view's body does: the runtime's own, never the React kit's names the page does not carry.
+        let free_view = self.dom_free_view_function(f);
+        if free_view {
+            self.dom = Some(dom::DomView::named(&f.name.name));
+        }
         let out = self.function_inner(f, as_arrow);
+        if free_view {
+            self.dom = None;
+        }
         self.live_depth -= 1;
         self.null_ret = outer;
         out

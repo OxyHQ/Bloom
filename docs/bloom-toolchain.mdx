@@ -411,6 +411,18 @@ withBloomLanguage(config, { dom: ['components/settings/pages/privacy/online-stat
 - The app must resolve the `@oxy.so/bloom-language` release the compiler emits for (its pin, the
   one `bloom new` writes); another release fails the transform.
 
+### Linking the served modules
+
+A browser links a module graph before it runs any of it: a named import the target does not export is a `SyntaxError` that stops the whole page
+(a blank screen and one line in the console), and no test that reads the generated text sees it. `bloom dev web` serves the modules as they are, so
+`crates/bloomc/tests/dev_web_links.rs` is the browser's link step run on them: it loads the page of a small app that calls what the DOM runtime must
+provide (`toast`, `navigate`, a node drawn by a function that returns a view), follows every static import, `export … from` and `export *`, and
+fails with the importer, the name and the target of each import that would not link. The check reads the parser's module record (requested modules, import,
+export and re-export entries), so a declaration that binds several names, `export * as`, a default and a star that does not carry the default are
+the spec's, not a pattern's. A page too large to build in a test is checked the same way: save its modules (every `/@m/…` the page names, then
+what they import) and pass them to `link_errors`. A module that does not parse is an error of its own. Dynamic `import()` is not linked (it fails
+when it runs, not when the page loads).
+
 ### Android without Expo
 
 `bloom build android` writes `.bloom/build/android/`, a Gradle project over React
