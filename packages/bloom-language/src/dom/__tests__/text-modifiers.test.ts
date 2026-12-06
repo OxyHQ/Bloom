@@ -176,6 +176,18 @@ describe('.inverted', () => {
   });
 });
 
+describe('a framed panel (Card.pinned)', () => {
+  // `raisedFill` is the surface's next level (Bloom's Card: `surfaceFillOn`, the text over the fill at 7% light / 10% dark). A panel publishes it
+  // beside its own fill, so a post's outline card is the step the React Card paints (224,231,241 on Mention's panel), not the page's flat card colour.
+  it('publishes the next level of its fill for raisedFill', () => {
+    const rule = STYLESHEET.split('/*needs:bl-card-panel*/')[1]!.split('/*end*/')[0]!;
+    expect(rule).toContain('--bloom-surface: var(--bl-panel-fill);');
+    expect(rule).toMatch(
+      /--bloom-surface-raised: light-dark\(\s*color-mix\(in srgb, var\(--foreground\) 7%, var\(--bl-panel-fill\)\),\s*color-mix\(in srgb, var\(--foreground\) 10%, var\(--bl-panel-fill\)\)\s*\);/,
+    );
+  });
+});
+
 describe('.onDoubleTap', () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());

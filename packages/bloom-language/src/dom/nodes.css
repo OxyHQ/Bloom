@@ -2608,6 +2608,12 @@ body:has(> #root > .bl-chat-shell) {
   /* The surface a view in the panel is drawn on (`surfaceFill`): the panel's own fill, as BloomUI's AppShell publishes it, so a banner or a scrim
      that takes "the fill under it" matches the card and not the page behind the card. */
   --bloom-surface: var(--bl-panel-fill);
+  /* The next level on it (`raisedFill`, as Bloom's Card fills it: `surfaceFillOn`, the surface's fill with the theme's text over it at 7% in light, 10% in dark),
+     so an outline card (a post's event, room or poll) is the step the React Card paints on this panel, not the page's flat card colour. */
+  --bloom-surface-raised: light-dark(
+    color-mix(in srgb, var(--foreground) 7%, var(--bl-panel-fill)),
+    color-mix(in srgb, var(--foreground) 10%, var(--bl-panel-fill))
+  );
   box-shadow: none;
   margin: var(--bl-panel-gap);
 }
