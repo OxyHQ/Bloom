@@ -106,6 +106,24 @@ describe('the stack', () => {
       dispose();
     }
   });
+
+  it("makes the browser's tape the stack's at a link, so Back goes to the root and not out of the app", async () => {
+    history.replaceState(null, '', '/c/7');
+    const before = history.length;
+    const dispose = mount(() => navigationRoot([], [], undefined, screen), document.body);
+    try {
+      await settle();
+      // The entry the page stood on became the root's and the screen is pushed over it.
+      expect(history.length).toBe(before + 1);
+      expect(location.pathname).toBe('/c/7');
+      navigationBack();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(location.pathname).toBe('/');
+      expect(shown()).toContain('home:');
+    } finally {
+      dispose();
+    }
+  });
 });
 
 describe('the tab bar', () => {

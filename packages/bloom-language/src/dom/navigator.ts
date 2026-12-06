@@ -27,6 +27,7 @@ import {
   urlOwner,
   urlPush,
   urlReplace,
+  urlSeed,
 } from './navigation-url';
 import { scrollPlaces } from './scroll-restoration';
 import {
@@ -616,7 +617,11 @@ export function navigationRoot<R>(
   const unregister = registerUrlClient(navigator);
   // The page's stack writes where it starts into its browser entry (a reload comes back to it); a panel does once it is the active one.
   effect(() => {
-    if (navigator.active()) untrack(() => urlReplace(navigator));
+    if (navigator.active())
+      untrack(() => {
+        urlSeed(navigator, latest.entries.map(addressOf));
+        urlReplace(navigator);
+      });
     // The owner of the address may have changed (a panel became the active one): `pathname` is its screen's.
     untrack(syncPathname);
   });
