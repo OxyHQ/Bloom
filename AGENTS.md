@@ -75,4 +75,10 @@ Bloom needs none to build or test. Never print or commit tokens; CI holds the re
 
 [Standards](https://github.com/OxyHQ/oxy/blob/main/docs/engineering/standards.md), [build and runtime traps](https://github.com/OxyHQ/oxy/blob/main/docs/engineering/build-and-runtime-traps.md) (Reanimated web failure modes A to C), [gate writing](https://github.com/OxyHQ/oxy/blob/main/docs/engineering/gate-writing.md), [agent team](https://github.com/OxyHQ/oxy/blob/main/docs/engineering/agent-team-workflow.md).
 
+## The owner's Mac
+
+- Never install or start emulators, AVDs, Android system images or iOS Simulator runtimes, nor SDKs, toolchains, caches or global tools a task does not need and the owner has not approved. CI is where emulators and simulators run.
+- To try an app on a device use the owner's Pixel 10 Pro over wireless adb (`adb devices`; if it is not listed, ask the owner to connect it, never fall back to an emulator). With no device, say what could not be verified.
+- What a task creates (worktrees, dev servers, build dirs, scratch copies, logs) is named, removed when the task ends and reported.
+
 Owner: Oxy platform. Last reviewed 2026-12-05.
