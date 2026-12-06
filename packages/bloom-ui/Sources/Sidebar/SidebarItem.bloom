@@ -1,0 +1,63 @@
+// `SidebarItem` (kit `src/sidebar/SidebarItem.tsx`), a nav row.
+//
+//   row        the size's inset, full pill; the full width of the panel while expanded, the size's square collapsed
+//   content    the size's glyph + 8 gap + its label step (no wrap): `md` is 22 and `headline-medium`
+//   rest       icon and label `textSecondary` (`muted`); hover `backgroundTertiary` (`popover`)
+//   selected   the `primary` fill with the primary foreground, a full pill; no gradient, ring or top highlight
+//   focus      a 2px ring in `primary` (`[data-bloom-sidebar]:focus-visible`)
+//
+// The label sits in a slot that clamps to nothing while the glyph stays where it is (`Collapsible`): the glyph's box keeps the row's inset from the panel's edge in both forms, so the
+// glyph never moves while the panel morphs.
+
+public struct SidebarItem: View {
+  public let item: SidebarNavItem
+  public let selected: Bool
+  public let collapsed: Bool
+  public var size: SidebarSize = .md
+  public let onPress: () -> Unit
+
+  public var body: some View {
+    let metrics = sidebarMetrics(size)
+    // The row sits in a box of its own: the caller's `.id(item.id)` (the row's identity in the list) names this box, and the row keeps the stylesheet's hook.
+    VStack(alignment: .leading, spacing: .none) {
+      HStack(alignment: .center, spacing: .none) {
+        HStack(alignment: .center, spacing: .sm) {
+          item.icon(selected, metrics.rowIconSize)
+          SidebarLabel(collapsed: collapsed) {
+            Text(item.label).font(metrics.rowLabel).weight(.medium).lines(1)
+          }
+        }
+          .when(collapsed) { v in v.spacing(.none) }
+      }
+      .foreground(selected ? .onPrimary : .muted)
+      .padding(.horizontal, metrics.rowPadding)
+      .padding(.vertical, metrics.rowPaddingVertical)
+      .frame(width: .full, minHeight: metrics.rowMinHeight)
+      .background(selected ? .primary : .transparent)
+      .corner(.full)
+      .when(.hovered) { v in v.background(selected ? .primary : .popover) }
+      .when(.focused) { v in v.ring(.primary, .thick) }
+      .role(.button)
+      .accessibilityState(selected: selected)
+      .label(item.label)
+      .id("sidebar-item")
+      .onPress { onPress() }
+    }
+    .frame(width: .full)
+  }
+}
+
+/// A `Collapsible` slot (`parts.tsx`): the label's room clamps to nothing and fades while the glyph beside it stays pinned. The natural width is the slot's own while expanded; the
+/// morph is the stylesheet's (`[data-bl-id="sidebar-slot"]`: 300ms ease-in-out), not a script.
+public struct SidebarLabel: View {
+  public let collapsed: Bool
+  public let content: View
+
+  public var body: some View {
+    HStack(alignment: .center, spacing: .none) { content }
+      .clipped()
+      .shrink(.normal)
+      .when(collapsed) { v in v.hidden() }
+      .id("sidebar-slot")
+  }
+}

@@ -47,4 +47,5 @@ export const VARIANT_PROPERTIES: readonly string[] = [
   'border-radius',
   'color',
   'background-color',
+  'box-shadow',
 ];

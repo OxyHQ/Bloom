@@ -7,6 +7,9 @@
 //   the chain's own inline value (`nodes.css` has none of these: `variantRules` in `scripts/dom/generate.ts`
 //   writes them, each in a `/*needs:bl-v-lg-width*/` part a page keeps only when its bundle names the class).
 //   The browser decides when it holds, nothing reads the window.
+// - A state of the element itself (`.hovered`, `.focused`, `.pressed`) or of the scheme (`.dark`) is the same, with the
+//   state's selector in place of the media query (`:hover` under `(hover: hover)`, `:focus-visible`, `:active`; the
+//   scheme's own roots, as the theme's paints use them): `--bl-v-hovered-background-color`, `bl-v-hovered-background-color`.
 // - The app's own boolean (`when(isActive) { v in … }`) and `web` are known as the view renders: the values are the
 //   element's own while it holds (a getter is followed), and the element's own again when it stops.
 // - `native`, `ios` and `android` never hold on the web.
@@ -14,7 +17,7 @@
 // What a variant can change is the spec's list (`variants.modifiers`), and the DOM draws the layout and paint ones
 // a shell needs: `hidden`, `frame`, `padding`, `margin`, `spacing` (and each axis), `flex`, `grow`, `shrink`,
 // `basis`, `align`, `justify`, `alignSelf`, `wrap`, `axis`, `position`, `zIndex`, `opacity`, `corner`,
-// `foreground` and `background`. Any other is a runtime warning, not a silent no-op.
+// `foreground`, `background` and `ring`. Any other is a runtime warning, not a silent no-op.
 
 import type { BloomElement } from './nodes';
 import {
@@ -190,6 +193,14 @@ class Recorder {
     this.css['background-color'] = color(c);
     return this;
   }
+
+  /** `v.ring(.primary, .thick)`: the focus ring, a box shadow with no blur (the kit's `0 0 0 2px var(--ring)`) that takes no room. */
+  ring(c: string, w: string | number = 'thick'): this {
+    const raw = typeof w === 'number' ? w : tokens.borderWidth[w];
+    const width = raw === 'hairline' || raw === undefined ? '0.5px' : px(raw);
+    this.css['box-shadow'] = `0 0 0 ${width} ${color(c)}`;
+    return this;
+  }
 }
 
 /** The windows a breakpoint is: its min-width in points (`spec.scales.breakpoint`). */
@@ -197,6 +208,9 @@ const BREAKPOINT = (name: string): number | undefined => {
   const at = tokens.breakpoint[name];
   return typeof at === 'number' ? at : undefined;
 };
+
+/** The conditions that are a state of the element itself or of the scheme: the stylesheet has a selector for each (`variantRules`). */
+const STATES: readonly string[] = ['hovered', 'focused', 'pressed', 'dark'];
 
 /** The class and the variable of a breakpoint variant's property (`variantRules` writes the rule). */
 const hook = (breakpoint: string, property: string) => `bl-v-${breakpoint}-${property}`;
@@ -219,11 +233,12 @@ export function m$when(
   }
   const first = $v(condition);
   const breakpoint = typeof first === 'string' ? BREAKPOINT(first) : undefined;
-  if (typeof first === 'string' && breakpoint === undefined) {
+  const state = typeof first === 'string' && STATES.includes(first);
+  if (typeof first === 'string' && breakpoint === undefined && !state) {
     // A platform: known as the view is drawn. `web` is the page; the native ones never hold here.
     if (first !== 'web') return e;
   }
-  const media = typeof first === 'string' && breakpoint !== undefined ? first : undefined;
+  const media = typeof first === 'string' && (breakpoint !== undefined || state) ? first : undefined;
   // What the element had of its own before the variant, to put back when a boolean stops holding.
   const own = new Map<string, string>();
   let written: string[] = [];

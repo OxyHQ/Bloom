@@ -1,0 +1,157 @@
+// `Sidebar variant="rail"`: the compact navigation rail (kit `src/sidebar/SidebarRail.tsx` and `SidebarRailItem.tsx`).
+//
+//   panel      80 wide, full height, the page's own fill, no chrome
+//   items      centred vertically in a scroller (8 across, 24 above and below, 8 apart), one `SidebarRailItem` per row
+//   logo       the mark only, centred at the top (24 above), when `logo` is given
+//   foot       the primary action as a `md` circle, the secondary rows and the app's `footer`, each 8 across and 24 from the bottom
+//
+// The rail carries navigation and the logo's mark only: the modes, the collapse control and the account block belong to the panel. A shell mounts it in place of the panel from the
+// width it declares (`panelFrom` in the kit); Mention declares none, so its sidebar is always the panel. It is the same `.bloom` for any app that does.
+
+/// The rail's fixed width (`SIDEBAR_RAIL_WIDTH`).
+public let SIDEBAR_RAIL_WIDTH: Double = 80.0
+let RAIL_INDICATOR_WIDTH: Double = 48.0
+let RAIL_INDICATOR_HEIGHT: Double = 32.0
+
+/// Whether a rail item draws its label (`railLabels`): `visible`, or `hidden` for the glyph alone (its name is the tooltip).
+public enum SidebarRailLabels {
+  case visible
+  case hidden
+}
+
+/// How a rail item shows it is selected (`railSelection`): the `pill` fills behind the glyph, or only the glyph's ink changes.
+public enum SidebarRailSelection {
+  case pill
+  case icon
+}
+
+/// A navigation rail destination (`SidebarRailItem`): the glyph over its label, stacked and centred.
+///
+///   item       min-height 64 (48 glyph alone), radius 20, 8 above and below, 5 between
+///   indicator  48 × 32 full pill behind a 22 glyph; the `primary` fill with its foreground while selected, `backgroundTertiary` on hover
+///   label      10 over 14, centred, one line; `text` medium while selected, `textSecondary` otherwise
+public struct SidebarRailItem: View {
+  public let item: SidebarNavItem
+  public let selected: Bool
+  public var labels: SidebarRailLabels = .visible
+  public var selection: SidebarRailSelection = .pill
+  public let onPress: () -> Unit
+
+  public var body: some View {
+    let glyphOnly = labels == .hidden
+    let pill = selection == .pill
+    VStack(alignment: .leading, spacing: .none) {
+      VStack(alignment: .center, spacing: "xs") {
+        ZStack { item.icon(selected, "22") }
+          .foreground(selected ? (pill ? .onPrimary : .foreground) : .muted)
+          .frame(width: RAIL_INDICATOR_WIDTH, height: RAIL_INDICATOR_HEIGHT)
+          .background(selected && pill ? .primary : .transparent)
+          .corner(.full)
+          .when(.hovered) { v in v.background(selected && pill ? .primary : .popover) }
+        if !glyphOnly {
+          Text(item.label)
+            .font("2xs")
+            .leading("14px")
+            .weight(selected ? .medium : .regular)
+            .foreground(selected ? .foreground : .muted)
+            .lines(1)
+            .textAlign(.center)
+        }
+      }
+        .frame(width: .full, minHeight: glyphOnly ? 48.0 : 64.0)
+        .padding(.vertical, .sm)
+        .corner("xl")
+        .when(.focused) { v in v.ring(.primary, .thick) }
+        .role(.button)
+        .accessibilityState(selected: selected)
+        .label(item.label)
+        .id("sidebar-rail-item")
+        .onPress { onPress() }
+    }
+    .frame(width: .full)
+  }
+}
+
+public struct SidebarRail: View {
+  public var items: [SidebarNavItem] = []
+  public var selected: String? = none
+  public var onNavigate: (String) -> Unit = { _ in }
+  public var logo: SidebarLogo? = none
+  public var railLabels: SidebarRailLabels = .visible
+  public var railSelection: SidebarRailSelection = .pill
+  public var railWidth: Double = SIDEBAR_RAIL_WIDTH
+  public var primaryAction: SidebarAction? = none
+  public var footer: ((Bool) -> View)? = none
+  public var messages: SidebarMessages = SidebarMessages()
+
+  func press(_ item: SidebarNavItem) {
+    if let action = item.onPress { action() } else { onNavigate(item.id) }
+  }
+
+  public var body: some View {
+    // The mark's box is the logo's own (36) in a rail: there is no lane to share.
+    let box = SidebarGeometry(expandedInset: 0.0, expandedLane: SIDEBAR_LOGO_SIZE, collapsedLane: SIDEBAR_LOGO_SIZE, collapsedWidth: SIDEBAR_LOGO_SIZE)
+    VStack(alignment: .leading, spacing: .none) {
+      if let logo {
+        VStack(alignment: .center, spacing: .none) {
+          SidebarLogoView(logo: logo, collapsed: false, geometry: box, stretch: false)
+        }
+          .padding(.top, .xxl)
+          .frame(width: .full)
+          .shrink(.never)
+      }
+      ScrollView {
+        VStack(alignment: .leading, spacing: .none) {
+          Spacer()
+          VStack(alignment: .leading, spacing: .sm) {
+            for item in items {
+              if !item.secondary {
+                SidebarRailItem(item: item, selected: item.id == selected, labels: railLabels, selection: railSelection, onPress: { press(item) })
+                  .id(item.id)
+              }
+            }
+          }
+            .frame(width: .full)
+          Spacer()
+        }
+          .padding(.horizontal, .sm)
+          .padding(.vertical, .xxl)
+          .frame(width: .full, minHeight: .full)
+      }
+      .grow()
+      .shrink(.normal)
+      VStack(alignment: .leading, spacing: .none) {
+        if let primaryAction {
+          VStack(alignment: .center, spacing: .none) {
+            SidebarPrimaryAction(action: primaryAction, collapsed: true, geometry: box, rail: true)
+          }
+            .padding(.horizontal, .sm)
+            .padding(.bottom, .xxl)
+            .frame(width: .full)
+        }
+        VStack(alignment: .leading, spacing: .sm) {
+          for item in items {
+            if item.secondary {
+              SidebarRailItem(item: item, selected: item.id == selected, labels: railLabels, selection: railSelection, onPress: { press(item) })
+                .id(item.id)
+            }
+          }
+        }
+          .padding(.horizontal, .sm)
+          .padding(.bottom, .xxl)
+          .frame(width: .full)
+        if let footer {
+          VStack(alignment: .leading, spacing: .none) { footer(true) }
+            .padding(.horizontal, .sm)
+            .padding(.bottom, .xxl)
+            .frame(width: .full)
+        }
+      }
+        .shrink(.never)
+    }
+    .frame(width: railWidth, height: .full)
+    .shrink(.never)
+    .label(messages.sidebar)
+    .id("sidebar-rail")
+  }
+}

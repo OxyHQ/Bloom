@@ -227,6 +227,19 @@ export function Button(...content: Child[]): BloomElement {
           e.toggleAttribute('aria-busy', !!on);
           e.classList.toggle('bl-loading', !!on);
         }),
+      // `.colors(background, foreground)`: a brand's own fill and label over the palette's, solid (`Button`'s `colors` on the flat material): the palette's variables
+      // are the pair, and a press darkens it (`nodes.css`, `.bl-colors`).
+      colors: (background: Value<string>, foreground: Value<string>) => {
+        e.classList.add('bl-colors');
+        bind(background, (c) => e.style.setProperty('--bl-btn-bg', colors[c] ?? c));
+        bind(foreground, (c) => e.style.setProperty('--bl-btn-fg', colors[c] ?? c));
+      },
+      // `.pressed(on)`: a toggle, on or off: announced as pressed, and drawn at the fill a press makes (`Button`'s `pressed`).
+      pressed: (v: Value<boolean>) =>
+        bind(v, (on) => {
+          e.setAttribute('aria-pressed', on ? 'true' : 'false');
+          e.classList.toggle('bl-pressed', !!on);
+        }),
     },
     'button',
   );

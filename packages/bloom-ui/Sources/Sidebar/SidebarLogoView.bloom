@@ -1,0 +1,33 @@
+// `SidebarLogoView` (kit `src/sidebar/SidebarLogoView.tsx`, 24.4.0): the brand at the top of the sidebar.
+//
+//   mark      centred in a 36 × 36 box (`SIDEBAR_LOGO_SIZE`) as wide as the lane: the expanded lane (the row's square and its inset) or the collapsed one, so it stays put while the
+//             rail morphs; sized by the caller (a 24–28px glyph reads right)
+//   link      with a press a button, its focus ring the sidebar's (a 2px `primary` ring, radius 10); without one it is decoration
+//
+// The wordmark (a string drawn as `headline-semibold`, 8 after the mark, in a collapse slot) is the kit's `logo.wordmark`; no sidebar of Oxy gives one, so it is not drawn here.
+
+/// The mark's box height: the top row's height (`SIDEBAR_LOGO_SIZE`).
+public let SIDEBAR_LOGO_SIZE: Double = 36.0
+
+public struct SidebarLogoView: View {
+  public let logo: SidebarLogo
+  public let collapsed: Bool
+  public let geometry: SidebarGeometry
+  /// Whether the button takes the row's whole width (the docked panel's, where the mark sits at its start) or only its mark's box (the drawer's header).
+  public var stretch: Bool = true
+
+  public var body: some View {
+    HStack(alignment: .center, spacing: .none) {
+      ZStack { logo.icon() }
+        .frame(width: collapsed ? geometry.collapsedLane : geometry.expandedLane, height: SIDEBAR_LOGO_SIZE)
+        .shrink(.never)
+    }
+    .frame(width: stretch ? .full : .fit)
+    .corner("10")
+    .when(.focused) { v in v.ring(.primary, .thick) }
+    .role(.button)
+    .label(logo.label)
+    .id("sidebar-logo")
+    .onPress(logo.onPress)
+  }
+}

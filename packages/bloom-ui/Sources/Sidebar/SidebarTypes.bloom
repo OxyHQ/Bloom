@@ -1,0 +1,54 @@
+// What an app declares to a sidebar (`src/sidebar/types.ts`: `SidebarNavItem`, `SidebarMode`, `SidebarLogo`, `SidebarProps['primaryAction']`) and the state it holds (`collapsed`, which
+// the kit's `AppShell` keeps as `userCollapsed` and hands to the sidebar as `collapsed` / `onCollapsedChange`).
+
+/// One destination row: its key, label and glyph (`SidebarNavItem`). `icon(selected, size)` draws the glyph at the sidebar's row icon (the line one at rest, the fill one while selected).
+public struct SidebarNavItem: Identifiable {
+  public let id: String
+  public let label: String
+  public let icon: (Bool, IconSize) -> View
+  /// What pressing the row does; without one the sidebar's `onNavigate` gets the row's `id` (`sidebarItemAction`).
+  public var onPress: (() -> Unit)? = none
+  /// A row of the foot's secondary list (`secondaryItems`) rather than of the destinations.
+  public var secondary: Bool = false
+}
+
+/// One mode of the sidebar's mode switcher (`SidebarMode`): its key, name and glyph.
+public struct SidebarMode: Identifiable {
+  public let id: String
+  public let label: String
+  /// The glyph at the size the switcher draws it (17 in the toggle's 28 button, 18 in a segmented row).
+  public let icon: (IconSize) -> View
+}
+
+/// The brand at the top of the sidebar (`SidebarLogo`): the mark, centred in its box so it stays put while the panel morphs; a press when it has one.
+public struct SidebarLogo {
+  /// The mark, built where it is drawn (the sidebar draws it in each of its two forms: a view is one node, so the app gives a builder).
+  public let icon: () -> View
+  public let label: String
+  public var onPress: (() -> Unit)? = none
+}
+
+/// The persistent primary action (`primaryAction`): a glyph and a label that collapses to the named glyph.
+public struct SidebarAction {
+  public let icon: () -> View
+  public let label: String
+  public let onPress: () -> Unit
+  public var disabled: Bool = false
+}
+
+/// The sidebar's collapse state, one model the shell and the sidebar both read (the kit's `userCollapsed`): the shell sizes its column from it (`sidebarWidth`), the sidebar draws
+/// from it. `disabled` is the shell's capacity collapse (`collapseDisabled`: a window too narrow for the expanded sidebar holds it collapsed).
+@Observable
+public final class SidebarState {
+  public var collapsed: Bool
+  public var disabled: Bool = false
+
+  public init(collapsed: Bool = false) {
+    self.collapsed = collapsed
+  }
+
+  /// `toggleCollapse`: expanded to collapsed and back, unless the shell holds it.
+  public func toggle() {
+    if !disabled { collapsed = !collapsed }
+  }
+}

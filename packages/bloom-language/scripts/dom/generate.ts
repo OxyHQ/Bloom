@@ -40,7 +40,7 @@ const spec = JSON.parse(
 const src = (path: string) => import(join(bloom, 'src', path));
 const { buildScopeVars } = await src('theme/color-scope/style-builder.ts');
 const { buildTheme } = await src('theme/build-theme.ts');
-const { domStyleParts, modeRules, scopedModes, LIGHT, DARK, ROOT } = await import(
+const { domStyleParts, modeRules, scopedModes, LIGHT, DARK, ROOT, AUTO_DARK_ROOT, DARK_ROOT } = await import(
   '../../src/dom/paint'
 );
 const { resolveSurfaceLayer } = await src('surface/use-surface-layer.ts');
@@ -345,7 +345,7 @@ function minifyNodes(css: string): string {
  */
 function variantRules(): string {
   const breakpoints = spec.scales.breakpoint as Record<string, number | string>;
-  return Object.entries(breakpoints)
+  const media = Object.entries(breakpoints)
     .filter(([, width]) => typeof width === 'number')
     .map(([name, width]) => {
       const rules = VARIANT_PROPERTIES.map(
@@ -355,6 +355,30 @@ function variantRules(): string {
       return `/*needs:bl-when,${name}*/${minify(`@media (min-width:${width}px){${rules}}`)}/*end*/`;
     })
     .join('\n');
+  return `${media}\n${stateRules()}`;
+}
+
+/**
+ * `.when(.hovered) { v in … }`, `.focused`, `.pressed` and `.dark` (`variants.ts`): the same custom properties and classes as a
+ * breakpoint's, under the state's selector in place of a media query. A state is the element's own: `:hover` (a pointer that
+ * hovers), `:focus-visible` (a key's focus, never a click's), `:active`; the scheme is the theme's own roots, the system's
+ * preference unless a mode is forced. Each state is a part a page keeps when it draws a variant and names the state.
+ */
+function stateRules(): string {
+  const each = (name: string, selector: (cls: string) => string) =>
+    VARIANT_PROPERTIES.map(
+      (property) => `${selector(`.bl-v-${name}-${property}`)}{${property}:var(--bl-v-${name}-${property})!important}`,
+    ).join('');
+  const part = (name: string, rules: string) => `/*needs:bl-when,${name}*/${minify(rules)}/*end*/`;
+  return [
+    part('hovered', `@media (hover:hover){${each('hovered', (c) => `${c}:hover`)}}`),
+    part('focused', each('focused', (c) => `${c}:focus-visible`)),
+    part('pressed', each('pressed', (c) => `${c}:active`)),
+    part(
+      'dark',
+      `@media (prefers-color-scheme:dark){${each('dark', (c) => `${AUTO_DARK_ROOT} ${c}`)}}${each('dark', (c) => `${DARK_ROOT} ${c}`)}`,
+    ),
+  ].join('\n');
 }
 
 const pageMode = (root: string) =>

@@ -116,3 +116,40 @@ describe('a platform variant', () => {
     }
   });
 });
+
+describe('a state variant', () => {
+  it('writes each property as a class and a custom property under the state’s own name', () => {
+    const { host, dispose } = mounted(() =>
+      m$when(VStack(Text('x')), 'hovered', (v: Recorder) =>
+        v.background('popover').ring('primary', 'thick'),
+      ),
+    );
+    const e = host.querySelector('.bl-v') as HTMLElement;
+    expect(e.classList.contains('bl-when')).toBe(true);
+    expect(e.classList.contains('bl-v-hovered-background-color')).toBe(true);
+    expect(e.style.getPropertyValue('--bl-v-hovered-background-color')).toContain('popover');
+    expect(e.classList.contains('bl-v-hovered-box-shadow')).toBe(true);
+    expect(e.style.getPropertyValue('--bl-v-hovered-box-shadow')).toMatch(/^0 0 0 2px /);
+    // The state is the stylesheet's: the element's own styles are untouched.
+    expect(e.style.backgroundColor).toBe('');
+    expect(e.style.boxShadow).toBe('');
+    dispose();
+  });
+
+  it('has a part per state, with the state’s own selector', () => {
+    const part = (state: string) =>
+      STYLESHEET.split(`/*needs:bl-when,${state}*/`)[1]!.split('/*end*/')[0]!;
+    expect(part('hovered').startsWith('@media(hover:hover)')).toBe(true);
+    expect(part('hovered')).toContain(
+      '.bl-v-hovered-background-color:hover{background-color:var(--bl-v-hovered-background-color)!important}',
+    );
+    expect(part('focused')).toContain(
+      '.bl-v-focused-box-shadow:focus-visible{box-shadow:var(--bl-v-focused-box-shadow)!important}',
+    );
+    expect(part('pressed')).toContain('.bl-v-pressed-opacity:active{');
+    // The scheme: the system's preference unless a mode is forced, as the theme's paints are.
+    expect(part('dark')).toContain('@media(prefers-color-scheme:dark)');
+    expect(part('dark')).toContain('.bl-v-dark-color{color:var(--bl-v-dark-color)!important}');
+    expect(part('dark')).toContain('[data-theme=dark]');
+  });
+});

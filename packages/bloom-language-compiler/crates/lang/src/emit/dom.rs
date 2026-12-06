@@ -177,6 +177,10 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "foregroundStyle",
     "background",
     "corner",
+    "ring",
+    "pressed",
+    "accessibilityState",
+    "colors",
     "border",
     "opacity",
     "glass",
@@ -2034,22 +2038,6 @@ impl Emitter<'_> {
                 // A modifier of a variant's chain (`v.hidden().frame(…)`): the recorder's method.
                 if self.dom_in_variant(receiver) {
                     return Some(self.dom_variant_call(receiver, name, call));
-                }
-                if name.name == "when"
-                    && let Some(condition) = call.args.first().and_then(|a| match &a.value.kind {
-                        ExprKind::ImplicitMember(m) => Some(m.name.as_str()),
-                        ExprKind::Str { parts, .. } => match parts.as_slice() {
-                            [StrPart::Text(t)] => Some(t.as_str()),
-                            _ => None,
-                        },
-                        _ => None,
-                    })
-                    && matches!(condition, "dark" | "hovered" | "focused" | "pressed")
-                {
-                    return Some(self.dom_unsupported(
-                        call.callee.span,
-                        format!("`.when(.{condition})` (a breakpoint, a platform and the app's own boolean are drawn)"),
-                    ));
                 }
                 let variant_param = (name.name == "when")
                     .then(|| {

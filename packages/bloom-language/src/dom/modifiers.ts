@@ -352,6 +352,24 @@ export function m$border(
   return e;
 }
 
+/**
+ * `.ring(.primary, .thick)`: a ring around the box, a box shadow with no blur and no offset (the kit's focus ring is
+ * `0 0 0 2px`): it takes no room, and it is what `.when(.focused) { v in v.ring(…) }` records.
+ */
+export function m$ring(
+  node: Node,
+  c: Value<string> = 'primary',
+  w: Value<string | number> = 'thick',
+): BloomElement {
+  const e = element(node);
+  bindStyle(e, $rAll(c, w, undefined), ([cv, wv]) => {
+    const raw = typeof wv === 'number' ? wv : tokens.borderWidth[wv];
+    const width = raw === 'hairline' || raw === undefined ? '0.5px' : px(raw);
+    return { 'box-shadow': `0 0 0 ${width} ${color(cv)}` };
+  });
+  return e;
+}
+
 /** Several values as one getter (bound once), or as they are when none is a getter. */
 function $rAll<A, B, C>(a: Value<A>, b: Value<B>, c: Value<C>): Value<[A, B, C]> {
   const g = () => [$v(a), $v(b), $v(c)] as [A, B, C];
@@ -1033,6 +1051,34 @@ export function m$hitSlop(node: Node, a: Value<string>, b?: Value<string | numbe
   return e;
 }
 
+/** The ARIA attribute each state of `.accessibilityState(checked: on)` is (`accessibilityState`'s keys). */
+const ARIA_STATES: Record<string, string> = {
+  checked: 'aria-checked',
+  selected: 'aria-selected',
+  expanded: 'aria-expanded',
+  busy: 'aria-busy',
+  disabled: 'aria-disabled',
+};
+
+/**
+ * `.accessibilityState(selected: on)`, `.accessibilityState(expanded: open)`: the view's state for assistive technology, as
+ * ARIA states (`mixed` is a checked that is neither). An absent value takes the attribute off.
+ */
+export function m$accessibilityState(
+  node: Node,
+  state: Record<string, Value<boolean | string | null | undefined>>,
+): BloomElement {
+  const e = element(node);
+  for (const [key, value] of Object.entries(state)) {
+    const attribute = ARIA_STATES[key];
+    if (!attribute) continue;
+    bind(value, (on) =>
+      on == null ? e.removeAttribute(attribute) : e.setAttribute(attribute, String(on)),
+    );
+  }
+  return e;
+}
+
 export function m$label(node: Node, v: Value<string | null | undefined>): BloomElement {
   const e = element(node);
   if (ownCall(e, 'label', [v])) return e;
@@ -1282,6 +1328,8 @@ export function m$controlSize(node: Node, _size?: unknown): BloomElement {
 }
 export const m$style = /* @__PURE__ */ ownModifier('style');
 export const m$tint = /* @__PURE__ */ ownModifier('tint');
+export const m$pressed = /* @__PURE__ */ ownModifier('pressed');
+export const m$colors = /* @__PURE__ */ ownModifier('colors');
 export const m$trackTint = /* @__PURE__ */ ownModifier('trackTint');
 export const m$thickness = /* @__PURE__ */ ownModifier('thickness');
 export const m$rangeLabels = /* @__PURE__ */ ownModifier('rangeLabels');

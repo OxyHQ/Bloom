@@ -377,6 +377,9 @@
 .bl-button:not(.bl-surface):active:not(:disabled) {
   --bl-fill: var(--bl-btn-a);
 }
+.bl-button.bl-pressed:not(.bl-surface, :disabled) {
+  --bl-fill: var(--bl-btn-a);
+}
 .bl-button:disabled {
   --bl-fill: var(--bl-btn-d);
   color: var(--bl-btn-dfg);
@@ -5234,6 +5237,34 @@ body:has(> #root > .bl-chat-shell) {
   --bl-btn-a: color-mix(in srgb, color-mix(in srgb, var(--foreground) 76%, var(--background)) 72%, transparent);
   --bl-btn-d: color-mix(in srgb, color-mix(in srgb, var(--foreground) 40%, var(--background)) 72%, transparent);
   --bl-btn-dfg: color-mix(in srgb, var(--background) 70%, var(--foreground));
+}
+/*end*/
+/* BloomUI's Sidebar (`Sources/Sidebar`; the kit's `src/sidebar/parts.tsx`, `useSidebarWebCss`): a row, the logo and the collapse control take the pointer, draw no outline of their own (the
+   focus ring is the variant's, `.when(.focused)`), and their fill and ring ease: the fill over 300ms ease-in-out, the ring 150ms. */
+/*needs:sidebar-item*/
+[data-bl-id="sidebar-item"],
+[data-bl-id="sidebar-logo"],
+[data-bl-id="sidebar-collapse"] {
+  cursor: pointer;
+  outline: none;
+  text-decoration: none;
+  transition: background-color 300ms ease-in-out, border-color 150ms ease, box-shadow 150ms ease;
+}
+[data-bl-id="sidebar-item"]:focus-visible,
+[data-bl-id="sidebar-logo"]:focus-visible,
+[data-bl-id="sidebar-collapse"]:focus-visible {
+  outline: none;
+}
+/*end*/
+/* `.colors(background, foreground)` on a Button: the pair is the palette's at rest (the inline `--bl-btn-bg`/`--bl-btn-fg`); no border, no shadow; a hover darkens the
+   fill 4% and a press 8% (Bloom's flat material, `resolveCanonicalButtonPalette`). */
+/*needs:bl-colors*/
+:root .bl-button.bl-button.bl-colors {
+  --bl-btn-bd: transparent;
+  --bl-btn-bw: 0px;
+  --bl-btn-sh: none;
+  --bl-btn-h: color-mix(in srgb, var(--bl-btn-bg) 96%, black);
+  --bl-btn-a: color-mix(in srgb, var(--bl-btn-bg) 92%, black);
 }
 /*end*/
 /* `.scrollLinked(over:scale:x:y:opacity:anchor:)`: the view's transform and opacity as the nearest enclosing scroll
