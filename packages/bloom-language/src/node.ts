@@ -2990,6 +2990,26 @@ export class Node {
   documentScroll(value = true): Node {
     return this.set('documentScroll', value);
   }
+  /**
+   * The document's head (`.documentTitle`, `.documentLanguage`, `.documentMeta`, `.documentLink`, `.documentStructuredData`): drawn by the DOM
+   * runtime (`dom/document-head.ts`) while the view is; Kotlin sets the activity's title and nothing else. The React renderer, which the DOM
+   * replaces, draws none.
+   */
+  documentTitle(_title: string | undefined): Node {
+    return this;
+  }
+  documentLanguage(_code: string | undefined): Node {
+    return this;
+  }
+  documentMeta(_name: string, _content: string | undefined): Node {
+    return this;
+  }
+  documentLink(_rel: string, _href: string | undefined): Node {
+    return this;
+  }
+  documentStructuredData(_json: string | undefined): Node {
+    return this;
+  }
   topToolbarPlacement(value: ChromePlacement): Node {
     return this.set('topToolbarPlacement', value);
   }
@@ -4920,6 +4940,23 @@ export interface ScreenModifiers<Self> {
   screenScroll(value: ScreenScroll): Self;
   /** Web: the window scrolls the page, and the chrome stays sticky in its column. */
   documentScroll(value?: boolean): Self;
+  /**
+   * `document.title` while the view is drawn (a screen's title in the tab, the history and a share). The page shows the newest claim and, when
+   * the view goes away, the one under it or the head as `App(...)` wrote it. `none` claims nothing. Android sets the activity's title (what
+   * TalkBack reads when the window changes); SwiftUI has no document and draws nothing.
+   */
+  documentTitle(title: string | undefined): Self;
+  /** The page's `lang` while the view is drawn. The web only. */
+  documentLanguage(code: string | undefined): Self;
+  /**
+   * A `<meta>` of the head while the view is drawn: `.documentMeta("description", text)`, `.documentMeta("og:title", text)` (Open Graph's
+   * names are the `property` attribute, every other the `name`). The web only.
+   */
+  documentMeta(name: string, content: string | undefined): Self;
+  /** A `<link rel>` of the head while the view is drawn: `.documentLink("canonical", url)`. The web only. */
+  documentLink(rel: string, href: string | undefined): Self;
+  /** A `<script type="application/ld+json">` in the head while the view is drawn, its JSON a string the app made. The web only. */
+  documentStructuredData(json: string | undefined): Self;
   /** `overlay`: the top toolbar paints over the content and reserves no room; `inset` by default. */
   topToolbarPlacement(value: ChromePlacement): Self;
   /** How the screen's top toolbar meets the content scrolled under it: `auto` fades it in as the page scrolls. */

@@ -14,6 +14,13 @@ import { $v, isGetter, onCleanup, type Value } from './reactive';
 import * as tokens from './tokens.generated';
 import { claimColour, scopeTo, startClaim, setPreset, setScheme, setSeed } from './theme';
 import { mountAliaLight } from './alia-light';
+import {
+  documentLanguage,
+  documentLink,
+  documentMeta,
+  documentStructuredData,
+  documentTitle,
+} from './document-head';
 import { keyboardShortcut } from './shortcuts';
 
 type Css = Partial<Record<string, string>>;
@@ -924,6 +931,52 @@ export function m$keyboardShortcut(
   const flags = (run ? rest.slice(0, -1) : rest) as readonly Value<string>[];
   keyboardShortcut(e.$control ?? e, key, flags, run);
   return e;
+}
+
+// The document's head, set by the view while it is drawn (`document-head.ts`): the modifiers only claim, the view is as it was.
+
+/** `.documentTitle("Pepe (@pepe) · Mention")`: `document.title` while the view is drawn. */
+export function m$documentTitle(node: Node, value: Value<string | null | undefined>): BloomElement {
+  documentTitle(value);
+  return element(node);
+}
+
+/** `.documentLanguage("es")`: the page's `lang` while the view is drawn. */
+export function m$documentLanguage(
+  node: Node,
+  value: Value<string | null | undefined>,
+): BloomElement {
+  documentLanguage(value);
+  return element(node);
+}
+
+/** `.documentMeta("description", text)`, `.documentMeta("og:title", text)`: a `<meta>` of the head while the view is drawn. */
+export function m$documentMeta(
+  node: Node,
+  name: string,
+  value: Value<string | null | undefined>,
+): BloomElement {
+  documentMeta(name, value);
+  return element(node);
+}
+
+/** `.documentLink("canonical", url)`: a `<link rel>` of the head while the view is drawn. */
+export function m$documentLink(
+  node: Node,
+  rel: string,
+  value: Value<string | null | undefined>,
+): BloomElement {
+  documentLink(rel, value);
+  return element(node);
+}
+
+/** `.documentStructuredData(json)`: a JSON-LD script in the head while the view is drawn. */
+export function m$documentStructuredData(
+  node: Node,
+  value: Value<string | null | undefined>,
+): BloomElement {
+  documentStructuredData(value);
+  return element(node);
 }
 
 /**
