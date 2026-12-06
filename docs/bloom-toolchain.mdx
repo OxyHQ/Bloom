@@ -276,6 +276,13 @@ inside a view every expression is too.
   itself does not take the value. `@Environment(\.k)` reads the value as a getter. A control
   inside takes a built-in value as if its chain named it first, so its own `.disabled`, `.size`
   or `.style` wins, as on the React path.
+- **A link** (`.link(href)` on a stack or a text) is a real `<a href>` around the view that takes
+  no room (`display: contents`): the browser shows the address, opens it in a tab on a middle click
+  or a held modifier key and copies it from its menu, and Tab and Enter reach it; an address with a
+  scheme opens in a tab of its own. The compiler applies it after the rest of the chain, so every
+  other modifier reaches the view, whichever side of `.link` it is written. The view's own
+  `.onPress` takes a plain click in place of the opening (an app's own route push) and the
+  browser keeps the rest; `none` is no link. A `Button` or a list row is B0960 for now.
 - **An error boundary** (`ErrorBoundary { content }`, `.fallback`, `.onError`, `.resetKey`, `.title`,
   `.message`, `.retryLabel`) draws the content, or a fallback in its place when the content throws
   while it is drawn or when a part of it is drawn again (a branch, a binding, an effect; React's

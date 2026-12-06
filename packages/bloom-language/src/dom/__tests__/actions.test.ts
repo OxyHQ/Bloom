@@ -14,7 +14,6 @@ import {
   m$axis,
   m$count,
   m$countFormat,
-  m$link,
   m$onPress,
   m$showZeroCounts,
   m$tint,
@@ -160,19 +159,6 @@ describe('a list a view reads, spread into a text', () => {
     setRuns(['a', 'b', 'c']);
     await Promise.resolve();
     expect(host.querySelector('.bl-text')!.textContent).toBe('abc');
-    dispose();
-  });
-});
-
-describe('.link', () => {
-  it('is a link that opens its address when it is pressed', () => {
-    const open = jest.spyOn(window, 'open').mockImplementation(() => null);
-    const { host, dispose } = mounted(() => m$link(Text('terms'), 'https://oxy.so/terms'));
-    const e = host.querySelector('.bl-text') as HTMLElement;
-    expect(e.getAttribute('role')).toBe('link');
-    e.click();
-    expect(open).toHaveBeenCalledWith('https://oxy.so/terms', '_blank', 'noopener');
-    open.mockRestore();
     dispose();
   });
 });
