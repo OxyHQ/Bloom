@@ -34,6 +34,7 @@ export {
   AiChatUserMessage,
   AmbientField,
   ContextMenu,
+  EmptyView,
   LinearGradient,
   ScrollArea,
   SuggestionStack,

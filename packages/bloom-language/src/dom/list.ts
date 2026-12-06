@@ -60,7 +60,9 @@ export function VirtualList<T>(
   insert(body, $each(list, build, (item, index) => (key ? key(item(), index()) : item())) as Child);
   // The empty state shows while there are no rows.
   const toggleEmpty = () => {
-    const none = list().length === 0;
+    // Read outside whatever is building the list: a list made inside a reactive child (a screen drawn by a member function) would otherwise
+    // depend on its own `started`, and rebuild itself for ever.
+    const none = untrack(list).length === 0;
     empty.hidden = !none || empty.childNodes.length === 0;
     body.hidden = none;
   };
@@ -68,16 +70,34 @@ export function VirtualList<T>(
   observe.observe(body, { childList: true });
   toggleEmpty();
   onCleanup(() => observe.disconnect());
-  const check = () => {
+  // `.onEndReached`: asked once for each length, when the end comes within reach. The browser says so (an observer on a mark at the foot of the list,
+  // `END_REACH` early): the script reads no scroll position or size, and a scroll costs it nothing. Where there is no observer (a test's DOM) it reads them on scroll.
+  const check = (near?: boolean) => {
     if (!reached) return;
-    const left = e.scrollHeight - e.scrollTop - e.clientHeight;
-    const count = list().length;
-    if (left <= END_REACH && count !== reachedAt) {
+    const count = untrack(list).length;
+    const reaching = near ?? e.scrollHeight - e.scrollTop - e.clientHeight <= END_REACH;
+    if (reaching && count !== reachedAt) {
       reachedAt = count;
       void reached();
     }
   };
-  e.addEventListener('scroll', check, { passive: true });
+  let end: IntersectionObserver | undefined;
+  const watchEnd = () => {
+    if (typeof IntersectionObserver === 'undefined') {
+      e.addEventListener('scroll', () => check(), { passive: true });
+      queueMicrotask(() => check());
+      return;
+    }
+    const mark = el('div', 'bl-vlist-end');
+    mark.setAttribute('aria-hidden', 'true');
+    e.appendChild(mark);
+    end = new IntersectionObserver(([entry]) => entry && check(entry.isIntersecting), {
+      root: e,
+      rootMargin: `0px 0px ${END_REACH}px 0px`,
+    });
+    end.observe(mark);
+    onCleanup(() => end?.disconnect());
+  };
   const view = (target: HTMLElement) => (content: Child) => {
     insert(target, content);
     target.hidden = false;
@@ -93,8 +113,9 @@ export function VirtualList<T>(
     },
     estimatedItemSize: (v: Value<number>) => e.style.setProperty('--bl-vlist-item', `${$v(v)}px`),
     onEndReached: (action: () => unknown) => {
+      const first = reached === undefined;
       reached = action;
-      queueMicrotask(check);
+      if (first) watchEnd();
     },
     contentMargins: (v: Value<string | number>) => {
       const px = $v(v);

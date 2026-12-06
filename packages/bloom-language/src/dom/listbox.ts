@@ -93,13 +93,8 @@ export function openListbox(o: ListboxOptions): Listbox {
   });
   // The chosen option in view, as react-aria's listbox does on open.
   const chosen = rows.find((r) => r.getAttribute('aria-selected') === 'true');
-  if (chosen) {
-    const top = chosen.offsetTop;
-    const bottom = top + chosen.offsetHeight;
-    if (top < list.scrollTop) list.scrollTop = top;
-    else if (bottom > list.scrollTop + list.clientHeight)
-      list.scrollTop = bottom - list.clientHeight;
-  }
+  // The browser puts it in view (nearest edge, nothing else scrolls): the script reads no offset or size.
+  chosen?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' as ScrollBehavior });
 
   const focus = () => (chosen ?? rows[0])?.focus({ preventScroll: true });
   if (o.keyboard) focus();

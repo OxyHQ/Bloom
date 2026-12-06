@@ -77,6 +77,7 @@ pub const SOURCES: &[(&str, &str)] = &[
         include_str!("../../../../bloom-language/src/dom/power-selector.generated.ts"),
     ),
     ("navigator.ts", include_str!("../../../../bloom-language/src/dom/navigator.ts")),
+    ("route-pattern.ts", include_str!("../../../../bloom-language/src/dom/route-pattern.ts")),
     ("composer-states.ts", include_str!("../../../../bloom-language/src/dom/composer-states.ts")),
     ("composer.ts", include_str!("../../../../bloom-language/src/dom/composer.ts")),
     (
@@ -189,6 +190,7 @@ pub const SOURCES: &[(&str, &str)] = &[
         include_str!("../../../../bloom-language/src/dom/paint-engine.generated.js"),
     ),
     ("structure.generated.ts", include_str!("../../../../bloom-language/src/dom/structure.generated.ts")),
+    ("app-tokens.ts", include_str!("../../../../bloom-language/src/dom/app-tokens.ts")),
 ];
 
 /// The language's string helpers (the strings and their break table, nothing of the UI): what the
@@ -200,8 +202,16 @@ pub const TEXT: &str = "@oxy.so/bloom-language/text";
 const TEXT_DIR: &str = "text";
 
 /// Each published specifier and the file of the embedded copy it resolves to in a DOM build.
-pub const SPECIFIERS: &[(&str, &str)] =
-    &[(MODULE, "index.ts"), (GLYPHS, "glyphs.generated.ts"), (TEXT, "text/text.ts")];
+pub const SPECIFIERS: &[(&str, &str)] = &[
+    (MODULE, "index.ts"),
+    (GLYPHS, "glyphs.generated.ts"),
+    (TEXT, "text/text.ts"),
+    // The entry a package file's `defineTokens` is imported from (`modules::BLOOM_UI_NAMES`): the DOM's own table of values.
+    (APP_TOKENS, "app-tokens.ts"),
+];
+
+/// The specifier of `defineTokens` (the language's `/core` entry), which the DOM build resolves to [`SPECIFIERS`]' `app-tokens.ts`.
+pub const APP_TOKENS: &str = "@oxy.so/bloom-language/core";
 
 /// The stylesheet's module (`STYLESHEET`, the CSS as a `String.raw` template, which the React
 /// host injects).

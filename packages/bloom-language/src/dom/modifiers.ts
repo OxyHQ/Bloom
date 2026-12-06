@@ -242,10 +242,17 @@ export function m$frame(
   return e;
 }
 
+/** A child that grows marks itself, so the stack that holds it can fill the room its parent gives (a SwiftUI stack with a flexible child does). */
+function markGrows(e: HTMLElement, grow: unknown) {
+  const n = Number.parseFloat(String(grow));
+  e.toggleAttribute('data-grows', Number.isFinite(n) && n > 0);
+}
+
 export function m$flex(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
   bindStyle(e, v, (f) => {
     const known = tokens.flex[String(f)];
+    markGrows(e, known ? known[0] : f);
     if (known)
       return {
         'flex-grow': String(known[0]),
@@ -259,7 +266,10 @@ export function m$flex(node: Node, v: Value<string | number>): BloomElement {
 
 export function m$grow(node: Node, v: Value<number | string> = 1): BloomElement {
   const e = element(node);
-  bindStyle(e, v, (g) => ({ 'flex-grow': String(g) }));
+  bindStyle(e, v, (g) => {
+    markGrows(e, g);
+    return { 'flex-grow': String(g) };
+  });
   return e;
 }
 
@@ -598,6 +608,53 @@ export function m$keyboardShortcut(
 ): BloomElement {
   const e = element(node);
   keyboardShortcut(e.$control ?? e, key, flags);
+ * `.onHover(enter, leave)`: the pointer is over the view, or the keyboard's focus is inside it (what `:hover` and `:focus-within` answer on
+ * the web: a row's actions are there to a mouse and to a keyboard alike). A finger hovers nothing, so a touch never calls it.
+ */
+export function m$onHover(
+  node: Node,
+  enter: Value<(() => unknown) | undefined | null> = undefined,
+  leave: Value<(() => unknown) | undefined | null> = undefined,
+): BloomElement {
+  const e = element(node);
+  // A view's own nodes get a box here to hear the pointer; it fills the room its parent gives across it, as the nodes it holds did.
+  if (!(node instanceof HTMLElement)) e.style.alignSelf = 'stretch';
+  let pointer = false;
+  let focus = false;
+  let over = false;
+  const settle = () => {
+    const now = pointer || focus;
+    if (now === over) return;
+    over = now;
+    const run = $v(now ? enter : leave) as (() => unknown) | undefined | null;
+    if (run) void run();
+  };
+  e.addEventListener('pointerenter', (event) => {
+    if (event.pointerType === 'touch') return;
+    pointer = true;
+    settle();
+  });
+  e.addEventListener('pointerleave', () => {
+    pointer = false;
+    settle();
+  });
+  e.addEventListener('focusin', () => {
+    focus = true;
+    settle();
+  });
+  e.addEventListener('focusout', (event) => {
+    const next = event.relatedTarget as Element | null;
+    if (next && e.contains(next)) return;
+    focus = false;
+    settle();
+  });
+  return e;
+}
+
+/** `.allowsHitTesting(false)`: the pointer passes through the view (its children too), to what is under it. */
+export function m$allowsHitTesting(node: Node, value: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  bindStyle(e, value, (on) => ({ 'pointer-events': on ? undefined : 'none' }));
   return e;
 }
 
@@ -656,6 +713,15 @@ export function m$onLongPress(
     doc.addEventListener('pointercancel', finish, true);
     doc.addEventListener('pointermove', move, true);
     doc.defaultView?.addEventListener('blur', cancel);
+  });
+  // A mouse's right click is the hold of a desktop: the same action, and the browser's own menu stays shut. (A touch browser sends the
+  // `contextmenu` of its long press too: that one is the hold above, which has run already.)
+  e.addEventListener('contextmenu', (event) => {
+    const current = $v(action);
+    if (!current || e.getAttribute('aria-disabled') === 'true' || event.defaultPrevented) return;
+    event.preventDefault();
+    if ((event as PointerEvent).pointerType === 'touch' || held) return;
+    void current();
   });
   // Touch browsers hit-test again for their compatibility click. A menu opened by
   // the hold can then receive that click on its backdrop instead of on this node.

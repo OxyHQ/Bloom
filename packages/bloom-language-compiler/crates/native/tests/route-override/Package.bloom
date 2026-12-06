@@ -1,0 +1,6 @@
+let package = Package(
+  name: "Routes",
+  platforms: [.android(26), .web],
+  app: App(id: "so.bloom.routes", version: "0.1.0", build: 1, displayName: "Routes", schemes: ["gemies"], links: ["gemies.ai"]),
+  targets: [.app("Routes")]
+)
