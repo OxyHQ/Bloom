@@ -28,7 +28,7 @@ A padding token, or points the view computes as it renders (a thread's indent ti
 - Narrower on: [dialog](bloom-language-nodes.mdx#dialog) ([space](bloom-language-tokens.mdx#space))
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
 - `edge` tokens: `'all'`, `'horizontal'`, `'vertical'`, `'top'`, `'bottom'`, `'leading'`, `'trailing'`, `'left'`, `'right'`
-- `padding` tokens: 120, listed under [padding](bloom-language-tokens.mdx#padding)
+- `padding` tokens: 122, listed under [padding](bloom-language-tokens.mdx#padding)
 
 ### `safeAreaPadding`
 
@@ -48,7 +48,7 @@ Padded by the device's safe area on those sides (all by default), as SwiftUI's `
 - Signature: `.frame(value: FrameSpec)`
 - Taken by: every node (universal), and [dialog](bloom-language-nodes.mdx#dialog), [popover](bloom-language-nodes.mdx#popover), [topToolbar](bloom-language-nodes.mdx#toptoolbar), [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem), [tabItem](bloom-language-nodes.mdx#tabitem), [errorBoundary](bloom-language-nodes.mdx#errorboundary)
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
-- `frame` tokens: 75, listed under [length](bloom-language-tokens.mdx#length)
+- `frame` tokens: 76, listed under [length](bloom-language-tokens.mdx#length)
 
 ### `grow`
 
@@ -123,7 +123,7 @@ A ring outside the box (an outline, which takes no room): a role, `thin` by defa
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
 - `ring` tokens: `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`, `'none'`
 - `borderWidth` tokens: `'hairline'`, `'thin'`, `'thick'`, `'0.5'`, `'1.5'`, `'2.5'`, `'3'`, `'4'`
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `position`
 
@@ -134,7 +134,7 @@ Pinned to its parent's edges, out of the stack's flow (absolute): each edge give
 - Signature: `.position(value: PositionEdges)`
 - Taken by: every node (universal)
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
-- `edges` tokens: 122, listed under [edgeDistance](bloom-language-tokens.mdx#edgedistance)
+- `edges` tokens: 124, listed under [edgeDistance](bloom-language-tokens.mdx#edgedistance)
 
 ### `offset`
 
@@ -145,7 +145,7 @@ Drawn shifted from where it is laid out (`x` right, `y` down); its siblings keep
 - Signature: `.offset(value: OffsetSpec)`
 - Taken by: every node (universal)
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
-- `offset` tokens: 120, listed under [padding](bloom-language-tokens.mdx#padding)
+- `offset` tokens: 122, listed under [padding](bloom-language-tokens.mdx#padding)
 
 ### `scrollLinked`
 
@@ -187,7 +187,7 @@ Its length along its parent's axis before free space is shared (`flex-basis`): a
 - Taken by: every node (universal), and [dataColumn](bloom-language-nodes.mdx#datacolumn)
 - Narrower on: [dataColumn](bloom-language-nodes.mdx#datacolumn) ([space](bloom-language-tokens.mdx#space))
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
-- `length` tokens: 75, listed under [length](bloom-language-tokens.mdx#length)
+- `length` tokens: 76, listed under [length](bloom-language-tokens.mdx#length)
 
 ### `flex`
 
@@ -210,7 +210,7 @@ Room outside the box, on every edge or one (`top`, `leading`, `left`…): a marg
 - Taken by: every node (universal)
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
 - `edge` tokens: `'all'`, `'horizontal'`, `'vertical'`, `'top'`, `'bottom'`, `'leading'`, `'trailing'`, `'left'`, `'right'`
-- `margin` tokens: 121, listed under [margin](bloom-language-tokens.mdx#margin)
+- `margin` tokens: 123, listed under [margin](bloom-language-tokens.mdx#margin)
 
 ### `horizontalSpacing`
 
@@ -221,7 +221,7 @@ The gap between children side by side (`columnGap`, Tailwind's `gap-x-*`), over 
 - Signature: `.horizontalSpacing(value: SpaceToken)`
 - Taken by: [stack](bloom-language-nodes.mdx#stack)
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `verticalSpacing`
 
@@ -232,7 +232,7 @@ The gap between children one above another, and between wrapped lines (`rowGap`,
 - Signature: `.verticalSpacing(value: SpaceToken)`
 - Taken by: [stack](bloom-language-nodes.mdx#stack)
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `borderColor`
 
@@ -264,7 +264,7 @@ Tailwind's `space-x-*`/`space-y-*` exactly as NativeWind draws them: on the web 
 - Taken by: [stack](bloom-language-nodes.mdx#stack)
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
 - `axis` tokens: `'horizontal'`, `'vertical'`
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `scale`
 
@@ -422,7 +422,7 @@ The gap between children.
 - Signature: `.spacing(value: SpaceToken)`
 - Taken by: [stack](bloom-language-nodes.mdx#stack), [avatarGroup](bloom-language-nodes.mdx#avatargroup), [grid](bloom-language-nodes.mdx#grid), [divider](bloom-language-nodes.mdx#divider), [card](bloom-language-nodes.mdx#card), [chipRow](bloom-language-nodes.mdx#chiprow), [cappedChipRow](bloom-language-nodes.mdx#cappedchiprow), [scrollView](bloom-language-nodes.mdx#scrollview), [scrollArea](bloom-language-nodes.mdx#scrollarea), [scrollSurface](bloom-language-nodes.mdx#scrollsurface), [virtualList](bloom-language-nodes.mdx#virtuallist), [carousel](bloom-language-nodes.mdx#carousel), [activityHeatmap](bloom-language-nodes.mdx#activityheatmap), [choiceList](bloom-language-nodes.mdx#choicelist), [categoryBar](bloom-language-nodes.mdx#categorybar), [chartCardSurface](bloom-language-nodes.mdx#chartcardsurface), [chatFolderTabs](bloom-language-nodes.mdx#chatfoldertabs), [storiesRow](bloom-language-nodes.mdx#storiesrow), [sharedMediaGrid](bloom-language-nodes.mdx#sharedmediagrid), [shelf](bloom-language-nodes.mdx#shelf), [shelfSkeleton](bloom-language-nodes.mdx#shelfskeleton), [groupCallGrid](bloom-language-nodes.mdx#groupcallgrid)
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `align`
 
@@ -874,7 +874,7 @@ The side or bottom panel's own frame (Bloom's `panelStyle`): a bottom dialog kep
 - Parameters: `{ width, height, minWidth, minHeight, maxWidth, maxHeight }`, each [length](bloom-language-tokens.mdx#length)
 - Signature: `.panelFrame(value: FrameSpec)`
 - Taken by: [dialog](bloom-language-nodes.mdx#dialog)
-- `frame` tokens: 75, listed under [length](bloom-language-tokens.mdx#length)
+- `frame` tokens: 76, listed under [length](bloom-language-tokens.mdx#length)
 
 ### `ringColor`
 
@@ -1592,7 +1592,7 @@ A cell's narrowest width before the grid drops a column (Bloom's default: 320).
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.minCellWidth(value: SpaceToken)`
 - Taken by: [grid](bloom-language-nodes.mdx#grid)
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `flow`
 
@@ -2351,7 +2351,7 @@ SwiftUI's `safeAreaInset`: `view` pinned at the scroll's `edge`, and the content
 - Signature: `.safeAreaInset(edge: InsetEdge, view: ViewNode, spacing?: SpaceToken)`
 - Taken by: [scrollView](bloom-language-nodes.mdx#scrollview), [scrollArea](bloom-language-nodes.mdx#scrollarea), [scrollSurface](bloom-language-nodes.mdx#scrollsurface), [list](bloom-language-nodes.mdx#list), [virtualList](bloom-language-nodes.mdx#virtuallist)
 - `insetEdge` tokens: `'top'`, `'bottom'`
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `safeAreaBar`
 
@@ -2782,7 +2782,7 @@ The gap between the view and the popover.
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.sideOffset(value: SpaceToken)`
 - Taken by: [popover](bloom-language-nodes.mdx#popover)
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `alignOffset`
 
@@ -2792,7 +2792,7 @@ A shift along the side it opens on (negative toward the start).
 - Parameters: [padding](bloom-language-tokens.mdx#padding)
 - Signature: `.alignOffset(value: PaddingToken | Points)`
 - Taken by: [popover](bloom-language-nodes.mdx#popover)
-- `padding` tokens: 120, listed under [padding](bloom-language-tokens.mdx#padding)
+- `padding` tokens: 122, listed under [padding](bloom-language-tokens.mdx#padding)
 
 ### `offlineMessage`
 
@@ -2845,7 +2845,7 @@ The padding at both ends, inside the scroll.
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.contentInset(value: SpaceToken)`
 - Taken by: [chipRow](bloom-language-nodes.mdx#chiprow), [carousel](bloom-language-nodes.mdx#carousel), [factStrip](bloom-language-nodes.mdx#factstrip)
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `inset`
 
@@ -2853,7 +2853,7 @@ The padding at both ends, inside the scroll.
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.inset(value: SpaceToken)`
 - Taken by: [groupedSectionDivider](bloom-language-nodes.mdx#groupedsectiondivider), [settingsSection](bloom-language-nodes.mdx#settingssection)
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `illustration`
 
@@ -2956,7 +2956,7 @@ The room kept on every side for a chip's focus ring (4 by default).
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.ringInset(value: SpaceToken)`
 - Taken by: [chipRow](bloom-language-nodes.mdx#chiprow)
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `keyboardTaps`
 
@@ -2994,7 +2994,7 @@ The least room kept beside it on a narrow screen (Bloom's `minSideGutter`).
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.sideGutter(value: SpaceToken)`
 - Taken by: [dialog](bloom-language-nodes.mdx#dialog)
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `maxHeightRatio`
 
@@ -3124,7 +3124,7 @@ The room the content keeps above the screen's bottom chrome; Bloom's 16 by defau
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.contentClearance(value: SpaceToken)`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `navigationScope`
 
@@ -3183,7 +3183,7 @@ Room around the content, inside the scroll (the content container's padding).
 - Signature: `.contentMargins(value: SpaceToken)` or `.contentMargins(edge: Edge, value: SpaceToken)`
 - Taken by: [scrollView](bloom-language-nodes.mdx#scrollview), [bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar), [scrollArea](bloom-language-nodes.mdx#scrollarea), [scrollSurface](bloom-language-nodes.mdx#scrollsurface), [virtualList](bloom-language-nodes.mdx#virtuallist)
 - `edge` tokens: `'all'`, `'horizontal'`, `'vertical'`, `'top'`, `'bottom'`, `'leading'`, `'trailing'`, `'left'`, `'right'`
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `contentGrows`
 
@@ -3419,7 +3419,7 @@ Its width; Bloom's 80 by default.
 - Signature: `.width(value: SpaceToken)`
 - Taken by: [rail](bloom-language-nodes.mdx#rail), [panel](bloom-language-nodes.mdx#panel), [settingsSelect](bloom-language-nodes.mdx#settingsselect), [tableColumn](bloom-language-nodes.mdx#tablecolumn), [tableCell](bloom-language-nodes.mdx#tablecell), [carouselItem](bloom-language-nodes.mdx#carouselitem), [dataColumn](bloom-language-nodes.mdx#datacolumn)
 - Narrower on: [rail](bloom-language-nodes.mdx#rail) ([space](bloom-language-tokens.mdx#space)), [panel](bloom-language-nodes.mdx#panel) ([panelWidth](bloom-language-tokens.mdx#panelwidth)), [settingsSelect](bloom-language-nodes.mdx#settingsselect) ([space](bloom-language-tokens.mdx#space)), [carouselItem](bloom-language-nodes.mdx#carouselitem) ([space](bloom-language-tokens.mdx#space))
-- `columnWidth` tokens: 61, listed under [columnWidth](bloom-language-tokens.mdx#columnwidth)
+- `columnWidth` tokens: 62, listed under [columnWidth](bloom-language-tokens.mdx#columnwidth)
 
 ### `pinning`
 
@@ -3562,7 +3562,7 @@ The room around the shell's framed panels (Bloom's `gutter`, 16 by default).
 - Signature: `.gutter(value: SpaceToken)`
 - Taken by: [appLayout](bloom-language-nodes.mdx#applayout)
 - Narrower on: [appLayout](bloom-language-nodes.mdx#applayout) ([space](bloom-language-tokens.mdx#space))
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `panelGap`
 
@@ -3573,7 +3573,7 @@ The room between its panels (Bloom's `panelLayout.gap`; the gutter by default, `
 - Signature: `.panelGap(value: SpaceToken)`
 - Taken by: every node (universal), and [appLayout](bloom-language-nodes.mdx#applayout)
 - Narrower on: [appLayout](bloom-language-nodes.mdx#applayout) ([space](bloom-language-tokens.mdx#space))
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `hideBelow`
 
@@ -3612,7 +3612,7 @@ The shell's panel this page fills the row with while it is in front (Bloom's `pa
 - Signature: `.minWidth(value: SpaceToken | number)`
 - Taken by: [panel](bloom-language-nodes.mdx#panel), [table](bloom-language-nodes.mdx#table), [tableColumn](bloom-language-nodes.mdx#tablecolumn), [tableCell](bloom-language-nodes.mdx#tablecell), [dataTable](bloom-language-nodes.mdx#datatable), [dataColumn](bloom-language-nodes.mdx#datacolumn)
 - Narrower on: [panel](bloom-language-nodes.mdx#panel) ([panelWidth](bloom-language-tokens.mdx#panelwidth))
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `maxWidth`
 
@@ -3621,7 +3621,7 @@ The shell's panel this page fills the row with while it is in front (Bloom's `pa
 - Signature: `.maxWidth(value: SpaceToken | number)`
 - Taken by: [panel](bloom-language-nodes.mdx#panel)
 - Narrower on: [panel](bloom-language-nodes.mdx#panel) ([panelWidth](bloom-language-tokens.mdx#panelwidth))
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `resizable`
 
@@ -3716,7 +3716,7 @@ The content column's widest (Bloom `AppShell`'s `contentMaxWidth`); `'none'` is 
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.contentMaxWidth(value: SpaceToken)`
 - Taken by: [appLayout](bloom-language-nodes.mdx#applayout)
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `reserveBottomBarSpace`
 
@@ -3834,7 +3834,7 @@ The top toolbar's height before it measures itself (Bloom `Screen`'s `topToolbar
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.initialTopToolbarHeight(value: SpaceToken)`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `initialBottomToolbarHeight`
 
@@ -3844,7 +3844,7 @@ The bottom toolbar's height before it measures itself (Bloom `Screen`'s `bottomB
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.initialBottomToolbarHeight(value: SpaceToken)`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `colorScope`
 
@@ -3884,7 +3884,7 @@ The stack kept above the keyboard: drawn as React Native's own `KeyboardAvoiding
 - Signature: `.avoidsKeyboard(behavior: KeyboardBehavior, offset?: PaddingToken | Points)`
 - Taken by: [stack](bloom-language-nodes.mdx#stack)
 - `keyboardBehavior` tokens: `'padding'`, `'height'`, `'position'`
-- `padding` tokens: 120, listed under [padding](bloom-language-tokens.mdx#padding)
+- `padding` tokens: 122, listed under [padding](bloom-language-tokens.mdx#padding)
 
 ### `provider`
 
@@ -3969,7 +3969,7 @@ The depth of each end's fade (24 by default).
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.fadeHeight(value: SpaceToken)`
 - Taken by: [scrollSurface](bloom-language-nodes.mdx#scrollsurface)
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `fadeBottom`
 
@@ -4024,7 +4024,7 @@ The bar's height (41 by default).
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.barHeight(value: SpaceToken)`
 - Taken by: [autoHideBar](bloom-language-nodes.mdx#autohidebar)
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `band`
 
@@ -4084,7 +4084,7 @@ The strip's height (20 by default).
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.collapsedHeight(value: SpaceToken)`
 - Taken by: [autoHideBar](bloom-language-nodes.mdx#autohidebar)
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `thickness`
 
@@ -4094,7 +4094,7 @@ The depth of its hit strip, across the separator.
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.thickness(value: SpaceToken)`
 - Taken by: [resizeHandle](bloom-language-nodes.mdx#resizehandle), [meter](bloom-language-nodes.mdx#meter), [meterRing](bloom-language-nodes.mdx#meterring), [statBar](bloom-language-nodes.mdx#statbar), [slider](bloom-language-nodes.mdx#slider), [rangeSlider](bloom-language-nodes.mdx#rangeslider)
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `onResizeStart`
 
@@ -4388,7 +4388,7 @@ The star's edge, apart from the text's size.
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.starSize(value: SpaceToken)`
 - Taken by: [rating](bloom-language-nodes.mdx#rating)
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `starTint`
 
@@ -4455,7 +4455,7 @@ A fixed label width: the bar takes the free space (a distribution).
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.labelWidth(value: SpaceToken)`
 - Taken by: [ratingBar](bloom-language-nodes.mdx#ratingbar)
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `reveal`
 
@@ -4627,7 +4627,7 @@ A compact row's own vertical padding.
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.compactPadding(value: SpaceToken)`
 - Taken by: [listItem](bloom-language-nodes.mdx#listitem), [mailRow](bloom-language-nodes.mdx#mailrow)
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `onPrefetch`
 
@@ -4709,7 +4709,7 @@ A scrolling list's viewport height.
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.scrollHeight(value: SpaceToken)`
 - Taken by: [list](bloom-language-nodes.mdx#list)
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `stickyHeaders`
 
@@ -4890,7 +4890,7 @@ How far overlay arrows sit from the edges.
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.arrowsInset(value: SpaceToken)`
 - Taken by: [carousel](bloom-language-nodes.mdx#carousel)
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `hidesUnavailableArrows`
 
@@ -4952,7 +4952,7 @@ How far an arrow key moves it (the step by default).
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.thumbSize(value: SpaceToken)`
 - Taken by: [slider](bloom-language-nodes.mdx#slider), [rangeSlider](bloom-language-nodes.mdx#rangeslider)
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `fillTint`
 
@@ -5143,7 +5143,7 @@ A cell's edge.
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.cellSize(value: SpaceToken)`
 - Taken by: [activityHeatmap](bloom-language-nodes.mdx#activityheatmap)
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `onPressDay`
 
@@ -5471,7 +5471,7 @@ The narrowest a fact gets before the strip scrolls (`96` by default).
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.minItemWidth(value: SpaceToken)`
 - Taken by: [factStrip](bloom-language-nodes.mdx#factstrip)
-- `space` tokens: 60, listed under [space](bloom-language-tokens.mdx#space)
+- `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `onRetry`
 

@@ -9760,10 +9760,8 @@
   "mb-[11px]": {
    "count": 1,
    "apps": 1,
-   "status": "token",
-   "scale": "space",
-   "value": "11px",
-   "language": ".margin('bottom', …)"
+   "status": "mapped",
+   "language": ".margin('bottom', '11')"
   },
   "mb-[16px]": {
    "count": 1,
