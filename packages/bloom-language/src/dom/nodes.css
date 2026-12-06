@@ -67,12 +67,14 @@
 }
 /* A ZStack that holds a scroll region is bounded by the cell it is in, as the region is (`min-height: 0`, `max-height: 100%` below): its one grid track is the cell's, not the length of
    the region's content, or a screen drawn in a panel (a feed over its overlay) would grow to its list and never scroll. */
-.bl-z:has(> :is(.bl-scroll, .bl-vlist)) {
+.bl-z:has(> .bl-scroll),
+.bl-z:has(> .bl-vlist) {
   flex: 1 1 auto;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
 }
-.bl-z:has(> :is(.bl-scroll, .bl-vlist)) > :is(.bl-scroll, .bl-vlist) {
+.bl-z > .bl-scroll,
+.bl-z > .bl-vlist {
   align-self: stretch;
   justify-self: stretch;
 }
