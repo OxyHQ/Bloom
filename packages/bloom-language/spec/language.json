@@ -469,6 +469,13 @@
     "onVivid": ["vividForeground", "vivid-foreground"],
     "secondaryText": ["secondarySubtleForeground", "secondary-text"],
     "tertiaryText": ["tertiarySubtleForeground", "tertiary-text"],
+    "primarySubtle": ["primarySubtle", "primary-subtle"],
+    "secondarySubtle": ["secondarySubtle", "secondary-subtle"],
+    "tertiarySubtle": ["tertiarySubtle", "tertiary-subtle"],
+    "successSubtle": ["successSubtle", "success-subtle"],
+    "warningSubtle": ["warningSubtle", "warning-subtle"],
+    "errorSubtle": ["errorSubtle", "error-subtle"],
+    "infoSubtle": ["infoSubtle", "info-subtle"],
     "surfaceFill": ["surfaceFill", null],
     "raisedFill": ["raisedFill", null]
   },

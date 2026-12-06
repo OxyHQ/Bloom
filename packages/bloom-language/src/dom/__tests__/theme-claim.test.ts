@@ -7,7 +7,7 @@ let Label: typeof import('../index').Text;
 let VStack: typeof import('../index').VStack;
 let root: typeof import('../reactive').root;
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
 const scopeOf = (e: Element) => e.getAttribute('data-bloom-scope');
 
 /** `#root > app (blue) > panel > screen host`, the screen's own view built in an owner the test ends. */

@@ -11,8 +11,8 @@ import { useWindowBreakpoint } from '@oxy.so/bloom/hooks';
 import { surfaceFillOn, useSurfaceFill, useSurfaceLevelValue } from '@oxy.so/bloom/styles';
 import {
   parseRgb,
+  parseRgba,
   readThemePaint,
-  withAlpha,
   type Theme,
   type ThemeColors,
   useTheme,
@@ -154,6 +154,16 @@ export function composeGeometry<T extends object>(style: T): T {
 }
 
 /**
+ * `color` at `opacity` of what it has: its own alpha times `opacity` (CSS's `opacity`, `color-mix(… transparent)`), where Bloom's `withAlpha` sets the alpha. The two
+ * are the same for an opaque colour; a translucent role (`primarySubtle`, a 13% tint) at 5% is 0.65%, not 5%, as the DOM draws it.
+ */
+function withOpacity(color: string, opacity: number): string {
+  const channels = parseRgba(color);
+  if (channels === null) return color;
+  return `rgba(${channels.r}, ${channels.g}, ${channels.b}, ${channels.a * opacity})`;
+}
+
+/**
  * A colour at an opacity: Bloom's `withAlpha` of a colour it can parse, as an
  * app writes it (Surface computes its material from its fill, which a
  * `color-mix()` hides from it: drawn opaque, at 72%). A web paint can be a CSS
@@ -164,7 +174,7 @@ export function composeGeometry<T extends object>(style: T): T {
  * component draws the prop as.
  */
 function atOpacity(color: string, opacity: number): string {
-  if (!IS_WEB || parseRgb(color) !== null) return withAlpha(color, opacity);
+  if (!IS_WEB || parseRgb(color) !== null) return withOpacity(color, opacity);
   const mix = `color-mix(in srgb, ${color} ${opacity * 100}%, transparent)`;
   const variable = /^var\(--([\w-]+)\)$/.exec(color)?.[1];
   if (variable === undefined) return mix;
@@ -327,7 +337,7 @@ function listProps(colors: ThemeColors, paint: Paint): Record<string, unknown> |
           if (typeof color === 'string') return color;
           const [role, opacity] = color;
           const rgb = paletteColor(colors, role);
-          return opacity === undefined ? rgb : withAlpha(rgb, opacity);
+          return opacity === undefined ? rgb : withOpacity(rgb, opacity);
         }),
       );
     Object.freeze(props);
@@ -344,7 +354,7 @@ function listProps(colors: ThemeColors, paint: Paint): Record<string, unknown> |
 export function themeColor(colors: ThemeColors, value: RoleRef | string): string {
   if (typeof value === 'string') return value;
   const rgb = paletteColor(colors, value.role);
-  return value.opacity === undefined ? rgb : withAlpha(rgb, value.opacity);
+  return value.opacity === undefined ? rgb : withOpacity(rgb, value.opacity);
 }
 
 /**

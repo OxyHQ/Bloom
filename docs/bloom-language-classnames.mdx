@@ -24,10 +24,10 @@ Alia `841e8843a`, Allo `ba28b38`, Astro `8ae8386`, Atlas `037990e`, Authenticato
 
 |  | Utilities | Uses | Share of uses |
 | --- | ---: | ---: | ---: |
-| Maps to a modifier and a token | 1099 | 46606 | 88.3% |
+| Maps to a modifier and a token | 1106 | 46642 | 88.3% |
 | Expressed by the view’s structure | 48 | 3341 | 6.3% |
 | Redundant in the language | 28 | 407 | 0.8% |
-| Needs a named token (raw value) | 251 | 594 | 1.1% |
+| Needs a named token (raw value) | 244 | 558 | 1.1% |
 | An app’s own token (a brand colour) | 30 | 76 | 0.1% |
 | Maps to the motion layer | 13 | 236 | 0.4% |
 | Needs a modifier the language lacks | 26 | 63 | 0.1% |
@@ -41,8 +41,8 @@ condition: `web:` 365 (`when('web')`), `active:` 332 (`when('pressed')`), `md:` 
 
 | Scale | Uses | Raw values with no rung (uses) |
 | --- | ---: | --- |
-| color | 216 | --primary-subtle (20), --ring (18), --sidebar-foreground (14), green-500 (12), --sidebar-border (12), red-500 (10), --sidebar-accent (9), red-400 (9), --sidebar-accent-foreground (9), --sidebar (8), --sidebar-ring (8), --accent-foreground (8) |
 | space | 190 | 600px (8), 144px (8), 100px (7), 18px (7), 220px (7), 565px (6), 52px (6), 112px (6), 7px (6), 150px (6), 88px (6), 576px (5) |
+| color | 180 | --ring (18), --sidebar-foreground (14), green-500 (12), --sidebar-border (12), red-500 (10), --sidebar-accent (9), red-400 (9), --sidebar-accent-foreground (9), --sidebar (8), --sidebar-ring (8), --accent-foreground (8), yellow-400 (7) |
 | opacity | 56 | --ring at 50% (16), black at [0.04]% (7), white at [0.06]% (6), white at 15% (4), --primary at 15% (3), black at [0.025]% (2), black at [0.07]% (2), white at [0.02]% (2), white at [0.07]% (2), --sidebar-foreground at 70% (2), black at [0.06]% (2), black at 35% (1) |
 | leading | 42 | 1 (15), 29px (6), 17px (5), 15px (2), 41px (2), 12px (1), 13px (1), 19px (1), 21px (1), 23px (1), 26px (1), 27px (1) |
 | font | 37 | 10.5px (8), 23px (5), 34px (4), 48px / 48px (2), 11.5px (2), 13.5px (2), 15.5px (2), 21px (2), 29px (2), 28px / 34px (2), 60px / 60px (1), 19px (1) |
@@ -301,6 +301,7 @@ when the fill is a role's colour.
 | `mx-4` | .margin('horizontal', 'lg') | 21 | 6 |
 | `px-space-8` | .padding('horizontal', 'sm') | 21 | 3 |
 | `size-4` | .frame(\{ width: 'lg', height: 'lg' \}) | 21 | 4 |
+| `bg-primary-subtle` | .background('primarySubtle') | 20 | 3 |
 | `border-2` | .border(role, 'thick') | 20 | 12 |
 | `border-input` | .border('input') | 20 | 7 |
 | `my-1` | .margin('vertical', 'xs') | 20 | 5 |
@@ -497,6 +498,7 @@ when the fill is a role's colour.
 | `text-[28px]` | .font('28') | 7 | 4 |
 | `text-background` | .foreground('background') | 7 | 5 |
 | `w-3/4` | .frame(\{ width: '3/4' \}) | 7 | 2 |
+| `bg-error-subtle` | .background('errorSubtle') | 6 | 3 |
 | `bg-input/50` | .background('input/half') | 6 | 2 |
 | `bg-input/80` | .background('input/80') | 6 | 2 |
 | `border-[1.5px]` | .border(role, '1.5') | 6 | 5 |
@@ -573,6 +575,7 @@ when the fill is a role's colour.
 | `-mt-2` | .margin('top', '-sm') | 4 | 3 |
 | `-mx-1` | .margin('horizontal', '-xs') | 4 | 2 |
 | `bg-black/30` | .background('black/30') | 4 | 3 |
+| `bg-warning-subtle` | .background('warningSubtle') | 4 | 2 |
 | `bg-white/20` | .background('white/20') | 4 | 2 |
 | `border-surface` | .border('surface') | 4 | 3 |
 | `bottom-2` | .position(\{ bottom: 'sm' \}) | 4 | 3 |
@@ -669,6 +672,7 @@ when the fill is a role's colour.
 | `bg-black/40` | .background('black/40') | 2 | 2 |
 | `bg-input` | .background('input') | 2 | 2 |
 | `bg-primary/60` | .background('primary/60') | 2 | 2 |
+| `bg-tertiary-subtle` | .background('tertiarySubtle') | 2 | 2 |
 | `bg-white/30` | .background('white/30') | 2 | 2 |
 | `bg-white/5` | .background('white/5') | 2 | 2 |
 | `bottom-1` | .position(\{ bottom: 'xs' \}) | 2 | 2 |
@@ -788,7 +792,6 @@ when the fill is a role's colour.
 
 | Utility | Raw value | Becomes | Uses | Apps |
 | --- | --- | --- | ---: | ---: |
-| `bg-primary-subtle` | --primary-subtle | .background(…) | 20 | 3 |
 | `ring-ring/50` | --ring at 50% | .ring(…) | 16 | 3 |
 | `leading-none` | 1 | .leading(…) | 15 | 7 |
 | `text-sidebar-foreground` | --sidebar-foreground | .foreground(…) | 14 | 2 |
@@ -804,14 +807,12 @@ when the fill is a role's colour.
 | `text-[10.5px]` | 10.5px | .font(…) | 8 | 3 |
 | `text-accent-foreground` | --accent-foreground | .foreground(…) | 8 | 2 |
 | `text-red-500` | red-500 | .foreground(…) | 8 | 2 |
-| `bg-error-subtle` | --error-subtle | .background(…) | 6 | 3 |
 | `rounded-[23px]` | 23px | .corner(…) | 6 | 2 |
 | `leading-[17px]` | 17px | .leading(…) | 5 | 2 |
 | `max-w-xl` | 576px | .frame(\{ maxWidth: … \}) | 5 | 4 |
 | `min-h-[52px]` | 52px | .frame(\{ minHeight: … \}) | 5 | 4 |
 | `text-popover-foreground` | --popover-foreground | .foreground(…) | 5 | 2 |
 | `text-yellow-500` | yellow-500 | .foreground(…) | 5 | 4 |
-| `bg-warning-subtle` | --warning-subtle | .background(…) | 4 | 2 |
 | `max-w-[600px]` | 600px | .frame(\{ maxWidth: … \}) | 4 | 3 |
 | `min-w-36` | 144px | .frame(\{ minWidth: … \}) | 4 | 3 |
 | `rounded-[5px]` | 5px | .corner(…) | 4 | 2 |
@@ -834,7 +835,6 @@ when the fill is a role's colour.
 | `text-yellow-400` | yellow-400 | .foreground(…) | 3 | 3 |
 | `w-[7px]` | 7px | .frame(\{ width: … \}) | 3 | 2 |
 | `bg-black/[0.07]` | black at [0.07]% | .background('black/…') | 2 | 2 |
-| `bg-tertiary-subtle` | --tertiary-subtle | .background(…) | 2 | 2 |
 | `bg-yellow-400/10` | yellow-400 | .background(…) | 2 | 2 |
 | `border-sidebar-border` | --sidebar-border | .border(…) | 2 | 2 |
 | `h-[199px]` | 199px | .frame(\{ height: … \}) | 2 | 2 |

@@ -798,7 +798,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .sm }
   }
 
-  /// `color`: 38 token(s).
+  /// `color`: 45 token(s).
   public enum Color: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case foreground = "foreground"
     case muted = "muted"
@@ -836,6 +836,13 @@ public enum Tokens {
     case onVivid = "onVivid"
     case secondaryText = "secondaryText"
     case tertiaryText = "tertiaryText"
+    case primarySubtle = "primarySubtle"
+    case secondarySubtle = "secondarySubtle"
+    case tertiarySubtle = "tertiarySubtle"
+    case successSubtle = "successSubtle"
+    case warningSubtle = "warningSubtle"
+    case errorSubtle = "errorSubtle"
+    case infoSubtle = "infoSubtle"
     case surfaceFill = "surfaceFill"
     case raisedFill = "raisedFill"
     public static let clear: Color = .transparent
@@ -883,6 +890,13 @@ public enum Tokens {
       case .onVivid: "vividForeground"
       case .secondaryText: "secondarySubtleForeground"
       case .tertiaryText: "tertiarySubtleForeground"
+      case .primarySubtle: "primarySubtle"
+      case .secondarySubtle: "secondarySubtle"
+      case .tertiarySubtle: "tertiarySubtle"
+      case .successSubtle: "successSubtle"
+      case .warningSubtle: "warningSubtle"
+      case .errorSubtle: "errorSubtle"
+      case .infoSubtle: "infoSubtle"
       case .surfaceFill: "surfaceFill"
       case .raisedFill: "raisedFill"
       }
@@ -961,7 +975,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .teal }
   }
 
-  /// `colorRole`: 38 token(s).
+  /// `colorRole`: 45 token(s).
   public enum ColorRole: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case foreground = "foreground"
     case muted = "muted"
@@ -999,6 +1013,13 @@ public enum Tokens {
     case onVivid = "onVivid"
     case secondaryText = "secondaryText"
     case tertiaryText = "tertiaryText"
+    case primarySubtle = "primarySubtle"
+    case secondarySubtle = "secondarySubtle"
+    case tertiarySubtle = "tertiarySubtle"
+    case successSubtle = "successSubtle"
+    case warningSubtle = "warningSubtle"
+    case errorSubtle = "errorSubtle"
+    case infoSubtle = "infoSubtle"
     case surfaceFill = "surfaceFill"
     case raisedFill = "raisedFill"
 
@@ -1045,6 +1066,13 @@ public enum Tokens {
       case .onVivid: "vividForeground"
       case .secondaryText: "secondarySubtleForeground"
       case .tertiaryText: "tertiarySubtleForeground"
+      case .primarySubtle: "primarySubtle"
+      case .secondarySubtle: "secondarySubtle"
+      case .tertiarySubtle: "tertiarySubtle"
+      case .successSubtle: "successSubtle"
+      case .warningSubtle: "warningSubtle"
+      case .errorSubtle: "errorSubtle"
+      case .infoSubtle: "infoSubtle"
       case .surfaceFill: "surfaceFill"
       case .raisedFill: "raisedFill"
       }
@@ -2751,7 +2779,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .grip }
   }
 
-  /// `ring`: 39 token(s).
+  /// `ring`: 46 token(s).
   public enum Ring: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case foreground = "foreground"
     case muted = "muted"
@@ -2789,6 +2817,13 @@ public enum Tokens {
     case onVivid = "onVivid"
     case secondaryText = "secondaryText"
     case tertiaryText = "tertiaryText"
+    case primarySubtle = "primarySubtle"
+    case secondarySubtle = "secondarySubtle"
+    case tertiarySubtle = "tertiarySubtle"
+    case successSubtle = "successSubtle"
+    case warningSubtle = "warningSubtle"
+    case errorSubtle = "errorSubtle"
+    case infoSubtle = "infoSubtle"
     case surfaceFill = "surfaceFill"
     case raisedFill = "raisedFill"
     case none = "none"
@@ -4014,6 +4049,13 @@ extension BloomColor {
   public static var onVivid: BloomColor { BloomColor(.onVivid) }
   public static var secondaryText: BloomColor { BloomColor(.secondaryText) }
   public static var tertiaryText: BloomColor { BloomColor(.tertiaryText) }
+  public static var primarySubtle: BloomColor { BloomColor(.primarySubtle) }
+  public static var secondarySubtle: BloomColor { BloomColor(.secondarySubtle) }
+  public static var tertiarySubtle: BloomColor { BloomColor(.tertiarySubtle) }
+  public static var successSubtle: BloomColor { BloomColor(.successSubtle) }
+  public static var warningSubtle: BloomColor { BloomColor(.warningSubtle) }
+  public static var errorSubtle: BloomColor { BloomColor(.errorSubtle) }
+  public static var infoSubtle: BloomColor { BloomColor(.infoSubtle) }
   public static var surfaceFill: BloomColor { BloomColor(.surfaceFill) }
   public static var raisedFill: BloomColor { BloomColor(.raisedFill) }
 }

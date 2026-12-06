@@ -1202,6 +1202,34 @@ export const COLORS = {
     "paint": "tertiarySubtleForeground",
     "web": "var(--tertiary-text)"
   },
+  "primarySubtle": {
+    "paint": "primarySubtle",
+    "web": "var(--primary-subtle)"
+  },
+  "secondarySubtle": {
+    "paint": "secondarySubtle",
+    "web": "var(--secondary-subtle)"
+  },
+  "tertiarySubtle": {
+    "paint": "tertiarySubtle",
+    "web": "var(--tertiary-subtle)"
+  },
+  "successSubtle": {
+    "paint": "successSubtle",
+    "web": "var(--success-subtle)"
+  },
+  "warningSubtle": {
+    "paint": "warningSubtle",
+    "web": "var(--warning-subtle)"
+  },
+  "errorSubtle": {
+    "paint": "errorSubtle",
+    "web": "var(--error-subtle)"
+  },
+  "infoSubtle": {
+    "paint": "infoSubtle",
+    "web": "var(--info-subtle)"
+  },
   "surfaceFill": {
     "paint": "surfaceFill",
     "web": null
