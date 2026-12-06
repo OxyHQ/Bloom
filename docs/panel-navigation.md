@@ -54,10 +54,19 @@ no address bar: the system's Back goes to the active panel's stack (the page's, 
 
 ## Scroll, motion, accessibility
 
-- **Scroll.** A panel's places are its own (apart from the page's and the other panels'), by the panel's id and the entry's key: in memory, and in the session's storage under
-  `bloom.scroll.<panel id>` so a remade panel comes back to them. A host that keeps the panel (a Deck's workspace, saved for each viewer and synced) owns the places instead: `NavigationPanel(scroll:, onScroll:)` hands it each place as it is written
-  (a screen left, the page hidden) and restores from what it holds, so a reload, another device or another viewer's workspace comes back to them. A place a list cannot hold yet (the
-  rows are still loading) is written again as the screen's tree changes, until it is held, the person takes the scroll or 8 s pass. On Android each stack holds its screens' saved state by entry.
+- **Scroll.** Back and Forward put every scroller of a screen where the person left it. A stack draws the screen of its front entry and draws it again when the entry comes back,
+  so what a screen scrolled to is kept by the entry (`scroll-restoration.ts`): read once when the screen is left, written when it is drawn again. A screen's scrollers are one list: the
+  document first (single column), then each box that scrolls by itself, in order; a place is `[row, offset]`, where a `VirtualList` is the row at its top and how far that row's top is from the
+  edge (its rows far from the top are only estimated until seen, so a pixel offset would land on another row) and any other scroller is `[-1, top]`. A screen with no place starts at the top.
+  A place a scroller cannot hold yet (a feed that is still arriving, an image that has not loaded) is written again, one frame after the tree or the content's size changes (nothing is
+  polled), until it is held, the person takes the scroll, or 8 s pass; a list stays on its row until the layout has been still for 250 ms, because the rows around it are laid out as they come
+  into sight. It is always an instant write: `scroll-behavior` and reduced motion never make a restoration a scroll the person watches. The page's stack takes the document over from the browser
+  (`history.scrollRestoration = 'manual'`: the browser restores for the entry it reaches, while the screen that is leaving is still drawn, and once), and keeps its places in memory and in
+  `history.state` so a reload comes back; what is left of the document is how far a Deck wider than the window is scrolled across, which a reload brings back from the session's storage. A panel's
+  places are its own (apart from the page's and the other panels'), by the panel's id and the entry's key: in memory (the last 32 panels), and in the session's storage under
+  `bloom.scroll.<panel id>` so a remade panel comes back to them. The places of an entry the history dropped (a push drops what was ahead) go with it. A host that keeps the panel (a Deck's workspace,
+  saved for each viewer and synced) owns the places instead: `NavigationPanel(scroll:, onScroll:)` hands it each place as it is written (a screen left, the page hidden, an entry dropped) and
+  restores from what it holds, so a reload, another device or another viewer's workspace comes back to them. On Android each stack holds its screens' saved state by entry.
 - **Motion.** A screen fades in as the chat's entrances do (150 ms, ease-out, off under reduced motion); `data-direction` on `.bl-navigation-screens` says `forward`, `back`
   or `replace` (the first screen has none). On Android the stack's slide runs per stack.
 - **Accessibility.** The stack has a polite live region that says the new screen's title; the focus goes to the screen that came in when the person was in that stack (or in

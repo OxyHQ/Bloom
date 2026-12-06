@@ -584,6 +584,8 @@ export function navigationRoot<R>(
   const commit = (next: NavigationState) => {
     // The state is the stack's at once (what the next call reads); the screen it draws changes as a transformation of the toolbars (`morph.ts`).
     latest = next;
+    // What the history dropped (a push drops what was ahead) takes its places with it.
+    places.keep(next.entries.map((entry) => entry.key));
     morph(() => {
       if (!controlled) setOwn(next);
       options?.onChange?.(serializeHistory(next));

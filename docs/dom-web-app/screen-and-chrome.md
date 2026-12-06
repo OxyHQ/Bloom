@@ -131,8 +131,9 @@ from the kit's code.
 ### Bounded panels (several)
 
 A root that fills the height is the window's, and a row of panels, a column of them, a panel split in two or a deck is plain `HStack` and `VStack` of `.grow()` cells, each a Screen: its own scroller (the box that holds it carries
-the soft-edge mask, so the mask is fixed to the panel) and its own bar; the document has no vertical bar. `Panels` harness (`chrome-checks/Panels-App.bloom`). A bounded panel keeps its scroll place by route
-(`scroll-restoration.ts`: read once when a screen is left, written once when it is drawn again, in memory and in `history.state`); in document flow the browser restores it.
+the soft-edge mask, so the mask is fixed to the panel) and its own bar; the document has no vertical bar. `Panels` harness (`chrome-checks/Panels-App.bloom`). Every stack keeps the scroll place of its screens by entry
+(`scroll-restoration.ts`: read once when a screen is left, written when it is drawn again, in memory and in `history.state`), the document's in a single column and a panel's own box in a bounded one;
+the page's stack turns the browser's restoration off (`history.scrollRestoration = 'manual'`), which only restores for the screen that is leaving. See `docs/panel-navigation.md`, Scroll.
 
 A screen whose scroller is the window's width with a centred column inside it (`Column` harness) works in this mode: the wheel on the margins scrolls it, the bar is at the window's edge.
 

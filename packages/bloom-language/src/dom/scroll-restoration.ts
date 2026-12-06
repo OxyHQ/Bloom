@@ -1,12 +1,23 @@
 /**
- * Scroll restoration of the panels. A panel is a bounded viewport that scrolls inside itself (`nodes.css`), so the browser's own restoration, which is the
- * document's, has nothing to restore: the navigator keeps the place of each screen instead, by the route that draws it (`key`, one entry of the history).
+ * Scroll restoration of the stacks: Back and Forward put every scroller of a screen where the person left it. A stack draws the screen of its front entry and draws it again when the
+ * entry comes back (it keeps no other screen mounted), so what a screen scrolled to is kept apart, by the entry that drew it (`key`, one entry of the history), and written back when
+ * the entry is drawn again. Every kind of scroller is one place of the same list:
  *
- * Declarative, with no measuring while the content scrolls: the place is read once, when the screen is left (or the page is hidden), and written once, when the
- * screen is drawn again. It is kept in memory for the session's back and forward and in `history.state` (`bloomScroll`) so a reload comes back to it too.
+ * - the **document** (single column: the page scrolls, `docs/dom-web-app/README.md`), always the first;
+ * - each **box** that scrolls by itself (a panel's `ScrollView`, a `VirtualList` in a bounded panel or a sheet), in the order they are in the screen.
+ *
+ * A place is two integers, `[row, offset]`. A `VirtualList` is remembered by the row at its top and how far that row's top is from the scroller's edge: its rows far from the top skip their
+ * layout and are only estimated until they are seen (`nodes.css`), and a screen drawn again has all of them estimated, so a pixel offset would land on another row; the row is where
+ * the person was. Any other scroller is `[-1, top]`, its pixel offset. `[-1, 0]` is the top.
+ *
+ * Declarative, with no measuring while the content scrolls: the place is read once, when the screen is left (or the page is hidden), and written when the screen is drawn again, as soon
+ * as its content can hold it (a feed that arrives later is waited for: `restore`). The browser's own restoration is the document's and works on what is there when the entry is
+ * reached, which is the screen that is leaving, so the page's stack takes it over (`history.scrollRestoration = 'manual'`), as it takes the places: in memory for the session's back and
+ * forward and in `history.state` (`bloomScroll`) so a reload comes back to them too. A screen with no place starts at the top, as a native screen does.
  *
  * A panel's stack (`NavigationPanel`) has places of its own, apart from the page's and from every other panel's, by the panel's id and the entry's key: they are kept in memory
  * and in the session's storage under the panel (the page's history entry is the address bar's owner's, not the panel's), so a panel remade (a reload, a Deck that restores) comes back to them.
+ * The places of an entry that left the history (a push drops what was ahead) are dropped with it (`keep`).
  *
  * A host that keeps the panel (a Deck's workspace, saved for each viewer and synced) owns the places instead (`PlaceHost`): it is told each time they are written (a screen left,
  * the page hidden) and is where a screen is put back from, so what a reload, another device or another viewer's workspace holds is what is restored.
@@ -22,15 +33,182 @@ export interface PlaceHost {
 }
 
 const KEY = 'bloomScroll';
-const scrollers = (screen: Element) =>
-  [...screen.querySelectorAll<HTMLElement>('.bl-scroll, .bl-vlist')].filter((e) =>
-    /auto|scroll/.test(getComputedStyle(e).overflowY),
-  );
+/** A scroller at its top. */
+const TOP = [-1, 0] as const;
+/** How long a place waits for content that is still arriving (a feed being read) before it is given up, in milliseconds. */
+const RESTORE_WAIT = 8000;
+/** How long a list is kept on its row after it was reached, in milliseconds without a change of layout: the rows near it are laid out, over a few frames, as they come into sight. */
+const SETTLE = 250;
+/** How many panels' places are kept in memory: the oldest goes (a closed panel has no use for them). */
+const PANELS = 32;
+/** What the person does that takes the scroll from a restoration: it never fights a finger, a wheel or a key. */
+const TAKEN = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
 
-/** The places the history entry holds (a reload, a restored session), or none. */
-function held(): Places {
-  const state = globalThis.history?.state as { [KEY]?: Places } | null | undefined;
-  return { ...(state?.[KEY] ?? {}) };
+const scrolls = (box: Element) => /auto|scroll/.test(getComputedStyle(box).overflowY);
+const page = (): HTMLElement =>
+  (document.scrollingElement ?? document.documentElement) as HTMLElement;
+/** Writes a place at once, whatever the scroller's `scroll-behavior` (a smooth restoration is a scroll the person watches). */
+const put = (box: HTMLElement, place: ScrollToOptions): void =>
+  box.scrollTo({ ...place, behavior: 'instant' as ScrollBehavior });
+
+/**
+ * The boxes of a screen that scroll by themselves, vertically and in the order they are drawn. Not the ones inside a row of a list (a post's carousel is no place of the screen), nor a
+ * row of chips that scrolls across.
+ */
+function boxesOf(screen: Element): HTMLElement[] {
+  return [...screen.querySelectorAll<HTMLElement>('.bl-scroll, .bl-vlist')].filter(
+    (e) =>
+      !e.closest('.bl-vlist-row') &&
+      !e.classList.contains('bl-scroll-area-horizontal') &&
+      scrolls(e),
+  );
+}
+
+/** One place of a screen: the box (or the document) that scrolls, the edge its content is seen from, and the list it scrolls, if it scrolls one. */
+interface Scroller {
+  readonly view: HTMLElement;
+  readonly edge: () => number;
+  readonly list: () => HTMLElement | undefined;
+}
+
+/** The screen's scrollers: the document first (the list that flows with it, when there is one), then each box. */
+function scrollersOf(screen: Element): Scroller[] {
+  const flowing = () =>
+    [...screen.querySelectorAll<HTMLElement>('.bl-vlist')].find(
+      (list) => !scrolls(list) && list.getClientRects().length > 0,
+    );
+  return [
+    { view: page(), edge: () => 0, list: flowing },
+    ...boxesOf(screen).map((view) => ({
+      view,
+      edge: () => view.getBoundingClientRect().top,
+      list: () => (view.classList.contains('bl-vlist') ? view : undefined),
+    })),
+  ];
+}
+
+const rowsOf = (list: HTMLElement): HTMLCollection | undefined =>
+  list.querySelector(':scope > .bl-vlist-body')?.children;
+
+/** The first row that is not above `edge`, and where its top is from it: the list's place. `undefined` when the list has no rows. A pinned row (`data-sticky`) is held in sight and is no place. */
+function anchor(list: HTMLElement, edge: number): readonly [number, number] | undefined {
+  const rows = rowsOf(list);
+  if (!rows || rows.length === 0) return undefined;
+  const below = (row: Element) =>
+    !row.hasAttribute('data-sticky') && row.getBoundingClientRect().bottom > edge;
+  // The rows are in order, so the first one in sight is found by halving: a long list is never walked.
+  let low = 0;
+  let high = rows.length - 1;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (below(rows[middle]!)) high = middle;
+    else low = middle + 1;
+  }
+  return [low, Math.round(rows[low]!.getBoundingClientRect().top - edge)];
+}
+
+function read({ view, edge, list }: Scroller): readonly [number, number] {
+  const top = Math.round(view.scrollTop);
+  if (top < 1) return TOP;
+  const rows = list();
+  return (rows && anchor(rows, edge())) ?? [-1, top];
+}
+
+/** Writes one scroller's place; whether it holds (a row that is not drawn yet, or content too short to scroll that far, does not). */
+function write(scroller: Scroller, row: number, offset: number): boolean {
+  const { view, edge, list } = scroller;
+  if (row < 0) {
+    if (Math.round(view.scrollTop) !== offset) put(view, { top: offset });
+    return Math.abs(view.scrollTop - offset) <= 1;
+  }
+  const rows = list();
+  const target = rows && rowsOf(rows)?.[row];
+  if (!target) return false;
+  const missed = () => target.getBoundingClientRect().top - (edge() + offset);
+  const delta = missed();
+  if (Math.abs(delta) > 1) put(view, { top: view.scrollTop + delta });
+  return Math.abs(missed()) <= 1;
+}
+
+/**
+ * Runs `attempt` until it holds, without polling: one frame after the screen's tree changes (rows or a scroller that arrive), or its content changes size (an image that loads, rows
+ * that are laid out), until it holds, the person takes the scroll, the screen goes, or `RESTORE_WAIT` has passed. With `steady` it is kept after it held, until the layout has been still
+ * for `SETTLE`: a list reached by its row has the rows around it laid out as they come into sight, which move it.
+ */
+function follow(
+  screen: Element,
+  attempt: () => boolean,
+  steady: boolean,
+  taking: EventTarget = screen,
+): void {
+  if (attempt() && !steady) return;
+  let frame = 0;
+  let quiet: ReturnType<typeof setTimeout> | undefined;
+  const sized =
+    typeof ResizeObserver === 'function' ? new ResizeObserver(() => changed()) : undefined;
+  const watching = new Set<Element>();
+  const watch = (target: Element | null | undefined) => {
+    if (!sized || !target || watching.has(target)) return;
+    watching.add(target);
+    sized.observe(target);
+  };
+  const mutated = new MutationObserver(() => changed());
+  const timer = setTimeout(() => stop(), RESTORE_WAIT);
+  function stop(): void {
+    mutated.disconnect();
+    sized?.disconnect();
+    clearTimeout(timer);
+    clearTimeout(quiet);
+    if (frame) cancelAnimationFrame(frame);
+    for (const type of TAKEN) taking.removeEventListener(type, stop);
+  }
+  function changed(): void {
+    clearTimeout(quiet);
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      if (!screen.isConnected) return stop();
+      watch(document.documentElement);
+      for (const child of screen.querySelectorAll('.bl-scroll > *, .bl-vlist > *')) watch(child);
+      if (!attempt()) return;
+      if (steady) quiet = setTimeout(stop, SETTLE);
+      else stop();
+    });
+  }
+  for (const type of TAKEN) taking.addEventListener(type, stop, { passive: true, once: true });
+  mutated.observe(screen, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['style'],
+  });
+  changed();
+}
+
+/**
+ * Writes a screen's saved place into its scrollers (the document's included: a screen that has none starts at the top, as the document keeps the offset of the screen it replaced).
+ */
+function restore(screen: Element, saved: readonly number[]): void {
+  const held = saved.length % 2 === 0 ? saved : TOP;
+  // Where the document is scrolled, any wheel or key of the page is the person's; a box's is taken by what happens inside the screen.
+  const pageMoves = held[0] !== -1 || held[1] !== 0;
+  const attempt = (): boolean => {
+    const scrollers = scrollersOf(screen);
+    let done = true;
+    for (let i = 0; i < Math.max(1, held.length / 2); i++) {
+      const [row, offset] = [held[i * 2] ?? -1, held[i * 2 + 1] ?? 0];
+      const scroller = scrollers[i];
+      if (!scroller) done = false;
+      else if (!write(scroller, row, offset)) done = false;
+    }
+    return done;
+  };
+  follow(
+    screen,
+    attempt,
+    held.some((value, i) => i % 2 === 0 && value >= 0),
+    pageMoves ? document : screen,
+  );
 }
 
 export interface ScrollPlaces {
@@ -40,6 +218,8 @@ export interface ScrollPlaces {
   enter(screen: Element, key: string): void;
   /** Write the places into the history entry (the page is being hidden or reloaded). */
   persist(screen: Element | null, key: string | undefined): void;
+  /** Forget the places of every entry that is not in `keys`: the entries the history still holds. */
+  keep(keys: readonly string[]): void;
 }
 
 /** For a test: forget the places of the page. */
@@ -53,6 +233,13 @@ let shared: Places | undefined;
 /** The places of each panel, by its id. */
 const byPanel = new Map<string, Places>();
 const storageKey = (scope: string) => `bloom.scroll.${scope}`;
+let claimed = false;
+
+/** The places the history entry holds (a reload, a restored session), or none. */
+function held(): Places {
+  const state = globalThis.history?.state as { [KEY]?: Places } | null | undefined;
+  return { ...(state?.[KEY] ?? {}) };
+}
 
 function heldByPanel(scope: string): Places {
   try {
@@ -62,77 +249,80 @@ function heldByPanel(scope: string): Places {
   }
 }
 
-/** How long a place waits for content that is still arriving (a feed being read) before it is given up, in milliseconds. */
-const RESTORE_WAIT = 8000;
+const LEFT = 'bloom.scroll.left';
 
 /**
- * Writes a screen's places into its scrollers. A list may not be there yet or may still be loading, and rows off screen are laid out as they are reached, so a place the box
- * cannot hold yet is written again, one frame after the screen's tree changes (event driven: nothing is polled while it scrolls), until the box holds it, the person takes the scroll
- * (the wheel, a touch, a key, a press), the screen goes, or `RESTORE_WAIT` has passed.
+ * The document's place is ours from the first stack on: the browser restores it for the entry it reaches, when that is still the screen that is leaving and when a feed has not arrived,
+ * and its restoration of a reload is a one-shot too. Vertically that is the places of the stacks (`restore`); the one thing left to the document is how far a Deck wider than the window
+ * is scrolled across (it is no place of any entry), which a reload brings back, as the browser's would have, once the page is wide enough.
  */
-function restore(screen: Element, tops: readonly number[]): void {
-  const write = (): boolean => {
-    const boxes = scrollers(screen);
-    let done = true;
-    tops.forEach((top, i) => {
-      const box = boxes[i];
-      if (!box) {
-        done = false;
-        return;
-      }
-      box.scrollTop = top;
-      if (Math.abs(box.scrollTop - top) > 1) done = false;
-    });
-    return done;
-  };
-  if (write()) return;
-  let frame = 0;
-  const taken = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
-  const observer = new MutationObserver(() => {
-    if (frame) return;
-    frame = requestAnimationFrame(() => {
-      frame = 0;
-      if (!screen.isConnected || write()) stop();
-    });
-  });
-  const timer = setTimeout(() => stop(), RESTORE_WAIT);
-  function stop(): void {
-    observer.disconnect();
-    clearTimeout(timer);
-    if (frame) cancelAnimationFrame(frame);
-    for (const type of taken) screen.removeEventListener(type, stop);
+function claimDocument(): void {
+  if (claimed || typeof document === 'undefined') return;
+  claimed = true;
+  try {
+    globalThis.history.scrollRestoration = 'manual';
+  } catch {
+    // a browser that does not take it keeps its own restoration: the places are still written after it
   }
-  for (const type of taken) screen.addEventListener(type, stop, { passive: true, once: true });
-  observer.observe(screen, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
+  const reached = globalThis.performance?.getEntriesByType?.('navigation')[0] as
+    | PerformanceNavigationTiming
+    | undefined;
+  let left = 0;
+  try {
+    left = reached?.type === 'reload' ? Number(globalThis.sessionStorage?.getItem(LEFT)) || 0 : 0;
+  } catch {
+    left = 0;
+  }
+  if (left > 0)
+    requestAnimationFrame(() =>
+      follow(
+        document.body,
+        () => {
+          put(page(), { left });
+          return Math.abs(page().scrollLeft - left) <= 1;
+        },
+        false,
+        document,
+      ),
+    );
+  globalThis.addEventListener?.('pagehide', () => {
+    try {
+      globalThis.sessionStorage?.setItem(LEFT, String(Math.round(page().scrollLeft)));
+    } catch {
+      // storage that cannot be written leaves a reload at the left
+    }
+  });
 }
 
 export function scrollPlaces(scope?: string, host?: PlaceHost): ScrollPlaces {
+  claimDocument();
   let places: Places;
   if (scope === undefined) places = shared ??= held();
   else {
     let found = byPanel.get(scope);
-    if (!found) byPanel.set(scope, (found = heldByPanel(scope)));
+    if (!found) {
+      byPanel.set(scope, (found = heldByPanel(scope)));
+      if (byPanel.size > PANELS) byPanel.delete(byPanel.keys().next().value as string);
+    }
     places = found;
   }
-  const place = (screen: Element) => scrollers(screen).map((e) => Math.round(e.scrollTop));
   // A screen's place is written here and told to the host: which, when it holds the places, adds it to the ones it holds (not to what another workspace left in this session).
-  const write = (screen: Element, key: string) => {
-    const tops = place(screen);
-    places[key] = tops;
-    host?.changed?.(host.places ? { ...(host.places() ?? {}), [key]: tops } : { ...places });
+  const save = (screen: Element, key: string) => {
+    const saved = scrollersOf(screen).flatMap((scroller) => [...read(scroller)]);
+    places[key] = saved;
+    host?.changed?.(host.places ? { ...(host.places() ?? {}), [key]: saved } : { ...places });
   };
   return {
     leave(screen, key) {
-      if (screen && key !== undefined) write(screen, key);
+      if (screen && key !== undefined) save(screen, key);
     },
     enter(screen, key) {
       // The host's places, when it keeps them, are the only ones: they are what its workspace holds, whatever this session left.
-      const tops = (host?.places ? host.places() ?? {} : places)[key];
-      if (!tops || tops.every((top) => top === 0)) return;
-      requestAnimationFrame(() => restore(screen, tops));
+      const saved = (host?.places ? (host.places() ?? {}) : places)[key];
+      requestAnimationFrame(() => restore(screen, saved ?? TOP));
     },
     persist(screen, key) {
-      if (screen && key !== undefined) write(screen, key);
+      if (screen && key !== undefined) save(screen, key);
       if (scope !== undefined) {
         try {
           globalThis.sessionStorage?.setItem(storageKey(scope), JSON.stringify(places));
@@ -148,6 +338,15 @@ export function scrollPlaces(scope?: string, host?: PlaceHost): ScrollPlaces {
         // a history entry that cannot be written keeps the session's places only
       }
     },
+    keep(keys) {
+      const alive = new Set(keys);
+      const only = (all: Places): Places =>
+        Object.fromEntries(Object.entries(all).filter(([key]) => alive.has(key)));
+      for (const key of Object.keys(places)) if (!alive.has(key)) delete places[key];
+      const hosted = host?.places?.();
+      if (hosted && Object.keys(only(hosted)).length !== Object.keys(hosted).length)
+        host?.changed?.(only(hosted));
+    },
   };
 }
 
@@ -158,7 +357,12 @@ export const STACK_HOST = 'bl-stack';
 
 /** Defines the stack host once, where there is a DOM to define it in. */
 export function defineStackHost(): void {
-  if (typeof customElements === 'undefined' || typeof HTMLElement === 'undefined' || customElements.get(STACK_HOST)) return;
+  if (
+    typeof customElements === 'undefined' ||
+    typeof HTMLElement === 'undefined' ||
+    customElements.get(STACK_HOST)
+  )
+    return;
   customElements.define(
     STACK_HOST,
     class extends HTMLElement {
@@ -195,10 +399,10 @@ export function keepPlace(host: HTMLElement): void {
     let frames = 0;
     const write = () => {
       let done = true;
-      for (const box of scrollers(host)) {
+      for (const box of boxesOf(host)) {
         const top = tops.get(box);
         if (top === undefined) continue;
-        box.scrollTop = top;
+        put(box, { top });
         if (Math.abs(box.scrollTop - top) > 1) done = false;
       }
       if (!done && frames++ < 6) requestAnimationFrame(write);

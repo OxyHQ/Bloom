@@ -85,6 +85,11 @@ function window2(a: Partial<PanelOptions> = {}, b: Partial<PanelOptions> = {}) {
   };
 }
 
+// jsdom has no `scrollTo` on an element: a box takes the place it is given, as the DOM's restoration writes it (`scroll-restoration.ts`).
+Element.prototype.scrollTo = function (this: Element, place?: ScrollToOptions | number) {
+  if (typeof place === 'object' && place.top !== undefined) this.scrollTop = place.top;
+} as typeof Element.prototype.scrollTo;
+
 beforeEach(() => {
   resetScrollPlaces();
   installRoutes(table, {});
@@ -478,8 +483,9 @@ describe('the scroll of a panel is its own', () => {
       expect(scroller(1).scrollTop).toBe(40);
       // Kept for a remake of the panel (the session's storage), under the panel's own name.
       window.dispatchEvent(new Event('pagehide'));
-      expect(Object.keys(sessionStorage).sort()).toEqual(['bloom.scroll.a', 'bloom.scroll.b']);
-      expect(JSON.parse(sessionStorage.getItem('bloom.scroll.a')!)).toMatchObject({ 'a-0': [120] });
+      // (and the page's own horizontal place, which is no panel's: how far the Deck is scrolled across)
+      expect(Object.keys(sessionStorage).sort()).toEqual(['bloom.scroll.a', 'bloom.scroll.b', 'bloom.scroll.left']);
+      expect(JSON.parse(sessionStorage.getItem('bloom.scroll.a')!)).toMatchObject({ 'a-0': [-1, 0, -1, 120] });
     } finally {
       w.dispose();
       style.remove();
@@ -499,7 +505,7 @@ describe('a host that keeps the places of a panel (`scroll:`, `onScroll:`)', () 
   it('is told the place of a screen when it is left, with the others the host holds, and it is the host that is restored from', async () => {
     const told: Record<string, readonly number[]>[] = [];
     // The workspace holds a place for the root of panel `a` already (a reload, another device).
-    let held: Record<string, readonly number[]> | undefined = { 'a-0': [90] };
+    let held: Record<string, readonly number[]> | undefined = { 'a-0': [-1, 0, -1, 90] };
     const w = window2({
       scroll: () => held,
       onScroll: (places) => {
@@ -516,7 +522,7 @@ describe('a host that keeps the places of a panel (`scroll:`, `onScroll:`)', () 
       touch(0);
       navigationPush({ kind: 'c', id: '1' });
       await settle();
-      expect(told.at(-1)).toEqual({ 'a-0': [150] });
+      expect(told.at(-1)).toEqual({ 'a-0': [-1, 0, -1, 150] });
       navigationBack();
       await settle();
       for (let i = 0; i < 8; i++) await frame();
@@ -533,7 +539,7 @@ describe('a host that keeps the places of a panel (`scroll:`, `onScroll:`)', () 
   });
 
   it("restores from another workspace's places when the host's change (a viewer, a synced device), not from what this session left", async () => {
-    let held: Record<string, readonly number[]> | undefined = { 'a-0': [100] };
+    let held: Record<string, readonly number[]> | undefined = { 'a-0': [-1, 0, -1, 100] };
     const w = window2({ scroll: () => held, onScroll: (places) => (held = places) });
     try {
       await settle();
@@ -542,7 +548,7 @@ describe('a host that keeps the places of a panel (`scroll:`, `onScroll:`)', () 
       navigationPush({ kind: 'c', id: '1' });
       await settle();
       // The viewer changed: the workspace they have holds 20 for the root, and the places this session left are not theirs.
-      held = { 'a-0': [20] };
+      held = { 'a-0': [-1, 0, -1, 20] };
       navigationBack();
       await settle();
       for (let i = 0; i < 8; i++) await frame();
@@ -551,7 +557,7 @@ describe('a host that keeps the places of a panel (`scroll:`, `onScroll:`)', () 
       scroller(0).scrollTop = 35;
       navigationPush({ kind: 'c', id: '3' });
       await settle();
-      expect(held).toMatchObject({ 'a-0': [35] });
+      expect(held).toMatchObject({ 'a-0': [-1, 0, -1, 35] });
     } finally {
       w.dispose();
     }
@@ -564,11 +570,11 @@ describe('a host that keeps the places of a panel (`scroll:`, `onScroll:`)', () 
       await settle();
       scroller(0).scrollTop = 70;
       window.dispatchEvent(new Event('pagehide'));
-      expect(told.at(-1)).toEqual({ 'a-0': [70] });
+      expect(told.at(-1)).toEqual({ 'a-0': [-1, 0, -1, 70] });
       scroller(0).scrollTop = 71;
       Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
       document.dispatchEvent(new Event('visibilitychange'));
-      expect(told.at(-1)).toEqual({ 'a-0': [71] });
+      expect(told.at(-1)).toEqual({ 'a-0': [-1, 0, -1, 71] });
     } finally {
       Reflect.deleteProperty(document, 'visibilityState');
       w.dispose();

@@ -1,5 +1,5 @@
-// bun grestore.mjs : the page is the scroller (the default), so the BROWSER puts it back where it was left on back, forward and reload, with no code of ours
-// (`history.scrollRestoration` stays `auto`). A bounded panel keeps its place by route instead (`scroll-restoration.ts`, in history.state); `gpanels.mjs` and the unit tests cover it.
+// bun grestore.mjs : the page is the scroller (the default): the navigator puts it back where it was left on back, forward and reload (`scroll-restoration.ts`:
+// `history.scrollRestoration` is `manual` and the place is kept by entry, in history.state). A bounded panel keeps its place the same way; `gpanels.mjs` and the unit tests cover it.
 import { createRequire } from 'node:module';
 import { globSync } from 'node:fs';
 const require = createRequire('/Users/nate/Developer/OxyHQ/Gemies/package.json');
