@@ -11,6 +11,7 @@ import {
   TOOLBAR_DOCK_FALLBACK_LEAD,
   TOOLBAR_DOCK_LEAD,
   TOOLBAR_DOCK_TIMELINE,
+  dockProgress,
   toolbarDockRules,
 } from '../../../../../src/design-tokens/toolbar-dock';
 import { DOCK_MARK, DOCK_TIMELINE, SCROLL_LINKED as RUNTIME_SCROLL_LINKED } from '../dock';
@@ -89,6 +90,7 @@ describe.each([
   const part = sheet.slice(from, end);
   const linked = part.slice(part.indexOf('@supports ('), part.indexOf('@supports not ('));
   const fallback = part.slice(part.indexOf('@supports not ('));
+  const gated = '.bl-top-toolbar-screen[data-dock]';
   const toolbar =
     '.bl-top-toolbar:not([data-presentation=bar],[data-presentation=navigation],[data-presentation=content])';
 
@@ -125,11 +127,30 @@ describe.each([
   });
 
   it('scopes the timeline to the screen, so the screens of a Deck never share one', () => {
-    expect(linked).toContain(`.bl-top-toolbar-screen{timeline-scope:${TOOLBAR_DOCK_TIMELINE}}`);
+    expect(linked).toContain(`${gated}{timeline-scope:${TOOLBAR_DOCK_TIMELINE}}`);
     expect(TOOLBAR_DOCK_TIMELINE).toBe(DOCK_TIMELINE);
     // The sheet never names the timeline on the mark (the runtime does, on the first of each screen): two marks of one scope would resolve to none.
     expect(part).not.toContain('view-timeline-name');
     expect(part.match(/[{;]timeline-scope:/g)).toHaveLength(1);
+  });
+
+  it('links only a screen that has a timeline: a screen with nothing pinned has no dock animation, so its toolbar is the base style, at rest', () => {
+    // Every rule that animates, or scopes a timeline, is on a screen that says it has one; none of the others names an animation or a timeline.
+    const rules = [...part.matchAll(/([^{}@]+)\{([^{}]*)\}/g)].map(
+      (m) => [m[1]!.trim(), m[2]!] as const,
+    );
+    const animating = rules.filter(([, body]) => /animation|timeline/.test(body));
+    expect(animating.length).toBeGreaterThanOrEqual(3);
+    for (const [selector] of animating) {
+      if (selector.startsWith('.bl-dock-mark')) continue;
+      expect(selector.startsWith('.bl-top-toolbar-screen[data-dock]')).toBe(true);
+    }
+    // The base style of the layers is the screen at rest: the fill at nothing, the edge effect (the toolbar's own `::before`) untouched.
+    const base = rules.filter(([selector]) => selector === `${toolbar}::after`);
+    expect(base.length).toBeGreaterThan(0);
+    expect(base[0]![1]).toContain('opacity:0');
+    expect(base.every(([, body]) => !/animation|timeline/.test(body))).toBe(true);
+    expect(rules.some(([selector]) => selector === `${toolbar}::before`)).toBe(false);
   });
 
   it('is the toolbar own box, from its top to its foot, as a layer behind the controls that is the surface the row paints', () => {
@@ -452,5 +473,153 @@ describe('a bar that is opaque already', () => {
     const bar = m$presentation(TopToolbar('Bar'), 'bar') as HTMLElement;
     expect(bar.dataset.presentation).toBe('bar');
     expect(toolbarDockRules()).toContain('[data-presentation="bar"]');
+  });
+});
+
+/** A screen with a toolbar whose content is `content` (what a Mention screen is: `content.topToolbar(TopToolbar(…))`). */
+const withToolbar = (content: Parameters<typeof m$topToolbar>[0]) =>
+  m$topToolbar(content, TopToolbar('Screen'));
+const list = (items: string[], pinned?: number[]) => {
+  const l = VirtualList(items, ({ item }) => Text(item as string));
+  return pinned ? m$stickyIndices(l, pinned) : l;
+};
+const screensOf = (host: HTMLElement) => [
+  ...host.querySelectorAll<HTMLElement>('.bl-top-toolbar-screen'),
+];
+const named = (host: HTMLElement) =>
+  [...host.querySelectorAll<HTMLElement>(DOCK_MARK)].filter(
+    (m) => m.style.getPropertyValue('view-timeline-name') === '--bl-dock',
+  );
+
+describe('which screens have a timeline, in the structures Mention draws', () => {
+  const mountIn = async (build: () => Node, host = document.createElement('div')) => {
+    document.body.append(host);
+    const dispose = mount(build as never, host);
+    await flush();
+    await flush();
+    return { host, dispose };
+  };
+
+  it('a screen with its pinned row below other content (a profile) has a timeline; a screen with nothing pinned (post detail, activity) has none', async () => {
+    const profile = await mountIn(
+      () =>
+        withToolbar(
+          VStack(Text('banner'), Text('summary'), list(['tabs', 'a', 'b'], [0])),
+        ) as never,
+    );
+    const activity = await mountIn(() => withToolbar(list(['a', 'b', 'c'])) as never);
+    expect(screensOf(profile.host).map((s) => s.hasAttribute('data-dock'))).toEqual([true]);
+    expect(screensOf(activity.host).map((s) => s.hasAttribute('data-dock'))).toEqual([false]);
+    expect(activity.host.querySelector(DOCK_MARK)).toBeNull();
+    // The toolbar of the screen with nothing pinned is the one the rules do not animate: it has no `data-dock` screen above it.
+    expect(activity.host.querySelector('.bl-top-toolbar-screen[data-dock]')).toBeNull();
+    profile.dispose();
+    activity.dispose();
+  });
+
+  it('a screen whose pinned row is its first (Home, Explore, Search: the tab strip) has a timeline too, and it is docked at rest: the strip rests at the toolbar foot', async () => {
+    const home = await mountIn(() => withToolbar(list(['strip', 'post', 'post'], [0])) as never);
+    expect(screensOf(home.host).map((s) => s.hasAttribute('data-dock'))).toEqual([true]);
+    // At rest the row is at the toolbar's foot (distance 0): the original's progress is 1 there as well. A row far below is not docked; the lead is the ramp.
+    expect(dockProgress(0)).toBe(1);
+    expect(dockProgress(-300)).toBe(1);
+    expect(dockProgress(TOOLBAR_DOCK_LEAD)).toBe(0);
+    expect(dockProgress(300)).toBe(0);
+    expect(dockProgress(TOOLBAR_DOCK_LEAD / 2)).toBeCloseTo(0.5, 5);
+    home.dispose();
+  });
+
+  it("a view held outside a screen docks nothing: the shell's sticky columns and a rail's search box are marked out of the way and name no timeline", async () => {
+    const shell = await mountIn(
+      () =>
+        VStack(
+          m$sticky(VStack(Text('sidebar')), 'top'),
+          m$sticky(VStack(Text('rail search')), 'top'),
+          withToolbar(list(['strip', 'a'], [0])),
+        ) as never,
+    );
+    const marks = [...shell.host.querySelectorAll<HTMLElement>(DOCK_MARK)];
+    const outside = marks.filter((m) => !m.closest('.bl-top-toolbar-screen'));
+    expect(outside).toHaveLength(2);
+    for (const m of outside) {
+      expect(m.hidden).toBe(true);
+      expect(m.style.getPropertyValue('view-timeline-name')).toBe('');
+    }
+    // One timeline in the whole shell: the screen's own.
+    expect(named(shell.host)).toHaveLength(1);
+    expect(named(shell.host)[0]!.closest('.bl-top-toolbar-screen')).toBe(screensOf(shell.host)[0]);
+    expect(shell.host.querySelectorAll('[data-dock]')).toHaveLength(1);
+    shell.dispose();
+  });
+
+  it("a view held in the toolbar itself docks nothing: only the screen's content (its viewport) does", async () => {
+    const screen = await mountIn(
+      () => m$topToolbar(Text('content'), m$sticky(TopToolbar('Screen'), 'top')) as never,
+    );
+    const marks = [...screen.host.querySelectorAll<HTMLElement>(DOCK_MARK)];
+    expect(marks.length).toBeGreaterThan(0);
+    for (const m of marks) expect(m.hidden).toBe(true);
+    expect(screen.host.querySelector('[data-dock]')).toBeNull();
+    screen.dispose();
+  });
+
+  it('nested screens: the inner one that holds the pinned row has the timeline, the outer one that holds none does not capture it', async () => {
+    const nested = await mountIn(
+      () => withToolbar(withToolbar(VStack(Text('banner'), list(['tabs', 'a'], [0])))) as never,
+    );
+    const [outer, inner] = screensOf(nested.host);
+    expect(outer!.contains(inner!)).toBe(true);
+    expect(inner!.hasAttribute('data-dock')).toBe(true);
+    expect(outer!.hasAttribute('data-dock')).toBe(false);
+    expect(named(nested.host)).toHaveLength(1);
+    expect(named(nested.host)[0]!.closest('.bl-top-toolbar-screen')).toBe(inner);
+    nested.dispose();
+  });
+
+  it('Deck panels: each panel is a screen with its own timeline, and a panel with nothing pinned has none', async () => {
+    const row = document.createElement('div');
+    row.className = 'bl-deck-row';
+    document.body.append(row);
+    const panels = ['a', 'b', 'c'].map(() => {
+      const p = document.createElement('div');
+      p.className = 'bl-deck-panel';
+      row.append(p);
+      return p;
+    });
+    const dispose = [
+      mount((() => withToolbar(list(['tabs', 'x'], [0]))) as never, panels[0]!),
+      mount((() => withToolbar(list(['tabs', 'y'], [0]))) as never, panels[1]!),
+      mount((() => withToolbar(list(['x', 'y']))) as never, panels[2]!),
+    ];
+    await flush();
+    await flush();
+    expect(
+      panels.map((p) => p.querySelector('.bl-top-toolbar-screen')?.hasAttribute('data-dock')),
+    ).toEqual([true, true, false]);
+    expect(named(row)).toHaveLength(2);
+    expect(new Set(named(row).map((m) => m.closest('.bl-top-toolbar-screen'))).size).toBe(2);
+    for (const d of dispose) d();
+  });
+
+  it('the screen stops having a timeline when its pinned row goes, and takes the next mark when there is one', async () => {
+    const [pinned, setPinned] = $signal<number[]>([0]);
+    const screen = await mountIn(() => withToolbar(list(['tabs', 'a'], pinned as never)) as never);
+    const root = screensOf(screen.host)[0]!;
+    expect(root.hasAttribute('data-dock')).toBe(true);
+    setPinned([]);
+    await flush();
+    expect(root.hasAttribute('data-dock')).toBe(false);
+    setPinned([0]);
+    await flush();
+    expect(root.hasAttribute('data-dock')).toBe(true);
+    screen.dispose();
+  });
+
+  it("without scroll timelines no screen says it has one (the observer's state is on the row)", async () => {
+    timelines(false);
+    const screen = await mountIn(() => withToolbar(list(['tabs', 'a'], [0])) as never);
+    expect(screen.host.querySelector('[data-dock]')).toBeNull();
+    expect(live()).toHaveLength(1);
+    screen.dispose();
   });
 });

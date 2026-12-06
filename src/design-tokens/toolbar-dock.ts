@@ -20,7 +20,7 @@
  * - the pinned row's mark is the subject of a view timeline, measured against the row's own nearest scroll container (the one the row
  *   sticks in, whatever the host makes it: the window, a panel's column) with its start edge inset by `--bl-chrome-top`, the
  *   toolbar's foot in that scrollport's coordinates (the host's variable, `nodes.css`);
- * - the timeline's name is the same for every screen and its scope is the screen (`timeline-scope` on `.bl-top-toolbar-screen`), so two
+ * - the timeline's name is the same for every screen and its scope is the screen (`timeline-scope` on `.bl-top-toolbar-screen[data-dock]`), so two
  *   panels of a Deck, each a screen, never share one; only the first mark a screen has is named (`dom/dock.ts`), since a name two marks of
  *   a scope took would resolve to no timeline;
  * - the toolbar's fill (its `::after`) and its edge effect (its `::before`) are animated by that timeline over the same range, the mark's
@@ -66,6 +66,22 @@ const FILL = `.bl-top-toolbar${FLOATING}::after`;
 const EDGE = `.bl-top-toolbar${FLOATING}::before`;
 
 /**
+ * A screen that has a timeline (`data-dock`, set by the runtime on the screen whose content holds a named mark): the only screen whose toolbar is linked to one. A toolbar of a
+ * screen with nothing pinned (or one whose name nothing resolves) has no animation at all, so what it draws is the base style, the screen at rest, whatever a browser does
+ * with an animation on a timeline that does not exist.
+ */
+const LINKED = '.bl-top-toolbar-screen[data-dock]';
+
+/**
+ * What a row's dock is at `distance` from the toolbar's foot (the row's top less the foot, in the scrollport the row sticks in): 0 where it is `TOOLBAR_DOCK_LEAD` or more
+ * below, 1 where it is held. The timeline's range is exactly this (the mark's own height); Kotlin's `(ramp - at.offset) / ramp` is the same line. A row that is the
+ * list's first, resting at the toolbar's foot, has distance 0: it is docked at rest, as the original's `ToolbarDockProvider` is (its progress is 1 there too).
+ */
+export function dockProgress(distance: number): number {
+  return Math.min(1, Math.max(0, (TOOLBAR_DOCK_LEAD - distance) / TOOLBAR_DOCK_LEAD));
+}
+
+/**
  * The rules of the dock (the stylesheet keeps them for a page whose runtime holds `bl-dock-mark`, the tag it gives the mark). The mark is the row's own child, out of its
  * flow (no room, no gap, nothing for the page's scroll) and as wide as the row. The fill is the toolbar's own box, from the window's top (or the panel's) to the toolbar's
  * foot, behind the controls, transparent until the dock moves it.
@@ -78,12 +94,12 @@ export function toolbarDockRules(): string {
     // Scroll timelines: the mark is the row's `TOOLBAR_DOCK_LEAD` above its top, and the scrollport the timeline measures is shrunk by the toolbar's room, so the mark's
     // exit (its top at the scrollport's start to its foot there) is the row's last `TOOLBAR_DOCK_LEAD` before it holds. Both layers take that one range.
     `@supports ${SCROLL_LINKED}{`,
-    `.bl-top-toolbar-screen{timeline-scope:${TOOLBAR_DOCK_TIMELINE}}`,
+    `${LINKED}{timeline-scope:${TOOLBAR_DOCK_TIMELINE}}`,
     `.bl-dock-mark{bottom:100%;height:${TOOLBAR_DOCK_LEAD}px;view-timeline-inset:${PINNED_TOP} 0px}`,
     '@keyframes bl-dock-in{to{opacity:1}}',
     '@keyframes bl-dock-out{to{opacity:0}}',
-    `${FILL}{animation:bl-dock-in linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:exit}`,
-    `${EDGE}{animation:bl-dock-out linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:exit}`,
+    `${LINKED}>${FILL}{animation:bl-dock-in linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:exit}`,
+    `${LINKED}>${EDGE}{animation:bl-dock-out linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:exit}`,
     '}',
     // No scroll timelines: the observer's state. The mark reaches from the fallback lead above where the row holds to just inside the row, so it crosses the scroller's top
     // while the row is held or within the lead of being held, never before.

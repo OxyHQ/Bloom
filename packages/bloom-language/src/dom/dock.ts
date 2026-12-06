@@ -34,7 +34,11 @@ const dockMark = () =>
     connectedCallback(): void {
       this.setAttribute('aria-hidden', 'true');
       this.row = this.parentElement;
-      this.screen = this.closest('.bl-top-toolbar-screen');
+      // Only a row held in a screen's own content docks that screen's toolbar: the viewport the screen's toolbar sits beside. A view held anywhere else (the shell's sticky
+      // columns, a rail, the toolbar's own controls) docks nothing, and its mark is out of the way (`hidden`) until it is put in a screen (the shell moves stacks between layouts).
+      const screen = this.closest('.bl-top-toolbar-viewport')?.parentElement ?? null;
+      this.screen = screen?.classList.contains('bl-top-toolbar-screen') ? screen : null;
+      this.hidden = !this.screen;
       if (!this.screen) return;
       if (linked()) return this.name(true);
       this.watch();
@@ -47,7 +51,11 @@ const dockMark = () =>
       this.row?.removeAttribute('data-docked');
     }
 
-    /** Scroll timelines: this mark is its screen's timeline if it is the first the screen has; when it goes, the next one is. */
+    /**
+     * Scroll timelines: this mark is its screen's timeline if it is the first the screen has; when it goes, the next one is. The screen says it has one (`data-dock`): only
+     * then is its toolbar linked to a timeline and the name in scope in it, so a screen with nothing pinned (or a name nothing resolves) has no animation at all and its toolbar
+     * is what the base style says, transparent with its edge effect.
+     */
     private name(on: boolean): void {
       const screen = this.screen;
       if (!screen) return;
@@ -60,6 +68,7 @@ const dockMark = () =>
       for (const mark of all ?? [])
         mark.style.setProperty('view-timeline-name', mark === first ? DOCK_TIMELINE : 'none');
       if (!on) this.style.removeProperty('view-timeline-name');
+      screen.toggleAttribute('data-dock', first !== undefined);
     }
 
     /**
