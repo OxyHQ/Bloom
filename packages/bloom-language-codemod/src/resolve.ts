@@ -51,7 +51,7 @@ export type Resolution =
   | { readonly ok: false; readonly reasons: readonly Reason[] };
 
 interface Spec {
-  variants: { modifiers: string[] };
+  variants: { modifiers: string[]; held?: { except: string[] } };
   scales: Record<string, Record<string, number | string>>;
   typeRamp: Record<string, [number, number, number, string] | string>;
   layers: string[][];
@@ -141,16 +141,21 @@ const FONT_FAMILY = new Set(spec.enums.fontFamily);
 const VARIES = new Set(spec.variants.modifiers);
 /** Conditions that hold, or not, as the view renders: a platform. */
 const HELD = new Set(['web', 'native', 'ios', 'android']);
-/** The placement modifiers (render.tsx, PLACE_KINDS): a held variant leaves them out too. */
-const PLACEMENT = new Set(['accessibilityOnly']);
+/**
+ * What no condition that holds as the view renders can change (spec `variants.held.except`:
+ * a box layer or a placement, which stack; a press, a name, `cursor`, motion, which the view
+ * reads into its own fields). Older languages did not list them: their layers and the one
+ * placement are read instead.
+ */
+const HELD_EXCEPT = new Set(spec.variants.held?.except ?? [...LAYER.keys(), 'accessibilityOnly']);
 /**
  * Whether a variant under a condition that holds as the view renders (a
  * platform, the app's own boolean) changes `mod`: one a variant varies, or
- * anything but a box layer or a placement, which is then the chain's own
+ * anything but what the spec lists as held, which is then the chain's own
  * (render.tsx, `heldAsOwn`).
  */
 export function heldVariantChanges(mod: Mod): boolean {
-  return VARIES.has(mod.name) || (!LAYER.has(mod.name) && !PLACEMENT.has(mod.name));
+  return VARIES.has(mod.name) || !HELD_EXCEPT.has(mod.name);
 }
 /** Utilities NativeWind draws on the web only: `tabular-nums` sets a variable alone on native. */
 const WEB_ONLY = new Set(['tabular-nums']);
@@ -414,6 +419,15 @@ export function resolveClassName(
       fail(token, 'unknown', 'not in the className table');
       continue;
     }
+    // `web:cursor-pointer`: the cursor is drawn on the web alone, so `.cursor()` is already `web:`
+    // (a variant cannot change it).
+    if (
+      conditions.length === 1 &&
+      conditions[0] === 'web' &&
+      entry.mods?.length &&
+      entry.mods.every((m) => m.name === 'cursor')
+    )
+      conditions.length = 0;
     const different = measuredDifference(utility, entry.mods ?? []);
     if (different) {
       fail(token, 'measured-difference', different);
@@ -425,7 +439,7 @@ export function resolveClassName(
     const fixed =
       conditions.length > 0
         ? entry.mods?.find(
-            (m) => !VARIES.has(m.name) && (!held || LAYER.has(m.name) || PLACEMENT.has(m.name)),
+            (m) => !VARIES.has(m.name) && (!held || HELD_EXCEPT.has(m.name)),
           )
         : undefined;
     if (fixed) {

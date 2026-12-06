@@ -60,5 +60,9 @@
     "nativewind": "5.0.0-rc.0",
     "react-native-css": "3.1.0-rc.0"
   },
-  "packageManager": "bun@1.4.3"
+  "packageManager": "bun@1.4.3",
+  "bloomPin": {
+    "language": "2.15.0",
+    "spec": "407f05bccd7ce21039051b7da9f7bbfde594fae7ce6240b491f1420b1021fa54"
+  }
 }
