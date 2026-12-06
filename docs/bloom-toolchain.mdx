@@ -340,9 +340,11 @@ and turns each new prop into a signal write.
 on any row).
 
 **The page's head and files.** The build writes `index.html`'s head and a `manifest.webmanifest` from
-`App(displayName:description:lang:themeColor:themeColorDark:splash:url:icon:)`: `theme-color` for each colour
-scheme (by default the theme's page background), the icon and touch-icon links with a `favicon.ico`,
-the canonical address and Open Graph and Twitter's basics. A `public/` folder at the package's root is copied as it is,
+`App(displayName:title:description:lang:themeColor:themeColorDark:splash:url:icon:adaptiveIcon:socialImage:socialImageAlt:)`:
+`theme-color` for each colour scheme (by default the theme's page background), the name a home screen shows,
+the favicon set scaled from `icon:` (`favicon.ico`, 32, 192 and 512 pixels, the 180-pixel touch icon and, with an
+`adaptiveIcon:` background, a maskable icon), the canonical address and Open Graph and Twitter's basics with the
+link preview's picture. `bloom dev web` serves the same files. A `public/` folder at the package's root is copied as it is,
 and the test server answers a file that is not there with a real 404. No service worker is written unless the
 app brings its own `public/sw.js` ([the web build's head and site files](web-site.md)).
 

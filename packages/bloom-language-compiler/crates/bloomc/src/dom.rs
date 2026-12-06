@@ -21,7 +21,7 @@ use bloom_lang::package::TargetKind;
 
 use crate::build::report;
 use crate::project::Package;
-use crate::site::{Site, copy_public, escape};
+use crate::site::{Site, escape};
 
 /// What a module that reaches React gets in its place: a bundle that contains it fails the build.
 const NO_REACT: &str = "React reached the DOM build";
@@ -128,7 +128,7 @@ pub fn index_html(site: &Site) -> String {
 /// [`index_html`] with `scripts` where the entry's `<script>` is (`bloom dev web`'s, which loads the
 /// page's modules one by one).
 pub(crate) fn index_html_with(site: &Site, scripts: &str) -> String {
-    let title = escape(&site.name);
+    let title = escape(&site.title);
     let base = &site.base;
     let lang = escape(&site.lang);
     let head = site.head();
@@ -488,11 +488,10 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
     }
     let chrome = APPLICATION_CSS;
     write(&dist.join("bloom.css"), &format!("{faces}{css}{chrome}"))?;
-    // The site's own files: `public/` as it is, then the manifest and the icons (a file of `public/` wins), and the page whose head
+    // The site's own files (`public/` as it is, then the manifest and the icons, a file of `public/` winning), and the page whose head
     // says what `App(…)` gives.
-    copy_public(root, &dist)?;
     let site = Site::of(root, &package.manifest.name, app, &options.base, css)?;
-    site.write(&dist)?;
+    site.write(root, &dist)?;
     write(&dist.join("index.html"), &index_html(&site))?;
     println!("bloom: web build (DOM renderer) in {}", crate::build::shown(&dist));
     Ok(true)
@@ -770,6 +769,33 @@ mod tests {
         assert_eq!(normalize_base(""), "/");
         assert_eq!(normalize_base("/x"), "/x/");
         assert_eq!(normalize_base("/x/y/"), "/x/y/");
+    }
+
+    /// The page's head, in order: the charset, the base, the viewport, the title, the site's tags, the stylesheet, the guard.
+    #[test]
+    fn the_page_head_is_the_titles_then_the_sites_tags_then_the_stylesheet() {
+        let mut site = Site::plain("Mention", "/");
+        site.title = "Mention: a network <for you>".into();
+        site.lang = "es".into();
+        site.description = Some("Say it.".into());
+        let page = index_html(&site);
+        let head = page.split("<script>").next().unwrap();
+        let expected = concat!(
+            "<!doctype html>\n<html lang=\"es\"><head><meta charset=\"utf-8\"><base href=\"/\">",
+            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">",
+            "<title>Mention: a network &lt;for you&gt;</title>\n",
+            "<meta name=\"description\" content=\"Say it.\">\n",
+        );
+        assert!(head.starts_with(expected), "{head}");
+        let at = |needle: &str| head.find(needle).unwrap_or_else(|| panic!("{needle} in {head}"));
+        assert!(at("name=\"theme-color\"") < at("rel=\"manifest\""));
+        assert!(at("rel=\"manifest\"") < at("og:title"));
+        assert!(at("twitter:card") < at("rel=\"stylesheet\" href=\"/bloom.css\""));
+        // The app's name is the site's; the title says more.
+        assert!(
+            head.contains("og:site_name\" content=\"Mention\"")
+                && head.contains("og:title\" content=\"Mention: a network &lt;for you&gt;\"")
+        );
     }
 
     #[test]

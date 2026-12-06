@@ -142,6 +142,7 @@ dependencies = [
  "oxc_parser",
  "oxc_sourcemap",
  "oxc_span",
+ "png",
  "rayon",
 ]
 
