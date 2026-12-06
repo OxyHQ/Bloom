@@ -1599,3 +1599,16 @@ fn a_pill_composers_states_are_drawn() {
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     assert!(out.code.contains("onSelectSuggestion"), "{}", out.code);
 }
+
+/// `Image.onLoad` hands its closure the picture's `{ width, height }`: a picture with no size of its
+/// own is laid out at its own proportions from a state the closure writes.
+#[test]
+fn an_images_load_handler_reads_the_natural_size() {
+    let source = "public struct Photo: View {\n  @State private var ratio: Double = 1\n  public var body: some View {\n    Image(\"photo.png\")\n      .onLoad { size in ratio = size.width / size.height }\n      .aspectRatio(ratio)\n  }\n}\n";
+    let root =
+        package("image_load", &[("Package.bloom", MANIFEST), ("Sources/Settings/Photo.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Photo.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$onLoad(Image(\"photo.png\"), (size) => {"), "{}", out.code);
+    assert!(out.code.contains("size.width satisfies number"), "{}", out.code);
+}

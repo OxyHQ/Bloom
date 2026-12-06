@@ -21,6 +21,7 @@ import {
   m$groupPosition,
   m$icon,
   m$max,
+  m$onLoad,
   m$onClose,
   m$onLinkPress,
   m$presence,
@@ -198,6 +199,50 @@ describe('Card and Image', () => {
   it('draws an image named for assistive technology only when it has an alt', () => {
     expect(drawn(() => Image('data:image/png;base64,AAAA', 'Mark'))).toMatchSnapshot();
     expect(drawn(() => Image('data:image/png;base64,AAAA', ''))).not.toContain('role="img"');
+  });
+
+  describe('onLoad', () => {
+    /** Mounts an image, lets it "load" at `natural` pixels and returns what its handler heard. */
+    function loadedAt(natural: [number, number], source = 'data:image/png;base64,AAAA') {
+      const heard: unknown[] = [];
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const dispose = mount(
+        (() => m$onLoad(Image(source, 'Photo'), (size: unknown) => heard.push(size))) as never,
+        host,
+      );
+      const img = host.querySelector('img') as HTMLImageElement;
+      Object.defineProperty(img, 'naturalWidth', { value: natural[0], configurable: true });
+      Object.defineProperty(img, 'naturalHeight', { value: natural[1], configurable: true });
+      img.dispatchEvent(new Event('load'));
+      return { heard, img, dispose: () => (dispose(), host.remove()) };
+    }
+
+    it("delivers the picture's natural size from the load event", () => {
+      const { heard, dispose } = loadedAt([1600, 900]);
+      expect(heard).toEqual([{ width: 1600, height: 900 }]);
+      dispose();
+    });
+
+    it('delivers again for the next picture the source loads', () => {
+      const { heard, img, dispose } = loadedAt([400, 300]);
+      Object.defineProperty(img, 'naturalWidth', { value: 300, configurable: true });
+      Object.defineProperty(img, 'naturalHeight', { value: 600, configurable: true });
+      img.dispatchEvent(new Event('load'));
+      expect(heard).toEqual([
+        { width: 400, height: 300 },
+        { width: 300, height: 600 },
+      ]);
+      dispose();
+    });
+
+    it('reports nothing for a picture that has no size of its own, and takes no handler', () => {
+      const { heard, img, dispose } = loadedAt([0, 0]);
+      expect(heard).toEqual([]);
+      expect(() => m$onLoad(Image('x'), undefined)).not.toThrow();
+      expect(img.dispatchEvent(new Event('load'))).toBe(true);
+      dispose();
+    });
   });
 });
 
