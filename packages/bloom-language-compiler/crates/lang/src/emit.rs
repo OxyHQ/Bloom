@@ -8009,6 +8009,29 @@ impl<'a> Emitter<'a> {
                 out.f(Frag::join(values, ", ").wrap("(", ")"));
                 out
             }
+            // `Color(mix: a, with: b, by: t)`: the DOM runtime's `colorMix`, a CSS `color-mix()`
+            // of both colours, so a role stays its theme variable and follows the scheme. A React
+            // token is one fixed value in both schemes, with no theme to resolve a role in.
+            CallRes::ColorMix => {
+                if self.options.renderer != crate::Renderer::Dom {
+                    self.diagnostics.push(
+                        Diagnostic::error(
+                            "B0960",
+                            call.callee.span,
+                            "the React renderer does not draw `Color(mix:with:by:)`",
+                        )
+                        .label("not drawn by the React renderer")
+                        .help("build this module for the DOM (`--renderer dom`) or native; React's colour tokens are fixed values with no theme to mix a role in")
+                        .toolchain("the-dom-renderer"),
+                    );
+                    return Frag::of("undefined");
+                }
+                self.dom_import("colorMix");
+                let values: Vec<Frag> = call.args.iter().map(|a| self.expr(&a.value)).collect();
+                let mut out = Frag::at(call.callee.span, "colorMix");
+                out.f(Frag::join(values, ", ").wrap("(", ")"));
+                out
+            }
             // `Int(exactly: x)`: `(Number.isInteger(x) ? x : undefined)`, `x` read once.
             CallRes::Exactly => {
                 let Some(arg) = call.args.first() else { return Frag::of("undefined") };
