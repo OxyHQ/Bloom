@@ -484,6 +484,17 @@ pub(crate) const MODIFIERS: &[&str] = &[
 /// The nodes `.link(href)` is drawn on: a stack and a text (the anchor wraps the element they are).
 const LINKABLE: &[&str] = &["VStack", "HStack", "ZStack", "Group", "Text", "RawText"];
 
+/// What a linked view says of itself to assistive technology: on a link it is the link's (the anchor's), not the view inside it.
+const DESCRIBES_THE_LINK: &[&str] = &["label", "hint", "accessibilityState"];
+
+/// The `.link(href)` of a chain, and the calls that describe it.
+struct LinkChain<'e> {
+    link: &'e Call,
+    /// `.label`, `.hint` and `.accessibilityState` of the chain, in the order they are written: the call's expression, the call, its
+    /// modifier, and whether its labelled arguments are one object.
+    described: Vec<(&'e Expr, &'e Call, &'e Ident, bool)>,
+}
+
 /// The modifiers that set an environment value for what is inside the view (spec §7.4): the chain
 /// they are in is built under `$provide`. `.disabled()` is also the view's own.
 const ENVIRONMENT_SETTERS: &[&str] = &["environment", "disabled", "controlSize", "buttonStyle"];
@@ -2071,13 +2082,16 @@ impl Emitter<'_> {
                 if !MODIFIERS.contains(&name.name.as_str()) {
                     return Some(self.dom_unsupported(name.span, format!("`.{}`", name.name)));
                 }
-                // `.link(href)` in the chain: the link wraps what the rest of the chain built.
-                if let Some(link) = self.dom_hoist_link(expr) {
+                // `.link(href)` in the chain: the link wraps what the rest of the chain built, and says what the view says of itself.
+                if let Some(chain) = self.dom_hoist_link(expr) {
                     let built = self.dom_call(expr, call)?;
-                    let Some(href) = link.args.first() else { return Some(built) };
+                    let Some(href) = chain.link.args.first() else { return Some(built) };
                     let function = self.dom_import("m$link");
-                    let mut out = Frag::at(link.callee.span, format!("{function}("));
+                    let mut out = Frag::at(chain.link.callee.span, format!("{function}("));
                     out.f(built).s(", ").f(self.dom_placed(&href.value)).s(")");
+                    for (at, call, name, object) in chain.described {
+                        out = self.dom_apply_modifier(at, call, name, object, out);
+                    }
                     return Some(out);
                 }
                 // A modifier of a variant's chain (`v.hidden().frame(…)`): the recorder's method.
@@ -2110,84 +2124,10 @@ impl Emitter<'_> {
                 if matches!(name.name.as_str(), "environment" | "controlSize" | "buttonStyle") {
                     return Some(receiver);
                 }
-                let provided = self.dom.as_ref().and_then(|d| d.provided.get(&expr.id).cloned());
-                let mut values = vec![receiver];
-                for arg in call.args.iter().filter(|a| a.label.is_none()) {
-                    let view = holds_views(self.ck.types.get(&arg.value.id));
-                    let value = self.dom_placed(&arg.value);
-                    values.push(match &provided {
-                        Some(entries) if view => {
-                            let provide = self.dom_import("$provide");
-                            let mut out = Frag::of(format!("{provide}({entries}, () => "));
-                            out.f(value).s(")");
-                            out
-                        }
-                        _ => value,
-                    });
-                }
-                if object {
-                    let labelled: Vec<&Arg> = call.args.iter().filter(|a| a.label.is_some()).collect();
-                    let reactive = labelled.iter().any(|a| self.dom_reactive(&a.value));
-                    let (prelude, entries) = self.dom_with_prelude(|this| {
-                        let entries: Vec<Frag> = labelled
-                            .iter()
-                            .map(|a| {
-                                let label = a.label.as_ref().expect("labelled");
-                                let mut entry = Frag::of(format!("{}: ", prop_key(&label.name)));
-                                entry.f(this.expr(&a.value));
-                                entry
-                            })
-                            .collect();
-                        Frag::join(entries, ", ").wrap("{ ", " }")
-                    });
-                    if reactive || !prelude.is_empty() {
-                        let r = self.dom_import("$r");
-                        values.push(Self::dom_thunk(prelude, entries).wrap(&format!("{r}("), ")"));
-                    } else {
-                        values.push(entries);
-                    }
-                }
-                if let Some(trailing) = &call.trailing {
-                    if self.ck.closures.get(&trailing.span).is_some_and(|c| c.builder) {
-                        match &provided {
-                            Some(entries) => {
-                                let (prelude, kids) = self.dom_with_prelude(|this| {
-                                    Frag::join(this.dom_children(&trailing.body), ", ")
-                                });
-                                let provide = self.dom_import("$provide");
-                                let build = Self::dom_thunk(prelude, kids.wrap("[", "] as const"));
-                                let mut out = Frag::of(format!("...{provide}({entries}, "));
-                                out.f(build).s(")");
-                                values.push(out);
-                            }
-                            None => values.extend(self.dom_children(&trailing.body)),
-                        }
-                    } else {
-                        values.push(self.closure(trailing));
-                    }
-                }
+                let out = self.dom_apply_modifier(expr, call, name, object, receiver);
                 if variant_param.is_some() {
                     self.dom.as_mut().expect("the view").variants.pop();
                 }
-                if name.name == "sheet"
-                    && let Some(open) = call.args.first()
-                    && let Some(NameRes::Local(local)) = self.ck.names.get(&open.value.id)
-                {
-                    let setter = match self.ck.locals[*local].kind {
-                        LocalKind::State => Some(self.setter(*local)),
-                        LocalKind::Bound => Some(format!("{}[1]", self.local_name(*local))),
-                        _ => None,
-                    };
-                    if let Some(setter) = setter {
-                        if values.len() == 3 {
-                            values.push(Frag::of("undefined"));
-                        }
-                        values.push(Frag::of(format!("() => {setter}(false)")));
-                    }
-                }
-                let function = self.dom_import(&format!("m${}", name.name));
-                let mut out = Frag::at(name.span, function);
-                out.f(Frag::join(values, ", ").wrap("(", ")"));
                 out
             }
             // The chain under a `.task` or an `.onChange`: they are the view's effects.
@@ -2489,29 +2429,123 @@ impl Emitter<'_> {
         }
     }
 
+    /// A modifier of a chain, `receiver` the view it modifies: the runtime's `m$name(receiver, …)`, its arguments placed as the node's
+    /// and modifier's are (a value or a getter, a view under the chain's environment, the labelled ones as one object).
+    fn dom_apply_modifier(
+        &mut self,
+        expr: &Expr,
+        call: &Call,
+        name: &Ident,
+        object: bool,
+        receiver: Frag,
+    ) -> Frag {
+        let provided = self.dom.as_ref().and_then(|d| d.provided.get(&expr.id).cloned());
+        let mut values = vec![receiver];
+        for arg in call.args.iter().filter(|a| a.label.is_none()) {
+            let view = holds_views(self.ck.types.get(&arg.value.id));
+            let value = self.dom_placed(&arg.value);
+            values.push(match &provided {
+                Some(entries) if view => {
+                    let provide = self.dom_import("$provide");
+                    let mut out = Frag::of(format!("{provide}({entries}, () => "));
+                    out.f(value).s(")");
+                    out
+                }
+                _ => value,
+            });
+        }
+        if object {
+            let labelled: Vec<&Arg> = call.args.iter().filter(|a| a.label.is_some()).collect();
+            let reactive = labelled.iter().any(|a| self.dom_reactive(&a.value));
+            let (prelude, entries) = self.dom_with_prelude(|this| {
+                let entries: Vec<Frag> = labelled
+                    .iter()
+                    .map(|a| {
+                        let label = a.label.as_ref().expect("labelled");
+                        let mut entry = Frag::of(format!("{}: ", prop_key(&label.name)));
+                        entry.f(this.expr(&a.value));
+                        entry
+                    })
+                    .collect();
+                Frag::join(entries, ", ").wrap("{ ", " }")
+            });
+            if reactive || !prelude.is_empty() {
+                let r = self.dom_import("$r");
+                values.push(Self::dom_thunk(prelude, entries).wrap(&format!("{r}("), ")"));
+            } else {
+                values.push(entries);
+            }
+        }
+        if let Some(trailing) = &call.trailing {
+            if self.ck.closures.get(&trailing.span).is_some_and(|c| c.builder) {
+                match &provided {
+                    Some(entries) => {
+                        let (prelude, kids) = self.dom_with_prelude(|this| {
+                            Frag::join(this.dom_children(&trailing.body), ", ")
+                        });
+                        let provide = self.dom_import("$provide");
+                        let build = Self::dom_thunk(prelude, kids.wrap("[", "] as const"));
+                        let mut out = Frag::of(format!("...{provide}({entries}, "));
+                        out.f(build).s(")");
+                        values.push(out);
+                    }
+                    None => values.extend(self.dom_children(&trailing.body)),
+                }
+            } else {
+                values.push(self.closure(trailing));
+            }
+        }
+        if name.name == "sheet"
+            && let Some(open) = call.args.first()
+            && let Some(NameRes::Local(local)) = self.ck.names.get(&open.value.id)
+        {
+            let setter = match self.ck.locals[*local].kind {
+                LocalKind::State => Some(self.setter(*local)),
+                LocalKind::Bound => Some(format!("{}[1]", self.local_name(*local))),
+                _ => None,
+            };
+            if let Some(setter) = setter {
+                if values.len() == 3 {
+                    values.push(Frag::of("undefined"));
+                }
+                values.push(Frag::of(format!("() => {setter}(false)")));
+            }
+        }
+        let function = self.dom_import(&format!("m${}", name.name));
+        let mut out = Frag::at(name.span, function);
+        out.f(Frag::join(values, ", ").wrap("(", ")"));
+        out
+    }
+
     /// At a chain's outermost call: the `.link(href)` the chain holds, when it is not the outermost call itself.
     /// The runtime's link is an `<a>` around the view (`m$link`), so it is applied last: every other modifier of
     /// the chain, whichever side of `.link` it is written, reaches the view and not the anchor. The chain's own
-    /// `.link` then builds as its receiver. A node the DOM has no link for (a `Button` is a `<button>`, and an
-    /// anchor does not hold one) is B0960, once.
-    fn dom_hoist_link<'e>(&mut self, outer: &'e Expr) -> Option<&'e Call> {
+    /// `.link` then builds as its receiver. The exceptions are what a view says of itself to assistive technology
+    /// (`.label`, `.hint`, `.accessibilityState`): on a link they describe the link, so they are applied to the
+    /// anchor after it. A node the DOM has no link for (a `Button` is a `<button>`, and an anchor does not hold
+    /// one) is B0960, once.
+    fn dom_hoist_link<'e>(&mut self, outer: &'e Expr) -> Option<LinkChain<'e>> {
         if self.dom.as_ref().is_none_or(|d| d.link_scanned.contains(&outer.id)) {
             return None;
         }
         let mut ids = Vec::new();
         let mut link: Option<&'e Expr> = None;
+        // Outermost first while the chain is walked; applied innermost first, as they are written.
+        let mut described: Vec<(&'e Expr, &'e Call, &'e Ident, bool)> = Vec::new();
         let mut at = outer;
         while let ExprKind::Call(call) = &at.kind {
             let ExprKind::Field(receiver, name) = &call.callee.kind else { break };
-            if !matches!(
-                self.ck.calls.get(&at.id),
-                Some(CallRes::Modifier { .. } | CallRes::Task | CallRes::OnChange(_))
-            ) {
+            let res = self.ck.calls.get(&at.id);
+            if !matches!(res, Some(CallRes::Modifier { .. } | CallRes::Task | CallRes::OnChange(_))) {
                 break;
             }
             ids.push(at.id);
-            if name.name == "link" && matches!(self.ck.calls.get(&at.id), Some(CallRes::Modifier { .. })) {
-                link = Some(at);
+            if let Some(CallRes::Modifier { object }) = res {
+                if name.name == "link" {
+                    link = Some(at);
+                } else if DESCRIBES_THE_LINK.contains(&name.name.as_str()) {
+                    described.push((at, call, name, *object));
+                }
             }
             at = unparen(receiver);
         }
@@ -2527,12 +2561,15 @@ impl Emitter<'_> {
             self.dom_unsupported(span, format!("`.link` on a `{ctor}` (only a stack or a text)"));
             return None;
         }
-        if link.id == outer.id {
+        if link.id == outer.id && described.is_empty() {
             return None;
         }
-        self.dom.as_mut().expect("the view").link_hoisted.insert(link.id);
+        let dom = self.dom.as_mut().expect("the view");
+        dom.link_hoisted.insert(link.id);
+        dom.link_hoisted.extend(described.iter().map(|(expr, ..)| expr.id));
         let ExprKind::Call(call) = &link.kind else { return None };
-        Some(call)
+        described.reverse();
+        Some(LinkChain { link: call, described })
     }
 
     // ---- effects -----------------------------------------------------------------

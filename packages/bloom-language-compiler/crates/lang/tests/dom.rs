@@ -1708,6 +1708,24 @@ fn a_link_wraps_the_chain_it_ends() {
     assert_eq!(out.code.matches("m$link(").count(), 3, "{}", out.code);
 }
 
+/// What a linked view says of itself to assistive technology is the link's: `.label`, `.hint` and `.accessibilityState` are applied to the
+/// anchor, after the link, whichever side of `.link` they are written.
+#[test]
+fn a_links_label_and_state_describe_the_anchor() {
+    let source = "public struct Row: View {\n  let href: String?\n  let selected: Bool\n  public var body: some View {\n    VStack {\n      Text(\"Home\").label(\"Home page\").accessibilityState(selected: selected).padding(.md).link(href).hint(\"Opens it\")\n    }\n  }\n}\n";
+    let root = package("link_label", &[("Package.bloom", MANIFEST), ("Sources/Settings/Row.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Row.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    // The view keeps its padding; the anchor is described, in the order written.
+    assert!(
+        out.code.contains(
+            "m$hint(m$accessibilityState(m$label(m$link(m$padding(Text(\"Home\"), \"md\"), $r(() => props.href)), \"Home page\"), $r(() => ({ selected: props.selected }))), \"Opens it\")"
+        ),
+        "{}",
+        out.code
+    );
+}
+
 /// A `Button` is a `<button>`, which an anchor does not hold: B0960, once, naming it.
 #[test]
 fn a_link_on_a_button_is_not_drawn() {
