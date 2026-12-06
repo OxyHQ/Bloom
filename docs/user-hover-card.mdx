@@ -247,3 +247,7 @@ apart, 256px of content inside a `HoverCard`'s panel (on its own it draws its su
 `onPressProfile` is given, and the action and the footer are its siblings, so a press on them never opens the profile. `loading: true` draws the skeleton in
 the card's own geometry. The card is drawn again in place when the options it reads change. Kotlin and Swift do not draw it: a `HoverCard` is never
 presented there.
+
+The profile's contribution graph, the `footer` the Mention card draws, is `ActivityHeatmap(days)` on the DOM too (`packages/bloom-language/src/dom/activity-heatmap.ts`):
+the weeks as columns of seven rounded cells, a day's count a step of the primary colour, in UTC and ending on `.endDate` (it never reads the clock),
+`.days`, `.cellSize`, `.spacing`, `.weekStart`, `.levels`, `.colorScale`, `.emptyTint`, `.labels` and `.onPressDay`.

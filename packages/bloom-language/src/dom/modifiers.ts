@@ -1660,6 +1660,16 @@ export const m$openDelay = /* @__PURE__ */ ownModifier('openDelay');
 export const m$closeDelay = /* @__PURE__ */ ownModifier('closeDelay');
 export const m$side = /* @__PURE__ */ ownModifier('side');
 export const m$padded = /* @__PURE__ */ ownModifier('padded');
+// An activity heatmap's own (`activity-heatmap.ts`).
+export const m$days = /* @__PURE__ */ ownModifier('days');
+export const m$endDate = /* @__PURE__ */ ownModifier('endDate');
+export const m$levels = /* @__PURE__ */ ownModifier('levels');
+export const m$emptyTint = /* @__PURE__ */ ownModifier('emptyTint');
+export const m$cellSize = /* @__PURE__ */ ownModifier('cellSize');
+export const m$weekStart = /* @__PURE__ */ ownModifier('weekStart');
+export const m$labels = /* @__PURE__ */ ownModifier('labels');
+export const m$onPressDay = /* @__PURE__ */ ownModifier('onPressDay');
+export const m$colorScale = /* @__PURE__ */ ownModifier('colorScale');
 export const m$groupPosition = /* @__PURE__ */ ownModifier('groupPosition');
 export const m$mediaFit = /* @__PURE__ */ ownModifier('mediaFit');
 export const m$tail = /* @__PURE__ */ ownModifier('tail');

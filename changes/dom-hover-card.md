@@ -13,3 +13,6 @@ section: Added
   disposed after its exit. Touch pointers and devices with no hover open nothing; Kotlin and Swift draw the trigger alone.
 - `UserHoverCard(displayName, options)` on the DOM: the profile card (avatar, name and handle, bio, stat tiles, action, badge, footer, cover) with a
   skeleton in the card's own geometry while it loads.
+- `ActivityHeatmap(days)` on the DOM, converted from Bloom's React heatmap: weeks as columns of seven rounded cells coloured by the thresholds a day's count
+  meets (primary at four opacity steps by default), all dates in UTC and the grid ending on `.endDate` (or the latest day of its data), with `.days`,
+  `.cellSize`, `.spacing`, `.weekStart`, `.levels`, `.colorScale`, `.emptyTint`, `.labels` and `.onPressDay`.

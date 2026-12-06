@@ -94,6 +94,8 @@ pub(crate) const NODES: &[&str] = &[
     // A card that opens while the pointer rests on its trigger (`hover-card.ts`), and the profile it presents (`user-hover-card.ts`).
     "HoverCard",
     "UserHoverCard",
+    // A contribution graph (`activity-heatmap.ts`).
+    "ActivityHeatmap",
     "Card",
     "Image",
     "Video",
@@ -439,6 +441,16 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "closeDelay",
     "side",
     "padded",
+    // An activity heatmap's own.
+    "days",
+    "endDate",
+    "levels",
+    "emptyTint",
+    "cellSize",
+    "weekStart",
+    "labels",
+    "onPressDay",
+    "colorScale",
     "groupPosition",
     "mediaFit",
     "tail",

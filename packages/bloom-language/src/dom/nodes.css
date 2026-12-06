@@ -6725,3 +6725,60 @@ button.bl-user-card-identity:focus-visible {
   margin-top: 12px;
 }
 /*end*/
+/* `ActivityHeatmap` (`activity-heatmap/ActivityHeatmap.tsx`): the grid's natural width, at the start of its parent's cross axis; the geometry is the custom
+   properties the node writes (`--bl-heatmap-cell`, `--bl-heatmap-gap`, `--bl-heatmap-radius`) and the colour of each cell is its own. */
+/*needs:bl-heatmap*/
+.bl-heatmap {
+  display: flex;
+  flex-direction: column;
+  align-self: flex-start;
+  flex: none;
+  box-sizing: border-box;
+}
+.bl-heatmap-months {
+  position: relative;
+  flex: none;
+}
+.bl-heatmap-month {
+  position: absolute;
+  top: 0;
+  font-size: 10px;
+  white-space: nowrap;
+  color: var(--faint-foreground);
+}
+.bl-heatmap-body,
+.bl-heatmap-grid {
+  display: flex;
+  flex-direction: row;
+}
+.bl-heatmap-column,
+.bl-heatmap-weekdays {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+}
+.bl-heatmap-weekday {
+  display: flex;
+  align-items: center;
+  font-size: 10px;
+  white-space: nowrap;
+  color: var(--faint-foreground);
+}
+.bl-heatmap-cell {
+  flex: none;
+  box-sizing: border-box;
+  width: var(--bl-heatmap-cell);
+  height: var(--bl-heatmap-cell);
+  padding: 0;
+  border: 0;
+  border-radius: var(--bl-heatmap-radius);
+  background-color: transparent;
+}
+button.bl-heatmap-cell {
+  cursor: pointer;
+}
+button.bl-heatmap-cell:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+/*end*/

@@ -101,6 +101,7 @@ export {
   StatBar,
 } from './display';
 export { AvatarGroup } from './avatar-group';
+export { ActivityHeatmap } from './activity-heatmap';
 export { HoverCard } from './hover-card';
 export { UserHoverCard } from './user-hover-card';
 export { AgentAvatarSelection } from './agent-avatar-selection';

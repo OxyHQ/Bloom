@@ -129,6 +129,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ),
     ("agent-avatar-files.ts", include_str!("../../../../bloom-language/src/dom/agent-avatar-files.ts")),
     ("avatar-group.ts", include_str!("../../../../bloom-language/src/dom/avatar-group.ts")),
+    ("activity-heatmap.ts", include_str!("../../../../bloom-language/src/dom/activity-heatmap.ts")),
     ("hover-card.ts", include_str!("../../../../bloom-language/src/dom/hover-card.ts")),
     ("user-hover-card.ts", include_str!("../../../../bloom-language/src/dom/user-hover-card.ts")),
     (
