@@ -97,15 +97,19 @@ describe('matchesChord', () => {
 
   it('takes the physical key where the character is not what the key is called', () => {
     // Option+N on a Mac types a tilde; a Cyrillic layout types `т` on the N key.
-    expect(matchesChord(parseChord('Alt+N')!, press({ key: '˜', code: 'KeyN', altKey: true }), true)).toBe(
-      true,
-    );
-    expect(matchesChord(parseChord('Mod+N')!, press({ key: 'т', code: 'KeyN', ctrlKey: true }), false)).toBe(
-      true,
-    );
+    expect(
+      matchesChord(parseChord('Alt+N')!, press({ key: '˜', code: 'KeyN', altKey: true }), true),
+    ).toBe(true);
+    expect(
+      matchesChord(parseChord('Mod+N')!, press({ key: 'т', code: 'KeyN', ctrlKey: true }), false),
+    ).toBe(true);
     // Shift+1 types `!`, which is the 1 key's, not a key of its own.
     expect(
-      matchesChord(parseChord('Shift+1')!, press({ key: '!', code: 'Digit1', shiftKey: true }), false),
+      matchesChord(
+        parseChord('Shift+1')!,
+        press({ key: '!', code: 'Digit1', shiftKey: true }),
+        false,
+      ),
     ).toBe(true);
     // A plain ASCII character is the key's, whatever the code says.
     expect(matchesChord(parseChord('k')!, press({ key: 'j', code: 'KeyK' }), false)).toBe(false);

@@ -6327,13 +6327,20 @@ impl<'a> Emitter<'a> {
                         _ => None,
                     });
                     if let Some(text) = text
-                        && (text.trim().contains(char::is_whitespace) || (text.len() > 1 && text.contains('+')))
+                        && (text.trim().contains(char::is_whitespace)
+                            || (text.len() > 1 && text.contains('+')))
                     {
-                        self.unsupported(call.callee.span, "`.keyboardShortcut` with a key sequence or a chord written in its text");
+                        self.unsupported(
+                            call.callee.span,
+                            "`.keyboardShortcut` with a key sequence or a chord written in its text",
+                        );
                         continue;
                     }
                     if flags.iter().any(|f| f == "scoped") {
-                        self.unsupported(call.callee.span, "`.keyboardShortcut` with `.scoped` (a panel's focus)");
+                        self.unsupported(
+                            call.callee.span,
+                            "`.keyboardShortcut` with `.scoped` (a panel's focus)",
+                        );
                         continue;
                     }
                     // A closure runs in place of the press; without one the view's own press runs.
@@ -6342,9 +6349,15 @@ impl<'a> Emitter<'a> {
                         .as_deref()
                         .map(|cl| self.closure(cl))
                         .or_else(|| {
-                            chain.mods.iter().find(|(n, _)| *n == "onPress").map(|(_, c)| match c.trailing.as_deref() {
-                                Some(cl) => self.closure(cl),
-                                None => c.args.first().map(|a| self.press_action(&a.value)).unwrap_or_default(),
+                            chain.mods.iter().find(|(n, _)| *n == "onPress").map(|(_, c)| {
+                                match c.trailing.as_deref() {
+                                    Some(cl) => self.closure(cl),
+                                    None => c
+                                        .args
+                                        .first()
+                                        .map(|a| self.press_action(&a.value))
+                                        .unwrap_or_default(),
+                                }
                             })
                         })
                         .or_else(|| {
@@ -6378,7 +6391,10 @@ impl<'a> Emitter<'a> {
                             );
                         }
                         _ => {
-                            self.unsupported(call.callee.span, "`.keyboardShortcut` on a view with no press to run");
+                            self.unsupported(
+                                call.callee.span,
+                                "`.keyboardShortcut` on a view with no press to run",
+                            );
                         }
                     }
                 }

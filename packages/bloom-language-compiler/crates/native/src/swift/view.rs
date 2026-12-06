@@ -512,7 +512,10 @@ impl Emitter<'_> {
         // A key of a hardware keyboard presses a view on the DOM and on Android (`BloomShortcut`); SwiftUI has `.keyboardShortcut` for a
         // button of a menu only, and the runtime has no `bloomKeyboardShortcut` to call: B0960, not a call that does not compile.
         if name.name == "keyboardShortcut" && !own {
-            return self.unsupported(span, "`.keyboardShortcut` (a key of a hardware keyboard is not drawn on SwiftUI yet)");
+            return self.unsupported(
+                span,
+                "`.keyboardShortcut` (a key of a hardware keyboard is not drawn on SwiftUI yet)",
+            );
         }
         if name.name == "bottomToolbar" && !own && call.args.len() < 2 {
             let bar = if let Some(content) = &call.trailing {

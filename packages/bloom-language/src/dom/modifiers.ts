@@ -915,7 +915,10 @@ export function m$keyboardShortcut(
   const e = element(node);
   // The flags are tokens (strings, or getters of them); a closure, when there is one, is last.
   const last = rest[rest.length - 1];
-  const run = typeof last === 'function' && !isGetter(last as Value<string>) ? (last as () => unknown) : undefined;
+  const run =
+    typeof last === 'function' && !isGetter(last as Value<string>)
+      ? (last as () => unknown)
+      : undefined;
   const flags = (run ? rest.slice(0, -1) : rest) as readonly Value<string>[];
   keyboardShortcut(e.$control ?? e, key, flags, run);
   return e;

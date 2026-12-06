@@ -10,7 +10,10 @@ let host: HTMLElement;
 
 function setPlatform(value: string): void {
   Object.defineProperty(window.navigator, 'platform', { value, configurable: true });
-  Object.defineProperty(window.navigator, 'userAgentData', { value: undefined, configurable: true });
+  Object.defineProperty(window.navigator, 'userAgentData', {
+    value: undefined,
+    configurable: true,
+  });
 }
 
 function draw(build: () => unknown): HTMLElement {
@@ -53,12 +56,7 @@ describe('Kbd', () => {
   it('follows its text, and steps down a size on request', async () => {
     setPlatform('Linux x86_64');
     const [text, setText] = $signal('n');
-    const page = draw(() =>
-      m$size(
-        Kbd($r(() => text())),
-        'sm',
-      ),
-    );
+    const page = draw(() => m$size(Kbd($r(() => text())), 'sm'));
     expect(keys(page)).toEqual(['N']);
     setText('Mod+N');
     await settle();

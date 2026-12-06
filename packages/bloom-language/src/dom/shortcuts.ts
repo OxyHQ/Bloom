@@ -145,7 +145,8 @@ function onKeyDown(event: KeyboardEvent): void {
   const matching = (candidates: readonly Candidate[], step: number) =>
     candidates.filter(
       ({ reading }) =>
-        (!inField || reading.textFields) && matchesChord(reading.steps[step] as Chord, event, apple),
+        (!inField || reading.textFields) &&
+        matchesChord(reading.steps[step] as Chord, event, apple),
     );
   if (pending) {
     const { candidates, depth } = pending;
