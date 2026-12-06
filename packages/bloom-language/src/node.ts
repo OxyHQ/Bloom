@@ -593,6 +593,11 @@ export interface ScreenBottomToolbar {
   readonly keyboardGap?: number;
   /** Paint the reading edge behind an overlay, or keep the scrolling content fully visible. */
   readonly scrollEdge?: 'auto' | 'none';
+  /**
+   * Where the bar ends on a native host: `inset` (default) keeps it above the system's bottom bar; `bleed` runs it to the screen's foot, under
+   * that bar, and the bar pads its own foot by the safe area (a sign-in banner with a solid fill; React Native's `paddingBottom: max(20, inset)`).
+   */
+  readonly foot?: 'inset' | 'bleed';
 }
 
 /** A bottom sheet's footer: `viewport` keeps it at the screen's edge while the sheet is dragged down. */

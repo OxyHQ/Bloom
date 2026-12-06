@@ -6812,6 +6812,8 @@ impl<'a> Emitter<'a> {
                                             "ScrollEdge",
                                             &["auto", "none", "soft", "softToolbar"],
                                         ),
+                                        // `foot: "bleed"`: the bar runs under the system's bottom bar and pads its own foot.
+                                        "foot" => ("bottomToolbarFoot", "ChromeFoot", &["inset", "bleed"]),
                                         "keyboard" => (
                                             "bottomToolbarKeyboard",
                                             "BottomToolbarKeyboard",

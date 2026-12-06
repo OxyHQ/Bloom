@@ -116,6 +116,9 @@ data class ChromeInsets(
 /** `.topToolbarPlacement(…)`: the top toolbar keeps its room above the content, or paints over it. */
 enum class ChromePlacement { inset, overlay }
 
+/** `.bottomToolbar(…, { foot: … })`: the bar ends above the system's bottom bar (`inset`), or runs under it to the screen's foot and pads its own foot (`bleed`). */
+enum class ChromeFoot { inset, bleed }
+
 /** A screen bottom toolbar hides, stays at its resting edge, or rides the IME. */
 enum class BottomToolbarKeyboard { hide, visible, follow }
 
@@ -1075,13 +1078,14 @@ fun ScreenChrome(
   // `keyboardGap`: with `follow`, the room (dp) the bar keeps between itself and the keyboard.
   bottomToolbarKeyboardGap: Number = 8,
   bottomToolbarScrollEdge: ScrollEdge = ScrollEdge.auto,
+  bottomToolbarFoot: ChromeFoot = ChromeFoot.inset,
   progressiveTopToolbar: Boolean = topToolbar != null,
   underlay: (@Composable () -> Unit)? = null,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
   if (underlay == null) {
-    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, progressiveTopToolbar = progressiveTopToolbar, modifier = modifier, content = content)
+    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, progressiveTopToolbar = progressiveTopToolbar, modifier = modifier, content = content)
     return
   }
   val host = LocalScreenUnderlay.current
@@ -1091,11 +1095,11 @@ fun ScreenChrome(
       host.value = { latest() }
       onDispose { host.value = null }
     }
-    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, progressiveTopToolbar = progressiveTopToolbar, modifier = modifier, content = content)
+    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, progressiveTopToolbar = progressiveTopToolbar, modifier = modifier, content = content)
   } else {
     Box(Modifier.fillMaxSize()) {
       ScreenUnderlay(underlay)
-      ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, progressiveTopToolbar = progressiveTopToolbar, modifier = modifier, content = content)
+      ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, progressiveTopToolbar = progressiveTopToolbar, modifier = modifier, content = content)
     }
   }
 }
@@ -1119,6 +1123,7 @@ private fun ScreenChromeBody(
   bottomToolbarKeyboard: BottomToolbarKeyboard = BottomToolbarKeyboard.hide,
   bottomToolbarKeyboardGap: Number = 8,
   bottomToolbarScrollEdge: ScrollEdge = ScrollEdge.auto,
+  bottomToolbarFoot: ChromeFoot = ChromeFoot.inset,
   progressiveTopToolbar: Boolean = topToolbar != null,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
@@ -1142,7 +1147,7 @@ private fun ScreenChromeBody(
       topToolbar = topToolbar, drawsTopToolbar = !innerToolbar.value, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar,
       replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement,
       bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap,
-      bottomToolbarScrollEdge = bottomToolbarScrollEdge, progressiveTopToolbar = progressiveTopToolbar, modifier = modifier, content = content,
+      bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, progressiveTopToolbar = progressiveTopToolbar, modifier = modifier, content = content,
     )
   }
 }
@@ -1164,6 +1169,7 @@ private fun ScreenChromeLayers(
   // `keyboardGap`: with `follow`, the room (dp) the bar keeps between itself and the keyboard.
   bottomToolbarKeyboardGap: Number = 8,
   bottomToolbarScrollEdge: ScrollEdge = ScrollEdge.auto,
+  bottomToolbarFoot: ChromeFoot = ChromeFoot.inset,
   progressiveTopToolbar: Boolean = topToolbar != null,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
@@ -1340,7 +1346,7 @@ private fun ScreenChromeLayers(
             // The room under the bar is the largest of the system's, the keyboard's (while it follows) and the app's own bar under the
             // screen (`outer.bottom`): one continuous value, so the bar rides the keyboard down to the foot of the tab bar and stops
             // there, instead of dropping through the tab bar when the keyboard leaves and jumping back above it.
-            .windowInsetsPadding(bottomToolbarInsets.union(WindowInsets(bottom = outer.bottom)))
+            .then(if (bottomToolbarFoot == ChromeFoot.bleed) Modifier else Modifier.windowInsetsPadding(bottomToolbarInsets.union(WindowInsets(bottom = outer.bottom))))
             // Riding the keyboard, a gap of its own (Apple's and ChatGPT's composers do not touch it): it grows from nothing as the
             // keyboard rises past the app's bar and shrinks to nothing as it goes back, with no step when it leaves.
             .then(if (keyboardPolicy == BottomToolbarKeyboard.follow) Modifier.layout { measurable, constraints ->
