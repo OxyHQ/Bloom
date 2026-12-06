@@ -134,6 +134,48 @@ function paletteOf(r: Recipe): Palette | undefined {
   return undefined;
 }
 
+/**
+ * A scope's paints that reach into what it holds (`:where([scope] .bl-surface)`, `[scope] .bl-button…`) are rules of equal specificity in every scope, so with a scope inside
+ * another the one injected last would win, not the nearest. `@scope` ranks the rule of the nearest scoping root first when specificity ties (the selector is the same:
+ * `:scope` counts as the attribute did), so each such rule is written inside one. A browser without `@scope` keeps the rules as they were.
+ */
+export function nearestScopeWins(css: string, root: string): string {
+  const out: string[] = [];
+  let i = 0;
+  while (i < css.length) {
+    const open = css.indexOf('{', i);
+    if (open < 0) {
+      out.push(css.slice(i));
+      break;
+    }
+    let depth = 1;
+    let end = open + 1;
+    while (end < css.length && depth > 0) {
+      const c = css[end++];
+      if (c === '{') depth++;
+      else if (c === '}') depth--;
+    }
+    const raw = css.slice(i, open);
+    const block = css.slice(open + 1, end - 1);
+    // What the rule is called, with the `/*needs:…*/` and `/*end*/` notes around it left where they are.
+    const notes = /^(\s*\/\*[^]*?\*\/)*/.exec(raw)?.[0] ?? '';
+    const prelude = raw.slice(notes.length);
+    const name = prelude.trim();
+    if (name.startsWith('@media') || name.startsWith('@supports')) {
+      out.push(`${raw}{${nearestScopeWins(block, root)}}`);
+    } else if (name.startsWith('@') || !name.includes(`${root} `)) {
+      out.push(`${raw}{${block}}`);
+    } else {
+      out.push(`${notes}@scope (${root}){${name.split(root).join(':scope')}{${block}}}`);
+    }
+    i = end;
+  }
+  return out.join('');
+}
+
+const supportsScope = () =>
+  typeof (globalThis as { CSSScopeRule?: unknown }).CSSScopeRule !== 'undefined';
+
 const injected = new Map<string, string>();
 /** Each scope's recipe, by name: what a scope that only tunes a colour (`.contrast`, `.variant`) takes over. */
 const recipeOf = new Map<string, Recipe>();
@@ -177,7 +219,9 @@ function scopeOf(recipe: Recipe, palette: Palette): string {
     ...DOM_PAINT_SPEC.buttonStyle.flatMap((style) =>
       DOM_PAINT_SPEC.tone.flatMap((tone) => parts({ style, tone })),
     ),
-  ].join('\n');
+  ]
+    .map((part) => (supportsScope() ? nearestScopeWins(part, root) : part))
+    .join('\n');
   const style = doc.createElement('style');
   style.setAttribute('data-bloom-scope-style', name);
   style.textContent = css;
