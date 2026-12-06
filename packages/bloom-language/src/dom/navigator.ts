@@ -29,7 +29,7 @@ import {
   urlReplace,
   urlSeed,
 } from './navigation-url';
-import { scrollPlaces } from './scroll-restoration';
+import { defineStackHost, keepPlace, scrollPlaces, STACK_HOST } from './scroll-restoration';
 import {
   matchSlots,
   type Params,
@@ -539,7 +539,8 @@ export function navigationRoot<R>(
   };
 
   const screens = el('div', 'bl-navigation-screens');
-  const host: BloomElement = el('div', 'bl-navigation-stack');
+  defineStackHost();
+  const host = el(STACK_HOST as 'div', 'bl-navigation-stack') as BloomElement;
   host.setAttribute('data-navigation', id);
   const announcer = el('div', 'bl-sr-only');
   announcer.setAttribute('role', 'status');
@@ -688,6 +689,8 @@ export function navigationRoot<R>(
   );
   host.appendChild(announcer);
   host.appendChild(screens);
+  // The shell may move this stack between layouts: it comes back where it was scrolled to.
+  keepPlace(host);
   if (tabs.length > 0) {
     const bar = tabBar(tabs, action, navigator);
     host.classList.add('bl-navigation-tabs');

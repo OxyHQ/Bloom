@@ -101,3 +101,59 @@ export function scrollPlaces(scope?: string): ScrollPlaces {
     },
   };
 }
+
+/** The event a stack's host sends itself when it is put back in the page after it was taken out (the shell moved it to another layout). */
+export const MOVED = 'bl-moved';
+/** The tag of a stack's host: an element of its own, so the browser says when it is put back in the page (`connectedCallback`) and nothing has to look for it. */
+export const STACK_HOST = 'bl-stack';
+
+/** Defines the stack host once, where there is a DOM to define it in. */
+export function defineStackHost(): void {
+  if (typeof customElements === 'undefined' || typeof HTMLElement === 'undefined' || customElements.get(STACK_HOST)) return;
+  customElements.define(
+    STACK_HOST,
+    class extends HTMLElement {
+      private left = false;
+      disconnectedCallback(): void {
+        this.left = true;
+      }
+      connectedCallback(): void {
+        if (!this.left) return;
+        this.left = false;
+        this.dispatchEvent(new Event(MOVED));
+      }
+    },
+  );
+}
+
+/**
+ * A stack the shell moves (a layout change takes its host out of the page and puts it back somewhere else: the Deck, the standard shell, the compact one) is the same stack with
+ * the same screens, and keeps where they were scrolled to: a box that is taken out of the page loses its place, so the place of each scroller is kept as it is scrolled (one write
+ * per scroll event, nothing is read) and written back, with the same retries as a screen's own restoration, when the host is in the page again (`MOVED`, which what depends on where
+ * the host is listens to as well: a screen's colour).
+ */
+export function keepPlace(host: HTMLElement): void {
+  const tops = new WeakMap<Element, number>();
+  host.addEventListener(
+    'scroll',
+    (event) => {
+      const box = event.target;
+      if (box instanceof HTMLElement) tops.set(box, box.scrollTop);
+    },
+    { capture: true, passive: true },
+  );
+  host.addEventListener(MOVED, () => {
+    let frames = 0;
+    const write = () => {
+      let done = true;
+      for (const box of scrollers(host)) {
+        const top = tops.get(box);
+        if (top === undefined) continue;
+        box.scrollTop = top;
+        if (Math.abs(box.scrollTop - top) > 1) done = false;
+      }
+      if (!done && frames++ < 6) requestAnimationFrame(write);
+    };
+    requestAnimationFrame(write);
+  });
+}

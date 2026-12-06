@@ -329,6 +329,30 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1300], [1280, 500]]) {
   await ctx.close();
 }
 
+// ---- one mount of the main stack at all times: toggling the Deck and crossing `lg` move the stack (the same DOM node, its state, its place), never build it again
+{
+  const { p, ctx } = await fresh(1600, 900);
+  await p.evaluate(() => { window.__page = document.querySelector('[data-navigation="page"]'); });
+  const probe = () => p.evaluate(() => ({ same: document.querySelector('[data-navigation="page"]') === window.__page, mounted: document.querySelectorAll('[data-navigation="page"]').length, connected: window.__page.isConnected, panels: document.querySelectorAll('.bl-deck-row > .bl-deck-panel').length, tap: [...document.querySelectorAll('.bl-button')].map((x) => x.textContent).find((t) => t.startsWith('Tap')) }));
+  const scrolls = () => p.evaluate(() => [...document.querySelector('[data-navigation="page"]').querySelectorAll('.bl-scroll, .bl-vlist')].filter((e) => e.scrollHeight > e.clientHeight).map((e) => Math.round(e.scrollTop)));
+  await p.getByText('Tap 0').first().click(); await p.getByText('Tap 1').first().click();
+  await p.mouse.move(400, 500); await p.mouse.wheel(0, 700); await p.waitForTimeout(500);
+  const place = (await scrolls())[0];
+  check(`the main screen holds a state (taps) and a scroll place (${place})`, (await probe()).tap === 'Tap 2' && place > 300);
+  for (const [name, act] of [
+    ['the Deck off', () => p.getByText('Toggle Deck').click()],
+    ['the Deck on', () => p.getByText('Toggle Deck').click()],
+    ['the window at 800 (compact)', () => p.setViewportSize({ width: 800, height: 900 })],
+    ['the window back at 1600', () => p.setViewportSize({ width: 1600, height: 900 })],
+  ]) {
+    await act(); await p.waitForTimeout(900);
+    const now = await probe();
+    check(`${name}: the same DOM node, mounted once, its state kept (${now.tap}, ${now.panels} panels)`, now.same && now.mounted === 1 && now.connected && now.tap === 'Tap 2', JSON.stringify(now));
+  }
+  check(`its scroll place is kept across the layouts (${place} -> ${(await scrolls())[0]})`, (await scrolls())[0] === place, JSON.stringify(await scrolls()));
+  await ctx.close();
+}
+
 // ---- compact: no Deck, and nothing of it drawn
 {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });

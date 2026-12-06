@@ -12,6 +12,10 @@ public enum Route: Routable {
 struct Page: View {
   public let route: Route
   @Environment(\.deckOpenSplit) private var openSplit
+  @Environment(\.deckHosted) private var hosted
+  @Environment(\.deckChannel) private var channel
+  /// What a screen holds in its own state: a counter the check reads back after the shell changes layout (the screen is drawn once, never again).
+  @State private var taps = 0
 
   func title() -> String {
     switch route {
@@ -24,8 +28,10 @@ struct Page: View {
   public var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: .none) {
+        Button("Tap \(taps)").onPress { taps = taps + 1 }
         Button("Open detail").onPress { push(Route.detail(id: title())) }
-        Button("Open split").onPress { openSplit("/list") }
+        // A column is built inside the Deck (its own split); the main screen is built once, outside it, and asks the shell's channel.
+        Button("Open split").onPress { if hosted { openSplit("/list") } else { _ = channel.split("/list") } }
         NavigationLink(Route.detail(id: "beside"), newPanel: true) { Text("Open beside") }
         for i in 0..<60 {
           Text("\(title()) row \(i)").frame(width: .full, height: .xl).background(.primary)
@@ -36,14 +42,23 @@ struct Page: View {
   }
 }
 
+/// Whether the Deck is on, as a model the sidebar's button and the shell read.
+@Observable
+final class ShellState {
+  static let shared = ShellState()
+  var deckOn: Bool = true
+}
+
 /// A sidebar of plain rows, shorter than a window of 800 and taller than one of 500, as Mention's is. A press on its button is a press outside every panel: it goes to the main panel.
 struct Rows: View {
   @Environment(\.pathname) private var pathname
+  private let model = ShellState.shared
 
   public var body: some View {
     VStack(alignment: .leading, spacing: .none) {
       Text("path:\(pathname)")
       Button("Sidebar list").onPress { push(Route.list) }
+      Button("Toggle Deck").onPress { model.deckOn = !model.deckOn }
       for i in 0..<9 {
         Text("Row \(i)").frame(width: .full, height: "5xl").shrink(.never)
       }
@@ -53,6 +68,7 @@ struct Rows: View {
 
 public struct App: View {
   @State private var open = false
+  private let model = ShellState.shared
   /// The saved columns: the main panel is the shell's own (the page's stack), the Deck's first panel, and is not one of them.
   private let deck = DeckState(
     key: "check.deck",
@@ -73,7 +89,7 @@ public struct App: View {
       presentation: .framed,
       sidebar: Rows(),
       main: NavigationStack(root: Route.home) { route in Page(route: route) },
-      deck: { Deck(
+      deck: model.deckOn ? { Deck(
         state: deck,
         title: { panel in panel.id },
         screen: { part in NavigationStack(root: Route.home) { route in Page(route: route) } },
@@ -81,7 +97,7 @@ public struct App: View {
           Button("Add panel").onPress { deck.add("/list") }
           Button("Apply remote").onPress { remote() }
         }.frame(width: "120").padding(.top, .md),
-      ) },
+      ) } : none,
       bar: HStack(spacing: .lg) { Text("Tab Home"); Text("Tab Clips") }.padding(.md).background(.surface),
       drawerOpen: $open
     )

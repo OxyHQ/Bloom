@@ -4,7 +4,7 @@ jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { installRoutes, m$title, mount, ScrollView, Text, VStack } from '../index';
 import { navigationPush, navigationRoot } from '../navigator';
-import { resetScrollPlaces, scrollPlaces } from '../scroll-restoration';
+import { MOVED, resetScrollPlaces, scrollPlaces } from '../scroll-restoration';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
@@ -71,5 +71,53 @@ describe('the place of a screen', () => {
     again.style.overflowY = 'auto';
     next.appendChild(again);
     holder.enter(next, '1:{"kind":"home"}');
+  });
+});
+
+describe('a stack the shell moves to another layout', () => {
+  // jsdom lays nothing out: the scroller is one the moment it is drawn, and a scrollTop is a number the test sets (a box out of the page loses it: the test resets it).
+  it('keeps where its screens were scrolled to, and says it was moved', async () => {
+    const style = document.createElement('style');
+    style.textContent = '.bl-scroll { overflow-y: auto; }';
+    document.head.appendChild(style);
+    const first = document.createElement('div');
+    const second = document.createElement('div');
+    document.body.append(first, second);
+    const dispose = mount(
+      (() =>
+        navigationRoot([], [], undefined, () =>
+          m$title(ScrollView(VStack(Text('home'))), 'Home'),
+        )) as never,
+      first,
+    );
+    await settle();
+    const host = first.querySelector('.bl-navigation-stack') as HTMLElement;
+    expect(host.localName).toBe('bl-stack');
+    const moved = jest.fn();
+    host.addEventListener(MOVED, moved);
+    const box = host.querySelector('.bl-scroll') as HTMLElement;
+    box.scrollTop = 340;
+    box.dispatchEvent(new Event('scroll'));
+    // The layout changes: the host goes where the other layout draws it, and its box has lost its place.
+    second.appendChild(host);
+    box.scrollTop = 0;
+    expect(moved).toHaveBeenCalledTimes(1);
+    await frame();
+    await frame();
+    expect(box.scrollTop).toBe(340);
+    dispose();
+  });
+
+  it('says nothing when it is drawn for the first time', async () => {
+    const dispose = mount(
+      (() => navigationRoot([], [], undefined, () => VStack(Text('home')))) as never,
+      document.body,
+    );
+    await settle();
+    const host = document.querySelector('.bl-navigation-stack') as HTMLElement;
+    const moved = jest.fn();
+    host.addEventListener(MOVED, moved);
+    expect(moved).not.toHaveBeenCalled();
+    dispose();
   });
 });

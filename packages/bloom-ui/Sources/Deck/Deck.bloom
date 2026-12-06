@@ -507,6 +507,33 @@ public let deckLeading = EnvironmentKey(
   default: { DeckNoActions() },
 )
 
+/// The line between the shell's main screen and the Deck that may be drawing it. The main screen is built once (the shell moves it between layouts and never builds it again), so what
+/// it asks of a Deck cannot come from the environment of the layout it is in: it reads the channel the shell gave it, and the Deck registers in it while it is drawn.
+public final class DeckChannel {
+  /// Opens an engagement panel under the main panel; set while a Deck draws the main panel, `none` while there is no Deck.
+  public var openSplit: ((String) -> Void)? = none
+
+  public init() {}
+
+  /// The Deck is no longer drawn.
+  public func clear() { openSplit = none }
+
+  /// Opens `path` under the main panel when a Deck draws it; false when there is none (the screen goes to its own page).
+  public func split(_ path: String) -> Bool {
+    if let open = openSplit {
+      open(path)
+      return true
+    }
+    return false
+  }
+}
+
+/// The channel of the shell the view is in (`@Environment(\.deckChannel)`); where no shell gave one, a channel nothing registers in.
+public let deckChannel = EnvironmentKey(
+  "deckChannel",
+  default: DeckChannel(),
+)
+
 /// Whether a first panel (`deckLeading`) is given: then the address bar and every bare press belong to its stack, and the saved columns keep their own histories apart.
 public let deckLeadingOn = EnvironmentKey(
   "deckLeadingOn",
@@ -520,6 +547,19 @@ public let deckHosted = EnvironmentKey(
   default: false,
 )
 
+/// Draws nothing: the place where the Deck registers its main panel in the shell's channel while it is drawn (a view's lifecycle is its own).
+struct DeckMainLink: View {
+  public let state: DeckState
+  public let panel: DeckPanelState
+  public let channel: DeckChannel
+
+  public var body: some View {
+    EmptyView()
+      .onAppear { channel.openSplit = { path in state.openSplit(host: panel.id, path: path) } }
+      .onDisappear { channel.clear() }
+  }
+}
+
 /// One column of the Deck: its cards (a screen, and an engagement panel under it while one is open), at the panel's width. The first panel (`panel.id == state.leading.id`) draws
 /// `deckLeading` in its own card, fixed, and its stack is the page's; a saved column draws its `screen` in a `NavigationPanel` of its own, a history that is saved with it.
 struct DeckColumn: View {
@@ -531,6 +571,7 @@ struct DeckColumn: View {
   public let first: Bool
   @Environment(\.deckLeading) private var leading
   @Environment(\.deckLeadingOn) private var leadingOn
+  @Environment(\.deckChannel) private var channel
 
   public var body: some View {
     DeckPanel {
@@ -539,8 +580,11 @@ struct DeckColumn: View {
           if first && !part.transient {
             VStack(spacing: .none) { leading() }
               .environment(deckOpenSplit, { path in state.openSplit(host: panel.id, path: path) })
+
               .grow()
               .shrink(.normal)
+            // While the Deck draws the main screen (built outside it) the screen opens its engagement panel under this panel through the shell's channel.
+            DeckMainLink(state: state, panel: panel, channel: channel)
           } else {
             NavigationPanel(
               id: part.id,

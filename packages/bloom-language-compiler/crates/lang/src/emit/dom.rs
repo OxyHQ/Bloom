@@ -2525,7 +2525,8 @@ impl Emitter<'_> {
         if !cleanups.is_empty() {
             out.s("return () => {\n");
             for cleanup in cleanups.into_iter().rev() {
-                out.s("(").f(cleanup).s(")();\n");
+                // A block of statements of its own: the effect's cleanup is what `.onDisappear { … }` says.
+                out.f(cleanup).s("\n");
             }
             out.s("};\n");
         }

@@ -112,6 +112,10 @@ public struct AppShell: View {
   public var gutter: Space = .md
 
   private let viewport = Viewport.shared
+  /// The line to the Deck, for the main screen: it is built once, outside any layout, so what it asks of a Deck goes through this.
+  private let channel = DeckChannel()
+  /// The main screen, built once when the shell is made: the layouts (standard, Deck, compact) only move it, so its stack, its state and its place are never rebuilt.
+  @State private var kept: View = VStack(spacing: .none) { main }.environment(deckChannel, channel)
 
   /// Whether the Deck is drawn: one is given and the window is `lg` wide or more. Below it `main` is the screen and the Deck is never made.
   func decked() -> Bool { deck != none && viewport.wide }
@@ -158,51 +162,52 @@ public struct AppShell: View {
   }
 
   /// The main panel: the room that is left, up to its width in a centered shell with side columns, and `footer` at its foot.
-  func panel() -> View {
+  func panel(_ screen: View) -> View {
     if presentation == .framed && bounded() && style == .centered {
-      Card { ShellMain(main: main, footer: footer, bounded: true) }.pinned(false).clipped().elevation(.none).frame(maxWidth: mainWidth).grow()
+      Card { ShellMain(main: screen, footer: footer, bounded: true) }.pinned(false).clipped().elevation(.none).frame(maxWidth: mainWidth).grow()
     } else if presentation == .framed && bounded() {
-      Card { ShellMain(main: main, footer: footer, bounded: true) }.pinned(false).clipped().elevation(.none).grow()
+      Card { ShellMain(main: screen, footer: footer, bounded: true) }.pinned(false).clipped().elevation(.none).grow()
     } else if presentation == .framed && style == .centered {
-      Card { ShellMain(main: main, footer: footer, bounded: false) }.pinned().elevation(.none).frame(maxWidth: mainWidth).grow()
+      Card { ShellMain(main: screen, footer: footer, bounded: false) }.pinned().elevation(.none).frame(maxWidth: mainWidth).grow()
     } else if presentation == .framed {
-      Card { ShellMain(main: main, footer: footer, bounded: false) }.pinned().elevation(.none).grow()
+      Card { ShellMain(main: screen, footer: footer, bounded: false) }.pinned().elevation(.none).grow()
     } else if style == .centered {
-      VStack(spacing: .none) { ShellMain(main: main, footer: footer, bounded: bounded()) }.frame(maxWidth: mainWidth).grow().shrink(.normal)
+      VStack(spacing: .none) { ShellMain(main: screen, footer: footer, bounded: bounded()) }.frame(maxWidth: mainWidth).grow().shrink(.normal)
     } else {
-      VStack(spacing: .none) { ShellMain(main: main, footer: footer, bounded: bounded()) }.grow().shrink(.normal)
+      VStack(spacing: .none) { ShellMain(main: screen, footer: footer, bounded: bounded()) }.grow().shrink(.normal)
     }
   }
 
   /// The Deck: the room that is left, the Deck scrolling across inside it. The main panel (the screen and its footer) is what the Deck draws first (`deckLeading`): it is
   /// built there, once, and this is the only place it is drawn in a shell with a Deck.
-  func deckColumn(_ build: () -> View) -> View {
+  func deckColumn(_ build: () -> View, _ screen: View) -> View {
     VStack(spacing: .none) { build().grow() }
       .grow()
       .shrink(.normal)
       .environment(deckLeadingOn, true)
-      .environment(deckLeading, { ShellMain(main: main, footer: footer, bounded: true) })
+      .environment(deckChannel, channel)
+      .environment(deckLeading, { ShellMain(main: screen, footer: footer, bounded: true) })
   }
 
   /// The columns of a window from `lg`; in a compact one only the main panel shows. A shell of the main panel alone adds
   /// no column: the screen draws its own.
-  func columns() -> View {
+  func columns(_ screen: View) -> View {
     if let build = deck, viewport.wide {
       // From `lg`: the sidebar and the Deck, whose first panel is `main`. Below it this branch is not drawn (the Deck is never made), and `main` is `panel()`'s.
       HStack(spacing: .none) {
         if let sidebar { column(sidebar, navWidth) }
-        deckColumn(build)
+        deckColumn(build, screen)
       }
       .frame(width: .full)
       .grow()
     } else if sidebar == none && context == none && presentation == .framed {
-      HStack(spacing: .none) { panel() }.frame(maxWidth: mainWidth + 24.0).alignSelf(.center).grow()
+      HStack(spacing: .none) { panel(screen) }.frame(maxWidth: mainWidth + 24.0).alignSelf(.center).grow()
     } else if sidebar == none && context == none {
-      VStack(spacing: .none) { main.grow() }.frame(width: .full).grow()
+      VStack(spacing: .none) { screen.grow() }.frame(width: .full).grow()
     } else if style == .centered {
       HStack(spacing: gap) {
         if let sidebar { column(sidebar, navWidth) }
-        panel()
+        panel(screen)
         if let context { aside(context) }
       }
       .frame(maxWidth: navWidth + mainWidth + contextWidth + 16.0)
@@ -211,7 +216,7 @@ public struct AppShell: View {
     } else {
       HStack(spacing: .none) {
         if let sidebar { column(sidebar, navWidth) }
-        panel()
+        panel(screen)
         if let context { aside(context) }
       }
       .frame(width: .full)
@@ -221,9 +226,9 @@ public struct AppShell: View {
 
   // No ZStack holds the columns: a stack laid over another takes no touch where it holds nothing (SwiftUI hit-tests content), which
   // would take the wheel from a scroller. The drawer is pinned inside the column instead, out of the flow.
-  func shell() -> View {
+  func shell(_ screen: View) -> View {
     VStack(spacing: .none) {
-      columns()
+      columns(screen)
       if let bar {
         if bounded() {
           bar.frame(width: .full).when(.lg) { v in v.hidden() }
@@ -251,11 +256,13 @@ public struct AppShell: View {
   }
 
   public var body: some View {
+    // The main screen is built once, here, whatever layout draws it: the shell moves it between layouts (standard, Deck, compact) and never builds it again.
+    let screen = kept
     if bounded() {
       // As tall as the window whatever holds it (`app-shell-bounded`: 100dvh): the app's own views around the shell are plain stacks that give it no height.
-      shell().frame(maxHeight: .full).id("app-shell-bounded")
+      shell(screen).frame(maxHeight: .full).id("app-shell-bounded")
     } else {
-      shell()
+      shell(screen)
     }
   }
 }

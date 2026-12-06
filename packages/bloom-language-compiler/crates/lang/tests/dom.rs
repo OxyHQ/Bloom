@@ -1616,6 +1616,17 @@ fn a_view_reading_the_viewport_is_subscribed_to_it() {
     assert!(out.code.contains("viewport$observed"), "{}", out.code);
 }
 
+/// `.onDisappear { … }` is the view's cleanup: a block of statements that runs when the view goes (it was emitted as a call of a block, which no JavaScript parses).
+#[test]
+fn a_views_on_disappear_is_its_cleanup() {
+    let source = "public struct Link: View {\n  public let hits: Counter\n  public var body: some View {\n    Text(\"x\")\n      .onAppear { hits.count = 1 }\n      .onDisappear { hits.count = 0 }\n  }\n}\n@Observable\npublic final class Counter {\n  public var count: Int = 0\n  public init() {}\n}\n";
+    let root = package("disappear", &[("Package.bloom", MANIFEST), ("Sources/Settings/Link.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Link.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("return () => {"), "{}", out.code);
+    assert!(!out.code.contains("({\n"), "{}", out.code);
+}
+
 /// The window being `lg` wide is observed too: a shell that draws a Deck only from `lg` is drawn again when the window crosses it.
 #[test]
 fn a_view_reading_the_wide_viewport_is_subscribed_to_it() {

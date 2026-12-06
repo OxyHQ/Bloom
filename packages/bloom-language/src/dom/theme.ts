@@ -9,6 +9,7 @@
 // names none carries none of it. A theme on the app's root view is the page's too (its background and what
 // shows past the view), as the root's is on Android.
 import { onCleanup } from './reactive';
+import { MOVED } from './scroll-restoration';
 import * as engine from './paint-engine.generated';
 import { domStyleParts, modeRules, scopedModes } from './paint';
 import { DOM_PAINT_SPEC } from './structure.generated';
@@ -167,6 +168,16 @@ function claimTargets(view: HTMLElement): HTMLElement[] {
   return targets;
 }
 
+/** The claim leaves the targets it was on (it is about to be laid on others). */
+function leaveTargets(claim: Claim): void {
+  for (const target of claim.targets ?? []) {
+    const stack = claimsOn.get(target);
+    const at = stack?.indexOf(claim) ?? -1;
+    if (stack && at >= 0) stack.splice(at, 1);
+    applyColour(target);
+  }
+}
+
 function syncClaim(claim: Claim): void {
   const wants = !claim.released && (claim.preset !== undefined || claim.seed !== undefined);
   for (const target of claim.targets ?? []) {
@@ -186,14 +197,27 @@ export function startClaim(view: HTMLElement): void {
   if (claimOf.has(view)) return;
   const made: Claim = {};
   claimOf.set(view, made);
+  let off: (() => void) | undefined;
   queueMicrotask(() => {
     if (made.released) return;
     made.targets = claimTargets(view);
     syncClaim(made);
+    // The stack that draws the screen may be moved to another layout (the shell's Deck, the standard shell): its host says so, and the claim goes to what is around the screen now.
+    const host = view.closest('.bl-navigation-stack');
+    if (!host) return;
+    const retarget = () => {
+      if (made.released) return;
+      leaveTargets(made);
+      made.targets = claimTargets(view);
+      syncClaim(made);
+    };
+    host.addEventListener(MOVED, retarget);
+    off = () => host.removeEventListener(MOVED, retarget);
   });
   onCleanup(() => {
     made.released = true;
     syncClaim(made);
+    off?.();
   });
 }
 
