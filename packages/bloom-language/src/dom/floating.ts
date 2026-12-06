@@ -55,6 +55,24 @@ export interface FloatingOptions {
   readonly closeWithOwner?: (dismissed: boolean) => void;
   /** Opens as one surface from the anchor's rectangle (the default); `false` is the plain fade. */
   readonly morph?: boolean;
+  /**
+   * A hover card's presentation (`hover-card.ts`): a card beside its trigger, not a list under it. It has no layer over the page
+   * (nothing catches the wheel or a touch), it is placed once, as it opens, on `side` of the anchor (flipped when it does not fit,
+   * clamped inside the viewport), at its own width, and it is closed, never moved, when the page scrolls or the viewport changes: it
+   * is `dismiss`ed. A press outside it closes it and goes on to what it was aimed at. Tab leaves the card where it is, and there is
+   * no morph.
+   */
+  readonly hover?: HoverPlacement;
+}
+
+/** Where a card goes against its anchor. */
+export interface HoverPlacement {
+  readonly side: 'top' | 'bottom';
+  readonly align: 'start' | 'center' | 'end';
+  /** The gap between the anchor and the card. */
+  readonly offset: number;
+  /** The card's shift along the anchor's edge. */
+  readonly alignOffset: number;
 }
 
 /** An open panel. */
@@ -119,6 +137,57 @@ export function checkMark(): SVGSVGElement {
   return s;
 }
 
+/** A card's box against its anchor, in the viewport's coordinates: its left edge, and the edge it hangs from. */
+export interface CardPlacement {
+  readonly left: number;
+  /** The card's side of the anchor: it is under it (`top` is set) or over it (`bottom` is set). */
+  readonly side: 'top' | 'bottom';
+  /** `side === 'bottom'`: the card's top edge. */
+  readonly top?: number;
+  /** `side === 'top'`: the distance from the viewport's bottom edge to the card's bottom edge. */
+  readonly bottom?: number;
+  /** Where along the card's width the anchor's centre is, for its entrance to grow from there. */
+  readonly originX: number;
+}
+
+/**
+ * Where a card `w` by `h` goes against `anchor` in a `vw` by `vh` viewport: on the preferred side when it fits there, else on the
+ * other when it fits, else on the side with more room; aligned to the anchor's start, centre or end and clamped `GUTTER` inside
+ * the viewport. A card over its anchor hangs from its bottom edge, so one that grows after it opens (its data arrived) grows
+ * away from the anchor, never over it.
+ */
+export function placeCard(
+  anchor: { left: number; right: number; top: number; bottom: number },
+  w: number,
+  h: number,
+  vw: number,
+  vh: number,
+  at: HoverPlacement,
+): CardPlacement {
+  const fitsBelow = anchor.bottom + at.offset + h <= vh - GUTTER;
+  const fitsAbove = anchor.top - at.offset - h >= GUTTER;
+  const moreAbove = anchor.top > vh - anchor.bottom;
+  const over =
+    at.side === 'top' ? fitsAbove || (!fitsBelow && moreAbove) : !fitsBelow && (fitsAbove || moreAbove);
+  const base =
+    at.align === 'start'
+      ? anchor.left
+      : at.align === 'end'
+        ? anchor.right - w
+        : (anchor.left + anchor.right) / 2 - w / 2;
+  const left = Math.min(
+    Math.max(base + at.alignOffset, GUTTER),
+    Math.max(GUTTER, vw - GUTTER - w),
+  );
+  const originX = (anchor.left + anchor.right) / 2 - left;
+  if (over) {
+    const bottom = Math.min(vh - anchor.top + at.offset, Math.max(GUTTER, vh - GUTTER - h));
+    return { left, side: 'top', bottom: Math.max(GUTTER, bottom), originX };
+  }
+  const top = Math.min(Math.max(anchor.bottom + at.offset, GUTTER), Math.max(GUTTER, vh - GUTTER - h));
+  return { left, side: 'bottom', top, originX };
+}
+
 /** The open panels, innermost last: only it takes Escape and Tab (`escape-stack.ts`). */
 const open: HTMLElement[] = [];
 
@@ -161,6 +230,7 @@ export function openFloating(o: FloatingOptions): Floating {
   owner?.children.add(closeWithOwner);
   const rank = modal ? undefined : acquireRank();
   const z = String(rank === undefined ? 2 : rankZ(rank));
+  const card = o.hover;
   let releasePalette: (() => void) | undefined;
   panel.style.zIndex = z;
   if (modal) modal.append(panel);
@@ -173,8 +243,18 @@ export function openFloating(o: FloatingOptions): Floating {
     const a = anchor.getBoundingClientRect();
     const vw = doc().documentElement.clientWidth;
     const vh = doc().documentElement.clientHeight;
-    panel.style.minWidth = `${Math.max(o.minWidth, a.width)}px`;
     panel.style.maxHeight = `${Math.max(0, vh - GUTTER * 2)}px`;
+    if (card) {
+      // A card is as wide as its content, whatever its anchor is.
+      panel.style.minWidth = `${o.minWidth}px`;
+      const at = placeCard(a, panel.offsetWidth, panel.offsetHeight, vw, vh, card);
+      panel.style.left = `${at.left}px`;
+      panel.style.top = at.top === undefined ? '' : `${at.top}px`;
+      panel.style.bottom = at.bottom === undefined ? '' : `${at.bottom}px`;
+      panel.style.transformOrigin = `${at.originX}px ${at.side === 'bottom' ? 'top' : 'bottom'}`;
+      return;
+    }
+    panel.style.minWidth = `${Math.max(o.minWidth, a.width)}px`;
     const w = panel.offsetWidth;
     const h = panel.offsetHeight;
     const below = a.bottom + OFFSET;
@@ -197,6 +277,7 @@ export function openFloating(o: FloatingOptions): Floating {
   place();
   const morphs =
     o.morph !== false &&
+    !card &&
     typeof panel.animate === 'function' &&
     !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const triggerBox = anchor.getBoundingClientRect();
@@ -273,7 +354,7 @@ export function openFloating(o: FloatingOptions): Floating {
   // on the trigger.
   const onKey = (event: KeyboardEvent) => {
     if (event.defaultPrevented || open[open.length - 1] !== panel) return;
-    if (event.key === 'Tab') {
+    if (event.key === 'Tab' && !card) {
       event.preventDefault();
       o.dismiss();
       o.trigger.focus({ preventScroll: true });
@@ -287,19 +368,26 @@ export function openFloating(o: FloatingOptions): Floating {
   doc().addEventListener('keydown', onKey);
 
   let closed = false;
-  // A press outside the panel closes the innermost one, and its click goes no further.
+  // A press outside the panel closes the innermost one. A menu's click goes no further (the press that closes a menu activates nothing
+  // behind it); a card's does: the avatar a card opened from is pressed, and goes where it goes.
   const onPressOutside = (event: Event) => {
     if (open[open.length - 1] !== panel || panel.contains(event.target as Node | null)) return;
-    swallowClickOf();
+    if (!card) swallowClickOf();
     o.dismiss();
   };
   doc().addEventListener('pointerdown', onPressOutside, true);
 
-  // Placed again once a frame while anything scrolls (a scroller's events come several a frame) or the viewport
-  // changes; a scroll inside the panel (its own list) moves nothing it is placed against.
+  // A menu is placed again once a frame while anything scrolls (a scroller's events come several a frame) or the viewport changes; a
+  // scroll inside the panel (its own list) moves nothing it is placed against. A card is placed once, as it opens: a scroll anywhere
+  // but in the card, or a resize, closes it instead.
   let frame = 0;
   const onLayout = (event?: Event) => {
-    if (frame !== 0 || panel.contains((event?.target as Node | null) ?? null)) return;
+    if (event?.type === 'scroll' && panel.contains((event.target as Node | null) ?? null)) return;
+    if (card) {
+      o.dismiss();
+      return;
+    }
+    if (frame !== 0) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
       if (!closed) place();

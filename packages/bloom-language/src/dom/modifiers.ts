@@ -186,6 +186,8 @@ export const ALIGN: Record<string, string> = {
 
 export function m$align(node: Node, v: Value<string>): BloomElement {
   const e = element(node);
+  // A hover card's own: how it lines up with its trigger, not its children's cross axis.
+  if (ownCall(e, 'align', [v])) return e;
   bindStyle(e, v, (a) => ({ 'align-items': ALIGN[a] ?? String(tokens.alignment[a] ?? a) }));
   return e;
 }
@@ -1653,6 +1655,11 @@ export const m$variant = /* @__PURE__ */ ownModifier('variant');
 export const m$selecting = /* @__PURE__ */ ownModifier('selecting');
 export const m$onToggle = /* @__PURE__ */ ownModifier('onToggle');
 export const m$revealOnHover = /* @__PURE__ */ ownModifier('revealOnHover');
+// A hover card's own (`hover-card.ts`).
+export const m$openDelay = /* @__PURE__ */ ownModifier('openDelay');
+export const m$closeDelay = /* @__PURE__ */ ownModifier('closeDelay');
+export const m$side = /* @__PURE__ */ ownModifier('side');
+export const m$padded = /* @__PURE__ */ ownModifier('padded');
 export const m$groupPosition = /* @__PURE__ */ ownModifier('groupPosition');
 export const m$mediaFit = /* @__PURE__ */ ownModifier('mediaFit');
 export const m$tail = /* @__PURE__ */ ownModifier('tail');

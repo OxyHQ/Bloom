@@ -65,6 +65,41 @@ the entrance plays once.
 Pass `openDelay` / `closeDelay` on the root to tune it; they do nothing on
 native.
 
+## In the Bloom language
+
+`HoverCard(trigger) { card }` is the same card for a `.bloom` module. The DOM draws it (`packages/bloom-language/src/dom/hover-card.ts`, on the
+panel the menus open in); Kotlin and Swift draw the trigger alone.
+
+```swift
+HoverCard(Avatar(user.avatar)) {
+  UserHoverCard(user.name, { username: user.handle, bio: user.bio, action: FollowButton(user.id) })
+}
+.openDelay(.fast)
+.side(.top)
+```
+
+- **When.** The pointer rests on the trigger for `.openDelay` (400 ms) before the card opens, and it stays `.closeDelay` (150 ms) after the pointer
+  leaves the trigger or the card: the same intent as the React card, one timer, so a pending open and a pending close never both fire. Keyboard
+  focus that is `:focus-visible` opens it after the same delay and leaving the trigger closes it; Escape closes it; Tab goes on to the next control. A
+  press on the trigger closes it and cancels a pending open: the press goes where it goes.
+- **One at a time, and never the page's.** Opening a card closes the one that was open. A press outside, a scroll anywhere but in the card, a resize, a
+  route change and the view going away close it. Nothing is laid over the page: no layer catches the wheel or a touch, no `inert`, no lock on the
+  body, so the page keeps its scroll, its clicks and its focus in the document, in a Deck panel's column and in a compact shell's alike.
+- **Placement.** Once, as it opens: below the trigger and centred on it, 8px away, flipped above when it does not fit and clamped 8px inside the
+  viewport (`.side`, `.align`). A card above its trigger hangs from its bottom edge, so one that grows when its data arrives grows away from the
+  trigger. It is out of flow: nothing moves under the page when it opens. It is not re-placed while the page scrolls, because a scroll closes it
+  (CSS anchor positioning would track the trigger; it is not used because the card closes first).
+- **Lazy.** The compiler gives the card as a function: it is built when the card opens, in a root of its own that is disposed after the card's exit, so
+  a feed of a hundred posts builds none, and its data loads on open. Draw `UserHoverCard` with `loading: true` until it lands: the skeleton has the
+  card's own geometry.
+- **Semantics.** A non-modal `dialog` named by `.label` ("Hover card"); the trigger's control says `aria-haspopup="dialog"` and `aria-expanded`, and
+  is described by the card (`aria-describedby`) while it is open. The 150 ms fade, scale and blur entrance is not played under reduced motion.
+- **Controlled.** `.presented($open)` binds whether it is open, and what showing and hiding writes: a card whose content closes it (it opened the
+  profile it previews) writes `open = false`.
+- **Touch.** A touch pointer opens nothing, and a device with no hovering pointer (`any-hover: none`) never opens one: a tap is a press, which the
+  element under the finger owns. Kotlin and Swift draw the trigger alone and never compose the card, as the app does without a hover card on a phone;
+  the node's own modifiers say nothing there, any other modifier on it is a problem naming it.
+
 ## `asChild` on native
 
 When the trigger's child is itself pressable, pass `asChild`. Without it the

@@ -101,6 +101,8 @@ export {
   StatBar,
 } from './display';
 export { AvatarGroup } from './avatar-group';
+export { HoverCard } from './hover-card';
+export { UserHoverCard } from './user-hover-card';
 export { AgentAvatarSelection } from './agent-avatar-selection';
 export { ImageMessage, MessageBubble, TypingBubble } from './chat';
 export { Markdown } from './markdown';

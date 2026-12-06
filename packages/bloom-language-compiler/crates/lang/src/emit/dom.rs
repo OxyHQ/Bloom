@@ -91,6 +91,9 @@ pub(crate) const NODES: &[&str] = &[
     "AgentAvatar",
     "AgentAvatarSelection",
     "AvatarGroup",
+    // A card that opens while the pointer rests on its trigger (`hover-card.ts`), and the profile it presents (`user-hover-card.ts`).
+    "HoverCard",
+    "UserHoverCard",
     "Card",
     "Image",
     "Video",
@@ -431,6 +434,11 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "selecting",
     "onToggle",
     "revealOnHover",
+    // A hover card's own.
+    "openDelay",
+    "closeDelay",
+    "side",
+    "padded",
     "groupPosition",
     "mediaFit",
     "tail",
@@ -2020,6 +2028,40 @@ impl Emitter<'_> {
                     }
                     let mut out = Frag::at(call.callee.span, name);
                     out.f(build.wrap("(", ")"));
+                    return Some(self.dev_at(call.callee.span, out));
+                }
+                // A hover card holds its trigger, built with the page, and its card, built when it opens: the card is one function, so a
+                // feed of a hundred posts builds none, and each opening builds it afresh under the chain's environment.
+                if ctor == "HoverCard"
+                    && let Some(first) = call.args.first()
+                {
+                    let trigger = match &provided {
+                        Some(entries) => {
+                            let (prelude, value) = self.dom_with_prelude(|this| this.dom_placed(&first.value));
+                            let provide = self.dom_import("$provide");
+                            let mut out = Frag::of(format!("{provide}({entries}, "));
+                            out.f(Self::dom_thunk(prelude, value)).s(")");
+                            out
+                        }
+                        None => self.dom_placed(&first.value),
+                    };
+                    let (prelude, card) = self.dom_with_prelude(|this| {
+                        let mut kids: Vec<Frag> =
+                            call.args[1..].iter().map(|a| this.dom_placed(&a.value)).collect();
+                        if let Some(trailing) = &call.trailing {
+                            kids.extend(this.dom_children(&trailing.body));
+                        }
+                        Frag::join(kids, ", ").wrap("[", "] as const")
+                    });
+                    let mut build = Self::dom_thunk(prelude, card);
+                    if let Some(entries) = &provided {
+                        let provide = self.dom_import("$provide");
+                        let mut wrapped = Frag::of(format!("() => {provide}({entries}, "));
+                        wrapped.f(build).s(")");
+                        build = wrapped;
+                    }
+                    let mut out = Frag::at(call.callee.span, name);
+                    out.f(Frag::join(vec![trigger, build], ", ").wrap("(", ")"));
                     return Some(self.dev_at(call.callee.span, out));
                 }
                 let mut values = Vec::new();
