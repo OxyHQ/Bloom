@@ -1,4 +1,4 @@
-//! The DOM renderer's app colours (`Color(hex:)`, `Color(red:green:blue:)`): the CSS string it paints.
+//! The DOM renderer's app colours (`Color(hex:)`, `Color(red:green:blue:)`, `Color(mix:with:by:)`): the CSS string it paints.
 
 use std::path::{Path, PathBuf};
 
@@ -52,4 +52,54 @@ fn an_app_colour_is_the_css_string_the_dom_paints() {
     let imports: Vec<&str> =
         js.lines().filter(|l| l.contains("from \"@oxy.so/bloom-language/dom\"")).collect();
     assert!(imports.iter().any(|l| l.contains("colorHex") && l.contains("colorRGB")), "{js}");
+}
+
+const MIX: &str = r##"
+public struct TrustBadge: View {
+  let score: Double
+  let tail: Color
+
+  var body: some View {
+    HStack {
+      Icon("shield").foreground(Color(mix: .muted, with: Color(hex: "#0095F6"), by: (score - 1) / 99))
+      Text("fixed").foreground(Color(mix: .muted, with: .primary, by: 0.25))
+      Text("fade").background(Color(mix: tail, with: Color(red: 1, green: 0, blue: 0), by: 0.5))
+    }
+  }
+}
+"##;
+
+#[test]
+fn a_mix_is_the_runtimes_color_mix_over_both_colours() {
+    let root = package(
+        "a_mix_is_the_runtimes_color_mix_over_both_colours",
+        &[("Package.bloom", MANIFEST), ("Sources/Settings/Badge.bloom", MIX)],
+    );
+    let out = build(&root, "Sources/Settings/Badge.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    // A role stays its token (the runtime turns it into its theme variable), a computed
+    // fraction is the runtime's to clamp; the DOM runtime's, never React's.
+    assert!(js.contains("colorMix(\"muted\", \"#0095f6\", (props.score - 1) / 99)"), "{js}");
+    assert!(js.contains("colorMix(\"muted\", \"primary\", 0.25)"), "{js}");
+    assert!(js.contains("colorMix(props.tail, \"#ff0000\", 0.5)"), "{js}");
+    assert!(!js.contains("@oxy.so/bloom-language\"") && !js.contains("/core\""), "{js}");
+    let imports: Vec<&str> =
+        js.lines().filter(|l| l.contains("from \"@oxy.so/bloom-language/dom\"")).collect();
+    assert!(imports.iter().any(|l| l.contains("colorMix")), "{js}");
+}
+
+#[test]
+fn react_does_not_draw_a_mix() {
+    let root = package(
+        "react_does_not_draw_a_mix",
+        &[("Package.bloom", MANIFEST), ("Sources/Settings/Badge.bloom", MIX)],
+    );
+    let out = build(&root, "Sources/Settings/Badge.bloom", &Options::default());
+    let messages: Vec<&str> = out.diagnostics.iter().map(|d| d.message.as_str()).collect();
+    assert!(
+        out.diagnostics.iter().all(|d| d.code == "B0960")
+            && messages.iter().any(|m| m.contains("the React renderer does not draw `Color(mix:with:by:)`")),
+        "{messages:#?}"
+    );
 }

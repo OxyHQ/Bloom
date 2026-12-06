@@ -43,11 +43,38 @@ error[B0502]: `blue:` is a fraction from 0 to 1, not 246
 help: a byte is the fraction 246 / 255, or write the colour as `Color(hex:)`
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#color
 
-error[B0207]: `Color(…)` takes `red:green:blue:` (and `opacity:`), or `hex:`
+error[B0207]: `Color(…)` takes `red:green:blue:` (and `opacity:`), `hex:`, or `mix:with:by:`
   --> check/color_init_args.bloom:10:28
    |
 10 |       Text("d").foreground(Color(white: 0.5))
    |                            ^^^^^ no such initializer
    |
-help: write `Color(red: 0.55, green: 0.36, blue: 0.96)` or `Color(hex: "#8b5cf6")`
+help: write `Color(red: 0.55, green: 0.36, blue: 0.96)`, `Color(hex: "#8b5cf6")` or `Color(mix: .muted, with: Color(hex: "#0095f6"), by: 0.5)`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#color
+
+error[B0502]: `by:` is a fraction from 0 to 1, not 1.5
+  --> check/color_init_args.bloom:12:67
+   |
+12 |       Text("f").foreground(Color(mix: .muted, with: .primary, by: 1.5))
+   |                                                                   ^^^ outside 0 to 1
+   |
+help: write the share of the second colour, from 0 (the first colour) to 1 (the second)
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#color
+
+error[B0502]: `Color(mix:with:by:)` takes color tokens, and `.nope` is not one
+  --> check/color_init_args.bloom:13:54
+   |
+13 |       Text("g").foreground(Color(mix: .muted, with: .nope, by: 0.5))
+   |                                                      ^^^^ not a token of this set
+   |
+help: write one of the color tokens
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#color
+
+error[B0207]: `Color(…)` takes `red:green:blue:` (and `opacity:`), `hex:`, or `mix:with:by:`
+  --> check/color_init_args.bloom:14:28
+   |
+14 |       Text("h").foreground(Color(mix: .muted, with: .primary))
+   |                            ^^^^^ no such initializer
+   |
+help: write `Color(red: 0.55, green: 0.36, blue: 0.96)`, `Color(hex: "#8b5cf6")` or `Color(mix: .muted, with: Color(hex: "#0095f6"), by: 0.5)`
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#color
