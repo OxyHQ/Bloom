@@ -186,7 +186,6 @@ pub const TOKEN_PARAMS: &[TokenParam] = &[
     TokenParam { label: "topToolbar.titleReveal(titleReveal)", constructor: "TopToolbar", call: "TopToolbar().titleReveal(@)", sets: &["titleReveal"], tokens: &[], opacity: false },
     TokenParam { label: "bottomBar.style(style: bottomBarStyle)", constructor: "BottomBar", call: "BottomBar().style(@)", sets: &["bottomBarStyle"], tokens: &[], opacity: false },
     TokenParam { label: "action.tint(tint: engagementTone)", constructor: "Action", call: "Action().tint(@)", sets: &["engagementTone"], tokens: &[], opacity: false },
-    TokenParam { label: "deckParts.axis(axis)", constructor: "DeckParts", call: "DeckParts().axis(@)", sets: &["axis"], tokens: &[], opacity: false },
     TokenParam { label: "actionBar.size(size: controlSize)", constructor: "ActionBar", call: "ActionBar().size(@)", sets: &["controlSize"], tokens: &[], opacity: false },
     TokenParam { label: "actionBar.axis(axis)", constructor: "ActionBar", call: "ActionBar().axis(@)", sets: &["axis"], tokens: &[], opacity: false },
     TokenParam { label: "actionBar.tint(tint: engagementBarTone)", constructor: "ActionBar", call: "ActionBar().tint(@)", sets: &["engagementBarTone"], tokens: &[], opacity: false },

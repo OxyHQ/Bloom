@@ -3,15 +3,15 @@
 // The Deck is `.bloom` (its state, its columns, its header, its add slot); what is here is what only a pointer, a key or the scroll can do:
 //
 // - `DeckRow`: the row the panels sit in, scrolling along itself (no bar), that scrolls a new panel into view once when told to.
-// - `DeckPanel`: a panel, the shared card (`Card`, `.pinned(false)`, clipped, the frame Gemies' shell draws) at the width its state says.
-// - `DeckSeparator`: the divider after a panel, `role="separator"`: a drag, or the arrow keys, resize the panel before it.
+// - `DeckPanel`: a column of the row at the width its state says, holding one card or, while an engagement panel is open on it, two with a gap between.
+// - `DeckPart`: one card of a column (the shared card: `Card`, `.pinned(false)`, clipped, the frame Gemies' shell draws).
+// - `DeckSeparator`, `DeckPartSeparator`: the handle between two columns, or between the two cards of one (`role="separator"`; a drag or the arrow keys resize).
 // - `DeckHandle`: the grip that moves a panel: a drag (the others make way), or the arrow keys, Home and End.
 //
 // Nothing is measured except while a gesture runs: the layout is the stylesheet's (widths are tokens, the row is a flex row), and a drag writes the one
 // width it is changing. The result of a gesture is handed back (`onResize(width)`, `onMove(index)`) for the state to hold.
 
 import { bind, el, type Child, insert } from './core';
-import { DropZones } from './deck-drop';
 import { Card } from './display';
 import type { BloomElement } from './nodes';
 import { $r, $v, onCleanup, type Value } from './reactive';
@@ -27,8 +27,6 @@ const NUDGE_FAST = 64;
 /** How near the row's edge a dragged panel starts scrolling it, and the most it scrolls per frame. */
 const EDGE = 48;
 const EDGE_STEP = 24;
-/** The height of a panel's header, along which a dragged panel reorders instead of splitting, in points. */
-const HEADER_BAND = 72;
 /** The time a panel takes to come or go (the sheet's `380ms`), in milliseconds. */
 const CLOSE_MS = 380;
 /** A panel's size is the sheet's again: no inline box left from a gesture, and no transition for the frame it takes to hand the size over. */
@@ -57,41 +55,48 @@ function announce(row: Element, text: string): void {
   live.textContent = text;
 }
 
+
+/**
+ * What goes leaves a picture of itself: a child of `holder` with class `kind` that the state took away (its element is removed, not moved: a reorder takes it out and puts it
+ * back, and it is connected again when the records are delivered) is replaced by an inert clone that narrows and fades (the sheet's, `[data-closing]`) and is let go at the
+ * end of the transition. Under reduced motion nothing stays. The size a thing comes and goes with is the sheet's; this only keeps its place while it goes.
+ */
+function ghosts(holder: HTMLElement, kind: string): void {
+  if (typeof MutationObserver === 'undefined') return;
+  const watch = new MutationObserver((records) => {
+    for (const record of records)
+      for (const node of record.removedNodes) {
+        if (!(node instanceof HTMLElement) || !node.classList.contains(kind) || node.isConnected || node.classList.contains('bl-deck-ghost')) continue;
+        if (prefersReducedMotion()) continue;
+        const ghost = node.cloneNode(true) as HTMLElement;
+        ghost.classList.add('bl-deck-ghost');
+        ghost.setAttribute('aria-hidden', 'true');
+        ghost.setAttribute('inert', '');
+        const after = record.previousSibling && record.previousSibling.parentNode === holder ? record.previousSibling.nextSibling : holder.firstChild;
+        holder.insertBefore(ghost, after);
+        void ghost.offsetWidth;
+        ghost.dataset.closing = '';
+        let gone = false;
+        const done = () => {
+          if (gone) return;
+          gone = true;
+          ghost.remove();
+        };
+        ghost.addEventListener('transitionend', (event) => (event.propertyName === 'flex-basis' || event.propertyName === 'flex-grow') && done());
+        setTimeout(done, CLOSE_MS + 120);
+      }
+  });
+  watch.observe(holder, { childList: true });
+  onCleanup(() => watch.disconnect());
+}
+
 /** `DeckRow { panels }`: the panels side by side; wider than the window, it scrolls along itself, with no bar. `.revealPanel(id, key)` brings that panel into view, once per key. */
 export function DeckRow(...children: Child[]): BloomElement {
   const e: BloomElement = el('div', 'bl-deck-row');
   e.setAttribute('role', 'group');
   insert(e, children);
   let revealed: string | undefined;
-  // A panel the state took away goes out as it came in: the row keeps its picture (a clone, inert) in its place while it narrows and fades, then lets it go. A panel that
-  // only moved (a reorder takes it out and puts it back) is connected again when the records are delivered and is left alone; under reduced motion nothing stays.
-  if (typeof MutationObserver !== 'undefined') {
-    const watch = new MutationObserver((records) => {
-      for (const record of records)
-        for (const node of record.removedNodes) {
-          if (!(node instanceof HTMLElement) || !node.classList.contains('bl-deck-panel') || node.isConnected || node.classList.contains('bl-deck-ghost')) continue;
-          if (prefersReducedMotion()) continue;
-          const ghost = node.cloneNode(true) as HTMLElement;
-          ghost.classList.add('bl-deck-ghost');
-          ghost.setAttribute('aria-hidden', 'true');
-          ghost.setAttribute('inert', '');
-          const after = record.previousSibling && record.previousSibling.parentNode === e ? record.previousSibling.nextSibling : e.firstChild;
-          e.insertBefore(ghost, after);
-          void ghost.offsetWidth;
-          ghost.dataset.closing = '';
-          let gone = false;
-          const done = () => {
-            if (gone) return;
-            gone = true;
-            ghost.remove();
-          };
-          ghost.addEventListener('transitionend', (event) => event.propertyName === 'flex-basis' && done());
-          setTimeout(done, CLOSE_MS + 120);
-        }
-    });
-    watch.observe(e, { childList: true });
-    onCleanup(() => watch.disconnect());
-  }
+  ghosts(e, 'bl-deck-panel');
   e.$own = {
     ...e.$own,
     revealPanel: (id: Value<string | null | undefined>, key: Value<string | null | undefined>) =>
@@ -120,8 +125,6 @@ export function DeckRow(...children: Child[]): BloomElement {
     // The room between the panels and from the window's edge, and the panels' corners: the Deck's tokens (`--bl-panel-gap`, `--bl-panel-radius`).
     deckGap: (v: Value<number>) => bind(v, (g) => e.style.setProperty('--bl-panel-gap', `${g}px`)),
     deckRadius: (v: Value<number>) => bind(v, (r) => e.style.setProperty('--bl-panel-radius', `${r}px`)),
-    // Panels that come to rest with their start edge at the row's (`proximity`: only when a scroll ends near one).
-    deckSnap: (v: Value<boolean> = true) => bind(v, (on) => (on ? (e.dataset.deckSnap = '') : delete e.dataset.deckSnap)),
   };
   return e;
 }
@@ -136,15 +139,16 @@ export function DeckAdd(...children: Child[]): BloomElement {
   return e;
 }
 
-/** `DeckPanel { screen }`: a panel of the Deck: the shared card at `.panelWidth(w)` (between `.resizeRange`), `.deckActive()` ringed. */
+/**
+ * `DeckPanel { parts }`: a column of the Deck at `.panelWidth(w)` (between `.resizeRange`): one card, or two with a gap between while an engagement panel is open on it.
+ * `.deckAppearance(.plain)` takes the cards' fill off. A card that goes (a part closed) leaves an inert picture of itself that narrows and fades while the
+ * other takes its room; one that comes does the same the other way (the stylesheet's, `@starting-style`).
+ */
 export function DeckPanel(...children: Child[]): BloomElement {
-  const e = Card(...children);
-  e.classList.add('bl-deck-panel');
+  const e: BloomElement = el('section', 'bl-deck-panel');
   e.setAttribute('role', 'region');
-  const card = e.$own ?? {};
-  (card.pinned as (v: boolean) => void)(false);
-  (card.clipped as (v: boolean) => void)(true);
-  (card.elevation as (v: string) => void)('none');
+  insert(e, children);
+  ghosts(e, 'bl-deck-part');
   let low = 0;
   let high = Number.POSITIVE_INFINITY;
   let wanted = 0;
@@ -160,8 +164,9 @@ export function DeckPanel(...children: Child[]): BloomElement {
     else e.style.removeProperty('--bl-pmax');
   };
   e.$own = {
-    ...card,
+    ...e.$own,
     panelId: (v: Value<string>) => bind(v, (id) => (e.dataset.deckId = id)),
+    deckAppearance: (v: Value<string>) => bind(v, (a) => (e.dataset.appearance = String(a))),
     panelWidth: (v: Value<number>) =>
       bind(v, (w) => {
         wanted = Number(w);
@@ -202,8 +207,8 @@ export function DeckSeparator(): BloomElement {
   e.setAttribute('role', 'separator');
   e.setAttribute('aria-orientation', 'vertical');
   e.tabIndex = 0;
-  const grip = el('span', 'bl-deck-separator-grip');
-  e.appendChild(grip);
+  e.appendChild(gripStrip());
+  grip(e, 'x');
   let low = 0;
   let high = Number.POSITIVE_INFINITY;
   let commit: ((width: number) => void) | undefined;
@@ -329,7 +334,6 @@ export function DeckHandle(): BloomElement {
   let name = '';
   let id = '';
   let move: ((index: number) => void) | undefined;
-  let split: ((target: string, edge: string) => void) | undefined;
   const place = () => {
     const panel = e.closest<HTMLElement>('.bl-deck-panel');
     const row = panel?.parentElement ?? null;
@@ -366,48 +370,11 @@ export function DeckHandle(): BloomElement {
         frame: number;
         lastX: number;
         lastY: number;
-        /** The zones on the panel the pointer is over, and the one it is on. */
-        zones?: DropZones;
       }
     | undefined;
-  /** The panel (not the dragged one) the pointer is over, if any: by where the panels are at rest, so a panel that makes way for a reorder is not lost from under the pointer. */
-  const over = (d: NonNullable<typeof drag>): HTMLElement | undefined => {
-    const scrolled = d.row.scrollLeft - d.startScroll;
-    return d.panels.find((p, i) => {
-      if (i === d.from) return false;
-      const r = d.rects[i]!;
-      // The zones are in the panel's body: along the header's band a drag reorders (the grip is there), below it the drag is a split.
-      return d.lastX >= r.left - scrolled && d.lastX <= r.right - scrolled && d.lastY >= r.top + HEADER_BAND && d.lastY <= r.bottom;
-    });
-  };
-  /** The zones follow the pointer: on the panel it is over, none elsewhere. Over a panel's body the others stay where they are (nothing makes way). */
-  const zones = (d: NonNullable<typeof drag>) => {
-    const panel = over(d);
-    if (d.zones && d.zones.panel !== panel) {
-      d.zones.destroy();
-      d.zones = undefined;
-    }
-    const dragged = d.panels[d.from]!;
-    for (const p of d.panels) {
-      if (p === dragged) continue;
-      if (panel) {
-        // Instantly: the zone's geometry is read from the panel, which must be where it rests.
-        p.style.transition = 'none';
-        p.style.transform = '';
-      } else p.style.transition = prefersReducedMotion() ? 'none' : `transform ${MOVE_MS}ms ease`;
-    }
-    if (panel && !d.zones) d.zones = new DropZones(panel, getComputedStyle(panel).direction === 'rtl');
-    d.zones?.update({ clientX: d.lastX, clientY: d.lastY });
-    dragged.style.opacity = d.zones?.active ? '0.6' : '';
-    return panel !== undefined;
-  };
   const shift = (d: NonNullable<typeof drag>, dx: number) => {
     const dragged = d.panels[d.from]!;
     dragged.style.transform = `translateX(${dx}px)`;
-    if (zones(d)) {
-      d.target = d.from;
-      return;
-    }
     const centre = d.rects[d.from]!.left + d.rects[d.from]!.width / 2 + dx;
     let best = d.from;
     let distance = Number.POSITIVE_INFINITY;
@@ -429,13 +396,11 @@ export function DeckHandle(): BloomElement {
   };
   const clear = (d: NonNullable<typeof drag>) => {
     cancelAnimationFrame(d.frame);
-    d.zones?.destroy();
     d.row.removeAttribute('data-deck-reordering');
     for (const p of d.panels) {
       p.style.transform = '';
       p.style.transition = '';
       p.style.zIndex = '';
-      p.style.opacity = '';
     }
   };
   const end = (cancelled: boolean) => {
@@ -446,14 +411,6 @@ export function DeckHandle(): BloomElement {
     window.removeEventListener('keydown', escape, true);
     window.removeEventListener('blur', cancel);
     window.removeEventListener('resize', cancel);
-    // Let go over a zone: the panel is split into the other (its state does it), no landing.
-    const zone = d.zones?.active;
-    const into = d.zones?.panel.dataset.deckId;
-    if (!cancelled && zone && into) {
-      clear(d);
-      split?.(into, zone);
-      return;
-    }
     if (cancelled || d.target === d.from) return clear(d);
     // Lands in its slot, then the state holds it.
     const dragged = d.panels[d.from]!;
@@ -552,99 +509,119 @@ export function DeckHandle(): BloomElement {
     onMove: (handler: (index: number) => void) => {
       move = handler;
     },
-    // A panel let go over a zone of another: the other's id and the edge (`start`, `end`, `top`, `bottom`).
-    onSplit: (handler: (target: string, edge: string) => void) => {
-      split = handler;
-    },
   };
   return e;
 }
 
-/** The smallest a part of a split panel is dragged to, in points. */
-const PART_MIN = 120;
-
 /**
- * `DeckParts { parts and dividers }`: the screens of one panel, side by side or one over the other (`.axis(.horizontal | .vertical)`; a row of parts under a
- * panel narrower than 520 points stacks, by the stylesheet's container query: the axis answers to the panel's width, nothing is measured).
+ * `DeckPart { screen }`: one card of a panel: the shared card, clipped (`.pinned(false)`), a bounded box that holds its screen's own scroller. It shares the column with the
+ * other by its weight (`.partWeight(n)`, 1 each). `.partTransient()` marks an engagement panel (it is not saved, and its divider cannot take it taller than its content).
  */
-export function DeckParts(...children: Child[]): BloomElement {
-  const e: BloomElement = el('div', 'bl-deck-parts');
-  insert(e, children);
+export function DeckPart(...children: Child[]): BloomElement {
+  const e = Card(...children);
+  e.classList.add('bl-deck-part');
+  const card = e.$own ?? {};
+  (card.pinned as (v: boolean) => void)(false);
+  (card.clipped as (v: boolean) => void)(true);
+  (card.elevation as (v: string) => void)('none');
   e.$own = {
-    ...e.$own,
-    axis: (v: Value<string>) => bind(v, (axis) => (e.dataset.axis = String(axis))),
+    ...card,
+    panelId: (v: Value<string>) => bind(v, (id) => (e.dataset.deckPart = String(id))),
+    partWeight: (v: Value<number>) => bind(v, (w) => e.style.setProperty('--bl-part-w', String(Math.max(0.01, Number(w))))),
+    partTransient: (v: Value<boolean> = true) =>
+      bind(v, (on) => {
+        if (on) e.dataset.transient = '';
+        else delete e.dataset.transient;
+      }),
   };
   return e;
 }
 
-/** `DeckPart { screen }`: one screen of a split panel, a bounded box that shares the panel by its weight (`.panelWidth` is not it: `.partWeight(n)`). */
-export function DeckPart(...children: Child[]): BloomElement {
-  const e: BloomElement = el('div', 'bl-deck-part');
-  insert(e, children);
-  e.$own = {
-    ...e.$own,
-    panelId: (v: Value<string>) => bind(v, (id) => (e.dataset.deckPart = String(id))),
-    partWeight: (v: Value<number>) => bind(v, (w) => (e.style.flex = `${Math.max(0.01, Number(w))} 1 0`)),
-  };
-  return e;
+/** What a part is least tall, from the sheet (an engagement panel 128, a screen 224), and what an engagement panel is most: its content's. */
+function partLimits(part: HTMLElement): { min: number; max: number } {
+  const min = Number.parseFloat(getComputedStyle(part).minHeight) || 0;
+  if (!part.hasAttribute('data-transient')) return { min, max: Number.POSITIVE_INFINITY };
+  // Its content is as tall as the card plus what its scrollers hold beyond their box: it is not taller than that (a short list leaves it where it is).
+  const beyond = Math.max(0, ...[...part.querySelectorAll<HTMLElement>('.bl-scroll, .bl-vlist')].map((s) => s.scrollHeight - s.clientHeight));
+  return { min, max: Math.max(min, part.getBoundingClientRect().height + beyond) };
 }
 
 /**
- * `DeckPartSeparator()`: the divider between two parts of a split panel (`role="separator"`; its orientation is the panel's axis': a line across a stack, a line
- * down a row). A drag, or the arrow keys, trade room between the part before it and the part after it (the pair keeps its total, neither goes under 120
- * points); `.onResizePair(before, after)` receives the two sizes, which are the parts' new weights.
+ * `DeckPartSeparator()`: the handle between the two cards of a split panel, in the gap (`role="separator"`, `aria-orientation="horizontal"`): the same grip as a column's,
+ * on a strip 20 across that straddles the gap. A drag, or the arrow keys (Up and Down 16, Shift 64, Home and End), trade height between the card before it and the one
+ * after it: the pair keeps its total, each stays within its limits (an engagement panel is never taller than its content). `.onResizePair(before, after)`
+ * receives the two heights, which become the parts' weights.
  */
 export function DeckPartSeparator(): BloomElement {
   const e: BloomElement = el('div', 'bl-deck-part-separator');
   e.setAttribute('role', 'separator');
+  e.setAttribute('aria-orientation', 'horizontal');
   e.tabIndex = 0;
-  e.appendChild(el('span', 'bl-deck-separator-grip'));
+  e.appendChild(gripStrip());
   let commit: ((before: number, after: number) => void) | undefined;
-  const horizontal = () => e.parentElement?.dataset.axis === 'horizontal' && getComputedStyle(e.parentElement).flexDirection === 'row';
   const pair = (): { a: HTMLElement; b: HTMLElement } | undefined => {
     const a = e.previousElementSibling;
     const b = e.nextElementSibling;
     return a instanceof HTMLElement && b instanceof HTMLElement && a.classList.contains('bl-deck-part') && b.classList.contains('bl-deck-part') ? { a, b } : undefined;
   };
-  const size = (n: HTMLElement) => (horizontal() ? n.getBoundingClientRect().width : n.getBoundingClientRect().height);
-  const set = (p: { a: HTMLElement; b: HTMLElement }, first: number, second: number) => {
-    p.a.style.flex = `${first} 1 0`;
-    p.b.style.flex = `${second} 1 0`;
+  const height = (n: HTMLElement) => n.getBoundingClientRect().height;
+  /** The least and most the first of the pair may be: its own limits and what the second leaves of the total. */
+  const range = (p: { a: HTMLElement; b: HTMLElement }, total: number) => {
+    const first = partLimits(p.a);
+    const second = partLimits(p.b);
+    return { low: Math.max(first.min, total - second.max), high: Math.min(first.max, total - second.min) };
   };
-  const sync = (first: number) => {
-    e.setAttribute('aria-orientation', horizontal() ? 'vertical' : 'horizontal');
+  const weight = (n: HTMLElement) => Number.parseFloat(n.style.getPropertyValue('--bl-part-w')) || 1;
+  /** The two heights as the weights the state will hold (the pair keeps its share of the column), so what is written while it drags is what stays. */
+  const set = (p: { a: HTMLElement; b: HTMLElement }, first: number, second: number, share: number) => {
+    p.a.style.setProperty('--bl-part-w', String((share * first) / (first + second)));
+    p.b.style.setProperty('--bl-part-w', String((share * second) / (first + second)));
+  };
+  const settle = (p: { a: HTMLElement; b: HTMLElement }) => {
+    for (const n of [p.a, p.b]) n.style.transition = 'none';
+    requestAnimationFrame(() => requestAnimationFrame(() => [p.a, p.b].forEach((n) => (n.style.transition = ''))));
+  };
+  const sync = (first: number, low: number, high: number) => {
     e.setAttribute('aria-valuenow', String(Math.round(first)));
-    e.setAttribute('aria-valuemin', String(PART_MIN));
+    e.setAttribute('aria-valuemin', String(Math.round(low)));
+    e.setAttribute('aria-valuemax', String(Math.round(high)));
   };
-  let drag: { pointer: number; start: number; first: number; total: number; a: HTMLElement; b: HTMLElement; flex: [string, string] } | undefined;
+  let drag: { pointer: number; start: number; first: number; total: number; low: number; high: number; share: number; a: HTMLElement; b: HTMLElement; kept: [string, string] } | undefined;
   const finish = (cancelled: boolean) => {
     if (!drag) return;
-    const { a, b, flex } = drag;
-    const first = size(a);
-    const second = size(b);
+    const { a, b, kept } = drag;
+    const first = height(a);
+    const second = height(b);
     drag = undefined;
     e.removeAttribute('data-dragging');
+    e.closest('.bl-deck-row')?.removeAttribute('data-deck-resizing');
     if (cancelled) {
-      a.style.flex = flex[0];
-      b.style.flex = flex[1];
-    } else commit?.(first, second);
+      a.style.setProperty('--bl-part-w', kept[0]);
+      b.style.setProperty('--bl-part-w', kept[1]);
+    } else {
+      commit?.(first, second);
+      settle({ a, b });
+    }
   };
+  grip(e, 'y');
   e.addEventListener('pointerdown', (event) => {
     const p = pair();
     if (event.button !== 0 || !event.isPrimary || !p || drag) return;
     event.preventDefault();
     e.setPointerCapture?.(event.pointerId);
-    const first = size(p.a);
-    drag = { pointer: event.pointerId, start: horizontal() ? event.clientX : event.clientY, first, total: first + size(p.b), a: p.a, b: p.b, flex: [p.a.style.flex, p.b.style.flex] };
+    const first = height(p.a);
+    const total = first + height(p.b);
+    const { low, high } = range(p, total);
+    drag = { pointer: event.pointerId, start: event.clientY, first, total, low, high, share: weight(p.a) + weight(p.b), a: p.a, b: p.b, kept: [p.a.style.getPropertyValue('--bl-part-w'), p.b.style.getPropertyValue('--bl-part-w')] };
     e.setAttribute('data-dragging', '');
-    sync(first);
+    e.closest('.bl-deck-row')?.setAttribute('data-deck-resizing', '');
+    sync(first, low, high);
   });
   e.addEventListener('pointermove', (event) => {
     if (!drag || event.pointerId !== drag.pointer) return;
-    const at = (horizontal() ? event.clientX : event.clientY) - drag.start;
-    const first = clamp(drag.first + at, PART_MIN, drag.total - PART_MIN);
-    set(drag, first, drag.total - first);
-    sync(first);
+    const first = clamp(drag.first + event.clientY - drag.start, drag.low, drag.high);
+    set(drag, first, drag.total - first, drag.share);
+    sync(first, drag.low, drag.high);
   });
   e.addEventListener('pointerup', (event) => {
     if (drag && event.pointerId === drag.pointer) finish(false);
@@ -652,26 +629,30 @@ export function DeckPartSeparator(): BloomElement {
   for (const name of ['pointercancel', 'lostpointercapture'] as const) e.addEventListener(name, () => finish(name === 'pointercancel'));
   e.addEventListener('focus', () => {
     const p = pair();
-    if (p) sync(size(p.a));
+    if (!p) return;
+    const first = height(p.a);
+    const { low, high } = range(p, first + height(p.b));
+    sync(first, low, high);
   });
   e.addEventListener('keydown', (event) => {
     const p = pair();
     if (!p || drag) return;
-    const along = horizontal() ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
     const step = event.shiftKey ? NUDGE_FAST : NUDGE;
-    const first = size(p.a);
-    const total = first + size(p.b);
+    const first = height(p.a);
+    const total = first + height(p.b);
+    const { low, high } = range(p, total);
     let next: number | undefined;
-    if (event.key === along[0]) next = first - step;
-    else if (event.key === along[1]) next = first + step;
-    else if (event.key === 'Home') next = PART_MIN;
-    else if (event.key === 'End') next = total - PART_MIN;
+    if (event.key === 'ArrowUp') next = first - step;
+    else if (event.key === 'ArrowDown') next = first + step;
+    else if (event.key === 'Home') next = low;
+    else if (event.key === 'End') next = high;
     if (next === undefined) return;
     event.preventDefault();
-    next = clamp(next, PART_MIN, total - PART_MIN);
-    set(p, next, total - next);
-    sync(next);
+    next = clamp(next, low, high);
+    set(p, next, total - next, weight(p.a) + weight(p.b));
+    sync(next, low, high);
     commit?.(next, total - next);
+    settle(p);
   });
   e.$own = {
     ...e.$own,
@@ -682,4 +663,28 @@ export function DeckPartSeparator(): BloomElement {
       bind(v, (l) => (l == null ? e.removeAttribute('aria-label') : e.setAttribute('aria-label', l))),
   };
   return e;
+}
+
+/** The strip a handle is on, and the grip it shows (15 by 25, three lines) while the pointer is on it, the keyboard is on it or it drags. */
+function gripStrip(): HTMLElement {
+  const strip = el('span', 'bl-deck-separator-grip');
+  const handle = el('span', 'bl-deck-grip');
+  for (let i = 0; i < 3; i++) handle.appendChild(el('span', 'bl-deck-grip-line'));
+  strip.appendChild(handle);
+  return strip;
+}
+
+/** While the pointer is over a handle the grip follows it along the edge, kept 13 from its ends (the kit's `--bloom-grip-position`). */
+function grip(handle: HTMLElement, axis: 'x' | 'y'): void {
+  handle.addEventListener('pointerenter', () => handle.addEventListener('pointermove', follow));
+  handle.addEventListener('pointerleave', () => handle.removeEventListener('pointermove', follow));
+  function follow(event: Event): void {
+    const strip = handle.querySelector<HTMLElement>('.bl-deck-separator-grip');
+    if (!strip) return;
+    const r = strip.getBoundingClientRect();
+    const e = event as PointerEvent;
+    const length = axis === 'y' ? r.width : r.height;
+    const at = axis === 'y' ? e.clientX - r.left : e.clientY - r.top;
+    strip.style.setProperty('--bl-grip-position', `${clamp(at, 13, Math.max(13, length - 13))}px`);
+  }
 }

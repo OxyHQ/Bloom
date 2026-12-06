@@ -727,11 +727,6 @@ type svgIconChecks = [
   Expect<'svgIcon: the universal modifiers', Universal<View<'SVGIcon'>>>,
 ];
 
-type deckPartsChecks = [
-  Expect<'deckParts: the universal modifiers', Universal<View<'DeckParts'>>>,
-  Expect<"deckParts.axis(axis)", Ok<At<View<'DeckParts'>['axis'], '0'>, S['axis']>>,
-];
-
 type deckPartChecks = [
   Expect<'deckPart: the universal modifiers', Universal<View<'DeckPart'>>>,
 ];

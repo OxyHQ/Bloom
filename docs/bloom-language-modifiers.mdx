@@ -474,7 +474,7 @@ Lays the children out along `horizontal` or `vertical`, over the constructor's o
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [axis](bloom-language-tokens.mdx#axis)
 - Signature: `.axis(value: Axis)`
-- Taken by: [stack](bloom-language-nodes.mdx#stack), [buttonGroup](bloom-language-nodes.mdx#buttongroup), [divider](bloom-language-nodes.mdx#divider), [deckParts](bloom-language-nodes.mdx#deckparts), [actionBar](bloom-language-nodes.mdx#actionbar), [card](bloom-language-nodes.mdx#card), [scrollArea](bloom-language-nodes.mdx#scrollarea), [scrollSurface](bloom-language-nodes.mdx#scrollsurface), [resizeHandle](bloom-language-nodes.mdx#resizehandle), [choiceList](bloom-language-nodes.mdx#choicelist), [mapControls](bloom-language-nodes.mdx#mapcontrols), [orderStatusTimeline](bloom-language-nodes.mdx#orderstatustimeline)
+- Taken by: [stack](bloom-language-nodes.mdx#stack), [buttonGroup](bloom-language-nodes.mdx#buttongroup), [divider](bloom-language-nodes.mdx#divider), [actionBar](bloom-language-nodes.mdx#actionbar), [card](bloom-language-nodes.mdx#card), [scrollArea](bloom-language-nodes.mdx#scrollarea), [scrollSurface](bloom-language-nodes.mdx#scrollsurface), [resizeHandle](bloom-language-nodes.mdx#resizehandle), [choiceList](bloom-language-nodes.mdx#choicelist), [mapControls](bloom-language-nodes.mdx#mapcontrols), [orderStatusTimeline](bloom-language-nodes.mdx#orderstatustimeline)
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
 - `axis` tokens: `'horizontal'`, `'vertical'`
 
@@ -1860,12 +1860,6 @@ Clips what it draws to its bounds, rounded by its corner (SwiftUI's `clipped()`)
 - Parameters: a value
 - Taken by: [deckRow](bloom-language-nodes.mdx#deckrow)
 
-### `deckSnap`
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value (optional)
-- Taken by: [deckRow](bloom-language-nodes.mdx#deckrow)
-
 ### `partWeight`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
@@ -1878,11 +1872,17 @@ Clips what it draws to its bounds, rounded by its corner (SwiftUI's `clipped()`)
 - Parameters: a value
 - Taken by: [deckPartSeparator](bloom-language-nodes.mdx#deckpartseparator)
 
-### `onSplit`
+### `deckAppearance`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
-- Taken by: [deckHandle](bloom-language-nodes.mdx#deckhandle)
+- Taken by: [deckPanel](bloom-language-nodes.mdx#deckpanel)
+
+### `partTransient`
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value (optional)
+- Taken by: [deckPart](bloom-language-nodes.mdx#deckpart)
 
 ### `leadingView`
 

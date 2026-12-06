@@ -923,10 +923,10 @@ export interface ValueModifiers {
   panelGrow: boolean;
   deckGap: number;
   deckRadius: number;
-  deckSnap: boolean;
   partWeight: number;
   onResizePair: (before: number, after: number) => void;
-  onSplit: (target: string, edge: string) => void;
+  deckAppearance: string;
+  partTransient: boolean;
   leadingView: readonly Child[];
   selected: boolean | AnyBinding;
   highlighted: boolean;
@@ -3858,13 +3858,13 @@ export class Node {
   onResizePair(value: (before: number, after: number) => void): Node {
     return this.set('onResizePair', value);
   }
-  /** A panel's grip let go over a zone of another panel: that panel's id and the edge. */
-  onSplit(value: (target: string, edge: string) => void): Node {
-    return this.set('onSplit', value);
+  /** A Deck panel's cards: `solid` (the card's fill) or `plain` (none). */
+  deckAppearance(value: string): Node {
+    return this.set('deckAppearance', value);
   }
-  /** A Deck's panels come to rest at the row's start edge. */
-  deckSnap(value = true): Node {
-    return this.set('deckSnap', value);
+  /** An engagement panel of a Deck: not saved, never taller than its content. */
+  partTransient(value = true): Node {
+    return this.set('partTransient', value);
   }
   /** A Deck row brings the panel `id` into view once for each different `key`. */
   revealPanel(id: string | undefined, key: string | undefined): Node {

@@ -25,7 +25,7 @@ const check = (n, ok, d = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${n}${ok
 const panels = (p) => p.evaluate(() => [...document.querySelectorAll('.bl-deck-row > .bl-deck-panel')].map((c) => {
   const r = c.getBoundingClientRect(); const s = getComputedStyle(c);
   const sc = [...c.querySelectorAll('.bl-scroll')].find((e) => e.scrollHeight > e.clientHeight);
-  return { id: c.dataset.deckId, left: Math.round(r.left), top: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), radius: s.borderTopLeftRadius, title: c.querySelector('.bl-top-toolbar-title-line')?.textContent, scrollTop: sc ? Math.round(sc.scrollTop) : null, inner: sc ? [sc.scrollHeight, sc.clientHeight] : null };
+  return { id: c.dataset.deckId, left: Math.round(r.left), top: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), radius: getComputedStyle(c.querySelector('.bl-deck-part') ?? c).borderTopLeftRadius, title: c.querySelector('.bl-top-toolbar-title-line')?.textContent, scrollTop: sc ? Math.round(sc.scrollTop) : null, inner: sc ? [sc.scrollHeight, sc.clientHeight] : null };
 }));
 const fresh = async (w, h) => {
   const ctx = await b.newContext({ viewport: { width: w, height: h } });
@@ -132,32 +132,85 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1200]]) {
   await ctx.close();
 }
 
-// ---- add, close, the panel's menu (F5)
+// ---- add, the settings of a panel, remove
 {
   const { p, ctx } = await fresh(1280, 800);
+  const gear = (n) => p.locator('.bl-deck-panel:not(.bl-deck-ghost) button[aria-label="Panel settings"]').nth(n);
   await p.getByText('Add panel').click(); await p.waitForTimeout(80);
   const growing = (await panels(p)).at(-1);
   await p.waitForTimeout(1300);
   const added = await panels(p);
-  check(`a new panel comes in from nothing (${growing?.w}px at 80 ms, then ${(await panels(p)).at(-1)?.w})`, growing && growing.w < 300 && (await panels(p)).at(-1).w === 390, JSON.stringify(growing));
-  check('Add panel adds one at the end', added.length === 4 && added[3].id === 'deck-0' || added.length === 4, JSON.stringify(added.map((c) => c.id)));
+  check(`a new panel comes in from nothing (${growing?.w}px at 80 ms, then ${added.at(-1)?.w})`, growing && growing.w < 300 && added.at(-1).w === 390, JSON.stringify(growing));
+  check('Add panel adds one at the end', added.length === 4, JSON.stringify(added.map((c) => c.id)));
   const row = await p.evaluate(() => { const r = document.querySelector('.bl-deck-row'); const c = [...document.querySelectorAll('.bl-deck-panel')].at(-1).getBoundingClientRect(); const b = r.getBoundingClientRect(); return { scrollLeft: Math.round(r.scrollLeft), visible: c.left >= b.left - 1 && c.right <= b.right + 1 }; });
   check('the new panel is scrolled into view', row.scrollLeft > 0 && row.visible, JSON.stringify(row));
-  await p.locator('.bl-deck-panel:not(.bl-deck-ghost) [aria-label="Panel settings"]').nth(1).click(); await p.waitForTimeout(300);
-  const items = await p.locator('[role="menuitem"]').allTextContents();
-  check('the panel menu has move, reset and close', ['Move to the start', 'Move to the end', 'Reset width and history', 'Close panel'].every((t) => items.some((i) => i.includes(t))), JSON.stringify(items));
-  await p.getByRole('menuitem', { name: 'Move to the start' }).click(); await p.waitForTimeout(400);
-  check('"Move to the start" moves the panel', (await ids(p))[0] === added[1].id, JSON.stringify(await ids(p)));
-  await p.locator('.bl-deck-panel:not(.bl-deck-ghost) [aria-label="Panel settings"]').first().click(); await p.waitForTimeout(300);
-  const n0 = (await panels(p)).length;
-  await p.getByRole('menuitem', { name: 'Close panel' }).click(); await p.waitForTimeout(150);
+  // The settings: a dialog.
+  await gear(1).click(); await p.waitForTimeout(400);
+  const dialog = await p.evaluate(() => { const d = document.querySelector('[role="dialog"]'); return d ? { text: d.textContent, switches: d.querySelectorAll('[role="switch"], input[type="checkbox"]').length } : null; });
+  check('the gear opens the panel\'s settings: Allow resizing, the appearance (Surface), Reset, Remove', dialog !== null && ['Allow resizing', 'Surface', 'Reset panel settings', 'Remove panel'].every((w) => dialog.text.includes(w)), JSON.stringify(dialog));
+  const handles = async () => p.locator('.bl-deck-separator').count();
+  const h0 = await handles();
+  await p.getByRole('dialog').locator('[role="switch"], input[type="checkbox"]').first().click(); await p.waitForTimeout(300);
+  check('Allow resizing off takes the panel\'s handle away', (await handles()) === h0 - 1, `${h0} -> ${await handles()}`);
+  await p.getByRole('dialog').getByText('Remove panel').click(); await p.waitForTimeout(150);
   const going = await p.evaluate(() => { const c = document.querySelector('.bl-deck-ghost[data-closing]'); return c ? Math.round(c.getBoundingClientRect().width) : null; });
-  check(`a closing panel narrows and is still there at 150 ms (${going}px)`, going !== null && going < 390, String(going));
-  await p.waitForTimeout(700);
-  check('the picture of the closed panel is gone', (await p.locator('.bl-deck-ghost').count()) === 0);
-  check('\"Close panel\" takes the panel away', (await panels(p)).length === n0 - 1, JSON.stringify(await ids(p)));
-  for (let i = 0; i < 2; i++) { await p.waitForTimeout(500); await p.locator('.bl-deck-panel:not(.bl-deck-ghost) [aria-label="Panel settings"]').first().click(); await p.waitForTimeout(250); await p.getByRole('menuitem', { name: 'Close panel' }).click(); await p.waitForTimeout(700); }
-  check('the last panel stays', (await panels(p)).length === 1, JSON.stringify(await ids(p)));
+  check(`a panel that goes narrows and is still there at 150 ms (${going}px)`, going !== null && going < 390, String(going));
+  await p.waitForTimeout(800);
+  check('the picture of the removed panel is gone and the panel with it', (await p.locator('.bl-deck-ghost').count()) === 0 && (await panels(p)).length === 3, JSON.stringify(await ids(p)));
+  for (let i = 0; i < 2; i++) {
+    await p.waitForTimeout(500); await gear(0).click(); await p.waitForTimeout(400);
+    await p.getByRole('dialog').getByText('Remove panel').click(); await p.waitForTimeout(900);
+  }
+  check('the last panel stays (its Remove is off)', (await panels(p)).length === 1, JSON.stringify(await ids(p)));
+  await ctx.close();
+}
+
+// ---- an engagement panel: a screen opened under a panel's own, in a card of its own, with a gap and a handle between (measured on Mention's original)
+{
+  const { p, ctx } = await fresh(1920, 1000);
+  const cards = (n) => p.evaluate((n) => [...document.querySelectorAll('.bl-deck-row > .bl-deck-panel:not(.bl-deck-ghost)')][n].querySelectorAll(':scope > .bl-deck-part:not(.bl-deck-ghost)') && [...[...document.querySelectorAll('.bl-deck-row > .bl-deck-panel:not(.bl-deck-ghost)')][n].querySelectorAll(':scope > .bl-deck-part:not(.bl-deck-ghost)')].map((c) => { const r = c.getBoundingClientRect(); return { left: Math.round(r.left), top: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), radius: getComputedStyle(c).borderTopLeftRadius, title: c.querySelector('.bl-top-toolbar-title-line')?.textContent, close: !!c.querySelector('button[aria-label="Close"]'), grip: !!c.querySelector('.bl-deck-handle') }; }), n);
+  const before = await cards(1);
+  check('a panel is one card', before.length === 1 && before[0].h === 984, JSON.stringify(before));
+  await p.locator('.bl-deck-panel').nth(1).getByText('Open split').click(); await p.waitForTimeout(1000);
+  let two = await cards(1);
+  check('the screen opens under the panel\'s own: two cards, one over the other, the same width', two.length === 2 && two[0].left === two[1].left && two[0].w === two[1].w && two[1].top > two[0].top, JSON.stringify(two));
+  check('8 between them, each 28 round, heights equal (what is left shared)', two[1].top - (two[0].top + two[0].h) === 8 && two.every((c) => c.radius === '28px') && Math.abs(two[0].h - two[1].h) <= 1 && two[0].h + 8 + two[1].h === 984, JSON.stringify(two));
+  check('the panel\'s own toolbar keeps the grip and the settings; the engagement panel has a close and no grip', two[0].grip && !two[0].close && two[1].close && !two[1].grip, JSON.stringify(two));
+  const sep = p.locator('.bl-deck-part-separator').first();
+  const sr = await sep.boundingBox();
+  check('the handle is a separator, horizontal, a strip 20 high across the gap, as wide as the panel', (await sep.getAttribute('role')) === 'separator' && (await sep.getAttribute('aria-orientation')) === 'horizontal', String(await sep.getAttribute('aria-orientation')));
+  const strip = await p.evaluate(() => { const s = document.querySelector('.bl-deck-part-separator > .bl-deck-separator-grip').getBoundingClientRect(); const g = document.querySelector('.bl-deck-part-separator .bl-deck-grip'); return { top: Math.round(s.top), h: Math.round(s.height), w: Math.round(s.width), grip: Math.round(g.getBoundingClientRect().width) + 'x' + Math.round(g.getBoundingClientRect().height) }; });
+  check(`strip 20 high centred on the gap (${strip.top}, ${strip.h}), the grip 25 by 15`, strip.h === 20 && strip.top === two[0].top + two[0].h - 6 && strip.w === two[0].w && strip.grip === '25x15', JSON.stringify(strip));
+  const opacity = async () => p.evaluate(() => getComputedStyle(document.querySelector('.bl-deck-part-separator .bl-deck-grip')).opacity);
+  check('the grip is hidden at rest', (await opacity()) === '0', await opacity());
+  await p.mouse.move(two[0].left + 100, two[0].top + two[0].h + 4); await p.waitForTimeout(300);
+  check('and shows while the pointer is on the strip', (await opacity()) === '1', await opacity());
+  // drag
+  await p.mouse.down(); await p.mouse.move(two[0].left + 100, two[0].top + two[0].h + 4 - 120, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(300);
+  let moved = await cards(1);
+  check(`dragging the handle trades height between the cards (${two.map((c) => c.h).join('+')} -> ${moved.map((c) => c.h).join('+')})`, moved[0].h < two[0].h - 100 && moved[0].h + moved[1].h === two[0].h + two[1].h, JSON.stringify(moved));
+  await p.mouse.move(two[0].left + 100, moved[0].top + moved[0].h + 4); await p.mouse.down(); await p.mouse.move(two[0].left + 100, 0, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(300);
+  moved = await cards(1);
+  check(`it stops at the least of the card (224): ${moved[0].h}`, moved[0].h === 224, JSON.stringify(moved));
+  await sep.focus(); await p.keyboard.press('ArrowDown'); await p.waitForTimeout(150);
+  check('the arrow keys move it by 16', (await cards(1))[0].h === 240, String((await cards(1))[0].h));
+  await p.keyboard.press('End'); await p.waitForTimeout(150);
+  const end = await cards(1);
+  check(`End gives the first card all it may have: the other keeps its least (128): ${end[1].h}`, end[1].h <= 130 && end[1].h >= 126, JSON.stringify(end));
+  // another one: the open one shows it instead
+  await p.locator('.bl-deck-panel').nth(1).locator('.bl-deck-part').first().getByText('Open split').click(); await p.waitForTimeout(600);
+  check('opening another instead of closing shows it in the same card (never a third)', (await cards(1)).length === 2, JSON.stringify(await cards(1)));
+  // close: the card goes out and the other takes the room back
+  await p.locator('.bl-deck-panel').nth(1).locator('button[aria-label="Close"]').click(); await p.waitForTimeout(150);
+  const ghost = await p.evaluate(() => { const g = document.querySelector('.bl-deck-part.bl-deck-ghost[data-closing]'); return g ? Math.round(g.getBoundingClientRect().height) : null; });
+  check(`closing: the card is still there narrowing at 150 ms (${ghost}px)`, ghost !== null, String(ghost));
+  await p.waitForTimeout(800);
+  const back = await cards(1);
+  check('and the panel\'s own takes all its room back', back.length === 1 && back[0].h === 984 && (await p.locator('.bl-deck-part.bl-deck-ghost').count()) === 0, JSON.stringify(back));
+  // not saved
+  await p.locator('.bl-deck-panel').nth(1).getByText('Open split').click(); await p.waitForTimeout(800);
+  await p.reload(); await p.waitForSelector('.bl-deck-panel'); await p.waitForTimeout(600);
+  check('an engagement panel is not saved with the Deck', (await cards(1)).length === 1, JSON.stringify(await cards(1)));
   await ctx.close();
 }
 
@@ -200,82 +253,15 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1300], [1280, 500]]) {
   await ctx.close();
 }
 
-// ---- split: drop zones, parts, the divider between them (F4)
-{
-  const { p, ctx } = await fresh(1920, 1000);
-  const parts = () => p.evaluate(() => [...document.querySelectorAll('.bl-deck-row > .bl-deck-panel')].map((c) => ({ id: c.dataset.deckId, axis: c.querySelector('.bl-deck-parts')?.dataset.axis, parts: [...c.querySelectorAll('.bl-deck-part')].map((q) => { const r = q.getBoundingClientRect(); return { left: Math.round(r.left), top: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), title: q.querySelector('.bl-top-toolbar-title-line')?.textContent }; }) })));
-  const [a, b] = await panels(p);
-  const handle = p.locator('.bl-deck-handle').first(); const hb = await handle.boundingBox();
-  await p.mouse.move(hb.x + 10, hb.y + 10); await p.mouse.down();
-  // Over the body of the second panel, in the middle: the zones show, none is the pointer's.
-  await p.mouse.move(b.left + b.w / 2, b.top + b.h / 2, { steps: 8 }); await p.waitForTimeout(250);
-  let zs = await p.evaluate(() => [...document.querySelectorAll('.bl-deck-zone')].map((z) => [z.dataset.edge, z.dataset.stage, z.textContent]));
-  check('over a panel\'s body four zones show with their labels, grown, none active', zs.length === 4 && zs.every((z) => z[1] === 'grown') && zs.some((z) => z[2] === 'Add bottom split'), JSON.stringify(zs));
-  const rest = await p.evaluate(() => [...document.querySelectorAll('.bl-deck-panel')].slice(1).map((c) => c.style.transform));
-  check('over a body the other panels stay where they are (a split, not a reorder)', rest.every((x) => x === ''), JSON.stringify(rest));
-  // Near the bottom edge: that zone is active, the dragged panel is translucent, nothing makes way.
-  await p.mouse.move(b.left + b.w / 2, b.top + b.h - 60, { steps: 6 }); await p.waitForTimeout(250);
-  zs = await p.evaluate(() => [...document.querySelectorAll('.bl-deck-zone')].map((z) => [z.dataset.edge, z.dataset.stage]));
-  check('on the bottom zone it is active, the others grown', JSON.stringify(zs.find((z) => z[0] === 'bottom')) === '["bottom","active"]' && zs.filter((z) => z[1] === 'grown').length === 3, JSON.stringify(zs));
-  const dragged = await p.evaluate(() => document.querySelector('.bl-deck-panel').style.opacity);
-  check('the dragged panel is translucent over a zone', dragged === '0.6', dragged);
-  const geo = await p.evaluate(() => { const z = document.querySelector('.bl-deck-zone[data-edge="bottom"]'); const r = z.getBoundingClientRect(); const pr = z.closest('.bl-deck-panel').getBoundingClientRect(); return { bottomGap: Math.round(pr.bottom - r.bottom), w: Math.round(r.width), pw: Math.round(pr.width), radius: getComputedStyle(z).borderRadius }; });
-  check('the active zone is on the panel\'s bottom edge, 20 round', geo.bottomGap < 40 && geo.w > geo.pw * 0.5 && geo.radius === '20px', JSON.stringify(geo));
-  await p.mouse.up(); await p.waitForTimeout(600);
-  let ps = await parts();
-  check('letting go over the zone stacks the panel under the other', ps.length === 2 && ps[0].parts.length === 2 && ps[0].axis === 'vertical' && ps[0].parts[0].left === ps[0].parts[1].left && ps[0].parts[1].top > ps[0].parts[0].top, JSON.stringify(ps));
-  check('the two screens fill the panel and each has its own title', ps[0].parts[0].h > 300 && ps[0].parts[1].h > 300 && ps[0].parts.map((x) => x.title).join() === 'List,Home', JSON.stringify(ps[0].parts));
-  check('no zone is left on the page', (await p.locator('.bl-deck-zone').count()) === 0);
-  // The divider between the parts.
-  const sep = p.locator('.bl-deck-part-separator').first();
-  check('the divider is a separator', (await sep.getAttribute('role')) === 'separator', '');
-  const sb = await sep.boundingBox(); const before = ps[0].parts.map((x) => x.h);
-  await p.mouse.move(sb.x + 100, sb.y + 0.5); await p.mouse.down(); await p.mouse.move(sb.x + 100, sb.y - 120, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(300);
-  ps = await parts();
-  check(`dragging the divider trades room between the parts (${before.join('+')} -> ${ps[0].parts.map((x) => x.h).join('+')})`, ps[0].parts[0].h < before[0] - 100 && Math.abs(ps[0].parts[0].h + ps[0].parts[1].h - before[0] - before[1]) <= 2, JSON.stringify(ps[0].parts));
-  await sep.focus(); await p.keyboard.press('Home'); await p.waitForTimeout(150);
-  ps = await parts();
-  check('Home takes the part to its least (120)', Math.abs(ps[0].parts[0].h - 120) <= 2, String(ps[0].parts[0].h));
-  await p.keyboard.press('ArrowDown'); await p.waitForTimeout(150);
-  ps = await parts();
-  check('the arrow keys move it by 16', Math.abs(ps[0].parts[0].h - 136) <= 2, String(ps[0].parts[0].h));
-  const weights = ps[0].parts.map((x) => x.h);
-  await p.reload(); await p.waitForSelector('.bl-deck-panel'); await p.waitForTimeout(600);
-  ps = await parts();
-  check('the split and its sizes come back', ps.length === 2 && ps[0].parts.length === 2 && Math.abs(ps[0].parts[0].h - weights[0]) <= 3, JSON.stringify(ps[0].parts));
-  // The part's own menu takes it out.
-  await p.locator('.bl-deck-panel:not(.bl-deck-ghost) [aria-label="Screen settings"]').first().click(); await p.waitForTimeout(250);
-  await p.getByRole('menuitem', { name: 'Move out to its own panel' }).click(); await p.waitForTimeout(500);
-  ps = await parts();
-  check('"Move out to its own panel" makes it a panel again', ps.length === 3 && ps.every((x) => x.parts.length === 1), JSON.stringify(ps.map((x) => x.parts.length)));
-  // Side by side, by the menu; stacked when the panel is narrow.
-  await p.locator('.bl-deck-panel:not(.bl-deck-ghost) [aria-label="Panel settings"]').first().click(); await p.waitForTimeout(250);
-  await p.getByRole('menuitem', { name: 'Split beside' }).click(); await p.waitForTimeout(500);
-  ps = await parts();
-  const wide = ps[0].parts[0].w;
-  check('"Split beside" puts the screens side by side in a panel wide enough', ps[0].axis === 'horizontal' && ps[0].parts[0].top === ps[0].parts[1].top && ps[0].parts[1].left > ps[0].parts[0].left, JSON.stringify(ps[0]));
-  await p.setViewportSize({ width: 1280, height: 800 }); await p.waitForTimeout(500);
-  const narrow = await p.evaluate(() => { const c = document.querySelector('.bl-deck-panel'); return { w: Math.round(c.getBoundingClientRect().width), dir: getComputedStyle(c.querySelector('.bl-deck-parts')).flexDirection }; });
-  check(`under 520 the same panel stacks its screens (${narrow.w} wide: ${narrow.dir})`, narrow.w < 520 && narrow.dir === 'column', JSON.stringify(narrow));
-  // The keyboard way to stack: the menu.
-  await p.setViewportSize({ width: 1920, height: 1000 }); await p.waitForTimeout(400);
-  const count = (await parts()).length;
-  await p.locator('.bl-deck-panel:not(.bl-deck-ghost) [aria-label="Panel settings"]').nth(1).click(); await p.waitForTimeout(250);
-  await p.getByRole('menuitem', { name: 'Stack under the previous panel' }).click(); await p.waitForTimeout(500);
-  ps = await parts();
-  check('"Stack under the previous panel" joins it to the one before', ps.length === count - 1 && ps[0].parts.length >= 3, JSON.stringify(ps.map((x) => x.parts.length)));
-  await ctx.close();
-}
-
 // ---- reduced motion: a panel closes at once
 {
   const ctx = await b.newContext({ viewport: { width: 1920, height: 1000 }, reducedMotion: 'reduce' });
   const p = await ctx.newPage();
   await p.goto(url); await p.waitForSelector('.bl-deck-panel'); await p.waitForTimeout(500);
   const n = (await panels(p)).length;
-  await p.locator('.bl-deck-panel:not(.bl-deck-ghost) [aria-label="Panel settings"]').first().click(); await p.waitForTimeout(250);
-  await p.getByRole('menuitem', { name: 'Close panel' }).click(); await p.waitForTimeout(120);
-  check('under reduced motion a closing panel is gone at once', (await panels(p)).length === n - 1, String((await panels(p)).length));
+  await p.locator('.bl-deck-panel:not(.bl-deck-ghost) button[aria-label="Panel settings"]').first().click(); await p.waitForTimeout(400);
+  await p.getByRole('dialog').getByText('Remove panel').click(); await p.waitForTimeout(150);
+  check('under reduced motion a removed panel is gone at once', (await panels(p)).length === n - 1 && (await p.locator('.bl-deck-ghost').count()) === 0, String((await panels(p)).length));
   await ctx.close();
 }
 
