@@ -10,8 +10,28 @@ export const PROGRESSIVE_EDGE_STOPS = [
   [1, 0],
 ] as const;
 
-export function progressiveEdgeMask(direction: 'top' | 'bottom'): string {
-  const stops = PROGRESSIVE_EDGE_STOPS.map(([position, opacity]) => {
+/**
+ * The top toolbar's edge effect lives inside the toolbar's own box (owner decision, 2026-12: it starts at the
+ * screen's top edge, behind the status bar and the camera cut-out, and ends exactly where the toolbar's row
+ * ends, with no tail past it). So the top edge has no tail (the bottom edge keeps `PROGRESSIVE_EDGE_LENGTH`
+ * below its box) and its ramp is a smoothstep, flat where it starts and where it ends, so that arriving at
+ * nothing on the row's foot is not a visible line. `[position, covered opacity]`, 17 stops from the covered
+ * edge, rounded to 4 places as `EdgeScrim`'s are.
+ */
+export const PROGRESSIVE_TOP_EDGE_TAIL = 0;
+export const PROGRESSIVE_TOP_EDGE_STOPS: ReadonlyArray<readonly [number, number]> = Array.from(
+  { length: 17 },
+  (_, i) => {
+    const t = i / 16;
+    return [t, Math.round((1 - t * t * (3 - 2 * t)) * 1e4) / 1e4] as const;
+  },
+);
+
+export function progressiveEdgeMask(
+  direction: 'top' | 'bottom',
+  edgeStops: ReadonlyArray<readonly [number, number]> = PROGRESSIVE_EDGE_STOPS,
+): string {
+  const stops = edgeStops.map(([position, opacity]) => {
     // A tall status/navigation region stays covered. Only its reading edge fades.
     const remaining = Number(((1 - position) * PROGRESSIVE_EDGE_LENGTH).toFixed(2));
     const stop = position === 1 ? '100%' : `max(${position * 100}%, calc(100% - ${remaining}px))`;
@@ -20,15 +40,39 @@ export function progressiveEdgeMask(direction: 'top' | 'bottom'): string {
   return `linear-gradient(to ${direction === 'top' ? 'bottom' : 'top'}, ${stops.join(', ')})`;
 }
 
+/**
+ * The top toolbar's blur mask: its box is the toolbar's border box (status inset included), the ramp is the box's
+ * last `min(48px, box)` and what is above the ramp stays covered. The ramp ends at the box's bottom edge.
+ */
+export function progressiveTopEdgeMask(): string {
+  return progressiveEdgeMask('top', PROGRESSIVE_TOP_EDGE_STOPS);
+}
+
+/**
+ * The scrolling foreground under the top toolbar: clear over the toolbar's box except its last `min(48px, box)`,
+ * where it comes back on the same smoothstep as the blur mask and is whole exactly at the box's foot
+ * (`--bl-reading-top` is the toolbar's border-box height). Nothing of it reaches past the row.
+ */
+export function topEdgeForegroundMask(): string {
+  const box = 'var(--bl-reading-top, 0px)';
+  const stops = PROGRESSIVE_TOP_EDGE_STOPS.map(([position, covered]) => {
+    const remaining = Number((1 - position).toFixed(4));
+    const at = remaining === 0 ? box : `calc(${box} - var(--bl-top-edge-ramp) * ${remaining})`;
+    return `rgba(0,0,0,${Number((1 - covered).toFixed(4))}) ${at}`;
+  });
+  return `linear-gradient(to bottom,${stops.join(',')})`;
+}
+
 /** Fade the scrolling foreground alone. The wallpaper underneath keeps its colour and position. */
-export function readingEdgeStyles(top: string, bottom: string): string {
+export function readingEdgeStyles(top: string, bottom: string, topMask?: string): string {
   const mask = (edge: string) => {
+    if (edge === 'top' && topMask !== undefined) return topMask;
     const size = `var(--bl-reading-${edge}, 0px)`;
     return `linear-gradient(to ${edge === 'top' ? 'bottom' : 'top'},transparent ${size},#000 calc(${size} + ${PROGRESSIVE_EDGE_LENGTH}px))`;
   };
   return `
     :where(.bl-top-toolbar-viewport,.bl-bottom-toolbar-viewport,[data-bloom-reading-content]) { --bl-foreground-top-mask: linear-gradient(#000,#000); --bl-foreground-bottom-mask: linear-gradient(#000,#000) }
-    ${top} { --bl-foreground-top-mask: ${mask('top')} }
+    ${top} { ${topMask === undefined ? '' : `--bl-top-edge-ramp: min(${PROGRESSIVE_EDGE_LENGTH}px, var(--bl-reading-top, 0px)); `}--bl-foreground-top-mask: ${mask('top')} }
     ${bottom} { --bl-foreground-bottom-mask: ${mask('bottom')} }
     ${top}, ${bottom} {
       -webkit-mask-image: var(--bl-foreground-top-mask, linear-gradient(#000,#000)),var(--bl-foreground-bottom-mask, linear-gradient(#000,#000));

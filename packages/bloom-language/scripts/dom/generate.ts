@@ -22,8 +22,11 @@
 import {
   PROGRESSIVE_EDGE_LENGTH,
   PROGRESSIVE_EDGE_RADIUS,
+  PROGRESSIVE_TOP_EDGE_TAIL,
   progressiveEdgeMask,
+  progressiveTopEdgeMask,
   readingEdgeStyles,
+  topEdgeForegroundMask,
 } from '../../../../src/design-tokens/progressive-edge';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -302,10 +305,11 @@ const componentRules = (structureOnly = false) =>
       readingEdgeStyles(
         '.bl-top-toolbar-screen:has(> .bl-top-toolbar:not([data-presentation="bar"],[data-presentation="navigation"],[data-scroll-edge="none"])) > .bl-top-toolbar-viewport',
         '.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"]:not([data-bottom-toolbar-scroll-edge="none"]) > .bl-bottom-toolbar-viewport',
+        topEdgeForegroundMask(),
       ),
     ),
     minify(
-      `.bl-top-toolbar,.bl-screen-bottom-toolbar{--bl-reading-transition:${PROGRESSIVE_EDGE_LENGTH}px;--bl-progressive-edge-radius:${PROGRESSIVE_EDGE_RADIUS}px}.bl-top-toolbar{--bl-progressive-edge-mask:${progressiveEdgeMask('top')}}.bl-screen-bottom-toolbar{--bl-progressive-edge-mask:${progressiveEdgeMask('bottom')}}`,
+      `.bl-top-toolbar,.bl-screen-bottom-toolbar{--bl-progressive-edge-radius:${PROGRESSIVE_EDGE_RADIUS}px}.bl-top-toolbar{--bl-reading-transition:${PROGRESSIVE_TOP_EDGE_TAIL}px;--bl-progressive-edge-mask:${progressiveTopEdgeMask()}}.bl-screen-bottom-toolbar{--bl-reading-transition:${PROGRESSIVE_EDGE_LENGTH}px;--bl-progressive-edge-mask:${progressiveEdgeMask('bottom')}}`,
     ),
     // Bloom's one web material: a surface's tint over its backdrop, frosted, with its edge light.
     minify(surfaceMaterialCss('.bl-material', 'var(--bl-fill)')),
