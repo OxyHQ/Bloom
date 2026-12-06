@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use bloom_lang::{Options, Renderer, compile};
 
 const SHELL: &str = include_str!("../../../../bloom-ui/Sources/AppShell/AppShell.bloom");
+const DECK: &str = include_str!("../../../../bloom-ui/Sources/Deck/Deck.bloom");
 
 /// The shell compiled on a thread with a main thread's stack: the checker recurses deep on a long file and a test thread's 2 MiB is not enough in
 /// a debug build (the build's pool and `bloom dev web`'s watcher have 8 MiB).
@@ -22,12 +23,15 @@ fn package(name: &str) -> PathBuf {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom-app-shell").join(name);
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("Sources/Shell")).unwrap();
+    std::fs::create_dir_all(root.join("Sources/Deck")).unwrap();
+    // The shell draws the Deck as its first panel's neighbour (`import Deck`): the two modules, as BloomUI declares them.
     std::fs::write(
         root.join("Package.bloom"),
-        "let package = Package(\n  name: \"Bench\",\n  platforms: [.web],\n  targets: [\n    .module(\"Shell\"),\n  ]\n)\n",
+        "let package = Package(\n  name: \"Bench\",\n  platforms: [.web],\n  targets: [\n    .module(\"Shell\", dependencies: [\"Deck\"]),\n    .module(\"Deck\"),\n  ]\n)\n",
     )
     .unwrap();
     std::fs::write(root.join("Sources/Shell/AppShell.bloom"), SHELL).unwrap();
+    std::fs::write(root.join("Sources/Deck/Deck.bloom"), DECK).unwrap();
     root
 }
 
@@ -39,8 +43,8 @@ fn the_app_shell_draws_on_the_dom() {
         Options { renderer: Renderer::Dom, platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     let out = compiled(path, options);
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    // The side columns (bounded, sticky, and the framed context card) and the Deck are hidden, and shown again from `lg`; the bar is hidden from it.
-    assert_eq!(out.code.matches("(v) => v.hidden(false))").count(), 5, "{}", out.code);
+    // The side columns (bounded, sticky, and the framed context card) are hidden, and shown again from `lg`; the bar is hidden from it. The Deck is not hidden by a variant: below `lg` it is never made.
+    assert_eq!(out.code.matches("(v) => v.hidden(false))").count(), 4, "{}", out.code);
     assert!(out.code.contains("\"lg\", (v) => v.hidden())"), "{}", out.code);
     // One shell, two presentations: the style only changes the columns' widths and where they sit.
     assert!(out.code.contains("\"centered\""), "{}", out.code);
@@ -49,14 +53,11 @@ fn the_app_shell_draws_on_the_dom() {
     assert!(out.code.contains("m$pinned(Card(m$grow("), "{}", out.code);
 }
 
-const DECK: &str = include_str!("../../../../bloom-ui/Sources/Deck/Deck.bloom");
-
 /// BloomUI's `Deck` (ADR 0009): the row, a card for each panel at its width, the divider and the grip, with the panel's own history and toolbar controls.
 #[test]
 fn the_deck_draws_its_row_panels_dividers_and_grips() {
     let root = package("deck");
-    std::fs::write(root.join("Sources/Shell/Deck.bloom"), DECK).unwrap();
-    let path = root.join("Sources/Shell/Deck.bloom");
+    let path = root.join("Sources/Deck/Deck.bloom");
     let options =
         Options { renderer: Renderer::Dom, platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     let out = std::thread::Builder::new()
