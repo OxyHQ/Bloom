@@ -1,8 +1,9 @@
 /** @jest-environment jsdom */
+export {};
 // A claim lives as long as the owner that builds its screen, and a test has no owner to end it: each test gets the runtime afresh, with no claim of another on the page.
 let m$colorPreset: typeof import('../index').m$colorPreset;
 let m$seed: typeof import('../index').m$seed;
-let Text: typeof import('../index').Text;
+let Label: typeof import('../index').Text;
 let VStack: typeof import('../index').VStack;
 let root: typeof import('../reactive').root;
 
@@ -11,7 +12,7 @@ const scopeOf = (e: Element) => e.getAttribute('data-bloom-scope');
 
 /** `#root > app (blue) > panel > screen host`, the screen's own view built in an owner the test ends. */
 function shell(panelClass: string, screenColour: (view: HTMLElement) => HTMLElement) {
-  const app = m$colorPreset(VStack(Text('shell')), 'blue') as HTMLElement;
+  const app = m$colorPreset(VStack(Label('shell')), 'blue') as HTMLElement;
   const own = scopeOf(app)!;
   document.getElementById('root')!.appendChild(app);
   const panel = document.createElement('div');
@@ -23,14 +24,14 @@ function shell(panelClass: string, screenColour: (view: HTMLElement) => HTMLElem
   let end = () => {};
   root((dispose) => {
     end = dispose;
-    host.appendChild(screenColour(Text('screen') as HTMLElement));
+    host.appendChild(screenColour(Label('screen') as HTMLElement));
   });
   return { app, own, panel, end: () => end() };
 }
 
 beforeEach(() => {
   jest.resetModules();
-  ({ m$colorPreset, m$seed, Text, VStack } = require('../index'));
+  ({ m$colorPreset, m$seed, Text: Label, VStack } = require('../index'));
   ({ root } = require('../reactive'));
   document.head.innerHTML = '';
   document.body.innerHTML = '<div id="root"></div>';
@@ -92,7 +93,7 @@ describe("a screen's colour as the tree is now", () => {
       (view) => m$colorPreset(view, 'rose') as HTMLElement,
     );
     // A view between the app and the panel that has a colour of its own.
-    const middle = m$colorPreset(VStack(Text('middle')), 'teal') as HTMLElement;
+    const middle = m$colorPreset(VStack(Label('middle')), 'teal') as HTMLElement;
     app.appendChild(middle);
     middle.appendChild(panel);
     await settle();
