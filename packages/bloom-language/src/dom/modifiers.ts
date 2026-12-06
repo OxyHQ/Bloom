@@ -85,6 +85,19 @@ export function colorRGB(red: number, green: number, blue: number, opacity = 1):
   return `#${byte(red)}${byte(green)}${byte(blue)}${opacity >= 1 ? '' : byte(opacity)}`;
 }
 
+/**
+ * `Color(mix: a, with: b, by: t)` of a `.bloom` file: `a` mixed toward `b` by the fraction `t`
+ * (0 is `a`, 1 is `b`, clamped), as CSS's `color-mix(in srgb, …)`. Either colour is a role (kept
+ * as its theme variable, so the mix follows the scheme and the preset) or any CSS colour, another
+ * mix included; the browser does the maths when it paints, nothing is measured here.
+ */
+export function colorMix(a: string, b: string, by: number): string {
+  const share = Number.isNaN(by) ? 0 : Math.min(1, Math.max(0, by));
+  // Two decimals of a percent are far below what a pixel shows, and keep float noise out of the CSS.
+  const keep = Number(((1 - share) * 100).toFixed(2));
+  return `color-mix(in srgb, ${color(a) ?? 'transparent'} ${keep}%, ${color(b) ?? 'transparent'})`;
+}
+
 const ALL: readonly string[] = ['top', 'right', 'bottom', 'left'];
 export const EDGES: Record<string, readonly string[]> = {
   all: ['top', 'right', 'bottom', 'left'],

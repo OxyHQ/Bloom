@@ -1,6 +1,6 @@
-// `Color(hex:)` and `Color(red:green:blue:opacity:)` of a `.bloom` file: an app colour, React's
+// `Color(hex:)`, `Color(red:green:blue:opacity:)` and `Color(mix:with:by:)` (DOM) of a `.bloom` file: an app colour, React's
 // token (`colorHex` / `colorRGB`) or the DOM renderer's CSS string, from the same channels.
-import { colorHex as domColorHex, colorRGB as domColorRGB } from '../dom/modifiers';
+import { colorHex as domColorHex, colorMix, colorRGB as domColorRGB } from '../dom/modifiers';
 import { colorHex, colorRGB } from '../tokens';
 
 describe('Color(hex:) and Color(red:green:blue:opacity:)', () => {
@@ -30,5 +30,36 @@ describe('Color(hex:) and Color(red:green:blue:opacity:)', () => {
     expect(domColorRGB(0.55, 0.36, 0.96)).toBe('#8c5cf5');
     expect(domColorRGB(1, 1, 1, 0.5)).toBe('#ffffff80');
     expect(domColorHex('#F5F5F5')).toBe('#f5f5f5');
+  });
+});
+
+describe('Color(mix:with:by:) on the DOM', () => {
+  it('is a CSS srgb mix that keeps a role as its theme variable', () => {
+    expect(colorMix('muted', '#0095f6', 0.25)).toBe(
+      'color-mix(in srgb, var(--muted-foreground) 75%, #0095f6)',
+    );
+  });
+
+  it('is the first colour at 0 and the second at 1', () => {
+    expect(colorMix('#ff0000', '#0000ff', 0)).toBe('color-mix(in srgb, #ff0000 100%, #0000ff)');
+    expect(colorMix('#ff0000', '#0000ff', 1)).toBe('color-mix(in srgb, #ff0000 0%, #0000ff)');
+  });
+
+  it('clamps a computed fraction, and reads NaN as 0', () => {
+    expect(colorMix('primary', 'white', 2)).toBe('color-mix(in srgb, var(--primary) 0%, #ffffff)');
+    expect(colorMix('primary', 'white', -1)).toBe(
+      'color-mix(in srgb, var(--primary) 100%, #ffffff)',
+    );
+    expect(colorMix('primary', 'white', Number.NaN)).toBe(
+      'color-mix(in srgb, var(--primary) 100%, #ffffff)',
+    );
+  });
+
+  it('keeps the share free of float noise, and mixes a mix', () => {
+    expect(colorMix('muted', 'primary', 1 / 3)).toBe(
+      'color-mix(in srgb, var(--muted-foreground) 66.67%, var(--primary))',
+    );
+    const inner = colorMix('surface', 'primary', 0.1);
+    expect(colorMix(inner, '#fff', 0.5)).toBe(`color-mix(in srgb, ${inner} 50%, #fff)`);
   });
 });
