@@ -23,6 +23,7 @@ extern module "./runtime" {
   private func setPreferredLocale(_ locale: String)
   private func preferredLocale() -> String
   @extern("pluralCategory") private func pluralCategoryOf(_ n: Double, _ locale: String) -> String
+  @extern("regionName") private func regionNameOf(_ code: String, _ locale: String) -> String?
 }
 
 /// A language and region (`en`, `es-ES`, `pt-BR`), as BCP 47 writes it, and the clock its times
@@ -64,6 +65,14 @@ extension Locale {
 
   /// The CLDR plural category of `n` here: `zero`, `one`, `two`, `few`, `many` or `other`.
   public func pluralCategory(_ n: Double) -> String { pluralCategoryOf(n, self.identifier) }
+
+  /// The name of the region `code` (an ISO 3166-1 alpha-2 code: `ES`) in this locale's language
+  /// (`Locale(identifier: "es").localizedString(forRegionCode: "DE")` is "Alemania"), as Swift's
+  /// `Locale.localizedString(forRegionCode:)` answers it: `Intl.DisplayNames` on the web,
+  /// `java.util.Locale.getDisplayCountry` on Android, Foundation's on iOS. `none` for a code that
+  /// names no region, and where the engine has no names (the caller shows the code:
+  /// `Locale.current.localizedString(forRegionCode: code) ?? code`).
+  public func localizedString(forRegionCode code: String) -> String? { regionNameOf(code, self.identifier) }
 }
 
 extension String {
