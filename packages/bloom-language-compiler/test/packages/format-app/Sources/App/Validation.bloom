@@ -1,0 +1,118 @@
+// `Validatable`: constraints on a struct's fields, checked on any value (`T.validate`) and on
+// decode (`T.decode` reads every field and throws one `ValidationError` of all the problems).
+
+public struct CheckedTag: Codable, Validatable, Equatable {
+  @MinLength(1) @MaxLength(8) public let label: String
+}
+
+/// A newtype that carries a rule, reused wherever the rule applies.
+@Transparent
+public struct CheckedHandle: Codable, Validatable, Equatable {
+  @Pattern("^[a-z0-9_]+$", message: "Lowercase letters, digits and _") public let raw: String
+}
+
+public struct CheckedAddress: Codable, Validatable, Equatable {
+  @MinLength(1) public let street: String
+  @Pattern("^[0-9]{5}$") public let zip: String
+}
+
+func isStrong(_ password: String) -> Bool { password.count >= 8 }
+
+func passwordsMatch(_ signup: CheckedSignup) -> Bool { signup.password == signup.confirm }
+
+@Refine(passwordsMatch, "Passwords differ", path: "confirm")
+public struct CheckedSignup: Codable, Validatable, Equatable {
+  @MinLength(2) @MaxLength(12) public let name: String
+  @Valid public let handle: CheckedHandle
+  @Email public let email: String
+  @Min(18) @Max(130) public let age: Int
+  @Min(0.5, message: "Too light") public let weight: Double?
+  @CodingKey("pw") @Refine(isStrong, "Too weak", code: "weak") public let password: String
+  public let confirm: String
+  @MinCount(1) @MaxCount(3) public let interests: [String]
+  @Valid public let address: CheckedAddress?
+  @Valid public let tags: [CheckedTag]
+  @Valid public let labels: [String: CheckedTag]
+  @Url public let site: String?
+  public var likes: Int = 0
+}
+
+/// A form's model: never decoded, validated as it is edited.
+public struct CheckedDraft: Validatable {
+  @MinLength(3, message: "Title is too short") public var title: String
+  @Max(10) public var stars: Int
+  @Valid public var tag: CheckedTag?
+}
+
+/// `text` decoded as a `CheckedSignup`.
+public func decodeSignup(_ text: String) throws -> CheckedSignup { try JSON.decode(CheckedSignup.self, from: text) }
+
+/// Every issue decoding `text` as a `CheckedSignup` finds, as `path|code|message`.
+public func signupIssues(_ text: String) -> [String] {
+  do {
+    let _ = try JSON.decode(CheckedSignup.self, from: text)
+    return []
+  } catch let error as ValidationError {
+    return error.issues.map { "\($0.path)|\($0.code)|\($0.message)" }
+  } catch {
+    return ["?|other|\(error.localizedDescription)"]
+  }
+}
+
+/// The message a decode failure carries.
+public func signupError(_ text: String) -> String {
+  do {
+    let _ = try JSON.decode(CheckedSignup.self, from: text)
+    return ""
+  } catch let error as ValidationError {
+    return error.message
+  } catch {
+    return "other"
+  }
+}
+
+/// Every issue of an existing `CheckedSignup`, as `path|code|message`.
+public func validateSignup(_ signup: CheckedSignup) -> [String] {
+  CheckedSignup.validate(signup).map { "\($0.path)|\($0.code)|\($0.message)" }
+}
+
+/// Every issue of a form's draft.
+public func validateDraft(_ draft: CheckedDraft) -> [String] {
+  CheckedDraft.validate(draft).map { "\($0.path)|\($0.code)|\($0.message)" }
+}
+
+/// A draft, built in Bloom.
+public func draft(_ title: String, _ stars: Int, _ tag: String?) -> CheckedDraft {
+  CheckedDraft(title: title, stars: stars, tag: tag.map { CheckedTag(label: $0) })
+}
+
+/// A `CheckedSignup` built in Bloom.
+public func signup(name: String, password: String, confirm: String) -> CheckedSignup {
+  CheckedSignup(
+    name: name,
+    handle: CheckedHandle(raw: "ok_1"),
+    email: "a@b.co",
+    age: 30,
+    weight: none,
+    password: password,
+    confirm: confirm,
+    interests: ["x"],
+    address: none,
+    tags: [],
+    labels: [:],
+    site: none,
+    likes: 0,
+  )
+}
+
+/// The messages at one path of a failed decode.
+public func messagesAt(_ text: String, _ path: String) -> [String] {
+  do {
+    let _ = try JSON.decode(CheckedSignup.self, from: text)
+    return []
+  } catch let error as ValidationError {
+    return error.messages(at: path)
+  } catch {
+    return []
+  }
+}
