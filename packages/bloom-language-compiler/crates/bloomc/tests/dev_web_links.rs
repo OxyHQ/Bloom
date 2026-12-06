@@ -285,3 +285,14 @@ fn the_modules_of_a_page_that_calls_the_runtime_link() {
     assert!(errors.is_empty(), "the page would not load:\n{}", errors.join("\n"));
     let _ = fs::remove_dir_all(app.parent().unwrap());
 }
+
+/// The page of a `bloom dev web` already running (an app too large to build in a test): `BLOOM_DEV_PORT=4350 cargo test -p bloomc --test
+/// dev_web_links -- --ignored`.
+#[test]
+#[ignore = "needs a running server: BLOOM_DEV_PORT"]
+fn a_running_servers_modules_link() {
+    let port: u16 = std::env::var("BLOOM_DEV_PORT").expect("BLOOM_DEV_PORT").parse().expect("a port");
+    let graph = load_graph(port);
+    let errors = link_errors(&graph);
+    assert!(errors.is_empty(), "{} modules; the page would not load:\n{}", graph.len(), errors.join("\n"));
+}
