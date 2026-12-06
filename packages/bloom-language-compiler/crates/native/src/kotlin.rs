@@ -11106,6 +11106,12 @@ impl<'a> Emitter<'a> {
                 let name = if *hex { "bloomHexColor" } else { "bloomColor" };
                 return format!("{name}({})", args.join(", "));
             }
+            // `Color(mix: a, with: b, by: t)`: both colours are Compose `Color`s by here (a role
+            // is read from the theme in scope, as everywhere), mixed in sRGB as CSS's `color-mix`.
+            Some(bloom_lang::backend::CallRes::ColorMix) => {
+                let args: Vec<String> = call.args.iter().map(|a| self.expr(&a.value)).collect();
+                return format!("bloomColorMix({})", args.join(", "));
+            }
             // `preload(X)`: one APK holds every view, so there is nothing to load.
             Some(bloom_lang::backend::CallRes::Preload) => return "Unit".into(),
             // `Int(x)` / `Double(n)` of a number: `Int` truncates toward zero (Kotlin's `toLong`
