@@ -47,13 +47,17 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1200]]) {
   check(`${tag}: the main panel and three columns, 8 from the window's top and bottom, each as tall as the window less the gaps`, cs.length === 4 && cs[0].id === 'main' && cs.every((c) => c.top === 8 && c.h === h - 16), JSON.stringify(cs));
   check(`${tag}: 28 round, 8 between them`, cs.every((c) => c.radius === '28px') && Math.abs(cs[1].left - (cs[0].left + cs[0].w) - 8) <= 1 && Math.abs(cs[2].left - (cs[1].left + cs[1].w) - 8) <= 1 && Math.abs(cs[3].left - (cs[2].left + cs[2].w) - 8) <= 1, JSON.stringify(cs.map((c) => [c.left, c.w, c.radius])));
   check(`${tag}: the first starts at the sidebar's edge (260)`, cs[0].left === 260, String(cs[0].left));
-  check(`${tag}: the document has no bar (${await p.evaluate(() => document.documentElement.scrollHeight)} of ${h})`, await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth));
+  // Vertically nothing scrolls but the panels; sideways the PAGE scrolls across when the panels do not fit (the original's page deck), the sidebar held at the start edge.
+  // 260 (sidebar) + 4 panels of 390 + 3 gaps of 8 + the end gap of 8 = 1852 at 1280, where they do not fit; wider, they share the room and fit.
+  const across = await p.evaluate(() => document.documentElement.scrollWidth);
+  check(`${tag}: the document has no vertical bar, and scrolls across only when the panels do not fit (${across} of ${w})`, (await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight)) && (w === 1280 ? across === 1852 : across <= w), String(across));
+  check(`${tag}: no element inside the page scrolls sideways (the row, the panels' lists): only the page does`, (await p.evaluate(() => [...document.querySelectorAll('*')].filter((e) => e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(e).overflowX) && e !== document.scrollingElement).length)) === 0);
   check(`${tag}: each panel scrolls inside itself`, cs.every((c) => c.inner && c.inner[0] > c.inner[1]), JSON.stringify(cs.map((c) => c.inner)));
   const mask = await p.evaluate(() => [...document.querySelectorAll('.bl-deck-panel .bl-top-toolbar-viewport')].map((v) => { const s = getComputedStyle(v); return (s.maskImage !== 'none' ? s.maskImage : s.webkitMaskImage) || 'none'; }));
   check(`${tag}: the soft edge is on each panel's viewport`, mask.length === 4 && mask.every((m) => m !== 'none'), JSON.stringify(mask));
   const widths = cs.map((c) => c.w);
   if (w === 1280) {
-    check(`${tag}: the main panel is 390 at every width, and panels do not shrink below their width (390) and the deck scrolls across`, widths.every((x) => x === 390) && (await p.evaluate(() => { const r = document.querySelector('.bl-deck-row'); return r.scrollWidth > r.clientWidth; })), JSON.stringify(widths));
+    check(`${tag}: the main panel is 390 at every width, and panels do not shrink below their width (390) and the deck scrolls across`, widths.every((x) => x === 390) && (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)), JSON.stringify(widths));
   } else if (w === 1920) {
     check(`${tag}: the main panel stays 390 and the columns share the room that is left, equally, between 390 and 620`, widths[0] === 390 && widths.slice(1).every((x) => x === widths[1]) && widths[1] > 390 && widths[1] <= 620, JSON.stringify(widths));
   } else {
@@ -165,7 +169,7 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1200]]) {
   const added = await panels(p);
   check(`a new panel comes in from nothing (${growing?.w}px at 80 ms, then ${added.at(-1)?.w})`, growing && growing.w < 300 && added.at(-1).w === 390, JSON.stringify(growing));
   check('Add panel adds one at the end (after the three columns, the main panel stays first)', added.length === 5 && added[0].id === 'main', JSON.stringify(added.map((c) => c.id)));
-  const row = await p.evaluate(() => { const r = document.querySelector('.bl-deck-row'); const c = [...document.querySelectorAll('.bl-deck-panel')].at(-1).getBoundingClientRect(); const b = r.getBoundingClientRect(); return { scrollLeft: Math.round(r.scrollLeft), visible: c.left >= b.left - 1 && c.right <= b.right + 1 }; });
+  const row = await p.evaluate(() => { const c = [...document.querySelectorAll('.bl-deck-panel')].at(-1).getBoundingClientRect(); return { scrollLeft: Math.round(scrollX), visible: c.left >= 260 - 1 && c.right <= innerWidth + 1 }; });
   check('the new panel is scrolled into view', row.scrollLeft > 0 && row.visible, JSON.stringify(row));
   // The settings: a dialog.
   await gear(1).click(); await p.waitForTimeout(400);

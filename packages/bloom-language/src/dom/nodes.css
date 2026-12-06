@@ -88,6 +88,8 @@
   display: flex;
   flex-direction: column;
   overscroll-behavior: auto;
+  /* A vertical scroller scrolls along its axis only: what a row lets out of the box sideways (an action bar's hit slop) is clipped, never a second axis (a horizontal `ScrollArea` says its own). */
+  overflow-x: hidden;
   overflow-y: auto;
   height: 100%;
   -webkit-overflow-scrolling: touch;
@@ -2742,6 +2744,52 @@ body:has(> #root > .bl-chat-shell) {
   scrollbar-width: thin;
 }
 /*end*/
+/*needs:app-shell-deck*/
+/* The shell with a Deck is as wide as its sidebar and its panels, and at least the window: when the panels do not fit, the page scrolls across and the sidebar stays at the
+   window's start edge (sticky), over a surface that fades in as the page leaves its start (the original's `nav-overlap`). */
+[data-bl-id="app-shell-deck"] {
+  min-width: min-content;
+}
+/* The column of the panels asks for what they declare (their widths: a panel never shrinks) and takes the room that is left; a row asked for its content would give each
+   panel the width of its longest line instead. */
+[data-bl-id="app-shell-deck-column"] {
+  flex: 1 0 0;
+  min-width: min-content;
+}
+[data-bl-id="app-shell-deck"] > [data-bl-id="app-shell-column"] {
+  position: sticky;
+  inset-inline-start: 0;
+  top: 0;
+  z-index: 200;
+  isolation: isolate;
+}
+[data-bl-id="app-shell-deck"] > [data-bl-id="app-shell-column"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--surface);
+  border-inline-end: 1px solid var(--border);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.02), 0 4px 24px rgba(0, 0, 0, 0.06);
+  opacity: 0;
+}
+@supports (animation-timeline: scroll(root inline)) {
+  @keyframes bl-deck-nav-overlap {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  [data-bl-id="app-shell-deck"] > [data-bl-id="app-shell-column"]::before {
+    animation: bl-deck-nav-overlap linear both;
+    animation-timeline: scroll(root inline);
+    animation-range: 0px 8px;
+  }
+}
+/*end*/
 /*needs:app-shell-sticky-column*/
 /* A side column in the page's flow is the height of the window, held at its top as the page scrolls (sticky): the sidebar's rows are distributed over that height (its footer
    at the window's foot, its destinations between), whatever the page under it holds. Taller content scrolls inside it. */
@@ -2754,27 +2802,21 @@ body:has(> #root > .bl-chat-shell) {
 }
 /*end*/
 /*needs:bl-deck-row*/
-/* BloomUI's Deck (`deck.ts`, ADR 0008). The row is a flex row of panels that scrolls along itself with no bar. A panel is a column of the row: `flex: grow 0 width` from
-   custom properties (`--bl-pw`, `--bl-pgrow`, `--bl-pmax`) so that a panel that comes, goes or is resized by a key moves from one size to the other (380 ms, the kit's),
-   never shrinks, and is `--bl-panel-gap` from the window's edge and from the next panel (its start margin; the row's end padding closes the last). The handle between two
-   panels is a flex item with no width of its own: its strip is across the gap, 20 wide, as the kit's. */
+/* BloomUI's Deck (`deck.ts`, ADR 0008). The row is a flex row of panels as wide as they are: when they are wider than the window the PAGE scrolls across (the document, as the
+   original's deck does), never the row. A panel is a column of the row: `flex: grow 0 width` from custom properties (`--bl-pw`, `--bl-pgrow`, `--bl-pmax`) so that a panel that
+   comes, goes or is resized by a key moves from one size to the other (380 ms, the kit's), never shrinks, and is `--bl-panel-gap` from the window's edge and from the next panel
+   (its start margin; the row's end padding closes the last). The handle between two panels is a flex item with no width of its own: its strip is across the gap, 20 wide, as the kit's. */
 .bl-deck-row {
   display: flex;
   flex-direction: row;
   align-items: stretch;
-  flex: 1 1 0;
+  flex: 1 0 auto;
   min-width: 0;
-  max-width: 100%;
   height: 100%;
   box-sizing: border-box;
   padding-inline-end: var(--bl-panel-gap);
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-.bl-deck-row::-webkit-scrollbar {
-  display: none;
+  /* Not a scroller: the last handle's strip is wider than its gap and would give the page room it is not owed. */
+  overflow-x: clip;
 }
 .bl-deck-panel {
   display: flex;
@@ -3382,6 +3424,7 @@ body:has(> #root > .bl-chat-shell) {
   display: flex;
   flex-direction: column;
   overscroll-behavior: auto;
+  overflow-x: hidden;
   overflow-y: auto;
   box-sizing: border-box;
   min-height: 0;

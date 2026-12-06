@@ -21,6 +21,9 @@ const prefersReducedMotion = (): boolean =>
 
 const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
 
+/** The element that scrolls the row's panels across: the page (the row is not a scroller). */
+const pageScroller = (): Element => document.scrollingElement ?? document.documentElement;
+
 /** The step of an arrow key on a separator, in points (the kit's), and of Shift + arrow. */
 const NUDGE = 16;
 const NUDGE_FAST = 64;
@@ -93,7 +96,7 @@ function ghosts(holder: HTMLElement, kind: string): void {
   onCleanup(() => watch.disconnect());
 }
 
-/** `DeckRow { panels }`: the panels side by side; wider than the window, it scrolls along itself, with no bar. `.revealPanel(id, key)` brings that panel into view, once per key. */
+/** `DeckRow { panels }`: the panels side by side, as wide as they are; wider than the window, the page scrolls across (the row is no scroller). `.revealPanel(id, key)` brings that panel into view, once per key. */
 export function DeckRow(...children: Child[]): BloomElement {
   const e: BloomElement = el('div', 'bl-deck-row');
   e.setAttribute('role', 'group');
@@ -440,11 +443,14 @@ export function DeckHandle(): BloomElement {
   const follow = () => {
     const d = drag;
     if (!d) return;
-    const bounds = d.row.getBoundingClientRect();
-    const near = d.lastX - bounds.left < EDGE ? -Math.min(EDGE_STEP, (bounds.left + EDGE - d.lastX) / 2) : bounds.right - d.lastX < EDGE ? Math.min(EDGE_STEP, (d.lastX - bounds.right + EDGE) / 2) : 0;
+    // The panels' visible room: from where the row starts in the page (what stays at the start edge, the sidebar, ends there) to the window's end.
+    const page = pageScroller();
+    const start = d.row.getBoundingClientRect().left + page.scrollLeft;
+    const end = document.documentElement.clientWidth;
+    const near = d.lastX - start < EDGE ? -Math.min(EDGE_STEP, (start + EDGE - d.lastX) / 2) : end - d.lastX < EDGE ? Math.min(EDGE_STEP, (d.lastX - end + EDGE) / 2) : 0;
     if (near !== 0) {
-      d.row.scrollBy({ left: near, behavior: 'instant' });
-      shift(d, d.lastX - d.startX + (d.row.scrollLeft - d.startScroll));
+      page.scrollBy({ left: near, behavior: 'instant' });
+      shift(d, d.lastX - d.startX + (page.scrollLeft - d.startScroll));
     }
     d.frame = requestAnimationFrame(follow);
   };
@@ -458,7 +464,7 @@ export function DeckHandle(): BloomElement {
     drag = {
       pointer: event.pointerId,
       startX: event.clientX,
-      startScroll: where.row.scrollLeft,
+      startScroll: pageScroller().scrollLeft,
       from,
       rects: where.panels.map((p) => p.getBoundingClientRect()),
       panels: where.panels,
@@ -481,7 +487,7 @@ export function DeckHandle(): BloomElement {
     if (!drag || event.pointerId !== drag.pointer) return;
     drag.lastX = event.clientX;
     drag.lastY = event.clientY;
-    shift(drag, event.clientX - drag.startX + (drag.row.scrollLeft - drag.startScroll));
+    shift(drag, event.clientX - drag.startX + (pageScroller().scrollLeft - drag.startScroll));
   });
   e.addEventListener('pointerup', (event) => {
     if (drag && event.pointerId === drag.pointer) end(false);

@@ -183,7 +183,8 @@ public struct AppShell: View {
   func deckColumn(_ build: () -> View, _ screen: View) -> View {
     VStack(spacing: .none) { build().grow() }
       .grow()
-      .shrink(.normal)
+      .shrink(.never)
+      .id("app-shell-deck-column")
       .environment(deckLeadingOn, true)
       .environment(deckChannel, channel)
       .environment(deckLeading, { ShellMain(main: screen, footer: footer, bounded: true) })
@@ -198,7 +199,8 @@ public struct AppShell: View {
         if let sidebar { column(sidebar, navWidth) }
         deckColumn(build, screen)
       }
-      .frame(width: .full)
+      // As wide as the sidebar and the panels, at least the window: wider, the page scrolls across, the sidebar held at its start (the original's page deck).
+      .id("app-shell-deck")
       .grow()
     } else if sidebar == none && context == none && presentation == .framed {
       HStack(spacing: .none) { panel(screen) }.frame(maxWidth: mainWidth + 24.0).alignSelf(.center).grow()
