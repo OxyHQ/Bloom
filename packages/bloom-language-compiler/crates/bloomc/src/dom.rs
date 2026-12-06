@@ -121,8 +121,13 @@ pub fn normalize_base(base: &str) -> String {
 
 /// The page that starts an app: its stylesheet and its entry at the base (an address a deep route like `/agents/p2` resolves
 /// to the same file), and, when the entry does not start, a message where a blank page would be.
-pub fn index_html(title: &str, base: &str) -> String {
-    let entry = format!("<script type=\"module\" src=\"{}entry.js\"></script>", normalize_base(base));
+/// The same page for a stylesheet that starts with `stylesheet`'s font faces: its text face is preloaded with it.
+pub(crate) fn index_html_for(title: &str, base: &str, stylesheet: &str) -> String {
+    let entry = format!(
+        "{}<script type=\"module\" src=\"{}entry.js\"></script>",
+        text_face_preload(base, stylesheet),
+        normalize_base(base)
+    );
     index_html_with(title, base, &entry)
 }
 
@@ -134,6 +139,22 @@ pub(crate) fn index_html_with(title: &str, base: &str, scripts: &str) -> String 
     format!(
         "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><base href=\"{base}\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><title>{title}</title>\n<link rel=\"stylesheet\" href=\"{base}bloom.css\"><script>{BOOT_GUARD}</script>{scripts}</head><body><div id=\"bloom-connection\" role=\"status\" aria-live=\"polite\" aria-atomic=\"true\"></div><div id=\"root\" style=\"height:100%\"></div><noscript>This app needs JavaScript.</noscript></body></html>\n"
     )
+}
+
+/// The preload of the text face, from the `@font-face` rules a page's stylesheet starts with: the page's text is drawn in it from the first frame, so the
+/// browser asks for the file with the page (not once the first text is laid out) and the words are never drawn in a fallback face and then moved.
+pub(crate) fn text_face_preload(base: &str, stylesheet: &str) -> String {
+    let base = normalize_base(base);
+    let Some(rule) = stylesheet.lines().take_while(|l| l.starts_with("@font-face")).find(|l| l.contains("font-family:Inter;")) else {
+        return String::new();
+    };
+    let Some(url) = rule.split("url(").nth(1).and_then(|r| r.split(')').next()) else { return String::new() };
+    let kind = match rule.split("format('").nth(1).and_then(|f| f.split('\'').next()) {
+        Some("woff2") => "font/woff2",
+        Some("opentype") => "font/otf",
+        _ => "font/ttf",
+    };
+    format!("<link rel=\"preload\" href=\"{base}{url}\" as=\"font\" type=\"{kind}\" crossorigin>")
 }
 
 /// The page's chrome stylesheet, after the runtime's.
@@ -487,7 +508,7 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
     }
     let chrome = APPLICATION_CSS;
     write(&dist.join("bloom.css"), &format!("{faces}{css}{chrome}"))?;
-    write(&dist.join("index.html"), &index_html(&package.manifest.name, &options.base))?;
+    write(&dist.join("index.html"), &index_html_for(&package.manifest.name, &options.base, &faces))?;
     println!("bloom: web build (DOM renderer) in {}", crate::build::shown(&dist));
     Ok(true)
 }
@@ -695,6 +716,18 @@ fn dom_routes(table: &crate::navigation::Table) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_text_face_is_preloaded_with_the_page() {
+        let faces = "@font-face{font-family:Inter;src:url(InterVariable.woff2) format('woff2');font-weight:100 900;font-display:swap}\n@font-face{font-family:BlomusModernus;src:url(B.woff2) format('woff2');font-weight:400;font-display:swap}\n";
+        assert_eq!(
+            text_face_preload("app", faces),
+            "<link rel=\"preload\" href=\"/app/InterVariable.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>"
+        );
+        let own = "@font-face{font-family:Inter;src:url(fonts/Inter.ttf) format('truetype');font-weight:400;font-display:swap}\n";
+        assert!(text_face_preload("/", own).contains("type=\"font/ttf\""));
+        assert_eq!(text_face_preload("/", ".x{}"), "");
+    }
+
     use super::*;
 
     /// A package with a page and a module still in migration mode (a TS import, which the DOM
@@ -747,7 +780,7 @@ mod tests {
     /// only where a stylesheet names it.
     #[test]
     fn the_page_loads_its_files_from_the_base_so_a_deep_route_finds_them() {
-        let page = index_html("Gemies", "/");
+        let page = index_html_for("Gemies", "/", "");
         // Absolute to the base: `/agents/p2` asks for `/bloom.css`, not `/agents/bloom.css`.
         assert!(page.contains("<base href=\"/\">"), "{page}");
         assert!(page.contains("href=\"/bloom.css\""), "{page}");
@@ -760,7 +793,7 @@ mod tests {
             "the guard is set before the entry loads"
         );
         // Under a subpath, every file is under it.
-        let nested = index_html("Gemies", "app/v2");
+        let nested = index_html_for("Gemies", "app/v2", "");
         assert!(
             nested.contains("<base href=\"/app/v2/\">")
                 && nested.contains("href=\"/app/v2/bloom.css\"")

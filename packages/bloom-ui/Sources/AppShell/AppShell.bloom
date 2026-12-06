@@ -68,6 +68,8 @@ struct ShellMain: View {
         }
       }
     }
+    // The body fills the panel, however little the screen has yet (a feed still loading), so the footer is at the panel's foot from the first frame.
+    .grow()
   }
 }
 

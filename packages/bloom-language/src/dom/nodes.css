@@ -3374,7 +3374,9 @@ body:has(> #root > .bl-chat-shell) {
 .bl-navigation-tabs .bl-vlist-body {
   padding-block-end: var(--bl-tab-bar, 0px);
 }
-.bl-vlist-body > * {
+/* Rows far from the top skip their layout until they near the screen (`content-visibility`), held at an estimated height until the first time they are drawn.
+   The first screenful is never skipped: a row in sight laid out at the estimate and then at its own height would move everything under it on the second frame. */
+.bl-vlist-body > :nth-child(n + 13) {
   content-visibility: auto;
   contain-intrinsic-size: auto var(--bl-vlist-item, 64px);
 }

@@ -1087,6 +1087,8 @@ fn index_page(shared: &Shared, site: &Site) -> String {
         url_of(shared, site, "@dev/client.ts"),
         url_of(shared, site, ENTRY)
     ));
+    let stylesheet = std::fs::read_to_string(site.package.dot().join("dev-web").join("public").join("bloom.css")).unwrap_or_default();
+    scripts.insert_str(0, &dom::text_face_preload("/", &stylesheet));
     dom::index_html_with(&site.package.manifest.name, "/", &scripts)
 }
 

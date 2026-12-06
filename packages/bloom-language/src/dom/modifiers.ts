@@ -394,13 +394,17 @@ export function m$opacity(node: Node, v: Value<string | number>): BloomElement {
 
 /**
  * `.sticky(edge)`: held at its scroll container's edge (the top by default) once scrolled to it, in
- * its parent's flow until then: the web's `position: sticky` at 0, as the React path draws it.
+ * its parent's flow until then: the web's `position: sticky` at 0, as the React path draws it. Inside a framed panel, at the panel's own edge
+ * (`--bl-frame-top` / `--bl-frame-bottom`, the room it keeps from the window), so it sits where the panel ends before it is held and does not move when it is.
  */
 export function m$sticky(node: Node, edge: Value<string | null | undefined> = 'top'): BloomElement {
   const e = element(node);
   // A node that holds itself in place (a shell's panel) takes it.
   if (ownCall(e.$control ?? e, 'sticky', [edge])) return e;
-  bindStyle(e, edge, (v) => ({ position: 'sticky', [v ?? 'top']: '0' }));
+  bindStyle(e, edge, (v) => ({
+    position: 'sticky',
+    [v ?? 'top']: v === 'bottom' || v === 'top' || v == null ? `var(--bl-frame-${v === 'bottom' ? 'bottom' : 'top'}, 0px)` : '0',
+  }));
   return e;
 }
 
