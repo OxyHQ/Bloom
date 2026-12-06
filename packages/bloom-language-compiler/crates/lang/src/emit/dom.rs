@@ -125,6 +125,8 @@ pub(crate) const NODES: &[&str] = &[
     // A post's engagement row (`actions.ts`).
     "ActionBar",
     "Action",
+    // A subtree and the fallback drawn when it fails (`error-boundary.ts`).
+    "ErrorBoundary",
 ];
 
 /// The standard library's views drawn with React alone, by their std file: a DOM view that calls one
@@ -214,6 +216,10 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "countFormat",
     "showZeroCounts",
     "link",
+    // An error boundary's own (`ErrorBoundary`; `title` and `message` are the shared ones).
+    "retryLabel",
+    "resetKey",
+    "fallback",
     "supporting",
     "supportingLines",
     "density",
@@ -1929,6 +1935,28 @@ impl Emitter<'_> {
                 // environment; the node itself, and its other arguments, take what is set above it,
                 // as on the React path.
                 let provided = self.dom.as_ref().and_then(|d| d.provided.get(&expr.id).cloned());
+                // An error boundary builds what it holds itself, so an error thrown while it is built is the boundary's and a
+                // retry builds it again: its content is one function, not nodes made before the boundary is.
+                if ctor == "ErrorBoundary" {
+                    let (prelude, kids) = self.dom_with_prelude(|this| {
+                        let mut kids: Vec<Frag> = call.args.iter().map(|a| this.dom_placed(&a.value)).collect();
+                        if let Some(trailing) = &call.trailing {
+                            kids.extend(this.dom_children(&trailing.body));
+                        }
+                        Frag::join(kids, ", ").wrap("[", "] as const")
+                    });
+                    let mut build = Self::dom_thunk(prelude, kids);
+                    if let Some(entries) = &provided {
+                        // Under the chain's environment: the function the boundary calls builds its content inside `$provide`.
+                        let provide = self.dom_import("$provide");
+                        let mut wrapped = Frag::of(format!("() => {provide}({entries}, "));
+                        wrapped.f(build).s(")");
+                        build = wrapped;
+                    }
+                    let mut out = Frag::at(call.callee.span, name);
+                    out.f(build.wrap("(", ")"));
+                    return Some(self.dev_at(call.callee.span, out));
+                }
                 let mut values = Vec::new();
                 for (index, arg) in call.args.iter().enumerate() {
                     if ctor == "BottomBar"
