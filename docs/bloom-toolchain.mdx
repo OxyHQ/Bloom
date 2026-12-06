@@ -276,6 +276,19 @@ inside a view every expression is too.
   itself does not take the value. `@Environment(\.k)` reads the value as a getter. A control
   inside takes a built-in value as if its chain named it first, so its own `.disabled`, `.size`
   or `.style` wins, as on the React path.
+- **An error boundary** (`ErrorBoundary { content }`, `.fallback`, `.onError`, `.resetKey`, `.title`,
+  `.message`, `.retryLabel`) draws the content, or a fallback in its place when the content throws
+  while it is drawn or when a part of it is drawn again (a branch, a binding, an effect; React's
+  boundary does not take an event handler's or a task's errors either). The compiler gives the
+  content to the runtime as one function, so the boundary builds it and a retry builds it again:
+  `context.retry()` is a remount (the content's state and effects are thrown away and drawn anew),
+  `context.retryCount` counts the retries, and a changed `.resetKey` retries a failed boundary and
+  leaves a healthy one alone. The fallback is a view or a closure of `context.error`; with none it is
+  a centred title, message and retry button. A failure in the fallback goes to the boundary around.
+  The boundary is a column (a `VStack`, taking its box modifiers). On Android the content is drawn
+  as it is, since Compose cannot catch what a subtree throws while it composes (`.resetKey` draws it
+  anew; `.onError` and `.fallback` are kept for the API). SwiftUI is B0960: a Swift view cannot fail
+  while it draws.
 - **Timing**, as every backend's: a write schedules one flush in a microtask; the flush applies the
   DOM's computations first, then `.onChange` and `effect`, before the next frame. `.task` starts
   once the view is drawn and is aborted when it goes away.

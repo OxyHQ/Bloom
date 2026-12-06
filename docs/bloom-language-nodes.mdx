@@ -1561,12 +1561,12 @@ Imported from `@oxy.so/bloom-language/containers`.
 
 Modifiers:
 
-- [`.title()`](bloom-language-modifiers.mdx#title) `(value: string)`
-- [`.message()`](bloom-language-modifiers.mdx#message) `(value: string)`
-- [`.retryLabel()`](bloom-language-modifiers.mdx#retrylabel) `(value: string)`
-- [`.resetKey()`](bloom-language-modifiers.mdx#resetkey) `(value: string | number | undefined)`: A change of it retries the content.
-- [`.onError()`](bloom-language-modifiers.mdx#onerror) `(value: BoundaryErrorHandler | undefined)`
-- [`.fallback()`](bloom-language-modifiers.mdx#fallback) `(value: Child | BoundaryFallback)`: What it shows in place of Bloom's fallback: a view, or a view of what it caught.
+- [`.title()`](bloom-language-modifiers.mdx#title) `(value: string)`: The default fallback's title (`Something went wrong`).
+- [`.message()`](bloom-language-modifiers.mdx#message) `(value: string)`: The default fallback's message (`An unexpected error occurred`).
+- [`.retryLabel()`](bloom-language-modifiers.mdx#retrylabel) `(value: string)`: The default fallback's retry button (`Try Again`).
+- [`.resetKey()`](bloom-language-modifiers.mdx#resetkey) `(value: string | number | undefined)`: A change of it (by `Object.is`) retries a failed boundary and starts its retry count over; a healthy boundary stays as it is.
+- [`.onError()`](bloom-language-modifiers.mdx#onerror) `(value: BoundaryErrorHandler | undefined)`: Called once per failure with the error, after the fallback is drawn (`info.componentStack` is empty on the DOM).
+- [`.fallback()`](bloom-language-modifiers.mdx#fallback) `(value: Child | BoundaryFallback)`: What it shows in place of Bloom's fallback: a view, or a view of what it caught (`context.error`, `context.retry()`, `context.retryCount`).
 - [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`
 - [`.padding()`](bloom-language-modifiers.mdx#padding) `(value: PaddingToken | Points)` or `(edge: Edge, value: PaddingToken | Points)`: A padding token, or points the view computes as it renders (a thread's indent times its depth, a bar's measured height and a gap), as `.frame()` takes; a number written out is a token (`'44'`).
 - [`.frame()`](bloom-language-modifiers.mdx#frame) `(value: FrameSpec)`
@@ -1622,7 +1622,7 @@ Modifiers:
 - [`.contentClearance()`](bloom-language-modifiers.mdx#contentclearance) `(value: SpaceToken)`: The room the content keeps above the screen's bottom chrome; Bloom's 16 by default.
 - [`.navigationScope()`](bloom-language-modifiers.mdx#navigationscope) `(value: NavigationScope)`: `isolated` keeps the shell's collapse and navigation motion out of a modal screen; `inherit` by default.
 - [`.tabBarStyle()`](bloom-language-modifiers.mdx#tabbarstyle) `(value: 'glass' | 'bare')`: The style of the tab bar a `NavigationStack(tabs:)` draws on the native hosts: `glass`, Bloom's capsule with the tabs' labels, or `bare`, with no capsule and no labels (a glass plate on the active tab, its label floating while a finger is on it). The web and React Native draw the app's own `BottomBar`, which has its own `.style()`.
-- [`.colorPreset()`](bloom-language-modifiers.mdx#colorpreset) `(value: ColorPreset)`: The screen's own colour recipe, one of Bloom's presets (Bloom `Screen`'s `colorPreset`): its content, its panel and the shell around it, restored when it leaves.
+- [`.colorPreset()`](bloom-language-modifiers.mdx#colorpreset) `(value: ColorPreset | undefined)`: The screen's own colour recipe, one of Bloom's presets (Bloom `Screen`'s `colorPreset`): its content, its panel and the shell around it, restored when it leaves. `undefined` takes none: the view is drawn in the colour around it.
 - [`.seed()`](bloom-language-modifiers.mdx#seed) `(value: string)`: The screen's colours from one RGB seed (`#rrggbb`, Bloom `Screen`'s `seed`, a colour the person chose): over `colorPreset`, the roles from Bloom's colour engine.
 - [`.screenActive()`](bloom-language-modifiers.mdx#screenactive) `(value?: boolean)`: Whether the screen is in front (Bloom `Screen`'s `active`): a retained screen (`false`) drives no scroll, chrome or reselect. `true` by default.
 - [`.replacesBottomBar()`](bloom-language-modifiers.mdx#replacesbottombar) `(value?: boolean)`: The screen's own bar takes the place of the app's bottom bar (Bloom `Screen`'s `replacesBottomBar`): a post's reply prompt with the tabs docked beside it. While the screen is in front the app's bar steps aside in one cut, on the UI thread, from the screen's first frame (before a bottom toolbar that waits for the push to end mounts). `true` by default.

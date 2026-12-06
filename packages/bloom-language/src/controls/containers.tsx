@@ -419,17 +419,28 @@ export interface SelectionCardView extends ViewModifiers<SelectionCardView> {
   /** The id of what describes it (a field's hint or error). */
   describedBy(value: string): SelectionCardView;
 }
-/** Bloom `ErrorBoundary`: its content, or Bloom's fallback when the content throws. */
+/**
+ * Bloom `ErrorBoundary`: its content, or a fallback in its place when the content fails (an error thrown while it is drawn, or
+ * when a part of it is drawn again; not one of an event handler or a task). A retry draws the content anew, as a remount.
+ *
+ * The DOM draws it as a column (a `VStack`, whose box modifiers it takes) that builds its content itself. On Android a Compose
+ * subtree that throws while composing is not caught (Compose has no counterpart of React's boundary): the content is drawn as it is and
+ * `.resetKey` draws it anew; `.onError` and `.fallback` are kept for the API. SwiftUI is not drawn: B0960.
+ */
 export interface ErrorBoundaryView extends ViewNode, BoxModifiers<ErrorBoundaryView> {
   /** Keys the view among its siblings (a list's item, a branch): its identity. */
   id(value: string | number): ErrorBoundaryView;
+  /** The default fallback's title (`Something went wrong`). */
   title(value: string): ErrorBoundaryView;
+  /** The default fallback's message (`An unexpected error occurred`). */
   message(value: string): ErrorBoundaryView;
+  /** The default fallback's retry button (`Try Again`). */
   retryLabel(value: string): ErrorBoundaryView;
-  /** A change of it retries the content. */
+  /** A change of it (by `Object.is`) retries a failed boundary and starts its retry count over; a healthy boundary stays as it is. */
   resetKey(value: string | number | undefined): ErrorBoundaryView;
+  /** Called once per failure with the error, after the fallback is drawn (`info.componentStack` is empty on the DOM). */
   onError(value: BoundaryErrorHandler | undefined): ErrorBoundaryView;
-  /** What it shows in place of Bloom's fallback: a view, or a view of what it caught. */
+  /** What it shows in place of Bloom's fallback: a view, or a view of what it caught (`context.error`, `context.retry()`, `context.retryCount`). */
   fallback(value: Child | BoundaryFallback): ErrorBoundaryView;
   testID(value: string): ErrorBoundaryView;
 }
