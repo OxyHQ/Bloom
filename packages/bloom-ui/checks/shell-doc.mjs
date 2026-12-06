@@ -5,9 +5,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { globSync } from 'node:fs';
-const require = createRequire('/Users/nate/Developer/OxyHQ/Gemies/package.json');
+// BLOOM_CHECK_REQUIRE: a package.json beside a `playwright-core` (the CI job installs one); BLOOM_CHECK_CHROME: a browser executable (none: Playwright's own).
+const require = createRequire(process.env.BLOOM_CHECK_REQUIRE ?? '/Users/nate/Developer/OxyHQ/Gemies/package.json');
 const { chromium } = require('playwright-core');
-const exe = globSync('/Users/nate/.cache/puppeteer/chrome-headless-shell/*/chrome-headless-shell-mac-arm64/chrome-headless-shell')[0];
+const exe = process.env.BLOOM_CHECK_CHROME ?? globSync('/Users/nate/.cache/puppeteer/chrome-headless-shell/*/chrome-headless-shell-mac-arm64/chrome-headless-shell')[0];
 const dist = process.argv[2];
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 const server = http.createServer((req, res) => {
@@ -34,6 +35,10 @@ for (const [w, h] of [[1280, 800], [1024, 768], [390, 844]]) {
   }
   const foot = await where('Sign in footer');
   check(`${tag}: the footer is held at the foot of the window while the page scrolls (${foot?.bottom} of ${h})`, foot !== null && foot.bottom <= h && foot.bottom >= h - 90, JSON.stringify(foot));
+  // At the end of the page the footer is still at the foot, and the last row ends above it (the footer is in the flow of the panel, so it reserves its own room).
+  await p.mouse.wheel(0, 100000); await p.waitForTimeout(400);
+  const last = await where('Row 79'); const foot2 = await where('Sign in footer');
+  check(`${tag}: at the end of the page the last row is above the footer (${last?.bottom} <= ${foot2?.top})`, last !== null && foot2 !== null && last.bottom <= foot2.top && foot2.bottom <= h, JSON.stringify({ last, foot2 }));
   const nav1 = await where('Nav one'); const ctx1 = await where('Ctx one'); const bar1 = await where('Tab Home');
   if (w >= 1024) {
     check(`${tag}: the sidebar is a sticky column (top ${nav0?.top} -> ${nav1?.top})`, nav0 && nav1 && nav0.top === nav1.top);

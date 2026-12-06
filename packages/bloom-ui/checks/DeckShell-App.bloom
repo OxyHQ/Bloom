@@ -104,6 +104,11 @@ public struct App: View {
           Button("Apply remote").onPress { remote() }
         }.frame(width: "120").padding(.top, .md),
       ) } : none,
+      // A sign-in banner as Mention's: a soft scrim of 96 over the posts, then its words (the panel's bottom toolbar, over the panel's foot).
+      footer: VStack(spacing: .none) {
+        EdgeScrim(.bottom).color(.surfaceFill).frame(width: .full, height: "96")
+        Text("Footer banner").frame(width: .full).padding(.lg).background(.surfaceFill)
+      },
       bar: HStack(spacing: .lg) { Text("Tab Home"); Text("Tab Clips") }.padding(.md).background(.surface),
       drawer: .reveal,
       revealGap: 24.0,

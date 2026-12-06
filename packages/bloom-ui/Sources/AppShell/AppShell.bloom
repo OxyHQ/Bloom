@@ -63,25 +63,22 @@ public enum ShellScroll {
   case bounded
 }
 
-/// The main panel's content and its footer: the screen takes the room, the footer sits at its foot (held at the window's bottom in the document).
+/// The main panel's content and its footer: the screen takes the room, the footer is the panel's bottom toolbar over its foot, ONE mechanism in every layout (the standard shell's
+/// document, a Deck's first panel, the compact window), as the original's panel `bottomBar` is. Bounded, the toolbar floats over the screen (`placement: overlay`): the screen fills the
+/// whole panel, its list scrolls under the footer (whose own scrim fades it) and ends above it (`--bl-reading-bottom`, the list's end padding). In the document it is the same toolbar, sticky
+/// at the window's foot in the flow of the panel as a screen's own bottom toolbar is (`scope: "panel"`, `nodes.css`), where the page's own scroll passes the posts under it.
 struct ShellMain: View {
   let main: View
   var footer: View? = none
-  var bounded: Bool = false
 
   var body: some View {
-    VStack(spacing: .none) {
-      main.grow()
-      if let footer {
-        if bounded {
-          footer.frame(width: .full)
-        } else {
-          footer.frame(width: .full).sticky(.bottom)
-        }
-      }
+    if let footer {
+      main.bottomToolbar(footer, { placement: "overlay", scrollEdge: "none", padding: "none", scope: "panel" }).grow()
+    } else {
+      VStack(spacing: .none) { main.grow() }
+        // The body fills the panel, however little the screen has yet (a feed still loading), so the footer is at the panel's foot from the first frame.
+        .grow()
     }
-    // The body fills the panel, however little the screen has yet (a feed still loading), so the footer is at the panel's foot from the first frame.
-    .grow()
   }
 }
 
@@ -190,17 +187,17 @@ public struct AppShell: View {
   /// The main panel: the room that is left, up to its width in a centered shell with side columns, and `footer` at its foot.
   func panel(_ screen: View) -> View {
     if presentation == .framed && bounded() && style == .centered {
-      Card { ShellMain(main: screen, footer: footer, bounded: true) }.pinned(false).clipped().elevation(.none).frame(maxWidth: mainWidth).grow()
+      Card { ShellMain(main: screen, footer: footer) }.pinned(false).clipped().elevation(.none).frame(maxWidth: mainWidth).grow()
     } else if presentation == .framed && bounded() {
-      Card { ShellMain(main: screen, footer: footer, bounded: true) }.pinned(false).clipped().elevation(.none).grow()
+      Card { ShellMain(main: screen, footer: footer) }.pinned(false).clipped().elevation(.none).grow()
     } else if presentation == .framed && style == .centered {
-      Card { ShellMain(main: screen, footer: footer, bounded: false) }.pinned().elevation(.none).frame(maxWidth: mainWidth).grow()
+      Card { ShellMain(main: screen, footer: footer) }.pinned().elevation(.none).frame(maxWidth: mainWidth).grow()
     } else if presentation == .framed {
-      Card { ShellMain(main: screen, footer: footer, bounded: false) }.pinned().elevation(.none).grow()
+      Card { ShellMain(main: screen, footer: footer) }.pinned().elevation(.none).grow()
     } else if style == .centered {
-      VStack(spacing: .none) { ShellMain(main: screen, footer: footer, bounded: bounded()) }.frame(maxWidth: mainWidth).grow().shrink(.normal)
+      VStack(spacing: .none) { ShellMain(main: screen, footer: footer) }.frame(maxWidth: mainWidth).grow().shrink(.normal)
     } else {
-      VStack(spacing: .none) { ShellMain(main: screen, footer: footer, bounded: bounded()) }.grow().shrink(.normal)
+      VStack(spacing: .none) { ShellMain(main: screen, footer: footer) }.grow().shrink(.normal)
     }
   }
 
@@ -213,7 +210,7 @@ public struct AppShell: View {
       .id("app-shell-deck-column")
       .environment(deckLeadingOn, true)
       .environment(deckChannel, channel)
-      .environment(deckLeading, { ShellMain(main: screen, footer: footer, bounded: true) })
+      .environment(deckLeading, { ShellMain(main: screen, footer: footer) })
   }
 
   /// The columns of a window from `lg`; in a compact one only the main panel shows. A shell of the main panel alone adds
@@ -257,13 +254,8 @@ public struct AppShell: View {
   func shell(_ screen: View) -> View {
     VStack(spacing: .none) {
       columns(screen)
-      if let bar {
-        if bounded() {
-          bar.frame(width: .full).when(.lg) { v in v.hidden() }
-        } else {
-          bar.frame(width: .full).sticky(.bottom).when(.lg) { v in v.hidden() }
-        }
-      }
+      // The compact bar is sticky at the foot in every mode: in a bounded shell (as tall as the window) it is the last row and never leaves its place, in the document it is held at the window's foot.
+      if let bar { bar.frame(width: .full).sticky(.bottom).when(.lg) { v in v.hidden() } }
       if drawer == .overlay, let sidebar, drawerOpen {
         // The compact drawer: the sidebar over the screen, a press on the rest closes it. Never in a window from `lg`.
         ZStack {
@@ -286,9 +278,11 @@ public struct AppShell: View {
   /// The compact page (a window narrower than `lg`): the screen with its footer, and the compact tab bar under it (the docked sidebar is the navigation from 768: no bar).
   func compactPage(_ screen: View) -> View {
     VStack(spacing: .none) {
-      ShellMain(main: screen, footer: footer, bounded: true).grow()
+      ShellMain(main: screen, footer: footer).grow()
       if let bar { bar.frame(width: .full).when(.md) { v in v.hidden() } }
     }
+    // The page fills the pane the chat shell gives it: the footer is at the pane's foot, and the screen's list is as tall as the pane.
+    .grow()
   }
 
   /// The compact window with one sidebar for the drawer and the docked column (no rail).

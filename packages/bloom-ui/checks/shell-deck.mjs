@@ -5,9 +5,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { globSync } from 'node:fs';
-const require = createRequire('/Users/nate/Developer/OxyHQ/Gemies/package.json');
+// BLOOM_CHECK_REQUIRE: a package.json beside a `playwright-core` (the CI job installs one); BLOOM_CHECK_CHROME: a browser executable (none: Playwright's own).
+const require = createRequire(process.env.BLOOM_CHECK_REQUIRE ?? '/Users/nate/Developer/OxyHQ/Gemies/package.json');
 const { chromium } = require('playwright-core');
-const exe = globSync('/Users/nate/.cache/puppeteer/chrome-headless-shell/*/chrome-headless-shell-mac-arm64/chrome-headless-shell')[0];
+const exe = process.env.BLOOM_CHECK_CHROME ?? globSync('/Users/nate/.cache/puppeteer/chrome-headless-shell/*/chrome-headless-shell-mac-arm64/chrome-headless-shell')[0];
 const [dist, shots = '.'] = process.argv.slice(2);
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.ttf': 'font/ttf', '.woff2': 'font/woff2' };
 const server = http.createServer((req, res) => {
@@ -309,6 +310,34 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1200]]) {
   check('the main panel stays 390 wide', Math.round((await panels(p))[0].w) === 390);
   await p.locator('.bl-deck-panel').nth(0).locator('button[aria-label="Close"]').click(); await p.waitForTimeout(900);
   check('and closes the same way', (await p.evaluate(() => document.querySelector('.bl-deck-row > .bl-deck-panel').querySelectorAll(':scope > .bl-deck-part:not(.bl-deck-ghost)').length)) === 1);
+  await ctx.close();
+}
+
+// ---- the footer is the first panel's bottom toolbar over its foot, whatever the layout (the original's panel `bottomBar`): the list fills the whole panel and scrolls under it, it stays
+// at the panel's foot while the posts move beneath, and the last row ends above it
+for (const [w, h] of [[1280, 800], [1920, 1000], [1280, 500]]) {
+  const { p, ctx, errors } = await fresh(w, h);
+  const tag = `footer ${w}x${h}`;
+  const read = () => p.evaluate(() => {
+    const main = document.querySelector('.bl-deck-panel');
+    const panel = main.getBoundingClientRect();
+    const tool = main.querySelector('.bl-screen-bottom-toolbar');
+    const t = tool.getBoundingClientRect();
+    const list = [...main.querySelectorAll('.bl-scroll')].find((e) => e.scrollHeight > e.clientHeight);
+    const rows = [...main.querySelectorAll('.bl-text')].filter((e) => /^Home row \d+$/.test(e.textContent));
+    const last = rows.at(-1)?.getBoundingClientRect();
+    return { panel: [Math.round(panel.top), Math.round(panel.bottom)], tool: [Math.round(t.top), Math.round(t.bottom), Math.round(t.height)], position: getComputedStyle(tool).position, list: list ? [list.clientHeight, Math.round(list.scrollTop), list.scrollHeight] : null, lastBottom: last ? Math.round(last.bottom) : null, text: [...main.querySelectorAll('.bl-text')].find((e) => e.textContent === 'Footer banner')?.getBoundingClientRect().top };
+  });
+  const a = await read();
+  check(`${tag}: the footer ends at the panel's foot and floats over it (${a.tool} in ${a.panel}, ${a.position})`, a.tool[1] === a.panel[1] && a.tool[0] > a.panel[0] && a.tool[2] > 96, JSON.stringify(a));
+  check(`${tag}: the list fills the whole panel, under the footer (${a.list?.[0]} of ${a.panel[1] - a.panel[0]})`, a.list !== null && a.list[0] === a.panel[1] - a.panel[0], JSON.stringify(a));
+  await p.mouse.move(400, 200); await p.mouse.wheel(0, 500); await p.waitForTimeout(400);
+  const b2 = await read();
+  check(`${tag}: the posts move under it and the footer stays (${a.tool[0]} -> ${b2.tool[0]}, scroll ${b2.list?.[1]})`, b2.list[1] > 100 && b2.tool[0] === a.tool[0] && b2.tool[1] === a.tool[1], JSON.stringify(b2));
+  await p.mouse.wheel(0, 100000); await p.waitForTimeout(500);
+  const c = await read();
+  check(`${tag}: the last row can be scrolled clear of the footer (${c.lastBottom} <= ${c.tool[0]})`, c.lastBottom !== null && c.lastBottom <= c.tool[0], JSON.stringify(c));
+  check(`${tag}: no page error`, errors.length === 0, errors.join('|'));
   await ctx.close();
 }
 

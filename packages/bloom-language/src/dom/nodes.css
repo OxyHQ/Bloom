@@ -1805,6 +1805,15 @@ body:has(> #root > .bl-chat-shell) {
   min-width: 0;
   padding-bottom: max(env(safe-area-inset-bottom), 12px);
 }
+.bl-bottom-toolbar-screen[data-bottom-toolbar-padding="none"] > .bl-screen-bottom-toolbar {
+  padding-bottom: 0;
+}
+/* The toolbar of a panel floats over the screens of its stack: the screen's scroller ends above it, as a list does (`.bl-vlist-body`, below), so the last content can be scrolled clear. */
+.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scope="panel"] :is(.bl-top-toolbar-viewport, .bl-underlaid) > .bl-scroll {
+  box-sizing: border-box;
+  padding-block-end: calc(var(--bl-reading-bottom, 0px) + 8px);
+  scroll-padding-block-end: calc(var(--bl-reading-bottom, 0px) + 8px);
+}
 .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"] > .bl-bottom-toolbar-viewport {
   grid-row: 1 / -1;
 }
@@ -5691,7 +5700,8 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigat
    starts after the one and ends before the other) and, as the page scrolls, the content passes under them. No padding by screen. A top toolbar of an overlay screen
    (`.topToolbarPlacement(.overlay)`: a banner that starts under the bar) stays a layer over the content. The `:where()` keeps these layouts under the rules of one screen, one chrome. */
 :where(html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))) :where(.bl-navigation-screens) .bl-top-toolbar-screen:where(:not([data-top-toolbar-placement="overlay"])),
-:where(html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))) :where(.bl-navigation-screens) .bl-bottom-toolbar-screen {
+:where(html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))) :where(.bl-navigation-screens) .bl-bottom-toolbar-screen,
+:where(html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))) .bl-bottom-toolbar-screen:where([data-bottom-toolbar-scope="panel"]) {
   display: flex;
   flex-direction: column;
 }
@@ -5712,10 +5722,12 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigat
   z-index: 3;
 }
 html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens .bl-top-toolbar-screen:not([data-top-toolbar-placement="overlay"]) > .bl-top-toolbar-viewport,
-html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens .bl-bottom-toolbar-screen > .bl-bottom-toolbar-viewport {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens .bl-bottom-toolbar-screen > .bl-bottom-toolbar-viewport,
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"] > .bl-bottom-toolbar-viewport {
   flex: 1 0 auto;
 }
-html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens .bl-bottom-toolbar-screen > .bl-screen-bottom-toolbar {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens .bl-bottom-toolbar-screen > .bl-screen-bottom-toolbar,
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"] > .bl-screen-bottom-toolbar {
   position: sticky;
   inset-block-end: var(--bl-frame-bottom, 0px);
   flex: none;
@@ -5725,6 +5737,15 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigat
 html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens :is(.bl-top-toolbar-viewport, .bl-bottom-toolbar-viewport, .bl-underlaid) > :is(.bl-scroll, .bl-vlist) {
   padding-block: 0;
   scroll-padding-block: 0;
+}
+/* The toolbar of a panel is in the flow too: it reserves its own room at the foot, so the list does not end above it a second time. */
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"] {
+  height: auto;
+}
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"] .bl-vlist-body,
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"] :is(.bl-top-toolbar-viewport, .bl-underlaid) > .bl-scroll {
+  padding-block-end: 0;
+  scroll-padding-block-end: 0;
 }
 /* A list or a scroll area deeper in the screen (inside the stacks the app drew round it) is the page's too, unless the app gave it a height of its own. */
 html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens :is(.bl-vlist, .bl-scroll):not([style*="height"]) {
