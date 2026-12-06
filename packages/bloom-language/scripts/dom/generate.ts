@@ -379,12 +379,20 @@ for (const file of readdirSync(join(bloom, 'src/icons/remix')).sort()) {
   if (path) glyphExports.push(`export const ${name} = ${JSON.stringify(path)};`);
 }
 // Social glyphs: a single path or several, the same viewBox and fill for each subpath.
+const glyphStyles: Record<string, [number, number, string, string]> = {};
 for (const file of readdirSync(join(bloom, 'src/icons/social')).sort()) {
   if (!file.endsWith('.tsx')) continue;
   const source = readFileSync(join(bloom, 'src/icons/social', file), 'utf8');
   const single = source.match(/createSinglePathSVG\(\{\s*path:\s*'([^']+)'/)?.[1];
   if (single) {
     glyphExports.push(`export const ${file.slice(0, -4)} = ${JSON.stringify(single)};`);
+    // A glyph that is not a 24-unit fill (the heart is an 18-unit outline stroked 1.8 wide) carries its own geometry:
+    // the path alone would draw it small and filled.
+    const viewBox = Number(source.match(/viewBox:\s*'0 0 (\d+) \1'/)?.[1] ?? 24);
+    const strokeWidth = Number(source.match(/strokeWidth:\s*([\d.]+)/)?.[1] ?? 0);
+    const linecap = source.match(/strokeLinecap:\s*'(\w+)'/)?.[1] ?? 'butt';
+    const linejoin = source.match(/strokeLinejoin:\s*'(\w+)'/)?.[1] ?? 'miter';
+    if (viewBox !== 24 || strokeWidth > 0) glyphStyles[single] = [viewBox, strokeWidth, linecap, linejoin];
     continue;
   }
   const paths = source.match(/createMultiPathSVG\(\{\s*paths:\s*\[([\s\S]*?)\]/)?.[1];
@@ -508,7 +516,7 @@ const outputs: [string, string][] = [
   [join(out, 'text-field.generated.ts'), textFieldFile],
   [join(out, 'glyphs.generated.ts'), glyphFile],
   [join(out, 'tokens.generated.ts'), ts],
-  [join(out, 'icons.generated.ts'), icons],
+  [join(out, 'icons.generated.ts'), `${icons}/** The glyphs that are not a 24-unit fill, by path: [viewBox, stroke width, linecap, linejoin] (the own icons: the heart is an 18-unit outline stroked 1.8 wide). */\nexport const GLYPH_STYLES: Readonly<Record<string, readonly [number, number, string, string]>> = ${JSON.stringify(glyphStyles)};\n`],
   [join(out, 'styles.generated.ts'), styles],
   [join(out, 'paint-engine.generated.js'), engineFile],
   [join(out, 'paint-engine.generated.d.ts'), engineTypes],

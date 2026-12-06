@@ -6,7 +6,7 @@
 
 import { bind, bindClass, type Child, doc, el, insert, type Node } from './core';
 import { taker } from './environment';
-import { GLYPHS } from './icons.generated';
+import { GLYPHS, GLYPH_STYLES } from './icons.generated';
 import { colors, iconSize, opacity as tokenOpacity, space } from './tokens.generated';
 import { type Listbox, openListbox } from './listbox';
 import {
@@ -469,7 +469,7 @@ function svg(
   size: number,
   viewBox: number,
   path: string,
-  stroke?: { color: string; width: number },
+  stroke?: { color: string; width: number; linecap?: string; linejoin?: string },
 ): SVGSVGElement {
   const s = doc().createElementNS(SVG_NS, 'svg');
   s.setAttribute('width', String(size));
@@ -482,8 +482,8 @@ function svg(
   if (stroke) {
     p.setAttribute('stroke', stroke.color);
     p.setAttribute('stroke-width', String(stroke.width));
-    p.setAttribute('stroke-linecap', 'round');
-    p.setAttribute('stroke-linejoin', 'round');
+    p.setAttribute('stroke-linecap', stroke.linecap ?? 'round');
+    p.setAttribute('stroke-linejoin', stroke.linejoin ?? 'round');
   } else {
     p.setAttribute('fill', 'currentColor');
     p.setAttribute('fill-rule', 'evenodd');
@@ -741,7 +741,20 @@ export function SettingsSelect(
 export function Icon(glyph: Value<string>): BloomElement {
   const e: BloomElement = el('span', 'bl-icon');
   e.setAttribute('aria-hidden', 'true');
-  bind(glyph, (path) => e.replaceChildren(svg(24, 24, path)));
+  bind(glyph, (path) => {
+    // A stroked outline (the heart, the bubble) or a glyph in another box draws as its own set draws it (`GLYPH_STYLES`).
+    const own = GLYPH_STYLES[path];
+    e.replaceChildren(
+      own === undefined
+        ? svg(24, 24, path)
+        : svg(
+            24,
+            own[0],
+            path,
+            own[1] > 0 ? { color: 'currentColor', width: own[1], linecap: own[2], linejoin: own[3] } : undefined,
+          ),
+    );
+  });
   const sized = (size: string | number) => {
     const px = typeof size === 'number' ? size : (iconSize[size] ?? Number(size));
     e.style.setProperty('--bl-icon', `${px}px`);
