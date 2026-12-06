@@ -664,6 +664,30 @@ Throws the `DecodingError` for `value` at `at`, which is not `expected`.
 
 The member `key` of the object `value` (absent when it has none).
 
+### `func jsonIsObject(_ value: JSONValue) -> Bool`
+
+Whether `value` is a JSON object.
+
+### `func jsonIsAbsent(_ value: JSONValue) -> Bool`
+
+Whether `value` is absent: a key the object does not have.
+
+### `func jsonIsAbsentOrNull(_ value: JSONValue) -> Bool`
+
+Whether `value` is absent or `null`: what an optional field takes as `none`.
+
+### `func jsonFound(_ value: JSONValue) -> String`
+
+What `value` is, as an error message says it (`a string`, `an object`, `nothing`).
+
+### `func jsonMemberOf(_ value: JSONValue, _ key: String) -> JSONValue`
+
+The member `key` of `value`, absent when it has none or `value` is no object (check with `jsonIsObject` to tell them apart).
+
+### `func jsonKeysOf(_ value: JSONValue) -> [String]`
+
+The keys of the object `value` (none when it is not one).
+
 ### `func jsonObject(_ entries: [String: JSONValue]) -> JSONValue`
 
 `entries` as a JSON object (absent values left out).
@@ -1678,6 +1702,104 @@ A pattern that is not a valid expression.
 
 - `func group(_ n: Int) -> String?`: Group `n` (1 is the first, 0 the whole match), or `none`: past the last group, or where the group did not take part in the match.
 - `var end: Int`: Where the match ends (a character offset, exclusive).
+
+## Validation
+
+Bloom (data): `Validatable`, declarative validation of values and of decoded JSON.
+
+A struct that conforms to `Validatable` gets its checks at compile time
+(`crates/lang/src/validate.rs`), written as plain Bloom beside the type, with no reflection:
+each constraint is an attribute on the field it limits.
+
+```swift
+public struct Signup: Codable, Validatable {
+  @MinLength(2) @MaxLength(40) public let name: String
+  @Email public let email: String
+  @Min(18) public let age: Int
+  @Pattern("^[a-z0-9_]+$") public let handle: String
+  @MinCount(1) @MaxCount(5) public let interests: [String]
+  @Valid public let address: Address?
+}
+
+let issues = Signup.validate(draft)              // [ValidationIssue]: every problem, at once
+let signup = try JSON.decode(Signup.self, from: text)   // throws a `ValidationError`
+
+```
+
+`T.validate(value)` checks any value (a form's model, built in code). A type that is also
+`Decodable` validates as it decodes: `T.decode` reads every field, keeps going past the one
+that is wrong, and throws one `ValidationError` holding all the issues, each with its path
+(`address.street`, `interests[2]`). Nothing is allocated on the way through but one
+`ValidationReport`: a path is joined only for a nested value and for an issue, never per field.
+
+The constraints, all of them optional, each taking a trailing `message:`:
+
+```swift
+@Min(n) @Max(n)                  Int and Double: a bound
+@MinLength(n) @MaxLength(n)      String: its length in characters
+@MinCount(n) @MaxCount(n)        [T] and [String: T]: how many
+@Pattern("…")                    String: the JS regular expression finds a match
+@Email @Url                      String: an address, an absolute URL
+@Refine(isStrong, "Too weak")    any field: a `(T) -> Bool` that must hold
+@Valid                           T, T?, [T], [String: T] of a Validatable T: checked too
+
+```
+
+A rule for what is inside a list goes on a small `@Transparent` struct of its own that is
+`Validatable` (`struct Handle { @Pattern("^[a-z]+$") let raw: String }`), reached with `@Valid`.
+`@Refine(check, "message")` also goes on the struct, with `check: (Self) -> Bool` for a rule
+across fields (`path:` names the field the issue is reported at). A message is a localization
+key whose own text is its default (`String.localized(message, defaultValue: message)`), so
+a catalog translates it; the built-in messages are the keys `validation.<code>`
+(`validation.min`, `validation.email`, …), with `{min}`, `{max}`, `{expected}` and `{found}`
+filled in, and an app's catalog overrides them. A field that is `none` is not checked.
+
+### `protocol Validatable`
+
+A type whose values are checked by the constraints on its fields. A struct that declares it gets `T.validate(value)` (and, when it is `Decodable`, a `T.decode` that reports every issue) derived at compile time; there is nothing to implement. A field of such a type is checked too where it is marked `@Valid`.
+
+### `struct ValidationIssue: Equatable`
+
+One problem found in a value: where (`address.street`, `tags[2]`; empty for the value itself), a stable `code` to branch or translate on, and a `message` to show.
+
+- `let path: String`: Where the problem is: the field names joined by `.`, an index as `[2]`.
+- `let code: String`: What is wrong, stable across languages: `required`, `invalid_type`, `min`, `max`, `min_length`, `max_length`, `min_count`, `max_count`, `pattern`, `email`, `url`, `refine` (or the code a `@Refine(…, code:)` gives).
+- `let message: String`: What is wrong, in the preferred locale.
+
+### `struct ValidationError: Equatable`
+
+Why a value did not validate or decode: every issue it has, in the order found.
+
+- `let issues: [ValidationIssue]`
+- `let message: String`: "2 issues: name: Length must be at least 2; email: Invalid email address".
+
+### `extension ValidationError`
+
+- `func messages(at path: String) -> [String]`: The messages of the issues at `path`.
+
+### `final class ValidationReport`
+
+Collects the issues of one validation or decode, naming each by where it is. The derived code of a `Validatable` type checks each field through it, passing the field's `key`; a nested value is entered (`enter`) so that its own fields' paths start with its key, and left again. A hand-written check can add an issue (`add`) the same way.  Where a value is, is a string joined only when something is entered, never per field: a struct of plain fields that holds costs the report and its calls, no allocation at all.
+
+### `func validating<T>(_ value: T, _ check: (T, ValidationReport) -> Void) -> [ValidationIssue]`
+
+`check` of `value`, every issue it finds: what a `Validatable` type's `T.validate` is.
+
+### `func decodeValidating<T>(_ json: JSONValue, _ parser: (JSONValue, ValidationReport) -> T?) throws -> T`
+
+The `T` that `json` holds, read with `parser`, or the `ValidationError` of every issue found on the way: what a `Validatable` and `Decodable` type's `T.decode` is.
+
+### `func plainParser<T>(_ decoder: (JSONValue, String) throws -> T) -> (JSONValue, ValidationReport) -> T?`
+
+The parser of what `decoder` decodes (a plain value, a list's element): its one problem, if any, recorded at the current path.
+
+### `func listParser<T>(_ element: (JSONValue, ValidationReport) -> T?) -> (JSONValue, ValidationReport) -> [T]?`
+
+The parser of lists of what `element` parses (for a `@Valid` field of `[T]`): each element entered by index, `none` unless every one parsed.
+
+### `func mapParser<T>(_ element: (JSONValue, ValidationReport) -> T?) -> (JSONValue, ValidationReport) -> [String: T]?`
+
+The parser of objects of what `element` parses (for a `@Valid` field of `[String: T]`): each value entered by key, `none` unless every one parsed.
 
 ## Logger
 

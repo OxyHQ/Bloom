@@ -1955,8 +1955,9 @@ impl<'a> Emitter<'a> {
         }
     }
 
-    /// The derived `Codable` members of the file's types, from the checked tree (`codable.rs`:
-    /// `T$$decode`, `T$$encode` and `T$$self`, typed by the checker), by their type.
+    /// The derived `Codable` and `Validatable` members of the file's types, from the checked tree
+    /// (`codable.rs`: `T$$decode`, `T$$encode` and `T$$self`; `validate.rs`: `T$$validate`,
+    /// `T$$validateInto` and `T$$decodeInto`; typed by the checker), by their type.
     fn derived_items(&self) -> Vec<(String, Item)> {
         self.file
             .lowered
@@ -1970,7 +1971,8 @@ impl<'a> Emitter<'a> {
                     _ => return None,
                 };
                 let (owner, member, true) = bloom_lang::backend::demangle(name)? else { return None };
-                matches!(member, "decode" | "encode" | "self").then(|| (owner.to_string(), i.clone()))
+                matches!(member, "decode" | "encode" | "self" | "validate" | "validateInto" | "decodeInto")
+                    .then(|| (owner.to_string(), i.clone()))
             })
             .collect()
     }
