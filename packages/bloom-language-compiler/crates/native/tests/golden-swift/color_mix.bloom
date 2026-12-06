@@ -1,0 +1,18 @@
+// `Color(mix:with:by:)`: a role (or any colour) mixed toward another by a fraction, in sRGB, in
+// the theme in scope, so it follows light and dark. Mention's trust badge is the first of these.
+
+let VIOLET: Color = Color(hex: "#8B5CF6")
+
+public struct TrustBadge: View {
+  let score: Double
+  let tail: Color
+
+  var body: some View {
+    HStack {
+      Icon("shield").foreground(Color(mix: .muted, with: Color(hex: "#0095F6"), by: (score - 1) / 99))
+      Text("fixed").foreground(Color(mix: .muted, with: .primary, by: 0.25))
+      Text("fade").background(Color(mix: tail, with: VIOLET, by: 0.5))
+      Text("nested").background(Color(mix: Color(mix: .surface, with: .primary, by: 0.1), with: tail, by: score))
+    }
+  }
+}
