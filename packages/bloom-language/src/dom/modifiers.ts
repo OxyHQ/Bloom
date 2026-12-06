@@ -915,14 +915,21 @@ export function m$link(node: Node, href: Value<string | null | undefined>): Bloo
   const e = element(node);
   const a = el('a', 'bl-link') as BloomElement;
   a.appendChild(e);
-  // The link is the tab stop and the role: a press on the view needs neither.
   const focus = pressFocus.get(e);
-  if (focus) {
-    e.removeAttribute('tabindex');
-    e.classList.remove('bl-pressable');
-    if (focus.role && e.getAttribute('role') === 'button') e.removeAttribute('role');
-  }
   bind(href, (address) => {
+    // While it has an address the link is the tab stop and the role, and a press on the view needs neither; without one the
+    // view is what its `.onPress` made it, a button.
+    if (focus) {
+      if (address == null) {
+        e.tabIndex = 0;
+        e.classList.add('bl-pressable');
+        if (focus.role) e.setAttribute('role', 'button');
+      } else {
+        e.removeAttribute('tabindex');
+        e.classList.remove('bl-pressable');
+        if (focus.role && e.getAttribute('role') === 'button') e.removeAttribute('role');
+      }
+    }
     if (address == null) {
       a.removeAttribute('href');
       a.removeAttribute('target');
@@ -1164,10 +1171,14 @@ export function m$accessibilityState(
 ): BloomElement {
   const e = element(node);
   for (const [key, value] of Object.entries(state)) {
-    const attribute = ARIA_STATES[key];
+    // A selected link is the page the person is on (`aria-selected` is not a link's state).
+    const current = key === 'selected' && e instanceof HTMLAnchorElement;
+    const attribute = current ? 'aria-current' : ARIA_STATES[key];
     if (!attribute) continue;
     bind(value, (on) =>
-      on == null ? e.removeAttribute(attribute) : e.setAttribute(attribute, String(on)),
+      on == null || (current && !on)
+        ? e.removeAttribute(attribute)
+        : e.setAttribute(attribute, current ? 'page' : String(on)),
     );
   }
   return e;

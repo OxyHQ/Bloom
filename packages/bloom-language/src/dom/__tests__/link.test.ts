@@ -7,6 +7,7 @@ import {
   $r,
   $signal,
   HStack,
+  m$accessibilityState,
   m$foreground,
   m$link,
   m$onPress,
@@ -198,5 +199,40 @@ describe(".link(href) with the view's own .onPress", () => {
     const { prevented } = click(view);
     expect(presses).toBe(1);
     expect(prevented).toBe(false);
+  });
+});
+
+describe('a link and what is said of it', () => {
+  it('gives the tab stop back to the view while the link has no address', async () => {
+    const [href, setHref] = $signal<string | undefined>('/a');
+    const [link] = draw(() =>
+      m$link(
+        m$onPress(Text('Pepe'), () => {}),
+        $r(() => href()),
+      ),
+    );
+    const view = link!.firstElementChild as HTMLElement;
+    expect(view.hasAttribute('tabindex')).toBe(false);
+    setHref(undefined);
+    await settle();
+    expect(view.tabIndex).toBe(0);
+    expect(view.getAttribute('role')).toBe('button');
+    expect(view.classList.contains('bl-pressable')).toBe(true);
+    setHref('/b');
+    await settle();
+    expect(view.hasAttribute('tabindex')).toBe(false);
+    expect(view.getAttribute('role')).toBeNull();
+  });
+
+  it('is the current page when it is selected: aria-current on the anchor, never aria-selected', async () => {
+    const [selected, setSelected] = $signal(true);
+    const [link] = draw(() =>
+      m$accessibilityState(m$link(Text('Home'), '/'), { selected: $r(() => selected()) }),
+    );
+    expect(link!.getAttribute('aria-current')).toBe('page');
+    expect(link!.hasAttribute('aria-selected')).toBe(false);
+    setSelected(false);
+    await settle();
+    expect(link!.hasAttribute('aria-current')).toBe(false);
   });
 });
