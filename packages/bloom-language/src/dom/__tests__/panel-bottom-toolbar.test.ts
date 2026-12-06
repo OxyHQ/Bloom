@@ -84,7 +84,9 @@ test('the shell draws the footer through ONE view with no bounded fork, and the 
   expect(main).not.toMatch(/\bbounded\b/);
   expect(main).not.toMatch(/\.sticky\(/);
   expect(main.match(/\.bottomToolbar\(/g)).toHaveLength(1);
-  expect(main).toContain('{ placement: "overlay", scrollEdge: "none", foot: "bleed", scope: "panel" }');
+  expect(main).toContain('{ placement: "overlay", foot: "bleed", scope: "panel" }');
+  // the footer opts out of no edge: the content under the banner gets the bottom edge's mask like under any overlay bottom toolbar
+  expect(main).not.toContain('scrollEdge');
   // every place the shell draws the main panel goes through it: no `footer` is placed by hand
   expect(shell).not.toMatch(/footer\s*\.\s*frame\(/);
   expect(shell).not.toMatch(/ShellMain\([^)]*bounded:/);

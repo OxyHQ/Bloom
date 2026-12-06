@@ -14,6 +14,7 @@ import {
   dockProgress,
   toolbarDockRules,
 } from '../../../../../src/design-tokens/toolbar-dock';
+import { TOP_EDGE_TIMELINE } from '../../../../../src/design-tokens/top-edge-scroll';
 import { DOCK_MARK, DOCK_TIMELINE, SCROLL_LINKED as RUNTIME_SCROLL_LINKED } from '../dock';
 import {
   $signal,
@@ -127,7 +128,10 @@ describe.each([
   });
 
   it('scopes the timeline to the screen, so the screens of a Deck never share one', () => {
-    expect(linked).toContain(`${gated}{timeline-scope:${TOOLBAR_DOCK_TIMELINE}}`);
+    // The one property holds every name the screen scopes: the dock's and the edge's (`top-edge-scroll.ts`).
+    expect(linked).toContain(
+      `${gated}{timeline-scope:${TOOLBAR_DOCK_TIMELINE},${TOP_EDGE_TIMELINE}}`,
+    );
     expect(TOOLBAR_DOCK_TIMELINE).toBe(DOCK_TIMELINE);
     // The sheet never names the timeline on the mark (the runtime does, on the first of each screen): two marks of one scope would resolve to none.
     expect(part).not.toContain('view-timeline-name');

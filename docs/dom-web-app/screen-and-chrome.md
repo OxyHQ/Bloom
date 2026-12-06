@@ -97,12 +97,14 @@ from the kit's code.
   avatar) reserves its own height. The screen's flex layout (`display: flex`, kept under the one-chrome rules with `:where()`) replaces the grid's overlay; a top toolbar of an overlay
   screen (`.topToolbarPlacement(.overlay)`) stays a layer over the content on purpose, and with a soft edge its content starts at the bar's foot. Where the chat is declared overlay (Gemies'
   thread) its first message sits under the bar as before.
-- **The shell's footer is the panel's bottom toolbar, one mechanism for every shell.** `AppShell(footer:)` (Mention's and Gemies' sign-in banner) is `.bottomToolbar(footer, { placement: "overlay", scrollEdge: "none", foot: "bleed", scope: "panel" })`
+- **The shell's footer is the panel's bottom toolbar, one mechanism for every shell.** `AppShell(footer:)` (Mention's and Gemies' sign-in banner) is `.bottomToolbar(footer, { placement: "overlay", foot: "bleed", scope: "panel" })`
   around the screens the main panel holds, as the original's panel `bottomBar` is the route Screen's bottom bar; there is no second way to draw it (the shell has no `bounded` fork for it). `foot: "bleed"` is the
   language's own option (Android's host reads it too): the banner pads its own foot. `scope: "panel"` says the bar belongs to the panel, not to one screen. Where it is held is the page's rule: bounded (a
   Deck panel, a compact pane) it is the last row of the host's grid over the screen, which takes both rows, so it reserves nothing and the screen's scroller ends clear of it by its measured height
   (`--bl-reading-bottom`) and `--bl-bottom-clearance` (16, the Screen's `contentClearance`); in the document it is `sticky` at the window's foot as a screen's own bar is, and the scroller keeps only the
   clearance past it.
+  **The banner has the bottom edge every overlay bottom toolbar has** (no `scrollEdge`, so `auto`): the content that runs under it is masked by it, in the document (the bar's own blur layer, `::before`), a Deck's panel and the compact pane (the mask on the panel's viewport, clear under the banner's measured height, whole 48px above it) alike. `scrollEdge: "none"` made the posts show through the banner's lower part with nothing to fade them (owner, 2026-12-07). Asserted by `top-edge-scroll.test.ts` on the structures the runtime builds, through a small cascade resolver (`__tests__/cascade.ts`).
+
 - **The chrome's room as tokens** (what the content pins to): `--bl-chrome-top` and `--bl-chrome-bottom` are the frame's gap plus the bar's height, 0 where a screen has no bar (`:where()` rules, so a
   screen that gives way, which is not a chrome, states nothing and inherits the one under the bar that is drawn). The bar's height is its own row (`--bl-reading-top` and `-bottom`, published
   by the observer that was already there, with `56px` plus the toolbar's inset as the value before it runs): the constant case needs no measure, a bar with a subtitle or an avatar is taller and the
@@ -111,6 +113,7 @@ from the kit's code.
   toolbar with `position: sticky` and publishes `--bloom-screen-viewport-top` (the reserved top) for the content's own sticky rows.
 - **Kotlin, the same model:** `ChromeInsets` (`LocalChromeInsets`: `top`, `bottom`) is the room a chrome reserves; the content that scrolls takes it as content padding and the content that pins takes it as its
   sticky offset. It must also reach a body that is not a scroller (an `EmptyState` as a screen's root): the gap noted below; the DOM reserves it by the flow, Kotlin has to pad that content by the band.
+- **The edge at rest:** a toolbar whose edge is `auto` (and one that says nothing) draws none at rest and the whole of it from 20px of scroll on (`design-tokens/top-edge-scroll.ts`: a scroll-driven animation of `--bl-edge-progress` on the page's scroll in this mode); a profile's banner under its toolbar at rest is the banner, with the buttons over it.
 - **The edge:** not a mask on the content (in the page's coordinates, it moves with it). A top toolbar and a bottom toolbar whose edge is `softToolbar` (and the default progressive one) draw a layer of their own:
   `backdrop-filter: blur()` under `mask-image: var(--bl-progressive-edge-mask)`, fixed to the bar. The foreground masks are off in this mode. A composer that declares no edge (`.scrollEdge(.none)`: Gemies' chat
   composer) has none.

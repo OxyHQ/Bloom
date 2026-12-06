@@ -4908,13 +4908,6 @@ body:has(> #root > .bl-chat-shell) {
           [data-presentation="navigation"]
         )
     )
-    > .bl-top-toolbar-viewport,
-  .bl-top-toolbar-screen.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"]:has(
-      > .bl-top-toolbar[data-scroll-edge="auto"]:not(
-          [data-presentation="bar"],
-          [data-presentation="navigation"]
-        )
-    )
     > .bl-top-toolbar-viewport {
     --bl-foreground-top-mask: linear-gradient(
       to bottom,
@@ -4984,6 +4977,38 @@ body:has(> #root > .bl-chat-shell) {
   .bl-bottom-toolbar-screen.bl-bottom-toolbar-screen[data-bottom-toolbar-scroll-edge="soft"]
     > .bl-bottom-toolbar-viewport {
     --bl-foreground-bottom-mask: linear-gradient(#000, #000);
+  }
+}
+/* `.scrollEdge(.auto)` on an overlay screen is the soft edge in the safe areas, and like every `auto` edge it arrives with the scroll (`design-tokens/top-edge-scroll.ts`): whole at rest
+   (a profile's banner under its toolbar is the page's hero, not something to fade), then each stop's cover is scaled by the screen's `--bl-edge-progress`, 0 to 1 over the first 20px of scroll. */
+@media (pointer: coarse) {
+  .bl-top-toolbar-screen.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"]:has(
+      > .bl-top-toolbar[data-scroll-edge="auto"]:not(
+          [data-presentation="bar"],
+          [data-presentation="navigation"]
+        )
+    )
+    > .bl-top-toolbar-viewport {
+    --bl-foreground-top-mask: linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, calc(1 - var(--bl-edge-progress, 1))) 0px,
+      rgba(0, 0, 0, calc(1 - 0.9888 * var(--bl-edge-progress, 1))) calc((env(safe-area-inset-top, 0px) + 40px) * 0.0625),
+      rgba(0, 0, 0, calc(1 - 0.957 * var(--bl-edge-progress, 1))) calc((env(safe-area-inset-top, 0px) + 40px) * 0.125),
+      rgba(0, 0, 0, calc(1 - 0.9077 * var(--bl-edge-progress, 1))) calc((env(safe-area-inset-top, 0px) + 40px) * 0.1875),
+      rgba(0, 0, 0, calc(1 - 0.8438 * var(--bl-edge-progress, 1))) calc((env(safe-area-inset-top, 0px) + 40px) * 0.25),
+      rgba(0, 0, 0, calc(1 - 0.7681 * var(--bl-edge-progress, 1))) calc((env(safe-area-inset-top, 0px) + 40px) * 0.3125),
+      rgba(0, 0, 0, calc(1 - 0.6836 * var(--bl-edge-progress, 1))) calc((env(safe-area-inset-top, 0px) + 40px) * 0.375),
+      rgba(0, 0, 0, calc(1 - 0.5933 * var(--bl-edge-progress, 1))) calc((env(safe-area-inset-top, 0px) + 40px) * 0.4375),
+      rgba(0, 0, 0, calc(1 - 0.5 * var(--bl-edge-progress, 1))) calc((env(safe-area-inset-top, 0px) + 40px) * 0.5),
+      rgba(0, 0, 0, calc(1 - 0.4067 * var(--bl-edge-progress, 1))) calc((env(safe-area-inset-top, 0px) + 40px) * 0.5625),
+      rgba(0, 0, 0, calc(1 - 0.3164 * var(--bl-edge-progress, 1))) calc((env(safe-area-inset-top, 0px) + 40px) * 0.625),
+      rgba(0, 0, 0, calc(1 - 0.2319 * var(--bl-edge-progress, 1))) calc((env(safe-area-inset-top, 0px) + 40px) * 0.6875),
+      rgba(0, 0, 0, calc(1 - 0.1562 * var(--bl-edge-progress, 1))) calc((env(safe-area-inset-top, 0px) + 40px) * 0.75),
+      rgba(0, 0, 0, calc(1 - 0.0923 * var(--bl-edge-progress, 1))) calc((env(safe-area-inset-top, 0px) + 40px) * 0.8125),
+      rgba(0, 0, 0, calc(1 - 0.043 * var(--bl-edge-progress, 1))) calc((env(safe-area-inset-top, 0px) + 40px) * 0.875),
+      rgba(0, 0, 0, calc(1 - 0.0112 * var(--bl-edge-progress, 1))) calc((env(safe-area-inset-top, 0px) + 40px) * 0.9375),
+      rgba(0, 0, 0, 1) calc(env(safe-area-inset-top, 0px) + 40px)
+    );
   }
 }
 

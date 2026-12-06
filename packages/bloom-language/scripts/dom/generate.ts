@@ -30,6 +30,7 @@ import {
 } from '../../../../src/design-tokens/progressive-edge';
 import { toolbarDockRules } from '../../../../src/design-tokens/toolbar-dock';
 import { topInsetRules } from '../../../../src/design-tokens/top-edge-inset';
+import { topEdgeScrollRules } from '../../../../src/design-tokens/top-edge-scroll';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { minify } from './minify';
@@ -315,6 +316,8 @@ const componentRules = (structureOnly = false) =>
     ),
     // Where a top toolbar sits: the safe area it owes at the window's top, nothing in a panel that is a gap from the edge.
     minify(topInsetRules()),
+    // A top toolbar's `auto` edge arrives with the scroll: whole effect only once the page has scrolled 20px.
+    minify(topEdgeScrollRules()),
     // A top toolbar docks with the row pinned under it (its fill and its edge effect), a page that pins a row (the runtime's `bl-dock-mark`).
     `/*needs:bl-dock-mark*/${minify(toolbarDockRules())}/*end*/`,
     // Bloom's one web material: a surface's tint over its backdrop, frosted, with its edge light.

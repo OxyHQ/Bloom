@@ -68,14 +68,16 @@ public enum ShellScroll {
 /// (it reserves nothing over the screen: the screen fills the whole panel and its scroller ends clear of it, by the toolbar's measured height and the original's 16 of clearance), `foot: "bleed"`
 /// (the banner pads its own foot by the safe area) and `scope: "panel"` (it belongs to the panel around the whole stack of screens, not to one screen). Where it is held is the page's
 /// own rule, in `nodes.css`, not this view's: bounded (a Deck panel, a compact pane) it is the panel's last grid row over the screen; in the document it is `sticky` at the window's foot.
-/// The same options Mention's Android draws a screen's signed-out footer with.
+/// The footer has the bottom edge every overlay bottom toolbar has (no `scrollEdge`: `auto`): the content that runs under the banner is masked by it, in the document, a Deck's panel and the
+/// compact pane alike. It does not opt out (`scrollEdge: "none"` made the posts show through the banner's lower part, with nothing to fade them). `foot: "bleed"` and `scope: "panel"` are the
+/// options Mention's Android draws a screen's signed-out footer with.
 struct ShellMain: View {
   let main: View
   var footer: View? = none
 
   var body: some View {
     if let footer {
-      main.bottomToolbar(footer, { placement: "overlay", scrollEdge: "none", foot: "bleed", scope: "panel" }).grow()
+      main.bottomToolbar(footer, { placement: "overlay", foot: "bleed", scope: "panel" }).grow()
     } else {
       VStack(spacing: .none) { main.grow() }
         // The body fills the panel, however little the screen has yet (a feed still loading), so the footer is at the panel's foot from the first frame.
