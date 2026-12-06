@@ -73,7 +73,9 @@ describe('ErrorBoundary', () => {
     const page = draw(() => ErrorBoundary(() => [boom()]));
     await settle();
     expect(page.querySelector('.bl-error-title')?.textContent).toBe('Something went wrong');
-    expect(page.querySelector('.bl-error-message')?.textContent).toBe('An unexpected error occurred');
+    expect(page.querySelector('.bl-error-message')?.textContent).toBe(
+      'An unexpected error occurred',
+    );
     expect(page.querySelector('button')?.textContent).toBe('Try Again');
   });
 
@@ -107,12 +109,7 @@ describe('ErrorBoundary', () => {
   it('takes the error of a branch that is drawn again', async () => {
     const [on, setOn] = $signal(0);
     const page = draw(() =>
-      ErrorBoundary(() => [
-        $switch(
-          () => on(),
-          [() => Text('zero'), () => boom('branch')],
-        ),
-      ]),
+      ErrorBoundary(() => [$switch(() => on(), [() => Text('zero'), () => boom('branch')])]),
     );
     await settle();
     expect(page.textContent).toBe('zero');

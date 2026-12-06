@@ -1958,7 +1958,8 @@ impl Emitter<'_> {
                 // retry builds it again: its content is one function, not nodes made before the boundary is.
                 if ctor == "ErrorBoundary" {
                     let (prelude, kids) = self.dom_with_prelude(|this| {
-                        let mut kids: Vec<Frag> = call.args.iter().map(|a| this.dom_placed(&a.value)).collect();
+                        let mut kids: Vec<Frag> =
+                            call.args.iter().map(|a| this.dom_placed(&a.value)).collect();
                         if let Some(trailing) = &call.trailing {
                             kids.extend(this.dom_children(&trailing.body));
                         }
@@ -2480,9 +2481,8 @@ impl Emitter<'_> {
             if self.ck.closures.get(&trailing.span).is_some_and(|c| c.builder) {
                 match &provided {
                     Some(entries) => {
-                        let (prelude, kids) = self.dom_with_prelude(|this| {
-                            Frag::join(this.dom_children(&trailing.body), ", ")
-                        });
+                        let (prelude, kids) =
+                            self.dom_with_prelude(|this| Frag::join(this.dom_children(&trailing.body), ", "));
                         let provide = self.dom_import("$provide");
                         let build = Self::dom_thunk(prelude, kids.wrap("[", "] as const"));
                         let mut out = Frag::of(format!("...{provide}({entries}, "));
