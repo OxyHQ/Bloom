@@ -566,23 +566,57 @@ export function m$lines(node: Node, v: Value<number>): BloomElement {
 
 const FOCUSABLE = new Set(['BUTTON', 'A', 'INPUT', 'SELECT', 'TEXTAREA']);
 
-/** `.onPress { … }`: a click, and Enter or Space where the element is not a native control. */
+/** What each view's `.onPress` runs, for the link around it (`m$link`) to run when the keyboard follows the link. */
+const pressRuns = new WeakMap<HTMLElement, () => void>();
+
+/** The views whose `.onPress` made them focusable (tab stop, role): the link that later wraps one is the tab stop. */
+const pressFocus = new WeakMap<HTMLElement, { role: boolean }>();
+
+/** A click the browser keeps for itself: another button (a middle click), or a key held (a new tab, a window, a download). */
+function isModifiedClick(event: MouseEvent): boolean {
+  return event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+}
+
+/** The link this view is the content of (`m$link`), while it has an address. */
+function linkAround(e: HTMLElement): HTMLAnchorElement | null {
+  const parent = e.parentElement;
+  return parent instanceof HTMLAnchorElement &&
+    parent.classList.contains('bl-link') &&
+    parent.hasAttribute('href')
+    ? parent
+    : null;
+}
+
+/**
+ * `.onPress { … }`: a click, and Enter or Space where the element is not a native control. On a view that is also a
+ * link (`.link(href)`) a plain click runs it in place of the link's opening, and a click the browser keeps for itself
+ * (a middle click, a held modifier key) is the link's (Expo Router's `<Link asChild>`).
+ */
 export function m$onPress(node: Node, action: (() => unknown) | null | undefined): BloomElement {
   const e = element(node);
   if (ownCall(e, 'onPress', [action]) || !action) return e;
   ownCall(e, 'didAddPress', []);
-  e.addEventListener('click', (event) => {
-    if (e.getAttribute('aria-disabled') === 'true') return;
-    // The innermost pressable takes the press, as a native nested press does.
-    event.stopPropagation();
-    // A handler that reads state is a getter of it (`$r(() => navigate("/p/[id]", { id }))`):
-    // the press runs the handler it gives now.
+  // A handler that reads state is a getter of it (`$r(() => navigate("/p/[id]", { id }))`):
+  // the press runs the handler it gives now.
+  const press = () => {
     const run = isGetter(action) ? (action() as (() => unknown) | null | undefined) : action;
     if (run) void run();
+  };
+  pressRuns.set(e, press);
+  e.addEventListener('click', (event) => {
+    if (e.getAttribute('aria-disabled') === 'true') return;
+    if (linkAround(e)) {
+      if (isModifiedClick(event)) return;
+      event.preventDefault();
+    }
+    // The innermost pressable takes the press, as a native nested press does.
+    event.stopPropagation();
+    press();
   });
   if (!FOCUSABLE.has(e.tagName)) {
     e.tabIndex = 0;
     e.classList.add('bl-pressable');
+    pressFocus.set(e, { role: !e.hasAttribute('role') });
     if (!e.hasAttribute('role')) e.setAttribute('role', 'button');
     e.addEventListener('keydown', (event) => {
       if (event.target !== e) return;
@@ -593,6 +627,60 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
     });
   }
   return e;
+}
+
+/**
+ * `.link(href)`: the view is a link to `href`, a real `<a href>` around it: the browser shows the address on hover, opens
+ * it in a new tab on a middle click or a held modifier key, copies it from its menu, and a keyboard reaches it (Tab, Enter);
+ * an address with a scheme (`https:`) opens in a tab of its own. The anchor takes no room (`display: contents`): the view is
+ * laid out as it was, and the link has no ink of its own on a stack (a text is drawn as Bloom's inline link: the primary
+ * ink, underlined, which its `.foreground()` replaces). With the view's own `.onPress { … }` a plain click runs that in
+ * place of the opening (an app's own route) and the browser keeps the other clicks; `none` is no link. The compiler applies
+ * it after the rest of the chain, so every other modifier reaches the view, not the anchor.
+ */
+export function m$link(node: Node, href: Value<string | null | undefined>): BloomElement {
+  const e = element(node);
+  const a = el('a', 'bl-link') as BloomElement;
+  a.appendChild(e);
+  // The link is the tab stop and the role: a press on the view needs neither.
+  const focus = pressFocus.get(e);
+  if (focus) {
+    e.removeAttribute('tabindex');
+    e.classList.remove('bl-pressable');
+    if (focus.role && e.getAttribute('role') === 'button') e.removeAttribute('role');
+  }
+  bind(href, (address) => {
+    if (address == null) {
+      a.removeAttribute('href');
+      a.removeAttribute('target');
+      a.removeAttribute('rel');
+      return;
+    }
+    a.setAttribute('href', address);
+    if (/^https?:/i.test(address)) {
+      a.setAttribute('target', '_blank');
+      a.setAttribute('rel', 'noopener noreferrer');
+    } else {
+      a.removeAttribute('target');
+      a.removeAttribute('rel');
+    }
+  });
+  a.addEventListener('click', (event) => {
+    if (!a.hasAttribute('href')) return;
+    // A link is the innermost pressable too: the row it is in does not take its click.
+    event.stopPropagation();
+    if (e.getAttribute('aria-disabled') === 'true') {
+      event.preventDefault();
+      return;
+    }
+    // The keyboard follows a link with a click on the anchor itself: the view's press runs in place of the opening.
+    const press = pressRuns.get(e);
+    if (press && event.target === a && !isModifiedClick(event)) {
+      event.preventDefault();
+      press();
+    }
+  });
+  return a;
 }
 
 /**

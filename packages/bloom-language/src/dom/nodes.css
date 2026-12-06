@@ -4693,6 +4693,29 @@ body:has(> #root > .bl-chat-shell) {
   min-height: 0;
 }
 
+/*needs:bl-link*/
+/* `.link(href)`: an `<a>` around a view that takes no room of its own, so the view is laid out as it was (a flex item, a grow, a
+   frame are the view's own). The keyboard's ring is drawn round what the link holds; a text in it is Bloom's inline link (the
+   primary ink, underlined) until its own `.foreground()` says another ink. A link with no address is the view alone. */
+.bl-link {
+  display: contents;
+  color: inherit;
+  text-decoration: none;
+}
+.bl-link[href] {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.bl-link[href] > .bl-text {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.bl-link[href]:focus-visible > * {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+/*end*/
+
 /*needs:bl-nav-link*/
 /* `NavigationLink`: an `<a>` that is the content it wraps, with the look of a button's states (no underline, the colour it is in; a focus ring only
    for the keyboard; a small scale and fade while it is pressed). It is a block, so a row in a stack is tappable across, and a flex item is its content's size. */
