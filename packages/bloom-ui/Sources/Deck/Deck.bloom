@@ -309,6 +309,27 @@ public final class DeckState {
     save()
   }
 
+  /// A push on the panel's own stack from outside it (the settings' "Column feed"): `path` becomes a new entry of the screen's history, after the one in front, as a push in the panel
+  /// does; what was ahead of the place is gone.
+  public func push(_ id: String, _ path: String) {
+    guard let part = findPart(id) else { return }
+    let held = part.history
+    let entries: [HistoryEntry] = held?.entries ?? [HistoryEntry(key: "\(id)-0", path: part.source)]
+    let kept = Array(entries.prefix((held?.index ?? 0) + 1))
+    let entry = HistoryEntry(key: "\(id)-p\(counter)", path: path)
+    counter = counter + 1
+    part.history = NavigationHistory(entries: kept + [entry], index: kept.count)
+    save()
+  }
+
+  /// The panel's source changed (`setSource` of the original's settings): it is named for it, and its screen goes there unless it was already the source.
+  public func setSource(_ id: String, _ source: String) {
+    guard let panel = find(id) else { return }
+    if panel.source == source { return }
+    panel.source = source
+    if let first = panel.parts.first(where: { p in !p.transient }) { push(first.id, source) }
+  }
+
   /// Whether the panel's handle works.
   public func setResizable(_ id: String, _ on: Bool) {
     guard let panel = find(id) else { return }
