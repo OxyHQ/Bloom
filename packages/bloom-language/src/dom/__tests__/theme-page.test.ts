@@ -60,6 +60,22 @@ describe("the page's own colour", () => {
   });
 });
 
+describe('the manifest’s theme-color', () => {
+  it('gives way to the one the app names for its page, and stays when the app names none', async () => {
+    const authored = document.createElement('meta');
+    authored.setAttribute('name', 'theme-color');
+    authored.setAttribute('content', '#123456');
+    document.head.appendChild(authored);
+    mount(() => VStack(Text('no colour')), document.getElementById('root')!);
+    await settle();
+    expect(authored.isConnected).toBe(true);
+    mount(() => m$colorPreset(VStack(Text('app')), 'blue'), document.getElementById('root')!);
+    await settle();
+    expect(authored.isConnected).toBe(false);
+    expect(document.head.querySelectorAll('meta[name="theme-color"]')).toHaveLength(2);
+  });
+});
+
 describe('the prepaint style', () => {
   it('goes when the app’s first frame is drawn, and what was saved stays when the app names the page a colour', async () => {
     const style = document.createElement('style');

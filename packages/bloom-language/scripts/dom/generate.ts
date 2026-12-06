@@ -508,7 +508,10 @@ const outputs: [string, string][] = [
   [join(out, 'icons.generated.ts'), icons],
   [join(out, 'styles.generated.ts'), styles],
   [join(out, 'paint-engine.generated.js'), engineFile],
-  [join(bloom, 'packages/bloom-language-compiler/crates/lang/src/preset_pages.generated.rs'), presetPages],
+  [
+    join(bloom, 'packages/bloom-language-compiler/crates/lang/src/preset_pages.generated.rs'),
+    presetPages,
+  ],
   [join(out, 'paint-engine.generated.d.ts'), engineTypes],
   [
     join(out, 'structure.generated.ts'),
