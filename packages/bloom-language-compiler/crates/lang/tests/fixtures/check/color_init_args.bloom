@@ -1,5 +1,6 @@
 // `Color(…)`'s initializers: a hex that is none, a channel outside 0 to 1, and labels no
-// initializer takes are errors, as are a mix's fraction outside 0 to 1 and a colour that is no token where they are written.
+// initializer takes are errors, as are a mix's fraction outside 0 to 1 and a colour that is no token where they are written
+// (a mix's or a light and dark pair's).
 
 public struct Swatches: View {
   var body: some View {
@@ -12,6 +13,8 @@ public struct Swatches: View {
       Text("f").foreground(Color(mix: .muted, with: .primary, by: 1.5))
       Text("g").foreground(Color(mix: .muted, with: .nope, by: 0.5))
       Text("h").foreground(Color(mix: .muted, with: .primary))
+      Text("i").foreground(Color(light: .nope, dark: .foreground))
+      Text("j").foreground(Color(light: .foreground))
     }
   }
 }

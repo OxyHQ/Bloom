@@ -1,6 +1,11 @@
-// `Color(hex:)`, `Color(red:green:blue:opacity:)` and `Color(mix:with:by:)` (DOM) of a `.bloom` file: an app colour, React's
+// `Color(hex:)`, `Color(red:green:blue:opacity:)`, `Color(mix:with:by:)` and `Color(light:dark:)` (DOM) of a `.bloom` file: an app colour, React's
 // token (`colorHex` / `colorRGB`) or the DOM renderer's CSS string, from the same channels.
-import { colorHex as domColorHex, colorMix, colorRGB as domColorRGB } from '../dom/modifiers';
+import {
+  colorHex as domColorHex,
+  colorMix,
+  colorPair,
+  colorRGB as domColorRGB,
+} from '../dom/modifiers';
 import { colorHex, colorRGB } from '../tokens';
 
 describe('Color(hex:) and Color(red:green:blue:opacity:)', () => {
@@ -61,5 +66,19 @@ describe('Color(mix:with:by:) on the DOM', () => {
     );
     const inner = colorMix('surface', 'primary', 0.1);
     expect(colorMix(inner, '#fff', 0.5)).toBe(`color-mix(in srgb, ${inner} 50%, #fff)`);
+  });
+});
+
+describe('Color(light:dark:) on the DOM', () => {
+  it('is CSS light-dark(), which the page color-scheme answers', () => {
+    expect(colorPair('#9b6b00', '#e5b544')).toBe('light-dark(#9b6b00, #e5b544)');
+  });
+
+  it('keeps a role as its theme variable and takes a mix on either side', () => {
+    expect(colorPair('foreground', 'background')).toBe(
+      'light-dark(var(--foreground), var(--background))',
+    );
+    const mix = colorMix('muted', '#0095f6', 0.5);
+    expect(colorPair('#fff', mix)).toBe(`light-dark(#fff, ${mix})`);
   });
 });

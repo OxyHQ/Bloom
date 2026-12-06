@@ -57,7 +57,9 @@ public struct BloomPalette: Sendable {
 
   public func resolved(_ c: BloomColor) -> BloomRGBA {
     var v: BloomRGBA
-    if let mix = c.mix {
+    if let pair = c.pair {
+      v = resolved(scheme == .dark ? pair.dark : pair.light)
+    } else if let mix = c.mix {
       v = resolved(mix.from).blended(with: resolved(mix.to), by: mix.by)
     } else {
       v = c.literal.map { BloomRGBA(red: $0.r / 255, green: $0.g / 255, blue: $0.b / 255, alpha: $0.a) } ?? rgba(c.role)

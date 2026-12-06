@@ -1613,6 +1613,14 @@ over Compose `Color`s (sRGB, each channel weighted by its alpha as CSS does, not
 renderer's colour tokens are one value in both schemes, with no theme to resolve a role in, so it
 does not draw a mix (B0960).
 
+**Light and dark.** `Color(light: a, dark: b)` is `a` in the light scheme and `b` in the dark one, for a
+colour that is not a role but has a value for each scheme (`Color(hex:)` is the same in both). `a` and `b` are any
+colour (a role, `Color(hex:)`, a mix) and it is a `Color` too, so it goes wherever a colour goes. The DOM renderer
+writes CSS `light-dark(a, b)` through the runtime's `colorPair`, answered by the page's `color-scheme` (Bloom's
+themes set it, and a colour scope that forces a scheme sets it for its subtree); Kotlin chooses by the scheme in
+scope (`bloomColorPair`, `LocalDark`); SwiftUI `BloomColor(light:dark:)`, by the palette that paints it. The React
+renderer's colour tokens are one value in both schemes, so it does not draw a pair (B0960); other labels are B0207.
+
 **Turns.** `.rotation(_:)` takes a rotation token (`.none`, `"45"`, `.quarter`, `.half`) or degrees
 computed as the view renders (a `Double`, as a frame's points are; a number written out is a token).
 SwiftUI's `.rotationEffect(.degrees(a))`, `.rotationEffect(.radians(r))`, `.rotationEffect(.zero)` and

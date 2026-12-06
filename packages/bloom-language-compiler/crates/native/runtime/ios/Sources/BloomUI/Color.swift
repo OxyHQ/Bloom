@@ -23,13 +23,32 @@ final class BloomColorMix: Sendable, Hashable {
   }
 }
 
+/// `Color(light:dark:)`: the colour of each scheme. A reference type for the same reason as the mix.
+final class BloomColorPair: Sendable, Hashable {
+  let light: BloomColor
+  let dark: BloomColor
+
+  init(light: BloomColor, dark: BloomColor) {
+    self.light = light
+    self.dark = dark
+  }
+
+  static func == (a: BloomColorPair, b: BloomColorPair) -> Bool { a.light == b.light && a.dark == b.dark }
+  func hash(into hasher: inout Hasher) {
+    hasher.combine(light)
+    hasher.combine(dark)
+  }
+}
+
 /// A semantic colour resolves in the local theme. An explicit app colour retains its sRGB channels.
-/// A mix keeps both of its colours and is mixed where the theme answers, so it follows the scheme.
+/// A mix keeps both of its colours and is mixed where the theme answers, so it follows the scheme;
+/// a light and dark pair keeps both and is chosen where the scheme is known.
 public struct BloomColor: Sendable, Hashable, ExpressibleByStringLiteral, Codable {
-  public var role: Tokens.Color { didSet { literal = nil; mix = nil } }
+  public var role: Tokens.Color { didSet { literal = nil; mix = nil; pair = nil } }
   public var opacity: Double?
   private(set) var literal: SRGB?
   private(set) var mix: BloomColorMix?
+  private(set) var pair: BloomColorPair?
 
   public init(_ role: Tokens.Color, opacity: Double? = nil) {
     self.role = role
@@ -60,6 +79,12 @@ public struct BloomColor: Sendable, Hashable, ExpressibleByStringLiteral, Codabl
   public init(mix a: BloomColor, with b: BloomColor, by fraction: Double) {
     self.init(a.role)
     self.mix = BloomColorMix(from: a, to: b, by: fraction.isNaN ? 0 : min(1, max(0, fraction)))
+  }
+
+  /// `a` in the light scheme and `b` in the dark one, chosen by the palette that paints it.
+  public init(light a: BloomColor, dark b: BloomColor) {
+    self.init(a.role)
+    self.pair = BloomColorPair(light: a, dark: b)
   }
 
   /// A colour resolved by the embedding app, for example the ink on a sent message.
@@ -113,6 +138,10 @@ public struct BloomColor: Sendable, Hashable, ExpressibleByStringLiteral, Codabl
   }
 
   public func encode(to encoder: Encoder) throws {
+    if pair != nil {
+      // A pair is two colours chosen by the scheme that paints it; it has no wire form.
+      throw EncodingError.invalidValue(self, .init(codingPath: encoder.codingPath, debugDescription: "A light and dark colour is resolved where it is painted and cannot be encoded."))
+    }
     if mix != nil {
       // A mix is two colours and a share, resolved by the theme that paints it; it has no wire form.
       throw EncodingError.invalidValue(self, .init(codingPath: encoder.codingPath, debugDescription: "A mixed colour is resolved where it is painted and cannot be encoded."))

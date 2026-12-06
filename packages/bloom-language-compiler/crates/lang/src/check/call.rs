@@ -4781,6 +4781,7 @@ impl Checker<'_> {
             call.args.iter().map(|a| a.label.as_ref().map_or("_", |l| l.name.as_str())).collect();
         let hex = match labels.as_slice() {
             ["mix", "with", "by"] => return self.color_mix(expr, call),
+            ["light", "dark"] => return self.color_pair(expr, call),
             ["hex"] => true,
             ["red", "green", "blue"] | ["red", "green", "blue", "opacity"] => false,
             _ => {
@@ -4789,6 +4790,7 @@ impl Checker<'_> {
                 for arg in &call.args {
                     match arg.label.as_ref().map(|l| l.name.as_str()) {
                         Some("mix" | "with") => self.token_arg(&arg.value, &set, "Color(mix:with:by:)"),
+                        Some("light" | "dark") => self.token_arg(&arg.value, &set, "Color(light:dark:)"),
                         _ => {
                             self.boundary(&arg.value, None);
                         }
@@ -4801,10 +4803,10 @@ impl Checker<'_> {
                     Diagnostic::error(
                         "B0207",
                         call.callee.span,
-                        "`Color(…)` takes `red:green:blue:` (and `opacity:`), `hex:`, or `mix:with:by:`",
+                        "`Color(…)` takes `red:green:blue:` (and `opacity:`), `hex:`, `mix:with:by:` or `light:dark:`",
                     )
                     .label("no such initializer")
-                    .help("write `Color(red: 0.55, green: 0.36, blue: 0.96)`, `Color(hex: \"#8b5cf6\")` or `Color(mix: .muted, with: Color(hex: \"#0095f6\"), by: 0.5)`")
+                    .help("write `Color(red: 0.55, green: 0.36, blue: 0.96)`, `Color(hex: \"#8b5cf6\")` `Color(mix: .muted, with: Color(hex: \"#0095f6\"), by: 0.5)` or `Color(light: Color(hex: \"#9b6b00\"), dark: Color(hex: \"#e5b544\"))`")
                     .docs(ui::token_docs(&ui::str_set("color"))),
                 );
                 self.out.types.insert(expr.id, color.clone());
@@ -4933,6 +4935,29 @@ impl Checker<'_> {
             );
         }
         self.out.calls.insert(expr.id, CallRes::ColorMix);
+        color
+    }
+
+    /// `Color(light: a, dark: b)`: `a` in the light scheme, `b` in the dark one, chosen where the
+    /// view runs because only there is the scheme known. Either colour is anything a colour is (a
+    /// role, `Color(hex:)`, a mix).
+    fn color_pair(&mut self, expr: &Expr, call: &Call) -> Ty {
+        let color = Ty::Strings(ui::str_set("color"));
+        let set = ui::str_set("color");
+        if call.trailing.is_some() {
+            self.report(
+                Diagnostic::error("B0207", call.callee.span, "`Color(…)` takes no closure")
+                    .label("a trailing closure")
+                    .help(
+                        "write the two colours as arguments: `Color(light: .foreground, dark: .background)`",
+                    )
+                    .docs(ui::token_docs(&set)),
+            );
+        }
+        for arg in &call.args {
+            self.token_arg(&arg.value, &set, "Color(light:dark:)");
+        }
+        self.out.calls.insert(expr.id, CallRes::ColorPair);
         color
     }
 

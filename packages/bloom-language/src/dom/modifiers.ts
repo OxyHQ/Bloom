@@ -98,6 +98,16 @@ export function colorMix(a: string, b: string, by: number): string {
   return `color-mix(in srgb, ${color(a) ?? 'transparent'} ${keep}%, ${color(b) ?? 'transparent'})`;
 }
 
+/**
+ * `Color(light: a, dark: b)` of a `.bloom` file: `a` in the light scheme, `b` in the dark one, as
+ * CSS's `light-dark()`, which the page's `color-scheme` answers (Bloom's themes set it, so a view
+ * under a forced light or dark scope follows that scope). Either colour is a role (kept as its
+ * theme variable) or any CSS colour, a mix included.
+ */
+export function colorPair(light: string, dark: string): string {
+  return `light-dark(${color(light) ?? 'transparent'}, ${color(dark) ?? 'transparent'})`;
+}
+
 const ALL: readonly string[] = ['top', 'right', 'bottom', 'left'];
 export const EDGES: Record<string, readonly string[]> = {
   all: ['top', 'right', 'bottom', 'left'],

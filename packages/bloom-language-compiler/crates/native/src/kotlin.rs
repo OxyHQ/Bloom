@@ -11112,6 +11112,12 @@ impl<'a> Emitter<'a> {
                 let args: Vec<String> = call.args.iter().map(|a| self.expr(&a.value)).collect();
                 return format!("bloomColorMix({})", args.join(", "));
             }
+            // `Color(light: a, dark: b)`: both are Compose `Color`s by here; the scheme in scope
+            // (`LocalDark`) chooses where the view draws.
+            Some(bloom_lang::backend::CallRes::ColorPair) => {
+                let args: Vec<String> = call.args.iter().map(|a| self.expr(&a.value)).collect();
+                return format!("bloomColorPair({})", args.join(", "));
+            }
             // `preload(X)`: one APK holds every view, so there is nothing to load.
             Some(bloom_lang::backend::CallRes::Preload) => return "Unit".into(),
             // `Int(x)` / `Double(n)` of a number: `Int` truncates toward zero (Kotlin's `toLong`

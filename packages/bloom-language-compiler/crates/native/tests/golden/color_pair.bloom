@@ -1,0 +1,16 @@
+// `Color(light:dark:)`: the colour of each scheme, chosen where the view draws, so it follows light
+// and dark. Either side is any colour: a role, a hex, a mix. Mention's gold check is the first of these.
+
+let GOLD: Color = Color(light: Color(hex: "#9b6b00"), dark: Color(hex: "#e5b544"))
+
+public struct GoldCheck: View {
+  let tail: Color
+
+  var body: some View {
+    HStack {
+      Icon("shield").foreground(Color(light: Color(hex: "#9b6b00"), dark: Color(hex: "#e5b544")))
+      Text("role").foreground(Color(light: .foreground, dark: .background))
+      Text("fade").background(Color(light: tail, dark: Color(mix: .muted, with: GOLD, by: 0.5)))
+    }
+  }
+}

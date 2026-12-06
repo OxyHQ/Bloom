@@ -378,6 +378,15 @@ fun bloomColorMix(from: Color, to: Color, by: Double): Color {
 }
 
 /**
+ * `Color(light: a, dark: b)` of a `.bloom` file: `a` in the light scheme, `b` in the dark one,
+ * chosen by the scheme in scope (`LocalDark`) where the view draws, so a colour scope that forces
+ * a scheme is followed.
+ */
+@Composable
+@ReadOnlyComposable
+fun bloomColorPair(light: Color, dark: Color): Color = if (LocalDark.current) dark else light
+
+/**
  * `Color(hex: s)` of a `.bloom` file with a computed `s`: a hex of 3, 4, 6 or 8 digits (CSS's
  * order, the alpha last), as the TypeScript runtime's `colorHex` reads it; anything else is
  * transparent, so a colour read from data never stops the view drawing.

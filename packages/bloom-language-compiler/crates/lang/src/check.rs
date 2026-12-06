@@ -145,6 +145,9 @@ pub enum CallRes {
     /// `Color(mix: a, with: b, by: t)`: `a` mixed toward `b` by the fraction `t` (0 is `a`), in
     /// sRGB, resolved where the view runs (a role colour follows the theme and the scheme).
     ColorMix,
+    /// `Color(light: a, dark: b)`: `a` in the light scheme, `b` in the dark one, chosen where the
+    /// view runs.
+    ColorPair,
     Struct(DefId),
     Partial(DefId),
     /// `s.with(field: v)`.

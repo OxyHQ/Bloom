@@ -103,3 +103,52 @@ fn react_does_not_draw_a_mix() {
         "{messages:#?}"
     );
 }
+
+const PAIR: &str = r##"
+public struct GoldCheck: View {
+  let tail: Color
+
+  var body: some View {
+    HStack {
+      Icon("shield").foreground(Color(light: Color(hex: "#9b6b00"), dark: Color(hex: "#e5b544")))
+      Text("role").foreground(Color(light: .foreground, dark: .background))
+      Text("fade").background(Color(light: tail, dark: Color(mix: .muted, with: .primary, by: 0.5)))
+    }
+  }
+}
+"##;
+
+#[test]
+fn a_pair_is_the_runtimes_color_pair_over_both_colours() {
+    let root = package(
+        "a_pair_is_the_runtimes_color_pair_over_both_colours",
+        &[("Package.bloom", MANIFEST), ("Sources/Settings/Gold.bloom", PAIR)],
+    );
+    let out = build(&root, "Sources/Settings/Gold.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    // A role stays its token (the runtime turns it into its theme variable); the DOM runtime's,
+    // never React's.
+    assert!(js.contains("colorPair(\"#9b6b00\", \"#e5b544\")"), "{js}");
+    assert!(js.contains("colorPair(\"foreground\", \"background\")"), "{js}");
+    assert!(js.contains("colorPair(props.tail, colorMix(\"muted\", \"primary\", 0.5))"), "{js}");
+    assert!(!js.contains("@oxy.so/bloom-language\"") && !js.contains("/core\""), "{js}");
+    let imports: Vec<&str> =
+        js.lines().filter(|l| l.contains("from \"@oxy.so/bloom-language/dom\"")).collect();
+    assert!(imports.iter().any(|l| l.contains("colorPair")), "{js}");
+}
+
+#[test]
+fn react_does_not_draw_a_pair() {
+    let root = package(
+        "react_does_not_draw_a_pair",
+        &[("Package.bloom", MANIFEST), ("Sources/Settings/Gold.bloom", PAIR)],
+    );
+    let out = build(&root, "Sources/Settings/Gold.bloom", &Options::default());
+    let messages: Vec<&str> = out.diagnostics.iter().map(|d| d.message.as_str()).collect();
+    assert!(
+        out.diagnostics.iter().all(|d| d.code == "B0960")
+            && messages.iter().any(|m| m.contains("the React renderer does not draw `Color(light:dark:)`")),
+        "{messages:#?}"
+    );
+}

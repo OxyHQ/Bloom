@@ -8081,6 +8081,29 @@ impl<'a> Emitter<'a> {
                 out.f(Frag::join(values, ", ").wrap("(", ")"));
                 out
             }
+            // `Color(light: a, dark: b)`: the DOM runtime's `colorPair`, a CSS `light-dark()`, which
+            // the page's `color-scheme` (set by the theme in scope) answers; a role stays its theme
+            // variable. A React token is one fixed value in both schemes.
+            CallRes::ColorPair => {
+                if self.options.renderer != crate::Renderer::Dom {
+                    self.diagnostics.push(
+                        Diagnostic::error(
+                            "B0960",
+                            call.callee.span,
+                            "the React renderer does not draw `Color(light:dark:)`",
+                        )
+                        .label("not drawn by the React renderer")
+                        .help("build this module for the DOM (`--renderer dom`) or native; React's colour tokens are fixed values with no scheme to choose by")
+                        .toolchain("the-dom-renderer"),
+                    );
+                    return Frag::of("undefined");
+                }
+                self.dom_import("colorPair");
+                let values: Vec<Frag> = call.args.iter().map(|a| self.expr(&a.value)).collect();
+                let mut out = Frag::at(call.callee.span, "colorPair");
+                out.f(Frag::join(values, ", ").wrap("(", ")"));
+                out
+            }
             // `Int(exactly: x)`: `(Number.isInteger(x) ? x : undefined)`, `x` read once.
             CallRes::Exactly => {
                 let Some(arg) = call.args.first() else { return Frag::of("undefined") };

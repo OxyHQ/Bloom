@@ -41,5 +41,20 @@ import Testing
     #expect(BloomColor(mix: .muted, with: blue, by: 0.25) == badge)
     #expect(BloomColor(mix: .muted, with: blue, by: 0.5) != badge)
   }
+
+  @Test func aPairIsChosenByTheSchemeThatPaintsIt() throws {
+    let light = BloomPalette(scheme: .light) { _ in BloomRGBA(red: 0, green: 0, blue: 0) }
+    let dark = BloomPalette(scheme: .dark) { _ in BloomRGBA(red: 1, green: 1, blue: 1) }
+    let gold = BloomColor(light: BloomColor(hex: "#9b6b00"), dark: BloomColor(hex: "#e5b544"))
+    #expect(light.resolved(gold) == light.resolved(BloomColor(hex: "#9b6b00")))
+    #expect(dark.resolved(gold) == dark.resolved(BloomColor(hex: "#e5b544")))
+    // A pair is a colour: either side may be a role or a mix, and it takes an opacity.
+    let adaptive = BloomColor(light: .foreground, dark: BloomColor(mix: .muted, with: BloomColor(hex: "#0000ff"), by: 0.25))
+    #expect(light.resolved(adaptive) == BloomRGBA(red: 0, green: 0, blue: 0))
+    #expect(dark.resolved(adaptive) == BloomRGBA(red: 0.75, green: 0.75, blue: 1))
+    #expect(light.resolved(gold.opacity(0.5)).alpha == 0.5)
+    #expect(BloomColor(light: .foreground, dark: .muted) == BloomColor(light: .foreground, dark: .muted))
+    #expect(BloomColor(light: .foreground, dark: .muted) != BloomColor(light: .muted, dark: .foreground))
+  }
 }
 #endif
