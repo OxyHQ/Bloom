@@ -134,7 +134,7 @@ async function vocabulary(): Promise<void> {
 function checkPin(app: string): string | undefined {
   const pin = (
     JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf8')) as {
-      bloomPin: { language: string; spec: string; legacy: { language: string; spec: string } };
+      bloomPin: { language: string; spec: string; legacy: { language: string; spec: string }[] };
     }
   ).bloomPin;
   const installed = join(
@@ -142,13 +142,13 @@ function checkPin(app: string): string | undefined {
     'spec/language.json',
   );
   const digest = createHash('sha256').update(readFileSync(installed)).digest('hex');
-  if (digest === pin.spec || digest === pin.legacy.spec) return undefined;
+  if (digest === pin.spec || pin.legacy.some((l) => l.spec === digest)) return undefined;
   const version = (
     JSON.parse(readFileSync(join(dirname(installed), '..', 'package.json'), 'utf8')) as {
       version: string;
     }
   ).version;
-  return `the language the app installs (@oxy.so/bloom-language ${version}) speaks another vocabulary than the one this codemod is pinned to (${pin.language} of this checkout, spec ${pin.spec.slice(0, 12)}; or the released ${pin.legacy.language} before the toolbar rename): what it writes would not compile there. Install the language and the compiler from the Bloom commit of this codemod (they are released together), run \`vocabulary\` over the app's own sources, then convert.`;
+  return `the language the app installs (@oxy.so/bloom-language ${version}) speaks another vocabulary than the one this codemod is pinned to (${pin.language} of this checkout, spec ${pin.spec.slice(0, 12)}; or the released ${pin.legacy.map((l) => l.language).join(' and ')} before the toolbar rename): what it writes would not compile there. Install the language and the compiler from the Bloom commit of this codemod (they are released together), run \`vocabulary\` over the app's own sources, then convert.`;
 }
 
 async function main(): Promise<void> {
@@ -226,9 +226,13 @@ async function main(): Promise<void> {
         return readFileSync(candidate, 'utf8');
     return undefined;
   };
-  for (const { path, source } of sources)
-    for (const result of [transformSource(source, { table, readModule: readModule(path) })])
-      for (const c of result.classes) classes.add(c);
+  for (const { path, source } of sources) {
+    // A file the codemod cannot read is reported by the pass below; it does not stop the others.
+    try {
+      for (const c of transformSource(source, { table, readModule: readModule(path) }).classes)
+        classes.add(c);
+    } catch {}
+  }
   const overridden = cssEntry
     ? await overriddenClasses(readFileSync(cssEntry, 'utf8'), cssEntry, [...classes], roots)
     : new Set<string>();

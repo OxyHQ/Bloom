@@ -3,8 +3,9 @@
 // digest of its spec.
 //
 //   - `language`/`spec`: the language of this checkout (the vocabulary the codemod knows);
-//   - `legacy`: the last released language before the toolbar rename (2.15.0, which the released
-//     compiler 1.23.0 and kit 24.5.0 build with), written for by turning the names round (vocabulary.ts).
+//   - `legacy`: the released languages before the toolbar rename (2.14.0 and 2.15.0, which the released
+//     compilers 1.22.0/1.23.0 and kits 24.4.0/24.5.0 build with), written for by turning the names
+//     round (vocabulary.ts).
 //
 // The CLI refuses an app whose installed language is neither (cli.ts, checkPin), and the test fails
 // when this is stale. `node scripts/pin.mjs --check` only checks.
@@ -13,10 +14,10 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const LEGACY = {
-  language: '2.15.0',
-  spec: '66ad02d8d25c17f39cb5fb98ecac91f49011ca437a8967eec46900f9f0b186fd',
-};
+const LEGACY = [
+  { language: '2.14.0', spec: '6c962ba5625f4b0212b959b865ad00e6b65f00a4a94f3c7eeee7c5e97a081c5f' },
+  { language: '2.15.0', spec: '66ad02d8d25c17f39cb5fb98ecac91f49011ca437a8967eec46900f9f0b186fd' },
+];
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const language = join(root, '..', 'bloom-language');
@@ -33,5 +34,5 @@ if (process.argv.includes('--check')) {
 } else {
   pkg.bloomPin = pin;
   writeFileSync(file, `${JSON.stringify(pkg, null, 2)}\n`);
-  console.log(`bloomPin: language ${version}, spec ${spec.slice(0, 12)}; legacy ${LEGACY.language}`);
+  console.log(`bloomPin: language ${version}, spec ${spec.slice(0, 12)}; legacy ${LEGACY.map((l) => l.language).join(', ')}`);
 }

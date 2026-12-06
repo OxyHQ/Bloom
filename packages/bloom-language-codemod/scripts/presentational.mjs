@@ -63,8 +63,8 @@ function classify(path) {
   const rel = relative(app, path);
   const source = readFileSync(path, 'utf8');
   const result = { file: rel, presentational: false, why: [], components: [], hooks: [], lines: source.split('\n').length };
-  if (/^app\//.test(rel)) { result.why.push('route'); return result; }
-  if (/(^|\/)use[A-Z][^/]*\.tsx$/.test(rel)) { result.why.push('hook file'); return result; }
+  if (/^app\//.test(rel)) result.why.push('route');
+  if (/(^|\/)use[A-Z][^/]*\.tsx$/.test(rel)) result.why.push('hook file');
   let ast;
   try { ast = parse(source, { sourceType: 'module', plugins: ['typescript', 'jsx'] }); }
   catch (e) { result.why.push(`unparsable: ${e.message.split('\n')[0]}`); return result; }
