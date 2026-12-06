@@ -205,7 +205,7 @@ function scopeOf(recipe: Recipe, palette: Palette): string {
       {
         spec: DOM_PAINT_SPEC as never,
         theme: palette.theme,
-        active: { mode: 'system', root, button },
+        active: { mode: 'system', root, button, scope: true },
       },
       engine as never,
     );

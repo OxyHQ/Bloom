@@ -26,6 +26,8 @@ interface Options {
     /** The React surface this embedded view sits on; standalone pages start at level zero. */
     readonly surface?: { readonly fill: string; readonly level: SurfaceLevel };
     readonly button?: { style: string; tone: string };
+    /** A colour scope of a page that carries the material's optics already (`theme.ts`): they are the scheme's, so it does not make them again. */
+    readonly scope?: boolean;
   };
   /** Emit the shared structural classes without baked paints. */
   readonly structureOnly?: boolean;
@@ -335,7 +337,7 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
       });
       return {
         // The material's optics are the scheme's alone, not the palette's: a scope inherits the page's (and a `.colorScope` view's own).
-        ...(depth === 0 && rung.steps === ladder && !options.active
+        ...(depth === 0 && rung.steps === ladder && !options.active?.scope
           ? surfaceOpticsVars(optics)
           : {}),
         '--bl-fill': step.paint,
