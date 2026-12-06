@@ -3,7 +3,8 @@ package so.oxy.bloom.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.Alignment
 import android.graphics.Rect
 import kotlin.math.roundToInt
@@ -38,12 +39,18 @@ internal class ScreenBackdrop(val layer: GraphicsLayer, val background: Color) {
   val readingEdges = ReadingEdges()
   val revision = mutableIntStateOf(0)
 
+  /** [length] is the ramp's: it never exceeds the band (a band shorter than the ramp is all ramp). The top band's content
+   * comes back on the top edge's smoothstep ([ProgressiveEdgeRamp.topStops]), the same curve as the blur strip over it. */
   fun locate(owner: Any, lower: Boolean, band: LayoutCoordinates, length: Int, opacity: Float, bounds: Rect) {
     val screen = coordinates ?: return
     if (!screen.isAttached || !band.isAttached) return
     val rect = screen.localBoundingBoxOf(band, clipBounds = false)
     bounds.set(rect.left.roundToInt(), rect.top.roundToInt(), rect.right.roundToInt(), rect.bottom.roundToInt())
-    if (readingEdges.set(owner, lower, bounds, length, opacity)) revision.intValue++
+    val ramp = minOf(length, bounds.height())
+    val changed =
+      if (lower) readingEdges.set(owner, lower, bounds, ramp, opacity)
+      else readingEdges.set(owner, lower, bounds, ramp, opacity, ProgressiveEdgeRamp.topStops, ProgressiveEdgeRamp.topCovered)
+    if (changed) revision.intValue++
   }
 }
 
@@ -70,11 +77,15 @@ internal fun ProgressiveScreenEdge(source: ScreenBackdrop?, fromBottom: Boolean,
   val density = LocalDensity.current
   val radius = with(density) { ProgressiveEdgeRamp.radiusDp.dp.toPx() }
   val blur = remember(radius) { BlurEffect(radius, radius, TileMode.Clamp) }
+  // The bottom edge keeps its ramp. The top edge's is a smoothstep, and it lives inside the band: the band ends
+  // where the toolbar's row ends and the ramp's length is `min(lengthDp, band height)` (a short band is all ramp).
   val stops = remember(fromBottom) {
-    Array(ProgressiveEdgeRamp.stops.size) { i ->
-      val j = if (fromBottom) ProgressiveEdgeRamp.stops.lastIndex - i else i
-      val at = ProgressiveEdgeRamp.stops[j]
-      (if (fromBottom) 1f - at else at) to Color(ProgressiveEdgeRamp.transitionColors[j])
+    val positions = if (fromBottom) ProgressiveEdgeRamp.stops else ProgressiveEdgeRamp.topStops
+    val colors = if (fromBottom) ProgressiveEdgeRamp.transitionColors else ProgressiveEdgeRamp.topTransitionColors
+    Array(positions.size) { i ->
+      val j = if (fromBottom) positions.lastIndex - i else i
+      val at = positions[j]
+      (if (fromBottom) 1f - at else at) to Color(colors[j])
     }
   }
   val owner = remember { Any() }
@@ -91,9 +102,10 @@ internal fun ProgressiveScreenEdge(source: ScreenBackdrop?, fromBottom: Boolean,
   }) {
     // The underlying screen paints the entire covered area itself. Only this strip
     // mixes filtered pixels as normal reading content gives way to the wallpaper.
+    // `heightIn(max)` then `fillMaxHeight`: min(lengthDp, the band's height), with nothing measured.
     Canvas(Modifier
       .align(if (fromBottom) Alignment.TopCenter else Alignment.BottomCenter)
-      .fillMaxWidth().height(ProgressiveEdgeRamp.lengthDp.dp)
+      .fillMaxWidth().heightIn(max = ProgressiveEdgeRamp.lengthDp.dp).fillMaxHeight()
       .onGloballyPositioned { stripPosition.value = it }
       .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
       .drawWithCache {

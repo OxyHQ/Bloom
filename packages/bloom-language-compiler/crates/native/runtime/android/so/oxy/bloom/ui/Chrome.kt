@@ -146,7 +146,8 @@ enum class TitleReveal { auto, always, onScroll, onDock }
 
 /**
  * `.scrollEdge(…)`: the floating top toolbar's scrim over the content scrolled under it, the page's
- * colour solid over the status bar and fading across the top toolbar's row (Bloom's `EdgeScrim`).
+ * colour solid over the status bar and fading across the top toolbar's row (Bloom's `EdgeScrim`), and no further: the effect is
+ * the band from the window's top to the row's foot, its ramp the last `min(48, band)` of it (the blur of `auto` and the scrim of `always` alike).
  * `auto` fades it in over the first 20 of scroll, `always` keeps it, `none` draws none.
  *
  * `soft` is Apple's soft scroll edge, in the safe areas of both edges: no veil, no colour and no band, the content itself
@@ -230,9 +231,6 @@ val LocalScreenScroll = staticCompositionLocalOf<ScreenScroll?> { null }
 
 /** Bloom's `DEFAULT_THRESHOLD`: the scroll over which `ScrollEdge.auto` fades its scrim in. */
 private const val SCRIM_THRESHOLD = 20f
-
-/** Bloom's `OUTER_INSET`: the scrim runs this far past the top toolbar's row. */
-private val SCRIM_TAIL = 12.dp
 
 /**
  * The chrome over the content in scope: a top toolbar at the top, the bar at the bottom. The runtime's
@@ -704,11 +702,15 @@ fun TopToolbar(
   if (scroll != null && (docking || !floating || (edge != ScrollEdge.none && edge != ScrollEdge.soft && edge != ScrollEdge.softToolbar))) {
     val status = WindowInsets.statusBars.union(WindowInsets.displayCutout).exclude(LocalAppConsumedInsets.current).asPaddingValues().calculateTopPadding()
     val fill = Colors.surfaceFill
+    // The edge effect (the blur and the scrim) lives inside the toolbar's box: from the window's top, over the status
+    // bar and the cutout, to the foot of the toolbar's row, with no tail past it. Its ramp is `min(48, this box)`.
+    val edgeBox = status + lift + m.topToolbarTop + m.control
+    // The container is as tall as the tallest thing drawn in it: the edge, or the opaque fill of a bar or a docked row.
+    val fillBox = if (!floating || docking) status + lift + m.topToolbarBand + foot else 0.dp
     Box(
       Modifier.fillMaxWidth().layout { measurable, constraints ->
         val up = status.roundToPx()
-        val tail = if (progressive) ProgressiveEdgeRamp.lengthDp.dp else SCRIM_TAIL
-        val tall = up + (lift + m.topToolbarTop + m.control + tail).roundToPx()
+        val tall = maxOf(edgeBox.roundToPx(), fillBox.roundToPx())
         val placeable = measurable.measure(constraints.copy(minHeight = tall, maxHeight = tall))
         layout(placeable.width, 0) { placeable.place(0, -up) }
       },
@@ -718,17 +720,20 @@ fun TopToolbar(
       } else if (progressive) {
         ProgressiveScreenEdge(
           LocalScreenBackdrop.current, false,
-          Modifier.fillMaxSize().graphicsLayer { alpha = if (docking) 1f - scroll.docked() else 1f },
+          Modifier.fillMaxWidth().height(edgeBox).graphicsLayer { alpha = if (docking) 1f - scroll.docked() else 1f },
           opacity = { if (docking) 1f - scroll.docked() else 1f },
         )
       } else if (edge == ScrollEdge.always) {
+        // The colour is solid from the window's top to where the ramp starts and fades to nothing at the row's foot, on the
+        // same smoothstep and the same length (`min(48, the box)`) as the blur: the fade never runs past the row.
+        val ramp = minOf(ProgressiveEdgeRamp.lengthDp.dp, edgeBox)
         Column(
-          Modifier.fillMaxSize().graphicsLayer {
+          Modifier.fillMaxWidth().height(edgeBox).graphicsLayer {
             alpha = if (docking) 1f - scroll.docked() else 1f
           },
         ) {
-          Box(Modifier.fillMaxWidth().height(status).background(fill))
-          EdgeScrim(color = fill, modifier = Modifier.height(lift + m.topToolbarTop + m.control + SCRIM_TAIL))
+          Box(Modifier.fillMaxWidth().height(edgeBox - ramp).background(fill))
+          EdgeScrim(color = fill, modifier = Modifier.height(ramp))
         }
       }
       if (docking) {

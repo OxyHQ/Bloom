@@ -18,6 +18,8 @@ class ReadingEdges {
     val mask = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     var opacity = 0f
     var length = 0
+    var positions: FloatArray? = null
+    var covered: FloatArray? = null
   }
   private val top = Band()
   private val bottom = Band()
@@ -26,22 +28,40 @@ class ReadingEdges {
   var revision = 0
     private set
 
-  fun set(owner: Any, lower: Boolean, rect: Rect, length: Int, opacity: Float): Boolean {
+  /**
+   * [positions] and [covered] (the top band only) replace the straight ramp by a profile: how much of the content the
+   * edge covers at each position (0 at the covered side, 1 at the far side), so the content comes back on the same
+   * curve as the blur strip drawn over it (the top toolbar's smoothstep, flat where it starts and ends).
+   */
+  fun set(
+    owner: Any, lower: Boolean, rect: Rect, length: Int, opacity: Float,
+    positions: FloatArray? = null, covered: FloatArray? = null,
+  ): Boolean {
     val band = if (lower) bottom else top
     if (opacity <= 0f || rect.isEmpty || length < 1) return remove(owner, lower)
-    if (band.owner === owner && band.bounds == rect && band.length == length && band.opacity == opacity) return false
+    if (band.owner === owner && band.bounds == rect && band.length == length && band.opacity == opacity &&
+      band.positions === positions && band.covered === covered) return false
     band.owner = owner
     band.bounds.set(rect)
     band.length = length
     band.opacity = opacity
+    band.positions = positions
+    band.covered = covered
     val span = minOf(length, rect.height())
     band.fade.set(rect)
     if (lower) band.fade.bottom = rect.top + span else band.fade.top = rect.bottom - span
     val transparent = ((255f * (1f - opacity)).toInt().coerceIn(0, 255) shl 24)
     val start = if (lower) band.fade.bottom else band.fade.top
     val end = if (lower) band.fade.top else band.fade.bottom
-    band.mask.shader = LinearGradient(0f, start.toFloat(), 0f, end.toFloat(),
-      transparent, android.graphics.Color.BLACK, Shader.TileMode.CLAMP)
+    band.mask.shader = if (!lower && positions != null && covered != null && positions.size == covered.size && positions.size > 1) {
+      val alphas = IntArray(covered.size) { i ->
+        (255f * (1f - opacity * covered[i])).toInt().coerceIn(0, 255) shl 24
+      }
+      LinearGradient(0f, start.toFloat(), 0f, end.toFloat(), alphas, positions, Shader.TileMode.CLAMP)
+    } else {
+      LinearGradient(0f, start.toFloat(), 0f, end.toFloat(),
+        transparent, android.graphics.Color.BLACK, Shader.TileMode.CLAMP)
+    }
     revision++
     return true
   }
