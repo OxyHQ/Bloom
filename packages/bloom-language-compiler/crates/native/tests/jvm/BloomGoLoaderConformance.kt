@@ -6,6 +6,7 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
 import java.security.MessageDigest
+import so.oxy.bloom.go.BloomGoDevice
 import so.oxy.bloom.go.BloomGoError
 import so.oxy.bloom.go.BloomGoLink
 import so.oxy.bloom.go.BloomGoLoader
