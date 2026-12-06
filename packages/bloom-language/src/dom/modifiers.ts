@@ -70,7 +70,17 @@ export function length(v: string | number | null | undefined): string | undefine
 
 export function color(v: string | null | undefined): string | undefined {
   if (v == null) return undefined;
-  return tokens.colors[v] ?? v;
+  const known = tokens.colors[v];
+  if (known !== undefined) return known;
+  // A role at an opacity (`"primary/10"`, `"foreground/50"`): the role's colour at that percent, over nothing (`color-mix`), as Android paints it (`.copy(alpha: 0.10)`).
+  const slash = v.indexOf('/');
+  if (slash > 0) {
+    const base = tokens.colors[v.slice(0, slash)];
+    const opacity = Number(v.slice(slash + 1));
+    if (base !== undefined && Number.isFinite(opacity) && opacity >= 0 && opacity <= 100)
+      return `color-mix(in srgb, ${base} ${opacity}%, transparent)`;
+  }
+  return v;
 }
 
 const HEX = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
