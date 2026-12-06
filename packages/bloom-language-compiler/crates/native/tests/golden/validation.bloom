@@ -1,0 +1,20 @@
+// `Validatable`: the checks derived beside a struct (`T.validate`), and, for a `Decodable` one, a
+// decode that reads every field and reports every problem. Plain Bloom on every backend.
+public struct Tag: Codable, Validatable {
+  @MinLength(1) @MaxLength(8) public let label: String
+}
+
+func isStrong(_ password: String) -> Bool { password.count >= 8 }
+
+public struct Signup: Codable, Validatable {
+  @MinLength(2) public let name: String
+  @Email public let email: String
+  @Min(18) @Max(130) public let age: Int
+  @Min(0.5, message: "Too light") public let weight: Double?
+  @Refine(isStrong, "Too weak", code: "weak") public let password: String
+  @MinCount(1) public let interests: [String]
+  @Valid public let tags: [Tag]
+  public var likes: Int = 0
+}
+
+public func issues(_ signup: Signup) -> [ValidationIssue] { Signup.validate(signup) }

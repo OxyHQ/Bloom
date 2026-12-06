@@ -132,16 +132,49 @@ private func described(_ value: JSONValue) -> String {
   }
 }
 
+/// "Post.likes: expected a number, found a string"; without a place (`at` empty), "expected a
+/// number, found a string".
+private func decodingMessage(_ at: String, _ expected: String, _ found: String) -> String {
+  let what = "expected \(expected), found \(found)"
+  return at.isEmpty ? what : "\(at): \(what)"
+}
+
 /// Throws the `DecodingError` for `value` at `at`, which is not `expected`.
 public func decodingFailure<T>(_ value: JSONValue, _ at: String, _ expected: String) -> T {
   let found = described(value)
-  throw DecodingError(at: at, expected: expected, found: found, message: "\(at): expected \(expected), found \(found)")
+  throw DecodingError(at: at, expected: expected, found: found, message: decodingMessage(at, expected, found))
 }
 
 /// The member `key` of the object `value` (absent when it has none).
 public func jsonField(_ value: JSONValue, _ key: String, _ at: String) -> JSONValue {
   if jsonKind(value) != "object" { return decodingFailure(value, at, "an object") }
   return jsonMember(value, key)
+}
+
+/// Whether `value` is a JSON object.
+public func jsonIsObject(_ value: JSONValue) -> Bool { jsonKind(value) == "object" }
+
+/// Whether `value` is absent: a key the object does not have.
+public func jsonIsAbsent(_ value: JSONValue) -> Bool { jsonKind(value) == "absent" }
+
+/// Whether `value` is absent or `null`: what an optional field takes as `none`.
+public func jsonIsAbsentOrNull(_ value: JSONValue) -> Bool {
+  let kind = jsonKind(value)
+  return kind == "absent" || kind == "null"
+}
+
+/// What `value` is, as an error message says it (`a string`, `an object`, `nothing`).
+public func jsonFound(_ value: JSONValue) -> String { described(value) }
+
+/// The member `key` of `value`, absent when it has none or `value` is no object (check with
+/// `jsonIsObject` to tell them apart).
+public func jsonMemberOf(_ value: JSONValue, _ key: String) -> JSONValue {
+  jsonKind(value) == "object" ? jsonMember(value, key) : jsonAbsent()
+}
+
+/// The keys of the object `value` (none when it is not one).
+public func jsonKeysOf(_ value: JSONValue) -> [String] {
+  jsonKind(value) == "object" ? jsonKeys(value) : []
 }
 
 /// `entries` as a JSON object (absent values left out).
@@ -341,7 +374,7 @@ private func tupleItems(_ value: JSONValue, _ at: String, _ arity: Int) -> [JSON
   if items.count != arity {
     let expected = "an array of \(arity)"
     let found = "an array of \(items.count)"
-    throw DecodingError(at: at, expected: expected, found: found, message: "\(at): expected \(expected), found \(found)")
+    throw DecodingError(at: at, expected: expected, found: found, message: decodingMessage(at, expected, found))
   }
   return items
 }

@@ -50,6 +50,7 @@ mod testing;
 mod ts;
 mod types;
 mod ui;
+mod validate;
 mod visibility;
 
 use std::collections::BTreeMap;

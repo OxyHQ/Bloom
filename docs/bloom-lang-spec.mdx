@@ -481,6 +481,58 @@ String }`. `@State private var id = UniqueID()` (a view's state, or a hook funct
 `id.string` (a label paired with its field, a key into a registry). `UniqueID()` anywhere else
 is B0420, and assigning the state is B0403.
 
+**`Validatable`** (ADR 0007) is declared beside `Codable`, and derived the same way: at compile
+time, as Bloom, with no reflection and no runtime on any backend beyond the standard library's
+`ValidationReport` (`stdlib/Bloom/Validation.bloom`). The constraints are attributes on the field
+they limit, reserved names (never a property wrapper's):
+
+| Attribute | On | Holds when |
+|---|---|---|
+| `@Min(n)`, `@Max(n)` | `Int`, `Double` | the value is at least, at most `n` (a number literal) |
+| `@MinLength(n)`, `@MaxLength(n)` | `String` | `count` (characters) is at least, at most `n` |
+| `@MinCount(n)`, `@MaxCount(n)` | `[T]`, `[String: T]` | there are at least, at most `n` entries |
+| `@Pattern("…")` | `String` | the JS regular expression finds a match (anchor it with `^…$`) |
+| `@Email`, `@Url` | `String` | it looks like an address (`a@b.c`), it is an absolute URL |
+| `@Refine(f, "message", code: "c")` | any field | `f(value)` is true; `f` is a function by name |
+| `@Valid` | `T`, `T?`, `[T]`, `[String: T]` of a `Validatable` `T` | the nested values are checked too, each under its own path |
+
+Each of the first seven also takes `message: "…"`, and `@Refine` goes on the struct as well
+(`@Refine(passwordsMatch, "Passwords differ", path: "confirm")`, `f: (Self) -> Bool`, reported at
+`path:`, else at the value). A field that is `none` is not checked, and an attribute is read only on a
+struct that declares `Validatable`. A rule for what is inside a list or a dictionary goes on a
+newtype (`@Transparent struct Handle: Codable, Validatable { @Pattern("^[a-z]+$") let raw: String }`),
+which `@Valid` reaches. The struct gets, beside it:
+
+- `T.validate(_ value: T) -> [ValidationIssue]`: every issue of any value, empty when it holds;
+  `T.validateInto(_ value: T, _ report: ValidationReport)` adds them to a report (what `@Valid` of
+  another type calls).
+- When it is also `Decodable`: `T.decode` reads every field whatever the others did, runs each
+  field's constraints on what it read, and throws one `ValidationError { issues, message }` of all
+  the problems (`T.decodeInto(_ json: JSONValue, _ report: ValidationReport) -> T?` is its parser,
+  which a `@Valid` field of another type calls). `JSON.decode`, `HTTPClient` and every other
+  decode go through it. A value of the wrong type is `invalid_type` with the decoder's message
+  (English), an absent one `required`.
+
+A `ValidationIssue { path, code, message }` names where (`address.street`, `tags[2]`, `""` for the
+value itself; a field's JSON key, so `@CodingKey("pw")` is `pw`), a stable `code` (`required`,
+`invalid_type`, `min`, `max`, `min_length`, `max_length`, `min_count`, `max_count`, `pattern`,
+`email`, `url`, `refine` or the `code:` a refinement gives) and a `message`. Messages are looked up
+with `String.localized`: the built-in ones under `validation.<code>` (`{min}`, `{max}` filled in), a
+`message:` or refinement text as its own key whose text is its default, so an app's catalog
+translates them with no code. The report joins a path only for a nested value and for an issue: a
+struct of plain fields that holds allocates nothing but the report.
+
+Misuse is reported where it is written: B0834 (a constraint on a field of a type it does not
+apply to, `@Valid` of a type that is no struct), B0835 (arguments: not a literal, a negative
+length, a bound above its other bound, a `@Pattern` that is no regular expression, a `@Refine` with
+no message or no function name, an attribute twice), B0836 (`Validatable` on a generic struct, or
+with `@rest`), B0837 (an attribute on a struct that does not declare `Validatable`), B0838 (a
+warning: a field of a `Validatable` type without `@Valid`: its constraints would not run) and B0839
+(`@Valid` of a type that is not `Validatable`). The web and Kotlin backends cover it; the Swift one
+reports a `Validatable` struct as not supported yet (its standard library is Swift by hand, not
+the Bloom the others compile). The pattern is checked for syntax at compile time
+(groups, classes, quantifiers, ranges, escapes), not run.
+
 ### 4.5 Enums, Option and Result
 
 ```bloom
