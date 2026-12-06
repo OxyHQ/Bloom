@@ -91,6 +91,15 @@ fn the_page_colour_is_the_runtimes_page_fill() {
     assert!(tokens.contains("if (LocalDark.current) Colors.card else Colors.background"), "Tokens.kt");
 }
 
+/// The person's appearance (`Appearance` of the standard library): the app's root takes its `scheme`, and the store is Bloom's `KeyValueStore`, so Android keeps it as
+/// every other choice of the app.
+#[test]
+fn the_apps_root_takes_the_persons_appearance() {
+    let source = "public struct App: View {\n  private let appearance = Appearance.shared\n  public var body: some View {\n    Text(\"x\").colorScope(appearance.scheme)\n  }\n}\n";
+    let text = emit("appearance", source);
+    assert!(text.contains("ColorScope(scope = appearance.scheme, systemBars = true) {"), "{text}");
+}
+
 fn kotlin(file: &str) -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui").join(file);
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
