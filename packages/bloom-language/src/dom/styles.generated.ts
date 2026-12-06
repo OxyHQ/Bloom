@@ -619,6 +619,8 @@ html,body{margin:0;min-height:100%;background:var(--background);color:var(--fore
 
 /*needs:bl-capped*/.bl-capped{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}.bl-capped>[hidden]{display:none!important}.bl-capped>.bl-chip{max-width:100%}.bl-capped-more{cursor:pointer;font:inherit;font-size:var(--bl-chip-font);color:var(--foreground)}.bl-empty-view{display:none!important}/*end*/
 .bl-navigation-screens>.bl-z{height:100%;min-height:0;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr)}.bl-z>:is(.bl-bottom-toolbar-screen,.bl-top-toolbar-screen){align-self:stretch;justify-self:stretch;min-height:0}
+/*needs:bl-link*/.bl-link{display:contents;color:inherit;text-decoration:none}.bl-link[href]{cursor:pointer;-webkit-tap-highlight-color:transparent}.bl-link[href]>.bl-text{color:var(--primary);text-decoration:underline}.bl-link[href]:focus-visible>*{outline:2px solid var(--ring);outline-offset:2px}/*end*/
+
 /*needs:bl-nav-link*/.bl-nav-link{display:block;min-width:0;color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}.bl-nav-link:focus-visible{outline:2px solid currentColor;outline-offset:2px}@media(prefers-reduced-motion:no-preference){.bl-nav-link{transition:scale 120ms cubic-bezier(0.2,0.8,0.2,1),opacity 120ms ease-out}}.bl-nav-link:active{scale:0.98;opacity:0.85}/*end*/
 
 .bl-text{font-family:var(--bl-text-face,var(--bloom-font-sans,Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif))}
