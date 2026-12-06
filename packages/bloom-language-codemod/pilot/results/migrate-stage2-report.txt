@@ -1,0 +1,496 @@
+bloomc migrate: 295 embedded-language file(s)
+  migrated        136   46.1%
+  needs review     37   12.5%
+  refused         122   41.4%
+
+by module kind (files: migrated / needs review / refused):
+  language modules (views, screens, UI functions)  286: 136 / 37 / 113
+  React component modules (JSX, toElement)        9: 0 / 0 / 9
+  TS hook modules (no component)                  0: 0 / 0 / 0
+
+refusal reasons (files / occurrences / files with it alone; an example):
+     24     52     9  bloomc:B0201: expected `({ key: string; label: string; kind: 'descriptor'; type: FeedType } | { key: string; label: string; kind: 'custom'; feedId: string })`, found `({ key: string; label: string; kind: 'descriptor'; type: FeedType } | { key: string; label: string; kind: 'custom'; feedId: string })?`
+                     e.g. app/(app)/(tabs)/index.tsx:0, app/(app)/activity/pokes.tsx:0, app/(app)/community-notes.tsx:0
+     10     51     2  type:other: the type `Parameters<typeof m.ReportModal> extends []
+        ? Record<string, never>
+        : NonNullable<Parameters<typeof m.ReportModal>[number]>`
+                     e.g. app/(app)/jobs/[id].tsx:32, components/CommunityNotes/useCommunityNoteSheets.tsx:22, components/Compose/ComposeScreen.tsx:231
+      9     43     6  export:list: an `export { … } from` re-export
+                     e.g. components/Feed/feedRows.tsx:117, components/MentionTextInput.tsx:466, components/Profile/ProfileGridList.tsx:14
+      9     16     0  bloomc:B0202: cannot find `QueryOptions` in scope
+                     e.g. app/(app)/activity/pokes.tsx:0, components/AddToStarterPackSheet.tsx:0, components/AppSplashScreen.tsx:0
+      8     32     3  import:dynamic: a dynamic `import()`
+                     e.g. components/Fediverse/FediverseInfoDialog.tsx:24, components/ProfileHoverCard/index.web.tsx:25, components/Trust/TrustInfoDialog.tsx:32
+      8     21     1  bloomc:B0205: `({ key: string; label: string; kind: 'descriptor'; type: FeedType } | { key: string; label: string; kind: 'custom'; feedId: string })` has no field `type`
+                     e.g. app/(app)/(tabs)/index.tsx:0, app/(app)/jobs/index.tsx:0, components/AddToStarterPackSheet.tsx:0
+      7     14     3  statement:top-level: a statement at module level
+                     e.g. app/(app)/jobs/[id]/apply.tsx:29, app/(app)/welcome.tsx:6, app/_layout.tsx:61
+      7      7     1  hand-port:bloomc:B0202: cannot find `Header` in scope
+                     e.g. app/(app)/activity/private-mentions.tsx:77, app/(app)/c/[username]/shop.tsx:24, app/(app)/explore/_layout.tsx:50
+      7      7     1  operator:typeof: `typeof … === "object"`
+                     e.g. app/(app)/(tabs)/activity.tsx:509, app/(app)/plus.tsx:178, components/Compose/ComposeScreen.tsx:686
+      6     11     2  view:statement: a statement in a view body
+                     e.g. app/(app)/search/index.tsx:537, components/Commerce/ProfileShop.tsx:171, components/Feed/feedRows.tsx:521
+      6      6     5  route:wrapped-screen: the `screen()` `CommunityBansScreen` drawn inside the route's own wrapper
+                     e.g. app/(app)/communities/[id]/bans.tsx:30, app/(app)/feeds/[id].tsx:413, app/(app)/lists/[id]/edit.tsx:49
+      5     12     1  param:destructure: a closure parameter with a default or an array pattern
+                     e.g. components/feeds/LazyFeedBuilder.tsx:15, components/settings/MentionSettingsProvider.tsx:28, components/sharedRouteScreens.tsx:43
+      5      6     0  statement:throw: `throw` outside a closure (return a `Result`)
+                     e.g. app/(app)/(tabs)/activity.tsx:95, components/Post/CompactReplyComposer.tsx:212, components/Post/PostAttachmentsRow.tsx:708
+      5      6     0  view:imported-props: props typed by `Required`, which is not an object type of this module
+                     e.g. components/Compose/ComposeScreen.tsx:377, components/Profile/ProfileGridList.tsx:56, components/common/LazyTagField.web.tsx:20
+      5      5     0  bloomc:B0601: `.uppercased` is Bloom's, and this value's type is not known here
+                     e.g. app/(app)/moderation/labelers/[id].tsx:0, components/AppSplashScreen.tsx:0, components/Profile/ExperienceEditor.tsx:0
+      5      5     1  component:react: a default-exported function component
+                     e.g. components/Feed/interstitials/FeedInterstitial.tsx:36, components/Post/Attachments/PostAttachmentMedia.tsx:510, components/common/LazyInputGroup.web.tsx:67
+      4     16     0  bloomc:B0206: `{ showComposeButton: Bool, onComposePress: () -> _ }` needs `showComposeButton`, `onComposePress`
+                     e.g. app/(app)/(tabs)/index.tsx:0, components/Profile/VideosGrid.tsx:0, components/insights/InsightsDashboard.tsx:0
+      4      8     0  bloomc:B0204: cannot find type `CameraView`
+                     e.g. components/Camera/CameraCapture.tsx:0, components/Post/LazyCompactReplyComposer.web.tsx:0, components/Profile/ExperienceEditor.tsx:0
+      4      5     0  bloomc:B0209: `String` has no method `at`
+                     e.g. app/(app)/feeds/[id]/edit.tsx:0, app/(app)/moderation/labelers/[id].tsx:0, components/interests/TopicPicker.tsx:0
+      4      5     0  view:props-object: the props object used whole (spread or passed on)
+                     e.g. components/AccountBadge.tsx:242, components/Feed/Feed.native.tsx:246, components/Feed/Feed.web.tsx:67
+      4      4     0  bloomc:B0801: no module `TanStackQuery`
+                     e.g. app/(app)/activity/pokes.tsx:0, components/AddToStarterPackSheet.tsx:0, components/OperatedAccounts/OperatedAccountsScreen.tsx:0
+      4      4     0  hand-port:bloomc:B0501: `Group` has no modifier `.header`
+                     e.g. app/(app)/c/[username]/shop.tsx:23, app/(app)/explore/_layout.tsx:49, app/(app)/feeds/view.tsx:103
+      4      4     0  operator:??=: `??=`
+                     e.g. components/Feed/Feed.web.tsx:142, components/payments/PlusPaymentSheet.tsx:165, lib/i18n.ts:133
+      3      6     0  view:props-type: props of an intersection or computed type
+                     e.g. components/Feed/PostItem.tsx:117, components/Feed/feedRows.tsx:32, components/MentionTextInput.tsx:69
+      3      5     1  jsx:host: the host element `<div>`
+                     e.g. components/Feed/Feed.web.tsx:186, components/Post/Attachments/ExternalEmbedPlayer.web.tsx:42, components/videos/WatchPlayerSurface.web.tsx:118
+      3      5     0  react:useContext: React's `useContext`
+                     e.g. components/Post/CompactReplyComposer.tsx:85, components/feeds/FeedBuilder.tsx:189, components/videos/WatchPlayerSurface.web.tsx:64
+      3      5     0  view:rest-props: rest props `{ a, ...rest }` that are not exactly an imported props type
+                     e.g. app/(app)/(tabs)/videos.tsx:743, components/AccountBadge.tsx:158, components/navigation/useMentionSidebar.tsx:123
+      3      4     1  bloomc:B0213: `is` tests a TS value, and this is `String?`
+                     e.g. app/(app)/feeds/[id]/edit.tsx:0, components/Post/PostContentText.tsx:0, components/ZoomableAvatar.tsx:0
+      3      3     0  bloomc:B0303: a struct cannot match `[_]`
+                     e.g. app/(app)/activity/pokes.tsx:0, components/AddToStarterPackSheet.tsx:0, components/OperatedAccounts/OperatedAccountsScreen.tsx:0
+      3      3     1  destructure:rest: a rest pattern `{ a, ...rest }`
+                     e.g. components/Post/postEngagementGroup.tsx:36, components/UserName.tsx:85, components/common/LazyInputGroup.web.tsx:44
+      3      3     1  react:lazy: `lazy(…)`
+                     e.g. app/(app)/insights/weekly_recap.tsx:24, components/Post/postEngagementGroup.tsx:22, components/ProfileHoverCard/index.web.tsx:35
+      3      3     2  react:useEffect: React's `useEffect` here
+                     e.g. components/Profile/hooks/usePersonProfileView.tsx:349, components/ProfileHoverCard/index.web.tsx:77, hooks/useCommunityNotes.ts:141
+      3      3     0  type:extends: `interface VideoPost` extends another type
+                     e.g. app/(app)/(tabs)/videos.tsx:286, components/MentionTextInput.tsx:52, components/videos/WatchPlayerSurface.web.tsx:25
+      3      3     1  type:intersection: an intersection type
+                     e.g. components/Feed/feedRows.tsx:52, components/Feed/useFeedCore.tsx:114, lib/observableStore.ts:25
+      2     54     2  codemod:unparsable: a view has no `var` members
+                     e.g. app/(app)/watch/index.tsx:0, lib/viewerQueryKeys.ts:0
+      2      5     1  bloomc:B0207: `..` spreads a record's fields as props, and `Foreign` is not one
+                     e.g. components/AppRootErrorBoundary.tsx:0, components/Camera/CameraCapture.tsx:0
+      2      3     0  bloomc:B0208: `.key` is a modifier: call it
+                     e.g. components/videos/VideoPreviewGrid.tsx:0, lib/logging/index.ts:0
+      2      3     0  bloomc:B0603: "@/lib/themePersistence" has no export `BLOOM_THEME_PERSIST_KEY`
+                     e.g. components/AppSplashScreen.tsx:0, components/topic/LazyTopicWidgets.native.tsx:0
+      2      3     0  react:createElement: React's `createElement` here
+                     e.g. components/common/LazyInputGroup.web.tsx:39, hooks/useScheduleManager.ts:100
+      2      2     0  bloomc:B0217: `post` is a stored property already
+                     e.g. components/Feed/PostMenuContent.tsx:0, components/common/VideoPlayer.tsx:0
+      2      2     0  bloomc:B0403: cannot use the mutating member `sort` on an immutable value
+                     e.g. components/Jobs/JobLocationField.tsx:0, components/common/VideoPlayer.tsx:0
+      2      2     0  bloomc:B0420: the hook `useTranslation` is called outside a view member
+                     e.g. components/Post/PostContentText.tsx:0, components/navigation/MentionNavigation.tsx:0
+      2      2     2  class: a class
+                     e.g. components/Feed/PostErrorBoundary.tsx:38, components/widgets/WidgetManager.tsx:16
+      2      2     0  hand-port:bloomc:B0212: which type's case is `.floating`?
+                     e.g. app/(app)/explore/_layout.tsx:51, app/(app)/insights.tsx:21
+      2      2     2  module:platform-fork: `ProfileChromeFrame.tsx` is this module's platform fork: its importers name what both export (TS's default), so the two move to Bloom together
+                     e.g. components/Profile/ProfileChromeFrame.web.tsx:0, components/ProfileScreen.tsx:0
+      2      2     0  react:createContext: React's `createContext` here
+                     e.g. components/feeds/FeedBuilder.tsx:71, components/videos/WatchPlayerSurface.web.tsx:44
+      2      2     0  state:update: a functional update that returns early
+                     e.g. components/Commerce/ProfileShop.tsx:57, components/feeds/FeedBuilder.tsx:610
+      1      7     0  new: `new SheetPreparationError`
+                     e.g. components/payments/PlusPaymentSheet.tsx:137
+      1      4     1  jsx:text: text inside a TS component
+                     e.g. app/(app)/live-rooms/[id].tsx:383
+      1      2     0  bloomc:B0212: which type's case is `.slice`?
+                     e.g. components/StarterPackCard.tsx:0
+      1      2     0  bloomc:B0807: `TopicRailWidgets` is also declared in components/topic/TopicWidgets.bloom
+                     e.g. components/topic/LazyTopicWidgets.native.tsx:0
+      1      2     0  import:side-effect: `import 'react-native-reanimated'` has no `.bloom` form
+                     e.g. app/_layout.tsx:2
+      1      2     1  module:duplicate-name: `VideoSuggestions` is also exported by components/videos/lazyVideoContext.ts: a module is one namespace in Bloom, so rename one in the TS first
+                     e.g. components/videos/VideoSuggestions.tsx:0
+      1      2     0  module:mutable: a module-level `let`/`var`
+                     e.g. lib/i18n.ts:122
+      1      2     0  object:method: a method or accessor in an object literal
+                     e.g. lib/observableStore.ts:47
+      1      2     0  type:signature: an index, call or construct signature
+                     e.g. lib/observableStore.ts:15
+      1      1     0  assign:expression: `++`/`--` inside an expression
+                     e.g. components/Post/Boost/BoostSheet.tsx:208
+      1      1     0  bloomc:B0203: an optional is never optional again
+                     e.g. components/common/VideoPlayer.tsx:0
+      1      1     0  bloomc:B0224: errors thrown from here are not handled
+                     e.g. components/Profile/ProfileTabs.tsx:0
+      1      1     0  bloomc:B0411: `containerRef` is a `@ref`, used while the view draws
+                     e.g. components/common/VideoPlayer.tsx:0
+      1      1     0  bloomc:B0503: `Icon` takes 1 argument(s), not 3
+                     e.g. components/Camera/CameraCapture.tsx:0
+      1      1     0  bloomc:B0506: this node is built and never drawn
+                     e.g. app/(app)/activity/pokes.tsx:0
+      1      1     0  date:set: `setDate` changes a date in place (a Bloom `Date` is a value)
+                     e.g. hooks/useScheduleManager.ts:52
+      1      1     1  embed:fragment: an `Embed` fragment that is not one `toElement(…)`
+                     e.g. components/Compose/ComposeThreadItem.tsx:419
+      1      1     0  export:default: a default export that is not a named view
+                     e.g. components/Post/Attachments/PostAttachmentMedia.tsx:627
+      1      1     0  fn:nested: a function inside a function
+                     e.g. lib/observableStore.ts:40
+      1      1     1  fn:return-type: a function returning a value without a return type
+                     e.g. components/widgets/TrendsWidget.tsx:129
+      1      1     0  hand-port:bloomc:B0506: this node is built and never drawn
+                     e.g. app/(app)/starter-packs/index.tsx:76
+      1      1     1  intl:option: the date option `hour12` that is not a string literal
+                     e.g. components/Post/Attachments/PostAttachmentEvent.tsx:40
+      1      1     1  module:destructure: a destructured module constant
+                     e.g. components/Post/PostDetailStats.tsx:14
+      1      1     1  null:undefined-distinct: `bottomContent === 'tabs' && !ownsMainReplyNavigation ? undefined : null` tells TS's `null` from its `undefined`, and Bloom's `none` is only one of them
+                     e.g. app/(app)/_layout.tsx:249
+      1      1     0  operator:**: the `**` operator
+                     e.g. components/Post/Boost/BoostSheet.tsx:115
+      1      1     0  param:rest: an untyped rest parameter
+                     e.g. components/common/LazyTagField.web.tsx:36
+      1      1     0  param:untyped: `language` has no type
+                     e.g. lib/i18n.ts:132
+      1      1     0  react:Children: React's `Children`
+                     e.g. components/common/LazyInputGroup.web.tsx:37
+      1      1     0  react:forwardRef: `forwardRef(…)`
+                     e.g. components/Feed/Feed.native.tsx:192
+      1      1     0  react:isValidElement: React's `isValidElement` here
+                     e.g. components/common/LazyInputGroup.web.tsx:38
+      1      1     0  react:memo: React's `memo` here
+                     e.g. components/MentionTextInput.tsx:74
+      1      1     1  react:useCallback: React's `useCallback` here
+                     e.g. components/Post/Attachments/ExternalEmbedPlayer.native.tsx:103
+      1      1     0  react:useEffectEvent: React's `useEffectEvent`
+                     e.g. components/Post/Boost/BoostSheet.tsx:245
+      1      1     0  react:useSyncExternalStore: React's `useSyncExternalStore`
+                     e.g. app/(app)/search/index.tsx:546
+      1      1     0  statement: a statement with no `.bloom` form
+                     e.g. components/CommunityNotes/useCommunityNoteSheets.tsx:134
+      1      1     0  statement:for: a C-style `for`
+                     e.g. components/Feed/feedRows.tsx:173
+      1      1     0  type:computed-key: a computed or quoted member name
+                     e.g. app/(app)/plus.tsx:41
+      1      1     0  type:inline-object: an empty object type
+                     e.g. app/(app)/plus.tsx:41
+      1      1     0  view:untyped-props: untyped props
+                     e.g. components/Post/PostAttachmentsRow.tsx:234
+
+files:
+  migrated      app/(app)/(tabs)/_layout.tsx
+  refused       app/(app)/(tabs)/activity.tsx (9 review marker(s)):95  statement:throw: `throw` outside a closure (return a `Result`) (+2 more)
+  refused       app/(app)/(tabs)/index.tsx (2 review marker(s))  bloomc:B0205: `({ key: string; label: string; kind: 'descriptor'; type: FeedType } | { key: string; label: string; kind: 'custom'; feedId: string })` has no field `type` (+2 more)
+  refused       app/(app)/(tabs)/videos.tsx (4 review marker(s)):286  type:extends: `interface VideoPost` extends another type (+2 more)
+  migrated      app/(app)/(tabs)/write.tsx
+  migrated      app/(app)/(tabs)/you.tsx
+  migrated      app/(app)/(tabs)/you.web.tsx
+  migrated      app/(app)/[username]/about.tsx
+  migrated      app/(app)/[username]/boosts.tsx
+  migrated      app/(app)/[username]/connections.tsx
+  migrated      app/(app)/[username]/experience.tsx
+  migrated      app/(app)/[username]/feeds.tsx
+  migrated      app/(app)/[username]/followers.tsx
+  migrated      app/(app)/[username]/following.tsx
+  migrated      app/(app)/[username]/in-common.tsx
+  migrated      app/(app)/[username]/index.tsx
+  migrated      app/(app)/[username]/jobs.tsx
+  migrated      app/(app)/[username]/lane/[laneId].tsx
+  migrated      app/(app)/[username]/lane/_layout.tsx
+  migrated      app/(app)/[username]/likes.tsx
+  migrated      app/(app)/[username]/lists.tsx
+  migrated      app/(app)/[username]/media.tsx
+  migrated      app/(app)/[username]/mentions.tsx
+  migrated      app/(app)/[username]/replies.tsx
+  migrated      app/(app)/[username]/reposts.tsx
+  migrated      app/(app)/[username]/settings.tsx
+  migrated      app/(app)/[username]/shop.tsx
+  migrated      app/(app)/[username]/starter_packs.tsx
+  migrated      app/(app)/[username]/videos.tsx
+  migrated      app/(app)/[username]/who-may-know.tsx
+  refused       app/(app)/_layout.tsx (3 review marker(s)):249  null:undefined-distinct: `bottomContent === 'tabs' && !ownsMainReplyNavigation ? undefined : null` tells TS's `null` from its `undefined`, and Bloom's `none` is only one of them
+  refused       app/(app)/activity/pokes.tsx  bloomc:B0801: no module `TanStackQuery` (+4 more)
+  refused       app/(app)/activity/private-mentions.tsx:77  hand-port:bloomc:B0202: cannot find `Header` in scope
+  migrated      app/(app)/c/[username]/about.tsx
+  migrated      app/(app)/c/[username]/insights.tsx
+  migrated      app/(app)/c/[username]/settings.tsx
+  refused       app/(app)/c/[username]/shop.tsx:23  hand-port:bloomc:B0501: `Group` has no modifier `.header` (+1 more)
+  migrated      app/(app)/c/[username].tsx
+  migrated      app/(app)/channels.tsx
+  needs review  app/(app)/checkout-playground.tsx (1 review marker(s))
+  refused       app/(app)/communities/[id]/bans.tsx:30  route:wrapped-screen: the `screen()` `CommunityBansScreen` drawn inside the route's own wrapper
+  migrated      app/(app)/communities/index.tsx
+  refused       app/(app)/community-notes.tsx  bloomc:B0201: expected `[CommunityNoteEntry]`, found `[CommunityNoteEntryPayload]` (+2 more)
+  migrated      app/(app)/compose.tsx
+  migrated      app/(app)/edit-profile.tsx
+  needs review  app/(app)/events/[id].tsx (1 review marker(s))
+  refused       app/(app)/explore/_layout.tsx:49  hand-port:bloomc:B0501: `Group` has no modifier `.header` (+2 more)
+  migrated      app/(app)/explore/index.tsx
+  migrated      app/(app)/explore/media.tsx
+  migrated      app/(app)/explore/starter-packs.tsx
+  migrated      app/(app)/explore/trending.tsx
+  migrated      app/(app)/explore/who-to-follow/index.tsx
+  migrated      app/(app)/explore/who-to-follow/new.tsx
+  refused       app/(app)/feeds/[id]/edit.tsx  bloomc:B0213: `is` tests a TS value, and this is `String?` (+1 more)
+  refused       app/(app)/feeds/[id].tsx (1 review marker(s)):413  route:wrapped-screen: the `screen()` `CustomFeedTimelineScreen` drawn inside the route's own wrapper
+  migrated      app/(app)/feeds/marketplace.tsx
+  migrated      app/(app)/feeds/new.tsx
+  refused       app/(app)/feeds/view.tsx (2 review marker(s)):103  hand-port:bloomc:B0501: `Group` has no modifier `.header` (+1 more)
+  needs review  app/(app)/feeds.tsx (11 review marker(s))
+  migrated      app/(app)/hashtag/[tag].tsx
+  refused       app/(app)/insights/weekly_recap.tsx:24  react:lazy: `lazy(…)`
+  refused       app/(app)/insights.tsx:20  hand-port:bloomc:B0202: cannot find `Header` in scope (+1 more)
+  needs review  app/(app)/jobs/[id]/applications.tsx (2 review marker(s))
+  refused       app/(app)/jobs/[id]/apply.tsx (3 review marker(s)):29  statement:top-level: a statement at module level
+  needs review  app/(app)/jobs/[id]/edit.tsx (2 review marker(s))
+  refused       app/(app)/jobs/[id].tsx (3 review marker(s)):32  type:other: the type `Parameters<typeof m.ReportModal> extends []
+        ? Record<string, never>
+        : NonNullable<Parameters<typeof m.ReportModal>[number]>` (+1 more)
+  needs review  app/(app)/jobs/create.tsx (2 review marker(s))
+  refused       app/(app)/jobs/index.tsx (5 review marker(s))  bloomc:B0205: `({ kind: 'result'; key: string; job: JobSearchResult } | { kind: 'status'; key: string; state: 'loading' | 'error' | 'empty' })` has no field `state` (+3 more)
+  needs review  app/(app)/jobs/mine.tsx (2 review marker(s))
+  needs review  app/(app)/lanes.tsx (1 review marker(s))
+  refused       app/(app)/lists/[id]/edit.tsx:49  route:wrapped-screen: the `screen()` `EditListMembersScreen` drawn inside the route's own wrapper
+  refused       app/(app)/lists/[id].tsx:72  route:wrapped-screen: the `screen()` `ListDetailScreen` drawn inside the route's own wrapper
+  refused       app/(app)/lists/create.tsx:29  route:wrapped-screen: the `screen()` `CreateListScreen` drawn inside the route's own wrapper
+  migrated      app/(app)/lists.tsx
+  refused       app/(app)/live-rooms/[id].tsx:383  jsx:text: text inside a TS component (+3 more)
+  migrated      app/(app)/live-rooms/_layout.tsx
+  migrated      app/(app)/live-rooms/create.tsx
+  migrated      app/(app)/live-rooms/index.tsx
+  migrated      app/(app)/live-rooms/live/[id].tsx
+  needs review  app/(app)/memberships/[id].tsx (1 review marker(s))
+  migrated      app/(app)/memberships/create.tsx
+  migrated      app/(app)/memberships/index.tsx
+  migrated      app/(app)/mention.tsx
+  refused       app/(app)/moderation/labelers/[id].tsx (1 review marker(s))  bloomc:B0209: `"low" | "medium" | "high" | "critical"` has no method `charAt` (+6 more)
+  needs review  app/(app)/moderation/labelers.tsx (5 review marker(s))
+  migrated      app/(app)/p/[id]/boost.tsx
+  migrated      app/(app)/p/[id]/corrections.tsx
+  refused       app/(app)/p/[id]/quotes.tsx:25  hand-port:bloomc:B0501: `Group` has no modifier `.header` (+1 more)
+  migrated      app/(app)/p/[id]/reposts.tsx
+  migrated      app/(app)/p/[id].tsx
+  refused       app/(app)/plus.tsx (2 review marker(s)):41  type:computed-key: a computed or quoted member name (+2 more)
+  needs review  app/(app)/saved.tsx (2 review marker(s))
+  migrated      app/(app)/search/[query].tsx
+  refused       app/(app)/search/index.tsx (5 review marker(s)):537  view:statement: a statement in a view body (+1 more)
+  migrated      app/(app)/settings/about.tsx
+  migrated      app/(app)/settings/accessibility.tsx
+  migrated      app/(app)/settings/appearance.tsx
+  migrated      app/(app)/settings/commerce.tsx
+  migrated      app/(app)/settings/connected-ai.tsx
+  migrated      app/(app)/settings/deck.tsx
+  migrated      app/(app)/settings/external-media.tsx
+  migrated      app/(app)/settings/fediverse/index.tsx
+  migrated      app/(app)/settings/fediverse/transparency.tsx
+  migrated      app/(app)/settings/feed.tsx
+  migrated      app/(app)/settings/for-you.tsx
+  migrated      app/(app)/settings/index.tsx
+  migrated      app/(app)/settings/interests.tsx
+  migrated      app/(app)/settings/language.tsx
+  migrated      app/(app)/settings/live-presence.tsx
+  migrated      app/(app)/settings/notifications/subscriptions.tsx
+  migrated      app/(app)/settings/notifications.tsx
+  migrated      app/(app)/settings/plus.tsx
+  migrated      app/(app)/settings/privacy/blocked.tsx
+  migrated      app/(app)/settings/privacy/hidden-words.tsx
+  migrated      app/(app)/settings/privacy/hide-counts.tsx
+  migrated      app/(app)/settings/privacy/muted-accounts.tsx
+  migrated      app/(app)/settings/privacy/muted-lanes.tsx
+  migrated      app/(app)/settings/privacy/online-status.tsx
+  migrated      app/(app)/settings/privacy/profile-visibility.tsx
+  migrated      app/(app)/settings/privacy/restricted.tsx
+  migrated      app/(app)/settings/privacy/tags-mentions.tsx
+  migrated      app/(app)/settings/privacy.tsx
+  migrated      app/(app)/settings/thread-preferences.tsx
+  needs review  app/(app)/starter-packs/[id]/edit.tsx (1 review marker(s))
+  needs review  app/(app)/starter-packs/[id].tsx (1 review marker(s))
+  needs review  app/(app)/starter-packs/create.tsx (1 review marker(s))
+  refused       app/(app)/starter-packs/index.tsx:72  hand-port:bloomc:B0202: cannot find `Header` in scope (+1 more)
+  refused       app/(app)/t/[name].tsx (2 review marker(s))  bloomc:B0201: expected `"posts" | "media" | "replies" | "quotes" | "likes" | "reposts" | "boosts" | "mentions" | "mixed" | "for_you" | "following" | "saved" | "explore" | "videos" | "custom" | "hashtag" | "topic" | "trend" | "trending" | "mutuals" | "friends_popular" | "friends_of_friends"`, found `String` (+1 more)
+  migrated      app/(app)/trend-graph.tsx
+  migrated      app/(app)/video-upload.tsx
+  needs review  app/(app)/watch/[id].tsx (1 review marker(s))
+  refused       app/(app)/watch/index.tsx (2 review marker(s))  codemod:unparsable: a view has no `var` members (+2 more)
+  refused       app/(app)/welcome.tsx:6  statement:top-level: a statement at module level
+  migrated      app/(auth)/_layout.tsx
+  migrated      app/(auth)/index.tsx
+  refused       app/_layout.tsx:2  import:side-effect: `import 'react-native-reanimated'` has no `.bloom` form (+7 more)
+  refused       components/AccountBadge.tsx:158  view:rest-props: rest props `{ a, ...rest }` that are not exactly an imported props type (+2 more)
+  refused       components/AddToStarterPackSheet.tsx (3 review marker(s))  bloomc:B0801: no module `TanStackQuery` (+4 more)
+  refused       components/AppRootErrorBoundary.tsx  bloomc:B0207: `..` spreads a record's fields as props, and `Foreign` is not one
+  refused       components/AppSplashScreen.tsx (1 review marker(s))  bloomc:B0603: "@/lib/themePersistence" has no export `BLOOM_THEME_PERSIST_KEY` (+9 more)
+  refused       components/Camera/CameraCapture.tsx  bloomc:B0204: cannot find type `CameraView` (+7 more)
+  migrated      components/Camera/CaptureReview.tsx
+  refused       components/ChannelScreen.tsx  bloomc:B0201: `??` gives a fallback for an optional, and this is `Bool`
+  refused       components/Commerce/ProfileShop.tsx (2 review marker(s)):57  state:update: a functional update that returns early (+1 more)
+  migrated      components/Commerce/StorefrontSettings.tsx
+  migrated      components/CommunityNotes/CommunityNoteCard.tsx
+  refused       components/CommunityNotes/useCommunityNoteSheets.tsx (10 review marker(s)):22  type:other: the type `Parameters<typeof m.WritingTipsSheet> extends []
+        ? Record<string, never>
+        : NonNullable<Parameters<typeof m.WritingTipsSheet>[number]>` (+10 more)
+  refused       components/Compose/ComposeScreen.tsx (26 review marker(s)):231  type:other: the type `Parameters<typeof m.AltTextSheet> extends []
+        ? Record<string, never>
+        : NonNullable<Parameters<typeof m.AltTextSheet>[number]>` (+22 more)
+  refused       components/Compose/ComposeThreadItem.tsx:419  embed:fragment: an `Embed` fragment that is not one `toElement(…)`
+  needs review  components/Compose/EventEditor.tsx (2 review marker(s))
+  needs review  components/Compose/GifPickerSheet.tsx (2 review marker(s))
+  needs review  components/Compose/JobPickerSheet.tsx (1 review marker(s))
+  migrated      components/Compose/PublishAsDialog.tsx
+  migrated      components/Compose/UnpublishedSheet.tsx
+  refused       components/ComposeToolbar.tsx  bloomc:B0201: expected `View?`, found `(String) -> View`
+  refused       components/Fediverse/FediverseInfoDialog.tsx (2 review marker(s)):24  import:dynamic: a dynamic `import()` (+5 more)
+  refused       components/Feed/Feed.native.tsx (4 review marker(s)):192  react:forwardRef: `forwardRef(…)` (+2 more)
+  refused       components/Feed/Feed.web.tsx (1 review marker(s)):67  view:props-object: the props object used whole (spread or passed on) (+4 more)
+  refused       components/Feed/PostErrorBoundary.tsx:38  class: a class
+  refused       components/Feed/PostItem.tsx (4 review marker(s)):90  type:other: the type `Parameters<typeof m.EngagementList> extends []
+        ? Record<string, never>
+        : NonNullable<Parameters<typeof m.EngagementList>[number]>` (+6 more)
+  refused       components/Feed/PostMenuContent.tsx (1 review marker(s))  bloomc:B0217: `post` is a stored property already (+2 more)
+  refused       components/Feed/feedRows.tsx (9 review marker(s)):32  view:props-type: props of an intersection or computed type (+4 more)
+  refused       components/Feed/interstitials/FeedInterstitial.tsx:36  component:react: a default-exported function component
+  migrated      components/Feed/interstitials/SimilarAccountsInterstitial.tsx
+  needs review  components/Feed/interstitials/SuggestedFeedsInterstitial.tsx (2 review marker(s))
+  migrated      components/Feed/interstitials/SuggestedStarterPacksInterstitial.tsx
+  refused       components/Feed/postMenuActions.tsx (3 review marker(s)):74  type:other: the type `Parameters<typeof m.ReportModal> extends []
+        ? Record<string, never>
+        : NonNullable<Parameters<typeof m.ReportModal>[number]>` (+1 more)
+  migrated      components/Feed/showRepostMenu.tsx
+  refused       components/Feed/useFeedCore.tsx:114  type:intersection: an intersection type
+  needs review  components/Jobs/JobApplicationDetailSheet.tsx (1 review marker(s))
+  refused       components/Jobs/JobLocationField.tsx  bloomc:B0201: expected `View`, found `[View]` (+6 more)
+  migrated      components/Lists/AddToListSheet.tsx
+  refused       components/MentionTextInput.tsx:52  type:extends: `interface MentionTextInputProps` extends another type (+5 more)
+  migrated      components/NotFoundPage.tsx
+  migrated      components/OperatedAccounts/OperatedAccountSettingsScreen.tsx
+  refused       components/OperatedAccounts/OperatedAccountsScreen.tsx  bloomc:B0801: no module `TanStackQuery` (+2 more)
+  needs review  components/Post/Attachments/CommerceCard.tsx (2 review marker(s))
+  refused       components/Post/Attachments/ExternalEmbedPlayer.native.tsx (1 review marker(s)):103  react:useCallback: React's `useCallback` here
+  refused       components/Post/Attachments/ExternalEmbedPlayer.web.tsx:42  jsx:host: the host element `<iframe>`
+  migrated      components/Post/Attachments/PostAttachmentArticle.tsx
+  refused       components/Post/Attachments/PostAttachmentEvent.tsx:40  intl:option: the date option `hour12` that is not a string literal
+  migrated      components/Post/Attachments/PostAttachmentExternalEmbed.tsx
+  refused       components/Post/Attachments/PostAttachmentMedia.tsx:292  view:props-object: the props object used whole (spread or passed on) (+2 more)
+  migrated      components/Post/Attachments/PostAttachmentNested.tsx
+  refused       components/Post/Attachments/PostAttachmentPoll.tsx  bloomc:B0201: expected `(String) throws -> View`, found `(String, Float) -> View`
+  migrated      components/Post/Attachments/PostAttachmentRoom.tsx
+  needs review  components/Post/Boost/BoostAction.tsx (1 review marker(s))
+  migrated      components/Post/Boost/BoostControls.tsx
+  refused       components/Post/Boost/BoostSheet.tsx (4 review marker(s)):115  operator:**: the `**` operator (+2 more)
+  needs review  components/Post/Boost/PostBoostInfo.tsx (1 review marker(s))
+  refused       components/Post/CompactReplyComposer.tsx:85  react:useContext: React's `useContext` (+1 more)
+  migrated      components/Post/ContentWarning.tsx
+  needs review  components/Post/JobCard.tsx (1 review marker(s))
+  refused       components/Post/LazyCompactReplyComposer.web.tsx  bloomc:B0201: expected `Promise<{…}>`, found `Unit` (+3 more)
+  migrated      components/Post/PollCard.tsx
+  migrated      components/Post/PostActions.tsx
+  migrated      components/Post/PostArticleModal.tsx
+  refused       components/Post/PostAttachmentsRow.tsx (5 review marker(s)):234  view:untyped-props: untyped props (+3 more)
+  migrated      components/Post/PostCommunityRow.tsx
+  refused       components/Post/PostContentText.tsx  bloomc:B0201: expected `KeyPath<{ default: Int, more: Int, muchMore: Int, all: Float }, _>`, found `String` (+4 more)
+  migrated      components/Post/PostCorrectionNotice.tsx
+  needs review  components/Post/PostDetailScreen.tsx (13 review marker(s))
+  refused       components/Post/PostDetailStats.tsx:14  module:destructure: a destructured module constant
+  refused       components/Post/PostHeader.tsx (1 review marker(s))  bloomc:B0201: expected `Bool`, found `View` (+2 more)
+  migrated      components/Post/PostInsightsSheet.tsx
+  migrated      components/Post/PostLaneChip.tsx
+  refused       components/Post/postEngagementGroup.tsx (2 review marker(s)):13  type:other: the type `Parameters<typeof m.EngagementList> extends []
+        ? Record<string, never>
+        : NonNullable<Parameters<typeof m.EngagementList>[number]>` (+3 more)
+  refused       components/Profile/ConnectionsScreen.tsx (3 review marker(s))  bloomc:B0201: expected `"followers" | "following"?`, found `String` (+1 more)
+  refused       components/Profile/ExperienceEditor.tsx  bloomc:B0204: cannot find type `Key` (+2 more)
+  needs review  components/Profile/ExperienceEmployerField.tsx (7 review marker(s))
+  needs review  components/Profile/MediaGrid.tsx (2 review marker(s))
+  migrated      components/Profile/MediaPickerSheet.tsx
+  migrated      components/Profile/PersonProfileMoreMenu.tsx
+  refused       components/Profile/ProfileChromeFrame.web.tsx  module:platform-fork: `ProfileChromeFrame.tsx` is this module's platform fork: its importers name what both export (TS's default), so the two move to Bloom together
+  migrated      components/Profile/ProfileCommunities.tsx
+  migrated      components/Profile/ProfileContent.tsx
+  refused       components/Profile/ProfileExperience.tsx (3 review marker(s)):124  view:statement: a statement in a view body
+  refused       components/Profile/ProfileGridList.tsx:14  export:list: an `export { … } from` re-export (+1 more)
+  migrated      components/Profile/ProfileHeader.tsx
+  needs review  components/Profile/ProfileLinkChips.tsx (1 review marker(s))
+  migrated      components/Profile/ProfileMedia.tsx
+  migrated      components/Profile/ProfilePageHeader.tsx
+  refused       components/Profile/ProfileShell.tsx  bloomc:B0201: `-` does not apply to `Float?`
+  refused       components/Profile/ProfileTabs.tsx (12 review marker(s))  bloomc:B0224: errors thrown from here are not handled (+6 more)
+  migrated      components/Profile/ProfileUnavailable.tsx
+  refused       components/Profile/VideosGrid.tsx  bloomc:B0205: `{ id: String, mediaIndex: String }` has no field `postId` (+1 more)
+  refused       components/Profile/hooks/usePersonProfileView.tsx (1 review marker(s)):349  react:useEffect: React's `useEffect` here
+  refused       components/Profile/index.ts:2  export:list: an `export * from` re-export (+29 more)
+  migrated      components/Profile/openProfileMediaPicker.tsx
+  migrated      components/ProfileCard.tsx
+  refused       components/ProfileHoverCard/index.web.tsx (3 review marker(s)):25  import:dynamic: a dynamic `import()` (+5 more)
+  refused       components/ProfileScreen.tsx  module:platform-fork: `ProfileScreen.web.tsx` is this module's platform fork: its importers name what both export (TS's default), so the two move to Bloom together
+  migrated      components/RightBar.tsx
+  migrated      components/SignInBanner.tsx
+  refused       components/StarterPackCard.tsx  bloomc:B0212: which type's case is `.slice`? (+2 more)
+  migrated      components/StatsRow/StatsRow.tsx
+  migrated      components/TopicContext/TopicStatReports.tsx
+  needs review  components/TopicContext/TopicStatScreen.tsx (1 review marker(s))
+  refused       components/Trust/TrustInfoDialog.tsx:32  import:dynamic: a dynamic `import()` (+5 more)
+  refused       components/UserName.tsx (2 review marker(s)):85  destructure:rest: a rest pattern `{ a, ...rest }`
+  migrated      components/WhoToFollowTab.tsx
+  refused       components/ZoomableAvatar.tsx (1 review marker(s))  bloomc:B0213: `is` tests a TS value, and this is `Foreign(AvatarProps['source'])?` (+1 more)
+  migrated      components/common/AccountPickerSearchFeedback.tsx
+  refused       components/common/LazyInputGroup.web.tsx (1 review marker(s)):37  react:Children: React's `Children` (+4 more)
+  refused       components/common/LazyTagField.web.tsx:20  view:imported-props: props typed by `ComponentProps`, which is not an object type of this module (+2 more)
+  migrated      components/common/SensitiveMediaCover.tsx
+  refused       components/common/VideoPlayer.tsx (5 review marker(s))  bloomc:B0204: cannot find type `ExpoVideoPlayer` (+17 more)
+  needs review  components/common/VideoPosterCell.tsx (1 review marker(s))
+  refused       components/deck/DeckColumn.tsx (2 review marker(s)):24  export:list: an `export { … } from` re-export
+  refused       components/feeds/FeedBuilder.tsx (1 review marker(s)):71  react:createContext: React's `createContext` here (+3 more)
+  refused       components/feeds/LazyFeedBuilder.tsx:15  param:destructure: a closure parameter with a default or an array pattern (+3 more)
+  refused       components/insights/InsightsDashboard.tsx  bloomc:B0205: `_` has no member `value` (+7 more)
+  needs review  components/insights/InsightsView.tsx (1 review marker(s))
+  refused       components/insights/insightsScreens.ts:19  export:list: an `export { … } from` re-export (+3 more)
+  refused       components/insights/loadInsightsScreens.ts (2 review marker(s)):3  import:dynamic: a dynamic `import()` (+2 more)
+  refused       components/interests/TopicPicker.tsx  bloomc:B0209: `_` has no method `map` (+2 more)
+  migrated      components/loading/ContentSkeleton.tsx
+  refused       components/navigation/MentionNavigation.tsx (2 review marker(s))  bloomc:B0206: `{ name: String, href: String, page: Bool }` needs `page` (+16 more)
+  refused       components/navigation/useMentionSidebar.tsx:123  view:rest-props: rest props `{ a, ...rest }` that are not exactly an imported props type (+1 more)
+  refused       components/notifications/NotificationItem.tsx (3 review marker(s)):153  operator:typeof: the `typeof` operator
+  refused       components/payments/LocalCheckoutPreview.tsx (2 review marker(s)):356  view:statement: a statement among a view's returns (+5 more)
+  refused       components/payments/PlusPaymentSheet.tsx (2 review marker(s)):137  new: `new SheetPreparationError` (+7 more)
+  refused       components/payments/plusProviderPreview.ts:1  export:list: an `export { … } from` re-export (+2 more)
+  refused       components/providers/AppProviders.tsx:45  statement:top-level: a statement at module level
+  needs review  components/settings/LessLikeThisSection.tsx (1 review marker(s))
+  refused       components/settings/MentionSettingsProvider.tsx (3 review marker(s)):28  param:destructure: a closure parameter with a default or an array pattern (+3 more)
+  refused       components/settings/pages/notifications/subscriptions.tsx (1 review marker(s))  bloomc:B0801: no module `TanStackQuery` (+2 more)
+  needs review  components/settings/pages/privacy/blocked.tsx (2 review marker(s))
+  needs review  components/settings/pages/privacy/muted-accounts.tsx (2 review marker(s))
+  needs review  components/settings/pages/privacy/restricted.tsx (3 review marker(s))
+  refused       components/sharedRouteScreens.tsx (4 review marker(s)):26  type:other: the type `Parameters<typeof module.AccountInfoScreen> extends []
+        ? Record<string, never>
+        : NonNullable<Parameters<typeof module.AccountInfoScreen>[number]>` (+10 more)
+  needs review  components/suggestions/SuggestedUsers.tsx (1 review marker(s))
+  refused       components/topic/LazyTopicWidgets.native.tsx  bloomc:B0603: a .bloom module is imported by name (+4 more)
+  refused       components/topic/LazyTopicWidgets.tsx:13  import:dynamic: a dynamic `import()`
+  refused       components/trending/TrendItemRow.tsx (1 review marker(s))  bloomc:B0201: expected `() -> Unit`, found `{ label: String, onNotInterested: () -> Unit, onShare: () -> Unit }`
+  refused       components/videos/LazyVideoReplies.tsx (2 review marker(s)):10  param:destructure: a closure parameter with a default or an array pattern (+1 more)
+  refused       components/videos/VideoPreviewCard.tsx:19  export:list: an `export { … } from` re-export
+  refused       components/videos/VideoPreviewGrid.tsx  bloomc:B0201: expected `Int`, found `Float` (+3 more)
+  refused       components/videos/VideoSuggestions.tsx  module:duplicate-name: `VideoSuggestions` is also exported by components/videos/lazyVideoContext.ts: a module is one namespace in Bloom, so rename one in the TS first (+1 more)
+  migrated      components/videos/WatchPlayerSurface.tsx
+  refused       components/videos/WatchPlayerSurface.web.tsx (4 review marker(s)):25  type:extends: `interface WatchSession` extends another type (+7 more)
+  refused       components/videos/lazyVideoContext.native.ts:6  export:list: an `export { … } from` re-export
+  refused       components/videos/lazyVideoContext.ts:8  import:dynamic: a dynamic `import()` (+3 more)
+  refused       components/widgets/TrendsWidget.tsx:129  fn:return-type: a function returning a value without a return type
+  refused       components/widgets/WidgetManager.tsx (1 review marker(s)):16  class: a class
+  refused       hooks/useCommunityNotes.ts (5 review marker(s)):141  react:useEffect: React's `useEffect` here
+  needs review  hooks/useInfiniteCatalogSearch.tsx (1 review marker(s))
+  migrated      hooks/useOpenInAllo.tsx
+  migrated      hooks/usePostLanguagePicker.ts
+  refused       hooks/useScheduleManager.ts:52  date:set: `setDate` changes a date in place (a Bloom `Date` is a value) (+2 more)
+  migrated      hooks/useTrendItemMenu.ts
+  refused       lib/i18n.ts:31  import:dynamic: a dynamic `import()` (+21 more)
+  refused       lib/logging/index.ts (1 review marker(s))  bloomc:B0209: `Map<String, Logger>` has no method `set` (+2 more)
+  refused       lib/observableStore.ts (1 review marker(s)):15  type:signature: an index, call or construct signature (+6 more)
+  refused       lib/viewerQueryKeys.ts (2 review marker(s))  codemod:unparsable: expected `}`, found `$` (+50 more)

@@ -1,0 +1,1417 @@
+// ===== components/Feed/PostItem.tsx (refused)
+import { Boolean, encodeURIComponent } from "js"
+import { Suspense, lazy } from "react"
+import { MAX_POST_DOCUMENTS, type PostUser, type PostAttachmentDescriptor, type PostAttachmentBundle, type PostContent, type PostEngagementSummary, type ClarityDocument, type PostRoomContent, MEDIA_VARIANT_AVATAR } from "@mention/shared-types/post"
+import { extractUrls } from "@/utils/extractUrls"
+import { ownProfileLinkHandle } from "@/utils/ownProfileLinks"
+import { StyleSheet, View, Pressable, type GestureResponderEvent } from "react-native"
+import { Link, useRouter } from "@/lib/navigation/router"
+import { toReaderText } from "@mention/shared-types/textEntities"
+import { type FeedPostSlice } from "@mention/shared-types/feed"
+import { RiHeartFill } from "@oxy.so/bloom/icons/RiHeartFill"
+import { usePostSelector } from "../../stores/postsStore"
+import { default as PostHeader } from "../Post/PostHeader"
+import { HEADER_CONTENT_GAP, POST_CONTEXT_ROW_HEIGHT } from "../Post/postContextRowLayout"
+import { ProfileHoverCard } from "../ProfileHoverCard"
+import { default as PostContentText } from "../Post/PostContentText"
+import { default as PostLaneChip } from "../Post/PostLaneChip"
+import { PostCrosspostRow } from "../Post/PostCrosspostRow.bloom"
+import { default as PostCommunityRow } from "../Post/PostCommunityRow"
+import { default as ContentWarning } from "../Post/ContentWarning"
+import { postContentWarning } from "@/utils/postWarning"
+import { CommunityNoteCard } from "@/components/CommunityNotes/CommunityNoteCard"
+import { default as PostCorrectionNotice } from "../Post/PostCorrectionNotice"
+import { default as PostActions } from "../Post/PostActions"
+import { BoostAction } from "../Post/Boost/BoostAction"
+import { type PromotionPost } from "@/types/boost"
+import { default as PostDetailStats } from "../Post/PostDetailStats"
+import { PostLocation } from "../Post/PostLocation.bloom"
+import { default as PostAttachmentsRow } from "../Post/PostAttachmentsRow"
+import { type NestedPostRenderer } from "../Post/Attachments/PostAttachmentNested"
+import { RiCornerDownRightLine } from "@oxy.so/bloom/icons/RiCornerDownRightLine"
+import { Text as BloomText } from "@oxy.so/bloom/typography"
+import { useTranslation } from "react-i18next"
+import { usePostInteractions } from "./postInteractions"
+import { noteProfileVisitOrigin } from "@/lib/trafficReporter"
+import { showRepostMenu } from "./showRepostMenu"
+import { RiPushpinLine } from "@oxy.so/bloom/icons/RiPushpinLine"
+import { RiRepeat2Line } from "@oxy.so/bloom/icons/RiRepeat2Line"
+import { useColorTokens } from "@oxy.so/bloom/theme"
+import { usePostLanguage } from "@/hooks/usePostLanguage"
+import { usePostLanguagePicker } from "@/hooks/usePostLanguagePicker"
+import { presentSheet } from "@/utils/sheet"
+import { openPostInsights, type OpenPostPanel } from "@/components/Post/postEngagementContext"
+import { postLinkCards, quotedLinkUrls } from "@/utils/postLinkCards"
+import { THREAD_LINE_WIDTH } from "@/components/Compose/composeLayout"
+import { POST_ITEM_SPACING, POST_AVATAR_SIZE, REPLY_BRANCH_INDENT } from "@/styles/shared"
+import { SubtleHover } from "@oxy.so/bloom/subtle-hover"
+import { enterThreadHover, leaveThreadHover } from "@/stores/threadHoverStore"
+import { patchPostReader, usePostReader } from "@/stores/readerStateStore"
+import { ThreadHoverOverlay } from "./ThreadHoverOverlay.bloom"
+import { mergeKnownIdentity, useKnownIdentitySet } from "@/stores/identityUpdates"
+import { getNormalizedUserHandle } from "@oxy.so/core"
+import { profileHrefForUser } from "@/components/Profile/profileRoute"
+import { reportFeedInteraction } from "@/utils/feedTelemetry"
+import { formatFullTimestamp } from "@/utils/dateUtils"
+import { displayNameOrHandle } from "@/utils/displayName"
+import { isPrivateMention, postAcceptsReplies, reportableReplyPermission } from "@/utils/postReplies"
+import { resolveReplyContextRow } from "@/utils/replyContextRow"
+import { openExternalLink } from "@/utils/openExternalLink"
+
+// Lazy load modals/sheets only when the user opens them.
+// The menu's rows pull in the whole action service graph (mute, report, lanes,
+// lists…), and a reader opens the menu of almost no row: load it on first open.
+let PostMenuContent = lazy { import("./PostMenuContent").then { m in
+({ default: m.PostMenuContent })
+} }
+
+let PostArticleModal = lazy { import("@/components/Post/PostArticleModal") }
+
+// bloom: review: `as (...args: unknown[]) => ReturnType<typeof m.EngagementList>` dropped: annotate where the value lands if tsc needs it
+// bloom: review: `as (...args: unknown[]) => ReturnType<typeof m.EngagementList>` dropped: annotate where the value lands if tsc needs it
+let EngagementList = lazy { import("@/components/Post/EngagementList.bloom").then { m in
+({ default: { props: «?» in
+(m.EngagementList)(props)
+} })
+} }
+
+// bloom: review: `as (...args: unknown[]) => ReturnType<typeof m.CollaboratorsList>` dropped: annotate where the value lands if tsc needs it
+// bloom: review: `as (...args: unknown[]) => ReturnType<typeof m.CollaboratorsList>` dropped: annotate where the value lands if tsc needs it
+let CollaboratorsList = lazy { import("@/components/Post/CollaboratorsList.bloom").then { m in
+({ default: { props: «?» in
+(m.CollaboratorsList)(props)
+} })
+} }
+
+/// Vertical inset of the nested (quote) card — see `styles.nestedPostContainer`.
+let NESTED_CARD_PADDING = 12
+
+let styles = StyleSheet.create(contextRowIcon: { marginLeft: -16, marginRight: 3 }, postContainer: { borderBottomWidth: StyleSheet.hairlineWidth }, nestedPostContainer: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 16, // Vertical inset only: the header and body blocks carry their own HPAD,
+// with the compact avatar inline beside the name. The attachments
+// carousel runs to both edges of the card, which clips it at its border.
+// A horizontal padding here shifted the row off the text column and
+// stopped the carousel short of both sides.
+paddingVertical: NESTED_CARD_PADDING, overflow: "hidden" })
+
+// Fast path: same post reference.
+// The byline's membership, which nothing else here moves with. `authors`
+// changes for a post whose id, engagement and `updatedAt` are all unchanged:
+// a collaborator accepts an invite, or a channel account turns `signPosts`
+// on or off and its posts start (or stop) naming the human who wrote them.
+// Without this the row keeps the byline it first rendered until a reload.
+// Compare identity and key engagement/viewer state
+// Hydration and access changes can add/remove an embedded post without
+// editing the quoting parent. Never retain a missing or revoked quote.
+// A lane move is not an edit — the server writes no `updatedAt` for it,
+// deliberately (`PATCH /posts/:id/lane` sets no `isEdited` and carries no
+// edit window). So the lane is compared on its own rather than riding an
+// implicit coupling to a timestamp that does not move with it.
+// Quotes already have their data and use the same loaded post component. Keep
+// this renderer stable: no deferred empty card, import cycle or per-row hook.
+let renderNestedPost: NestedPostRenderer = { post, nestingDepth, openPostEngagement in
+(PostItemContent(post: post, isNested: true, nestingDepth: nestingDepth, openPostEngagement: openPostEngagement))
+}
+
+// The row's `.bloom` leaves, drawn as JSX: a plain `toElement(X({ … }))` call in the
+// row's render reads, to the React Compiler, as a function that may mutate what it is
+// handed, and the compiler would then skip PostItemContent. JSX props are frozen.
+view PostCrosspostRowView(«?») {
+body {
+PostCrosspostRow(props)
+}
+}
+
+view PostLocationView(«?») {
+body {
+PostLocation(props)
+}
+}
+
+view ThreadHoverOverlayView(«?») {
+body {
+ThreadHoverOverlay(props)
+}
+}
+
+/// Stable identity for the "no link previews" case (see `documents` below).
+let EMPTY_LINK_PREVIEWS: [ClarityDocument] = []
+
+/// Stable identity for a post whose content failed to hydrate (see `content` below).
+let EMPTY_CONTENT: PostContent = {}
+
+// Incoming elbow from the parent of a nested reply.
+// When something is rendered flush below this post (e.g. a "Show this thread"
+// link), drop the container's bottom border + padding so the post connects to
+// it as one block. The element below then owns the single bottom separator.
+// When this row is a PURE repost (boost) surfaced into a feed, the actor who
+// reposted it. The main post body is the ORIGINAL post (passed as `post`);
+// this renders a muted, tappable "Reposted by {displayName}" context row in
+// the avatar-gutter lane ABOVE the header — and above the Pinned/reply-context
+// rows (repost is the outermost reason). Because the original carries no
+// `boost`, the inline header boost glyph stays off, so this is the single
+// repost affordance (no duplicate indicator). Quote posts use `quotedPost`
+// nesting instead and never set this prop.
+// Where `repostedBy` is drawn when a boosted reply is shown under its parent:
+// `headOnly` on the parent heading the slice (the "Reposted by" line, without
+// pairing the reposter's avatar with an author they are not), `shownAbove` on
+// the boosted reply (the avatar pairing, without repeating the line).
+// Render the FOCUSED post-detail variant: full-width body, the usual action bar,
+// the full absolute timestamp + engagement-stats rows, and a
+// non-tappable container. Passed ONLY by the post-detail screen for the focused
+// post — NOT by the replies list (replies stay in the compact feed variant). The
+// same `PostItem` renders feed AND detail; only this flag changes.
+// Position in the complete, loaded author thread; never the replies list.
+// When this item is rendered inside a feed, the feed's descriptor. Opening
+// the post detail from the feed reports a `click` interaction attributed to
+// this feed. Absent for non-feed renders (post detail, nested previews).
+// Thread "unit" wiring (feed rows only). All rows of one thread share the
+// same `sliceKey`; `isThread` is true when this row is part of a multi-post
+// thread, and `threadOpenId` is the thread's root post id. Together they make
+// the whole thread behave as one unit: hovering any post highlights every
+// post of the thread (via the shared `threadHoverStore`), and tapping any
+// post opens the thread at `threadOpenId`. Absent/false for standalone posts.
+// Notified right before a tap opens the post detail. A pure observer — it does
+// NOT replace the navigation (use it to record that the row was opened, e.g.
+// the search screen committing its query to the search history).
+// Feed-level dispatch, read once per feed instead of once per mounted row.
+
+view PostItemContent(post: PromotionPost, isNested: Bool = false, showPinned: Bool = false, style: Foreign<"object">? = none, onReply: (() -> Unit)? = none, nestingDepth: Float = 0, isThreadParent: Bool = false, isThreadChild: Bool = false, isThreadLastChild: Bool = false, replyBranch: Bool = false, attachedBelow: Bool = false, repostedBy: PostUser? = none, repostPlacement: ("headOnly" | "shownAbove")? = none, socialContext: Foreign<"FeedPostSlice['socialContext']">? = none, isPostDetail: Bool = false, threadPosition: { index: Float, total: Float }? = none, feedDescriptor: String? = none, sliceKey: String? = none, threadOpenId: String? = none, isThread: Bool = false, onOpen: (() -> Unit)? = none, openPostEngagement: OpenPostPanel? = none) {
+equal(prevProps, nextProps) {
+if !rowPlacementEqual(prevProps, nextProps) {
+return false
+}
+
+if prevProps.post == nextProps.post {
+return true
+}
+
+let prev = prevProps.post
+let next = nextProps.post
+
+let prevAuthors = prev?.authors ?? []
+let nextAuthors = next?.authors ?? []
+if prevAuthors.count != nextAuthors.count {
+return false
+}
+do {
+var i = 0
+while i < prevAuthors.count {
+if prevAuthors.at(i)?.id != nextAuthors.at(i)?.id {
+return false
+}
+if (prevAuthors.at(i)?.kind != nextAuthors.at(i)?.kind || prevAuthors.at(i)?.character != nextAuthors.at(i)?.character) || prevAuthors.at(i)?.color != nextAuthors.at(i)?.color {
+return false
+}
+i += 1
+}
+}
+
+(prev?.id == next?.id && prev?.user?.kind == next?.user?.kind && prev?.user?.character == next?.user?.character && prev?.user?.color == next?.user?.color && prev?.user?.trustScore == next?.user?.trustScore && prev?.quotedPost == next?.quotedPost && prev?.quotedPostUnavailable == next?.quotedPostUnavailable && prev?.originalPost == next?.originalPost && prev?.repost == next?.repost && prev?.promotionBalance == next?.promotionBalance && prev?.paidPromotion?.adId == next?.paidPromotion?.adId && prev?.viewerState?.isLiked == next?.viewerState?.isLiked && prev?.viewerState?.isDownvoted == next?.viewerState?.isDownvoted && prev?.viewerState?.isReposted == next?.viewerState?.isReposted && prev?.viewerState?.isSaved == next?.viewerState?.isSaved && prev?.engagement?.likes == next?.engagement?.likes && prev?.engagement?.downvotes == next?.engagement?.downvotes && prev?.engagement?.reposts == next?.engagement?.reposts && prev?.engagement?.replies == next?.engagement?.replies && prev?.metadata?.updatedAt == next?.metadata?.updatedAt && prev?.lane?.id == next?.lane?.id)
+}
+
+let { t } = useTranslation()
+let router = useRouter()
+
+// The context rows' leading glyphs are drawn in the muted text colour.
+let contextIconColor = useColorTokens().mutedForeground
+
+// Every command this row can issue — engagement, share, the ⋯ menu, sources,
+// insights, community notes — from ONE app-lifetime controller. Nothing is
+// instantiated per row; each command resolves the post when pressed.
+let interactions = usePostInteractions()
+let postId = post?.id
+
+// The article modal is held as "the post it is open FOR", not as a bare
+// boolean: FlashList reuses this component instance for a different post
+// when a cell is recycled, and a modal open for one post must not show up
+// open on whichever post took over the cell.
+@state articleModalFor: String? = none
+let isArticleModalVisible = articleModalFor != none && articleModalFor == postId
+
+// The reader's answer to this post's content warning belongs to the POST, not
+// to the row (`readerStateStore`): an opened warning stays open when the
+// reader scrolls away and back, and never opens another post's.
+let isContentWarningOpen = usePostReader(postId, { entry in
+entry.contentWarningOpen == true
+})
+fn toggleContentWarning() {
+patchPostReader(postId, { entry in
+({ ..entry, contentWarningOpen: !entry.contentWarningOpen })
+})
+}
+
+// Reactive read of the cached post (compiler-safe `useSyncExternalStore`
+// under the hood — never `useMemo` over an out-of-band SQLite read).
+let storePost = usePostSelector(postId ? "${postId}" : none)
+let viewPost = storePost ?? post
+let viewPostId = viewPost?.id ? "${viewPost.id}" : none
+
+// Every actor on this row, corrected against any profile edit made in this
+// session.
+//
+// Each of them is a SNAPSHOT of an identity taken when the server hydrated
+// the post, and nothing rewrites those: the feed query's cached pages and
+// the SQLite copy both keep them, and a remount warm-starts from those pages
+// rather than refetching page 1. So a picture changed after a post was
+// fetched stays wrong on that row until something throws the whole cache
+// away — which is why a full reload looked like the only fix.
+// `stores/identityUpdates` is the one authority that knows better, and
+// resolving it HERE covers every post surface at once: a feed row, a post
+// detail, a quote card and a boosted original are all this same component.
+//
+// All THREE actors, not just the author. They sit side by side in one row —
+// `boostedBy` puts the reposter's picture in the same avatar cluster as the
+// author's — so correcting one and not the others is more conspicuous than
+// correcting none: the same person would be drawn twice, differently, in one
+// cluster. Subscribed by id, so an edit to someone else never wakes this row.
+let knownIdentities = useKnownIdentitySet([viewPost?.user?.id, repostedBy?.id, ..(socialContext?.actors?.map { actor in
+actor.id
+} ?? []), ..(viewPost?.authors?.map { entry in
+entry.id
+} ?? [])])
+
+// Read into locals first: the React Compiler memoizes on the values a memo
+// actually reads, and `viewPost?.user` inside the callback reads as
+// `viewPost` — a mismatch with these deps that made it skip this whole
+// component, the hottest one in the app (#1103).
+let viewUser = viewPost?.user
+let viewAuthors = viewPost?.authors
+let author = (viewUser ? mergeKnownIdentity(viewUser, knownIdentities.get(viewUser.id)) : none)
+let reposter = repostedBy != none ? mergeKnownIdentity(repostedBy, knownIdentities.get(repostedBy.id)) : none
+
+// The collaborative byline: owner plus each accepted collaborator, drawn as
+// the avatar cluster that replaces the solo avatar.
+let bylineAuthors = viewAuthors?.map { entry in
+mergeKnownIdentity(entry, knownIdentities.get(entry.id))
+}
+
+let viewerState = viewPost?.viewerState ?? { isOwner: false, isCollaborator: false, isLiked: false, isDownvoted: false, isReposted: false, isSaved: false }
+
+let metadata = viewPost?.metadata ?? {}
+let content: PostContent = viewPost?.content ?? EMPTY_CONTENT
+let attachmentsBundle: PostAttachmentBundle = viewPost?.attachments ?? {}
+
+// Module-level EMPTY fallback: a fresh `[]` each render would give the
+// memoized PostAttachmentsRow a new array identity every time and defeat its
+// React.memo (and that of the row's children).
+let documents: [ClarityDocument] = viewPost?.documents ?? EMPTY_LINK_PREVIEWS
+let quotedUrls = viewPost?.quotedPostUrls
+let isSensitiveContent = metadata.isSensitive == true
+
+// Content warning (federated `summary` / Mastodon CW) surfaced by the backend as
+// `metadata.spoilerText`. Rendered as a visible label above the body — media blur
+// is handled separately via `isSensitiveContent`; this never gates the body text.
+let spoilerText = postContentWarning(viewPost)
+
+// A content warning GATES the post: while closed, the body and every block
+// below the header (media, links, location, sources, the quoted post) stay
+// hidden behind the warning. Opening it is the reader's consent, so the
+// per-item sensitive-media blur does not ask a second time.
+let isContentGated = spoilerText.count > 0 && !isContentWarningOpen
+
+// The post's public correction trail. Absent — not zeroed — on a post that
+// has never been corrected, so presence IS the whole condition for the
+// marker. In practice only a channel post carries one: a personal post keeps
+// its 30-minute edit window and leaves no trail.
+let corrections = metadata.corrections
+
+let isOwner = viewerState.isOwner ?? false
+let isLiked = viewerState.isLiked ?? false
+let isDownvoted = viewerState.isDownvoted ?? false
+let isReposted = viewerState.isReposted ?? false
+let isSaved = viewerState.isSaved ?? false
+
+let articleContent = attachmentsBundle.article
+let hasArticle = !!articleContent
+
+let eventContent = attachmentsBundle.event ?? content.event
+let roomContent: PostRoomContent? = attachmentsBundle.room ?? content.room
+
+let homiioCase = attachmentsBundle.homiioCase ?? content.homiioCase
+let vibbrEvent = attachmentsBundle.vibbrEvent ?? content.vibbrEvent
+let podcastContent = attachmentsBundle.podcast ?? content.podcast
+
+let jobContent = attachmentsBundle.job ?? content.job
+
+let pollData = attachmentsBundle.poll ?? content.poll
+let pollId = content.pollId
+
+let location = attachmentsBundle.location ?? content.location
+let hasValidLocation = (!!location?.coordinates && location.coordinates.count >= 2)
+
+// Stable identity for the media array so the memoized PostAttachmentsRow can
+// skip re-rendering on an unrelated like/save/translate. A bare `?? []` would
+// hand it a fresh array each render and defeat its React.memo. Always an array.
+let mediaItems = {
+let m = attachmentsBundle.media ?? content.media
+m is [Foreign] ? m : []
+}()
+
+let nestedPost = {
+if !viewPost {
+return none
+}
+if viewPost.repost?.originalPost {
+return viewPost.repost.originalPost
+}
+if viewPost.quotedPost {
+return viewPost.quotedPost
+}
+if viewPost.originalPost {
+return viewPost.originalPost
+}
+none
+}()
+
+// A boost whose original is genuinely gone (deleted/never-imported): the
+// backend marks `boost.unavailable` with a null `originalPost`. A boost has an
+// empty body, so we render a muted "no longer available" placeholder in the
+// embedded-original slot instead of a blank card.
+let repostUnavailable = !!viewPost?.repost?.unavailable
+let quoteUnavailable = !!viewPost?.quotedPostUnavailable && !nestedPost
+
+let hasSourceLinkCard = extractUrls(content.text ?? "").slice(0, MAX_POST_DOCUMENTS).some { url in
+ownProfileLinkHandle(url) == none
+}
+let shouldRenderMediaBlock = mediaItems.count > 0 || !!nestedPost || (!!pollData || (!!articleContent || (!!eventContent || (!!roomContent || (!!homiioCase || (!!vibbrEvent || (!!podcastContent || (!!jobContent || (documents.count > 0 || (hasSourceLinkCard || hasValidLocation))))))))))
+
+let attachmentDescriptors: [PostAttachmentDescriptor]? = content.attachments is [Foreign] ? content.attachments : none
+
+// Avatar source resolution is delegated to Bloom's Avatar (via the
+// app-wide ImageResolver). The backend emits the canonical Oxy `User`
+// shape: `avatar` is EITHER a bare Oxy file id OR an absolute URL — for
+// BOTH local and federated actors alike (both are mirrored into the same
+// Oxy storage, so there's no federation-based distinction to make here).
+// We always pass `variant={MEDIA_VARIANT_AVATAR}` unconditionally: Bloom's
+// Avatar ignores `variant` entirely when `source` turns out to be an
+// already-absolute URL (rendered straight through) and only applies it
+// when resolving a bare Oxy file id, so there's nothing for this
+// component to detect or branch on.
+//
+// A CHANNEL post has no separate signature to paint: a channel is an Oxy
+// account, so it IS the author and its avatar arrives in `user.avatar` like
+// anybody else's.
+let avatarSource = author?.avatar
+let avatarVariant = MEDIA_VARIANT_AVATAR
+
+// No separate avatar prefetch: the row's own <Avatar> requests the same image
+// in the same commit, so a prefetch only added a request and a hook per row.
+// `isDetailMain` = the FOCUSED post itself (detail variant). Only that post is
+// not a link, because it is a link to the page it is already on — every other
+// row on a `/p/` screen (a reply, an ancestor, a thread continuation) IS a link
+// to its own thread. Derived from props alone, deliberately: reading the route
+// here would re-render every mounted row on every navigation, and flipping the
+// row's element type mid-navigation would remount the whole visible feed.
+let isDetailMain = isPostDetail && !isNested
+let isTappable = isNested || !isDetailMain
+
+// A thread (multi-post slice) behaves as one unit: every row shares one
+// `sliceKey`, hovering any row highlights them all, and tapping any row opens
+// the thread at its `threadOpenId`. Standalone posts have no slice wiring and
+// keep per-post hover + their own detail target.
+let isThreadUnit = (isThread && sliceKey != none && !sliceKey.isEmpty)
+
+// A post can appear in more than one pane. Ownership must be per instance so
+// a late hover-out or unmount cannot clear another pane's active gesture.
+@state hoverOwner = ({})
+
+// Where opening this row goes: thread posts open the whole thread at its
+// subject (`threadOpenId`); standalone posts open their own detail. The tap and the time label's
+// link both read it, so the link a crawler follows is the page a tap opens.
+// `null` when the row opens nothing (the detail view's own main post).
+let openPostHref = {
+if !isTappable || !viewPostId {
+return none
+}
+"/p/${!!isThreadUnit && threadOpenId != none && !threadOpenId.isEmpty ? threadOpenId : viewPostId}"
+}()
+
+// What opening the post means besides navigating — shared by the row's tap
+// and the time label's link, which navigates by itself.
+fn recordOpen() {
+// Best-effort feed-ranking signal: opening a post from a feed is a
+// strong positive interaction. No-op when not rendered in a feed
+// (feedDescriptor undefined) or for federated previews without an id.
+if feedDescriptor != none && !feedDescriptor.isEmpty && !!viewPostId {
+reportFeedInteraction(feedDescriptor, viewPostId, "click")
+}
+onOpen?.()
+}
+
+fn goToPost(event: GestureResponderEvent? = none) {
+// A nested item is its OWN tap target: opening it must NOT also trigger the
+// outer post's press. On React Native Web the press bubbles through the DOM,
+// so stop it here. The outer boost row navigates to the boost's own detail;
+// only the inner card navigates to the embedded original.
+if isNested {
+event?.stopPropagation?.()
+}
+if openPostHref {
+recordOpen()
+router.push(openPostHref)
+}
+}
+
+// Canonical profile handle for the author. Built from the full actor so a
+// federated actor resolves to `username@domain` (via isFederated + instance)
+// rather than a bare local-part. Display AND navigation both use this single
+// value so they can never diverge. Empty for a degraded/unresolvable author
+// (empty handle) → no `@handle` shown and no tappable link.
+let authorHandle = (author ? (getNormalizedUserHandle(author)) : none)
+
+// The avatar and the identity line both open the author's own profile; the
+// identity line is a `Link` there, the avatar a tap.
+// Opening it starts the profile's pinned post and feed from the id this row
+// already holds, instead of after the profile lookup on the other side.
+let authorHref = profileHrefForUser(author)
+let authorId = author?.id
+fn prefetchAuthorProfile() {
+interactions.prefetchProfile(authorId)
+
+// Lets the profile's anonymous visit count credit this post (#2371).
+noteProfileVisitOrigin(authorId, viewPostId)
+}
+fn goToAuthorProfile() {
+if authorHref {
+prefetchAuthorProfile()
+router.push(authorHref)
+}
+}
+
+// "Reposted by X" row → the BOOSTER's profile.
+// Canonical handle of the BOOSTER, on the same terms as `authorHandle`: it
+// drives the "Reposted by" row's link and its hover preview from one value.
+let reposterHandle = getNormalizedUserHandle(reposter)
+let reposterHref = profileHrefForUser(reposter)
+
+// The community a federated post was written in ("in !name@instance").
+let community = viewPost?.community
+let communityHandle = getNormalizedUserHandle(community)
+let communityHref = profileHrefForUser(community)
+
+// Pass the originating feed descriptor as the engagement `source` so the
+// backend can attribute a like/save/boost to the surface it happened on
+// (e.g. a like in the Videos feed = interest in the video, not the author).
+// Undefined outside a feed (post detail / nested) → normal, unattributed write.
+fn handleLike() -> Bool {
+if !viewPost || !interactions.requireSession() {
+return false
+}
+task { try await interactions.toggleLike(viewPost, feedDescriptor) }
+true
+}
+fn handleDownvote() {
+if viewPost {
+task { try await interactions.toggleDownvote(viewPost) }
+}
+}
+fn handleSave() {
+if viewPost {
+task { try await interactions.toggleSave(viewPost, feedDescriptor) }
+}
+}
+fn handleRepost() {
+if !viewPost || !viewPostId {
+return
+}
+if !interactions.requireSession() {
+return
+}
+showRepostMenu(isBoosted: isReposted, quotesDisabled: !!metadata.quotesDisabled, onRepost: {
+task { try await interactions.toggleRepost(viewPost, feedDescriptor) }
+}, onQuote: {
+if interactions.requireSession() {
+router.push("/compose?quotePostId=${encodeURIComponent(viewPostId)}")
+}
+})
+}
+fn handleShare() {
+if viewPost {
+interactions.share(viewPost)
+}
+}
+fn handleSendInAllo() {
+if viewPostId {
+interactions.sendInAllo(viewPostId)
+}
+}
+
+fn handleReply() {
+if !interactions.requireSession() {
+return
+}
+if let onReply = onReply {
+onReply()
+return
+}
+if viewPostId {
+router.push("/compose?replyToPostId=${viewPostId}")
+}
+}
+
+// Reading this post in another language. The server already resolved ONE body
+// for this viewer, so everything here is the reader deliberately overruling
+// that choice: `displayText` overrides the body, and it is `null` whenever the
+// server's own resolution is what's on screen. There is no standing control
+// for any of it — a multilingual post reads as one post, and the action bar's
+// translate icon is the whole surface.
+let { options: languageOptions, activeTag: activeLanguageTag, displayText: languageDisplayText, isTranslating, isTranslated, canTranslate, selectLanguage, toggleReaderTranslation } = usePostLanguage(content, viewPostId, metadata.language, isOwner)
+let openLanguagePicker = usePostLanguagePicker(languageOptions, activeLanguageTag, selectLanguage)
+
+// A federated link post's title opens the link it is about; the rest of the
+// card still opens the post.
+let titleLinkUrl = content.title ? content.linkUrl : none
+fn openTitleLink(event: GestureResponderEvent) {
+event.stopPropagation()
+if titleLinkUrl {
+task { try await openExternalLink(titleLinkUrl) }
+}
+}
+
+fn openArticleSheet() {
+if hasArticle {
+articleModalFor = postId
+}
+}
+
+fn closeArticleSheet() {
+articleModalFor = none
+}
+
+// Each shell host opens its supporting panel; standalone posts use the shared sheet.
+fn handleInsightsPress() {
+if viewPostId {
+openPostInsights(openPostEngagement, viewPostId, interactions.openInsights)
+}
+}
+fn openEngagementList(type: "likes" | "reposts") {
+if !viewPostId {
+return
+}
+if openPostEngagement?.(viewPostId, type) {
+return
+}
+task { try await presentSheet({ surface in
+(Suspense(fallback: none) {
+EngagementList(postId: viewPostId, type: type, onClose: {
+surface.dismiss()
+})
+})
+}, label: type == "likes" ? t("post.likesTitle", defaultValue: "Likes") : t("post.repostsTitle", defaultValue: "Reposts"), // The list owns its scrolling: no second scroll container around it.
+scrollable: false) }
+}
+
+// Bound once each so the memoized <PostDetailStats> is not handed a fresh
+// closure on every render of the focused post.
+let openLikesList = {
+openEngagementList("likes")
+}
+let openRepostsList = {
+openEngagementList("reposts")
+}
+
+// Quotes are posts, not actors, so they get a feed screen instead of the
+// engagement list the other two counters open.
+fn openQuotesList() {
+if viewPostId {
+router.push("/p/${viewPostId}/quotes")
+}
+}
+
+// Owner + accepted collaborators, already hydrated on the post. A post is
+// collaborative when it carries more than one author.
+let collaborators = viewPost?.authors
+let isCollab = (collaborators?.count ?? 0) > 1
+
+// Open the author list — the byline shows first names only, so this is where
+// the full @usernames live. Content is already on the post (no fetch).
+//
+// A signed CHANNEL post lands here too, and "Collaborators" is wrong for it:
+// nobody co-authored anything, one account published what one person wrote.
+// `writer` is the role hydration gives only that person, so it is what picks
+// the heading.
+fn openCollaboratorsList() {
+if !collaborators || collaborators.count <= 1 {
+return
+}
+let namesWriter = collaborators.some { a in
+a.role == "writer"
+}
+let label = namesWriter ? t("collab.writtenByTitle", defaultValue: "Published by") : t("collab.collaboratorsTitle", defaultValue: "Collaborators")
+task { try await presentSheet({ surface in
+(Suspense(fallback: none) {
+CollaboratorsList(authors: collaborators, onClose: {
+surface.dismiss()
+}, title: label)
+})
+}, label: label, scrollable: false) }
+}
+
+let roomId = roomContent?.roomId
+fn handleRoomPress() {
+if !roomId {
+return
+}
+router.push(pathname: "/live-rooms/live/[id]", params: { id: roomId })
+}
+
+let communityNote = viewPost?.communityNote
+fn openCommunityNoteAbout() {
+if communityNote {
+interactions.openCommunityNoteAbout(communityNote)
+}
+}
+
+// Memoize the structured props handed to the memoized children so they keep a
+// stable identity across re-renders. The inline object/array literals these
+// replace were rebuilt every render, defeating the React.memo on
+// PostAttachmentsRow (media/video subtree) and PostActions — so a like/save/
+// translate re-rendered the whole attachment subtree unnecessarily.
+let articleProp = articleContent ? { title: articleContent.title, body: articleContent.body ?? articleContent.excerpt, articleId: articleContent.articleId } : none
+
+let eventProp = eventContent ? { eventId: eventContent.eventId, name: eventContent.name, date: eventContent.date, location: eventContent.location, description: eventContent.description } : none
+
+let roomProp = !!roomContent && !!roomId ? { roomId: roomId, title: roomContent.title, status: roomContent.status, topic: roomContent.topic, host: roomContent.host } : none
+
+// The cards the attachment row draws for this post, so the body drops a
+// trailing link one of them already shows (`postLinkCards` is the row's own rule).
+let linkCards = postLinkCards(content.text, documents, quotedUrls)
+let quotedBodyLinks = quotedLinkUrls(documents, quotedUrls ?? [])
+
+let engagementSummary: PostEngagementSummary? = viewPost?.engagement
+let actionsEngagement = ({ replies: engagementSummary?.replies ?? 0, boosts: engagementSummary?.reposts ?? 0, likes: engagementSummary?.likes ?? 0, downvotes: engagementSummary?.downvotes ?? 0, saves: engagementSummary?.saves ?? 0, // Undefined on any DTO the detail endpoints did not produce (feed
+// rows, cache seeds) — the stats row simply omits the entry until a
+// detail read fills it in.
+quotes: engagementSummary?.quotes, views: engagementSummary?.views })
+
+body {
+if !(!viewPost || !author) {
+// Canonical post-item layout tokens (single source of truth: POST_ITEM_SPACING in styles/shared.ts).
+// HPAD/VPAD/SECTION_GAP = 12, AVATAR_SIZE = 40, AVATAR_GAP = 12, AVATAR_OFFSET = 64.
+let HPAD = POST_ITEM_SPACING.HPAD
+let VPAD = POST_ITEM_SPACING.VPAD
+let SECTION_GAP = POST_ITEM_SPACING.SECTION_GAP
+let AVATAR_OFFSET = POST_ITEM_SPACING.AVATAR_OFFSET
+let contentLeftOffset = isNested || !!isDetailMain ? HPAD : AVATAR_OFFSET
+// Focused content and actions share the full-width inset.
+// The scheduled preview shows the publish time above the card.
+let postDate = metadata.status == "scheduled" ? none : metadata.createdAt
+let fullTimestamp = isDetailMain ? formatFullTimestamp(postDate ?? "") : ""
+// Keep text posts on the normal section rhythm, but let no-text posts hug
+// their first external content block using the same small gap PostHeader uses
+// between the identity row and inline body text. Subsequent external blocks
+// still use the normal section gap.
+let hasBelowHeaderBlocks = (((((!!hasValidLocation && !!location) || !!shouldRenderMediaBlock) || !!repostUnavailable) || !!quoteUnavailable) || !isNested)
+let headerToBlocksGap = !!content.text || !!content.title ? SECTION_GAP : HEADER_CONTENT_GAP
+// Read off the POST, never passed in — see `resolveReplyContextRow` for the
+// rule and why it lives there rather than in each caller.
+let replyContextRow = resolveReplyContextRow(post: viewPost, isNested: isNested, parentShownAbove: isThreadChild)
+let postAuthor = displayNameOrHandle(author.name?.displayName, authorHandle ? "@${authorHandle}" : "")
+let summaryText = content.title ?? toReaderText(content.text ?? "")
+let postTextSummary = summaryText ? (summaryText.count > 80 ? "${summaryText.substring(0, 80)}..." : summaryText) : ""
+let postAccessibilityLabel = postTextSummary ? "${postAuthor}: ${postTextSummary}" : "Post by ${postAuthor}"
+// The lane chip, in the identity line right after the time.
+//
+// The lane rides on `viewPost.lane` — the DTO — and is deliberately NOT a
+// prop on this component. `PostItem`'s `React.memo` comparator enumerates
+// every prop, so lane data arriving as one and missed there would leave a
+// recycled FlashList row showing the PREVIOUS row's lane; reading it off the
+// post makes that class of bug unreachable. (The comparator still compares
+// `lane.id` explicitly, so the row re-renders when the lane changes without
+// relying on `metadata.updatedAt` moving with it.)
+//
+// Suppressed on the two header shapes whose identity line is already saying
+// something more important about who published the post: a boost (the line
+// belongs to the reposter's reason) and a collaborative byline (the line is
+// already a list of authors). The third suppression — a row inside the lane's
+// own tab — lives in the chip, which is where the feed descriptor is known.
+// A lane belongs to its publisher, and the publisher is the post's author —
+// a channel account included — so the chip always links to the author's own
+// lane tab.
+let laneSlot = (!!viewPost.lane && !viewPost.repost) && !isCollab ? (PostLaneChip(lane: viewPost.lane, authorHandle: authorHandle ?? "", feedDescriptor: feedDescriptor)) : none
+// Thread line positioning: center on avatar, use shared style constants from composeLayout
+let THREAD_LINE_LEFT = HPAD + POST_AVATAR_SIZE / 2 - THREAD_LINE_WIDTH / 2
+let THREAD_LINE_W = THREAD_LINE_WIDTH
+// Bluesky-style context rows (Reposted by / Pinned / Replying to), rendered as
+// the first children of PostHeader's content column so the text aligns with the
+// display name (no more pl-[60px] — same column as the name). Each row is a
+// consistent POST_CONTEXT_ROW_HEIGHT tall; the avatar stays top-aligned (the
+// column grows down). The icon keeps `-ml-4` to poke left into the avatar
+// gutter; repost is the outermost reason, then pinned, then reply.
+let contextRows = {
+var contextRows: [View] = []
+if !!reposter && repostPlacement != "shownAbove" {
+let repostedBy = (RawText(t("post.repostedBy", defaultValue: "Reposted by"), " ", displayNameOrHandle(reposter.name?.displayName, reposterHandle ? "@${reposterHandle}" : "")).foreground("muted").font("sm").weight("semibold").lines(1))
+contextRows = [..contextRows, ProfileHoverCard(username: reposterHandle) {
+View(className: "flex-row items-center", style: { height: POST_CONTEXT_ROW_HEIGHT }) {
+View(style: styles.contextRowIcon) {
+RiRepeat2Line(width: 13, height: 13, fill: contextIconColor)
+}
+if reposterHref {
+Link(// A link to the BOOSTER's profile. The click stops here:
+// the row beneath it opens the ORIGINAL post, and must
+// not navigate a second time.
+href: reposterHref, push: true, asChild: true, onPress: { event in
+event.stopPropagation()
+}) {
+repostedBy
+}
+} else {
+repostedBy
+}
+}
+}.id("reposted")]
+}
+if (((!isNested && socialContext != none) && socialContext.postId == viewPostId) && socialContext.total > 0) && !((socialContext.type == "boostedBy" && !!reposter) && socialContext.actors.every({ actor in
+actor.id == reposter.id
+})) {
+let names = socialContext.actors.slice(0, 2).map { actor in
+let identity = mergeKnownIdentity(actor, knownIdentities.get(actor.id))
+return displayNameOrHandle(identity.name?.displayName, getNormalizedUserHandle(identity) ?? "")
+}.filter(Boolean)
+let isRepostSocialContext = socialContext.type == "boostedBy"
+let label = socialContext.type == "boostedBy" ? "${t("post.repostedBy", defaultValue: "Reposted by")} ${names.joined(", ")}" : names.count < 2 || socialContext.total == 1 ? t("post.likedBy.one", name1: names[0], defaultValue: "Liked by {{name1}}") : socialContext.total == 2 ? t("post.likedBy.two", name1: names[0], name2: names[1], defaultValue: "Liked by {{name1}} and {{name2}}") : t("post.likedBy.many", name1: names[0], name2: names[1], count: socialContext.total - 2, defaultValue: "Liked by {{name1}}, {{name2}} and {{count}} others")
+if names.count > 0 {
+contextRows = [..contextRows, Pressable(className: "flex-row items-center", style: { height: POST_CONTEXT_ROW_HEIGHT }, accessibilityRole: "button", accessibilityLabel: label, onPress: { event in
+event.stopPropagation()
+if socialContext.type == "boostedBy" {
+openRepostsList()
+} else {
+openLikesList()
+}
+}) {
+View(style: styles.contextRowIcon) {
+if socialContext.type == "boostedBy" {
+RiRepeat2Line(width: 13, height: 13, fill: contextIconColor)
+} else {
+RiHeartFill(width: 13, height: 13, fill: contextIconColor)
+}
+}
+RawText(label).foreground("muted").font("sm").weight("semibold").shrink("normal").lines(1)
+}.id("social-reason")]
+}
+}
+if showPinned {
+contextRows = [..contextRows, View(className: "flex-row items-center", style: { height: POST_CONTEXT_ROW_HEIGHT }) {
+View(style: styles.contextRowIcon) {
+RiPushpinLine(width: 13, height: 13, fill: contextIconColor)
+}
+RawText(t("post.pinned", defaultValue: "Pinned")).foreground("muted").font("sm").weight("semibold").lines(1)
+}.id("pinned")]
+}
+
+// `Instagram · Threads` — one piece of writing published to two networks,
+// rendered once. The provenance rides on `viewPost.crosspost` (the DTO) for
+// the same reason the lane does: a FlashList row that is recycled must not be
+// able to keep the previous row's provenance, and reading it off the post
+// makes that unreachable.
+//
+// Last of the context rows on purpose. "Reposted by", "Pinned" and "Replying
+// to" all say something about how this post came to be in front of the
+// reader; this says something about the post itself, and the ordering keeps
+// the more urgent context nearest the name.
+// Where a federated post was written — "in !technology@lemmy.world". A reply
+// belongs to its thread's community, so only a post that starts one says it.
+if !!communityHandle && !viewPost.replyContext {
+contextRows = [..contextRows, PostCommunityRow(handle: communityHandle, href: communityHref).id("community")]
+}
+if viewPost.crosspost {
+contextRows = [..contextRows, PostCrosspostRowView(crosspost: viewPost.crosspost).id("crosspost")]
+}
+if replyContextRow {
+// Named when the parent author resolved; otherwise the row still states
+// that this is a reply — the alternative (rendering nothing) is what made
+// a context-free reply read as an ordinary top-level post.
+let replyRow = (View(className: "flex-row items-center", style: { height: POST_CONTEXT_ROW_HEIGHT }) {
+View(style: styles.contextRowIcon) {
+RiCornerDownRightLine(width: 13, height: 13, fill: contextIconColor)
+}
+RawText(replyContextRow.label ? "${t("post.replyingTo", defaultValue: "Replying to")} @${replyContextRow.label}" : t("post.replyingToUnknown", defaultValue: "Replying to a post")).foreground("muted").font("sm").weight("semibold").lines(1)
+})
+
+// The hover card previews a real handle. Without one there is nobody to
+// fetch, so the row renders as plain text instead of a dead target.
+contextRows = [..contextRows, replyContextRow.authorHandle ? (ProfileHoverCard(username: replyContextRow.authorHandle) {
+replyRow
+}.id("reply")) : (Group {
+replyRow
+}.id("reply"))]
+}
+return contextRows
+}()
+// PostHeader offsets the avatar down by the context rows' total height to keep
+// it aligned with the name row. Mirror that exact offset here so the thread
+// line tracks the offset avatar instead of leaving a gap above it.
+let headerTopOffset = contextRows.count * (POST_CONTEXT_ROW_HEIGHT + HEADER_CONTENT_GAP)
+let hasPostBody = (!!spoilerText || (!isContentGated && (((!!content.title || !!content.text) || threadPosition != none) || (!!corrections && !!viewPostId))))
+let postBody = (Group {
+if spoilerText {
+ContentWarning(text: spoilerText, revealed: isContentWarningOpen, onToggle: toggleContentWarning)
+}
+if !!content.title && !isContentGated {
+BloomText(variant: "headline-semibold", accessibilityRole: titleLinkUrl ? "link" : none, onPress: titleLinkUrl ? openTitleLink : none) {
+content.title
+}
+}
+if (!!content.text || threadPosition != none) && !isContentGated {
+PostContentText(content: content, postId: viewPostId, detail: isDetailMain, previewChars: isDetailMain ? Double.infinity : none, overrideText: languageDisplayText, linkCards: linkCards, quotedUrls: quotedBodyLinks, trailingContent: threadPosition != none && !isNested ? (RawText(" ", RawText(" ${threadPosition.index}/${threadPosition.total} ").background("surface").corner("infinite").foreground("muted").font("11").label(t("post.threadPosition", defaultValue: "Post {{index}} of {{total}} in thread", index: threadPosition.index, total: threadPosition.total)))) : none)
+}
+if (!!corrections && !!viewPostId) && !isContentGated {
+PostCorrectionNotice(postId: viewPostId, count: corrections.count)
+}
+})
+Group {
+Pressable(className: "group border-border", style: [!isNested && styles.postContainer, !isNested && { paddingTop: VPAD, paddingBottom: VPAD }, isNested && styles.nestedPostContainer, isThreadParent && !isNested && { // Thread spacing adjustments
+paddingBottom: 0, borderBottomWidth: 0 }, isThreadChild && !isThreadLastChild && !isNested && { paddingBottom: 0, borderBottomWidth: 0 }, attachedBelow && !isNested && { paddingBottom: 0, borderBottomWidth: 0 }, isThreadChild && !isNested && { paddingTop: 4 }, style], accessibilityLabel: postAccessibilityLabel, // The row is one element type on every route (see `isTappable`), so
+// "is this a link" has to be carried by the props instead. A
+// non-tappable row must also leave the tab order: RNW gives every
+// `Pressable` `tabIndex=0`, and the focused detail post would
+// otherwise become a second `[aria-label][tabindex="0"]` match.
+focusable: isTappable, ..(isTappable ? { onPress: goToPost } : {}), ..(isThreadUnit ? { onHoverIn: {
+if sliceKey != none && !sliceKey.isEmpty {
+enterThreadHover(sliceKey, hoverOwner)
+}
+}, onHoverOut: {
+if sliceKey != none && !sliceKey.isEmpty {
+leaveThreadHover(hoverOwner, sliceKey)
+}
+} } : {})) {
+if !!isThreadUnit && sliceKey != none && !sliceKey.isEmpty {
+ThreadHoverOverlayView(sliceKey: sliceKey, owner: hoverOwner, visible: isTappable)
+} else if isTappable {
+SubtleHover()
+}
+if isThreadChild && !isNested {
+VStack()
+// Thread line above avatar — connects from previous post's bottom.
+//                    Ends `headerTopOffset` below the top, leaving the same small gap
+//                    before the avatar as the below-avatar line has (tracking the
+//                    context-row offset that pushes the avatar down).
+.frame(width: THREAD_LINE_W, height: headerTopOffset + 4).background("border").corner("full").zIndex("-1").position(top: "none", left: THREAD_LINE_LEFT)
+}
+if (isThreadParent && !isNested) && !isDetailMain {
+VStack()
+// Thread line below avatar — connects to next post's top. Shifted
+//                    down by headerTopOffset so it starts at the offset avatar's bottom.
+.frame(width: THREAD_LINE_W).background("border").corner("full").zIndex("-1").position(bottom: "none", top: (isThreadChild ? 4 : VPAD) + POST_AVATAR_SIZE + 4 + headerTopOffset, left: THREAD_LINE_LEFT)
+}
+if replyBranch && !isNested {
+View(pointerEvents: "none", style: { position: "absolute", left: THREAD_LINE_LEFT - REPLY_BRANCH_INDENT, top: 0, width: REPLY_BRANCH_INDENT - POST_AVATAR_SIZE / 2 - 3, height: VPAD + headerTopOffset + POST_AVATAR_SIZE / 2, borderLeftWidth: THREAD_LINE_W, borderBottomWidth: THREAD_LINE_W, borderBottomLeftRadius: 8 }, className: "border-border")
+}
+View(style: { gap: headerToBlocksGap }) {
+PostHeader(user: { displayName: author.name?.displayName, handle: authorHandle ?? "", trustScore: author.trustScore, accountId: author.id, isFederated: author.isFederated, kind: author.kind, character: author.character, color: author.color, instance: author.instance }, authors: !!bylineAuthors && bylineAuthors.count > 0 ? bylineAuthors : none, // `repostedBy` is the only boost that put THIS post in
+// front of the reader. `viewPost.boost` is the other
+// boost shape — the row IS the boost, so its author and
+// its actor are the same account and there is nothing to
+// pair or reorder; passing it would be a no-op wearing
+// the clothes of a rule.
+boostedBy: repostPlacement == "headOnly" ? none : reposter, date: postDate, isEdited: metadata.isEdited, isPrivateMention: isPrivateMention(viewPost), showBoost: !!viewPost.repost && !isNested, showReply: false, laneSlot: laneSlot, contextTop: contextRows.count > 0 ? contextRows : none, detail: isDetailMain, compact: isNested, avatarSize: isNested ? 20 : none, avatarSource: avatarSource, avatarVariant: avatarVariant, authorUserId: (author.id ? author.id : none), userHref: authorHref, postHref: openPostHref, onPressTime: recordOpen, nameAsHeading: isDetailMain, onPressAvatar: goToAuthorProfile, onPressName: prefetchAuthorProfile, onPressCollaborators: isCollab ? openCollaboratorsList : none, linkAuthors: true, menu: viewPost ? (Suspense(fallback: none) {
+PostMenuContent(post: viewPost, isPostDetail: isDetailMain, source: feedDescriptor, onOpenArticle: openArticleSheet, onInsights: handleInsightsPress)
+}) : none, paddingHorizontal: HPAD) {
+if !isDetailMain {
+postBody
+}
+}
+if !!isDetailMain && !!hasPostBody {
+VStack {
+postBody
+}.padding("horizontal", HPAD).spacing("xs")
+}
+if !!hasBelowHeaderBlocks && !isContentGated {
+View(style: { gap: SECTION_GAP }) {
+if !!hasValidLocation && !!location {
+VStack {
+PostLocationView(location: location)
+}.padding("left", contentLeftOffset).padding("right", HPAD)
+}
+if (!!repostUnavailable || !!quoteUnavailable) && !isContentGated {
+VStack {
+VStack {
+RawText(quoteUnavailable ? t("post.quoteUnavailable", defaultValue: "This quoted post is unavailable") : t("post.repostUnavailable", defaultValue: "This post is no longer available")).foreground("muted").font("14")
+}.padding("horizontal", "md").padding("vertical", "md").border("border", "thin").corner("lg")
+}.padding("left", contentLeftOffset).padding("right", HPAD)
+}
+if !!shouldRenderMediaBlock && !isContentGated {
+PostAttachmentsRow(sensitive: isSensitiveContent && !spoilerText, media: mediaItems, attachments: attachmentDescriptors, nestedPost: nestedPost, renderNestedPost: renderNestedPost, leftOffset: contentLeftOffset, pollData: pollData, pollId: pollId ? "${pollId}" : none, nestingDepth: nestingDepth, postId: viewPostId, article: articleProp, onArticlePress: hasArticle ? openArticleSheet : none, event: eventProp, room: roomProp, onRoomPress: roomId ? handleRoomPress : none, homiioCase: homiioCase, vibbrEvent: vibbrEvent, podcast: podcastContent, job: jobContent, location: location, text: content.text, documents: documents, quotedUrls: quotedUrls)
+}
+if (communityNote?.status == "shown" && !isNested) && !isContentGated {
+VStack {
+// Only a quote card hands a width down. The card has no
+// horizontal inset (see `nestedPostContainer`), so the row
+// spans exactly that width, edge to edge like a feed row.
+CommunityNoteCard(note: communityNote, onPressAbout: openCommunityNoteAbout)
+}.padding("left", contentLeftOffset).padding("right", HPAD)
+}
+if !isNested {
+VStack {
+PostActions(t: t, engagement: actionsEngagement, isLiked: isLiked, isDownvoted: isDownvoted, isBoosted: isReposted, isSaved: isSaved, // Derived from the POST — the server's own verdict —
+// so an affordance that would be refused is absent
+// rather than present and refused.
+onReply: postAcceptsReplies(viewPost) ? handleReply : none, onRepost: handleRepost, onLike: handleLike, onDownvote: handleDownvote, onSave: handleSave, onShare: handleShare, onSendInAllo: handleSendInAllo, postId: viewPostId, promotionAction: !!viewPostId && !!viewPost.promotionBalance ? (BoostAction(postId: viewPostId, authorId: author.id, balance: viewPost.promotionBalance, promotion: viewPost.paidPromotion)) : none, onTranslate: canTranslate ? toggleReaderTranslation : none, onTranslateLongPress: openLanguagePicker, isTranslated: isTranslated, isTranslating: isTranslating, onInsightsPress: !!isOwner && !!isDetailMain ? handleInsightsPress : none)
+}.padding("left", contentLeftOffset).padding("right", HPAD)
+}
+if isDetailMain {
+PostDetailStats(// Detail metadata stays below the unchanged action bar.
+timestampLabel: fullTimestamp, likes: engagementSummary?.likes, boosts: engagementSummary?.reposts, quotes: metadata.quotesDisabled ? none : engagementSummary?.quotes, saves: engagementSummary?.saves, replyPermission: reportableReplyPermission(viewPost), quotesDisabled: metadata.quotesDisabled, postId: viewPostId, onLikesPress: openLikesList, onBoostsPress: openRepostsList, onQuotesPress: openQuotesList)
+}
+}
+}
+}
+}
+if articleContent {
+Suspense(fallback: none) {
+PostArticleModal(visible: isArticleModalVisible, onClose: closeArticleSheet, articleId: articleContent.articleId, title: articleContent.title, body: articleContent.body)
+}
+}
+}
+}
+}
+}
+
+// No top margin: the nested card's spacing from the outer header/content is
+// owned by the parent content column's flex `gap` (see PostItem render).
+/// The props that place a post in its row rather than describe it. Checked on
+/// BOTH paths below: the fast path used to trust an unchanged `post` reference
+/// alone, so a row whose thread position, booster or pin changed around the same
+/// post object — which FlashList recycling and a re-sliced page both produce —
+/// kept drawing the old connector lines and "Reposted by".
+fn rowPlacementEqual(prevProps: PostItemProps, nextProps: PostItemProps) -> Bool {
+prevProps.isNested == nextProps.isNested && prevProps.nestingDepth == nextProps.nestingDepth && prevProps.showPinned == nextProps.showPinned && prevProps.isThreadParent == nextProps.isThreadParent && prevProps.isThreadChild == nextProps.isThreadChild && prevProps.isThreadLastChild == nextProps.isThreadLastChild && prevProps.replyBranch == nextProps.replyBranch && prevProps.attachedBelow == nextProps.attachedBelow && prevProps.isPostDetail == nextProps.isPostDetail && prevProps.threadPosition?.index == nextProps.threadPosition?.index && prevProps.threadPosition?.total == nextProps.threadPosition?.total && prevProps.feedDescriptor == nextProps.feedDescriptor && prevProps.openPostEngagement == nextProps.openPostEngagement && prevProps.sliceKey == nextProps.sliceKey && prevProps.threadOpenId == nextProps.threadOpenId && prevProps.isThread == nextProps.isThread && prevProps.repostedBy?.id == nextProps.repostedBy?.id && prevProps.repostPlacement == nextProps.repostPlacement && prevProps.socialContext == nextProps.socialContext
+}
+
+// Same original post id can be reposted by different actors across rows;
+// compare the booster so a recycled row never shows a stale "Reposted by".
+pub let MemoPostItem = PostItemContent
+
+// ===== components/navigation/useMentionSidebar.tsx (refused)
+import { useRouter } from "@/lib/navigation/router"
+import { useTranslation } from "react-i18next"
+import { useDeckAvailable } from "@/components/deck/useDeckAvailable"
+import { useDeckSettings } from "@/components/deck/deckSettings"
+import { SignupLegalNotice } from "@/components/auth/SignupLegalNotice.bloom"
+import { useAccountEntry } from "@/components/auth/useAccountEntry"
+import { type AppShellSidebarProps, useAppShell } from "@oxy.so/bloom/app-shell"
+import { Button as TSButton } from "@oxy.so/bloom/button"
+import { Fab } from "@oxy.so/bloom/fab"
+import { Sidebar, type SidebarProps } from "@oxy.so/bloom/sidebar"
+import { useTabPager } from "@oxy.so/bloom/tab-pager"
+import { ProfileButton, useAuth } from "@oxy.so/services/ui/client"
+import { type AccountDialogMenuItem } from "@oxy.so/services"
+import { RiDashboardLine } from "@oxy.so/bloom/icons/RiDashboardLine"
+import { RiHome5Line } from "@oxy.so/bloom/icons/RiHome5Line"
+import { RiLoginBoxLine } from "@oxy.so/bloom/icons/RiLoginBoxLine"
+import { RiUserAddFill } from "@oxy.so/bloom/icons/RiUserAddFill"
+import { MentionNavigationLogo, useMentionNavigationColors } from "./MentionNavigationLogo.bloom"
+
+/// Signed-out account actions. ProfileButton only offers Sign in; Create account
+/// is the primary action and Sign in stays available. The drawer closes first,
+/// the same way the signed-in footer does, so the dialog is not behind it.
+view SignedOutSidebarAccount(collapsed: Bool) {
+let { t } = useTranslation()
+let { closeDrawer } = useAppShell()
+let { createAccount, signInAccount } = useAccountEntry()
+fn openSignup() {
+closeDrawer()
+createAccount()
+}
+fn openSignIn() {
+closeDrawer()
+signInAccount()
+}
+
+body {
+if collapsed {
+VStack {
+Button(Icon(RiUserAddFill)).shape("circle").testID("sidebar-create-account").style("solid").tint("accent").size("sm").label(t("auth.banner.createAccount")).onPress(openSignup)
+Button(Icon(RiLoginBoxLine)).shape("circle").testID("sidebar-sign-in").style("plain").tint("neutral").size("sm").label(t("auth.banner.signIn")).onPress(openSignIn)
+}.spacing("sm").align("center")
+} else {
+VStack {
+TSButton(testID: "sidebar-create-account", appearance: "solid", tone: "accent", fullWidth: true, onPress: openSignup) {
+t("auth.banner.createAccount")
+}
+TSButton(testID: "sidebar-sign-in", appearance: "plain", tone: "neutral", fullWidth: true, onPress: openSignIn) {
+t("auth.banner.signIn")
+}
+SignupLegalNotice()
+}.frame(width: "full").spacing("sm")
+}
+}
+}
+
+/// The account control at the foot of the sidebar. It is the app's own content
+/// in the drawer, not a row Bloom draws, so it closes the drawer itself before
+/// going anywhere.
+view MentionSidebarFooter(collapsed: Bool) {
+let { t } = useTranslation()
+let router = useRouter()
+let { selectDestination } = useTabPager()
+let { closeDrawer } = useAppShell()
+let { isAuthenticated, isAuthResolved } = useAuth()
+let menuItems: [AccountDialogMenuItem] = [{ key: "mention-settings", label: t("sidebar.accountMenu.settings"), icon: "cog-outline", onPress: {
+closeDrawer()
+selectDestination("settings")
+} }, { key: "mention-memberships", label: t("memberships.title", "Memberships"), icon: "people-outline", onPress: {
+closeDrawer()
+router.navigate("/memberships")
+} }, { key: "mention-plus", label: t("sidebar.accountMenu.plus"), icon: "crown-outline", onPress: {
+closeDrawer()
+router.navigate("/plus")
+} }]
+
+body {
+if !!isAuthResolved && !isAuthenticated {
+SignedOutSidebarAccount(collapsed: collapsed)
+} else {
+ProfileButton(expanded: !collapsed, menuItems: menuItems, onNavigateProfile: {
+closeDrawer()
+selectDestination("you")
+}, onBeforeAddAccount: closeDrawer)
+}
+}
+}
+
+view MentionSidebar(«?») {
+// The shell applies the active screen's color scope around the sidebar slot.
+let colors = useMentionNavigationColors()
+
+body {
+Sidebar(..props, footer: primaryAction ? { state in
+(VStack {
+Fab(testID: "sidebar-primary-action", size: state.collapsed ? "xs" : "md", shape: "circle", iconOnly: state.collapsed, icon: primaryAction.icon, label: state.collapsed ? none : primaryAction.label, labelStyle: { color: colors.foreground }, colors: colors, material: "flat", accessibilityLabel: primaryAction.label, title: primaryAction.label, disabled: primaryAction.disabled, onPress: primaryAction.onPress, style: state.collapsed ? { alignSelf: "center", width: none } : { alignSelf: "stretch", width: "100%" })
+Embed(«?» ? footer(state) : footer)
+}.spacing("md"))
+} : footer)
+}
+}
+
+// The chrome around the sidebar's rows. The rows themselves, their selection,
+// badges and the compose action are Mention's destinations, which Bloom's app
+// shell draws (`MentionNavigation`); the drawer closes itself on a choice made
+// in its rows or on the logo.
+pub fn useMentionSidebar(composeAction: Foreign<"NonNullable<SidebarProps['primaryAction']>">) -> AppShellSidebarProps {
+let { t } = useTranslation()
+let deckAvailable = useDeckAvailable()
+let deckEnabled = useDeckSettings { state in
+state.deckEnabled
+}
+let { selectDestination } = useTabPager()
+
+{ surface: "plain", size: "md", contentAlignment: "center", primaryAction: composeAction, render: { props in
+MentionSidebar(..props)
+}, showSearch: false, showThemeToggle: false, logo: { icon: MentionNavigationLogo(), accessibilityLabel: "Mention", onPress: {
+selectDestination("index")
+} }, modes: deckAvailable ? [{ key: "standard", label: t("deck.mode.standard", "Standard"), icon: RiHome5Line }, { key: "deck", label: "Deck", icon: RiDashboardLine }] : none, mode: deckEnabled ? "deck" : "standard", modesPresentation: "toggle", modesLabel: t("deck.mode.label", "Deck mode"), onModeChange: { mode in
+useDeckSettings.getState().setDeckEnabled(mode == "deck")
+}, footer: { arg in
+let { collapsed } = arg
+MentionSidebarFooter(collapsed: collapsed)
+} }
+}
+
+// ===== components/trending/TrendItemRow.tsx (refused)
+import { getTrendBadge } from "./trendBadge"
+import { type BloomIcon } from "@/components/settings/RowIcon.bloom"
+import { AccountAvatarGroup } from "@/components/ui/AccountAvatarGroup"
+import {
+  WidgetItemMenu,
+  type WidgetItemMenuActions,
+} from "@/components/widgets/WidgetItemMenu.bloom"
+import { type Trend } from "@/interfaces/Trend"
+import { formatCompactNumber } from "@/utils/formatNumber"
+import { MEDIA_VARIANT_AVATAR } from "@mention/shared-types/post"
+import { Sparkline } from "@oxy.so/bloom/chart-cards/sparkline"
+import { RiArrowDownLine } from "@oxy.so/bloom/icons/RiArrowDownLine"
+import { RiArrowUpLine } from "@oxy.so/bloom/icons/RiArrowUpLine"
+import * as Skeleton from "@oxy.so/bloom/skeleton"
+import { useTheme } from "@oxy.so/bloom/theme"
+import { getNormalizedUserHandle } from "@oxy.so/core"
+import { type TFunction } from "i18next"
+import { useTranslation } from "react-i18next"
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native"
+
+/// Faces shown beside a trend. Matches what the server stores per trend.
+let TREND_FACE_SIZE = 18
+
+// One trend, shared by every surface that lists them (the right-rail widget,
+// Explore › Trending, the in-feed card).
+//
+// The row ends in a volume sparkline drawn from `trend.series` — the real
+// history of this trend's `volume` across the stored trending batches. An
+// earlier version of this chart had THREE HARDCODED polylines picked by
+// `trend.direction`, so every rising trend drew the same curve whatever its
+// numbers; that was invented shape presented as measurement and it was deleted.
+//
+// The rules that keep the replacement honest:
+//
+//  - Geometry comes from the series and nothing else. There is no fallback
+//    shape, no interpolation and no padding of a short series.
+//  - No series ⇒ NO CHART. The server omits `series` for a trend it has watched
+//    across too few batches to draw (the floor is
+//    `MtnConfig.trending.series.minPoints`, applied server-side so there is one
+//    authority for it). Those rows fall back to the direction arrow, which is a
+//    single honest bit derived from `momentum` — never a flat placeholder line.
+//  - A genuinely FLAT series still draws, as a flat line. That is the
+//    measurement, not a stand-in for missing data, and suppressing it would make
+//    the chart's presence a hidden signal a reader cannot interpret.
+//
+// The arrow and the chart are alternatives, never both: they answer the same
+// question at different resolutions, and the widget column — the narrowest
+// surface a trend appears in, now also carrying a leading ordinal — has no
+// horizontal budget to spend saying it twice.
+/// Arrow shown for a rising or falling trend; a flat trend gets no glyph.
+// bloom: review: `Record<Trend['direction'], BloomIcon | null>` is a `[String: BloomIcon?]`: its keys are no longer checked
+let DIRECTION_ICON: [String: BloomIcon?] = [
+  "up": RiArrowUpLine,
+  "down": RiArrowDownLine,
+  "flat": none,
+]
+
+let DIRECTION_ICON_SIZE = 16
+
+// Two points form a line; the server owns the minimum history policy.
+let MIN_POLYLINE_POINTS = 2
+
+let styles = StyleSheet.create(
+  itemBorder: {
+    borderBottomWidth: 0.5,
+  }, // Tabular figures keep the numerals in a column: without them "10" is wider
+  // than "1" and every row below the tenth shifts sideways.
+  ordinal: { fontVariant: ["tabular-nums"] },
+)
+
+/// The line above the name: what KIND of thing this is, and how big it is.
+///
+/// Reads the CATEGORY rather than the row's `type`, because `type` is provenance
+/// (was it spelled with a `#`) and a reader has no use for that — "Sports" says
+/// something, "Trending hashtag" says how the data was stored. Falls back to a
+/// bare "Trending" when nothing was assigned; never invents a category.
+///
+/// The count is DISTINCT AUTHORS when known, not posts: it is the number the
+/// trend actually qualified on, and "312 people" is a far stronger claim than
+/// "312 posts", which one account could have written.
+fn getTrendLabel(trend: Trend, t: TFunction) -> String {
+  // A person is not filed in a category: what says something is how many people
+  // are mentioning them.
+  if trend.type == "person" {
+    let people = trend.authorCount ?? 0
+    return people > 0 ? t(
+      "trend.person.mentionedBy",
+      count: people,
+      formatted: formatCompactNumber(people),
+      defaultValue: "Mentioned by ${formatCompactNumber(people)} people",
+    ) : t("trend.person.kind", defaultValue: "Person")
+  }
+  // bloom: review: an optional interpolated as `?? ""`: JS printed `undefined` for it
+  let category = (trend.category != none) ? t(
+    "trend.category.${trend.category ?? ""}",
+    defaultValue: "",
+  ) : ""
+  let kind = category || t("trend.trendingLabel", defaultValue: "Trending")
+
+  if trend.authorCount != none && trend.authorCount != 0 && trend.authorCount > 0 {
+    return "${kind} · ${t("trend.peopleCount", count: trend.authorCount, formatted: formatCompactNumber(trend.authorCount), defaultValue: "${formatCompactNumber(trend.authorCount)} people")}"
+  }
+  if trend.volume > 0 {
+    return "${kind} · ${t("trend.postCount", count: trend.volume, formatted: formatCompactNumber(trend.volume), defaultValue: "${formatCompactNumber(trend.volume)} posts")}"
+  }
+  kind
+}
+
+// What the ⋯ menu of this trend does; omit to hide the button.
+// 1-based position in the RENDERED list, not `trend.rank`.
+//
+// `rank` is the rank across the whole unfiltered batch, while every surface
+// caps its list and drops the trends the reader hid — so painting `rank` shows
+// gaps (1, 2, 5, 9) as soon as one is hidden. Omitted where a list ordinal
+// would be meaningless.
+
+pub view TrendItemRow(
+  trend: Trend,
+  onPress: (Trend) -> Unit,
+  getMenuActions: ((Trend) -> WidgetItemMenuActions)? = none,
+  showBorder: Bool? = none,
+  size: ("compact" | "large")? = none,
+  showAvatars: Bool? = none,
+  ordinal: Float? = none,
+) {
+  let showBorderOrDefault = showBorder ?? false
+  let sizeOrDefault = size ?? "compact"
+  let showAvatarsOrDefault = showAvatars ?? false
+  let theme = useTheme()
+  let { t } = useTranslation()
+  let isLarge = sizeOrDefault == "large"
+  let series = trend.series != none &&
+    trend.series.count >= MIN_POLYLINE_POINTS ? trend.series : none
+  let DirectionIcon = series != none ? none : DIRECTION_ICON[(trend.direction)]!
+  let badge = getTrendBadge(trend)
+  let isPerson = trend.type == "person"
+  let person = trend.type == "person" ? (trend.actors?[0]) : none
+  let personHandle = person != none ? getNormalizedUserHandle(person) : none
+  let faces = (isPerson || isLarge) || showAvatarsOrDefault ? (trend.actors ?? []).map {
+    actor in
+    ({
+      id: actor.id,
+      uri: actor.avatar,
+      kind: actor.kind,
+      character: actor.character,
+      color: actor.color,
+      displayName: actor.name?.displayName,
+      username: getNormalizedUserHandle(actor),
+    })
+  } : []
+
+  body {
+    TouchableOpacity(
+      className: "web:cursor-pointer flex-row items-center justify-between ${isLarge ? "py-3" : "py-1.5"} ${showBorderOrDefault ? "border-border" : ""}",
+      style: showBorderOrDefault && styles.itemBorder,
+      onPress: { onPress(trend) },
+      activeOpacity: 0.7,
+    ) {
+      HStack {
+        //        Top-aligned, not centred: the title may now wrap to two lines, and a
+        //        vertically centred ordinal would float against the middle of the text
+        //        block instead of sitting beside the row it numbers.
+        if ordinal != none {
+          Text(
+            className: "text-muted-foreground mr-2 font-semibold ${isLarge ? "text-[15px]" : "text-[13px]"}",
+            style: styles.ordinal,
+          ) { RawText("\(ordinal)") }
+        }
+        VStack {
+          HStack {
+            RawText(getTrendLabel(trend, t)).foreground("muted").font(isLarge ? "sm" : "xs")
+            if let badge = badge {
+              View(
+                className: "ml-2 rounded-full px-1.5 py-0.5 ${badge.tone == "hot" ? "bg-destructive/10" : badge.tone == "new" ? "bg-primary/10" : "bg-muted"}",
+              ) {
+                Text(
+                  className: "text-[11px] font-semibold ${badge.tone == "hot" ? "text-destructive" : badge.tone == "new" ? "text-primary" : "text-muted-foreground"}",
+                ) { badge.text }
+              }
+            }
+          }
+          .align("center")
+          .margin("bottom", "2xs")
+          //                  Wraps to a second line rather than truncating at one: the leading
+          //                  ordinal takes horizontal space away from the title, and the widget
+          //                  column is the narrowest surface a trend is shown in, so a long
+          //                  multi-word name would otherwise be cut mid-word. Two lines is the
+          //                  cap — beyond that a runaway name would push the whole list down.
+          RawText(trend.displayName.isEmpty ? trend.text : trend.displayName)
+          .foreground("foreground")
+          .weight("bold")
+          .font(isLarge ? "16" : "14")
+          .lines(2)
+          if personHandle != none && !personHandle.isEmpty {
+            RawText("@", personHandle)
+            .foreground("muted")
+            .when(isLarge, { v in v.font("sm").margin("top", "2xs") })
+            .when(!isLarge, { v in v.font("xs") })
+            .lines(1)
+          }
+          if !trend.description.isEmpty {
+            RawText(trend.description)
+            .foreground("muted")
+            .font(isLarge ? "sm" : "xs")
+            .margin("top", isLarge ? "xs" : "2xs")
+            .lines(isLarge ? 2 : 1)
+          }
+          if faces.count > 0 {
+            HStack {
+              AccountAvatarGroup(
+                items: faces,
+                size: TREND_FACE_SIZE,
+                max: faces.count,
+                variant: MEDIA_VARIANT_AVATAR,
+              )
+            }
+            .margin("top", "6")
+          }
+        }
+        .flex("1")
+        .margin("right", "md")
+        if let series = series {
+          VStack {
+            Sparkline(
+              data: series,
+              width: 50,
+              height: 24,
+              shape: "sharp",
+              color: theme.colors.primary,
+            )
+          }
+          .align("end")
+        } else if let DirectionIcon = DirectionIcon {
+          VStack {
+            DirectionIcon(
+              width: DIRECTION_ICON_SIZE,
+              height: DIRECTION_ICON_SIZE,
+              fill: theme.colors.textSecondary,
+            )
+          }
+          .align("end")
+        }
+      }
+      .flex("1")
+      .align("start")
+      .justify("between")
+      .margin("right", "sm")
+      if let getMenuActions = getMenuActions {
+        WidgetItemMenu(
+          {
+            label: trend.displayName.isEmpty ? trend.text : trend.displayName,
+            ..getMenuActions(trend),
+          },
+        )
+      }
+    }
+  }
+}
+
+/// A compact row's placeholder, built from the row's own box model: the same
+/// vertical padding and hairline, a label line as tall as the label row with its
+/// badge (16) plus its 2px gap, a one-line title (16), and the 24px menu button.
+/// A list of these is as tall as the list of trends that replaces it, so nothing
+/// below it moves when they arrive (#1216 measured 76px for five rows).
+pub view TrendItemRowSkeleton(showBorder: Bool? = none) {
+  let showBorderOrDefault = showBorder ?? false
+
+  body {
+    View(
+      className: "flex-row items-center justify-between py-1.5 ${showBorderOrDefault ? "border-border" : ""}",
+      style: showBorderOrDefault ? styles.itemBorder : none,
+    ) {
+      VStack {
+        // The gap is the label row's own `mb-0.5`; Skeleton.Text reads only its width and line height.
+        VStack { Skeleton.Text(style: { lineHeight: 16, width: 120 }) }.margin("bottom", "2xs")
+        Skeleton.Text(style: { lineHeight: 16, width: 160 })
+      }
+      .flex("1")
+      .margin("right", "sm")
+      VStack { Skeleton.Circle(size: 16) }.padding("all", "xs")
+    }
+  }
+}
+
+components/Feed/PostItem.tsx: refused
+  line 90: type:other: the type `Parameters<typeof m.EngagementList> extends []
+        ? Record<string, never>
+        : NonNullable<Parameters<typeof m.EngagementList>[number]>`
+  line 90: type:other: the type `Parameters<typeof m.EngagementList> extends []
+        ? Record<string, never>
+        : NonNullable<Parameters<typeof m.EngagementList>[number]>`
+  line 102: type:other: the type `Parameters<typeof m.CollaboratorsList> extends []
+        ? Record<string, never>
+        : NonNullable<Parameters<typeof m.CollaboratorsList>[number]>`
+  line 102: type:other: the type `Parameters<typeof m.CollaboratorsList> extends []
+        ? Record<string, never>
+        : NonNullable<Parameters<typeof m.CollaboratorsList>[number]>`
+  line 117: view:props-type: props of an intersection or computed type
+  line 119: view:props-type: props of an intersection or computed type
+  line 121: view:props-type: props of an intersection or computed type
+components/navigation/useMentionSidebar.tsx: refused
+  line 123: view:rest-props: rest props `{ a, ...rest }` that are not exactly an imported props type
+  line 151: operator:typeof: `typeof … === "function"`
+components/trending/TrendItemRow.tsx: refused
+  bloomc:B0201: expected `() -> Unit`, found `{ label: String, onNotInterested: () -> Unit, onShare: () -> Unit }`

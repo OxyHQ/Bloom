@@ -1,0 +1,12 @@
+import Bloom
+
+public struct ReproOpacityBackground: View {
+  public var body: some View {
+    VStack {
+      Text("solid").padding("md").background("primary")
+      Text("tenth").padding("md").background("primary/10")
+      Text("mutedfill").padding("md").background("mutedFill")
+    }
+    .colorPreset("blue")
+  }
+}
