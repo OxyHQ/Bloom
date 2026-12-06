@@ -798,7 +798,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .sm }
   }
 
-  /// `color`: 45 token(s).
+  /// `color`: 46 token(s).
   public enum Color: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case foreground = "foreground"
     case muted = "muted"
@@ -843,6 +843,7 @@ public enum Tokens {
     case warningSubtle = "warningSubtle"
     case errorSubtle = "errorSubtle"
     case infoSubtle = "infoSubtle"
+    case page = "page"
     case surfaceFill = "surfaceFill"
     case raisedFill = "raisedFill"
     public static let clear: Color = .transparent
@@ -897,6 +898,7 @@ public enum Tokens {
       case .warningSubtle: "warningSubtle"
       case .errorSubtle: "errorSubtle"
       case .infoSubtle: "infoSubtle"
+      case .page: "page"
       case .surfaceFill: "surfaceFill"
       case .raisedFill: "raisedFill"
       }
@@ -975,7 +977,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .teal }
   }
 
-  /// `colorRole`: 45 token(s).
+  /// `colorRole`: 46 token(s).
   public enum ColorRole: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case foreground = "foreground"
     case muted = "muted"
@@ -1020,6 +1022,7 @@ public enum Tokens {
     case warningSubtle = "warningSubtle"
     case errorSubtle = "errorSubtle"
     case infoSubtle = "infoSubtle"
+    case page = "page"
     case surfaceFill = "surfaceFill"
     case raisedFill = "raisedFill"
 
@@ -1073,6 +1076,7 @@ public enum Tokens {
       case .warningSubtle: "warningSubtle"
       case .errorSubtle: "errorSubtle"
       case .infoSubtle: "infoSubtle"
+      case .page: "page"
       case .surfaceFill: "surfaceFill"
       case .raisedFill: "raisedFill"
       }
@@ -2779,7 +2783,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .grip }
   }
 
-  /// `ring`: 46 token(s).
+  /// `ring`: 47 token(s).
   public enum Ring: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case foreground = "foreground"
     case muted = "muted"
@@ -2824,6 +2828,7 @@ public enum Tokens {
     case warningSubtle = "warningSubtle"
     case errorSubtle = "errorSubtle"
     case infoSubtle = "infoSubtle"
+    case page = "page"
     case surfaceFill = "surfaceFill"
     case raisedFill = "raisedFill"
     case none = "none"
@@ -4056,6 +4061,7 @@ extension BloomColor {
   public static var warningSubtle: BloomColor { BloomColor(.warningSubtle) }
   public static var errorSubtle: BloomColor { BloomColor(.errorSubtle) }
   public static var infoSubtle: BloomColor { BloomColor(.infoSubtle) }
+  public static var page: BloomColor { BloomColor(.page) }
   public static var surfaceFill: BloomColor { BloomColor(.surfaceFill) }
   public static var raisedFill: BloomColor { BloomColor(.raisedFill) }
 }

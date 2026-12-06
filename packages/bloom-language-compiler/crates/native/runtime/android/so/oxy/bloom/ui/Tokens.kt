@@ -355,16 +355,17 @@ fun seedPaletteColors(
 val LocalThemeColors = staticCompositionLocalOf<Map<String, Long>> { emptyMap() }
 
 /**
- * The page's fill: what a host paints its screens on (`colors["page"]`, Mention's panel `card`),
+ * The page's fill, the language's `page` colour (`Colors.page`, `.screenBackground(.page)`): what a host paints its screens on (`colors["page"]`, Mention's panel `card`),
  * else, in the light scheme, the theme's `background`, and in the dark one its `card`: Bloom's first surface over the page is a
  * step off it in dark (`levelBackground`, src/styles/surface-levels.ts: `surfaceFillOn(page)`), and React Native paints its
  * screens on that surface (the `gemies` preset: `#203b19`, where `background` is `#001200`, near black), as the designs'
  * captures show. The stack's screens and the lenses over them read it; a sheet or a menu keeps the theme's `background`, as
  * Bloom's sheets draw on it.
  */
-val Colors.page: Color
-  @Composable @ReadOnlyComposable get() =
-    LocalThemeColors.current["page"]?.let { Color(it) } ?: if (LocalDark.current) Colors.card else Colors.background
+@Composable
+@ReadOnlyComposable
+fun bloomPageFill(): Color =
+  LocalThemeColors.current["page"]?.let { Color(it) } ?: if (LocalDark.current) Colors.card else Colors.background
 
 /**
  * A theme's colours as React Native's Bloom hands them over (`useColorTokens()`: `background` to

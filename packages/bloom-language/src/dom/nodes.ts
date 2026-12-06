@@ -393,7 +393,7 @@ const SCRIM_STOPS: readonly (readonly [number, number])[] = Array.from({ length:
   return [t, Math.round((1 - t * t * (3 - 2 * t)) * 1e4) / 1e4] as const;
 });
 /** The fill of the surface a scrim is drawn on: what a Bloom container publishes, else the page's. */
-const SURFACE_FILL = 'var(--bloom-surface, var(--background))';
+const SURFACE_FILL = 'var(--bloom-surface, var(--bloom-page))';
 let scrims = 0;
 
 /**

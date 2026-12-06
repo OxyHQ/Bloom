@@ -4909,6 +4909,9 @@ export interface ScreenModifiers<Self> {
    * The screen's own fill, behind its top toolbar and content (Bloom `Screen`'s
    * `style.backgroundColor`, the surface its chrome is painted for): a role,
    * which Bloom's theme gives as its colour, or an app colour (a reel's black).
+   * `.screenBackground(.page)` is the page's own fill: the theme's background in the light
+   * scheme and its card in the dark one, the first surface over the page (the dark page of the
+   * `gemies` preset is `#203b19`, not its near-black `#001200` background).
    */
   screenBackground(value: InkToken): Self;
   /**

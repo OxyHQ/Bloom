@@ -1230,6 +1230,10 @@ export const COLORS = {
     "paint": "infoSubtle",
     "web": "var(--info-subtle)"
   },
+  "page": {
+    "paint": "page",
+    "web": null
+  },
   "surfaceFill": {
     "paint": "surfaceFill",
     "web": null

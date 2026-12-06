@@ -466,7 +466,7 @@ describe('nodes and modifiers', () => {
     );
     const [fill, raised] = Array.from(root.firstElementChild?.children ?? []) as HTMLElement[];
     // Unpublished, the page's: its background, and its card (as Bloom's Card fills one on the page).
-    expect(fill?.style.backgroundColor).toBe('var(--bloom-surface, var(--background))');
+    expect(fill?.style.backgroundColor).toBe('var(--bloom-surface, var(--bloom-page))');
     expect(raised?.style.backgroundColor).toBe('var(--bloom-surface-raised, var(--card))');
   });
 
@@ -2315,7 +2315,7 @@ describe("EdgeScrim: Bloom's scrim, an SVG gradient over its box", () => {
       '0',
     ]);
     expect(drawn[0]?.style.getPropertyValue('stop-color')).toBe(
-      'var(--bloom-surface, var(--background))',
+      'var(--bloom-surface, var(--bloom-page))',
     );
     expect(e.querySelector('rect')?.getAttribute('fill')).toBe(`url(#${gradient.id})`);
     setEdge('top');

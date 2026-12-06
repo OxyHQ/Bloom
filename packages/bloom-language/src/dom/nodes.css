@@ -1521,6 +1521,13 @@ body:has(> #root > .bl-chat-shell) {
   display: flex;
   flex-direction: column;
 }
+/* The page's fill (`.screenBackground(.page)`, the `page` colour): the theme's background in the light scheme, its card in the dark one. Made of the theme's variables, so it is declared
+   with each scope and each scheme, and made again from their own. */
+:root,
+[data-bloom-scope],
+[data-bloom-scheme] {
+  --bloom-page: light-dark(var(--background), var(--card));
+}
 /* The pane's fill is made of the theme's variables, and a custom property resolves its `var()`s where it is declared: declared on the shell alone it would hold the shell's colours down
    every colour scope inside it (an agent's, a screen's), so each scope makes it again from its own. */
 .bl-chat-shell [data-bloom-scope] {

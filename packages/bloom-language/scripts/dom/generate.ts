@@ -105,7 +105,8 @@ const scale = (name: string) =>
  * Card fills a card on the page).
  */
 const SURFACE_READS: Readonly<Record<string, string>> = {
-  surfaceFill: 'var(--bloom-surface, var(--background))',
+  page: 'var(--bloom-page)',
+  surfaceFill: 'var(--bloom-surface, var(--bloom-page))',
   raisedFill: 'var(--bloom-surface-raised, var(--card))',
 };
 function surfaceRead(role: string): string {

@@ -78,6 +78,19 @@ fn a_recipe_pins_accents_a_variant_and_a_contrast() {
     }
 }
 
+/// The page colour, `.screenBackground(.page)`: the runtime's `Colors.page` (the theme's background in the light scheme, its card in the dark one), one rule for every app.
+#[test]
+fn the_page_colour_is_the_runtimes_page_fill() {
+    let source = "public struct Card: View {\n  public var body: some View {\n    Text(\"x\").screenBackground(.page)\n  }\n}\n";
+    let text = emit("page", source);
+    assert!(text.contains("Colors.page"), "{text}");
+    let theme = kotlin("BloomTheme.generated.kt");
+    assert!(theme.contains("val page: Color @Composable @ReadOnlyComposable get() = bloomPageFill()"), "BloomTheme.generated.kt");
+    let tokens = kotlin("Tokens.kt");
+    assert!(tokens.contains("fun bloomPageFill(): Color"), "Tokens.kt");
+    assert!(tokens.contains("if (LocalDark.current) Colors.card else Colors.background"), "Tokens.kt");
+}
+
 fn kotlin(file: &str) -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui").join(file);
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))

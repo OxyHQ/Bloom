@@ -432,7 +432,7 @@
     "caption-2-bold": [11, 15, 0.2, "700"]
   },
   "colors": {
-    "$comment": "role: [ThemeColors key (native paint), canonical CSS variable without -- (web)]; a colour the same in every theme (white, black, transparent) gives the colour itself for the web. surfaceFill is the fill of the surface the view sits on (Bloom's useSurfaceFill(): the fill a container published, or its level's): no theme colour or CSS variable holds it, so the leaf that paints a view reads it, on the web too (null). raisedFill is that surface's next level, as Bloom's Card fills it (resolveSurfaceLayer): the page's card on the page itself, else surfaceFillOn(theme, surfaceFill), the surface fill with the theme's text over it at 7% (light) or 10% (dark); the painting leaf computes it the same way, with no theme colour or CSS variable (null).",
+    "$comment": "role: [ThemeColors key (native paint), canonical CSS variable without -- (web)]; a colour the same in every theme (white, black, transparent) gives the colour itself for the web. page is the fill a screen is painted on (`.screenBackground(.page)`): the theme's background in the light scheme and its card in the dark one, which is a step off the page, as Bloom's first surface over it is (levelBackground, surfaceFillOn(page)); the gemies preset's dark page is #203b19, its background #001200. No CSS variable of the engine holds it (the DOM makes --bloom-page from the two, in each scope) and no theme colour does natively (the runtime's bloomPageFill). surfaceFill is the fill of the surface the view sits on (Bloom's useSurfaceFill(): the fill a container published, or its level's): no theme colour or CSS variable holds it, so the leaf that paints a view reads it, on the web too (null). raisedFill is that surface's next level, as Bloom's Card fills it (resolveSurfaceLayer): the page's card on the page itself, else surfaceFillOn(theme, surfaceFill), the surface fill with the theme's text over it at 7% (light) or 10% (dark); the painting leaf computes it the same way, with no theme colour or CSS variable (null).",
     "foreground": ["text", "foreground"],
     "muted": ["textSecondary", "muted-foreground"],
     "textTertiary": ["textTertiary", "faint-foreground"],
@@ -476,6 +476,7 @@
     "warningSubtle": ["warningSubtle", "warning-subtle"],
     "errorSubtle": ["errorSubtle", "error-subtle"],
     "infoSubtle": ["infoSubtle", "info-subtle"],
+    "page": ["page", null],
     "surfaceFill": ["surfaceFill", null],
     "raisedFill": ["raisedFill", null]
   },

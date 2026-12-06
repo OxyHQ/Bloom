@@ -302,6 +302,7 @@ object Colors {
   val warningSubtle: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.warningSubtle
   val errorSubtle: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.errorSubtle
   val infoSubtle: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.infoSubtle
+  val page: Color @Composable @ReadOnlyComposable get() = bloomPageFill()
   val surfaceFill: Color @Composable @ReadOnlyComposable get() = LocalBacking.current ?: page
   val raisedFill: Color @Composable @ReadOnlyComposable get() = LocalBacking.current?.let { surfaceFillOn(it) } ?: BloomTheme.palette.card
 }
