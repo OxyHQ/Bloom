@@ -69,7 +69,8 @@ test('document flow is the default: the frame is one pinned panel behind the con
   expect(sheet).not.toMatch(/\.bl-chat-shell::after/);
   // the toolbar and the composer are sticky IN the flow of the screen (they reserve their own room), inside the frame
   expect(sheet).toMatch(new RegExp(d + ' \\.bl-navigation-screens \\.bl-top-toolbar-screen:not\\(\\[data-top-toolbar-placement="overlay"\\]\\) > \\.bl-top-toolbar \\{\\s*position: sticky;'));
-  expect(sheet).toMatch(new RegExp(d + ' \\.bl-navigation-screens \\.bl-bottom-toolbar-screen > \\.bl-screen-bottom-toolbar \\{\\s*position: sticky;'));
+  // A screen's bottom toolbar and the toolbar of a panel (`scope: "panel"`, the shell's footer) are sticky by the same rule.
+  expect(sheet).toMatch(new RegExp(d + ' \\.bl-navigation-screens \\.bl-bottom-toolbar-screen > \\.bl-screen-bottom-toolbar,\\s*' + d + ' \\.bl-bottom-toolbar-screen\\[data-bottom-toolbar-scope="panel"\\] > \\.bl-screen-bottom-toolbar \\{\\s*position: sticky;'));
   expect(sheet).toMatch(/:where\(html:not\(:has\(#root > \.bl-fill-h, \[data-bl-id="app-shell-bounded"\]\)\)\) :where\(\.bl-navigation-screens\) \.bl-top-toolbar-screen:where\(:not\(\[data-top-toolbar-placement="overlay"\]\)\),[^{]*\{\s*display: flex;/);
   // the chrome's room is a token the content can pin to, and a scroll margin
   expect(sheet).toMatch(/--bl-chrome-top: calc\(var\(--bl-frame-top, 0px\) \+ var\(--bl-reading-top/);
