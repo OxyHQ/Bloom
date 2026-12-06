@@ -843,6 +843,12 @@ impl Emitter<'_> {
                     {
                         self.view_closure(c, indent)
                     }
+                    // A view passed to a slot of a view's synthesised `init` (`emptyAction: emptyAction`, a view-typed
+                    // prop of the caller) is the slot's `@ViewBuilder` closure's content, never the view itself: Swift
+                    // finds no overload for a value where the closure goes.
+                    _ if a.label.as_ref().is_some_and(|l| slots.is_some_and(|v| v.contains(&l.name))) => {
+                        format!("{{ {} }}", self.view_arg(&a.value, indent))
+                    }
                     _ if name == "VStack" || name == "HStack" => a
                         .label
                         .as_ref()

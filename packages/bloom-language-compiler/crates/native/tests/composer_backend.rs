@@ -164,3 +164,14 @@ fn a_composer_with_files_hands_the_bar_whether_it_holds_attachments() {
     let without = std::fs::read_to_string(golden.join("chat_composer.kt")).unwrap();
     assert!(without.contains("hasAttachments = false"), "{without}");
 }
+
+/// A view-typed prop of the caller handed to a slot of another view (`emptyAction: emptyAction`) is the content of the slot's `@ViewBuilder`
+/// closure in Swift: the value alone matches no overload (`generic parameter 'EmptyAction' could not be inferred`), so every call carries it
+/// as `{ emptyAction }`, and none passes the bare value.
+#[test]
+fn the_swift_composer_hands_a_view_slot_as_the_closures_content() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime/ios/Sources/BloomUI/Nodes");
+    let view = std::fs::read_to_string(root.join("PortableComposer.generated.swift")).unwrap();
+    assert_eq!(view.matches("emptyAction: { emptyAction })").count(), 4, "{view}");
+    assert!(!view.contains("emptyAction: emptyAction)"), "{view}");
+}
