@@ -125,7 +125,7 @@ public struct AppShell: View {
         .frame(width: width)
         .sticky()
         .alignSelf(.top)
-        .id("app-shell-column")
+        .id("app-shell-sticky-column")
         .hidden()
         .when(.lg) { v in v.hidden(false) }
     }

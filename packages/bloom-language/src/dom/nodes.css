@@ -2718,6 +2718,17 @@ body:has(> #root > .bl-chat-shell) {
   scrollbar-width: thin;
 }
 /*end*/
+/*needs:app-shell-sticky-column*/
+/* A side column in the page's flow is the height of the window, held at its top as the page scrolls (sticky): the sidebar's rows are distributed over that height (its footer
+   at the window's foot, its destinations between), whatever the page under it holds. Taller content scrolls inside it. */
+[data-bl-id="app-shell-sticky-column"] {
+  height: 100vh;
+  height: 100dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+/*end*/
 /*needs:bl-deck-row*/
 /* BloomUI's Deck (`deck.ts`, ADR 0008). The row is a flex row of panels that scrolls along itself with no bar. A panel is a column of the row: `flex: grow 0 width` from
    custom properties (`--bl-pw`, `--bl-pgrow`, `--bl-pmax`) so that a panel that comes, goes or is resized by a key moves from one size to the other (380 ms, the kit's),

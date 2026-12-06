@@ -18,9 +18,9 @@ import { openURLAction } from './open-url';
 
 type Css = Partial<Record<string, string>>;
 
-/** The element a chain's node is; anything else (a view's nodes, a region) wrapped in one. */
+/** The element a chain's node is (an SVG mark is one: its frame, colour and padding are its own); anything else (a view's nodes, a region) wrapped in one. */
 function element(node: Node): BloomElement {
-  if (node instanceof HTMLElement) return node as BloomElement;
+  if (node instanceof HTMLElement || node instanceof SVGElement) return node as BloomElement;
   const e: BloomElement = el('div', 'bl-v');
   insert(e, node);
   return e;
