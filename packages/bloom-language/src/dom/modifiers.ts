@@ -608,6 +608,10 @@ export function m$keyboardShortcut(
 ): BloomElement {
   const e = element(node);
   keyboardShortcut(e.$control ?? e, key, flags);
+  return e;
+}
+
+/**
  * `.onHover(enter, leave)`: the pointer is over the view, or the keyboard's focus is inside it (what `:hover` and `:focus-within` answer on
  * the web: a row's actions are there to a mouse and to a keyboard alike). A finger hovers nothing, so a touch never calls it.
  */
