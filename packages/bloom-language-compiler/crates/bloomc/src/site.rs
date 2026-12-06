@@ -31,6 +31,9 @@ pub struct Site {
     pub lang: String,
     pub theme_light: String,
     pub theme_dark: String,
+    /// What the page paints before any script runs when the browser has saved nothing of the app's own colour yet (`App(colorPreset:)`): the JSON the runtime saves
+    /// (`dom/theme-prepaint.ts`), the preset's page background and text in each scheme.
+    pub page_theme: Option<String>,
     /// The launch background the manifest names (`splash:`), else the light theme colour.
     pub background: String,
     /// `--base`, with a leading and a trailing slash.
@@ -76,6 +79,7 @@ impl Site {
             lang: "en".into(),
             theme_light: "#ffffff".into(),
             theme_dark: "#000000".into(),
+            page_theme: None,
             background: "#ffffff".into(),
             base: crate::dom::normalize_base(base),
             url: None,
@@ -94,8 +98,20 @@ impl Site {
         base: &str,
         css: &str,
     ) -> Result<Site, String> {
-        let (default_light, default_dark) =
-            theme_background(css).unwrap_or(("#ffffff".into(), "#000000".into()));
+        // The app's own colour, when `App(colorPreset:)` names it, is the page's: its background in each scheme, not the stylesheet's default theme's.
+        let preset = app.color_preset.as_deref().and_then(|name| {
+            bloom_lang::preset_pages::page(name).map(|page| (name, page))
+        });
+        let (default_light, default_dark) = match &preset {
+            Some((_, page)) => (page.background[0].to_string(), page.background[1].to_string()),
+            None => theme_background(css).unwrap_or(("#ffffff".into(), "#000000".into())),
+        };
+        let page_theme = preset.map(|(name, page)| {
+            format!(
+                "{{\"recipe\":{{\"preset\":\"{name}\"}},\"bg\":[\"{}\",\"{}\"],\"fg\":[\"{}\",\"{}\"]}}",
+                page.background[0], page.background[1], page.text[0], page.text[1]
+            )
+        });
         let theme_light = app.theme_color.clone().unwrap_or(default_light);
         let theme_dark =
             app.theme_color_dark.clone().or_else(|| app.theme_color.clone()).unwrap_or(default_dark);
@@ -106,6 +122,7 @@ impl Site {
             background: app.splash.clone().unwrap_or_else(|| theme_light.clone()),
             theme_light,
             theme_dark,
+            page_theme,
             base: crate::dom::normalize_base(base),
             url: app.url.as_ref().map(|u| u.trim_end_matches('/').to_string()),
             icons: Vec::new(),
@@ -386,6 +403,27 @@ mod tests {
         let css = ":root{--foreground:red;--background:light-dark(rgb(247 235 240),rgb(31 3 29));--x:1}";
         assert_eq!(theme_background(css), Some(("#f7ebf0".into(), "#1f031d".into())));
         assert_eq!(theme_background("a{}"), None);
+    }
+
+    /// `App(colorPreset:)`: the page, its `theme-color` and what it paints before any script are the preset's, not the stylesheet's default theme.
+    #[test]
+    fn the_apps_own_colour_is_the_pages_before_any_script() {
+        let app = AppSettings { color_preset: Some("blue".into()), ..AppSettings::default() };
+        let css = ":root{--background:light-dark(rgb(247 235 240),rgb(31 3 29))}";
+        let site = Site::of(Path::new("."), "Demo", &app, "/", css).unwrap();
+        assert_eq!((site.theme_light.as_str(), site.theme_dark.as_str()), ("#e3efff", "#000f1e"));
+        assert_eq!(
+            site.page_theme.as_deref(),
+            Some(r##"{"recipe":{"preset":"blue"},"bg":["#e3efff","#000f1e"],"fg":["#001d33","#e3efff"]}"##)
+        );
+        // `themeColor:` still wins for the browser's chrome; the page's own colour is the preset's.
+        let named = AppSettings { theme_color: Some("#112233".into()), ..app };
+        let site = Site::of(Path::new("."), "Demo", &named, "/", css).unwrap();
+        assert_eq!(site.theme_light, "#112233");
+        assert!(site.page_theme.is_some());
+        let none = Site::of(Path::new("."), "Demo", &AppSettings::default(), "/", css).unwrap();
+        assert_eq!(none.page_theme, None);
+        assert_eq!(none.theme_light, "#f7ebf0");
     }
 
     #[test]

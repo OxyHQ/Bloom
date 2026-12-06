@@ -1104,7 +1104,7 @@ dependencies {{
         }
     }
     let res = android.join("app/src/main/res");
-    let splash = package.manifest.app.splash.clone().unwrap_or_else(|| "#FFFFFF".into());
+    let (splash, splash_night) = launch_colors(&package.manifest.app);
     write(
         &res.join("values/strings.xml"),
         &format!(
@@ -1116,6 +1116,17 @@ dependencies {{
         &res.join("values/colors.xml"),
         &format!("<resources>\n  <color name=\"splash_background\">{splash}</color>\n</resources>\n"),
     )?;
+    // The dark scheme's launch background, so the app starts in the colour of the scheme the device is in (the day-night theme picks it up).
+    let night = res.join("values-night/colors.xml");
+    match splash_night {
+        Some(dark) => write(
+            &night,
+            &format!("<resources>\n  <color name=\"splash_background\">{dark}</color>\n</resources>\n"),
+        )?,
+        None => {
+            let _ = std::fs::remove_file(&night);
+        }
+    }
     let splash_image = match &package.manifest.app.splash_image {
         Some(image) => {
             let to = res.join("drawable-xxhdpi/splash_image.png");
@@ -1140,6 +1151,37 @@ dependencies {{
     write_fonts(layout.resolve("@oxy.so/bloom"), &android.join("app/src/main/assets"))?;
     write(&android.join(".gitignore"), "*\n")?;
     Ok(())
+}
+
+/// The launch background in each scheme: `splash:`, else the app's own colour (`colorPreset:`: its page background, the dark one in the night resources), else white.
+fn launch_colors(app: &bloom_lang::package::AppSettings) -> (String, Option<String>) {
+    let preset = app.color_preset.as_deref().and_then(bloom_lang::preset_pages::page);
+    let light = app
+        .splash
+        .clone()
+        .or_else(|| preset.map(|p| p.background[0].to_uppercase()))
+        .unwrap_or_else(|| "#FFFFFF".into());
+    let night = match (&app.splash, preset) {
+        (None, Some(page)) => Some(page.background[1].to_uppercase()),
+        _ => None,
+    };
+    (light, night)
+}
+
+#[cfg(test)]
+mod launch_tests {
+    use super::*;
+    use bloom_lang::package::AppSettings;
+
+    #[test]
+    fn the_launch_screen_is_the_apps_own_colour_in_each_scheme() {
+        let blue = AppSettings { color_preset: Some("blue".into()), ..AppSettings::default() };
+        assert_eq!(launch_colors(&blue), ("#E3EFFF".into(), Some("#000F1E".into())));
+        // `splash:` names one colour for both: it wins.
+        let named = AppSettings { splash: Some("#101820".into()), ..blue };
+        assert_eq!(launch_colors(&named), ("#101820".into(), None));
+        assert_eq!(launch_colors(&AppSettings::default()), ("#FFFFFF".into(), None));
+    }
 }
 
 // ---- driving it ----------------------------------------------------------------

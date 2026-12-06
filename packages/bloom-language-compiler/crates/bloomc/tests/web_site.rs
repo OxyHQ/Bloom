@@ -72,6 +72,24 @@ fn an_app_that_says_nothing_still_gets_theme_colours_and_a_manifest() {
     fs::remove_dir_all(dir).unwrap();
 }
 
+/// `App(colorPreset:)` is the page's colour before the app runs: the browser's chrome, the manifest and what the page paints on a first visit are the preset's.
+#[test]
+fn the_apps_own_colour_is_painted_before_the_app_runs() {
+    let (dir, app) = new_app("preset");
+    let manifest = fs::read_to_string(app.join("Package.bloom")).unwrap();
+    let with = manifest.replacen("  dependencies: [", "  app: App(colorPreset: .gemies),\n  dependencies: [", 1);
+    assert_ne!(with, manifest);
+    fs::write(app.join("Package.bloom"), with).unwrap();
+    let dist = build(&app);
+    let html = fs::read_to_string(dist.join("index.html")).unwrap();
+    assert!(html.contains("name=\"theme-color\" content=\"#d5f8c6\" media=\"(prefers-color-scheme: light)\""), "{html}");
+    assert!(html.contains("name=\"theme-color\" content=\"#001200\" media=\"(prefers-color-scheme: dark)\""), "{html}");
+    assert!(html.contains(r##"||'{"recipe":{"preset":"gemies"},"bg":["#d5f8c6","#001200"],"fg":["#062103","#d5f8c6"]}'"##), "{html}");
+    let webmanifest = fs::read_to_string(dist.join("manifest.webmanifest")).unwrap();
+    assert!(webmanifest.contains("#d5f8c6"), "{webmanifest}");
+    fs::remove_dir_all(dir).unwrap();
+}
+
 /// `App(…)` and `public/` give the page its head, its manifest, its icons and its files, as they are.
 #[test]
 fn the_head_the_manifest_the_icons_and_public_come_from_the_package() {

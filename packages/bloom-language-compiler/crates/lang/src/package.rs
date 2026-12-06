@@ -150,6 +150,10 @@ pub struct AppSettings {
     /// `themeColorDark:`: the same under a dark colour scheme; by default `themeColor:` where
     /// given, else the theme's dark page background.
     pub theme_color_dark: Option<String>,
+    /// `colorPreset:`: the app's own colour (`.blue`, `"forest-fire"`), the preset its root view names with `.colorPreset`, said where the page and the
+    /// launch screen can paint it before the app runs: the web page's background and text in each scheme, `theme-color`, the Android splash in both.
+    /// The name as the engine knows it (`forest-fire`).
+    pub color_preset: Option<String>,
     /// `url:`: where the app is served from on the web, an `https` address (`"https://gemies.ai"`).
     /// With it the page names its canonical address and the Open Graph card its image.
     pub url: Option<String>,
@@ -1492,6 +1496,25 @@ impl Eval<'_> {
         self.target_rest(TargetKind::Module, args, Some((name.to_string(), name_span)), span, "module")
     }
 
+    /// `colorPreset:`: a preset of Bloom's, as the token (`.blue`, `.forestFire`) or its name (`"forest-fire"`).
+    fn color_preset(&mut self, v: Spanned) -> Option<String> {
+        let written = match &v.value {
+            Value::Call { name, member: true, args: None } => Some(name.clone()),
+            Value::Str(s) => Some(s.clone()),
+            _ => None,
+        };
+        let known = written.as_deref().and_then(crate::preset_pages::name_of);
+        if known.is_none() {
+            self.error(
+                Diagnostic::error("B0811", v.span, "`colorPreset:` is one of Bloom's colour presets")
+                    .label("such as `colorPreset: .blue`")
+                    .help("write a preset of the colorPreset tokens, such as `.blue` or `.forestFire`")
+                    .toolchain(SPEC),
+            );
+        }
+        known.map(str::to_string)
+    }
+
     /// `App(id:version:build:displayName:schemes:links:icon:adaptiveIcon:splash:splashImage:permissions:)`.
     fn app(&mut self, value: Spanned) -> Option<AppSettings> {
         if !matches!(&value.value, Value::Call { name, member: false, .. } if name == "App") {
@@ -1518,6 +1541,7 @@ impl Eval<'_> {
             "lang",
             "themeColor",
             "themeColorDark",
+            "colorPreset",
             "url",
             "fonts",
             "resources",
@@ -1555,6 +1579,9 @@ impl Eval<'_> {
             url,
             ..AppSettings::default()
         };
+        if let Some(v) = self.take(&mut args, "colorPreset") {
+            settings.color_preset = self.color_preset(v);
+        }
         if let Some(v) = self.take(&mut args, "adaptiveIcon") {
             settings.adaptive_icon = self.adaptive_icon(v);
         }
@@ -2541,6 +2568,22 @@ let package = Package(
         assert_eq!(errors(&bad), ["B0811: `.compose` is not a native compilation of a module"]);
         let tests = MENTION.replace(r#".tests("PostsTests","#, r#".tests("PostsTests", native: .island,"#);
         assert_eq!(errors(&tests), ["B0811: `.tests` has no argument `native:`"]);
+    }
+
+    #[test]
+    fn the_apps_own_colour_is_a_preset_of_blooms() {
+        let with = |value: &str| {
+            parse(
+                &format!(r#"let package = Package(name: "Demo", app: App(colorPreset: {value}), targets: [.app("Demo")])"#),
+                "Package.bloom",
+            )
+        };
+        assert_eq!(with(".blue").unwrap().app.color_preset.as_deref(), Some("blue"));
+        assert_eq!(with(".forestFire").unwrap().app.color_preset.as_deref(), Some("forest-fire"));
+        assert_eq!(with(r#""forest-fire""#).unwrap().app.color_preset.as_deref(), Some("forest-fire"));
+        let bad = with(".nowhere").unwrap_err();
+        assert_eq!(bad[0].code, "B0811");
+        assert!(bad[0].message.contains("colour presets"), "{}", bad[0].message);
     }
 
     #[test]

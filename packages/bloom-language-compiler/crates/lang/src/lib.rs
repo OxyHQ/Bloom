@@ -35,6 +35,7 @@ pub mod modules;
 pub mod native;
 pub mod nested;
 pub mod package;
+pub mod preset_pages;
 mod parser;
 pub mod portable_composer;
 pub mod refresh;

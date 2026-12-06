@@ -287,9 +287,13 @@ function pageTheme(html: HTMLElement): PageTheme {
 function syncThemeColor(page: PageTheme): void {
   const head = globalThis.document?.head;
   if (!head) return;
+  // Its own entries from an earlier colour of the page go; with a colour of the app's own the page's (`App(themeColor:)`, the build's colour of
+  // `App(colorPreset:)`) give way to it too, as Bloom's `applyDocumentTheme` does. An app that names none keeps what its manifest said.
   for (const stale of Array.from(head.querySelectorAll('meta[data-bloom-theme-color]')))
     stale.remove();
   if (!page.bg) return;
+  for (const authored of Array.from(head.querySelectorAll('meta[name="theme-color"]')))
+    authored.remove();
   const add = (content: string, media?: string) => {
     const meta = globalThis.document.createElement('meta');
     meta.setAttribute('name', 'theme-color');

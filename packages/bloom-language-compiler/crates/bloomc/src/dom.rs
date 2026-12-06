@@ -128,12 +128,13 @@ pub fn index_html(site: &Site) -> String {
 /// [`index_html`] with `scripts` where the entry's `<script>` is (`bloom dev web`'s, which loads the
 /// page's modules one by one).
 pub(crate) fn index_html_with(site: &Site, scripts: &str) -> String {
+    let prepaint = PREPAINT.replace("/*DEFAULT*/'null'", &format!("'{}'", site.page_theme.as_deref().unwrap_or("null")));
     let title = escape(&site.name);
     let base = &site.base;
     let lang = escape(&site.lang);
     let head = site.head();
     format!(
-        "<!doctype html>\n<html lang=\"{lang}\"><head><meta charset=\"utf-8\"><base href=\"{base}\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><title>{title}</title>\n{head}<link rel=\"stylesheet\" href=\"{base}bloom.css\"><script>{PREPAINT}</script><script>{BOOT_GUARD}</script>{scripts}</head><body><div id=\"bloom-connection\" role=\"status\" aria-live=\"polite\" aria-atomic=\"true\"></div><div id=\"root\" style=\"height:100%\"></div><noscript>This app needs JavaScript.</noscript></body></html>\n"
+        "<!doctype html>\n<html lang=\"{lang}\"><head><meta charset=\"utf-8\"><base href=\"{base}\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><title>{title}</title>\n{head}<link rel=\"stylesheet\" href=\"{base}bloom.css\"><script>{prepaint}</script><script>{BOOT_GUARD}</script>{scripts}</head><body><div id=\"bloom-connection\" role=\"status\" aria-live=\"polite\" aria-atomic=\"true\"></div><div id=\"root\" style=\"height:100%\"></div><noscript>This app needs JavaScript.</noscript></body></html>\n"
     )
 }
 
@@ -143,8 +144,8 @@ pub(crate) const APPLICATION_CSS: &str = include_str!("dom/application.css");
 /// What a page shows when its entry fails to load or throws before anything is drawn: a line of text, never a blank page.
 /// What the page painted last time, before anything else: the page's background and text, and its scheme when the app chose one, from what the runtime saved
 /// (`dom/theme-prepaint.ts`' `PAGE_THEME_KEY`, written by `dom/theme.ts`), as a `<style id="bloom-prepaint">` that sits after the stylesheet and goes
-/// when the app's first frame is drawn (`releasePrepaint`). Nothing saved (a first visit, no storage): nothing is written and the stylesheet's colour shows.
-const PREPAINT: &str = "(function(){try{var t=JSON.parse(localStorage.getItem('bloom.page-theme')||'null');if(!t||typeof t!=='object')return;var c='';function ok(v){return typeof v==='string'&&/^[#a-z0-9(),. %\\/-]+$/i.test(v)}if(t.bg&&t.fg&&ok(t.bg[0])&&ok(t.bg[1])&&ok(t.fg[0])&&ok(t.fg[1]))c+=':root{--background:light-dark('+t.bg[0]+','+t.bg[1]+');--foreground:light-dark('+t.fg[0]+','+t.fg[1]+')}';if(t.scheme==='light'||t.scheme==='dark')c+=':root{color-scheme:'+t.scheme+'}';if(!c)return;var s=document.createElement('style');s.id='bloom-prepaint';s.textContent=c;document.head.appendChild(s)}catch(e){}})();";
+/// when the app's first frame is drawn (`releasePrepaint`). Nothing saved (a first visit, no storage): the app's own colour that `App(colorPreset:)` names, else nothing is written and the stylesheet's colour shows.
+const PREPAINT: &str = "(function(){try{var t;try{t=JSON.parse(localStorage.getItem('bloom.page-theme')||/*DEFAULT*/'null')}catch(e){t=JSON.parse(/*DEFAULT*/'null')}if(!t||typeof t!=='object')return;var c='';function ok(v){return typeof v==='string'&&/^[#a-z0-9(),. %\\/-]+$/i.test(v)}if(t.bg&&t.fg&&ok(t.bg[0])&&ok(t.bg[1])&&ok(t.fg[0])&&ok(t.fg[1]))c+=':root{--background:light-dark('+t.bg[0]+','+t.bg[1]+');--foreground:light-dark('+t.fg[0]+','+t.fg[1]+')}';if(t.scheme==='light'||t.scheme==='dark')c+=':root{color-scheme:'+t.scheme+'}';if(!c)return;var s=document.createElement('style');s.id='bloom-prepaint';s.textContent=c;document.head.appendChild(s)}catch(e){}})();";
 
 const BOOT_GUARD: &str = "(function(){function fail(){var r=document.getElementById('root');if(r&&!r.firstChild){var m=document.createElement('p');m.setAttribute('role','alert');m.style.cssText='font:16px system-ui,sans-serif;padding:24px;text-align:center';m.textContent='The app could not start. Reload the page to try again.';r.appendChild(m);}var c=document.getElementById('bloom-connection');if(c)c.textContent='The app could not start.';}window.addEventListener('error',function(e){var t=e.target;if((t&&t.tagName==='SCRIPT')||(document.getElementById('root')&&!document.getElementById('root').firstChild))fail();},true);window.addEventListener('unhandledrejection',function(){var r=document.getElementById('root');if(r&&!r.firstChild)fail();});})();";
 
@@ -704,6 +705,17 @@ mod tests {
 
     /// The page paints the colour it saved last time before any script runs: the head script reads the runtime's key and writes the runtime's style,
     /// after the stylesheet so its variables win, and before the entry.
+    /// A browser that has saved nothing of the app's colour paints the one `App(colorPreset:)` names, in the same format the runtime saves.
+    #[test]
+    fn the_page_prepaints_the_apps_own_colour_on_a_first_visit() {
+        let mut site = Site::plain("Demo", "/");
+        let plain = index_html_with(&site, "");
+        assert!(plain.contains("localStorage.getItem('bloom.page-theme')||'null'"), "{plain}");
+        site.page_theme = Some(r##"{"recipe":{"preset":"blue"},"bg":["#e3efff","#000f1e"],"fg":["#001d33","#e3efff"]}"##.into());
+        let page = index_html_with(&site, "");
+        assert!(page.contains(r##"||'{"recipe":{"preset":"blue"},"bg":["#e3efff","#000f1e"],"fg":["#001d33","#e3efff"]}'"##), "{page}");
+    }
+
     #[test]
     fn the_page_prepaints_what_the_runtime_saved() {
         let theme = include_str!("../../../../bloom-language/src/dom/theme-prepaint.ts");
