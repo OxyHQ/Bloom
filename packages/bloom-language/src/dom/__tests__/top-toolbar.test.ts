@@ -144,3 +144,37 @@ test('the soft scroll edge is a smoothstep in the safe areas, on a touch window 
     /@media \(pointer: fine\) \{[^@]*data-scroll-edge="soft"[^@]*linear-gradient\(#000, #000\)/,
   );
 });
+
+test('a content top toolbar is the app view across the row, with no heading role, and the stylesheet draws it without islands or veil', async () => {
+  const header = document.createElement('div');
+  header.className = 'drawer-header';
+  header.append(Button('Search'), Button('Catalog'), Button('New'));
+  const bar = m$presentation(TopToolbar(header as never), 'content');
+  const panel = m$topToolbarPlacement(
+    m$topToolbar(ScrollView(Text('Chat 0')), m$scrollEdge(bar, 'softToolbar')),
+    'overlay',
+  );
+  document.body.append(panel);
+  await Promise.resolve();
+  const toolbar = panel.querySelector<HTMLElement>('header')!;
+  expect(toolbar.dataset.presentation).toBe('content');
+  // The view is in the bar as it is: its three buttons in one place, under a title element that is not a heading.
+  const title = toolbar.querySelector<HTMLElement>('.bl-top-toolbar-title')!;
+  expect(title.contains(header)).toBe(true);
+  expect(title.hasAttribute('role')).toBe(false);
+  expect(toolbar.querySelector('[role=heading]')).toBeNull();
+  expect(header.querySelectorAll('button')).toHaveLength(3);
+  expect(toolbar.dataset.scrollEdge).toBe('softToolbar');
+  // Turning it back into a floating bar gives the heading back.
+  m$presentation(bar, 'floating');
+  expect(title.getAttribute('role')).toBe('heading');
+  panel.remove();
+  const css = (await import('../styles.generated')).STYLESHEET;
+  // (The stylesheet is minified: the quotes of an attribute value may be gone.)
+  expect(css).toMatch(
+    /\.bl-top-toolbar\[data-presentation=\\?"?content\\?"?\] \.bl-top-toolbar-title\{/,
+  );
+  expect(css).toMatch(
+    /\.bl-top-toolbar\[data-presentation=\\?"?content\\?"?\]::before\{display:none/,
+  );
+});

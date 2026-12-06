@@ -186,14 +186,14 @@ export function Button(...content: Child[]): BloomElement {
     e.classList.toggle('bl-surface', glass);
     // A plain button draws no material of its own: its glyph or label sits on what is under it (the material would paint the page's colour behind it).
     e.classList.toggle('bl-material', v !== 'plain');
-    // A button on glass is at the input's size, whatever its chain says (`render.tsx`), unless it asks for the large one.
-    setSize(glass && size !== 'lg' ? 'md' : size);
+    // A button on glass is at the input's size, whatever its chain says (`render.tsx`), unless it asks for the large one or the extra large one.
+    setSize(glass && size !== 'lg' && size !== 'xl' ? 'md' : size);
     if (!toned) setTone(v === 'glass' ? 'neutral' : 'accent');
     else needPaint?.(style, tone);
   };
   const sized = (v: string) => {
     size = v;
-    if (!glass || v === 'lg') setSize(v);
+    if (!glass || v === 'lg' || v === 'xl') setSize(v);
     else setSize('md');
   };
   setSize('md');
@@ -220,6 +220,9 @@ export function Button(...content: Child[]): BloomElement {
         bind(v, setTone);
       },
       shape: (v: Value<string>) => bindClass(e, 'bl-shape-', v),
+      // `.iconOnly()`: the button's glyph is its size's (`docs/control-sizing.mdx`), whatever view draws it (a view of the program that holds an icon).
+      iconOnly: (v: Value<boolean> = true) =>
+        bind(v, (only) => e.classList.toggle('bl-button-icon-only', !!only)),
       loading: (v: Value<boolean>) =>
         bind(v, (on) => {
           e.toggleAttribute('aria-busy', !!on);

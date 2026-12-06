@@ -75,7 +75,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("BottomToolbar", &["presentation", "toolbar", "pinning", "scrollEdge", "ignoresSafeArea", "contentMargins", "testID", "id"]),
     ("Breadcrumb", &["size", "collapses", "separatorView", "labels"]),
     ("BreadcrumbItem", &["size", "icon", "prefix", "link", "active", "disabled", "hoverMenu"]),
-    ("Button", &["style", "shape", "size", "tint", "disabled", "loading", "pressed", "link", "lines", "underline", "colors", "linkTone", "inverted", "density", "iconSize", "stopPropagation", "loadingIndicator", "decoration", "hoverForeground"]),
+    ("Button", &["style", "shape", "size", "tint", "disabled", "loading", "pressed", "link", "lines", "underline", "colors", "linkTone", "inverted", "density", "iconSize", "stopPropagation", "loadingIndicator", "decoration", "hoverForeground", "iconOnly"]),
     ("ButtonGroup", &["axis", "size", "dividers", "separated"]),
     ("Calendar", &["bounds", "unavailable", "weekStart", "locale", "initialMonth", "labels"]),
     ("CalendarView", &["density", "month"]),

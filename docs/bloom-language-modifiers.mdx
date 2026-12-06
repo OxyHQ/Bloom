@@ -1279,7 +1279,7 @@ The page's scroll offset, when the top toolbar is not in a Bloom `Screen`.
 - Signature: `.presentation(value: TopToolbarPresentation)`
 - Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar), [settings](bloom-language-nodes.mdx#settings), [bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar), [chatTopToolbar](bloom-language-nodes.mdx#chattoptoolbar)
 - Narrower on: [settings](bloom-language-nodes.mdx#settings) ([settingsPresentation](bloom-language-tokens.mdx#settingspresentation)), [bottomToolbar](bloom-language-nodes.mdx#bottomtoolbar) ([settingsPresentation](bloom-language-tokens.mdx#settingspresentation))
-- `topToolbarPresentation` tokens: `'floating'`, `'bar'`, `'navigation'`
+- `topToolbarPresentation` tokens: `'floating'`, `'bar'`, `'navigation'`, `'content'`
 
 ### `topToolbar`
 
@@ -2210,7 +2210,7 @@ The size every control inside takes when it names none (Bloom's control rungs).
 - Parameters: [controlSize](bloom-language-tokens.mdx#controlsize)
 - Signature: `.controlSize(value: ControlSize)`
 - Taken by: every node (universal)
-- `controlSize` tokens: `'xs'`, `'sm'`, `'md'`, `'lg'`
+- `controlSize` tokens: `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
 
 ### `buttonStyle`
 
@@ -2818,12 +2818,12 @@ It can be moved, and take a moved tab's place (with the strip's `.onReorder()`).
 
 ### `iconOnly`
 
-Only its icon shows; its label still names it.
+Its content is one glyph: a circle or square the size's own, the glyph sized by the size table (a label-less button says so, never by guess).
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
-- Signature: `.iconOnly()`
-- Taken by: [tabItem](bloom-language-nodes.mdx#tabitem), [socialButton](bloom-language-nodes.mdx#socialbutton), [listingHeaderAction](bloom-language-nodes.mdx#listingheaderaction), [followButton](bloom-language-nodes.mdx#followbutton)
+- Signature: `.iconOnly(value?: boolean)`
+- Taken by: [button](bloom-language-nodes.mdx#button), [tabItem](bloom-language-nodes.mdx#tabitem), [socialButton](bloom-language-nodes.mdx#socialbutton), [listingHeaderAction](bloom-language-nodes.mdx#listingheaderaction), [followButton](bloom-language-nodes.mdx#followbutton)
 
 ### `dragTranslation`
 

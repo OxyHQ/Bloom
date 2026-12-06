@@ -414,34 +414,36 @@ const pickers: ParityCase[] = [
       />
     ),
   })),
-  ...ENUMS.controlSize.map((size) => ({
-    name: `PlacePicker ${size}, disabled, named`,
-    language: () =>
-      toElement(
-        L.PlacePicker('Address', [null, setPlace], {
-          results: [],
-          placeholder: 'Search',
-        })
-          .query(['', setQuery])
-          .size(size)
-          .disabled()
-          .label('Delivery address'),
+  ...ENUMS.controlSize
+    .filter((size) => size !== 'xl')
+    .map((size) => ({
+      name: `PlacePicker ${size}, disabled, named`,
+      language: () =>
+        toElement(
+          L.PlacePicker('Address', [null, setPlace], {
+            results: [],
+            placeholder: 'Search',
+          })
+            .query(['', setQuery])
+            .size(size)
+            .disabled()
+            .label('Delivery address'),
+        ),
+      bloom: () => (
+        <PlacePicker
+          label="Address"
+          value={null}
+          onValueChange={setPlace}
+          query=""
+          onQueryChange={setQuery}
+          results={[]}
+          placeholder="Search"
+          size={size}
+          disabled
+          accessibilityLabel="Delivery address"
+        />
       ),
-    bloom: () => (
-      <PlacePicker
-        label="Address"
-        value={null}
-        onValueChange={setPlace}
-        query=""
-        onQueryChange={setQuery}
-        results={[]}
-        placeholder="Search"
-        size={size}
-        disabled
-        accessibilityLabel="Delivery address"
-      />
-    ),
-  })),
+    })),
 ];
 
 export const PLACE_CASES: ParityCase[] = [

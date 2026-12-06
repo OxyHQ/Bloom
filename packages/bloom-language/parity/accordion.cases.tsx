@@ -53,15 +53,17 @@ export const ACCORDION_CASES: readonly ParityCase[] = [
       </Accordion>
     ),
   },
-  ...ENUMS.controlSize.map((size) => ({
-    name: `a ${size} accordion, one open`,
-    language: () => toElement(L.Accordion(['shipping', set], ...items()).size(size)),
-    bloom: () => (
-      <Accordion value="shipping" onValueChange={set} size={size}>
-        {bloomItems()}
-      </Accordion>
-    ),
-  })),
+  ...ENUMS.controlSize
+    .filter((size) => size !== 'xl')
+    .map((size) => ({
+      name: `a ${size} accordion, one open`,
+      language: () => toElement(L.Accordion(['shipping', set], ...items()).size(size)),
+      bloom: () => (
+        <Accordion value="shipping" onValueChange={set} size={size}>
+          {bloomItems()}
+        </Accordion>
+      ),
+    })),
   {
     name: 'several open, Bloom’s spring (its default), padded',
     language: () =>

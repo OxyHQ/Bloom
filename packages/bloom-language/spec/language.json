@@ -530,7 +530,7 @@
       "error",
       "info"
     ],
-    "controlSize": ["xs", "sm", "md", "lg"],
+    "controlSize": ["xs", "sm", "md", "lg", "xl"],
     "glassMaterial": ["regular", "clear"],
     "glassTransition": ["matchedGeometry", "materialize"],
     "buttonStyle": ["solid", "subtle", "outline", "plain", "glass", "glassProminent"],
@@ -571,7 +571,7 @@
       "bottom-leading",
       "bottom-trailing"
     ],
-    "topToolbarPresentation": ["floating", "bar", "navigation"],
+    "topToolbarPresentation": ["floating", "bar", "navigation", "content"],
     "settingsPresentation": ["bar", "floating"],
     "topToolbarTone": ["default", "onImage"],
     "scrimFalloff": ["smooth", "linear"],
@@ -2777,7 +2777,8 @@
         "stopPropagation",
         "loadingIndicator",
         "decoration",
-        "hoverForeground"
+        "hoverForeground",
+        "iconOnly"
       ],
       "densities": ["default", "compact"],
       "size": "controlSize",

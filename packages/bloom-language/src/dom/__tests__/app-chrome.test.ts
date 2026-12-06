@@ -65,6 +65,47 @@ describe('the tab bar', () => {
     dispose();
   });
 
+  it('marks a tab with a dot or a count and names it, the glyph in front filled', async () => {
+    const marked = [
+      { route: { kind: 'home' }, title: 'Home', icon: 'home' },
+      {
+        route: { kind: 'chat' },
+        title: 'Chat',
+        icon: 'chat',
+        marker: { count: 0, tone: 'accent' },
+      },
+      {
+        route: { kind: 'home' },
+        title: 'Alerts',
+        icon: 'home',
+        marker: { count: 120, tone: 'danger' },
+      },
+    ];
+    const dispose = mount(
+      (() =>
+        m$tabBarStyle(
+          navigationRoot(marked, [], undefined, (route: string) => VStack(Text(route))),
+          'bare',
+        )) as never,
+      document.body,
+    );
+    await settle();
+    const buttons = [...document.querySelectorAll<HTMLElement>('.bl-bottom-tab')];
+    // A tab with no badge draws none; one with a badge is announced as having new activity, or its count (99+ past 99).
+    expect(buttons[0]!.querySelector('.bl-bottom-tab-badge')).toBeNull();
+    expect(buttons[0]!.getAttribute('aria-label')).toBe('Home');
+    expect(buttons[1]!.getAttribute('aria-label')).toBe('Chat, New activity');
+    const dot = buttons[1]!.querySelector<HTMLElement>('.bl-bottom-tab-badge')!;
+    expect(dot.hasAttribute('data-count')).toBe(false);
+    expect(dot.dataset.tone).toBe('accent');
+    expect(dot.getAttribute('aria-hidden')).toBe('true');
+    expect(buttons[2]!.getAttribute('aria-label')).toBe('Alerts, 99+ new');
+    const count = buttons[2]!.querySelector<HTMLElement>('.bl-bottom-tab-badge')!;
+    expect(count.textContent).toBe('99+');
+    expect(count.dataset.tone).toBe('danger');
+    dispose();
+  });
+
   it('steps aside while the screen in front replaces it, and returns with the next one', async () => {
     const dispose = mount(
       (() =>

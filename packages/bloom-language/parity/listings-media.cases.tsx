@@ -175,13 +175,15 @@ const media: ParityCase[] = [
     bloom: () => <FollowButton following={false} onFollowChange={set} material={material} />,
   })),
   ...[0, 1, 50, 100].flatMap((score) =>
-    ENUMS.controlSize.map((size) => ({
-      name: `TrustBadge score ${score}, ${size}`,
-      language: () => toElement(L.TrustBadge(score).size(size)),
-      bloom: () => <TrustBadge score={score} size={size} />,
-      // Score 0 has no mark: an empty tree on the web (native keeps the provider's root view).
-      ...(score === 0 ? { drawsNothing: ['web'] as const } : {}),
-    })),
+    ENUMS.controlSize
+      .filter((size) => size !== 'xl')
+      .map((size) => ({
+        name: `TrustBadge score ${score}, ${size}`,
+        language: () => toElement(L.TrustBadge(score).size(size)),
+        bloom: () => <TrustBadge score={score} size={size} />,
+        // Score 0 has no mark: an empty tree on the web (native keeps the provider's root view).
+        ...(score === 0 ? { drawsNothing: ['web'] as const } : {}),
+      })),
   ),
   {
     name: 'TrustBadge at the default size, a fractional score',

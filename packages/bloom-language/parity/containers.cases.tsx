@@ -408,11 +408,13 @@ const rows: ParityCase[] = [
       />
     ),
   },
-  ...ENUMS.controlSize.map((size) => ({
-    name: `Row size ${size}`,
-    language: () => toElement(C.Row('Inbox').subtitle('12 unread').size(size)),
-    bloom: () => <Item title="Inbox" subtitle="12 unread" size={size} />,
-  })),
+  ...ENUMS.controlSize
+    .filter((size) => size !== 'xl')
+    .map((size) => ({
+      name: `Row size ${size}`,
+      language: () => toElement(C.Row('Inbox').subtitle('12 unread').size(size)),
+      bloom: () => <Item title="Inbox" subtitle="12 unread" size={size} />,
+    })),
   {
     name: 'Row pressable, named',
     language: () => toElement(C.Row('Settings').onPress(onPress).label('Open settings')),
@@ -818,11 +820,13 @@ const admonitions: ParityCase[] = [
     language: () => toElement(C.Admonition(L.Text('Saved to your library.')).style(style)),
     bloom: () => <Admonition type={style}>Saved to your library.</Admonition>,
   })),
-  ...ENUMS.controlSize.map((size) => ({
-    name: `Admonition size ${size}`,
-    language: () => toElement(C.Admonition(L.Text('Saved.')).size(size)),
-    bloom: () => <Admonition size={size}>Saved.</Admonition>,
-  })),
+  ...ENUMS.controlSize
+    .filter((size) => size !== 'xl')
+    .map((size) => ({
+      name: `Admonition size ${size}`,
+      language: () => toElement(C.Admonition(L.Text('Saved.')).size(size)),
+      bloom: () => <Admonition size={size}>Saved.</Admonition>,
+    })),
   {
     name: 'Admonition with an action, composed',
     language: () =>

@@ -98,6 +98,9 @@ function accepts(node, param) {
   return { set, sets: [set], tokens: [], opacity: AT_OPACITY.has(set) };
 }
 
+/** Token sets that hold a token only the new Bloom has: the React kit (the oracle) has no `xl` control size and no `content` presentation. */
+const LANGUAGE_ONLY = { controlSize: ['xl'], topToolbarPresentation: ['content'] };
+
 /** The strings a parameter takes, as a type over `S`. */
 function typeOf({ sets, tokens, opacity }) {
   const parts = [
@@ -155,7 +158,10 @@ function checksOf(label, node, params, member, { inUniversal, own, probe }) {
     // A parameter that takes points takes a number the view computes besides its tokens; one
     // that takes numbers takes its own numbers (\`1 | 2 | 3\`), never a free one.
     const check = points.has(param) ? 'OkPoints' : numbers.has(param) ? 'OkNumbers' : 'Ok';
-    lines.push(`  Expect<${JSON.stringify(name)}, ${check}<${at}, ${typeOf(want)}>>,`);
+    // A token only the new Bloom has (\`xl\`, \`content\`) is not asked of a parameter the React kit's own types give.
+    const held = want.sets.some((set) => set in LANGUAGE_ONLY);
+    const expected = held ? `Held<${at}, ${typeOf(want)}>` : typeOf(want);
+    lines.push(`  Expect<${JSON.stringify(name)}, ${check}<${at}, ${expected}>>,`);
     probes.push({ label: name, ...probe(argumentsFor(params, index)), ...want });
     const app =
       APP_TOKEN[want.set] ??
@@ -284,6 +290,10 @@ type Lengths<F> = Signatures<F> extends infer T ? (T extends readonly unknown[] 
 type Lead<F> = Signatures<F> extends infer T ? (T extends readonly [infer E, unknown] ? E : never) : never;
 
 type IsAny<T> = 0 extends 1 & T ? true : false;
+/** The tokens only the new Bloom has. */
+type LanguageOnly = 'xl' | 'content';
+/** \`E\` without a language-only token the parameter \`P\` does not take. */
+type Held<P, E> = E extends LanguageOnly ? (E extends Extract<P, string> ? E : never) : E;
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 type Identical<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 /** A token parameter: not \`any\` or \`unknown\`, no free number, its strings exactly \`E\`. */
