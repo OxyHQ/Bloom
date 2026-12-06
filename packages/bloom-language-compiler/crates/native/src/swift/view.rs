@@ -480,6 +480,23 @@ impl Emitter<'_> {
         if ctor.as_deref() == Some("ErrorBoundary") && !self.decls.views.contains_key("ErrorBoundary") {
             return self.unsupported(e.span, "`ErrorBoundary` (a SwiftUI view cannot fail while it draws)");
         }
+        // `HoverCard(trigger) { card }`: a touch screen has no hover, so the card is never presented here (the DOM's, `hover-card.ts`), and
+        // the trigger is drawn alone, as the app draws it without the card. The card's view is never emitted, and the node's own modifiers
+        // (when it opens, where, whether it is bound) say nothing on a screen that never shows it.
+        if ctor.as_deref() == Some("HoverCard")
+            && !self.decls.views.contains_key("HoverCard")
+            && let ExprKind::Call(call) = &chain.base.kind
+            && let Some(trigger) = call.args.first()
+        {
+            let mut out = self.view_arg(&trigger.value, indent);
+            for (name, call, span) in &chain.mods {
+                if nodes::is_own("HoverCard", &name.name) || matches!(name.name.as_str(), "label" | "testID" | "id") {
+                    continue;
+                }
+                out.push_str(&self.modifier(name, call, *span, indent, false));
+            }
+            return out;
+        }
         let base = self.view_base(chain.base, ctor.as_deref(), indent);
         let (mut own, mut rest) = (Vec::new(), Vec::new());
         // A Bloom border and adjacent corner describe one shape. SwiftUI propagates

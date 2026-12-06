@@ -6087,6 +6087,26 @@ impl<'a> Emitter<'a> {
         {
             return Some(self.view_stmt(&a.value, indent, outer));
         }
+        // `HoverCard(trigger) { card }`: a touch screen has no hover, so the card is never presented here (the DOM's, `hover-card.ts`), and
+        // the trigger is drawn alone, as the app draws it without the card: the card's view is never composed, so a feed of posts builds none.
+        // Its own modifiers (when it opens, where, whether it is bound) say nothing on a screen that never shows it; any other modifier
+        // would be applied to a box the trigger does not have, and is reported.
+        if chain.name == "HoverCard"
+            && !self.decls.views.contains_key("HoverCard")
+            && !self.is_local_view_fn("HoverCard")
+            && let Some(trigger) = chain.call.args.first()
+        {
+            const SAYS_NOTHING: &[&str] = &[
+                "presented", "openDelay", "closeDelay", "side", "align", "padded", "disabled", "label", "testID", "id",
+            ];
+            for (name, call) in &chain.mods {
+                if !SAYS_NOTHING.contains(name) {
+                    let what = format!("`.{name}` on `HoverCard` (which draws only its trigger here)");
+                    return Some(format!("{}{}\n", pad(indent), self.unsupported(call.callee.span, what)));
+                }
+            }
+            return Some(self.view_stmt(&trigger.value, indent, outer));
+        }
         // `Group { … }`: no view of its own (React's `Fragment`, render.tsx's `group`): its views,
         // where it is, as if they were there, so a modifier on it has no box to go on. Its screen
         // chrome (`.title`, `.toolbar`) is the screen's, as on any view.

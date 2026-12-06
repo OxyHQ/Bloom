@@ -1,0 +1,22 @@
+// A hover card is the DOM's: a touch screen has no hover, so Kotlin draws the trigger alone and never composes the card, whatever it is
+// bound to or says about its delays and side.
+public struct HoverCardTrigger: View {
+  let name: String
+  @State private var open = false
+
+  var body: some View {
+    VStack {
+      HoverCard(Text(name)) {
+        VStack {
+          Text("card of ")
+          Text(name)
+        }
+      }
+      .openDelay(.fast)
+      .side(.top)
+      .presented($open)
+      .label("Profile")
+      HoverCard(Button("Open") { open = true }, Text("never composed"))
+    }
+  }
+}
