@@ -34,16 +34,23 @@ fn a_list_destructure_reads_each_element() {
 }
 
 /// `typeof l.title === 'string' && l.title ? l.title : d` of a JSON record: the member's string,
-/// bound by name where it is tested.
+/// bound by name where it is tested. Outside a package the standard library's `JSONValue` is not in
+/// scope, so `title` stays a `Foreign` and its `.isEmpty` is TS's, which has none (it was written as
+/// it was, `undefined` at run time): the file is refused with the draft kept for reading, instead
+/// of migrated with a test that is always true.
 #[test]
 fn a_json_member_kind_test_binds_the_member() {
-    let bloom = module(
-        "titles",
-        "export function titles(items: Record<string, unknown>[]): string[] {\n\
+    let options = bloom_lang::Options { allow_ts_imports: true, ..Default::default() };
+    let ts = "import { Text } from '@oxy.so/bloom-language';\n\nexport const Label = () => Text('x');\n\n\
+         export function titles(items: Record<string, unknown>[]): string[] {\n\
          \x20 return items.map((l: Record<string, unknown>) =>\n\
          \x20   typeof l.title === 'string' && l.title ? l.title : 'Untitled',\n\
-         \x20 );\n}\n",
-    );
+         \x20 );\n}\n";
+    let m = migrate(ts, "components/titles.tsx", &options);
+    assert_eq!(m.status, Status::Refused, "{:?}", m.bloom);
+    assert_eq!(m.reasons.len(), 1, "{:?}", m.reasons);
+    assert_eq!(m.reasons[0].code, "bloomc:B0601");
+    let bloom = m.bloom.unwrap_or_default();
     assert!(bloom.contains("if let title = l[\"title\"]?.string"), "{bloom}");
     assert!(bloom.contains("!title.isEmpty ? title : \"Untitled\""), "{bloom}");
 }

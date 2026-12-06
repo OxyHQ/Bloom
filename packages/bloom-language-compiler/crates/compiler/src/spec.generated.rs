@@ -65,7 +65,7 @@ pub const TOKEN_SETS: &[(&str, &[&str])] = &[
     ("physicalEdge", &["all", "top", "bottom", "horizontal", "vertical", "left", "right"]),
     ("edge", &["all", "horizontal", "vertical", "top", "bottom", "leading", "trailing", "left", "right"]),
     ("borderEdge", &["all", "top", "bottom", "leading", "trailing", "left", "right"]),
-    ("role", &["button", "link", "header", "image", "text", "none", "checkbox", "radio", "tab", "radiogroup", "tablist", "list", "alert", "progressbar", "imagebutton", "summary", "option", "listbox"]),
+    ("role", &["button", "link", "header", "image", "text", "none", "checkbox", "radio", "tab", "radiogroup", "tablist", "list", "alert", "progressbar", "imagebutton", "summary", "option", "listbox", "region"]),
     ("buttonShape", &["circle", "pill", "fit"]),
     ("fabShape", &["circle", "rounded", "squircle"]),
     ("linkTone", &["primary", "secondary", "text"]),

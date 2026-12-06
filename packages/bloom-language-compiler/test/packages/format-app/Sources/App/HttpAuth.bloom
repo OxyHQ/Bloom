@@ -1,0 +1,125 @@
+// `HTTPClient.authorizing` and `.whenUnauthorized` (stdlib/Bloom/HTTP.bloom): the `Authorization` value is
+// asked for on every request, and a 401 refreshes it once and sends the request again.
+public final class AuthSession {
+  public var token: String
+  /// The token a refresh leaves behind.
+  public var renewed: String
+  /// What the refresh answers.
+  public var refreshes: Bool
+  /// How many times the 401 hook ran.
+  public var refreshed: Int = 0
+  /// The verbs the authorizer was asked about.
+  public var asked: [String] = []
+  /// How long a refresh takes, in milliseconds.
+  public var delay: Int = 0
+
+  public init(token: String, renewed: String, refreshes: Bool) {
+    self.token = token
+    self.renewed = renewed
+    self.refreshes = refreshes
+  }
+}
+
+func authClient(_ base: String, _ session: AuthSession) -> HTTPClient {
+  HTTPClient(baseURL: URL.parse(base) ?? fatal())
+    .adding(header: "Authorization", value: "Bearer static")
+    .adding(header: "X-App", value: "mention")
+    .authorizing { request in
+      session.asked.append(request.method)
+      return session.token.isEmpty ? none : "Bearer \(session.token)"
+    }
+    .whenUnauthorized {
+      session.refreshed += 1
+      if session.delay > 0 { let _ = try? await sleep(for: .milliseconds(Double(session.delay))) }
+      if session.refreshes { session.token = session.renewed }
+      return session.refreshes
+    }
+}
+
+/// "status body" of a GET, or of the `HTTPError` it threw.
+public func authGet(_ base: String, _ session: AuthSession, _ path: String) async -> String {
+  do {
+    let response = try await authClient(base, session).send(.get, path)
+    return "\(response.status) \(response.text)"
+  } catch let failed as HTTPError {
+    return "\(failed.status) \(failed.body)"
+  } catch {
+    return "other \(error.localizedDescription)"
+  }
+}
+
+struct AuthPayload: Codable, Equatable {
+  let a: Int
+}
+
+struct AuthAck: Codable, Equatable {
+  let ok: String
+}
+
+/// A POST with a JSON body (sent again on a 401 as it was), the answer's `ok`.
+public func authPost(_ base: String, _ session: AuthSession, _ path: String) async -> String {
+  do {
+    let ack = try await authClient(base, session).post(path, body: AuthPayload(a: 1), encoding: AuthPayload.self, as: AuthAck.self)
+    return "200 \(ack.ok)"
+  } catch let failed as HTTPError {
+    return "\(failed.status) \(failed.body)"
+  } catch {
+    return "other \(error.localizedDescription)"
+  }
+}
+
+/// The chunks of a streamed GET joined, or the error.
+public func authStream(_ base: String, _ session: AuthSession, _ path: String) async -> String {
+  var joined = ""
+  do {
+    let _ = try await authClient(base, session).stream(.get, path) { chunk in joined += chunk }
+    return joined
+  } catch let failed as HTTPError {
+    return "\(failed.status) \(failed.body)"
+  } catch {
+    return "other \(error.localizedDescription)"
+  }
+}
+
+/// A client with no authorizer: its `Authorization` header is what it was given.
+public func authPlain(_ base: String, _ path: String) async -> String {
+  do {
+    let api = HTTPClient(baseURL: URL.parse(base) ?? fatal()).adding(header: "Authorization", value: "Bearer static")
+    let response = try await api.send(.get, path)
+    return response.text
+  } catch {
+    return "other \(error.localizedDescription)"
+  }
+}
+
+/// Equality: a copy that keeps the authorization is equal (a timeout restated, as it was), one with another header is not,
+/// and a client built anew has its own authorizer, so it is not equal either.
+public func authEquality(_ base: String, _ session: AuthSession) -> [Bool] {
+  let a = authClient(base, session)
+  let same = a.timeout(.seconds(30))
+  let other = a.adding(header: "X-Other", value: "1")
+  let built = authClient(base, session)
+  return [a == same, a == other, a == built, other.authorization === a.authorization]
+}
+
+func authFetch(_ api: HTTPClient, _ path: String) async -> String {
+  do {
+    let response = try await api.send(.get, path)
+    return "\(response.status) \(response.text)"
+  } catch let failed as HTTPError {
+    return "\(failed.status) \(failed.body)"
+  } catch {
+    return "other \(error.localizedDescription)"
+  }
+}
+
+/// Every path requested at once through one client (one authorization): what each answered, in order.
+public func authBurst(_ base: String, _ session: AuthSession, _ paths: [String]) async -> [String] {
+  let api = authClient(base, session)
+  let tasks = paths.map { path in Task.run { _ in await authFetch(api, path) } }
+  var answers: [String] = []
+  for job in tasks {
+    answers.append((try? await job.value()) ?? "cancelled")
+  }
+  return answers
+}

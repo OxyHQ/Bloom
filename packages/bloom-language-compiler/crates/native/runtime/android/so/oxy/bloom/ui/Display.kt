@@ -1,5 +1,6 @@
 // The display nodes the language draws in the page's own colours: `Skeleton`, `SkeletonGroup`,
-// `Badge`, `Chip` and `EmptyState` (Bloom's `Skeleton`, `Badge`, `Chip` and `EmptyState`).
+// `Badge`, `Chip` and `EmptyState` (Bloom's `Skeleton`, `Badge`, `Chip` and `EmptyState`), then the
+// bars and lines of a profile or an explore row: `StatBar`, `SplitBar`, `Sparkline` and `CappedChipRow`.
 package so.oxy.bloom.ui
 
 import androidx.compose.animation.core.LinearEasing
@@ -21,6 +22,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -31,12 +34,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -335,5 +341,388 @@ fun EmptyState(
       }
     }
     caption?.invoke()
+  }
+}
+
+// ---- StatBar ---------------------------------------------------------------------------------------
+
+/** The share of [max] that [value] fills, 0 to 1: a non-finite value or a non-positive max is empty. */
+internal fun meterFraction(value: Double, max: Double): Float {
+  if (!value.isFinite() || !max.isFinite() || max <= 0.0) return 0f
+  return (value.coerceIn(0.0, max) / max).toFloat()
+}
+
+/** The bar itself, Bloom's `Meter`: a capsule [track] with the [fill] over its leading [fraction] (a weight, no measuring). */
+@Composable
+private fun Meter(fraction: Float, thickness: Dp, fill: Color, track: Color, label: String, valueText: String) {
+  Row(
+    Modifier
+      .fillMaxWidth()
+      .height(thickness)
+      .clip(RoundedCornerShape(thickness / 2))
+      .background(track)
+      .semantics {
+        contentDescription = label
+        progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(fraction, 0f..1f)
+        stateDescription = valueText
+      },
+  ) {
+    if (fraction > 0f) Box(Modifier.weight(fraction).fillMaxHeight().background(fill))
+    if (fraction < 1f) Spacer(Modifier.weight(1f - fraction))
+  }
+}
+
+private val StatLabelFont = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, lineHeight = 15.6.sp)
+private val StatFooterFont = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 14.4.sp)
+private val StatPercentFont = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, lineHeight = 16.8.sp)
+
+/** The two values under a bar's ends: a weight each, the second aligned to the end. */
+@Composable
+private fun StatFooter(start: String, end: String) {
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(start, font = StatFooterFont, foreground = Colors.textTertiary, lines = 1, monospacedDigit = true, modifier = Modifier.weight(1f))
+    Text(end, font = StatFooterFont, foreground = Colors.textTertiary, lines = 1, monospacedDigit = true, textAlign = TextAlignment.end, modifier = Modifier.weight(1f))
+  }
+}
+
+/**
+ * `StatBar("Storage", used, 100.0)`: a labelled bar, [label] over a capsule filled [value] of [max]
+ * (the accent over a neutral rail by default: [tint] and [trackTint]), [thickness] high. [trailing] sits
+ * at the end of the label row (a trophy), [minLabel] and [maxLabel] under the ends of the range.
+ */
+@Composable
+fun StatBar(
+  label: String,
+  value: Double,
+  max: Double,
+  tint: Color? = null,
+  trackTint: Color? = null,
+  thickness: Dp = 6.dp,
+  trailing: (@Composable () -> Unit)? = null,
+  minLabel: String? = null,
+  maxLabel: String? = null,
+  modifier: Modifier = Modifier,
+) {
+  val fraction = meterFraction(value, max)
+  Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+      Text(label, font = StatLabelFont, weight = FontWeight.Medium, foreground = Colors.muted, lines = 1, modifier = Modifier.weight(1f))
+      if (trailing != null) Box(Modifier.padding(start = 16.dp)) { trailing() }
+    }
+    Meter(fraction, thickness, tint ?: Colors.primary, trackTint ?: Colors.popover, label, "${Math.round(fraction * 100)}%")
+    if (minLabel != null || maxLabel != null) StatFooter(minLabel ?: "", maxLabel ?: "")
+  }
+}
+
+/**
+ * `SplitBar("Flow", 62.0, "In 620", "Out 380")`: a capsule split at [percent] (0 to 100): the leading side
+ * [tint], the rest [trackTint], the whole percentage bold at the end of the label row, the two values under the ends.
+ */
+@Composable
+fun SplitBar(
+  label: String,
+  percent: Double,
+  leftValue: String,
+  rightValue: String,
+  tint: Color? = null,
+  trackTint: Color? = null,
+  thickness: Dp = 6.dp,
+  modifier: Modifier = Modifier,
+) {
+  val fraction = meterFraction(percent, 100.0)
+  val text = "${Math.round(fraction * 100)}%"
+  Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+      Text(label, font = StatLabelFont, weight = FontWeight.Medium, foreground = Colors.muted, lines = 1, modifier = Modifier.weight(1f))
+      Text(text, font = StatPercentFont, weight = FontWeight.Bold, foreground = Colors.foreground, lines = 1, monospacedDigit = true, tracking = -0.2 / 14)
+    }
+    Meter(fraction, thickness, tint ?: Colors.primary, trackTint ?: Colors.popover, label, text)
+    StatFooter(leftValue, rightValue)
+  }
+}
+
+// ---- Sparkline -------------------------------------------------------------------------------------
+
+/** The colour a sparkline's line takes: status tones for a trend, the chart blue for plain data. */
+enum class SparklineTone { accent, positive, negative, neutral }
+
+/** `curved` (a monotone cubic through the points) or `sharp` (straight segments). */
+enum class ChartShape { curved, sharp }
+
+/** The sparkline's points in a [width] by [height] box, inset so the stroke is never clipped. */
+internal fun sparklinePoints(data: List<Double>, width: Float, height: Float, inset: Float): List<androidx.compose.ui.geometry.Offset> {
+  if (data.size < 2) return emptyList()
+  val min = data.min()
+  val span = data.max() - min
+  val usableW = Math.max(0f, width - inset * 2)
+  val usableH = Math.max(0f, height - inset * 2)
+  return data.mapIndexed { i, v ->
+    androidx.compose.ui.geometry.Offset(
+      inset + usableW * i / (data.size - 1),
+      // A flat series sits on the middle line rather than the floor.
+      if (span == 0.0) height / 2 else (inset + usableH * (1 - (v - min) / span)).toFloat(),
+    )
+  }
+}
+
+/** The tangents of d3's `curveMonotoneX` (Fritsch-Carlson), at each point. */
+private fun monotoneTangents(p: List<androidx.compose.ui.geometry.Offset>): FloatArray {
+  val n = p.size
+  fun sign(x: Float) = if (x < 0f) -1f else 1f
+  val t = FloatArray(n)
+  for (i in 1 until n - 1) {
+    val h0 = p[i].x - p[i - 1].x
+    val h1 = p[i + 1].x - p[i].x
+    val s0 = (p[i].y - p[i - 1].y) / h0
+    val s1 = (p[i + 1].y - p[i].y) / h1
+    val q = (s0 * h1 + s1 * h0) / (h0 + h1)
+    val v = (sign(s0) + sign(s1)) * minOf(Math.abs(s0), Math.abs(s1), 0.5f * Math.abs(q))
+    t[i] = if (v.isNaN()) 0f else v
+  }
+  fun slope2(a: androidx.compose.ui.geometry.Offset, b: androidx.compose.ui.geometry.Offset, tangent: Float): Float {
+    val h = b.x - a.x
+    return if (h != 0f) ((3 * (b.y - a.y)) / h - tangent) / 2 else tangent
+  }
+  t[0] = slope2(p[0], p[1], t[1])
+  t[n - 1] = slope2(p[n - 2], p[n - 1], t[n - 2])
+  return t
+}
+
+/** The line through [p]: monotone cubic segments, or straight ones. */
+internal fun sparklineLine(p: List<androidx.compose.ui.geometry.Offset>, curved: Boolean): androidx.compose.ui.graphics.Path {
+  val path = androidx.compose.ui.graphics.Path()
+  if (p.isEmpty()) return path
+  path.moveTo(p[0].x, p[0].y)
+  if (!curved || p.size == 2) {
+    for (i in 1 until p.size) path.lineTo(p[i].x, p[i].y)
+    return path
+  }
+  val t = monotoneTangents(p)
+  for (i in 1 until p.size) {
+    val a = p[i - 1]
+    val b = p[i]
+    val dx = (b.x - a.x) / 3
+    path.cubicTo(a.x + dx, a.y + dx * t[i - 1], b.x - dx, b.y - dx * t[i], b.x, b.y)
+  }
+  return path
+}
+
+/**
+ * `Sparkline(series, { width: 50, height: 24 })`: a tiny axis-less trend line scaled to its own minimum
+ * and maximum, [width] by [height] (72 by 28 by default), with a soft fill under it when [filled].
+ * [foreground] is the line's own colour (`.foreground(…)`, as on every view), over [tint]'s tone.
+ * Decorative unless [label] names it as an image. The paths and the fill's gradient are built once per
+ * size and data (`drawWithCache`); a frame only draws them, and nothing recomposes.
+ */
+@Composable
+fun Sparkline(
+  data: List<Double>,
+  width: Dp = 72.dp,
+  height: Dp = 28.dp,
+  tint: SparklineTone = SparklineTone.accent,
+  shape: ChartShape = ChartShape.curved,
+  filled: Boolean = true,
+  foreground: Color? = null,
+  label: String? = null,
+  modifier: Modifier = Modifier,
+) {
+  val stroke = foreground ?: when (tint) {
+    SparklineTone.positive -> Colors.successText
+    SparklineTone.negative -> Colors.errorText
+    SparklineTone.neutral -> Colors.textTertiary
+    SparklineTone.accent -> BloomTheme.palette.chart6Active
+  }
+  val named = if (label != null) {
+    Modifier.semantics { contentDescription = label; role = Role.Image }
+  } else {
+    Modifier.clearAndSetSemantics { }
+  }
+  Box(
+    modifier.size(width, height).then(named).drawWithCache {
+      val strokeWidth = 1.5.dp.toPx()
+      val points = sparklinePoints(data, size.width, size.height, strokeWidth + 1.dp.toPx())
+      if (points.size < 2) return@drawWithCache onDrawBehind { }
+      val line = sparklineLine(points, shape == ChartShape.curved)
+      val area = if (filled) {
+        androidx.compose.ui.graphics.Path().apply {
+          addPath(line)
+          lineTo(points.last().x, size.height)
+          lineTo(points.first().x, size.height)
+          close()
+        }
+      } else null
+      val fill = androidx.compose.ui.graphics.Brush.verticalGradient(
+        listOf(stroke.copy(alpha = 0.24f), stroke.copy(alpha = 0f)),
+        startY = points.minOf { it.y },
+        endY = size.height,
+      )
+      val outline = androidx.compose.ui.graphics.drawscope.Stroke(
+        width = strokeWidth,
+        cap = androidx.compose.ui.graphics.StrokeCap.Round,
+        join = androidx.compose.ui.graphics.StrokeJoin.Round,
+      )
+      onDrawBehind {
+        if (area != null) drawPath(area, fill)
+        drawPath(line, stroke, style = outline)
+      }
+    },
+  )
+}
+
+// ---- CappedChipRow ---------------------------------------------------------------------------------
+
+/**
+ * True when the first [count] of [widths], then [extra] when it is not negative, wrapped greedily, stay within
+ * [maxLines] (`wrap-layout.ts`'s `fitsWithinLines`). No allocation: it walks the arrays it is given.
+ */
+internal fun fitsWithinLines(widths: IntArray, count: Int, extra: Int, available: Int, gap: Int, maxLines: Int): Boolean {
+  var lines = 1
+  var cursor = 0
+  val total = if (extra >= 0) count + 1 else count
+  for (i in 0 until total) {
+    val width = if (i < count) widths[i] else extra
+    if (cursor == 0) {
+      cursor = width
+    } else if (cursor + gap + width <= available) {
+      cursor += gap + width
+    } else {
+      lines += 1
+      if (lines > maxLines) return false
+      cursor = width
+    }
+  }
+  return true
+}
+
+/**
+ * How many leading pills of [widths] to show: all when they fit on [maxLines], else the most that fit with the
+ * "+N" pill ([moreWidth]) after them, so the expander never lands on a line it cannot have.
+ */
+internal fun visibleChipCount(widths: IntArray, count: Int, moreWidth: Int, available: Int, gap: Int, maxLines: Int): Int {
+  if (fitsWithinLines(widths, count, -1, available, gap, maxLines)) return count
+  for (shown in count - 1 downTo 0) {
+    if (fitsWithinLines(widths, shown, moreWidth, available, gap, maxLines)) return shown
+  }
+  return 0
+}
+
+/** What a layout pass of the row works in, kept between passes and grown only when the row gains pills. */
+private class ChipRowScratch {
+  var widths = IntArray(0)
+  var rowOf = IntArray(0)
+  var rowHeights = IntArray(0)
+  var placeables = arrayOfNulls<androidx.compose.ui.layout.Placeable>(0)
+
+  fun ensure(n: Int) {
+    if (widths.size >= n) return
+    widths = IntArray(n)
+    rowOf = IntArray(n)
+    rowHeights = IntArray(n)
+    placeables = arrayOfNulls(n)
+  }
+}
+
+/**
+ * `CappedChipRow { Chip(…) … }`: a wrapping row of pills that holds to [lines] (two by default), a trailing
+ * "+N" pill for what does not fit; pressing it shows the rest, for good. [spacing] is the gap between pills
+ * across and down. One layout pass measures each pill (never wider than the row) and places the leading ones
+ * that fit with the "+N" pill after them; the others are not placed, so they take no room, no touch and no
+ * reading. The pass works in arrays kept between passes and writes the hidden count only when it changes: the
+ * "+N" pill's label is the one recomposition a change of width costs, and none comes of a frame.
+ */
+@Composable
+fun CappedChipRow(
+  lines: Long = 2,
+  spacing: Dp = 8.dp,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
+  val expanded = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+  val hidden = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+  val scratch = androidx.compose.runtime.remember { ChipRowScratch() }
+  androidx.compose.ui.layout.Layout(
+    content = {
+      content()
+      val more = hidden.intValue
+      Chip(
+        label = "+$more",
+        style = ChipStyle.subtle,
+        size = ChipSize.md,
+        modifier = Modifier
+          .semantics { contentDescription = "Show $more more" }
+          .clickable(role = Role.Button) { expanded.value = true },
+      )
+    },
+    modifier = modifier,
+  ) { measurables, constraints ->
+    val gap = spacing.roundToPx()
+    val available = constraints.maxWidth
+    val loose = androidx.compose.ui.unit.Constraints(maxWidth = available)
+    val n = measurables.size - 1
+    scratch.ensure(n + 1)
+    val widths = scratch.widths
+    val placeables = scratch.placeables
+    for (i in 0..n) {
+      val p = measurables[i].measure(loose)
+      placeables[i] = p
+      widths[i] = p.width
+    }
+    val moreWidth = widths[n]
+    val shown = if (expanded.value) n else visibleChipCount(widths, n, moreWidth, available, gap, lines.toInt())
+    val rest = n - shown
+    // The "+N" pill follows the shown ones, and is placed once its label has caught up with the count.
+    if (hidden.intValue != rest) hidden.intValue = rest
+    val withMore = rest > 0 && hidden.intValue == rest
+    val placed = if (withMore) shown + 1 else shown
+    if (withMore) {
+      placeables[shown] = placeables[n]
+      widths[shown] = moreWidth
+    }
+    // Greedy flex-wrap, each line centred on its tallest pill: rows first, then positions.
+    val rowOf = scratch.rowOf
+    val rowHeights = scratch.rowHeights
+    var rows = 0
+    var cursor = 0
+    for (i in 0 until placed) {
+      val p = placeables[i]!!
+      if (rows == 0 || cursor + gap + p.width > available) {
+        rowHeights[rows] = 0
+        rows += 1
+        cursor = p.width
+      } else {
+        cursor += gap + p.width
+      }
+      rowOf[i] = rows - 1
+      if (p.height > rowHeights[rows - 1]) rowHeights[rows - 1] = p.height
+    }
+    var total = 0
+    for (r in 0 until rows) total += rowHeights[r]
+    if (rows > 1) total += gap * (rows - 1)
+    val width = if (constraints.hasBoundedWidth) available else {
+      var widest = 0
+      var line = 0
+      var row = -1
+      for (i in 0 until placed) {
+        if (rowOf[i] != row) { row = rowOf[i]; line = 0 } else line += gap
+        line += widths[i]
+        if (line > widest) widest = line
+      }
+      widest
+    }
+    layout(width, total.coerceIn(constraints.minHeight, constraints.maxHeight)) {
+      var y = 0
+      var x = 0
+      var row = -1
+      for (i in 0 until placed) {
+        val p = placeables[i]!!
+        if (rowOf[i] != row) {
+          if (row >= 0) y += rowHeights[row] + gap
+          row = rowOf[i]
+          x = 0
+        }
+        p.placeRelative(x, y + (rowHeights[row] - p.height) / 2)
+        x += p.width + gap
+      }
+    }
   }
 }

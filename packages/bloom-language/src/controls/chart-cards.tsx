@@ -192,7 +192,10 @@ export interface SleepScoreCardView extends ViewModifiers<SleepScoreCardView> {
 }
 /** Bloom `Sparkline`: a small line of values. */
 export interface SparklineView extends ViewModifiers<SparklineView> {
-  /** `accent` (default), `positive`, `negative` or `neutral`. */
+  /**
+   * A tone: `accent` (default), `positive`, `negative` or `neutral`. The line's own colour is
+   * `.foreground(…)`, as on every view (React, the DOM and Kotlin alike): it wins over the tone.
+   */
   tint(value: SparklineTone): SparklineView;
   /** `curved` (default) or `sharp`. */
   shape(value: ChartShape): SparklineView;
@@ -345,6 +348,12 @@ const CHART_CARDS: Record<ChartCardKind, ControlRenderer> = {
       shape: d.own('shape')?.value,
       fill: d.own('filled')?.value,
     }),
+    // `.foreground(…)`: the line's own colour, over the tone's.
+    colors: (d) => {
+      let color: ColorToken | undefined;
+      for (const m of d.node.modifiers) if (m.kind === 'foreground') color = m.value as ColorToken;
+      return { color };
+    },
   }),
   stageBarsCard: product(BloomStageBarsCard, {
     bindings: {

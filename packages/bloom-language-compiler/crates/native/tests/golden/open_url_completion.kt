@@ -28,3 +28,16 @@ fun PlainLink(target: String, modifier: Modifier = Modifier) {
 })
 }
 
+@Composable
+inline fun OpensURL(noinline open: (URL) -> Unit, target: String, modifier: Modifier = Modifier) {
+  Button("Open", modifier = modifier, onPress = { 
+    run { val url = URL__init_string(target); if (url != null) open(url) else Unit }
+})
+}
+
+@Composable
+fun PassesOpenURL(modifier: Modifier = Modifier) {
+  val openURL = BloomOpenURL<URL>(Environment.openUri) { it.absoluteString }
+  OpensURL(openURL, "https://mention.org", modifier = modifier)
+}
+

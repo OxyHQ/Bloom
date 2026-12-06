@@ -320,6 +320,7 @@ const ROLE: Record<Role, string | undefined> = {
   // Web roles React Native names only as `role` (ARIA), never as an `accessibilityRole`.
   option: undefined,
   listbox: undefined,
+  region: undefined,
 };
 
 /** What sets the environment of what is inside: the text traits, and the environment values. */
