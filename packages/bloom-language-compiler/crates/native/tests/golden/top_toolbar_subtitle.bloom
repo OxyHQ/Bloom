@@ -1,0 +1,29 @@
+// A top toolbar's second line, under the name in its capsule (`subtitle`): a status that changes ("Thinking…", "Typing…") or a handle. The text is
+// read by the line, not by the bar, so a change of it recomposes the line alone; a view takes the line's place as it is.
+public struct Status: View {
+  @State private var status: String? = "Thinking…"
+  var body: some View {
+    Text("Hoy")
+      .topToolbar(TopToolbar("Pepe").titleAlign(.center).titleAppearance(.capsule).subtitle(status))
+  }
+}
+
+public struct Handle: View {
+  var body: some View {
+    Text("Hoy")
+      .topToolbar(TopToolbar("Pepe").subtitle("@pepe"))
+  }
+}
+
+public struct Marked: View {
+  var body: some View {
+    Text("Hoy")
+      .topToolbar(TopToolbar("Pepe").subtitle(Text("Official gemie")))
+  }
+}
+
+public struct Screen: View {
+  var body: some View {
+    Text("Hoy").title("Pepe").subtitle("@pepe")
+  }
+}

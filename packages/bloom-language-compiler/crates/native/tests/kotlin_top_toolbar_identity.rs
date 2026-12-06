@@ -22,12 +22,46 @@ fn a_top_toolbar_draws_the_title_visual_stacked_over_a_capsule() {
         "enum class TitleAppearance { plain, capsule }",
         // The title as one button: 44 dp at least each way, the toolbar's own press (a small scale, dimmed), a button role.
         "sizeIn(minWidth = 44.dp, minHeight = 44.dp)",
-        "if (pressed) 0.96f else 1f",
+        "if (down) 0.96f else 1f",
+        ".pressedLook { pressed }",
         // The capsule rises over the visual's foot by an eighth of the visual's height, 12 dp at most.
         "minOf(12.dp,",
         // A stacked identity hangs from the row's top and is not held to the row's height.
-        "mid.place(x, if (stackedVisual) 0 else (h - mid.height) / 2)",
+        "wrapContentHeight(Alignment.Top, unbounded = true)",
     ] {
         assert!(chrome.contains(part), "{part} missing in Chrome.kt");
     }
+}
+
+#[test]
+fn a_top_toolbar_subtitle_is_read_by_its_own_line() {
+    let golden = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/top_toolbar_subtitle.kt"),
+    )
+    .unwrap();
+    // A text is a lambda the line reads, so a status that changes recomposes the line and not the bar.
+    assert!(golden.contains("subtitle = { status }"), "{golden}");
+    assert!(golden.contains("subtitle = { \"@pepe\" }"), "{golden}");
+    assert!(golden.contains("subtitleView = {"), "{golden}");
+    // The screen's own `.subtitle` goes to its default top toolbar as `.title` does.
+    assert!(golden.contains("TopToolbar(title = \"Pepe\", subtitle = { \"@pepe\" })"), "{golden}");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui");
+    let chrome = std::fs::read_to_string(root.join("Chrome.kt")).unwrap();
+    for part in [
+        // Its own scope reads the text; it opens and closes in height with a fade and is a polite live region.
+        "private fun TitleSubtitle(",
+        "val value = text?.invoke()",
+        "expandVertically(tween(160))",
+        "liveRegion = LiveRegionMode.Polite",
+        // A centred title is the middle of three slots that weigh the same: the sides weigh 1 and the title keeps its own size.
+        "Box(Modifier.weight(1f).padding(start = m.topToolbarStart)",
+        "hanging.keepingSides(m.topToolbarSide)",
+    ] {
+        assert!(chrome.contains(part), "{part} missing in Chrome.kt");
+    }
+    // Nothing is measured and handed back: the row has no `Layout` that places the title from the sides' widths.
+    assert!(
+        !chrome.contains("val room = (constraints.maxWidth - leadEnd"),
+        "the title's room is measured again"
+    );
 }

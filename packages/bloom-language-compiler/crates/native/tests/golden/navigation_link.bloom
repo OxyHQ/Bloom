@@ -1,0 +1,24 @@
+// `NavigationLink(route) { content }`: content that goes to a route's screen. A view of a library that knows no `Route` takes the route as a `Routable`.
+public enum Route: Routable {
+  case home
+  case post(id: String)
+}
+
+public struct Row: View {
+  public var body: some View {
+    NavigationLink(Route.post(id: "42")) { Text("Open the post") }
+  }
+}
+
+public struct Logo: View {
+  public let home: Routable
+  public var body: some View {
+    NavigationLink(home) {
+      HStack(spacing: .sm) {
+        Icon(.user)
+        Text("Gemies")
+      }
+    }
+    .padding(.md)
+  }
+}

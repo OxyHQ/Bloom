@@ -29,9 +29,18 @@ export function TopToolbar(title?: Child): BloomElement {
   heading.setAttribute('role', 'heading');
   heading.setAttribute('aria-level', '1');
   // The title's text is its own element: a capsule is drawn round the text, and a visual (an avatar) sits over or beside it.
+  // Inside it the name, and under the name the second line (`.subtitle`): a status that changes ("Typing…") or a handle, which opens and closes
+  // in height and is a polite live region. A change of it touches that line's text and nothing else of the bar.
   const text = el('span', 'bl-top-toolbar-title-text');
+  const name = el('span', 'bl-top-toolbar-title-name');
+  const subtitle = el('span', 'bl-top-toolbar-title-subtitle');
+  const subtitleLine = el('span', 'bl-top-toolbar-title-subtitle-line');
+  subtitle.setAttribute('aria-live', 'polite');
+  subtitle.setAttribute('aria-hidden', 'true');
+  subtitle.appendChild(subtitleLine);
+  text.append(name, subtitle);
   heading.appendChild(text);
-  insert(text, title);
+  insert(name, title);
   row.append(leading, heading, trailing);
   topToolbar.appendChild(row);
   // A toolbar with nothing in it (no control, no title, no visual: a docked sidebar's screen has no menu button) draws no veil, blur or fade:
@@ -40,7 +49,7 @@ export function TopToolbar(title?: Child): BloomElement {
     const sync = () => {
       const empty =
         !row.querySelector('button, a, input, [role="button"], .bl-top-toolbar-visual') &&
-        !(text.textContent ?? '').trim();
+        !(name.textContent ?? '').trim();
       topToolbar.toggleAttribute('data-empty', empty);
     };
     const watch = new MutationObserver(sync);
@@ -53,9 +62,26 @@ export function TopToolbar(title?: Child): BloomElement {
   let backLabel = 'Back';
   topToolbar.$own = {
     title: (value: Child) => {
-      text.replaceChildren();
-      insert(text, value);
+      name.replaceChildren();
+      insert(name, value);
     },
+    // `.subtitle(text)`: the line under the name, in the capsule. A string (or a getter of one) opens it and sets its text; none closes it, the
+    // last text staying until it has left. A view is drawn there as it is.
+    subtitle: (v: Value<Child | undefined>) =>
+      bind(v, (value) => {
+        if (value === undefined || value === null || value === '') {
+          subtitle.removeAttribute('data-open');
+          subtitle.setAttribute('aria-hidden', 'true');
+          return;
+        }
+        if (typeof value === 'string') subtitleLine.textContent = value;
+        else {
+          subtitleLine.replaceChildren();
+          insert(subtitleLine, value);
+        }
+        subtitle.setAttribute('data-open', '');
+        subtitle.removeAttribute('aria-hidden');
+      }),
     titleDisplay: (v: Value<string>) =>
       bind(v, (value) => {
         topToolbar.dataset.titleDisplay = value;
