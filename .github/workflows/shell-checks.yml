@@ -37,7 +37,7 @@ jobs:
         run: |
           mkdir -p /tmp/pw && cd /tmp/pw
           npm init -y >/dev/null
-          npm install playwright-core@1.60.0
+          npm install playwright-core
           npx playwright-core install --with-deps chromium
       - name: The checks
         env:
