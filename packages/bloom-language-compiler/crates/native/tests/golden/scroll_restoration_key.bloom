@@ -1,0 +1,18 @@
+// `.restorationKey("feed")` on Kotlin: the scroll state of a `ScrollArea`, a `ScrollView` and a `VirtualList` is saved under the key
+// (`rememberSaveable(key = …)`), not under the call's place in the tree. The same modifier on the DOM keeps the offset in the history
+// entry (`packages/bloom-language/src/dom/scroll-restoration.ts`).
+public struct Row: Identifiable, Equatable {
+  public let id: String
+  public let text: String
+}
+
+public struct Keyed: View {
+  let rows: [Row]
+  var body: some View {
+    VStack {
+      ScrollArea { Text("Area") }.restorationKey("area")
+      ScrollView { Text("View") }.restorationKey("view")
+      VirtualList(rows, { row in Text(row.item.text) }).restorationKey("rows")
+    }
+  }
+}

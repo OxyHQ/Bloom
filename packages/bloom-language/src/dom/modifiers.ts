@@ -14,6 +14,8 @@ import { $v, isGetter, onCleanup, type Value } from './reactive';
 import * as tokens from './tokens.generated';
 import { scopeTo, setPreset, setScheme, setSeed } from './theme';
 import { mountAliaLight } from './alia-light';
+import { restoreScroll } from './scroll-restoration';
+import { keyboardShortcut } from './shortcuts';
 
 type Css = Partial<Record<string, string>>;
 
@@ -596,6 +598,20 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
 }
 
 /**
+ * `.keyboardShortcut("k", .command, .textFields)`: a physical key that presses the view (`shortcuts.ts`). Its own function, so a page
+ * that never declares a shortcut carries none of the engine.
+ */
+export function m$keyboardShortcut(
+  node: Node,
+  key: Value<string>,
+  ...flags: readonly Value<string>[]
+): BloomElement {
+  const e = element(node);
+  keyboardShortcut(e.$control ?? e, key, flags);
+  return e;
+}
+
+/**
  * `.onHover(enter, leave)`: the pointer is over the view, or the keyboard's focus is inside it (what `:hover` and `:focus-within` answer on
  * the web: a row's actions are there to a mouse and to a keyboard alike). A finger hovers nothing, so a touch never calls it.
  */
@@ -1065,7 +1081,17 @@ export const m$columns = /* @__PURE__ */ ownModifier('columns');
 export const m$itemLayout = /* @__PURE__ */ ownModifier('itemLayout');
 export const m$refreshable = /* @__PURE__ */ ownModifier('refreshable');
 export const m$stickyIndices = /* @__PURE__ */ ownModifier('stickyIndices');
-export const m$restorationKey = /* @__PURE__ */ ownModifier('restorationKey');
+
+/**
+ * `.restorationKey("feed")`: the scroller (a `ScrollArea`, a `ScrollView`, a `VirtualList`, the welcome deck) is kept by key with the
+ * history entry it is drawn under and goes back where it was (`scroll-restoration.ts`). It is not an own handler of each node: the
+ * element a node built is the scroller, so the code is in the bundle of a page that calls the modifier and in no other.
+ */
+export function m$restorationKey(node: Node, key: Value<string>): BloomElement {
+  const e = element(node);
+  restoreScroll(e.$control ?? e, key);
+  return e;
+}
 export const m$headerFitsContent = /* @__PURE__ */ ownModifier('headerFitsContent');
 export const m$tuning = /* @__PURE__ */ ownModifier('tuning');
 export const m$screen = /* @__PURE__ */ ownModifier('screen');
@@ -1131,6 +1157,12 @@ export const m$contentFit = /* @__PURE__ */ ownModifier('contentFit');
 export const m$crossFade = /* @__PURE__ */ ownModifier('crossFade');
 export const m$onLoad = /* @__PURE__ */ ownModifier('onLoad');
 export const m$onError = /* @__PURE__ */ ownModifier('onError');
+// A command palette's own (`Command`, `CommandItem`: `command.ts`); `.subtitle` is `m$subtitle`'s, which a palette item answers itself.
+export const m$keywords = /* @__PURE__ */ ownModifier('keywords');
+export const m$shortcut = /* @__PURE__ */ ownModifier('shortcut');
+export const m$emptyLabel = /* @__PURE__ */ ownModifier('emptyLabel');
+export const m$query = /* @__PURE__ */ ownModifier('query');
+export const m$filter = /* @__PURE__ */ ownModifier('filter');
 // A menu's own (`Menu`, `Item`, `Section`).
 export const m$icon = /* @__PURE__ */ ownModifier('icon');
 export const m$iconSize = /* @__PURE__ */ ownModifier('iconSize');
