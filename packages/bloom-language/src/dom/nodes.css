@@ -1821,14 +1821,24 @@ body:has(> #root > .bl-chat-shell) {
   min-width: 0;
   padding-bottom: max(env(safe-area-inset-bottom), 12px);
 }
-.bl-bottom-toolbar-screen[data-bottom-toolbar-padding="none"] > .bl-screen-bottom-toolbar {
+/* `foot: "bleed"`: the toolbar pads its own foot (a banner with a solid fill: React Native's `paddingBottom: max(20, inset)`), so the host adds none. */
+.bl-bottom-toolbar-screen[data-bottom-toolbar-foot="bleed"] > .bl-screen-bottom-toolbar {
   padding-bottom: 0;
 }
-/* The toolbar of a panel floats over the screens of its stack: the screen's scroller ends above it, as a list does (`.bl-vlist-body`, below), so the last content can be scrolled clear. */
+/* A panel's bar (`scope: "panel"`) is the original's panel `bottomBar`, the route Screen's bottom bar: the room its scroller keeps clear of it past the bar itself is the Screen's
+   `contentClearance`, 16. One number for the bar in the document and bounded. */
+.bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"] {
+  --bl-bottom-clearance: 16px;
+}
+/* The toolbar of a panel floats over the screens of its stack (bounded: a Deck panel, a compact pane): the screen's scroller ends above it by its height and the clearance, as a list does
+   (`.bl-vlist-body`), so the last content can be scrolled clear. The toolbar reserves nothing: the viewport is the whole panel. */
 .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scope="panel"] :is(.bl-top-toolbar-viewport, .bl-underlaid) > .bl-scroll {
   box-sizing: border-box;
-  padding-block-end: calc(var(--bl-reading-bottom, 0px) + 8px);
-  scroll-padding-block-end: calc(var(--bl-reading-bottom, 0px) + 8px);
+  padding-block-end: calc(var(--bl-reading-bottom, 0px) + var(--bl-bottom-clearance));
+  scroll-padding-block-end: calc(var(--bl-reading-bottom, 0px) + var(--bl-bottom-clearance));
+}
+.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scope="panel"] .bl-vlist-body {
+  padding-block-end: calc(var(--bl-reading-bottom, 0px) + var(--bl-bottom-clearance));
 }
 .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"] > .bl-bottom-toolbar-viewport {
   grid-row: 1 / -1;
@@ -5762,14 +5772,15 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigat
   padding-block: 0;
   scroll-padding-block: 0;
 }
-/* The toolbar of a panel is in the flow too: it reserves its own room at the foot, so the list does not end above it a second time. */
+/* The toolbar of a panel is in the flow too: it reserves its own room at the foot, so the list keeps only the clearance past it (the original's page: the bar pulled up over its own room by a
+   negative margin, the content padded by the bar and the clearance: the same room at the end of the page), not the bar's height a second time. */
 html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"] {
   height: auto;
 }
 html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"] .bl-vlist-body,
 html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"] :is(.bl-top-toolbar-viewport, .bl-underlaid) > .bl-scroll {
-  padding-block-end: 0;
-  scroll-padding-block-end: 0;
+  padding-block-end: var(--bl-bottom-clearance);
+  scroll-padding-block-end: var(--bl-bottom-clearance);
 }
 /* A list or a scroll area deeper in the screen (inside the stacks the app drew round it) is the page's too, unless the app gave it a height of its own. */
 html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens :is(.bl-vlist, .bl-scroll):not([style*="height"]) {

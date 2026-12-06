@@ -1756,7 +1756,7 @@ export const m$navOpen = /* @__PURE__ */ ownModifier('navOpen');
 export function m$bottomToolbar(
   node: Node,
   content: Child | (() => Child),
-  options?: Value<{ placement?: string; keyboard?: string; scrollEdge?: string; padding?: string; scope?: string }>,
+  options?: Value<{ placement?: string; keyboard?: string; scrollEdge?: string; foot?: string; scope?: string }>,
 ): BloomElement {
   const host = el('div', 'bl-bottom-toolbar-screen');
   const viewport = el('div', 'bl-bottom-toolbar-viewport');
@@ -1774,9 +1774,9 @@ export function m$bottomToolbar(
   bind(options, (value) => {
     host.dataset.bottomToolbarPlacement = value?.placement ?? 'inset';
     host.dataset.bottomToolbarScrollEdge = value?.scrollEdge ?? 'auto';
-    // `padding: "none"`: the toolbar draws its own room at the foot (a banner with its own safe-area padding), so the host adds none of its own.
-    if (value?.padding === 'none') host.dataset.bottomToolbarPadding = 'none';
-    else delete host.dataset.bottomToolbarPadding;
+    // `foot: "bleed"`: the toolbar pads its own foot (a banner with its own safe-area padding, as Android's host does), so the host adds none of its own.
+    if (value?.foot === 'bleed') host.dataset.bottomToolbarFoot = 'bleed';
+    else delete host.dataset.bottomToolbarFoot;
     // `scope: "panel"`: the toolbar belongs to a panel of the shell around its whole stack of screens, not to one screen: in the document it is as sticky as a screen's own.
     if (value?.scope === 'panel') host.dataset.bottomToolbarScope = 'panel';
     else delete host.dataset.bottomToolbarScope;

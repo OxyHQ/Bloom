@@ -336,7 +336,7 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [1280, 500]]) {
   check(`${tag}: the posts move under it and the footer stays (${a.tool[0]} -> ${b2.tool[0]}, scroll ${b2.list?.[1]})`, b2.list[1] > 100 && b2.tool[0] === a.tool[0] && b2.tool[1] === a.tool[1], JSON.stringify(b2));
   await p.mouse.wheel(0, 100000); await p.waitForTimeout(500);
   const c = await read();
-  check(`${tag}: the last row can be scrolled clear of the footer (${c.lastBottom} <= ${c.tool[0]})`, c.lastBottom !== null && c.lastBottom <= c.tool[0], JSON.stringify(c));
+  check(`${tag}: the last row can be scrolled clear of the footer, by the original's 16 (${c.lastBottom} <= ${c.tool[0]} - 16)`, c.lastBottom !== null && c.lastBottom <= c.tool[0] - 16, JSON.stringify(c));
   check(`${tag}: no page error`, errors.length === 0, errors.join('|'));
   await ctx.close();
 }

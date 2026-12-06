@@ -35,10 +35,10 @@ for (const [w, h] of [[1280, 800], [1024, 768], [390, 844]]) {
   }
   const foot = await where('Sign in footer');
   check(`${tag}: the footer is held at the foot of the window while the page scrolls (${foot?.bottom} of ${h})`, foot !== null && foot.bottom <= h && foot.bottom >= h - 90, JSON.stringify(foot));
-  // At the end of the page the footer is still at the foot, and the last row ends above it (the footer is in the flow of the panel, so it reserves its own room).
+  // At the end of the page the footer is still at the foot, and the last row ends above it by the original's 16 of clearance (the footer is in the flow of the panel, so it reserves its own room).
   await p.mouse.wheel(0, 100000); await p.waitForTimeout(400);
   const last = await where('Row 79'); const foot2 = await where('Sign in footer');
-  check(`${tag}: at the end of the page the last row is above the footer (${last?.bottom} <= ${foot2?.top})`, last !== null && foot2 !== null && last.bottom <= foot2.top && foot2.bottom <= h, JSON.stringify({ last, foot2 }));
+  check(`${tag}: at the end of the page the last row is 16 above the footer (${last?.bottom} <= ${foot2?.top} - 16)`, last !== null && foot2 !== null && last.bottom <= foot2.top - 16 && foot2.bottom <= h, JSON.stringify({ last, foot2 }));
   const nav1 = await where('Nav one'); const ctx1 = await where('Ctx one'); const bar1 = await where('Tab Home');
   if (w >= 1024) {
     check(`${tag}: the sidebar is a sticky column (top ${nav0?.top} -> ${nav1?.top})`, nav0 && nav1 && nav0.top === nav1.top);

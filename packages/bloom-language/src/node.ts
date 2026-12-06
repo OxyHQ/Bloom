@@ -598,6 +598,12 @@ export interface ScreenBottomToolbar {
    * that bar, and the bar pads its own foot by the safe area (a sign-in banner with a solid fill; React Native's `paddingBottom: max(20, inset)`).
    */
   readonly foot?: 'inset' | 'bleed';
+  /**
+   * Whose bar it is: the screen's own (default), or a panel's, around the whole stack of screens the panel holds (an app shell's sign-in banner at the foot of its main panel). A panel's
+   * bar is the same bar over the same content; on the web, in the document, it is held at the window's foot as a screen's own is, and its scroller's end keeps the original's 16 of
+   * clearance. The native hosts draw the screen's bar only for now.
+   */
+  readonly scope?: 'screen' | 'panel';
 }
 
 /** A bottom sheet's footer: `viewport` keeps it at the screen's edge while the sheet is dragged down. */

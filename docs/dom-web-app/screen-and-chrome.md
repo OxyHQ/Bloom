@@ -97,6 +97,12 @@ from the kit's code.
   avatar) reserves its own height. The screen's flex layout (`display: flex`, kept under the one-chrome rules with `:where()`) replaces the grid's overlay; a top toolbar of an overlay
   screen (`.topToolbarPlacement(.overlay)`) stays a layer over the content on purpose, and with a soft edge its content starts at the bar's foot. Where the chat is declared overlay (Gemies'
   thread) its first message sits under the bar as before.
+- **The shell's footer is the panel's bottom toolbar, one mechanism for every shell.** `AppShell(footer:)` (Mention's and Gemies' sign-in banner) is `.bottomToolbar(footer, { placement: "overlay", scrollEdge: "none", foot: "bleed", scope: "panel" })`
+  around the screens the main panel holds, as the original's panel `bottomBar` is the route Screen's bottom bar; there is no second way to draw it (the shell has no `bounded` fork for it). `foot: "bleed"` is the
+  language's own option (Android's host reads it too): the banner pads its own foot. `scope: "panel"` says the bar belongs to the panel, not to one screen. Where it is held is the page's rule: bounded (a
+  Deck panel, a compact pane) it is the last row of the host's grid over the screen, which takes both rows, so it reserves nothing and the screen's scroller ends clear of it by its measured height
+  (`--bl-reading-bottom`) and `--bl-bottom-clearance` (16, the Screen's `contentClearance`); in the document it is `sticky` at the window's foot as a screen's own bar is, and the scroller keeps only the
+  clearance past it.
 - **The chrome's room as tokens** (what the content pins to): `--bl-chrome-top` and `--bl-chrome-bottom` are the frame's gap plus the bar's height, 0 where a screen has no bar (`:where()` rules, so a
   screen that gives way, which is not a chrome, states nothing and inherits the one under the bar that is drawn). The bar's height is its own row (`--bl-reading-top` and `-bottom`, published
   by the observer that was already there, with `56px` plus the toolbar's inset as the value before it runs): the constant case needs no measure, a bar with a subtitle or an avatar is taller and the

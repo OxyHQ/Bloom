@@ -64,16 +64,18 @@ public enum ShellScroll {
 }
 
 /// The main panel's content and its footer: the screen takes the room, the footer is the panel's bottom toolbar over its foot, ONE mechanism in every layout (the standard shell's
-/// document, a Deck's first panel, the compact window), as the original's panel `bottomBar` is. Bounded, the toolbar floats over the screen (`placement: overlay`): the screen fills the
-/// whole panel, its list scrolls under the footer (whose own scrim fades it) and ends above it (`--bl-reading-bottom`, the list's end padding). In the document it is the same toolbar, sticky
-/// at the window's foot in the flow of the panel as a screen's own bottom toolbar is (`scope: "panel"`, `nodes.css`), where the page's own scroll passes the posts under it.
+/// document, a Deck's first panel, the compact window), as the original's panel `bottomBar` is (the route Screen's bottom bar). The parameters are the toolbar's own: `placement: "overlay"`
+/// (it reserves nothing over the screen: the screen fills the whole panel and its scroller ends clear of it, by the toolbar's measured height and the original's 16 of clearance), `foot: "bleed"`
+/// (the banner pads its own foot by the safe area) and `scope: "panel"` (it belongs to the panel around the whole stack of screens, not to one screen). Where it is held is the page's
+/// own rule, in `nodes.css`, not this view's: bounded (a Deck panel, a compact pane) it is the panel's last grid row over the screen; in the document it is `sticky` at the window's foot.
+/// The same options Mention's Android draws a screen's signed-out footer with.
 struct ShellMain: View {
   let main: View
   var footer: View? = none
 
   var body: some View {
     if let footer {
-      main.bottomToolbar(footer, { placement: "overlay", scrollEdge: "none", padding: "none", scope: "panel" }).grow()
+      main.bottomToolbar(footer, { placement: "overlay", scrollEdge: "none", foot: "bleed", scope: "panel" }).grow()
     } else {
       VStack(spacing: .none) { main.grow() }
         // The body fills the panel, however little the screen has yet (a feed still loading), so the footer is at the panel's foot from the first frame.
@@ -135,7 +137,9 @@ public struct AppShell: View {
   /// The line to the Deck, for the main screen: it is built once, outside any layout, so what it asks of a Deck goes through this.
   private let channel = DeckChannel()
   /// The main screen, built once when the shell is made: the layouts (standard, Deck, compact) only move it, so its stack, its state and its place are never rebuilt.
-  @State private var kept: View = VStack(spacing: .none) { main }.environment(deckChannel, channel)
+  /// It grows in whatever holds it (the panel's viewport, the standard shell's cell), however little the screen has yet (a feed still loading): the screen fills the panel, as the original
+  /// Screen's content does (`flexGrow: 1`), and a footer over it is at the panel's foot from the first frame.
+  @State private var kept: View = VStack(spacing: .none) { main }.grow().environment(deckChannel, channel)
 
   /// Whether the Deck is drawn: one is given and the window is `lg` wide or more. Below it `main` is the screen and the Deck is never made.
   func decked() -> Bool { deck != none && viewport.wide }
