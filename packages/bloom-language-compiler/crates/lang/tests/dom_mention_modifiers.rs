@@ -181,9 +181,7 @@ fn a_glyph_is_imported_once() {
 fn a_video_is_drawn() {
     let out = build(
         "video",
-        &view(
-            "Video(url: URL.parse(\"https://x/a.mp4\")!, poster: URL.parse(\"https://x/p.jpg\")).muted().loops().autoplay()",
-        ),
+        &view("Video(url: URL.parse(\"https://x/a.mp4\")!, poster: URL.parse(\"https://x/p.jpg\")).muted().loops().autoplay()"),
     );
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     for part in ["m$autoplay(", "m$loops(", "m$muted(", "Video("] {
@@ -214,10 +212,7 @@ fn an_optional_view_prop_is_read_once() {
 /// `SVGIcon`: a vector mark (Mention's brand) of path data in a view box, tinted by `.foreground`.
 #[test]
 fn a_vector_mark_is_drawn() {
-    let out = build(
-        "svg-icon",
-        &view("SVGIcon(\"M0 0H10V4Z\", \"0 0 10 4\").foreground(.primary).frame(height: \"3xl\")"),
-    );
+    let out = build("svg-icon", &view("SVGIcon(\"M0 0H10V4Z\", \"0 0 10 4\").foreground(.primary).frame(height: \"3xl\")"));
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     assert!(out.code.contains("SVGIcon(\"M0 0H10V4Z\", \"0 0 10 4\")"), "{}", out.code);
     assert!(out.code.contains("m$foreground("), "{}", out.code);

@@ -450,9 +450,9 @@ fn mention_batch_ones_controls_draw() {
     // A glyph is the DOM's own table's, never Bloom's React component.
     // (one import for the glyphs the file draws and the one it imports itself).
     assert!(
-        out.code.lines().any(|l| l.starts_with("import {")
-            && l.contains("RiArrowRightLine")
-            && l.ends_with("from \"@oxy.so/bloom-language/dom/glyphs\";")),
+        out.code
+            .lines()
+            .any(|l| l.starts_with("import {") && l.contains("RiArrowRightLine") && l.ends_with("from \"@oxy.so/bloom-language/dom/glyphs\";")),
         "{}",
         out.code
     );
@@ -1596,8 +1596,7 @@ fn a_view_function_that_draws_subscribes_the_view_to_the_models_it_reads() {
 #[test]
 fn a_view_function_that_looks_something_up_subscribes_the_view() {
     let source = "@Observable\npublic final class Roster {\n  public static let shared = Roster()\n  public private(set) var names: [String] = []\n  public init() {}\n  public func set(_ next: [String]) { names = next }\n}\n\npublic struct Find: View {\n  private let roster = Roster.shared\n\n  func first() -> String? {\n    var found: String? = none\n    for name in roster.names { if found == none { found = name } }\n    return found\n  }\n\n  public var body: some View {\n    if let name = first() { Text(name) } else { Text(\"none\") }\n  }\n}\n";
-    let root =
-        package("find_subscribes", &[("Package.bloom", MANIFEST), ("Sources/Settings/Find.bloom", source)]);
+    let root = package("find_subscribes", &[("Package.bloom", MANIFEST), ("Sources/Settings/Find.bloom", source)]);
     let out = build(&root, "Sources/Settings/Find.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     assert!(out.code.contains("roster$observed().names"), "{}", out.code);
@@ -1632,8 +1631,7 @@ fn a_views_on_disappear_is_its_cleanup() {
 #[test]
 fn a_view_reading_the_wide_viewport_is_subscribed_to_it() {
     let source = "public struct Shell: View {\n  private let viewport = Viewport.shared\n  public var body: some View {\n    if viewport.wide { Text(\"deck\") } else { Text(\"main\") }\n  }\n}\n";
-    let root =
-        package("viewportwide", &[("Package.bloom", MANIFEST), ("Sources/Settings/Shell.bloom", source)]);
+    let root = package("viewportwide", &[("Package.bloom", MANIFEST), ("Sources/Settings/Shell.bloom", source)]);
     let out = build(&root, "Sources/Settings/Shell.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     assert!(out.code.contains("viewport$observed"), "{}", out.code);

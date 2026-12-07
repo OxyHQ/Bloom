@@ -90,6 +90,23 @@ function isRegion(child: unknown): child is Region {
   return typeof child === 'object' && child !== null && '$region' in child;
 }
 
+// A view that takes all the width it is offered (`.frame(width: .full)`, `.frame(maxWidth: .full)`: `bl-fill-w`) makes every stack around
+// it as wide as it is offered too (`bl-wide`), as SwiftUI's and Compose's stacks are: a stack is as wide as its widest child, and that child
+// takes all there is. A stack with a width of its own (`bl-w`) stops it. Without it the web's `.leading` stack hugs its children and a full
+// child is only as wide as its siblings' text.
+const STACKS = ['bl-v', 'bl-h', 'bl-z'];
+const isWide = (n: globalThis.Node): boolean =>
+  n instanceof HTMLElement && (n.classList.contains('bl-fill-w') || n.classList.contains('bl-wide'));
+
+/** Marks the stacks around a view that fills the width as wide, up to one with a width of its own. */
+export function widen(parent: globalThis.Node | null): void {
+  for (let p = parent; p instanceof HTMLElement; p = p.parentElement) {
+    if (!STACKS.some((c) => p.classList.contains(c))) return;
+    if (p.classList.contains('bl-w') || p.classList.contains('bl-wide')) return;
+    p.classList.add('bl-wide');
+  }
+}
+
 /** Appends `child` to `parent` (before `before`). */
 export function insert(
   parent: globalThis.Node,
@@ -123,6 +140,7 @@ export function insert(
   }
   const node = child instanceof globalThis.Node ? child : doc().createTextNode(String(child));
   parent.insertBefore(node, before);
+  if (isWide(node)) widen(parent);
 }
 
 /**

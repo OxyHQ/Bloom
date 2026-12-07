@@ -148,7 +148,7 @@ pub(crate) fn index_html_with(title: &str, base: &str, scripts: &str) -> String 
     let title = title.replace('<', "&lt;");
     let base = normalize_base(base);
     format!(
-        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><base href=\"{base}\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><title>{title}</title>\n<link rel=\"stylesheet\" href=\"{base}bloom.css\"><script>{BOOT_GUARD}</script>{scripts}</head><body><div id=\"bloom-connection\" role=\"status\" aria-live=\"polite\" aria-atomic=\"true\"></div><div id=\"root\" style=\"height:100%\"></div><noscript>This app needs JavaScript.</noscript></body></html>\n"
+        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><base href=\"{base}\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><title>{title}</title>\n<link rel=\"stylesheet\" href=\"{base}bloom.css\"><script>{BOOT_GUARD}</script>{scripts}</head><body><div id=\"bloom-connection\" role=\"status\" aria-live=\"polite\" aria-atomic=\"true\"></div><div id=\"root\"></div><noscript>This app needs JavaScript.</noscript></body></html>\n"
     )
 }
 
@@ -156,11 +156,7 @@ pub(crate) fn index_html_with(title: &str, base: &str, scripts: &str) -> String 
 /// browser asks for the file with the page (not once the first text is laid out) and the words are never drawn in a fallback face and then moved.
 pub(crate) fn text_face_preload(base: &str, stylesheet: &str) -> String {
     let base = normalize_base(base);
-    let Some(rule) = stylesheet
-        .lines()
-        .take_while(|l| l.starts_with("@font-face"))
-        .find(|l| l.contains("font-family:Inter;"))
-    else {
+    let Some(rule) = stylesheet.lines().take_while(|l| l.starts_with("@font-face")).find(|l| l.contains("font-family:Inter;")) else {
         return String::new();
     };
     let Some(url) = rule.split("url(").nth(1).and_then(|r| r.split(')').next()) else { return String::new() };
@@ -844,15 +840,10 @@ mod tests {
         std::fs::create_dir_all(&dist).unwrap();
         let faces = font_faces(&root, &[], ".x{font-family:BlomusModernus}", &dist).unwrap();
         assert!(
-            faces.contains(
-                "font-family:Inter;src:url(InterVariable.woff2) format('woff2');font-weight:100 900"
-            ),
+            faces.contains("font-family:Inter;src:url(InterVariable.woff2) format('woff2');font-weight:100 900"),
             "{faces}"
         );
-        assert!(
-            faces.contains("font-family:BlomusModernus;src:url(BlomusModernus-Regular.woff2)"),
-            "{faces}"
-        );
+        assert!(faces.contains("font-family:BlomusModernus;src:url(BlomusModernus-Regular.woff2)"), "{faces}");
         assert!(faces.contains("url(BlomusModernus-Bold.woff2) format('woff2');font-weight:700"), "{faces}");
         for file in ["InterVariable.woff2", "BlomusModernus-Regular.woff2", "BlomusModernus-Bold.woff2"] {
             let bytes = std::fs::read(dist.join(file)).unwrap();

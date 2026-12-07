@@ -68,11 +68,7 @@ fn an_enum_with_raw_values_is_a_value_a_path_holds() {
 
 #[test]
 fn a_redirect_is_a_path_over_a_case_with_no_values() {
-    for case in [
-        "@redirect(\"/\")\n  case deck",
-        "@redirect(\"/settings\")\n  case old",
-        "@redirect(\"/feeds/view?descriptor=trending\")\n  case legacy",
-    ] {
+    for case in ["@redirect(\"/\")\n  case deck", "@redirect(\"/settings\")\n  case old", "@redirect(\"/feeds/view?descriptor=trending\")\n  case legacy"] {
         assert_eq!(codes(&enum_with(case)), vec![], "{case}");
     }
     let cases = [

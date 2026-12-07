@@ -69,15 +69,7 @@ fn a_palette_is_the_runtimes_command_nodes() {
     let out = build(&root, "Sources/Settings/Palette.bloom");
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     let js = out.code;
-    for expected in [
-        "Command(",
-        "CommandGroup(\"Go to\"",
-        "CommandItem(\"Settings\")",
-        "m$keywords(",
-        "m$shortcut(",
-        "m$emptyLabel(",
-        "m$presented(",
-    ] {
+    for expected in ["Command(", "CommandGroup(\"Go to\"", "CommandItem(\"Settings\")", "m$keywords(", "m$shortcut(", "m$emptyLabel(", "m$presented("] {
         assert!(js.contains(expected), "{expected}: {js}");
     }
     assert!(js.contains("\"add\", \"new\""), "{js}");

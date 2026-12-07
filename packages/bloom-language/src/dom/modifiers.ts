@@ -7,7 +7,7 @@
 
 import { attachTopToolbar, TopToolbar, measureReadingEdge } from './top-toolbar';
 import { registerGlassSource } from './glass-presentation';
-import { bind, el, insert, type Child, type Node } from './core';
+import { bind, el, insert, widen, type Child, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { disable, ownCall, stopInherited } from './environment';
 import { $v, effect, isGetter, onCleanup, type Value } from './reactive';
@@ -239,8 +239,20 @@ export function m$frame(
   const e = element(node);
   // A node whose frame is its own panel's (a dialog's width and ceiling) takes it.
   if (ownCall(e, 'frame', b === undefined ? [a] : [a, b])) return e;
+  // A view with a width of its own (`bl-w`) stops the stacks around a full child from filling past it; a full one fills them (`core.ts`'s `widen`).
+  const sized = (width: unknown) => {
+    const full = String(width) === 'full';
+    e.classList.toggle('bl-w', width !== undefined && !full);
+    if (width !== undefined && !full) e.classList.remove('bl-wide');
+    return full;
+  };
+  const filled = () => {
+    if (e.classList.contains('bl-fill-w')) widen(e.parentElement);
+  };
   bindStyle(e, a, (f) => {
     if (typeof f !== 'object' || f === null) {
+      e.classList.toggle('bl-fill-w', sized(f));
+      filled();
       const css: Css = { width: length(f) };
       if (b !== undefined) css.height = length($v(b));
       return css;
@@ -265,8 +277,10 @@ export function m$frame(
     // `maxWidth: .full` or `maxHeight: .full` is a view that fills what it is in: in a ZStack, which centres what it holds, it stretches.
     e.classList.toggle(
       'bl-fill-w',
-      f.maxWidth !== undefined && f.width === undefined && String(f.maxWidth) === 'full',
+      sized(f.width) ||
+        (f.maxWidth !== undefined && f.width === undefined && String(f.maxWidth) === 'full'),
     );
+    filled();
     e.classList.toggle(
       'bl-fill-h',
       f.maxHeight !== undefined && f.height === undefined && String(f.maxHeight) === 'full',

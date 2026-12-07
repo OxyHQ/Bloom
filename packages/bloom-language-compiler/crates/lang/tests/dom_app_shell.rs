@@ -75,11 +75,7 @@ fn the_compact_window_is_the_chat_shells_reveal_drawer() {
         );
     }
     for slot in ["revealGap", "navInset", "navInsetBlock", "revealFramed"] {
-        assert!(
-            !out.code.contains(slot),
-            "the drawer takes no number of the app's, `{slot}` came back: {}",
-            out.code
-        );
+        assert!(!out.code.contains(slot), "the drawer takes no number of the app's, `{slot}` came back: {}", out.code);
     }
     // the app's binding is the shell's state, and the shell is a bounded window under the id the page's rules read
     assert_eq!(out.code.matches("m$navOpen(").count(), 2, "{}", out.code);

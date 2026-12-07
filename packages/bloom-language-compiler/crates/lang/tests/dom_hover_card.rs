@@ -75,8 +75,7 @@ fn the_activity_graph_is_the_runtimes_with_its_modifiers() {
     let source = "public struct Row: View {\n  let days: [ActivityDay]\n  public var body: some View {\n    ActivityHeatmap(days).days(119).endDate(\"2026-12-06\").cellSize(\"11\").spacing(\"3\").weekStart(1)\n  }\n}\npublic struct ActivityDay {\n  public var date: String\n  public var count: Int\n}\n";
     let out = build("heatmap", source);
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    for modifier in ["ActivityHeatmap(", "m$days(", "m$endDate(", "m$cellSize(", "m$spacing(", "m$weekStart("]
-    {
+    for modifier in ["ActivityHeatmap(", "m$days(", "m$endDate(", "m$cellSize(", "m$spacing(", "m$weekStart("] {
         assert!(out.code.contains(modifier), "{modifier}: {}", out.code);
     }
 }
