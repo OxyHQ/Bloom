@@ -277,6 +277,13 @@ describe('the host says where the scroller starts, the screen does the rest', ()
     expect(sheet).not.toMatch(/(?<!scroll-)padding-block-start: var\(--bl-(?:top-toolbar-inset|reading-top)/);
   });
 
+  it('a chat shell\'s page publishes its fill as the surface, so a strip, a toolbar and a banner are the page\'s colour', () => {
+    const sheet = flat(nodes);
+    expect(sheet).toContain('.bl-chat-pane { --bloom-surface: var(--bl-chat-pane-fill);');
+    // The card panel publishes it the same way.
+    expect(sheet).toContain('--bloom-surface: var(--bl-panel-fill);');
+  });
+
   it('the row paints the surface fill the toolbar layer takes', () => {
     const host = document.createElement('div');
     document.body.append(host);

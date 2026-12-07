@@ -1735,6 +1735,15 @@ body:has(> #root > .bl-chat-shell) {
   /* Closing, the sidebar stays in sight while the page slides back over it (200 ms), then goes. */
   transition: visibility 0s linear 200ms;
 }
+/* The chat shell's page is a panel like a card panel (`.bl-card-panel`): the surface a view in it is drawn on (`surfaceFill`: a pinned strip, the toolbar that docks with it, a
+   banner) is the page's own fill, not the colour behind the page, so strip, toolbar and banner are one with the page and not a darker band on it. */
+.bl-chat-pane {
+  --bloom-surface: var(--bl-chat-pane-fill);
+  --bloom-surface-raised: light-dark(
+    color-mix(in srgb, var(--foreground) 7%, var(--bl-chat-pane-fill)),
+    color-mix(in srgb, var(--foreground) 10%, var(--bl-chat-pane-fill))
+  );
+}
 .bl-chat-pane {
   grid-area: 1 / 1;
   display: flex;
