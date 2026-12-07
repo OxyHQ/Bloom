@@ -17,5 +17,29 @@ import Testing
     let encoded = try JSONEncoder().encode(custom.opacity(0.5))
     #expect(palette.resolved(try JSONDecoder().decode(BloomColor.self, from: encoded)) == palette.resolved(custom.opacity(0.5)))
   }
+
+  @Test func aMixIsResolvedInTheThemeThatPaintsIt() throws {
+    let light = BloomPalette(scheme: .light) { _ in BloomRGBA(red: 0, green: 0, blue: 0) }
+    let dark = BloomPalette(scheme: .dark) { _ in BloomRGBA(red: 1, green: 1, blue: 1) }
+    let blue = BloomColor(hex: "#0000ff")
+    let badge = BloomColor(mix: .muted, with: blue, by: 0.25)
+    // The role is the theme's, so the same mix follows the scheme; the share is of the second colour.
+    #expect(light.resolved(badge) == BloomRGBA(red: 0, green: 0, blue: 0.25))
+    #expect(dark.resolved(badge) == BloomRGBA(red: 0.75, green: 0.75, blue: 1))
+    #expect(light.resolved(BloomColor(mix: .muted, with: blue, by: 0)) == light.resolved(.muted))
+    #expect(light.resolved(BloomColor(mix: .muted, with: blue, by: 1)) == light.resolved(blue))
+    // Out of range and NaN are clamped, as the web's runtime does.
+    #expect(light.resolved(BloomColor(mix: .muted, with: blue, by: 7)) == light.resolved(blue))
+    #expect(light.resolved(BloomColor(mix: .muted, with: blue, by: .nan)) == light.resolved(.muted))
+    // A mix is a colour: it nests, and takes an opacity.
+    let nested = BloomColor(mix: badge, with: .foreground, by: 0.5)
+    #expect(dark.resolved(nested) == BloomRGBA(red: 0.875, green: 0.875, blue: 1))
+    #expect(light.resolved(badge.opacity(0.5)).alpha == 0.5)
+    // A see-through colour weighs by its alpha: half of a clear colour is not half-black.
+    let clear = BloomColor(hex: "#00000000")
+    #expect(light.resolved(BloomColor(mix: clear, with: BloomColor(hex: "#ff0000"), by: 0.5)) == BloomRGBA(red: 1, green: 0, blue: 0, alpha: 0.5))
+    #expect(BloomColor(mix: .muted, with: blue, by: 0.25) == badge)
+    #expect(BloomColor(mix: .muted, with: blue, by: 0.5) != badge)
+  }
 }
 #endif

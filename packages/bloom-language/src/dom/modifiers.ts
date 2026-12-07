@@ -14,6 +14,8 @@ import { $v, isGetter, onCleanup, type Value } from './reactive';
 import * as tokens from './tokens.generated';
 import { scopeTo, setPreset, setScheme, setSeed } from './theme';
 import { mountAliaLight } from './alia-light';
+import { restoreScroll } from './scroll-restoration';
+import { keyboardShortcut } from './shortcuts';
 
 type Css = Partial<Record<string, string>>;
 
@@ -82,6 +84,19 @@ export function colorRGB(red: number, green: number, blue: number, opacity = 1):
       .toString(16)
       .padStart(2, '0');
   return `#${byte(red)}${byte(green)}${byte(blue)}${opacity >= 1 ? '' : byte(opacity)}`;
+}
+
+/**
+ * `Color(mix: a, with: b, by: t)` of a `.bloom` file: `a` mixed toward `b` by the fraction `t`
+ * (0 is `a`, 1 is `b`, clamped), as CSS's `color-mix(in srgb, …)`. Either colour is a role (kept
+ * as its theme variable, so the mix follows the scheme and the preset) or any CSS colour, another
+ * mix included; the browser does the maths when it paints, nothing is measured here.
+ */
+export function colorMix(a: string, b: string, by: number): string {
+  const share = Number.isNaN(by) ? 0 : Math.min(1, Math.max(0, by));
+  // Two decimals of a percent are far below what a pixel shows, and keep float noise out of the CSS.
+  const keep = Number(((1 - share) * 100).toFixed(2));
+  return `color-mix(in srgb, ${color(a) ?? 'transparent'} ${keep}%, ${color(b) ?? 'transparent'})`;
 }
 
 const ALL: readonly string[] = ['top', 'right', 'bottom', 'left'];
@@ -372,6 +387,127 @@ export function m$rotation(node: Node, v: Value<string | number>): BloomElement 
     const degrees = typeof r === 'number' ? r : Number(tokens.rotation[r] ?? r);
     return { rotate: `${Number.isFinite(degrees) ? degrees : 0}deg` };
   });
+  return e;
+}
+
+// ---- motion ------------------------------------------------------------------------------
+
+/**
+ * `.animation(motion)` is a scope in CSS custom properties, which inherit as a scope does: the motion's length and curve
+ * (`--bl-motion-duration`, `--bl-motion-easing`, from `tokens.motion`: a cubic-bezier, or a spring as its closed form
+ * sampled into `linear()`, the numbers native plays) are set on the view and read by it and by every
+ * `.animatesColors()` view inside. `--bl-motion-on` is the scope's gate (`.animation(motion, value:)` opens it for the
+ * length of the motion each time the value changes) and `--bl-motion-delay` the view's own wait (`.delay()`).
+ * The rules that play them are `nodes.css`'s `.bl-animated` and `.bl-animates-colors`: browser transitions, which run
+ * on the compositor for the box's own properties (opacity and transforms), and are none under
+ * `prefers-reduced-motion`.
+ */
+function motionOf(
+  token: string,
+): { readonly duration: number; readonly easing: string } | undefined {
+  return tokens.motion[token];
+}
+
+/** A duration token (`fast`, `250`) in milliseconds. */
+function milliseconds(token: string | number): number {
+  const known = tokens.duration[token as string];
+  return Number(known ?? token) || 0;
+}
+
+/**
+ * `.animation(motion, value)`: changes to the view's opacity, offset, scale and rotation play with `motion` (a token:
+ * `fade`, `dismiss`, the spring `select`…) as browser transitions; so do the colour changes of the `.animatesColors()`
+ * views inside it. With a `value`, only a change of that value plays them (the view's other changes are at once).
+ * Not drawn yet: what `.animation` also scopes natively (a matched geometry, `.transition`, `.keyframes`, `.phases`).
+ */
+export function m$animation(
+  node: Node,
+  motion: Value<string>,
+  value?: Value<unknown>,
+): BloomElement {
+  const e = element(node);
+  e.classList.add('bl-animated');
+  let play: { readonly duration: number; readonly easing: string } | undefined;
+  bind(motion, (token) => {
+    play = motionOf(token);
+    if (play === undefined) {
+      e.style.removeProperty('--bl-motion-duration');
+      e.style.removeProperty('--bl-motion-easing');
+      return;
+    }
+    e.style.setProperty('--bl-motion-duration', `${play.duration}ms`);
+    e.style.setProperty('--bl-motion-easing', play.easing);
+  });
+  if (value === undefined) return e;
+  // Shut until the value changes, open for the motion's length (and the view's wait) after it does.
+  e.style.setProperty('--bl-motion-on', '0');
+  let shut: ReturnType<typeof setTimeout> | undefined;
+  let first = true;
+  bind(value, () => {
+    if (first) {
+      first = false;
+      return;
+    }
+    const wait = Number.parseFloat(e.style.getPropertyValue('--bl-motion-delay')) || 0;
+    e.style.setProperty('--bl-motion-on', '1');
+    clearTimeout(shut);
+    shut = setTimeout(
+      () => e.style.setProperty('--bl-motion-on', '0'),
+      (play?.duration ?? 0) + wait + 50,
+    );
+  });
+  onCleanup(() => clearTimeout(shut));
+  return e;
+}
+
+let stillOnThemeSwitch = false;
+
+/**
+ * A theme switch (the system's scheme, the page's `.dark`, a `.colorScope`) changes colours at once, not with an
+ * `.animatesColors()` view's motion: for the frame that draws the switch the transitions are none
+ * (`data-bl-theme-switching` on the page). Watched once, by the first view that animates its colours.
+ */
+function watchThemeSwitch(): void {
+  const document = globalThis.document;
+  if (stillOnThemeSwitch || document === undefined || typeof MutationObserver === 'undefined')
+    return;
+  stillOnThemeSwitch = true;
+  const root = document.documentElement;
+  const hold = () => {
+    root.setAttribute('data-bl-theme-switching', '');
+    // The switch is drawn by the next frame: the transitions come back after it.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => root.removeAttribute('data-bl-theme-switching')),
+    );
+  };
+  new MutationObserver(hold).observe(root, {
+    attributes: true,
+    attributeFilter: ['class', 'style', 'data-bloom-scheme', 'data-bloom-scope'],
+  });
+  new MutationObserver(hold).observe(root, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['data-bloom-scheme', 'data-bloom-scope'],
+  });
+  globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener('change', hold);
+}
+
+/**
+ * `.animatesColors()`: the view's colour changes (its fill, border, outline and text colour: a hover wash, Tailwind's
+ * `transition-colors`) play with the `.animation()` in scope, its own or one above it; with none they are at once, and
+ * a theme switch is at once too.
+ */
+export function m$animatesColors(node: Node): BloomElement {
+  const e = element(node);
+  e.classList.add('bl-animates-colors');
+  watchThemeSwitch();
+  return e;
+}
+
+/** `.delay(.fast)`: what the view plays (its `.animation()`'s changes) waits that long before it starts. */
+export function m$delay(node: Node, value: Value<string | number>): BloomElement {
+  const e = element(node);
+  bindStyle(e, value, (token) => ({ '--bl-motion-delay': `${milliseconds(token)}ms` }));
   return e;
 }
 
@@ -789,24 +925,58 @@ const DOUBLE_TAP_WINDOW = 300;
 
 const FOCUSABLE = new Set(['BUTTON', 'A', 'INPUT', 'SELECT', 'TEXTAREA']);
 
-/** `.onPress { … }`: a click, and Enter or Space where the element is not a native control. */
+/** What each view's `.onPress` runs, for the link around it (`m$link`) to run when the keyboard follows the link. */
+const pressRuns = new WeakMap<HTMLElement, () => void>();
+
+/** The views whose `.onPress` made them focusable (tab stop, role): the link that later wraps one is the tab stop. */
+const pressFocus = new WeakMap<HTMLElement, { role: boolean }>();
+
+/** A click the browser keeps for itself: another button (a middle click), or a key held (a new tab, a window, a download). */
+function isModifiedClick(event: MouseEvent): boolean {
+  return event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+}
+
+/** The link this view is the content of (`m$link`), while it has an address. */
+function linkAround(e: HTMLElement): HTMLAnchorElement | null {
+  const parent = e.parentElement;
+  return parent instanceof HTMLAnchorElement &&
+    parent.classList.contains('bl-link') &&
+    parent.hasAttribute('href')
+    ? parent
+    : null;
+}
+
+/**
+ * `.onPress { … }`: a click, and Enter or Space where the element is not a native control. On a view that is also a
+ * link (`.link(href)`) a plain click runs it in place of the link's opening, and a click the browser keeps for itself
+ * (a middle click, a held modifier key) is the link's (Expo Router's `<Link asChild>`).
+ */
 export function m$onPress(node: Node, action: (() => unknown) | null | undefined): BloomElement {
   const e = element(node);
   if (ownCall(e, 'onPress', [action]) || !action) return e;
   ownCall(e, 'didAddPress', []);
-  e.$press = true;
-  e.addEventListener('click', (event) => {
-    if (e.getAttribute('aria-disabled') === 'true') return;
-    // The innermost pressable takes the press, as a native nested press does.
-    event.stopPropagation();
-    // A handler that reads state is a getter of it (`$r(() => navigate("/p/[id]", { id }))`):
-    // the press runs the handler it gives now.
+  // A handler that reads state is a getter of it (`$r(() => navigate("/p/[id]", { id }))`):
+  // the press runs the handler it gives now.
+  const press = () => {
     const run = isGetter(action) ? (action() as (() => unknown) | null | undefined) : action;
     if (run) void run();
+  };
+  e.$press = true;
+  pressRuns.set(e, press);
+  e.addEventListener('click', (event) => {
+    if (e.getAttribute('aria-disabled') === 'true') return;
+    if (linkAround(e)) {
+      if (isModifiedClick(event)) return;
+      event.preventDefault();
+    }
+    // The innermost pressable takes the press, as a native nested press does.
+    event.stopPropagation();
+    press();
   });
   if (!FOCUSABLE.has(e.tagName)) {
     e.tabIndex = 0;
     e.classList.add('bl-pressable');
+    pressFocus.set(e, { role: !e.hasAttribute('role') });
     if (!e.hasAttribute('role')) e.setAttribute('role', 'button');
     e.addEventListener('keydown', (event) => {
       if (event.target !== e) return;
@@ -817,6 +987,74 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
     });
   }
   return e;
+}
+
+/**
+ * `.keyboardShortcut("k", .command, .textFields)`: a physical key that presses the view (`shortcuts.ts`). Its own function, so a page
+ * that never declares a shortcut carries none of the engine.
+ */
+export function m$keyboardShortcut(
+  node: Node,
+  key: Value<string>,
+  ...flags: readonly Value<string>[]
+): BloomElement {
+  const e = element(node);
+  keyboardShortcut(e.$control ?? e, key, flags);
+  return e;
+}
+
+/**
+ * `.link(href)`: the view is a link to `href`, a real `<a href>` around it: the browser shows the address on hover, opens
+ * it in a new tab on a middle click or a held modifier key, copies it from its menu, and a keyboard reaches it (Tab, Enter);
+ * an address with a scheme (`https:`) opens in a tab of its own. The anchor takes no room (`display: contents`): the view is
+ * laid out as it was, and the link has no ink of its own on a stack (a text is drawn as Bloom's inline link: the primary
+ * ink, underlined, which its `.foreground()` replaces). With the view's own `.onPress { … }` a plain click runs that in
+ * place of the opening (an app's own route) and the browser keeps the other clicks; `none` is no link. The compiler applies
+ * it after the rest of the chain, so every other modifier reaches the view, not the anchor.
+ */
+export function m$link(node: Node, href: Value<string | null | undefined>): BloomElement {
+  const e = element(node);
+  const a = el('a', 'bl-link') as BloomElement;
+  a.appendChild(e);
+  // The link is the tab stop and the role: a press on the view needs neither.
+  const focus = pressFocus.get(e);
+  if (focus) {
+    e.removeAttribute('tabindex');
+    e.classList.remove('bl-pressable');
+    if (focus.role && e.getAttribute('role') === 'button') e.removeAttribute('role');
+  }
+  bind(href, (address) => {
+    if (address == null) {
+      a.removeAttribute('href');
+      a.removeAttribute('target');
+      a.removeAttribute('rel');
+      return;
+    }
+    a.setAttribute('href', address);
+    if (/^https?:/i.test(address)) {
+      a.setAttribute('target', '_blank');
+      a.setAttribute('rel', 'noopener noreferrer');
+    } else {
+      a.removeAttribute('target');
+      a.removeAttribute('rel');
+    }
+  });
+  a.addEventListener('click', (event) => {
+    if (!a.hasAttribute('href')) return;
+    // A link is the innermost pressable too: the row it is in does not take its click.
+    event.stopPropagation();
+    if (e.getAttribute('aria-disabled') === 'true') {
+      event.preventDefault();
+      return;
+    }
+    // The keyboard follows a link with a click on the anchor itself: the view's press runs in place of the opening.
+    const press = pressRuns.get(e);
+    if (press && event.target === a && !isModifiedClick(event)) {
+      event.preventDefault();
+      press();
+    }
+  });
+  return a;
 }
 
 /**
@@ -1321,7 +1559,17 @@ export const m$columns = /* @__PURE__ */ ownModifier('columns');
 export const m$itemLayout = /* @__PURE__ */ ownModifier('itemLayout');
 export const m$refreshable = /* @__PURE__ */ ownModifier('refreshable');
 export const m$stickyIndices = /* @__PURE__ */ ownModifier('stickyIndices');
-export const m$restorationKey = /* @__PURE__ */ ownModifier('restorationKey');
+
+/**
+ * `.restorationKey("feed")`: the scroller (a `ScrollArea`, a `ScrollView`, a `VirtualList`, the welcome deck) is kept by key with the
+ * history entry it is drawn under and goes back where it was (`scroll-restoration.ts`). It is not an own handler of each node: the
+ * element a node built is the scroller, so the code is in the bundle of a page that calls the modifier and in no other.
+ */
+export function m$restorationKey(node: Node, key: Value<string>): BloomElement {
+  const e = element(node);
+  restoreScroll(e.$control ?? e, key);
+  return e;
+}
 export const m$headerFitsContent = /* @__PURE__ */ ownModifier('headerFitsContent');
 export const m$tuning = /* @__PURE__ */ ownModifier('tuning');
 export const m$screen = /* @__PURE__ */ ownModifier('screen');
@@ -1396,6 +1644,12 @@ export const m$contentFit = /* @__PURE__ */ ownModifier('contentFit');
 export const m$crossFade = /* @__PURE__ */ ownModifier('crossFade');
 export const m$onLoad = /* @__PURE__ */ ownModifier('onLoad');
 export const m$onError = /* @__PURE__ */ ownModifier('onError');
+// A command palette's own (`Command`, `CommandItem`: `command.ts`); `.subtitle` is `m$subtitle`'s, which a palette item answers itself.
+export const m$keywords = /* @__PURE__ */ ownModifier('keywords');
+export const m$shortcut = /* @__PURE__ */ ownModifier('shortcut');
+export const m$emptyLabel = /* @__PURE__ */ ownModifier('emptyLabel');
+export const m$query = /* @__PURE__ */ ownModifier('query');
+export const m$filter = /* @__PURE__ */ ownModifier('filter');
 // A menu's own (`Menu`, `Item`, `Section`).
 export const m$icon = /* @__PURE__ */ ownModifier('icon');
 export const m$iconSize = /* @__PURE__ */ ownModifier('iconSize');

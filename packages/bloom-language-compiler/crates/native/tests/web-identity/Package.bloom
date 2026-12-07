@@ -1,0 +1,29 @@
+// A page that says who it is: `scripts/web-identity-chrome.mjs` builds it for the DOM, loads it in Chrome and checks the head, the
+// manifest, the favicon set and Chrome's install criteria. The script writes `assets/` (an icon, an adaptive layer, a card) first.
+let package = Package(
+  name: "Identity",
+  platforms: [.iOS(17), .android(26), .web],
+  dependencies: [
+    .package("Bloom", from: "24.5.0"),
+  ],
+  app: App(
+    id: "so.bloom.identity",
+    version: "0.1.0",
+    build: 1,
+    displayName: "Identity",
+    title: "Identity: a page that says who it is",
+    description: "A page with its own icon, manifest and card.",
+    lang: "en",
+    themeColor: "#004403",
+    themeColorDark: "#001200",
+    url: "https://identity.example",
+    icon: "assets/icon.png",
+    adaptiveIcon: AdaptiveIcon(foreground: "assets/foreground.png", background: "#004403"),
+    splash: "#004403",
+    socialImage: "assets/card.png",
+    socialImageAlt: "A green disc.",
+  ),
+  targets: [
+    .app("Identity"),
+  ]
+)

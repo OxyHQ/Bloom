@@ -18,6 +18,7 @@ import {
 import { barTab, BottomBar, FAB, type TabBadgeValue } from './bottom-bar';
 import { Icon, type BloomElement } from './nodes';
 import { $derive, $r, $signal, effect, onCleanup, untrack, type Value } from './reactive';
+import { enterScrollEntry, leaveScroll, saveScroll } from './scroll-restoration';
 
 /** A route as the DOM emits a case: its name as `kind`, its associated values by label. */
 export type Route = { readonly kind: string; readonly [label: string]: unknown };
@@ -184,7 +185,10 @@ function stackAt(state: unknown): readonly Route[] {
 export function navigationPush<R>(route: R): void {
   const navigator = front();
   const next = [...navigator.stack(), asRoute(route)];
+  // The screen under it keeps where its keyed scrollers were (`.restorationKey`), in its own history entry.
+  leaveScroll();
   globalThis.history?.pushState({ bloomStack: next }, '', routePath(asRoute(route)));
+  enterScrollEntry();
   navigator.set(next);
 }
 
@@ -192,6 +196,8 @@ export function navigationReplace<R>(route: R): void {
   const navigator = front();
   const next = [...navigator.stack().slice(0, -1), asRoute(route)];
   globalThis.history?.replaceState({ bloomStack: next }, '', routePath(asRoute(route)));
+  // A replaced screen is a new one: an entry of its own, with nothing saved.
+  enterScrollEntry();
   navigator.set(next);
 }
 
@@ -256,15 +262,23 @@ export function navigationRoot<R>(
   tabs = tabs.map((tab) => ({ ...tab, route: asRoute(tab.route) }));
   action = action && { ...action, route: asRoute(action.route) };
   const [stack, setStack] = $signal<readonly Route[]>(stackAt(globalThis.history?.state));
+  // The state kept as it is but for the stack: a reload keeps the entry's id and where its scrollers were (`scroll-restoration.ts`).
   globalThis.history?.replaceState(
-    { bloomStack: stack() },
+    { ...(globalThis.history.state as object | null), bloomStack: stack() },
     '',
     routePath(stack()[stack().length - 1]!),
   );
+  enterScrollEntry();
   const navigator: Navigator = { stack, set: setStack };
   const previous = current;
   current = navigator;
-  const follow = (event: PopStateEvent) => setStack(stackAt(event.state));
+  const follow = (event: PopStateEvent) => {
+    // Back or Forward: the screen it leaves from is saved before it goes (its entry's state can no longer be written), and the
+    // one it comes to reads what its entry holds when its scrollers are drawn.
+    saveScroll();
+    enterScrollEntry();
+    setStack(stackAt(event.state));
+  };
   globalThis.addEventListener?.('popstate', follow);
   onCleanup(() => {
     globalThis.removeEventListener?.('popstate', follow);
@@ -344,6 +358,7 @@ function tabBar(tabs: readonly TabValue[], action: TabValue | undefined): BloomE
       if (!route) return;
       const next = [route];
       globalThis.history?.replaceState({ bloomStack: next }, '', routePath(route));
+      enterScrollEntry();
       navigator.set(next);
     },
   ]);

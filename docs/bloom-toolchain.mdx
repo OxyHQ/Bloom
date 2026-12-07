@@ -223,6 +223,7 @@ so build a library of view-free modules.
 | `bloom build web\|android\|ios` | Compiles a standalone app for that platform. Use `--generate` for the native project and `--release` for a release build. |
 | `bloom build web --renderer dom [--view Module/View] [--dev]` | the web without React (ADR 0004): the page's views compiled for the DOM renderer and bundled with no React, react-native-web or language runtime (`.bloom/dist/web/`; below) |
 | `bloom run web\|android\|ios` | Builds and runs a standalone app. On web, the command prints a loopback URL. Set `PORT` to choose its port. |
+| `bloom run go [--lan] [--port N] [--platform android\|ios] [--no-interactive]` | Serves the project to the BloomGO app ([BloomGO](bloomgo.mdx)): the QR code and link, a status line of the connected phones, one log line per rebuild and, on a terminal, the keys `a` `r` `c` `?` `q`. `bloom ir --go --out <dir>` writes the bundle. |
 | `bloom dev web [--port N] [--view Module/View] [--editor …]` | the web page in development ([hot reload and the inspector](dev-hot-reload.mdx)): every module served from memory, a save compiled incrementally and swapped into the open page with its state kept, compiler errors over the last good page, `Alt+Shift+I` to inspect |
 | `bloom dev android [--device <serial>]` | builds, installs and starts the app on the running emulator, and again on every save, back at the screens it was at |
 | `bloom test [filter]` | Runs the package’s `.tests` targets with Bun. Adopted React hosts use Jest. |
@@ -276,6 +277,21 @@ inside a view every expression is too.
   itself does not take the value. `@Environment(\.k)` reads the value as a getter. A control
   inside takes a built-in value as if its chain named it first, so its own `.disabled`, `.size`
   or `.style` wins, as on the React path.
+- **A link** (`.link(href)` on a stack or a text) is a real `<a href>` around the view that takes
+  no room (`display: contents`): the browser shows the address, opens it in a tab on a middle click
+  or a held modifier key and copies it from its menu, and Tab and Enter reach it; an address with a
+  scheme opens in a tab of its own. The compiler applies it after the rest of the chain, so every
+  other modifier reaches the view, whichever side of `.link` it is written. The view's own
+  `.onPress` takes a plain click in place of the opening (an app's own route push) and the
+  browser keeps the rest; `none` is no link. A `Button` or a list row is B0960 for now.
+- **Motion** (`.animation(motion)`, `.animatesColors()`, `.delay()`) is browser transitions, so the
+  box's own changes (opacity, offset, rotation) run on the compositor and a theme switch or
+  `prefers-reduced-motion` is at once. `.animation` is a scope in CSS custom properties: the
+  motion token's length and curve (a spring is its closed form sampled into `linear()`, the same
+  numbers native plays) are set on the view and inherited by the `.animatesColors()` views
+  inside, so a hover wash is `.animation(.dismiss).animatesColors()`. With a value
+  (`.animation(.fade, x)`) only a change of that value plays. `.transition`, `.keyframes`,
+  `.repeatForever`, `.phases` and `.matchedGeometry` are B0960 for now.
 - **Timing**, as every backend's: a write schedules one flush in a microtask; the flush applies the
   DOM's computations first, then `.onChange` and `effect`, before the next frame. `.task` starts
   once the view is drawn and is aborted when it goes away.
@@ -360,6 +376,15 @@ and turns each new prop into a signal write.
 
 `bench/noreact/run.sh` holds each screen to the React path in Chrome (`measure.mjs --gate`: no worse
 on any row).
+
+**The page's head and files.** The build writes `index.html`'s head and a `manifest.webmanifest` from
+`App(displayName:title:description:lang:themeColor:themeColorDark:splash:url:icon:adaptiveIcon:socialImage:socialImageAlt:)`:
+`theme-color` for each colour scheme (by default the theme's page background), the name a home screen shows,
+the favicon set scaled from `icon:` (`favicon.ico`, 32, 192 and 512 pixels, the 180-pixel touch icon and, with an
+`adaptiveIcon:` background, a maskable icon), the canonical address and Open Graph and Twitter's basics with the
+link preview's picture. `bloom dev web` serves the same files. A `public/` folder at the package's root is copied as it is,
+and the test server answers a file that is not there with a real 404. No service worker is written unless the
+app brings its own `public/sw.js` ([the web build's head and site files](web-site.md)).
 
 **Inside a React app** (the migration, one file at a time), Metro's adapter draws the files it is
 given on the DOM in the web bundle:

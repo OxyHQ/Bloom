@@ -1,4 +1,4 @@
-//! A QR code, for `bloom run atrium` to print (ADR 0005, D4): byte mode, error correction level L,
+//! A QR code, for `bloom run go` to print (ADR 0005, D4): byte mode, error correction level L,
 //! versions 1 to 10 (up to 271 bytes). Written here because the workspace takes no new crates.
 //!
 //! The encoder follows ISO/IEC 18004: the data and its Reed-Solomon codewords interleaved by block,
@@ -407,9 +407,17 @@ pub fn encode_with(bytes: &[u8], mask: Option<usize>) -> Result<Code, String> {
     Ok(Code { size: grid.size, modules: grid.dark })
 }
 
-/// The code as terminal text: black on white, two rows of modules per line, a four-module quiet zone.
-pub fn render(code: &Code) -> String {
-    const QUIET: usize = 4;
+/// The quiet zone around the code, in modules, which a scanner needs to find its edges.
+const QUIET: usize = 4;
+
+/// The code as terminal text, two rows of modules per line (the half blocks `▀`, `▄` and `█`) with a
+/// four-module quiet zone.
+///
+/// With `color` the code is black on white whatever the terminal's own colours are (a dark theme
+/// or a light one), the one thing a scanner needs. Without it (no colour: `NO_COLOR`, a pipe) there
+/// is no escape sequence and the dark modules are the ink of the terminal's foreground: right on a
+/// light background, inverted on a dark one, which phone cameras read too.
+pub fn render(code: &Code, color: bool) -> String {
     let total = code.size + 2 * QUIET;
     let dark = |x: usize, y: usize| {
         x >= QUIET
@@ -420,7 +428,9 @@ pub fn render(code: &Code) -> String {
     };
     let mut out = String::new();
     for y in (0..total).step_by(2) {
-        out.push_str("\x1b[30;47m");
+        if color {
+            out.push_str("\x1b[30;47m");
+        }
         for x in 0..total {
             let (top, bottom) = (dark(x, y), y + 1 < total && dark(x, y + 1));
             out.push(match (top, bottom) {
@@ -430,9 +440,17 @@ pub fn render(code: &Code) -> String {
                 (false, false) => ' ',
             });
         }
-        out.push_str("\x1b[0m\n");
+        if color {
+            out.push_str("\x1b[0m");
+        }
+        out.push('\n');
     }
     out
+}
+
+/// The columns a rendered code takes.
+pub fn columns(code: &Code) -> usize {
+    code.size + 2 * QUIET
 }
 
 #[cfg(test)]
@@ -476,7 +494,7 @@ mod tests {
 
     #[test]
     fn the_finders_and_timing_are_drawn() {
-        let code = encode(b"atrium://192.168.0.2:4040/abc#def").unwrap();
+        let code = encode(b"bloomgo://192.168.0.2:4040/abc#def").unwrap();
         let m = &code.modules;
         for (x0, y0) in [(0, 0), (code.size - 7, 0), (0, code.size - 7)] {
             for d in 0..7 {
@@ -518,7 +536,8 @@ mod tests {
     #[test]
     fn rendering_has_one_line_per_two_rows() {
         let code = encode(b"hi").unwrap();
-        let text = render(&code);
+        let text = render(&code, true);
         assert_eq!(text.lines().count(), (code.size + 8).div_ceil(2));
+        assert_eq!(render(&code, false).lines().count(), text.lines().count());
     }
 }

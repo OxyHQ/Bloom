@@ -241,6 +241,7 @@ pub const SWIFT_TOKENS: &[(&str, &[(&str, &str)])] = &[
     ("shellDrawer", &[("overlay", "overlay"), ("reveal", "reveal")]),
     ("shellLayout", &[("workspace", "workspace"), ("collectionDetail", "collection-detail"), ("feed", "feed"), ("deck", "deck"), ("catalog", "catalog"), ("mapBrowser", "map-browser")]),
     ("shellPresentation", &[("continuous", "continuous"), ("framed", "framed"), ("floating", "floating")]),
+    ("shortcutFlag", &[("command", "command"), ("control", "control"), ("option", "option"), ("shift", "shift"), ("global", "global"), ("textFields", "textFields")]),
     ("shrink", &[("never", "never"), ("normal", "normal"), ("first", "first")]),
     ("sidebarSize", &[("sm", "sm"), ("md", "md"), ("lg", "lg")]),
     ("sidebarSurface", &[("card", "card"), ("plain", "plain"), ("docked", "docked")]),

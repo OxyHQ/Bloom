@@ -21,6 +21,7 @@ use bloom_lang::package::TargetKind;
 
 use crate::build::report;
 use crate::project::Package;
+use crate::site::{Site, escape};
 
 /// What a module that reaches React gets in its place: a bundle that contains it fails the build.
 const NO_REACT: &str = "React reached the DOM build";
@@ -119,18 +120,20 @@ pub fn normalize_base(base: &str) -> String {
 
 /// The page that starts an app: its stylesheet and its entry at the base (an address a deep route like `/agents/p2` resolves
 /// to the same file), and, when the entry does not start, a message where a blank page would be.
-pub fn index_html(title: &str, base: &str) -> String {
-    let entry = format!("<script type=\"module\" src=\"{}entry.js\"></script>", normalize_base(base));
-    index_html_with(title, base, &entry)
+pub fn index_html(site: &Site) -> String {
+    let entry = format!("<script type=\"module\" src=\"{}entry.js\"></script>", site.base);
+    index_html_with(site, &entry)
 }
 
 /// [`index_html`] with `scripts` where the entry's `<script>` is (`bloom dev web`'s, which loads the
 /// page's modules one by one).
-pub(crate) fn index_html_with(title: &str, base: &str, scripts: &str) -> String {
-    let title = title.replace('<', "&lt;");
-    let base = normalize_base(base);
+pub(crate) fn index_html_with(site: &Site, scripts: &str) -> String {
+    let title = escape(&site.title);
+    let base = &site.base;
+    let lang = escape(&site.lang);
+    let head = site.head();
     format!(
-        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><base href=\"{base}\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><title>{title}</title>\n<link rel=\"stylesheet\" href=\"{base}bloom.css\"><script>{BOOT_GUARD}</script>{scripts}</head><body><div id=\"bloom-connection\" role=\"status\" aria-live=\"polite\" aria-atomic=\"true\"></div><div id=\"root\" style=\"height:100%\"></div><noscript>This app needs JavaScript.</noscript></body></html>\n"
+        "<!doctype html>\n<html lang=\"{lang}\"><head><meta charset=\"utf-8\"><base href=\"{base}\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><title>{title}</title>\n{head}<link rel=\"stylesheet\" href=\"{base}bloom.css\"><script>{BOOT_GUARD}</script>{scripts}</head><body><div id=\"bloom-connection\" role=\"status\" aria-live=\"polite\" aria-atomic=\"true\"></div><div id=\"root\" style=\"height:100%\"></div><noscript>This app needs JavaScript.</noscript></body></html>\n"
     )
 }
 
@@ -485,7 +488,11 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
     }
     let chrome = APPLICATION_CSS;
     write(&dist.join("bloom.css"), &format!("{faces}{css}{chrome}"))?;
-    write(&dist.join("index.html"), &index_html(&package.manifest.name, &options.base))?;
+    // The site's own files (`public/` as it is, then the manifest and the icons, a file of `public/` winning), and the page whose head
+    // says what `App(…)` gives.
+    let site = Site::of(root, &package.manifest.name, app, &options.base, css)?;
+    site.write(root, &dist)?;
+    write(&dist.join("index.html"), &index_html(&site))?;
     println!("bloom: web build (DOM renderer) in {}", crate::build::shown(&dist));
     Ok(true)
 }
@@ -745,7 +752,7 @@ mod tests {
     /// only where a stylesheet names it.
     #[test]
     fn the_page_loads_its_files_from_the_base_so_a_deep_route_finds_them() {
-        let page = index_html("Gemies", "/");
+        let page = index_html(&Site::plain("Gemies", "/"));
         // Absolute to the base: `/agents/p2` asks for `/bloom.css`, not `/agents/bloom.css`.
         assert!(page.contains("<base href=\"/\">"), "{page}");
         assert!(page.contains("href=\"/bloom.css\""), "{page}");
@@ -758,7 +765,7 @@ mod tests {
             "the guard is set before the entry loads"
         );
         // Under a subpath, every file is under it.
-        let nested = index_html("Gemies", "app/v2");
+        let nested = index_html(&Site::plain("Gemies", "app/v2"));
         assert!(
             nested.contains("<base href=\"/app/v2/\">")
                 && nested.contains("href=\"/app/v2/bloom.css\"")
@@ -768,6 +775,33 @@ mod tests {
         assert_eq!(normalize_base(""), "/");
         assert_eq!(normalize_base("/x"), "/x/");
         assert_eq!(normalize_base("/x/y/"), "/x/y/");
+    }
+
+    /// The page's head, in order: the charset, the base, the viewport, the title, the site's tags, the stylesheet, the guard.
+    #[test]
+    fn the_page_head_is_the_titles_then_the_sites_tags_then_the_stylesheet() {
+        let mut site = Site::plain("Mention", "/");
+        site.title = "Mention: a network <for you>".into();
+        site.lang = "es".into();
+        site.description = Some("Say it.".into());
+        let page = index_html(&site);
+        let head = page.split("<script>").next().unwrap();
+        let expected = concat!(
+            "<!doctype html>\n<html lang=\"es\"><head><meta charset=\"utf-8\"><base href=\"/\">",
+            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">",
+            "<title>Mention: a network &lt;for you&gt;</title>\n",
+            "<meta name=\"description\" content=\"Say it.\">\n",
+        );
+        assert!(head.starts_with(expected), "{head}");
+        let at = |needle: &str| head.find(needle).unwrap_or_else(|| panic!("{needle} in {head}"));
+        assert!(at("name=\"theme-color\"") < at("rel=\"manifest\""));
+        assert!(at("rel=\"manifest\"") < at("og:title"));
+        assert!(at("twitter:card") < at("rel=\"stylesheet\" href=\"/bloom.css\""));
+        // The app's name is the site's; the title says more.
+        assert!(
+            head.contains("og:site_name\" content=\"Mention\"")
+                && head.contains("og:title\" content=\"Mention: a network &lt;for you&gt;\"")
+        );
     }
 
     #[test]

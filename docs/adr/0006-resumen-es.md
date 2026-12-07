@@ -16,8 +16,8 @@ nodo para llegar a la línea que lo dibujó. ¿Y qué puede ser eso en Android?
   perdía el estado.
 - `bloom run android`: emitir Kotlin, `assembleDebug`, `adb install -r` y arrancar. Una vez, y arrancaba
   en la raíz.
-- `bloom run atrium` (ADR 0005, A1) y el cargador de Atrium en Kotlin (A2): sirven y verifican un paquete
-  de Bloom IR. **No hay app de Atrium ni VM en `main`** (el PR #1193 sigue en borrador): hoy Atrium no
+- `bloom run go` (ADR 0005, A1) y el cargador de BloomGO en Kotlin (A2): sirven y verifican un paquete
+  de Bloom IR. **No hay app de BloomGO ni VM en `main`** (el PR #1193 sigue en borrador): hoy BloomGO no
   recarga ninguna UI, tiene la mitad del protocolo que descarga y verifica, no la que reata.
 - Hot reload de Compose: ninguno.
 
@@ -51,7 +51,7 @@ nodo para llegar a la línea que lo dibujó. ¿Y qué puede ser eso en Android?
 
 ## Android
 
-- **(a) Atrium**: la respuesta correcta cuando llegue la VM (reatar IR sin instalar, con estado). Hoy no recarga
+- **(a) BloomGO**: la respuesta correcta cuando llegue la VM (reatar IR sin instalar, con estado). Hoy no recarga
   nada y no corre proyectos con `extern native` ni bindings, como Gemies y Mention. Nada que construir antes de la VM.
 - **(b) Compose Live Edit**: lo maneja el IDE (el agente de despliegue redefine las clases en el proceso y el
   runtime de Compose invalida los grupos); hasta donde sé no tiene línea de comandos, y Compose Hot Reload de
@@ -67,7 +67,7 @@ nodo para llegar a la línea que lo dibujó. ¿Y qué puede ser eso en Android?
   un método sí; un campo o una clase no, y eso cae en (c)) y la API interna `HotReloader`. Es un mes de trabajo, no un
   parche.
 
-**Decisión:** construir (c) ya, diseñar el hot swap propio aquí y dejar que Atrium llegue con la VM.
+**Decisión:** construir (c) ya, diseñar el hot swap propio aquí y dejar que BloomGO llegue con la VM.
 
 ## No decidido aquí
 
