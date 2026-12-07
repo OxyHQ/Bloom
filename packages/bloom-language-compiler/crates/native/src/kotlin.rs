@@ -182,7 +182,14 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
 /// A source file's Kotlin file name: its stem, or, below its module's directory, its path from
 /// there (`(tabs)/index.bloom` → `tabs_index`), so two files of a module never share a facade class.
 fn kotlin_file_name(module_dir: Option<&Path>, path: &Path) -> String {
-    let stem = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    // A route file's name (`[id]`, `+not-found`, `@[handle]`) as a plain file name.
+    let stem: String = path
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .chars()
+        .map(|c| if matches!(c, '[' | ']' | '+' | '(' | ')' | '@') { '_' } else { c })
+        .collect();
     let Some(relative) = module_dir.and_then(|d| path.parent()?.strip_prefix(d).ok()) else { return stem };
     if relative.as_os_str().is_empty() {
         return stem;

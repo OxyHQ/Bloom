@@ -1767,6 +1767,32 @@ pub fn platform_base(path: &Path) -> Option<PathBuf> {
     (PLATFORMS.contains(&platform) && !base.is_empty()).then(|| path.with_file_name(base))
 }
 
+/// `files` as `platform` (`android`, `ios`) compiles them: of a set of alternatives, its own file, else the `native` one, else the default; a
+/// file of another platform is left out (as Metro picks them).
+pub fn for_platform(files: Vec<PathBuf>, platform: &str) -> Vec<PathBuf> {
+    let rank = |p: &Path| -> Option<u8> {
+        let stem = p.file_name()?.to_str()?.strip_suffix(".bloom")?;
+        match stem.rsplit_once('.').filter(|(base, x)| PLATFORMS.contains(x) && !base.is_empty()) {
+            Some((_, x)) if x == platform => Some(0),
+            Some((_, "native")) if platform != "web" => Some(1),
+            Some(_) => None,
+            None => Some(2),
+        }
+    };
+    let key = |p: &Path| platform_base(p).unwrap_or_else(|| p.with_extension(""));
+    let mut best: BTreeMap<PathBuf, (u8, PathBuf)> = BTreeMap::new();
+    for file in files {
+        let Some(r) = rank(&file) else { continue };
+        let k = key(&file);
+        if best.get(&k).is_none_or(|(was, _)| r < *was) {
+            best.insert(k, (r, file));
+        }
+    }
+    let mut out: Vec<PathBuf> = best.into_values().map(|(_, f)| f).collect();
+    out.sort();
+    out
+}
+
 /// Whether `a` and `b` are one module's alternatives for different platforms
 /// (`X.native.bloom` and `X.web.bloom`, or either beside the default `X.bloom`).
 fn alternatives(a: &Path, b: &Path) -> bool {

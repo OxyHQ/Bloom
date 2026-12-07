@@ -807,7 +807,15 @@ pub fn load_modules_for_target(
         let keep = module_closure(&sets, only);
         sets.retain(|(n, _, is_std)| *is_std || keep.contains(n));
     }
+    let platform_word = match target {
+        Target::KotlinCompose => "android",
+        Target::SwiftUI => "ios",
+    };
     for (module_name, mut paths, is_std) in sets {
+        // Of a file's platform alternatives (`X.web.bloom`, `X.native.bloom`), the one this platform compiles.
+        if !is_std {
+            paths = bloom_lang::modules::for_platform(paths, platform_word);
+        }
         // The standard-library set follows the app modules. An app links the standard-library
         // modules it imports (`import Storage` is `.bloom/std/Bloom/Storage.bloom`, whether the
         // import is in the app's own file or in a dependency's) and the modules those need
