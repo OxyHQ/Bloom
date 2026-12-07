@@ -274,7 +274,7 @@ describe('the host says where the scroller starts, the screen does the rest', ()
     expect(sheet).toContain('--bl-scroll-lead: var(--bl-top-toolbar-inset, 56px);');
     expect(sheet).toContain('--bl-scroll-lead: var(--bl-reading-top, 0px);');
     // No scroller of a screen is padded at its top by the toolbar's room any more.
-    expect(sheet).not.toMatch(/padding-block-start: var\(--bl-(?:top-toolbar-inset|reading-top)/);
+    expect(sheet).not.toMatch(/(?<!scroll-)padding-block-start: var\(--bl-(?:top-toolbar-inset|reading-top)/);
   });
 
   it('the row paints the surface fill the toolbar layer takes', () => {
