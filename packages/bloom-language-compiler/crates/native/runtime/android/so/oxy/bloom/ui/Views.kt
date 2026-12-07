@@ -612,13 +612,14 @@ private fun <T : Identifiable> LazyVirtualList(
         stickyHeader(key = key, contentType = LIST_STICKY) {
           // Compose pins a sticky row at the viewport's top edge, over the list's top padding:
           // moved down by as much as it is pinned above the content's start, it pins below the
-          // floating header, as Bloom's sticky rows do (read in the layer: no recomposition).
+          // floating header, as Bloom's sticky rows do (read in the layer: no recomposition). A pinned row is the screen's strip: drawn on the surface it sits on, as
+          // the DOM draws it, so the rows that scroll under it never show through and no screen paints its own.
           Box(
             Modifier.graphicsLayer {
               val info = state.layoutInfo
               val offset = info.visibleItemsInfo.firstOrNull { it.key == key }?.offset ?: 0
               translationY = (-offset).coerceIn(0, info.beforeContentPadding).toFloat()
-            },
+            }.background(LocalBacking.current ?: Colors.page),
           ) { row(VirtualListRow(item, at.toLong())) }
         }
       }
