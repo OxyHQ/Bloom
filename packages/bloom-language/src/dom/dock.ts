@@ -1,9 +1,11 @@
 // A row pinned under the top toolbar docks the screen's toolbar: the toolbar becomes the row's surface (`design-tokens/toolbar-dock.ts` has the why and the rules).
-// One mark rides the row. In a browser with scroll timelines the mark IS the timeline the screen's toolbar is linked to (CSS, on the compositor, nothing here runs per
+// One mark sits just before the row, in the flow, where the row is before it is held. In a browser with scroll timelines the mark IS the timeline the screen's toolbar is linked to (CSS, on the compositor, nothing here runs per
 // frame); in one without them (Firefox) the browser tells this module when the mark crosses the top of the screen's scroller, and it sets one attribute.
 
 /** The tag of the mark: an element of its own, so the browser says when it is put in a screen (`connectedCallback`), or taken out of it (the shell moving a stack between layouts). */
 export const DOCK_MARK = 'bl-dock-mark';
+/** Without scroll timelines: how far before the row holds the toolbar docks (the observer answers a frame or two late), `design-tokens/toolbar-dock.ts`'s. */
+const TOOLBAR_DOCK_FALLBACK_LEAD = 24;
 /** The timeline the screen's toolbar is linked to, and the condition under which the browser has the pieces of it: the same as the stylesheet's (`toolbar-dock.ts`), kept equal by a test. */
 export const DOCK_TIMELINE = '--bl-dock';
 export const SCROLL_LINKED = `(animation-timeline: view()) and (timeline-scope: ${DOCK_TIMELINE}) and (view-timeline-inset: 0px) and (animation-range: exit)`;
@@ -72,31 +74,31 @@ const dockMark = () =>
     }
 
     /**
-     * No scroll timelines: the browser says whether the mark crosses the top of the scroller (an observer whose root is that edge as a line: a zero-height root, `rootMargin`
-     * takes the whole height off the bottom), which is the row being within the fallback lead of being held, or held. The mark reaches from that lead above where the row holds
-     * to just inside the row, so it never leaves the line while the row is held. A scroller that is an element has its padding taken off the root (the root is its content box),
-     * which the mark's place takes back (`--bl-dock-root-top`); where the document scrolls the root is the window.
+     * No scroll timelines: the browser says when the mark has gone up past the line where the row holds (an observer whose root is the scroller, its top edge moved down to
+     * that line plus the fallback lead): the mark is out of the root and above it, the row is docked. The mark is in the flow, so it leaves the root upward as the row is
+     * reached and never comes back until the content scrolls back.
      */
     private watch(): void {
       if (typeof IntersectionObserver === 'undefined') return;
       const root = scrollport(this);
-      this.style.setProperty(
-        '--bl-dock-root-top',
-        root ? getComputedStyle(root).paddingTop : '0px',
-      );
+      const content = this.nextElementSibling ?? this.row;
+      // Where the row holds, in px from the scroller's top (`top` of a sticky box computes to a length), and the lead before it.
+      const held = content ? Number.parseFloat(getComputedStyle(content).top) || 0 : 0;
       this.observer = new IntersectionObserver(
         (entries) => {
           const entry = entries[entries.length - 1];
-          if (entry) this.row?.toggleAttribute('data-docked', entry.isIntersecting);
+          if (!entry) return;
+          const above = entry.boundingClientRect.bottom <= (entry.rootBounds?.top ?? 0);
+          this.row?.toggleAttribute('data-docked', !entry.isIntersecting && above);
         },
-        { root, rootMargin: '0px 0px -100% 0px' },
+        { root, rootMargin: `-${held + TOOLBAR_DOCK_FALLBACK_LEAD}px 0px 0px 0px` },
       );
       this.observer.observe(this);
     }
   };
 
 /**
- * Puts the mark on `pinned` (a row held at the chrome's foot: a list's pinned row, a `.sticky(.top)` view) and returns what takes it away. Where the browser has no scroll
+ * Puts the mark in `pinned` (a list's pinned row, `display: contents`, whose content is held at the chrome's foot) and returns what takes it away. Where the browser has no scroll
  * timelines the row also says when it is docked (`data-docked`, read by the screen's toolbar with `:has`).
  */
 export function watchDock(pinned: Element): () => void {
@@ -112,6 +114,7 @@ export function watchDock(pinned: Element): () => void {
   const mark = pinned.ownerDocument.createElement(DOCK_MARK);
   // The stylesheet's rules (`design-tokens/toolbar-dock.ts`) name it by this class: without it the mark has no box and no timeline inset, and its screen's toolbar sits half docked at rest.
   mark.className = DOCK_MARK;
-  pinned.appendChild(mark);
+  // First in the pinned row, which is `display: contents`: the mark is a sibling of the row's content in the flow, not inside what sticks.
+  pinned.prepend(mark);
   return () => mark.remove();
 }

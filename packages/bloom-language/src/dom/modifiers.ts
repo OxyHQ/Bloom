@@ -10,7 +10,6 @@ import { registerGlassSource } from './glass-presentation';
 import { bind, el, insert, type Child, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { disable, ownCall, stopInherited } from './environment';
-import { watchDock } from './dock';
 import { $v, effect, isGetter, onCleanup, type Value } from './reactive';
 import * as tokens from './tokens.generated';
 import { claimColour, scopeTo, startClaim, setPreset, setScheme, setSeed } from './theme';
@@ -449,7 +448,7 @@ export function m$opacity(node: Node, v: Value<string | number>): BloomElement {
  * (`--bl-chrome-top`: the frame's gap and the toolbar's own height, `nodes.css`), so a row pinned in a screen with a
  * top toolbar sits right under it, and at the panel's own edge (`--bl-frame-top`, the room it keeps from the window) where the
  * screen has no toolbar: it sits where it is before it is held and does not move when it is. The bottom edge is the frame's.
- * A view held at the top tells its screen's toolbar when it docks (`dock.ts`): the toolbar is the view's surface from then on.
+ * The toolbar docks with a row the LIST pins (`.stickyIndices`, `list.ts`), whose mark can sit in the flow before it; a view pinned with `.sticky` holds itself and no more.
  */
 export function m$sticky(node: Node, edge: Value<string | null | undefined> = 'top'): BloomElement {
   const e = element(node);
@@ -462,9 +461,6 @@ export function m$sticky(node: Node, edge: Value<string | null | undefined> = 't
     if (value === 'top' || value === 'bottom') e.setAttribute('data-sticky', value);
     else e.removeAttribute('data-sticky');
     onCleanup(() => e.removeAttribute('data-sticky'));
-  });
-  effect(() => {
-    if (($v(edge) ?? 'top') === 'top') onCleanup(watchDock(e));
   });
   return e;
 }

@@ -424,7 +424,7 @@ describe('the place of a VirtualList', () => {
       -1, 0, -1, 0,
     ]);
     // scrolled with row 0 pinned over the others: the anchor is the first row that is not the pinned one
-    first.rows[0]!.setAttribute('data-sticky', '');
+    first.rows[0]!.setAttribute('data-pinned', '');
     first.rows[0]!.getBoundingClientRect = () => ({ top: 0, bottom: 50, height: 50 }) as DOMRect;
     view.scrollTop = 460;
     places.persist(screen, 'pinned');

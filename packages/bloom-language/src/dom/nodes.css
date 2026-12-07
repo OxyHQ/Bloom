@@ -3595,10 +3595,10 @@ body:has(> #root > .bl-chat-shell) {
 }
 /* `.stickyIndices([0])`: a pinned row (a profile's tab strip) is held where the chrome ends, right under the toolbar, while the rows after it scroll: the same rule in the
    document and in a panel, `--bl-chrome-top` being the toolbar's foot in the coordinates of the scroller the row sticks in (the window's, a panel's column), and only the
-   frame's gap where the screen has no bar. It sits above the rows that scroll under it, and is laid out wherever it is (a row far down the list skips its layout, and would
-   clip the mark it carries to dock the toolbar, `dock.ts`). */
-.bl-vlist-body > .bl-vlist-row[data-sticky] {
-  content-visibility: visible;
+   frame's gap where the screen has no bar. It sits above the rows that scroll under it. The row's block is `display: contents`: its content is what sticks, in the body's
+   flow, and the mark that docks the toolbar (`dock.ts`) is the content's sibling before it, so it scrolls away with the rows as the row is reached instead of sticking with it. */
+.bl-vlist-body > .bl-vlist-row[data-pinned] {
+  display: contents;
 }
 .bl-vlist [hidden] {
   display: none;

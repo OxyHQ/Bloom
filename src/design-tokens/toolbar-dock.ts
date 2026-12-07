@@ -89,25 +89,24 @@ export function dockProgress(distance: number): number {
  * foot, behind the controls, transparent until the dock moves it.
  */
 export function toolbarDockRules(): string {
-  const root = 'var(--bl-dock-root-top,0px)';
   return [
-    `.bl-dock-mark{position:absolute;inset-inline:0;pointer-events:none}`,
+    // The mark sits in the flow just before the row's content, `TOOLBAR_DOCK_LEAD` tall and taking no room (the margin takes its height back): it is where the content is before it is
+    // held, and it scrolls away. It is never inside what sticks: a view timeline sees a sticky box's descendant stay put, and its range then runs to the end of the list.
+    `.bl-dock-mark{display:block;flex:none;height:${TOOLBAR_DOCK_LEAD}px;margin-block:-${TOOLBAR_DOCK_LEAD}px 0;pointer-events:none}`,
     `${FILL}{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-color:${SURFACE};opacity:0}`,
-    // Scroll timelines: the mark is the row's `TOOLBAR_DOCK_LEAD` above its top, and the scrollport the timeline measures is shrunk by the toolbar's room, so the mark's
-    // exit (its top at the scrollport's start to its foot there) is the row's last `TOOLBAR_DOCK_LEAD` before it holds. Both layers take that one range.
+    // Scroll timelines: the mark is the row's `TOOLBAR_DOCK_LEAD` above its top, and the scrollport the timeline measures starts at the toolbar's foot (the `view-timeline-inset`), so the mark's
+    // exit (its top at that edge to its foot there) is the row's last `TOOLBAR_DOCK_LEAD` before it holds. Both layers take that one range.
     `@supports ${SCROLL_LINKED}{`,
     // One property holds every name the screen scopes: the dock's and the edge's (`top-edge-scroll.ts`), which every toolbar screen scopes.
     `${LINKED}{timeline-scope:${TOOLBAR_DOCK_TIMELINE},${TOP_EDGE_TIMELINE}}`,
-    `.bl-dock-mark{bottom:100%;height:${TOOLBAR_DOCK_LEAD}px;view-timeline-inset:${PINNED_TOP} 0px}`,
+    `.bl-dock-mark{view-timeline-inset:${PINNED_TOP} 0px}`,
     '@keyframes bl-dock-in{to{opacity:1}}',
     '@keyframes bl-dock-out{to{opacity:0}}',
     `${LINKED}>${FILL}{animation:bl-dock-in linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:exit}`,
     `${LINKED}>${EDGE}{animation:bl-dock-out linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:exit}`,
     '}',
-    // No scroll timelines: the observer's state. The mark reaches from the fallback lead above where the row holds to just inside the row, so it crosses the scroller's top
-    // while the row is held or within the lead of being held, never before.
+    // No scroll timelines: the observer's state (`dock.ts`): the mark is the same one, and the screen's toolbar follows the row's `data-docked`.
     `@supports not (${SCROLL_LINKED}){`,
-    `.bl-dock-mark{top:calc(-1*(${PINNED_TOP} + ${TOOLBAR_DOCK_FALLBACK_LEAD}px - ${root}));height:calc(${PINNED_TOP} + ${TOOLBAR_DOCK_FALLBACK_LEAD + 1}px - ${root})}`,
     `@media (prefers-reduced-motion:no-preference){${FILL},${EDGE}{transition:opacity ${TOOLBAR_DOCK_DURATION}ms ease-out}}`,
     `${DOCKED}>${FILL}{opacity:1;transition:none}`,
     `${DOCKED}>${EDGE}{opacity:0;transition:none}`,

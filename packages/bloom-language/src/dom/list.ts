@@ -57,15 +57,24 @@ export function VirtualList<T>(
     // A pinned row is marked by its place, so a move of the list moves the mark with the row's index. While it is held it tells its screen's
     // toolbar when it docks (`dock.ts`); the observer lasts as long as the row is pinned, not as long as its index stays the same.
     const held = $derive(() => ($v(pinned) ?? []).includes(index()));
-    effect(() => {
-      if (held()) slot.setAttribute('data-sticky', 'top');
-      else slot.removeAttribute('data-sticky');
-      if (held()) onCleanup(watchDock(slot));
-    });
     insert(
       slot,
       untrack(() => row({ item: value, index: untrack(() => index()) })),
     );
+    // A pinned row is `display: contents` (`data-pinned`): the row's own content is what sticks (`data-sticky`), and the mark that docks the toolbar is its sibling in the flow,
+    // at the place the content has before it is held: a mark inside the sticky box would stick with it, and a view timeline never sees it leave.
+    effect(() => {
+      if (!held()) return;
+      const content = untrack(() => slot.firstElementChild);
+      slot.setAttribute('data-pinned', '');
+      content?.setAttribute('data-sticky', 'top');
+      const unmark = watchDock(slot);
+      onCleanup(() => {
+        unmark();
+        content?.removeAttribute('data-sticky');
+        slot.removeAttribute('data-pinned');
+      });
+    });
     return slot;
   };
   insert(body, $each(list, build, (item, index) => (key ? key(item(), index()) : item())) as Child);

@@ -90,12 +90,12 @@ function scrollersOf(screen: Element): Scroller[] {
 const rowsOf = (list: HTMLElement): HTMLCollection | undefined =>
   list.querySelector(':scope > .bl-vlist-body')?.children;
 
-/** The first row that is not above `edge`, and where its top is from it: the list's place. `undefined` when the list has no rows. A pinned row (`data-sticky`) is held in sight and is no place. */
+/** The first row that is not above `edge`, and where its top is from it: the list's place. `undefined` when the list has no rows. A pinned row (`data-pinned`) is held in sight and is no place. */
 function anchor(list: HTMLElement, edge: number): readonly [number, number] | undefined {
   const rows = rowsOf(list);
   if (!rows || rows.length === 0) return undefined;
   const below = (row: Element) =>
-    !row.hasAttribute('data-sticky') && row.getBoundingClientRect().bottom > edge;
+    !row.hasAttribute('data-pinned') && row.getBoundingClientRect().bottom > edge;
   // The rows are in order, so the first one in sight is found by halving: a long list is never walked.
   let low = 0;
   let high = rows.length - 1;

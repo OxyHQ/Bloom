@@ -38,10 +38,10 @@ describe('VirtualList', () => {
     await flush();
     await flush();
     const held = () =>
-      [...host.querySelectorAll('.bl-vlist-row')].map((row) => row.hasAttribute('data-sticky'));
+      [...host.querySelectorAll('.bl-vlist-row')].map((row) => row.hasAttribute('data-pinned'));
     // The strip is row 0 of the list, in the list's own body: the rows after it scroll under it.
     expect(held()).toEqual([true, false, false]);
-    expect(host.querySelector('.bl-vlist-body > .bl-vlist-row[data-sticky]')?.textContent).toBe('tabs');
+    expect(host.querySelector('.bl-vlist-body > .bl-vlist-row[data-pinned]')?.textContent).toBe('tabs');
     // A row put before it takes the place, so the mark follows the place and not the row.
     setItems(['new', 'tabs', 'a', 'b']);
     await flush();
