@@ -37,186 +37,9 @@ pub const DEV: &str = "@oxy.so/bloom-language/dom/dev";
 /// The names emitted modules import from [`DEV`] rather than [`MODULE`].
 pub const DEV_NAMES: &[&str] = &["$devAt", "$devState", "$devView"];
 
-/// The runtime's files: (file name, contents). The React host is not among them: a DOM build
-/// has no React.
-pub const SOURCES: &[(&str, &str)] = &[
-    ("index.ts", include_str!("../../../../bloom-language/src/dom/index.ts")),
-    ("reactive.ts", include_str!("../../../../bloom-language/src/dom/reactive.ts")),
-    ("core.ts", include_str!("../../../../bloom-language/src/dom/core.ts")),
-    ("app-nodes.ts", include_str!("../../../../bloom-language/src/dom/app-nodes.ts")),
-    ("top-toolbar.ts", include_str!("../../../../bloom-language/src/dom/top-toolbar.ts")),
-    ("bottom-bar.ts", include_str!("../../../../bloom-language/src/dom/bottom-bar.ts")),
-    ("bottom-toolbar.ts", include_str!("../../../../bloom-language/src/dom/bottom-toolbar.ts")),
-    ("nodes.ts", include_str!("../../../../bloom-language/src/dom/nodes.ts")),
-    ("alia-light.ts", include_str!("../../../../bloom-language/src/dom/alia-light.ts")),
-    ("modifiers.ts", include_str!("../../../../bloom-language/src/dom/modifiers.ts")),
-    ("rows.ts", include_str!("../../../../bloom-language/src/dom/rows.ts")),
-    ("card-frame.ts", include_str!("../../../../bloom-language/src/dom/card-frame.ts")),
-    ("actions.ts", include_str!("../../../../bloom-language/src/dom/actions.ts")),
-    ("error-boundary.ts", include_str!("../../../../bloom-language/src/dom/error-boundary.ts")),
-    ("video.ts", include_str!("../../../../bloom-language/src/dom/video.ts")),
-    ("deck.ts", include_str!("../../../../bloom-language/src/dom/deck.ts")),
-    ("svg-icon.ts", include_str!("../../../../bloom-language/src/dom/svg-icon.ts")),
-    ("variants.ts", include_str!("../../../../bloom-language/src/dom/variants.ts")),
-    ("variant-properties.ts", include_str!("../../../../bloom-language/src/dom/variant-properties.ts")),
-    ("environment.ts", include_str!("../../../../bloom-language/src/dom/environment.ts")),
-    ("tokens.generated.ts", include_str!("../../../../bloom-language/src/dom/tokens.generated.ts")),
-    ("icons.generated.ts", include_str!("../../../../bloom-language/src/dom/icons.generated.ts")),
-    ("glyphs.generated.ts", include_str!("../../../../bloom-language/src/dom/glyphs.generated.ts")),
-    ("overlay.ts", include_str!("../../../../bloom-language/src/dom/overlay.ts")),
-    ("sheet-drag.ts", include_str!("../../../../bloom-language/src/dom/sheet-drag.ts")),
-    ("glass-presentation.ts", include_str!("../../../../bloom-language/src/dom/glass-presentation.ts")),
-    ("sheet.ts", include_str!("../../../../bloom-language/src/dom/sheet.ts")),
-    ("floating.ts", include_str!("../../../../bloom-language/src/dom/floating.ts")),
-    ("listbox.ts", include_str!("../../../../bloom-language/src/dom/listbox.ts")),
-    ("observable.ts", include_str!("../../../../bloom-language/src/dom/observable.ts")),
-    ("navigate.ts", include_str!("../../../../bloom-language/src/dom/navigate.ts")),
-    ("document-head.ts", include_str!("../../../../bloom-language/src/dom/document-head.ts")),
-    ("chord.ts", include_str!("../../../../bloom-language/src/dom/chord.ts")),
-    ("kbd.ts", include_str!("../../../../bloom-language/src/dom/kbd.ts")),
-    ("shortcuts.ts", include_str!("../../../../bloom-language/src/dom/shortcuts.ts")),
-    ("command.ts", include_str!("../../../../bloom-language/src/dom/command.ts")),
-    ("toast.ts", include_str!("../../../../bloom-language/src/dom/toast.ts")),
-    ("open-url.ts", include_str!("../../../../bloom-language/src/dom/open-url.ts")),
-    ("insets.ts", include_str!("../../../../bloom-language/src/dom/insets.ts")),
-    ("navigation.ts", include_str!("../../../../bloom-language/src/dom/navigation.ts")),
-    ("keyboard-overlay.ts", include_str!("../../../../bloom-language/src/dom/keyboard-overlay.ts")),
-    ("chat-shell.ts", include_str!("../../../../bloom-language/src/dom/chat-shell.ts")),
-    ("power-selector.ts", include_str!("../../../../bloom-language/src/dom/power-selector.ts")),
-    (
-        "power-selector.generated.ts",
-        include_str!("../../../../bloom-language/src/dom/power-selector.generated.ts"),
-    ),
-    ("morph.ts", include_str!("../../../../bloom-language/src/dom/morph.ts")),
-    ("navigator.ts", include_str!("../../../../bloom-language/src/dom/navigator.ts")),
-    (
-        "navigation-history.ts",
-        include_str!("../../../../bloom-language/src/dom/navigation-history.ts"),
-    ),
-    ("navigation-url.ts", include_str!("../../../../bloom-language/src/dom/navigation-url.ts")),
-    ("route-pattern.ts", include_str!("../../../../bloom-language/src/dom/route-pattern.ts")),
-    (
-        "scroll-restoration.ts",
-        include_str!("../../../../bloom-language/src/dom/scroll-restoration.ts"),
-    ),
-    ("composer-states.ts", include_str!("../../../../bloom-language/src/dom/composer-states.ts")),
-    ("composer.ts", include_str!("../../../../bloom-language/src/dom/composer.ts")),
-    (
-        "composer-bar.generated.ts",
-        include_str!("../../../../bloom-language/src/dom/composer-bar.generated.ts"),
-    ),
-    (
-        "portable-composer.generated.ts",
-        include_str!("../../../../bloom-language/src/dom/portable-composer.generated.ts"),
-    ),
-    ("text-field.ts", include_str!("../../../../bloom-language/src/dom/text-field.ts")),
-    ("text-field.generated.ts", include_str!("../../../../bloom-language/src/dom/text-field.generated.ts")),
-    ("menu.ts", include_str!("../../../../bloom-language/src/dom/menu.ts")),
-    ("display.ts", include_str!("../../../../bloom-language/src/dom/display.ts")),
-    ("list.ts", include_str!("../../../../bloom-language/src/dom/list.ts")),
-    ("dock.ts", include_str!("../../../../bloom-language/src/dom/dock.ts")),
-    ("chat.ts", include_str!("../../../../bloom-language/src/dom/chat.ts")),
-    ("markdown.ts", include_str!("../../../../bloom-language/src/dom/markdown.ts")),
-    (
-        "markdown-parser.generated.js",
-        include_str!("../../../../bloom-language/src/dom/markdown-parser.generated.js"),
-    ),
-    ("agent-avatar.ts", include_str!("../../../../bloom-language/src/dom/agent-avatar.ts")),
-    ("agent-avatar-bav.ts", include_str!("../../../../bloom-language/src/dom/agent-avatar-bav.ts")),
-    (
-        "agent-avatar-account-colors.generated.ts",
-        include_str!("../../../../bloom-language/src/dom/agent-avatar-account-colors.generated.ts"),
-    ),
-    ("agent-avatar-files.ts", include_str!("../../../../bloom-language/src/dom/agent-avatar-files.ts")),
-    ("avatar-group.ts", include_str!("../../../../bloom-language/src/dom/avatar-group.ts")),
-    ("activity-heatmap.ts", include_str!("../../../../bloom-language/src/dom/activity-heatmap.ts")),
-    ("hover-card.ts", include_str!("../../../../bloom-language/src/dom/hover-card.ts")),
-    ("user-hover-card.ts", include_str!("../../../../bloom-language/src/dom/user-hover-card.ts")),
-    (
-        "agent-avatar-selection.ts",
-        include_str!("../../../../bloom-language/src/dom/agent-avatar-selection.ts"),
-    ),
-    (
-        "agent-avatars/alfred-loops.generated.ts",
-        include_str!("../../../../bloom-language/src/dom/agent-avatars/alfred-loops.generated.ts"),
-    ),
-    (
-        "agent-avatars/alfred-still.generated.ts",
-        include_str!("../../../../bloom-language/src/dom/agent-avatars/alfred-still.generated.ts"),
-    ),
-    (
-        "agent-avatars/blue_beret-loops.generated.ts",
-        include_str!("../../../../bloom-language/src/dom/agent-avatars/blue_beret-loops.generated.ts"),
-    ),
-    (
-        "agent-avatars/blue_beret-still.generated.ts",
-        include_str!("../../../../bloom-language/src/dom/agent-avatars/blue_beret-still.generated.ts"),
-    ),
-    (
-        "agent-avatars/blue_spectacles-loops.generated.ts",
-        include_str!("../../../../bloom-language/src/dom/agent-avatars/blue_spectacles-loops.generated.ts"),
-    ),
-    (
-        "agent-avatars/blue_spectacles-still.generated.ts",
-        include_str!("../../../../bloom-language/src/dom/agent-avatars/blue_spectacles-still.generated.ts"),
-    ),
-    (
-        "agent-avatars/clippo-loops.generated.ts",
-        include_str!("../../../../bloom-language/src/dom/agent-avatars/clippo-loops.generated.ts"),
-    ),
-    (
-        "agent-avatars/clippo-still.generated.ts",
-        include_str!("../../../../bloom-language/src/dom/agent-avatars/clippo-still.generated.ts"),
-    ),
-    (
-        "agent-avatars/coral_monocle-loops.generated.ts",
-        include_str!("../../../../bloom-language/src/dom/agent-avatars/coral_monocle-loops.generated.ts"),
-    ),
-    (
-        "agent-avatars/coral_monocle-still.generated.ts",
-        include_str!("../../../../bloom-language/src/dom/agent-avatars/coral_monocle-still.generated.ts"),
-    ),
-    (
-        "agent-avatars/gus-loops.generated.ts",
-        include_str!("../../../../bloom-language/src/dom/agent-avatars/gus-loops.generated.ts"),
-    ),
-    (
-        "agent-avatars/gus-still.generated.ts",
-        include_str!("../../../../bloom-language/src/dom/agent-avatars/gus-still.generated.ts"),
-    ),
-    (
-        "agent-avatars/lime_frog-loops.generated.ts",
-        include_str!("../../../../bloom-language/src/dom/agent-avatars/lime_frog-loops.generated.ts"),
-    ),
-    (
-        "agent-avatars/lime_frog-still.generated.ts",
-        include_str!("../../../../bloom-language/src/dom/agent-avatars/lime_frog-still.generated.ts"),
-    ),
-    (
-        "agent-avatars/lime_headphones-loops.generated.ts",
-        include_str!("../../../../bloom-language/src/dom/agent-avatars/lime_headphones-loops.generated.ts"),
-    ),
-    (
-        "agent-avatars/lime_headphones-still.generated.ts",
-        include_str!("../../../../bloom-language/src/dom/agent-avatars/lime_headphones-still.generated.ts"),
-    ),
-    (
-        "agent-avatars/purple_heart-loops.generated.ts",
-        include_str!("../../../../bloom-language/src/dom/agent-avatars/purple_heart-loops.generated.ts"),
-    ),
-    (
-        "agent-avatars/purple_heart-still.generated.ts",
-        include_str!("../../../../bloom-language/src/dom/agent-avatars/purple_heart-still.generated.ts"),
-    ),
-    ("theme.ts", include_str!("../../../../bloom-language/src/dom/theme.ts")),
-    ("paint.ts", include_str!("../../../../bloom-language/src/dom/paint.ts")),
-    (
-        "paint-engine.generated.js",
-        include_str!("../../../../bloom-language/src/dom/paint-engine.generated.js"),
-    ),
-    ("structure.generated.ts", include_str!("../../../../bloom-language/src/dom/structure.generated.ts")),
-    ("app-tokens.ts", include_str!("../../../../bloom-language/src/dom/app-tokens.ts")),
-];
+/// The runtime's files: (file name, contents), every module of `src/dom/` (found by `build.rs`, so a new module needs no entry here). The
+/// React host is not among them: a DOM build has no React.
+pub const SOURCES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/dom_sources.rs"));
 
 /// The language's string helpers (the strings and their break table, nothing of the UI): what the
 /// standard library's `text.ts` re-exports. A DOM build bundles the compiler's copy, under
@@ -330,7 +153,11 @@ mod tests {
         }
         missing.sort();
         missing.dedup();
-        assert!(missing.is_empty(), "the embedded runtime imports modules it does not embed:\n{}", missing.join("\n"));
+        assert!(
+            missing.is_empty(),
+            "the embedded runtime imports modules it does not embed:\n{}",
+            missing.join("\n")
+        );
     }
 
     #[test]

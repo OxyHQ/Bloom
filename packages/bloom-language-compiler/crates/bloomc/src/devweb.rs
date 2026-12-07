@@ -1,5 +1,5 @@
 //! `bloom dev web` (ADR 0006): the package's page served for development. The page is Bloom's DOM
-//! build, as `bloom build web --renderer dom` makes it, with three differences that cost a
+//! build, as `bloom build web --renderer dom` makes it, with four differences that cost a
 //! production build nothing, because they are not in it:
 //!
 //! - **No bundle.** Every module is its own ES module, served from memory at `/@m/<path>`. A save
@@ -11,6 +11,8 @@
 //!   place (`dom/dev/dev.ts`), keeping their state, scroll and focus. What cannot be applied in
 //!   place (the entry, `Package.bloom`, a resource, a string catalog) sends `reload`. A save that
 //!   does not compile sends `error`: the page keeps its last good build and shows the problem.
+//! - **The page's errors in the terminal.** The page sends its uncaught exceptions, unhandled
+//!   rejections and `console.error`s to `/@dev/log`, printed beside the compile problems.
 //! - **Origins.** The modules are compiled with [`bloom_lang::Options::devtools`]: each drawn node
 //!   carries `data-bloom-src="<file>:<line>:<column>"` and `data-bloom-view`, and each view is a
 //!   hot-swappable instance in a tree the inspector reads (`dom/dev/inspector.ts`).
@@ -248,9 +250,9 @@ impl Env {
             ));
         }
         if spec == "@oxy.so/bloom-language"
-            || ["react", "react-dom", "react-native"]
-                .iter()
-                .any(|name| spec == *name || spec.strip_prefix(name).is_some_and(|rest| rest.starts_with('/')))
+            || ["react", "react-dom", "react-native"].iter().any(|name| {
+                spec == *name || spec.strip_prefix(name).is_some_and(|rest| rest.starts_with('/'))
+            })
         {
             return Ok(Some("@dev/no-react.js".into()));
         }
@@ -1098,7 +1100,9 @@ fn index_page(shared: &Shared, site: &Site) -> String {
         url_of(shared, site, "@dev/client.ts"),
         url_of(shared, site, ENTRY)
     ));
-    let stylesheet = std::fs::read_to_string(site.package.dot().join("dev-web").join("public").join("bloom.css")).unwrap_or_default();
+    let stylesheet =
+        std::fs::read_to_string(site.package.dot().join("dev-web").join("public").join("bloom.css"))
+            .unwrap_or_default();
     scripts.insert_str(0, &dom::text_face_preload("/", &stylesheet));
     dom::index_html_with(&site.package.manifest.name, "/", &scripts)
 }
@@ -1134,6 +1138,10 @@ fn handle(shared: &Shared, mut stream: TcpStream) {
         let sent = if path == "/@dev/events" {
             events(shared, &mut stream);
             return;
+        } else if path == "/@dev/log" {
+            // The page's error (`dom/dev/client.ts`), printed where the compile problems are.
+            eprintln!("bloom dev: page {}", percent_decode(&request.query));
+            respond(&mut stream, "204 No Content", "text/plain", "no-store", b"", head_only)
         } else if path == "/@dev/info" {
             let site = shared.site.read().expect("the site");
             let body = format!(

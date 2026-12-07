@@ -10,9 +10,12 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
+  /* A shape (`nodes.css`'s concentric rule): its items round by its corner less its padding and border. */
+  --bl-shape-radius: 16px;
+  --bl-shape-inset: 7px;
   padding: 6px;
   border: 1px solid transparent;
-  border-radius: 16px;
+  border-radius: var(--bl-shape-radius);
   max-width: calc(100vw - 32px);
   overflow: clip;
   overflow-clip-margin: 1px;

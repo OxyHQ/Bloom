@@ -4,16 +4,25 @@
 use bloom_lang::{Options, compile};
 
 fn diagnostics(chain: &str) -> Vec<String> {
-    let source = format!("public struct Row: View {{\n  var body: some View {{\n    VStack {{ Text(\"a\"){chain} }}\n  }}\n}}\n");
+    let source = format!(
+        "public struct Row: View {{\n  var body: some View {{\n    VStack {{ Text(\"a\"){chain} }}\n  }}\n}}\n"
+    );
     let out = compile(&source, "row.bloom", &Options::default());
     out.diagnostics.iter().chain(out.warnings.iter()).map(|d| d.rendered.clone()).collect()
 }
 
 #[test]
 fn a_margin_an_offset_a_position_and_a_z_index_are_warned() {
-    for chain in [".margin(.top, .md)", ".offset(x: 4.0)", ".position({ top: \"none\" })", ".zIndex(.floating)"] {
+    for chain in
+        [".margin(.top, .md)", ".offset(x: 4.0)", ".position({ top: \"none\" })", ".zIndex(.floating)"]
+    {
         let problems = diagnostics(chain);
-        assert!(problems.iter().any(|p| p.contains("B0508") && p.contains("places a view by a number of its own")), "{chain}: {problems:#?}");
+        assert!(
+            problems
+                .iter()
+                .any(|p| p.contains("B0508") && p.contains("places a view by a number of its own")),
+            "{chain}: {problems:#?}"
+        );
     }
 }
 

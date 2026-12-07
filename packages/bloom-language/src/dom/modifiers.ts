@@ -351,6 +351,8 @@ export function m$corner(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
   bindStyle(e, v, (r) => {
     // `.concentric`: the corners of the shape the view sits in, less the room between them, drawn once the view is in the page (`concentric.ts`).
+    // Inside a component that publishes its shape in CSS (a menu, a segmented control), the shared rule rounds it (`.bl-concentric`).
+    e.classList.toggle('bl-concentric', r === 'concentric');
     if (r === 'concentric') {
       recordCorners(e, 'concentric');
       drawConcentric(e);

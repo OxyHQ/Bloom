@@ -233,6 +233,23 @@ function handle(message: Message): void {
   }
 }
 
+// The page's errors go to the terminal too, as Metro's do: an uncaught exception, an unhandled rejection, a `console.error`; one line
+// each plus its stack (`/@dev/log`, which the server prints).
+const toTerminal = (kind: string, value: unknown) => {
+  const text = value instanceof Error ? `${value.message}\n${value.stack ?? ''}` : String(value);
+  void fetch(`/@dev/log?${encodeURIComponent(`${kind}: ${text}`.slice(0, 4000))}`).catch(() => {});
+};
+addEventListener('error', (event) => toTerminal('error', event.error ?? event.message));
+addEventListener('unhandledrejection', (event) => toTerminal('unhandled rejection', event.reason));
+const consoleError = console.error.bind(console);
+console.error = (...args: unknown[]) => {
+  consoleError(...args);
+  toTerminal(
+    'console.error',
+    args.map((a) => (a instanceof Error ? (a.stack ?? a.message) : String(a))).join(' '),
+  );
+};
+
 restorePlace();
 const source = new EventSource('/@dev/events');
 source.onmessage = (message) => handle(JSON.parse(message.data) as Message);

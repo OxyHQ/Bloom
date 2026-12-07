@@ -739,10 +739,7 @@ public struct App: View {
     /// `@redirect("/")` above a case: the DOM's route table carries where it sends, and the router's (the Expo and RN builds) refuses it.
     #[test]
     fn a_case_can_redirect() {
-        let app = APP.replace(
-            "  case compose\n}",
-            "  @redirect(\"/\")\n  case deck\n  case compose\n}",
-        );
+        let app = APP.replace("  case compose\n}", "  @redirect(\"/\")\n  case deck\n  case compose\n}");
         let package = package("redirect", &app);
         let json = dom_table(&routes(&package).unwrap().unwrap());
         assert!(json.contains("\"redirects\":{\"deck\":\"/\"}"), "{json}");

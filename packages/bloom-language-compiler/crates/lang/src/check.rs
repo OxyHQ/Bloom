@@ -3196,7 +3196,9 @@ impl<'o> Checker<'o> {
             me.report(
                 Diagnostic::error("B0106", written.span, message)
                     .label(label.to_string())
-                    .help("write it as `@redirect(\"/\")` above a case of a `Routable` enum that has no values")
+                    .help(
+                        "write it as `@redirect(\"/\")` above a case of a `Routable` enum that has no values",
+                    )
                     .spec("45-enums-option-and-result"),
             );
         };
@@ -3209,7 +3211,9 @@ impl<'o> Checker<'o> {
             return;
         }
         let text = match &written.kind {
-            ExprKind::Str { parts, .. } if parts.iter().all(|p| matches!(p, StrPart::Text(_))) => plain_text(parts),
+            ExprKind::Str { parts, .. } if parts.iter().all(|p| matches!(p, StrPart::Text(_))) => {
+                plain_text(parts)
+            }
             _ => {
                 report(self, "a redirect is a string literal".to_string(), "not a plain string");
                 return;
@@ -3224,7 +3228,10 @@ impl<'o> Checker<'o> {
         if !variant.payload.is_empty() {
             report(
                 self,
-                format!("`{}` redirects, so it has no values: its address holds nothing the target could use", variant.name.name),
+                format!(
+                    "`{}` redirects, so it has no values: its address holds nothing the target could use",
+                    variant.name.name
+                ),
                 "a redirect has no values",
             );
         }
