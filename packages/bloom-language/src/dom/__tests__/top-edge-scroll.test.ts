@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
+import { bottomEdgeForegroundMask } from '../../../../../src/design-tokens/progressive-edge';
 import {
   EDGE_SCROLL_LINKED,
   TOP_EDGE_SCROLL,
@@ -389,13 +390,11 @@ describe("the content under a bar gets the mask the bar's edge says, in every ho
   );
 
   it.each<[Host]>([['deck'], ['compact']])(
-    "bounded (%s) the panel's viewport is masked at the foot: clear under the banner's measured height, whole 48px above",
+    "bounded (%s) the panel's viewport is masked at the foot: clear under the banner's measured height, whole 96px above",
     (host) => {
       const { viewport, dispose } = around2(host, banner);
       const mask = resolve(sheet, viewport, '--bl-foreground-bottom-mask') ?? '';
-      expect(mask).toBe(
-        'linear-gradient(to top,transparent var(--bl-reading-bottom, 0px),#000 calc(var(--bl-reading-bottom, 0px) + 48px))',
-      );
+      expect(mask).toBe(bottomEdgeForegroundMask());
       expect(resolve(sheet, viewport, 'mask-image')).toContain('var(--bl-foreground-bottom-mask');
       dispose();
     },

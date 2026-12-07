@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
+  bottomEdgeForegroundMask,
+  PROGRESSIVE_BOTTOM_EDGE_LENGTH,
   PROGRESSIVE_EDGE_STOPS,
   PROGRESSIVE_TOP_EDGE_STOPS,
   PROGRESSIVE_TOP_EDGE_TAIL,
@@ -30,8 +32,10 @@ describe.each([
     expect(sheet).toContain(
       '.bl-top-toolbar{--bl-reading-transition:0px;--bl-progressive-edge-mask:',
     );
+    // The bottom edge fades over its own, longer length (a banner's fade spread over 96, not trailing off in a faint tail).
+    expect(PROGRESSIVE_BOTTOM_EDGE_LENGTH).toBe(96);
     expect(sheet).toContain(
-      '.bl-screen-bottom-toolbar{--bl-reading-transition:48px;--bl-progressive-edge-mask:',
+      `.bl-screen-bottom-toolbar{--bl-reading-transition:${PROGRESSIVE_BOTTOM_EDGE_LENGTH}px;--bl-progressive-edge-mask:`,
     );
     expect(PROGRESSIVE_TOP_EDGE_TAIL).toBe(0);
     // Every rule that states the top toolbar's tail states none.
@@ -105,10 +109,16 @@ describe.each([
     });
   });
 
-  it('leaves the bottom edge as it was', () => {
-    expect(sheet).toContain(
-      '--bl-foreground-bottom-mask: linear-gradient(to top,transparent var(--bl-reading-bottom, 0px),#000 calc(var(--bl-reading-bottom, 0px) + 48px))',
-    );
+  it('spreads the bottom edge over its whole length: the same smoothstep, flat at both ends, no faint tail', () => {
+    const mask = bottomEdgeForegroundMask();
+    expect(sheet).toContain(`--bl-foreground-bottom-mask: ${mask}`);
+    // Clear over the bar, whole at the far end of the 96, and nothing in between is more than a smoothstep away from a straight fade at its ends.
+    const alphas = [...mask.matchAll(/rgba\(0,0,0,([0-9.]+)\)/g)].map((m) => Number(m[1]));
+    expect(alphas[0]).toBe(0);
+    expect(alphas[alphas.length - 1]).toBe(1);
+    expect(alphas[1]!).toBeLessThan(0.02);
+    expect(alphas[alphas.length - 2]!).toBeGreaterThan(0.98);
+    expect(mask).toContain(`calc(var(--bl-reading-bottom, 0px) + ${PROGRESSIVE_BOTTOM_EDGE_LENGTH}px)`);
   });
 });
 

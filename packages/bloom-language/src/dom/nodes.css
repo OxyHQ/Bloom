@@ -5826,14 +5826,15 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigat
   order: -1;
   align-self: stretch;
   flex: none;
-  z-index: 3;
+  /* Under the card's veil (`.bl-card-veil`, 2), which cuts the card's rounded corners at the window's edge: a bar above it would show its square corners over them. */
+  z-index: 1;
 }
 html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens .bl-top-toolbar-screen[data-top-toolbar-placement="overlay"] > .bl-top-toolbar {
   position: sticky;
   inset-block-start: var(--bl-frame-top, 0px);
   grid-row: 1 / -1;
   align-self: start;
-  z-index: 3;
+  z-index: 1;
 }
 html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens .bl-top-toolbar-screen:not([data-top-toolbar-placement="overlay"]) > .bl-top-toolbar-viewport,
 html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens .bl-bottom-toolbar-screen > .bl-bottom-toolbar-viewport,
@@ -5845,7 +5846,8 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-bottom-
   position: sticky;
   inset-block-end: var(--bl-frame-bottom, 0px);
   flex: none;
-  z-index: 3;
+  /* Under the card's veil (2), which cuts the card's rounded corners at the window's foot: the banner is the panel's, so the panel's corners cut it. */
+  z-index: 1;
 }
 /* So the room is the bars' own, not a padding the content keeps by screen: what the bars reserve in the flow is not reserved again in the scroller. */
 html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens :is(.bl-top-toolbar-viewport, .bl-bottom-toolbar-viewport, .bl-underlaid) > :is(.bl-scroll, .bl-vlist) {

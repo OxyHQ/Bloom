@@ -337,6 +337,26 @@ describe('the host says where the scroller starts, the screen does the rest', ()
     expect(sheet).not.toMatch(/\.bl-top-toolbar[^{]*::before \{[^}]*background-color/);
   });
 
+  it('in the document the bars are under the card veil that cuts the card\'s rounded corners, so a bar\'s square corners never show over them', () => {
+    const sheet = flat(nodes);
+    const veil = /\.bl-card-veil \{[^}]*z-index: (\d+);/.exec(sheet);
+    expect(veil).not.toBeNull();
+    const veilZ = Number(veil![1]);
+    const doc = 'html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))';
+    const rules = [
+      `${doc} .bl-navigation-screens .bl-top-toolbar-screen:not([data-top-toolbar-placement="overlay"]) > .bl-top-toolbar {`,
+      `${doc} .bl-navigation-screens .bl-top-toolbar-screen[data-top-toolbar-placement="overlay"] > .bl-top-toolbar {`,
+      `${doc} .bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"] > .bl-screen-bottom-toolbar {`,
+    ];
+    for (const head of rules) {
+      const at = sheet.indexOf(head);
+      expect(at).toBeGreaterThan(-1);
+      const z = /z-index: (\d+);/.exec(sheet.slice(at, sheet.indexOf('}', at)));
+      expect(z).not.toBeNull();
+      expect(Number(z![1])).toBeLessThan(veilZ);
+    }
+  });
+
   it('the row paints the surface fill the toolbar layer takes', () => {
     const host = document.createElement('div');
     document.body.append(host);

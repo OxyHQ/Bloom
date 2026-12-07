@@ -61,7 +61,9 @@ test('the scroller\'s end clears the toolbar by its measured height and the orig
 test('in the document the toolbar is the same bar, sticky at the window\'s foot, and the scroller keeps only the clearance past it', () => {
   // sticky, in the flow of the panel (the room it reserves there is the room the page's end has, as the original's negative margin gives it), over the page at the window's foot
   const bar = rule(`${DOC} .bl-navigation-screens .bl-bottom-toolbar-screen > .bl-screen-bottom-toolbar,\n${DOC} .bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"] > .bl-screen-bottom-toolbar`);
-  expect(bar).toMatch(/position: sticky;\s*inset-block-end: var\(--bl-frame-bottom, 0px\);\s*flex: none;\s*z-index: 3;/);
+  // Under the card's veil (z-index 2), which cuts the card's rounded corners at the window's foot: the banner is the panel's, so the panel's corners cut it (a bar above the veil showed its square corners over them).
+  expect(bar).toMatch(/position: sticky;\s*inset-block-end: var\(--bl-frame-bottom, 0px\);\s*flex: none;[^}]*z-index: 1;/);
+  expect(bar).not.toMatch(/z-index: 3/);
   const same = 'var(--bl-bottom-clearance)';
   const body = rule(`${DOC} .bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"] .bl-vlist-body,\n${DOC} .bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"] :is(.bl-top-toolbar-viewport, .bl-underlaid) > .bl-scroll`);
   expect(body).toContain(`padding-block-end: ${same};`);

@@ -30,14 +30,39 @@ export const PROGRESSIVE_TOP_EDGE_STOPS: ReadonlyArray<readonly [number, number]
 export function progressiveEdgeMask(
   direction: 'top' | 'bottom',
   edgeStops: ReadonlyArray<readonly [number, number]> = PROGRESSIVE_EDGE_STOPS,
+  length: number = PROGRESSIVE_EDGE_LENGTH,
 ): string {
   const stops = edgeStops.map(([position, opacity]) => {
     // A tall status/navigation region stays covered. Only its reading edge fades.
-    const remaining = Number(((1 - position) * PROGRESSIVE_EDGE_LENGTH).toFixed(2));
+    const remaining = Number(((1 - position) * length).toFixed(2));
     const stop = position === 1 ? '100%' : `max(${position * 100}%, calc(100% - ${remaining}px))`;
     return `rgba(0, 0, 0, ${opacity}) ${stop}`;
   });
   return `linear-gradient(to ${direction === 'top' ? 'bottom' : 'top'}, ${stops.join(', ')})`;
+}
+
+/**
+ * The bottom edge (a banner, a composer, a tab bar) fades what runs under it over `PROGRESSIVE_BOTTOM_EDGE_LENGTH` above its box, on the same smoothstep as the top edge: flat where it
+ * starts and where it ends, so the fade is spread over the whole length and does not trail off in a faint tail at its far end (the old ramp spent its last fifth going from 0.2 to 0, which
+ * read as a gradient that ended too late). The sign-in banner's own scrim was this long (96) in the original.
+ */
+export const PROGRESSIVE_BOTTOM_EDGE_LENGTH = 96;
+
+export function progressiveBottomEdgeMask(): string {
+  return progressiveEdgeMask('bottom', PROGRESSIVE_TOP_EDGE_STOPS, PROGRESSIVE_BOTTOM_EDGE_LENGTH);
+}
+
+/**
+ * The scrolling foreground over a bottom toolbar (where a bounded host masks the content's own view): clear over the bar's box, back on the same smoothstep over the
+ * `PROGRESSIVE_BOTTOM_EDGE_LENGTH` above it, whole at the ramp's far end (`--bl-reading-bottom` is the bar's height).
+ */
+export function bottomEdgeForegroundMask(): string {
+  const box = 'var(--bl-reading-bottom, 0px)';
+  const stops = PROGRESSIVE_TOP_EDGE_STOPS.map(([position, covered]) => {
+    const at = position === 0 ? box : `calc(${box} + ${Number((position * PROGRESSIVE_BOTTOM_EDGE_LENGTH).toFixed(2))}px)`;
+    return `rgba(0,0,0,${Number((1 - covered).toFixed(4))}) ${at}`;
+  });
+  return `linear-gradient(to top,${stops.join(',')})`;
 }
 
 /**
@@ -64,9 +89,10 @@ export function topEdgeForegroundMask(): string {
 }
 
 /** Fade the scrolling foreground alone. The wallpaper underneath keeps its colour and position. */
-export function readingEdgeStyles(top: string, bottom: string, topMask?: string): string {
+export function readingEdgeStyles(top: string, bottom: string, topMask?: string, bottomMask?: string): string {
   const mask = (edge: string) => {
     if (edge === 'top' && topMask !== undefined) return topMask;
+    if (edge === 'bottom' && bottomMask !== undefined) return bottomMask;
     const size = `var(--bl-reading-${edge}, 0px)`;
     return `linear-gradient(to ${edge === 'top' ? 'bottom' : 'top'},transparent ${size},#000 calc(${size} + ${PROGRESSIVE_EDGE_LENGTH}px))`;
   };

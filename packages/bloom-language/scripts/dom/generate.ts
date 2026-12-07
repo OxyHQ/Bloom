@@ -20,10 +20,11 @@
 //
 //   bun run generate:dom [--check]   (in packages/bloom-language)
 import {
-  PROGRESSIVE_EDGE_LENGTH,
+  PROGRESSIVE_BOTTOM_EDGE_LENGTH,
   PROGRESSIVE_EDGE_RADIUS,
   PROGRESSIVE_TOP_EDGE_TAIL,
-  progressiveEdgeMask,
+  bottomEdgeForegroundMask,
+  progressiveBottomEdgeMask,
   progressiveTopEdgeMask,
   readingEdgeStyles,
   topEdgeForegroundMask,
@@ -309,10 +310,11 @@ const componentRules = (structureOnly = false) =>
         '.bl-top-toolbar-screen:has(> .bl-top-toolbar:not([data-presentation="bar"],[data-presentation="navigation"],[data-scroll-edge="none"])) > .bl-top-toolbar-viewport',
         '.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"]:not([data-bottom-toolbar-scroll-edge="none"]) > .bl-bottom-toolbar-viewport',
         topEdgeForegroundMask(),
+        bottomEdgeForegroundMask(),
       ),
     ),
     minify(
-      `.bl-top-toolbar,.bl-screen-bottom-toolbar{--bl-progressive-edge-radius:${PROGRESSIVE_EDGE_RADIUS}px}.bl-top-toolbar{--bl-reading-transition:${PROGRESSIVE_TOP_EDGE_TAIL}px;--bl-progressive-edge-mask:${progressiveTopEdgeMask()}}.bl-screen-bottom-toolbar{--bl-reading-transition:${PROGRESSIVE_EDGE_LENGTH}px;--bl-progressive-edge-mask:${progressiveEdgeMask('bottom')}}`,
+      `.bl-top-toolbar,.bl-screen-bottom-toolbar{--bl-progressive-edge-radius:${PROGRESSIVE_EDGE_RADIUS}px}.bl-top-toolbar{--bl-reading-transition:${PROGRESSIVE_TOP_EDGE_TAIL}px;--bl-progressive-edge-mask:${progressiveTopEdgeMask()}}.bl-screen-bottom-toolbar{--bl-reading-transition:${PROGRESSIVE_BOTTOM_EDGE_LENGTH}px;--bl-progressive-edge-mask:${progressiveBottomEdgeMask()}}`,
     ),
     // Where a top toolbar sits: the safe area it owes at the window's top, nothing in a panel that is a gap from the edge.
     minify(topInsetRules()),
