@@ -6585,6 +6585,9 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-suggest
   align-self: flex-start;
   position: relative;
   min-width: 0;
+  /* Never wider than the room it is in: its content (a name and a long handle on one line) shrinks inside it and ends in an ellipsis, instead of running out of its row over the
+     time and the menu beside it. */
+  max-width: 100%;
 }
 /* In a run of text (a `@mention` of a post's body) the trigger is inline, so the line flows through it and it breaks across lines with the words. */
 .bl-text .bl-hover-card,
