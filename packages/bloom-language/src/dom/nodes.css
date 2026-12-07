@@ -1574,6 +1574,17 @@
   inset: calc(-1 * var(--bl-reading-transition)) 0 0;
   z-index: -1;
 }
+/* In the document the content is ONE tall box that scrolls with the page, so a mask on it would sit at the end of the page and not at the window's foot: what runs under a bottom
+   toolbar is faded by the bar's own layer there. The layer's ramp is the mask a bounded host (a Deck's panel, the compact pane) puts on the content's view, so it carries the
+   surface too: the content fades into the bar's colour with the same ramp, instead of ending in a blurred band against the bar's hard top edge. */
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
+  .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"]:not(
+    [data-bottom-toolbar-scroll-edge="none"],
+    [data-bottom-toolbar-scroll-edge="softToolbar"]
+  )
+  > .bl-screen-bottom-toolbar::before {
+  background-color: var(--bloom-surface, var(--background));
+}
 @media (prefers-reduced-transparency: reduce) {
   .bl-top-toolbar:not([data-scroll-edge="none"])::before,
   .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"]:not(

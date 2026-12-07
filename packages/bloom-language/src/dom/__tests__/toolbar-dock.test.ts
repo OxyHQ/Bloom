@@ -327,6 +327,16 @@ describe('the host says where the scroller starts, the screen does the rest', ()
     dispose();
   });
 
+  it('in the document the bottom toolbar\'s edge layer carries the surface, so what runs under it fades into the bar as it does under a bounded host\'s mask', () => {
+    const sheet = flat(nodes);
+    const doc = 'html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))';
+    expect(sheet).toContain(
+      `${doc} .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"]:not( [data-bottom-toolbar-scroll-edge="none"], [data-bottom-toolbar-scroll-edge="softToolbar"] ) > .bl-screen-bottom-toolbar::before { background-color: var(--bloom-surface, var(--background)); }`,
+    );
+    // Only the document: a bounded host masks the content's own view, and a top edge is not tinted (a profile's header floats over its banner).
+    expect(sheet).not.toMatch(/\.bl-top-toolbar[^{]*::before \{[^}]*background-color/);
+  });
+
   it('the row paints the surface fill the toolbar layer takes', () => {
     const host = document.createElement('div');
     document.body.append(host);
