@@ -3,6 +3,7 @@ jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { installRoutes, mount, m$title, Text, VStack } from '../index';
 import {
+  $redirect,
   navigationBack,
   navigationCanGoBack,
   navigationHref,
@@ -54,14 +55,26 @@ describe('routes and paths', () => {
       {
         root: 'home',
         paths: { feedView: '/feeds/view' },
-        routes: { home: [], feedView: [{ label: 'descriptor', type: 'String' }], page: [{ label: 'n', type: 'Int' }] },
+        routes: {
+          home: [],
+          feedView: [{ label: 'descriptor', type: 'String' }],
+          page: [{ label: 'n', type: 'Int' }],
+        },
         tabs: [],
       } as never,
       glyphs,
     );
-    expect(routePath({ kind: 'feedView', descriptor: 'trending' })).toBe('/feeds/view?descriptor=trending');
-    expect(routeOfPath('/feeds/view?descriptor=trending')).toEqual({ kind: 'feedView', descriptor: 'trending' });
-    expect(routeOfPath('/feeds/view?descriptor=a%20b#x')).toEqual({ kind: 'feedView', descriptor: 'a b' });
+    expect(routePath({ kind: 'feedView', descriptor: 'trending' })).toBe(
+      '/feeds/view?descriptor=trending',
+    );
+    expect(routeOfPath('/feeds/view?descriptor=trending')).toEqual({
+      kind: 'feedView',
+      descriptor: 'trending',
+    });
+    expect(routeOfPath('/feeds/view?descriptor=a%20b#x')).toEqual({
+      kind: 'feedView',
+      descriptor: 'a b',
+    });
     // A value that is not optional and is not in the query names no route.
     expect(routeOfPath('/feeds/view')).toBeUndefined();
     // A path value is still the path's.
@@ -188,6 +201,63 @@ describe('a case that redirects (`@redirect("/")`)', () => {
       await settle();
       expect(drawn.slice(-2)).toEqual(['deck', 'home']);
       expect(location.pathname).toBe('/');
+      navigationBack();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(location.pathname).toBe('/c/1');
+    } finally {
+      dispose();
+    }
+  });
+});
+
+describe('a catch-all (`*rest`) and a not-found route (file routes)', () => {
+  const catchAll = {
+    root: 'home',
+    paths: { c: '/c/:id', docs: '/docs/*rest', notFound: '/*path' },
+    routes: {
+      home: [],
+      c: [{ label: 'id', type: 'String' }],
+      docs: [{ label: 'rest', type: '[String]' }],
+      notFound: [{ label: 'path', type: '[String]' }],
+    },
+    tabs: [],
+  };
+  beforeEach(() => installRoutes(catchAll as never));
+
+  it('holds the rest of the path, one segment or more, and writes it back', () => {
+    expect(routeOfPath('/docs/guides/start')).toEqual({ kind: 'docs', rest: ['guides', 'start'] });
+    expect(routePath({ kind: 'docs', rest: ['a b', 'c'] })).toBe('/docs/a%20b/c');
+    // `/docs` alone is not the catch-all's: it holds one segment at least, so the not-found route takes it.
+    expect(routeOfPath('/docs')).toEqual({ kind: 'notFound', path: ['docs'] });
+  });
+
+  it('tries a catch-all after the other routes, and one at the top after every other', () => {
+    expect(routeOfPath('/c/1')).toEqual({ kind: 'c', id: '1' });
+    expect(routeOfPath('/nothing/here')).toEqual({ kind: 'notFound', path: ['nothing', 'here'] });
+    expect(routeOfPath('/')).toEqual({ kind: 'home' });
+  });
+});
+
+describe('`Redirect(to:)`', () => {
+  const routes = {
+    root: 'home',
+    routes: { home: [], gate: [], c: [{ label: 'id', type: 'String' }] },
+    tabs: [],
+  };
+  beforeEach(() => installRoutes(routes as never));
+
+  it('draws nothing and puts the route the path names in place of the screen in front', async () => {
+    history.replaceState(null, '', '/c/1');
+    const draw = (route: { kind: string; [label: string]: unknown }) =>
+      route.kind === 'gate' ? $redirect('/c/2') : screen(route);
+    const dispose = mount(() => navigationRoot([], [], undefined, draw), document.body);
+    try {
+      await settle();
+      navigationPush({ kind: 'gate' });
+      await settle();
+      expect(location.pathname).toBe('/c/2');
+      expect(shown()).toContain('c:2');
+      // It replaced the gate: Back goes to the screen under it.
       navigationBack();
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(location.pathname).toBe('/c/1');
@@ -340,8 +410,12 @@ describe('a case at an address of its own', () => {
     expect(routePath({ kind: 'gemieDetails', username: 'pepe' })).toBe('/@pepe/details');
     expect(routePath({ kind: 'gemie', username: 'a b' })).toBe('/@a%20b');
     // A handle with an instance keeps its own `@`, as the address people link to spells it, and is read back from either spelling.
-    expect(routePath({ kind: 'gemie', username: 'ana@mastodon.social' })).toBe('/@ana@mastodon.social');
-    expect(routePath({ kind: 'gemieDetails', username: 'ana@mastodon.social' })).toBe('/@ana@mastodon.social/details');
+    expect(routePath({ kind: 'gemie', username: 'ana@mastodon.social' })).toBe(
+      '/@ana@mastodon.social',
+    );
+    expect(routePath({ kind: 'gemieDetails', username: 'ana@mastodon.social' })).toBe(
+      '/@ana@mastodon.social/details',
+    );
     // A case with no address of its own is as it was.
     expect(routePath({ kind: 'c', id: 'preview-alia' })).toBe('/c/preview-alia');
   });
@@ -352,8 +426,14 @@ describe('a case at an address of its own', () => {
     expect(routeOfPath('/@pepe/details')).toEqual({ kind: 'gemieDetails', username: 'pepe' });
     expect(routeOfPath('/@a%20b')).toEqual({ kind: 'gemie', username: 'a b' });
     expect(routeOfPath('/%40pepe')).toEqual({ kind: 'gemie', username: 'pepe' });
-    expect(routeOfPath('/@ana@mastodon.social')).toEqual({ kind: 'gemie', username: 'ana@mastodon.social' });
-    expect(routeOfPath('/@ana%40mastodon.social')).toEqual({ kind: 'gemie', username: 'ana@mastodon.social' });
+    expect(routeOfPath('/@ana@mastodon.social')).toEqual({
+      kind: 'gemie',
+      username: 'ana@mastodon.social',
+    });
+    expect(routeOfPath('/@ana%40mastodon.social')).toEqual({
+      kind: 'gemie',
+      username: 'ana@mastodon.social',
+    });
     expect(routeOfPath('/%40pepe/details')).toEqual({ kind: 'gemieDetails', username: 'pepe' });
     expect(routeOfPath('/c/preview-alia')).toEqual({ kind: 'c', id: 'preview-alia' });
     expect(routeOfPath('/@pepe/other')).toBeUndefined();

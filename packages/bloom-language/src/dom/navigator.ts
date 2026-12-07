@@ -41,6 +41,7 @@ import {
   valueCount,
 } from './route-pattern';
 import { morph } from './morph';
+import { navigateTo } from './navigation';
 import { barTab, BottomBar, FAB, type TabBadgeValue } from './bottom-bar';
 import { Icon, type BloomElement } from './nodes';
 import {
@@ -788,6 +789,23 @@ function arrived(host: HTMLElement, announcer: HTMLElement, screens: HTMLElement
     if (!screen.hasAttribute('tabindex')) screen.setAttribute('tabindex', '-1');
     screen.focus({ preventScroll: true });
   });
+}
+
+/**
+ * `Redirect(to: "/login")`: draws nothing and, once it has appeared, puts the route the path names in place of the screen in front of the stack it is drawn in
+ * (expo-router's `Redirect`); with no stack, the browser's location. It runs before a `@redirect` case's own replacement, which then finds its entry gone.
+ */
+export function $redirect(to: Value<string>): Node {
+  const stack = viewNavigator();
+  const node = el('div', 'bl-redirect');
+  node.hidden = true;
+  queueMicrotask(() => {
+    const path = String($v(to));
+    const navigator = stack ?? (navigators.length > 0 ? front() : undefined);
+    if (navigator) navigator.replace(routeOfPath(withoutBase(path)) ?? { kind: NOT_FOUND, path });
+    else navigateTo(path, undefined, { replace: true });
+  });
+  return node;
 }
 
 /** The screen of an address the app has no route for: what it is, and the way back to the root. */
