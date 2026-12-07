@@ -13,13 +13,25 @@ import platforms from '../js/platform.js';
 
 const { cliFile } = platforms;
 
-/** A platform package's manifest as napi writes it, with its bloomc binary among its files. */
+export const ROOT = resolve(import.meta.dirname, '..');
+
+// napi writes the wasm package's runtime as the registry's latest release (`~` it), so a release of `@napi-rs/wasm-runtime` alone made the
+// committed package stale. The runtime is the one the compiler itself pins, the same on every machine and every day.
+const compiler = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+const WASM_RUNTIME = '@napi-rs/wasm-runtime';
+const wasmRuntime = { ...compiler.dependencies, ...compiler.devDependencies }[WASM_RUNTIME];
+
+/** A platform package's manifest as napi writes it, with its bloomc binary among its files and the compiler's wasm runtime. */
 export function withCli(manifest, name) {
   const cli = cliFile(name);
-  return manifest.files.includes(cli) ? manifest : { ...manifest, files: [...manifest.files, cli] };
+  const files = manifest.files.includes(cli) ? manifest.files : [...manifest.files, cli];
+  const runtime = manifest.dependencies?.[WASM_RUNTIME];
+  const dependencies =
+    runtime && wasmRuntime
+      ? { ...manifest.dependencies, [WASM_RUNTIME]: `~${wasmRuntime}` }
+      : manifest.dependencies;
+  return { ...manifest, files, ...(dependencies ? { dependencies } : {}) };
 }
-
-export const ROOT = resolve(import.meta.dirname, '..');
 export const NPM_DIR = join(ROOT, 'npm');
 
 /** Every committed platform package: its directory name, path and manifest. */
