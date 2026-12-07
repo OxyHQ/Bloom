@@ -4295,6 +4295,21 @@ impl Checker<'_> {
             self.args_unchecked(call);
             return recv.clone();
         };
+        // A view is placed by the stack it is in (its `spacing:`) and by its container (`.padding` at the edges), never by a number of its own:
+        // Bloom lays it out in the flow, the same on every platform, and a margin, an offset, a position or a z-index is a compensation for
+        // a layout that is not said.
+        if matches!(name.name.as_str(), "margin" | "offset" | "position" | "zIndex") {
+            let instead = match name.name.as_str() {
+                "margin" => "the stack's `spacing:` between siblings, or the container's `.padding` at its edges",
+                "offset" | "position" => "the flow (a stack, its `spacing:`, `.padding`), or a `ZStack` where views are layered",
+                _ => "the order of the views: what is drawn later is over what is drawn before",
+            };
+            self.report(
+                Diagnostic::warning("B0508", name.span, format!("`.{}` places a view by a number of its own", name.name))
+                    .label("out of the flow")
+                    .help(format!("use {instead}")),
+            );
+        }
         let named: Vec<&Arg> = call.args.iter().filter(|a| a.label.is_some()).collect();
         let positional: Vec<&Expr> =
             call.args.iter().filter(|a| a.label.is_none()).map(|a| &a.value).collect();
