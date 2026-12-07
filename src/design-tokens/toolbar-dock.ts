@@ -65,6 +65,8 @@ export const PINNED_TOP = 'var(--bl-chrome-top,var(--bl-frame-top,0px))';
 const SURFACE = 'var(--bloom-surface,var(--background))';
 
 const FILL = `.bl-top-toolbar${FLOATING}::after`;
+/** The title of a toolbar that reveals it on the dock (`titleReveal(.onDock)`: a profile's name by Back): hidden at rest, and there as the toolbar fuses with the row, on the same timeline. */
+const TITLE = '.bl-top-toolbar[data-title-reveal="onDock"] .bl-top-toolbar-title';
 const EDGE = `.bl-top-toolbar${FLOATING}::before`;
 
 /**
@@ -104,12 +106,16 @@ export function toolbarDockRules(): string {
     '@keyframes bl-dock-out{to{opacity:0}}',
     `${LINKED}>${FILL}{animation:bl-dock-in linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:exit}`,
     `${LINKED}>${EDGE}{animation:bl-dock-out linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:exit}`,
+    // The title is revealed by the same `p`, in a screen that has a row to dock with (a screen with nothing pinned keeps its title: it has nothing to wait for).
+    `${LINKED}>${TITLE}{opacity:0;animation:bl-dock-in linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:exit}`,
     '}',
     // No scroll timelines: the observer's state (`dock.ts`): the mark is the same one, and the screen's toolbar follows the row's `data-docked`.
     `@supports not (${SCROLL_LINKED}){`,
-    `@media (prefers-reduced-motion:no-preference){${FILL},${EDGE}{transition:opacity ${TOOLBAR_DOCK_DURATION}ms ease-out}}`,
+    `.bl-top-toolbar-screen:has(>.bl-top-toolbar-viewport [data-pinned])>${TITLE}{opacity:0}`,
+    `@media (prefers-reduced-motion:no-preference){${FILL},${EDGE},.bl-top-toolbar-screen:has(>.bl-top-toolbar-viewport [data-pinned])>${TITLE}{transition:opacity ${TOOLBAR_DOCK_DURATION}ms ease-out}}`,
     `${DOCKED}>${FILL}{opacity:1;transition:none}`,
     `${DOCKED}>${EDGE}{opacity:0;transition:none}`,
+    `${DOCKED}>${TITLE}{opacity:1;transition:none}`,
     '}',
     '',
   ].join('\n');

@@ -186,7 +186,7 @@ describe.each([
     // The fill is there at once when docked, and leaves over the duration when the row is released; under reduced motion it leaves at once too.
     expect(TOOLBAR_DOCK_DURATION).toBe(150);
     expect(fallback).toContain(
-      `@media(prefers-reduced-motion:no-preference){${toolbar}::after,${toolbar}::before{transition:opacity 150ms ease-out}}`,
+      `@media(prefers-reduced-motion:no-preference){${toolbar}::after,${toolbar}::before,.bl-top-toolbar-screen:has(>.bl-top-toolbar-viewport [data-pinned])>.bl-top-toolbar[data-title-reveal=onDock] .bl-top-toolbar-title{transition:opacity 150ms ease-out}}`,
     );
     expect(fallback).toContain(
       `.bl-top-toolbar-screen:has(>.bl-top-toolbar-viewport [data-docked])>${toolbar}::after{opacity:1;transition:none}`,
@@ -199,6 +199,18 @@ describe.each([
         .replace(/@media\(prefers-reduced-motion:no-preference\)\{.*?\}\}/, '')
         .match(/transition:(?!none)/),
     ).toBeNull();
+  });
+
+  it('reveals a title that says `onDock` by the same timeline: hidden at rest, there as the toolbar fuses, kept where there is no row to wait for', () => {
+    const title = '.bl-top-toolbar[data-title-reveal=onDock] .bl-top-toolbar-title';
+    expect(linked).toContain(
+      `${gated}>${title}{opacity:0;animation:bl-dock-in linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:exit}`,
+    );
+    // Only a screen that has a timeline hides it: a screen with nothing pinned keeps its title.
+    expect(part).not.toMatch(/(^|\})\.bl-top-toolbar\[data-title-reveal/);
+    // Without scroll timelines the title follows the row's `data-docked` like the fill does.
+    expect(fallback).toContain(`[data-pinned])>${title}{opacity:0}`);
+    expect(fallback).toContain(`[data-docked])>${title}{opacity:1;transition:none}`);
   });
 
   it('is one rule set for every host: it names no host, so it applies in the document, a Deck panel, a card panel and the compact pane alike', () => {
