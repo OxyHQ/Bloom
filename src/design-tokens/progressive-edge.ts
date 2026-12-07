@@ -42,11 +42,11 @@ export function progressiveEdgeMask(
 }
 
 /**
- * The bottom edge (a banner, a composer, a tab bar) fades what runs under it over `PROGRESSIVE_BOTTOM_EDGE_LENGTH` above its box, on the same smoothstep as the top edge: flat where it
+ * The bottom edge (a banner, a composer, a tab bar) fades what runs under it over `PROGRESSIVE_BOTTOM_EDGE_LENGTH` (72) above its box, on the same smoothstep as the top edge: flat where it
  * starts and where it ends, so the fade is spread over the whole length and does not trail off in a faint tail at its far end (the old ramp spent its last fifth going from 0.2 to 0, which
- * read as a gradient that ended too late). The sign-in banner's own scrim was this long (96) in the original.
+ * read as a gradient that ended too late). The sign-in banner's own scrim was 96 in the original; 72 is the owner's middle: 48 ended too late, 96 reached too far up over the posts.
  */
-export const PROGRESSIVE_BOTTOM_EDGE_LENGTH = 96;
+export const PROGRESSIVE_BOTTOM_EDGE_LENGTH = 72;
 
 export function progressiveBottomEdgeMask(): string {
   return progressiveEdgeMask('bottom', PROGRESSIVE_TOP_EDGE_STOPS, PROGRESSIVE_BOTTOM_EDGE_LENGTH);

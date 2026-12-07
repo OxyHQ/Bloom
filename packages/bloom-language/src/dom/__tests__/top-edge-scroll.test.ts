@@ -390,7 +390,7 @@ describe("the content under a bar gets the mask the bar's edge says, in every ho
   );
 
   it.each<[Host]>([['deck'], ['compact']])(
-    "bounded (%s) the panel's viewport is masked at the foot: clear under the banner's measured height, whole 96px above",
+    "bounded (%s) the panel's viewport is masked at the foot: clear under the banner's measured height, whole 72px above",
     (host) => {
       const { viewport, dispose } = around2(host, banner);
       const mask = resolve(sheet, viewport, '--bl-foreground-bottom-mask') ?? '';

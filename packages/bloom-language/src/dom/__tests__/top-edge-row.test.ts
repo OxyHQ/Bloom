@@ -32,8 +32,8 @@ describe.each([
     expect(sheet).toContain(
       '.bl-top-toolbar{--bl-reading-transition:0px;--bl-progressive-edge-mask:',
     );
-    // The bottom edge fades over its own, longer length (a banner's fade spread over 96, not trailing off in a faint tail).
-    expect(PROGRESSIVE_BOTTOM_EDGE_LENGTH).toBe(96);
+    // The bottom edge fades over its own, longer length (a banner's fade spread over 72, not trailing off in a faint tail).
+    expect(PROGRESSIVE_BOTTOM_EDGE_LENGTH).toBe(72);
     expect(sheet).toContain(
       `.bl-screen-bottom-toolbar{--bl-reading-transition:${PROGRESSIVE_BOTTOM_EDGE_LENGTH}px;--bl-progressive-edge-mask:`,
     );
@@ -112,7 +112,7 @@ describe.each([
   it('spreads the bottom edge over its whole length: the same smoothstep, flat at both ends, no faint tail', () => {
     const mask = bottomEdgeForegroundMask();
     expect(sheet).toContain(`--bl-foreground-bottom-mask: ${mask}`);
-    // Clear over the bar, whole at the far end of the 96, and nothing in between is more than a smoothstep away from a straight fade at its ends.
+    // Clear over the bar, whole at the far end of the 72, and nothing in between is more than a smoothstep away from a straight fade at its ends.
     const alphas = [...mask.matchAll(/rgba\(0,0,0,([0-9.]+)\)/g)].map((m) => Number(m[1]));
     expect(alphas[0]).toBe(0);
     expect(alphas[alphas.length - 1]).toBe(1);
