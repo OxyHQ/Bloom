@@ -3612,11 +3612,15 @@ body:has(> #root > .bl-chat-shell) {
   flex: 1 1 auto;
   min-height: 0;
 }
-/* A flexible frame (`.frame(maxWidth: "640")`): as wide as its parent offers up to its maximum, centred in what is left. */
+/* A flexible frame (`.frame(maxWidth: "640")`): as wide as its parent offers up to its maximum, centred in what is left, unless the view says
+   where it sits in its parent (`.alignSelf`): then that alignment places it, as SwiftUI's frame aligns its content. */
 .bl-max-w {
   width: 100%;
   margin-inline: auto;
   box-sizing: border-box;
+}
+.bl-max-w[style*="align-self"] {
+  margin-inline: 0;
 }
 /* A fractional maximum (`.frame(maxWidth: "4/5")`): as wide as its content, up to that share of its parent; the text wraps there. */
 .bl-max-frac {
