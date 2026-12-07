@@ -110,6 +110,8 @@ export function watchDock(pinned: Element): () => void {
   }
   if (!customElements.get(DOCK_MARK)) customElements.define(DOCK_MARK, dockMark());
   const mark = pinned.ownerDocument.createElement(DOCK_MARK);
+  // The stylesheet's rules (`design-tokens/toolbar-dock.ts`) name it by this class: without it the mark has no box and no timeline inset, and its screen's toolbar sits half docked at rest.
+  mark.className = DOCK_MARK;
   pinned.appendChild(mark);
   return () => mark.remove();
 }

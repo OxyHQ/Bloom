@@ -284,6 +284,18 @@ describe('the host says where the scroller starts, the screen does the rest', ()
     expect(sheet).toContain('--bloom-surface: var(--bl-panel-fill);');
   });
 
+  it('the mark carries the class the stylesheet names it by, so its rules reach it (seen on the Pixel: a mark with no box left the toolbar half docked at rest)', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const dispose = mount(() => m$sticky(Text('bar')), host);
+    const mark = host.querySelector('bl-dock-mark') as HTMLElement;
+    expect(mark).not.toBeNull();
+    expect(mark.classList.contains('bl-dock-mark')).toBe(true);
+    // Every rule that sizes, places or names the mark selects it by that class.
+    expect(toolbarDockRules()).toContain('.bl-dock-mark{position:absolute;');
+    dispose();
+  });
+
   it('the row paints the surface fill the toolbar layer takes', () => {
     const host = document.createElement('div');
     document.body.append(host);
