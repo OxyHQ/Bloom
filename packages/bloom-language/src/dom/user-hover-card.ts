@@ -86,25 +86,19 @@ function skeleton(card: HTMLElement, cover: boolean): void {
   const avatar = el('div', 'bl-user-card-avatar');
   avatar.classList.toggle('bl-user-card-ringed', cover);
   avatar.appendChild(el('div', 'bl-user-card-bar bl-user-card-disc'));
-  const identity = el('div', 'bl-user-card-text');
-  const name = bar('136px', 16);
-  name.classList.add('bl-user-card-line');
-  const handle = bar('88px', 14);
-  handle.classList.add('bl-user-card-line');
-  identity.append(name, handle);
-  head.append(avatar, identity);
+  const text = el('div', 'bl-user-card-text bl-user-card-skeleton');
+  text.append(bar('136px', 16), bar('88px', 14));
+  const identity = el('div', 'bl-user-card-identity');
+  identity.append(avatar, text);
+  head.appendChild(identity);
   card.appendChild(head);
   const bio = el('div', 'bl-user-card-bio bl-user-card-bio-skeleton');
   bio.append(bar('100%', 14), bar('64%', 14));
   card.appendChild(bio);
   const stats = el('div', 'bl-user-card-stats');
   for (let i = 0; i < 2; i++) {
-    const tile = el('div', 'bl-user-card-stat');
-    const value = bar('40px', 14);
-    value.classList.add('bl-user-card-line');
-    const label = bar('64px', 12);
-    label.classList.add('bl-user-card-line');
-    tile.append(value, label);
+    const tile = el('div', 'bl-user-card-stat bl-user-card-skeleton');
+    tile.append(bar('40px', 14), bar('64px', 12));
     stats.appendChild(tile);
   }
   card.appendChild(stats);
@@ -120,7 +114,7 @@ function draw(card: HTMLElement, displayName: string, o: UserHoverCardOptions): 
     return;
   }
 
-  // The head holds what the action is pinned against: the cover, and the identity under it.
+  // The head is a grid (`nodes.css`): the cover, the identity, and the action beside the avatar.
   const head = el('div', 'bl-user-card-head');
   if (cover) {
     const band = el('div', 'bl-user-card-cover');
@@ -173,7 +167,7 @@ function draw(card: HTMLElement, displayName: string, o: UserHoverCardOptions): 
   identity.append(avatar, text);
   head.appendChild(identity);
 
-  // After the identity, so it paints above it; a sibling of it, so a press on it is its own.
+  // After the identity, so it is over its trailing end; a sibling of it, so a press on it is its own.
   if (o.action != null && o.action !== false) {
     const action = el('div', 'bl-user-card-action');
     insert(action, o.action);
