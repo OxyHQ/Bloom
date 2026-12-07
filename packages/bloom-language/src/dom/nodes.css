@@ -1138,6 +1138,8 @@
   content: "";
   display: block;
   flex: none;
+  /* A pseudo-element does not inherit a custom property registered as not inherited, so it takes its scroller's value by saying so: a nested scroller does not leak its lead into its own spacer. */
+  --bl-scroll-lead: inherit;
   height: var(--bl-scroll-lead);
 }
 /* Screen chrome and its sole viewport. The floating material sits behind the controls. */
@@ -1887,8 +1889,8 @@ body:has(> #root > .bl-chat-shell) {
   padding-bottom: 0;
 }
 /* A panel's bar (`scope: "panel"`) is the original's panel `bottomBar`, the route Screen's bottom bar: the room its scroller keeps clear of it past the bar itself is the length of the
-   bar's own fade (`--bl-bottom-clearance`, generated from the token `PROGRESSIVE_BOTTOM_EDGE_LENGTH` with the fade's rules), so the last content ends above the fade and not under it
-   (the original's 16 left the last post under a gradient 72 high). One number for the bar in the document and bounded. */
+   bar's own fade in a bounded host, where the bar floats over the content to the end (`--bl-bottom-clearance`, generated from `PROGRESSIVE_BOTTOM_EDGE_LENGTH`), and the original's 16 in the
+   document, where the bar is in the flow after the content and its fade goes out as the end comes (`bottomEdgeEndRules`, `design-tokens/progressive-edge.ts`). */
 /* The toolbar of a panel floats over the screens of its stack (bounded: a Deck panel, a compact pane): the screen's scroller ends above it by its height and the clearance, as a list does
    (`.bl-vlist-body`), so the last content can be scrolled clear. The toolbar reserves nothing: the viewport is the whole panel. */
 .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scope="panel"] :is(.bl-top-toolbar-viewport, .bl-underlaid) > .bl-scroll {

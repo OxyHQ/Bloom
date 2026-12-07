@@ -108,3 +108,26 @@ export function readingEdgeStyles(top: string, bottom: string, topMask?: string,
     }
   `;
 }
+
+/**
+ * The room the document keeps clear of a panel's bottom toolbar past the bar itself: the original's `contentClearance` (16, `ScreenBase.tsx`). In the document the bar is in the flow after the
+ * content, so nothing runs under it at the end of the page, and its fade goes out as the end comes (below), so 16 is all the end needs. A bounded host keeps the fade's own length
+ * (`PROGRESSIVE_BOTTOM_EDGE_LENGTH`): there the bar floats over the content to the end.
+ */
+export const PROGRESSIVE_BOTTOM_CLEARANCE_DOCUMENT = 16;
+
+const DOCUMENT = 'html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))';
+const BOTTOM_LAYER = `.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"]:not([data-bottom-toolbar-scroll-edge="none"],[data-bottom-toolbar-scroll-edge="softToolbar"])>.bl-screen-bottom-toolbar::before`;
+
+/**
+ * A bottom toolbar's fade goes out as the end of the page comes (the kit's `BottomToolbar` `scrim="auto"`: `min(1, remainingScrollDistance / threshold)`): over the last
+ * `PROGRESSIVE_BOTTOM_EDGE_LENGTH` of the document's scroll the layer (its blur and its tint) goes from whole to nothing, linked to the scroll like the top edge's, so the last post
+ * rests above the bar with the room of the original's 16 and no fade over it. Only the document: a bounded host's bar floats over the content to the end.
+ */
+export function bottomEdgeEndRules(): string {
+  return [
+    `${DOCUMENT} .bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"]{--bl-bottom-clearance:${PROGRESSIVE_BOTTOM_CLEARANCE_DOCUMENT}px}`,
+    '@keyframes bl-bottom-edge-out{to{opacity:0}}',
+    `@supports (animation-timeline: scroll()) and (animation-range: calc(100% - 1px) 100%){${DOCUMENT} ${BOTTOM_LAYER}{animation:bl-bottom-edge-out linear both;animation-timeline:scroll(root block);animation-range:calc(100% - ${PROGRESSIVE_BOTTOM_EDGE_LENGTH}px) 100%}}`,
+  ].join('\n');
+}

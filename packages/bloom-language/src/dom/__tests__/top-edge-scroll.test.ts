@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
+import { TOOLBAR_DOCK_LEAD } from '../../../../../src/design-tokens/toolbar-dock';
 import { bottomEdgeForegroundMask } from '../../../../../src/design-tokens/progressive-edge';
 import {
   EDGE_SCROLL_LINKED,
@@ -208,7 +209,7 @@ describe.each<[Host]>([['document'], ['deck'], ['compact']])(
       expect(resolve(sheet, bar, 'opacity', 'after')).toBe('0');
       // the fill and the edge layer are animated by the dock's timeline over the pinned mark's exit, the fill to 1 and the edge to 0, so at rest (before the range) they are what the base says
       expect(resolve(sheet, bar, 'animation-timeline', 'after')).toBe('--bl-dock');
-      expect(resolve(sheet, bar, 'animation-range', 'after')).toBe('exit');
+      expect(resolve(sheet, bar, 'animation-range', 'after')).toBe(`exit -${TOOLBAR_DOCK_LEAD}px exit 0px`);
       expect(resolve(sheet, bar, 'animation', 'after')).toBe('bl-dock-in linear both');
       expect(resolve(sheet, bar, 'animation', 'before')).toBe('bl-dock-out linear both');
       expect(sheet.keyframes.get('bl-dock-in')!.get('to')!.get('opacity')).toBe('1');

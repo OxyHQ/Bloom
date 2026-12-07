@@ -23,6 +23,7 @@ import {
   PROGRESSIVE_BOTTOM_EDGE_LENGTH,
   PROGRESSIVE_EDGE_RADIUS,
   PROGRESSIVE_TOP_EDGE_TAIL,
+  bottomEdgeEndRules,
   bottomEdgeForegroundMask,
   progressiveBottomEdgeMask,
   progressiveTopEdgeMask,
@@ -322,6 +323,8 @@ const componentRules = (structureOnly = false) =>
     ),
     // Where a top toolbar sits: the safe area it owes at the window's top, nothing in a panel that is a gap from the edge.
     minify(topInsetRules()),
+    // A bottom toolbar's fade goes out as the end of the document comes, and the document keeps only the original's clearance past the bar.
+    minify(bottomEdgeEndRules()),
     // A top toolbar's `auto` edge arrives with the scroll: whole effect only once the page has scrolled 20px.
     minify(topEdgeScrollRules()),
     // A top toolbar docks with the row pinned under it (its fill and its edge effect), a page that pins a row (the runtime's `bl-dock-mark`).

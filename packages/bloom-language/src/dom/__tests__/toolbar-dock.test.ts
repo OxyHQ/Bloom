@@ -109,18 +109,18 @@ describe.each([
     expect(linked.startsWith(`@supports ${SCROLL_LINKED}{`)).toBe(true);
     // The mark is the subject: as high as the lead, measured from the toolbar's foot in the row's own scrollport. It is in the FLOW, just before the row's content, taking no room
     // (the negative margin takes its height back), never inside what sticks: a view timeline sees a sticky box's descendant stay put and runs its range to the end of the list.
-    expect(part.startsWith(
-      `.bl-dock-mark{display:block;flex:none;height:${TOOLBAR_DOCK_LEAD}px;margin-block:-${TOOLBAR_DOCK_LEAD}px 0;pointer-events:none}`,
-    )).toBe(true);
+    expect(part.startsWith('.bl-dock-mark{display:block;flex:none;height:0;pointer-events:none}')).toBe(true);
+    // No margin takes room back (a negative margin is a hack, and a gap is the layout's way): the mark has no height, and the lead is in the animation's range.
+    expect(part).not.toMatch(/\.bl-dock-mark\{[^}]*margin/);
     expect(part).not.toContain('position:absolute;inset-inline');
     expect(linked).toContain(`.bl-dock-mark{view-timeline-inset:${PINNED_TOP} 0px}`);
     expect(TOOLBAR_DOCK_LEAD).toBe(12);
     // The fill comes in and the edge effect goes out over the same range of the same timeline: at each frame `p` and `1 - p`.
     expect(linked).toContain(
-      `${toolbar}::after{animation:bl-dock-in linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:exit}`,
+      `${toolbar}::after{animation:bl-dock-in linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:exit -${TOOLBAR_DOCK_LEAD}px exit 0px}`,
     );
     expect(linked).toContain(
-      `${toolbar}::before{animation:bl-dock-out linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:exit}`,
+      `${toolbar}::before{animation:bl-dock-out linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:exit -${TOOLBAR_DOCK_LEAD}px exit 0px}`,
     );
     expect(linked).toContain('@keyframes bl-dock-in{to{opacity:1}}');
     expect(linked).toContain('@keyframes bl-dock-out{to{opacity:0}}');
@@ -204,7 +204,7 @@ describe.each([
   it('reveals a title that says `onDock` by the same timeline: hidden at rest, there as the toolbar fuses, kept where there is no row to wait for', () => {
     const title = '.bl-top-toolbar[data-title-reveal=onDock] .bl-top-toolbar-title';
     expect(linked).toContain(
-      `${gated}>${title}{opacity:0;animation:bl-dock-in linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:exit}`,
+      `${gated}>${title}{opacity:0;animation:bl-dock-in linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:exit -${TOOLBAR_DOCK_LEAD}px exit 0px}`,
     );
     // Only a screen that has a timeline hides it: a screen with nothing pinned keeps its title.
     expect(part).not.toMatch(/(^|\})\.bl-top-toolbar\[data-title-reveal/);
@@ -289,7 +289,9 @@ describe('the host says where the scroller starts, the screen does the rest', ()
     const sheet = flat(nodes);
     // A sticky row's `top` counts from the scroller's content box: a scroller PADDED by the toolbar's height AND a `top` of the toolbar's height put a pinned strip twice that far
     // down (seen on the Pixel: a strip at 112 under a 56 toolbar). The room is a spacer in the flow, the `top` is the toolbar's foot, in every host.
-    expect(sheet).toContain(':is(.bl-scroll, .bl-vlist)::before { content: ""; display: block; flex: none; height: var(--bl-scroll-lead); }');
+    expect(sheet).toContain(':is(.bl-scroll, .bl-vlist)::before {');
+    // A pseudo-element does not inherit a non-inheriting custom property: it takes its scroller\'s value by saying so (seen on the Pixel: a lead of 56 on the list and 0 on its spacer hid the first row).
+    expect(sheet).toMatch(/:is\(\.bl-scroll, \.bl-vlist\)::before \{[^}]*--bl-scroll-lead: inherit;[^}]*height: var\(--bl-scroll-lead\);/);
     expect(sheet).toContain('--bl-scroll-lead: var(--bl-top-toolbar-inset, 56px);');
     expect(sheet).toContain('--bl-scroll-lead: var(--bl-reading-top, 0px);');
     // No scroller of a screen is padded at its top by the toolbar's room any more.
