@@ -138,8 +138,15 @@ describe('the toolbar reads the tokens', () => {
   });
 
   it('reserves the same room above the content that its box takes', () => {
+    // The room the toolbar reserves over the content is that same number, so nothing measures a bar's row (an app's own view as the bar is the one that publishes it).
     expect(css).toContain(
-      '.bl-top-toolbar-screen { --bl-top-toolbar-inset: calc(56px + var(--bl-top-inset, 0px)); }',
+      '.bl-top-toolbar-screen { --bl-top-toolbar-inset: calc(56px + var(--bl-top-inset, 0px)); --bl-reading-top: var(--bl-top-toolbar-inset); }',
+    );
+    expect(css).toContain(
+      '.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-empty]), .bl-top-toolbar-screen[data-toolbar="none"] { --bl-reading-top: 0px; }',
+    );
+    expect(css).toContain(
+      '.bl-top-toolbar:not([data-presentation="content"]) > .bl-top-toolbar-row { height: 56px; min-height: 0; }',
     );
     expect(css).toContain(
       '.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-safe-area="on"]) { --bl-top-toolbar-inset: calc(56px + var(--bl-safe-top, 0px)); }',

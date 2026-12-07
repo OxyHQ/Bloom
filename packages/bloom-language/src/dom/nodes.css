@@ -1150,8 +1150,15 @@
 }
 /* The room a toolbar's box takes above the content is its row plus the inset it pads by (below, `.bl-top-toolbar`): the device's safe area where the toolbar is at the
    window's top (`--bl-top-inset`, `design-tokens/top-edge-inset.ts`), 0 in a panel that is a gap from the edge, and what `.safeArea()` says when it says. */
+/* What the toolbar reserves over the content (`--bl-reading-top`) is that same room, since its row is exactly one row: nothing measures it (an app's own view as the bar,
+   `presentation(.content)`, is the one toolbar that is as tall as it is, and publishes its height in this variable itself). A toolbar with nothing in it reserves nothing. */
 .bl-top-toolbar-screen {
   --bl-top-toolbar-inset: calc(56px + var(--bl-top-inset, 0px));
+  --bl-reading-top: var(--bl-top-toolbar-inset);
+}
+.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-empty]),
+.bl-top-toolbar-screen[data-toolbar="none"] {
+  --bl-reading-top: 0px;
 }
 .bl-top-toolbar-screen:has(> .bl-top-toolbar[data-safe-area="on"]) {
   --bl-top-toolbar-inset: calc(56px + var(--bl-safe-top, 0px));
@@ -1426,6 +1433,11 @@
   gap: 8px;
   min-height: 56px;
   padding-inline: 12px 20px;
+}
+/* A bar's row is one row, 56 high: the room it reserves is a number CSS knows (`--bl-reading-top`), not a size to ask the browser for. */
+.bl-top-toolbar:not([data-presentation="content"]) > .bl-top-toolbar-row {
+  height: 56px;
+  min-height: 0;
 }
 .bl-top-toolbar-leading,
 .bl-top-toolbar-trailing {

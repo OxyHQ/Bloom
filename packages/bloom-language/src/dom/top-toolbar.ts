@@ -6,9 +6,10 @@ import { RiArrowLeftLine } from './glyphs.generated';
 import { Button, Icon, type BloomElement } from './nodes';
 import { $v, context, isGetter, onCleanup, untrack, type Value } from './reactive';
 
-// Chrome is outside the scroller. Publish its size only on layout changes; scrolling needs no JS.
-export function measureReadingEdge(chrome: HTMLElement, side: 'top' | 'bottom') {
-  if (typeof ResizeObserver === 'undefined') return;
+// Chrome is outside the scroller. Its size is published only where CSS cannot know it: a bottom toolbar (a composer grows with its text, a banner with its lines) and a
+// toolbar that is the app's own view (`presentation(.content)`). A top toolbar's row is exactly one row (`nodes.css`: `--bl-reading-top` is the token), so nothing is measured.
+export function measureReadingEdge(chrome: HTMLElement, side: 'top' | 'bottom'): () => void {
+  if (typeof ResizeObserver === 'undefined') return () => {};
   const observer = new ResizeObserver(([entry]) => {
     if (!entry) return;
     const height =
@@ -16,12 +17,16 @@ export function measureReadingEdge(chrome: HTMLElement, side: 'top' | 'bottom') 
     chrome.parentElement?.style.setProperty(`--bl-reading-${side}`, `${height}px`);
   });
   observer.observe(chrome, { box: 'border-box' });
-  onCleanup(() => observer.disconnect());
+  const stop = () => {
+    observer.disconnect();
+    chrome.parentElement?.style.removeProperty(`--bl-reading-${side}`);
+  };
+  onCleanup(stop);
+  return stop;
 }
 
 export function TopToolbar(title?: Child): BloomElement {
   const topToolbar: BloomElement = el('header', 'bl-top-toolbar');
-  measureReadingEdge(topToolbar, 'top');
   const row = el('div', 'bl-top-toolbar-row');
   const leading = el('div', 'bl-top-toolbar-leading');
   const trailing = el('div', 'bl-top-toolbar-trailing');
@@ -64,6 +69,7 @@ export function TopToolbar(title?: Child): BloomElement {
 
   let back: BloomElement | undefined;
   let backLabel = 'Back';
+  let stopMeasuring: (() => void) | undefined;
   topToolbar.$own = {
     title: (value: Child) => {
       line.replaceChildren();
@@ -140,6 +146,9 @@ export function TopToolbar(title?: Child): BloomElement {
     presentation: (v: Value<string>) =>
       bind(v, (value) => {
         topToolbar.dataset.presentation = value;
+        // The app's own view is as tall as it is: only that one is measured.
+        stopMeasuring?.();
+        stopMeasuring = value === 'content' ? measureReadingEdge(topToolbar, 'top') : undefined;
         // `content`: the bar is the app's own view (a drawer's header), not a heading: no title role, and CSS draws it across the row.
         if (value === 'content') {
           heading.removeAttribute('role');
