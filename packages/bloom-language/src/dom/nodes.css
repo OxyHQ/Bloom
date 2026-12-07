@@ -1173,8 +1173,9 @@
   min-width: 0;
   isolation: isolate;
 }
-/* A list or a scroll area in a screen is the screen's content, in the flow of whatever scrolls the screen, unless the app gave it a height of its own. */
-:is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen) :is(.bl-vlist, .bl-scroll):not([style*="height"]) {
+/* A list or a scroll area in a screen is the screen's content, in the flow of whatever scrolls the screen, unless the app gave it a height of its own. A row that
+   scrolls across (`ScrollArea` with `.axis(.horizontal)`: a post's attachments) keeps its own scroll: only the screen's vertical scroll is the host's. */
+:is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen) :is(.bl-vlist, .bl-scroll):not([style*="height"], .bl-scroll-area-horizontal) {
   flex: 1 0 auto;
   overflow: visible;
   height: auto;
