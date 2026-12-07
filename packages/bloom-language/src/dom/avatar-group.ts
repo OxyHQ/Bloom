@@ -127,7 +127,10 @@ export function AvatarGroup(items?: Value<readonly AvatarGroupItem[] | null | un
   const draw = () => {
     for (const f of faces) f.dispose();
     faces = [];
-    e.replaceChildren(...build(list, state, faces));
+    const layout = { gridTemplateColumns: '', gap: '' };
+    e.replaceChildren(...build(list, state, faces, layout));
+    e.style.gridTemplateColumns = layout.gridTemplateColumns;
+    e.style.gap = layout.gap;
     e.dataset.layout = state.layout;
     const conversation = state.layout === 'conversation' || state.layout === 'cluster';
     e.style.width = conversation ? `${state.size}px` : '';
@@ -164,7 +167,12 @@ export function AvatarGroup(items?: Value<readonly AvatarGroupItem[] | null | un
 }
 
 /** The members of a group as elements, the characters among them recorded in `faces`. */
-function build(list: readonly AvatarGroupItem[], s: GroupState, faces: Face[]): HTMLElement[] {
+function build(
+  list: readonly AvatarGroupItem[],
+  s: GroupState,
+  faces: Face[],
+  layout: { gridTemplateColumns: string; gap: string },
+): HTMLElement[] {
   if (s.layout === 'cluster' && globalThis.console)
     console.warn('Bloom DOM: AvatarGroup `.cluster` is drawn as a stack');
   const conversation = s.layout === 'conversation';
@@ -196,26 +204,30 @@ function build(list: readonly AvatarGroupItem[], s: GroupState, faces: Face[]): 
   const overlap = Math.round(s.size / 3);
   const step = row ? (s.spacing ?? overlap) : -(overlap + ring * 2);
 
-  const place = (cell: HTMLElement, index: number, diameter: number) => {
+  // Every face is in the flow of the group, never placed by a margin or an absolute position: a stack is a grid whose columns are the step between
+  // faces (each face, wider than its column, runs under the next), a row a flex row with a gap, a conversation one grid cell in which each face's
+  // slot is padded to its place. The first face is on top (the cells' order in the group's own stacking context).
+  const place = (cell: HTMLElement, index: number, diameter: number): HTMLElement => {
     cell.style.width = `${diameter}px`;
     cell.style.height = `${diameter}px`;
     if (conversation) {
       const b = bubbles[index]!;
-      cell.style.position = 'absolute';
-      cell.style.insetInlineStart = `${b.cx * s.size - diameter / 2}px`;
-      cell.style.top = `${b.cy * s.size - diameter / 2}px`;
-      cell.style.zIndex = String(count - index);
-    } else {
-      if (index > 0) cell.style.marginInlineStart = `${step}px`;
-      if (!row) cell.style.zIndex = String(count - index);
+      const slot = el('div', 'bl-ag-slot');
+      slot.style.paddingInlineStart = `${b.cx * s.size - diameter / 2}px`;
+      slot.style.paddingTop = `${b.cy * s.size - diameter / 2}px`;
+      slot.style.zIndex = String(count - index);
+      slot.appendChild(cell);
+      return slot;
     }
+    if (!row) cell.style.zIndex = String(count - index);
+    return cell;
   };
 
   shown.forEach((item, index) => {
     const diameter = conversation ? bubbles[index]!.d * s.size : s.size;
     const inner = Math.max(1, diameter - ring * 2);
     const cell = el('div', 'bl-ag-cell');
-    place(cell, index, diameter);
+    const placed = place(cell, index, diameter);
     const name = firstNonBlank(item.displayName, item.name, item.username);
     if (isCharacter(item)) {
       const face = new Face('span');
@@ -237,14 +249,14 @@ function build(list: readonly AvatarGroupItem[], s: GroupState, faces: Face[]): 
       avatar.$own?.size?.(inner as never);
       cell.appendChild(avatar);
     }
-    out.push(cell);
+    out.push(placed);
   });
 
   if (overflow > 0) {
     const index = shown.length;
     const diameter = conversation ? bubbles[index]!.d * s.size : s.size;
     const cell = el('div', 'bl-ag-cell bl-ag-more');
-    place(cell, index, diameter);
+    const placed = place(cell, index, diameter);
     const digits = conversation ? Math.max(10, Math.round(diameter * 0.34)) : Math.max(10, Math.round(s.size * 0.36));
     cell.style.fontSize = `${digits}px`;
     cell.setAttribute('role', 'img');
@@ -254,7 +266,13 @@ function build(list: readonly AvatarGroupItem[], s: GroupState, faces: Face[]): 
     const text = doc().createElement('span');
     text.textContent = `+${overflow}`;
     cell.appendChild(text);
-    out.push(cell);
+    out.push(placed);
+  }
+  // A stack's columns: the step between faces, and the last face's own width (`step` is negative: the faces overlap by it).
+  if (!conversation && !row && count > 1) {
+    layout.gridTemplateColumns = `repeat(${count - 1}, ${s.size + step}px) ${s.size}px`;
+  } else if (row && count > 1) {
+    layout.gap = `${step}px`;
   }
   return out;
 }

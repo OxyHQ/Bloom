@@ -2537,9 +2537,21 @@ body:has(> #root > .bl-chat-shell) {
   box-sizing: border-box;
   isolation: isolate;
 }
+/* A stack is a grid of overlapping columns (`avatar-group.ts`), a conversation one cell holding each face's padded slot. */
+.bl-avatar-group[data-layout='stack'] {
+  display: inline-grid;
+  grid-auto-flow: column;
+}
 .bl-avatar-group[data-layout='conversation'],
 .bl-avatar-group[data-layout='cluster'] {
-  display: block;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.bl-ag-slot {
+  grid-area: 1 / 1;
+  align-self: start;
+  justify-self: start;
+  display: flex;
 }
 .bl-ag-cell {
   position: relative;
@@ -3584,20 +3596,29 @@ body:has(> #root > .bl-chat-shell) {
   background-color: var(--bloom-surface, var(--background));
 }
 /*end*/
-/* `.underlay(view)`: a view behind a page, over its whole box, that does not scroll with it. */
+/* `.underlay(view)`: a view behind a page that does not scroll with it. The view and the page share one grid cell, the view first, so the page is
+   over it by order; the view is sticky at the top of whatever scrolls the page and as tall as the window (a bounded pane, shorter, clips it). */
 .bl-underlaid {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  flex: 1 0 auto;
   min-height: 0;
   min-width: 0;
   box-sizing: border-box;
+  isolation: isolate;
+}
+.bl-underlaid > * {
+  grid-area: 1 / 1;
+  min-height: 0;
+  min-width: 0;
 }
 .bl-underlay {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: 100vh;
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
+  height: 100dvh;
   overflow: hidden;
   pointer-events: none;
   display: flex;
@@ -3605,12 +3626,6 @@ body:has(> #root > .bl-chat-shell) {
 }
 .bl-underlay > * {
   flex: 1 1 auto;
-}
-.bl-underlaid > :not(.bl-underlay) {
-  position: relative;
-  z-index: 1;
-  flex: 1 1 auto;
-  min-height: 0;
 }
 /* A flexible frame (`.frame(maxWidth: "640")`): as wide as its parent offers up to its maximum, centred in what is left, unless the view says
    where it sits in its parent (`.alignSelf`): then that alignment places it, as SwiftUI's frame aligns its content. */

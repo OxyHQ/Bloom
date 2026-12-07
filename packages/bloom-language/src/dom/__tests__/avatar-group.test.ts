@@ -44,12 +44,13 @@ const GEMIES = [
   { id: 'sol', preset: 'alfred', color: 'yellow', name: 'Sol' },
   { id: 'noa', preset: 'lime_frog', color: 'lime', name: 'Noa' },
 ];
+// A conversation's face sits in a slot padded to its place in the group's one grid cell.
 const box = (cell: Element) => {
-  const s = (cell as HTMLElement).style;
+  const slot = (cell.parentElement as HTMLElement).style;
   return {
-    x: Number.parseFloat(s.insetInlineStart || s.left || '0'),
-    y: Number.parseFloat(s.top || '0'),
-    d: Number.parseFloat(s.width),
+    x: Number.parseFloat(slot.paddingInlineStart || '0'),
+    y: Number.parseFloat(slot.paddingTop || '0'),
+    d: Number.parseFloat((cell as HTMLElement).style.width),
   };
 };
 
@@ -80,7 +81,7 @@ describe('conversation layout', () => {
       { x: 0, y: 14, d: 26 },
       { x: 14, y: 14, d: 26 },
     ]);
-    expect(cells.map((c) => (c as HTMLElement).style.zIndex)).toEqual(['3', '2', '1']);
+    expect(cells.map((c) => (c.parentElement as HTMLElement).style.zIndex)).toEqual(['3', '2', '1']);
     expect((el.firstElementChild as HTMLElement).style.width).toBe('40px');
   });
 
@@ -123,8 +124,10 @@ describe('stack and row', () => {
     await settle();
     const cells = [...el.querySelectorAll('.bl-ag-cell')] as HTMLElement[];
     expect(cells.map((c) => c.style.width)).toEqual(['32px', '32px', '32px']);
-    // round(32 / 3) = 11, and both 1 px rings: the next face sits 13 px back.
-    expect(cells.map((c) => c.style.marginInlineStart)).toEqual(['', '-13px', '-13px']);
+    // round(32 / 3) = 11, and both 1 px rings: the next face sits 13 px back. The faces are in the flow: the group's columns are the step (32 - 13),
+    // the last column the face's own width, and no face has a margin.
+    expect(el.querySelector<HTMLElement>('.bl-avatar-group')!.style.gridTemplateColumns).toBe('repeat(2, 19px) 32px');
+    expect(cells.map((c) => c.style.marginInlineStart)).toEqual(['', '', '']);
     expect(cells.map((c) => c.style.zIndex)).toEqual(['3', '2', '1']);
     expect(cells[0]!.style.border).toContain('1px solid');
   });
@@ -134,7 +137,7 @@ describe('stack and row', () => {
     const a = host(() => m$layout(m$size(AvatarGroup(people), 32), 'row'));
     const b = host(() => m$spacing(m$layout(m$size(AvatarGroup(people), 32), 'row'), 4));
     await settle();
-    const gap = (el: Element) => (el.querySelectorAll('.bl-ag-cell')[1] as HTMLElement).style.marginInlineStart;
+    const gap = (el: Element) => el.querySelector<HTMLElement>('.bl-avatar-group')!.style.gap;
     expect(gap(a)).toBe('11px');
     expect(gap(b)).toBe('4px');
     expect((a.querySelector('.bl-ag-cell') as HTMLElement).style.border).toBe('');
