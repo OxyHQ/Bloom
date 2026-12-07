@@ -1126,6 +1126,20 @@
   min-height: 0;
   max-height: 100%;
 }
+/* The room a toolbar leaves above a scroller's first row is an element of the scroller's flow, not padding on it: a sticky row's `top` is measured from the scroller's CONTENT box,
+   so padding of the toolbar's height AND a `top` of the toolbar's height put a pinned strip twice that far down (a tab strip 56 below its toolbar). With the room in the flow every
+   pinned row sticks at `--bl-chrome-top`, the toolbar's foot, in the document, a Deck's panel, the compact pane and a sheet alike, and the dock's timeline measures the same edge. */
+@property --bl-scroll-lead {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+:is(.bl-scroll, .bl-vlist)::before {
+  content: "";
+  display: block;
+  flex: none;
+  height: var(--bl-scroll-lead);
+}
 /* Screen chrome and its sole viewport. The floating material sits behind the controls. */
 .bl-top-toolbar-screen {
   position: relative;
@@ -1145,7 +1159,7 @@
   > .bl-top-toolbar-viewport
   > :is(.bl-scroll, .bl-vlist) {
   box-sizing: border-box;
-  padding-block-start: var(--bl-top-toolbar-inset, 56px);
+  --bl-scroll-lead: var(--bl-top-toolbar-inset, 56px);
   scroll-padding-block-start: var(--bl-top-toolbar-inset, 56px);
 }
 /* The room a toolbar's box takes above the content is its row plus the inset it pads by (below, `.bl-top-toolbar`): the device's safe area where the toolbar is at the
@@ -5080,7 +5094,7 @@ body:has(> #root > .bl-chat-shell) {
   > .bl-bottom-toolbar-viewport
   > :is(.bl-scroll, .bl-vlist) {
   box-sizing: border-box;
-  padding-block-start: var(--bl-reading-top, 0px);
+  --bl-scroll-lead: var(--bl-reading-top, 0px);
   scroll-padding-block-start: var(--bl-reading-top, 0px);
 }
 .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scroll-edge="softToolbar"]
@@ -5836,7 +5850,7 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigat
 }
 /* An overlay screen's content starts under the bar, unless the bar is a soft one: then it starts at the bar's foot, as the reading edge always did. */
 html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens .bl-top-toolbar-screen[data-top-toolbar-placement="overlay"]:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"]) :is(.bl-top-toolbar-viewport, .bl-underlaid) > :is(.bl-scroll, .bl-vlist) {
-  padding-block-start: var(--bl-reading-top, 0px);
+  --bl-scroll-lead: var(--bl-reading-top, 0px);
 }
 /* The chrome's room, for what the content pins or aims at: `--bl-chrome-top` and `--bl-chrome-bottom` are the frame's gap and the bar's height (the bar's own size, from its row; a bar with a
    subtitle or an avatar is taller and the token follows it), 0 where a screen has no bar. A pinned row of the content takes `top: var(--bl-chrome-top)` and sits right under the toolbar; an

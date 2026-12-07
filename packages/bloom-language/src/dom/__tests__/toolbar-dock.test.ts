@@ -266,6 +266,17 @@ describe('the host says where the scroller starts, the screen does the rest', ()
     dispose();
   });
 
+  it('the room a toolbar leaves above the rows is the scroller\'s flow, so a pinned row is not pushed down twice', () => {
+    const sheet = flat(nodes);
+    // A sticky row's `top` counts from the scroller's content box: a scroller PADDED by the toolbar's height AND a `top` of the toolbar's height put a pinned strip twice that far
+    // down (seen on the Pixel: a strip at 112 under a 56 toolbar). The room is a spacer in the flow, the `top` is the toolbar's foot, in every host.
+    expect(sheet).toContain(':is(.bl-scroll, .bl-vlist)::before { content: ""; display: block; flex: none; height: var(--bl-scroll-lead); }');
+    expect(sheet).toContain('--bl-scroll-lead: var(--bl-top-toolbar-inset, 56px);');
+    expect(sheet).toContain('--bl-scroll-lead: var(--bl-reading-top, 0px);');
+    // No scroller of a screen is padded at its top by the toolbar's room any more.
+    expect(sheet).not.toMatch(/padding-block-start: var\(--bl-(?:top-toolbar-inset|reading-top)/);
+  });
+
   it('the row paints the surface fill the toolbar layer takes', () => {
     const host = document.createElement('div');
     document.body.append(host);
