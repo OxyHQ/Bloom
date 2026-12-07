@@ -693,6 +693,14 @@ export const ENUMS = {
     "move",
     "not-allowed"
   ],
+  "shortcutFlag": [
+    "command",
+    "control",
+    "option",
+    "shift",
+    "global",
+    "textFields"
+  ],
   "submitLabel": [
     "done",
     "go",

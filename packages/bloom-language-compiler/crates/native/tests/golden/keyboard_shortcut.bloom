@@ -1,0 +1,16 @@
+// `.keyboardShortcut("k", .command, .textFields)` on Kotlin: a key of a physical keyboard that presses the view. The compiler emits the
+// runtime's `BloomShortcut(key, flags…, enabled, action)` beside the view, with the press the view already has: a button's own action, or its
+// `.onPress`. `.disabled(cond)` is the shortcut's `enabled`. The same modifier on the DOM is `m$keyboardShortcut`
+// (`packages/bloom-language/src/dom/shortcuts.ts`).
+public struct Shortcuts: View {
+  @State private var count = 0
+  let locked: Bool
+  var body: some View {
+    VStack {
+      Button("Count") { count += 1 }.keyboardShortcut("/", .command)
+      Button("Search") { count += 10 }.keyboardShortcut("k", .command, .textFields)
+      Button("Pinned") { count += 100 }.keyboardShortcut("g", .command, .shift, .global).disabled(locked)
+      Text("Tap").onPress { count += 1000 }.keyboardShortcut("j")
+    }
+  }
+}

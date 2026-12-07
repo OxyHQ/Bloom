@@ -1593,7 +1593,8 @@ fn a_view_function_that_draws_subscribes_the_view_to_the_models_it_reads() {
 #[test]
 fn a_view_function_that_looks_something_up_subscribes_the_view() {
     let source = "@Observable\npublic final class Roster {\n  public static let shared = Roster()\n  public private(set) var names: [String] = []\n  public init() {}\n  public func set(_ next: [String]) { names = next }\n}\n\npublic struct Find: View {\n  private let roster = Roster.shared\n\n  func first() -> String? {\n    var found: String? = none\n    for name in roster.names { if found == none { found = name } }\n    return found\n  }\n\n  public var body: some View {\n    if let name = first() { Text(name) } else { Text(\"none\") }\n  }\n}\n";
-    let root = package("find", &[("Package.bloom", MANIFEST), ("Sources/Settings/Find.bloom", source)]);
+    let root =
+        package("find_subscribes", &[("Package.bloom", MANIFEST), ("Sources/Settings/Find.bloom", source)]);
     let out = build(&root, "Sources/Settings/Find.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     assert!(out.code.contains("roster$observed().names"), "{}", out.code);
@@ -1655,4 +1656,83 @@ fn a_pill_composers_states_are_drawn() {
     let out = build(&root, "Sources/Settings/Bar.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     assert!(out.code.contains("onSelectSuggestion"), "{}", out.code);
+}
+
+/// `Image.onLoad` hands its closure the picture's `{ width, height }`: a picture with no size of its
+/// own is laid out at its own proportions from a state the closure writes.
+#[test]
+fn an_images_load_handler_reads_the_natural_size() {
+    let source = "public struct Photo: View {\n  @State private var ratio: Double = 1\n  public var body: some View {\n    Image(\"photo.png\")\n      .onLoad { size in ratio = size.width / size.height }\n      .aspectRatio(ratio)\n  }\n}\n";
+    let root =
+        package("image_load", &[("Package.bloom", MANIFEST), ("Sources/Settings/Photo.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Photo.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$onLoad(Image(\"photo.png\"), (size) => {"), "{}", out.code);
+    assert!(out.code.contains("size.width satisfies number"), "{}", out.code);
+}
+
+/// `.link(href)` is an anchor around the view, applied after the rest of its chain: whichever side of
+/// `.link` a modifier is written, it reaches the view and not the anchor.
+#[test]
+fn a_link_wraps_the_chain_it_ends() {
+    let source = "public struct Byline: View {\n  let href: String?\n  public var body: some View {\n    VStack {\n      Text(\"Pepe\").link(\"https://gemies.ai/@pepe\").foreground(.muted)\n      HStack { Text(\"2h\") }.padding(.md).link(href).onPress {}.background(.surface)\n      Text(\"top\").foreground(.muted).link(\"/top\")\n    }\n  }\n}\n";
+    let root = package("link", &[("Package.bloom", MANIFEST), ("Sources/Settings/Byline.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Byline.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    // The link is the outermost call, the others inside it.
+    assert!(
+        out.code.contains("m$link(m$foreground(Text(\"Pepe\"), \"muted\"), \"https://gemies.ai/@pepe\")"),
+        "{}",
+        out.code
+    );
+    assert!(
+        out.code.contains(
+            "m$link(m$background(m$onPress(m$padding(HStack(Text(\"2h\")), \"md\"), $fn0), \"surface\"), $r(() => props.href))"
+        ),
+        "{}",
+        out.code
+    );
+    // Already outermost: as written.
+    assert!(out.code.contains("m$link(m$foreground(Text(\"top\"), \"muted\"), \"/top\")"), "{}", out.code);
+    assert_eq!(out.code.matches("m$link(").count(), 3, "{}", out.code);
+}
+
+/// A `Button` is a `<button>`, which an anchor does not hold: B0960, once, naming it.
+#[test]
+fn a_link_on_a_button_is_not_drawn() {
+    let source = "public struct Cta: View {\n  public var body: some View {\n    Button(\"Open\") {}.link(\"/open\").padding(.md)\n  }\n}\n";
+    let root = package("link_button", &[("Package.bloom", MANIFEST), ("Sources/Settings/Cta.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Cta.bloom", &dom());
+    let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
+    assert!(out.diagnostics[0].message.contains("`.link` on a `Button`"), "{}", out.diagnostics[0].message);
+}
+
+/// `.animation(motion)`, `.animatesColors()` and `.delay()` are the runtime's transitions: a hover wash that fades in
+/// over a motion. The rest of the motion family the runtime does not play yet stays B0960.
+#[test]
+fn a_hover_wash_plays_over_a_motion() {
+    let source = "public struct Row: View {\n  @State private var hovered = false\n  @State private var seen = 0\n  public var body: some View {\n    HStack { Text(\"post\") }\n      .background(hovered ? .surface : .background)\n      .onHover({ hovered = true }, { hovered = false })\n      .animation(.dismiss)\n      .animatesColors()\n      .opacity(.half)\n      .animation(.fade, seen)\n      .delay(\"250\")\n  }\n}\n";
+    let root = package("animation", &[("Package.bloom", MANIFEST), ("Sources/Settings/Row.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Row.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for call in ["m$animation(", "m$animatesColors(", "m$delay("] {
+        assert!(out.code.contains(call), "{call}: {}", out.code);
+    }
+    assert!(out.code.contains("\"dismiss\"") && out.code.contains("\"250\""), "{}", out.code);
+    // A gated motion's value is a getter: the runtime opens the motion when it changes.
+    assert!(
+        out.code.contains("m$animation(") && out.code.contains("\"fade\", $r(() => seen())"),
+        "{}",
+        out.code
+    );
+
+    // The rest of the motion family (a loop here; `.transition`, `.keyframes`, `.phases`, `.matchedGeometry`) is still named.
+    let source = "public struct Fly: View {\n  public var body: some View {\n    Text(\"x\").repeatForever(.spin)\n  }\n}\n";
+    let root =
+        package("animation_loop", &[("Package.bloom", MANIFEST), ("Sources/Settings/Fly.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Fly.bloom", &dom());
+    let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
+    assert!(out.diagnostics[0].message.contains("`.repeatForever`"), "{}", out.diagnostics[0].message);
 }

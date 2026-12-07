@@ -27,6 +27,20 @@ public struct BloomLocale: Equatable, Hashable, Sendable, Codable {
   /// The CLDR plural category of `n` here: `zero`, `one`, `two`, `few`, `many` or `other`.
   public func pluralCategory(_ n: Double) -> String { Bloom.pluralCategory(n, identifier) }
 
+  /// The name of the region `code` (an ISO 3166-1 alpha-2 code, `ES`, or a UN M.49 one, `419`) in
+  /// this locale's language (`es` names `DE` "Alemania"): Foundation's
+  /// `Locale.localizedString(forRegionCode:)`, as the web's `Intl.DisplayNames` answers it. `nil`
+  /// for a code that names no region (the caller shows the code).
+  public func localizedString(forRegionCode code: String) -> String? {
+    let region = code.uppercased()
+    let alpha = region.count == 2 && region.allSatisfy { $0.isASCII && $0.isLetter }
+    let numeric = region.count == 3 && region.allSatisfy { $0.isASCII && $0.isNumber }
+    guard alpha || numeric else { return nil }
+    let locale = identifier.isEmpty ? Foundation.Locale.current : foundationLocale
+    guard let name = locale.localizedString(forRegionCode: region), !name.isEmpty, name != region else { return nil }
+    return name
+  }
+
   /// The locale as Foundation's.
   public var foundationLocale: Foundation.Locale { Foundation.Locale(identifier: identifier) }
 }

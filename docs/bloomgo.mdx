@@ -1,0 +1,115 @@
+---
+title: 'BloomGO'
+description: 'bloom run go serves a project to the BloomGO app on your phone: scan the QR code, keep coding, and use the keys in the terminal to open, reload and clear (ADR 0005).'
+---
+
+# BloomGO
+
+BloomGO is the app that runs Bloom projects on a phone without a build per project, the way Expo Go
+does for Expo, and `bloom run go` is its `expo start`: it compiles the project to Bloom IR, serves
+it, shows a QR code and keeps the phone up to date as you save. The design is
+[ADR 0005](./adr/0005-bloomgo-bloom-app-host.md) (renamed from Atrium on 2026-12-06).
+
+```bash
+cd MyApp                 # a package: Package.bloom beside Sources/
+bloom run go             # the QR code, the link and the keys
+bloom run go --lan       # a phone on the same Wi-Fi reaches it
+bloom run go --port 4040 --platform android
+bloom run go --no-interactive   # lines only, no keys
+```
+
+What exists today: the dev server and this terminal (compiler), and the loader that downloads and
+checks a project (Kotlin, `so.oxy.bloom.go`). **There is no BloomGO app to install yet and no VM
+that runs the IR on the phone** (ADR 0005, A2 to A4), so the QR code opens nothing today.
+
+## What the terminal shows
+
+```text
+BloomGO runtime 1
+Demo 1.0.0 for android
+
+<the QR code>
+
+› Scan the QR code with BloomGO, or paste this link into it:
+  bloomgo://127.0.0.1:57117/3ce18e3dc9c7d6c262a034cf#e38c5278f035e7d31e855abbe6e1878f
+› Serving on 127.0.0.1:57117 (this computer only)
+› A phone on USB reaches it through `adb reverse tcp:57117 tcp:57117`, which `a` runs; on the same Wi-Fi, run with --lan
+
+› Press a │ open on Android (a device connected to adb)
+› Press r │ reload the app
+› Press c │ clear the log
+› Press ? │ show all commands
+› Press q │ quit (Ctrl-C too)
+◌ waiting for BloomGO to connect…
+```
+
+The last line is a status line that stays at the bottom while the log scrolls above it. When a
+phone connects it becomes `● 1 device: Pixel 10 Pro (android)`, and each save adds one line:
+
+```text
+› Pixel 10 Pro (android) connected
+› Rebuilt in 85 ms · 1 device
+✖ Build failed; BloomGO keeps revision 3 until the next save that compiles
+  Sources/Demo/App.bloom: error[B0101]: expected the property's name, found `=`
+  …
+› Rebuilt in 89 ms · 1 device
+```
+
+A compile error is shown with its file, line and frame, the phone keeps running the last good
+project (and is told of the error), and the next save that compiles clears it.
+
+`runtime 1` is BloomGO's runtime catalog (`bloomGoRuntime`): the natives and BloomUI nodes a
+BloomGO release has. A project that needs a newer one is refused with "update BloomGO".
+
+## Keys
+
+Keys work when the standard input and output are a terminal, `CI` is not set and you did not pass
+`--no-interactive`. The terminal is put in a mode that reads one key at a time and is put back as it
+was when you quit.
+
+| Key | What it does |
+|---|---|
+| `a` | Opens the link in BloomGO on the Android device connected to `adb` (`$ANDROID_HOME/platform-tools/adb`, else `adb`). On the loopback it runs `adb reverse` first. With one ready device it uses it; with several, set `$ANDROID_SERIAL`; with none it says so. It never starts or creates an emulator and never installs anything: a device without BloomGO says nothing opens `bloomgo://` links. |
+| `r` | Reloads the app: compiles again and serves the project as the next revision, so every connected BloomGO loads it again. |
+| `c` | Clears the screen and shows the banner and QR code again, with the log empty. |
+| `?` | Shows the commands. |
+| `q`, `Ctrl-C` | Quits. |
+
+There is no `i` (no iOS app or VM yet), no `w` (BloomGO is for phones; the web is
+[`bloom dev web`](./dev-hot-reload.mdx)) and no `d`: the inspector is the web's, and BloomGO has no
+developer menu until its app exists.
+
+Without a terminal (a pipe, CI, `--no-interactive`) the same information comes as plain lines with
+no escape sequences: the banner, then `› Pixel 10 Pro (android) connected`, `› Rebuilt in 85 ms · 1
+device` and so on; Ctrl-C stops it.
+
+## The QR code
+
+It is drawn with half blocks (two rows of modules per line, about 45 columns wide) in black on white
+whatever your theme is, so a dark terminal and a light one both scan. With `NO_COLOR` set, with
+`TERM=dumb` or with no terminal, it is drawn with the foreground colour only (inverted on a dark
+background, which phone cameras read). If the terminal is narrower than the code, the QR code is left
+out and the link is printed.
+
+## Who is connected
+
+The app names itself when it polls (`/poll?rev=N&device=Pixel+10+Pro&platform=android`). The
+terminal shows the phone while its poll is open and for ten seconds after; a phone that quits shows
+as disconnected when its poll ends (up to 25 seconds). The name is kept in the server's memory only
+and never written anywhere.
+
+## Safety
+
+The link's token is random per run and travels in the fragment. The server answers only the
+session's IR, behind that token, refuses a browser `Origin` or a foreign `Host`, and listens on the
+loopback unless you pass `--lan` ([ADR 0005](./adr/0005-bloomgo-bloom-app-host.md), D4 and D7).
+
+## Under the hood
+
+- `crates/bloomc/src/bloomgo.rs`: the server (`std::net`, no new crate) and the rebuild loop;
+  `bloom ir --go --out <dir>` writes the bundle (`manifest.json`, `ir/<sha256>.blir`).
+- `crates/bloomc/src/bloomgo_cli.rs`: the terminal: the banner, log and status lines, the keys as a
+  state machine over bytes, `stty` for the raw mode. `bloomgo_adb.rs`: `a`. `qr.rs`: the QR code.
+- `crates/ir/src/bloomgo.rs`: the `bloom-go/1` manifest and its verifier.
+- `crates/native/runtime/android/so/oxy/bloom/go/`: the loader on Kotlin, held by
+  `scripts/bloomgo-loader-conformance.sh`.

@@ -15,3 +15,8 @@ plugin({
 
 // React Native's build-time global, as a production web export defines it.
 (globalThis as { __DEV__?: boolean }).__DEV__ = false;
+// The browser's frame clock, which Reanimated's worklets runtime asks for when it loads (the motion tokens' closed forms
+// are read from `motion/spec.ts`, which imports it): a timer stands in where there is no window.
+(globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame ??= (
+  callback: (time: number) => void,
+) => setTimeout(() => callback(Date.now()), 0);

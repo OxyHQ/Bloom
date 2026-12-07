@@ -446,7 +446,9 @@ struct Site {
     /// The modules whose last compile failed: compiled again with the next save.
     dirty: BTreeSet<String>,
     problems: Vec<Problem>,
-    /// Static files of the page (`bloom.css`, fonts, pictures), by route.
+    /// What the page says about the app: its head, its manifest and its icons, as the build writes them.
+    page: crate::site::Site,
+    /// Static files of the page (`bloom.css`, fonts, pictures, the manifest and icons, `public/`), by route.
     public: BTreeMap<String, PathBuf>,
     rev: u64,
     /// Rendered JavaScript by module, valid for the version it was rendered at.
@@ -533,6 +535,15 @@ fn page_watch(package: &Package) -> Vec<PathBuf> {
     }
     let app = &package.manifest.app;
     files.extend(app.resources.iter().chain(&app.fonts).map(|file| root.join(file)));
+    // The pictures the head and the manifest are made of.
+    files.extend(app.icon.iter().chain(&app.social_image).map(|file| root.join(file)));
+    files.extend(
+        app.adaptive_icon
+            .iter()
+            .flat_map(|a| [Some(&a.foreground), a.background.as_ref()])
+            .flatten()
+            .map(|file| root.join(file)),
+    );
     files
 }
 
@@ -566,6 +577,14 @@ fn build_site(package: &Package, options: &DevOptions) -> Result<Site, String> {
         let (id, module) = result?;
         modules.insert(id, module);
     }
+    // The whole stylesheet: a page in development may draw any node next.
+    let page = crate::site::Site::of(
+        &package.root,
+        &package.manifest.name,
+        &package.manifest.app,
+        &dom_options.base,
+        bloom_lang::dom_runtime::stylesheet(),
+    )?;
     let mut site = Site {
         package: package.clone(),
         options: dom_options,
@@ -577,6 +596,7 @@ fn build_site(package: &Package, options: &DevOptions) -> Result<Site, String> {
         stamps: BTreeMap::new(),
         dirty: BTreeSet::new(),
         problems: Vec::new(),
+        page,
         public: BTreeMap::new(),
         rev: 0,
         rendered: Mutex::new(HashMap::new()),
@@ -631,6 +651,7 @@ fn publish_files(site: &Site) -> Result<BTreeMap<String, PathBuf>, String> {
     }
     std::fs::write(dir.join("bloom.css"), format!("{faces}{css}{}", dom::APPLICATION_CSS))
         .map_err(|e| e.to_string())?;
+    site.page.write(&package.root, &dir)?;
     let mut routes = BTreeMap::new();
     fn walk(root: &Path, at: &Path, routes: &mut BTreeMap<String, PathBuf>) {
         let Ok(entries) = std::fs::read_dir(at) else { return };
@@ -1061,6 +1082,8 @@ fn content_type(path: &str) -> &'static str {
         "ttf" => "font/ttf",
         "otf" => "font/otf",
         "png" => "image/png",
+        "ico" => "image/x-icon",
+        "webmanifest" => "application/manifest+json",
         "webp" => "image/webp",
         "jpg" | "jpeg" => "image/jpeg",
         "svg" => "image/svg+xml",
@@ -1081,7 +1104,7 @@ fn index_page(shared: &Shared, site: &Site) -> String {
         url_of(shared, site, "@dev/client.ts"),
         url_of(shared, site, ENTRY)
     ));
-    dom::index_html_with(&site.package.manifest.name, "/", &scripts)
+    dom::index_html_with(&site.page, &scripts)
 }
 
 fn handle(shared: &Shared, mut stream: TcpStream) {
