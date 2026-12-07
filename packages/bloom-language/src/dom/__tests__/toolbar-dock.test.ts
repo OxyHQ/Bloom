@@ -117,10 +117,10 @@ describe.each([
     expect(TOOLBAR_DOCK_LEAD).toBe(12);
     // The fill comes in and the edge effect goes out over the same range of the same timeline: at each frame `p` and `1 - p`.
     expect(linked).toContain(
-      `${toolbar}::after{animation:bl-dock-in linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:exit -${TOOLBAR_DOCK_LEAD}px exit 0px}`,
+      `${toolbar}::after{animation:bl-dock-in linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:cover calc(100% - ${TOOLBAR_DOCK_LEAD}px) cover 100%}`,
     );
     expect(linked).toContain(
-      `${toolbar}::before{animation:bl-dock-out linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:exit -${TOOLBAR_DOCK_LEAD}px exit 0px}`,
+      `${toolbar}::before{animation:bl-dock-out linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:cover calc(100% - ${TOOLBAR_DOCK_LEAD}px) cover 100%}`,
     );
     expect(linked).toContain('@keyframes bl-dock-in{to{opacity:1}}');
     expect(linked).toContain('@keyframes bl-dock-out{to{opacity:0}}');
@@ -204,7 +204,7 @@ describe.each([
   it('reveals a title that says `onDock` by the same timeline: hidden at rest, there as the toolbar fuses, kept where there is no row to wait for', () => {
     const title = '.bl-top-toolbar[data-title-reveal=onDock] .bl-top-toolbar-title';
     expect(linked).toContain(
-      `${gated}>${title}{opacity:0;animation:bl-dock-in linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:exit -${TOOLBAR_DOCK_LEAD}px exit 0px}`,
+      `${gated}>${title}{opacity:0;animation:bl-dock-in linear both;animation-timeline:${TOOLBAR_DOCK_TIMELINE};animation-range:cover calc(100% - ${TOOLBAR_DOCK_LEAD}px) cover 100%}`,
     );
     // Only a screen that has a timeline hides it: a screen with nothing pinned keeps its title.
     expect(part).not.toMatch(/(^|\})\.bl-top-toolbar\[data-title-reveal/);

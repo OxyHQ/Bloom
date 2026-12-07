@@ -64,8 +64,8 @@ export const PINNED_TOP = 'var(--bl-chrome-top,var(--bl-frame-top,0px))';
 /** The surface a pinned row paints (`surfaceFill`). */
 const SURFACE = 'var(--bloom-surface,var(--background))';
 
-/** The range of the change: the lead before the mark leaves the scrollport's start (the toolbar's foot), to the moment it does. A mark with no height has an `exit` range of nothing: the lead is the offset. */
-const DOCK_RANGE = `exit -${TOOLBAR_DOCK_LEAD}px exit 0px`;
+/** The range of the change: the lead before the mark crosses the scrollport's start (the toolbar's foot), to the moment it does. A mark with no height has no `exit` range (the browser answers the end of it for the whole scroll, measured on the Pixel): its `cover` range ends where it crosses, and the lead is the offset from that end. */
+const DOCK_RANGE = `cover calc(100% - ${TOOLBAR_DOCK_LEAD}px) cover 100%`;
 const FILL = `.bl-top-toolbar${FLOATING}::after`;
 /** The title of a toolbar that reveals it on the dock (`titleReveal(.onDock)`: a profile's name by Back): hidden at rest, and there as the toolbar fuses with the row, on the same timeline. */
 const TITLE = '.bl-top-toolbar[data-title-reveal="onDock"] .bl-top-toolbar-title';
