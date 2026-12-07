@@ -2528,12 +2528,14 @@ body:has(> #root > .bl-chat-shell) {
 }
 /*end*/
 /*needs:bl-avatar-group*/
+/* The faces overlap in order (each cell's z-index), inside the group's own stacking context: they never rise over a sticky bar the group scrolls under. */
 .bl-avatar-group {
   position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
   box-sizing: border-box;
+  isolation: isolate;
 }
 .bl-avatar-group[data-layout='conversation'],
 .bl-avatar-group[data-layout='cluster'] {
