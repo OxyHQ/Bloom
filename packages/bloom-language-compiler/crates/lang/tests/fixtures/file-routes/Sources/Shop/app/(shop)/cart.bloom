@@ -1,0 +1,5 @@
+struct CartScreen: View {
+  var body: some View {
+    Text("Cart")
+  }
+}

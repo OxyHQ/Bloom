@@ -43,7 +43,17 @@ impl Package {
         let path = root.join(package::MANIFEST);
         let source = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         match package::parse_package(&source, &shown(&path), root) {
-            Ok(manifest) => Ok(Package { root: root.to_path_buf(), manifest, source }),
+            Ok(manifest) => {
+                // File routes (ADR 0010): `Routes.generated.bloom` is written from each `routes:` folder before anything reads the modules.
+                let problems = bloom_lang::file_routes::sync(root, &manifest);
+                for problem in &problems {
+                    eprintln!("{problem}");
+                }
+                if !problems.is_empty() {
+                    return Err(format!("the routes have {} error(s)", problems.len()));
+                }
+                Ok(Package { root: root.to_path_buf(), manifest, source })
+            }
             Err(errors) => {
                 report(&errors);
                 Err(format!("{} has {} error(s)", shown(&path), errors.len()))

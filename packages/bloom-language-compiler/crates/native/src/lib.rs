@@ -681,6 +681,20 @@ pub fn load_modules_for_target(
     // not evaluate leaves the defaults).
     let parsed = bloom_lang::package::parse(&manifest, &manifest_path.to_string_lossy()).ok();
     let app = parsed.as_ref().map(|manifest| manifest.app.clone()).unwrap_or_default();
+    // File routes (ADR 0010): the generated `Route` and `RouteScreen` are written before the modules are read.
+    if let Some(parsed) = &parsed {
+        let problems = bloom_lang::file_routes::sync(dir, parsed);
+        if !problems.is_empty() {
+            return Err(problems
+                .into_iter()
+                .map(|p| Problem {
+                    file: dir.join(&p.file),
+                    span: Span::default(),
+                    message: format!("{}: {}\n  help: {}", p.code, p.message, p.help),
+                })
+                .collect());
+        }
+    }
     let sources = dir.join("Sources");
     // `Sources/`'s directories that no target of the manifest names: a module each, its files
     // those at its top.

@@ -668,6 +668,8 @@ pub struct Target {
     /// `bloom-native`) leaves out of the target. The React Native and web builds still compile them:
     /// an app whose files move to the native backend one at a time builds natively meanwhile.
     pub native_exclude: Vec<String>,
+    /// `routes: "app"`: the folder, relative to the target's directory, whose files are the target's routes (file routes, ADR 0010).
+    pub routes: Option<String>,
     pub span: Span,
     /// Where a new dependency goes (as [`Manifest::insert_dependency_at`]).
     pub insert_dependency_at: InsertAt,
@@ -1472,8 +1474,12 @@ impl Eval<'_> {
         }
         // The module's name is its directory's: its spans are `Module`'s.
         let name_span = Span::new(span.start, span.start + "Module".len() as u32);
-        let args =
-            self.labeled(value, "Module", None, &["dependencies", "path", "native", "nativeExclude"])?;
+        let args = self.labeled(
+            value,
+            "Module",
+            None,
+            &["dependencies", "path", "native", "nativeExclude", "routes"],
+        )?;
         self.target_rest(TargetKind::Module, args, Some((name.to_string(), name_span)), span, "module")
     }
 
@@ -1940,8 +1946,8 @@ impl Eval<'_> {
         let labels: &[&str] = match kind.as_str() {
             "bindings" => &["name", "npm", "path"],
             "native" => &["name", "dependencies", "path", "kotlin", "swift"],
-            "module" => &["name", "dependencies", "path", "native", "nativeExclude"],
-            "app" => &["name", "dependencies", "path", "nativeExclude"],
+            "module" => &["name", "dependencies", "path", "native", "nativeExclude", "routes"],
+            "app" => &["name", "dependencies", "path", "nativeExclude", "routes"],
             _ => &["name", "dependencies", "path"],
         };
         let mut args = self.labeled(value, &what, Some("name"), labels)?;
@@ -2042,6 +2048,29 @@ impl Eval<'_> {
                 }
             }
         }
+        // `routes: "app"`: a folder inside the target's directory.
+        let routes = self.take(&mut args, "routes").and_then(|v| {
+            let (dir, dir_span) = self.string(v, "`routes:`")?;
+            let inside = !dir.is_empty()
+                && !dir.starts_with('/')
+                && std::path::Path::new(&dir)
+                    .components()
+                    .all(|c| matches!(c, std::path::Component::Normal(_)));
+            if !inside {
+                self.error(
+                    Diagnostic::error(
+                        "B0811",
+                        dir_span,
+                        format!("`routes: \"{dir}\"` is not a folder inside the target"),
+                    )
+                    .label("a path relative to the target's directory")
+                    .help("write `routes: \"app\"`: the target's `app/` folder holds its routes")
+                    .toolchain(SPEC),
+                );
+                return None;
+            }
+            Some(dir)
+        });
         let (name, name_span) = name?;
         self.module_name(&name, name_span, what_name);
         Some(Target {
@@ -2052,6 +2081,7 @@ impl Eval<'_> {
             path,
             island,
             native_exclude,
+            routes,
             span,
             insert_dependency_at: insert,
             every_module,

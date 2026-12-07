@@ -1,0 +1,8 @@
+/// Any address no other route names.
+struct NotFoundScreen: View {
+  let path: [String]
+
+  var body: some View {
+    Text("No page at /\(path.joined(separator: "/"))")
+  }
+}

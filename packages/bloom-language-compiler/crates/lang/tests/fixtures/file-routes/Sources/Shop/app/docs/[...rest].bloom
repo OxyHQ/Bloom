@@ -1,0 +1,8 @@
+/// `/docs/*rest`: the rest of the address.
+struct DocsScreen: View {
+  let rest: [String]
+
+  var body: some View {
+    Text(rest.joined(separator: "/"))
+  }
+}

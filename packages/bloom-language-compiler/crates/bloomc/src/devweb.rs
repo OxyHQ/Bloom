@@ -856,6 +856,16 @@ fn url_of(shared: &Shared, site: &Site, id: &str) -> String {
 /// A save that came in: compile it, apply it, and tell the pages.
 fn on_change(shared: &Shared, changed: BTreeSet<PathBuf>) {
     let started = Instant::now();
+    // A save in a routes folder writes the generated routes again (ADR 0010); the watcher then brings that file's change.
+    {
+        let site = shared.site.read().expect("the site");
+        let package = &site.package;
+        if changed.iter().any(|f| bloom_lang::file_routes::in_routes(&package.root, &package.manifest, f)) {
+            for problem in bloom_lang::file_routes::sync(&package.root, &package.manifest) {
+                eprintln!("{problem}");
+            }
+        }
+    }
     let page_changed = {
         let site = shared.site.read().expect("the site");
         changed.iter().any(|file| site.page_files.contains(file))

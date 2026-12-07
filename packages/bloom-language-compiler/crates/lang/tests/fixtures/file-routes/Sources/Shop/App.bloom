@@ -1,0 +1,6 @@
+/// The app draws the stack once; `Route` and `RouteScreen` come from `app/`.
+public struct App: View {
+  public var body: some View {
+    NavigationStack(root: Route.home) { route in RouteScreen(route: route) }
+  }
+}

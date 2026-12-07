@@ -426,6 +426,8 @@ pub fn load(root: &Path) -> Loaded {
     // A package that does not evaluate is read again next time: which `Module.bloom` files its
     // fix depends on is not known.
     if let Ok(graph) = loaded.as_ref() {
+        // File routes (ADR 0010): the generated `Route` is current for whatever reads the package (a build reports its problems).
+        let _ = crate::file_routes::sync(&root, &graph.manifest);
         let now = stamps(graph.manifest.modules_in.as_ref().map(|(dir, _)| dir.as_str()));
         PACKAGES.with(|p| p.borrow_mut().insert(root, (now, loaded.clone())));
     }

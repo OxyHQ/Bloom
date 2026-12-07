@@ -26,6 +26,7 @@ packages/bloom-ui/.bloom/
 
 # The std copies a test package writes when it loads (the fixtures that are tracked predate this).
 packages/bloom-language-compiler/crates/native/tests/menu-style/.bloom/
+packages/bloom-language-compiler/crates/lang/tests/fixtures/file-routes/.bloom/
 packages/bloom-language-compiler/crates/native/tests/menu-submenu/.bloom/
 packages/bloom-language-compiler/crates/native/tests/chat-sidebar-option/.bloom/
 packages/bloom-language-compiler/crates/native/tests/menu-device/.bloom/
