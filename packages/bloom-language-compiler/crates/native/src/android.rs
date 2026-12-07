@@ -989,6 +989,11 @@ val bloomSplitApks = providers.gradleProperty("bloomAbiSplits").orNull == "true"
     versionName = "{version_name}"
 {bundle_abis}  }}
 {split_apks}{signing_configs}  buildTypes {{
+    // A development build is its own app beside the release one: `<id>.dev` (Oxy's convention, `org.mention.app.dev`),
+    // so both install on one device and a development build never replaces the store's.
+    debug {{
+      applicationIdSuffix = ".dev"
+    }}
     release {{
       isMinifyEnabled = true
       isShrinkResources = true
