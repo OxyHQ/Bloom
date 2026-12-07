@@ -96,7 +96,8 @@ function isRegion(child: unknown): child is Region {
 // child is only as wide as its siblings' text.
 const STACKS = ['bl-v', 'bl-h', 'bl-z'];
 const isWide = (n: globalThis.Node): boolean =>
-  n instanceof HTMLElement && (n.classList.contains('bl-fill-w') || n.classList.contains('bl-wide'));
+  n instanceof HTMLElement &&
+  (n.classList.contains('bl-fill-w') || n.classList.contains('bl-wide'));
 
 /** Marks the stacks around a view that fills the width as wide, up to one with a width of its own. */
 export function widen(parent: globalThis.Node | null): void {
