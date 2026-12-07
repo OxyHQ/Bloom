@@ -106,6 +106,7 @@ let package = Package(
 | `.tests(name, dependencies:)` | tests, in `Tests/<Name>/` |
 | `.modules(in: "Sources")` (in `targets:`) | the modules declared beside their files: every `Sources/<Name>/Module.bloom` ([below](#modulebloom)) |
 | `dependencies: .everyModule` (on `.app`) | the app depends on every `.module`, `.native` and `.bindings` target of the package, wherever it is declared |
+| `routes: "app"` (on `.app` and `.module`, and `Module(…)`) | the folder, inside the target's directory, whose files are the target's routes ([file routes](#file-routes)) |
 | `nativeExclude: ["dir", "file.bloom"]` (on `.app` and `.module`) | files and directories, relative to the target's directory as SwiftPM's `exclude:` paths are, that the native build (`bloom-native`, Kotlin + Compose) leaves out; the React Native and web builds still compile them |
 
 An npm package can ship a Bloom module for apps to import: `.package("OxyCore", npm:
@@ -176,6 +177,38 @@ let module = Module(dependencies: ["MentionCore"], native: .island)
   when one is added, changed or removed.
 
 A package without `.modules(in:)` reads exactly as before.
+
+## File routes
+
+A target with `routes: "app"` takes its routes from the files of `Sources/<Name>/app/`, as Expo Router takes them from `app/`
+([ADR 0010](adr/0010-file-routes.md)). `bloom new` starts an app this way.
+
+```text
+Sources/Shop/
+  App.bloom                  NavigationStack(root: Route.home) { route in RouteScreen(route: route) }
+  Routes.generated.bloom     written by bloom: `enum Route` and `RouteScreen`
+  app/
+    _layout.bloom            the view around every screen (`let content: View`)
+    index.bloom              /               HomeScreen      Route.home
+    settings.bloom           /settings       SettingsScreen  Route.settings
+    p/[id].bloom             /p/:id          PScreen         Route.p(id:)
+    @[handle].bloom          /@:handle       ProfileScreen   Route.profile(handle:)
+    docs/[...rest].bloom     /docs/*rest     DocsScreen      Route.docs(rest: [String])
+    (shop)/_layout.bloom     around the group's screens, inside the root layout
+    (shop)/cart.bloom        /cart (a group adds no segment)
+    search.web.bloom         the web's `search`: one route, a file per platform
+    +not-found.bloom         any other address
+```
+
+- A route file declares one view that is not `private`: its screen. The screen names the case (its name without `Screen`, first letter
+  lowercased), and its stored properties without a default are the case's values: every `[name]` of the path is one of them, the others
+  are the address's query.
+- A screen that only draws `Redirect(to: "/")` is a redirect (`@redirect("/")` on its case).
+- The toolchain writes `Routes.generated.bloom` beside the folder whenever it reads the package (`bloom check`, `build`, `dev`, the native
+  build, the language server), only when it changed. It is ordinary Bloom: `push(Route.p(id: "1"))`, `href`, deep links and the DOM's and
+  Kotlin's route tables are the hand-written enum's. `bloom new` git-ignores it.
+- The navigator stays the app's: tabs, sheets and the action are `NavigationStack`'s arguments, its destination `RouteScreen(route:)`.
+- Declaring `Route` or `RouteScreen` by hand in the same target is B0807: a project uses one form.
 
 ## Package.resolved
 
@@ -682,3 +715,8 @@ target is an error (B0823).
 | B0822 | `Foreign<"…">` in an app module |
 | B0823 | a test outside a `.tests` target |
 | B0824 | a type, constant or value inside `extern native` (it declares functions) |
+| B0850 | a file of a routes folder that is no route (an unknown `_`/`+` name, a bad segment, no screen or two, platform files with different screens), or a missing folder |
+| B0851 | two route files at one address, or two screens that name one case |
+| B0852 | a path value the screen does not take, a catch-all that is not `[String]`, values at `/`, or a prop no address carries |
+| B0853 | a `_layout.bloom` without `let content: View` |
+| B0854 | no route at `/` |

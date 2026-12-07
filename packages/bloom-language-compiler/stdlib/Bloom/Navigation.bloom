@@ -71,6 +71,16 @@
 // case is left in the stack or the browser's history. A page opened at it starts with that entry alone (nothing under it, no tape seeded in the browser), so the
 // browser's Back leaves the app as at any first page. The case has no values and the path is a route's (`/` the root, a query allowed). The DOM reads it; Android has
 // no address bar, so the case is an ordinary one there, drawn with its own screen.
+//
+// A last segment `*rest` is a catch-all: the rest of the path, one segment or more, as a `[String]` value (`@route("/docs/*rest")` over
+// `case docs(rest: [String])` is `/docs/guides/start`). It is tried after the other routes of its rank, and one at the top (`/*path`) after every other.
+//
+// File routes (ADR 0010): with `routes: "app"` on its target in `Package.bloom`, the files of the target's `app/` folder are the routes. The toolchain
+// writes this enum (each file's address as its `@route`, a screen that only draws `Redirect(to:)` as `@redirect`) and `RouteScreen(route:)` from them
+// into `Routes.generated.bloom`: `index.bloom` is `/`, `p/[id].bloom` is `/p/:id`, `@[handle].bloom` is `/@:handle`, `docs/[...rest].bloom` is
+// `/docs/*rest`, a group `(shop)/` adds no segment, `_layout.bloom` is the view around its folder's screens (`let content: View`) and `+not-found.bloom`
+// any other address. A file's one non-`private` view is its screen, which names the case (`PostScreen` is `Route.post`); its stored properties
+// without a default are the case's values. The app draws `NavigationStack(root: Route.home) { route in RouteScreen(route: route) }`.
 
 extern module "./routing" {
   private func navigationRoot<R>(_ tabs: [Tab<R>], _ sheets: [R], _ action: Tab<R>?, _ destination: (R) -> View) -> View

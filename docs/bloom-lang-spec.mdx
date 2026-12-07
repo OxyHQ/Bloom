@@ -1870,7 +1870,9 @@ and its presses go through the navigator they are drawn under. A press with no n
 tree a TSX app draws with `toElement`) goes as the place's own call does.
 `Redirect(to: "/login")` is a view that draws nothing and, when it appears, replaces the route on
 screen with the path (expo-router's `<Redirect href>`, the language router's, a deck panel's own
-on the web; on Kotlin the runtime navigator's `replace`). It takes one `to:`, a `String`; anything
+on the web; on the DOM the stack it is drawn in, else the browser's location; on Kotlin the runtime
+navigator's `replace`). In a routes folder a screen that only draws one is a redirect
+([file routes](bloom-toolchain.mdx#file-routes)). It takes one `to:`, a `String`; anything
 else is B0207. A `Redirect` the file declares or imports is that one, never the built-in.
 `Slot()` is where a layout draws the route below it, with no navigator of its own (expo-router's
 `<Slot />`, the language router's, a deck panel's own on the web; on Kotlin the runtime's
