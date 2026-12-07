@@ -25,6 +25,17 @@
   margin: 0;
   cursor: pointer;
 }
+:where(.bl-hit) {
+  position: relative;
+}
+.bl-hit::after {
+  content: "";
+  position: absolute;
+  top: var(--bl-hit-top, 0);
+  right: var(--bl-hit-right, 0);
+  bottom: var(--bl-hit-bottom, 0);
+  left: var(--bl-hit-left, 0);
+}
 /* A stack is React Native's view on the web (react-native-web's defaults): a flex column, its
    children stretched across it, not shrinking, positioned. */
 .bl-v,

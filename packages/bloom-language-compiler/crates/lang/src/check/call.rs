@@ -4272,6 +4272,17 @@ impl Checker<'_> {
             "menuContent" => "MenuContent",
             _ => "A view",
         });
+        // A name the toolbar rename retired: B0952 with the new one, and the call is checked as the new one.
+        let renamed_name;
+        let name =
+            match crate::retired::modifier(&name.name).filter(|r| ui::modifier_params(spec, r).is_some()) {
+                Some(renamed) => {
+                    self.report(crate::retired::diagnostic(&format!(".{}", name.name), renamed, name.span));
+                    renamed_name = Ident { name: renamed.to_string(), span: name.span };
+                    &renamed_name
+                }
+                None => name,
+            };
         let Some(params) = ui::modifier_params(spec, &name.name) else {
             let takers = ui::takers(&name.name);
             let help = match closest(&name.name, spec.modifiers.iter().copied()) {
@@ -4420,6 +4431,8 @@ impl Checker<'_> {
         }
         let node_kind = kind;
         let pairs = ui::paired(params, positional.len() + usize::from(call.trailing.is_some()));
+        // `.environment(key, value)`: the value is the type the key holds.
+        let mut environment_value: Option<Ty> = None;
         for (index, param) in pairs {
             let kind = ui::param_kind(spec, param);
             if index == positional.len() {
@@ -4448,6 +4461,17 @@ impl Checker<'_> {
             // any view.
             if name.name == "sidebar" && matches!(self.resolve(recv), Ty::View(Some("appLayout"))) {
                 self.shell_sidebar(value);
+                continue;
+            }
+            if name.name == "environment" && index == 0 {
+                environment_value = self.environment_key_arg(value);
+                continue;
+            }
+            if name.name == "environment"
+                && index == 1
+                && let Some(ty) = environment_value.take()
+            {
+                self.boundary(value, Some(&ty));
                 continue;
             }
             match kind {
@@ -4481,6 +4505,50 @@ impl Checker<'_> {
         }
         self.out.calls.insert(expr.id, CallRes::Modifier { object });
         recv.clone()
+    }
+
+    /// `.environment(\.k, v)` or `.environment(k, v)`: the environment key `k` this file declares or
+    /// imports, and the type of the value it holds. `\.k` is the key, as `@Environment(\.k)` reads it
+    /// (never a field of a struct), so it asks for no struct.
+    fn environment_key_arg(&mut self, value: &Expr) -> Option<Ty> {
+        let ExprKind::KeyPath { root: None, path, chained } = &value.kind else {
+            self.boundary(value, None);
+            return match &value.kind {
+                ExprKind::Name(name) => {
+                    let local = self.lookup(name)?;
+                    self.environment_value_ty(local)
+                }
+                _ => None,
+            };
+        };
+        let [key] = path.as_slice() else {
+            self.report(
+                Diagnostic::error("B0212", value.span, "an environment key is one name")
+                    .label("a key path of several fields")
+                    .help("name the key: `.environment(\\.session, value)`")
+                    .spec("74-environment"),
+            );
+            return None;
+        };
+        let Some(local) = self.lookup(&key.name).filter(|_| !chained.first().copied().unwrap_or(false))
+        else {
+            self.report(
+                Diagnostic::error(
+                    "B0202",
+                    key.span,
+                    format!("no environment key `\\.{}` in scope", key.name),
+                )
+                .label("not a key declared or imported here")
+                .help(
+                    "import the module that declares it, or set a built-in value with its own modifier \
+                         (`.disabled()`, `.controlSize(…)`, `.buttonStyle(…)`)",
+                )
+                .spec("74-environment"),
+            );
+            return None;
+        };
+        self.out.env_key_paths.insert(value.id, local);
+        self.environment_value_ty(local)
     }
 
     /// `.md`, `.caption1`, `.primary.opacity(0.1)` (2.0): a token by its Swift name, recorded

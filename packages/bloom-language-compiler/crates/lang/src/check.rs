@@ -431,6 +431,9 @@ pub struct CheckResult {
     pub mutations: HashMap<ExprId, AssignRes>,
     /// Key path literals used as functions (`posts.map(\.title)`): each one is `(S) -> V`.
     pub key_path_fns: HashSet<ExprId>,
+    /// `.environment(\.k, v)`'s key path (by its expression): the environment key `k` in scope it
+    /// names, read as the key itself, never as a field of a struct.
+    pub env_key_paths: HashMap<ExprId, LocalId>,
     /// An `any P` receiver of a protocol extension's member, opened: the call passes its value
     /// (`item.self`) and its witness (`item.w`, [`WitnessArg::Opened`]).
     pub opened: HashSet<ExprId>,
@@ -3807,6 +3810,20 @@ impl<'o> Checker<'o> {
     /// `@Environment(\.k)`: the built-in value `k` (`disabled`, `controlSize`,
     /// `buttonStyle`, `locale`, `pathname`, `safeAreaInsets`, `contentInsets`), or the environment key named `k` in scope (an
     /// app's own value).
+    /// The type of the value an environment key in scope holds: a key of this file, the type of its
+    /// default; another module's, its TS type's.
+    pub(crate) fn environment_value_ty(&mut self, local: LocalId) -> Option<Ty> {
+        self.key_values.get(&local).cloned().or_else(|| {
+            match self.resolve(&self.out.locals[local].ty.clone()) {
+                Ty::Foreign(text) => text
+                    .strip_prefix("import(\"@oxy.so/bloom-language\").EnvironmentKey<")
+                    .and_then(|t| t.strip_suffix('>'))
+                    .map(|t| self.named_ts(t)),
+                _ => None,
+            }
+        })
+    }
+
     fn environment_key(&mut self, state: &StateDecl, key: &Ident, declared: Option<Ty>) -> Ty {
         let builtin = match key.name.as_str() {
             "disabled" => Some(Ty::Bool),
@@ -3909,17 +3926,7 @@ impl<'o> Checker<'o> {
         match self.lookup(&key.name) {
             Some(local) => {
                 self.out.env_keys.insert(state.span, Some(local));
-                // A key of this file: the type of its default; another module's: its TS type's.
-                let value = self.key_values.get(&local).cloned().or_else(|| {
-                    match self.resolve(&self.out.locals[local].ty.clone()) {
-                        Ty::Foreign(text) => text
-                            .strip_prefix("import(\"@oxy.so/bloom-language\").EnvironmentKey<")
-                            .and_then(|t| t.strip_suffix('>'))
-                            .map(|t| self.named_ts(t)),
-                        _ => None,
-                    }
-                });
-                declared.or(value).unwrap_or_else(|| Ty::Foreign("".into()))
+                declared.or(self.environment_value_ty(local)).unwrap_or_else(|| Ty::Foreign("".into()))
             }
             None => {
                 self.report(
@@ -4846,9 +4853,14 @@ impl<'o> Checker<'o> {
     fn body_in_site(&mut self, block: &Block) {
         self.push();
         let mut views = 0;
+        let mut loops = None;
         for stmt in &block.stmts {
             match &stmt.kind {
                 StmtKind::Let(_) => self.stmt(stmt),
+                StmtKind::For(_) => {
+                    loops.get_or_insert(stmt.span);
+                    self.builder_line(stmt);
+                }
                 StmtKind::Expr(expr) => {
                     views += 1;
                     if views == 2 {
@@ -4867,12 +4879,17 @@ impl<'o> Checker<'o> {
             }
         }
         if views == 0 {
-            self.report(
-                Diagnostic::error("B0504", block.span, "this body draws nothing")
+            // A `for` draws its rows into a container; a body has no fragment form, so a body
+            // that is only one needs the container (`Group` has no box of its own).
+            let diagnostic = match loops {
+                Some(span) => Diagnostic::error("B0504", span, "a `for` alone is not a body")
+                    .label("its rows have no container")
+                    .help("put the loop in a container: `Group { for … { … } }` (it draws no box of its own, and nothing when the list is empty), or a `VStack`"),
+                None => Diagnostic::error("B0504", block.span, "this body draws nothing")
                     .label("no view here")
-                    .help("write the view the body draws: `body { Text(\"…\") }`")
-                    .spec("71-a-view"),
-            );
+                    .help("write the view the body draws: `body { Text(\"…\") }`"),
+            };
+            self.report(diagnostic.spec("71-a-view"));
         }
         self.pop();
     }
@@ -9692,6 +9709,10 @@ impl<'o> Checker<'o> {
     }
 
     fn unknown_name(&mut self, span: Span, name: &str) {
+        if let Some(renamed) = crate::retired::node(name) {
+            self.report(crate::retired::diagnostic(name, renamed, span));
+            return;
+        }
         if self.overloaded.contains(name) {
             let shown = self.overloads_of(name).join("`, `");
             self.report(
@@ -11813,6 +11834,44 @@ impl<'o> Checker<'o> {
         Some(f.ret.clone())
     }
 
+    /// `items.count` of a TS value Bloom could not type: Swift's collection properties
+    /// (`count`, `isEmpty`, `first`, `last`) are `.length`, `.size` or a method call in
+    /// TS, and which one depends on a type Bloom cannot see, so it would emit the Swift name
+    /// as a TS field (`undefined` at run time, with no error). The TS field the name could be
+    /// is read with a subscript, `items["count"]`.
+    fn collection_property_of_foreign(&mut self, text: &str, name: &Ident) {
+        let (swift, ts) = match name.name.as_str() {
+            "count" => ("count", "`.length` of an array or a string, `.size` of a Map or a Set"),
+            "isEmpty" => {
+                ("isEmpty", "`.length === 0` of an array or a string, `.size === 0` of a Map or a Set")
+            }
+            "first" => ("first", "`[0]` of an array"),
+            "last" => ("last", "`.at(-1)` of an array"),
+            _ => return,
+        };
+        if text == BLOOM_LOCALE_TS {
+            return;
+        }
+        let shown = if text.is_empty() {
+            "a TS value Bloom could not type".to_string()
+        } else {
+            format!("a TS value Bloom could not type (`{text}`)")
+        };
+        self.report(
+            Diagnostic::error(
+                "B0601",
+                name.span,
+                format!("`.{swift}` of a `Foreign` value has no one TS meaning"),
+            )
+            .label(shown)
+            .help(format!(
+                "annotate the value first (`let items: [String] = …`) so Bloom writes the TS one ({ts}); \
+                 for a field of that name on a TS object, read it as `value[\"{swift}\"]`"
+            ))
+            .spec("47-the-foreign-boundary"),
+        );
+    }
+
     /// `value.name` on a value of type `ty`.
     fn member(&mut self, expr: &Expr, ty: &Ty, name: &Ident, object_span: Span) -> Ty {
         let mut resolved = self.resolve(ty);
@@ -11992,6 +12051,7 @@ impl<'o> Checker<'o> {
                 Ty::Str
             }
             (Ty::Foreign(text), _) => {
+                self.collection_property_of_foreign(text, name);
                 self.out.fields.insert(expr.id, FieldRes::Field);
                 foreign_field(text, &name.name)
             }

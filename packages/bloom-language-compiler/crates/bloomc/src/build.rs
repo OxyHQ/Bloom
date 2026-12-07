@@ -63,11 +63,21 @@ pub fn check(paths: &[PathBuf], jobs: usize, allow_ts_imports: bool) -> Result<b
 /// Formats every file in place, or with `check` lists the ones that are not
 /// formatted; false when a file does not parse or (`check`) is not formatted.
 /// The codes whose fix-it `fmt --fix` applies: a deprecated declaration's rename
-/// (`@available(*, deprecated, renamed:)`) and `type` → `typealias` (B0951).
-const FIXED: &[&str] = &["B0951"];
+/// (`@available(*, deprecated, renamed:)`) and `type` → `typealias` (B0951), and an unavailable
+/// one's, the toolbar rename's among them (B0952).
+const FIXED: &[&str] = &["B0951", "B0952"];
+
+/// What `migrate --from 0.x` applies after the syntax: the renames of the names the language retired
+/// (B0952: `.header` is `.topToolbar`, `Header` is `TopToolbar`), which need the file checked.
+const RETIRED: &[&str] = &["B0952"];
 
 /// `source` with the fix-its of its deprecations applied, checked again until none is left.
 fn fixed(source: &str, path: &Path) -> String {
+    fixed_codes(source, path, FIXED)
+}
+
+/// `source` with the fix-its of the diagnostics of `codes` applied, checked again until none is left.
+fn fixed_codes(source: &str, path: &Path, codes: &[&str]) -> String {
     let mut text = source.to_string();
     for _ in 0..4 {
         let checked = bloom_lang::check(&text, &path.to_string_lossy(), &bloom_lang::Options::default());
@@ -75,7 +85,7 @@ fn fixed(source: &str, path: &Path) -> String {
             .diagnostics
             .iter()
             .chain(&checked.warnings)
-            .filter(|d| FIXED.contains(&d.code))
+            .filter(|d| codes.contains(&d.code))
             .filter_map(|d| d.fix.clone())
             .collect();
         if edits.is_empty() {
@@ -160,6 +170,7 @@ pub fn migrate(paths: &[PathBuf], check: bool, jobs: usize) -> Result<bool, Stri
         let source = read(path)?;
         Ok(match bloom_fmt::migrate(&source, &shown(path)) {
             Ok((migrated, notes)) => {
+                let migrated = fixed_codes(&migrated, path, RETIRED);
                 let changed = migrated != source;
                 if changed && !check {
                     std::fs::write(path, migrated).map_err(|e| format!("{}: {e}", path.display()))?;

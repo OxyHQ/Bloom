@@ -83,7 +83,10 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
   fi
   # http-stream: the standard library's HTTP (with the JSON it calls) beside its externs (HttpExterns.kt),
   # against a local server that writes its body slowly (the harness starts it).
+  # Its authorizer and 401 hook run format-app's HttpAuth.bloom (copied in, test/stdlib-http-authorizer.test.ts's program).
   if [ "$dir" = http-stream ]; then
+    rm -rf "$OUT/http-pkg" && cp -r "$src" "$OUT/http-pkg" && src="$OUT/http-pkg"
+    cp "$C/test/packages/format-app/Sources/App/HttpAuth.bloom" "$src/Sources/Streams/"
     std=(--std HTTP); extra=("$STD/Externs.kt" "$STD/CharacterKinds.kt" "$STD/LoggerExterns.kt" "$STD/ConcurrencyExterns.kt" "$STD/Files.kt" "$STD/HttpExterns.kt")
     stubs=JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,MathStubs,CodableStubs
   fi
