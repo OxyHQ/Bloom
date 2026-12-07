@@ -14,6 +14,17 @@ public struct BloomRGBA: Sendable, Hashable {
   }
   public var color: SwiftUI.Color { SwiftUI.Color(red: red, green: green, blue: blue, opacity: alpha) }
 
+  /// `self` mixed toward `b` by `amount` (0…1) in sRGB as CSS's `color-mix(in srgb, …)` does:
+  /// each channel weighted by its alpha, so a see-through colour does not drag the mix to black.
+  public func blended(with b: BloomRGBA, by amount: Double) -> BloomRGBA {
+    let alpha = self.alpha * (1 - amount) + b.alpha * amount
+    guard alpha > 0 else { return BloomRGBA(red: 0, green: 0, blue: 0, alpha: 0) }
+    let wa = self.alpha * (1 - amount), wb = b.alpha * amount
+    return BloomRGBA(
+      red: (red * wa + b.red * wb) / alpha, green: (green * wa + b.green * wb) / alpha,
+      blue: (blue * wa + b.blue * wb) / alpha, alpha: alpha)
+  }
+
   /// `a` mixed toward `b` by `amount` (0…1), as `mix()` in the TS paint does.
   public func mixed(with b: BloomRGBA, _ amount: Double) -> BloomRGBA {
     BloomRGBA(
@@ -45,7 +56,12 @@ public struct BloomPalette: Sendable {
   public func rgba(_ role: Tokens.Color) -> BloomRGBA { rgba(role.themeKey ?? "text") }
 
   public func resolved(_ c: BloomColor) -> BloomRGBA {
-    var v = c.literal.map { BloomRGBA(red: $0.r / 255, green: $0.g / 255, blue: $0.b / 255, alpha: $0.a) } ?? rgba(c.role)
+    var v: BloomRGBA
+    if let mix = c.mix {
+      v = resolved(mix.from).blended(with: resolved(mix.to), by: mix.by)
+    } else {
+      v = c.literal.map { BloomRGBA(red: $0.r / 255, green: $0.g / 255, blue: $0.b / 255, alpha: $0.a) } ?? rgba(c.role)
+    }
     if let o = c.opacity { v.alpha *= o }
     return v
   }

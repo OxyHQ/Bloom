@@ -345,3 +345,7 @@ before fading. The nested transform keeps its original position throughout exit.
 stacked and unstacked Storybook stories, sampling every frame for position/width
 jumps and eventual removal. Set `STORYBOOK_URL`, `CHROME_PATH` and, when needed,
 `PUPPETEER_MODULE` to use the local browser setup.
+
+## In a `.bloom` file
+
+The language's `toast("Saved")`, `toast.error(…)` and `toast.dismiss()` are not this kit's toaster on every renderer: on the DOM build and on Android the runtime draws its own, with the same call and rules (`action:` with `onAction:`, an `id:` that replaces, `duration:`, `dismissible:`). See [toast on the web](web-toast.md).

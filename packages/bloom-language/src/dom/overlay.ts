@@ -189,7 +189,9 @@ function hideOthers(): void {
   const roots: Element[] = stack.map((l) => l.root);
   const within = (parent: Element) => {
     for (const child of Array.from(parent.children)) {
-      if (roots.includes(child) || hidden.has(child)) continue;
+      // The toast region (`toast.ts`) is above every surface and stays live: a toast over a modal can still be read and closed.
+      if (roots.includes(child) || hidden.has(child) || child.hasAttribute('data-bl-toast-region'))
+        continue;
       if (roots.some((root) => child.contains(root))) {
         within(child);
         continue;

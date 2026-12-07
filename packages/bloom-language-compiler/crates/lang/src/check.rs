@@ -73,9 +73,10 @@ pub struct Local {
     pub view: Option<usize>,
 }
 
-/// The typed toasts `toast` has as members (Bloom's `toast.success(…)`…), each written and
-/// emitted as itself: `toast(m, type: "error")` stays the callable with its options.
-pub const TOAST_KINDS: &[&str] = &["success", "error", "warning", "info", "loading"];
+/// The members `toast` has (Bloom's `toast.success(…)`…), each written and emitted as itself:
+/// `toast(m, type: "error")` stays the callable with its options; `toast.dismiss(id)` takes the
+/// toast `id` off the screen (every toast, with no `id`).
+pub const TOAST_KINDS: &[&str] = &["success", "error", "warning", "info", "loading", "dismiss"];
 
 /// How a call is emitted.
 #[derive(Debug, Clone, PartialEq)]
@@ -142,6 +143,9 @@ pub enum CallRes {
         hex: bool,
         argb: Option<u32>,
     },
+    /// `Color(mix: a, with: b, by: t)`: `a` mixed toward `b` by the fraction `t` (0 is `a`), in
+    /// sRGB, resolved where the view runs (a role colour follows the theme and the scheme).
+    ColorMix,
     Struct(DefId),
     Partial(DefId),
     /// `s.with(field: v)`.

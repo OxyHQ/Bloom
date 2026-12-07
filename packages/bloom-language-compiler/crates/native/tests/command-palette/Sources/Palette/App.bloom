@@ -1,0 +1,24 @@
+// This is the file Android builds (the palette is not drawn on Kotlin yet: Cmd+K sets `last` here); the web build reads `App.web.bloom`.
+// `.keyboardShortcut(…)` and `Command`: Cmd+K opens the palette (even from a text field), Cmd+/ and Cmd+, are shortcuts of the screen, `j` is a
+// bare key (a text field keeps it), Cmd+G is global and allowed in text fields (it still works over the palette, whose search is one), and a disabled view takes no shortcut. The palette's
+// commands set `last`. `scripts/command-palette-chrome.mjs` drives the web build; `scripts/command-palette-device.mjs` drives Android.
+public struct App: View {
+  @State private var count = 0
+  @State private var last = "none"
+  @State private var text = ""
+  public var body: some View {
+    VStack(spacing: .sm) {
+      Button("Commands") { last = "commands" }.keyboardShortcut("k", .command, .textFields)
+      Button("Count") { count += 1 }.keyboardShortcut("/", .command)
+      Button("Settings") { last = "settings" }.keyboardShortcut(",", .command)
+      Button("Bare j") { last = "j" }.keyboardShortcut("j")
+      Button("Global") { last = "global" }.keyboardShortcut("g", .command, .global, .textFields)
+      Button("Off") { last = "off" }.keyboardShortcut("o", .command).disabled(true)
+      TextField($text, "Type here")
+      Text("count \(count)")
+      Text("last \(last)")
+    }
+    .frame(maxWidth: .full, maxHeight: .full)
+    .background(.background)
+  }
+}

@@ -1,10 +1,18 @@
 import { readdirSync } from 'node:fs';
+import { relative, resolve, sep } from 'node:path';
 
+// Every file of the build (its folders too: `resources/`, `fonts/`, a `.well-known/` of `public/`) is a route by its path.
 const routes = Object.create(null);
-for (const file of readdirSync('.', { withFileTypes: true })) {
+for (const file of readdirSync('.', { withFileTypes: true, recursive: true })) {
   if (!file.isFile()) continue;
-  const asset = Bun.file(file.name);
-  routes['/' + encodeURIComponent(file.name)] = () => new Response(asset);
+  const path = relative(
+    process.cwd(),
+    resolve(file.parentPath ?? file.path ?? '.', file.name),
+  ).split(sep);
+  const asset = Bun.file(path.join('/'));
+  const type = path.at(-1).endsWith('.webmanifest') ? 'application/manifest+json' : undefined;
+  routes['/' + path.map(encodeURIComponent).join('/')] = () =>
+    new Response(asset, type ? { headers: { 'content-type': type } } : undefined);
 }
 routes['/'] = routes['/index.html'];
 const server = Bun.serve({

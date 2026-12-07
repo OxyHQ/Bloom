@@ -10,6 +10,10 @@ Limites honestos: Android y iOS no se auditaron en vivo (solo codigo). En la pru
 | --- | --- |
 | Barra de scroll | CSS puro en `page.css`: fina, color `textTertiary`, claro/oscuro, nada en tactil, `.scrollbar(.never/.hover/.always)` tambien en `VirtualList`; ver [web-scrollbar.md](./web-scrollbar.md). Ademas `.scrollbar(.never)` no ocultaba nada (comparaba con `hidden`). |
 | Copiar codigo | Boton de copiar en cada bloque de codigo del `Markdown` DOM (el `CodeBlock` del kit lo tenia: `src/code/CodeBlock.tsx` usa el portapapeles; `dom/markdown.ts` tenia 0 referencias). |
+| 1. Atajos y paleta | `.keyboardShortcut("k", .command, .textFields)` (DOM: un `keydown` en captura, uno solo, con la vista; Kotlin: teclado fisico) y `Command` / `CommandGroup` / `CommandItem` en el DOM; ver [keyboard-shortcuts-and-command-palette.md](./keyboard-shortcuts-and-command-palette.md). Pendiente: `Command` en Kotlin (tampoco hay `Dialog`) |
+| 2. Restaurar el scroll | `.restorationKey` en `ScrollArea`, `ScrollView`, `VirtualList` y `SuggestionStack`, en DOM (entrada del historial, una lectura al salir, nada mientras se mueve) y Kotlin (`rememberSaveable` por clave); ver [web-scroll-restoration.md](./web-scroll-restoration.md) |
+| 3. Cabecera y activos del sitio | `bloom build web` escribe cabecera, `manifest.webmanifest`, iconos, `favicon.ico`, `theme-color` y copia `public/`; el servidor de pruebas da 404 reales; ver [web-site.md](./web-site.md). Pendiente: titulo por ruta (propuesta en el documento) y confirmar el Worker `worker/seo.js` de gemies.ai |
+| 4. Avisos (toast) | `toast(...)` en el DOM con la API y la semantica de Kotlin, mas `action:` y `toast.dismiss` en ambos; ver [web-toast.md](./web-toast.md) |
 
 ## Lo que falta
 

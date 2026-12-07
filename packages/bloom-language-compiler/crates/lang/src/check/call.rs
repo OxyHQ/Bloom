@@ -4663,7 +4663,7 @@ impl Checker<'_> {
             let mut diagnostic = Diagnostic::error(
                 "B0502",
                 value.span,
-                format!("`.{modifier}` takes {} tokens, not the number {number}", set.name),
+                format!("{} takes {} tokens, not the number {number}", modifier_subject(modifier), set.name),
             )
             .help(help)
             .label("a number written out")
@@ -4675,7 +4675,7 @@ impl Checker<'_> {
             return;
         }
         let expected = Ty::Strings(set.clone());
-        if self.swift_token(value, set, &format!("`.{modifier}`")) {
+        if self.swift_token(value, set, &modifier_subject(modifier)) {
             self.out.types.insert(value.id, expected);
             return;
         }
@@ -4782,27 +4782,40 @@ impl Checker<'_> {
     }
 
     /// `Color(red:green:blue:)`, `Color(red:green:blue:opacity:)` (SwiftUI's sRGB, each channel a
-    /// `Double` from 0 to 1) or `Color(hex:)` (Bloom's, a `String`): an app colour, typed as a
-    /// colour (`Color`), so it goes wherever a colour token does. Written out, its value is
-    /// known here (`CallRes::Color`'s `argb`), and a hex that is none, or a channel outside 0 to
-    /// 1, is an error.
+    /// `Double` from 0 to 1), `Color(hex:)` (Bloom's, a `String`) or `Color(mix:with:by:)`: an
+    /// app colour, typed as a colour (`Color`), so it goes wherever a colour token does. Written
+    /// out, its value is known here (`CallRes::Color`'s `argb`), and a hex that is none, or a
+    /// channel outside 0 to 1, is an error.
     fn color_init(&mut self, expr: &Expr, call: &Call) -> Ty {
         let color = Ty::Strings(ui::str_set("color"));
         let labels: Vec<&str> =
             call.args.iter().map(|a| a.label.as_ref().map_or("_", |l| l.name.as_str())).collect();
         let hex = match labels.as_slice() {
+            ["mix", "with", "by"] => return self.color_mix(expr, call),
             ["hex"] => true,
             ["red", "green", "blue"] | ["red", "green", "blue", "opacity"] => false,
             _ => {
-                self.args_unchecked(call);
+                // A mix's colours are tokens even where its labels are not right.
+                let set = ui::str_set("color");
+                for arg in &call.args {
+                    match arg.label.as_ref().map(|l| l.name.as_str()) {
+                        Some("mix" | "with") => self.token_arg(&arg.value, &set, "Color(mix:with:by:)"),
+                        _ => {
+                            self.boundary(&arg.value, None);
+                        }
+                    }
+                }
+                if let Some(trailing) = &call.trailing {
+                    self.closure(trailing, None, true);
+                }
                 self.report(
                     Diagnostic::error(
                         "B0207",
                         call.callee.span,
-                        "`Color(…)` takes `red:green:blue:` (and `opacity:`), or `hex:`",
+                        "`Color(…)` takes `red:green:blue:` (and `opacity:`), `hex:`, or `mix:with:by:`",
                     )
                     .label("no such initializer")
-                    .help("write `Color(red: 0.55, green: 0.36, blue: 0.96)` or `Color(hex: \"#8b5cf6\")`")
+                    .help("write `Color(red: 0.55, green: 0.36, blue: 0.96)`, `Color(hex: \"#8b5cf6\")` or `Color(mix: .muted, with: Color(hex: \"#0095f6\"), by: 0.5)`")
                     .docs(ui::token_docs(&ui::str_set("color"))),
                 );
                 self.out.types.insert(expr.id, color.clone());
@@ -4882,6 +4895,55 @@ impl Checker<'_> {
             }
         };
         self.out.calls.insert(expr.id, CallRes::Color { hex, argb });
+        color
+    }
+
+    /// `Color(mix: a, with: b, by: t)` (SwiftUI's `Color.mix(with:by:)`): `a` mixed toward `b`
+    /// by the fraction `t`, from 0 (`a`) to 1 (`b`), computed where the view runs because a
+    /// role colour (`.muted`) is only a colour once the theme in scope has answered. Either
+    /// colour is anything a colour is (a role, `Color(hex:)`, another mix), `t` any `Double`; one
+    /// written out must lie from 0 to 1.
+    fn color_mix(&mut self, expr: &Expr, call: &Call) -> Ty {
+        let color = Ty::Strings(ui::str_set("color"));
+        let set = ui::str_set("color");
+        if call.trailing.is_some() {
+            self.report(
+                Diagnostic::error("B0207", call.callee.span, "`Color(…)` takes no closure")
+                    .label("a trailing closure")
+                    .help("write the colours and the fraction as arguments: `Color(mix: .muted, with: .primary, by: 0.5)`")
+                    .docs(ui::token_docs(&set)),
+            );
+        }
+        for arg in &call.args[..2] {
+            self.token_arg(&arg.value, &set, "Color(mix:with:by:)");
+        }
+        let fraction = &call.args[2].value;
+        self.expr(fraction, Some(&Ty::Float));
+        let written = match &fraction.kind {
+            ExprKind::Int(n) => Some(*n as f64),
+            ExprKind::Float(f) => Some(*f),
+            ExprKind::Unary(UnaryOp::Neg, inner) => match inner.kind {
+                ExprKind::Int(n) => Some(-(n as f64)),
+                ExprKind::Float(f) => Some(-f),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some(v) = written
+            && !(0.0..=1.0).contains(&v)
+        {
+            self.report(
+                Diagnostic::error(
+                    "B0502",
+                    fraction.span,
+                    format!("`by:` is a fraction from 0 to 1, not {v}"),
+                )
+                .label("outside 0 to 1")
+                .help("write the share of the second colour, from 0 (the first colour) to 1 (the second)")
+                .docs(ui::token_docs(&set)),
+            );
+        }
+        self.out.calls.insert(expr.id, CallRes::ColorMix);
         color
     }
 
@@ -6206,4 +6268,10 @@ fn self_typed(expr: &Expr) -> bool {
         ExprKind::Paren(inner) => self_typed(inner),
         _ => true,
     }
+}
+
+/// What takes a token argument, as a diagnostic names it: a modifier (`.padding`) or an
+/// initializer (`Color(mix:with:by:)`).
+fn modifier_subject(name: &str) -> String {
+    if name.contains('(') { format!("`{name}`") } else { format!("`.{name}`") }
 }

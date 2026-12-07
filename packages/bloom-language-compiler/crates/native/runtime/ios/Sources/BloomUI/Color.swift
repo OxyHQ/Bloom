@@ -1,11 +1,35 @@
 import BloomTheme
 import Foundation
 
+/// `Color(mix:with:by:)`: two colours and the share of the second. A reference type because a
+/// colour holds colours; immutable, so it is shared freely between copies.
+final class BloomColorMix: Sendable, Hashable {
+  let from: BloomColor
+  let to: BloomColor
+  /// The share of `to`, from 0 (`from`) to 1 (`to`).
+  let by: Double
+
+  init(from: BloomColor, to: BloomColor, by: Double) {
+    self.from = from
+    self.to = to
+    self.by = by
+  }
+
+  static func == (a: BloomColorMix, b: BloomColorMix) -> Bool { a.from == b.from && a.to == b.to && a.by == b.by }
+  func hash(into hasher: inout Hasher) {
+    hasher.combine(from)
+    hasher.combine(to)
+    hasher.combine(by)
+  }
+}
+
 /// A semantic colour resolves in the local theme. An explicit app colour retains its sRGB channels.
+/// A mix keeps both of its colours and is mixed where the theme answers, so it follows the scheme.
 public struct BloomColor: Sendable, Hashable, ExpressibleByStringLiteral, Codable {
-  public var role: Tokens.Color { didSet { literal = nil } }
+  public var role: Tokens.Color { didSet { literal = nil; mix = nil } }
   public var opacity: Double?
   private(set) var literal: SRGB?
+  private(set) var mix: BloomColorMix?
 
   public init(_ role: Tokens.Color, opacity: Double? = nil) {
     self.role = role
@@ -29,6 +53,13 @@ public struct BloomColor: Sendable, Hashable, ExpressibleByStringLiteral, Codabl
   public init(red: Double, green: Double, blue: Double, opacity: Double = 1) {
     func byte(_ fraction: Double) -> Double { (min(1, max(0, fraction.isNaN ? 0 : fraction)) * 255).rounded() }
     self.init(SRGB(r: byte(red), g: byte(green), b: byte(blue), a: byte(opacity) / 255))
+  }
+
+  /// `a` mixed toward `b` by `fraction` (0 is `a`, 1 is `b`, clamped; NaN is 0), in sRGB as CSS's
+  /// `color-mix(in srgb, …)`. Each colour is resolved in the theme in scope when it is painted.
+  public init(mix a: BloomColor, with b: BloomColor, by fraction: Double) {
+    self.init(a.role)
+    self.mix = BloomColorMix(from: a, to: b, by: fraction.isNaN ? 0 : min(1, max(0, fraction)))
   }
 
   /// A colour resolved by the embedding app, for example the ink on a sent message.
@@ -82,6 +113,10 @@ public struct BloomColor: Sendable, Hashable, ExpressibleByStringLiteral, Codabl
   }
 
   public func encode(to encoder: Encoder) throws {
+    if mix != nil {
+      // A mix is two colours and a share, resolved by the theme that paints it; it has no wire form.
+      throw EncodingError.invalidValue(self, .init(codingPath: encoder.codingPath, debugDescription: "A mixed colour is resolved where it is painted and cannot be encoded."))
+    }
     if let c = literal {
       var app = encoder.container(keyedBy: AppToken.self)
       let value = "rgba(\(c.r),\(c.g),\(c.b),\(c.a * (opacity ?? 1)))"

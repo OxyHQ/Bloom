@@ -356,6 +356,28 @@ fun bloomColor(red: Double, green: Double, blue: Double, opacity: Double = 1.0):
 }
 
 /**
+ * `Color(mix: a, with: b, by: t)` of a `.bloom` file: `a` mixed toward `b` by `t` (0 is `a`, 1 is
+ * `b`, clamped), channel by channel in sRGB as CSS's `color-mix(in srgb, …)` does it, premultiplied
+ * by each alpha. Both colours are already resolved in the theme in scope (a role is read where the
+ * view draws, so the mix follows the scheme). Compose's own `lerp` mixes in Oklab, which is not
+ * what the web draws; this is one pass over the floats, a value class in and out.
+ */
+fun bloomColorMix(from: Color, to: Color, by: Double): Color {
+    val share = if (by.isNaN()) 0f else by.coerceIn(0.0, 1.0).toFloat()
+    val keep = 1f - share
+    val alpha = from.alpha * keep + to.alpha * share
+    if (alpha <= 0f) return Color.Transparent
+    val fromWeight = from.alpha * keep
+    val toWeight = to.alpha * share
+    return Color(
+        red = (from.red * fromWeight + to.red * toWeight) / alpha,
+        green = (from.green * fromWeight + to.green * toWeight) / alpha,
+        blue = (from.blue * fromWeight + to.blue * toWeight) / alpha,
+        alpha = alpha,
+    )
+}
+
+/**
  * `Color(hex: s)` of a `.bloom` file with a computed `s`: a hex of 3, 4, 6 or 8 digits (CSS's
  * order, the alpha last), as the TypeScript runtime's `colorHex` reads it; anything else is
  * transparent, so a colour read from data never stops the view drawing.

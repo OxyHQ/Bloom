@@ -1652,6 +1652,21 @@ channels and draws a string that is no hex as transparent. TS: the language's `c
 `colorRGB` (an `AppColorToken`; `Color` is `InkToken`); the DOM renderer: the CSS string; Kotlin:
 Compose's `Color` (`Color(0xFF8B5CF6L)`, the runtime's `bloomColor` / `bloomHexColor`).
 
+**Mixing colours.** `Color(mix: a, with: b, by: t)` is `a` mixed toward `b` by the fraction `t`:
+`by: 0` is `a`, `by: 1` is `b`, in sRGB (SwiftUI's `Color.mix(with:by:)`). `a` and `b` are any
+colour (a role such as `.muted`, `Color(hex:)`, another mix) and `t` a `Double`, written out or
+computed (a trust score's `(score - 1) / 99`); it is a `Color` too, so it goes wherever a colour
+goes (`.foregroundStyle`, `.background`, an `Icon`'s tint). Unlike `Color(hex:)` it follows the
+theme: a role in it is the role of the scheme the view is drawn in, so one mix is right in light
+and in dark. A `by:` written out outside 0 to 1, or a name that is no colour, is B0502; other
+labels are B0207. A computed `t` is clamped to 0...1 (NaN is 0). The DOM renderer writes CSS's
+`color-mix(in srgb, a (1 - t)%, b)` through the runtime's `colorMix`, a role staying its theme
+variable (the browser does the maths, nothing is measured); Kotlin the runtime's `bloomColorMix`
+over Compose `Color`s (sRGB, each channel weighted by its alpha as CSS does, not Compose's Oklab
+`lerp`); SwiftUI `BloomColor(mix:with:by:)`, resolved by the palette that paints it. The React
+renderer's colour tokens are one value in both schemes, with no theme to resolve a role in, so it
+does not draw a mix (B0960).
+
 **Turns.** `.rotation(_:)` takes a rotation token (`.none`, `"45"`, `.quarter`, `.half`) or degrees
 computed as the view renders (a `Double`, as a frame's points are; a number written out is a token).
 SwiftUI's `.rotationEffect(.degrees(a))`, `.rotationEffect(.radians(r))`, `.rotationEffect(.zero)` and
