@@ -27,7 +27,9 @@ export function withCli(manifest, name) {
   const files = manifest.files.includes(cli) ? manifest.files : [...manifest.files, cli];
   const runtime = manifest.dependencies?.[WASM_RUNTIME];
   const dependencies =
-    runtime && wasmRuntime ? { ...manifest.dependencies, [WASM_RUNTIME]: `~${wasmRuntime}` } : manifest.dependencies;
+    runtime && wasmRuntime
+      ? { ...manifest.dependencies, [WASM_RUNTIME]: `~${wasmRuntime}` }
+      : manifest.dependencies;
   return { ...manifest, files, ...(dependencies ? { dependencies } : {}) };
 }
 export const NPM_DIR = join(ROOT, 'npm');
