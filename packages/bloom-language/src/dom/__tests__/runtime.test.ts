@@ -533,20 +533,19 @@ describe('.corner', () => {
 });
 
 describe('.sticky and .zIndex', () => {
-  test('a sticky view is held at its edge (the top by default), as the React path draws it on the web', () => {
+  test('a sticky view is marked with its edge, and the stylesheet holds it there (the top by default)', () => {
     const root = host();
     const dispose = mount(
       () => VStack(m$sticky(Text('bar')), m$sticky(Text('foot'), 'bottom')),
       root,
     );
     const [bar, foot] = [...root.querySelectorAll('.bl-text')] as HTMLElement[];
-    expect(bar!.style.position).toBe('sticky');
-    // Where the chrome ends (`--bl-chrome-top`: the frame's gap and the top toolbar's own height, right under the bar), else at the edge of the panel it is in
-    // (`--bl-frame-*`, the room a framed panel keeps from the window), at the window's own (0) where it is not in one.
-    expect(bar!.style.top).toBe('var(--bl-chrome-top, var(--bl-frame-top, 0px))');
-    expect(foot!.style.position).toBe('sticky');
-    expect(foot!.style.bottom).toBe('var(--bl-chrome-bottom, var(--bl-frame-bottom, 0px))');
-    expect(foot!.style.top).toBe('');
+    // `[data-sticky="top"|"bottom"]` in `nodes.css` holds it where the chrome ends (`--bl-chrome-top`: the frame's gap and the top toolbar's own height, right under
+    // the bar), else at the edge of the panel it is in (`--bl-frame-*`), at the window's own (0) where it is not in one: ONE rule, the list's pinned rows have it too.
+    expect(bar!.getAttribute('data-sticky')).toBe('top');
+    expect(foot!.getAttribute('data-sticky')).toBe('bottom');
+    expect(bar!.style.position).toBe('');
+    expect(foot!.style.position).toBe('');
     dispose();
   });
 

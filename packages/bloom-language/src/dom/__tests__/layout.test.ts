@@ -77,7 +77,10 @@ test('document flow is the default: the frame is one pinned panel behind the con
   expect(sheet).toMatch(/scroll-margin-block: var\(--bl-chrome-top, 0px\) var\(--bl-chrome-bottom, 0px\);/);
   // a row the list pins (`.stickyIndices`, a profile's tab strip) holds right under the toolbar: where the chrome ends, the frame's gap where there is no bar, above the rows
   // that scroll under it
-  expect(sheet).toMatch(/\.bl-vlist-body > \.bl-vlist-row\[data-sticky\] \{\s*position: sticky;\s*top: var\(--bl-chrome-top, var\(--bl-frame-top, 0px\)\);\s*z-index: 1;/);
+  // (and a view `.sticky(.top)` pins: ONE rule for both, the attribute says it and the stylesheet holds it)
+  expect(sheet).toMatch(/\[data-sticky="top"\] \{\s*position: sticky;\s*top: var\(--bl-chrome-top, var\(--bl-frame-top, 0px\)\);\s*z-index: 1;/);
+  // a strip is as wide as its container in every parent, as the kit's `w-full` strip is: the baseline runs the whole width
+  expect(sheet).toMatch(/\.bl-tabs \{[^}]*min-width: 0;\s*width: 100%;\s*max-width: 100%;/);
   // the soft edge is not a mask on the content: the bars draw it
   expect(sheet).toMatch(/\.bl-top-toolbar-viewport,\s*html:not\(:has\(#root > \.bl-fill-h, \[data-bl-id="app-shell-bounded"\]\)\) \.bl-navigation-screens \.bl-bottom-toolbar-viewport \{\s*-webkit-mask-image: none;/);
   // the deck's timeline is the root's

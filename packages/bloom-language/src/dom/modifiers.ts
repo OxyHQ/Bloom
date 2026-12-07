@@ -455,10 +455,14 @@ export function m$sticky(node: Node, edge: Value<string | null | undefined> = 't
   const e = element(node);
   // A node that holds itself in place (a shell's panel) takes it.
   if (ownCall(e.$control ?? e, 'sticky', [edge])) return e;
-  bindStyle(e, edge, (v) => ({
-    position: 'sticky',
-    [v ?? 'top']: v === 'bottom' ? 'var(--bl-chrome-bottom, var(--bl-frame-bottom, 0px))' : v === 'top' || v == null ? 'var(--bl-chrome-top, var(--bl-frame-top, 0px))' : '0',
-  }));
+  // The stylesheet holds it (`[data-sticky]`, `nodes.css`): the same rule as a row the list pins. Another edge is held at the scroller's own edge.
+  bindStyle(e, edge, (v) => (v === 'top' || v === 'bottom' || v == null ? {} : { position: 'sticky', [v]: '0' }));
+  effect(() => {
+    const value = $v(edge) ?? 'top';
+    if (value === 'top' || value === 'bottom') e.setAttribute('data-sticky', value);
+    else e.removeAttribute('data-sticky');
+    onCleanup(() => e.removeAttribute('data-sticky'));
+  });
   effect(() => {
     if (($v(edge) ?? 'top') === 'top') onCleanup(watchDock(e));
   });

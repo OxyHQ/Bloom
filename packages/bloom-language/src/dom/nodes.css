@@ -3563,13 +3563,27 @@ body:has(> #root > .bl-chat-shell) {
    frame's gap where the screen has no bar. It sits above the rows that scroll under it, and is laid out wherever it is (a row far down the list skips its layout, and would
    clip the mark it carries to dock the toolbar, `dock.ts`). */
 .bl-vlist-body > .bl-vlist-row[data-sticky] {
-  position: sticky;
-  top: var(--bl-chrome-top, var(--bl-frame-top, 0px));
-  z-index: 1;
   content-visibility: visible;
 }
 .bl-vlist [hidden] {
   display: none;
+}
+/*end*/
+/*needs:bl-dock-mark*/
+/* Held at the scroller's edge: ONE rule for what the list pins (`.stickyIndices`) and what a view pins (`.sticky(.top)`, `.sticky(.bottom)`), the same in the document and in
+   a panel. A view pinned at the top of a screen's content is the screen's strip under its toolbar: it is drawn on the surface unless it says otherwise, so the rows that scroll
+   under it never show through, and the toolbar becomes that surface when they meet (`dock.ts`). A sticky view outside a screen's content (a column of the shell) is not painted. */
+[data-sticky="top"] {
+  position: sticky;
+  top: var(--bl-chrome-top, var(--bl-frame-top, 0px));
+  z-index: 1;
+}
+[data-sticky="bottom"] {
+  position: sticky;
+  bottom: var(--bl-chrome-bottom, var(--bl-frame-bottom, 0px));
+}
+.bl-top-toolbar-viewport [data-sticky="top"] {
+  background-color: var(--bloom-surface, var(--background));
 }
 /*end*/
 /* `.underlay(view)`: a view behind a page, over its whole box, that does not scroll with it. */
@@ -3839,12 +3853,15 @@ body:has(> #root > .bl-chat-shell) {
     --bl-tabs-fade-end: 0px;
   }
 }
+/* The strip is as wide as its container, in every parent (the kit's `Tabs` strip is `w-full`: "the baseline runs the container's whole width even when the triggers do
+   not fill it", `src/tabs/Tabs.tsx`): the tabs sit at its start and scroll along it when they overflow, so a screen never decides how wide its tabs are. */
 .bl-tabs {
   display: flex;
   flex: none;
   align-items: center;
   gap: 4px;
   min-width: 0;
+  width: 100%;
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
@@ -3857,9 +3874,6 @@ body:has(> #root > .bl-chat-shell) {
 }
 .bl-tabs::-webkit-scrollbar {
   display: none;
-}
-.bl-tabs-full {
-  width: 100%;
 }
 .bl-tabs-full > .bl-tabitem {
   flex: 1 1 0;

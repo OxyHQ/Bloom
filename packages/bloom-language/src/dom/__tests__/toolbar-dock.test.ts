@@ -241,17 +241,28 @@ describe('the host says where the scroller starts, the screen does the rest', ()
     expect(rule.slice(0, rule.indexOf('}'))).not.toMatch(/deck|card|chat|bounded|fill-h|html/);
   });
 
-  it('a pinned row, the mark and the sticky view hold at the same place: the one variable', () => {
-    expect(flat(nodes)).toContain(
-      '.bl-vlist-body > .bl-vlist-row[data-sticky] { position: sticky; top: var(--bl-chrome-top, var(--bl-frame-top, 0px)); z-index: 1; content-visibility: visible; }',
+  it('a pinned row and a sticky view are held by ONE rule, at the same place: the one variable', () => {
+    const sheet = flat(nodes);
+    // One rule for what the list pins and what a view pins: the attribute says it, the stylesheet holds it.
+    expect(sheet).toContain(
+      '[data-sticky="top"] { position: sticky; top: var(--bl-chrome-top, var(--bl-frame-top, 0px)); z-index: 1; }',
     );
+    expect(sheet).toContain('.bl-vlist-body > .bl-vlist-row[data-sticky] { content-visibility: visible; }');
+    // A view pinned in a screen's content is the screen's strip: drawn on the surface by Bloom, so no screen paints its own; one outside it (a column of the shell) is not.
+    expect(sheet).toContain(
+      '.bl-top-toolbar-viewport [data-sticky="top"] { background-color: var(--bloom-surface, var(--background)); }',
+    );
+    // No second spelling of it: the list's rule holds no position of its own.
+    expect(sheet).not.toMatch(/\.bl-vlist-row\[data-sticky\] \{[^}]*position: sticky/);
     expect(PINNED_TOP.replace(/,/g, ', ')).toBe('var(--bl-chrome-top, var(--bl-frame-top, 0px))');
     const host = document.createElement('div');
     document.body.append(host);
     const dispose = mount(() => m$sticky(Text('bar')), host);
-    expect((host.querySelector('.bl-text') as HTMLElement).style.top).toBe(
-      'var(--bl-chrome-top, var(--bl-frame-top, 0px))',
-    );
+    const bar = host.querySelector('.bl-text') as HTMLElement;
+    expect(bar.getAttribute('data-sticky')).toBe('top');
+    // The view holds no inline position or offset of its own.
+    expect(bar.style.position).toBe('');
+    expect(bar.style.top).toBe('');
     dispose();
   });
 

@@ -58,7 +58,8 @@ export function VirtualList<T>(
     // toolbar when it docks (`dock.ts`); the observer lasts as long as the row is pinned, not as long as its index stays the same.
     const held = $derive(() => ($v(pinned) ?? []).includes(index()));
     effect(() => {
-      slot.toggleAttribute('data-sticky', held());
+      if (held()) slot.setAttribute('data-sticky', 'top');
+      else slot.removeAttribute('data-sticky');
       if (held()) onCleanup(watchDock(slot));
     });
     insert(
