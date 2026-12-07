@@ -104,7 +104,10 @@ test('the document does not stretch at the end of its scroll, a panel inside it 
 
 test('more tabs than the room: the strip scrolls along itself, with no bar, and keeps the line under it inside its box', () => {
   const sheet = css();
-  expect(sheet).toMatch(/\.bl-tabs \{[^}]*max-width: 100%;[^}]*overflow-x: auto;[^}]*scrollbar-width: none;/);
-  expect(sheet).toMatch(/\.bl-tabs::-webkit-scrollbar \{\s*display: none;/);
+  expect(sheet).toMatch(/\.bl-tabs \{[^}]*max-width: 100%;/);
+  // The row of tabs in the strip scrolls and fades at its ends; the strip itself (its fill, its baseline) is not masked, so nothing shows through a pinned strip's end.
+  expect(sheet).toMatch(/\.bl-tabs-scroll \{[^}]*overflow-x: auto;[^}]*scrollbar-width: none;[^}]*mask-image:/);
+  expect(sheet).toMatch(/\.bl-tabs-scroll::-webkit-scrollbar \{\s*display: none;/);
+  expect(sheet.slice(sheet.indexOf('.bl-tabs {'), sheet.indexOf('}', sheet.indexOf('.bl-tabs {')))).not.toContain('mask');
   expect(sheet).toMatch(/\.bl-tabs-underline \{[^}]*box-shadow: inset 0 -1px 0 var\(--border\);/);
 });

@@ -244,9 +244,12 @@ export function TabItem(id: Value<string>, label: Value<string>): BloomElement {
 
 /** `Tabs($selected) { TabItem(…) … }.style(.underline | .pill | .filled)`: a row of tabs, the chosen one the binding's. */
 export function Tabs(selection: Selection, ...items: Child[]): BloomElement {
+  // The strip (its fill and its baseline) and the row of tabs in it, which scrolls and fades at its ends (`nodes.css`).
   const e: BloomElement = el('div', 'bl-tabs');
-  e.setAttribute('role', 'tablist');
-  insert(e, items);
+  const row = el('div', 'bl-tabs-scroll');
+  row.setAttribute('role', 'tablist');
+  insert(row, items);
+  e.appendChild(row);
   const setStyle = variant(e, 'bl-tabs-', 'underline');
   let shown: string | undefined;
   const mark = () => {
@@ -267,7 +270,7 @@ export function Tabs(selection: Selection, ...items: Child[]): BloomElement {
   bind(selection[0], mark);
   // Tabs drawn later (a `for`, a branch) are marked as they arrive.
   if (typeof MutationObserver !== 'undefined')
-    new MutationObserver(mark).observe(e, { childList: true, subtree: true });
+    new MutationObserver(mark).observe(row, { childList: true, subtree: true });
   e.addEventListener('click', (event) => {
     const tab = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-tab-id]');
     if (tab && !(tab as HTMLButtonElement).disabled) void selection[1](tab.dataset.tabId ?? '');
