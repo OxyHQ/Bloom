@@ -7,6 +7,13 @@ fn bloom(dir: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_bloom")).current_dir(dir).args(args).output().unwrap()
 }
 
+/// A new app written with the hand-written routes instead of file routes (ADR 0010): no `routes:`, no `app/` folder.
+fn hand_written_routes(app: &Path, name: &str) {
+    let manifest = fs::read_to_string(app.join("Package.bloom")).unwrap().replace(", routes: \"app\"", "");
+    fs::write(app.join("Package.bloom"), manifest).unwrap();
+    fs::remove_dir_all(app.join(format!("Sources/{name}/app"))).unwrap();
+}
+
 #[test]
 fn standalone_app_builds_a_dom_entry_point_without_installing_a_host() {
     let dir = std::env::temp_dir().join(format!("bloom-default-web-{}", std::process::id()));
@@ -142,6 +149,7 @@ fn the_dom_build_draws_a_navigation_stack_over_the_browsers_history() {
     let new = bloom(&dir, &["new", "Stacked"]);
     assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
     let app = dir.join("Stacked");
+    hand_written_routes(&app, "Stacked");
     fs::remove_dir_all(app.join("Tests")).ok();
     let manifest = fs::read_to_string(app.join("Package.bloom")).unwrap();
     let kept: Vec<&str> = manifest.lines().filter(|l| !l.contains(".tests(")).collect();
@@ -177,6 +185,7 @@ fn the_dom_build_draws_the_tab_bar_with_the_glyphs_of_its_icons() {
     let new = bloom(&dir, &["new", "Tabbed"]);
     assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
     let app = dir.join("Tabbed");
+    hand_written_routes(&app, "Tabbed");
     fs::remove_dir_all(app.join("Tests")).ok();
     let manifest = fs::read_to_string(app.join("Package.bloom")).unwrap();
     let kept: Vec<&str> = manifest.lines().filter(|l| !l.contains(".tests(")).collect();
@@ -365,8 +374,8 @@ fn a_dom_build_gives_a_dependency_on_disk_the_standard_library_and_the_nodes() {
             ".package(\"Bloom\", from: \"24.5.0\"),\n    .package(\"Kit\", path: \"../Kit\"),",
         )
         .replace(
-            ".app(\"Shelf\", dependencies: [\"ShelfKit\"])",
-            ".app(\"Shelf\", dependencies: [\"ShelfKit\", \"Kit\"])",
+            ".app(\"Shelf\", dependencies: [\"ShelfKit\"], routes: \"app\")",
+            ".app(\"Shelf\", dependencies: [\"ShelfKit\", \"Kit\"], routes: \"app\")",
         );
     fs::write(app.join("Package.bloom"), manifest + "\n").unwrap();
     fs::write(
