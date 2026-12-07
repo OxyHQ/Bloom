@@ -231,8 +231,8 @@ test('`.scrollEdge(.softToolbar)` fades the content over the 56px above each too
   // Not under a media query: a docked sidebar on a desktop fades too. No blur under it, and the list clears each bar.
   expect(css.indexOf('--bl-soft-from')).toBeGreaterThan(css.lastIndexOf('@media (pointer: fine) {'));
   expect(css).toContain('[data-scroll-edge="softToolbar"]\n)::before');
-  // The room above the first row is the scroller's flow (a spacer), not padding: a sticky row's `top` counts from the content box, so padding would be counted twice.
-  expect(css).toContain('--bl-scroll-lead: var(--bl-reading-top, 0px)');
+  // The room above the first row is the scroller's own padding (a plain property): a pinned row says where it holds (`--bl-pin-top`) instead of a second room being drawn.
+  expect(css).toContain('padding-block-start: var(--bl-reading-top, 0px)');
   expect(css).toContain('padding-block-end: var(--bl-reading-bottom, 0px)');
 });
 

@@ -1126,22 +1126,6 @@
   min-height: 0;
   max-height: 100%;
 }
-/* The room a toolbar leaves above a scroller's first row is an element of the scroller's flow, not padding on it: a sticky row's `top` is measured from the scroller's CONTENT box,
-   so padding of the toolbar's height AND a `top` of the toolbar's height put a pinned strip twice that far down (a tab strip 56 below its toolbar). With the room in the flow every
-   pinned row sticks at `--bl-chrome-top`, the toolbar's foot, in the document, a Deck's panel, the compact pane and a sheet alike, and the dock's timeline measures the same edge. */
-@property --bl-scroll-lead {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-:is(.bl-scroll, .bl-vlist)::before {
-  content: "";
-  display: block;
-  flex: none;
-  /* A pseudo-element does not inherit a custom property registered as not inherited, so it takes its scroller's value by saying so: a nested scroller does not leak its lead into its own spacer. */
-  --bl-scroll-lead: inherit;
-  height: var(--bl-scroll-lead);
-}
 /* Screen chrome and its sole viewport. The floating material sits behind the controls. */
 .bl-top-toolbar-screen {
   position: relative;
@@ -1161,8 +1145,9 @@
   > .bl-top-toolbar-viewport
   > :is(.bl-scroll, .bl-vlist) {
   box-sizing: border-box;
-  --bl-scroll-lead: var(--bl-top-toolbar-inset, 56px);
+  padding-block-start: var(--bl-top-toolbar-inset, 56px);
   scroll-padding-block-start: var(--bl-top-toolbar-inset, 56px);
+  --bl-pin-top: 0px;
 }
 /* The room a toolbar's box takes above the content is its row plus the inset it pads by (below, `.bl-top-toolbar`): the device's safe area where the toolbar is at the
    window's top (`--bl-top-inset`, `design-tokens/top-edge-inset.ts`), 0 in a panel that is a gap from the edge, and what `.safeArea()` says when it says. */
@@ -3623,12 +3608,14 @@ body:has(> #root > .bl-chat-shell) {
 }
 /*end*/
 /*needs:bl-dock-mark*/
-/* Held at the scroller's edge: ONE rule for what the list pins (`.stickyIndices`) and what a view pins (`.sticky(.top)`, `.sticky(.bottom)`), the same in the document and in
+/* A sticky `top` is measured from the CONTENT box of the scroller, after its padding: a scroller padded by the toolbar's height (a panel's column, the compact pane, a sheet) already starts at the
+   toolbar's foot, so its pinned rows hold at `--bl-pin-top` (0, said where the padding is); the document's scroller is the window, with no padding, and they hold at the toolbar's foot.
+   Held at the scroller's edge: ONE rule for what the list pins (`.stickyIndices`) and what a view pins (`.sticky(.top)`, `.sticky(.bottom)`), the same in the document and in
    a panel. A view pinned at the top of a screen's content is the screen's strip under its toolbar: it is drawn on the surface unless it says otherwise, so the rows that scroll
    under it never show through, and the toolbar becomes that surface when they meet (`dock.ts`). A sticky view outside a screen's content (a column of the shell) is not painted. */
 [data-sticky="top"] {
   position: sticky;
-  top: var(--bl-chrome-top, var(--bl-frame-top, 0px));
+  top: var(--bl-pin-top, var(--bl-chrome-top, var(--bl-frame-top, 0px)));
   z-index: 1;
 }
 [data-sticky="bottom"] {
@@ -5121,8 +5108,9 @@ body:has(> #root > .bl-chat-shell) {
   > .bl-bottom-toolbar-viewport
   > :is(.bl-scroll, .bl-vlist) {
   box-sizing: border-box;
-  --bl-scroll-lead: var(--bl-reading-top, 0px);
+  padding-block-start: var(--bl-reading-top, 0px);
   scroll-padding-block-start: var(--bl-reading-top, 0px);
+  --bl-pin-top: 0px;
 }
 .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scroll-edge="softToolbar"]
   > .bl-bottom-toolbar-viewport
@@ -5860,6 +5848,8 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-bottom-
 html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens :is(.bl-top-toolbar-viewport, .bl-bottom-toolbar-viewport, .bl-underlaid) > :is(.bl-scroll, .bl-vlist) {
   padding-block: 0;
   scroll-padding-block: 0;
+  /* The document's scroller is the window: no padding of this list to count, the pinned row sticks at the toolbar's foot (`--bl-chrome-top`). */
+  --bl-pin-top: initial;
 }
 /* The toolbar of a panel is in the flow too: it reserves its own room at the foot, so the list keeps only the clearance past it (the original's page: the bar pulled up over its own room by a
    negative margin, the content padded by the bar and the clearance: the same room at the end of the page), not the bar's height a second time. */
@@ -5879,7 +5869,7 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigat
 }
 /* An overlay screen's content starts under the bar, unless the bar is a soft one: then it starts at the bar's foot, as the reading edge always did. */
 html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens .bl-top-toolbar-screen[data-top-toolbar-placement="overlay"]:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"]) :is(.bl-top-toolbar-viewport, .bl-underlaid) > :is(.bl-scroll, .bl-vlist) {
-  --bl-scroll-lead: var(--bl-reading-top, 0px);
+  padding-block-start: var(--bl-reading-top, 0px);
 }
 /* The chrome's room, for what the content pins or aims at: `--bl-chrome-top` and `--bl-chrome-bottom` are the frame's gap and the bar's height (the bar's own size, from its row; a bar with a
    subtitle or an avatar is taller and the token follows it), 0 where a screen has no bar. A pinned row of the content takes `top: var(--bl-chrome-top)` and sits right under the toolbar; an

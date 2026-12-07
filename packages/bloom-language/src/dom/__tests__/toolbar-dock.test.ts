@@ -263,7 +263,7 @@ describe('the host says where the scroller starts, the screen does the rest', ()
     const sheet = flat(nodes);
     // One rule for what the list pins and what a view pins: the attribute says it, the stylesheet holds it.
     expect(sheet).toContain(
-      '[data-sticky="top"] { position: sticky; top: var(--bl-chrome-top, var(--bl-frame-top, 0px)); z-index: 1; }',
+      '[data-sticky="top"] { position: sticky; top: var(--bl-pin-top, var(--bl-chrome-top, var(--bl-frame-top, 0px))); z-index: 1; }',
     );
     // The list's pinned row is `display: contents`: its content sticks, in the body's flow, and the mark is that content's sibling before it.
     expect(sheet).toContain('.bl-vlist-body > .bl-vlist-row[data-pinned] { display: contents; }');
@@ -285,17 +285,16 @@ describe('the host says where the scroller starts, the screen does the rest', ()
     dispose();
   });
 
-  it('the room a toolbar leaves above the rows is the scroller\'s flow, so a pinned row is not pushed down twice', () => {
+  it('a pinned row is not pushed down twice: where the scroller is padded by the toolbar\'s room the row holds at the start of its content, in the document at the toolbar\'s foot', () => {
     const sheet = flat(nodes);
-    // A sticky row's `top` counts from the scroller's content box: a scroller PADDED by the toolbar's height AND a `top` of the toolbar's height put a pinned strip twice that far
-    // down (seen on the Pixel: a strip at 112 under a 56 toolbar). The room is a spacer in the flow, the `top` is the toolbar's foot, in every host.
-    expect(sheet).toContain(':is(.bl-scroll, .bl-vlist)::before {');
-    // A pseudo-element does not inherit a non-inheriting custom property: it takes its scroller\'s value by saying so (seen on the Pixel: a lead of 56 on the list and 0 on its spacer hid the first row).
-    expect(sheet).toMatch(/:is\(\.bl-scroll, \.bl-vlist\)::before \{[^}]*--bl-scroll-lead: inherit;[^}]*height: var\(--bl-scroll-lead\);/);
-    expect(sheet).toContain('--bl-scroll-lead: var(--bl-top-toolbar-inset, 56px);');
-    expect(sheet).toContain('--bl-scroll-lead: var(--bl-reading-top, 0px);');
-    // No scroller of a screen is padded at its top by the toolbar's room any more.
-    expect(sheet).not.toMatch(/(?<!scroll-)padding-block-start: var\(--bl-(?:top-toolbar-inset|reading-top)/);
+    // A sticky `top` counts from the scroller's CONTENT box, after its padding: padded by the toolbar's height AND a `top` of the toolbar's height put a pinned strip twice that far down
+    // (seen on the Pixel: a strip at 112 under a 56 toolbar). The scroller that is padded says so (`--bl-pin-top: 0px`); the document's, which is the window and has none, says nothing.
+    expect(sheet).toContain('padding-block-start: var(--bl-top-toolbar-inset, 56px);');
+    expect(sheet).toMatch(/padding-block-start: var\(--bl-top-toolbar-inset, 56px\);\s*scroll-padding-block-start: var\(--bl-top-toolbar-inset, 56px\);\s*--bl-pin-top: 0px;/);
+    expect(sheet).toMatch(/padding-block: 0;\s*scroll-padding-block: 0;[^}]*--bl-pin-top: initial;/);
+    // No pseudo-element, no second spelling of the room: it is the scroller's padding, as it was.
+    expect(sheet).not.toContain('--bl-scroll-lead');
+    expect(sheet).not.toMatch(/:is\(\.bl-scroll, \.bl-vlist\)::before/);
   });
 
   it('a chat shell\'s page publishes its fill as the surface, so a strip, a toolbar and a banner are the page\'s colour', () => {
