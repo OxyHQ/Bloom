@@ -1585,6 +1585,13 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
   > .bl-screen-bottom-toolbar::before {
   background-color: var(--bloom-surface, var(--background));
 }
+/* And the content has no mask at its foot there: the bar is in the flow AFTER the content (sticky at the window's foot), so at the end of the page nothing runs under it, and a mask
+   on the content's tall box (clear over the bar's height, then a ramp) would erase the last post. The bar's own layer is the fade. */
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
+  .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"]
+  > .bl-bottom-toolbar-viewport {
+  --bl-foreground-bottom-mask: linear-gradient(#000,#000);
+}
 @media (prefers-reduced-transparency: reduce) {
   .bl-top-toolbar:not([data-scroll-edge="none"])::before,
   .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"]:not(
@@ -1879,11 +1886,9 @@ body:has(> #root > .bl-chat-shell) {
 .bl-bottom-toolbar-screen[data-bottom-toolbar-foot="bleed"] > .bl-screen-bottom-toolbar {
   padding-bottom: 0;
 }
-/* A panel's bar (`scope: "panel"`) is the original's panel `bottomBar`, the route Screen's bottom bar: the room its scroller keeps clear of it past the bar itself is the Screen's
-   `contentClearance`, 16. One number for the bar in the document and bounded. */
-.bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"] {
-  --bl-bottom-clearance: 16px;
-}
+/* A panel's bar (`scope: "panel"`) is the original's panel `bottomBar`, the route Screen's bottom bar: the room its scroller keeps clear of it past the bar itself is the length of the
+   bar's own fade (`--bl-bottom-clearance`, generated from the token `PROGRESSIVE_BOTTOM_EDGE_LENGTH` with the fade's rules), so the last content ends above the fade and not under it
+   (the original's 16 left the last post under a gradient 72 high). One number for the bar in the document and bounded. */
 /* The toolbar of a panel floats over the screens of its stack (bounded: a Deck panel, a compact pane): the screen's scroller ends above it by its height and the clearance, as a list does
    (`.bl-vlist-body`), so the last content can be scrolled clear. The toolbar reserves nothing: the viewport is the whole panel. */
 .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scope="panel"] :is(.bl-top-toolbar-viewport, .bl-underlaid) > .bl-scroll {
@@ -5009,7 +5014,7 @@ body:has(> #root > .bl-chat-shell) {
   }
   .bl-bottom-toolbar-screen.bl-bottom-toolbar-screen[data-bottom-toolbar-scroll-edge="soft"]
     > .bl-bottom-toolbar-viewport {
-    --bl-foreground-bottom-mask: linear-gradient(#000, #000);
+    --bl-foreground-bottom-mask: linear-gradient(#000,#000);
   }
 }
 /* `.scrollEdge(.auto)` on an overlay screen is the soft edge in the safe areas, and like every `auto` edge it arrives with the scroll (`design-tokens/top-edge-scroll.ts`): whole at rest

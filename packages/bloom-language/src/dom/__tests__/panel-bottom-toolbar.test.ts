@@ -2,6 +2,7 @@
 // The shell's footer (the sign-in banner at the foot of the main panel) is ONE mechanism for Mention and Gemies: the panel's bottom toolbar (`.bottomToolbar(…, { placement: "overlay", scope: "panel", … })`),
 // the original's panel `bottomBar` (the route Screen's bottom bar). jsdom cannot measure layout, so these assert the structure the page is built with and the rules of the stylesheet that decide
 // where it is held, number by number against the original (`src/screen/ScreenBase.tsx`): what is asserted here is checked in a browser by `packages/bloom-ui/checks/shell-deck.mjs`.
+import { PROGRESSIVE_BOTTOM_EDGE_LENGTH } from '../../../../../src/design-tokens/progressive-edge';
 import { ScrollView, Text, VStack, m$bottomToolbar } from '../index';
 
 const read = (...parts: string[]) =>
@@ -48,9 +49,11 @@ test('bounded (a Deck panel, a compact pane) the toolbar is the panel\'s last gr
   expect(rule('.bl-bottom-toolbar-screen[data-bottom-toolbar-foot="bleed"] > .bl-screen-bottom-toolbar')).toContain('padding-bottom: 0;');
 });
 
-test('the scroller\'s end clears the toolbar by its measured height and the original\'s 16 of clearance, in one token', () => {
-  // `Screen`'s `contentClearance` default is 16 (`ScreenBase.tsx`); the content's end inset is the bar's height + the clearance
-  expect(rule('.bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"]')).toContain('--bl-bottom-clearance: 16px;');
+test('the scroller\'s end clears the toolbar by its measured height and the length of the bar\'s fade, in one token', () => {
+  // The room past the bar is the bar's own fade (generated from `PROGRESSIVE_BOTTOM_EDGE_LENGTH`, with the fade's rules): the last content ends ABOVE the fade. The original's 16 left the
+  // last post under a gradient 72 high, which on the Pixel hid it at the end of the page. `nodes.css` does not state a second number.
+  expect(sheet).not.toMatch(/--bl-bottom-clearance:\s*\d+px/);
+  expect(read('..', 'styles.generated.ts')).toContain(`.bl-bottom-toolbar-screen[data-bottom-toolbar-scope=panel]{--bl-bottom-clearance:${PROGRESSIVE_BOTTOM_EDGE_LENGTH}px}`);
   const end = 'calc(var(--bl-reading-bottom, 0px) + var(--bl-bottom-clearance))';
   expect(rule('.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scope="panel"] :is(.bl-top-toolbar-viewport, .bl-underlaid) > .bl-scroll')).toContain(`padding-block-end: ${end};`);
   expect(rule('.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scope="panel"] .bl-vlist-body')).toContain(`padding-block-end: ${end};`);

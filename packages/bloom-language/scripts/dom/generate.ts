@@ -314,6 +314,10 @@ const componentRules = (structureOnly = false) =>
       ),
     ),
     minify(
+      // The room a panel's scroller keeps clear of its bar is the bar's own fade: the last content ends above the fade, not under it.
+      `.bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"]{--bl-bottom-clearance:${PROGRESSIVE_BOTTOM_EDGE_LENGTH}px}`,
+    ),
+    minify(
       `.bl-top-toolbar,.bl-screen-bottom-toolbar{--bl-progressive-edge-radius:${PROGRESSIVE_EDGE_RADIUS}px}.bl-top-toolbar{--bl-reading-transition:${PROGRESSIVE_TOP_EDGE_TAIL}px;--bl-progressive-edge-mask:${progressiveTopEdgeMask()}}.bl-screen-bottom-toolbar{--bl-reading-transition:${PROGRESSIVE_BOTTOM_EDGE_LENGTH}px;--bl-progressive-edge-mask:${progressiveBottomEdgeMask()}}`,
     ),
     // Where a top toolbar sits: the safe area it owes at the window's top, nothing in a panel that is a gap from the edge.
