@@ -3108,7 +3108,7 @@ impl<'o> Checker<'o> {
                 me.report(
                     Diagnostic::error("B0106", written.span, message)
                         .label(label.to_string())
-                        .help("write it as `@route(\"/@:handle\")`: a path of literal and `:label` segments, over a `Routable` enum's case")
+                        .help("write it as `@route(\"/@:handle\")`: a path of literal, `:label` and a last `*label` segments, over a `Routable` enum's case")
                         .spec("45-enums-option-and-result"),
                 );
             };
@@ -3152,6 +3152,17 @@ impl<'o> Checker<'o> {
                     Ty::Option(inner) => inner.as_ref(),
                     other => other,
                 };
+                // A catch-all (`*rest`) holds the rest of the path: `[String]`.
+                if pattern.rest() == Some(label.name.as_str()) {
+                    if !matches!(ty, Ty::List(inner) if matches!(inner.as_ref(), Ty::Str)) {
+                        report(
+                            self,
+                            format!("`{}` of `{}` is a catch-all, so it is `[String]`", label.name, variant.name.name),
+                            "the rest of the path is its segments",
+                        );
+                    }
+                    continue;
+                }
                 let holds = match base {
                     Ty::Int | Ty::Float | Ty::Bool | Ty::Str => true,
                     Ty::Adt(id, _) => self.out.defs[*id].variants().first().is_some_and(|v| v.raw.is_some()),

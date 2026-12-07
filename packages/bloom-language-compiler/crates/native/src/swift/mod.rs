@@ -1014,8 +1014,20 @@ impl<'a> Emitter<'a> {
                 continue;
             }
             let binds: Vec<String> = (0..v.payload.len()).map(|i| format!("let v{i}")).collect();
-            let texts: Vec<String> =
-                (0..v.payload.len()).map(|i| format!("String(describing: v{i})")).collect();
+            // A catch-all's `[String]` is its segments joined by `/`.
+            let is_rest = |p: &Payload| matches!(&p.ty.kind, TypeKind::List(inner) if crate::type_name(inner).as_deref() == Some("String"));
+            let texts: Vec<String> = v
+                .payload
+                .iter()
+                .enumerate()
+                .map(|(i, p)| {
+                    if is_rest(p) {
+                        format!("v{i}.joined(separator: \"/\")")
+                    } else {
+                        format!("String(describing: v{i})")
+                    }
+                })
+                .collect();
             let _ = writeln!(values, "    case .{case}({}): [{}]", binds.join(", "), texts.join(", "));
             // Each parameter read back by its type; a route whose parameter does not read is none.
             let mut guards = Vec::new();
@@ -1023,6 +1035,9 @@ impl<'a> Emitter<'a> {
             for (i, p) in v.payload.iter().enumerate() {
                 let key = format!("{:?}", label(i, p));
                 let read = match crate::type_name(&p.ty).as_deref() {
+                    _ if is_rest(p) => {
+                        format!("params[{key}].map {{ $0.split(separator: \"/\").map(String.init) }}")
+                    }
                     Some("String") => format!("params[{key}]"),
                     Some("Int") => format!("params[{key}].flatMap {{ Int($0) }}"),
                     Some("Float" | "Double") => format!("params[{key}].flatMap {{ Double($0) }}"),

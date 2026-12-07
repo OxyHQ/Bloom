@@ -13,6 +13,9 @@
 //! prefix and a parameter (`@:handle`) before a bare parameter (`:slug`), each group in declaration order, so a static route wins over a
 //! dynamic one and `/@pepe` can never be taken for a static route (a kebab-case name has no `@`).
 //!
+//! A last segment `*name` is a catch-all: the rest of the path, one segment or more, as a `[String]` value (`/docs/*rest`, a file route's
+//! `[...rest].bloom`). A pattern that ends in one is tried after the others of its rank, and one that starts with one (`/*path`) after every other.
+//!
 //! Every backend reads the pattern through this module (the checker validates it; the Kotlin, DOM and RN tables are written from [`Pattern`]).
 
 /// One segment of a pattern: a literal prefix (all of it, when there is no parameter) and the parameter after it.
@@ -20,6 +23,8 @@
 pub struct Segment {
     pub prefix: String,
     pub param: Option<String>,
+    /// `*name`: the rest of the path (the last segment only, with no prefix).
+    pub rest: bool,
 }
 
 /// A parsed pattern.
@@ -28,11 +33,12 @@ pub struct Pattern {
     pub segments: Vec<Segment>,
 }
 
-/// How fixed a pattern's first segment is, the order cases are tried in (lower first).
+/// How fixed a pattern's first segment is, the order cases are tried in (lower first): a catch-all first segment is last.
 pub fn rank(pattern: &Pattern) -> u8 {
     match pattern.segments.first() {
         Some(Segment { param: None, .. }) | None => 0,
-        Some(Segment { prefix, param: Some(_) }) if !prefix.is_empty() => 1,
+        Some(Segment { rest: true, .. }) => 3,
+        Some(Segment { prefix, param: Some(_), .. }) if !prefix.is_empty() => 1,
         Some(_) => 2,
     }
 }
@@ -46,21 +52,32 @@ pub fn parse(text: &str) -> Result<Pattern, String> {
         return Err("`/` is the root, which no case but the stack's root has".into());
     }
     let mut segments = Vec::new();
-    for raw in rest.split('/') {
+    let count = rest.split('/').count();
+    for (i, raw) in rest.split('/').enumerate() {
         if raw.is_empty() {
             return Err("a route has no empty segment (`//` or a trailing `/`)".into());
         }
+        if let Some(name) = raw.strip_prefix('*') {
+            if i + 1 != count {
+                return Err(format!("`{raw}`: a catch-all is the last segment"));
+            }
+            if !is_name(name) {
+                return Err(format!("`{raw}`: a catch-all is `*name`, a whole segment"));
+            }
+            segments.push(Segment { prefix: String::new(), param: Some(name.to_string()), rest: true });
+            continue;
+        }
+        if raw.contains('*') {
+            return Err(format!("`{raw}`: a catch-all is `*name`, a whole segment"));
+        }
         let segment = match raw.find(':') {
-            None => Segment { prefix: raw.to_string(), param: None },
+            None => Segment { prefix: raw.to_string(), param: None, rest: false },
             Some(at) => {
                 let name = &raw[at + 1..];
-                let valid = !name.is_empty()
-                    && name.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-                    && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-                if !valid {
+                if !is_name(name) {
                     return Err(format!("`{raw}`: a parameter is `:name` at the end of its segment"));
                 }
-                Segment { prefix: raw[..at].to_string(), param: Some(name.to_string()) }
+                Segment { prefix: raw[..at].to_string(), param: Some(name.to_string()), rest: false }
             }
         };
         if segment.prefix.contains(['?', '#', '%', ' ']) {
@@ -71,7 +88,31 @@ pub fn parse(text: &str) -> Result<Pattern, String> {
     Ok(Pattern { segments })
 }
 
+fn is_name(name: &str) -> bool {
+    name.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
 impl Pattern {
+    /// The catch-all's name, when the pattern ends in one.
+    pub fn rest(&self) -> Option<&str> {
+        self.segments.last().filter(|s| s.rest).and_then(|s| s.param.as_deref())
+    }
+
+    /// The pattern as written: `/p/:id`, `/@:handle`, `/docs/*rest`.
+    pub fn text(&self) -> String {
+        let parts: Vec<String> = self
+            .segments
+            .iter()
+            .map(|s| match (&s.param, s.rest) {
+                (Some(p), true) => format!("*{p}"),
+                (Some(p), false) => format!("{}:{p}", s.prefix),
+                (None, _) => s.prefix.clone(),
+            })
+            .collect();
+        format!("/{}", parts.join("/"))
+    }
+
     /// The parameters' names, in the order the path holds them.
     pub fn params(&self) -> Vec<&str> {
         self.segments.iter().filter_map(|s| s.param.as_deref()).collect()
@@ -111,11 +152,24 @@ mod tests {
     #[test]
     fn a_prefix_and_a_parameter_make_a_segment() {
         let p = parse("/@:handle/details").unwrap();
-        assert_eq!(p.segments[0], Segment { prefix: "@".into(), param: Some("handle".into()) });
-        assert_eq!(p.segments[1], Segment { prefix: "details".into(), param: None });
+        assert_eq!(p.segments[0], Segment { prefix: "@".into(), param: Some("handle".into()), rest: false });
+        assert_eq!(p.segments[1], Segment { prefix: "details".into(), param: None, rest: false });
         assert_eq!(rank(&p), 1);
         assert_eq!(rank(&parse("/c/:id").unwrap()), 0);
         assert_eq!(rank(&parse("/:slug").unwrap()), 2);
+    }
+
+    #[test]
+    fn a_catch_all_is_the_last_whole_segment() {
+        let p = parse("/docs/*rest").unwrap();
+        assert_eq!(p.rest(), Some("rest"));
+        assert_eq!(p.text(), "/docs/*rest");
+        assert_eq!(rank(&p), 0);
+        assert_eq!(rank(&parse("/*path").unwrap()), 3);
+        assert!(parse("/*rest/more").is_err());
+        assert!(parse("/a*b").is_err());
+        assert!(parse("/@*h").is_err());
+        assert!(p.check(&[("rest".into(), false)]).is_ok());
     }
 
     #[test]

@@ -29,6 +29,9 @@ fn a_route_that_names_the_cases_values_is_accepted() {
         "@route(\"/feeds/view\")\n  case feedView(descriptor: String)",
         "@route(\"/agents/:id\")\n  case agentTab(id: Int, tab: String?)",
         "@route(\"/search\")\n  case find(query: String, page: Int, exact: Bool)",
+        // A catch-all: the rest of the path.
+        "@route(\"/docs/*rest\")\n  case docs(rest: [String])",
+        "@route(\"/*path\")\n  case notFound(path: [String])",
     ] {
         assert_eq!(codes(&enum_with(case)), vec![], "{case}");
     }
@@ -46,6 +49,8 @@ fn a_route_that_does_not_fit_its_case_says_why() {
         ("@route(\"/a/:n\")\n  case x(n: [String])", "no value a path segment holds"),
         // A query value is held to the same types as a path's.
         ("@route(\"/a\")\n  case x(n: [String], m: String)", "no value a path segment holds"),
+        ("@route(\"/docs/*rest\")\n  case docs(rest: String)", "is a catch-all, so it is `[String]`"),
+        ("@route(\"/*rest/more\")\n  case docs(rest: [String])", "a catch-all is the last segment"),
     ];
     for (case, why) in cases {
         let found = codes(&enum_with(case));

@@ -157,6 +157,8 @@ fn type_name(t: &TypeExpr) -> String {
     match &t.kind {
         TypeKind::Named { name, .. } => name.name.clone(),
         TypeKind::Optional(inner) => format!("{}?", type_name(inner)),
+        // A catch-all's value (`*rest`): the rest of the path.
+        TypeKind::List(inner) => format!("[{}]", type_name(inner)),
         _ => String::new(),
     }
 }

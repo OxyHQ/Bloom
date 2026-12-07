@@ -2796,7 +2796,10 @@ impl<'a> Emitter<'a> {
                             let prefix = seg.prefix.replace('$', "\\$");
                             let optional =
                                 optional_last && at + 1 == fields.len() && i + 1 == pattern.segments.len();
-                            if optional {
+                            if seg.rest {
+                                // A catch-all: the rest of the path is the list's segments.
+                                tail = format!(" + {field}");
+                            } else if optional {
                                 tail = format!(
                                     " + listOfNotNull({field}?.let {{ \"{prefix}${{{}}}\" }})",
                                     me.segment_text("it", &payload.ty)
@@ -2875,11 +2878,18 @@ impl<'a> Emitter<'a> {
         {
             return (pattern, true);
         }
-        let mut segments =
-            vec![bloom_lang::route::Segment { prefix: route_segment(&v.name.name), param: None }];
+        let mut segments = vec![bloom_lang::route::Segment {
+            prefix: route_segment(&v.name.name),
+            param: None,
+            rest: false,
+        }];
         for (i, p) in v.payload.iter().enumerate() {
             let label = p.name.as_ref().map(|n| n.name.clone()).unwrap_or(format!("_{i}"));
-            segments.push(bloom_lang::route::Segment { prefix: String::new(), param: Some(label) });
+            segments.push(bloom_lang::route::Segment {
+                prefix: String::new(),
+                param: Some(label),
+                rest: false,
+            });
         }
         (bloom_lang::route::Pattern { segments }, false)
     }
@@ -2911,7 +2921,9 @@ impl<'a> Emitter<'a> {
             .enumerate()
             .map(|(i, v)| {
                 let (pattern, _) = self.route_pattern(v);
-                (bloom_lang::route::rank(&pattern), pattern.params().len(), i, v)
+                // A catch-all is tried after the patterns of its rank.
+                let rank = bloom_lang::route::rank(&pattern) * 2 + u8::from(pattern.rest().is_some());
+                (rank, pattern.params().len(), i, v)
             })
             .collect();
         order.sort_by_key(|(rank, params, i, _)| (*rank, *params, *i));
@@ -2946,6 +2958,11 @@ impl<'a> Emitter<'a> {
                             convertible = false;
                             continue;
                         };
+                        if seg.rest {
+                            // A catch-all: the segments from here on, one or more.
+                            values[index] = Some(format!("segments.drop({i})"));
+                            continue;
+                        }
                         let optional = optional_at == Some(index) && i + 1 == pattern.segments.len();
                         let prefix = seg.prefix.replace('$', "\\$");
                         let raw = if seg.prefix.is_empty() {
@@ -3003,7 +3020,9 @@ impl<'a> Emitter<'a> {
                 continue;
             }
             let full = pattern.segments.len();
-            let size = if absent_ok
+            let size = if pattern.rest().is_some() {
+                format!("segments.size >= {full}")
+            } else if absent_ok
                 || (optional_last && pattern.segments.last().is_some_and(|s| s.prefix.is_empty()))
             {
                 format!("(segments.size == {} || segments.size == {})", full - 1, full)

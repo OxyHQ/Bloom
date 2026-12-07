@@ -2,12 +2,15 @@
 // (`details`), a value (`:id`) or a literal prefix and a value (`@:handle`, so `/@pepe` is `gemie(handle: "pepe")`). A case without one is
 // its name in kebab-case then its values (`/c/:id`). The cases are tried by how fixed their first segment is (a literal one, then a prefix and
 // a value, then a bare value), fewer values first, then as declared: a static route wins over a dynamic one, and `/@pepe` is never taken for a
-// static route.
+// static route. A last segment `*rest` is a catch-all: the rest of the path (one segment or more) as a `[String]` value, tried after the other
+// patterns of its rank; one that starts the path (`/*path`) is tried after every other.
 
 /** One segment: a literal prefix (all of it, with no value) and the value after it. */
 export interface Slot {
   readonly prefix: string;
   readonly param?: string;
+  /** `*name`: the rest of the path (the last slot only). */
+  readonly rest?: boolean;
 }
 
 /** What the navigator knows of a case: its values' labels and types, in order. */
@@ -24,6 +27,7 @@ export function parsePattern(pattern: string): Slot[] {
     .split('/')
     .filter((s) => s !== '')
     .map((part) => {
+      if (part.startsWith('*')) return { prefix: '', param: part.slice(1), rest: true };
       const at = part.indexOf(':');
       return at < 0 ? { prefix: part } : { prefix: part.slice(0, at), param: part.slice(at + 1) };
     });
@@ -32,8 +36,16 @@ export function parsePattern(pattern: string): Slot[] {
 /** How fixed the first segment is, the order cases are tried in (lower first). */
 export function rank(slots: readonly Slot[]): number {
   const first = slots[0];
-  if (first === undefined || first.param === undefined) return 0;
-  return first.prefix === '' ? 2 : 1;
+  const base =
+    first === undefined || first.param === undefined
+      ? 0
+      : first.rest === true
+        ? 3
+        : first.prefix === ''
+          ? 2
+          : 1;
+  // A catch-all is tried after the patterns of its rank.
+  return base * 2 + (slots[slots.length - 1]?.rest === true ? 1 : 0);
 }
 
 export const valueCount = (slots: readonly Slot[]): number =>
@@ -67,6 +79,11 @@ export function pathOf(slots: readonly Slot[], route: Record<string, unknown>): 
       continue;
     }
     const value = route[slot.param];
+    if (slot.rest === true) {
+      const list = Array.isArray(value) ? value : [];
+      for (const part of list) parts.push(encodeURIComponent(String(part)).replace(/%40/g, '@'));
+      continue;
+    }
     if ((value === undefined || value === null) && index === slots.length - 1) continue;
     // The `@` of a prefix is the address's own; only a value is escaped, and the `@` inside a value stays one too: a fediverse handle's
     // address is `/@ana@mastodon.social`, the spelling every link to it already uses, and `@` is a legal path character.
@@ -90,10 +107,19 @@ export function matchSlots(
     last?.param !== undefined &&
     last.prefix === '' &&
     (params.find((p) => p.label === last.param)?.type.endsWith('?') ?? false);
-  if (segments.length !== slots.length && !(optional && segments.length === slots.length - 1))
+  const rest = last?.rest === true;
+  if (
+    rest
+      ? segments.length < slots.length
+      : segments.length !== slots.length && !(optional && segments.length === slots.length - 1)
+  )
     return undefined;
   const route: Record<string, unknown> = { kind };
   for (const [index, slot] of slots.entries()) {
+    if (slot.rest === true && slot.param !== undefined) {
+      route[slot.param] = segments.slice(index).map(decoded);
+      break;
+    }
     const text = segments[index];
     if (text === undefined) continue;
     const raw = decoded(text);
