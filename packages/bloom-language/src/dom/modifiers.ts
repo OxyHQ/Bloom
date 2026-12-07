@@ -362,7 +362,10 @@ export function m$corner(node: Node, v: Value<string | number>): BloomElement {
       return { 'border-radius': 'calc(infinity * 1px)', overflow: 'hidden' };
     }
     // A rung named by its own value (`"15"`) is not in the generated table: it is the number it spells.
-    const t = typeof r === 'number' ? r : (tokens.corner[r] ?? (/^\d+(\.\d+)?$/.test(r) ? Number(r) : undefined));
+    const t =
+      typeof r === 'number'
+        ? r
+        : (tokens.corner[r] ?? (/^\d+(\.\d+)?$/.test(r) ? Number(r) : undefined));
     recordCorners(e, typeof t === 'number' ? t : undefined);
     return { 'border-radius': t === undefined ? String(r) : px(t), overflow: 'hidden' };
   });
@@ -469,7 +472,9 @@ export function m$sticky(node: Node, edge: Value<string | null | undefined> = 't
   // A node that holds itself in place (a shell's panel) takes it.
   if (ownCall(e.$control ?? e, 'sticky', [edge])) return e;
   // The stylesheet holds it (`[data-sticky]`, `nodes.css`): the same rule as a row the list pins. Another edge is held at the scroller's own edge.
-  bindStyle(e, edge, (v) => (v === 'top' || v === 'bottom' || v == null ? {} : { position: 'sticky', [v]: '0' }));
+  bindStyle(e, edge, (v) =>
+    v === 'top' || v === 'bottom' || v == null ? {} : { position: 'sticky', [v]: '0' },
+  );
   effect(() => {
     const value = $v(edge) ?? 'top';
     if (value === 'top' || value === 'bottom') e.setAttribute('data-sticky', value);
@@ -1466,7 +1471,10 @@ export function m$seed(node: Node, seed: Value<string | null | undefined>): Bloo
  * `.panelGap(.sm)`: the room a framed panel keeps from the window's edge and from the next panel, for the view and what is inside it (the shell's `gutter`). It is the page's
  * tokens' own (`--bl-panel-gap`), so the panels, the toolbars that stick at their edge and a Deck's rows all read it.
  */
-export function m$panelGap(node: Node, value: Value<string | number | null | undefined>): BloomElement {
+export function m$panelGap(
+  node: Node,
+  value: Value<string | number | null | undefined>,
+): BloomElement {
   const e = element(node);
   bindStyle(e, value, (gap) => ({ '--bl-panel-gap': space(gap) }));
   return e;
@@ -1792,7 +1800,13 @@ export const m$navOpen = /* @__PURE__ */ ownModifier('navOpen');
 export function m$bottomToolbar(
   node: Node,
   content: Child | (() => Child),
-  options?: Value<{ placement?: string; keyboard?: string; scrollEdge?: string; foot?: string; scope?: string }>,
+  options?: Value<{
+    placement?: string;
+    keyboard?: string;
+    scrollEdge?: string;
+    foot?: string;
+    scope?: string;
+  }>,
 ): BloomElement {
   const host = el('div', 'bl-bottom-toolbar-screen');
   const viewport = el('div', 'bl-bottom-toolbar-viewport');

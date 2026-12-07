@@ -65,7 +65,12 @@ const pxOf = (len: string | undefined): number => {
 };
 
 /** Records a box's padding or border on its sides (`edges` as `modifiers.ts` names them). */
-export function recordEdges(e: Element, kind: 'pad' | 'border', sides: readonly string[], len: string | undefined): void {
+export function recordEdges(
+  e: Element,
+  kind: 'pad' | 'border',
+  sides: readonly string[],
+  len: string | undefined,
+): void {
   const s = shapeOf(e);
   for (const side of sides) {
     const key = SIDE[side];

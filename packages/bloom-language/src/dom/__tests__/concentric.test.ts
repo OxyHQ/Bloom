@@ -7,7 +7,7 @@ import { VStack, m$border, m$corner, m$padding, mount } from '../index';
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('the formula', () => {
-  it('is the kit\'s: each corner less the smaller adjacent gap, clamped at zero, a pill kept', () => {
+  it("is the kit's: each corner less the smaller adjacent gap, clamped at zero, a pill kept", () => {
     const cases: [number, [number, number, number, number]][] = [
       [24, [8, 8, 8, 8]],
       [24, [4, 12, 30, 0]],
@@ -16,7 +16,12 @@ describe('the formula', () => {
       [20, [0, 0, 0, 0]],
     ];
     for (const [radius, [top, right, bottom, left]] of cases) {
-      const corners = { topLeft: radius, topRight: radius, bottomRight: radius, bottomLeft: radius };
+      const corners = {
+        topLeft: radius,
+        topRight: radius,
+        bottomRight: radius,
+        bottomLeft: radius,
+      };
       const gap = { top, right, bottom, left };
       expect(resolveCorners(corners, gap)).toEqual(resolveConcentricCorners(corners, gap));
     }
@@ -42,7 +47,21 @@ describe('a concentric view', () => {
     mount(
       () =>
         m$corner(
-          m$border(m$padding(VStack(m$padding(VStack(m$corner(m$padding(VStack(m$corner(VStack(), 'concentric')), 6), 'concentric')), 4)), 8), 'border', 2),
+          m$border(
+            m$padding(
+              VStack(
+                m$padding(
+                  VStack(
+                    m$corner(m$padding(VStack(m$corner(VStack(), 'concentric')), 6), 'concentric'),
+                  ),
+                  4,
+                ),
+              ),
+              8,
+            ),
+            'border',
+            2,
+          ),
           32,
         ),
       host,
@@ -50,8 +69,8 @@ describe('a concentric view', () => {
     await flush();
     const [, , middle, inner] = [...host.querySelectorAll<HTMLElement>('.bl-v')];
     // 32 less the outer's 8 and 2, less the wrapper's 4: 18; the inner one less the middle's 6: 12.
-    expect(middle!.style.borderTopLeftRadius).toBe('18px');
-    expect(inner!.style.borderTopLeftRadius).toBe('12px');
+    expect(middle?.style.borderTopLeftRadius).toBe('18px');
+    expect(inner?.style.borderTopLeftRadius).toBe('12px');
   });
 
   it('has no corners of its own where no shape is around it', async () => {
