@@ -5327,6 +5327,8 @@ body:has(> #root > .bl-chat-shell) {
 }
 .bl-bottom-tab[aria-selected="true"] .bl-bottom-avatar {
   background: var(--primary);
+}
+/*end*/
 
 /*needs:bl-animated*/
 /* `.animation(motion)`: changes to the view's own box (opacity, offset, scale, rotation) play as browser transitions, over the
