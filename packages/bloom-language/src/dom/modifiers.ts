@@ -22,6 +22,7 @@ import {
   documentTitle,
 } from './document-head';
 import { keyboardShortcut } from './shortcuts';
+import { drawConcentric, recordCorners, recordEdges } from './concentric';
 
 type Css = Partial<Record<string, string>>;
 
@@ -140,6 +141,8 @@ function edged(
     const sides = EDGES[edge] ?? ALL;
     bindStyle(e, value, (v) => {
       const len = space(v as string | number);
+      // The room a padding leaves is part of the shape a concentric view inside takes its corners from (`concentric.ts`).
+      if (property === 'padding') recordEdges(e, 'pad', sides, len);
       return Object.fromEntries(sides.map((s) => [`${property}-${s}`, len]));
     });
   };
@@ -347,10 +350,20 @@ export function m$background(node: Node, v: Value<string>): BloomElement {
 export function m$corner(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
   bindStyle(e, v, (r) => {
+    // `.concentric`: the corners of the shape the view sits in, less the room between them, drawn once the view is in the page (`concentric.ts`).
+    if (r === 'concentric') {
+      recordCorners(e, 'concentric');
+      drawConcentric(e);
+      return { overflow: 'hidden' };
+    }
     // `.infinite` is a view's `INFINITE_RADIUS` (Tailwind's `rounded-full`), as on the React path.
-    if (r === 'infinite') return { 'border-radius': 'calc(infinity * 1px)', overflow: 'hidden' };
+    if (r === 'infinite') {
+      recordCorners(e, 9999);
+      return { 'border-radius': 'calc(infinity * 1px)', overflow: 'hidden' };
+    }
     // A rung named by its own value (`"15"`) is not in the generated table: it is the number it spells.
     const t = typeof r === 'number' ? r : (tokens.corner[r] ?? (/^\d+(\.\d+)?$/.test(r) ? Number(r) : undefined));
+    recordCorners(e, typeof t === 'number' ? t : undefined);
     return { 'border-radius': t === undefined ? String(r) : px(t), overflow: 'hidden' };
   });
   return e;
@@ -379,6 +392,7 @@ export function m$border(
     const raw = typeof wv === 'number' ? wv : tokens.borderWidth[wv];
     const width = raw === 'hairline' || raw === undefined ? '0.5px' : px(raw);
     const sides = BORDER_EDGES[ev] ?? ALL;
+    recordEdges(e, 'border', sides, width);
     return Object.fromEntries(sides.map((s) => [`border-${s}`, `${width} solid ${color(cv)}`]));
   });
   return e;
