@@ -79,6 +79,14 @@ const HOST = [
   ['nav', 'position'],
   ['nav', 'z-index'],
   ['pane', 'z-index'],
+  // a bounded host's pane is the scroller of its screens, with the frame's gap outside it; the document's is a clipped card and the window scrolls
+  ['pane', 'overflow-x'],
+  ['pane', 'overflow-y'],
+  ['pane', 'min-height'],
+  ['pane', 'overscroll-behavior'],
+  ['pane', '--bl-frame-top'],
+  ['pane', '--bl-frame-bottom'],
+  ['shell', 'grid-template-rows'],
   ['shield', 'position'],
 ];
 
@@ -147,7 +155,7 @@ describe('Mention opens its compact sidebar as Gemies does (one AiChatShell, the
         const l = await both(width, open);
         const rows = key(differences(l.gemies, l.mention));
         const allowed = new Set([...declared(DOCKED_ONLY), ...declared(HOST)]);
-        for (const row of rows) expect(allowed).toContain(row);
+        expect(rows.filter((row) => !allowed.has(row))).toEqual([]);
       });
 
       it(`${name}: every property of the look is the same in both, and each one has a value`, async () => {

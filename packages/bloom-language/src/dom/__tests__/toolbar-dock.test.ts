@@ -14,7 +14,6 @@ import {
   dockProgress,
   toolbarDockRules,
 } from '../../../../../src/design-tokens/toolbar-dock';
-import { TOP_EDGE_TIMELINE } from '../../../../../src/design-tokens/top-edge-scroll';
 import { DOCK_MARK, DOCK_TIMELINE, SCROLL_LINKED as RUNTIME_SCROLL_LINKED } from '../dock';
 import {
   $signal,
@@ -40,7 +39,10 @@ const flush = () => Promise.resolve();
 const flat = (css: string) => css.replace(/\s+/g, ' ');
 const file = (name: string) => readFileSync(join(__dirname, '..', name), 'utf8');
 
-type Entry = Pick<IntersectionObserverEntry, 'isIntersecting'>;
+type Entry = Pick<IntersectionObserverEntry, 'isIntersecting'> & {
+  boundingClientRect: { bottom: number };
+  rootBounds: { top: number };
+};
 class FakeObserver {
   static all: FakeObserver[] = [];
   readonly targets: Element[] = [];
@@ -134,10 +136,7 @@ describe.each([
   });
 
   it('scopes the timeline to the screen, so the screens of a Deck never share one', () => {
-    // The one property holds every name the screen scopes: the dock's and the edge's (`top-edge-scroll.ts`).
-    expect(linked).toContain(
-      `${gated}{timeline-scope:${TOOLBAR_DOCK_TIMELINE},${TOP_EDGE_TIMELINE}}`,
-    );
+    expect(linked).toContain(`${gated}{timeline-scope:${TOOLBAR_DOCK_TIMELINE}}`);
     expect(TOOLBAR_DOCK_TIMELINE).toBe(DOCK_TIMELINE);
     // The sheet never names the timeline on the mark (the runtime does, on the first of each screen): two marks of one scope would resolve to none.
     expect(part).not.toContain('view-timeline-name');
@@ -243,27 +242,21 @@ describe.each([
 describe('the host says where the scroller starts, the screen does the rest', () => {
   const nodes = file('nodes.css');
 
-  it('the toolbar foot is a variable every screen with a toolbar has, in its own scrollport: the toolbar height; the document adds the frame gap', () => {
-    // The default, for the screen in any host: the scroller spans the screen and starts under the toolbar.
+  it('the toolbar foot is one variable for every host: the frame\'s gap the toolbar is held at and the toolbar\'s row; a bounded pane says its gap is 0', () => {
     expect(flat(nodes)).toContain(
-      ':where(.bl-top-toolbar-screen:has(> .bl-top-toolbar)) { --bl-chrome-top: var(--bl-reading-top, var(--bl-top-toolbar-inset, 56px)); }',
+      ':where(.bl-top-toolbar-screen:has(> .bl-top-toolbar)) { --bl-chrome-top: calc(var(--bl-frame-top, 0px) + var(--bl-reading-top, var(--bl-top-toolbar-inset, 56px))); }',
     );
-    // The only thing a host says: the document's scrollport is the window, and its toolbar is held a gap below the window's top.
-    expect(nodes).toMatch(
-      /:where\(html:not\(:has\(#root > \.bl-fill-h, \[data-bl-id="app-shell-bounded"\]\)\)\) :where\(\.bl-navigation-screens\) \.bl-top-toolbar-screen:where\(\[data-toolbar="content"\], \[data-toolbar="back"\]\) \{\s*--bl-chrome-top: calc\(var\(--bl-frame-top, 0px\) \+ var\(--bl-reading-top/,
-    );
-    // The default has less weight than the host's rule, whatever the order (`:where` is nothing), and states no host.
-    const rule = nodes.slice(
-      nodes.indexOf(':where(.bl-top-toolbar-screen:has(> .bl-top-toolbar)) {'),
-    );
+    const rule = nodes.slice(nodes.indexOf(':where(.bl-top-toolbar-screen:has(> .bl-top-toolbar)) {'));
     expect(rule.slice(0, rule.indexOf('}'))).not.toMatch(/deck|card|chat|bounded|fill-h|html/);
+    // The only thing a bounded host says: its pane scrolls, and the frame's gap is outside it.
+    expect(flat(nodes)).toMatch(/\.bl-deck-part \{[^}]*overflow-y: auto;[^}]*--bl-frame-top: 0px;/);
   });
 
   it('a pinned row and a sticky view are held by ONE rule, at the same place: the one variable', () => {
     const sheet = flat(nodes);
     // One rule for what the list pins and what a view pins: the attribute says it, the stylesheet holds it.
     expect(sheet).toContain(
-      '[data-sticky="top"] { position: sticky; top: var(--bl-pin-top, var(--bl-chrome-top, var(--bl-frame-top, 0px))); z-index: 1; }',
+      '[data-sticky="top"] { position: sticky; top: var(--bl-chrome-top, var(--bl-frame-top, 0px)); z-index: 1; }',
     );
     // The list's pinned row is `display: contents`: its content sticks, in the body's flow, and the mark is that content's sibling before it.
     expect(sheet).toContain('.bl-vlist-body > .bl-vlist-row[data-pinned] { display: contents; }');
@@ -285,15 +278,12 @@ describe('the host says where the scroller starts, the screen does the rest', ()
     dispose();
   });
 
-  it('a pinned row is not pushed down twice: where the scroller is padded by the toolbar\'s room the row holds at the start of its content, in the document at the toolbar\'s foot', () => {
+  it('a pinned row is not pushed down twice: nothing pads the content for the toolbar, the row holds at the toolbar\'s foot in whatever scrolls the screen', () => {
     const sheet = flat(nodes);
-    // A sticky `top` counts from the scroller's CONTENT box, after its padding: padded by the toolbar's height AND a `top` of the toolbar's height put a pinned strip twice that far down
-    // (seen on the Pixel: a strip at 112 under a 56 toolbar). The scroller that is padded says so (`--bl-pin-top: 0px`); the document's, which is the window and has none, says nothing.
-    expect(sheet).toContain('padding-block-start: var(--bl-top-toolbar-inset, 56px);');
-    expect(sheet).toMatch(/padding-block-start: var\(--bl-top-toolbar-inset, 56px\);\s*scroll-padding-block-start: var\(--bl-top-toolbar-inset, 56px\);\s*--bl-pin-top: 0px;/);
-    expect(sheet).toMatch(/padding-block: 0;\s*scroll-padding-block: 0;[^}]*--bl-pin-top: initial;/);
-    // No pseudo-element, no second spelling of the room: it is the scroller's padding, as it was.
-    expect(sheet).not.toContain('--bl-scroll-lead');
+    // A sticky `top` counts from the scroller's content box, after its padding: a scroller padded by the toolbar's height AND a `top` of the toolbar's height put a pinned strip
+    // twice that far down (seen on the Pixel: a strip at 112 under a 56 toolbar). The toolbar is in the flow, so there is no such padding at all.
+    expect(sheet).not.toMatch(/padding-block-start: var\(--bl-top-toolbar-inset/);
+    expect(sheet).not.toMatch(/--bl-pin-top|--bl-scroll-lead/);
     expect(sheet).not.toMatch(/:is\(\.bl-scroll, \.bl-vlist\)::before/);
   });
 
@@ -328,34 +318,24 @@ describe('the host says where the scroller starts, the screen does the rest', ()
     dispose();
   });
 
-  it('in the document the bottom toolbar\'s edge layer carries the surface, so what runs under it fades into the bar as it does under a bounded host\'s mask', () => {
+  it('the bottom toolbar\'s edge layer carries the surface in every host, so what runs under it fades into the bar', () => {
     const sheet = flat(nodes);
-    const doc = 'html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))';
     expect(sheet).toContain(
-      `${doc} .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"]:not( [data-bottom-toolbar-scroll-edge="none"], [data-bottom-toolbar-scroll-edge="softToolbar"] ) > .bl-screen-bottom-toolbar::before { background-color: var(--bloom-surface, var(--background)); }`,
+      '.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"]:not( [data-bottom-toolbar-scroll-edge="none"], [data-bottom-toolbar-scroll-edge="softToolbar"] ) > .bl-screen-bottom-toolbar::before { background-color: var(--bloom-surface, var(--background)); }',
     );
-    // Only the document: a bounded host masks the content's own view, and a top edge is not tinted (a profile's header floats over its banner).
+    // A top edge is not tinted (a profile's header floats over its banner).
     expect(sheet).not.toMatch(/\.bl-top-toolbar[^{]*::before \{[^}]*background-color/);
   });
 
-  it('in the document the bars are under the card veil that cuts the card\'s rounded corners, so a bar\'s square corners never show over them', () => {
+  it('the bars have no z-index: they are after the content, which is its own stacking context, and under the card\'s veil that cuts its rounded corners', () => {
     const sheet = flat(nodes);
-    const veil = /\.bl-card-veil \{[^}]*z-index: (\d+);/.exec(sheet);
-    expect(veil).not.toBeNull();
-    const veilZ = Number(veil![1]);
-    const doc = 'html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))';
-    const rules = [
-      `${doc} .bl-navigation-screens .bl-top-toolbar-screen:not([data-top-toolbar-placement="overlay"]) > .bl-top-toolbar {`,
-      `${doc} .bl-navigation-screens .bl-top-toolbar-screen[data-top-toolbar-placement="overlay"] > .bl-top-toolbar {`,
-      `${doc} .bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"] > .bl-screen-bottom-toolbar {`,
-    ];
-    for (const head of rules) {
+    expect(/\.bl-card-veil \{[^}]*z-index: (\d+);/.exec(sheet)).not.toBeNull();
+    for (const head of ['.bl-top-toolbar-screen > .bl-top-toolbar {', '.bl-screen-bottom-toolbar {']) {
       const at = sheet.indexOf(head);
       expect(at).toBeGreaterThan(-1);
-      const z = /z-index: (\d+);/.exec(sheet.slice(at, sheet.indexOf('}', at)));
-      expect(z).not.toBeNull();
-      expect(Number(z![1])).toBeLessThan(veilZ);
+      expect(sheet.slice(at, sheet.indexOf('}', at))).not.toContain('z-index');
     }
+    expect(sheet).toMatch(/\.bl-top-toolbar-viewport \{[^}]*isolation: isolate;/);
   });
 
   it('the row paints the surface fill the toolbar layer takes', () => {

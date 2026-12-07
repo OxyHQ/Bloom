@@ -42,14 +42,13 @@ test('one screen, one chrome: of two toolbars one is the screen and the other dr
   expect(sheet).toMatch(/\[data-no-back\] \.bl-top-toolbar-back \{\s*display: none;/);
 });
 
-test('a panel is a bounded viewport: its screen is its height and what it holds scrolls inside it', () => {
+test('a bounded host\'s pane scrolls its screens: a box the shell sizes, with the frame\'s gap outside it', () => {
   const sheet = css();
-  // the window's height is the root's, not the document's: the panel does not move
-  expect(sheet).toMatch(/#root:has\(> \.bl-chat-shell\) \{\s*block-size: 100vh;/);
-  expect(sheet).toMatch(/\.bl-navigation-tabs > \.bl-navigation-screens \{[^}]*overflow: clip/);
-  expect(sheet).not.toMatch(/position: sticky;\s*inset-block-start: 0;\s*grid-row/);
-  // a stack that holds a scroll region gives way, and the region is bounded by what holds it
-  expect(sheet).toMatch(/:is\(\.bl-v, \.bl-h\):has\(\.bl-vlist, \.bl-scroll\) \{\s*flex-shrink: 1;\s*min-height: 0;/);
+  expect(sheet).toMatch(/\[data-bl-id="app-shell-bounded"\] > \.bl-chat-pane,\s*\.bl-deck-part \{[^}]*overflow-y: auto;[^}]*--bl-frame-top: 0px;\s*--bl-frame-bottom: 0px;/);
+  expect(sheet).toMatch(/\[data-bl-id="app-shell-bounded"\] \{\s*grid-template-rows: minmax\(0, 1fr\);/);
+  // the tabs are a column that grows with its screens; the tab bar is sticky at the foot of whatever scrolls them
+  expect(sheet).toMatch(/\.bl-navigation-tabs \{\s*display: flex;\s*flex-direction: column;\s*flex: 1 0 auto;/);
+  expect(sheet).toMatch(/\.bl-navigation-tabs > \.bl-bottom-bar \{\s*position: sticky;\s*inset-block-end: 0;/);
 });
 
 test('a root that fills the height is the window: its panels are bounded viewports, split in rows and columns of grow cells', () => {
@@ -58,32 +57,32 @@ test('a root that fills the height is the window: its panels are bounded viewpor
   expect(sheet).toMatch(/#root > \.bl-fill-h \{\s*flex: 1 1 0;\s*min-height: 0;/);
 });
 
-test('document flow is the default: the frame is one pinned panel behind the content, the chrome is sticky, the edge is the bar\'s own layer', () => {
+test('a screen is a column in the flow in every host: the bars are sticky and nothing pads the content for them', () => {
   const sheet = css();
-  const d = 'html:not\\(:has\\(#root > \\.bl-fill-h, \\[data-bl-id="app-shell-bounded"\\]\\)\\)';
   // the frame (the card) is ONE piece for every shell (`card-frame.ts`): a sticky layer behind the content (`::before`) and a veil with a hole of the same
   // shape over it (the panel's first child), never a pair of fixed pseudo-elements of the shell
   expect(sheet).toMatch(/\.bl-card-pinned::before \{[^}]*position: sticky;/);
   expect(sheet).toMatch(/\.bl-card-veil \{[^}]*box-shadow: 0 0 0 100vmax var\(--background\);/);
-  expect(sheet).not.toMatch(/\.bl-chat-shell::before/);
-  expect(sheet).not.toMatch(/\.bl-chat-shell::after/);
-  // the toolbar and the composer are sticky IN the flow of the screen (they reserve their own room), inside the frame
-  expect(sheet).toMatch(new RegExp(d + ' \\.bl-navigation-screens \\.bl-top-toolbar-screen:not\\(\\[data-top-toolbar-placement="overlay"\\]\\) > \\.bl-top-toolbar \\{\\s*position: sticky;'));
-  // A screen's bottom toolbar and the toolbar of a panel (`scope: "panel"`, the shell's footer) are sticky by the same rule.
-  expect(sheet).toMatch(new RegExp(d + ' \\.bl-navigation-screens \\.bl-bottom-toolbar-screen > \\.bl-screen-bottom-toolbar,\\s*' + d + ' \\.bl-bottom-toolbar-screen\\[data-bottom-toolbar-scope="panel"\\] > \\.bl-screen-bottom-toolbar \\{\\s*position: sticky;'));
-  expect(sheet).toMatch(/:where\(html:not\(:has\(#root > \.bl-fill-h, \[data-bl-id="app-shell-bounded"\]\)\)\) :where\(\.bl-navigation-screens\) \.bl-top-toolbar-screen:where\(:not\(\[data-top-toolbar-placement="overlay"\]\)\),[^{]*\{\s*display: flex;/);
-  // the chrome's room is a token the content can pin to, and a scroll margin
+  // the screen: toolbar, content, bottom toolbar, one after the other; the bars sticky at the edges of whatever scrolls the screen
+  expect(sheet).toMatch(/\.bl-top-toolbar-screen \{\s*position: relative;\s*display: flex;\s*flex-direction: column;/);
+  expect(sheet).toMatch(/\.bl-top-toolbar-screen > \.bl-top-toolbar \{\s*position: sticky;\s*inset-block-start: var\(--bl-frame-top, 0px\);/);
+  expect(sheet).toMatch(/\.bl-screen-bottom-toolbar \{\s*position: sticky;\s*inset-block-end: var\(--bl-frame-bottom, 0px\);/);
+  // the content is its own stacking context: the bars after it are over what it raises, with no z-index of theirs
+  expect(sheet).toMatch(/\.bl-top-toolbar-viewport \{[^}]*isolation: isolate;/);
+  expect(sheet).toMatch(/\.bl-bottom-toolbar-viewport \{[^}]*isolation: isolate;/);
+  // a list or a scroll area in a screen is in the flow of what scrolls the screen
+  expect(sheet).toMatch(/:is\(\.bl-top-toolbar-screen, \.bl-bottom-toolbar-screen\) :is\(\.bl-vlist, \.bl-scroll\):not\(\[style\*="height"\]\) \{[^}]*overflow: visible;/);
+  // nothing makes room for a bar: no padding by the toolbar's height, no clearance past the banner, no second offset for a pinned row
+  expect(sheet).not.toMatch(/padding-block-start: var\(--bl-top-toolbar-inset/);
+  expect(sheet).not.toMatch(/--bl-bottom-clearance|--bl-pin-top|--bl-scroll-lead/);
+  // the chrome's foot is a token the content pins to, and a scroll margin
   expect(sheet).toMatch(/--bl-chrome-top: calc\(var\(--bl-frame-top, 0px\) \+ var\(--bl-reading-top/);
   expect(sheet).toMatch(/scroll-margin-block: var\(--bl-chrome-top, 0px\) var\(--bl-chrome-bottom, 0px\);/);
-  // a row the list pins (`.stickyIndices`, a profile's tab strip) holds right under the toolbar: where the chrome ends, the frame's gap where there is no bar, above the rows
-  // that scroll under it
-  // (and a view `.sticky(.top)` pins: ONE rule for both, the attribute says it and the stylesheet holds it)
-  expect(sheet).toMatch(/\[data-sticky="top"\] \{\s*position: sticky;\s*top: var\(--bl-pin-top, var\(--bl-chrome-top, var\(--bl-frame-top, 0px\)\)\);\s*z-index: 1;/);
+  // a row the list pins and a view `.sticky(.top)` pins hold right under the toolbar: ONE rule
+  expect(sheet).toMatch(/\[data-sticky="top"\] \{\s*position: sticky;\s*top: var\(--bl-chrome-top, var\(--bl-frame-top, 0px\)\);\s*z-index: 1;/);
   // a strip is as wide as its container in every parent, as the kit's `w-full` strip is: the baseline runs the whole width
   expect(sheet).toMatch(/\.bl-tabs \{[^}]*min-width: 0;\s*width: 100%;\s*max-width: 100%;/);
-  // the soft edge is not a mask on the content: the bars draw it
-  expect(sheet).toMatch(/\.bl-top-toolbar-viewport,\s*html:not\(:has\(#root > \.bl-fill-h, \[data-bl-id="app-shell-bounded"\]\)\) \.bl-navigation-screens \.bl-bottom-toolbar-viewport \{\s*-webkit-mask-image: none;/);
-  // the deck's timeline is the root's
+  // the deck's timeline is the root's in the document
   expect(sheet).toMatch(/scroll-timeline: --bloom-deck block;\s*scroll-snap-type: y mandatory;/);
 });
 

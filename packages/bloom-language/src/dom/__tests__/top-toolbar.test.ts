@@ -122,32 +122,13 @@ test("a collapsed search's toggle glyph has a size where no action sets one", ()
   expect(rule).toContain('height: var(--bl-tf-glyph, var(--bl-tf-icon-size))');
 });
 
-test('the soft scroll edge is a smoothstep in the safe areas, on a touch window only', () => {
+test('no scroll edge masks the content: on a touch window as on a desktop, the bars draw it', () => {
   const css = require('node:fs').readFileSync(
     require('node:path').join(__dirname, '../nodes.css'),
     'utf8',
   ) as string;
-  const touch = css.slice(
-    css.indexOf('@media (pointer: coarse) {\n  .bl-top-toolbar-screen.bl-top-toolbar-screen:has'),
-  );
-  const stops = [
-    ...touch
-      .slice(0, touch.indexOf('}\n  .bl-bottom-toolbar-screen'))
-      .matchAll(/rgba\(0, 0, 0, ([0-9.]+)\) /g),
-  ].map((m) => Number(m[1]));
-  // 17 stops, clear at the edge and whole at the end, no slope at either (a smoothstep: 3t² − 2t³).
-  expect(stops).toHaveLength(17);
-  expect(stops[0]).toBe(0);
-  expect(stops[16]).toBe(1);
-  expect(stops[8]).toBeCloseTo(0.5, 3);
-  expect(stops[4]).toBeCloseTo(3 * 0.25 ** 2 - 2 * 0.25 ** 3, 3);
-  expect(stops[1]! - stops[0]!).toBeLessThan(0.02);
-  expect(touch).toContain('env(safe-area-inset-top, 0px) + 40px');
-  expect(touch).toContain('env(safe-area-inset-bottom, 0px) + 40px');
-  // A desktop window, with no safe area, has no mask.
-  expect(css).toMatch(
-    /@media \(pointer: fine\) \{[^@]*data-scroll-edge="soft"[^@]*linear-gradient\(#000, #000\)/,
-  );
+  expect(css).not.toContain('--bl-foreground-top-mask');
+  expect(css).not.toContain('--bl-foreground-bottom-mask');
 });
 
 test('a content top toolbar is the app view across the row, with no heading role, and the stylesheet draws it without islands or veil', async () => {
@@ -213,27 +194,17 @@ test('an overlay placement set on the content holds when `.underlay` wrapped the
   expect(screen.dataset.topToolbarPlacement).toBe('overlay');
 });
 
-test('`.scrollEdge(.softToolbar)` fades the content over the 56px above each toolbar, on the soft edge\'s 17-stop smoothstep, for any pointer', () => {
+test('`.scrollEdge(.softToolbar)` is the bar\'s own layer, for any pointer: the content is not masked or padded for it', () => {
   const css = require('node:fs').readFileSync(
     require('node:path').join(__dirname, '../nodes.css'),
     'utf8',
   ) as string;
-  const top = css.slice(css.indexOf('[data-scroll-edge="softToolbar"]\n  )\n  > .bl-top-toolbar-viewport {'));
-  const topBlock = top.slice(0, top.indexOf('\n}\n'));
-  expect(topBlock).toContain('--bl-soft-from: max(0px, calc(var(--bl-reading-top, 0px) - 56px))');
-  const stops = [...topBlock.matchAll(/rgba\(0, 0, 0, ([0-9.]+)\) /g)].map((m) => Number(m[1]));
-  expect(stops).toHaveLength(17);
-  expect(stops[0]).toBe(0);
-  expect(stops[16]).toBe(1);
-  expect(stops[8]).toBeCloseTo(0.5, 3);
-  expect(stops[4]).toBeCloseTo(3 * 0.25 ** 2 - 2 * 0.25 ** 3, 3);
-  expect(css).toMatch(/data-bottom-toolbar-scroll-edge="softToolbar"\]\s*> \.bl-bottom-toolbar-viewport \{\s*--bl-soft-from: max\(0px, calc\(var\(--bl-reading-bottom/);
-  // Not under a media query: a docked sidebar on a desktop fades too. No blur under it, and the list clears each bar.
-  expect(css.indexOf('--bl-soft-from')).toBeGreaterThan(css.lastIndexOf('@media (pointer: fine) {'));
-  expect(css).toContain('[data-scroll-edge="softToolbar"]\n)::before');
-  // The room above the first row is the scroller's own padding (a plain property): a pinned row says where it holds (`--bl-pin-top`) instead of a second room being drawn.
-  expect(css).toContain('padding-block-start: var(--bl-reading-top, 0px)');
-  expect(css).toContain('padding-block-end: var(--bl-reading-bottom, 0px)');
+  // A blur of what passes under the bar, faded by the edge's mask, fixed to the bar; the bottom bar's is the top's mirrored.
+  expect(css).toMatch(/\.bl-top-toolbar\[data-scroll-edge="softToolbar"\]:not\(\[data-presentation="content"\]\)::before,[^{]*\{[^}]*backdrop-filter: blur\(var\(--bl-progressive-edge-radius\)\);[^}]*mask-image: var\(--bl-progressive-edge-mask\);/);
+  // Not under a media query: a docked sidebar on a desktop has it too. No mask on the content, no room kept for the bars.
+  expect(css).not.toContain('--bl-soft-from');
+  expect(css).not.toContain('padding-block-start: var(--bl-reading-top, 0px)');
+  expect(css).not.toContain('padding-block-end: var(--bl-reading-bottom, 0px)');
 });
 
 test('a title that is a button takes the pointer back from the toolbar strip that lets it through', () => {

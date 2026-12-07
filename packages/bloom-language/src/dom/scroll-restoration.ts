@@ -72,13 +72,22 @@ interface Scroller {
 }
 
 /** The screen's scrollers: the document first (the list that flows with it, when there is one), then each box. */
+/** What scrolls a screen: the nearest ancestor that scrolls (a bounded host's pane), or the page. */
+function hostOf(screen: Element): HTMLElement {
+  for (let up = screen.parentElement; up && up !== document.body && up !== document.documentElement; up = up.parentElement) {
+    if (scrolls(up)) return up;
+  }
+  return page();
+}
+
 function scrollersOf(screen: Element): Scroller[] {
   const flowing = () =>
     [...screen.querySelectorAll<HTMLElement>('.bl-vlist')].find(
       (list) => !scrolls(list) && list.getClientRects().length > 0,
     );
+  const host = hostOf(screen);
   return [
-    { view: page(), edge: () => 0, list: flowing },
+    { view: host, edge: () => (host === page() ? 0 : host.getBoundingClientRect().top), list: flowing },
     ...boxesOf(screen).map((view) => ({
       view,
       edge: () => view.getBoundingClientRect().top,

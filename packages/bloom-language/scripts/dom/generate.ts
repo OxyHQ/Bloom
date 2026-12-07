@@ -24,11 +24,8 @@ import {
   PROGRESSIVE_EDGE_RADIUS,
   PROGRESSIVE_TOP_EDGE_TAIL,
   bottomEdgeEndRules,
-  bottomEdgeForegroundMask,
   progressiveBottomEdgeMask,
   progressiveTopEdgeMask,
-  readingEdgeStyles,
-  topEdgeForegroundMask,
 } from '../../../../src/design-tokens/progressive-edge';
 import { toolbarDockRules } from '../../../../src/design-tokens/toolbar-dock';
 import { topInsetRules } from '../../../../src/design-tokens/top-edge-inset';
@@ -307,23 +304,11 @@ const styleParts = (structureOnly = false) =>
 const componentRules = (structureOnly = false) =>
   [
     minify(
-      readingEdgeStyles(
-        '.bl-top-toolbar-screen:has(> .bl-top-toolbar:not([data-presentation="bar"],[data-presentation="navigation"],[data-scroll-edge="none"])) > .bl-top-toolbar-viewport',
-        '.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"]:not([data-bottom-toolbar-scroll-edge="none"]) > .bl-bottom-toolbar-viewport',
-        topEdgeForegroundMask(),
-        bottomEdgeForegroundMask(),
-      ),
-    ),
-    minify(
-      // The room a panel's scroller keeps clear of its bar is the bar's own fade: the last content ends above the fade, not under it.
-      `.bl-bottom-toolbar-screen[data-bottom-toolbar-scope="panel"]{--bl-bottom-clearance:${PROGRESSIVE_BOTTOM_EDGE_LENGTH}px}`,
-    ),
-    minify(
       `.bl-top-toolbar,.bl-screen-bottom-toolbar{--bl-progressive-edge-radius:${PROGRESSIVE_EDGE_RADIUS}px}.bl-top-toolbar{--bl-reading-transition:${PROGRESSIVE_TOP_EDGE_TAIL}px;--bl-progressive-edge-mask:${progressiveTopEdgeMask()}}.bl-screen-bottom-toolbar{--bl-reading-transition:${PROGRESSIVE_BOTTOM_EDGE_LENGTH}px;--bl-progressive-edge-mask:${progressiveBottomEdgeMask()}}`,
     ),
     // Where a top toolbar sits: the safe area it owes at the window's top, nothing in a panel that is a gap from the edge.
     minify(topInsetRules()),
-    // A bottom toolbar's fade goes out as the end of the document comes, and the document keeps only the original's clearance past the bar.
+    // A bottom toolbar's fade goes out as the end of the screen's scroll comes.
     minify(bottomEdgeEndRules()),
     // A top toolbar's `auto` edge arrives with the scroll: whole effect only once the page has scrolled 20px.
     minify(topEdgeScrollRules()),

@@ -303,9 +303,17 @@ export function animatedNumber(
   const rest = Number(resolve(sheet, el, prop) ?? sheet.registered.get(prop)?.initial ?? 1);
   if (!frames || !timeline || !range) return rest;
   const root = /^scroll\(root/.test(timeline);
-  if (!root && !visible(timeline)) return rest;
+  // `scroll(nearest)`: the nearest ancestor that scrolls (by the sheet's `overflow-y`), or the page where none does.
+  const nearest = /^scroll\(nearest/.test(timeline);
+  if (!root && !nearest && !visible(timeline)) return rest;
   const [from, to] = range.split(/\s+/).map((v) => parseFloat(v)) as [number, number];
-  const at = root ? scroll.page : scroll.scroller;
+  const inScroller = () => {
+    for (let up = el.parentElement; up; up = up.parentElement) {
+      if (/auto|scroll/.test(resolve(sheet, up, 'overflow-y') ?? '')) return true;
+    }
+    return false;
+  };
+  const at = root || (nearest && !inScroller()) ? scroll.page : scroll.scroller;
   const p = Math.min(1, Math.max(0, (at - from) / (to - from)));
   const start = Number(frames.get('from')?.get(prop));
   const end = Number(frames.get('to')?.get(prop));

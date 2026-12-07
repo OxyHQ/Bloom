@@ -57,6 +57,12 @@ states (`CatalogSkeletonRows`, `EmptyState`) their own `.topToolbar` and leave t
 
 ## 2. Scroll (web): the document by default, bounded panels for several
 
+**Now (2026-12-07): one flow model in every host.** A screen is a column: toolbar, content, bottom toolbar, each as tall as it is; the bars are `sticky` at the edges of
+whatever scrolls the screen, so the content passes under them and ends where the bottom bar starts. The host says only what scrolls: the window in the document, the pane in
+a bounded host (`[data-bl-id="app-shell-bounded"] > .bl-chat-pane`, `.bl-deck-part`), whose frame gap is 0. No padding for a bar, no clearance, no content mask, no z-index on
+the bars (the content is its own stacking context). The overlaid model below (a toolbar laid over a padded scroller, masks on the content) is history: it put the toolbar over
+the scrollbar, covered the first post and left a gap above the banner (measured on the Pixel).
+
 Two modes, told apart by the root: **document flow** is the default for a screen the navigator draws (one main panel); a root that fills the height
 (`.frame(maxHeight: .full)`, `#root > .bl-fill-h`) is **bounded panels** (several panels, a split, a deck), each a viewport with its own scroll. The rules for the first
 are scoped by `html:not(:has(#root > .bl-fill-h))`; the second is the unscoped rules.

@@ -18,6 +18,33 @@ export interface ListRow<T> {
 /** How near the end counts as reaching it, in px. */
 const END_REACH = 240;
 
+/** The tag of the mark at a list's foot. */
+const END_TAG = 'bl-vlist-end';
+type EndMark = HTMLElement & { watch?: () => () => void };
+/** A mark at a list's foot: it runs `watch` while it is in the page (the browser says when, `connectedCallback`), and stops it when it is taken out. */
+function endMark(doc: Document): EndMark {
+  const registry = doc.defaultView?.customElements;
+  if (registry && !registry.get(END_TAG)) {
+    registry.define(
+      END_TAG,
+      class extends (doc.defaultView as Window & typeof globalThis).HTMLElement {
+        private stop: (() => void) | undefined;
+        connectedCallback(this: EndMark & { stop?: () => void }): void {
+          this.stop = this.watch?.();
+        }
+        disconnectedCallback(this: EndMark & { stop?: () => void }): void {
+          this.stop?.();
+          this.stop = undefined;
+        }
+      },
+    );
+  }
+  const mark = doc.createElement(END_TAG) as EndMark;
+  mark.className = 'bl-vlist-end';
+  mark.setAttribute('aria-hidden', 'true');
+  return mark;
+}
+
 export function VirtualList<T>(
   items: Value<readonly T[]>,
   row: (row: ListRow<T>) => Node,
@@ -92,39 +119,47 @@ export function VirtualList<T>(
   onCleanup(() => observe.disconnect());
   // `.onEndReached`: asked once for each length, when the end comes within reach. The browser says so (an observer on a mark at the foot of the list,
   // `END_REACH` early): the script reads no scroll position or size, and a scroll costs it nothing. Where there is no observer (a test's DOM) it reads them on scroll.
-  // The list scrolls with the document where it is a screen's content (the panel is a column of the page, `nodes.css`), and by itself in a box of its own (a sheet).
-  const scrolls = () => !e.isConnected || /auto|scroll/.test(getComputedStyle(e).overflowY);
+  // The list is in the flow of whatever scrolls its screen (`nodes.css`): the window in the document, a bounded host's pane; or it scrolls by itself (a list the app gave a height).
+  const scroller = (): HTMLElement | null => {
+    const doc = e.ownerDocument;
+    for (let up: HTMLElement | null = e; up && up !== doc.body && up !== doc.documentElement; up = up.parentElement) {
+      if (/auto|scroll/.test(getComputedStyle(up).overflowY)) return up;
+    }
+    return null;
+  };
   const page = () => (e.ownerDocument.scrollingElement ?? e.ownerDocument.documentElement) as HTMLElement;
   const check = (near?: boolean) => {
     if (!reached) return;
     const count = untrack(list).length;
-    const reaching =
-      near ??
-      (scrolls()
-        ? e.scrollHeight - e.scrollTop - e.clientHeight <= END_REACH
-        : page().scrollHeight - page().scrollTop - page().clientHeight <= END_REACH);
+    const box = scroller() ?? page();
+    const reaching = near ?? box.scrollHeight - box.scrollTop - box.clientHeight <= END_REACH;
     if (reaching && count !== reachedAt) {
       reachedAt = count;
       void reached();
     }
   };
-  let end: IntersectionObserver | undefined;
+  // The mark at the list's foot is an element of its own (`bl-vlist-end`): the browser says when it is put in the page, and only then is the scroller the list is in known, so the
+  // observer is made then, with that scroller as its root.
   const watchEnd = () => {
-    if (typeof IntersectionObserver === 'undefined') {
-      (scrolls() ? e : e.ownerDocument).addEventListener('scroll', () => check(), { passive: true });
-      queueMicrotask(() => check());
-      return;
-    }
-    const mark = el('div', 'bl-vlist-end');
-    mark.setAttribute('aria-hidden', 'true');
+    const mark = endMark(e.ownerDocument);
+    mark.watch = () => {
+      const root = scroller();
+      if (typeof IntersectionObserver === 'undefined') {
+        const target: EventTarget = root ?? e.ownerDocument;
+        const onScroll = () => check();
+        target.addEventListener('scroll', onScroll, { passive: true });
+        queueMicrotask(() => check());
+        return () => target.removeEventListener('scroll', onScroll);
+      }
+      const end = new IntersectionObserver(([entry]) => entry && check(entry.isIntersecting), {
+        root,
+        rootMargin: `0px 0px ${END_REACH}px 0px`,
+      });
+      end.observe(mark);
+      return () => end.disconnect();
+    };
     e.appendChild(mark);
-    // The window is the root where the document scrolls (`root: null`), the list where it does.
-    end = new IntersectionObserver(([entry]) => entry && check(entry.isIntersecting), {
-      root: scrolls() ? e : null,
-      rootMargin: `0px 0px ${END_REACH}px 0px`,
-    });
-    end.observe(mark);
-    onCleanup(() => end?.disconnect());
+    onCleanup(() => mark.remove());
   };
   const view = (target: HTMLElement) => (content: Child) => {
     insert(target, content);
@@ -175,8 +210,9 @@ export function VirtualList<T>(
         const settle = () => {
           if (frames++ >= 3) return;
           const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
-          const box = scrolls() ? e : page();
-          const top = scrolls() ? e.getBoundingClientRect().top : 0;
+          const own = scroller();
+          const box = own ?? page();
+          const top = own ? own.getBoundingClientRect().top : 0;
           const off = Math.abs(target.getBoundingClientRect().top - top - margin);
           const max = box.scrollHeight - box.clientHeight;
           if (off > 1 && box.scrollTop < max - 1) go('auto');

@@ -1,4 +1,3 @@
-import { TOP_EDGE_TIMELINE } from './top-edge-scroll';
 
 /**
  * A top toolbar that docks with the row pinned under it (owner rule, 2026-12: "if there are tabs, it makes sense that the
@@ -101,8 +100,7 @@ export function toolbarDockRules(): string {
     // Scroll timelines: the mark is the row's `TOOLBAR_DOCK_LEAD` above its top, and the scrollport the timeline measures starts at the toolbar's foot (the `view-timeline-inset`), so the mark's
     // exit (its top at that edge to its foot there) is the row's last `TOOLBAR_DOCK_LEAD` before it holds. Both layers take that one range.
     `@supports ${SCROLL_LINKED}{`,
-    // One property holds every name the screen scopes: the dock's and the edge's (`top-edge-scroll.ts`), which every toolbar screen scopes.
-    `${LINKED}{timeline-scope:${TOOLBAR_DOCK_TIMELINE},${TOP_EDGE_TIMELINE}}`,
+    `${LINKED}{timeline-scope:${TOOLBAR_DOCK_TIMELINE}}`,
     `.bl-dock-mark{view-timeline-inset:${PINNED_TOP} 0px}`,
     '@keyframes bl-dock-in{to{opacity:1}}',
     '@keyframes bl-dock-out{to{opacity:0}}',

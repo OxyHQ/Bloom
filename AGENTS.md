@@ -44,6 +44,8 @@ bun run storybook           # component playground on :6006 (the parity oracle's
 - Keep normal app scale at `md`; size, density and content width are separate decisions. Why: shrinking to `xs` hides inconsistent components.
 - Generated files (`package.json#exports`, `#typesVersions`, `design-tokens/tokens.json`, the adoption matrix, the task catalog) are edited only by their generator (`generate:*` scripts). Why: `prebuild` overwrites hand edits.
 - Edit in a `.worktrees/<name>` worktree, not the shared checkout; the pre-commit hook in `scripts/git-hooks` blocks shared-checkout commits (`git config core.hooksPath "$PWD/scripts/git-hooks"`). Why: `git add -A` captured other people's work.
+- Layout is flow: stacks with `gap`, padding and size; bars are `sticky` in the column and every box measures itself, the same on every host. Never margins, offsets, `position: absolute`, `z-index`, empty spacer boxes, or padding that makes room for another element (toolbar, tabs, banner). Why: each compensation broke another host.
+- Verify layout and scroll in a real browser (the Pixel over CDP), not jsdom. Why: jsdom has no layout.
 - Cross-cutting Oxy rules (Bloom-first, lint, gates, traps) are linked below; this repo owns [Bloom-first](docs/app-conventions.mdx).
 
 ## Boundaries

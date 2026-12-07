@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
-  bottomEdgeForegroundMask,
   PROGRESSIVE_BOTTOM_EDGE_LENGTH,
   PROGRESSIVE_EDGE_STOPS,
   PROGRESSIVE_TOP_EDGE_STOPS,
@@ -75,51 +74,11 @@ describe.each([
     expect(stops[0]?.[2]).toBe('max(0%, calc(100% - 48px))');
   });
 
-  it('fades the foreground inside the box and never past the row', () => {
-    const block = topBlock(sheet, '--bl-top-edge-ramp:');
-    expect(block).toContain('--bl-top-edge-ramp: min(48px, var(--bl-reading-top, 0px))');
-    const mask = block.slice(block.indexOf('--bl-foreground-top-mask:'));
-    // Nothing is added to the box's height: no `+ 48px`, no position past `--bl-reading-top`.
-    expect(mask).not.toMatch(/\+\s*48px/);
-    expect(mask).not.toMatch(/--bl-reading-top, 0px\)\s*\+/);
-    expect(
-      mask.endsWith('rgba(0,0,0,1) var(--bl-reading-top, 0px)') ||
-        /rgba\(0,0,0,1\) var\(--bl-reading-top, 0px\)\)/.test(mask),
-    ).toBe(true);
-    const stops = [
-      ...mask.matchAll(
-        /rgba\(0,0,0,([0-9.]+)\) (var\(--bl-reading-top, 0px\)|calc\(var\(--bl-reading-top, 0px\) - var\(--bl-top-edge-ramp\) \* ([0-9.]+)\))/g,
-      ),
-    ];
-    expect(stops).toHaveLength(17);
-    for (const box of [104, 98, 74, 56, 30]) {
-      const ramp = Math.min(48, box);
-      const at = stops.map((m) => (m[3] === undefined ? box : box - ramp * Number(m[3])));
-      expect(at[0]).toBeCloseTo(box - ramp, 5); // clear over the status bar and the cutout, and the row's start
-      expect(at[16]).toBe(box); // whole exactly where the row ends
-      for (let i = 1; i < at.length; i++) {
-        expect(at[i] as number).toBeGreaterThanOrEqual(at[i - 1] as number);
-        expect(at[i] as number).toBeLessThanOrEqual(box);
-      }
-    }
-    // The content's alpha is the blur's covered opacity, turned round: one curve, two layers.
-    const alphas = stops.map((m) => Number(m[1]));
-    PROGRESSIVE_TOP_EDGE_STOPS.forEach(([, covered], i) => {
-      expect(alphas[i]).toBeCloseTo(1 - covered, 3);
-    });
+  it('masks no content: the bars\' own layers are the edge, so nothing is faded in the content\'s coordinates', () => {
+    expect(sheet).not.toContain('--bl-foreground-top-mask');
+    expect(sheet).not.toContain('--bl-foreground-bottom-mask');
   });
 
-  it('spreads the bottom edge over its whole length: the same smoothstep, flat at both ends, no faint tail', () => {
-    const mask = bottomEdgeForegroundMask();
-    expect(sheet).toContain(`--bl-foreground-bottom-mask: ${mask}`);
-    // Clear over the bar, whole at the far end of the 72, and nothing in between is more than a smoothstep away from a straight fade at its ends.
-    const alphas = [...mask.matchAll(/rgba\(0,0,0,([0-9.]+)\)/g)].map((m) => Number(m[1]));
-    expect(alphas[0]).toBe(0);
-    expect(alphas[alphas.length - 1]).toBe(1);
-    expect(alphas[1]!).toBeLessThan(0.02);
-    expect(alphas[alphas.length - 2]!).toBeGreaterThan(0.98);
-    expect(mask).toContain(`calc(var(--bl-reading-bottom, 0px) + ${PROGRESSIVE_BOTTOM_EDGE_LENGTH}px)`);
-  });
 });
 
 it('keeps the blur and the box on the toolbar: its ::before covers the toolbar and nothing past it', () => {

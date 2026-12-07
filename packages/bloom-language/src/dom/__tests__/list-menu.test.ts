@@ -138,14 +138,14 @@ describe('VirtualList', () => {
       host,
     );
     await flush();
-    // jsdom lays nothing out: every box is 0 high, so the list is at its end.
+    // jsdom lays nothing out: every box is 0 high, so the list is at its end. It has no stylesheet either, so the list scrolls with the document (the scroller a list
+    // is in is read when its end mark is put in the page).
     expect(more).toHaveBeenCalledTimes(1);
-    const list = host.querySelector('.bl-vlist') as HTMLElement;
-    list.dispatchEvent(new Event('scroll'));
+    document.dispatchEvent(new Event('scroll'));
     expect(more).toHaveBeenCalledTimes(1);
     setItems(['a', 'b', 'c']);
     await flush();
-    list.dispatchEvent(new Event('scroll'));
+    document.dispatchEvent(new Event('scroll'));
     expect(more).toHaveBeenCalledTimes(2);
     dispose();
     host.remove();

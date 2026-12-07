@@ -2,11 +2,9 @@
 jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { TOOLBAR_DOCK_LEAD } from '../../../../../src/design-tokens/toolbar-dock';
-import { bottomEdgeForegroundMask } from '../../../../../src/design-tokens/progressive-edge';
 import {
   EDGE_SCROLL_LINKED,
   TOP_EDGE_SCROLL,
-  TOP_EDGE_TIMELINE,
   topEdgeScrollRules,
 } from '../../../../../src/design-tokens/top-edge-scroll';
 import {
@@ -58,29 +56,38 @@ const sheetFor = (source: string, env: Env = browser()) => parseSheet(source, en
 
 type Host = 'document' | 'deck' | 'compact';
 
-/** The page around a screen, as the shell draws it: the document (a main panel in `.bl-navigation-screens`), a Deck panel, the compact pane (the two bounded ones: a root that fills the height). */
+/** The page around a screen, as the shell draws it: the document (a main panel in `.bl-navigation-screens`, the window scrolls), a Deck's part and the compact pane (the two
+ * bounded hosts: their pane scrolls the screens). */
 function around(host: Host, build: () => Node): { screen: HTMLElement; dispose: () => void } {
   const root = document.createElement('div');
   root.id = 'root';
-  const parent = document.createElement('div');
+  const stack = document.createElement('div');
+  stack.className = 'bl-navigation-screens';
   if (host === 'document') {
-    parent.className = 'bl-navigation-screens';
-    root.append(parent);
+    root.append(stack);
   } else {
     const fill = document.createElement('div');
     fill.className = 'bl-fill-h';
-    parent.className = host === 'deck' ? 'bl-deck-panel' : 'bl-chat-shell';
-    const stack = document.createElement('div');
-    stack.className = 'bl-navigation-screens';
-    parent.append(stack);
-    fill.append(parent);
+    let pane: HTMLElement;
+    if (host === 'deck') {
+      pane = document.createElement('div');
+      pane.className = 'bl-deck-part';
+      fill.append(pane);
+    } else {
+      const shell = document.createElement('div');
+      shell.className = 'bl-chat-shell';
+      shell.dataset.blId = 'app-shell-bounded';
+      pane = document.createElement('div');
+      pane.className = 'bl-chat-pane';
+      shell.append(pane);
+      fill.append(shell);
+    }
+    pane.append(stack);
     root.append(fill);
   }
   document.body.append(root);
-  const into =
-    host === 'document' ? parent : (parent.querySelector('.bl-navigation-screens') as HTMLElement);
-  const dispose = mount(build as never, into);
-  return { screen: into.querySelector('.bl-top-toolbar-screen') as HTMLElement, dispose };
+  const dispose = mount(build as never, stack);
+  return { screen: stack.querySelector('.bl-top-toolbar-screen') as HTMLElement, dispose };
 }
 
 beforeEach(() => {
@@ -112,12 +119,6 @@ const toolbarOf = (screen: HTMLElement) =>
 const viewportOf = (screen: HTMLElement) =>
   screen.querySelector(':scope > .bl-top-toolbar-viewport') as HTMLElement;
 
-/** The timelines the screen can see by name: its scrollers that name one (the outermost, per `top-edge-scroll.ts`), by what the stylesheet resolves for each. */
-const namedBy = (sheet: Sheet, screen: HTMLElement, name: string) =>
-  [...screen.querySelectorAll('*')].filter((e) =>
-    (resolve(sheet, e, 'scroll-timeline') ?? '').startsWith(`${name} `),
-  );
-
 /** The edge's blur radius on the screen's toolbar at a scroll (`px`), as the cascade and the animation leave it. */
 function radius(
   sheet: Sheet,
@@ -126,8 +127,7 @@ function radius(
 ): number {
   const bar = toolbarOf(screen);
   const raw = resolve(sheet, bar, '--bl-progressive-edge-radius', 'before') ?? '';
-  const visible = (timeline: string) => namedBy(sheet, screen, timeline).length === 1;
-  const p = animatedNumber(sheet, bar, '--bl-edge-progress', scroll, visible);
+  const p = animatedNumber(sheet, bar, '--bl-edge-progress', scroll, () => false);
   return evaluate(raw.replace(/var\(--bl-edge-progress,\s*1\)/, String(p)));
 }
 
@@ -137,7 +137,7 @@ describe.each([
 ])('the scroll-linked edge in %s', (_name, source) => {
   const sheet = sheetFor(source);
 
-  it('is one animation of one number on the toolbar and on the viewport beside it, on the scroll offset 0 to 20px', () => {
+  it('is one animation of one number on the toolbar, on the scroll of whatever scrolls its screen, offset 0 to 20px', () => {
     expect(TOP_EDGE_SCROLL).toBe(20);
     expect(source).toContain(
       '@property --bl-edge-progress{syntax:"<number>";inherits:false;initial-value:1}',
@@ -147,15 +147,16 @@ describe.each([
     expect(frames!.get('from')!.get('--bl-edge-progress')).toBe('0');
     expect(frames!.get('to')!.get('--bl-edge-progress')).toBe('1');
     const { screen, dispose } = around('deck', profile());
-    for (const target of [toolbarOf(screen), viewportOf(screen)]) {
-      expect(resolve(sheet, target, 'animation')).toBe('bl-edge-in linear both');
-      expect(resolve(sheet, target, 'animation-range')).toBe('0px 20px');
-      expect(resolve(sheet, target, 'animation-timeline')).toBe(TOP_EDGE_TIMELINE);
-    }
+    const bar = toolbarOf(screen);
+    expect(resolve(sheet, bar, 'animation')).toBe('bl-edge-in linear both');
+    expect(resolve(sheet, bar, 'animation-range')).toBe('0px 20px');
+    expect(resolve(sheet, bar, 'animation-timeline')).toBe('scroll(nearest block)');
+    // the content is not masked: nothing runs on the viewport
+    expect(resolve(sheet, viewportOf(screen), 'animation')).toBeUndefined();
     dispose();
   });
 
-  it('asks the browser for scroll timelines, their scope and a length range, and is not there without them', () => {
+  it('asks the browser for scroll timelines and a length range, and is not there without them', () => {
     expect(source).toContain(`@supports ${EDGE_SCROLL_LINKED}{`);
     const without = sheetFor(source, browser('fine', false));
     const { screen, dispose } = around('deck', profile());
@@ -184,19 +185,13 @@ describe.each<[Host]>([['document'], ['deck'], ['compact']])(
       dispose();
     });
 
-    it('is linked to the page in the document and to the outermost scroller of the screen elsewhere, one rule set', async () => {
+    it('is linked to the scroll of whatever scrolls the screen: the window in the document, the pane in a bounded host, one rule set', async () => {
       const { screen, dispose } = around(host, profile());
       await settled();
-      const bar = toolbarOf(screen);
-      const viewport = viewportOf(screen);
-      const timeline = host === 'document' ? 'scroll(root block)' : TOP_EDGE_TIMELINE;
-      expect(resolve(sheet, bar, 'animation-timeline')).toBe(timeline);
-      expect(resolve(sheet, viewport, 'animation-timeline')).toBe(timeline);
-      // the screen is the scope of the names it has, and its one scroller (the profile's list) names the timeline
-      expect(resolve(sheet, screen, 'timeline-scope')).toBe('--bl-dock,--bl-edge');
-      const named = namedBy(sheet, screen, TOP_EDGE_TIMELINE);
-      expect(named).toHaveLength(1);
-      expect(named[0]!.classList.contains('bl-vlist')).toBe(true);
+      expect(resolve(sheet, toolbarOf(screen), 'animation-timeline')).toBe('scroll(nearest block)');
+      // the screen is the scope of the dock's name only; nothing in it names a scroll timeline
+      expect(resolve(sheet, screen, 'timeline-scope')).toBe('--bl-dock');
+      expect([...screen.querySelectorAll('*')].filter((e) => resolve(sheet, e, 'scroll-timeline'))).toEqual([]);
       dispose();
     });
 
@@ -238,7 +233,6 @@ describe('the edges that do not arrive with the scroll are left as they are', ()
     (edge) => {
       const { screen, dispose } = around('deck', profile(edge));
       expect(resolve(sheet, toolbarOf(screen), 'animation')).toBeUndefined();
-      expect(resolve(sheet, viewportOf(screen), 'animation')).toBeUndefined();
       expect(resolve(sheet, toolbarOf(screen), '--bl-progressive-edge-radius')).toBe('12px');
       dispose();
     },
@@ -246,7 +240,7 @@ describe('the edges that do not arrive with the scroll are left as they are', ()
 
   it('a toolbar with no `.scrollEdge` is `auto`: it arrives with the scroll too', () => {
     const { screen, dispose } = around('deck', profile(null));
-    expect(resolve(sheet, toolbarOf(screen), 'animation-timeline')).toBe(TOP_EDGE_TIMELINE);
+    expect(resolve(sheet, toolbarOf(screen), 'animation-timeline')).toBe('scroll(nearest block)');
     expect(radius(sheet, screen, { scroller: 0, page: 0 })).toBe(0);
     dispose();
   });
@@ -260,95 +254,9 @@ describe('the edges that do not arrive with the scroll are left as they are', ()
     dispose();
   });
 
-  it('a screen with two scrollers beside each other names a timeline two elements took, which resolves to none: its edge is whole', () => {
-    const { screen, dispose } = around(
-      'deck',
-      () =>
-        m$scrollEdge(
-          m$topToolbar(VStack(ScrollView(Text('a')), ScrollView(Text('b'))), TopToolbar('Split')),
-          'auto',
-        ) as never,
-    );
-    expect(namedBy(sheet, screen, TOP_EDGE_TIMELINE)).toHaveLength(2);
-    expect(radius(sheet, screen, { scroller: 0, page: 0 })).toBe(12);
-    dispose();
-  });
-
-  it('a list a row holds is not a second scroller: only the outermost names the timeline', () => {
-    const { screen, dispose } = around(
-      'deck',
-      () =>
-        m$scrollEdge(
-          m$topToolbar(
-            ScrollView(VirtualList(['a'], () => ScrollView(Text('inner')))),
-            TopToolbar('Nested'),
-          ),
-          'auto',
-        ) as never,
-    );
-    const named = namedBy(sheet, screen, TOP_EDGE_TIMELINE);
-    expect(named).toHaveLength(1);
-    expect(named[0]!.classList.contains('bl-scroll')).toBe(true);
-    expect(named[0]!.parentElement?.classList.contains('bl-top-toolbar-viewport')).toBe(true);
-    dispose();
-  });
 });
 
-describe("the content's soft fade, on a touch screen, arrives with the scroll too", () => {
-  /** The first stop of the viewport's top mask: the mask's alpha at the window's edge. */
-  const firstStop = (sheet: Sheet, screen: HTMLElement) => {
-    const viewport = viewportOf(screen);
-    const mask = resolve(sheet, viewport, '--bl-foreground-top-mask') ?? '';
-    return { mask, edge: /rgba\(0, 0, 0, ([^)]*(?:\)[^)]*)*?)\) 0px/.exec(mask)?.[1] };
-  };
-
-  it('is whole at rest: an overlay screen with `.scrollEdge(.auto)` fades the banner under its toolbar only once the page has scrolled', () => {
-    const sheet = sheetFor(STYLESHEET, browser('coarse'));
-    const { screen, dispose } = around('deck', profile());
-    const { mask, edge } = firstStop(sheet, screen);
-    expect(edge).toBe('calc(1 - var(--bl-edge-progress, 1))');
-    // progress 0: 1 - 0 is opaque; progress 1: 1 - 1 is clear, the stop the unlinked soft edge has
-    const at = (p: number) =>
-      evaluate((edge ?? '').replace('var(--bl-edge-progress, 1)', String(p)));
-    expect(at(0)).toBe(1);
-    expect(at(1)).toBe(0);
-    // every stop is the same line: the unscaled soft edge at progress 1, whole at progress 0, and the last stop is opaque as it was
-    expect(mask.match(/rgba\(0, 0, 0, /g)).toHaveLength(17);
-    const scaled = [
-      ...mask.matchAll(/rgba\(0, 0, 0, calc\(1 - ([\d.]+) \* var\(--bl-edge-progress, 1\)\)\)/g),
-    ];
-    expect(scaled).toHaveLength(15);
-    expect(Number(scaled[0]![1])).toBeCloseTo(0.9888, 4);
-    expect(mask).toContain('rgba(0, 0, 0, 1) calc(env(safe-area-inset-top, 0px) + 40px)');
-    dispose();
-  });
-
-  it("is the screen's, run by the viewport's own animation of the number", () => {
-    const sheet = sheetFor(STYLESHEET, browser('coarse'));
-    const { screen, dispose } = around('deck', profile());
-    expect(resolve(sheet, viewportOf(screen), 'animation-timeline')).toBe(TOP_EDGE_TIMELINE);
-    dispose();
-  });
-
-  it('a soft edge asked for by name is not linked: it is the soft edge as it was', () => {
-    const sheet = sheetFor(STYLESHEET, browser('coarse'));
-    const { screen, dispose } = around('deck', profile('soft'));
-    const { edge } = firstStop(sheet, screen);
-    expect(edge).toBe('0');
-    dispose();
-  });
-
-  it('a desktop window has no soft fade at all, at rest or scrolled', () => {
-    const sheet = sheetFor(STYLESHEET, browser('fine'));
-    const { screen, dispose } = around('deck', profile());
-    expect(
-      resolve(sheet, viewportOf(screen), '--bl-foreground-top-mask')?.replace(/\s+/g, ''),
-    ).toBe('linear-gradient(#000,#000)');
-    dispose();
-  });
-});
-
-describe("the content under a bar gets the mask the bar's edge says, in every host", () => {
+describe("what runs under a bar is faded by the bar's own layer, in every host", () => {
   const sheet = sheetFor(STYLESHEET);
 
   /** The signed-out banner as `AppShell` draws it: the panel's bottom toolbar over the stack of screens, with the options the shell passes (and the old ones, for contrast). */
@@ -390,54 +298,17 @@ describe("the content under a bar gets the mask the bar's edge says, in every ho
     },
   );
 
-  it.each<[Host]>([['deck'], ['compact']])(
-    "bounded (%s) the panel's viewport is masked at the foot: clear under the banner's measured height, whole 72px above",
-    (host) => {
-      const { viewport, dispose } = around2(host, banner);
-      const mask = resolve(sheet, viewport, '--bl-foreground-bottom-mask') ?? '';
-      expect(mask).toBe(bottomEdgeForegroundMask());
-      expect(resolve(sheet, viewport, 'mask-image')).toContain('var(--bl-foreground-bottom-mask');
-      dispose();
-    },
-  );
-
-  it("in the document the content is not masked: the bar's own layer is the edge", () => {
-    const { viewport, dispose } = around2('document', banner);
-    expect(resolve(sheet, viewport, 'mask-image')).toBe('none');
+  it.each<[Host]>([['document'], ['deck'], ['compact']])('the content is not masked in %s: the bars draw the edge', (host) => {
+    const { viewport, dispose } = around2(host, banner);
+    expect(resolve(sheet, viewport, 'mask-image')).toBeUndefined();
     dispose();
   });
 
-  it('the old footer (`scrollEdge: "none"`) had neither the layer nor the mask: the posts showed through the banner', () => {
+  it('a bar whose edge is `none` has no layer', () => {
     for (const host of ['document', 'deck', 'compact'] as const) {
-      const { bar, viewport, dispose } = around2(host, { ...banner, scrollEdge: 'none' });
+      const { bar, dispose } = around2(host, { ...banner, scrollEdge: 'none' });
       expect(resolve(sheet, bar, 'content', 'before')).toBeUndefined();
-      expect(resolve(sheet, viewport, '--bl-foreground-bottom-mask')).toBe(
-        'linear-gradient(#000,#000)',
-      );
       dispose();
-    }
-  });
-
-  it("the top does the same for every toolbar whose edge says so: the viewport is masked below the toolbar's box, in the bounded hosts, and the toolbar has its layer", () => {
-    for (const host of ['deck', 'compact'] as const) {
-      const { screen, dispose } = around(
-        host,
-        () => m$topToolbar(ScrollView(Text('x')), TopToolbar('Settings')) as never,
-      );
-      const mask = resolve(sheet, viewportOf(screen), '--bl-foreground-top-mask') ?? '';
-      expect(mask).toContain('var(--bl-reading-top, 0px)');
-      expect(resolve(sheet, toolbarOf(screen), 'content', 'before')).toBe('""');
-      dispose();
-      const none = around(
-        host,
-        () =>
-          m$scrollEdge(m$topToolbar(ScrollView(Text('x')), TopToolbar('Chat')), 'none') as never,
-      );
-      expect(resolve(sheet, viewportOf(none.screen), '--bl-foreground-top-mask')).toBe(
-        'linear-gradient(#000,#000)',
-      );
-      expect(resolve(sheet, toolbarOf(none.screen), 'content', 'before')).toBeUndefined();
-      none.dispose();
     }
   });
 });
