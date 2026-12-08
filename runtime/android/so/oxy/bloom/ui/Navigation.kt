@@ -48,6 +48,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -117,9 +118,12 @@ fun interface RouteTable {
  * A tab of a `NavigationStack`: its route, title and icon name. `out T`: a tab of one case (`Route.Notifications`, a subtype of the sealed `Route` an enum
  * with associated values becomes) is a tab of the route type, so `Tab(route: Route.notifications, …).badge(.dot)` fits the stack's `[Tab<Route>]` beside the others.
  */
-class Tab<out T>(val route: T, val title: String, val icon: String, val marker: TabBadge? = null) {
+class Tab<out T>(val route: T, val title: String, val icon: String, val marker: TabBadge? = null, val action: (() -> Unit)? = null) {
   /** `Tab(...).badge(.dot)`: the tab with a badge on it (`null` takes it off). */
-  fun badge(badge: TabBadge?): Tab<T> = Tab(route, title, icon, badge)
+  fun badge(badge: TabBadge?): Tab<T> = Tab(route, title, icon, badge, action)
+
+  /** `Tab(...).onSelect { }`: a press runs [action] instead of selecting the tab (a signed-out reader's Profile opens the sign-in in place). */
+  fun onSelect(action: () -> Unit): Tab<T> = Tab(route, title, icon, marker, action)
 }
 
 /** A screen on the stack: its route, the key its saved state is held by, and how far it is out. */
@@ -163,11 +167,28 @@ internal class Ahead(val route: Any, val historyKey: String, val sheet: Boolean)
 @Stable
 class Navigator internal constructor(
   internal val root: Any,
-  internal val tabs: List<Tab<*>>,
+  tabs: List<Tab<*>>,
   internal val sheetRoutes: List<Any>,
   internal val panel: PanelHost? = null,
 ) {
+  /** The tabs as the app last drew them: a tab's route may carry values and change (the reader's own profile once the session says who it is). */
+  internal var tabs by mutableStateOf(tabs)
   internal var selected by mutableStateOf<Any>(tabs.firstOrNull()?.route ?: root)
+
+  /**
+   * The tabs the stack is drawn with now: a tab whose route changed in its place is that route, and stays selected if it was (`Tab(route:
+   * Route.profile(handle: me))` once `me` is known).
+   */
+  internal fun updateTabs(now: List<Tab<*>>) {
+    val before = tabs
+    if (before.map { it.route } == now.map { it.route }) {
+      tabs = now
+      return
+    }
+    val at = before.indexOfFirst { it.route == selected }
+    tabs = now
+    if (at >= 0 && at < now.size) selected = now[at].route!!
+  }
 
   /** The screen at the foot of the stack: the root, or (a panel that starts from a `source`) the route that path names. */
   internal var base by mutableStateOf<Any>(root)
@@ -603,6 +624,8 @@ fun <T : Any> NavigationStack(
     }
   }
   nav.scope = scope
+  // The tabs as drawn now: a tab's route that changed (the reader's own profile once known) replaces the one the stack started with.
+  SideEffect { nav.updateTabs(tabs) }
   DisposableEffect(nav) {
     nav.attached = true
     if (host == null) {
@@ -896,7 +919,10 @@ private fun <T : Any> TabPages(
       FloatingBottomBar(
         items = items,
         selected = tabs.indexOfFirst { it.route == nav.selected },
-        onSelect = { index -> nav.push(tabs[index].route) },
+        onSelect = { index ->
+          val action = tabs[index].action
+          if (action != null) action() else nav.push(tabs[index].route)
+        },
         action = bar,
         appearance = tabBarStyle,
         modifier = Modifier.align(Alignment.BottomCenter),
