@@ -4108,6 +4108,10 @@ impl<'a> Emitter<'a> {
                     self.alias(name, &subject);
                     return Frag::of(format!("{subject} != null"));
                 }
+                // `if let _ = optional`: whether it holds a value (it was always true).
+                if pattern.kind == PatternKind::Wildcard && unwrapped(&value_ty) {
+                    return Frag::of(format!("{subject} != null"));
+                }
                 let tests = self.pattern_test(pattern, &subject);
                 Frag::of(if tests.is_empty() { "true".to_string() } else { tests.join(" && ") })
             }
@@ -4148,6 +4152,10 @@ impl<'a> Emitter<'a> {
                     && unwrapped(&value_ty)
                 {
                     self.alias(bound, &name);
+                    set.s(" != null");
+                    return set;
+                }
+                if unwraps && pattern.kind == PatternKind::Wildcard && unwrapped(&value_ty) {
                     set.s(" != null");
                     return set;
                 }

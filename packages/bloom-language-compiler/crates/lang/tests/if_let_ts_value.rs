@@ -48,3 +48,13 @@ fn a_later_clause_of_a_ts_optional_read_tests_it() {
     assert!(code.contains("panel?.destination) != null"), "{code}");
     assert!(!code.contains(", true)"), "{code}");
 }
+
+/// `if let _ = optional` tests whether it holds a value, alone or after another clause (it was `if (true)`).
+#[test]
+fn an_if_let_wildcard_tests_the_optional() {
+    let source = "func found(_ a: String?, _ b: Int?) -> String {\n  if let _ = a { return \"a\" }\n  if b != none, let _ = a { return \"both\" }\n  return \"none\"\n}\n";
+    let out = compile(source, "Wildcard.bloom", &Options::default());
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(!out.code.contains("if (true)"), "{}", out.code);
+    assert!(out.code.contains("a != null"), "{}", out.code);
+}

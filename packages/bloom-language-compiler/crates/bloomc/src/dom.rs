@@ -316,6 +316,19 @@ pub(super) fn compile_graph(
             }
             let rel = file.strip_prefix(&base).unwrap_or(file);
             write(&out.join(format!("{}.ts", rel.to_string_lossy())), &output.code)?;
+            // A file with platform alternatives is imported by its base name (`./Where`, which Metro resolves
+            // by platform): its module there re-exports the one built here, so Bun and the bundler find it.
+            if let Some(stem) =
+                file.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(".bloom"))
+            {
+                let alternative = ["web", "native"]
+                    .iter()
+                    .any(|p| file.with_file_name(format!("{stem}.{p}.bloom")).is_file());
+                if alternative {
+                    let shim = rel.with_file_name(format!("{stem}.ts"));
+                    write(&out.join(shim), &format!("export * from './{stem}.bloom';\n"))?;
+                }
+            }
             for dep in output.dependencies {
                 let dep = if dep.is_absolute() {
                     dep
