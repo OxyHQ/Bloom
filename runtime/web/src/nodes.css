@@ -6243,8 +6243,13 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
   font: inherit;
   cursor: pointer;
 }
-.bl-action:active {
+.bl-action:active:not(:disabled) {
   background: var(--bl-act-wash);
+}
+/* `.loading()`: the spinner in the glyph's place, in the resting colour, taking no press. */
+.bl-action[aria-busy] {
+  color: var(--muted-foreground);
+  cursor: default;
 }
 .bl-action:focus-visible {
   outline: 2px solid var(--ring);

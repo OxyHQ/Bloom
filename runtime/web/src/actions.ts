@@ -7,6 +7,7 @@
 
 import { bind, type Child, el, insert } from './core';
 import { Icon, type BloomElement } from './nodes';
+import { spinnerGlyph } from './spinner';
 import { $r, $signal, $v, effect, type Value } from './reactive';
 
 function own(e: BloomElement, handlers: Record<string, (...args: never[]) => void>): BloomElement {
@@ -90,6 +91,9 @@ function reducedMotion(): boolean {
  * turns the action on; `.rollCount()` rolls the count from the value it had at the press to the one the press brought (a rising count
  * enters from below, a falling one from above). Neither plays for a change no press made (a refetch, a recycled row), nor under reduced
  * motion. `EngagementAction`'s `popOnActivate` and `rollCount`.
+ *
+ * `.loading(busy)` draws Bloom's spinner (16, in the resting colour) in the glyph's place and takes no press while it is busy
+ * (`EngagementAction`'s `busy`: a translation being asked for).
  */
 export function Action(
   glyph: Value<string>,
@@ -112,7 +116,9 @@ export function Action(
   let press: { off: boolean; count: number | null; label: string | null } | null = null;
   /** The count's text as drawn (`null` while no count shows). */
   let drawn: string | null = null;
-  icon.appendChild(Icon($r(() => (active() && filled() ? filled()! : $v(glyph)))));
+  const glyphIcon = Icon($r(() => (active() && filled() ? filled()! : $v(glyph))));
+  icon.appendChild(glyphIcon);
+  let busy = false;
   bind(label, (l) => e.setAttribute('aria-label', l));
   if (count !== undefined) bind(count, (c) => setAmount(c ?? null));
   const roll = (from: string, to: string, up: boolean) => {
@@ -151,6 +157,7 @@ export function Action(
   effect(draw);
   let handler: (() => unknown) | null | undefined;
   e.addEventListener('click', () => {
+    if (busy) return;
     press = pops || rolls ? { off: !active(), count: amount(), label: drawn } : null;
     if (handler) void handler();
   });
@@ -172,6 +179,13 @@ export function Action(
         if (!rolls) press = null;
       }),
     activeIcon: (v: Value<string>) => bind(v, (p) => setFilled(p)),
+    loading: (v: Value<boolean> = true) =>
+      bind(v, (on) => {
+        busy = !!on;
+        e.toggleAttribute('aria-busy', busy);
+        (e as HTMLButtonElement).disabled = busy;
+        icon.replaceChildren(busy ? spinnerGlyph(16) : glyphIcon);
+      }),
     popOnActivate: (v: Value<boolean> = true) =>
       bind(v, (on) => {
         pops = !!on;

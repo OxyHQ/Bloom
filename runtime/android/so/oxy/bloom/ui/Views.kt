@@ -2022,6 +2022,7 @@ private fun popScale(t: Float): Float = when {
  * One engagement action (Bloom's `EngagementAction`): a glyph, its count, its active state and tone.
  * [popOnActivate] pops the glyph when a press turns the action on; [rollCount] rolls the count from the
  * value it had at the press to the one the press brought. Neither plays for a change no press made.
+ * [loading] draws Bloom's spinner (16, in the resting colour) in the glyph's place and takes no press.
  */
 @Composable
 fun Action(
@@ -2032,6 +2033,7 @@ fun Action(
   tint: Tone = Tone.primary,
   popOnActivate: Boolean = false,
   rollCount: Boolean = false,
+  loading: Boolean = false,
   onPress: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
@@ -2059,7 +2061,7 @@ fun Action(
   val body = modifier
     .clip(RoundedCornerShape(50))
     .background(if (pressed) wash else Color.Transparent)
-    .clickable(interactionSource = interaction, indication = null) {
+    .clickable(interactionSource = interaction, indication = null, enabled = !loading) {
       pressedOn = !active
       if (rollCount) pressedText = shown?.let(format)
       onPress?.invoke()
@@ -2067,16 +2069,20 @@ fun Action(
     .semantics { contentDescription = label }
   val glyphBox: @Composable () -> Unit = {
     Box(Modifier.size(look.icon.dp), contentAlignment = Alignment.Center) {
-      val t = pop.value
-      if (t < 1f) {
-        // The ring bursts from 0.4 to 1.6 and fades from 0.6.
-        Canvas(Modifier.size(look.icon.dp)) {
-          val r = size.minDimension / 2 * (0.4f + 1.2f * t)
-          drawCircle(color, radius = r, alpha = 0.6f * (1f - t), style = Stroke(width = 2.dp.toPx()))
+      if (loading) {
+        SpinnerIcon(size = 16.dp, tint = if (look.onImage) Color.White else Colors.muted)
+      } else {
+        val t = pop.value
+        if (t < 1f) {
+          // The ring bursts from 0.4 to 1.6 and fades from 0.6.
+          Canvas(Modifier.size(look.icon.dp)) {
+            val r = size.minDimension / 2 * (0.4f + 1.2f * t)
+            drawCircle(color, radius = r, alpha = 0.6f * (1f - t), style = Stroke(width = 2.dp.toPx()))
+          }
         }
+        val scale = if (t < 1f) popScale(t) else 1f
+        Icon(glyph, look.icon, color, Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
       }
-      val scale = if (t < 1f) popScale(t) else 1f
-      Icon(glyph, look.icon, color, Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
     }
   }
   val countView: @Composable () -> Unit = {

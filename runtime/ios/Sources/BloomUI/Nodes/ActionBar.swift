@@ -64,6 +64,7 @@ public struct Action: View {
   var tone: Tokens.EngagementTone = .primary
   var pops = false
   var rolls = false
+  var busy = false
   var press: (@MainActor () -> Void)? = nil
   @Environment(\.bloomPalette) private var palette
   @Environment(\.bloomCountFormat) private var format
@@ -82,8 +83,13 @@ public struct Action: View {
   public var body: some View {
     let ink = isActive ? palette.color("\(tone.rawValue)SubtleForeground") : palette.color(.muted)
     let content = SwiftUI.HStack(spacing: 4) {
-      Icon(glyph).size(.md)
-        .modifier(PopEffect(t: pop, ring: ink))
+      if busy {
+        // `.loading()`: Bloom's spinner, 16, in the resting colour, in the glyph's place.
+        SpinnerIcon().size(16).tint(BloomColor(.muted)).frame(width: 20, height: 20)
+      } else {
+        Icon(glyph).size(.md)
+          .modifier(PopEffect(t: pop, ring: ink))
+      }
       if let number, number != 0 {
         // The count rolls as it changes (the new value in, the old one out: motion's `roll`).
         SwiftUI.Text(verbatim: format?(number) ?? Self.compact(number))
@@ -98,6 +104,7 @@ public struct Action: View {
     .padding(.vertical, 2)
     return content
       .bloomPress(.flat, in: Capsule(), haptic: .tap, pressedFill: "\(tone.rawValue)Subtle") {
+        if busy { return }
         pressedOn = !isActive
         pressedCount = rolls ? number : nil
         press?()
@@ -134,6 +141,8 @@ public struct Action: View {
   public func popOnActivate(_ on: Bool = true) -> Action { var a = self; a.pops = on; return a }
   /// `.rollCount()`: the count rolls to the value a press brought (`EngagementAction`'s `rollCount`).
   public func rollCount(_ on: Bool = true) -> Action { var a = self; a.rolls = on; return a }
+  /// `.loading(busy)`: the spinner in the glyph's place, and no press (`EngagementAction`'s `busy`).
+  public func loading(_ on: Bool = true) -> Action { var a = self; a.busy = on; return a }
   /// `.onPress { … }` on an action: its press, with its paint and haptic.
   public func bloomOnPress(_ action: @escaping @MainActor () -> Void) -> Action { var a = self; a.press = action; return a }
 }

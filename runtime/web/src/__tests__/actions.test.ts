@@ -14,6 +14,7 @@ import {
   m$axis,
   m$count,
   m$countFormat,
+  m$loading,
   m$onPress,
   m$popOnActivate,
   m$rollCount,
@@ -172,6 +173,30 @@ describe('Action', () => {
     await Promise.resolve();
     expect(a.classList.contains('bl-action-on')).toBe(true);
     expect(a.classList.contains('bl-action-pop')).toBe(false);
+    dispose();
+  });
+
+  it('spins in the glyph\'s place while it is busy, and takes no press', async () => {
+    const press = jest.fn();
+    const [busy, setBusy] = $signal(true);
+    const { host, dispose } = mounted(() =>
+      m$onPress(
+        m$loading(
+          Action('M0 0', 'Translate'),
+          $r(() => busy()),
+        ),
+        press,
+      ),
+    );
+    const a = host.querySelector('.bl-action') as HTMLButtonElement;
+    expect(a.getAttribute('aria-busy')).toBe('');
+    expect(a.querySelector('.bl-action-glyph path')?.getAttribute('d')).not.toBe('M0 0');
+    a.click();
+    expect(press).not.toHaveBeenCalled();
+    setBusy(false);
+    await Promise.resolve();
+    expect(a.hasAttribute('aria-busy')).toBe(false);
+    expect(a.querySelector('.bl-action-glyph path')!.getAttribute('d')).toBe('M0 0');
     dispose();
   });
 

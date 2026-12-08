@@ -3036,7 +3036,7 @@
     },
     "action": {
       "constructors": ["Action"],
-      "modifiers": ["count", "active", "tint", "popOnActivate", "rollCount"],
+      "modifiers": ["count", "active", "tint", "popOnActivate", "rollCount", "loading"],
       "tint": "engagementTone"
     },
     "deckRow": {
