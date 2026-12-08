@@ -338,7 +338,7 @@ export function renderBloomThemeKotlin(): string {
     '',
     'object BloomPresets {',
     `  val names: List<String> = listOf(${APP_COLOR_NAMES.map((n) => `"${n}"`).join(', ')})`,
-    "  /** The presets only the account whose handle is their name may wear (`HANDLE_COLOR_NAMES`). */",
+    '  /** The presets only the account whose handle is their name may wear (`HANDLE_COLOR_NAMES`). */',
     `  val handleNames: List<String> = listOf(${HANDLE_COLOR_NAMES.map((n) => `"${n}"`).join(', ')})`,
     '  /** The presets sold with a subscription (`PREMIUM_COLOR_NAMES`). */',
     `  val premiumNames: List<String> = listOf(${PREMIUM_COLOR_NAMES.map((n) => `"${n}"`).join(', ')})`,

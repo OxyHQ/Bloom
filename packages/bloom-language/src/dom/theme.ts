@@ -153,7 +153,8 @@ function screenHost(view: HTMLElement): HTMLElement | null {
     const parent = top.parentElement;
     if (!parent) return null;
     if (parent.classList.contains('bl-top-toolbar-screen')) return parent;
-    if (!parent.classList.contains('bl-top-toolbar-viewport') && parent.children.length !== 1) return null;
+    if (!parent.classList.contains('bl-top-toolbar-viewport') && parent.children.length !== 1)
+      return null;
     top = parent;
   }
 }
@@ -245,7 +246,11 @@ export function startClaim(view: HTMLElement): void {
 }
 
 /** Sets one part of the view's claim (`undefined` takes it back). */
-export function claimColour(view: HTMLElement, part: 'preset' | 'seed', value: string | undefined): void {
+export function claimColour(
+  view: HTMLElement,
+  part: 'preset' | 'seed',
+  value: string | undefined,
+): void {
   const claim = claimOf.get(view);
   if (!claim) return;
   claim[part] = value;

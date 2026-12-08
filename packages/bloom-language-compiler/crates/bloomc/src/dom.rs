@@ -21,6 +21,7 @@ use bloom_lang::package::TargetKind;
 
 use crate::build::report;
 use crate::project::Package;
+use crate::site::{Site, escape};
 
 /// What a module that reaches React gets in its place: a bundle that contains it fails the build.
 const NO_REACT: &str = "React reached the DOM build";
@@ -131,24 +132,32 @@ pub fn normalize_base(base: &str) -> String {
 }
 
 /// The page that starts an app: its stylesheet and its entry at the base (an address a deep route like `/agents/p2` resolves
-/// to the same file), and, when the entry does not start, a message where a blank page would be.
+/// to the same file), and, when the entry does not start, a message where a blank page would be. The build writes it with its font
+/// faces ([`index_html_for`]).
+#[cfg(test)]
+pub fn index_html(site: &Site) -> String {
+    index_html_for(site, "")
+}
+
 /// The same page for a stylesheet that starts with `stylesheet`'s font faces: its text face is preloaded with it.
-pub(crate) fn index_html_for(title: &str, base: &str, stylesheet: &str) -> String {
+pub(crate) fn index_html_for(site: &Site, stylesheet: &str) -> String {
     let entry = format!(
         "{}<script type=\"module\" src=\"{}entry.js\"></script>",
-        text_face_preload(base, stylesheet),
-        normalize_base(base)
+        text_face_preload(&site.base, stylesheet),
+        site.base
     );
-    index_html_with(title, base, &entry)
+    index_html_with(site, &entry)
 }
 
 /// [`index_html`] with `scripts` where the entry's `<script>` is (`bloom dev web`'s, which loads the
 /// page's modules one by one).
-pub(crate) fn index_html_with(title: &str, base: &str, scripts: &str) -> String {
-    let title = title.replace('<', "&lt;");
-    let base = normalize_base(base);
+pub(crate) fn index_html_with(site: &Site, scripts: &str) -> String {
+    let title = escape(&site.title);
+    let base = &site.base;
+    let lang = escape(&site.lang);
+    let head = site.head();
     format!(
-        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><base href=\"{base}\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><title>{title}</title>\n<link rel=\"stylesheet\" href=\"{base}bloom.css\"><script>{BOOT_GUARD}</script>{scripts}</head><body><div id=\"bloom-connection\" role=\"status\" aria-live=\"polite\" aria-atomic=\"true\"></div><div id=\"root\"></div><noscript>This app needs JavaScript.</noscript></body></html>\n"
+        "<!doctype html>\n<html lang=\"{lang}\"><head><meta charset=\"utf-8\"><base href=\"{base}\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><title>{title}</title>\n{head}<link rel=\"stylesheet\" href=\"{base}bloom.css\"><script>{BOOT_GUARD}</script>{scripts}</head><body><div id=\"bloom-connection\" role=\"status\" aria-live=\"polite\" aria-atomic=\"true\"></div><div id=\"root\"></div><noscript>This app needs JavaScript.</noscript></body></html>\n"
     )
 }
 
@@ -156,7 +165,11 @@ pub(crate) fn index_html_with(title: &str, base: &str, scripts: &str) -> String 
 /// browser asks for the file with the page (not once the first text is laid out) and the words are never drawn in a fallback face and then moved.
 pub(crate) fn text_face_preload(base: &str, stylesheet: &str) -> String {
     let base = normalize_base(base);
-    let Some(rule) = stylesheet.lines().take_while(|l| l.starts_with("@font-face")).find(|l| l.contains("font-family:Inter;")) else {
+    let Some(rule) = stylesheet
+        .lines()
+        .take_while(|l| l.starts_with("@font-face"))
+        .find(|l| l.contains("font-family:Inter;"))
+    else {
         return String::new();
     };
     let Some(url) = rule.split("url(").nth(1).and_then(|r| r.split(')').next()) else { return String::new() };
@@ -519,7 +532,11 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
     }
     let chrome = APPLICATION_CSS;
     write(&dist.join("bloom.css"), &format!("{faces}{css}{chrome}"))?;
-    write(&dist.join("index.html"), &index_html_for(&package.manifest.name, &options.base, &faces))?;
+    // The site's own files (`public/` as it is, then the manifest and the icons, a file of `public/` winning), and the page whose head
+    // says what `App(…)` gives.
+    let site = Site::of(root, &package.manifest.name, app, &options.base, css)?;
+    site.write(root, &dist)?;
+    write(&dist.join("index.html"), &index_html_for(&site, &faces))?;
     println!("bloom: web build (DOM renderer) in {}", crate::build::shown(&dist));
     Ok(true)
 }
@@ -788,7 +805,7 @@ mod tests {
     /// the stylesheet every page keeps, whatever it draws, says what a toolbar at the window's top owes and where it owes none.
     #[test]
     fn the_page_reaches_under_the_cut_out_and_the_stylesheet_keeps_what_a_toolbar_owes() {
-        let page = index_html_for("Gemies", "/", "");
+        let page = index_html(&Site::plain("Gemies", "/"));
         assert!(page.contains("viewport-fit=cover"), "{page}");
         let kept = super::prune_stylesheet(bloom_lang::dom_runtime::stylesheet(), "");
         for rule in [
@@ -806,7 +823,7 @@ mod tests {
     /// only where a stylesheet names it.
     #[test]
     fn the_page_loads_its_files_from_the_base_so_a_deep_route_finds_them() {
-        let page = index_html_for("Gemies", "/", "");
+        let page = index_html(&Site::plain("Gemies", "/"));
         // Absolute to the base: `/agents/p2` asks for `/bloom.css`, not `/agents/bloom.css`.
         assert!(page.contains("<base href=\"/\">"), "{page}");
         assert!(page.contains("href=\"/bloom.css\""), "{page}");
@@ -819,7 +836,7 @@ mod tests {
             "the guard is set before the entry loads"
         );
         // Under a subpath, every file is under it.
-        let nested = index_html_for("Gemies", "app/v2", "");
+        let nested = index_html(&Site::plain("Gemies", "app/v2"));
         assert!(
             nested.contains("<base href=\"/app/v2/\">")
                 && nested.contains("href=\"/app/v2/bloom.css\"")
@@ -831,6 +848,33 @@ mod tests {
         assert_eq!(normalize_base("/x/y/"), "/x/y/");
     }
 
+    /// The page's head, in order: the charset, the base, the viewport, the title, the site's tags, the stylesheet, the guard.
+    #[test]
+    fn the_page_head_is_the_titles_then_the_sites_tags_then_the_stylesheet() {
+        let mut site = Site::plain("Mention", "/");
+        site.title = "Mention: a network <for you>".into();
+        site.lang = "es".into();
+        site.description = Some("Say it.".into());
+        let page = index_html(&site);
+        let head = page.split("<script>").next().unwrap();
+        let expected = concat!(
+            "<!doctype html>\n<html lang=\"es\"><head><meta charset=\"utf-8\"><base href=\"/\">",
+            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">",
+            "<title>Mention: a network &lt;for you&gt;</title>\n",
+            "<meta name=\"description\" content=\"Say it.\">\n",
+        );
+        assert!(head.starts_with(expected), "{head}");
+        let at = |needle: &str| head.find(needle).unwrap_or_else(|| panic!("{needle} in {head}"));
+        assert!(at("name=\"theme-color\"") < at("rel=\"manifest\""));
+        assert!(at("rel=\"manifest\"") < at("og:title"));
+        assert!(at("twitter:card") < at("rel=\"stylesheet\" href=\"/bloom.css\""));
+        // The app's name is the site's; the title says more.
+        assert!(
+            head.contains("og:site_name\" content=\"Mention\"")
+                && head.contains("og:title\" content=\"Mention: a network &lt;for you&gt;\"")
+        );
+    }
+
     #[test]
     fn a_page_has_blooms_own_fonts_with_nothing_installed_beside_the_package() {
         // A package with no `node_modules` and no `App(fonts:)` (a pure Bloom package) still draws in Bloom's faces: the compiler carries them.
@@ -840,10 +884,15 @@ mod tests {
         std::fs::create_dir_all(&dist).unwrap();
         let faces = font_faces(&root, &[], ".x{font-family:BlomusModernus}", &dist).unwrap();
         assert!(
-            faces.contains("font-family:Inter;src:url(InterVariable.woff2) format('woff2');font-weight:100 900"),
+            faces.contains(
+                "font-family:Inter;src:url(InterVariable.woff2) format('woff2');font-weight:100 900"
+            ),
             "{faces}"
         );
-        assert!(faces.contains("font-family:BlomusModernus;src:url(BlomusModernus-Regular.woff2)"), "{faces}");
+        assert!(
+            faces.contains("font-family:BlomusModernus;src:url(BlomusModernus-Regular.woff2)"),
+            "{faces}"
+        );
         assert!(faces.contains("url(BlomusModernus-Bold.woff2) format('woff2');font-weight:700"), "{faces}");
         for file in ["InterVariable.woff2", "BlomusModernus-Regular.woff2", "BlomusModernus-Bold.woff2"] {
             let bytes = std::fs::read(dist.join(file)).unwrap();

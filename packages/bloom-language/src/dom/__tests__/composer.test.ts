@@ -181,8 +181,6 @@ describe.each(['chat', 'pill'])('the composer bar geometry, %s layout', (layout)
     try {
       await Promise.resolve();
       // The chat's islands: the action is a circle of the capsule's height (`islandEdge`, 52), the pill's own controls `controlEdge`.
-
-      // The chat layout is the pill taken apart (the islands): its action is the pill's end cap, `islandEdge` high.
       const expected = layout === 'chat' ? islandEdge : controlEdge;
       const [microphone] = Array.from(document.querySelectorAll('button'));
       expect(microphone?.getAttribute('aria-label')).toBe('Voice message');
@@ -205,7 +203,6 @@ it('derives the outside disc from the control and the capsule inset', () => {
   expect(outerDiscEdge).toBe(outerDiscSize);
   expect(controlEdge).toBe(controlSize);
 });
-
 
 it('stays open while a menu of its own holds the focus, hands its openness to the composer that replaces it, and folds on Escape', async () => {
   const tick = () => new Promise((resolve) => setTimeout(resolve, 80));

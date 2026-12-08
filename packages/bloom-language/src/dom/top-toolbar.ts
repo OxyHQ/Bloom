@@ -34,14 +34,18 @@ export function TopToolbar(title?: Child): BloomElement {
   heading.setAttribute('role', 'heading');
   heading.setAttribute('aria-level', '1');
   // The title's text is its own element: a capsule is drawn round the text, and a visual (an avatar) sits over or beside it.
+  // Inside it the name, and under the name the second line (`.subtitle`): a status that changes ("Typing…") or a handle, which opens and closes
+  // in height and is a polite live region. A change of it touches that line's text and nothing else of the bar.
   const text = el('span', 'bl-top-toolbar-title-text');
-  // The title is a line of it and the subtitle (`.subtitle`: a handle, a state) another, under it and in the same capsule.
-  const line = el('span', 'bl-top-toolbar-title-line');
-  const subtitle = el('span', 'bl-top-toolbar-subtitle');
-  subtitle.hidden = true;
-  text.append(line, subtitle);
+  const name = el('span', 'bl-top-toolbar-title-name');
+  const subtitle = el('span', 'bl-top-toolbar-title-subtitle');
+  const subtitleLine = el('span', 'bl-top-toolbar-title-subtitle-line');
+  subtitle.setAttribute('aria-live', 'polite');
+  subtitle.setAttribute('aria-hidden', 'true');
+  subtitle.appendChild(subtitleLine);
+  text.append(name, subtitle);
   heading.appendChild(text);
-  insert(line, title);
+  insert(name, title);
   row.append(leading, heading, trailing);
   topToolbar.appendChild(row);
   // A toolbar with nothing in it (no control, no title, no visual: a docked sidebar's screen has no menu button) draws no veil, blur or fade:
@@ -50,16 +54,19 @@ export function TopToolbar(title?: Child): BloomElement {
     const sync = () => {
       const empty =
         !row.querySelector('button, a, input, [role="button"], .bl-top-toolbar-visual') &&
-        !(text.textContent ?? '').trim();
+        !(name.textContent ?? '').trim();
       topToolbar.toggleAttribute('data-empty', empty);
       // What the screen's toolbar has to draw: nothing, only Back (the one the navigator gives a pushed screen) or something of its own. A view that
       // wraps another screen's view does not stack its toolbar on it: one of the two is the screen (`nodes.css`, one screen, one chrome).
       const own =
-        (text.textContent ?? '').trim() !== '' ||
+        (name.textContent ?? '').trim() !== '' ||
         row.querySelector(
           'button:not(.bl-top-toolbar-back), a, input, [role="button"], .bl-top-toolbar-visual',
         ) !== null;
-      topToolbar.parentElement?.setAttribute('data-toolbar', empty ? 'none' : own ? 'content' : 'back');
+      topToolbar.parentElement?.setAttribute(
+        'data-toolbar',
+        empty ? 'none' : own ? 'content' : 'back',
+      );
     };
     const watch = new MutationObserver(sync);
     watch.observe(row, { childList: true, subtree: true, characterData: true });
@@ -72,20 +79,33 @@ export function TopToolbar(title?: Child): BloomElement {
   let stopMeasuring: (() => void) | undefined;
   topToolbar.$own = {
     title: (value: Child) => {
-      line.replaceChildren();
-      insert(line, value);
+      name.replaceChildren();
+      insert(name, value);
     },
-    subtitle: (v: Value<string | null | undefined>) =>
+    // `.subtitle(text)`: the line under the name, in the capsule. A string (or a getter of one) opens it and sets its text; none closes it, the
+    // last text staying until it has left. A view is drawn there as it is.
+    subtitle: (v: Value<Child | undefined>) =>
       bind(v, (value) => {
-        subtitle.textContent = value ?? '';
-        subtitle.hidden = !value;
+        if (value === undefined || value === null || value === '') {
+          subtitle.removeAttribute('data-open');
+          subtitle.setAttribute('aria-hidden', 'true');
+          return;
+        }
+        if (typeof value === 'string') subtitleLine.textContent = value;
+        else {
+          subtitleLine.replaceChildren();
+          insert(subtitleLine, value);
+        }
+        subtitle.setAttribute('data-open', '');
+        subtitle.removeAttribute('aria-hidden');
       }),
     // `.frame(maxWidth: mainWidth)`: the bar is as wide as the column under it and sits in the middle of the scroller, so its title is centred on the
     // column (a screen whose scroller is the window's width has a centred column), not on the window. Content, toolbar and composer name the same width.
     frame: (v: Value<{ maxWidth?: string | number }>) =>
       bind(v, (f) => {
         const max = typeof f === 'object' && f !== null ? f.maxWidth : undefined;
-        row.style.maxWidth = max === undefined ? '' : typeof max === 'number' ? `${max}px` : String(max);
+        row.style.maxWidth =
+          max === undefined ? '' : typeof max === 'number' ? `${max}px` : String(max);
         row.style.marginInline = max === undefined ? '' : 'auto';
         row.style.boxSizing = max === undefined ? '' : 'border-box';
       }),
@@ -221,7 +241,10 @@ export function attachTopToolbar(node: Node, value: Child | true): BloomElement 
   // The placement is set on the content (`.topToolbarPlacement(.overlay)`), which a later modifier may have wrapped (`.underlay(…)` puts
   // the content in a box of its own): look through the wrapper, or the content would start under the toolbar's row instead of under it.
   if (node instanceof HTMLElement) {
-    const content = (node as BloomElement).$control instanceof HTMLElement ? (node as BloomElement).$control! : node;
+    const content =
+      (node as BloomElement).$control instanceof HTMLElement
+        ? (node as BloomElement).$control!
+        : node;
     const placement =
       node.dataset.topToolbarPlacement ?? (content as HTMLElement).dataset.topToolbarPlacement;
     if (placement) host.dataset.topToolbarPlacement = placement;

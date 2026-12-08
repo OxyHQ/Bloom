@@ -481,15 +481,23 @@ export function SuggestionStack(
   // In a box of its own (a bounded panel) it is the deck's.
   const own = () => /auto|scroll/.test(getComputedStyle(e).overflowY);
   const page = () =>
-    (own() ? e : (e.ownerDocument.scrollingElement ?? e.ownerDocument.documentElement)) as HTMLElement;
+    (own()
+      ? e
+      : (e.ownerDocument.scrollingElement ?? e.ownerDocument.documentElement)) as HTMLElement;
   const win = () => (own() ? e : (e.ownerDocument.defaultView ?? globalThis));
   const events = () => (own() ? e : e.ownerDocument);
   // Where the CSS snap puts the stage: its top less its scroll margin and the root's scroll padding (a toolbar's room).
   const stopTop = () => {
     const edge =
       (parseFloat(getComputedStyle(stage).scrollMarginTop) || 0) +
-      (parseFloat(getComputedStyle(own() ? e : e.ownerDocument.documentElement).scrollPaddingTop) || 0);
-    return stage.getBoundingClientRect().top - (own() ? e.getBoundingClientRect().top : 0) + page().scrollTop - edge;
+      (parseFloat(getComputedStyle(own() ? e : e.ownerDocument.documentElement).scrollPaddingTop) ||
+        0);
+    return (
+      stage.getBoundingClientRect().top -
+      (own() ? e.getBoundingClientRect().top : 0) +
+      page().scrollTop -
+      edge
+    );
   };
   // The opening is the browser's own smooth scroll: it runs off the main thread, ends on the CSS snap point (`nodes.css`) and takes no
   // script per frame; under `prefers-reduced-motion` it is instant. `gliding` holds the turns of a wheel that follow the first (a notch's

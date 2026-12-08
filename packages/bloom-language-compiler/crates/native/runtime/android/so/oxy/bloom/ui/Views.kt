@@ -40,7 +40,10 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListPrefetchStrategy
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -61,6 +64,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -337,9 +342,12 @@ fun ScrollArea(
   spacing: Dp = 0.dp,
   contentModifier: Modifier = Modifier,
   modifier: Modifier = Modifier,
+  // `.restorationKey("feed")`: the offset is kept under this key (saved with the screen's state, so it comes back with the screen
+  // and across a restart of the process), not under the call's place in the tree.
+  restorationKey: String? = null,
   content: @Composable () -> Unit,
 ) {
-  val state = rememberScrollState()
+  val state = rememberSaveable(key = restorationKey, saver = ScrollState.Saver) { ScrollState(0) }
   if (axis == Axis.horizontal) {
     Row(modifier.horizontalScroll(state).then(contentModifier), horizontalArrangement = Arrangement.spacedBy(spacing)) {
       content()
@@ -370,6 +378,8 @@ fun ScrollView(
   contentAlignment: HAlign = HAlign.leading,
   // `.contentGrows()`: the content is at least as tall as the scroll's own box (the web's `flex-grow`), so a short page still fills it.
   contentGrows: Boolean = false,
+  // `.restorationKey("feed")`: the offset is kept under this key, as for [ScrollArea].
+  restorationKey: String? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val across = when (contentAlignment) {
@@ -379,7 +389,7 @@ fun ScrollView(
   }
   // The screen's chrome (the floating top toolbar and bar) keeps its room at either end of the scroll.
   val chrome = LocalChromeInsets.current
-  val scrolled = rememberScrollState()
+  val scrolled = rememberSaveable(key = restorationKey, saver = ScrollState.Saver) { ScrollState(0) }
   // The screen's top toolbar reads the page's scroll (its `.scrollEdge`): the first scroll claims it.
   val offset = remember(scrolled) { ScrollOffset { scrolled.value.toFloat() } }
   SpeakForScreen(offset, null)
@@ -467,6 +477,8 @@ fun <T : Identifiable> VirtualList(
   onRefresh: (() -> Unit)? = null,
   paging: Boolean = false,
   position: so.oxy.bloom.std.Binding<String?>? = null,
+  // `.restorationKey("rows")`: the list's first visible row and its offset are kept under this key, as for [ScrollArea].
+  restorationKey: String? = null,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
   if (paging) {
@@ -475,7 +487,7 @@ fun <T : Identifiable> VirtualList(
   }
   if (onRefresh != null) {
     PullToRefresh(refreshing, onRefresh, modifier) {
-      VirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position = position, row = row)
+      VirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position = position, restorationKey = restorationKey, row = row)
     }
     return
   }
@@ -484,7 +496,7 @@ fun <T : Identifiable> VirtualList(
   // then, drawn as a column in the page's own scroll, with the chrome's room the page keeps.
   androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
     if (constraints.hasBoundedHeight) {
-      LazyVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position, row)
+      LazyVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position, restorationKey, row)
     } else {
       InlineVirtualList(items, headerContent, footerContent, emptyState, onEndReached, row)
     }
@@ -528,11 +540,23 @@ private fun <T : Identifiable> LazyVirtualList(
   endThreshold: Double,
   stickyIndices: List<Long>?,
   position: so.oxy.bloom.std.Binding<String?>?,
+  restorationKey: String?,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
   val prepareSidebar = LocalSidebarPreparation.current
   val prefetch = prepareSidebar?.let { remember(it) { SidebarListPrefetch(it) } }
-  val state = if (prefetch != null) rememberLazyListState(prefetchStrategy = prefetch) else rememberLazyListState()
+  val state = when {
+    // A keyed list: the first visible row and its offset are saved under the key (the state's own saver is the same two numbers).
+    restorationKey != null -> rememberSaveable(
+      key = restorationKey,
+      saver = listSaver<LazyListState, Int>(
+        save = { listOf(it.firstVisibleItemIndex, it.firstVisibleItemScrollOffset) },
+        restore = { LazyListState(it[0], it[1], prefetch ?: LazyListPrefetchStrategy()) },
+      ),
+    ) { LazyListState(0, 0, prefetch ?: LazyListPrefetchStrategy()) }
+    prefetch != null -> rememberLazyListState(prefetchStrategy = prefetch)
+    else -> rememberLazyListState()
+  }
   val sticky = remember(stickyIndices, items.size) {
     stickyIndices.orEmpty().map { it.toInt() }.filter { it in items.indices }.distinct().sorted()
   }

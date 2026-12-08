@@ -834,6 +834,8 @@ pub struct Checker<'o> {
     ts_namespaces: HashMap<String, Rc<ts::TsFile>>,
     /// The view being checked.
     view: Option<usize>,
+    /// The names of the view's `public func`s, its handle: a parent calls them from a handler, so they are no render functions.
+    handle_fns: HashSet<String>,
     /// The `async let`s not yet awaited: whether the call throws, and the scope depth.
     pending: HashMap<LocalId, (bool, usize)>,
     /// The outermost call of a view member's value may be a hook.
@@ -1087,6 +1089,7 @@ impl<'o> Checker<'o> {
             assoc_bounds: HashMap::default(),
             ts_namespaces: HashMap::default(),
             view: None,
+            handle_fns: HashSet::default(),
             pending: HashMap::default(),
             hook_allowed: false,
             modifier_decls: HashMap::default(),
@@ -2652,6 +2655,9 @@ impl<'o> Checker<'o> {
         }
         self.forwarded_handles(file);
         self.conformances(file);
+        for item in &file.items {
+            self.validatable_rules(item);
+        }
         // `var title = "a".uppercased()`: each such field's type, before anything reads it.
         self.infer_field_types(file, true);
         let mut screens = 0;
@@ -3157,7 +3163,10 @@ impl<'o> Checker<'o> {
                     if !matches!(ty, Ty::List(inner) if matches!(inner.as_ref(), Ty::Str)) {
                         report(
                             self,
-                            format!("`{}` of `{}` is a catch-all, so it is `[String]`", label.name, variant.name.name),
+                            format!(
+                                "`{}` of `{}` is a catch-all, so it is `[String]`",
+                                label.name, variant.name.name
+                            ),
                             "the rest of the path is its segments",
                         );
                     }
@@ -3207,7 +3216,9 @@ impl<'o> Checker<'o> {
             me.report(
                 Diagnostic::error("B0106", written.span, message)
                     .label(label.to_string())
-                    .help("write it as `@redirect(\"/\")` above a case of a `Routable` enum that has no values")
+                    .help(
+                        "write it as `@redirect(\"/\")` above a case of a `Routable` enum that has no values",
+                    )
                     .spec("45-enums-option-and-result"),
             );
         };
@@ -3220,7 +3231,9 @@ impl<'o> Checker<'o> {
             return;
         }
         let text = match &written.kind {
-            ExprKind::Str { parts, .. } if parts.iter().all(|p| matches!(p, StrPart::Text(_))) => plain_text(parts),
+            ExprKind::Str { parts, .. } if parts.iter().all(|p| matches!(p, StrPart::Text(_))) => {
+                plain_text(parts)
+            }
             _ => {
                 report(self, "a redirect is a string literal".to_string(), "not a plain string");
                 return;
@@ -3235,7 +3248,10 @@ impl<'o> Checker<'o> {
         if !variant.payload.is_empty() {
             report(
                 self,
-                format!("`{}` redirects, so it has no values: its address holds nothing the target could use", variant.name.name),
+                format!(
+                    "`{}` redirects, so it has no values: its address holds nothing the target could use",
+                    variant.name.name
+                ),
                 "a redirect has no values",
             );
         }
@@ -4161,7 +4177,10 @@ impl<'o> Checker<'o> {
             task: false,
             // A view's own function that returns something (`func panelContent() -> some View`, `func lookup() -> ApiAgent?`) is read where the body
             // calls it: what it reads of an `@Observable` model subscribes the view, as its body's reads do. One that returns nothing is a handler.
-            render: self.view.is_some() && !f.is_async && !matches!(self.resolve(&fn_ty.ret), Ty::Unit),
+            render: self.view.is_some()
+                && !f.is_async
+                && !self.handle_fns.contains(&f.name.name)
+                && !matches!(self.resolve(&fn_ty.ret), Ty::Unit),
             spawn: false,
             cleanup: false,
             throws: false,
@@ -4678,6 +4697,21 @@ impl<'o> Checker<'o> {
     }
 
     fn view_decl_in_scope(&mut self, index: usize, v: &ViewDecl) {
+        self.handle_fns = v
+            .surface
+            .as_deref()
+            .map(|surface| {
+                surface
+                    .members
+                    .iter()
+                    .filter(|m| m.visibility == Visibility::Public && !m.modifiers.is_static)
+                    .filter_map(|m| match &m.kind {
+                        TypeMemberKind::Func(f) => Some(f.name.name.clone()),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         self.push();
         self.frames.push(Frame {
             ret: Ty::View(None),
@@ -4890,9 +4924,14 @@ impl<'o> Checker<'o> {
     fn body_in_site(&mut self, block: &Block) {
         self.push();
         let mut views = 0;
+        let mut loops = None;
         for stmt in &block.stmts {
             match &stmt.kind {
                 StmtKind::Let(_) => self.stmt(stmt),
+                StmtKind::For(_) => {
+                    loops.get_or_insert(stmt.span);
+                    self.builder_line(stmt);
+                }
                 StmtKind::Expr(expr) => {
                     views += 1;
                     if views == 2 {
@@ -4911,12 +4950,17 @@ impl<'o> Checker<'o> {
             }
         }
         if views == 0 {
-            self.report(
-                Diagnostic::error("B0504", block.span, "this body draws nothing")
+            // A `for` draws its rows into a container; a body has no fragment form, so a body
+            // that is only one needs the container (`Group` has no box of its own).
+            let diagnostic = match loops {
+                Some(span) => Diagnostic::error("B0504", span, "a `for` alone is not a body")
+                    .label("its rows have no container")
+                    .help("put the loop in a container: `Group { for … { … } }` (it draws no box of its own, and nothing when the list is empty), or a `VStack`"),
+                None => Diagnostic::error("B0504", block.span, "this body draws nothing")
                     .label("no view here")
-                    .help("write the view the body draws: `body { Text(\"…\") }`")
-                    .spec("71-a-view"),
-            );
+                    .help("write the view the body draws: `body { Text(\"…\") }`"),
+            };
+            self.report(diagnostic.spec("71-a-view"));
         }
         self.pop();
     }
@@ -5306,6 +5350,63 @@ impl<'o> Checker<'o> {
                         .spec("10-modules-and-interop"),
                     );
                 }
+            }
+        }
+    }
+
+    /// `@Valid` is on a field of a `Validatable` type (B0839), and a field of one has it (B0838, a
+    /// warning: its constraints would never run, and a decode would report it as one opaque issue).
+    fn validatable_rules(&mut self, item: &Item) {
+        let ItemKind::Struct(s) = &item.kind else { return };
+        let Some(surface) = &s.surface else { return };
+        if !crate::validate::conforms(&surface.conformances) {
+            return;
+        }
+        for field in &s.fields {
+            let Some(member) = surface.members.iter().find(
+                |m| matches!(&m.kind, TypeMemberKind::Stored { name, .. } if name.name == field.name.name),
+            ) else {
+                continue;
+            };
+            let valid = member.modifiers.attrs.iter().find(|a| a.name.name == "Valid");
+            // What `@Valid` reads: the type itself, through `?`, `[T]` and `[String: T]`.
+            let mut inner = &field.ty;
+            while let TypeKind::Optional(e) | TypeKind::List(e) | TypeKind::Map(_, e) = &inner.kind {
+                inner = e;
+            }
+            let TypeKind::Named { name, args, .. } = &inner.kind else { continue };
+            if !args.is_empty() || crate::validate::is_plain_value(&name.name) {
+                continue;
+            }
+            let ty = self.resolve_type(inner);
+            if matches!(self.resolve(&ty), Ty::Unknown) {
+                continue;
+            }
+            match (valid, self.conforms(&ty, "Validatable")) {
+                (Some(attr), false) => self.report(
+                    Diagnostic::error(
+                        "B0839",
+                        attr.span,
+                        format!("`@Valid` checks a `Validatable` type; `{}` is not one", name.name),
+                    )
+                    .label("nothing to check")
+                    .help(format!("declare `{}: Validatable`, or remove `@Valid`", name.name))
+                    .spec("44-structs"),
+                ),
+                (None, true) => self.report(
+                    Diagnostic::warning(
+                        "B0838",
+                        field.name.span,
+                        format!(
+                            "`{}` holds a `Validatable` `{}` and nothing checks it",
+                            field.name.name, name.name
+                        ),
+                    )
+                    .label("its constraints do not run")
+                    .help(format!("write `@Valid` on `{}`", field.name.name))
+                    .spec("44-structs"),
+                ),
+                _ => {}
             }
         }
     }
@@ -9679,6 +9780,10 @@ impl<'o> Checker<'o> {
     }
 
     fn unknown_name(&mut self, span: Span, name: &str) {
+        if let Some(renamed) = crate::retired::node(name) {
+            self.report(crate::retired::diagnostic(name, renamed, span));
+            return;
+        }
         if self.overloaded.contains(name) {
             let shown = self.overloads_of(name).join("`, `");
             self.report(
@@ -11800,6 +11905,44 @@ impl<'o> Checker<'o> {
         Some(f.ret.clone())
     }
 
+    /// `items.count` of a TS value Bloom could not type: Swift's collection properties
+    /// (`count`, `isEmpty`, `first`, `last`) are `.length`, `.size` or a method call in
+    /// TS, and which one depends on a type Bloom cannot see, so it would emit the Swift name
+    /// as a TS field (`undefined` at run time, with no error). The TS field the name could be
+    /// is read with a subscript, `items["count"]`.
+    fn collection_property_of_foreign(&mut self, text: &str, name: &Ident) {
+        let (swift, ts) = match name.name.as_str() {
+            "count" => ("count", "`.length` of an array or a string, `.size` of a Map or a Set"),
+            "isEmpty" => {
+                ("isEmpty", "`.length === 0` of an array or a string, `.size === 0` of a Map or a Set")
+            }
+            "first" => ("first", "`[0]` of an array"),
+            "last" => ("last", "`.at(-1)` of an array"),
+            _ => return,
+        };
+        if text == BLOOM_LOCALE_TS {
+            return;
+        }
+        let shown = if text.is_empty() {
+            "a TS value Bloom could not type".to_string()
+        } else {
+            format!("a TS value Bloom could not type (`{text}`)")
+        };
+        self.report(
+            Diagnostic::error(
+                "B0601",
+                name.span,
+                format!("`.{swift}` of a `Foreign` value has no one TS meaning"),
+            )
+            .label(shown)
+            .help(format!(
+                "annotate the value first (`let items: [String] = …`) so Bloom writes the TS one ({ts}); \
+                 for a field of that name on a TS object, read it as `value[\"{swift}\"]`"
+            ))
+            .spec("47-the-foreign-boundary"),
+        );
+    }
+
     /// `value.name` on a value of type `ty`.
     fn member(&mut self, expr: &Expr, ty: &Ty, name: &Ident, object_span: Span) -> Ty {
         let mut resolved = self.resolve(ty);
@@ -11979,6 +12122,7 @@ impl<'o> Checker<'o> {
                 Ty::Str
             }
             (Ty::Foreign(text), _) => {
+                self.collection_property_of_foreign(text, name);
                 self.out.fields.insert(expr.id, FieldRes::Field);
                 foreign_field(text, &name.name)
             }

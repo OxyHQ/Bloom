@@ -10877,7 +10877,8 @@ export type NodeModifiers = {
     "contentView",
     "safeAreaInset",
     "safeAreaBar",
-    "stickyIndices"
+    "stickyIndices",
+    "restorationKey"
   ],
   "bottomSheet": [
     "glassID",
@@ -11218,7 +11219,8 @@ export type NodeModifiers = {
     "scrollDismissesKeyboard",
     "keyboardTaps",
     "safeAreaInset",
-    "safeAreaBar"
+    "safeAreaBar",
+    "restorationKey"
   ],
   "scrollSurface": [
     "padding",
@@ -28770,7 +28772,8 @@ export type NodeModifiers = {
     "buttonStyle",
     "modifier",
     "confirmationDialog",
-    "phases"
+    "phases",
+    "restorationKey"
   ],
   "aiChatShell": [
     "padding",

@@ -43,9 +43,16 @@ function nodes() {
   const xml = adb('shell', 'cat', '/sdcard/navigation-link.xml');
   const out = [];
   for (const m of xml.matchAll(/<node ([^>]*)>/g)) {
-    const attr = Object.fromEntries([...m[1].matchAll(/([\w-]+)="([^"]*)"/g)].map((a) => [a[1], a[2]]));
+    const attr = Object.fromEntries(
+      [...m[1].matchAll(/([\w-]+)="([^"]*)"/g)].map((a) => [a[1], a[2]]),
+    );
     const box = attr.bounds?.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
-    if (box) out.push({ text: attr.text || attr['content-desc'] || '', clickable: attr.clickable === 'true', box: box.slice(1).map(Number) });
+    if (box)
+      out.push({
+        text: attr.text || attr['content-desc'] || '',
+        clickable: attr.clickable === 'true',
+        box: box.slice(1).map(Number),
+      });
   }
   return out;
 }
@@ -57,38 +64,66 @@ const check = (ok, what) => {
 const tap = async (label) => {
   const n = nodes().find((x) => x.text === label);
   if (!n) throw new Error(`no ${label}`);
-  adb('shell', 'input', 'tap', String(Math.round((n.box[0] + n.box[2]) / 2)), String(Math.round((n.box[1] + n.box[3]) / 2)));
+  adb(
+    'shell',
+    'input',
+    'tap',
+    String(Math.round((n.box[0] + n.box[2]) / 2)),
+    String(Math.round((n.box[1] + n.box[3]) / 2)),
+  );
   await sleep(900);
 };
 const shot = (name) => {
   if (!shots) return;
-  const png = execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 });
+  const png = execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], {
+    maxBuffer: 1 << 26,
+  });
   writeFileSync(join(shots, `navigation-link-${name}.png`), png);
 };
 const count = (label) => nodes().filter((n) => n.text === label).length;
 
 await sleep(500);
 const has = (label) => nodes().some((n) => n.text === label);
-const page = () => nodes().find((n) => n.text.startsWith('home') || n.text.startsWith('chat ') || n.text.startsWith('gemie '))?.text;
+const page = () =>
+  nodes().find(
+    (n) => n.text.startsWith('home') || n.text.startsWith('chat ') || n.text.startsWith('gemie '),
+  )?.text;
 const hrefs = nodes().find((n) => n.text.startsWith('href '))?.text;
 check(page() === 'home', `the root is drawn (${page()})`);
 check(hrefs === 'href /c/42 /@pepe', `the routes' addresses, the @ as written (${hrefs})`);
-check(has('Open chat 42') && has('Open Pepe') && has('Gemies'), 'the links and the library logo are drawn');
+check(
+  has('Open chat 42') && has('Open Pepe') && has('Gemies'),
+  'the links and the library logo are drawn',
+);
 // One pressable node holds the link's content: a clickable node that contains its text (and none per word).
 const text = nodes().find((n) => n.text === 'Open chat 42');
 const pressables = nodes().filter(
-  (n) => n.clickable && n.box[0] <= text.box[0] && n.box[1] <= text.box[1] && n.box[2] >= text.box[2] && n.box[3] >= text.box[3],
+  (n) =>
+    n.clickable &&
+    n.box[0] <= text.box[0] &&
+    n.box[1] <= text.box[1] &&
+    n.box[2] >= text.box[2] &&
+    n.box[3] >= text.box[3],
 );
-check(pressables.length >= 1, `a link is pressable: a clickable node holds its content (${pressables.length})`);
+check(
+  pressables.length >= 1,
+  `a link is pressable: a clickable node holds its content (${pressables.length})`,
+);
 await tap('Open chat 42');
 shot('chat');
 check(page() === 'chat 42', `a tap on a link goes to its route (${page()})`);
 await tap('Back');
 check(page() === 'home', `Back returns (${page()})`);
 await tap('Open Pepe');
-check(page() === 'gemie pepe', `a link to a case with its own address goes to its page (${page()})`);
+check(
+  page() === 'gemie pepe',
+  `a link to a case with its own address goes to its page (${page()})`,
+);
 await tap('Gemies');
-check(page() === 'home', `the library module's logo, which knows no Route, goes to the root (${page()})`);
+check(
+  page() === 'home',
+  `the library module's logo, which knows no Route, goes to the root (${page()})`,
+);
 await tap('Open chat 42');
 await tap('Back');
 check(page() === 'home', 'a second round trip works');

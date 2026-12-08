@@ -185,7 +185,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
                 if let mode = modeControl {
                   mode
                 }
-              }, PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction), HStack(alignment: .center, spacing: .xs) {
+              }, PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: { emptyAction }), HStack(alignment: .center, spacing: .xs) {
                 if let leading = leading {
                   leading
                 } else if let accessory = onAccessory {
@@ -232,7 +232,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
               if let extra = trailing {
                 extra
               }
-              PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction)
+              PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: { emptyAction })
             }
             .bloomFrame(width: .full)
           }
@@ -252,7 +252,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
         if let extra = trailing {
           extra
         }
-        PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction)
+        PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: { emptyAction })
       }
       .bloomPadding(.all, pillInset)
       .bloomGlass()
@@ -295,7 +295,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
             .bloomFrame(minHeight: Double(compactInputHeight))
             .bloomGrow()
             .bloomShrink(.normal)
-            PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: islandEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction)
+            PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: islandEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: { emptyAction })
           }
           .bloomFrame(width: .full)
         }

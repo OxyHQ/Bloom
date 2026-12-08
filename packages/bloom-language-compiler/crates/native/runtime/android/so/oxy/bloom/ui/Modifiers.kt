@@ -460,7 +460,7 @@ fun Modifier.bloomOnPress(
 /** `.role(…)`: what a screen reader calls the view (React Native's `accessibilityRole`). */
 enum class AccessibilityRole {
   button, link, header, image, text, none, checkbox, radio, tab, radiogroup, tablist, list, alert,
-  progressbar, imagebutton, summary, option, listbox,
+  progressbar, imagebutton, summary, option, listbox, region,
 }
 
 /** Keep decorative content visible while omitting it from the accessibility tree. */

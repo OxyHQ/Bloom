@@ -50,7 +50,17 @@ const screen = (route: { kind: string; [label: string]: unknown }) =>
 
 /** `NavigationPanel(...)` as the compiled call passes it: positional values. */
 const panel = (o: PanelOptions, content: () => never) =>
-  navigationPanel(o.id, o.active, o.source, o.state, o.onChange, o.openPanel, o.scroll, o.onScroll, content);
+  navigationPanel(
+    o.id,
+    o.active,
+    o.source,
+    o.state,
+    o.onChange,
+    o.openPanel,
+    o.scroll,
+    o.onScroll,
+    content,
+  );
 
 const stacks = () => [...document.querySelectorAll<HTMLElement>('.bl-navigation-stack')];
 const text = (panel: number) =>
@@ -484,8 +494,14 @@ describe('the scroll of a panel is its own', () => {
       // Kept for a remake of the panel (the session's storage), under the panel's own name.
       window.dispatchEvent(new Event('pagehide'));
       // (and the page's own horizontal place, which is no panel's: how far the Deck is scrolled across)
-      expect(Object.keys(sessionStorage).sort()).toEqual(['bloom.scroll.a', 'bloom.scroll.b', 'bloom.scroll.left']);
-      expect(JSON.parse(sessionStorage.getItem('bloom.scroll.a')!)).toMatchObject({ 'a-0': [-1, 0, -1, 120] });
+      expect(Object.keys(sessionStorage).sort()).toEqual([
+        'bloom.scroll.a',
+        'bloom.scroll.b',
+        'bloom.scroll.left',
+      ]);
+      expect(JSON.parse(sessionStorage.getItem('bloom.scroll.a')!)).toMatchObject({
+        'a-0': [-1, 0, -1, 120],
+      });
     } finally {
       w.dispose();
       style.remove();
@@ -572,7 +588,10 @@ describe('a host that keeps the places of a panel (`scroll:`, `onScroll:`)', () 
       window.dispatchEvent(new Event('pagehide'));
       expect(told.at(-1)).toEqual({ 'a-0': [-1, 0, -1, 70] });
       scroller(0).scrollTop = 71;
-      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => 'hidden',
+      });
       document.dispatchEvent(new Event('visibilitychange'));
       expect(told.at(-1)).toEqual({ 'a-0': [-1, 0, -1, 71] });
     } finally {

@@ -1,4 +1,4 @@
-//! BloomUI's `AppShell` (`packages/bloom-ui/Sources/AppShell`, docs/adr/0007): the one shell, written in `.bloom`, draws on
+//! BloomUI's `AppShell` (`packages/bloom-ui/Sources/AppShell`, docs/adr/0008): the one shell, written in `.bloom`, draws on
 //! the DOM with no B0960, its columns, bar and drawer by `.when(.lg)` variants.
 
 use std::path::{Path, PathBuf};
@@ -75,7 +75,11 @@ fn the_compact_window_is_the_chat_shells_reveal_drawer() {
         );
     }
     for slot in ["revealGap", "navInset", "navInsetBlock", "revealFramed"] {
-        assert!(!out.code.contains(slot), "the drawer takes no number of the app's, `{slot}` came back: {}", out.code);
+        assert!(
+            !out.code.contains(slot),
+            "the drawer takes no number of the app's, `{slot}` came back: {}",
+            out.code
+        );
     }
     // the app's binding is the shell's state, and the shell is a bounded window under the id the page's rules read
     assert_eq!(out.code.matches("m$navOpen(").count(), 2, "{}", out.code);

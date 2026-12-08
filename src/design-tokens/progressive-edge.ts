@@ -59,7 +59,10 @@ export function progressiveBottomEdgeMask(): string {
 export function bottomEdgeForegroundMask(): string {
   const box = 'var(--bl-reading-bottom, 0px)';
   const stops = PROGRESSIVE_TOP_EDGE_STOPS.map(([position, covered]) => {
-    const at = position === 0 ? box : `calc(${box} + ${Number((position * PROGRESSIVE_BOTTOM_EDGE_LENGTH).toFixed(2))}px)`;
+    const at =
+      position === 0
+        ? box
+        : `calc(${box} + ${Number((position * PROGRESSIVE_BOTTOM_EDGE_LENGTH).toFixed(2))}px)`;
     return `rgba(0,0,0,${Number((1 - covered).toFixed(4))}) ${at}`;
   });
   return `linear-gradient(to top,${stops.join(',')})`;
@@ -89,7 +92,12 @@ export function topEdgeForegroundMask(): string {
 }
 
 /** Fade the scrolling foreground alone. The wallpaper underneath keeps its colour and position. */
-export function readingEdgeStyles(top: string, bottom: string, topMask?: string, bottomMask?: string): string {
+export function readingEdgeStyles(
+  top: string,
+  bottom: string,
+  topMask?: string,
+  bottomMask?: string,
+): string {
   const mask = (edge: string) => {
     if (edge === 'top' && topMask !== undefined) return topMask;
     if (edge === 'bottom' && bottomMask !== undefined) return bottomMask;

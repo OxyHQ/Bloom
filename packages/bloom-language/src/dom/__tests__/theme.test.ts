@@ -167,7 +167,8 @@ describe('the presets by name', () => {
     expect(handleColorPresetNames()).toEqual(['oxy', 'faircoin', 'gemies']);
     expect(premiumColorPresetNames()).toEqual(['mono']);
     // The lists are the registry's own names: a gated preset is one of them.
-    for (const gated of [...handleColorPresetNames(), ...premiumColorPresetNames()]) expect(names).toContain(gated);
+    for (const gated of [...handleColorPresetNames(), ...premiumColorPresetNames()])
+      expect(names).toContain(gated);
   });
 
   it('turn a persisted name into the preset, and a name no preset has into none', () => {

@@ -726,7 +726,12 @@ impl<'a> Formatter<'a> {
                     let mut parts = Vec::new();
                     for (name, written) in [("route", &v.route), ("redirect", &v.redirect)] {
                         if let Some(value) = written {
-                            parts.extend([text(format!("@{name}(")), this.expr(value), text(")"), hardline()]);
+                            parts.extend([
+                                text(format!("@{name}(")),
+                                this.expr(value),
+                                text(")"),
+                                hardline(),
+                            ]);
                         }
                     }
                     parts.extend([text(case), this.variant(v)]);

@@ -32,7 +32,12 @@ fn the_lead_is_the_one_the_dom_uses() {
         .expect("TOOLBAR_DOCK_LEAD")
         .trim_end_matches(';');
     let views = runtime("Views.kt");
-    assert!(views.contains(&format!("val ramp = with(androidx.compose.ui.platform.LocalDensity.current) {{ {lead}.dp.toPx() }}")), "the list's ramp is {lead}dp");
+    assert!(
+        views.contains(&format!(
+            "val ramp = with(androidx.compose.ui.platform.LocalDensity.current) {{ {lead}.dp.toPx() }}"
+        )),
+        "the list's ramp is {lead}dp"
+    );
 }
 
 #[test]
@@ -41,7 +46,10 @@ fn a_list_with_pinned_rows_tells_its_screen_how_far_the_first_has_docked() {
     let list = between(&views, "val firstSticky = ", "SpeakForScreen(offset, dock)");
     // The state is the lazy list's own: where the first pinned row is, from the content's start (the toolbar's foot), no measuring of the screen.
     assert!(list.contains("state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }"), "{list}");
-    assert!(list.contains("((ramp - at.offset) / ramp).coerceIn(0f, 1f)"), "0 beyond the lead, 1 once held: {list}");
+    assert!(
+        list.contains("((ramp - at.offset) / ramp).coerceIn(0f, 1f)"),
+        "0 beyond the lead, 1 once held: {list}"
+    );
     assert!(list.contains("if (at == null) 0f"), "a row that is not in sight has not docked: {list}");
     // A list with no pinned row gives the screen no dock.
     assert!(list.contains("firstSticky?.let"), "{list}");
@@ -62,7 +70,10 @@ fn the_toolbar_fades_its_scrim_out_and_its_surface_fill_in_as_the_row_docks() {
     let fill = between(&chrome, "if (docking) {", "FloatingRegion {");
     assert!(fill.contains(".graphicsLayer { alpha = scroll.docked() }"), "{fill}");
     assert!(fill.contains(".background(fill)"), "{fill}");
-    assert!(fill.contains("status + lift + m.topToolbarBand + foot"), "from the window's top to the toolbar's foot: {fill}");
+    assert!(
+        fill.contains("status + lift + m.topToolbarBand + foot"),
+        "from the window's top to the toolbar's foot: {fill}"
+    );
     // Read in a draw layer, not composed: a scroll frame recomposes nothing.
     assert!(!fill.contains("remember"), "{fill}");
     // The app's own view (`.presentation(.content)`) draws no veil and no fill: it returns before the band.

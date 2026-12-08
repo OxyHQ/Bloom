@@ -180,7 +180,6 @@ fn every_tab_glyph_with_a_filled_twin_selects_as_it() {
         assert!(icons.contains(pair), "{pair}");
     }
 }
-}
 
 /// Mention's profile draws `Icon(.film)` for the empty poster of a video cell: it was `Unresolved reference 'film'` in the
 /// generated Kotlin. The glyph is in the set, and a program that draws it names it as the set does.

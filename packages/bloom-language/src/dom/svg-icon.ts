@@ -17,8 +17,15 @@ export function SVGIcon(path: Value<string>, viewBox: Value<string> = '0 0 24 24
   svg.appendChild(shape);
   bind(path, (d) => shape.setAttribute('d', String(d)));
   bind(viewBox, (box) => {
-    const parts = String(box).trim().split(/[\s,]+/).map(Number);
-    const ok = parts.length === 4 && parts.every(Number.isFinite) && (parts[2] as number) > 0 && (parts[3] as number) > 0;
+    const parts = String(box)
+      .trim()
+      .split(/[\s,]+/)
+      .map(Number);
+    const ok =
+      parts.length === 4 &&
+      parts.every(Number.isFinite) &&
+      (parts[2] as number) > 0 &&
+      (parts[3] as number) > 0;
     const text = ok ? parts.join(' ') : '0 0 24 24';
     svg.setAttribute('viewBox', text);
     const [, , w, h] = text.split(' ').map(Number) as [number, number, number, number];

@@ -29,7 +29,7 @@
   position: relative;
 }
 .bl-hit::after {
-  content: '';
+  content: "";
   position: absolute;
   top: var(--bl-hit-top, 0);
   right: var(--bl-hit-right, 0);
@@ -1096,20 +1096,36 @@
 .bl-top-toolbar-screen[data-toolbar="none"],
 .bl-top-toolbar-screen[data-toolbar="none"] > .bl-top-toolbar-viewport,
 .bl-top-toolbar-screen:has(.bl-top-toolbar-viewport .bl-top-toolbar-screen[data-toolbar="content"]),
-.bl-top-toolbar-screen:has(.bl-top-toolbar-viewport .bl-top-toolbar-screen[data-toolbar="content"]) > .bl-top-toolbar-viewport,
-.bl-top-toolbar-screen[data-toolbar="back"]:has(.bl-top-toolbar-viewport .bl-top-toolbar-screen[data-toolbar="back"]),
-.bl-top-toolbar-screen[data-toolbar="back"]:has(.bl-top-toolbar-viewport .bl-top-toolbar-screen[data-toolbar="back"]) > .bl-top-toolbar-viewport,
+.bl-top-toolbar-screen:has(.bl-top-toolbar-viewport .bl-top-toolbar-screen[data-toolbar="content"])
+  > .bl-top-toolbar-viewport,
+.bl-top-toolbar-screen[data-toolbar="back"]:has(
+  .bl-top-toolbar-viewport .bl-top-toolbar-screen[data-toolbar="back"]
+),
+.bl-top-toolbar-screen[data-toolbar="back"]:has(
+    .bl-top-toolbar-viewport .bl-top-toolbar-screen[data-toolbar="back"]
+  )
+  > .bl-top-toolbar-viewport,
 .bl-top-toolbar-screen[data-toolbar="content"] .bl-top-toolbar-screen[data-toolbar="back"],
-.bl-top-toolbar-screen[data-toolbar="content"] .bl-top-toolbar-screen[data-toolbar="back"] > .bl-top-toolbar-viewport,
-.bl-z:not([style]):has(> :only-child:is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen, .bl-underlaid)),
+.bl-top-toolbar-screen[data-toolbar="content"]
+  .bl-top-toolbar-screen[data-toolbar="back"]
+  > .bl-top-toolbar-viewport,
+.bl-z:not([style]):has(
+  > :only-child:is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen, .bl-underlaid)
+),
 .bl-z:not([style]):has(> .bl-z:only-child:not([style])) {
   display: contents;
   /* A box that gives way is not a chrome: it does not state a room of its own, the one under the bar that is drawn is the content's. */
   --bl-chrome-top: inherit;
 }
-.bl-top-toolbar-screen:has(.bl-top-toolbar-viewport .bl-top-toolbar-screen[data-toolbar="content"]) > .bl-top-toolbar,
-.bl-top-toolbar-screen[data-toolbar="back"]:has(.bl-top-toolbar-viewport .bl-top-toolbar-screen[data-toolbar="back"]) > .bl-top-toolbar,
-.bl-top-toolbar-screen[data-toolbar="content"] .bl-top-toolbar-screen[data-toolbar="back"] > .bl-top-toolbar {
+.bl-top-toolbar-screen:has(.bl-top-toolbar-viewport .bl-top-toolbar-screen[data-toolbar="content"])
+  > .bl-top-toolbar,
+.bl-top-toolbar-screen[data-toolbar="back"]:has(
+    .bl-top-toolbar-viewport .bl-top-toolbar-screen[data-toolbar="back"]
+  )
+  > .bl-top-toolbar,
+.bl-top-toolbar-screen[data-toolbar="content"]
+  .bl-top-toolbar-screen[data-toolbar="back"]
+  > .bl-top-toolbar {
   display: none;
 }
 /* `.navigationBarBackButtonHidden()` on a screen: the Back of the toolbar drawn in it is not drawn. */
@@ -1117,8 +1133,10 @@
   display: none;
 }
 /* What is left of the chain grows with its content, and is at least the room it is in: whatever scrolls the screen bounds it, not the chain. */
-.bl-z:not([style]) > :only-child:is(.bl-underlaid, .bl-top-toolbar-screen, .bl-bottom-toolbar-screen),
-.bl-top-toolbar-viewport > :only-child:is(.bl-underlaid, .bl-top-toolbar-screen, .bl-bottom-toolbar-screen),
+.bl-z:not([style])
+  > :only-child:is(.bl-underlaid, .bl-top-toolbar-screen, .bl-bottom-toolbar-screen),
+.bl-top-toolbar-viewport
+  > :only-child:is(.bl-underlaid, .bl-top-toolbar-screen, .bl-bottom-toolbar-screen),
 .bl-navigation-screens > :is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen, .bl-underlaid) {
   flex: 1 0 auto;
   min-height: 0;
@@ -1155,14 +1173,22 @@
   align-self: stretch;
   flex: none;
 }
-.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"]:not(:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])) {
+.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"]:not(
+  :has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
+) {
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
-.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"]:not(:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])) > * {
+.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"]:not(
+    :has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
+  )
+  > * {
   grid-area: 1 / 1;
 }
-.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"]:not(:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])) > .bl-top-toolbar {
+.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"]:not(
+    :has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
+  )
+  > .bl-top-toolbar {
   align-self: start;
 }
 .bl-top-toolbar-viewport {
@@ -1175,13 +1201,15 @@
 }
 /* A list or a scroll area in a screen is the screen's content, in the flow of whatever scrolls the screen, unless the app gave it a height of its own. A row that
    scrolls across (`ScrollArea` with `.axis(.horizontal)`: a post's attachments) keeps its own scroll: only the screen's vertical scroll is the host's. */
-:is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen) :is(.bl-vlist, .bl-scroll):not([style*="height"], .bl-scroll-area-horizontal) {
+:is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen)
+  :is(.bl-vlist, .bl-scroll):not([style*="height"], .bl-scroll-area-horizontal) {
   flex: 1 0 auto;
   overflow: visible;
   height: auto;
   max-height: none;
 }
-:is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen) :is(.bl-v, .bl-h):has(.bl-vlist, .bl-scroll) {
+:is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen)
+  :is(.bl-v, .bl-h):has(.bl-vlist, .bl-scroll) {
   flex-shrink: 0;
 }
 /* The room a toolbar's box takes above the content is its row plus the inset it pads by (below, `.bl-top-toolbar`): the device's safe area where the toolbar is at the
@@ -1205,7 +1233,10 @@
 /* The toolbar's foot in the coordinates of whatever scrolls the screen: where a row pinned in the screen holds (`.stickyIndices`, `.sticky`) and what its dock is measured
    from (`dock.ts`, `design-tokens/toolbar-dock.ts`): the frame's gap the toolbar is held at (the document's card; 0 in a bounded host's pane) and the toolbar's own row. */
 :where(.bl-top-toolbar-screen:has(> .bl-top-toolbar)) {
-  --bl-chrome-top: calc(var(--bl-frame-top, 0px) + var(--bl-reading-top, var(--bl-top-toolbar-inset, 56px)));
+  --bl-chrome-top: calc(
+    var(--bl-frame-top, 0px) +
+    var(--bl-reading-top, var(--bl-top-toolbar-inset, 56px))
+  );
 }
 
 .bl-bottom-bar,
@@ -1349,7 +1380,12 @@
 /* A screen the stack draws fades in as the motion of the chat's own entrances does (150 ms, ease-out); the first screen of a stack does not move. A pointer-free reader gets the title
    from the stack's live region (`.bl-sr-only`), which is out of sight and not out of the accessibility tree. */
 @media (prefers-reduced-motion: no-preference) {
-  .bl-navigation-screens:is([data-direction="forward"], [data-direction="back"], [data-direction="replace"]) > * {
+  .bl-navigation-screens:is(
+      [data-direction="forward"],
+      [data-direction="back"],
+      [data-direction="replace"]
+    )
+    > * {
     animation: bl-screen-in 150ms ease-out;
   }
   @keyframes bl-screen-in {
@@ -2551,12 +2587,12 @@ body:has(> #root > .bl-chat-shell) {
   isolation: isolate;
 }
 /* A stack is a grid of overlapping columns (`avatar-group.ts`), a conversation one cell holding each face's padded slot. */
-.bl-avatar-group[data-layout='stack'] {
+.bl-avatar-group[data-layout="stack"] {
   display: inline-grid;
   grid-auto-flow: column;
 }
-.bl-avatar-group[data-layout='conversation'],
-.bl-avatar-group[data-layout='cluster'] {
+.bl-avatar-group[data-layout="conversation"],
+.bl-avatar-group[data-layout="cluster"] {
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
@@ -2627,27 +2663,27 @@ body:has(> #root > .bl-chat-shell) {
   display: none;
   color: var(--primary-foreground);
 }
-.bl-aas[data-on='true'] .bl-aas-sil {
+.bl-aas[data-on="true"] .bl-aas-sil {
   fill: var(--primary);
 }
-.bl-aas[data-on='true'] .bl-aas-tick {
+.bl-aas[data-on="true"] .bl-aas-tick {
   display: block;
 }
-.bl-aas[data-on='true'] .bl-aas-mark,
-.bl-aas[data-selecting='true'] .bl-aas-mark,
+.bl-aas[data-on="true"] .bl-aas-mark,
+.bl-aas[data-selecting="true"] .bl-aas-mark,
 .bl-aas:focus-visible .bl-aas-mark {
   opacity: 1;
 }
-.bl-aas[data-on='true'] .bl-aas-portrait,
-.bl-aas[data-selecting='true'] .bl-aas-portrait,
+.bl-aas[data-on="true"] .bl-aas-portrait,
+.bl-aas[data-selecting="true"] .bl-aas-portrait,
 .bl-aas:focus-visible .bl-aas-portrait {
   opacity: 0;
 }
 @media (any-hover: hover) {
-  .bl-aas[data-reveal='true']:hover .bl-aas-mark {
+  .bl-aas[data-reveal="true"]:hover .bl-aas-mark {
     opacity: 1;
   }
-  .bl-aas[data-reveal='true']:hover .bl-aas-portrait {
+  .bl-aas[data-reveal="true"]:hover .bl-aas-portrait {
     opacity: 0;
   }
 }
@@ -2840,6 +2876,7 @@ body:has(> #root > .bl-chat-shell) {
    content-sized stacks that hand a percentage no height. */
 [data-bl-id="app-shell-bounded"] {
   height: 100vh;
+  /* biome-ignore lint/suspicious/noDuplicateProperties: 100vh is the fallback where dvh is unknown */
   height: 100dvh;
   max-height: 100dvh;
 }
@@ -2849,6 +2886,7 @@ body:has(> #root > .bl-chat-shell) {
    stays where it is (sticky in the page, a cell of the bounded shell). */
 [data-bl-id="app-shell-column"] {
   max-height: 100vh;
+  /* biome-ignore lint/suspicious/noDuplicateProperties: 100vh is the fallback where dvh is unknown */
   max-height: 100dvh;
   overflow-x: hidden;
   overflow-y: auto;
@@ -2882,7 +2920,9 @@ body:has(> #root > .bl-chat-shell) {
   pointer-events: none;
   background: var(--surface);
   border-inline-end: 1px solid var(--border);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.02), 0 4px 24px rgba(0, 0, 0, 0.06);
+  box-shadow:
+    0 1px 0 rgba(0, 0, 0, 0.02),
+    0 4px 24px rgba(0, 0, 0, 0.06);
   opacity: 0;
 }
 @supports (animation-timeline: scroll(root inline)) {
@@ -2906,6 +2946,7 @@ body:has(> #root > .bl-chat-shell) {
    at the window's foot, its destinations between), whatever the page under it holds. Taller content scrolls inside it. */
 [data-bl-id="app-shell-sticky-column"] {
   height: 100vh;
+  /* biome-ignore lint/suspicious/noDuplicateProperties: 100vh is the fallback where dvh is unknown */
   height: 100dvh;
   overflow-x: hidden;
   overflow-y: auto;
@@ -2913,7 +2954,7 @@ body:has(> #root > .bl-chat-shell) {
 }
 /*end*/
 /*needs:bl-deck-row*/
-/* BloomUI's Deck (`deck.ts`, ADR 0008). The row is a flex row of panels as wide as they are: when they are wider than the window the PAGE scrolls across (the document, as the
+/* BloomUI's Deck (`deck.ts`, ADR 0009). The row is a flex row of panels as wide as they are: when they are wider than the window the PAGE scrolls across (the document, as the
    original's deck does), never the row. A panel is a column of the row: `flex: grow 0 width` from custom properties (`--bl-pw`, `--bl-pgrow`, `--bl-pmax`) so that a panel that
    comes, goes or is resized by a key moves from one size to the other (380 ms, the kit's), never shrinks, and is `--bl-panel-gap` from the window's edge and from the next panel
    (its start margin; the row's end padding closes the last). The handle between two panels is a flex item with no width of its own: its strip is across the gap, 20 wide, as the kit's. */
@@ -3782,15 +3823,21 @@ body:has(> #root > .bl-chat-shell) {
   > :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing) {
   min-height: 56px;
 }
-.bl-top-toolbar[data-title-align="center"] .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search)) > .bl-top-toolbar-leading {
+.bl-top-toolbar[data-title-align="center"]
+  .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search))
+  > .bl-top-toolbar-leading {
   grid-column: 1;
   justify-self: start;
 }
-.bl-top-toolbar[data-title-align="center"] .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search)) > .bl-top-toolbar-trailing {
+.bl-top-toolbar[data-title-align="center"]
+  .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search))
+  > .bl-top-toolbar-trailing {
   grid-column: 3;
   justify-self: end;
 }
-.bl-top-toolbar[data-title-align="center"] .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search)) > .bl-top-toolbar-title {
+.bl-top-toolbar[data-title-align="center"]
+  .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search))
+  > .bl-top-toolbar-title {
   grid-column: 2;
   justify-self: center;
   min-height: 56px;
@@ -3800,6 +3847,49 @@ body:has(> #root > .bl-chat-shell) {
   padding-block: 6px 8px;
   min-height: 0;
   box-sizing: border-box;
+}
+/* A title's second line (`.subtitle`, `top-toolbar.ts`): the name's status or handle in the capsule, under the name (the
+   title's text is `.bl-top-toolbar-title-text`, below), smaller and muted. It opens and closes in height (a grid row from 0 to 1fr, with a fade) and
+   keeps its last text while it closes; it is a polite live region. */
+.bl-top-toolbar-title-name {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bl-top-toolbar-title-subtitle {
+  display: grid;
+  grid-template-rows: 0fr;
+  max-width: 100%;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows 160ms ease-out,
+    opacity 160ms ease-out,
+    visibility 0s linear 160ms;
+}
+.bl-top-toolbar-title-subtitle[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.bl-top-toolbar-title-subtitle-line {
+  min-height: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+  color: var(--muted-foreground);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-top-toolbar-title-subtitle {
+    transition: none;
+  }
 }
 
 /* A ZStack's `.alignment(…)`: where what it holds sits in the cell (`overlayAlignment`; leading and trailing follow the writing direction). */
@@ -3917,8 +4007,20 @@ body:has(> #root > .bl-chat-shell) {
   overflow-y: hidden;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
-  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--bl-tabs-fade-start), #000 calc(100% - var(--bl-tabs-fade-end)), transparent 100%);
-  mask-image: linear-gradient(to right, transparent 0, #000 var(--bl-tabs-fade-start), #000 calc(100% - var(--bl-tabs-fade-end)), transparent 100%);
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--bl-tabs-fade-start),
+    #000 calc(100% - var(--bl-tabs-fade-end)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--bl-tabs-fade-start),
+    #000 calc(100% - var(--bl-tabs-fade-end)),
+    transparent 100%
+  );
   animation: bl-tabs-fade linear both;
   animation-timeline: scroll(self inline);
 }
@@ -5063,26 +5165,14 @@ body:has(> #root > .bl-chat-shell) {
   display: flex;
   flex-direction: column;
   align-items: center;
+  max-width: 100%;
   min-width: 0;
+  box-sizing: border-box;
   overflow: hidden;
   white-space: nowrap;
 }
-.bl-top-toolbar-title-line,
-.bl-top-toolbar-subtitle {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* The subtitle (a gemie's handle, the state of a conversation) is the title's second line, in the capsule: small, muted, plain. */
-.bl-top-toolbar-subtitle {
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 400;
-  color: var(--muted-foreground);
-}
 
 /*needs:bl-vlist*/
-
 
 /* A message's own actions (react, reply, "…") are there under a finger and appear under a pointer when the row is hovered or has focus inside,
    as a desktop chat does; they stay in the layout and in the tab order. */
@@ -5225,7 +5315,7 @@ body:has(> #root > .bl-chat-shell) {
 .bl-fade {
   transition: opacity 150ms ease-out;
 }
-.bl-fade:is(.bl-pressable, button, a):active:not(:disabled, [aria-disabled='true']) {
+.bl-fade:is(.bl-pressable, button, a):active:not(:disabled, [aria-disabled="true"]) {
   opacity: var(--bl-fade, 0.2);
   transition: none;
 }
@@ -5247,9 +5337,21 @@ body:has(> #root > .bl-chat-shell) {
   --bl-btn-bd: transparent;
   --bl-btn-bw: 0px;
   --bl-btn-sh: 0 1px 2px 0 light-dark(rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.18));
-  --bl-btn-h: color-mix(in srgb, color-mix(in srgb, var(--foreground) 88%, var(--background)) 72%, transparent);
-  --bl-btn-a: color-mix(in srgb, color-mix(in srgb, var(--foreground) 76%, var(--background)) 72%, transparent);
-  --bl-btn-d: color-mix(in srgb, color-mix(in srgb, var(--foreground) 40%, var(--background)) 72%, transparent);
+  --bl-btn-h: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--foreground) 88%, var(--background)) 72%,
+    transparent
+  );
+  --bl-btn-a: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--foreground) 76%, var(--background)) 72%,
+    transparent
+  );
+  --bl-btn-d: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--foreground) 40%, var(--background)) 72%,
+    transparent
+  );
   --bl-btn-dfg: color-mix(in srgb, var(--background) 70%, var(--foreground));
 }
 /*end*/
@@ -5262,7 +5364,10 @@ body:has(> #root > .bl-chat-shell) {
   cursor: pointer;
   outline: none;
   text-decoration: none;
-  transition: background-color 300ms ease-in-out, border-color 150ms ease, box-shadow 150ms ease;
+  transition:
+    background-color 300ms ease-in-out,
+    border-color 150ms ease,
+    box-shadow 150ms ease;
 }
 [data-bl-id="sidebar-item"]:focus-visible,
 [data-bl-id="sidebar-logo"]:focus-visible,
@@ -5367,7 +5472,7 @@ body:has(> #root > .bl-chat-shell) {
   position: relative;
 }
 .bl-button-group:not(.bl-group-flush, .bl-group-separated) > * + *::before {
-  content: '';
+  content: "";
   position: absolute;
   inset-inline-start: -1px;
   top: 20%;
@@ -5479,14 +5584,16 @@ body:has(> #root > .bl-chat-shell) {
   border-radius: 9999px;
   background: var(--muted);
 }
-.bl-bottom-tab[aria-selected='true'] .bl-bottom-avatar {
+.bl-bottom-tab[aria-selected="true"] .bl-bottom-avatar {
   background: var(--primary);
 }
 /*end*/
 
 /*needs:bl-empty-view*/
 /* EmptyView: nothing. */
-.bl-empty-view { display: none !important }
+.bl-empty-view {
+  display: none !important;
+}
 /*end*/
 
 /* A screen whose body is a ZStack (a thread with something laid over it) is the screen's size, not its content's: the stack is one cell of the
@@ -5529,7 +5636,8 @@ body:has(> #root > .bl-chat-shell) {
 }
 /* The edge is the bar's own layer: a soft edge is a blur of what is under the bar, faded by a mask, fixed to the bar. */
 .bl-top-toolbar[data-scroll-edge="softToolbar"]:not([data-presentation="content"])::before,
-.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scroll-edge="softToolbar"] > .bl-screen-bottom-toolbar::before {
+.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scroll-edge="softToolbar"]
+  > .bl-screen-bottom-toolbar::before {
   content: "";
   position: absolute;
   pointer-events: none;
@@ -5539,7 +5647,8 @@ body:has(> #root > .bl-chat-shell) {
   -webkit-mask-image: var(--bl-progressive-edge-mask);
   mask-image: var(--bl-progressive-edge-mask);
 }
-.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scroll-edge="softToolbar"] > .bl-screen-bottom-toolbar::before {
+.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scroll-edge="softToolbar"]
+  > .bl-screen-bottom-toolbar::before {
   inset: calc(-1 * var(--bl-reading-transition)) 0 0;
   z-index: -1;
 }
@@ -5555,7 +5664,9 @@ body:has(> #root > .bl-chat-shell) {
 
 /* The document: the page grows with its screens and the window scrolls it. */
 html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) #root:has(> .bl-chat-shell),
-html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) #root > .bl-z:has(> .bl-chat-shell) {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
+  #root
+  > .bl-z:has(> .bl-chat-shell) {
   block-size: auto;
   min-block-size: 100vh;
   /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
@@ -5577,32 +5688,38 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-chat-sh
   block-size: 100dvh;
   z-index: 3;
 }
-html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-chat-shell > .bl-chat-pane {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
+  .bl-chat-shell
+  > .bl-chat-pane {
   position: relative;
   z-index: 1;
   /* `clip` is not a scroller: the sticky bars stick to the window, and what spills past the panel (a glow, the composer's foot) adds no scroll. */
   overflow: clip;
 }
-html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-chat-shell[data-open="true"] > .bl-chat-shield {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
+  .bl-chat-shell[data-open="true"]
+  > .bl-chat-shield {
   position: fixed;
 }
 /* The drawer is open on a narrow window: the page under it does not scroll. */
 @media (max-width: 767.98px) {
-  html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])):has(.bl-chat-shell[data-open="true"]) {
+  html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])):has(
+    .bl-chat-shell[data-open="true"]
+  ) {
     overflow: hidden;
   }
 }
 /* The deck on the document's scroll: its timeline is the root's, its snap points the page's, and the room it opens in is the window's (the card's gaps less). */
 html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-suggestion-deck {
-  --deck-room: 100vh;
   --deck-room: 100dvh;
   container-type: normal;
   scroll-timeline: none;
   overflow-x: clip;
 }
 @media (min-width: 768px) {
-  html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-chat-shell .bl-suggestion-deck {
-    --deck-room: calc(100vh - 2 * var(--bl-chat-pane-gap));
+  html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
+    .bl-chat-shell
+    .bl-suggestion-deck {
     --deck-room: calc(100dvh - 2 * var(--bl-chat-pane-gap));
   }
 }
@@ -5610,12 +5727,16 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-suggest
   padding: clamp(16px, calc(var(--deck-room) * 0.39), calc(var(--deck-room) - 155px)) 16px 24px;
   --deck-opening: clamp(140px, calc(var(--deck-room) * 0.24), 200px);
 }
-html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])):has(.bl-suggestion-deck[data-has-items]) {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])):has(
+  .bl-suggestion-deck[data-has-items]
+) {
   scroll-timeline: --bloom-deck block;
   scroll-snap-type: y mandatory;
   scroll-padding-block-start: var(--bl-top-toolbar-height, 56px);
 }
-html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-suggestion-deck[data-has-items] .bl-suggestion-stage {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
+  .bl-suggestion-deck[data-has-items]
+  .bl-suggestion-stage {
   min-height: calc(var(--deck-room) + var(--deck-opening));
 }
 
@@ -5827,6 +5948,53 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-suggest
 .bl-nav-link:active {
   scale: 0.98;
   opacity: 0.85;
+}
+/*end*/
+
+/*needs:bl-animated*/
+/* `.animation(motion)`: changes to the view's own box (opacity, offset, scale, rotation) play as browser transitions, over the
+   motion's length and curve (`--bl-motion-duration`, `--bl-motion-easing`: set by the `.animation()` in scope and inherited
+   by what is inside it). `--bl-motion-on` is that scope's gate (`.animation(motion, value:)` opens it while a change of the
+   value plays) and `--bl-motion-delay` the view's own wait (`.delay()`). None under reduced motion, nor for the frame that
+   draws a theme switch. */
+@media (prefers-reduced-motion: no-preference) {
+  .bl-animated {
+    --bl-motion-delay: 0ms;
+    transition-property: opacity, transform, translate, scale, rotate;
+    transition-duration: calc(var(--bl-motion-duration, 0ms) * var(--bl-motion-on, 1));
+    transition-timing-function: var(--bl-motion-easing, ease);
+    transition-delay: calc(var(--bl-motion-delay) * var(--bl-motion-on, 1));
+  }
+  [data-bl-theme-switching] .bl-animated {
+    transition: none !important;
+  }
+}
+/*end*/
+
+/*needs:bl-animates-colors*/
+/* `.animatesColors()`: the view's colour changes (fill, border, outline, text) play with the `.animation()` in scope, its own
+   or one above it (Tailwind's `transition-colors`); with none, the length is 0 and they change at once. */
+@media (prefers-reduced-motion: no-preference) {
+  .bl-animates-colors {
+    --bl-motion-delay: 0ms;
+    transition-property: color, background-color, border-color, outline-color, fill, stroke;
+    transition-duration: calc(var(--bl-motion-duration, 0ms) * var(--bl-motion-on, 1));
+    transition-timing-function: var(--bl-motion-easing, ease);
+    transition-delay: calc(var(--bl-motion-delay) * var(--bl-motion-on, 1));
+  }
+  [data-bl-theme-switching] .bl-animates-colors {
+    transition: none !important;
+  }
+}
+/*end*/
+
+/*needs:bl-animated,bl-animates-colors*/
+@media (prefers-reduced-motion: no-preference) {
+  .bl-animated.bl-animates-colors {
+    transition-property:
+      opacity, transform, translate, scale, rotate, color, background-color, border-color,
+      outline-color, fill, stroke;
+  }
 }
 /*end*/
 

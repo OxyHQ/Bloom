@@ -149,8 +149,13 @@ test("inside a hover card's panel it paints no surface of its own, and on its ow
   expect(css).toMatch(/\.bl-user-card \{[^}]*gap: 12px;[^}]*width: 286px;/);
   expect(css).toMatch(/\.bl-hover-card-panel \.bl-user-card \{\s*border: 0;[^}]*background: none;/);
   // Its own gutters, so the cover runs to the edges: the panel has no inset around it, and nothing in the card has a margin or an absolute position.
-  expect(css).toMatch(/\.bl-floating\.bl-hover-card-panel\.bl-surface:has\(> \.bl-user-card\) \{\s*padding: 0;/);
-  const card = css.slice(css.indexOf('/*needs:bl-user-card*/'), css.indexOf('/*end*/', css.indexOf('/*needs:bl-user-card*/')));
+  expect(css).toMatch(
+    /\.bl-floating\.bl-hover-card-panel\.bl-surface:has\(> \.bl-user-card\) \{\s*padding: 0;/,
+  );
+  const card = css.slice(
+    css.indexOf('/*needs:bl-user-card*/'),
+    css.indexOf('/*end*/', css.indexOf('/*needs:bl-user-card*/')),
+  );
   expect(card).not.toMatch(/margin|position: absolute/);
 });
 

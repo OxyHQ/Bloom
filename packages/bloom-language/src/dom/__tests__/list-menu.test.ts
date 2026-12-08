@@ -32,7 +32,11 @@ describe('VirtualList', () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const dispose = mount(
-      (() => m$stickyIndices(VirtualList(items, ({ item }) => Text(item)), [0])) as never,
+      (() =>
+        m$stickyIndices(
+          VirtualList(items, ({ item }) => Text(item)),
+          [0],
+        )) as never,
       host,
     );
     await flush();
@@ -41,7 +45,9 @@ describe('VirtualList', () => {
       [...host.querySelectorAll('.bl-vlist-row')].map((row) => row.hasAttribute('data-pinned'));
     // The strip is row 0 of the list, in the list's own body: the rows after it scroll under it.
     expect(held()).toEqual([true, false, false]);
-    expect(host.querySelector('.bl-vlist-body > .bl-vlist-row[data-pinned]')?.textContent).toBe('tabs');
+    expect(host.querySelector('.bl-vlist-body > .bl-vlist-row[data-pinned]')?.textContent).toBe(
+      'tabs',
+    );
     // A row put before it takes the place, so the mark follows the place and not the row.
     setItems(['new', 'tabs', 'a', 'b']);
     await flush();
@@ -178,7 +184,8 @@ describe('VirtualList', () => {
       const list = host.querySelector('.bl-vlist') as HTMLElement;
       expect(list.querySelector('.bl-vlist-end')).not.toBeNull();
       const reads = jest.spyOn(list, 'scrollHeight', 'get');
-      const say = (isIntersecting: boolean) => seen[0]?.([{ isIntersecting } as IntersectionObserverEntry], {} as IntersectionObserver);
+      const say = (isIntersecting: boolean) =>
+        seen[0]?.([{ isIntersecting } as IntersectionObserverEntry], {} as IntersectionObserver);
       say(false);
       list.dispatchEvent(new Event('scroll'));
       expect(more).not.toHaveBeenCalled();

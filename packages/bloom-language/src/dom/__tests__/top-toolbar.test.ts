@@ -23,6 +23,7 @@ import {
   m$presentation,
   m$scrollEdge,
   m$toolbar,
+  m$titleReveal,
   ScrollView,
   Text,
 } from '../index';
@@ -194,13 +195,15 @@ test('an overlay placement set on the content holds when `.underlay` wrapped the
   expect(screen.dataset.topToolbarPlacement).toBe('overlay');
 });
 
-test('`.scrollEdge(.softToolbar)` is the bar\'s own layer, for any pointer: the content is not masked or padded for it', () => {
+test("`.scrollEdge(.softToolbar)` is the bar's own layer, for any pointer: the content is not masked or padded for it", () => {
   const css = require('node:fs').readFileSync(
     require('node:path').join(__dirname, '../nodes.css'),
     'utf8',
   ) as string;
   // A blur of what passes under the bar, faded by the edge's mask, fixed to the bar; the bottom bar's is the top's mirrored.
-  expect(css).toMatch(/\.bl-top-toolbar\[data-scroll-edge="softToolbar"\]:not\(\[data-presentation="content"\]\)::before,[^{]*\{[^}]*backdrop-filter: blur\(var\(--bl-progressive-edge-radius\)\);[^}]*mask-image: var\(--bl-progressive-edge-mask\);/);
+  expect(css).toMatch(
+    /\.bl-top-toolbar\[data-scroll-edge="softToolbar"\]:not\(\[data-presentation="content"\]\)::before,[^{]*\{[^}]*backdrop-filter: blur\(var\(--bl-progressive-edge-radius\)\);[^}]*mask-image: var\(--bl-progressive-edge-mask\);/,
+  );
   // Not under a media query: a docked sidebar on a desktop has it too. No mask on the content, no room kept for the bars.
   expect(css).not.toContain('--bl-soft-from');
   expect(css).not.toContain('padding-block-start: var(--bl-reading-top, 0px)');
@@ -208,23 +211,66 @@ test('`.scrollEdge(.softToolbar)` is the bar\'s own layer, for any pointer: the 
 });
 
 test('a title that is a button takes the pointer back from the toolbar strip that lets it through', () => {
-  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../nodes.css'), 'utf8') as string;
+  const css = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '../nodes.css'),
+    'utf8',
+  ) as string;
   expect(css).toMatch(/\.bl-top-toolbar \{[^}]*pointer-events: none/);
   expect(css).toMatch(/\.bl-top-toolbar-title-action \{\s*pointer-events: auto;/);
 });
 
-test('a subtitle is the title\'s second line, in the same capsule, and the title keeps its line', async () => {
+test("a subtitle is the title's second line, in the same capsule, and the title keeps its line", async () => {
   const [handle, setHandle] = $signal<string | undefined>('@pepe');
-  const bar = (m$subtitle as never as (...a: unknown[]) => HTMLElement)(TopToolbar('Pepe'), $r(() => handle()));
+  const bar = m$subtitle(
+    TopToolbar('Pepe'),
+    $r(() => handle()),
+  );
   const text = bar.querySelector('.bl-top-toolbar-title-text')!;
-  expect(text.querySelector('.bl-top-toolbar-title-line')?.textContent).toBe('Pepe');
-  const sub = text.querySelector<HTMLElement>('.bl-top-toolbar-subtitle')!;
+  expect(text.querySelector('.bl-top-toolbar-title-name')?.textContent).toBe('Pepe');
+  const sub = text.querySelector<HTMLElement>('.bl-top-toolbar-title-subtitle')!;
   expect(sub.textContent).toBe('@pepe');
-  expect(sub.hidden).toBe(false);
+  expect(sub.hasAttribute('data-open')).toBe(true);
   (m$title as never as (...a: unknown[]) => HTMLElement)(bar, 'Mira');
-  expect(text.querySelector('.bl-top-toolbar-title-line')?.textContent).toBe('Mira');
+  expect(text.querySelector('.bl-top-toolbar-title-name')?.textContent).toBe('Mira');
   expect(sub.textContent).toBe('@pepe');
   setHandle(undefined);
   await Promise.resolve();
-  expect(sub.hidden).toBe(true);
+  expect(sub.hasAttribute('data-open')).toBe(false);
+});
+
+test("a title's second line opens with a status, changes its text alone, closes keeping the text, and is polite", async () => {
+  const [status, setStatus] = $signal<string | undefined>(undefined);
+  const toolbar = m$titleReveal(
+    m$subtitle(m$titleAlign(TopToolbar('Pepe'), 'center'), status),
+    'always',
+  );
+  document.body.append(toolbar);
+  const name = toolbar.querySelector('.bl-top-toolbar-title-name')!;
+  const line = toolbar.querySelector('.bl-top-toolbar-title-subtitle')!;
+  const text = toolbar.querySelector('.bl-top-toolbar-title-subtitle-line')!;
+  const capsule = toolbar.querySelector('.bl-top-toolbar-title-text')!;
+  // The second line lives in the capsule, under the name, and is a polite live region that is out of the tree while it is closed.
+  expect(capsule.children[0]).toBe(name);
+  expect(capsule.children[1]).toBe(line);
+  expect(line.getAttribute('aria-live')).toBe('polite');
+  expect(line.hasAttribute('data-open')).toBe(false);
+  expect(line.getAttribute('aria-hidden')).toBe('true');
+  const nameNode = name.firstChild;
+  setStatus('Thinking…');
+  await Promise.resolve();
+  expect(text.textContent).toBe('Thinking…');
+  expect(line.hasAttribute('data-open')).toBe(true);
+  expect(line.hasAttribute('aria-hidden')).toBe(false);
+  setStatus('Typing…');
+  await Promise.resolve();
+  expect(text.textContent).toBe('Typing…');
+  // Only the line's text changed: the bar, the capsule and the name are the same nodes.
+  expect(toolbar.querySelector('.bl-top-toolbar-title-name')).toBe(name);
+  expect(name.firstChild).toBe(nameNode);
+  expect(toolbar.dataset.titleReveal).toBe('always');
+  setStatus(undefined);
+  await Promise.resolve();
+  expect(line.hasAttribute('data-open')).toBe(false);
+  expect(text.textContent).toBe('Typing…');
+  toolbar.remove();
 });

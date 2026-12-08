@@ -27,6 +27,9 @@ public enum Route: Routable {
   case find(page: Int?)
   @redirect("/")
   case gone
+  // An Optional last value the pattern does not name is `none`: `/people/mira`, and nothing else opens it.
+  @route("/people/:username")
+  case person(username: String, tab: String?)
   @route("/:slug")
   case anything(slug: String)
 }
@@ -47,6 +50,8 @@ public struct App: View {
       case .feedView(let descriptor): Screen(title: "feed \(descriptor)", next: Route.home)
       case .find(let page): Screen(title: "find \(page ?? 1)", next: Route.home)
       case .gone: Screen(title: "gone", next: Route.home)
+      case .person(let username, let tab): Screen(title: "person \(username) \(tab ?? "-")", next: Route.home)
+      case .search(let query): Screen(title: "search \(query ?? "-")", next: Route.home)
       case .anything(let slug): Screen(title: "slug \(slug)", next: Route.home)
       }
     }

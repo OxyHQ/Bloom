@@ -79,7 +79,9 @@ export function AgentAvatarSelection(
   });
   if (binding) bind(binding[0], (v) => ((on = !!v), draw()));
   if (label !== undefined)
-    bind(label, (text) => (text ? e.setAttribute('aria-label', text) : e.removeAttribute('aria-label')));
+    bind(label, (text) =>
+      text ? e.setAttribute('aria-label', text) : e.removeAttribute('aria-label'),
+    );
   draw();
 
   const flip = () => {

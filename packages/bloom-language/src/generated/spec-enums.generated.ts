@@ -64,7 +64,8 @@ export const ENUMS = {
     "imagebutton",
     "summary",
     "option",
-    "listbox"
+    "listbox",
+    "region"
   ],
   "buttonShape": [
     "circle",

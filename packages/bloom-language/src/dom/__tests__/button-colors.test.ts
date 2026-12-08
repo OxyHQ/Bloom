@@ -20,7 +20,9 @@ function mounted(build: () => unknown): { host: HTMLElement; dispose: () => void
 
 describe('Button colors', () => {
   it('is the palette’s pair, as inline custom properties under the colors class', () => {
-    const { host, dispose } = mounted(() => m$colors(Button(Text('New Post')), 'foreground', 'background'));
+    const { host, dispose } = mounted(() =>
+      m$colors(Button(Text('New Post')), 'foreground', 'background'),
+    );
     const e = host.querySelector('button') as HTMLElement;
     expect(e.classList.contains('bl-colors')).toBe(true);
     expect(e.classList.contains('bl-inverted')).toBe(false);
@@ -50,7 +52,12 @@ describe('Button colors', () => {
 describe('Button pressed', () => {
   it('is announced as pressed and drawn at the fill a press makes', async () => {
     const [on, setOn] = $signal(false);
-    const { host, dispose } = mounted(() => m$pressed(Button(Text('x')), $r(() => on())));
+    const { host, dispose } = mounted(() =>
+      m$pressed(
+        Button(Text('x')),
+        $r(() => on()),
+      ),
+    );
     const e = host.querySelector('button') as HTMLElement;
     expect(e.getAttribute('aria-pressed')).toBe('false');
     expect(e.classList.contains('bl-pressed')).toBe(false);

@@ -23,7 +23,10 @@ test('a view box that is no box is 24 by 24, a path that follows a signal is red
   const [d, setD] = $signal('M1 1H2Z');
   const host = document.createElement('div');
   document.body.appendChild(host);
-  const stop = mount((() => m$foreground(SVGIcon(d, 'nonsense'), 'primary') as never) as never, host);
+  const stop = mount(
+    (() => m$foreground(SVGIcon(d, 'nonsense'), 'primary') as never) as never,
+    host,
+  );
   const svg = host.querySelector('svg') as SVGElement;
   expect(svg.getAttribute('viewBox')).toBe('0 0 24 24');
   setD('M3 3H4Z');

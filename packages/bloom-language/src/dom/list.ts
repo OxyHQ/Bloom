@@ -7,7 +7,16 @@
 import { $each, bind, type Child, el, insert, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { watchDock } from './dock';
-import { $derive, $signal, $v, effect, type Getter, onCleanup, untrack, type Value } from './reactive';
+import {
+  $derive,
+  $signal,
+  $v,
+  effect,
+  type Getter,
+  onCleanup,
+  untrack,
+  type Value,
+} from './reactive';
 
 /** What a row closure is given: its item and its place in the list. */
 export interface ListRow<T> {
@@ -122,12 +131,17 @@ export function VirtualList<T>(
   // The list is in the flow of whatever scrolls its screen (`nodes.css`): the window in the document, a bounded host's pane; or it scrolls by itself (a list the app gave a height).
   const scroller = (): HTMLElement | null => {
     const doc = e.ownerDocument;
-    for (let up: HTMLElement | null = e; up && up !== doc.body && up !== doc.documentElement; up = up.parentElement) {
+    for (
+      let up: HTMLElement | null = e;
+      up && up !== doc.body && up !== doc.documentElement;
+      up = up.parentElement
+    ) {
       if (/auto|scroll/.test(getComputedStyle(up).overflowY)) return up;
     }
     return null;
   };
-  const page = () => (e.ownerDocument.scrollingElement ?? e.ownerDocument.documentElement) as HTMLElement;
+  const page = () =>
+    (e.ownerDocument.scrollingElement ?? e.ownerDocument.documentElement) as HTMLElement;
   const check = (near?: boolean) => {
     if (!reached) return;
     const count = untrack(list).length;
@@ -203,7 +217,8 @@ export function VirtualList<T>(
         // Rows off screen are `content-visibility: auto` and only estimated until they are seen, so the place moves as the rows near it are laid out:
         // go there, and again over the next frames until it holds. The first time the list is shown it goes there at once, not by a long scroll.
         // The browser finds the place (`scrollIntoView` honours the row's scroll margin: the room of a toolbar, `nodes.css`) in whichever scroller holds it.
-        const go = (behavior: ScrollBehavior) => target.scrollIntoView({ block: 'start', behavior });
+        const go = (behavior: ScrollBehavior) =>
+          target.scrollIntoView({ block: 'start', behavior });
         go(shown ? 'smooth' : 'auto');
         shown = true;
         let frames = 0;
@@ -235,6 +250,7 @@ export function VirtualList<T>(
     stickyIndices: (v: Value<readonly number[] | undefined>) => {
       pinned = v;
     },
+    // `.restorationKey("feed")` is `modifiers.ts`'s: any scroller is kept by key (`scroll-restoration.ts`).
     restorationKey: () => {},
     headerFitsContent: () => {},
     tuning: () => {},

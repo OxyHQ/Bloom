@@ -168,23 +168,25 @@ export function placeCard(
   const fitsAbove = anchor.top - at.offset - h >= GUTTER;
   const moreAbove = anchor.top > vh - anchor.bottom;
   const over =
-    at.side === 'top' ? fitsAbove || (!fitsBelow && moreAbove) : !fitsBelow && (fitsAbove || moreAbove);
+    at.side === 'top'
+      ? fitsAbove || (!fitsBelow && moreAbove)
+      : !fitsBelow && (fitsAbove || moreAbove);
   const base =
     at.align === 'start'
       ? anchor.left
       : at.align === 'end'
         ? anchor.right - w
         : (anchor.left + anchor.right) / 2 - w / 2;
-  const left = Math.min(
-    Math.max(base + at.alignOffset, GUTTER),
-    Math.max(GUTTER, vw - GUTTER - w),
-  );
+  const left = Math.min(Math.max(base + at.alignOffset, GUTTER), Math.max(GUTTER, vw - GUTTER - w));
   const originX = (anchor.left + anchor.right) / 2 - left;
   if (over) {
     const bottom = Math.min(vh - anchor.top + at.offset, Math.max(GUTTER, vh - GUTTER - h));
     return { left, side: 'top', bottom: Math.max(GUTTER, bottom), originX };
   }
-  const top = Math.min(Math.max(anchor.bottom + at.offset, GUTTER), Math.max(GUTTER, vh - GUTTER - h));
+  const top = Math.min(
+    Math.max(anchor.bottom + at.offset, GUTTER),
+    Math.max(GUTTER, vh - GUTTER - h),
+  );
   return { left, side: 'bottom', top, originX };
 }
 

@@ -59,7 +59,15 @@ export { ErrorBoundary, type ErrorBoundaryContext } from './error-boundary';
 export { Kbd } from './kbd';
 export { SVGIcon } from './svg-icon';
 export { Video } from './video';
-export { DeckAdd, DeckHandle, DeckPanel, DeckPart, DeckPartSeparator, DeckRow, DeckSeparator } from './deck';
+export {
+  DeckAdd,
+  DeckHandle,
+  DeckPanel,
+  DeckPart,
+  DeckPartSeparator,
+  DeckRow,
+  DeckSeparator,
+} from './deck';
 export { BottomSheet, m$sheet } from './sheet';
 export {
   Admonition,

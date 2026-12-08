@@ -503,7 +503,8 @@
       "imagebutton",
       "summary",
       "option",
-      "listbox"
+      "listbox",
+      "region"
     ],
     "buttonShape": ["circle", "pill", "fit"],
     "fabShape": ["circle", "rounded", "squircle"],
@@ -1850,7 +1851,16 @@
     "swipe": ["swipeDirection", "value"],
     "pinch": ["motionValue", "value?"],
     "onDoubleTap": ["value"],
-    "keyboardShortcut": ["value", "shortcutFlag?", "shortcutFlag?", "shortcutFlag?", "shortcutFlag?", "shortcutFlag?", "shortcutFlag?", "value?"],
+    "keyboardShortcut": [
+      "value",
+      "shortcutFlag?",
+      "shortcutFlag?",
+      "shortcutFlag?",
+      "shortcutFlag?",
+      "shortcutFlag?",
+      "shortcutFlag?",
+      "value?"
+    ],
     "contentTransition": ["contentTransition", "value?"],
     "loop": [],
     "paused": ["value"],
@@ -2999,7 +3009,15 @@
     "deckPanel": {
       "constructors": ["DeckPanel"],
       "signature": ["...children"],
-      "modifiers": ["panelId", "panelWidth", "panelGrow", "resizeRange", "deckActive", "deckAppearance", "label"]
+      "modifiers": [
+        "panelId",
+        "panelWidth",
+        "panelGrow",
+        "resizeRange",
+        "deckActive",
+        "deckAppearance",
+        "label"
+      ]
     },
     "deckSeparator": {
       "constructors": ["DeckSeparator"],
@@ -3510,7 +3528,8 @@
         "contentView",
         "safeAreaInset",
         "safeAreaBar",
-        "stickyIndices"
+        "stickyIndices",
+        "restorationKey"
       ]
     },
     "bottomSheet": {
@@ -3756,7 +3775,8 @@
         "scrollDismissesKeyboard",
         "keyboardTaps",
         "safeAreaInset",
-        "safeAreaBar"
+        "safeAreaBar",
+        "restorationKey"
       ],
       "size": "scrollbarSize"
     },
@@ -4807,7 +4827,7 @@
       }
     },
     "composerPanelStatusTab": { "constructors": ["ComposerPanelStatusTab"], "modifiers": [] },
-    "suggestionStack": { "constructors": ["SuggestionStack"], "modifiers": [] },
+    "suggestionStack": { "constructors": ["SuggestionStack"], "modifiers": ["restorationKey"] },
     "aiChatShell": {
       "constructors": ["AiChatShell"],
       "modifiers": ["sidebarSurface", "sidebarScrollbarSide", "surface", "navOpen", "panelOpen"],

@@ -29,7 +29,13 @@ import {
   urlReplace,
   urlSeed,
 } from './navigation-url';
-import { defineStackHost, keepPlace, type Places, scrollPlaces, STACK_HOST } from './scroll-restoration';
+import {
+  defineStackHost,
+  keepPlace,
+  type Places,
+  scrollPlaces,
+  STACK_HOST,
+} from './scroll-restoration';
 import {
   matchSlots,
   type Params,
@@ -161,7 +167,8 @@ function routePathInApp(route: Route): string {
   const query = new URLSearchParams();
   for (const { label } of params) {
     const value = route[label];
-    if (slots.some((slot) => slot.param === label) || value === undefined || value === null) continue;
+    if (slots.some((slot) => slot.param === label) || value === undefined || value === null)
+      continue;
     query.append(label, String(value));
   }
   const rest = query.toString();
@@ -603,7 +610,10 @@ export function navigationRoot<R>(
   announcer.setAttribute('aria-live', 'polite');
   announcer.setAttribute('aria-atomic', 'true');
   // Where each screen was left, by the entry that draws it: written back when it is drawn again (`scroll-restoration.ts`).
-  const places = scrollPlaces(panel ? keyScope : undefined, { places: options?.scroll, changed: options?.onScroll });
+  const places = scrollPlaces(panel ? keyScope : undefined, {
+    places: options?.scroll,
+    changed: options?.onScroll,
+  });
   let drawn: string | undefined;
   const addressOfFront = () => addressOf(latest.entries[latest.index]!);
 

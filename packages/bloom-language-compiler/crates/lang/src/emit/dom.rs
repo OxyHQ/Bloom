@@ -199,9 +199,13 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "glass",
     "blur",
     "hidden",
-    // Motion: a turn (`.rotationEffect`'s lowering) and the point it turns about.
+    // Motion: a turn (`.rotationEffect`'s lowering) and the point it turns about, and the browser's
+    // transitions: a change of the view's box (and, with `.animatesColors()`, its colours) played over a motion.
     "rotation",
     "anchor",
+    "animation",
+    "animatesColors",
+    "delay",
     // Type.
     "font",
     "weight",
@@ -2049,7 +2053,8 @@ impl Emitter<'_> {
                 {
                     let trigger = match &provided {
                         Some(entries) => {
-                            let (prelude, value) = self.dom_with_prelude(|this| this.dom_placed(&first.value));
+                            let (prelude, value) =
+                                self.dom_with_prelude(|this| this.dom_placed(&first.value));
                             let provide = self.dom_import("$provide");
                             let mut out = Frag::of(format!("{provide}({entries}, "));
                             out.f(Self::dom_thunk(prelude, value)).s(")");

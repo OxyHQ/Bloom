@@ -191,7 +191,9 @@ describe.each<[Host]>([['document'], ['deck'], ['compact']])(
       expect(resolve(sheet, toolbarOf(screen), 'animation-timeline')).toBe('scroll(nearest block)');
       // the screen is the scope of the dock's name only; nothing in it names a scroll timeline
       expect(resolve(sheet, screen, 'timeline-scope')).toBe('--bl-dock');
-      expect([...screen.querySelectorAll('*')].filter((e) => resolve(sheet, e, 'scroll-timeline'))).toEqual([]);
+      expect(
+        [...screen.querySelectorAll('*')].filter((e) => resolve(sheet, e, 'scroll-timeline')),
+      ).toEqual([]);
       dispose();
     });
 
@@ -204,7 +206,9 @@ describe.each<[Host]>([['document'], ['deck'], ['compact']])(
       expect(resolve(sheet, bar, 'opacity', 'after')).toBe('0');
       // the fill and the edge layer are animated by the dock's timeline over the pinned mark's exit, the fill to 1 and the edge to 0, so at rest (before the range) they are what the base says
       expect(resolve(sheet, bar, 'animation-timeline', 'after')).toBe('--bl-dock');
-      expect(resolve(sheet, bar, 'animation-range', 'after')).toBe(`cover calc(100% - ${TOOLBAR_DOCK_LEAD}px) cover 100%`);
+      expect(resolve(sheet, bar, 'animation-range', 'after')).toBe(
+        `cover calc(100% - ${TOOLBAR_DOCK_LEAD}px) cover 100%`,
+      );
       expect(resolve(sheet, bar, 'animation', 'after')).toBe('bl-dock-in linear both');
       expect(resolve(sheet, bar, 'animation', 'before')).toBe('bl-dock-out linear both');
       expect(sheet.keyframes.get('bl-dock-in')!.get('to')!.get('opacity')).toBe('1');
@@ -253,7 +257,6 @@ describe('the edges that do not arrive with the scroll are left as they are', ()
     expect(resolve(sheet, toolbarOf(screen), 'animation')).toBeUndefined();
     dispose();
   });
-
 });
 
 describe("what runs under a bar is faded by the bar's own layer, in every host", () => {
@@ -298,11 +301,14 @@ describe("what runs under a bar is faded by the bar's own layer, in every host",
     },
   );
 
-  it.each<[Host]>([['document'], ['deck'], ['compact']])('the content is not masked in %s: the bars draw the edge', (host) => {
-    const { viewport, dispose } = around2(host, banner);
-    expect(resolve(sheet, viewport, 'mask-image')).toBeUndefined();
-    dispose();
-  });
+  it.each<[Host]>([['document'], ['deck'], ['compact']])(
+    'the content is not masked in %s: the bars draw the edge',
+    (host) => {
+      const { viewport, dispose } = around2(host, banner);
+      expect(resolve(sheet, viewport, 'mask-image')).toBeUndefined();
+      dispose();
+    },
+  );
 
   it('a bar whose edge is `none` has no layer', () => {
     for (const host of ['document', 'deck', 'compact'] as const) {

@@ -238,7 +238,8 @@ export function m$when(
     // A platform: known as the view is drawn. `web` is the page; the native ones never hold here.
     if (first !== 'web') return e;
   }
-  const media = typeof first === 'string' && (breakpoint !== undefined || state) ? first : undefined;
+  const media =
+    typeof first === 'string' && (breakpoint !== undefined || state) ? first : undefined;
   // What the element had of its own before the variant, to put back when a boolean stops holding.
   const own = new Map<string, string>();
   let written: string[] = [];

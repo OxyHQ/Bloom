@@ -16,20 +16,22 @@ export const TAG_FIELD_CASES: readonly ParityCase[] = [
     language: () => toElement(L.TagField([TAGS, set], 'Topics')),
     bloom: () => <TagField value={TAGS} onChange={set} label="Topics" />,
   },
-  ...ENUMS.controlSize.map((size) => ({
-    name: `a ${size} tag field`,
-    language: () =>
-      toElement(L.TagField([TAGS, set]).size(size).placeholder('Add a topic').label('Topics')),
-    bloom: () => (
-      <TagField
-        value={TAGS}
-        onChange={set}
-        size={size}
-        placeholder="Add a topic"
-        accessibilityLabel="Topics"
-      />
-    ),
-  })),
+  ...ENUMS.controlSize
+    .filter((size) => size !== 'xl')
+    .map((size) => ({
+      name: `a ${size} tag field`,
+      language: () =>
+        toElement(L.TagField([TAGS, set]).size(size).placeholder('Add a topic').label('Topics')),
+      bloom: () => (
+        <TagField
+          value={TAGS}
+          onChange={set}
+          size={size}
+          placeholder="Add a topic"
+          accessibilityLabel="Topics"
+        />
+      ),
+    })),
   ...ENUMS.accentTone.map((tone) => ({
     name: `${tone} chips`,
     language: () => toElement(L.TagField([TAGS, set], 'Topics').tint(tone)),

@@ -26,7 +26,7 @@ const PRESETS = [
   'blue_spectacles',
   'lime_headphones',
   'clippo',
-];
+] as const;
 
 beforeAll(() => setBavInflater((bytes) => new Uint8Array(inflateRawSync(bytes))));
 
@@ -38,30 +38,37 @@ function points(d: string): number[][][] {
 }
 
 describe('BAV1 decoder', () => {
-  it.each(PRESETS)('%s: the idle frame 0 is the frame the engine draws, to within 1/16 unit', async (preset) => {
-    const bav = (await loadBav(preset, 'loops'))!;
-    const asset = await composeVectorCharacter(resolveAvatarCharacter({ preset }), vectorAssetLoader);
-    const expected = renderVectorFrame(asset, { action: 'idle', time: 0 });
-    const idle = bav.clips.idle!;
-    const entries = idle.frames[idle.index[0]!]!;
-    expect(entries).toHaveLength(expected.paths.length);
-    expected.paths.forEach((path, i) => {
-      const entry = entries[i]!;
-      const got = points(bav.path(entry.d));
-      const want = points(path.d);
-      expect(got.length).toBe(want.length);
-      got.forEach((sub, s) => {
-        expect(sub.length).toBe(want[s]!.length);
-        sub.forEach((p, k) => {
-          expect(Math.abs(p[0]! - want[s]![k]![0]!)).toBeLessThanOrEqual(1 / 32 + 1e-9);
-          expect(Math.abs(p[1]! - want[s]![k]![1]!)).toBeLessThanOrEqual(1 / 32 + 1e-9);
+  it.each(PRESETS)(
+    '%s: the idle frame 0 is the frame the engine draws, to within 1/16 unit',
+    async (preset) => {
+      const bav = (await loadBav(preset, 'loops'))!;
+      const asset = await composeVectorCharacter(
+        resolveAvatarCharacter({ preset }),
+        vectorAssetLoader,
+      );
+      const expected = renderVectorFrame(asset, { action: 'idle', time: 0 });
+      const idle = bav.clips.idle!;
+      const entries = idle.frames[idle.index[0]!]!;
+      expect(entries).toHaveLength(expected.paths.length);
+      expected.paths.forEach((path, i) => {
+        const entry = entries[i]!;
+        const got = points(bav.path(entry.d));
+        const want = points(path.d);
+        expect(got.length).toBe(want.length);
+        got.forEach((sub, s) => {
+          expect(sub.length).toBe(want[s]!.length);
+          sub.forEach((p, k) => {
+            expect(Math.abs(p[0]! - want[s]![k]![0]!)).toBeLessThanOrEqual(1 / 32 + 1e-9);
+            expect(Math.abs(p[1]! - want[s]![k]![1]!)).toBeLessThanOrEqual(1 / 32 + 1e-9);
+          });
         });
+        expect(entry.clip === 0).toBe(path.clip === undefined);
+        expect(entry.opacity / 255).toBeCloseTo(path.opacity, 2);
       });
-      expect(entry.clip === 0).toBe(path.clip === undefined);
-      expect(entry.opacity / 255).toBeCloseTo(path.opacity, 2);
-    });
-    expect(idle.count).toBe(Math.round(idle.duration * 30));
-  }, 60000);
+      expect(idle.count).toBe(Math.round(idle.duration * 30));
+    },
+    60000,
+  );
 
   it('reads every clip and a still per accessory', async () => {
     const bav = (await loadBav('purple_heart', 'loops'))!;

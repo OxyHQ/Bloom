@@ -792,7 +792,7 @@ Modifiers:
 - [`.loadingIndicator()`](bloom-language-modifiers.mdx#loadingindicator) `(value: ViewNode | null)`: Its spinner while loading: a view, or `null` for none, the label or glyph staying (Bloom's `loadingIndicator`).
 - [`.decoration()`](bloom-language-modifiers.mdx#decoration) `(value: ViewNode)`: A noninteractive layer behind the label, sized by and moving with the button.
 - [`.hoverForeground()`](bloom-language-modifiers.mdx#hoverforeground) `(value: ColorToken | undefined)`: Its ink under the pointer, a colour role (Bloom's `hoverColor`); its ink at rest is `.foreground(role)` (Bloom's `color`); `undefined` is Bloom's own.
-- [`.iconOnly()`](bloom-language-modifiers.mdx#icononly)
+- [`.iconOnly()`](bloom-language-modifiers.mdx#icononly) `(value?: boolean)`: Its content is one glyph: a circle or square the size's own, the glyph sized by the size table (a label-less button says so, never by guess).
 
 And every universal modifier.
 
@@ -2112,6 +2112,7 @@ Modifiers:
 - [`.safeAreaInset()`](bloom-language-modifiers.mdx#safeareainset) `(edge: InsetEdge, view: ViewNode, spacing?: SpaceToken)`: SwiftUI's `safeAreaInset`: `view` pinned at the scroll's `edge`, and the content inset by its measured height (and `spacing`), so it scrolls clear of it: a filter bar over a list, a composer under a chat.
 - [`.safeAreaBar()`](bloom-language-modifiers.mdx#safeareabar) `(edge: InsetEdge, view: ViewNode)`: SwiftUI's `safeAreaBar`: a `safeAreaInset` that is a bar, with Bloom's scroll edge scrim under it, so the content fades as it scrolls beneath.
 - [`.stickyIndices()`](bloom-language-modifiers.mdx#stickyindices) `(value: readonly number[] | undefined)`: The children that stay at the top once scrolled to it, by index (React Native's `stickyHeaderIndices`: a profile's tabs); `undefined` keeps none. A pinned row docks the screen's top toolbar with no wiring from the app: the toolbar floats, transparent over the content, while the row is still in the flow, and over the 12 before the row is held under it the toolbar becomes the row's surface (the surface fill the row paints, no edge effect left between the two), so toolbar and row are one block whose foot is the row's edge. The change is linked to the scroll, in both directions: Android reads it from the list's state per frame (12dp), the web from a scroll timeline on the row (the same rules in the document and in a Deck panel; an observer is the fallback where there are none). `.presentation(.bar)` toolbars, which are opaque already, are left alone.
+- [`.restorationKey()`](bloom-language-modifiers.mdx#restorationkey) `(value: string)`: The key its scroll position is stored under, so Back finds it where it was left.
 
 And every universal modifier.
 
@@ -2511,6 +2512,7 @@ Modifiers:
 - [`.keyboardTaps()`](bloom-language-modifiers.mdx#keyboardtaps)
 - [`.safeAreaInset()`](bloom-language-modifiers.mdx#safeareainset)
 - [`.safeAreaBar()`](bloom-language-modifiers.mdx#safeareabar)
+- [`.restorationKey()`](bloom-language-modifiers.mdx#restorationkey)
 
 And every universal modifier.
 
@@ -4901,7 +4903,11 @@ Takes the universal modifiers.
 
 Imported from `@oxy.so/bloom-language/suggestion-stack`.
 
-Takes the universal modifiers.
+Modifiers:
+
+- [`.restorationKey()`](bloom-language-modifiers.mdx#restorationkey)
+
+And every universal modifier.
 
 ### `aiChatShell`
 

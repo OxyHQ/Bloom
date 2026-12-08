@@ -1580,9 +1580,29 @@ impl Tr<'_> {
         matches!(e.without_parentheses(), Expression::CallExpression(call) if matches!(self.callee(call), Callee::LocalFn))
     }
 
+    /// Whether `name` is a TanStack `queryClient` in a file whose `useQuery` / `useInfiniteQuery` this
+    /// translation makes Bloom's (`QueryCache.shared`): a call on it that is no `invalidateQueries({
+    /// queryKey })` still acts on TanStack's cache, where nothing reads any more.
+    fn stale_query_client(&self, name: &str) -> bool {
+        crate::expr::swift_forms()
+            && self.src.contains(&format!("const {name} = useQueryClient()"))
+            && (self.src.contains("useQuery(") || self.src.contains("useInfiniteQuery("))
+    }
+
     pub fn call(&mut self, call: &CallExpression) -> String {
         if let Some(text) = self.query_cache_call(call, false) {
             return text;
+        }
+        if let Expression::StaticMemberExpression(m) = &call.callee
+            && let Expression::Identifier(object) = &m.object
+            && self.stale_query_client(&object.name)
+        {
+            self.review(format!(
+                "`{}.{}(…)` still acts on TanStack's cache while this file's queries are now Bloom's \
+                 (`QueryCache.shared`), so a list read through one will not refresh: write \
+                 `QueryCache.shared.invalidate(key)` (`exactly:` for `exact: true`), or keep the file `.tsx`",
+                object.name, m.property.name
+            ));
         }
         // `Date.now()`, `d.getTime()`, `d.toLocaleDateString(l, o)`: the standard library's `Date`.
         if let Some(text) = self.date_call(call) {

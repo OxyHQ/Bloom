@@ -9,7 +9,11 @@
 // into the next one).
 
 /** Where the controls are that keep their identity from one screen to the next: the two sides of the top toolbar and the screen's bottom toolbar. */
-const BARS = ['header.bl-top-toolbar .bl-top-toolbar-leading', 'header.bl-top-toolbar .bl-top-toolbar-trailing', '.bl-screen-bottom-toolbar'] as const;
+const BARS = [
+  'header.bl-top-toolbar .bl-top-toolbar-leading',
+  'header.bl-top-toolbar .bl-top-toolbar-trailing',
+  '.bl-screen-bottom-toolbar',
+] as const;
 const CONTROL = 'button, a, [role="button"]';
 
 /**
@@ -17,7 +21,8 @@ const CONTROL = 'button, a, [role="button"]';
  * same icon is the same control). A control with none of them has no identity to keep.
  */
 function identity(control: HTMLElement): string {
-  const given = control.dataset.blId || control.getAttribute('aria-label') || control.textContent?.trim();
+  const given =
+    control.dataset.blId || control.getAttribute('aria-label') || control.textContent?.trim();
   if (given) return given;
   const glyph = control.querySelector('svg path')?.getAttribute('d');
   return glyph ? `glyph-${glyph.length}-${glyph.slice(0, 48)}` : '';
@@ -54,8 +59,14 @@ function nameToolbars(): void {
       if (key) give(control, `${scope}:${key}`);
     }
     // The capsule a group of controls sits in is one thing from screen to screen, whoever is in it: the nth group of the side, so it grows or shrinks as members come and go.
-    const side = bar.classList.contains('bl-top-toolbar-leading') ? 'leading' : bar.classList.contains('bl-top-toolbar-trailing') ? 'trailing' : 'bottom';
-    bar.querySelectorAll<HTMLElement>('.bl-button-group').forEach((group, nth) => give(group, `${scope}:${side}-group-${nth}`));
+    const side = bar.classList.contains('bl-top-toolbar-leading')
+      ? 'leading'
+      : bar.classList.contains('bl-top-toolbar-trailing')
+        ? 'trailing'
+        : 'bottom';
+    bar
+      .querySelectorAll<HTMLElement>('.bl-button-group')
+      .forEach((group, nth) => give(group, `${scope}:${side}-group-${nth}`));
   }
 }
 

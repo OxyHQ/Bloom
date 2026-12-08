@@ -1,9 +1,14 @@
 //! The Android resources of a Bloom app's manifest, written into a Gradle project's `res/`:
 //! `AppSettings::android_launcher_icon`'s files, copied, written, or scaled from the app's PNGs
 //! to each density's size. Every Android build of the app writes them through here: React
-//! Native's (`bloomc`), the native host's (`bloom-native`) and a store release.
+//! Native's (`bloomc`), the native host's (`bloom-native`) and a store release. The pixel work
+//! (`Raster`: decode, scale, lay one picture over another, encode) is shared with the web
+//! build's favicon set.
+
+mod raster;
 
 use bloom_lang::package::AndroidResource;
+pub use raster::Raster;
 
 /// Writes `files` (`AppSettings::android_launcher_icon`) under an Android project's `res`,
 /// reading the package's images from `root`.
@@ -36,93 +41,10 @@ pub fn write_android_resources(
     Ok(())
 }
 
-/// The PNG at `path` scaled to `size` pixels square: each output pixel the area-weighted mean of
-/// the source pixels it covers, in premultiplied alpha (so a transparent edge does not darken).
+/// The PNG at `path` scaled to `size` pixels square (see [`Raster::scaled`]).
 pub fn scaled_png(path: &std::path::Path, size: u32) -> Result<Vec<u8>, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
-    decoder.set_transformations(png::Transformations::normalize_to_color8());
-    let mut reader = decoder.read_info().map_err(|e| e.to_string())?;
-    let mut buf = vec![0; reader.output_buffer_size().ok_or("the image is too large")?];
-    let info = reader.next_frame(&mut buf).map_err(|e| e.to_string())?;
-    let (w, h) = (info.width as usize, info.height as usize);
-    let pixels = &buf[..info.buffer_size()];
-    // The pixels as the transforms wrote them: a palette expanded (to RGB, or RGBA with its
-    // transparency), sixteen bits to eight.
-    let (color, _) = reader.output_color_type();
-    // RGBA, premultiplied, as floats.
-    let mut rgba = vec![0f32; w * h * 4];
-    for i in 0..w * h {
-        let (r, g, b, a) = match color {
-            png::ColorType::Rgba => (pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2], pixels[i * 4 + 3]),
-            png::ColorType::Rgb => (pixels[i * 3], pixels[i * 3 + 1], pixels[i * 3 + 2], 255),
-            png::ColorType::GrayscaleAlpha => {
-                (pixels[i * 2], pixels[i * 2], pixels[i * 2], pixels[i * 2 + 1])
-            }
-            png::ColorType::Grayscale => (pixels[i], pixels[i], pixels[i], 255),
-            // `normalize_to_color8` expands a palette, so the output is never indexed.
-            png::ColorType::Indexed => unreachable!("a palette is expanded by the transforms"),
-        };
-        let alpha = f32::from(a) / 255.0;
-        rgba[i * 4] = f32::from(r) * alpha;
-        rgba[i * 4 + 1] = f32::from(g) * alpha;
-        rgba[i * 4 + 2] = f32::from(b) * alpha;
-        rgba[i * 4 + 3] = f32::from(a);
-    }
-    let n = size as usize;
-    // Rows first, then columns.
-    let across = resample(&rgba, w, h, n, true);
-    let out = resample(&across, n, h, n, false);
-    let mut bytes = Vec::with_capacity(n * n * 4);
-    let (pixels, _) = out.as_chunks::<4>();
-    for &[r, g, b, a] in pixels {
-        let un = if a > 0.0 { 255.0 / a } else { 0.0 };
-        for channel in [r, g, b] {
-            bytes.push((channel * un).round().clamp(0.0, 255.0) as u8);
-        }
-        bytes.push(a.round().clamp(0.0, 255.0) as u8);
-    }
-    let mut encoded = Vec::new();
-    {
-        let mut encoder = png::Encoder::new(&mut encoded, size, size);
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.set_depth(png::BitDepth::Eight);
-        encoder.set_compression(png::Compression::High);
-        let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
-        writer.write_image_data(&bytes).map_err(|e| e.to_string())?;
-    }
-    Ok(encoded)
-}
-
-/// `src` (`w` by `h`, four channels) resampled to `n` along one axis by area averaging.
-fn resample(src: &[f32], w: usize, h: usize, n: usize, horizontal: bool) -> Vec<f32> {
-    let (len, other) = if horizontal { (w, h) } else { (h, w) };
-    let (ow, oh) = if horizontal { (n, h) } else { (w, n) };
-    let mut out = vec![0f32; ow * oh * 4];
-    let scale = len as f32 / n as f32;
-    for o in 0..n {
-        let start = o as f32 * scale;
-        let end = start + scale;
-        for k in 0..other {
-            let mut acc = [0f32; 4];
-            let mut weight = 0f32;
-            let mut i = start.floor() as usize;
-            while (i as f32) < end && i < len {
-                let cover = (end.min(i as f32 + 1.0) - start.max(i as f32)).max(0.0);
-                let at = if horizontal { (k * w + i) * 4 } else { (i * w + k) * 4 };
-                for c in 0..4 {
-                    acc[c] += src[at + c] * cover;
-                }
-                weight += cover;
-                i += 1;
-            }
-            let at = if horizontal { (k * ow + o) * 4 } else { (o * ow + k) * 4 };
-            for c in 0..4 {
-                out[at + c] = if weight > 0.0 { acc[c] / weight } else { 0.0 };
-            }
-        }
-    }
-    out
+    Raster::decode(&bytes)?.scaled(size).to_png()
 }
 
 #[cfg(test)]

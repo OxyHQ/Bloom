@@ -109,7 +109,9 @@ const ringCss = (token: string | null | undefined): string | undefined =>
  * A member with a `preset` is a character (`color`, `bodyColor`, `accessory` its look); `.motion(.never)` holds
  * it still. `.ringColor` is the surface behind: the gap between faces is drawn in it.
  */
-export function AvatarGroup(items?: Value<readonly AvatarGroupItem[] | null | undefined>): BloomElement {
+export function AvatarGroup(
+  items?: Value<readonly AvatarGroupItem[] | null | undefined>,
+): BloomElement {
   const e: BloomElement = el('div', 'bl-avatar-group');
   const state: GroupState = {
     layout: 'stack',
@@ -151,11 +153,19 @@ export function AvatarGroup(items?: Value<readonly AvatarGroupItem[] | null | un
     for (const f of faces) f.dispose();
   });
   e.$own = {
-    layout: set('layout', (v: string) => (v === 'row' || v === 'conversation' || v === 'cluster' ? v : 'stack')),
-    size: set('size', (v: string | number) => (typeof v === 'number' ? v : (AVATAR_SIZES[v] ?? (Number(v) || 32)))),
+    layout: set('layout', (v: string) =>
+      v === 'row' || v === 'conversation' || v === 'cluster' ? v : 'stack',
+    ),
+    size: set('size', (v: string | number) =>
+      typeof v === 'number' ? v : (AVATAR_SIZES[v] ?? (Number(v) || 32)),
+    ),
     max: set('max', (v: number) => v),
     total: set('total', (v: number | null | undefined) => v),
-    spacing: set('spacing', (v: string | number) => (typeof v === 'number' ? v : (tokens.space[v] ?? (Number(v) || 0)))),
+    spacing: set('spacing', (v: string | number) => {
+      if (typeof v === 'number') return v;
+      const token = tokens.space[v];
+      return typeof token === 'number' ? token : Number(v) || 0;
+    }),
     overflow: set('overflow', (v: string) => (v === 'truncate' ? 'truncate' : 'count')),
     ringColor: set('ring', (v: string) => ringCss(v) ?? 'var(--background)'),
     initials: set('initials', () => true),
@@ -204,9 +214,11 @@ function build(
   const overlap = Math.round(s.size / 3);
   const step = row ? (s.spacing ?? overlap) : -(overlap + ring * 2);
 
-  // Every face is in the flow of the group, never placed by a margin or an absolute position: a stack is a grid whose columns are the step between
-  // faces (each face, wider than its column, runs under the next), a row a flex row with a gap, a conversation one grid cell in which each face's
-  // slot is padded to its place. The first face is on top (the cells' order in the group's own stacking context).
+  // Every face is in the flow of the group, never placed by a margin or an absolute position: a
+  // stack is a grid whose columns are the step between faces (each face, wider than its column,
+  // runs under the next), a row a flex row with a gap, a conversation one grid cell in which each
+  // face's slot is padded to its place. The first face is on top (the cells' order in the group's
+  // own stacking context).
   const place = (cell: HTMLElement, index: number, diameter: number): HTMLElement => {
     cell.style.width = `${diameter}px`;
     cell.style.height = `${diameter}px`;
@@ -257,7 +269,9 @@ function build(
     const diameter = conversation ? bubbles[index]!.d * s.size : s.size;
     const cell = el('div', 'bl-ag-cell bl-ag-more');
     const placed = place(cell, index, diameter);
-    const digits = conversation ? Math.max(10, Math.round(diameter * 0.34)) : Math.max(10, Math.round(s.size * 0.36));
+    const digits = conversation
+      ? Math.max(10, Math.round(diameter * 0.34))
+      : Math.max(10, Math.round(s.size * 0.36));
     cell.style.fontSize = `${digits}px`;
     cell.setAttribute('role', 'img');
     cell.setAttribute('aria-label', `${overflow} more`);
@@ -268,7 +282,8 @@ function build(
     cell.appendChild(text);
     out.push(placed);
   }
-  // A stack's columns: the step between faces, and the last face's own width (`step` is negative: the faces overlap by it).
+  // A stack's columns: the step between faces, and the last face's own width (`step` is negative:
+  // the faces overlap by it).
   if (!conversation && !row && count > 1) {
     layout.gridTemplateColumns = `repeat(${count - 1}, ${s.size + step}px) ${s.size}px`;
   } else if (row && count > 1) {

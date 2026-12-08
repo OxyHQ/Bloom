@@ -37,7 +37,9 @@ describe('morph', () => {
     const body = page();
     const seen: string[][] = [];
     const names = () =>
-      [...body.querySelectorAll<HTMLElement>('*')].map((e) => e.style.viewTransitionName).filter(Boolean);
+      [...body.querySelectorAll<HTMLElement>('*')]
+        .map((e) => e.style.viewTransitionName)
+        .filter(Boolean);
     let finish!: () => void;
     (document as Doc).startViewTransition = (update) => {
       seen.push(names());
@@ -81,6 +83,8 @@ describe('morph', () => {
     });
     await expect(transition.updateCallbackDone).rejects.toThrow('boom');
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect([...document.querySelectorAll<HTMLElement>('*')].filter((e) => e.style.viewTransitionName)).toEqual([]);
+    expect(
+      [...document.querySelectorAll<HTMLElement>('*')].filter((e) => e.style.viewTransitionName),
+    ).toEqual([]);
   });
 });

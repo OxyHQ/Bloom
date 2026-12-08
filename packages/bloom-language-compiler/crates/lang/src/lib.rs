@@ -39,6 +39,7 @@ pub mod package;
 mod parser;
 pub mod portable_composer;
 pub mod refresh;
+mod retired;
 pub mod route;
 mod routes;
 mod sourcemap;
@@ -50,6 +51,7 @@ mod testing;
 mod ts;
 mod types;
 mod ui;
+mod validate;
 mod visibility;
 
 use std::collections::BTreeMap;

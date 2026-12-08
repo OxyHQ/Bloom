@@ -8,6 +8,10 @@ const dir = join(__dirname, '..');
 test('no file of the DOM runtime has a constructor parameter property', () => {
   const offenders = readdirSync(dir)
     .filter((name) => name.endsWith('.ts') && !name.endsWith('.generated.ts'))
-    .filter((name) => /constructor\s*\([^)]*\b(private|public|protected|readonly)\s+\w+\s*[:?,)]/s.test(readFileSync(join(dir, name), 'utf8')));
+    .filter((name) =>
+      /constructor\s*\([^)]*\b(private|public|protected|readonly)\s+\w+\s*[:?,)]/s.test(
+        readFileSync(join(dir, name), 'utf8'),
+      ),
+    );
   expect(offenders).toEqual([]);
 });

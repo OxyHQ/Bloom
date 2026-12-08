@@ -164,11 +164,15 @@ describe('a pushed screen', () => {
     navigationPush('detail');
     await settle();
     await Promise.resolve();
-    expect(document.querySelector('.bl-top-toolbar-screen')?.getAttribute('data-toolbar')).toBe('content');
+    expect(document.querySelector('.bl-top-toolbar-screen')?.getAttribute('data-toolbar')).toBe(
+      'content',
+    );
     navigationPush('bare');
     await settle();
     await Promise.resolve();
-    expect(document.querySelector('.bl-top-toolbar-screen')?.getAttribute('data-toolbar')).toBe('back');
+    expect(document.querySelector('.bl-top-toolbar-screen')?.getAttribute('data-toolbar')).toBe(
+      'back',
+    );
     dispose();
   });
 

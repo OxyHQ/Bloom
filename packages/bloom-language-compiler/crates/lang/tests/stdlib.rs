@@ -1797,7 +1797,9 @@ public struct Window: View {
     let out = compile(navigation, &std_path.to_string_lossy(), &dom);
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
     assert!(
-        out.code.contains("navigationPanel(id, active, source, state, onChange, openPanel, scroll, onScroll, content)"),
+        out.code.contains(
+            "navigationPanel(id, active, source, state, onChange, openPanel, scroll, onScroll, content)"
+        ),
         "{}",
         out.code
     );

@@ -1,4 +1,3 @@
-
 /**
  * A top toolbar that docks with the row pinned under it (owner rule, 2026-12: "if there are tabs, it makes sense that the
  * header stops being transparent when it joins the sticky tabs").

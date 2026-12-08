@@ -26,7 +26,13 @@ import { onCleanup, type Value } from './reactive';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 let faces = 0;
 /** The rungs of Bloom's avatar (`AVATAR_SIZES`), in px. */
-export const AVATAR_SIZES: Readonly<Record<string, number>> = { xs: 20, sm: 24, md: 32, lg: 36, xl: 40 };
+export const AVATAR_SIZES: Readonly<Record<string, number>> = {
+  xs: 20,
+  sm: 24,
+  md: 32,
+  lg: 36,
+  xl: 40,
+};
 
 /** The longest a frame may advance an avatar's clock (a stalled tab resumes where it was). */
 const MAX_FRAME_SECONDS = 0.064;
@@ -44,7 +50,8 @@ let last: number | undefined;
 
 function frame(now: number): void {
   handle = 0;
-  const delta = last === undefined ? 0 : Math.max(0, Math.min(MAX_FRAME_SECONDS, (now - last) / 1000));
+  const delta =
+    last === undefined ? 0 : Math.max(0, Math.min(MAX_FRAME_SECONDS, (now - last) / 1000));
   last = now;
   // A Set may be added to and deleted from while it is walked (a ticker that stops leaves, one that is woken joins the next frame): no copy.
   for (const t of tickers) if (!t.tick(delta)) tickers.delete(t);
@@ -286,7 +293,10 @@ export class Face {
     const preset = this.character.preset ?? '';
     const generation = this.generation;
     const known = peekBav(preset, 'still');
-    if (known) return this.takeStill(known);
+    if (known) {
+      this.takeStill(known);
+      return;
+    }
     void loadBav(preset, 'still').then((bav) => {
       if (bav && generation === this.generation && !this.disposed) this.takeStill(bav);
     });
@@ -327,7 +337,12 @@ export class Face {
   /** Whether the avatar may move: not paused, not a portrait, not reduced, not `never`, and authored. */
   private get live(): boolean {
     return (
-      this.authored && !this.paused && !this.portrait && !this.reduced && this.motion !== 'never' && !this.disposed
+      this.authored &&
+      !this.paused &&
+      !this.portrait &&
+      !this.reduced &&
+      this.motion !== 'never' &&
+      !this.disposed
     );
   }
 
@@ -383,8 +398,12 @@ export class Face {
       }
     }
     if (!clip) return true;
-    const t = this.action === 'idle' ? this.time % clip.duration : Math.min(this.time, clip.duration);
-    const grid = Math.max(0, Math.min(clip.count - 1, Math.floor((t / clip.duration) * clip.count)));
+    const t =
+      this.action === 'idle' ? this.time % clip.duration : Math.min(this.time, clip.duration);
+    const grid = Math.max(
+      0,
+      Math.min(clip.count - 1, Math.floor((t / clip.duration) * clip.count)),
+    );
     this.useEntries(loops, clip.frames[clip.index[grid]!]!);
     return true;
   }
@@ -483,7 +502,10 @@ export class Face {
     if (!halo || !this.drawn) return;
     this.halo.setAttribute('d', this.silhouette());
     // Units of the 216-wide window per pixel, so the gap is `width` pixels at any size.
-    this.halo.setAttribute('stroke-width', String(Math.round(((halo.width * 216 * 2) / this.size) * 1000) / 1000));
+    this.halo.setAttribute(
+      'stroke-width',
+      String(Math.round(((halo.width * 216 * 2) / this.size) * 1000) / 1000),
+    );
   }
 }
 
@@ -491,7 +513,9 @@ export class Face {
 export function faceModifiers(face: Face): Record<string, (...args: never[]) => void> {
   return {
     size: (v: Value<string | number>) =>
-      bind(v, (s) => face.setSize(typeof s === 'number' ? s : (AVATAR_SIZES[s] ?? (Number(s) || 64)))),
+      bind(v, (s) =>
+        face.setSize(typeof s === 'number' ? s : (AVATAR_SIZES[s] ?? (Number(s) || 64))),
+      ),
     mood: () => {},
     paused: (v: Value<boolean> = true) => bind(v, (on) => face.setPaused(!!on)),
     interactive: (v: Value<boolean> = true) => bind(v, (on) => face.setInteractive(!!on)),

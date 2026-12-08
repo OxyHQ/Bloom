@@ -63,8 +63,8 @@ After the merge, `git grep` for `PageHeader`, `PageFooter`, `HeaderActions`, `Ap
 * The lens move: `packages/bloom-lens/**` → `android/lens-engine` + `android/lens-expo` +
   `expo-module.config.json` is what both sides did; no conflict remained once the base was right.
   `android/screen-backdrop`, `ReadingEdges` and `DrawerBackView` (this branch) are untouched.
-* `AppLayout { content }`, `bloom build android|ios` standalone, Atrium's bundle and dev server
-  (`origin/main`): `bloomc/src/lib.rs` takes `origin/main`'s `run atrium` branch inside this branch's
+* `AppLayout { content }`, `bloom build android|ios` standalone, BloomGO's bundle and dev server
+  (then called Atrium; renamed on 2026-12-06) (`origin/main`): `bloomc/src/lib.rs` takes `origin/main`'s `run go` branch inside this branch's
   `run_package`.
 * `crates/bloomc/src/android/mod.rs`: `origin/main` refactored the keystore into `provision_key` (a
   locked, owner-only password file); the release key (`release_key`) and the debug key both use it. The

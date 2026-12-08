@@ -143,6 +143,7 @@ dependencies = [
  "oxc_sourcemap",
  "oxc_span",
  "oxc_syntax",
+ "png",
  "rayon",
 ]
 

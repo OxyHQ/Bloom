@@ -1,8 +1,7 @@
 // Generated from packages/bloom-ui/Sources/ChatComposer/PortableComposer.bloom by generate-portable-composer.mjs.
+import { RiArrowUpLine, RiMicLine } from "./glyphs.generated";
 import { $derive, $r, $switch, $v, Button, ComposerFocusLayout, HStack, Icon, Spacer, TextEditor, VStack, m$align, m$autoResize, m$background, m$corner, m$disabled, m$frame, m$glass, m$grow, m$label, m$onPress, m$padding, m$placeholder, m$rows, m$shape, m$shrink, m$spacing, m$style } from "./index";
 import type { Node, Value } from "./index";
-import { RiArrowUpLine } from "./glyphs.generated";
-import { RiMicLine } from "./glyphs.generated";
 import { controlEdge, pillInset, compactInputHeight, islandEdge } from "./composer-bar.generated";
 export interface PortableMessageEditorProps {
 	readonly draft: readonly [Value<string>, (value: string) => void];

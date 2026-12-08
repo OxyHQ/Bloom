@@ -74,11 +74,10 @@ describe.each([
     expect(stops[0]?.[2]).toBe('max(0%, calc(100% - 48px))');
   });
 
-  it('masks no content: the bars\' own layers are the edge, so nothing is faded in the content\'s coordinates', () => {
+  it("masks no content: the bars' own layers are the edge, so nothing is faded in the content's coordinates", () => {
     expect(sheet).not.toContain('--bl-foreground-top-mask');
     expect(sheet).not.toContain('--bl-foreground-bottom-mask');
   });
-
 });
 
 it('keeps the blur and the box on the toolbar: its ::before covers the toolbar and nothing past it', () => {

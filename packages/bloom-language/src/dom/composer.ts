@@ -233,7 +233,9 @@ export function ComposerFocusLayout(
       // page: it goes back to the field, where the person was typing, and the composer never lets go. A press on the page leaves the
       // focus where the press put it.
       if (was && !popup && held && (!doc.activeElement || doc.activeElement === doc.body)) {
-        root.querySelector<HTMLElement>('textarea, input, [contenteditable="true"]')?.focus({ preventScroll: true });
+        root
+          .querySelector<HTMLElement>('textarea, input, [contenteditable="true"]')
+          ?.focus({ preventScroll: true });
         if (root.contains(doc.activeElement)) return;
       }
       setHeld(owns());
@@ -265,19 +267,24 @@ export function ComposerFocusLayout(
     setHeld(true);
   });
   root.addEventListener('focusout', (event) => {
-    if (event.relatedTarget instanceof globalThis.Node && root.contains(event.relatedTarget)) return;
+    if (event.relatedTarget instanceof globalThis.Node && root.contains(event.relatedTarget))
+      return;
     settle();
   });
   // Escape (with no menu of the composer open: that one takes it) lets the composer go.
-  root.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || event.defaultPrevented) return;
-    if (root.querySelector('[aria-expanded="true"]')) return;
-    const active = root.ownerDocument.activeElement;
-    if (active instanceof HTMLElement && root.contains(active)) {
-      active.blur();
-      settle();
-    }
-  }, true);
+  root.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (root.querySelector('[aria-expanded="true"]')) return;
+      const active = root.ownerDocument.activeElement;
+      if (active instanceof HTMLElement && root.contains(active)) {
+        active.blur();
+        settle();
+      }
+    },
+    true,
+  );
   // A menu of the composer closing hands the focus back to its trigger; with the focus nowhere (a click on the page), it lets go.
   if (typeof MutationObserver !== 'undefined') {
     const popups = new MutationObserver(settle);
@@ -304,7 +311,9 @@ export function ComposerFocusLayout(
       setHeld(true);
       const doc = root.ownerDocument;
       if (!doc.activeElement || doc.activeElement === doc.body)
-        root.querySelector<HTMLElement>('textarea, input, [contenteditable="true"]')?.focus({ preventScroll: true });
+        root
+          .querySelector<HTMLElement>('textarea, input, [contenteditable="true"]')
+          ?.focus({ preventScroll: true });
     });
   }
   clip.append(toolbar);

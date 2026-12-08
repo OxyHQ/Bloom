@@ -1036,7 +1036,7 @@ What the view is to assistive technology (`accessibilityRole`, or a web role as 
 - Parameters: [role](bloom-language-tokens.mdx#role)
 - Signature: `.role(value: Role | undefined)`
 - Taken by: every node (universal), and [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem)
-- `role` tokens: `'button'`, `'link'`, `'header'`, `'image'`, `'text'`, `'none'`, `'checkbox'`, `'radio'`, `'tab'`, `'radiogroup'`, `'tablist'`, `'list'`, `'alert'`, `'progressbar'`, `'imagebutton'`, `'summary'`, `'option'`, `'listbox'`
+- `role` tokens: `'button'`, `'link'`, `'header'`, `'image'`, `'text'`, `'none'`, `'checkbox'`, `'radio'`, `'tab'`, `'radiogroup'`, `'tablist'`, `'list'`, `'alert'`, `'progressbar'`, `'imagebutton'`, `'summary'`, `'option'`, `'listbox'`, `'region'`
 
 ### `hitSlop`
 
@@ -2911,11 +2911,11 @@ It can be moved, and take a moved tab's place (with the strip's `.onReorder()`).
 
 ### `iconOnly`
 
-Only its icon shows; its label still names it.
+Its content is one glyph: a circle or square the size's own, the glyph sized by the size table (a label-less button says so, never by guess).
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
-- Signature: `.iconOnly()`
+- Signature: `.iconOnly(value?: boolean)`
 - Taken by: [button](bloom-language-nodes.mdx#button), [tabItem](bloom-language-nodes.mdx#tabitem), [socialButton](bloom-language-nodes.mdx#socialbutton), [listingHeaderAction](bloom-language-nodes.mdx#listingheaderaction), [followButton](bloom-language-nodes.mdx#followbutton)
 
 ### `dragTranslation`
@@ -4811,7 +4811,7 @@ The key its scroll position is stored under, so Back finds it where it was left.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.restorationKey(value: string)`
-- Taken by: [virtualList](bloom-language-nodes.mdx#virtuallist)
+- Taken by: [scrollView](bloom-language-nodes.mdx#scrollview), [scrollArea](bloom-language-nodes.mdx#scrollarea), [virtualList](bloom-language-nodes.mdx#virtuallist), [suggestionStack](bloom-language-nodes.mdx#suggestionstack)
 
 ### `tuning`
 

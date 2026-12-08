@@ -770,8 +770,9 @@ pub fn links_std(module: &str) -> bool {
 /// The modules whose Kotlin is the base runtime's (`RUNTIME`, written for every app): `Concurrency`'s
 /// `Task`, `TaskGroup`, `AsyncStream` and `sleep(for:cancellation:)` are written in Bloom over the
 /// runtime's `TaskHandle` and `Channel` (`ConcurrencyExterns.kt`), so the module is compiled into an app
-/// that imports it, as `Storage` is, with no file of its own to add.
-const LINKED_BY_THE_BASE_RUNTIME: &[&str] = &["Concurrency"];
+/// that imports it, as `Storage` is, with no file of its own to add. `Validation` is Bloom through and
+/// through (no `extern` of its own): a `Validatable` struct's derived checks call it.
+const LINKED_BY_THE_BASE_RUNTIME: &[&str] = &["Concurrency", "Validation"];
 
 /// Whether `program` compiles the standard library's `module` (`Dialogs`).
 fn compiles_std(program: &Program, module: &str) -> bool {

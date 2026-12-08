@@ -175,7 +175,7 @@ describe('the action of the chat islands', () => {
     it(`is a 52 circle glass button (${state})`, () => {
       const host = document.createElement('div');
       document.body.appendChild(host);
-      const [draft, write] = $signal(text);
+      const [draft, write] = $signal<string>(text);
       const dispose = mount(
         () =>
           Composer([draft, write], {

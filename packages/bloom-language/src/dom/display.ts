@@ -420,7 +420,10 @@ export function Card(...children: Child[]): BloomElement {
     sticky: (v: Value<string | null | undefined> = 'top') =>
       bind(v, (edge) => {
         e.style.position = 'sticky';
-        e.style.setProperty(edge ?? 'top', e.classList.contains('bl-card-panel') ? 'var(--bl-panel-gap)' : '0');
+        e.style.setProperty(
+          edge ?? 'top',
+          e.classList.contains('bl-card-panel') ? 'var(--bl-panel-gap)' : '0',
+        );
       }),
     axis: (v: Value<string>) =>
       bind(v, (a) => e.classList.toggle('bl-card-row', a === 'horizontal')),
@@ -458,7 +461,10 @@ function pictureURL(src: string | null | undefined): string {
 /**
  * `Image(source, alt)`: a picture from an address, a `data:` URI or a path of the page; `alt` names it to
  * assistive technology (an empty one is decorative). `.contentFit` is `cover` (default), `contain`, `fill`,
- * `none` or `scaleDown`; `.onLoad` and `.onError { message in … }` hear the load.
+ * `none` or `scaleDown`; `.onLoad { size in … }` hears the load with the picture's own size in pixels
+ * (`{ width, height }`, the `<img>`'s `naturalWidth` and `naturalHeight`, again for each source it loads),
+ * so a picture with no size of its own can be laid out at its own proportions (`.aspectRatio`); `.onError
+ * { message in … }` hears that it did not.
  */
 export function Image(source: Value<string>, alt?: Value<string | null | undefined>): BloomElement {
   const e: BloomElement = el('div', 'bl-image');
@@ -467,6 +473,13 @@ export function Image(source: Value<string>, alt?: Value<string | null | undefin
   e.appendChild(img);
   bind(source, (src) => {
     img.src = pictureURL(src);
+  });
+  let loaded: ((size: { readonly width: number; readonly height: number }) => unknown) | undefined;
+  img.addEventListener('load', () => {
+    // A vector picture with no size of its own is 0 by 0: nothing to report.
+    if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+      void loaded?.({ width: img.naturalWidth, height: img.naturalHeight });
+    }
   });
   bind(alt as Value<string | null | undefined>, (a) => {
     img.alt = a ?? '';
@@ -483,7 +496,9 @@ export function Image(source: Value<string>, alt?: Value<string | null | undefin
     crossFade: () => {},
     tint: (v: Value<string>) =>
       bind(v, (t) => e.style.setProperty('--bl-image-tint', t ? `var(--${t})` : '')),
-    onLoad: (action: () => unknown) => img.addEventListener('load', () => void action()),
+    onLoad: (action: typeof loaded) => {
+      loaded = action;
+    },
     onError: (action: (message: string) => unknown) =>
       img.addEventListener('error', () => void action('The image could not be loaded.')),
   });

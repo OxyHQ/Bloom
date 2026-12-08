@@ -4,7 +4,16 @@
 jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { inflateRawSync } from 'node:zlib';
-import { $r, $signal, AgentAvatar, m$interactive, m$paused, m$portrait, m$size, mount } from '../index';
+import {
+  $r,
+  $signal,
+  AgentAvatar,
+  m$interactive,
+  m$paused,
+  m$portrait,
+  m$size,
+  mount,
+} from '../index';
 import { animatingAvatars } from '../agent-avatar';
 import { setBavInflater } from '../agent-avatar-bav';
 
@@ -33,7 +42,9 @@ beforeEach(() => {
   clock = 0;
   observer = [];
   reduced = false;
-  globalThis.requestAnimationFrame = ((f: (now: number) => void) => (queue.push(f), queue.length)) as never;
+  globalThis.requestAnimationFrame = ((f: (now: number) => void) => (
+    queue.push(f), queue.length
+  )) as never;
   (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
     constructor(cb: (entries: { isIntersecting: boolean }[]) => void) {
       observer.push(cb);
@@ -64,7 +75,8 @@ function host(build: () => unknown) {
   const made = {
     el,
     paths: () => [...el.querySelectorAll('svg > path:not([data-halo])')] as SVGPathElement[],
-    ds: () => [...el.querySelectorAll('svg > path:not([data-halo])')].map((p) => p.getAttribute('d')),
+    ds: () =>
+      [...el.querySelectorAll('svg > path:not([data-halo])')].map((p) => p.getAttribute('d')),
     dispose: () => {
       dispose();
       el.remove();
@@ -86,7 +98,9 @@ describe('AgentAvatar look', () => {
     // Its hands and the rest keep theirs.
     expect(pink.paths().length).toBeGreaterThan(1);
     // The depth clips of the engine's frame are the paths' clips.
-    expect(pink.paths().some((p) => p.getAttribute('clip-path')?.startsWith('url(#bl-aa'))).toBe(true);
+    expect(pink.paths().some((p) => p.getAttribute('clip-path')?.startsWith('url(#bl-aa'))).toBe(
+      true,
+    );
     [pink, own, hex].forEach((h) => h.dispose());
   });
 
@@ -218,7 +232,12 @@ describe('AgentAvatar motion', () => {
 
   it('fades in on an entrance key', async () => {
     const [key, setKey] = $signal(0);
-    const h = host(() => AgentAvatar({ preset: 'blue_beret' }, $r(() => ({ entranceKey: key() }))));
+    const h = host(() =>
+      AgentAvatar(
+        { preset: 'blue_beret' },
+        $r(() => ({ entranceKey: key() })),
+      ),
+    );
     await settle();
     setKey(1);
     await settle();
@@ -236,7 +255,9 @@ describe('AgentAvatar motion', () => {
     const rest = h.ds();
     let bubbled = false;
     h.el.addEventListener('pointerdown', () => (bubbled = true));
-    h.el.querySelector('.bl-agent-avatar')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    h.el
+      .querySelector('.bl-agent-avatar')!
+      .dispatchEvent(new Event('pointerdown', { bubbles: true }));
     expect(bubbled).toBe(true);
     const seen = new Set<string>();
     for (let t = 0; t < 1500; t += 50) {

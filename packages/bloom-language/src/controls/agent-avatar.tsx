@@ -95,7 +95,11 @@ export function AgentAvatarSelection(
   isOn: Binding<boolean>,
   label?: string,
 ): AgentAvatarSelectionView {
-  return new Node('agentAvatarSelection', { character, isOn, label } satisfies AgentAvatarSelectionNodeProps, []);
+  return new Node(
+    'agentAvatarSelection',
+    { character, isOn, label } satisfies AgentAvatarSelectionNodeProps,
+    [],
+  );
 }
 
 const SELECTION_SIZE = 36;

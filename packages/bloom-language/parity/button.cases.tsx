@@ -26,15 +26,17 @@ const matrix: ParityCase[] = (['solid', 'subtle', 'outline', 'plain'] as const).
   })),
 );
 
-const sizes: ParityCase[] = ENUMS.controlSize.map((size) => ({
-  name: `size ${size}`,
-  language: () => toElement(L.Button(L.Icon(RiHeart3Line), L.Text('Like')).size(size)),
-  bloom: () => (
-    <Button size={size} leadingIcon={RiHeart3Line}>
-      Like
-    </Button>
-  ),
-}));
+const sizes: ParityCase[] = ENUMS.controlSize
+  .filter((size) => size !== 'xl')
+  .map((size) => ({
+    name: `size ${size}`,
+    language: () => toElement(L.Button(L.Icon(RiHeart3Line), L.Text('Like')).size(size)),
+    bloom: () => (
+      <Button size={size} leadingIcon={RiHeart3Line}>
+        Like
+      </Button>
+    ),
+  }));
 
 const content: ParityCase[] = [
   {

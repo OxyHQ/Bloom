@@ -42,7 +42,10 @@ const dockMark = () =>
       this.screen = screen?.classList.contains('bl-top-toolbar-screen') ? screen : null;
       this.hidden = !this.screen;
       if (!this.screen) return;
-      if (linked()) return this.name(true);
+      if (linked()) {
+        this.name(true);
+        return;
+      }
       this.watch();
     }
 

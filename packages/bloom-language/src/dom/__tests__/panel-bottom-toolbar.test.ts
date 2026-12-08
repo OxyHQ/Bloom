@@ -16,8 +16,16 @@ const rule = (selector: string) => {
 
 test('the panel toolbar is one host: the screens in a viewport, the toolbar after it, its options as data the rules read', () => {
   const screens = VStack(ScrollView(Text('Posts')));
-  const host = m$bottomToolbar(screens, Text('Banner'), { placement: 'overlay', scrollEdge: 'none', foot: 'bleed', scope: 'panel' });
-  expect([...host.children].map((c) => c.className)).toEqual(['bl-bottom-toolbar-viewport', 'bl-screen-bottom-toolbar']);
+  const host = m$bottomToolbar(screens, Text('Banner'), {
+    placement: 'overlay',
+    scrollEdge: 'none',
+    foot: 'bleed',
+    scope: 'panel',
+  });
+  expect([...host.children].map((c) => c.className)).toEqual([
+    'bl-bottom-toolbar-viewport',
+    'bl-screen-bottom-toolbar',
+  ]);
   expect(host.querySelector('.bl-bottom-toolbar-viewport')?.contains(screens)).toBe(true);
   expect(host.dataset.bottomToolbarPlacement).toBe('overlay');
   expect(host.dataset.bottomToolbarScrollEdge).toBe('none');
@@ -35,27 +43,38 @@ test('a toolbar of a screen is the same host without the panel options', () => {
   expect(host.dataset.bottomToolbarScrollEdge).toBe('auto');
 });
 
-test('in every host the toolbar is the column\'s last row, sticky at the foot of what scrolls the screen, and the content ends where it starts', () => {
+test("in every host the toolbar is the column's last row, sticky at the foot of what scrolls the screen, and the content ends where it starts", () => {
   // the host is a column: the viewport (the screens) and the toolbar after it, each as tall as it is
-  expect(rule('.bl-bottom-toolbar-screen')).toMatch(/position: relative;\s*display: flex;\s*flex-direction: column;/);
+  expect(rule('.bl-bottom-toolbar-screen')).toMatch(
+    /position: relative;\s*display: flex;\s*flex-direction: column;/,
+  );
   expect(rule('.bl-bottom-toolbar-viewport')).toMatch(/flex: 1 0 auto;/);
   // the bar: sticky at the foot (the frame's gap in the document, 0 in a bounded pane), with no z-index (it is after the content, which is its own stacking context)
   const bar = rule('.bl-screen-bottom-toolbar');
-  expect(bar).toMatch(/position: sticky;\s*inset-block-end: var\(--bl-frame-bottom, 0px\);\s*flex: none;/);
+  expect(bar).toMatch(
+    /position: sticky;\s*inset-block-end: var\(--bl-frame-bottom, 0px\);\s*flex: none;/,
+  );
   expect(bar).not.toContain('z-index');
   // a banner that pads its own foot (the original's `paddingBottom: max(20, inset)`): the host adds none
-  expect(rule('.bl-bottom-toolbar-screen[data-bottom-toolbar-foot="bleed"] > .bl-screen-bottom-toolbar')).toContain('padding-bottom: 0;');
+  expect(
+    rule('.bl-bottom-toolbar-screen[data-bottom-toolbar-foot="bleed"] > .bl-screen-bottom-toolbar'),
+  ).toContain('padding-bottom: 0;');
   // nothing keeps room for the bar: no clearance, no padding by its measured height, in any host
   expect(sheet).not.toContain('--bl-bottom-clearance');
   expect(read('..', 'styles.generated.ts')).not.toContain('--bl-bottom-clearance');
   expect(sheet).not.toMatch(/padding-block-end: calc\(var\(--bl-reading-bottom/);
   // its fade goes out as the end of the scroll comes, on whatever scrolls the screen
-  expect(read('..', 'styles.generated.ts')).toMatch(/animation-timeline:scroll\(nearest block\);animation-range:calc\(100% - 72px\) 100%/);
+  expect(read('..', 'styles.generated.ts')).toMatch(
+    /animation-timeline:scroll\(nearest block\);animation-range:calc\(100% - 72px\) 100%/,
+  );
 });
 
-test('the shell draws the footer through ONE view with no bounded fork, and the same options Android draws a screen\'s footer with', () => {
+test("the shell draws the footer through ONE view with no bounded fork, and the same options Android draws a screen's footer with", () => {
   const shell = read('..', '..', '..', '..', 'bloom-ui', 'Sources', 'AppShell', 'AppShell.bloom');
-  const main = shell.slice(shell.indexOf('struct ShellMain'), shell.indexOf('public struct AppShell'));
+  const main = shell.slice(
+    shell.indexOf('struct ShellMain'),
+    shell.indexOf('public struct AppShell'),
+  );
   // the view has no layout parameter: where the toolbar is held is the page's rule, not an `if bounded`
   expect(main).not.toMatch(/\bbounded\b/);
   expect(main).not.toMatch(/\.sticky\(/);
@@ -66,7 +85,11 @@ test('the shell draws the footer through ONE view with no bounded fork, and the 
   // every place the shell draws the main panel goes through it: no `footer` is placed by hand
   expect(shell).not.toMatch(/footer\s*\.\s*frame\(/);
   expect(shell).not.toMatch(/ShellMain\([^)]*bounded:/);
-  expect(shell.match(/ShellMain\(main: screen, footer: footer\)/g)!.length).toBeGreaterThanOrEqual(6);
+  expect(shell.match(/ShellMain\(main: screen, footer: footer\)/g)!.length).toBeGreaterThanOrEqual(
+    6,
+  );
   // the main screen fills what holds it, so the toolbar is at the panel's foot whatever the screen has yet
-  expect(shell).toMatch(/@State private var kept: View = VStack\(spacing: \.none\) \{ main \}\.grow\(\)\./);
+  expect(shell).toMatch(
+    /@State private var kept: View = VStack\(spacing: \.none\) \{ main \}\.grow\(\)\./,
+  );
 });

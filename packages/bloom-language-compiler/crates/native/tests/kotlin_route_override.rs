@@ -26,7 +26,12 @@ fn a_case_is_served_at_its_own_address() {
     assert!(text.contains("data class FeedView(val descriptor: String) : Route { override val routeSegments: List<String> get() = listOf(\"feeds\", \"view\") }"), "{text}");
     assert!(text.contains("data class Find(val page: Long?) : Route { override val routeSegments: List<String> get() = listOf(\"find\") }"), "{text}");
     // `@redirect` is the DOM's: on Android the case is an ordinary one, served at its name, with its own screen.
-    assert!(text.contains("data object Gone : Route { override val routeSegments: List<String> get() = listOf(\"gone\") }"), "{text}");
+    assert!(
+        text.contains(
+            "data object Gone : Route { override val routeSegments: List<String> get() = listOf(\"gone\") }"
+        ),
+        "{text}"
+    );
     // A case without one is as it was.
     assert!(text.contains("data class C(val id: String) : Route { override val routeSegments: List<String> get() = listOf(\"c\", \"${id}\") }"), "{text}");
 }
@@ -69,4 +74,21 @@ fn the_runtime_keeps_the_at_sign_and_reads_the_authority() {
     assert!(navigation.contains(".replace(\"%40\", \"@\")"));
     assert!(navigation.contains("val authority = uri.authority"));
     assert!(!navigation.contains("val host = uri.host"));
+}
+
+/// An Optional last value the pattern does not name (`@route("/people/:username")` over `person(username:, tab: String?)`) is
+/// `none`, and the case is in the table: it was skipped, no link opened it. One named by the pattern keeps both addresses.
+#[test]
+fn an_optional_last_value_the_pattern_leaves_out_is_none() {
+    let text = emit("tests/route-override");
+    assert!(text.contains("data class Person(val username: String, val tab: String?) : Route { override val routeSegments: List<String> get() = listOf(\"people\", \"${username}\") }"), "{text}");
+    let at = text.find("segments[0] == \"people\"").unwrap_or_else(|| panic!("the case is skipped: {text}"));
+    let table = &text[at..];
+    let end = table.find("return null\n").unwrap_or(table.len());
+    let case = &table[..end];
+    assert!(case.contains("segments.size == 2 &&"), "one address, two segments: {case}");
+    assert!(case.contains("val v1 = null"), "{case}");
+    assert!(case.contains("return Person(v0, v1)") || case.contains("return Person(v0, v1)\n"), "{case}");
+    // A named one is still both `/search` and `/search/<query>`.
+    assert!(text.contains("(segments.size == 1 || segments.size == 2)"), "{text}");
 }

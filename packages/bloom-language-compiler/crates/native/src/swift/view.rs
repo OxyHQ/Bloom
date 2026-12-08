@@ -490,7 +490,9 @@ impl Emitter<'_> {
         {
             let mut out = self.view_arg(&trigger.value, indent);
             for (name, call, span) in &chain.mods {
-                if nodes::is_own("HoverCard", &name.name) || matches!(name.name.as_str(), "label" | "testID" | "id") {
+                if nodes::is_own("HoverCard", &name.name)
+                    || matches!(name.name.as_str(), "label" | "testID" | "id")
+                {
                     continue;
                 }
                 out.push_str(&self.modifier(name, call, *span, indent, false));
@@ -670,7 +672,7 @@ impl Emitter<'_> {
                 "image" => "accessibilityAddTraits(.isImage)",
                 "text" => "accessibilityAddTraits(.isStaticText)",
                 "summary" => "accessibilityAddTraits(.isSummaryElement)",
-                "list" | "listbox" | "radiogroup" => "accessibilityElement(children: .contain)",
+                "list" | "listbox" | "radiogroup" | "region" => "accessibilityElement(children: .contain)",
                 "none" => return String::new(),
                 _ => return self.unsupported(span, format!("the '{role}' accessibility role")),
             };
@@ -887,6 +889,12 @@ impl Emitter<'_> {
                                 .is_some_and(|l| slots.is_some_and(|v| v.contains(&l.name))) =>
                     {
                         self.view_closure(c, indent)
+                    }
+                    // A view passed to a slot of a view's synthesised `init` (`emptyAction: emptyAction`, a view-typed
+                    // prop of the caller) is the slot's `@ViewBuilder` closure's content, never the view itself: Swift
+                    // finds no overload for a value where the closure goes.
+                    _ if a.label.as_ref().is_some_and(|l| slots.is_some_and(|v| v.contains(&l.name))) => {
+                        format!("{{ {} }}", self.view_arg(&a.value, indent))
                     }
                     _ if name == "VStack" || name == "HStack" => a
                         .label

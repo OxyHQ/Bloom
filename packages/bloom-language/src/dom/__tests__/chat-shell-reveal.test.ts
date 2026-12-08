@@ -319,7 +319,7 @@ describe('the rules that draw the reveal (nodes.css, and the tables the compiler
     expect(shell).toContain('overflow: clip;');
     expect(shell).toContain('isolation: isolate;');
     // the document (Gemies) locks the page's own scroll while a narrow window's drawer is open
-    expect(sheet).toMatch(
+    expect(sheet.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ \)/g, ')')).toMatch(
       /@media \(max-width: 767\.98px\) \{\s*html:not\([^)]*\)[^{]*:has\(\.bl-chat-shell\[data-open="true"\]\) \{\s*overflow: hidden;/,
     );
   });

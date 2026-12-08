@@ -644,7 +644,9 @@ test('side and align reach the placement of the open card', () => {
 
 test('in a run of text the trigger is inline, so the line flows through it', () => {
   const css = readFileSync(join(__dirname, '../nodes.css'), 'utf8');
-  expect(css).toMatch(/\.bl-text \.bl-hover-card,\s*\.bl-raw \.bl-hover-card \{\s*display: inline;/);
+  expect(css).toMatch(
+    /\.bl-text \.bl-hover-card,\s*\.bl-raw \.bl-hover-card \{\s*display: inline;/,
+  );
 });
 
 test('the trigger is never wider than the room it is in, so a long name and handle shrink and end in an ellipsis beside the time', () => {

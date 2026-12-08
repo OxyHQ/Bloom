@@ -137,7 +137,7 @@ impl Gen {
         }
     }
 
-    fn param(&mut self, name: &str, ty: TypeExpr) -> Param {
+    pub(crate) fn param(&mut self, name: &str, ty: TypeExpr) -> Param {
         Param {
             label: Some(self.ident("_")),
             name: self.ident(name),
@@ -152,7 +152,7 @@ impl Gen {
     }
 
     /// The `T.decode` / `T.encode` of a named type (`Float` is `Double`).
-    fn member(&mut self, ty: &str, member: &str) -> Expr {
+    pub(crate) fn member(&mut self, ty: &str, member: &str) -> Expr {
         let name = crate::extensions::mangle(crate::extensions::key(ty), member, true);
         self.name(&name)
     }
@@ -166,7 +166,7 @@ impl Gen {
     }
 
     /// The function that decodes a `ty` (`(JSONValue, String) throws -> T`).
-    fn decoder(&mut self, ty: &TypeExpr) -> Result<Expr, String> {
+    pub(crate) fn decoder(&mut self, ty: &TypeExpr) -> Result<Expr, String> {
         Ok(match &ty.kind {
             TypeKind::Named { name, args, .. } if args.is_empty() => self.member(&name.name, "decode"),
             TypeKind::List(e) => {
@@ -285,11 +285,11 @@ impl Gen {
         })
     }
 
-    fn body(&self, value: Expr) -> Block {
+    pub(crate) fn body(&self, value: Expr) -> Block {
         Block { stmts: vec![Stmt { kind: StmtKind::Expr(value), span: self.fresh() }], span: self.fresh() }
     }
 
-    fn func(
+    pub(crate) fn func(
         &mut self,
         name: String,
         params: Vec<Param>,
@@ -325,12 +325,12 @@ fn tuple_arity(items: &[TypeExpr]) -> bool {
     (2..=4).contains(&items.len())
 }
 
-fn is_string(ty: &TypeExpr) -> bool {
+pub(crate) fn is_string(ty: &TypeExpr) -> bool {
     matches!(&ty.kind, TypeKind::Named { name, args, .. } if name.name == "String" && args.is_empty())
 }
 
 /// A type as an error message writes it.
-fn written(ty: &TypeExpr) -> String {
+pub(crate) fn written(ty: &TypeExpr) -> String {
     match &ty.kind {
         TypeKind::Named { name, args, .. } if args.is_empty() => name.name.clone(),
         TypeKind::Named { name, .. } => format!("{}<…>", name.name),
@@ -403,21 +403,50 @@ fn derive(item: &Item, names: &mut BTreeSet<String>, diagnostics: &mut Vec<Diagn
         ItemKind::Struct(s) => {
             let Some(surface) = &s.surface else { return Vec::new() };
             let (dec, enc) = derives(&surface.conformances);
-            if !dec && !enc {
+            // `Validatable` (`validate.rs`): the checks beside the type, and, when it decodes, a
+            // decode that reports every issue.
+            let validatable = crate::validate::conforms(&surface.conformances);
+            if !dec && !enc && !validatable {
+                crate::validate::stray(s, surface, diagnostics);
                 return Vec::new();
             }
             if !s.generics.is_empty() {
-                diagnostics.push(unsupported(s.name.span, &s.name.name, "it is generic".into()));
+                if validatable {
+                    diagnostics.push(crate::validate::unsupported(
+                        s.name.span,
+                        &s.name.name,
+                        "it is generic",
+                    ));
+                } else {
+                    diagnostics.push(unsupported(s.name.span, &s.name.name, "it is generic".into()));
+                }
                 return Vec::new();
             }
             let mut g = Gen { span: s.name.span, names: BTreeSet::new() };
             let transparent =
                 item.modifiers.attrs.iter().any(|a| a.name.name == "Transparent") && s.fields.len() == 1;
-            let derived = if transparent {
-                derive_transparent(&mut g, s, item.visibility, dec, enc)
+            let validated = validatable && dec;
+            let derived = if !dec && !enc {
+                Ok(Vec::new())
+            } else if transparent {
+                derive_transparent(&mut g, s, item.visibility, dec, enc, validated)
             } else {
-                derive_struct(&mut g, s, surface, item.visibility, dec, enc)
+                derive_struct(&mut g, s, surface, item.visibility, dec, enc, validated)
             };
+            let derived = derived.map(|mut items| {
+                if validatable {
+                    items.extend(crate::validate::derive(
+                        &mut g,
+                        item,
+                        s,
+                        surface,
+                        transparent,
+                        dec,
+                        diagnostics,
+                    ));
+                }
+                items
+            });
             match derived {
                 Ok(items) => {
                     names.extend(g.names);
@@ -487,6 +516,7 @@ fn derive_struct(
     visibility: Visibility,
     dec: bool,
     enc: bool,
+    validated: bool,
 ) -> Result<Vec<Item>, String> {
     let ty = s.name.name.clone();
     let self_ty = g.named_type(&ty, Vec::new());
@@ -530,7 +560,8 @@ fn derive_struct(
             && member_of(field).is_some_and(|m| m.modifiers.attrs.iter().any(|a| a.name.name == "jsNull"))
     };
     let mut items = Vec::new();
-    if dec {
+    // A `Validatable` type's decode is `validate.rs`'s: it reads every field and reports them all.
+    if dec && !validated {
         let mut args = Vec::new();
         for field in s.fields.iter().filter(|f| !fixed(f)) {
             if rest.is_some_and(|r| r.name.name == field.name.name) {
@@ -629,6 +660,7 @@ fn derive_transparent(
     visibility: Visibility,
     dec: bool,
     enc: bool,
+    validated: bool,
 ) -> Result<Vec<Item>, String> {
     let ty = s.name.name.clone();
     let field = &s.fields[0];
@@ -636,7 +668,7 @@ fn derive_transparent(
     let json = g.named_type("JSONValue", Vec::new());
     let string = g.named_type("String", Vec::new());
     let mut items = Vec::new();
-    if dec {
+    if dec && !validated {
         let value = g.local("value");
         let decoded = g.decode(&field.ty, value, &ty)?;
         let ctor = g.name(&ty);

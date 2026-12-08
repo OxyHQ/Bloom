@@ -1220,6 +1220,41 @@ export function pluralCategory(n: number, locale: string): string {
   return pluralRuleFor(locale).select(n);
 }
 
+/**
+ * Each locale's region names, made once (`Intl.DisplayNames`; `null` where the engine has none: React Native's Hermes ships
+ * without it unless the app adds a polyfill).
+ */
+const regionNames = new Map<string, { of(code: string): string | undefined } | null>();
+
+/**
+ * The name of the region `code` (an ISO 3166-1 alpha-2 code, `ES`, or a UN M.49 one, `419`) written in `locale`
+ * (`""`: the device's): `Intl.DisplayNames`' region names. `undefined` for a code that names no region, a code that is not
+ * one, and an engine with no `Intl.DisplayNames` (the caller shows the code). A code is read in either case, as Kotlin and Swift read it.
+ */
+export function regionName(code: string, locale: string): string | undefined {
+  let names = regionNames.get(locale);
+  if (names === undefined) {
+    try {
+      names =
+        typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function'
+          ? new Intl.DisplayNames(locale === '' ? undefined : [locale], {
+              type: 'region',
+              fallback: 'none',
+            })
+          : null;
+    } catch {
+      names = null;
+    }
+    regionNames.set(locale, names);
+  }
+  try {
+    return names?.of(code.toUpperCase());
+  } catch {
+    // A RangeError: the code is not a region code (`Intl.DisplayNames` is strict about its shape).
+    return undefined;
+  }
+}
+
 // ---- actors -------------------------------------------------------------------
 
 /**

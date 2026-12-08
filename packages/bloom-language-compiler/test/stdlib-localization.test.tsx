@@ -9,7 +9,7 @@ import { act, createElement } from 'react';
 import TestRenderer from 'react-test-renderer';
 
 import { useLocaleIdentifier } from '../stdlib/Bloom/locale-hook';
-import { localize, registerCatalog, setPreferredLocale } from '../stdlib/Bloom/runtime';
+import { localize, regionName, registerCatalog, setPreferredLocale } from '../stdlib/Bloom/runtime';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -59,4 +59,30 @@ test('without Intl.PluralRules (Hermes, no polyfill), a count takes i18next’s 
   } finally {
     (Intl as { PluralRules?: unknown }).PluralRules = PluralRules;
   }
+});
+
+test('a region is named in the locale’s language (Intl.DisplayNames), and a code that names none is undefined', () => {
+  expect(regionName('ES', 'en')).toBe('Spain');
+  expect(regionName('DE', 'es')).toBe('Alemania');
+  expect(regionName('es', 'es-MX')).toBe('España');
+  expect(regionName('419', 'en')).toBe('Latin America');
+  expect(regionName('XX', 'en')).toBeUndefined();
+  // Not a region code at all: `Intl.DisplayNames` throws a RangeError, the caller shows the code.
+  expect(regionName('Spain', 'en')).toBeUndefined();
+  expect(regionName('', 'en')).toBeUndefined();
+  // The device's own locale for ''.
+  expect(typeof regionName('ES', '')).toBe('string');
+});
+
+test('without Intl.DisplayNames (Hermes, no polyfill), a region has no name instead of throwing', () => {
+  const DisplayNames = Intl.DisplayNames;
+  try {
+    (Intl as { DisplayNames?: unknown }).DisplayNames = undefined;
+    // A locale no earlier test resolved, so its names are made while DisplayNames is gone.
+    expect(regionName('ES', 'fr')).toBeUndefined();
+  } finally {
+    (Intl as { DisplayNames?: unknown }).DisplayNames = DisplayNames;
+  }
+  expect(regionName('ES', 'fr')).toBeUndefined();
+  expect(regionName('ES', 'it')).toBe('Spagna');
 });

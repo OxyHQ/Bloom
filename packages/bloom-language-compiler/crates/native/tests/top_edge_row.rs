@@ -13,7 +13,10 @@ fn runtime(name: &str) -> String {
 }
 
 fn floats(text: &str, name: &str) -> Vec<f32> {
-    let line = text.lines().find(|l| l.contains(&format!("val {name} = floatArrayOf("))).unwrap_or_else(|| panic!("no {name}"));
+    let line = text
+        .lines()
+        .find(|l| l.contains(&format!("val {name} = floatArrayOf(")))
+        .unwrap_or_else(|| panic!("no {name}"));
     let inner = &line[line.find('(').unwrap() + 1..line.rfind(')').unwrap()];
     inner.split(',').map(|v| v.trim().trim_end_matches('f').parse().unwrap()).collect()
 }
@@ -31,7 +34,10 @@ fn the_top_edge_has_no_tail_past_the_row() {
     let band = &band[..band.find("if (docking) {").unwrap()];
     assert!(!band.contains("lengthDp.dp)\n      },"), "{band}");
     assert!(band.contains("val tall = maxOf(edgeBox.roundToPx(), fillBox.roundToPx())"), "{band}");
-    assert!(band.contains("Modifier.fillMaxWidth().height(edgeBox).graphicsLayer"), "the blur's band is the box");
+    assert!(
+        band.contains("Modifier.fillMaxWidth().height(edgeBox).graphicsLayer"),
+        "the blur's band is the box"
+    );
     // The scrim: solid to where the ramp starts, the ramp `min(48, box)` ending on the row's foot.
     assert!(band.contains("val ramp = minOf(ProgressiveEdgeRamp.lengthDp.dp, edgeBox)"), "{band}");
     assert!(band.contains("height(edgeBox - ramp).background(fill)"), "{band}");
@@ -43,7 +49,10 @@ fn the_blur_strip_is_min_of_the_ramp_and_the_band_and_the_bottom_edge_is_untouch
     let edge = runtime("ProgressiveTopToolbar.kt");
     assert!(edge.contains(".fillMaxWidth().heightIn(max = ProgressiveEdgeRamp.lengthDp.dp).fillMaxHeight()"));
     assert!(edge.contains("val ramp = minOf(length, bounds.height())"));
-    assert!(edge.contains("readingEdges.set(owner, lower, bounds, ramp, opacity)\n"), "the bottom band: no profile");
+    assert!(
+        edge.contains("readingEdges.set(owner, lower, bounds, ramp, opacity)\n"),
+        "the bottom band: no profile"
+    );
     assert!(edge.contains("ProgressiveEdgeRamp.topStops, ProgressiveEdgeRamp.topCovered"));
     assert!(edge.contains("if (fromBottom) ProgressiveEdgeRamp.stops else ProgressiveEdgeRamp.topStops"));
     // The bottom toolbar's band is still its room plus the ramp.
@@ -60,7 +69,11 @@ fn the_tokens_are_a_smoothstep_for_the_top_and_the_old_ramp_for_the_bottom() {
     let covered = floats(&ramp, "topCovered");
     assert_eq!(at.len(), 17);
     assert_eq!(covered.len(), 17);
-    assert_eq!((covered[0], covered[16]), (1.0, 0.0), "covered at the window's top, nothing at the row's foot");
+    assert_eq!(
+        (covered[0], covered[16]),
+        (1.0, 0.0),
+        "covered at the window's top, nothing at the row's foot"
+    );
     for (i, (t, c)) in at.iter().zip(&covered).enumerate() {
         assert!((t - i as f32 / 16.0).abs() < 1e-6);
         let smooth = 1.0 - t * t * (3.0 - 2.0 * t);

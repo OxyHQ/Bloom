@@ -5810,6 +5810,8 @@ export interface ButtonView extends ViewModifiers<ButtonView> {
   disabled(value?: boolean): ButtonView;
   /** Busy: the label gives way to Bloom's spinner and presses are ignored. */
   loading(value?: boolean): ButtonView;
+  /** Its content is one glyph: a circle or square the size's own, the glyph sized by the size table (a label-less button says so, never by guess). */
+  iconOnly(value?: boolean): ButtonView;
   /** A toggle, on or off: announced as pressed on every platform. */
   pressed(value: boolean): ButtonView;
   /** A link: a real anchor on the web, the address opened on native (unless `.onPress` is set). */
