@@ -37,6 +37,15 @@ test('activation registers every command and, with a compiler, the language feat
     join(root, 'app', 'p', '[id].bloom'),
     'struct PScreen: View {\n  let id: String\n\n  var body: some View { Text(id) }\n}\n',
   );
+  mkdirSync(join(root, 'lib', 'greeting'), { recursive: true });
+  writeFileSync(
+    join(root, 'lib', 'greeting', 'Greeting.bloom'),
+    'public func greeting(name: String) -> String {\n  "Hello, \\(name)!"\n}\n',
+  );
+  writeFileSync(
+    join(root, 'lib', 'greeting', 'Greeting.test.bloom'),
+    'import Greeting\n\ntest("greets by name") {\n  #expect(greeting(name: "Ada") == "Hello, Ada!")\n}\n',
+  );
   vscode.workspace.workspaceFolders = [{ uri: vscode.Uri.file(root), name: 'Shop' }];
   const extension = require('../src/extension.js');
   const context = { subscriptions: [], extensionUri: { fsPath: '.' }, extensionPath: '.' };
@@ -65,6 +74,22 @@ test('activation registers every command and, with a compiler, the language feat
         ['/', 'Route.home'],
         ['/p/:id', 'Route.p(id: String)'],
       ],
+    );
+    // The Test Explorer: the package, its test file, its test, run with bloom test.
+    const [controller] = vscode.registered.testControllers;
+    const shop = controller.items.get(root);
+    const [file] = [...shop.children.map.values()];
+    assert.equal(file.label, join('lib', 'greeting', 'Greeting.test.bloom'));
+    const [greets] = [...file.children.map.values()];
+    assert.deepEqual([greets.label, greets.range.start.line], ['greets by name', 2]);
+    await controller.profiles[0].handler(
+      {},
+      { isCancellationRequested: false, onCancellationRequested() {} },
+    );
+    assert.equal(
+      controller.lastRun.results.get(greets.id)?.kind,
+      'passed',
+      controller.lastRun.output,
     );
     assert.equal(
       decodeURIComponent(routes[1].route.uri),

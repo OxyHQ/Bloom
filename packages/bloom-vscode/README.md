@@ -138,6 +138,15 @@ editor, drawn by the DOM runtime through the dev server (started when it is not 
 - The address field shows where the page is and goes where you type; Reload and Browser do what
   they say.
 
+## Tests
+
+The **Testing** view lists each package's tests (`test("name") { … }` in the `*.test.bloom` files
+beside the code, or a `Package.bloom` package's `Tests/`), by file, and follows them as you type.
+Run them all, a package's, a file's, or one (its ▷ in the gutter): the extension runs `bloom test`
+in the package (with the one test's name as its filter), shows each test passed or failed with its
+`#expect` message at its line, and the run's whole output (the check, Bun's report). A package that
+does not check marks its tests errored.
+
 ## New files and bloom.json
 
 - **Bloom: New Route** asks for an address as `app/` writes it (`settings`, `p/[id]`, `@[handle]`,

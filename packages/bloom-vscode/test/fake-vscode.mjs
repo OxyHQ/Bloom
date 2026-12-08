@@ -307,26 +307,69 @@ export const env = {
   clipboard: { writeText: async () => {} },
 };
 
+class TestItems {
+  constructor() {
+    this.map = new Map();
+  }
+  get size() {
+    return this.map.size;
+  }
+  get(id) {
+    return this.map.get(id);
+  }
+  add(item) {
+    this.map.set(item.id, item);
+  }
+  delete(id) {
+    this.map.delete(id);
+  }
+  replace(items) {
+    this.map = new Map(items.map((item) => [item.id, item]));
+  }
+  forEach(callback) {
+    for (const item of this.map.values()) callback(item);
+  }
+}
+
 export const tests = {
-  createTestController: (id, label) => ({
-    id,
-    label,
-    items: { replace() {}, add() {}, forEach() {}, get() {} },
-    createRunProfile: () => disposable(),
-    createTestItem: (itemId, itemLabel, uri) => ({
-      id: itemId,
-      label: itemLabel,
-      uri,
-      children: { replace() {}, add() {}, forEach() {} },
-    }),
-    createTestRun: () => ({
-      started() {},
-      passed() {},
-      failed() {},
-      skipped() {},
-      end() {},
-      appendOutput() {},
-    }),
-    dispose() {},
-  }),
+  createTestController: (id, label) => {
+    const controller = {
+      id,
+      label,
+      items: new TestItems(),
+      profiles: [],
+      createRunProfile: (name, kind, handler) => {
+        controller.profiles.push({ name, kind, handler });
+        return disposable();
+      },
+      createTestItem: (itemId, itemLabel, uri) => {
+        const item = { id: itemId, label: itemLabel, uri, children: new TestItems() };
+        const add = item.children.add.bind(item.children);
+        item.children.add = (child) => {
+          child.parent = item;
+          add(child);
+        };
+        const replace = item.children.replace.bind(item.children);
+        item.children.replace = (children) => {
+          for (const child of children) child.parent = item;
+          replace(children);
+        };
+        return item;
+      },
+      createTestRun: () => {
+        const run = { results: new Map(), output: '' };
+        for (const kind of ['started', 'passed', 'failed', 'skipped', 'errored'])
+          run[kind] = (item, message) => run.results.set(item.id, { kind, message });
+        run.appendOutput = (text) => {
+          run.output += text;
+        };
+        run.end = () => {};
+        controller.lastRun = run;
+        return run;
+      },
+      dispose() {},
+    };
+    registered.testControllers = [...(registered.testControllers ?? []), controller];
+    return controller;
+  },
 };

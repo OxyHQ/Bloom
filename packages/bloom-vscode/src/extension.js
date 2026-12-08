@@ -62,6 +62,7 @@ const FEATURES = [
   './preview',
   './translations',
   './templates',
+  './tests',
 ];
 
 async function activate(context) {
