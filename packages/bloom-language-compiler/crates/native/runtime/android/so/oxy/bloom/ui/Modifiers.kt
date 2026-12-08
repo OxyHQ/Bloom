@@ -653,7 +653,7 @@ object Environment {
         top = safe.top + (chrome.top - chrome.status).value.toDouble(),
         leading = safe.leading,
         // The bar's footprint already holds the navigation bar's inset.
-        bottom = maxOf(safe.bottom, chrome.bottom.value.toDouble()),
+        bottom = maxOf(safe.bottom, with(androidx.compose.ui.platform.LocalDensity.current) { chrome.footPx(this).toDp().value.toDouble() }),
         trailing = safe.trailing,
       )
     }
@@ -661,6 +661,11 @@ object Environment {
   /**
    * `@Environment(\.safeAreaInsets)`: the window's safe area (`WindowInsets.safeDrawing`: bars,
    * cutout, keyboard) in points (dp), leading and trailing by the layout direction.
+   *
+   * It is read when the getter runs, while the view composes, and the keyboard is in it: a view that reads it recomposes on every frame
+   * of the keyboard's rise (what it asks for: its own values move with the keyboard). A view that only needs the room the chrome keeps
+   * clear, which has no keyboard in it and changes with the screen, reads `contentInsets`; one that places something by the keyboard
+   * reads [safeAreaReader] where it places it (a layout or draw block), and nothing recomposes.
    */
   val safeArea: SafeAreaPoints
     @androidx.compose.runtime.Composable get() {
@@ -677,6 +682,18 @@ object Environment {
         trailing = if (rtl) left else right,
       )
     }
+
+  /**
+   * The same safe area as [safeArea], read lazily: the insets are read each time a property is asked for, so asked for in a layout or draw
+   * block (`Modifier.layout { … reader.bottom … }`, `graphicsLayer { … }`) the reader tracks the keyboard frame by frame without the view
+   * recomposing. Asked for while composing it is [safeArea]: the same values, the same recompositions.
+   */
+  val safeAreaReader: SafeAreaReader
+    @androidx.compose.runtime.Composable get() = SafeAreaReader(
+      WindowInsets.safeDrawing.exclude(LocalAppConsumedInsets.current),
+      androidx.compose.ui.platform.LocalDensity.current,
+      androidx.compose.ui.platform.LocalLayoutDirection.current,
+    )
 
   /** `@Environment(\.pathname)`: the path of the route in front (`/`, `/post/42`); `/` outside a navigator. */
   val pathname: String
@@ -696,6 +713,23 @@ object Environment {
 
 /** The safe area's insets in points, the std's `EdgeInsets`' fields. */
 class SafeAreaPoints(val top: Double, val leading: Double, val bottom: Double, val trailing: Double)
+
+/** [Environment.safeAreaReader]: the safe area's insets in points, each read from the window's insets when it is asked for. */
+class SafeAreaReader(
+  private val insets: WindowInsets,
+  private val density: androidx.compose.ui.unit.Density,
+  private val direction: androidx.compose.ui.unit.LayoutDirection,
+) {
+  private val rtl get() = direction == androidx.compose.ui.unit.LayoutDirection.Rtl
+  private val unit get() = density.density.toDouble()
+  val top: Double get() = insets.getTop(density) / unit
+  val bottom: Double get() = insets.getBottom(density) / unit
+  val leading: Double get() = (if (rtl) insets.getRight(density, direction) else insets.getLeft(density, direction)) / unit
+  val trailing: Double get() = (if (rtl) insets.getLeft(density, direction) else insets.getRight(density, direction)) / unit
+
+  /** The values as of now, as [Environment.safeArea] gives them. */
+  fun now() = SafeAreaPoints(top, leading, bottom, trailing)
+}
 
 /**
  * `@Environment(\.openURL)` (SwiftUI's `OpenURLAction`): called with a URL, and optionally a
@@ -801,3 +835,18 @@ fun Modifier.bloomDisabled(disabled: Boolean): Modifier =
 
 /** `.padding(n)` of an `Int` the view computes as it renders: points. */
 fun Modifier.bloomPadding(value: Long): Modifier = bloomPadding(value.toInt().dp)
+
+/**
+ * The view takes at most [fraction] of the width its parent gives it, plus [extra] (never more than the parent's): a bubble's four fifths,
+ * a message's half. One layout modifier that reads the incoming constraints in the pass that measures the view. A `BoxWithConstraints`
+ * reading `maxWidth` for the same would start a subcomposition for each use, and a chat has one per message.
+ */
+internal fun Modifier.widthFraction(fraction: Float, extra: Dp = 0.dp): Modifier = layout { measurable, constraints ->
+  val cap = if (constraints.hasBoundedWidth) {
+    (constraints.maxWidth * fraction + extra.roundToPx()).toInt().coerceIn(0, constraints.maxWidth)
+  } else {
+    constraints.maxWidth
+  }
+  val placeable = measurable.measure(constraints.copy(minWidth = minOf(constraints.minWidth, cap), maxWidth = cap))
+  layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}

@@ -106,6 +106,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.platform.LocalDensity
@@ -362,6 +363,33 @@ fun ScrollArea(
 /** The edge a `.safeAreaInset(edge, view)` pins its view at. */
 enum class InsetEdge { top, bottom }
 
+/** A box's top and bottom padding in px, read when it is laid out (not when it is composed). */
+private fun Modifier.insetPadding(
+  top: androidx.compose.ui.unit.Density.() -> Int,
+  bottom: androidx.compose.ui.unit.Density.() -> Int,
+): Modifier = layout { measurable, constraints ->
+  val up = top()
+  val down = bottom()
+  val vertical = up + down
+  val placeable = measurable.measure(constraints.copy(minHeight = (constraints.minHeight - vertical).coerceAtLeast(0), maxHeight = if (constraints.hasBoundedHeight) (constraints.maxHeight - vertical).coerceAtLeast(0) else constraints.maxHeight))
+  layout(placeable.width, constraints.constrainHeight(placeable.height + vertical)) { placeable.placeRelative(0, up) }
+}
+
+/**
+ * A list's content padding: [top] fixed, the bottom the chrome's foot as of the measure. A lazy list reads its padding while measuring, so
+ * the read is tracked by the measure, not the composition: the room changing re-measures the list and recomposes nothing.
+ */
+private class ChromePadding(
+  private val top: androidx.compose.ui.unit.Dp,
+  private val chrome: ChromeInsets,
+  private val units: androidx.compose.ui.unit.Density,
+) : androidx.compose.foundation.layout.PaddingValues {
+  override fun calculateTopPadding() = top
+  override fun calculateBottomPadding() = with(units) { chrome.footPx(units).toDp() }
+  override fun calculateLeftPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection) = 0.dp
+  override fun calculateRightPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection) = 0.dp
+}
+
 /** `ScrollView { … }`: a vertical scroll of a column. */
 @Composable
 fun ScrollView(
@@ -387,6 +415,7 @@ fun ScrollView(
     HAlign.trailing, HAlign.end -> Alignment.End
     else -> Alignment.Start
   }
+  RecomposeProbe.hit("ScrollView")
   // The screen's chrome (the floating top toolbar and bar) keeps its room at either end of the scroll.
   val chrome = LocalChromeInsets.current
   val scrolled = rememberSaveable(key = restorationKey, saver = ScrollState.Saver) { ScrollState(0) }
@@ -395,7 +424,7 @@ fun ScrollView(
   SpeakForScreen(offset, null)
   val previousInset = remember(scrolled) { intArrayOf(-1) }
   val followEnd = if (chrome.followBottomToolbar && LocalScreenScroll.current?.offset === offset) Modifier.layout { measurable, constraints ->
-    val inset = chrome.bottom.roundToPx()
+    val inset = chrome.footPx(this)
     val changed = previousInset[0] >= 0 && previousInset[0] != inset
     val wasAtEnd = scrolled.maxValue != Int.MAX_VALUE && scrolled.value >= scrolled.maxValue - 1
     // verticalScroll updates maxValue in measure. Preserve the last message's distance from
@@ -407,14 +436,17 @@ fun ScrollView(
     previousInset[0] = inset
     layout(child.width, child.height) { child.place(0, 0) }
   } else Modifier
-  var insetHeight by remember { mutableStateOf(0) }
+  // The pinned view's height, in px: written when it is laid out and read only in layout blocks, so a view that grows (a composer
+  // taking a line more) moves the content's end without recomposing the scroll.
+  val insetHeight = remember { androidx.compose.runtime.mutableIntStateOf(0) }
   val density = androidx.compose.ui.platform.LocalDensity.current
-  val room = if (inset == null) 0.dp else with(density) { insetHeight.toDp() } + insetSpacing
+  val insetSpacingPx = with(density) { insetSpacing.roundToPx() }
+  val room: () -> Int = { if (inset == null) 0 else insetHeight.intValue + insetSpacingPx }
   androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset) {
     Box(modifier.fillMaxSize()) {
       Column(Modifier.fillMaxSize().then(followEnd).verticalScroll(scrolled)) {
         androidx.compose.foundation.layout.Spacer(
-          Modifier.height(chrome.top - chrome.underlay + if (insetEdge == InsetEdge.top) room else 0.dp),
+          Modifier.heightFrom { (chrome.top - chrome.underlay).roundToPx() + if (insetEdge == InsetEdge.top) room() else 0 },
         )
         // The box's height is the floor of the content's: the constraint says it, nothing is measured after the fact.
         Column(
@@ -424,7 +456,7 @@ fun ScrollView(
           content = content,
         )
         androidx.compose.foundation.layout.Spacer(
-          Modifier.height(chrome.bottom + if (insetEdge == InsetEdge.bottom) room else 0.dp),
+          Modifier.heightFrom { chrome.footPx(this) + if (insetEdge == InsetEdge.bottom) room() else 0 },
         )
       }
       if (inset != null) {
@@ -432,11 +464,11 @@ fun ScrollView(
         Box(
           Modifier.align(if (insetEdge == InsetEdge.top) Alignment.TopCenter else Alignment.BottomCenter)
             .fillMaxWidth()
-            .padding(
-              top = if (insetEdge == InsetEdge.top) chrome.top - chrome.underlay else 0.dp,
-              bottom = if (insetEdge == InsetEdge.bottom) chrome.bottom else 0.dp,
+            .insetPadding(
+              top = { if (insetEdge == InsetEdge.top) (chrome.top - chrome.underlay).roundToPx() else 0 },
+              bottom = { if (insetEdge == InsetEdge.bottom) chrome.footPx(this) else 0 },
             )
-            .onSizeChanged { insetHeight = it.height },
+            .onSizeChanged { insetHeight.intValue = it.height },
         ) {
           inset()
         }
@@ -593,16 +625,20 @@ private fun <T : Identifiable> LazyVirtualList(
   androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset) {
   // The chrome floating over the list (a top toolbar, the bar): its first and last rows rest clear of it.
   val chrome = LocalChromeInsets.current
+  RecomposeProbe.hit("VirtualList")
+  // The list's ends keep clear of the chrome. The foot is read when the list is measured (not while composing), so a bottom toolbar that
+  // grows or rides the keyboard moves the list's end without recomposing its rows.
+  val listDensity = androidx.compose.ui.platform.LocalDensity.current
+  val chromePadding = remember(chrome, listDensity, headerContent == null) {
+    ChromePadding(if (headerContent == null) chrome.top - chrome.underlay else chrome.top, chrome, listDensity)
+  }
   LazyColumn(
     modifier.fillMaxSize().then(prefetch?.viewportModifier() ?: Modifier),
     state = state,
     // Under an overlaid top toolbar the first content starts at the screen's top: the list's header item is
     // drawn risen by the underlay (and takes that much less room), so the padding, where a sticky
     // row pins, stays below the whole top toolbar; without a header item, the padding is the rest.
-    contentPadding = androidx.compose.foundation.layout.PaddingValues(
-      top = if (headerContent == null) chrome.top - chrome.underlay else chrome.top,
-      bottom = chrome.bottom,
-    ),
+    contentPadding = chromePadding,
   ) {
     if (headerContent != null) {
       item(key = LIST_HEADER, contentType = LIST_HEADER) {
@@ -1274,11 +1310,9 @@ fun Avatar(
       val tint = avatarTint(if (initials.isNullOrBlank() && !name.isNullOrBlank()) avatarTintForName(name) else "neutral")
       // The initial's type follows the disc as drawn: a frame past the size rungs (Profile's 82)
       // takes the large rule (Bloom's `getInitialsTextStyle`), not the rung's.
-      androidx.compose.foundation.layout.BoxWithConstraints(
-        modifier.size(size).clip(clip).background(tint.first),
-        contentAlignment = Alignment.Center,
-      ) {
-        BasicText(text, style = wholePx(avatarInitialsType(maxWidth.value).copy(color = tint.second, fontFamily = BloomFonts.sans())))
+      // The disc is `size` across (a list of avatars is a list of these): its own size, not a subcomposition to read it back.
+      Box(modifier.size(size).clip(clip).background(tint.first), contentAlignment = Alignment.Center) {
+        BasicText(text, style = wholePx(avatarInitialsType(size.value).copy(color = tint.second, fontFamily = BloomFonts.sans())))
       }
       return
     }

@@ -6,10 +6,7 @@ package so.oxy.bloom.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -132,44 +129,59 @@ fun ImageMessage(
 ) {
   if (sources.isEmpty()) return
   val radius = (LocalMediaRadius.current ?: MessageMedia.RADIUS.dp).value.toInt()
-  BoxWithConstraints(modifier) {
-    val room = minOf(maxWidth.value, if (constraints.hasBoundedWidth) this.maxWidth.value else maxWidth.value).toInt()
-    if (sources.size == 1) {
-      val fit = fitMedia(aspectRatio, room, maxHeight.value.toInt())
-      Box(
-        Modifier
-          .size(fit.width.dp, fit.height.dp)
-          .semantics { contentDescription = label ?: "Photo"; role = Role.Image }
-          .clip(RoundedCornerShape(radius.dp))
-          .background(Colors.mutedFill),
-      ) {
-        Image(sources[0], contentFit = ContentFit.cover, modifier = Modifier.fillMaxSize())
-      }
-    } else {
-      val layout = albumLayout(sources.size, room, radius = radius)
-      Box(
-        Modifier
-          .size(layout.width.dp, layout.height.dp)
-          .semantics { contentDescription = label ?: "Album of ${sources.size} photos" },
-      ) {
-        for (cell in layout.cells) {
-          val last = cell.index == layout.cells.size - 1
+  val single = sources.size == 1
+  // Which cells there are, and which corners are round, depend on the count and the radius alone: known while composing. Their sizes depend
+  // on the width the message is given, which one layout pass reads from its constraints (a `BoxWithConstraints` would start a subcomposition
+  // for it, one per message with photos).
+  val structure = if (single) null else albumLayout(sources.size, 100, radius = radius)
+  val semantic = if (single) modifier else modifier.semantics { contentDescription = label ?: "Album of ${sources.size} photos" }
+  androidx.compose.ui.layout.Layout(
+    content = {
+      if (single) {
+        Box(
+          Modifier
+            .semantics { contentDescription = label ?: "Photo"; role = Role.Image }
+            .clip(RoundedCornerShape(radius.dp))
+            .background(Colors.mutedFill),
+        ) {
+          Image(sources[0], contentFit = ContentFit.cover, modifier = Modifier.fillMaxSize())
+        }
+      } else {
+        for (cell in structure!!.cells) {
+          val last = cell.index == structure.cells.size - 1
           Box(
             Modifier
-              .offset(cell.left.dp, cell.top.dp)
-              .size(cell.width.dp, cell.height.dp)
               .semantics { contentDescription = "Photo ${cell.index + 1} of ${sources.size}"; role = Role.Image }
               .clip(RoundedCornerShape(cell.topLeft.dp, cell.topRight.dp, cell.bottomRight.dp, cell.bottomLeft.dp))
               .background(Colors.mutedFill),
           ) {
             Image(sources[cell.index], contentFit = ContentFit.cover, modifier = Modifier.fillMaxSize())
-            if (last && layout.overflow > 0) {
+            if (last && structure.overflow > 0) {
               Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
-                Text("+${layout.overflow}", font = Font.title2Semibold, foreground = Color.White)
+                Text("+${structure.overflow}", font = Font.title2Semibold, foreground = Color.White)
               }
             }
           }
         }
+      }
+    },
+    modifier = semantic,
+  ) { measurables, constraints ->
+    val unit = density
+    val room = minOf(maxWidth.value, if (constraints.hasBoundedWidth) constraints.maxWidth / unit else maxWidth.value).toInt()
+    if (single) {
+      val fit = fitMedia(aspectRatio, room, maxHeight.value.toInt())
+      val w = fit.width.dp.roundToPx()
+      val h = fit.height.dp.roundToPx()
+      val photo = measurables[0].measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
+      layout(w, h) { photo.place(0, 0) }
+    } else {
+      val album = albumLayout(sources.size, room, radius = radius)
+      val cells = album.cells.mapIndexed { i, cell ->
+        measurables[i].measure(androidx.compose.ui.unit.Constraints.fixed(cell.width.dp.roundToPx(), cell.height.dp.roundToPx()))
+      }
+      layout(album.width.dp.roundToPx(), album.height.dp.roundToPx()) {
+        album.cells.forEachIndexed { i, cell -> cells[i].place(cell.left.dp.roundToPx(), cell.top.dp.roundToPx()) }
       }
     }
   }

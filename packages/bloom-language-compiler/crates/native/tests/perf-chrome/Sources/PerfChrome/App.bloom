@@ -1,0 +1,98 @@
+// A chat-shaped screen to measure the chrome's cost (`scripts/perf-chrome-device.mjs`): a long scroll, a top toolbar with a centred title and a button
+// at each end, and a composer in the bottom toolbar that rides the keyboard. The script flings the scroll, raises the keyboard and types lines until
+// the composer has grown, then counts janky frames and recompositions (`RecomposeProbe`). `scroll` holds the rows in a ScrollView, `list` in a
+// VirtualList (a chat's); the script opens each by deep link.
+public enum Route: Routable {
+  case scroll
+  case list
+  case overlay
+}
+
+struct LeftButton: View {
+  var body: some View {
+    Button(Icon(.user)).style(.glass).shape(.circle).label("Left")
+  }
+}
+
+struct MoreButton: View {
+  var body: some View {
+    Button(Icon(.more)).style(.glass).shape(.circle).label("More")
+  }
+}
+
+public struct Line: Identifiable {
+  public let id: String
+}
+
+public struct App: View {
+  public var body: some View {
+    NavigationStack(root: Route.scroll) { route in
+      switch route {
+      case .scroll: Scrolled()
+      case .list: Listed()
+      case .overlay: Overlaid()
+      }
+    }
+  }
+}
+
+struct Scrolled: View {
+  @State private var draft = ""
+  func send(_ text: String) { draft = "" }
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .sm) {
+        ForEach(Array(0..<80), id: \.self) { i in
+          Text("Message \(i): a line of a conversation that is long enough to wrap onto a second line on a phone's width.")
+            .padding(.md)
+            .frame(maxWidth: .full)
+            .background(.primary)
+        }
+      }
+    }
+    .topToolbar(
+      TopToolbar("Perf title")
+        .titleAlign(.center)
+        .toolbarLeading(LeftButton())
+        .toolbar(MoreButton()),
+    )
+    .bottomToolbar(ChatComposer($draft, { onSend: send }), { placement: "overlay", keyboard: "follow" })
+  }
+}
+
+struct Listed: View {
+  @State private var draft = ""
+  let lines = Array(0..<200).map { i in Line(id: "\(i)") }
+  func send(_ text: String) { draft = "" }
+  var body: some View {
+    VirtualList(lines, { row in
+      Text("Message \(row.item.id): a line of a conversation that is long enough to wrap onto a second line on a phone's width.")
+        .padding(.md)
+        .frame(maxWidth: .full)
+        .background(.primary)
+    })
+    .topToolbar(
+      TopToolbar("Perf title")
+        .titleAlign(.center)
+        .toolbarLeading(LeftButton())
+        .toolbar(MoreButton()),
+    )
+    .bottomToolbar(ChatComposer($draft, { onSend: send }), { placement: "overlay", keyboard: "follow" })
+  }
+}
+
+// An accessory above the keyboard (`KeyboardOverlay`) that the keyboard's rise moves frame by frame.
+struct Overlaid: View {
+  @State private var draft = ""
+  @State private var shown = true
+  var body: some View {
+    VStack(spacing: .md) {
+      Text("Overlay").padding(.top, "120")
+      TextField($draft, "Type here")
+      KeyboardOverlay($shown) {
+        Text("Accessory").padding(.md)
+      }
+    }
+    .padding(.horizontal, .md)
+  }
+}

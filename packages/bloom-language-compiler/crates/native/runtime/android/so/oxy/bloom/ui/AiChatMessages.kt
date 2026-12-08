@@ -10,7 +10,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -122,25 +121,23 @@ fun AiChatUserMessage(
   val fill = surfaceFillOn(LocalBacking.current ?: Colors.surface)
   val shape = RoundedCornerShape(CardRadius)
   val shadow = Color.Black.copy(alpha = if (dark) 0.14f else 0.05f)
-  BoxWithConstraints(modifier.fillMaxWidth()) {
-    val column = maxWidth
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-      RevealFade(animate, Modifier.offset(x = 6.dp).widthIn(max = column / 2 + 6.dp)) {
-        Box(
-          Modifier
-            .shadow(1.dp, shape, clip = false, ambientColor = shadow, spotColor = shadow)
-            .background(fill, shape)
-            .padding(horizontal = 12.dp, vertical = 11.dp),
-        ) {
-          CompositionLocalProvider(LocalReveal provides remember(animate) { RevealSlots(animate) }) {
-            Column { content() }
-          }
+  // Half the column and a little over (the offset's 6): a layout modifier, not a subcomposition per message.
+  Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+    RevealFade(animate, Modifier.offset(x = 6.dp).widthFraction(0.5f, extra = 6.dp)) {
+      Box(
+        Modifier
+          .shadow(1.dp, shape, clip = false, ambientColor = shadow, spotColor = shadow)
+          .background(fill, shape)
+          .padding(horizontal = 12.dp, vertical = 11.dp),
+      ) {
+        CompositionLocalProvider(LocalReveal provides remember(animate) { RevealSlots(animate) }) {
+          Column { content() }
         }
       }
-      if (actions != null) {
-        RevealFade(animate, Modifier.padding(top = 8.dp)) {
-          Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { actions() }
-        }
+    }
+    if (actions != null) {
+      RevealFade(animate, Modifier.padding(top = 8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { actions() }
       }
     }
   }

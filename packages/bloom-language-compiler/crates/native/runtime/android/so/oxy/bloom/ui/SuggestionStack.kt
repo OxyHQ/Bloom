@@ -116,6 +116,7 @@ fun <T> SuggestionStack(
   // `.restorationKey("deck")`: the deck's scroll is kept under this key, so it comes back open or folded as it was left.
   restorationKey: String? = null,
 ) {
+  RecomposeProbe.hit("SuggestionStack")
   val density = LocalDensity.current.density
   val reduced = !ValueAnimator.areAnimatorsEnabled()
   val scope = rememberCoroutineScope()
@@ -215,13 +216,15 @@ fun <T> SuggestionStack(
         // The deck sits where the keyboard leaves room for it: the folded deck is centred between the bar and the footer.
         val imeBar = WindowInsets.ime
         val navigation = WindowInsets.navigationBars
-        val footer = LocalChromeInsets.current.bottom.value
+        val chromeInsets = LocalChromeInsets.current
         val deckHeight = headingHeight + (if (items.isNotEmpty()) Deck.HEADING_GAP + cover + 2 * Deck.PLATE_OFFSET else 0f)
         var imeTallest by remember { mutableStateOf(1f) }
         Column(
           Modifier.graphicsLayer {
             val covered = imeBar.getBottom(this).toFloat() / density
             if (covered > imeTallest) imeTallest = covered
+            // The foot as of the draw: a bottom toolbar that moves does not recompose the deck.
+            val footer = chromeInsets.footPx(this).toFloat() / density
             translationY = keyboardDeckOffset(
               top, viewport, clearance, footer, deckHeight, navigation.getBottom(this).toFloat() / density,
               covered, (covered / imeTallest).coerceIn(0f, 1f), progress.value,
