@@ -11773,20 +11773,28 @@ impl<'a> Emitter<'a> {
     fn fn_dts_signature(&mut self, index: usize, f: &FnDecl) -> Option<(String, Vec<String>, String)> {
         let local = *self.ck.items.get(&index)?;
         let Ty::Fn(fn_ty) = self.ck.locals[local].ty.clone() else { return None };
+        // A parameter with a default before one without (`init(apiURL: String = URL, clock: …)`) is
+        // not optional in a declaration, where a required parameter cannot follow an optional one:
+        // it takes `undefined` for its default, as tsc declares `(a = x, b)`.
+        let last_required =
+            f.params.iter().zip(&fn_ty.params).rposition(|(p, t)| p.default.is_none() && !t.rest);
         let mut params: Vec<String> = f
             .params
             .iter()
             .zip(&fn_ty.params)
-            .map(|(p, t)| {
+            .enumerate()
+            .map(|(i, (p, t))| {
                 if t.rest {
                     return format!("...{}: {}[]", js_name(&p.name.name), self.ts_type(&t.ty));
                 }
-                format!(
-                    "{}{}: {}",
-                    js_name(&p.name.name),
-                    if p.default.is_some() { "?" } else { "" },
-                    self.ts_input(&t.ty)
-                )
+                let input = self.ts_input(&t.ty);
+                match p.default {
+                    Some(_) if last_required.is_some_and(|last| i < last) => {
+                        format!("{}: {input} | undefined", js_name(&p.name.name))
+                    }
+                    Some(_) => format!("{}?: {input}", js_name(&p.name.name)),
+                    None => format!("{}: {input}", js_name(&p.name.name)),
+                }
             })
             .collect();
         if fn_ty.options && !params.is_empty() {
