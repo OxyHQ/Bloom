@@ -532,37 +532,83 @@ fn define_types(
             continue;
         }
         let Some((def, checked)) = find_def(program, sym) else { continue };
-        let kind_of = |t: &bloom_lang::backend::Ty| crate::lower::body_kind(t);
-        let td = match &def.kind {
-            DefKind::Struct(fields) => TypeDef {
-                shape: if def.class.is_some() { TypeShape::Class } else { TypeShape::Struct },
-                fields: fields.iter().map(|f| (intern(&f.name, &mut strings), kind_of(&f.ty))).collect(),
-                cases: Vec::new(),
-            },
-            DefKind::Enum(vs) => TypeDef {
-                shape: TypeShape::Enum,
-                fields: Vec::new(),
-                cases: vs
-                    .iter()
-                    .map(|v| {
-                        let payload = v
-                            .payload
-                            .iter()
-                            .enumerate()
-                            .map(|(i, (n, t))| {
-                                (intern(&n.clone().unwrap_or(format!("_{i}")), &mut strings), kind_of(t))
-                            })
-                            .collect();
-                        (intern(&v.name, &mut strings), payload)
-                    })
-                    .collect(),
-            },
-            DefKind::Protocol(_) => continue,
-        };
+        let Some(td) = type_def(def, &mut |s| intern(s, &mut strings)) else { continue };
         m.types[ti].layout = hash8(&layout_text(def, checked));
         m.types[ti].def = Some(td);
     }
     m.strings = strings;
+}
+
+/// `def`'s layout as a module declares it (its fields', or its cases' and their payloads'), its names
+/// interned by `intern`; a protocol has none.
+fn type_def(def: &Def, intern: &mut dyn FnMut(&str) -> u32) -> Option<TypeDef> {
+    let kind_of = |t: &bloom_lang::backend::Ty| crate::lower::body_kind(t);
+    Some(match &def.kind {
+        DefKind::Struct(fields) => TypeDef {
+            shape: if def.class.is_some() { TypeShape::Class } else { TypeShape::Struct },
+            fields: fields.iter().map(|f| (intern(&f.name), kind_of(&f.ty))).collect(),
+            cases: Vec::new(),
+        },
+        DefKind::Enum(vs) => TypeDef {
+            shape: TypeShape::Enum,
+            fields: Vec::new(),
+            cases: vs
+                .iter()
+                .map(|v| {
+                    let payload = v
+                        .payload
+                        .iter()
+                        .enumerate()
+                        .map(|(i, (n, t))| (intern(&n.clone().unwrap_or(format!("_{i}"))), kind_of(t)))
+                        .collect();
+                    (intern(&v.name), payload)
+                })
+                .collect(),
+        },
+        DefKind::Protocol(_) => return None,
+    })
+}
+
+/// Adds to `modules` each Bloom module of `program` that nothing lowered into (a module of types only:
+/// the generated `Routes`, whose `Route` enum every module that navigates names), as a module that
+/// declares its types with their layouts. So `bloom ir --out` writes a `.blir` per Bloom module, and
+/// `Routes.blir` holds the `Routes.Route` the app's modules name.
+pub fn add_type_modules(program: &Program, modules: &mut BTreeMap<String, Module>) {
+    for m in &program.modules {
+        if m.native || modules.contains_key(&m.name) {
+            continue;
+        }
+        let mut b = crate::builder::Builder::new(&m.name);
+        let mut declared = 0;
+        for f in &m.files {
+            for def in f.checked.defs.iter().filter(|d| d.origin == bloom_lang::backend::Origin::Local) {
+                let mut names = Vec::new();
+                let Some(mut td) = type_def(def, &mut |s| {
+                    names.push(s.to_string());
+                    (names.len() - 1) as u32
+                }) else {
+                    continue;
+                };
+                // The names as the module's own strings.
+                let ids: Vec<u32> = names.iter().map(|n| b.string(n)).collect();
+                for field in td.fields.iter_mut() {
+                    field.0 = ids[field.0 as usize];
+                }
+                for case in td.cases.iter_mut() {
+                    case.0 = ids[case.0 as usize];
+                    for field in case.1.iter_mut() {
+                        field.0 = ids[field.0 as usize];
+                    }
+                }
+                let symbol = crate::lower::symbol(&m.name, &def.name);
+                b.type_ref(&symbol, hash8(&layout_text(def, &f.checked)), Some(td));
+                declared += 1;
+            }
+        }
+        if declared > 0 {
+            modules.insert(m.name.clone(), b.finish());
+        }
+    }
 }
 
 fn find_def<'p>(program: &'p Program, sym: &str) -> Option<(&'p Def, &'p bloom_lang::backend::CheckResult)> {

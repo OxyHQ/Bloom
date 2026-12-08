@@ -54,7 +54,9 @@ pub fn ir(
         }
     }
     let units: Vec<&lower::Unit> = lowered.units.iter().collect();
-    let modules = lower::merge(&units);
+    let mut modules = lower::merge(&units);
+    // A module of types only (the generated `Routes`, whose `Route` the app's modules name) too.
+    patch::add_type_modules(&program, &mut modules);
     if text {
         for m in modules.values() {
             print!("{}", bloom_ir::text::disassemble(m));
