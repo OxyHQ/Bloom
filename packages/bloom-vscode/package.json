@@ -89,6 +89,35 @@
         "command": "bloom.formatPackage",
         "title": "Format Package (bloom fmt)",
         "category": "Bloom"
+      },
+      {
+        "command": "bloom.dev.start",
+        "title": "Start Dev Server (bloom dev web)",
+        "category": "Bloom",
+        "icon": "$(play)"
+      },
+      {
+        "command": "bloom.dev.stop",
+        "title": "Stop Dev Server",
+        "category": "Bloom",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "bloom.dev.open",
+        "title": "Open the App in the Browser",
+        "category": "Bloom",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "bloom.dev.menu",
+        "title": "Dev Server Menu",
+        "category": "Bloom"
+      },
+      {
+        "command": "bloom.go.start",
+        "title": "Run on a Phone (BloomGO QR)",
+        "category": "Bloom",
+        "icon": "$(device-mobile)"
       }
     ],
     "configuration": {
@@ -98,6 +127,14 @@
           "type": "string",
           "default": "bloomc",
           "description": "The Bloom compiler the language server runs as `<path> lsp`: `bloom` or `bloomc` (the same program), by name or path. With the default, a trusted workspace's own compiler (@oxy.so/bloom-language-compiler in its node_modules) is used first, then `bloomc` on the PATH, then `bloom`."
+        },
+        "bloom.dev.port": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null,
+          "description": "The port `bloom dev web` serves the page at. Unset, it takes 8081, or the next free port."
         }
       }
     },

@@ -75,6 +75,25 @@ the same formatter, on the text in the editor). Whether to format on save stays 
 A file that does not parse is left as it is (its diagnostics say why). **Bloom: Format Package
 (bloom fmt)** saves the open files and runs `bloom fmt` over the whole package.
 
+## The dev server
+
+**Bloom: Start Dev Server (bloom dev web)** runs `bloom dev web` for the app (the active file's
+package, else the workspace's app; it asks when there are several). The status bar shows it:
+`▷ Bloom dev` when it is stopped (a click starts it), its address once it serves
+(`localhost:8081`), and `⨂ 2 · localhost:8081` while a save does not compile. A click on it opens
+its menu: open the page in the browser, open the live preview, show its output, run on a phone,
+stop.
+
+- The **compile problems** of the page (what keeps a save from reaching it) are in the Problems
+  panel at their file and line, and go when the next save compiles.
+- The **page's errors** the server forwards (uncaught exceptions, unhandled rejections,
+  `console.error`) are in the Problems panel too, at the view their stack names (the stack names
+  the served script's line, so the place is the view's declaration), and the whole stack is in
+  the **Bloom Dev Server** output.
+- **Bloom: Run on a Phone (BloomGO QR)** runs `bloom run go` in a terminal, which draws the QR code
+  the BloomGO app scans (when the compiler has BloomGO).
+- **Bloom: Open the App in the Browser** opens the page (starting the server first).
+
 ## Requirements
 
 Install the Bloom compiler in your project:
@@ -92,7 +111,8 @@ then `bloom`, from your `PATH`. Highlighting and snippets work without the compi
 
 | Setting | Default | What it does |
 |---|---|---|
-| `bloom.bloomcPath` | `bloomc` | The compiler to run as the language server, `bloom` or `bloomc`, by name or path. Left at the default, the workspace's own compiler is used first. |
+| `bloom.bloomcPath` | `bloomc` | The compiler to run as the language server, `bloom` or `bloomc`, by name or path. Left at the default, the workspace's own compiler is used first. The dev server, the tests and the other commands run the same compiler. |
+| `bloom.dev.port` | unset | The port `bloom dev web` serves at; unset, 8081 or the next free one. |
 
 The extension also sets 2-space indentation for `.bloom` files, as the formatter writes them.
 

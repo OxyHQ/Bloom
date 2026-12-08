@@ -248,6 +248,19 @@ export const window = {
   onDidChangeTextEditorSelection: event(),
   showTextDocument: async () => ({}),
   withProgress: async (_, task) => task({ report() {} }),
+  createTerminal: () => ({ show() {}, sendText() {}, dispose() {} }),
+  createWebviewPanel: () => ({
+    webview: {
+      html: '',
+      onDidReceiveMessage: event(),
+      postMessage: async () => true,
+      asWebviewUri: (u) => u,
+      cspSource: 'vscode-resource:',
+    },
+    onDidDispose: event(),
+    reveal() {},
+    dispose() {},
+  }),
 };
 
 export const commands = {
