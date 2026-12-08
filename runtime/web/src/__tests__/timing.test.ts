@@ -141,7 +141,11 @@ describe('.animation(Animation)', () => {
     try {
       const [text, setText] = $signal('a');
       const view = draw(() =>
-        m$animation(Text($r(() => text())), animation(240, [0, 0, 1, 1]), $r(() => text())),
+        m$animation(
+          Text($r(() => text())),
+          animation(240, [0, 0, 1, 1]),
+          $r(() => text()),
+        ),
       );
       const animate = jest.fn();
       view.animate = animate as never;

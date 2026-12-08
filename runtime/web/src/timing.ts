@@ -120,7 +120,8 @@ export function animate(
       flight.cancel();
       flight = undefined;
     } else from = size;
-    const wait = (Number.parseFloat(e.style.getPropertyValue('--bl-motion-delay')) || 0) + (play?.wait ?? 0);
+    const wait =
+      (Number.parseFloat(e.style.getPropertyValue('--bl-motion-delay')) || 0) + (play?.wait ?? 0);
     e.style.setProperty('--bl-motion-on', '1');
     // A change over a timing of no length is drawn at once and committed as it is (the browser's style, read once its
     // bindings, a mask's included, have written it), so the next change plays from it: a reveal placed at its start

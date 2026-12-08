@@ -42,7 +42,11 @@ describe('the outlined geometry', () => {
   });
 
   it('lays the material under the tint before the tint lifts, and shows the text last', () => {
-    expect(outlinedSheetExposure(0.42)).toEqual({ material: 0, tint: 1, content: expect.any(Number) });
+    expect(outlinedSheetExposure(0.42)).toEqual({
+      material: 0,
+      tint: 1,
+      content: expect.any(Number),
+    });
     expect(outlinedSheetExposure(0.61).material).toBe(1);
     expect(outlinedSheetExposure(0.84).tint).toBe(0);
     expect(outlinedSheetExposure(0.37).content).toBe(0);

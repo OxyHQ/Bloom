@@ -136,7 +136,9 @@ export function originSheetOutline(
   // By the time the destination material appears its own corners coincide with the physical edge.
   const cornerMix = smoothStep(p / 0.42);
   const start = Math.min(origin.width, origin.height) / 2;
-  const [tl, tr, bl, br] = corners.map((target) => Math.max(0, start + (target - start) * cornerMix));
+  const [tl, tr, bl, br] = corners.map((target) =>
+    Math.max(0, start + (target - start) * cornerMix),
+  );
   const fit = Math.min(
     1,
     width / ((tl ?? 0) + (tr ?? 0)),

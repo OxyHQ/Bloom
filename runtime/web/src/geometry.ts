@@ -9,7 +9,12 @@ import { $v, effect, onCleanup, type Value } from './reactive';
 /** React Native's `LayoutChangeEvent`, as the DOM measures it. */
 export interface LayoutChangeEvent {
   readonly nativeEvent: {
-    readonly layout: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+    readonly layout: {
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+    };
   };
 }
 

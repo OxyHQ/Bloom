@@ -7,7 +7,10 @@ test('hands the view’s frame over after each layout that changes it', () => {
   (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
     constructor(callback: ResizeObserverCallback) {
       report = (width, height) =>
-        callback([{ borderBoxSize: [{ inlineSize: width, blockSize: height }] } as never], this as never);
+        callback(
+          [{ borderBoxSize: [{ inlineSize: width, blockSize: height }] } as never],
+          this as never,
+        );
     }
     observe() {}
     disconnect() {}
@@ -15,7 +18,10 @@ test('hands the view’s frame over after each layout that changes it', () => {
   const seen: number[] = [];
   const host = document.body.appendChild(document.createElement('div'));
   const dispose = mount(
-    (() => m$onLayout(Text('Where should I start?'), (e) => seen.push(e.nativeEvent.layout.width))) as never,
+    (() =>
+      m$onLayout(Text('Where should I start?'), (e) =>
+        seen.push(e.nativeEvent.layout.width),
+      )) as never,
     host,
   );
   report?.(171.5, 20);
