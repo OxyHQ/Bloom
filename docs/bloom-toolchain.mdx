@@ -1,6 +1,6 @@
 ---
 title: The Bloom toolchain
-description: Modules, Package.bloom, Package.resolved, the bloom command, binding modules and bloom test (ADR 0002, phase A).
+description: bloom.json and modules by folder, Package.bloom, Package.resolved, the bloom command, binding modules and bloom test (ADR 0002, ADR 0012).
 ---
 
 # The Bloom toolchain
@@ -10,6 +10,86 @@ spirit of Swift packages and Cargo ([ADR 0002](./adr/0002-swift-grade-language-a
 Standalone packages build for the browser DOM, Jetpack Compose and SwiftUI. An app with `adopt: Expo(…)` keeps its existing host while its screens migrate.
 
 ## A package
+
+`bloom new Demo` lays a package out as an Expo app is ([ADR 0012](./adr/0012-bloom-json-and-folder-modules.md)):
+
+```text
+Demo/
+  bloom.json             the manifest: the app and its external dependencies
+  app/                   the file routes: _layout.bloom, index.bloom, p/[id].bloom…
+  components/Feed/       module Feed (each folder of a source root is a module)
+  lib/greeting/          module Greeting, and Greeting.test.bloom beside it (GreetingTests)
+  state/                 module State (a source root's loose files)
+  assets/                fonts and pictures the app packs
+  locales/en.json        the strings, read as Bloom's catalogs
+  public/                files the web build serves as they are
+  .bloom/                generated, git-ignored: the routes, build/, cache/, dist/
+```
+
+The form below, `Package.bloom` with `Sources/`, keeps working; a package has one manifest or the other.
+
+## bloom.json
+
+The manifest holds only what the folders cannot say. It is JSON with `//` and `/* */` comments and trailing commas, and its JSON Schema
+(`$schema`, published with the compiler as `schema/bloom.schema.json`; the VS Code extension maps every `bloom.json` to it) gives an editor
+validation and completion.
+
+```jsonc
+{
+  "$schema": "https://unpkg.com/@oxy.so/bloom-language-compiler/schema/bloom.schema.json",
+  "name": "Mention",
+  "app": {
+    "id": "org.mention.app",
+    "version": "2.2.0",
+    "build": 2002000,
+    "displayName": "Mention",
+    "schemes": ["mention"],
+    "icon": "assets/images/mention-icon.png",
+    "adaptiveIcon": { "foreground": "assets/images/fg.png", "background": "#0B0B0F" },
+    "splash": "#0B0B0F",
+    "permissions": ["camera", "microphone", "android.permission.SYSTEM_ALERT_WINDOW"],
+    "queries": [{ "provider": "so.oxy.commons.identity" }],
+    "platforms": { "android": 26, "ios": 17, "web": true },
+  },
+  "dependencies": {
+    "Bloom": "24.5.0",
+    "BloomUI": { "path": "../../../Bloom/packages/bloom-ui" },
+    "OxyCore": { "path": "../../../oxy/packages/core/bloom" },
+  },
+  "bindings": { "Sentry": "@sentry/react-native@6.2.0" },
+}
+```
+
+| Key | Holds |
+|---|---|
+| `name` | the package's name (required), which its app target takes |
+| `app` | every field of `App(…)` below (id, version, build, displayName, schemes, links, icon, adaptiveIcon, splash, permissions, queries…) and `platforms` (`{ "android": 26, "ios": 17, "web": true }` or `["android", "web"]`) |
+| `dependencies` | Bloom packages by name: a version (`from:`), or `{ "from" \| "exact" \| "path", "npm" }` |
+| `bindings` | binding modules by name, `"pkg@x.y.z"`, their files in `bindings/<Name>/` |
+
+The values are checked by `Package.bloom`'s own evaluator, and each error points at its JSON value. Everything else is found:
+
+- **Modules are folders.** Every top-level folder that holds `.bloom` files is a source root (`components/`, `lib/`, `state/`, any other), except
+  `app/`, `assets/`, `locales/`, `public/`, `bindings/`, `node_modules/`, `android/`, `ios/` and dot folders. Each immediate subfolder of a source root
+  is a module named after it in PascalCase (`components/Feed` is `Feed`, `lib/post-card` is `PostCard`), its own subfolders included; a source root's
+  loose files are the module named after the root (`state/*.bloom` is `State`). Two folders that give one name are B0813.
+- **The app** is the package's root: `app/` and any loose file beside `bloom.json`. A package with no `app` and no `app/` is a library, its loose files
+  the module `name`.
+- **Dependencies are imports.** A target depends on what its files import (`import Feed`; `import OxyDeviceSession` is a dependency on the package
+  `OxyCore` that has it). A cycle is B0805, each step with the file whose import makes it.
+- **Routes are `app/`** ([file routes](#file-routes)): the `Route` enum is written into the module `Routes` (`import Routes` in any module that
+  navigates), and `RouteScreen` with the root view `App` into the app, both under `.bloom/routes/`. A top `app/_layout.bloom` without `let content:
+  View` is the app's root view: it draws the shell and `NavigationStack(…) { route in RouteScreen(route: route) }` itself, and `App` draws it.
+- **Platform files** are `X.web.bloom`, `X.native.bloom`, `X.android.bloom`, `X.ios.bloom` (they replace `nativeExclude:`).
+- **Tests** are `*.test.bloom` beside the code: the test target `<Module>Tests` shares the module's folder and takes them; the module leaves them out.
+- **Native modules** are `modules/<Name>/` folders with `android/` or `ios/` beside their `extern native` interface.
+- **Assets** are `assets/`: its `.ttf`/`.otf` are `fonts:` and its `.png`/`.jpg`/`.webp` `resources:` (the icon and splash aside) unless `app` names them.
+- **Translations** are `locales/<lang>.json` in i18next's form (nested keys, `{{name}}`, `k_one`/`k_other`), read as the package's catalogs
+  (B0840, the web's and Android's registered strings). A `Resources/Localizable/` folder is read instead when it is there.
+
+`bloom add` and `bloom bind` print the line to add to `bloom.json`.
+
+## Package.bloom with Sources/
 
 ```text
 Demo/
@@ -196,6 +276,7 @@ Sources/Shop/
     p/[id].bloom             /p/:id          PScreen         Route.p(id:)
     @[handle].bloom          /@:handle       ProfileScreen   Route.profile(handle:)
     docs/[...rest].bloom     /docs/*rest     DocsScreen      Route.docs(rest: [String])
+    search/[[query]].bloom   /search/:query  SearchScreen    Route.search(query: String?), /search too
     (shop)/_layout.bloom     around the group's screens, inside the root layout
     (shop)/cart.bloom        /cart (a group adds no segment)
     search.web.bloom         the web's `search`: one route, a file per platform
@@ -252,7 +333,7 @@ so build a library of view-free modules.
 
 | Command | Does |
 |---|---|
-| `bloom new <Name> [--template app\|module]` | a package with `Package.bloom`, `Sources/`, `Tests/` and a `.gitignore` |
+| `bloom new <Name> [--template app\|module]` | a package with `bloom.json`, `app/`, `lib/` (a test beside its module) and a `.gitignore` |
 | `bloom init --adopt` | an existing Expo app becomes a package: `Package.bloom` and its native config's override layer (below) |
 | `bloom check [--tsc] [--allow-ts-imports] [paths…]` | the manifest and every module; with `--tsc`, also runs `tsc` over the binding modules' emitted TS |
 | `bloom fmt [--check] [paths…]` | formats the package's files |
@@ -729,17 +810,18 @@ target is an error (B0823).
 | B0802 | a module (or the package that holds it) not in the target's dependencies, or an app or test target imported |
 | B0803 | a name `internal` to another module |
 | B0804 | a name `private` to another file |
-| B0805 | a dependency cycle |
+| B0805 | a dependency cycle (of a `bloom.json` package: imports that go round, each step with its file) |
 | B0806 | a string-path import (or an `extern module`) in an app module |
 | B0807 | one name declared twice in a module (a `private` one is its file's own), or offered by two imports |
 | B0810, B0811, B0812 | a manifest that does not evaluate: syntax, an unknown or mistyped argument, a missing one |
-| B0813, B0814, B0815, B0816 | a manifest name (two targets of one name, or a module declared in Package.bloom and in a Module.bloom), version, unknown package or unknown target |
+| B0813, B0814, B0815, B0816 | a manifest name (two targets of one name, a module declared in Package.bloom and in a Module.bloom, two folders that give one module name), version, unknown package or unknown target |
+| B0817 | a package with both a `bloom.json` and a `Package.bloom` |
 | B0820, B0821 | an extern function with a body; an async extern function not declared `throws` |
 | B0822 | `Foreign<"…">` in an app module |
 | B0823 | a test outside a `.tests` target |
 | B0824 | a type, constant or value inside `extern native` (it declares functions) |
 | B0850 | a file of a routes folder that is no route (an unknown `_`/`+` name, a bad segment, no screen or two, platform files with different screens), or a missing folder |
 | B0851 | two route files at one address, or two screens that name one case |
-| B0852 | a path value the screen does not take, a catch-all that is not `[String]`, values at `/`, or a prop no address carries |
+| B0852 | a path value the screen does not take, a catch-all that is not `[String]`, a `[[name]]` value that is not Optional, values at `/`, or a prop no address carries |
 | B0853 | a `_layout.bloom` without `let content: View` |
 | B0854 | no route at `/` |
