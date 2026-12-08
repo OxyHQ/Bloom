@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-// `StatBar`, `SplitBar`, `Sparkline` and `CappedChipRow` on the DOM (Mention's G11): what each draws, how it
+// `StatBar`, `SplitBar`, `Meter` / `ProgressBar`, `Sparkline` and `CappedChipRow` on the DOM (Mention's G11): what each draws, how it
 // answers its modifiers, and the line fitting of the capped row (jsdom has no layout, so the pills' widths are
 // given).
 
@@ -7,6 +7,7 @@ import {
   $signal,
   CappedChipRow,
   Chip,
+  m$decorative,
   m$filled,
   m$foreground,
   m$lines,
@@ -16,7 +17,10 @@ import {
   m$tint,
   m$trackTint,
   m$trailing,
+  m$valueText,
+  Meter,
   mount,
+  ProgressBar,
   Sparkline,
   SplitBar,
   StatBar,
@@ -92,6 +96,43 @@ describe('StatBar', () => {
       Array.from(host.querySelectorAll('.bl-statbar-foot span')).map((s) => s.textContent),
     ).toEqual(['0', '100']);
     dispose();
+  });
+});
+
+describe('Meter and ProgressBar', () => {
+  it('is the bar alone, value of total (1 by default), as wide as its room and following its value', async () => {
+    const [time, setTime] = $signal(12);
+    const { host, dispose } = mounted(() => ProgressBar(time, 48));
+    const bar = host.querySelector('.bl-meter') as HTMLElement;
+    expect(bar.getAttribute('role')).toBe('progressbar');
+    expect(bar.getAttribute('aria-valuenow')).toBe('25');
+    expect((bar.firstElementChild as HTMLElement).style.width).toBe('25%');
+    setTime(24);
+    await Promise.resolve();
+    expect((bar.firstElementChild as HTMLElement).style.width).toBe('50%');
+    dispose();
+    const meter = mounted(() => Meter(0.4));
+    expect((meter.host.querySelector('.bl-meter-fill') as HTMLElement).style.width).toBe('40%');
+    meter.dispose();
+  });
+
+  it('takes a role at an opacity for its rail, a thickness, a reading, and no role when decorative', () => {
+    const { host, dispose } = mounted(() =>
+      m$valueText(
+        m$thickness(m$trackTint(m$tint(Meter(3, 5), 'white'), 'white/25'), '3'),
+        '3 of 5',
+      ),
+    );
+    const bar = host.querySelector('.bl-meter') as HTMLElement;
+    expect(bar.style.getPropertyValue('--bl-meter-track')).toContain('25%');
+    expect(bar.style.getPropertyValue('--bl-meter-h')).toBe('3px');
+    expect(bar.getAttribute('aria-valuetext')).toBe('3 of 5');
+    dispose();
+    const quiet = mounted(() => m$decorative(ProgressBar(1, 2)));
+    const silent = quiet.host.querySelector('.bl-meter') as HTMLElement;
+    expect(silent.getAttribute('role')).toBeNull();
+    expect(silent.getAttribute('aria-hidden')).toBe('true');
+    quiet.dispose();
   });
 });
 

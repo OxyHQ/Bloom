@@ -355,23 +355,78 @@ internal fun meterFraction(value: Double, max: Double): Float {
 
 /** The bar itself, Bloom's `Meter`: a capsule [track] with the [fill] over its leading [fraction] (a weight, no measuring). */
 @Composable
-private fun Meter(fraction: Float, thickness: Dp, fill: Color, track: Color, label: String, valueText: String) {
+private fun MeterTrack(
+  fraction: Float,
+  thickness: Dp,
+  fill: Color,
+  track: Color,
+  label: String,
+  valueText: String,
+  decorative: Boolean = false,
+  modifier: Modifier = Modifier,
+) {
+  val shape = modifier
+    .fillMaxWidth()
+    .height(thickness)
+    .clip(RoundedCornerShape(thickness / 2))
+    .background(track)
   Row(
-    Modifier
-      .fillMaxWidth()
-      .height(thickness)
-      .clip(RoundedCornerShape(thickness / 2))
-      .background(track)
-      .semantics {
-        contentDescription = label
+    if (decorative) {
+      shape.clearAndSetSemantics {}
+    } else {
+      shape.semantics {
+        if (label.isNotEmpty()) contentDescription = label
         progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(fraction, 0f..1f)
         stateDescription = valueText
-      },
+      }
+    },
   ) {
     if (fraction > 0f) Box(Modifier.weight(fraction).fillMaxHeight().background(fill))
     if (fraction < 1f) Spacer(Modifier.weight(1f - fraction))
   }
 }
+
+/**
+ * `Meter(value, total)`, `ProgressBar(value, total)`: the bar alone, [value] of [total] (1 by default), as wide as its room: the accent
+ * over a neutral rail by default ([tint], [trackTint]), [thickness] high. [valueText] is what a screen reader says (the share by default);
+ * [decorative] takes the bar out of the semantics, for one inside a control that names itself (a video's progress).
+ */
+@Composable
+fun Meter(
+  value: Double,
+  total: Double = 1.0,
+  tint: Color? = null,
+  trackTint: Color? = null,
+  thickness: Dp = 6.dp,
+  valueText: String? = null,
+  decorative: Boolean = false,
+  modifier: Modifier = Modifier,
+) {
+  val fraction = meterFraction(value, total)
+  MeterTrack(
+    fraction,
+    thickness,
+    tint ?: Colors.primary,
+    trackTint ?: Colors.popover,
+    "",
+    valueText ?: "${Math.round(fraction * 100)}%",
+    decorative,
+    modifier,
+  )
+}
+
+/** `ProgressBar(value, total)`: [Meter] as a progress bar (how far a task, or a video, has got). */
+@Composable
+fun ProgressBar(
+  value: Double,
+  total: Double = 1.0,
+  tint: Color? = null,
+  trackTint: Color? = null,
+  thickness: Dp = 6.dp,
+  valueText: String? = null,
+  decorative: Boolean = false,
+  modifier: Modifier = Modifier,
+) = Meter(value, total, tint, trackTint, thickness, valueText, decorative, modifier)
 
 private val StatLabelFont = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, lineHeight = 15.6.sp)
 private val StatFooterFont = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 14.4.sp)
@@ -410,7 +465,7 @@ fun StatBar(
       Text(label, font = StatLabelFont, weight = FontWeight.Medium, foreground = Colors.muted, lines = 1, modifier = Modifier.weight(1f))
       if (trailing != null) Box(Modifier.padding(start = 16.dp)) { trailing() }
     }
-    Meter(fraction, thickness, tint ?: Colors.primary, trackTint ?: Colors.popover, label, "${Math.round(fraction * 100)}%")
+    MeterTrack(fraction, thickness, tint ?: Colors.primary, trackTint ?: Colors.popover, label, "${Math.round(fraction * 100)}%")
     if (minLabel != null || maxLabel != null) StatFooter(minLabel ?: "", maxLabel ?: "")
   }
 }
@@ -437,7 +492,7 @@ fun SplitBar(
       Text(label, font = StatLabelFont, weight = FontWeight.Medium, foreground = Colors.muted, lines = 1, modifier = Modifier.weight(1f))
       Text(text, font = StatPercentFont, weight = FontWeight.Bold, foreground = Colors.foreground, lines = 1, monospacedDigit = true, tracking = -0.2 / 14)
     }
-    Meter(fraction, thickness, tint ?: Colors.primary, trackTint ?: Colors.popover, label, text)
+    MeterTrack(fraction, thickness, tint ?: Colors.primary, trackTint ?: Colors.popover, label, text)
     StatFooter(leftValue, rightValue)
   }
 }

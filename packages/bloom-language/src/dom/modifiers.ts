@@ -1731,6 +1731,13 @@ export const m$colors = /* @__PURE__ */ ownModifier('colors');
 export const m$trackTint = /* @__PURE__ */ ownModifier('trackTint');
 export const m$thickness = /* @__PURE__ */ ownModifier('thickness');
 export const m$rangeLabels = /* @__PURE__ */ ownModifier('rangeLabels');
+/** A `Meter`'s or a `ProgressBar`'s own: its reading, no role, its corner, how its fill eases, and its entrance. */
+export const m$valueText = /* @__PURE__ */ ownModifier('valueText');
+export const m$decorative = /* @__PURE__ */ ownModifier('decorative');
+export const m$barCorner = /* @__PURE__ */ ownModifier('barCorner');
+export const m$fillDuration = /* @__PURE__ */ ownModifier('fillDuration');
+export const m$reveal = /* @__PURE__ */ ownModifier('reveal');
+export const m$revealMotion = /* @__PURE__ */ ownModifier('revealMotion');
 export const m$filled = /* @__PURE__ */ ownModifier('filled');
 /** `.color(…)`: an `EdgeScrim`'s colour. */
 export const m$color = /* @__PURE__ */ ownModifier('color');

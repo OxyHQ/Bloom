@@ -9,6 +9,7 @@ import { pinFrame } from './card-frame';
 import { AVATAR_SIZES } from './agent-avatar';
 import { RiCloseLine, RiVerifiedBadgeFill } from './glyphs.generated';
 import { Icon, type BloomElement } from './nodes';
+import { color } from './modifiers';
 import { $v, type Value } from './reactive';
 import * as tokens from './tokens.generated';
 
@@ -512,11 +513,8 @@ function meterFraction(value: number, max: number): number {
   return Math.min(max, Math.max(0, value)) / max;
 }
 
-/** A role or a length: a token's variable (`success`), or what CSS takes as written. */
-function paint(token: string | null | undefined): string | undefined {
-  if (token == null) return undefined;
-  return tokens.colors[token] ?? token;
-}
+/** A role, a role at an opacity (`white/25`), or what CSS takes as written: the colours a bar's `.tint` and `.trackTint` take, as `.background`'s. */
+const paint = color;
 
 /** A thickness: a space token (`sm`), points (`6`, `"6"`), or a CSS length. */
 function length(v: string | number | null | undefined): string | undefined {
@@ -556,7 +554,7 @@ function footer(): { row: HTMLElement; start: HTMLElement; end: HTMLElement } {
   return { row, start, end };
 }
 
-/** What `StatBar` and `SplitBar` share: their colours and thickness. */
+/** What `StatBar`, `SplitBar`, `Meter` and `ProgressBar` share: their colours and thickness. */
 function barOwn(e: BloomElement): Record<string, (...args: never[]) => void> {
   return {
     tint: (v: Value<string>) =>
@@ -667,6 +665,75 @@ export function SplitBar(
   });
   return own(e, barOwn(e));
 }
+
+/**
+ * `Meter(value, total)`, `ProgressBar(value, total)`: the bar alone, `value` of `total` (1 by default), as wide as its room: the accent over
+ * a neutral rail (`.tint`, `.trackTint`), `.thickness` high, a capsule unless `.barCorner` says. A progressbar a screen reader reads as a share
+ * (`.valueText` says it otherwise); `.decorative()` takes the role away, for a bar inside a control that names itself (a video's progress).
+ */
+export function Meter(value: Value<number>, total?: Value<number>): BloomElement {
+  const bar = meter();
+  const e: BloomElement = bar.track;
+  let now = 0;
+  let top = 1;
+  let reading: string | undefined;
+  let silent = false;
+  const draw = () => {
+    bar.set(meterFraction(now, top), '');
+    e.removeAttribute('aria-label');
+    if (reading !== undefined) e.setAttribute('aria-valuetext', reading);
+    if (silent) {
+      for (const name of [
+        'role',
+        'aria-valuemin',
+        'aria-valuemax',
+        'aria-valuenow',
+        'aria-valuetext',
+      ])
+        e.removeAttribute(name);
+      e.setAttribute('aria-hidden', 'true');
+    }
+  };
+  bind(value, (v) => {
+    now = v;
+    draw();
+  });
+  if (total !== undefined)
+    bind(total, (t) => {
+      top = t ?? 1;
+      draw();
+    });
+  else draw();
+  return own(e, {
+    ...barOwn(e),
+    valueText: (v: Value<string>) =>
+      bind(v, (t) => {
+        reading = t;
+        draw();
+      }),
+    decorative: () => {
+      silent = true;
+      draw();
+    },
+    barCorner: (v: Value<string>) =>
+      bind(v, (corner) => {
+        const radius = tokens.corner[corner];
+        e.style.borderRadius =
+          radius === undefined ? '' : typeof radius === 'number' ? `${radius}px` : String(radius);
+      }),
+    fillDuration: (v: Value<string>) =>
+      bind(v, (name) => {
+        const fill = e.firstElementChild as HTMLElement | null;
+        const ms = name ? tokens.duration[name] : undefined;
+        if (fill) fill.style.transition = ms === undefined ? '' : `width ${ms}ms linear`;
+      }),
+    indeterminate: () => {},
+    reveal: () => {},
+    revealMotion: () => {},
+  });
+}
+
+export const ProgressBar = Meter;
 
 // ---- Sparkline ------------------------------------------------------------------------------------
 

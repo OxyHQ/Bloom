@@ -668,6 +668,8 @@ const NODES: &[&str] = &[
     "EmptyState",
     "StatBar",
     "SplitBar",
+    "Meter",
+    "ProgressBar",
     "Sparkline",
     "CappedChipRow",
     "AmbientField",
@@ -800,8 +802,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("EmptyState", "media") => "EmptyStateMedia",
         // A meter's colours are the theme's roles, its thickness a rung of the space scale; a
         // sparkline's tone and curve are the runtime's own enums.
-        ("StatBar" | "SplitBar", "tint" | "trackTint") => "Colors",
-        ("StatBar" | "SplitBar", "thickness") => "Space",
+        ("StatBar" | "SplitBar" | "Meter" | "ProgressBar", "tint" | "trackTint") => "Colors",
+        ("StatBar" | "SplitBar" | "Meter" | "ProgressBar", "thickness") => "Space",
         ("Sparkline", "tint") => "SparklineTone",
         ("Sparkline", "shape") => "ChartShape",
         (_, "size") | (_, "controlSize") => "ControlSize",
@@ -9165,6 +9167,10 @@ impl<'a> Emitter<'a> {
                     | ("Badge", "color" | "placement")
                     | ("Chip", "hue")
                     | ("EmptyState", "suggestions" | "suggestionsLabel")
+                    | (
+                        "Meter" | "ProgressBar",
+                        "indeterminate" | "barCorner" | "fillDuration" | "reveal" | "revealMotion"
+                    )
             ) {
                 self.unsupported(m.callee.span, format!("{node}'s `.{name}`"));
                 continue;
@@ -9180,7 +9186,7 @@ impl<'a> Emitter<'a> {
                 continue;
             }
             // `.thickness(.sm)`: the bar's height, a rung of the space scale or points.
-            if matches!(node, "StatBar" | "SplitBar") && *name == "thickness" {
+            if matches!(node, "StatBar" | "SplitBar" | "Meter" | "ProgressBar") && *name == "thickness" {
                 if let Some(a) = arg {
                     let length = self.length_arg(&a.value);
                     args.push(format!("thickness = {length}"));

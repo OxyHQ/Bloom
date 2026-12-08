@@ -1463,7 +1463,7 @@ fn a_hit_slop_is_drawn() {
     assert!(out.code.contains("m$hitSlop("), "{}", out.code);
 }
 
-/// Mention's G11: the bars, the trend line and the capped row of pills are DOM nodes (no B0960).
+/// Mention's G11: the bars (a video's progress among them), the trend line and the capped row of pills are DOM nodes (no B0960).
 #[test]
 fn the_meter_nodes_are_drawn() {
     let source = r#"public struct Meters: View {
@@ -1473,6 +1473,8 @@ fn the_meter_nodes_are_drawn() {
         VStack {
           StatBar("Storage", 40.0, 100.0).tint(.success).thickness(.sm).rangeLabels("0", "100").trailing(Text("40%"))
           SplitBar("Flow", 62.0, "In", "Out").trackTint(.border)
+          ProgressBar(12.0, 48.0).tint(.white).trackTint(.white.opacity(0.25)).thickness("3").decorative()
+          Meter(3.0, 5.0).valueText("3 of 5")
           Sparkline(series, { width: 50, height: 24 }).shape(.sharp).tint(.positive).filled(false)
           CappedChipRow {
             for link in links {
@@ -1490,6 +1492,10 @@ fn the_meter_nodes_are_drawn() {
     for call in [
         "StatBar(",
         "SplitBar(",
+        "ProgressBar(",
+        "Meter(",
+        "m$decorative(",
+        "m$valueText(",
         "Sparkline(",
         "CappedChipRow(",
         "m$tint(",

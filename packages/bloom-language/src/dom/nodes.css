@@ -5321,6 +5321,9 @@ body:has(> #root > .bl-chat-shell) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/*end*/
+/* The bar itself (`Meter`, `ProgressBar`, and `StatBar`'s and `SplitBar`'s track). */
+/*needs:bl-meter*/
 .bl-meter {
   align-self: stretch;
   box-sizing: border-box;

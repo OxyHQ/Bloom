@@ -103,6 +103,8 @@ export {
   Chip,
   EmptyState,
   Image,
+  Meter,
+  ProgressBar,
   Skeleton,
   SkeletonGroup,
   Sparkline,
