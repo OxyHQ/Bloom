@@ -282,6 +282,9 @@ impl Env {
             for ext in [".ts", ".tsx", ".js", ".mjs"] {
                 candidates.push(format!("{joined}{ext}"));
             }
+            // A `.bloom` file that has only platform alternatives (`_layout.web.bloom` and `_layout.native.bloom`), imported by
+            // its base name: the module is `X.bloom`, read from its web file.
+            candidates.push(format!("{joined}.bloom"));
             for index in ["/index.ts", "/index.js"] {
                 candidates.push(format!("{joined}{index}"));
             }

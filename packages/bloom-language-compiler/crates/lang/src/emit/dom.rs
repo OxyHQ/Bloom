@@ -940,8 +940,8 @@ impl Emitter<'_> {
         }
         // Each `@Observable` model it reads (a state, a prop, a member): observed for the fields it
         // reads (`$observed`), every read of it through the observation, so a `$set` of one runs
-        // again what read it, and a new model is subscribed in its place. A member's model is observed right after
-        // the member that holds it, so the members after it (a function that looks something up in it) read through
+        // again what read it, and a new model is subscribed in its place. A member's model (a `let` or a `@State`) is observed
+        // right after the member that holds it, so the members after it (a function that looks something up in it) read through
         // the observation too; a prop's, after all of them.
         let mut done: HashSet<LocalId> = HashSet::default();
         let observe = |this: &mut Self, local: LocalId, fields: &Vec<String>| {
@@ -957,7 +957,8 @@ impl Emitter<'_> {
         };
         for (member, locals) in v.members.iter().zip(&info.members) {
             self.dom_member(member, locals);
-            if !matches!(member, Member::Let(_)) {
+            // A state's model too: a method declared after it (a `status()` the body draws) reads it through the observation.
+            if !matches!(member, Member::Let(_) | Member::State(_)) {
                 continue;
             }
             for local in locals {

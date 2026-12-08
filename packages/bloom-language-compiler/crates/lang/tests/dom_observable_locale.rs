@@ -108,3 +108,18 @@ fn a_model_only_a_handler_reads_needs_no_subscription() {
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     assert!(!out.code.contains("$observed("), "{}", out.code);
 }
+
+/// A state's model that a method the body draws reads (Mention's Clips: `status()` reads `model.loading`) is observed
+/// before the method, so the method reads it through the observation and what it drew follows the model.
+#[test]
+fn a_states_model_read_by_a_method_is_observed() {
+    let source = format!(
+        "{MODEL}\npublic struct Reels: View {{\n  @State private var model = Counter()\n  func status() -> View {{\n    if model.count > 0 {{ Text(\"some\") }} else {{ Text(\"none\") }}\n  }}\n  public var body: some View {{ status() }}\n}}\n"
+    );
+    let out = build("state-method", &source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let observed = out.code.find("const model$observed = $observed(() => model(), [\"count\"]);");
+    let method = out.code.find("const status");
+    assert!(observed.is_some() && observed < method, "{}", out.code);
+    assert!(out.code.contains("model$observed().count > 0"), "{}", out.code);
+}

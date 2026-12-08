@@ -44,6 +44,8 @@ static NEXT_ID: AtomicU32 = AtomicU32::new(3_800_000_000);
 pub struct Catalogs {
     /// The locale whose keys are the reference (`en`, else the first).
     pub base: String,
+    /// The folder they are read from, relative to the package root: `Resources/Localizable` or `locales`.
+    pub dir: &'static str,
     pub keys: BTreeMap<String, BTreeSet<String>>,
 }
 
@@ -237,7 +239,10 @@ pub fn catalogs(root: &Path) -> Rc<Catalogs> {
     {
         return found;
     }
-    let mut out = Catalogs::default();
+    let mut out = Catalogs {
+        dir: if json_files(&root.join(DIR)).is_empty() { LOCALES } else { DIR },
+        ..Catalogs::default()
+    };
     for (path, text) in &texts {
         let locale = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         out.keys.insert(locale, top_level_keys(text));
@@ -380,14 +385,15 @@ impl Lowering<'_> {
             return;
         }
         let base = &self.catalogs.base;
+        let dir = self.catalogs.dir;
         if self.catalogs.keys.get(base).is_some_and(|k| k.contains(key)) {
             self.check(key, span, true);
             return;
         }
         self.diagnostics.push(
-            Diagnostic::warning("B0843", span, format!("`{key}` is not a key of {DIR}/{base}.json"))
+            Diagnostic::warning("B0843", span, format!("`{key}` is not a key of {dir}/{base}.json"))
                 .label("its `defaultValue` is shown")
-                .help(format!("add \"{key}\" to {DIR}/{base}.json"))
+                .help(format!("add \"{key}\" to {dir}/{base}.json"))
                 .spec("10-modules-and-interop"),
         );
     }
@@ -398,25 +404,26 @@ impl Lowering<'_> {
             return required;
         }
         let base = &self.catalogs.base;
+        let dir = self.catalogs.dir;
         let known = self.catalogs.keys.get(base).is_some_and(|k| k.contains(key));
         if !known {
             if required || looks_like_key(key) {
                 let near =
                     self.catalogs.keys.get(base).and_then(|k| closest(key, k.iter().map(String::as_str)));
                 let mut d = if required {
-                    Diagnostic::error("B0840", span, format!("`{key}` is not a key of {DIR}/{base}.json"))
+                    Diagnostic::error("B0840", span, format!("`{key}` is not a key of {dir}/{base}.json"))
                         .label("no such key")
                 } else {
                     Diagnostic::warning(
                         "B0841",
                         span,
-                        format!("`{key}` reads like a key, and {DIR}/{base}.json has none"),
+                        format!("`{key}` reads like a key, and {dir}/{base}.json has none"),
                     )
                     .label("shown as written")
                 };
                 d = d.maybe_help(
                     near.map(|n| format!("did you mean `{n}`?"))
-                        .or_else(|| Some(format!("add \"{key}\" to {DIR}/{base}.json"))),
+                        .or_else(|| Some(format!("add \"{key}\" to {dir}/{base}.json"))),
                 );
                 self.diagnostics.push(d.spec("10-modules-and-interop"));
             }
