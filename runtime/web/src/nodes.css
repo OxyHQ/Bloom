@@ -5669,6 +5669,7 @@ body:has(> #root > .bl-chat-shell) {
 .bl-button.bl-social-button.bl-button-icon-only {
   padding: 0;
 }
+/* The label's own padding (the button's label padding, 4 at `md`) is around the words alone, so the mark sits 8 + 4 from them. */
 .bl-social-button > .bl-button-label {
   min-width: 0;
   padding: 0;
@@ -5683,6 +5684,7 @@ body:has(> #root > .bl-chat-shell) {
 }
 .bl-social-label {
   min-width: 0;
+  padding-inline: var(--bl-btn-label-pad, 4px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
