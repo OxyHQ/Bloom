@@ -252,6 +252,8 @@ export function Tabs(selection: Selection, ...items: Child[]): BloomElement {
   e.appendChild(row);
   const setStyle = variant(e, 'bl-tabs-', 'underline');
   let shown: string | undefined;
+  // Frames a detached strip waits to be put on the page before it gives up showing its tab.
+  let waits = 0;
   const mark = () => {
     const chosen = String($v(selection[0]));
     let chosenTab: HTMLElement | undefined;
@@ -261,8 +263,13 @@ export function Tabs(selection: Selection, ...items: Child[]): BloomElement {
       tab.tabIndex = on ? 0 : -1;
       if (on) chosenTab = tab;
     }
-    // A row that scrolls shows the tab that was chosen: centred where it can be, along the row only (the page does not move).
+    // A row that scrolls shows the tab that was chosen: centred where it can be, along the row only (the page does not move). A strip built
+    // before it is on the page (a route opened on its third tab) shows it once it is: a detached tab has nowhere to scroll to.
     if (chosenTab && shown !== chosen) {
+      if (!chosenTab.isConnected) {
+        if (typeof requestAnimationFrame !== 'undefined' && waits++ < 60) requestAnimationFrame(mark);
+        return;
+      }
       shown = chosen;
       chosenTab.scrollIntoView?.({ block: 'nearest', inline: 'center' });
     }

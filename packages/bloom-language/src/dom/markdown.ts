@@ -226,6 +226,36 @@ function draw(
 }
 
 /**
+ * `Text(InlineMarkdown(source))`: Bloom's `InlineMarkdown` (`src/markdown/InlineMarkdown.tsx`), the source's spans as runs of the text it is
+ * in, parsed as a paragraph's runs are: strong, emphasis, strike, code spans and links, each inheriting the text's size, line height and colour
+ * (nested, as the React path nests `Text`). `.streaming()` closes what a text still arriving left open; `.onLinkPress(open)` takes a link press
+ * (the page follows the address in a new tab without it).
+ */
+export function InlineMarkdown(source: Value<string>): BloomElement {
+  const e: BloomElement = el('span', 'bl-md-inline');
+  let streaming = false;
+  let open: ((url: string) => void) | null = null;
+  const render = () => {
+    e.replaceChildren();
+    inlines(e, parseInline($v(source) ?? '', streaming), open);
+  };
+  bind(source, render);
+  const own: Record<string, (...args: never[]) => void> = {
+    streaming: (v: Value<boolean> = true) =>
+      bind(v, (on) => {
+        streaming = !!on;
+        render();
+      }),
+    onLinkPress: (action: (url: string) => unknown) => {
+      open = (url) => void action(url);
+      render();
+    },
+  };
+  e.$own = { ...e.$own, ...own };
+  return e;
+}
+
+/**
  * `Markdown(source)`: headings, paragraphs, lists (nested, ordered, task), quotes, rules, tables and fenced
  * code, with strong, emphasis, strike, code spans and links (`http(s):`, `mailto:` or relative). `.size` is
  * `sm`, `md` (default) or `lg`; `.streaming()` reads the last block as unfinished; `.onLinkPress(open)`

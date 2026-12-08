@@ -14,6 +14,7 @@ import {
   Chip,
   EmptyState,
   Image,
+  InlineMarkdown,
   m$axis,
   m$dot,
   m$frame,
@@ -331,6 +332,34 @@ describe('Markdown', () => {
 
   it('never follows an unsafe address', () => {
     expect(drawn(() => Markdown('[x](javascript:alert(1))'))).not.toContain('javascript:');
+  });
+});
+
+describe('InlineMarkdown', () => {
+  it("draws the source's spans as runs of the text it is in", () => {
+    const html = drawn(() => Text('Meet ', InlineMarkdown('**Deck**, *a* ~~b~~ `c` [d](https://gemies.ai).')));
+    expect(html).toContain('<strong>Deck</strong>');
+    expect(html).toContain('<em>a</em>');
+    expect(html).toContain('<del>b</del>');
+    expect(html).toContain('<code class="bl-md-code">c</code>');
+    expect(html).toContain('href="https://gemies.ai"');
+    expect(html).not.toContain('**');
+  });
+
+  it('hands a link press to the app and closes what a streaming text left open', () => {
+    const open = jest.fn();
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount(
+      (() =>
+        Text(m$streaming(m$onLinkPress(InlineMarkdown('[a](https://gemies.ai) **bol'), open)))) as never,
+      host,
+    );
+    (host.querySelector('a') as HTMLElement).click();
+    expect(open).toHaveBeenCalledWith('https://gemies.ai');
+    expect(host.querySelector('strong')?.textContent).toBe('bol');
+    dispose();
+    host.remove();
   });
 });
 

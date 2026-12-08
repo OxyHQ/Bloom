@@ -111,6 +111,8 @@ pub(crate) const NODES: &[&str] = &[
     "DeckPart",
     "DeckPartSeparator",
     "Markdown",
+    // `Text(InlineMarkdown(source))`: the source's spans as runs of the text (`markdown.ts`).
+    "InlineMarkdown",
     "MessageBubble",
     "TypingBubble",
     "ImageMessage",

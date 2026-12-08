@@ -117,7 +117,7 @@ export { HoverCard } from './hover-card';
 export { UserHoverCard } from './user-hover-card';
 export { AgentAvatarSelection } from './agent-avatar-selection';
 export { ImageMessage, MessageBubble, TypingBubble } from './chat';
-export { Markdown } from './markdown';
+export { InlineMarkdown, Markdown } from './markdown';
 export { VirtualList } from './list';
 export { Observable } from './observable';
 export {

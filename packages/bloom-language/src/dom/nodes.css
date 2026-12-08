@@ -946,6 +946,18 @@
     background-color var(--bl-tf-ms) ease,
     border-color var(--bl-tf-ms) ease;
 }
+/* Under a finger a search is the 44pt target and its chrome keeps the 36pt pill it draws, centred in it (`Search.tsx`: `touch && { minHeight: 44 }`,
+   `chromeInset` = `buttonTouchVisualInset`): the fill, the outline and the ring 4 in on every side, the content where it was. A plate's search (a
+   toolbar's) and a collapsible one draw no inset. */
+@media (pointer: coarse) {
+  .bl-tf-pill.bl-tf-md:not([data-input-plate="floating"], [data-input-plate="group"], [data-search-collapsible]) {
+    min-height: 44px;
+  }
+  .bl-tf-pill.bl-tf-md:not([data-input-plate="floating"], [data-input-plate="group"], [data-search-collapsible])
+    > :is(.bl-tf-paint, .bl-tf-rest, .bl-tf-ring) {
+    inset: 4px;
+  }
+}
 .bl-tf:hover > .bl-tf-ring {
   border-color: var(--bl-tf-ring-hover);
 }
@@ -3509,6 +3521,10 @@ body:has(> #root > .bl-chat-shell) {
   text-decoration: underline;
   cursor: pointer;
 }
+/* `InlineMarkdown`'s strong run (`fontWeight: '600'`); its other runs take the text's own type. */
+.bl-md-inline strong {
+  font-weight: 600;
+}
 .bl-md-code {
   font-family: var(--bloom-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 0.92em;
@@ -4270,7 +4286,9 @@ body:has(> #root > .bl-chat-shell) {
   background: transparent;
   color: var(--muted-foreground);
   font: inherit;
-  font-size: 15px;
+  /* `body-medium` (14/20, 500), the kit's pill label (`TYPE_SCALE` in src/tabs/Tabs.tsx); `underline` sets its own below. */
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -4318,16 +4336,19 @@ body:has(> #root > .bl-chat-shell) {
   /* GEOMETRY.underline: 10 across, 8 above and below, the label's own height between; a strip that wants another height sets it. */
   min-height: 0;
   padding: 8px 10px;
+  /* An idle label is `body-regular` (14/20, 400), the selected one `body-medium` (500). */
+  font-weight: 400;
 }
 .bl-tabs-underline > .bl-tabs-scroll > .bl-tabitem[aria-selected="true"] {
   color: var(--primary-text);
+  font-weight: 500;
 }
+/* The 2px line spans the whole tab, its padding too (the kit's indicator takes the trigger's measured width), square. */
 .bl-tabs-underline > .bl-tabs-scroll > .bl-tabitem[aria-selected="true"]::after {
   content: "";
   position: absolute;
-  inset: auto 8px 0;
+  inset: auto 0 0;
   height: 2px;
-  border-radius: 2px;
   background: var(--primary);
 }
 .bl-tabs-pill > .bl-tabs-scroll > .bl-tabitem {
