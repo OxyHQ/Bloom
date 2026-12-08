@@ -22,8 +22,10 @@ export async function locate(
   return { file: file.startsWith('/') ? file : `${root}/${file}`, line, column };
 }
 
-/** Opens the origin in the person's editor. */
+/** Opens the origin in the person's editor: the live preview's, when the page is in one (`preview.ts`). */
 export async function openInEditor(origin: string): Promise<void> {
+  const preview = (globalThis as { __bloomPreview?: (origin: string) => Promise<void> }).__bloomPreview;
+  if (preview) return preview(origin);
   const { editor } = await info();
   const at = await locate(origin);
   const url = editor

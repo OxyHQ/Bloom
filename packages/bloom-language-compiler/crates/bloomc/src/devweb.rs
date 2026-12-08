@@ -428,6 +428,7 @@ fn fixed_sources() -> Vec<(String, String)> {
         ("inspector.ts", include_str!("dom/dev/inspector.ts")),
         ("info.ts", include_str!("dom/dev/info.ts")),
         ("place.ts", include_str!("dom/dev/place.ts")),
+        ("preview.ts", include_str!("dom/dev/preview.ts")),
         ("null.js", "export default null;\n"),
         (
             "no-react.js",

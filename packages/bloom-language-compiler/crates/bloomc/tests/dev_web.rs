@@ -257,3 +257,21 @@ fn a_module_that_never_compiled_is_watched_and_its_fix_reloads_the_page() {
     assert!(reload.contains("\"type\":\"reload\""), "{reload}");
     let _ = fs::remove_dir_all(app.parent().unwrap());
 }
+
+#[test]
+fn a_page_in_an_editors_preview_loads_the_preview_bridge() {
+    let app = app("preview");
+    fs::write(app.join("Sources/Probe/App.bloom"), APP.replace("TITLE", "one")).unwrap();
+    let dev = start(&app);
+    let host = format!("localhost:{}", dev.port);
+    // The client loads the bridge only in a frame, by the served module's address.
+    let (_, client) = get(dev.port, "/@m/@dev/client.ts", &host);
+    assert!(client.contains("window.parent !== window"), "{client}");
+    assert!(client.contains("/@m/@dev/preview.ts"), "{client}");
+    // The bridge speaks `bloomPreview` messages, and the inspector's open-in-editor asks it.
+    let (status, bridge) = get(dev.port, "/@m/@dev/preview.ts", &host);
+    assert!(status.contains("200"), "{status}");
+    assert!(bridge.contains("bloomPreview") && bridge.contains("data-bloom-src"), "{bridge}");
+    let (_, info) = get(dev.port, "/@m/@dev/info.ts", &host);
+    assert!(info.contains("__bloomPreview"), "{info}");
+}

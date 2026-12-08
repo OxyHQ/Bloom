@@ -104,6 +104,22 @@ hand-written enum). Its inline buttons open the route in the browser through the
 live preview, or copy its address, asking for the values the address takes. The view follows the
 files as they are saved, added and removed.
 
+## Live preview
+
+**Bloom: Open Preview** (the preview button in a `.bloom` editor's title) opens the app beside the
+editor, drawn by the DOM runtime through the dev server (started when it is not running):
+
+- **Devices**: a phone (390×844), a tablet (820×1180) or a desktop window (1280×800), scaled to fit.
+- **Light, dark or auto**, and a **locale** of the package's catalogs (`Locale.prefer`).
+- **Follow**: the preview shows the active file. A route's file shows its screen (one that takes
+  no value; type an address with values in the address field), another file one of its views drawn
+  by itself (the first that needs no value, a `struct …Preview: View` for one that needs some).
+- **Hot reload**: a save is swapped into the preview in place, with its state kept.
+- **Source and preview, both ways**: Alt+click a node (or turn on Inspect and click) to open the
+  line that drew it; move the cursor in a `.bloom` file and what its line drew is outlined.
+- The address field shows where the page is and goes where you type; Reload and Browser do what
+  they say.
+
 ## Requirements
 
 Install the Bloom compiler in your project:

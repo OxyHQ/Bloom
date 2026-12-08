@@ -254,6 +254,9 @@ restorePlace();
 const source = new EventSource('/@dev/events');
 source.onmessage = (message) => handle(JSON.parse(message.data) as Message);
 
+// In an editor's live preview (a frame), what the editor asks of the page (`preview.ts`).
+if (window.parent !== window) void import('/@dev/preview.js');
+
 // The inspector (Alt+Shift+I; Alt+click opens a node's source), once the page has drawn.
 addEventListener('load', () => {
   setTimeout(() => void import('/@dev/inspector.js'), 0);

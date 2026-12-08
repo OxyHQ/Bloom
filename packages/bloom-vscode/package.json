@@ -147,6 +147,12 @@
         "title": "Copy the Route's Address",
         "category": "Bloom",
         "icon": "$(copy)"
+      },
+      {
+        "command": "bloom.preview.open",
+        "title": "Open Preview",
+        "category": "Bloom",
+        "icon": "$(open-preview)"
       }
     ],
     "configuration": {
@@ -241,6 +247,13 @@
         {
           "command": "bloom.dev.menu",
           "when": "false"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "bloom.preview.open",
+          "when": "resourceLangId == bloom",
+          "group": "navigation"
         }
       ]
     }

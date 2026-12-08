@@ -45,7 +45,7 @@ function createState(context) {
   return state;
 }
 
-const FEATURES = ['./format', './devserver', './routes'];
+const FEATURES = ['./format', './devserver', './routes', './preview'];
 
 async function activate(context) {
   const state = createState(context);
