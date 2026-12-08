@@ -439,10 +439,9 @@ describe('one drawer for every app: AppShell is a configuration of AiChatShell, 
       /func revealed\(\) -> Bool \{ drawer == \.reveal && !viewport\.wide \}/,
     );
     expect(shellSource).toMatch(/if revealed\(\) \{\s*compactShell\(screen\)/);
-    // the app's binding is the shell's state; the shell is a window-tall clipped box, under the id every bounded shell has
-    expect(
-      shellSource.match(/\.navOpen\(\$drawerOpen\)\s*\.id\("app-shell-bounded"\)/g),
-    ).toHaveLength(2);
+    // the app's binding is the shell's state; the page is the document (the chat shell's document mode, as Gemies' is): no bounded id, so the browser scrolls it
+    expect(shellSource.match(/\.navOpen\(\$drawerOpen\)/g)).toHaveLength(2);
+    expect(shellSource).not.toMatch(/\.navOpen\(\$drawerOpen\)\s*\.id\("app-shell-bounded"\)/);
   });
 
   it("gives the shell the app's numbers through the slots the node defines, and no other", () => {

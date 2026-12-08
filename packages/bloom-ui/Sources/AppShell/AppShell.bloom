@@ -50,8 +50,8 @@ public enum ShellPresentation {
 public enum ShellDrawer {
   /// Over the screen.
   case overlay
-  /// The sidebar waits full height under the page, which slides toward the end to uncover it (Mention's and Gemies' drawer): the shell is bounded, and what is left of the page is a
-  /// scrim that closes it.
+  /// The sidebar waits full height under the page, which slides toward the end to uncover it (Mention's and Gemies' drawer): the page stays the document (the window scrolls
+  /// it; open, it holds still), and what is left of it is a scrim that closes it.
   case reveal
 }
 
@@ -145,9 +145,10 @@ public struct AppShell: View {
   /// Whether the compact window draws the sidebar as a reveal drawer: asked for, and narrower than `lg`.
   func revealed() -> Bool { drawer == .reveal && !viewport.wide }
 
-  /// Whether the panels are bounded viewports: when asked for (a split), with a Deck (from `lg`) and with a reveal drawer (the page that slides is a box of the window's size).
+  /// Whether the panels are bounded viewports: when asked for (a split) and with a Deck (from `lg`). The compact window's reveal drawer is not: its page is the document,
+  /// as Gemies' is (the chat shell's own document mode), so the browser scrolls it and its address bar folds away.
   func bounded() -> Bool {
-    if decked() || revealed() { true } else if let scroll { scroll == .bounded } else { false }
+    if decked() { true } else if let scroll { scroll == .bounded } else { false }
   }
 
   /// A side column: out of the compact window, in flow from `lg`. Bounded, a cell the height of the window holding a screen;
@@ -278,10 +279,11 @@ public struct AppShell: View {
   }
 
   /// The compact page (a window narrower than `lg`): the screen with its footer, and the compact tab bar under it (the docked sidebar is the navigation from 768: no bar).
+  /// The bar is the column's last row, sticky at the window's foot: the page passes under it and ends above it.
   func compactPage(_ screen: View) -> View {
     VStack(spacing: .none) {
       ShellMain(main: screen, footer: footer).grow()
-      if let bar { bar.frame(width: .full).when(.md) { v in v.hidden() } }
+      if let bar { bar.frame(width: .full).sticky(.bottom).when(.md) { v in v.hidden() } }
     }
     // The page fills the pane the chat shell gives it: the footer is at the pane's foot, and the screen's list is as tall as the pane.
     .grow()
@@ -299,9 +301,8 @@ public struct AppShell: View {
         },
       )
       .navOpen($drawerOpen)
-      .id("app-shell-bounded")
     } else {
-      shell(screen).frame(maxHeight: .full).id("app-shell-bounded")
+      shell(screen)
     }
   }
 
@@ -323,7 +324,6 @@ public struct AppShell: View {
           },
         )
         .navOpen($drawerOpen)
-        .id("app-shell-bounded")
       } else {
         dockedShell(screen)
       }
