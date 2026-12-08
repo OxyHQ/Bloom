@@ -324,6 +324,10 @@ object ChromeMetrics {
   val barePlateDark = Color(0xFF1F1F1F)
   val barePlateLight = Color(0xFFE0E0E0)
   val maxItem = 88.dp
+  /** The folded glass capsule (the page scrolled down): 44 high, 68 narrower, each tab's pill 35 high. */
+  val foldedBarHeight = 44.dp
+  val foldNarrower = 68.dp
+  val foldedHighlight = 35.dp
   /** `ICON_SIZE` and `LABEL_FONT_SIZE`, `LABEL_HEIGHT`, `ITEM_GAP`. */
   val tabIcon = 21.dp
   const val tabLabel = 9.5f
@@ -391,12 +395,75 @@ fun barFootprint(appearance: BottomBarStyle = BottomBarStyle.glass): Dp =
   } else barBottomGap() + ChromeMetrics.barHeight
 
 /**
+ * The tab bar's fold (the toolbar contract §3, the DOM's `foldOnScroll` in `bottom-bar.ts`): down past the first 24 of the page it folds, up it
+ * opens, and at the page's top it is always open; a run under 3 in one direction is not a change of direction. It is a nested-scroll connection
+ * on the tab pages, so every vertical scroll of the page in front (its list, a scroll view, a fling) counts, as the DOM reads the document's
+ * scroll and a bounded host's main scroller.
+ */
+@Stable
+class BarFold(private val density: Float) : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+  var folded by mutableStateOf(false)
+    private set
+
+  /** How far down the page is, as its scrolls told it (never above its top). */
+  private var y = 0f
+
+  /** What the page moved in its current direction since it last turned. */
+  private var run = 0f
+
+  /** Open, at the page's top (a tab chosen, a page pulled past its top). */
+  fun open() {
+    y = 0f
+    run = 0f
+    folded = false
+  }
+
+  override fun onPostScroll(
+    consumed: Offset,
+    available: Offset,
+    source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+  ): Offset {
+    val step = -consumed.y
+    if (step == 0f) {
+      // Pulled down with nothing left to scroll: the page is at its top.
+      if (available.y > 0f) open()
+      return Offset.Zero
+    }
+    y = (y + step).coerceAtLeast(0f)
+    run = if (run == 0f || (run > 0f) == (step > 0f)) run + step else step
+    when {
+      y < TOP_ZONE * density -> {
+        run = 0f
+        folded = false
+      }
+      run > DIRECTION_THRESHOLD * density -> folded = true
+      run < -DIRECTION_THRESHOLD * density -> folded = false
+    }
+    return Offset.Zero
+  }
+
+  companion object {
+    /** The page's first 24 dp: above them the bar is always open (`TOP_ZONE`). */
+    const val TOP_ZONE = 24f
+
+    /** A run of 3 dp is a deliberate change of direction (`DIRECTION_THRESHOLD`). */
+    const val DIRECTION_THRESHOLD = 3f
+
+    /** The fold's motion: 250 ms on the bar's curve (`cubic-bezier(0.2, 0.8, 0.2, 1)`). */
+    val MOTION = tween<Float>(250, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f))
+  }
+}
+
+/**
  * Bloom's floating bottom bar: the tabs in one glass capsule (the window's lens: the content shows
  * through it as it scrolls under), the selected tab on a pill 4 in from the capsule's walls that
  * slides to a new tab, each tab its glyph (the selected one's filled form, in the accent colour)
  * over its label; and the action beside it, a squircle of the bar's height tinted in the accent.
  * The bar takes the window's width less the gutter on each side, up to 560, the tabs `88` each at
  * most. A tab's press selects it, with the bar's haptic tick.
+ *
+ * `folded` ([BarFold], the page scrolled down): the glass capsule folds to its glyphs, 44 high and 68 narrower, standing on its foot, its labels
+ * gone, and the action steps aside (it fades, shrinks to 0.85 and gives back its room and the gap), as the DOM's bar does; the bare bar does not fold.
  */
 @Composable
 fun FloatingBottomBar(
@@ -406,12 +473,15 @@ fun FloatingBottomBar(
   action: BarAction? = null,
   modifier: Modifier = Modifier,
   appearance: BottomBarStyle = BottomBarStyle.glass,
+  folded: Boolean = false,
 ) {
   val m = ChromeMetrics
   val bare = appearance == BottomBarStyle.bare
   val railHeight = if (bare) m.bareRailHeight else m.barHeight
   val maxItem = if (bare) m.bareCellWidth else m.maxItem
   val bottom = barBottomGap() + if (bare) m.bareBottomGap else 0.dp
+  val away = folded && !bare
+  val fold by androidx.compose.animation.core.animateFloatAsState(if (away) 1f else 0f, BarFold.MOTION, label = "bar fold")
   BoxWithConstraints(modifier.fillMaxWidth().padding(bottom = bottom), contentAlignment = Alignment.BottomCenter) {
     val row = min(maxWidth, m.barMaxWidth)
     val actionSpace = if (action != null) m.barHeight + m.actionGap else 0.dp
@@ -420,12 +490,33 @@ fun FloatingBottomBar(
       Row(
         Modifier.width(row).padding(horizontal = m.barInset).height(if (action == null) railHeight else m.barHeight),
         horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+        // The capsule and the action stand on the bar's foot: folded, the capsule keeps its foot and gives up its top.
+        verticalAlignment = Alignment.Bottom,
       ) {
-        if (items.isNotEmpty()) TabCapsule(items, selected, onSelect, Modifier.width(navWidth), appearance)
+        if (items.isNotEmpty()) {
+          TabCapsule(items, selected, onSelect, Modifier.width(navWidth - m.foldNarrower * fold), appearance, fold)
+        }
         if (action != null) {
-          androidx.compose.foundation.layout.Spacer(Modifier.width(m.actionGap))
-          BarActionButton(action)
+          androidx.compose.foundation.layout.Spacer(Modifier.width(m.actionGap * (1f - fold)))
+          // Folded, the action is out of reach and of the accessibility tree until the bar opens again.
+          Box(
+            Modifier
+              .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = androidx.compose.ui.unit.Constraints.Infinity))
+                layout((placeable.width * (1f - fold)).roundToInt(), placeable.height) { placeable.place(0, 0) }
+              }
+              .graphicsLayer {
+                alpha = (1f - fold * 250f / 200f).coerceIn(0f, 1f)
+                val scale = 1f - 0.15f * fold
+                scaleX = scale
+                scaleY = scale
+              }
+              .then(if (away) Modifier.clearAndSetSemantics {}.pointerInput(Unit) {
+                awaitPointerEventScope {
+                  while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() }
+                }
+              } else Modifier),
+          ) { BarActionButton(action) }
         }
       }
     }
@@ -433,14 +524,22 @@ fun FloatingBottomBar(
 }
 
 @Composable
-internal fun TabCapsule(items: List<BarItem>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier, appearance: BottomBarStyle) {
+internal fun TabCapsule(
+  items: List<BarItem>,
+  selected: Int,
+  onSelect: (Int) -> Unit,
+  modifier: Modifier,
+  appearance: BottomBarStyle,
+  fold: Float = 0f,
+) {
   val m = ChromeMetrics
   val tick = rememberSelectionTick()
   val choose by rememberUpdatedState(onSelect)
   val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
   val bare = appearance == BottomBarStyle.bare
-  val railHeight = if (bare) m.bareRailHeight else m.barHeight
-  val highlightHeight = if (bare) m.bareHighlightHeight else railHeight - m.highlightInset * 2
+  // Folded (`fold` 1): the capsule 62 to 44 high and each tab's pill 54 to 35, as the DOM's bar folds.
+  val railHeight = if (bare) m.bareRailHeight else androidx.compose.ui.unit.lerp(m.barHeight, m.foldedBarHeight, fold)
+  val highlightHeight = if (bare) m.bareHighlightHeight else androidx.compose.ui.unit.lerp(m.barHeight - m.highlightInset * 2, m.foldedHighlight, fold)
   var drag by remember(items.size) { mutableStateOf<Float?>(null) }
   val slide by androidx.compose.animation.core.animateFloatAsState(
     drag ?: selected.coerceAtLeast(0).toFloat(),
@@ -516,11 +615,12 @@ internal fun TabCapsule(items: List<BarItem>, selected: Int, onSelect: (Int) -> 
               else -> (if (on) tab.activeIcon ?: tab.icon else tab.icon)?.let { GlyphOf(it, iconSize, tint, cut) }
             }
           }
-          if (!bare) {
-            androidx.compose.foundation.layout.Spacer(Modifier.height(m.itemGap))
+          if (!bare && fold < 1f) {
+            androidx.compose.foundation.layout.Spacer(Modifier.height(m.itemGap * (1f - fold)))
             BasicText(
               tab.title,
-              Modifier.height(m.labelHeight),
+              // Folded, the label closes to nothing and fades out sooner (its 150 ms in the fold's 250).
+              Modifier.height(m.labelHeight * (1f - fold)).graphicsLayer { alpha = (1f - fold * 250f / 150f).coerceIn(0f, 1f) },
               style = Font.caption2.copy(
                 fontSize = m.tabLabel.sp,
                 lineHeight = 13.sp,

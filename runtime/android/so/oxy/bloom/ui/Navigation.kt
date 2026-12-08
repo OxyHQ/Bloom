@@ -50,6 +50,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -865,7 +866,11 @@ private fun <T : Any> TabPages(
   val replaced = remember { mutableMapOf<Any, androidx.compose.runtime.MutableState<Boolean>>() }
   val base = LocalChromeInsets.current
   val insets = base.copy(bottom = base.bottom + barFootprint(tabBarStyle))
-  Box(Modifier.fillMaxSize()) {
+  // The bar folds as the page in front scrolls (the toolbar contract §3); a tab chosen opens it.
+  val density = androidx.compose.ui.platform.LocalDensity.current.density
+  val fold = remember(density) { BarFold(density) }
+  LaunchedEffect(nav.selected) { fold.open() }
+  Box(Modifier.fillMaxSize().nestedScroll(fold)) {
     for (route in visited) {
       key(route) {
         Layer(shown = { nav.selected == route }) {
@@ -895,6 +900,7 @@ private fun <T : Any> TabPages(
         action = bar,
         appearance = tabBarStyle,
         modifier = Modifier.align(Alignment.BottomCenter),
+        folded = fold.folded,
       )
     }
   }

@@ -43,14 +43,15 @@ inner one with content (one chrome, [screen and chrome](dom-web-app/screen-and-c
 
 ## 3. The bottom island folds with the FAB
 
-The tab bar folds as the page scrolls, as the original's bottom bar did: down past the first 24 px of the page it folds to the island of the
-selected tab, and the FAB beside it stays whole; scrolling up opens it, and at the top it is always open. A step under 3 px is not a change
-of direction.
+The tab bar folds as the page scrolls, as the original's bottom bar did: down past the first 24 px of the page the glass island folds to its
+glyphs (44 high instead of 62, 68 narrower, standing on its foot, the labels gone) and the FAB folds with it (it fades, shrinks to 0.85 and gives
+back its room and the gap); scrolling up opens both, and at the top it is always open. A run under 3 px in one direction is not a change of
+direction. The motion is 250 ms on `cubic-bezier(0.2, 0.8, 0.2, 1)`; the bare bar does not fold.
 
 | | DOM | Kotlin |
 | --- | --- | --- |
-| Folding | `bottom-bar.ts` (`foldOnScroll`, `data-minimized`), the document's scroll and a bounded host's main scroller; `.minimize(progress)` drives it instead | not drawn: the tab bar stays open (gap) |
-| The FAB | stays whole beside the folded island | stays where it is |
+| Folding | `bottom-bar.ts` (`foldOnScroll`, `data-minimized`), the document's scroll and a bounded host's main scroller; `.minimize(progress)` drives it instead | `BarFold` (`Chrome.kt`), a nested-scroll connection on the tab pages (`TabPages`): every vertical scroll of the page in front; a tab chosen opens it |
+| The FAB | out of reach (`inert`) while folded | out of reach and of the accessibility tree while folded |
 
 A screen that replaces the bottom bar (`.replacesBottomBar()`, a composer's own toolbar) hides both while it is in front; the original listed
 those routes by hand (`/compose`), Bloom reads them from the screen.
@@ -68,5 +69,5 @@ profile's name by Back once its banner has scrolled away).
 
 ## 5. What is not done
 
-- Kotlin's tab bar does not fold on scroll (§3).
+- Kotlin's standalone `BottomBar` (one embedded in a screen, not the stack's tab bar) does not fold, and Kotlin has no `.minimize(progress)` (§3).
 - Neither runtime morphs a toolbar item in or out (a fade or a width change as it appears); it appears at once.

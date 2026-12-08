@@ -67,3 +67,27 @@ fn a_screen_away_from_the_root_goes_over_it() {
     );
     assert!(n.contains("for ((i, key, route) in if (footed) routes else routes.drop(1)) {"));
 }
+
+/// The tab bar folds as the page in front scrolls (the toolbar contract §3), as the DOM's `foldOnScroll` does: a nested-scroll connection on
+/// the tab pages, open at the page's top and when a tab is chosen; folded, the capsule is its glyphs and the action steps aside.
+#[test]
+fn the_tab_bar_folds_on_scroll() {
+    let n = runtime("Navigation.kt");
+    assert!(n.contains("val fold = remember(density) { BarFold(density) }"));
+    assert!(n.contains("LaunchedEffect(nav.selected) { fold.open() }"));
+    assert!(n.contains("Box(Modifier.fillMaxSize().nestedScroll(fold)) {"));
+    assert!(n.contains("folded = fold.folded,"));
+    let c = runtime("Chrome.kt");
+    assert!(c.contains("class BarFold(private val density: Float) : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {"));
+    assert!(c.contains("const val TOP_ZONE = 24f"));
+    assert!(c.contains("const val DIRECTION_THRESHOLD = 3f"));
+    assert!(c.contains(
+        "tween<Float>(250, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f))"
+    ));
+    // The capsule 62 to 44, 68 narrower, the pill 54 to 35; the action fades, shrinks to 0.85 and gives back its room.
+    assert!(c.contains("val foldedBarHeight = 44.dp"));
+    assert!(c.contains("val foldNarrower = 68.dp"));
+    assert!(c.contains("val foldedHighlight = 35.dp"));
+    assert!(c.contains("val scale = 1f - 0.15f * fold"));
+    assert!(c.contains("layout((placeable.width * (1f - fold)).roundToInt(), placeable.height)"));
+}
