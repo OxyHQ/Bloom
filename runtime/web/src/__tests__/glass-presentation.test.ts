@@ -60,11 +60,17 @@ describe('the outlined geometry', () => {
 /** The browser's run clock, which jsdom has not: finished when the test says. */
 class FakeAnimation {
   currentTime = 0;
+  playState = 'idle';
   private settle!: () => void;
   finished = new Promise<void>((resolve) => {
     this.settle = resolve;
   });
-  play() {}
+  play() {
+    this.playState = 'running';
+  }
+  pause() {
+    this.playState = 'paused';
+  }
   cancel() {}
   end() {
     this.settle();

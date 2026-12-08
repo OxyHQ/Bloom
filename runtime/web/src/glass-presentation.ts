@@ -393,6 +393,7 @@ export function sheetGlassMotion() {
     const m = morph;
     const r = run;
     if (!m || !r || !clock) return;
+    if (clock.playState === 'paused') clock.play();
     const elapsed = typeof clock.currentTime === 'number' ? clock.currentTime : 0;
     const t = r.duration > 0 ? clamp01(elapsed / r.duration) : 1;
     progress = r.from + (r.to - r.from) * cubicBezier(...CURVE, t);
@@ -409,10 +410,12 @@ export function sheetGlassMotion() {
     const duration = to === 1 ? ENTER_MS : EXIT_MS;
     run = { from: progress, to, duration };
     // The run's clock: the browser's own timeline (its `finished` is what the dialog waits for before it unmounts).
+    // It starts on the first frame drawn after this call (the sheet's own mount or teardown may hold the page first), as
+    // the original's timing started on the next frame of the UI thread.
     const effect = new KeyframeEffect(null, null, { duration, fill: 'forwards' });
     const current = new Animation(effect, m.panel.ownerDocument.timeline);
     clock = current;
-    current.play();
+    current.pause();
     draw(m, progress);
     frame = requestAnimationFrame(tick);
     void current.finished.then(
