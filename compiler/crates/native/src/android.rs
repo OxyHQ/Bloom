@@ -1193,8 +1193,9 @@ dependencies {{
     let _ = std::fs::remove_dir_all(&catalogs_dir);
     let mut register_catalogs = "";
     {
-        // `Resources/Localizable/<locale>.json`, or `locales/<lang>.json` converted (ADR 0012).
-        let files = bloom_lang::i18n::catalog_files(&program.root);
+        // `Resources/Localizable/<locale>.json`, or `locales/<lang>.json` converted (ADR 0012), the app's
+        // merged with those of the packages it depends on by `path:` (the app's entry wins).
+        let files = bloom_lang::i18n::build_catalog_files(&program.root);
         for file in &files {
             write(&catalogs_dir.join(format!("{}.json", file.locale)), &file.text)?;
         }

@@ -121,6 +121,93 @@ pub fn catalog_files(root: &Path) -> Vec<CatalogFile> {
         .collect()
 }
 
+/// The roots of the packages the package at `root` depends on by `path:`, transitively, in the order
+/// they are reached (nearest first); none when its manifest does not evaluate.
+fn dependency_roots(root: &Path) -> Vec<PathBuf> {
+    let loaded = crate::modules::load(root);
+    let Ok(graph) = loaded.as_ref() else { return Vec::new() };
+    crate::modules::dependency_packages(graph)
+        .map(|packages| packages.into_iter().map(|p| p.root).collect())
+        .unwrap_or_default()
+}
+
+/// The files the catalogs a build of the package at `root` registers are read from: its own and
+/// those of every package it depends on by `path:` (what a watcher rebuilds the page on).
+pub fn build_catalog_paths(root: &Path) -> Vec<PathBuf> {
+    let mut out = catalog_paths(root);
+    for dependency in dependency_roots(root) {
+        out.extend(catalog_paths(&dependency));
+    }
+    out
+}
+
+/// The catalogs a build of the package at `root` registers, on every target: its own and those of
+/// every package it depends on by `path:` (a sign-in dialog's strings in the account package), merged
+/// by locale and by key. On a conflict the app's entry wins, then the nearer dependency's. With no
+/// dependency that has catalogs, the package's own as [`catalog_files`] reads them.
+pub fn build_catalog_files(root: &Path) -> Vec<CatalogFile> {
+    let own = catalog_files(root);
+    let dependencies: Vec<Vec<CatalogFile>> =
+        dependency_roots(root).iter().map(|d| catalog_files(d)).filter(|f| !f.is_empty()).collect();
+    if dependencies.is_empty() {
+        return own;
+    }
+    merge_catalogs(std::iter::once(own).chain(dependencies).collect())
+}
+
+/// Each locale's catalog from `packages` (the first package's entries winning), its keys in the order
+/// they are first seen: the first package's locales first, then the others' as they come. A catalog
+/// that is not JSON adds nothing.
+pub fn merge_catalogs(packages: Vec<Vec<CatalogFile>>) -> Vec<CatalogFile> {
+    /// One locale's merged catalog: the file it is reported at (the first that has it), its members
+    /// as written (key and value, quoted) and the keys it has.
+    struct Merged {
+        locale: String,
+        path: PathBuf,
+        entries: Vec<(String, String)>,
+        seen: BTreeSet<String>,
+    }
+    let mut locales: Vec<Merged> = Vec::new();
+    for files in &packages {
+        for file in files {
+            let Ok(json) = crate::jsonc::parse(&file.text) else { continue };
+            let crate::jsonc::Kind::Object(members) = &json.kind else { continue };
+            let at = match locales.iter().position(|m| m.locale == file.locale) {
+                Some(at) => at,
+                None => {
+                    locales.push(Merged {
+                        locale: file.locale.clone(),
+                        path: file.path.clone(),
+                        entries: Vec::new(),
+                        seen: BTreeSet::new(),
+                    });
+                    locales.len() - 1
+                }
+            };
+            let merged = &mut locales[at];
+            for (key, key_span, value) in members {
+                if !merged.seen.insert(key.clone()) {
+                    continue;
+                }
+                let slice = |s: crate::ast::Span| file.text[s.start as usize..s.end as usize].to_string();
+                merged.entries.push((slice(*key_span), slice(value.span)));
+            }
+        }
+    }
+    locales
+        .into_iter()
+        .map(|Merged { locale, path, entries, .. }| {
+            let mut text = String::from("{\n");
+            for (i, (key, value)) in entries.iter().enumerate() {
+                let comma = if i + 1 < entries.len() { "," } else { "" };
+                text.push_str(&format!("  {key}: {value}{comma}\n"));
+            }
+            text.push_str("}\n");
+            CatalogFile { locale, path, text }
+        })
+        .collect()
+}
+
 fn converted(path: &Path, raw: &str) -> Rc<String> {
     let hash = content_hash(raw);
     if let Some(found) =

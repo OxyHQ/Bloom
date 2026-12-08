@@ -562,7 +562,7 @@ fn manifest_name(root: &Path) -> String {
 fn page_watch(package: &Package) -> Vec<PathBuf> {
     let root = &package.root;
     let mut files = vec![bloom_lang::modules::manifest_path(root)];
-    files.extend(bloom_lang::i18n::catalog_paths(root));
+    files.extend(bloom_lang::i18n::build_catalog_paths(root));
     let app = &package.manifest.app;
     files.extend(app.resources.iter().chain(&app.fonts).map(|file| root.join(file)));
     // The pictures the head and the manifest are made of.

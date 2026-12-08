@@ -384,3 +384,84 @@ fn locales_are_the_catalogs() {
     let catalogs = bloom_lang::i18n::catalogs(&root);
     assert!(catalogs.keys["en"].contains("post.reply") && catalogs.keys["en"].contains("likes"));
 }
+
+/// A build registers every package's catalogs, not only the app's: the strings of a dependency's
+/// screens (an account package's sign-in dialog) reach the app in each locale, merged by key, and the
+/// app's own entry wins where both have one. The dependency of a dependency is read too.
+#[test]
+fn a_build_registers_its_dependencies_catalogs_under_its_own() {
+    let core = package_at(
+        "catalogs_core",
+        &[
+            ("bloom.json", "{ \"name\": \"Core\", \"dependencies\": { \"Bloom\": \"24.5.0\" } }\n"),
+            ("lib/Core/Core.bloom", SESSION),
+            (
+                "Resources/Localizable/es.json",
+                "{ \"core.retry\": \"Reintentar\", \"account.title\": \"Lejos\" }\n",
+            ),
+        ],
+    );
+    let account = package_at(
+        "catalogs_account",
+        &[
+            (
+                "bloom.json",
+                &format!(
+                    "{{ \"name\": \"Account\", \"dependencies\": {{ \"Bloom\": \"24.5.0\", \"Core\": {{ \"path\": {:?} }} }} }}\n",
+                    core.display().to_string()
+                ),
+            ),
+            ("lib/Account/Account.bloom", SESSION),
+            (
+                "Resources/Localizable/en.json",
+                "{ \"account.title\": \"Sign in\", \"account.next\": \"Next\" }\n",
+            ),
+            (
+                "Resources/Localizable/es.json",
+                "{ \"account.title\": \"Iniciar sesión\", \"account.next\": \"Siguiente\", \"shop.title\": \"Ajeno\" }\n",
+            ),
+            ("Resources/Localizable/fr.json", "{ \"account.title\": \"Se connecter\" }\n"),
+        ],
+    );
+    let manifest = MANIFEST.replace(
+        "\"dependencies\": { \"Bloom\": \"24.5.0\" }",
+        &format!(
+            "\"dependencies\": {{ \"Bloom\": \"24.5.0\", \"Account\": {{ \"path\": {:?} }} }}",
+            account.display().to_string()
+        ),
+    );
+    let root = package_at(
+        "catalogs_app",
+        &[
+            ("bloom.json", &manifest),
+            ("app/index.bloom", "struct HomeScreen: View {\n  var body: some View { Text(\"x\") }\n}\n"),
+            ("locales/en.json", r#"{ "shop": { "title": "Shop" } }"#),
+            ("locales/es.json", r#"{ "shop": { "title": "Tienda" } }"#),
+        ],
+    );
+    let files = bloom_lang::i18n::build_catalog_files(&root);
+    let by_locale = |locale: &str| {
+        let file =
+            files.iter().find(|f| f.locale == locale).unwrap_or_else(|| panic!("no {locale}: {files:?}"));
+        bloom_lang::jsonc::parse(&file.text).unwrap_or_else(|e| panic!("{e:?}: {}", file.text))
+    };
+    assert_eq!(files.iter().map(|f| f.locale.as_str()).collect::<Vec<_>>(), ["en", "es", "fr"]);
+    let es = by_locale("es");
+    let text = |json: &bloom_lang::jsonc::Json, key: &str| {
+        json.get(key).and_then(|v| v.as_str()).map(str::to_string)
+    };
+    // The app's entry wins over the dependency's; the dependency's own keys are added.
+    assert_eq!(text(&es, "shop.title").as_deref(), Some("Tienda"));
+    assert_eq!(text(&es, "account.next").as_deref(), Some("Siguiente"));
+    // The nearer dependency wins over the farther one, and the farther one's keys are added too.
+    assert_eq!(text(&es, "account.title").as_deref(), Some("Iniciar sesión"));
+    assert_eq!(text(&es, "core.retry").as_deref(), Some("Reintentar"));
+    // A locale only a dependency has is registered as it is.
+    assert_eq!(text(&by_locale("fr"), "account.title").as_deref(), Some("Se connecter"));
+    // The watcher sees every one of those files.
+    let paths = bloom_lang::i18n::build_catalog_paths(&root);
+    assert_eq!(paths.len(), 2 + 3 + 1, "{paths:?}");
+    // Without a dependency that has catalogs, the package's own, as they are.
+    let alone = shop("catalogs_alone", &[("locales/en.json", r#"{ "a": "A" }"#)]);
+    assert_eq!(bloom_lang::i18n::build_catalog_files(&alone), bloom_lang::i18n::catalog_files(&alone));
+}

@@ -500,12 +500,13 @@ fn platform_of(path: &Path) -> Option<&str> {
     stem.rsplit_once('.').map(|(_, platform)| platform)
 }
 
-/// The package's string catalogs (`Resources/Localizable/<locale>.json`, or `locales/<lang>.json`
-/// converted) as runtime statements registering each (`registerCatalog("en", {…});`), or nothing
-/// when it has none.
+/// The string catalogs a build of the package registers (`Resources/Localizable/<locale>.json`, or
+/// `locales/<lang>.json` converted), its own merged with those of the packages it depends on by
+/// `path:` (`bloom_lang::i18n::build_catalog_files`), as runtime statements registering each
+/// (`registerCatalog("en", {…});`), or nothing when there are none.
 pub(crate) fn catalogs(dir: &Path) -> Result<String, String> {
     let mut out = String::new();
-    for file in bloom_lang::i18n::catalog_files(dir) {
+    for file in bloom_lang::i18n::build_catalog_files(dir) {
         let locale = file.locale;
         let catalog = crate::json::parse(&file.text).map_err(|e| format!("{}: {e}", file.path.display()))?;
         // JSON is a JavaScript expression as it is.
