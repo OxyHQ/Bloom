@@ -22,7 +22,9 @@ test('`.background("primary/10")` puts it on the box', () => {
   const host = document.createElement('div');
   document.body.appendChild(host);
   const stop = mount((() => m$background(VStack(Text('x')), 'primary/10')) as never, host);
-  expect((host.firstElementChild as HTMLElement).style.getPropertyValue('background-color')).toContain('color-mix(in srgb, var(--primary) 10%, transparent)');
+  expect(
+    (host.firstElementChild as HTMLElement).style.getPropertyValue('background-color'),
+  ).toContain('color-mix(in srgb, var(--primary) 10%, transparent)');
   stop();
   host.remove();
 });

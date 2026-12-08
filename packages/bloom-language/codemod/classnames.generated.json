@@ -1556,10 +1556,8 @@
   "bg-primary-subtle": {
    "count": 20,
    "apps": 3,
-   "status": "token",
-   "scale": "color",
-   "value": "--primary-subtle",
-   "language": ".background(…)"
+   "status": "mapped",
+   "language": ".background('primarySubtle')"
   },
   "border-2": {
    "count": 20,
@@ -3334,10 +3332,8 @@
   "bg-error-subtle": {
    "count": 6,
    "apps": 3,
-   "status": "token",
-   "scale": "color",
-   "value": "--error-subtle",
-   "language": ".background(…)"
+   "status": "mapped",
+   "language": ".background('errorSubtle')"
   },
   "bg-input/50": {
    "count": 6,
@@ -4188,10 +4184,8 @@
   "bg-warning-subtle": {
    "count": 4,
    "apps": 2,
-   "status": "token",
-   "scale": "color",
-   "value": "--warning-subtle",
-   "language": ".background(…)"
+   "status": "mapped",
+   "language": ".background('warningSubtle')"
   },
   "bg-white/20": {
    "count": 4,
@@ -5570,10 +5564,8 @@
   "text-tertiary-text": {
    "count": 3,
    "apps": 1,
-   "status": "token",
-   "scale": "color",
-   "value": "--tertiary-text",
-   "language": ".foreground(…)"
+   "status": "mapped",
+   "language": ".foreground('tertiaryText')"
   },
   "text-white/75": {
    "count": 3,
@@ -5898,10 +5890,8 @@
   "bg-info-subtle": {
    "count": 2,
    "apps": 1,
-   "status": "token",
-   "scale": "color",
-   "value": "--info-subtle",
-   "language": ".background(…)"
+   "status": "mapped",
+   "language": ".background('infoSubtle')"
   },
   "bg-input": {
    "count": 2,
@@ -5944,10 +5934,8 @@
   "bg-tertiary-subtle": {
    "count": 2,
    "apps": 2,
-   "status": "token",
-   "scale": "color",
-   "value": "--tertiary-subtle",
-   "language": ".background(…)"
+   "status": "mapped",
+   "language": ".background('tertiarySubtle')"
   },
   "bg-white/30": {
    "count": 2,
@@ -8190,10 +8178,8 @@
   "bg-success-subtle": {
    "count": 1,
    "apps": 1,
-   "status": "token",
-   "scale": "color",
-   "value": "--success-subtle",
-   "language": ".background(…)"
+   "status": "mapped",
+   "language": ".background('successSubtle')"
   },
   "bg-violet-500": {
    "count": 1,
@@ -8392,10 +8378,8 @@
   "border-warning-subtle": {
    "count": 1,
    "apps": 1,
-   "status": "token",
-   "scale": "color",
-   "value": "--warning-subtle",
-   "language": ".border(…)"
+   "status": "mapped",
+   "language": ".border('warningSubtle')"
   },
   "border-white": {
    "count": 1,

@@ -1049,6 +1049,14 @@ export const ENUMS = {
     "light",
     "dark"
   ],
+  "colorVariant": [
+    "vivid",
+    "vibrant",
+    "expressive",
+    "tonalSpot",
+    "neutral",
+    "monochrome"
+  ],
   "colorPreset": [
     "teal",
     "blue",

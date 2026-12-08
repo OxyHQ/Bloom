@@ -877,11 +877,16 @@ const PostItemContent: React.FC<PostItemProps> = ({
   // gutter; repost is the outermost reason, then pinned, then reply.
   const contextRows: React.ReactNode[] = [];
   if (reposter && repostPlacement !== 'shownAbove') {
-    const repostedBy = (
-      toElement(RawText(t('post.repostedBy', { defaultValue: 'Reposted by' }), ' ', displayNameOrHandle(
-        reposter.name?.displayName,
-        reposterHandle ? `@${reposterHandle}` : '',
-      )).foreground('muted').font('sm').weight('semibold').lines(1))
+    const repostedBy = toElement(
+      RawText(
+        t('post.repostedBy', { defaultValue: 'Reposted by' }),
+        ' ',
+        displayNameOrHandle(reposter.name?.displayName, reposterHandle ? `@${reposterHandle}` : ''),
+      )
+        .foreground('muted')
+        .font('sm')
+        .weight('semibold')
+        .lines(1),
     );
     contextRows.push(
       <ProfileHoverCard key="reposted" username={reposterHandle}>
@@ -893,9 +898,9 @@ const PostItemContent: React.FC<PostItemProps> = ({
             // A link to the BOOSTER's profile. The click stops here:
             // the row beneath it opens the ORIGINAL post, and must
             // not navigate a second time.
-            (<Link href={reposterHref} push asChild onPress={(event) => event.stopPropagation()}>
+            <Link href={reposterHref} push asChild onPress={(event) => event.stopPropagation()}>
               {repostedBy}
-            </Link>)
+            </Link>
           ) : (
             repostedBy
           )}
@@ -962,7 +967,14 @@ const PostItemContent: React.FC<PostItemProps> = ({
               <RiHeartFill width={13} height={13} fill={contextIconColor} />
             )}
           </View>
-          {toElement(RawText(label).foreground('muted').font('sm').weight('semibold').shrink('normal').lines(1))}
+          {toElement(
+            RawText(label)
+              .foreground('muted')
+              .font('sm')
+              .weight('semibold')
+              .shrink('normal')
+              .lines(1),
+          )}
         </Pressable>,
       );
   }
@@ -976,7 +988,13 @@ const PostItemContent: React.FC<PostItemProps> = ({
         <View style={styles.contextRowIcon}>
           <RiPushpinLine width={13} height={13} fill={contextIconColor} />
         </View>
-        {toElement(RawText(t('post.pinned', { defaultValue: 'Pinned' })).foreground('muted').font('sm').weight('semibold').lines(1))}
+        {toElement(
+          RawText(t('post.pinned', { defaultValue: 'Pinned' }))
+            .foreground('muted')
+            .font('sm')
+            .weight('semibold')
+            .lines(1),
+        )}
       </View>,
     );
   }
@@ -1009,9 +1027,17 @@ const PostItemContent: React.FC<PostItemProps> = ({
         <View style={styles.contextRowIcon}>
           <RiCornerDownRightLine width={13} height={13} fill={contextIconColor} />
         </View>
-        {toElement(RawText(replyContextRow.label
-          ? `${t('post.replyingTo', { defaultValue: 'Replying to' })} @${replyContextRow.label}`
-          : t('post.replyingToUnknown', { defaultValue: 'Replying to a post' })).foreground('muted').font('sm').weight('semibold').lines(1))}
+        {toElement(
+          RawText(
+            replyContextRow.label
+              ? `${t('post.replyingTo', { defaultValue: 'Replying to' })} @${replyContextRow.label}`
+              : t('post.replyingToUnknown', { defaultValue: 'Replying to a post' }),
+          )
+            .foreground('muted')
+            .font('sm')
+            .weight('semibold')
+            .lines(1),
+        )}
       </View>
     );
     // The hover card previews a real handle. Without one there is nobody to
@@ -1065,13 +1091,25 @@ const PostItemContent: React.FC<PostItemProps> = ({
           linkCards={linkCards}
           quotedUrls={quotedBodyLinks}
           trailingContent={
-            threadPosition && !isNested ? (
-              toElement(RawText(' ', RawText(` ${threadPosition.index}/${threadPosition.total} `).background('surface').corner('infinite').foreground('muted').font('11').label(t('post.threadPosition', {
-                defaultValue: 'Post {{index}} of {{total}} in thread',
-                index: threadPosition.index,
-                total: threadPosition.total,
-              }))))
-            ) : undefined
+            threadPosition && !isNested
+              ? toElement(
+                  RawText(
+                    ' ',
+                    RawText(` ${threadPosition.index}/${threadPosition.total} `)
+                      .background('surface')
+                      .corner('infinite')
+                      .foreground('muted')
+                      .font('11')
+                      .label(
+                        t('post.threadPosition', {
+                          defaultValue: 'Post {{index}} of {{total}} in thread',
+                          index: threadPosition.index,
+                          total: threadPosition.total,
+                        }),
+                      ),
+                  ),
+                )
+              : undefined
           }
         />
       ) : null}
@@ -1129,14 +1167,33 @@ const PostItemContent: React.FC<PostItemProps> = ({
                     Ends `headerTopOffset` below the top, leaving the same small gap
                     before the avatar as the below-avatar line has (tracking the
                     context-row offset that pushes the avatar down). */}
-        {isThreadChild && !isNested && (
-          toElement(VStack().frame({ width: THREAD_LINE_W, height: headerTopOffset + 4 }).background('border').corner('full').zIndex('-1').position({ top: 'none', left: THREAD_LINE_LEFT }))
-        )}
+        {isThreadChild &&
+          !isNested &&
+          toElement(
+            VStack()
+              .frame({ width: THREAD_LINE_W, height: headerTopOffset + 4 })
+              .background('border')
+              .corner('full')
+              .zIndex('-1')
+              .position({ top: 'none', left: THREAD_LINE_LEFT }),
+          )}
         {/* Thread line below avatar — connects to next post's top. Shifted
                     down by headerTopOffset so it starts at the offset avatar's bottom. */}
-        {isThreadParent && !isNested && !isDetailMain && (
-          toElement(VStack().frame({ width: THREAD_LINE_W }).background('border').corner('full').zIndex('-1').position({ bottom: 'none', top: (isThreadChild ? 4 : VPAD) + POST_AVATAR_SIZE + 4 + headerTopOffset, left: THREAD_LINE_LEFT }))
-        )}
+        {isThreadParent &&
+          !isNested &&
+          !isDetailMain &&
+          toElement(
+            VStack()
+              .frame({ width: THREAD_LINE_W })
+              .background('border')
+              .corner('full')
+              .zIndex('-1')
+              .position({
+                bottom: 'none',
+                top: (isThreadChild ? 4 : VPAD) + POST_AVATAR_SIZE + 4 + headerTopOffset,
+                left: THREAD_LINE_LEFT,
+              }),
+          )}
         {replyBranch && !isNested && (
           <View
             pointerEvents="none"
@@ -1212,25 +1269,45 @@ const PostItemContent: React.FC<PostItemProps> = ({
           >
             {isDetailMain ? null : postBody}
           </PostHeader>
-          {isDetailMain && hasPostBody && (
-            toElement(VStack(Embed(postBody)).padding('horizontal', HPAD).spacing('xs'))
-          )}
+          {isDetailMain &&
+            hasPostBody &&
+            toElement(VStack(Embed(postBody)).padding('horizontal', HPAD).spacing('xs'))}
 
           {hasBelowHeaderBlocks && !isContentGated && (
             <View style={{ gap: SECTION_GAP }}>
-              {hasValidLocation && location && (
-                toElement(VStack(Embed(<PostLocationView location={location} />)).padding('left', contentLeftOffset).padding('right', HPAD))
-              )}
+              {hasValidLocation &&
+                location &&
+                toElement(
+                  VStack(Embed(<PostLocationView location={location} />))
+                    .padding('left', contentLeftOffset)
+                    .padding('right', HPAD),
+                )}
 
-              {(repostUnavailable || quoteUnavailable) && !isContentGated && (
-                toElement(VStack(VStack(RawText(quoteUnavailable
-                  ? t('post.quoteUnavailable', {
-                      defaultValue: 'This quoted post is unavailable',
-                    })
-                  : t('post.repostUnavailable', {
-                      defaultValue: 'This post is no longer available',
-                    })).foreground('muted').font('14')).padding('horizontal', 'md').padding('vertical', 'md').border('border', 'thin').corner('lg')).padding('left', contentLeftOffset).padding('right', HPAD))
-              )}
+              {(repostUnavailable || quoteUnavailable) &&
+                !isContentGated &&
+                toElement(
+                  VStack(
+                    VStack(
+                      RawText(
+                        quoteUnavailable
+                          ? t('post.quoteUnavailable', {
+                              defaultValue: 'This quoted post is unavailable',
+                            })
+                          : t('post.repostUnavailable', {
+                              defaultValue: 'This post is no longer available',
+                            }),
+                      )
+                        .foreground('muted')
+                        .font('14'),
+                    )
+                      .padding('horizontal', 'md')
+                      .padding('vertical', 'md')
+                      .border('border', 'thin')
+                      .corner('lg'),
+                  )
+                    .padding('left', contentLeftOffset)
+                    .padding('right', HPAD),
+                )}
 
               {shouldRenderMediaBlock && !isContentGated && (
                 <PostAttachmentsRow
@@ -1263,46 +1340,65 @@ const PostItemContent: React.FC<PostItemProps> = ({
                 />
               )}
 
-              {communityNote?.status === 'shown' && !isNested && !isContentGated && (
-                toElement(VStack(Embed(<CommunityNoteCard note={communityNote} onPressAbout={openCommunityNoteAbout} />)).padding('left', contentLeftOffset).padding('right', HPAD))
-              )}
+              {communityNote?.status === 'shown' &&
+                !isNested &&
+                !isContentGated &&
+                toElement(
+                  VStack(
+                    Embed(
+                      <CommunityNoteCard
+                        note={communityNote}
+                        onPressAbout={openCommunityNoteAbout}
+                      />,
+                    ),
+                  )
+                    .padding('left', contentLeftOffset)
+                    .padding('right', HPAD),
+                )}
 
-              {!isNested && (
-                toElement(VStack(Embed(<PostActions
-                  t={t}
-                  engagement={actionsEngagement}
-                  isLiked={isLiked}
-                  isDownvoted={isDownvoted}
-                  isBoosted={isReposted}
-                  isSaved={isSaved}
-                  // Derived from the POST — the server's own verdict —
-                  // so an affordance that would be refused is absent
-                  // rather than present and refused.
-                  onReply={postAcceptsReplies(viewPost) ? handleReply : undefined}
-                  onRepost={handleRepost}
-                  onLike={handleLike}
-                  onDownvote={handleDownvote}
-                  onSave={handleSave}
-                  onShare={handleShare}
-                  onSendInAllo={handleSendInAllo}
-                  postId={viewPostId}
-                  promotionAction={
-                    viewPostId && viewPost.promotionBalance ? (
-                      <BoostAction
+              {!isNested &&
+                toElement(
+                  VStack(
+                    Embed(
+                      <PostActions
+                        t={t}
+                        engagement={actionsEngagement}
+                        isLiked={isLiked}
+                        isDownvoted={isDownvoted}
+                        isBoosted={isReposted}
+                        isSaved={isSaved}
+                        // Derived from the POST — the server's own verdict —
+                        // so an affordance that would be refused is absent
+                        // rather than present and refused.
+                        onReply={postAcceptsReplies(viewPost) ? handleReply : undefined}
+                        onRepost={handleRepost}
+                        onLike={handleLike}
+                        onDownvote={handleDownvote}
+                        onSave={handleSave}
+                        onShare={handleShare}
+                        onSendInAllo={handleSendInAllo}
                         postId={viewPostId}
-                        authorId={author.id}
-                        balance={viewPost.promotionBalance}
-                        promotion={viewPost.paidPromotion}
-                      />
-                    ) : undefined
-                  }
-                  onTranslate={canTranslate ? toggleReaderTranslation : undefined}
-                  onTranslateLongPress={openLanguagePicker}
-                  isTranslated={isTranslated}
-                  isTranslating={isTranslating}
-                  onInsightsPress={isOwner && isDetailMain ? handleInsightsPress : undefined}
-                />)).padding('left', contentLeftOffset).padding('right', HPAD))
-              )}
+                        promotionAction={
+                          viewPostId && viewPost.promotionBalance ? (
+                            <BoostAction
+                              postId={viewPostId}
+                              authorId={author.id}
+                              balance={viewPost.promotionBalance}
+                              promotion={viewPost.paidPromotion}
+                            />
+                          ) : undefined
+                        }
+                        onTranslate={canTranslate ? toggleReaderTranslation : undefined}
+                        onTranslateLongPress={openLanguagePicker}
+                        isTranslated={isTranslated}
+                        isTranslating={isTranslating}
+                        onInsightsPress={isOwner && isDetailMain ? handleInsightsPress : undefined}
+                      />,
+                    ),
+                  )
+                    .padding('left', contentLeftOffset)
+                    .padding('right', HPAD),
+                )}
 
               {/* Detail metadata stays below the unchanged action bar. */}
               {isDetailMain && (

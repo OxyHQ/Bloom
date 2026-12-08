@@ -509,11 +509,33 @@ impl Emitter<'_> {
                 mods.swap(i - 1, i);
             }
         }
+        // The colour modifiers (`.colorPreset`, `.seed`, `.secondarySeed`, `.tertiarySeed`, `.colorVariant`, `.contrast`, `.colorScope`) are one recipe and one
+        // scheme: one `.bloomColorScope(…)` at the first of them, whatever the order they are written in (as Kotlin's `ColorScope` is one).
+        let mut colour: Vec<(usize, String)> = Vec::new();
+        let mut colour_at: Option<usize> = None;
         for (name, call, span) in &mods {
             let is_own = ctor.as_deref().is_some_and(|c| nodes::is_own(c, &name.name))
                 || (ctor.as_deref() == Some("Button") && matches!(name.name.as_str(), "onPress" | "label"));
+            if !is_own && let Some(param) = colour_param(&name.name) {
+                if let [argument] = call.args.as_slice() {
+                    colour.push((param.0, format!("{}: {}", param.1, self.expr(&argument.value))));
+                    if colour_at.is_none() {
+                        colour_at = Some(rest.len());
+                        rest.push(String::new());
+                    }
+                } else {
+                    rest.push(self.unsupported(*span, format!("`.{}` without its one value", name.name)));
+                }
+                continue;
+            }
             let text = self.modifier(name, call, *span, indent, is_own);
             if is_own { own.push(text) } else { rest.push(text) }
+        }
+        if let Some(at) = colour_at {
+            // Swift reads labelled arguments in the order the function declares them.
+            colour.sort_by_key(|(rank, _)| *rank);
+            let arguments: Vec<&str> = colour.iter().map(|(_, text)| text.as_str()).collect();
+            rest[at] = format!("\n{}.bloomColorScope({})", pad(indent), arguments.join(", "));
         }
         let mut out = base;
         for m in own.into_iter().chain(rest) {
@@ -998,6 +1020,20 @@ impl Emitter<'_> {
         let body = self.view_block(&c.body, indent + 1);
         format!("{{{head}\n{body}{}}}", pad(indent))
     }
+}
+
+/// The parameter of `.bloomColorScope(…)` a colour modifier is, with its place among them: the recipe's parts and the scheme.
+fn colour_param(modifier: &str) -> Option<(usize, &'static str)> {
+    Some(match modifier {
+        "colorPreset" => (0, "preset"),
+        "seed" => (1, "seed"),
+        "secondarySeed" => (2, "secondarySeed"),
+        "tertiarySeed" => (3, "tertiarySeed"),
+        "colorVariant" => (4, "variant"),
+        "contrast" => (5, "contrast"),
+        "colorScope" => (6, "scheme"),
+        _ => return None,
+    })
 }
 
 /// A modifier's Swift name: SwiftUI's for an effect, `bloom<Name>` for a universal modifier

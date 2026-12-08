@@ -38,6 +38,7 @@ pub mod nested;
 pub mod package;
 mod parser;
 pub mod portable_composer;
+pub mod preset_pages;
 pub mod refresh;
 mod retired;
 pub mod route;

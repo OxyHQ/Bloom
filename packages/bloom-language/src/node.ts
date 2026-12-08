@@ -421,6 +421,7 @@ import {
   type ChromePlacement,
   type NavigationScope,
   type ColorPreset,
+  type ColorVariant,
   type ActionPlacement,
   type ScrollIndicators,
   type KeyboardDismiss,
@@ -501,6 +502,7 @@ export type {
   TeamPlacement,
   NavigationScope,
   ColorPreset,
+  ColorVariant,
   ScreenKind,
   ScreenScroll,
   ScrollIndicators,
@@ -686,6 +688,10 @@ export interface ValueModifiers {
   tabBarStyle: 'glass' | 'bare';
   colorPreset: ColorPreset | undefined;
   seed: string;
+  secondarySeed: string;
+  tertiarySeed: string;
+  colorVariant: ColorVariant;
+  contrast: number;
   screenActive: boolean;
   replacesBottomBar: boolean;
   /** The screen's own fill (Bloom `Screen`'s `style.backgroundColor`): a dark reel's or camera's black. */
@@ -3040,6 +3046,18 @@ export class Node {
   seed(value: string): Node {
     return this.set('seed', value);
   }
+  secondarySeed(value: string): Node {
+    return this.set('secondarySeed', value);
+  }
+  tertiarySeed(value: string): Node {
+    return this.set('tertiarySeed', value);
+  }
+  colorVariant(value: ColorVariant): Node {
+    return this.set('colorVariant', value);
+  }
+  contrast(value: number): Node {
+    return this.set('contrast', value);
+  }
   screenActive(value = true): Node {
     return this.set('screenActive', value);
   }
@@ -4993,6 +5011,20 @@ export interface ScreenModifiers<Self> {
    */
   seed(value: string): Self;
   /**
+   * The secondary accent family is this colour (`#rrggbb`), not the engine's rotation of the seed (Bloom's `secondaryColor` / `secondarySeed`): a blue brand
+   * with a yellow secondary. It tunes the view's `colorPreset` or `seed`; on a screen, its panel and the shell take it with the colour.
+   */
+  secondarySeed(value: string): Self;
+  /** The tertiary accent family is this colour (`#rrggbb`); see `secondarySeed`. */
+  tertiarySeed(value: string): Self;
+  /**
+   * How the engine turns the seed's tones into roles (Bloom's scheme `variant`): `vivid` is every preset's, `monochrome` a greyscale one. A preset's own
+   * variant when none is named. On a preset it solves the preset's seed again, so the roles a preset authors by hand (`oxy`'s page) are the engine's.
+   */
+  colorVariant(value: ColorVariant): Self;
+  /** The engine's contrast level, -1 (low) through 0 (normal) to 1 (high) (Bloom's `contrastLevel`). */
+  contrast(value: number): Self;
+  /**
    * Whether the screen is in front (Bloom `Screen`'s `active`): a retained
    * screen (`false`) drives no scroll, chrome or reselect. `true` by default.
    */
@@ -5009,6 +5041,9 @@ export interface ScreenModifiers<Self> {
    * The screen's own fill, behind its top toolbar and content (Bloom `Screen`'s
    * `style.backgroundColor`, the surface its chrome is painted for): a role,
    * which Bloom's theme gives as its colour, or an app colour (a reel's black).
+   * `.screenBackground(.page)` is the page's own fill: the theme's background in the light
+   * scheme and its card in the dark one, the first surface over the page (the dark page of the
+   * `gemies` preset is `#203b19`, not its near-black `#001200` background).
    */
   screenBackground(value: InkToken): Self;
   /**

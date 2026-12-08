@@ -1116,6 +1116,37 @@ The presets sold with a subscription.
 
 The preset a persisted name stands for, or none when no preset has it.
 
+## Appearance
+
+Bloom (app): the appearance the person chose, light, dark or the system's, kept across launches.
+
+```swift
+struct App: View {
+  private let appearance = Appearance.shared      // read through a property, as `Viewport.shared` is: the view is drawn again
+  var body: some View {
+    Root().colorScope(appearance.scheme)
+    // Button("Dark").onPress { appearance.setMode(.dark) }
+  }
+}
+
+```
+
+`scheme` is what `.colorScope` takes: `nil` for the system's, which the app then follows (the web live, with the OS). It is observed, so the app's root
+drawn with it is drawn again when the person chooses. One source for the DOM, Android and iOS, kept in a `KeyValueStore` as Bloom's `persistence.ts` keeps
+the theme (`mode` is `light`, `dark` or `system`; any other value is ignored, the system's), read once as the app starts (every store is synchronous: no flash of
+the wrong scheme), `reset()` forgetting it. The accent stays the app's (`.colorPreset`: Mention's comes from the account), which needs a name turned into a token.
+
+### `enum AppearanceMode: String, Codable`
+
+What the person chose: the system's scheme, or one of their own.
+
+- `case system`
+- `case light`
+- `case dark`
+
+### `final class Appearance`
+
+
 ## Pasteboard
 
 Bloom (I/O): the system pasteboard, UIKit's `UIPasteboard.general`.

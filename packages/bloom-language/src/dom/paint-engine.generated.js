@@ -5487,6 +5487,7 @@ function resolveTextFieldPalette(theme, surface = theme.colors.background, reduc
 }
 export {
   APP_COLOR_NAMES,
+  APP_COLOR_PRESETS,
   BUTTON_SHADOW,
   BloomThemeContext,
   HANDLE_COLOR_NAMES,

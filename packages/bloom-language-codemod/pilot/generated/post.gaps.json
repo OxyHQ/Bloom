@@ -1,152 +1,152 @@
 {
- "rootWidth": 620,
- "x0": 281,
- "y0": 100,
- "gaps": [
-  {
-   "kind": "frame.width",
-   "value": "79px not in space",
-   "where": "div@281,100 79x2"
-  },
-  {
-   "kind": "opacity",
-   "value": "0",
-   "where": "div@281,102 620x143"
-  },
-  {
-   "kind": "frame.width",
-   "value": "620px not in space",
-   "where": "div@281,102 620x143"
-  },
-  {
-   "kind": "frame.height",
-   "value": "143px not in space",
-   "where": "div@281,102 620x143"
-  },
-  {
-   "kind": "opacity",
-   "value": "0",
-   "where": "img@293,114 36x36"
-  },
-  {
-   "kind": "frame.width",
-   "value": "15px not in space",
-   "where": "svg@380,116 15x15"
-  },
-  {
-   "kind": "frame.height",
-   "value": "15px not in space",
-   "where": "svg@380,116 15x15"
-  },
-  {
-   "kind": "leading",
-   "value": "18.75px not in leadingPx",
-   "where": "div@395,114 223x19"
-  },
-  {
-   "kind": "leading",
-   "value": "18.75px not in leadingPx",
-   "where": "a@626,114 27x19"
-  },
-  {
-   "kind": "frame.width",
-   "value": "18px not in space",
-   "where": "svg@863,114 18x18"
-  },
-  {
-   "kind": "frame.height",
-   "value": "18px not in space",
-   "where": "svg@863,114 18x18"
-  },
-  {
-   "kind": "margin",
-   "value": "-6px not in space",
-   "where": "div@339,209 556x24"
-  },
-  {
-   "kind": "opacity",
-   "value": "0",
-   "where": "div@281,246 620x460"
-  },
-  {
-   "kind": "frame.width",
-   "value": "620px not in space",
-   "where": "div@281,246 620x460"
-  },
-  {
-   "kind": "frame.height",
-   "value": "460.42px not in space",
-   "where": "div@281,246 620x460"
-  },
-  {
-   "kind": "opacity",
-   "value": "0",
-   "where": "img@293,258 36x36"
-  },
-  {
-   "kind": "frame.width",
-   "value": "15px not in space",
-   "where": "svg@431,260 15x15"
-  },
-  {
-   "kind": "frame.height",
-   "value": "15px not in space",
-   "where": "svg@431,260 15x15"
-  },
-  {
-   "kind": "leading",
-   "value": "18.75px not in leadingPx",
-   "where": "div@446,258 192x19"
-  },
-  {
-   "kind": "leading",
-   "value": "18.75px not in leadingPx",
-   "where": "a@646,258 27x19"
-  },
-  {
-   "kind": "frame.width",
-   "value": "18px not in space",
-   "where": "svg@863,258 18x18"
-  },
-  {
-   "kind": "frame.height",
-   "value": "18px not in space",
-   "where": "svg@863,258 18x18"
-  },
-  {
-   "kind": "frame.width",
-   "value": "544px not in space",
-   "where": "div@345,353 544x305"
-  },
-  {
-   "kind": "frame.height",
-   "value": "305.42px not in space",
-   "where": "div@345,353 544x305"
-  },
-  {
-   "kind": "frame.width",
-   "value": "544px not in space",
-   "where": "div@345,353 544x305"
-  },
-  {
-   "kind": "frame.height",
-   "value": "305.42px not in space",
-   "where": "div@345,353 544x305"
-  },
-  {
-   "kind": "margin",
-   "value": "-6px not in space",
-   "where": "div@339,670 556x24"
-  },
-  {
-   "kind": "frame.width",
-   "value": "544px not in space",
-   "where": "img@345,353 544x305"
-  },
-  {
-   "kind": "frame.height",
-   "value": "305.42px not in space",
-   "where": "img@345,353 544x305"
-  }
- ]
+  "rootWidth": 620,
+  "x0": 281,
+  "y0": 100,
+  "gaps": [
+    {
+      "kind": "frame.width",
+      "value": "79px not in space",
+      "where": "div@281,100 79x2"
+    },
+    {
+      "kind": "opacity",
+      "value": "0",
+      "where": "div@281,102 620x143"
+    },
+    {
+      "kind": "frame.width",
+      "value": "620px not in space",
+      "where": "div@281,102 620x143"
+    },
+    {
+      "kind": "frame.height",
+      "value": "143px not in space",
+      "where": "div@281,102 620x143"
+    },
+    {
+      "kind": "opacity",
+      "value": "0",
+      "where": "img@293,114 36x36"
+    },
+    {
+      "kind": "frame.width",
+      "value": "15px not in space",
+      "where": "svg@380,116 15x15"
+    },
+    {
+      "kind": "frame.height",
+      "value": "15px not in space",
+      "where": "svg@380,116 15x15"
+    },
+    {
+      "kind": "leading",
+      "value": "18.75px not in leadingPx",
+      "where": "div@395,114 223x19"
+    },
+    {
+      "kind": "leading",
+      "value": "18.75px not in leadingPx",
+      "where": "a@626,114 27x19"
+    },
+    {
+      "kind": "frame.width",
+      "value": "18px not in space",
+      "where": "svg@863,114 18x18"
+    },
+    {
+      "kind": "frame.height",
+      "value": "18px not in space",
+      "where": "svg@863,114 18x18"
+    },
+    {
+      "kind": "margin",
+      "value": "-6px not in space",
+      "where": "div@339,209 556x24"
+    },
+    {
+      "kind": "opacity",
+      "value": "0",
+      "where": "div@281,246 620x460"
+    },
+    {
+      "kind": "frame.width",
+      "value": "620px not in space",
+      "where": "div@281,246 620x460"
+    },
+    {
+      "kind": "frame.height",
+      "value": "460.42px not in space",
+      "where": "div@281,246 620x460"
+    },
+    {
+      "kind": "opacity",
+      "value": "0",
+      "where": "img@293,258 36x36"
+    },
+    {
+      "kind": "frame.width",
+      "value": "15px not in space",
+      "where": "svg@431,260 15x15"
+    },
+    {
+      "kind": "frame.height",
+      "value": "15px not in space",
+      "where": "svg@431,260 15x15"
+    },
+    {
+      "kind": "leading",
+      "value": "18.75px not in leadingPx",
+      "where": "div@446,258 192x19"
+    },
+    {
+      "kind": "leading",
+      "value": "18.75px not in leadingPx",
+      "where": "a@646,258 27x19"
+    },
+    {
+      "kind": "frame.width",
+      "value": "18px not in space",
+      "where": "svg@863,258 18x18"
+    },
+    {
+      "kind": "frame.height",
+      "value": "18px not in space",
+      "where": "svg@863,258 18x18"
+    },
+    {
+      "kind": "frame.width",
+      "value": "544px not in space",
+      "where": "div@345,353 544x305"
+    },
+    {
+      "kind": "frame.height",
+      "value": "305.42px not in space",
+      "where": "div@345,353 544x305"
+    },
+    {
+      "kind": "frame.width",
+      "value": "544px not in space",
+      "where": "div@345,353 544x305"
+    },
+    {
+      "kind": "frame.height",
+      "value": "305.42px not in space",
+      "where": "div@345,353 544x305"
+    },
+    {
+      "kind": "margin",
+      "value": "-6px not in space",
+      "where": "div@339,670 556x24"
+    },
+    {
+      "kind": "frame.width",
+      "value": "544px not in space",
+      "where": "img@345,353 544x305"
+    },
+    {
+      "kind": "frame.height",
+      "value": "305.42px not in space",
+      "where": "img@345,353 544x305"
+    }
+  ]
 }

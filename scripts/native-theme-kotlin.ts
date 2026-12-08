@@ -179,7 +179,9 @@ function colorRoles(fields: Set<string>): string {
       const read =
         role === 'raisedFill'
           ? 'LocalBacking.current?.let { surfaceFillOn(it) } ?: BloomTheme.palette.card'
-          : 'LocalBacking.current ?: page';
+          : role === 'page'
+            ? 'bloomPageFill()'
+            : 'LocalBacking.current ?: page';
       lines.push(`  val ${name}: Color @Composable @ReadOnlyComposable get() = ${read}`);
       continue;
     }

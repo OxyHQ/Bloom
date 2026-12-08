@@ -39,26 +39,59 @@ function SignedOutSidebarAccount({ collapsed }: { collapsed: boolean }) {
   }, [closeDrawer, signInAccount]);
 
   if (collapsed) {
-    return toElement(VStack(LButton(Icon(RiUserAddFill)).shape('circle').testID('sidebar-create-account').style('solid').tint('accent').size('sm').label(t('auth.banner.createAccount')).onPress(openSignup), LButton(Icon(RiLoginBoxLine)).shape('circle').testID('sidebar-sign-in').style('plain').tint('neutral').size('sm').label(t('auth.banner.signIn')).onPress(openSignIn)).spacing('sm').align('center'));
+    return toElement(
+      VStack(
+        LButton(Icon(RiUserAddFill))
+          .shape('circle')
+          .testID('sidebar-create-account')
+          .style('solid')
+          .tint('accent')
+          .size('sm')
+          .label(t('auth.banner.createAccount'))
+          .onPress(openSignup),
+        LButton(Icon(RiLoginBoxLine))
+          .shape('circle')
+          .testID('sidebar-sign-in')
+          .style('plain')
+          .tint('neutral')
+          .size('sm')
+          .label(t('auth.banner.signIn'))
+          .onPress(openSignIn),
+      )
+        .spacing('sm')
+        .align('center'),
+    );
   }
 
-  return toElement(VStack(Embed(<Button
-    testID="sidebar-create-account"
-    appearance="solid"
-    tone="accent"
-    fullWidth
-    onPress={openSignup}
-  >
-    {t('auth.banner.createAccount')}
-  </Button>), Embed(<Button
-    testID="sidebar-sign-in"
-    appearance="plain"
-    tone="neutral"
-    fullWidth
-    onPress={openSignIn}
-  >
-    {t('auth.banner.signIn')}
-  </Button>), Embed(toElement(SignupLegalNotice()))).frame({ width: 'full' }).spacing('sm'));
+  return toElement(
+    VStack(
+      Embed(
+        <Button
+          testID="sidebar-create-account"
+          appearance="solid"
+          tone="accent"
+          fullWidth
+          onPress={openSignup}
+        >
+          {t('auth.banner.createAccount')}
+        </Button>,
+      ),
+      Embed(
+        <Button
+          testID="sidebar-sign-in"
+          appearance="plain"
+          tone="neutral"
+          fullWidth
+          onPress={openSignIn}
+        >
+          {t('auth.banner.signIn')}
+        </Button>,
+      ),
+      Embed(toElement(SignupLegalNotice())),
+    )
+      .frame({ width: 'full' })
+      .spacing('sm'),
+  );
 }
 
 /**
@@ -128,28 +161,34 @@ function MentionSidebar({ primaryAction, footer, ...props }: SidebarProps) {
       {...props}
       footer={
         primaryAction
-          ? (state) => (
-              toElement(VStack(Embed(<Fab
-                testID="sidebar-primary-action"
-                size={state.collapsed ? 'xs' : 'md'}
-                shape="circle"
-                iconOnly={state.collapsed}
-                icon={primaryAction.icon}
-                label={state.collapsed ? undefined : primaryAction.label}
-                labelStyle={{ color: colors.foreground }}
-                colors={colors}
-                material="flat"
-                accessibilityLabel={primaryAction.label}
-                title={primaryAction.label}
-                disabled={primaryAction.disabled}
-                onPress={primaryAction.onPress}
-                style={
-                  state.collapsed
-                    ? { alignSelf: 'center' }
-                    : { alignSelf: 'stretch', width: '100%' }
-                }
-              />), Embed(typeof footer === 'function' ? footer(state) : footer)).spacing('md'))
-            )
+          ? (state) =>
+              toElement(
+                VStack(
+                  Embed(
+                    <Fab
+                      testID="sidebar-primary-action"
+                      size={state.collapsed ? 'xs' : 'md'}
+                      shape="circle"
+                      iconOnly={state.collapsed}
+                      icon={primaryAction.icon}
+                      label={state.collapsed ? undefined : primaryAction.label}
+                      labelStyle={{ color: colors.foreground }}
+                      colors={colors}
+                      material="flat"
+                      accessibilityLabel={primaryAction.label}
+                      title={primaryAction.label}
+                      disabled={primaryAction.disabled}
+                      onPress={primaryAction.onPress}
+                      style={
+                        state.collapsed
+                          ? { alignSelf: 'center' }
+                          : { alignSelf: 'stretch', width: '100%' }
+                      }
+                    />,
+                  ),
+                  Embed(typeof footer === 'function' ? footer(state) : footer),
+                ).spacing('md'),
+              )
           : footer
       }
     />

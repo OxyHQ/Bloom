@@ -280,6 +280,10 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "seed",
     // The room a framed panel keeps from the window (`--bl-panel-gap`).
     "panelGap",
+    "secondarySeed",
+    "tertiarySeed",
+    "colorVariant",
+    "contrast",
     // A node's own.
     "title",
     "description",

@@ -37,8 +37,7 @@ import { STYLESHEET } from '../styles.generated';
 
 const flush = () => Promise.resolve();
 // One line, and no padding inside parentheses: the rule as written, whatever Biome's line breaks.
-const flat = (css: string) =>
-  css.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ \)/g, ')');
+const flat = (css: string) => css.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ \)/g, ')');
 const file = (name: string) => readFileSync(join(__dirname, '..', name), 'utf8');
 
 type Entry = Pick<IntersectionObserverEntry, 'isIntersecting'> & {
@@ -354,7 +353,7 @@ describe('the host says where the scroller starts, the screen does the rest', ()
     document.body.append(host);
     const dispose = mount(() => m$background(Text('tabs'), 'surfaceFill'), host);
     const painted = (host.querySelector('.bl-text') as HTMLElement).getAttribute('style') ?? '';
-    expect(flat(painted)).toContain('var(--bloom-surface, var(--background))');
+    expect(flat(painted)).toContain('var(--bloom-surface, var(--bloom-page))');
     dispose();
   });
 

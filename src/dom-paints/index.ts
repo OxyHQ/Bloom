@@ -29,6 +29,7 @@ export { buildTheme } from '../theme/build-theme';
 export { buildScopeVars } from '../theme/color-scope/style-builder';
 export { buildSeedScopeVars } from '../theme/color-scope/seed-scope';
 export { buildThemeFromSeed } from '../theme/build-theme-from-seed';
+export { APP_COLOR_PRESETS } from '../theme/color-presets';
 export { ThemeScopeContext } from '../theme/color-scope/context';
 export { BloomThemeContext } from '../theme/context';
 export type { Theme } from '../theme/types';

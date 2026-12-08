@@ -15,6 +15,7 @@ import {
   untrack,
   type Value,
 } from './reactive';
+import { releasePrepaint } from './theme-prepaint';
 
 /** A region: children between two markers, built again by its computation. */
 export interface Region {
@@ -359,6 +360,8 @@ export function mount<P>(
         untrack(() => view((props ?? {}) as P)),
         end,
       );
+      // After the colour the app names for the page (`scopeTo`'s microtask, queued while the view was built).
+      queueMicrotask(releasePrepaint);
       return () => {
         dispose();
         clear(start, end);

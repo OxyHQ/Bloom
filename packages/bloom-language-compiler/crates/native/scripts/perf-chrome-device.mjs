@@ -52,7 +52,11 @@ if (apks.length === 0) {
 }
 
 const density = () => Number(adb('shell', 'wm', 'density').match(/(\d+)\s*$/m)[1]) / 160;
-const size = () => adb('shell', 'wm', 'size').match(/(\d+)x(\d+)\s*$/m).slice(1).map(Number);
+const size = () =>
+  adb('shell', 'wm', 'size')
+    .match(/(\d+)x(\d+)\s*$/m)
+    .slice(1)
+    .map(Number);
 
 function nodes() {
   adb('shell', 'uiautomator', 'dump', '/sdcard/perf-chrome.xml');
@@ -63,7 +67,12 @@ function nodes() {
       [...m[1].matchAll(/([\w-]+)="([^"]*)"/g)].map((a) => [a[1], a[2]]),
     );
     const box = attr.bounds?.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
-    if (box) out.push({ text: attr.text || attr['content-desc'] || '', cls: attr.class, box: box.slice(1).map(Number) });
+    if (box)
+      out.push({
+        text: attr.text || attr['content-desc'] || '',
+        cls: attr.class,
+        box: box.slice(1).map(Number),
+      });
   }
   return out;
 }
@@ -97,7 +106,17 @@ async function once(apk, route) {
   adb('install', '-r', '-g', apk);
   adb('shell', 'setprop', 'log.tag.BloomRecompose', 'VERBOSE');
   adb('shell', 'am', 'force-stop', PACKAGE);
-  adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', `parity://${route}`, PACKAGE);
+  adb(
+    'shell',
+    'am',
+    'start',
+    '-W',
+    '-a',
+    'android.intent.action.VIEW',
+    '-d',
+    `parity://${route}`,
+    PACKAGE,
+  );
   await sleep(4000);
   const [w, h] = size();
   const x = Math.round(w / 2);
@@ -105,7 +124,10 @@ async function once(apk, route) {
 
   resetFrames();
   for (let i = 0; i < 6; i++) {
-    const [from, to] = i % 2 === 0 ? [Math.round(h * 0.72), Math.round(h * 0.28)] : [Math.round(h * 0.28), Math.round(h * 0.72)];
+    const [from, to] =
+      i % 2 === 0
+        ? [Math.round(h * 0.72), Math.round(h * 0.28)]
+        : [Math.round(h * 0.28), Math.round(h * 0.72)];
     adb('shell', 'input', 'swipe', String(x), String(from), String(x), String(to), '280');
     await sleep(350);
   }
@@ -117,12 +139,23 @@ async function once(apk, route) {
   resetFrames();
   // A first tap may not focus the field (the page is still settling): tap again until the keyboard is up.
   for (let tries = 0; tries < 4; tries++) {
-    adb('shell', 'input', 'tap', String(Math.round((field.box[0] + field.box[2]) / 2)), String(Math.round((field.box[1] + field.box[3]) / 2)));
+    adb(
+      'shell',
+      'input',
+      'tap',
+      String(Math.round((field.box[0] + field.box[2]) / 2)),
+      String(Math.round((field.box[1] + field.box[3]) / 2)),
+    );
     await sleep(1500);
     if (/mInputShown=true/.test(adb('shell', 'dumpsys', 'input_method'))) break;
   }
   for (let i = 0; i < 5; i++) {
-    adb('shell', 'input', 'text', 'a%sline%sof%stext%sthat%sfills%sthe%scomposer%sfield%sacross%sseveral%slines%s');
+    adb(
+      'shell',
+      'input',
+      'text',
+      'a%sline%sof%stext%sthat%sfills%sthe%scomposer%sfield%sacross%sseveral%slines%s',
+    );
     await sleep(300);
   }
   await sleep(600);
@@ -150,20 +183,32 @@ for (let r = 0; r < RUNS; r++) {
     }
   }
 }
-const sites = ['ScreenChromeBody', 'TopToolbar', 'ScrollView', 'VirtualList', 'KeyboardOverlayFrame', 'BackdropRecord'];
+const sites = [
+  'ScreenChromeBody',
+  'TopToolbar',
+  'ScrollView',
+  'VirtualList',
+  'KeyboardOverlayFrame',
+  'BackdropRecord',
+];
 for (let i = 0; i < apks.length; i++) {
- for (let k = 0; k < ROUTES.length; k++) {
-  console.log(`\n== ${basename(apks[i])}, page in a ${ROUTES[k]} (median of ${RUNS} runs)`);
-  console.log('phase      frames janky  p50  p90  p95  p99  ' + sites.map((s) => s.slice(0, 14).padStart(14)).join(' '));
-  for (const name of ['scroll', 'keyboard', 'dismiss']) {
-    const rows = runs[i][k].map((run) => run.find((p) => p.name === name));
-    const f = (k) => median(rows.map((p) => p[k]));
-    const c = (s) => median(rows.map((p) => p.recomposed[s] ?? 0));
+  for (let k = 0; k < ROUTES.length; k++) {
+    console.log(`\n== ${basename(apks[i])}, page in a ${ROUTES[k]} (median of ${RUNS} runs)`);
     console.log(
-      `${name.padEnd(10)} ${String(f('frames')).padStart(6)} ${String(f('janky')).padStart(5)} ${String(f('p50')).padStart(4)} ${String(f('p90')).padStart(4)} ${String(f('p95')).padStart(4)} ${String(f('p99')).padStart(4)}  ` +
-        sites.map((s) => String(c(s)).padStart(14)).join(' '),
+      'phase      frames janky  p50  p90  p95  p99  ' +
+        sites.map((s) => s.slice(0, 14).padStart(14)).join(' '),
     );
+    for (const name of ['scroll', 'keyboard', 'dismiss']) {
+      const rows = runs[i][k].map((run) => run.find((p) => p.name === name));
+      const f = (k) => median(rows.map((p) => p[k]));
+      const c = (s) => median(rows.map((p) => p.recomposed[s] ?? 0));
+      console.log(
+        `${name.padEnd(10)} ${String(f('frames')).padStart(6)} ${String(f('janky')).padStart(5)} ${String(f('p50')).padStart(4)} ${String(f('p90')).padStart(4)} ${String(f('p95')).padStart(4)} ${String(f('p99')).padStart(4)}  ` +
+          sites.map((s) => String(c(s)).padStart(14)).join(' '),
+      );
+    }
   }
- }
 }
-console.log(`\nraw ${JSON.stringify(runs.map((r) => r.map((route) => route.map((run) => run.map(({ name, frames, janky, p50, recomposed }) => ({ name, frames, janky, p50, recomposed }))))))}`);
+console.log(
+  `\nraw ${JSON.stringify(runs.map((r) => r.map((route) => route.map((run) => run.map(({ name, frames, janky, p50, recomposed }) => ({ name, frames, janky, p50, recomposed }))))))}`,
+);

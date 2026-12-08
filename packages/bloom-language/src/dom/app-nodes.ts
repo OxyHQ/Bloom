@@ -145,7 +145,7 @@ export function cssColor(token: unknown): string {
   if (text === 'white') return '#fff';
   const [name, opacity] = text.split('/') as [string, string | undefined];
   const base =
-    colors[name] ?? (name === 'surfaceFill' ? 'var(--bloom-surface, var(--background))' : name);
+    colors[name] ?? (name === 'surfaceFill' ? 'var(--bloom-surface, var(--bloom-page))' : name);
   if (opacity === undefined) return base;
   const percent = Number(opacity) <= 1 ? Number(opacity) * 100 : Number(opacity);
   return `color-mix(in srgb, ${base} ${percent}%, transparent)`;

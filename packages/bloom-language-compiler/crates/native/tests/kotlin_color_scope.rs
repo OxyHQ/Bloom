@@ -54,6 +54,55 @@ fn a_literal_preset_is_the_runtimes_enum() {
     assert!(!text.contains("systemBars"), "a view that is not the app's root leaves the bars: {text}");
 }
 
+/// The rest of the recipe: the accents a brand pins, the engine's variant and its contrast level are the scope's own parameters, and the runtime's
+/// `ColorScope`, `ColorVariant` and `seedPaletteColors` take them.
+#[test]
+fn a_recipe_pins_accents_a_variant_and_a_contrast() {
+    let source = "public struct Card: View {\n  public var body: some View {\n    Text(\"x\").seed(\"#1d9bf0\").secondarySeed(\"#ffb300\").tertiarySeed(\"#00a88f\").colorVariant(.expressive).contrast(0.5)\n  }\n}\n";
+    let text = emit("recipe", source);
+    assert!(
+        text.contains(
+            "ColorScope(seed = \"#1d9bf0\", secondarySeed = \"#ffb300\", tertiarySeed = \"#00a88f\", variant = ColorVariant.expressive, contrast = (0.5)?.toDouble()) {"
+        ),
+        "{text}"
+    );
+    let tokens = kotlin("Tokens.kt");
+    for needed in [
+        "enum class ColorVariant { vivid, vibrant, expressive, tonalSpot, neutral, monochrome }",
+        "secondarySeed: String? = null,",
+        "variant: ColorVariant? = null,",
+        "contrast: Double? = null,",
+        "contrastLevel = contrastLevel,",
+    ] {
+        assert!(tokens.contains(needed), "Tokens.kt lacks `{needed}`");
+    }
+}
+
+/// The page colour, `.screenBackground(.page)`: the runtime's `Colors.page` (the theme's background in the light scheme, its card in the dark one), one rule for every app.
+#[test]
+fn the_page_colour_is_the_runtimes_page_fill() {
+    let source = "public struct Card: View {\n  public var body: some View {\n    Text(\"x\").screenBackground(.page)\n  }\n}\n";
+    let text = emit("page", source);
+    assert!(text.contains("Colors.page"), "{text}");
+    let theme = kotlin("BloomTheme.generated.kt");
+    assert!(
+        theme.contains("val page: Color @Composable @ReadOnlyComposable get() = bloomPageFill()"),
+        "BloomTheme.generated.kt"
+    );
+    let tokens = kotlin("Tokens.kt");
+    assert!(tokens.contains("fun bloomPageFill(): Color"), "Tokens.kt");
+    assert!(tokens.contains("if (LocalDark.current) Colors.card else Colors.background"), "Tokens.kt");
+}
+
+/// The person's appearance (`Appearance` of the standard library): the app's root takes its `scheme`, and the store is Bloom's `KeyValueStore`, so Android keeps it as
+/// every other choice of the app.
+#[test]
+fn the_apps_root_takes_the_persons_appearance() {
+    let source = "public struct App: View {\n  private let appearance = Appearance.shared\n  public var body: some View {\n    Text(\"x\").colorScope(appearance.scheme)\n  }\n}\n";
+    let text = emit("appearance", source);
+    assert!(text.contains("ColorScope(scope = appearance.scheme, systemBars = true) {"), "{text}");
+}
+
 fn kotlin(file: &str) -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui").join(file);
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))

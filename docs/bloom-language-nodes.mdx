@@ -714,7 +714,7 @@ Imported from `@oxy.so/bloom-language`.
 
 Token sets:
 
-- `.tint()`: [colorRole](bloom-language-tokens.mdx#colorrole), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [colorRole](bloom-language-tokens.mdx#colorrole), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 
 Modifiers:
 
@@ -935,7 +935,7 @@ Imported from `@oxy.so/bloom-language`.
 
 Token sets:
 
-- `.tint()`: [colorRole](bloom-language-tokens.mdx#colorrole), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [colorRole](bloom-language-tokens.mdx#colorrole), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 
 Modifiers:
 
@@ -1629,9 +1629,13 @@ Modifiers:
 - [`.tabBarStyle()`](bloom-language-modifiers.mdx#tabbarstyle) `(value: 'glass' | 'bare')`: The style of the tab bar a `NavigationStack(tabs:)` draws on the native hosts: `glass`, Bloom's capsule with the tabs' labels, or `bare`, with no capsule and no labels (a glass plate on the active tab, its label floating while a finger is on it). The web and React Native draw the app's own `BottomBar`, which has its own `.style()`.
 - [`.colorPreset()`](bloom-language-modifiers.mdx#colorpreset) `(value: ColorPreset | undefined)`: The screen's own colour recipe, one of Bloom's presets (Bloom `Screen`'s `colorPreset`): its content, its panel and the shell around it, restored when it leaves. `undefined` takes none: the view is drawn in the colour around it.
 - [`.seed()`](bloom-language-modifiers.mdx#seed) `(value: string)`: The screen's colours from one RGB seed (`#rrggbb`, Bloom `Screen`'s `seed`, a colour the person chose): over `colorPreset`, the roles from Bloom's colour engine.
+- [`.secondarySeed()`](bloom-language-modifiers.mdx#secondaryseed) `(value: string)`: The secondary accent family is this colour (`#rrggbb`), not the engine's rotation of the seed (Bloom's `secondaryColor` / `secondarySeed`): a blue brand with a yellow secondary. It tunes the view's `colorPreset` or `seed`; on a screen, its panel and the shell take it with the colour.
+- [`.tertiarySeed()`](bloom-language-modifiers.mdx#tertiaryseed) `(value: string)`: The tertiary accent family is this colour (`#rrggbb`); see `secondarySeed`.
+- [`.colorVariant()`](bloom-language-modifiers.mdx#colorvariant) `(value: ColorVariant)`: How the engine turns the seed's tones into roles (Bloom's scheme `variant`): `vivid` is every preset's, `monochrome` a greyscale one. A preset's own variant when none is named. On a preset it solves the preset's seed again, so the roles a preset authors by hand (`oxy`'s page) are the engine's.
+- [`.contrast()`](bloom-language-modifiers.mdx#contrast) `(value: number)`: The engine's contrast level, -1 (low) through 0 (normal) to 1 (high) (Bloom's `contrastLevel`).
 - [`.screenActive()`](bloom-language-modifiers.mdx#screenactive) `(value?: boolean)`: Whether the screen is in front (Bloom `Screen`'s `active`): a retained screen (`false`) drives no scroll, chrome or reselect. `true` by default.
 - [`.replacesBottomBar()`](bloom-language-modifiers.mdx#replacesbottombar) `(value?: boolean)`: The screen's own bar takes the place of the app's bottom bar (Bloom `Screen`'s `replacesBottomBar`): a post's reply prompt with the tabs docked beside it. While the screen is in front the app's bar steps aside in one cut, on the UI thread, from the screen's first frame (before a bottom toolbar that waits for the push to end mounts). `true` by default.
-- [`.screenBackground()`](bloom-language-modifiers.mdx#screenbackground) `(value: InkToken)`: The screen's own fill, behind its top toolbar and content (Bloom `Screen`'s `style.backgroundColor`, the surface its chrome is painted for): a role, which Bloom's theme gives as its colour, or an app colour (a reel's black).
+- [`.screenBackground()`](bloom-language-modifiers.mdx#screenbackground) `(value: InkToken)`: The screen's own fill, behind its top toolbar and content (Bloom `Screen`'s `style.backgroundColor`, the surface its chrome is painted for): a role, which Bloom's theme gives as its colour, or an app colour (a reel's black). `.screenBackground(.page)` is the page's own fill: the theme's background in the light scheme and its card in the dark one, the first surface over the page (the dark page of the `gemies` preset is `#203b19`, not its near-black `#001200` background).
 - [`.expandedPanel()`](bloom-language-modifiers.mdx#expandedpanel) `(value: PanelId)`: The shell's panel this page fills the row with while it is in front (Bloom's `panelLayout.expandedPanel`): the shell around the page reads it, as the screen reads `.title`; the other panels give way.
 - [`.reselectTop()`](bloom-language-modifiers.mdx#reselecttop) `(isAtTop: () => boolean, scrollToTop: () => void)`: Where the top is for a screen that drives its own scroll (a reel, whose top is its first slide), and how to go back there: reselecting it away from the top calls `scrollToTop`, and at the top `.onReselect()` (Bloom `Screen`'s `reselect`, its `isAtTop` and `scrollToTop`). Without it the scroller in front answers.
 - [`.initialTopToolbarHeight()`](bloom-language-modifiers.mdx#initialtoptoolbarheight) `(value: SpaceToken)`: The top toolbar's height before it measures itself (Bloom `Screen`'s `topToolbarHeight`, safe area included).
@@ -1925,7 +1929,7 @@ Imported from `@oxy.so/bloom-language/inputs`.
 
 Token sets:
 
-- `.tint()`: [colorRole](bloom-language-tokens.mdx#colorrole), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [colorRole](bloom-language-tokens.mdx#colorrole), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 
 Modifiers:
 
@@ -2795,7 +2799,7 @@ Imported from `@oxy.so/bloom-language/rating`.
 Token sets:
 
 - `.size()`: [ratingSize](bloom-language-tokens.mdx#ratingsize), `'sm'`, `'md'`
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 - `.style()`: [ratingStyle](bloom-language-tokens.mdx#ratingstyle), `'compact'`, `'stars'`
 
 Modifiers:
@@ -2870,7 +2874,7 @@ Imported from `@oxy.so/bloom-language/stat-bar`.
 
 Token sets:
 
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 
 Modifiers:
 
@@ -2897,7 +2901,7 @@ Imported from `@oxy.so/bloom-language/stat-bar`.
 Token sets:
 
 - `.size()`: [space](bloom-language-tokens.mdx#space), `'none'`, `'2xs'`, `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`, `'2xl'`, `'3xl'`, `'4xl'`, `'5xl'`, `'1'`, `'3'`, `'6'`, `'10'`, `'11'`, `'14'`, `'28'`, `'30'`, `'36'`, `'38'`, `'44'`, `'48'`, `'56'`, `'64'`, `'72'`, `'76'`, `'80'`, `'96'`, `'120'`, `'128'`, `'140'`, `'160'`, `'192'`, `'200'`, `'224'`, `'240'`, `'256'`, `'260'`, `'280'`, `'288'`, `'300'`, `'320'`, `'360'`, `'380'`, `'384'`, `'400'`, `'420'`, `'422'`, `'440'`, `'448'`, `'480'`, `'512'`, `'520'`, `'540'`, `'560'`, `'640'`, `'672'`, `'720'`, `'768'`, `'1200'`
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 
 Modifiers:
 
@@ -2926,7 +2930,7 @@ Imported from `@oxy.so/bloom-language/stat-bar`.
 
 Token sets:
 
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 
 Modifiers:
 
@@ -3678,7 +3682,7 @@ Imported from `@oxy.so/bloom-language/animated-check`.
 Token sets:
 
 - `.size()`: [space](bloom-language-tokens.mdx#space), `'none'`, `'2xs'`, `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`, `'2xl'`, `'3xl'`, `'4xl'`, `'5xl'`, `'1'`, `'3'`, `'6'`, `'10'`, `'11'`, `'14'`, `'28'`, `'30'`, `'36'`, `'38'`, `'44'`, `'48'`, `'56'`, `'64'`, `'72'`, `'76'`, `'80'`, `'96'`, `'120'`, `'128'`, `'140'`, `'160'`, `'192'`, `'200'`, `'224'`, `'240'`, `'256'`, `'260'`, `'280'`, `'288'`, `'300'`, `'320'`, `'360'`, `'380'`, `'384'`, `'400'`, `'420'`, `'422'`, `'440'`, `'448'`, `'480'`, `'512'`, `'520'`, `'540'`, `'560'`, `'640'`, `'672'`, `'720'`, `'768'`, `'1200'`
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 
 Modifiers:
 
@@ -3696,7 +3700,7 @@ Imported from `@oxy.so/bloom-language/spinner-icon`.
 Token sets:
 
 - `.size()`: [iconSize](bloom-language-tokens.mdx#iconsize), `'2xs'`, `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`, `'2xl'`, `'3xl'`, `'10'`, `'11'`, `'13'`, `'14'`, `'15'`, `'17'`, `'18'`, `'21'`, `'22'`, `'31'`, `'40'`, `'44'`, `'64'`, `'96'`
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 
 Modifiers:
 
@@ -4458,7 +4462,7 @@ Imported from `@oxy.so/bloom-language/chat-composer`.
 
 Token sets:
 
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 
 Modifiers:
 
@@ -4607,7 +4611,7 @@ Imported from `@oxy.so/bloom-language/chart-cards`.
 
 Token sets:
 
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 
 Modifiers:
 
@@ -4656,7 +4660,7 @@ Imported from `@oxy.so/bloom-language/chart-cards`.
 
 Token sets:
 
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 
 Modifiers:
 
@@ -4673,7 +4677,7 @@ Imported from `@oxy.so/bloom-language/chart-cards`.
 
 Token sets:
 
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 
 Modifiers:
 
@@ -4692,7 +4696,7 @@ Imported from `@oxy.so/bloom-language/chart-cards`.
 
 Token sets:
 
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 - `.shape()`: [chartShape](bloom-language-tokens.mdx#chartshape), `'curved'`, `'sharp'`
 
 Modifiers:
@@ -4776,7 +4780,7 @@ Imported from `@oxy.so/bloom-language/chart-cards`.
 
 Token sets:
 
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 
 Modifiers:
 
@@ -4794,7 +4798,7 @@ Imported from `@oxy.so/bloom-language/chart-cards`.
 
 Token sets:
 
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 
 Modifiers:
 
@@ -5267,7 +5271,7 @@ Imported from `@oxy.so/bloom-language/chat`.
 
 Token sets:
 
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 - `.style()`: [chatBackgroundStyle](bloom-language-tokens.mdx#chatbackgroundstyle), `'plain'`, `'pattern'`, `'gradient'`, `'image'`
 
 Modifiers:
@@ -5425,7 +5429,7 @@ Imported from `@oxy.so/bloom-language/chat`.
 
 Token sets:
 
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 
 Modifiers:
 
@@ -6191,7 +6195,7 @@ Imported from `@oxy.so/bloom-language/call-ui`.
 Token sets:
 
 - `.size()`: [callControlSize](bloom-language-tokens.mdx#callcontrolsize), `'sm'`, `'md'`, `'lg'`
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 - `.style()`: [callMode](bloom-language-tokens.mdx#callmode), `'voice'`, `'video'`
 
 Modifiers:
@@ -6215,7 +6219,7 @@ Imported from `@oxy.so/bloom-language/call-ui`.
 
 Token sets:
 
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 - `.style()`: [callMode](bloom-language-tokens.mdx#callmode), `'voice'`, `'video'`
 
 Modifiers:
@@ -6252,7 +6256,7 @@ Imported from `@oxy.so/bloom-language/call-ui`.
 
 Token sets:
 
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 - `.style()`: [callMode](bloom-language-tokens.mdx#callmode), `'voice'`, `'video'`
 
 Modifiers:
@@ -6271,7 +6275,7 @@ Imported from `@oxy.so/bloom-language/call-ui`.
 
 Token sets:
 
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 - `.style()`: [callMode](bloom-language-tokens.mdx#callmode), `'voice'`, `'video'`
 
 Modifiers:
@@ -6461,7 +6465,7 @@ Imported from `@oxy.so/bloom-language/places`.
 
 Token sets:
 
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 
 Modifiers:
 
@@ -6791,7 +6795,7 @@ Imported from `@oxy.so/bloom-language/listing-card`.
 
 Token sets:
 
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 
 Modifiers:
 
@@ -7134,7 +7138,7 @@ Imported from `@oxy.so/bloom-language/ai-profile-card`.
 
 Token sets:
 
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 
 Modifiers:
 
@@ -7533,7 +7537,7 @@ Imported from `@oxy.so/bloom-language/generic`.
 
 Token sets:
 
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
+- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
 
 Modifiers:
 

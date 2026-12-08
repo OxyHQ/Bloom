@@ -26,7 +26,7 @@ export const PaintContext = createContext<ThemeColors>(LIGHT);
 export function useThemePaint(): ThemeColors {
   return useContext(PaintContext);
 }
-export { parseRgb, withAlpha } from '../../../../../src/theme/color-utils';
+export { parseRgb, parseRgba, withAlpha } from '../../../../../src/theme/color-utils';
 export { useReducedTransparency } from '../../../../../src/theme/reduced-transparency';
 
 /**

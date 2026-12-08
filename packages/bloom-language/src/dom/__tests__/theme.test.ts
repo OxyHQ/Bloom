@@ -1,5 +1,16 @@
 /** @jest-environment jsdom */
-import { $signal, m$colorPreset, m$colorScope, m$seed, Text, VStack } from '../index';
+import {
+  $signal,
+  m$colorPreset,
+  m$colorScope,
+  m$colorVariant,
+  m$contrast,
+  m$secondarySeed,
+  m$seed,
+  m$tertiarySeed,
+  Text,
+  VStack,
+} from '../index';
 import {
   colorPresetNamed,
   colorPresetNames,
@@ -176,5 +187,73 @@ describe('the presets by name', () => {
     expect(colorPresetNamed('blue')).toBe('blue');
     expect(colorPresetNamed('constructor')).toBeUndefined();
     expect(colorPresetNamed('no-such-colour')).toBeUndefined();
+  });
+});
+
+describe('the rest of a colour recipe', () => {
+  const css = (view: HTMLElement) =>
+    document.head.querySelector(
+      `style[data-bloom-scope-style="${view.getAttribute('data-bloom-scope')}"]`,
+    )!.textContent!;
+  const primary = (view: HTMLElement) => /--secondary:light-dark\(([^,]+),/.exec(css(view))![1];
+
+  it('pins the secondary accent to a colour of the brand, and another colour is another scope', () => {
+    const rotated = m$seed(VStack(Text('a')), '#1d9bf0');
+    const pinned = m$secondarySeed(m$seed(VStack(Text('b')), '#1d9bf0'), '#ffb300');
+    expect(pinned.getAttribute('data-bloom-scope')).not.toBe(
+      rotated.getAttribute('data-bloom-scope'),
+    );
+    expect(primary(pinned)).not.toBe(primary(rotated));
+    const same = m$secondarySeed(m$seed(VStack(Text('c')), '#1d9bf0'), '#ffb300');
+    expect(same.getAttribute('data-bloom-scope')).toBe(pinned.getAttribute('data-bloom-scope'));
+    const third = m$tertiarySeed(m$seed(VStack(Text('d')), '#1d9bf0'), '#00a88f');
+    expect(third.getAttribute('data-bloom-scope')).not.toBe(
+      rotated.getAttribute('data-bloom-scope'),
+    );
+  });
+
+  it('tunes a preset as well as a seed: a variant and a contrast solve the preset’s own seed again', () => {
+    const preset = m$colorPreset(VStack(Text('a')), 'mint');
+    const expressive = m$colorVariant(m$colorPreset(VStack(Text('b')), 'mint'), 'expressive');
+    const high = m$contrast(m$colorPreset(VStack(Text('c')), 'mint'), 1);
+    const scopes = [preset, expressive, high].map((v) => v.getAttribute('data-bloom-scope'));
+    expect(new Set(scopes).size).toBe(3);
+    // Tuning at the default recipe changes nothing the engine solves: the contrast of 0 is the preset's own roles.
+    const flat = m$contrast(m$colorPreset(VStack(Text('d')), 'mint'), 0);
+    expect(css(flat).match(/--primary:[^;]+/)![0]).toBe(css(preset).match(/--primary:[^;]+/)![0]);
+  });
+
+  it('tunes the colour in scope when the view names none of its own, and follows it', async () => {
+    const [name, setName] = $signal<string | undefined>('lagoon');
+    const app = m$colorPreset(VStack(m$contrast(VStack(Text('inside')), 1)), name);
+    document.getElementById('root')!.appendChild(app);
+    await settle();
+    const inner = app.firstElementChild as HTMLElement;
+    const lagoon = inner.getAttribute('data-bloom-scope');
+    // Not the app's own scope, and not the default's: the app's colour at a contrast of 1.
+    expect(lagoon).not.toBe(app.getAttribute('data-bloom-scope'));
+    expect(lagoon).not.toBe(m$contrast(VStack(Text('x')), 1).getAttribute('data-bloom-scope'));
+    setName('navy');
+    await settle();
+    expect(inner.getAttribute('data-bloom-scope')).not.toBe(lagoon);
+  });
+
+  it('is an error when a colour is not #rrggbb, a variant is not the engine’s, or a contrast is out of range', () => {
+    expect(() => m$secondarySeed(VStack(Text('a')), 'orange')).toThrow(/#rrggbb/);
+    expect(() => m$tertiarySeed(VStack(Text('a')), '#fff')).toThrow(/#rrggbb/);
+    expect(() => m$colorVariant(VStack(Text('a')), 'pastel')).toThrow(/variant/);
+    expect(() => m$contrast(VStack(Text('a')), 2)).toThrow(/-1 to 1/);
+  });
+
+  it('follows a value that changes, and none takes it back', async () => {
+    const [level, setLevel] = $signal<number | undefined>(1);
+    const view = m$contrast(m$colorPreset(VStack(Text('a')), 'blue'), level);
+    const high = view.getAttribute('data-bloom-scope');
+    setLevel(undefined);
+    await settle();
+    expect(view.getAttribute('data-bloom-scope')).not.toBe(high);
+    expect(view.getAttribute('data-bloom-scope')).toBe(
+      m$colorPreset(VStack(Text('b')), 'blue').getAttribute('data-bloom-scope'),
+    );
   });
 });

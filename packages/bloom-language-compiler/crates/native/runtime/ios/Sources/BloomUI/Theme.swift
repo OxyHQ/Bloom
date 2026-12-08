@@ -119,8 +119,10 @@ public struct BloomThemeProvider<Content: View>: View {
     case .dark: .dark
     case .system: systemScheme == .dark ? .dark : .light
     }
-    let palette = PaletteCache.shared.palette(preset: preset, seed: seed, mode: mode).overriding(overrides)
+    let recipe = BloomRecipe(preset: preset, seed: seed)
+    let palette = PaletteCache.shared.palette(recipe: recipe, mode: mode).overriding(overrides)
     content
+      .environment(\.bloomRecipe, recipe)
       .environment(\.bloomPalette, palette)
       .background(fillsBackground ? palette.color(.background) : .clear)
   }
@@ -132,13 +134,12 @@ final class PaletteCache: @unchecked Sendable {
   private let lock = NSLock()
   private var kept: [String: BloomPalette] = [:]
 
-  func palette(preset: AppColorName, seed: String?, mode: ColorMode) -> BloomPalette {
-    let key = "\(seed ?? preset.rawValue)/\(mode.rawValue)"
+  func palette(recipe: BloomRecipe, mode: ColorMode) -> BloomPalette {
+    let key = "\(recipe)/\(mode.rawValue)"
     lock.lock()
     defer { lock.unlock() }
     if let hit = kept[key] { return hit }
-    let theme = seed.map { BloomTheme.fromSeed($0, mode: mode) } ?? BloomTheme.resolve(preset: preset, mode: mode)
-    let palette = BloomPalette(theme: theme)
+    let palette = BloomPalette(theme: recipe.theme(mode: mode))
     kept[key] = palette
     return palette
   }

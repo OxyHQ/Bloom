@@ -27,6 +27,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Bundle.bloom", include_str!("../../../stdlib/Bloom/Bundle.bloom")),
     ("Viewport.bloom", include_str!("../../../stdlib/Bloom/Viewport.bloom")),
     ("ColorPresets.bloom", include_str!("../../../stdlib/Bloom/ColorPresets.bloom")),
+    ("Appearance.bloom", include_str!("../../../stdlib/Bloom/Appearance.bloom")),
     ("Pasteboard.bloom", include_str!("../../../stdlib/Bloom/Pasteboard.bloom")),
     // `Pasteboard`'s native interface, which no module imports (`system-clipboard.ts` calls its
     // bridge), so a web build carries no TurboModule.

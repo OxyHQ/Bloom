@@ -12,7 +12,7 @@ import type { BloomElement } from './nodes';
 import { disable, ownCall, stopInherited } from './environment';
 import { $v, effect, isGetter, onCleanup, type Value } from './reactive';
 import * as tokens from './tokens.generated';
-import { claimColour, scopeTo, startClaim, setPreset, setScheme, setSeed } from './theme';
+import { claimColour, scopeTo, startClaim, setColour, setScheme, type Recipe } from './theme';
 import { mountAliaLight } from './alia-light';
 import {
   documentLanguage,
@@ -1594,24 +1594,50 @@ export function m$colorScope(node: Node, mode: Value<string | null | undefined>)
   return e;
 }
 
-export function m$colorPreset(node: Node, preset: Value<string | null | undefined>): BloomElement {
+/** One part of the view's colour recipe (`theme.ts`' `Recipe`), set for the view and, as its screen's claim, for what the screen colours. */
+function recipePart(
+  node: Node,
+  part: keyof Recipe,
+  value: Value<string | number | null | undefined>,
+): BloomElement {
   const e = element(node);
   startClaim(e);
-  bind(preset, (value) => {
-    scopeTo(e, (target) => setPreset(target, value ?? undefined));
-    claimColour(e, 'preset', value ?? undefined);
+  bind(value, (v) => {
+    scopeTo(e, (target) => setColour(target, part, v ?? undefined));
+    claimColour(e, part, v ?? undefined);
   });
   return e;
 }
 
+export function m$colorPreset(node: Node, preset: Value<string | null | undefined>): BloomElement {
+  return recipePart(node, 'preset', preset);
+}
+
 export function m$seed(node: Node, seed: Value<string | null | undefined>): BloomElement {
-  const e = element(node);
-  startClaim(e);
-  bind(seed, (value) => {
-    scopeTo(e, (target) => setSeed(target, value ?? undefined));
-    claimColour(e, 'seed', value ?? undefined);
-  });
-  return e;
+  return recipePart(node, 'seed', seed);
+}
+
+/** `.secondarySeed("#rrggbb")`: the secondary accent family is this colour, not the engine's rotation of the seed. */
+export function m$secondarySeed(node: Node, seed: Value<string | null | undefined>): BloomElement {
+  return recipePart(node, 'secondary', seed);
+}
+
+/** `.tertiarySeed("#rrggbb")`: the tertiary accent family is this colour. */
+export function m$tertiarySeed(node: Node, seed: Value<string | null | undefined>): BloomElement {
+  return recipePart(node, 'tertiary', seed);
+}
+
+/** `.colorVariant(.expressive)`: how the engine turns the seed's tones into roles (`vivid` is every preset's). */
+export function m$colorVariant(
+  node: Node,
+  variant: Value<string | null | undefined>,
+): BloomElement {
+  return recipePart(node, 'variant', variant);
+}
+
+/** `.contrast(0.5)`: the engine's contrast level, -1 (low) to 1 (high). */
+export function m$contrast(node: Node, level: Value<number | null | undefined>): BloomElement {
+  return recipePart(node, 'contrast', level);
 }
 
 /**

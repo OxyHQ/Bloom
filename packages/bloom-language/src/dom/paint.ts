@@ -26,6 +26,8 @@ interface Options {
     /** The React surface this embedded view sits on; standalone pages start at level zero. */
     readonly surface?: { readonly fill: string; readonly level: SurfaceLevel };
     readonly button?: { style: string; tone: string };
+    /** A colour scope of a page that carries the material's optics already (`theme.ts`): they are the scheme's, so it does not make them again. */
+    readonly scope?: boolean;
   };
   /** Emit the shared structural classes without baked paints. */
   readonly structureOnly?: boolean;
@@ -63,7 +65,9 @@ const MODES = ['light', 'dark'] as const;
 export const LIGHT = '[data-theme=light],[data-bloom-theme-mode=light]';
 export const DARK = '[data-theme=dark],[data-bloom-theme-mode=dark]';
 export function scopedModes(css: string, root: string): string {
-  const within = (mode: string) => (root === ':root' ? `:root${mode}` : `:root${mode} ${root}`);
+  // A scope on `<html>` itself is the `:root`: the dark forms match it as well as a scope inside the page.
+  const within = (mode: string) =>
+    root === ':root' ? `:root${mode}` : `:is(:root${mode}${root},:root${mode} ${root})`;
   return css
     .split(ROOT)
     .join(root)
@@ -76,6 +80,7 @@ export function scopedModes(css: string, root: string): string {
 export function modeRules(
   selector: (root: string) => string,
   body: (mode: 'light' | 'dark') => Record<string, string>,
+  schemes = false,
 ): string {
   const light = body('light');
   const dark = body('dark');
@@ -96,6 +101,13 @@ export function modeRules(
       `@media (prefers-color-scheme:dark){${selector(AUTO_DARK_ROOT)}{${declare(darkOnly)}}}`,
     );
     rules.push(`${selector(DARK_ROOT)}{${declare(darkOnly)}}`);
+    // What differs in more than colours cannot be a `light-dark()`: the scheme a view is drawn in (`.colorScope`, `data-bloom-scheme`) sets it for what is inside, the
+    // nearest one winning by inheritance, as `color-scheme` does for the colours.
+    if (schemes && selector(ROOT) === ROOT) {
+      const lightOnly = Object.fromEntries(Object.keys(darkOnly).map((k) => [k, shared[k]!]));
+      rules.push(`[data-bloom-scheme=light]{${declare(lightOnly)}}`);
+      rules.push(`[data-bloom-scheme=dark]{${declare(darkOnly)}}`);
+    }
   }
   return rules.join('\n');
 }
@@ -156,7 +168,7 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
   function moded(selector: (root: string) => string, body: (mode: Mode) => Record<string, string>) {
     if (options.structureOnly) return '';
     const active = options.active;
-    if (!active) return modeRules(selector, body);
+    if (!active) return modeRules(selector, body, true);
     if (Boolean(active.button) !== buttonRules) return '';
     if (active.mode === 'system') {
       livePaints.push(scopedModes(modeRules(selector, body), active.root));
@@ -324,7 +336,10 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
         isDark: step.theme.isDark,
       });
       return {
-        ...(depth === 0 && rung.steps === ladder ? surfaceOpticsVars(optics) : {}),
+        // The material's optics are the scheme's alone, not the palette's: a scope inherits the page's (and a `.colorScope` view's own).
+        ...(depth === 0 && rung.steps === ladder && !options.active?.scope
+          ? surfaceOpticsVars(optics)
+          : {}),
         '--bl-fill': step.paint,
         '--bloom-surface-solid': step.solid,
         '--bl-surface': step.surface,

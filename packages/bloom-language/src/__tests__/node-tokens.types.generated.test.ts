@@ -28,7 +28,7 @@ type S = {
   "shadow": "s" | "m" | "floating" | "0 1px rgb(0 0 0 / 0.05)" | "0 1px 2px 0 rgb(0 0 0 / 0.05)" | "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)" | "0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)" | "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)" | "0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)" | "0 25px 50px -12px rgb(0 0 0 / 0.25)";
   "textShadow": "0 1px 2px rgb(0 0 0 / 0.8)" | "0 1px 3px rgb(0 0 0 / 0.8)";
   "scale": "95" | "99" | "103" | "105" | "110" | "dip" | "pressed" | "full" | "swell";
-  "ring": "foreground" | "muted" | "textTertiary" | "primary" | "primaryText" | "onPrimary" | "secondary" | "onSecondary" | "tertiary" | "onTertiary" | "background" | "surface" | "popover" | "border" | "input" | "success" | "successText" | "warning" | "warningText" | "error" | "onError" | "info" | "mutedFill" | "card" | "destructive" | "white" | "black" | "transparent" | "onSurface" | "accent" | "errorText" | "infoText" | "surfaceFill" | "raisedFill" | "none";
+  "ring": "foreground" | "muted" | "textTertiary" | "primary" | "primaryText" | "onPrimary" | "secondary" | "onSecondary" | "tertiary" | "onTertiary" | "background" | "surface" | "popover" | "border" | "input" | "success" | "successText" | "warning" | "warningText" | "error" | "onError" | "info" | "mutedFill" | "card" | "destructive" | "white" | "black" | "transparent" | "onSurface" | "accent" | "errorText" | "infoText" | "vivid" | "onVivid" | "secondaryText" | "tertiaryText" | "primarySubtle" | "secondarySubtle" | "tertiarySubtle" | "successSubtle" | "warningSubtle" | "errorSubtle" | "infoSubtle" | "page" | "surfaceFill" | "raisedFill" | "none";
   "corner": "6" | "7" | "10" | "14" | "15" | "18" | "22" | "none" | "2xs" | "xs" | "sm" | "md" | "lg" | "xl" | "2xl" | "3xl" | "full" | "concentric" | "infinite";
   "cornerRadius": "6" | "7" | "10" | "14" | "15" | "18" | "22" | "none" | "2xs" | "xs" | "sm" | "md" | "lg" | "xl" | "2xl" | "3xl" | "full" | "infinite";
   "columnWidth": "1" | "3" | "6" | "10" | "11" | "14" | "28" | "30" | "36" | "38" | "44" | "48" | "56" | "64" | "72" | "76" | "80" | "96" | "120" | "128" | "140" | "160" | "192" | "200" | "224" | "240" | "256" | "260" | "280" | "288" | "300" | "320" | "360" | "380" | "384" | "400" | "420" | "422" | "440" | "448" | "480" | "512" | "520" | "540" | "560" | "640" | "672" | "720" | "768" | "1200" | "none" | "2xs" | "xs" | "sm" | "md" | "lg" | "xl" | "2xl" | "3xl" | "4xl" | "5xl" | "fit";
@@ -39,8 +39,8 @@ type S = {
   "weight": "light" | "regular" | "medium" | "semibold" | "bold" | "extrabold";
   "leading": "tight" | "close" | "snug" | "easy" | "normal" | "relaxed" | "14px" | "16px" | "18px" | "20px" | "22px" | "24px" | "28px" | "32px" | "36px" | "40px" | "96px";
   "tracking": "tight" | "wide" | "wider" | "widest" | "-0.02em" | "-0.01em" | "0.04em" | "-0.5px" | "-0.4px" | "-0.2px" | "0.5px" | "1.5px" | "2px";
-  "color": "foreground" | "muted" | "textTertiary" | "primary" | "primaryText" | "onPrimary" | "secondary" | "onSecondary" | "tertiary" | "onTertiary" | "background" | "surface" | "popover" | "border" | "input" | "success" | "successText" | "warning" | "warningText" | "error" | "onError" | "info" | "mutedFill" | "card" | "destructive" | "white" | "black" | "transparent" | "onSurface" | "accent" | "errorText" | "infoText" | "surfaceFill" | "raisedFill";
-  "colorRole": "foreground" | "muted" | "textTertiary" | "primary" | "primaryText" | "onPrimary" | "secondary" | "onSecondary" | "tertiary" | "onTertiary" | "background" | "surface" | "popover" | "border" | "input" | "success" | "successText" | "warning" | "warningText" | "error" | "onError" | "info" | "mutedFill" | "card" | "destructive" | "white" | "black" | "transparent" | "onSurface" | "accent" | "errorText" | "infoText" | "surfaceFill" | "raisedFill";
+  "color": "foreground" | "muted" | "textTertiary" | "primary" | "primaryText" | "onPrimary" | "secondary" | "onSecondary" | "tertiary" | "onTertiary" | "background" | "surface" | "popover" | "border" | "input" | "success" | "successText" | "warning" | "warningText" | "error" | "onError" | "info" | "mutedFill" | "card" | "destructive" | "white" | "black" | "transparent" | "onSurface" | "accent" | "errorText" | "infoText" | "vivid" | "onVivid" | "secondaryText" | "tertiaryText" | "primarySubtle" | "secondarySubtle" | "tertiarySubtle" | "successSubtle" | "warningSubtle" | "errorSubtle" | "infoSubtle" | "page" | "surfaceFill" | "raisedFill";
+  "colorRole": "foreground" | "muted" | "textTertiary" | "primary" | "primaryText" | "onPrimary" | "secondary" | "onSecondary" | "tertiary" | "onTertiary" | "background" | "surface" | "popover" | "border" | "input" | "success" | "successText" | "warning" | "warningText" | "error" | "onError" | "info" | "mutedFill" | "card" | "destructive" | "white" | "black" | "transparent" | "onSurface" | "accent" | "errorText" | "infoText" | "vivid" | "onVivid" | "secondaryText" | "tertiaryText" | "primarySubtle" | "secondarySubtle" | "tertiarySubtle" | "successSubtle" | "warningSubtle" | "errorSubtle" | "infoSubtle" | "page" | "surfaceFill" | "raisedFill";
   "borderWidth": "3" | "4" | "hairline" | "thin" | "thick" | "0.5" | "1.5" | "2.5";
   "opacity": "5" | "10" | "20" | "25" | "30" | "40" | "45" | "55" | "60" | "70" | "75" | "80" | "85" | "90" | "transparent" | "12.5" | "31.4" | "half" | "opaque";
   "hitSlop": "4" | "5" | "none" | "sm" | "md" | "lg";
@@ -192,6 +192,7 @@ type S = {
   "panelSurface": "solid" | "plain";
   "panelChrome": "elevated" | "border" | "none";
   "colorScopeMode": "light" | "dark";
+  "colorVariant": "vivid" | "vibrant" | "expressive" | "tonalSpot" | "neutral" | "monochrome";
   "colorPreset": "teal" | "blue" | "green" | "yellow" | "red" | "purple" | "pink" | "sky" | "orange" | "mint" | "oxy" | "faircoin" | "pumpkin" | "gray" | "brown" | "peach" | "rose" | "mono" | "grove" | "ember" | "merlot" | "cobalt" | "jade" | "pine" | "olive" | "lagoon" | "navy" | "azure" | "violet" | "lavender" | "plum" | "cherry" | "chocolate" | "graphite" | "forest-fire" | "malachite-rush" | "moss-voltage" | "viridian-orbit" | "acid-canopy" | "pacific-flare" | "reef-pulse" | "electric-tide" | "arctic-signal" | "ultramarine-gold" | "midnight-citrus" | "persimmon-wave" | "solar-flux" | "paprika-current" | "crimson-spark" | "flamenco-sun" | "saffron-depth" | "clay-current" | "bronze-neon" | "copper-field" | "umber-signal" | "amethyst-current" | "ruby-current" | "orchid-flare" | "garnet-acid" | "indigo-ember" | "raspberry-gold" | "ink-orange" | "charcoal-lime" | "pewter-current" | "gemies";
   "scrollbarVisibility": "scroll" | "hover" | "always" | "never";
   "scrollTargetBehavior": "paging";
@@ -467,6 +468,7 @@ type UniversalChecks = [
   Expect<"navigationScope(navigationScope)", Ok<At<Any['navigationScope'], '0'>, S['navigationScope']>>,
   Expect<"tabBarStyle(bottomBarStyle)", Ok<At<Any['tabBarStyle'], '0'>, S['bottomBarStyle']>>,
   Expect<"colorPreset(colorPreset)", Ok<At<Any['colorPreset'], '0'>, S['colorPreset']>>,
+  Expect<"colorVariant(colorVariant)", Ok<At<Any['colorVariant'], '0'>, S['colorVariant']>>,
   Expect<"screenBackground(color)", Ok<At<Any['screenBackground'], '0'>, S['color'] | AtOpacity>>,
   Expect<"screenBackground(color) takes AppToken<'color'>", Takes<At<Any['screenBackground'], '0'>, AppToken<'color'>>>,
   Expect<"expandedPanel(panelId)", Ok<At<Any['expandedPanel'], '0'>, S['panelId']>>,
@@ -907,6 +909,7 @@ type groupChecks = [
   Expect<"group.navigationScope(navigationScope)", Ok<At<View<'Group'>['navigationScope'], '0'>, S['navigationScope']>>,
   Expect<"group.tabBarStyle(bottomBarStyle)", Ok<At<View<'Group'>['tabBarStyle'], '0'>, S['bottomBarStyle']>>,
   Expect<"group.colorPreset(colorPreset)", Ok<At<View<'Group'>['colorPreset'], '0'>, S['colorPreset']>>,
+  Expect<"group.colorVariant(colorVariant)", Ok<At<View<'Group'>['colorVariant'], '0'>, S['colorVariant']>>,
   Expect<"group.screenBackground(color)", Ok<At<View<'Group'>['screenBackground'], '0'>, S['color'] | AtOpacity>>,
   Expect<"group.screenBackground(color) takes AppToken<'color'>", Takes<At<View<'Group'>['screenBackground'], '0'>, AppToken<'color'>>>,
   Expect<"group.expandedPanel(panelId)", Ok<At<View<'Group'>['expandedPanel'], '0'>, S['panelId']>>,

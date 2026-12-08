@@ -1726,6 +1726,13 @@ body:has(> #root > .bl-chat-shell) {
   display: flex;
   flex-direction: column;
 }
+/* The page's fill (`.screenBackground(.page)`, the `page` colour): the theme's background in the light scheme, its card in the dark one. Made of the theme's variables, so it is declared
+   with each scope and each scheme, and made again from their own. */
+:root,
+[data-bloom-scope],
+[data-bloom-scheme] {
+  --bloom-page: light-dark(var(--background), var(--card));
+}
 /* The panel card's tokens, one set for every shell: Gemies' pane (`.bl-chat-shell`) and a `Card(…).pinned()` panel (`.bl-card-panel`) read these. */
 :root {
   --bl-panel-radius: 24px;
