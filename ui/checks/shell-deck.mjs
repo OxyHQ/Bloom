@@ -1093,16 +1093,19 @@ for (const [w, h] of [
         .map((x) => x.textContent)
         .find((t) => t.startsWith('Tap')),
     }));
+  // The page's scroll place: a scroller of its own where its host bounds it (a Deck panel), else the document's (the window scrolls the page in the
+  // compact layout and with the Deck off).
   const scrolls = () =>
-    p.evaluate(() =>
-      [
+    p.evaluate(() => {
+      const own = [
         ...document
           .querySelector('[data-navigation="page"]')
           .querySelectorAll('.bl-scroll, .bl-vlist'),
       ]
         .filter((e) => e.scrollHeight > e.clientHeight)
-        .map((e) => Math.round(e.scrollTop)),
-    );
+        .map((e) => Math.round(e.scrollTop));
+      return own.length > 0 ? own : [Math.round(window.scrollY)];
+    });
   await p.getByText('Tap 0').first().click();
   await p.getByText('Tap 1').first().click();
   await p.mouse.move(400, 500);

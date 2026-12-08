@@ -3,7 +3,7 @@
 # and runs its check against the build. Usage, from the repository's root, with `bloom` built (BLOOM=path/to/bloom) and `playwright-core` installed under $BLOOM_CHECK_REQUIRE's folder:
 #   BLOOM=compiler/target/debug/bloom BLOOM_CHECK_REQUIRE=/tmp/pw/package.json ui/checks/run-ci.sh
 set -euo pipefail
-root=$(cd "$(dirname "$0")/../../.." && pwd)
+root=$(cd "$(dirname "$0")/../.." && pwd)
 bloom=$(cd "$(dirname "${BLOOM:?BLOOM is the compiler's binary}")" && pwd)/$(basename "$BLOOM")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
