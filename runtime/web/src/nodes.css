@@ -6240,14 +6240,30 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
   --bl-act-on: var(--muted-foreground);
   --bl-act-wash: var(--muted);
 }
+/* `.popOnActivate()`: the glyph dips to 0.7 by a tenth of the pop, swells to 1.2 by four tenths and settles (`MOTION.pop`, 300 ms on
+   `outExpo`), while a 2 ring of its colour bursts from 0.4 to 1.6 of the glyph and fades from 0.6 (`EngagementPop`). */
+.bl-action-pop .bl-action-glyph {
+  position: relative;
+}
 @media (prefers-reduced-motion: no-preference) {
-  .bl-action-pop .bl-action-glyph {
+  .bl-action-pop .bl-action-glyph .bl-icon {
     animation: bl-action-pop 300ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .bl-action-pop .bl-action-glyph::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 2px solid currentColor;
+    border-radius: 9999px;
+    opacity: 0;
+    pointer-events: none;
+    animation: bl-action-ring 300ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 }
 @keyframes bl-action-pop {
   0% {
     transform: scale(1);
+    animation-timing-function: cubic-bezier(0.455, 0.03, 0.515, 0.955);
   }
   10% {
     transform: scale(0.7);
@@ -6257,6 +6273,63 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
   }
   100% {
     transform: scale(1);
+  }
+}
+@keyframes bl-action-ring {
+  0% {
+    opacity: 0.6;
+    transform: scale(0.4);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+/* `.rollCount()`: the count the press brought enters 10 from below while the one it found leaves 10 upward (a falling count the other
+   way), both fading, over `MOTION.roll` (400 ms on `outExpo`); the incoming text alone sizes the count (`RollingText`). */
+.bl-action-rolling {
+  position: relative;
+}
+.bl-action-roll-out {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+}
+.bl-action-roll-in {
+  animation: bl-action-roll-in 400ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.bl-action-roll-out {
+  white-space: nowrap;
+  animation: bl-action-roll-out 400ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.bl-action-roll-down > .bl-action-roll-in {
+  animation-name: bl-action-roll-in-down;
+}
+.bl-action-roll-down > .bl-action-roll-out {
+  animation-name: bl-action-roll-out-down;
+}
+@keyframes bl-action-roll-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes bl-action-roll-out {
+  to {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+@keyframes bl-action-roll-in-down {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+@keyframes bl-action-roll-out-down {
+  to {
+    opacity: 0;
+    transform: translateY(10px);
   }
 }
 /*end*/

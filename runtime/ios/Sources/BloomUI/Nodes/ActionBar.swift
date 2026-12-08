@@ -2,7 +2,9 @@
 // row with no gap that bleeds 6 pt each side; each action a pill (padding 6 × 2) of a glyph and
 // its count 4 pt apart; at rest `textSecondary`, active the tone's `<tone>SubtleForeground`
 // (count at 600); pressed, the tone's `<tone>Subtle` behind it; a light impact on press;
-// counts compact past 999 (`1.2K`), 0 hidden; a hit area 8 pt wider each side.
+// counts compact past 999 (`1.2K`), 0 hidden; a hit area 8 pt wider each side. An action that asks
+// pops its glyph when a press turns it on (`.popOnActivate()`) and rolls its count to the value the
+// press brought (`.rollCount()`).
 #if canImport(SwiftUI)
 import SwiftUI
 import Foundation
@@ -60,12 +62,16 @@ public struct Action: View {
   var number: Int? = nil
   var isActive = false
   var tone: Tokens.EngagementTone = .primary
+  var pops = false
+  var rolls = false
   var press: (@MainActor () -> Void)? = nil
   @Environment(\.bloomPalette) private var palette
   @Environment(\.bloomCountFormat) private var format
-  /// The pop's progress (1 at rest): it plays when a press turns the action on.
+  /// The pop's progress (1 at rest): it plays when a press turns the action on (`.popOnActivate()`).
   @State private var pop = 1.0
   @State private var pressedOn = false
+  /// The count a press found: the count rolls when the press changes it (`.rollCount()`), never for a change no press made.
+  @State private var pressedCount: Int? = nil
 
   public init(_ glyph: Glyph, _ label: String, _ value: Int? = nil) {
     self.glyph = glyph
@@ -82,8 +88,8 @@ public struct Action: View {
         // The count rolls as it changes (the new value in, the old one out: motion's `roll`).
         SwiftUI.Text(verbatim: format?(number) ?? Self.compact(number))
           .font(.custom(BloomTextStyle.interPostScriptName, size: 13).weight(isActive ? .semibold : .regular).monospacedDigit())
-          .contentTransition(.numericText())
-          .animation(.timingCurve(0.16, 1, 0.3, 1, duration: 0.4), value: number)
+          .contentTransition(.numericText(countsDown: (pressedCount ?? number) > number))
+          .animation(rolls && pressedCount != nil && pressedCount != number ? .timingCurve(0.16, 1, 0.3, 1, duration: 0.4) : nil, value: number)
       }
     }
     .foregroundStyle(ink)
@@ -93,11 +99,16 @@ public struct Action: View {
     return content
       .bloomPress(.flat, in: Capsule(), haptic: .tap, pressedFill: "\(tone.rawValue)Subtle") {
         pressedOn = !isActive
+        pressedCount = rolls ? number : nil
         press?()
+      }
+      .onChange(of: number) {
+        // The roll is the press's: it has played once the count it brought is drawn.
+        DispatchQueue.main.async { pressedCount = nil }
       }
       .onChange(of: isActive) { on in
         // The pop: a press that turned it on (not props arriving on).
-        if on && pressedOn {
+        if pops && on && pressedOn {
           var t = Transaction()
           t.disablesAnimations = true
           withTransaction(t) { pop = 0 }
@@ -119,6 +130,10 @@ public struct Action: View {
   public func count(_ n: Int) -> Action { var a = self; a.number = n; return a }
   public func active(_ on: Bool) -> Action { var a = self; a.isActive = on; return a }
   public func tint(_ tone: Tokens.EngagementTone) -> Action { var a = self; a.tone = tone; return a }
+  /// `.popOnActivate()`: the glyph pops when a press turns the action on (`EngagementAction`'s `popOnActivate`).
+  public func popOnActivate(_ on: Bool = true) -> Action { var a = self; a.pops = on; return a }
+  /// `.rollCount()`: the count rolls to the value a press brought (`EngagementAction`'s `rollCount`).
+  public func rollCount(_ on: Bool = true) -> Action { var a = self; a.rolls = on; return a }
   /// `.onPress { … }` on an action: its press, with its paint and haptic.
   public func bloomOnPress(_ action: @escaping @MainActor () -> Void) -> Action { var a = self; a.press = action; return a }
 }

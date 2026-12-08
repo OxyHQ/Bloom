@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 // `ActionBar` and `Action` on the DOM (Mention's G15): the count through the bar's format, the active state and its glyph, the pop on a press that
-// turns an action on, zero counts, the trailing slot, and a list a view reads spread into a text.
+// turns an action on and the count's roll after a press (each only where the action asks for it), zero counts, the trailing slot, and a list a
+// view reads spread into a text.
 
 import {
   $nodes,
@@ -14,6 +15,8 @@ import {
   m$count,
   m$countFormat,
   m$onPress,
+  m$popOnActivate,
+  m$rollCount,
   m$showZeroCounts,
   m$tint,
   m$trailing,
@@ -121,9 +124,11 @@ describe('Action', () => {
     const press = jest.fn(() => setOn(true));
     const { host, dispose } = mounted(() =>
       m$onPress(
-        m$active(
-          Action('M0 0', 'Like'),
-          $r(() => on()),
+        m$popOnActivate(
+          m$active(
+            Action('M0 0', 'Like'),
+            $r(() => on()),
+          ),
         ),
         press,
       ),
@@ -136,9 +141,11 @@ describe('Action', () => {
     dispose();
     const [arrived, setArrived] = $signal(false);
     const fresh = mounted(() =>
-      m$active(
-        Action('M0 0', 'Like'),
-        $r(() => arrived()),
+      m$popOnActivate(
+        m$active(
+          Action('M0 0', 'Like'),
+          $r(() => arrived()),
+        ),
       ),
     );
     setArrived(true);
@@ -147,6 +154,56 @@ describe('Action', () => {
       (fresh.host.querySelector('.bl-action') as HTMLElement).classList.contains('bl-action-pop'),
     ).toBe(false);
     fresh.dispose();
+  });
+
+  it('does not pop an action that does not ask for it (a repost, a save)', async () => {
+    const [on, setOn] = $signal(false);
+    const { host, dispose } = mounted(() =>
+      m$onPress(
+        m$active(
+          Action('M0 0', 'Repost'),
+          $r(() => on()),
+        ),
+        () => setOn(true),
+      ),
+    );
+    const a = host.querySelector('.bl-action') as HTMLElement;
+    a.click();
+    await Promise.resolve();
+    expect(a.classList.contains('bl-action-on')).toBe(true);
+    expect(a.classList.contains('bl-action-pop')).toBe(false);
+    dispose();
+  });
+
+  it('rolls its count from the value a press found to the one it brought, and draws a change no press made at once', async () => {
+    const [n, setN] = $signal(9);
+    const { host, dispose } = mounted(() =>
+      m$onPress(
+        m$rollCount(
+          m$count(
+            Action('M0 0', 'Like'),
+            $r(() => n()),
+          ),
+        ),
+        () => setN(10),
+      ),
+    );
+    const a = host.querySelector('.bl-action') as HTMLElement;
+    const count = a.querySelector('.bl-action-count') as HTMLElement;
+    await Promise.resolve();
+    expect(count.textContent).toBe('9');
+    a.click();
+    await Promise.resolve();
+    expect(count.classList.contains('bl-action-rolling')).toBe(true);
+    expect(count.querySelector('.bl-action-roll-in')!.textContent).toBe('10');
+    expect(count.querySelector('.bl-action-roll-out')!.textContent).toBe('9');
+    expect(count.classList.contains('bl-action-roll-down')).toBe(false);
+    // A refetch's count: no press, no roll.
+    setN(12);
+    await Promise.resolve();
+    expect(count.classList.contains('bl-action-rolling')).toBe(false);
+    expect(count.textContent).toBe('12');
+    dispose();
   });
 });
 

@@ -2092,7 +2092,11 @@ private fun popScale(t: Float): Float = when {
   else -> 1.2f - 0.2f * ((t - 0.4f) / 0.6f)
 }
 
-/** One engagement action: a glyph, its count, its active state and tone. */
+/**
+ * One engagement action (Bloom's `EngagementAction`): a glyph, its count, its active state and tone.
+ * [popOnActivate] pops the glyph when a press turns the action on; [rollCount] rolls the count from the
+ * value it had at the press to the one the press brought. Neither plays for a change no press made.
+ */
 @Composable
 fun Action(
   icon: IconData,
@@ -2100,6 +2104,8 @@ fun Action(
   count: Long? = null,
   active: Boolean = false,
   tint: Tone = Tone.primary,
+  popOnActivate: Boolean = false,
+  rollCount: Boolean = false,
   onPress: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
@@ -2113,9 +2119,12 @@ fun Action(
   val pressed by interaction.collectIsPressedAsState()
   val pop = remember { androidx.compose.animation.core.Animatable(1f) }
   var pressedOn by remember { mutableStateOf(false) }
+  val shown = count?.takeIf { it != 0L || look.showZero }
+  /** The count's text a press found, which the count rolls from once the press changes it. */
+  var pressedText by remember { mutableStateOf<String?>(null) }
   // The pop plays when a press turns the action on (not when the props arrive on).
   androidx.compose.runtime.LaunchedEffect(active) {
-    if (active && pressedOn) {
+    if (popOnActivate && active && pressedOn) {
       pop.snapTo(0f)
       pop.animateTo(1f, tween(300, easing = OutExpo))
     }
@@ -2126,6 +2135,7 @@ fun Action(
     .background(if (pressed) wash else Color.Transparent)
     .clickable(interactionSource = interaction, indication = null) {
       pressedOn = !active
+      if (rollCount) pressedText = shown?.let(format)
       onPress?.invoke()
     }
     .semantics { contentDescription = label }
@@ -2143,7 +2153,11 @@ fun Action(
       Icon(glyph, look.icon, color, Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
     }
   }
-  val shown = count?.takeIf { it != 0L || look.showZero }
+  val countView: @Composable () -> Unit = {
+    if (shown != null) {
+      RollingCount(format(shown), shown, color, active, look.countSize, rollFrom = pressedText, onRolled = { pressedText = null })
+    }
+  }
   if (look.vertical) {
     Column(
       body.sizeIn(minWidth = 44.dp, minHeight = 44.dp).padding(horizontal = ENGAGEMENT_PAD_X.dp, vertical = 4.dp),
@@ -2151,7 +2165,7 @@ fun Action(
       verticalArrangement = Arrangement.spacedBy(ENGAGEMENT_COUNT_GAP.dp, Alignment.CenterVertically),
     ) {
       glyphBox()
-      if (shown != null) RollingCount(format(shown), shown, color, active, look.countSize)
+      countView()
     }
   } else {
     Row(
@@ -2160,12 +2174,16 @@ fun Action(
       horizontalArrangement = Arrangement.spacedBy(ENGAGEMENT_COUNT_GAP.dp),
     ) {
       glyphBox()
-      if (shown != null) RollingCount(format(shown), shown, color, active, look.countSize)
+      countView()
     }
   }
 }
 
-/** The count, rolled 10 up (or down) as it changes: the new value in, the old one out. */
+/**
+ * The count, rolled 10 up (or down) when a press changed it (`EngagementCountRoll`): from [rollFrom], the
+ * text the press found, to [text], the new value in and the old one out. A change no press made (a
+ * refetch, a recycled row) is drawn at once.
+ */
 @Composable
 private fun RollingCount(
   text: String,
@@ -2173,6 +2191,8 @@ private fun RollingCount(
   color: Color,
   active: Boolean,
   fontSize: androidx.compose.ui.unit.TextUnit = Font.sm.fontSize,
+  rollFrom: String? = null,
+  onRolled: () -> Unit = {},
 ) {
   val style = androidx.compose.ui.text.TextStyle(
     fontFamily = BloomFonts.sans(),
@@ -2190,12 +2210,17 @@ private fun RollingCount(
   var up by remember { mutableStateOf(true) }
   androidx.compose.runtime.LaunchedEffect(text) {
     if (previous.first != text) {
-      up = value > previous.second
-      shownOld = previous.first
+      val from = rollFrom
+      val old = previous
       previous = text to value
-      roll.snapTo(0f)
-      roll.animateTo(1f, tween(400, easing = OutExpo))
-      shownOld = null
+      if (from != null && from != text) {
+        up = value > old.second
+        shownOld = from
+        onRolled()
+        roll.snapTo(0f)
+        roll.animateTo(1f, tween(400, easing = OutExpo))
+        shownOld = null
+      }
     }
   }
   val t = roll.value

@@ -1,7 +1,9 @@
 // A post's action bar on the DOM (Mention's G15): `ActionBar { Action(.like, "Like").count(3).active(true) … }.trailing(…).countFormat(f)`,
-// drawn as the Kotlin runtime draws it (`Views.kt`, Bloom's `EngagementBar` at its `md` geometry): a 20 glyph, 6/2 padding, a 4 gap to a 13
-// tabular count, the bar bled 6 on both sides so the first glyph lines up with the content; an action on in its tone's text colour, held on
-// its tone's subtle wash while pressed; the pop when a press turns it on. Their rules are `nodes.css`'s (`/*needs:bl-actionbar*/`).
+// drawn as Bloom's `EngagementBar` (`src/engagement-bar` before the React kit was removed) at its `md` geometry: a 20 glyph, 6/2 padding, a 4
+// gap to a 13 tabular count, the bar bled 6 on both sides so the first glyph lines up with the content; an action on in its tone's text
+// colour, held on its tone's subtle wash while pressed. An action that asks for them (`EngagementAction`'s `popOnActivate`, `rollCount`)
+// pops its glyph when a press turns it on and rolls its count to the value the press brought; nothing animates a change no press made.
+// Their rules are `nodes.css`'s (`/*needs:bl-actionbar*/`).
 
 import { bind, type Child, el, insert } from './core';
 import { Icon, type BloomElement } from './nodes';
@@ -72,10 +74,22 @@ export function ActionBar(...children: Child[]): BloomElement {
   });
 }
 
+/** How long a count's roll runs (`MOTION.roll`, 400 ms on `outExpo`): its outgoing text leaves the action when it ends. */
+const ROLL_MS = 400;
+
+function reducedMotion(): boolean {
+  return globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+}
+
 /**
  * `Action(.like, "Like").count(3).active(true).tint(.error).onPress { … }`: a glyph, its count (a count of 0 shows when the bar says
- * `.showZeroCounts()`), its active state (the glyph's filled form and the tone's text colour, the count semibold) and its tone. The press
- * pops the glyph when it turns the action on. The label names it for a screen reader.
+ * `.showZeroCounts()`), its active state (the glyph's filled form and the tone's text colour, the count semibold) and its tone. The label
+ * names it for a screen reader.
+ *
+ * `.popOnActivate()` pops the glyph (it dips, swells past full size and settles while a ring of its colour bursts outward) when a press
+ * turns the action on; `.rollCount()` rolls the count from the value it had at the press to the one the press brought (a rising count
+ * enters from below, a falling one from above). Neither plays for a change no press made (a refetch, a recycled row), nor under reduced
+ * motion. `EngagementAction`'s `popOnActivate` and `rollCount`.
  */
 export function Action(
   glyph: Value<string>,
@@ -92,22 +106,52 @@ export function Action(
   const [amount, setAmount] = $signal<number | null>(
     count === undefined ? null : ($v(count) ?? null),
   );
-  let pressedOn = false;
+  let pops = false;
+  let rolls = false;
+  /** The press waiting for what it brings: whether it found the action off, and the count it found. */
+  let press: { off: boolean; count: number | null; label: string | null } | null = null;
+  /** The count's text as drawn (`null` while no count shows). */
+  let drawn: string | null = null;
   icon.appendChild(Icon($r(() => (active() && filled() ? filled()! : $v(glyph)))));
   bind(label, (l) => e.setAttribute('aria-label', l));
   if (count !== undefined) bind(count, (c) => setAmount(c ?? null));
+  const roll = (from: string, to: string, up: boolean) => {
+    const outgoing = el('span', 'bl-action-roll-out');
+    outgoing.setAttribute('aria-hidden', 'true');
+    outgoing.textContent = from;
+    const incoming = el('span', 'bl-action-roll-in');
+    incoming.textContent = to;
+    countText.classList.toggle('bl-action-roll-down', !up);
+    countText.replaceChildren(incoming, outgoing);
+    countText.classList.add('bl-action-rolling');
+    // The roll lands: the outgoing text leaves, unless a newer count was drawn over it meanwhile.
+    setTimeout(() => {
+      if (!outgoing.isConnected) return;
+      countText.replaceChildren(to);
+      countText.classList.remove('bl-action-rolling', 'bl-action-roll-down');
+    }, ROLL_MS);
+  };
   const draw = () => {
     const n = amount();
     const bar = e.closest<Bar>('.bl-actionbar');
     const zeros = bar?.dataset.zeros === 'true';
     const shown = n !== null && (n !== 0 || zeros);
+    const text = shown ? (bar?.$format ?? String)(n!) : null;
     countText.hidden = !shown;
-    countText.textContent = shown ? (bar?.$format ?? String)(n!) : '';
+    const pressed = press;
+    if (pressed !== null && rolls && text !== null && pressed.label !== null && pressed.label !== text && !reducedMotion()) {
+      press = null;
+      roll(pressed.label, text, (n ?? 0) > (pressed.count ?? 0));
+    } else if (text !== drawn) {
+      countText.classList.remove('bl-action-rolling', 'bl-action-roll-down');
+      countText.textContent = text ?? '';
+    }
+    drawn = text;
   };
   effect(draw);
   let handler: (() => unknown) | null | undefined;
   e.addEventListener('click', () => {
-    pressedOn = !active();
+    press = pops || rolls ? { off: !active(), count: amount(), label: drawn } : null;
     if (handler) void handler();
   });
   return own(e, {
@@ -120,14 +164,22 @@ export function Action(
         e.setAttribute('aria-pressed', String(!!on));
         e.classList.toggle('bl-action-on', !!on);
         // The pop plays when a press turns the action on, not when its props arrive on.
-        if (on && !was && pressedOn) {
+        if (pops && on && !was && press?.off && !reducedMotion()) {
           e.classList.remove('bl-action-pop');
           void e.offsetWidth;
           e.classList.add('bl-action-pop');
         }
-        pressedOn = false;
+        if (!rolls) press = null;
       }),
     activeIcon: (v: Value<string>) => bind(v, (p) => setFilled(p)),
+    popOnActivate: (v: Value<boolean> = true) =>
+      bind(v, (on) => {
+        pops = !!on;
+      }),
+    rollCount: (v: Value<boolean> = true) =>
+      bind(v, (on) => {
+        rolls = !!on;
+      }),
     tint: (v: Value<string>) =>
       bind(v, (tone) => {
         for (const c of [...e.classList]) if (c.startsWith('bl-tone-')) e.classList.remove(c);

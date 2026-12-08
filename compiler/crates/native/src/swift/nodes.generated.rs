@@ -10,7 +10,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("AccordionContent", &[]),
     ("AccordionItem", &["disabled"]),
     ("AccordionTrigger", &["indicator"]),
-    ("Action", &["count", "active", "tint"]),
+    ("Action", &["count", "active", "tint", "popOnActivate", "rollCount"]),
     ("ActionBar", &["trailing", "countFormat", "size", "axis", "tint", "showZeroCounts"]),
     ("ActionGroup", &[]),
     ("ActivityFeed", &["style", "density", "lines"]),

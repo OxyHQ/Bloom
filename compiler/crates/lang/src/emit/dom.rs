@@ -248,6 +248,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "activeIcon",
     "countFormat",
     "showZeroCounts",
+    "popOnActivate",
+    "rollCount",
     "link",
     // An error boundary's own (`ErrorBoundary`; `title`, `message` and `onError` are the shared ones).
     "retryLabel",

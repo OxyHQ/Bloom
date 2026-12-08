@@ -2283,6 +2283,8 @@
     "metaOverlay": ["value?"],
     "senderTint": ["color"],
     "showZeroCounts": ["value?"],
+    "popOnActivate": ["value?"],
+    "rollCount": ["value?"],
     "titleAlign": ["titleAlign"],
     "titleLayout": ["titleLayout"],
     "titleAppearance": ["titleAppearance"],
@@ -3034,7 +3036,7 @@
     },
     "action": {
       "constructors": ["Action"],
-      "modifiers": ["count", "active", "tint"],
+      "modifiers": ["count", "active", "tint", "popOnActivate", "rollCount"],
       "tint": "engagementTone"
     },
     "deckRow": {
@@ -6193,6 +6195,7 @@
     "partTransient",
     "peek",
     "pinned",
+    "popOnActivate",
     "portrait",
     "preload",
     "pressFade",
@@ -6209,6 +6212,7 @@
     "revealPanel",
     "revealsOnAppear",
     "role",
+    "rollCount",
     "round",
     "safeArea",
     "safeAreaPadding",
