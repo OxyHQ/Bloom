@@ -46,6 +46,34 @@ fn a_supplied_view_tracks_its_prop_inside_a_row() {
     assert!(out.code.contains("$r(() => props.control)"), "{}", out.code);
 }
 
+/// `Grid` and its own modifiers, and a button's `.stopPropagation()`, are drawn by the DOM runtime (Gemies' catalogue).
+#[test]
+fn a_grid_and_a_buttons_stop_propagation_are_drawn() {
+    let source = r#"public struct Catalogue: View {
+      let names: [String]
+      var body: some View {
+        Grid {
+          for name in names {
+            HStack {
+              Text(name)
+              Button("Chat").stopPropagation().onPress { }
+            }
+            .onPress { }
+          }
+        }
+        .columns(2)
+        .minCellWidth("320")
+        .spacing(.md)
+        .stretchItems()
+      }
+    }"#;
+    let out = compile(source, "Catalogue.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for name in ["Grid(", "m$minCellWidth(", "m$stretchItems(", "m$stopPropagation("] {
+        assert!(out.code.contains(name), "{name}: {}", out.code);
+    }
+}
+
 #[test]
 fn an_optional_control_tracks_updates_while_the_same_branch_is_visible() {
     let source = r#"public struct Preferences: View {

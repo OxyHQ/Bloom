@@ -90,6 +90,58 @@ export function ZStack(...children: Child[]): BloomElement {
   return taker(e, 'zstack');
 }
 
+/**
+ * Bloom's `Grid` (the legacy kit's `ResponsiveGrid`, Kotlin's `ResponsiveGrid.kt`): equal columns, as many as fit at
+ * least `.minCellWidth` (320) wide `.spacing` (16) apart, at most `.columns` (2) and never more than it has cells, and one
+ * full-width column on a window narrower than one cell. CSS's own grid does the count: `auto-fit` tracks whose least width
+ * is the wider of the minimum and an equal share of `columns`, so a wider window never gives more than `columns`, and the
+ * tracks a short grid leaves empty collapse. The cells fill rows, each at its own height at the top of its row; with
+ * `.stretchItems()` each is drawn at its row's height.
+ */
+export function Grid(...children: Child[]): BloomElement {
+  const e: BloomElement = el('div', 'bl-grid');
+  const s = e.style;
+  s.display = 'grid';
+  s.setProperty('--bl-grid-columns', '2');
+  s.setProperty('--bl-grid-min', '320px');
+  s.setProperty('--bl-grid-gap', '16px');
+  s.gap = 'var(--bl-grid-gap)';
+  s.alignItems = 'start';
+  s.gridTemplateColumns =
+    'repeat(auto-fit, minmax(min(100%, max(var(--bl-grid-min), calc((100% - (var(--bl-grid-columns) - 1) * var(--bl-grid-gap)) / var(--bl-grid-columns)))), 1fr))';
+  insert(e, children);
+  return own(
+    e,
+    {
+      columns: (v: Value<number>) =>
+        bind(v, (n) =>
+          s.setProperty('--bl-grid-columns', String(Math.max(1, Math.floor(Number(n) || 1)))),
+        ),
+      minCellWidth: (v: Value<string | number>) =>
+        bind(v, (w) => {
+          const min = gridSpace(w);
+          s.setProperty('--bl-grid-min', min ?? '320px');
+        }),
+      spacing: (v: Value<string | number>) =>
+        bind(v, (g) => s.setProperty('--bl-grid-gap', gridSpace(g) ?? '16px')),
+      stretchItems: (v: Value<boolean> = true) =>
+        bind(v, (on) => {
+          s.alignItems = on ? 'stretch' : 'start';
+        }),
+    },
+    'grid',
+  );
+}
+
+/** A grid's length: a space token (`md`), points, or a CSS length; a minimum that is no positive number is the default. */
+function gridSpace(v: string | number | null | undefined): string | undefined {
+  if (v == null || v === '') return undefined;
+  if (typeof v === 'number') return Number.isFinite(v) && v >= 0 ? `${v}px` : undefined;
+  const token = space[v];
+  if (token !== undefined) return `${token}px`;
+  return /^\d+(\.\d+)?$/.test(v) ? `${v}px` : v;
+}
+
 /** Takes the free space along its stack's axis. */
 export function Spacer(): BloomElement {
   return el('div', 'bl-spacer');
@@ -200,6 +252,16 @@ export function Button(...content: Child[]): BloomElement {
   };
   setSize('md');
   setStyle('solid');
+  let stops = false;
+  let stopping = false;
+  const setStops = (on: boolean) => {
+    stops = on;
+    if (!on || stopping) return;
+    stopping = true;
+    e.addEventListener('click', (event) => {
+      if (stops) event.stopPropagation();
+    });
+  };
   return own(
     e,
     {
@@ -237,6 +299,9 @@ export function Button(...content: Child[]): BloomElement {
         bind(background, (c) => e.style.setProperty('--bl-btn-bg', colors[c] ?? c));
         bind(foreground, (c) => e.style.setProperty('--bl-btn-fg', colors[c] ?? c));
       },
+      // `.stopPropagation()`: the button's press is its own: a click on it never reaches a pressable around it (a row's `.onPress`),
+      // whether or not the button has a press of its own (`Button`'s `stopPropagation`, the legacy kit's `event.stopPropagation()`).
+      stopPropagation: (v: Value<boolean> = true) => bind(v, (on) => setStops(!!on)),
       // `.pressed(on)`: a toggle, on or off: announced as pressed, and drawn at the fill a press makes (`Button`'s `pressed`).
       pressed: (v: Value<boolean>) =>
         bind(v, (on) => {

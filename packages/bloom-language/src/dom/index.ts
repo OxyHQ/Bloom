@@ -77,6 +77,7 @@ export {
   Divider,
   DetentTrack,
   EdgeScrim,
+  Grid,
   Group,
   GroupedSection,
   GroupedSectionItem,

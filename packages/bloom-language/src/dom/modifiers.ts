@@ -1674,6 +1674,8 @@ function ownModifier(name: string) {
 // The app's own nodes' (`app-nodes.ts`: tabs, a scroll area, the AI chat's turns, a context menu).
 export const m$count = /* @__PURE__ */ ownModifier('count');
 export const m$iconOnly = /* @__PURE__ */ ownModifier('iconOnly');
+// A button's own (`nodes.ts`): its click reaches no pressable around it.
+export const m$stopPropagation = /* @__PURE__ */ ownModifier('stopPropagation');
 export const m$reorderable = /* @__PURE__ */ ownModifier('reorderable');
 export const m$fullWidth = /* @__PURE__ */ ownModifier('fullWidth');
 export const m$onReorder = /* @__PURE__ */ ownModifier('onReorder');
@@ -1793,6 +1795,9 @@ export const m$contentMargins = /* @__PURE__ */ ownModifier('contentMargins');
 export const m$contentGrows = /* @__PURE__ */ ownModifier('contentGrows');
 export const m$itemType = /* @__PURE__ */ ownModifier('itemType');
 export const m$columns = /* @__PURE__ */ ownModifier('columns');
+// Grid's own (`nodes.ts`): its least cell width and its cells drawn at their row's height.
+export const m$minCellWidth = /* @__PURE__ */ ownModifier('minCellWidth');
+export const m$stretchItems = /* @__PURE__ */ ownModifier('stretchItems');
 export const m$itemLayout = /* @__PURE__ */ ownModifier('itemLayout');
 export const m$refreshable = /* @__PURE__ */ ownModifier('refreshable');
 export const m$stickyIndices = /* @__PURE__ */ ownModifier('stickyIndices');
