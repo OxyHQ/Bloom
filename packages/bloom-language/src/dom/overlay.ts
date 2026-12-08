@@ -161,6 +161,37 @@ export function initialFocusWithin(panel: HTMLElement): HTMLElement {
   );
 }
 
+// Whether the last input was a key (not a pointer), as the browser's own `:focus-visible` decides: a modal opened from a key shows where focus
+// went (a ring on its first control); one opened by a pointer, or with no input at all (an address such as `/settings` opening it on load),
+// focuses its panel, which draws no ring, and the first Tab goes to the first control (`onTab`). A shortcut with a modifier is not typing.
+let keyed = false;
+if (typeof document !== 'undefined') {
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (!event.metaKey && !event.ctrlKey && !event.altKey) keyed = true;
+    },
+    true,
+  );
+  document.addEventListener(
+    'pointerdown',
+    () => {
+      keyed = false;
+    },
+    true,
+  );
+}
+
+/**
+ * The focus a modal takes as it opens: what it asks for (`requested`), else its first control when a key opened it, else the panel itself, so a
+ * modal opened without a keyboard draws no focus ring (focus-visible semantics, the same for every dialog). Never scrolls.
+ */
+export function focusOnOpen(panel: HTMLElement, requested?: HTMLElement | null): void {
+  const target = requested ?? (keyed ? initialFocusWithin(panel) : panel);
+  // `focusVisible` (FocusOptions) tells the browser the same where it knows the option.
+  target.focus({ preventScroll: true, focusVisible: keyed } as FocusOptions);
+}
+
 /** Focus is somewhere typing goes: Escape that a field stopped still dismisses. */
 function isTextEntry(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;

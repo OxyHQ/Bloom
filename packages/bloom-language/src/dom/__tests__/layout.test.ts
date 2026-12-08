@@ -97,9 +97,9 @@ test('a screen is a column in the flow in every host: the bars are sticky and no
   // the content is its own stacking context: the bars after it are over what it raises, with no z-index of theirs
   expect(sheet).toMatch(/\.bl-top-toolbar-viewport \{[^}]*isolation: isolate;/);
   expect(sheet).toMatch(/\.bl-bottom-toolbar-viewport \{[^}]*isolation: isolate;/);
-  // a list or a scroll area in a screen is in the flow of what scrolls the screen
+  // a list or a scroll area in a screen is in the flow of what scrolls the screen, unless it fills the height (`full-height.test.ts`)
   expect(sheet).toMatch(
-    /:is\(\.bl-top-toolbar-screen, \.bl-bottom-toolbar-screen\) :is\(\.bl-vlist, \.bl-scroll\):not\(\[style\*="height"\], \.bl-scroll-area-horizontal\) \{[^}]*overflow: visible;/,
+    /:is\(\.bl-top-toolbar-screen, \.bl-bottom-toolbar-screen\) :is\(\.bl-vlist, \.bl-scroll\):not\(\[style\*="height"\], \.bl-fill-h, \.bl-tall, \.bl-scroll-area-horizontal,?\) \{[^}]*overflow: visible;/,
   );
   // nothing makes room for a bar: no padding by the toolbar's height, no clearance past the banner, no second offset for a pinned row
   expect(sheet).not.toMatch(/padding-block-start: var\(--bl-top-toolbar-inset/);

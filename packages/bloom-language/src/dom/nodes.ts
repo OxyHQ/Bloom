@@ -11,7 +11,7 @@ import { colors, iconSize, opacity as tokenOpacity, space } from './tokens.gener
 import { type Listbox, openListbox } from './listbox';
 import {
   closeLayer,
-  initialFocusWithin,
+  focusOnOpen,
   type Layer,
   mountSurface,
   openLayer,
@@ -947,7 +947,7 @@ export function dialogSurface(
     openLayer(layer);
     transition?.(panel, true);
     body.scrollTop = 0;
-    (initial ?? initialFocusWithin(panel)).focus({ preventScroll: true });
+    focusOnOpen(panel, initial);
   };
   // A dismissal (the binding turned false): the layer closes, the card fades out, then
   // `onDismissed`, as Bloom's `DialogView` calls it.

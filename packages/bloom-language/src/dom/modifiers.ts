@@ -7,7 +7,7 @@
 
 import { attachTopToolbar, TopToolbar, measureReadingEdge } from './top-toolbar';
 import { registerGlassSource } from './glass-presentation';
-import { bind, el, insert, widen, type Child, type Node } from './core';
+import { bind, el, heighten, insert, widen, type Child, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { disable, ownCall, stopInherited } from './environment';
 import { $v, effect, isGetter, onCleanup, type Value } from './reactive';
@@ -256,15 +256,25 @@ export function m$frame(
     if (width !== undefined && !full) e.classList.remove('bl-wide');
     return full;
   };
+  // The same for the height: `bl-own-h` stops the stacks around a full child from filling past it (`core.ts`'s `heighten`).
+  const tall = (height: unknown) => {
+    const full = String(height) === 'full';
+    e.classList.toggle('bl-own-h', height !== undefined && !full);
+    if (height !== undefined && !full) e.classList.remove('bl-tall');
+    return full;
+  };
   const filled = () => {
     if (e.classList.contains('bl-fill-w')) widen(e.parentElement);
+    if (e.classList.contains('bl-fill-h')) heighten(e.parentElement);
   };
   bindStyle(e, a, (f) => {
     if (typeof f !== 'object' || f === null) {
       e.classList.toggle('bl-fill-w', sized(f));
+      const height = b === undefined ? undefined : $v(b);
+      e.classList.toggle('bl-fill-h', tall(height));
       filled();
       const css: Css = { width: length(f) };
-      if (b !== undefined) css.height = length($v(b));
+      if (b !== undefined) css.height = length(height);
       return css;
     }
     const css: Css = {};
@@ -290,11 +300,13 @@ export function m$frame(
       sized(f.width) ||
         (f.maxWidth !== undefined && f.width === undefined && String(f.maxWidth) === 'full'),
     );
-    filled();
+    // `height: .full` or `maxHeight: .full` fills the height its column has left, the row's or the cell's (`bl-fill-h`, `nodes.css`).
     e.classList.toggle(
       'bl-fill-h',
-      f.maxHeight !== undefined && f.height === undefined && String(f.maxHeight) === 'full',
+      tall(f.height) ||
+        (f.maxHeight !== undefined && f.height === undefined && String(f.maxHeight) === 'full'),
     );
+    filled();
     return css;
   });
   return e;

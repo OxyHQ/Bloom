@@ -4,7 +4,7 @@
 // it is seen. `.headerContent`, `.footerContent` and `.emptyState` are views at the list's ends; `.onEndReached`
 // runs once each time the scroll reaches the end of a list that has grown since.
 
-import { $each, bind, type Child, el, insert, type Node } from './core';
+import { $each, bind, type Child, el, heighten, insert, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { watchDock } from './dock';
 import {
@@ -68,6 +68,8 @@ export function VirtualList<T>(
   let key: ((item: T, index: number) => unknown) | undefined;
   let reached: (() => unknown) | undefined;
   let reachedAt = -1;
+  // `.scrollTargetBehavior(.paging)`: a row a page, the list filling its box (`nodes.css`), and `.scrollPosition(id:)` both ways.
+  let paging = false;
   // `.stickyIndices`: the rows held at the chrome's foot as the page scrolls (`FlashList`'s `stickyHeaderIndices`).
   let pinned: Value<readonly number[] | undefined> = undefined;
   // The rows start once the node's own chain has been applied (its `.itemKey` is read when a row is first kept), a
@@ -199,7 +201,9 @@ export function VirtualList<T>(
       e.style.padding = typeof px === 'number' ? `${px}px` : `var(--space-${px}, ${px})`;
     },
     // `.scrollPosition(id: $current)`: the row whose id is written there scrolls to the top, then `none` is written back, so
-    // writing the same id again scrolls again; an id no row has yet waits for the rows.
+    // writing the same id again scrolls again; an id no row has yet waits for the rows. A paging list's binding goes both ways, as
+    // SwiftUI's and Android's pager's do: the page the list settles on is written there, and an id written that is not that page is
+    // scrolled to.
     scrollPosition: (
       position: Value<{
         readonly id: readonly [Value<string | null | undefined>, (id: string | null) => unknown];
@@ -207,13 +211,17 @@ export function VirtualList<T>(
     ) => {
       const [current, write] = $v(position).id;
       let shown = false;
+      // The page the list last settled on or scrolled to: a write of it back is the list's own.
+      let settled: string | null = null;
       const seek = () => {
         const id = $v(current);
         if (id == null || id === 'none') return;
+        if (paging && String(id) === settled) return;
         const target = [...body.querySelectorAll<HTMLElement>('[data-bl-id]')].find(
           (n) => n.dataset.blId === String(id),
         );
         if (!target) return;
+        if (paging) settled = String(id);
         // Rows off screen are `content-visibility: auto` and only estimated until they are seen, so the place moves as the rows near it are laid out:
         // go there, and again over the next frames until it holds. The first time the list is shown it goes there at once, not by a long scroll.
         // The browser finds the place (`scrollIntoView` honours the row's scroll margin: the room of a toolbar, `nodes.css`) in whichever scroller holds it.
@@ -234,12 +242,45 @@ export function VirtualList<T>(
           requestAnimationFrame(settle);
         };
         requestAnimationFrame(settle);
-        void write(null);
+        if (!paging) void write(null);
       };
       bind(current, seek);
       const waiting = new MutationObserver(seek);
       waiting.observe(body, { childList: true, subtree: true });
       onCleanup(() => waiting.disconnect());
+      // The page in front once a fling has settled: the row whose top is nearest the list's. The browser says when the scroll ends (`scrollend`);
+      // where it does not, a pause in the scroll events does. Nothing is read while the list scrolls.
+      let pause: ReturnType<typeof setTimeout> | undefined;
+      const report = () => {
+        clearTimeout(pause);
+        if (!paging) return;
+        const top = e.getBoundingClientRect().top;
+        let front: HTMLElement | undefined;
+        let nearest = Number.POSITIVE_INFINITY;
+        for (const row of body.children) {
+          if (!(row instanceof HTMLElement) || row.dataset.blId === undefined) continue;
+          const off = Math.abs(row.getBoundingClientRect().top - top);
+          if (off < nearest) {
+            nearest = off;
+            front = row;
+          }
+        }
+        const id = front?.dataset.blId;
+        if (id === undefined || id === settled) return;
+        settled = id;
+        void write(id);
+      };
+      const onScroll = () => {
+        clearTimeout(pause);
+        pause = setTimeout(report, 150);
+      };
+      e.addEventListener('scroll', onScroll, { passive: true });
+      e.addEventListener('scrollend', report);
+      onCleanup(() => {
+        clearTimeout(pause);
+        e.removeEventListener('scroll', onScroll);
+        e.removeEventListener('scrollend', report);
+      });
     },
     // What the list keeps of a host's: where it restores to, whether it grows in a screen, and its edges.
     contentGrows: () => {},
@@ -257,7 +298,13 @@ export function VirtualList<T>(
     screen: () => {},
     scrollbar: (v: Value<string>) =>
       bind(v, (mode) => e.setAttribute('data-scrollbar', String(mode))),
-    scrollTargetBehavior: () => {},
+    scrollTargetBehavior: (v: Value<string>) =>
+      bind(v, (mode) => {
+        paging = mode === 'paging';
+        e.toggleAttribute('data-paging', paging);
+        e.classList.toggle('bl-tall', paging);
+        if (paging) heighten(e.parentElement);
+      }),
     scrollDismissesKeyboard: () => {},
     keyboardTaps: () => {},
   };

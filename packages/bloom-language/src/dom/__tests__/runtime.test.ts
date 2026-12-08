@@ -1707,6 +1707,28 @@ describe('Dialog: presented by its binding, modal over the page', () => {
     dispose();
   });
 
+  test('opened without a keyboard it focuses its panel, which draws no ring; opened from a key, its first control', async () => {
+    // A pointer was the last input (or none at all: an address that opens it on load): no control is focused, so none shows a focus ring.
+    document.dispatchEvent(new Event('pointerdown'));
+    const quiet = page();
+    quiet.setOpen(true);
+    await flush();
+    expect(document.activeElement).toBe(quiet.dialog());
+    // The first Tab goes into the panel's first control.
+    expect(key('Tab').defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(quiet.dialog()!.querySelector('button'));
+    quiet.dispose();
+    // A key opened it: focus is on its first control, shown.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    const keyed = page();
+    keyed.setOpen(true);
+    await flush();
+    const panel = keyed.dialog()!;
+    expect(document.activeElement).not.toBe(panel);
+    expect(panel.contains(document.activeElement)).toBe(true);
+    keyed.dispose();
+  });
+
   test('Escape closes it, never during an IME composition; focus and the page come back', async () => {
     jest.useFakeTimers();
     try {

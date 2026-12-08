@@ -1199,10 +1199,16 @@
   min-width: 0;
   isolation: isolate;
 }
-/* A list or a scroll area in a screen is the screen's content, in the flow of whatever scrolls the screen, unless the app gave it a height of its own. A row that
-   scrolls across (`ScrollArea` with `.axis(.horizontal)`: a post's attachments) keeps its own scroll: only the screen's vertical scroll is the host's. */
+/* A list or a scroll area in a screen is the screen's content, in the flow of whatever scrolls the screen, unless the app gave it a height of its own or it
+   fills the height (`bl-fill-h`, a paging list's `bl-tall`: it scrolls by itself at the height of its room, below). A row that scrolls across (`ScrollArea`
+   with `.axis(.horizontal)`: a post's attachments) keeps its own scroll: only the screen's vertical scroll is the host's. */
 :is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen)
-  :is(.bl-vlist, .bl-scroll):not([style*="height"], .bl-scroll-area-horizontal) {
+  :is(.bl-vlist, .bl-scroll):not(
+    [style*="height"],
+    .bl-fill-h,
+    .bl-tall,
+    .bl-scroll-area-horizontal
+  ) {
   flex: 1 0 auto;
   overflow: visible;
   height: auto;
@@ -3738,6 +3744,55 @@ body:has(> #root > .bl-chat-shell) {
 }
 .bl-z > .bl-fill-h {
   align-self: stretch;
+}
+/* The same for the height (`bl-tall`, `core.ts`'s `heighten`): a view that fills the height (`.frame(height: .full)`, `.frame(maxHeight: .full)`: `bl-fill-h`)
+   takes the room its column has left, and so does every stack around it, up to one with a height of its own (`bl-own-h`), as SwiftUI's and Compose's
+   greedy frames do. In a column as tall as its content (a screen in the document's flow that grows with its rows) there is no room left and the view is
+   its own height; in a column the window or a pane bounds (a screen, which is at least its host's height) it is the rest of that height. In a row or a
+   ZStack it is the row's or the cell's height. */
+:is(
+    .bl-v,
+    .bl-top-toolbar-screen,
+    .bl-top-toolbar-viewport,
+    .bl-bottom-toolbar-screen,
+    .bl-bottom-toolbar-viewport
+  )
+  > :is(.bl-fill-h, .bl-tall) {
+  flex-grow: 1;
+  flex-shrink: 1;
+}
+.bl-h > :is(.bl-fill-h, .bl-tall),
+.bl-z > .bl-tall {
+  align-self: stretch;
+}
+/* A scroll region that fills the height scrolls by itself at that height, in a screen too: it has no height of its own (SwiftUI's ScrollView is greedy),
+   so what it is in is as tall as its room, not as its rows, and a screen that holds it is exactly its host's height (a bounded screen). */
+:is(.bl-vlist, .bl-scroll):is(.bl-fill-h, .bl-tall) {
+  flex: 1 1 0;
+  min-height: 0;
+  align-self: stretch;
+}
+/* A paging list (`.scrollTargetBehavior(.paging)`, Android's pager) fills its box (`list.ts` marks it tall) and each row is a page the list's height, one
+   per fling: the list is the size container its rows are measured against (`100cqb`), so it has no size of its own along either axis, and it snaps to
+   the start of each row. The rows keep no scroll margin for the chrome: the page is the list's whole box. */
+.bl-vlist[data-paging] {
+  container-type: size;
+  justify-self: stretch;
+  scroll-snap-type: y mandatory;
+  overscroll-behavior-y: contain;
+}
+.bl-vlist[data-paging] > .bl-vlist-body > .bl-vlist-row {
+  display: flex;
+  flex-direction: column;
+  block-size: 100cqb;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  scroll-margin-block: 0;
+  contain-intrinsic-size: auto 100cqb;
+}
+.bl-vlist[data-paging] > .bl-vlist-body > .bl-vlist-row > :is(.bl-fill-h, .bl-tall) {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 /*needs:bl-camera*/
 /* The live camera (`camera-surface.ts`): the video fills its box cropped, the front camera's preview mirrored. */

@@ -109,6 +109,22 @@ export function widen(parent: globalThis.Node | null): void {
   }
 }
 
+// The same for the height: a view that takes all the height it is offered (`.frame(height: .full)`, `.frame(maxHeight: .full)`, a paging list:
+// `bl-fill-h`) makes every stack around it as tall as it is offered (`bl-tall`), up to one with a height of its own (`bl-own-h`). A screen whose
+// content fills the height is then the height its host gives it (the window, a pane) and the scroller in it scrolls by itself (`nodes.css`).
+const isTall = (n: globalThis.Node): boolean =>
+  n instanceof HTMLElement &&
+  (n.classList.contains('bl-fill-h') || n.classList.contains('bl-tall'));
+
+/** Marks the stacks around a view that fills the height as tall, up to one with a height of its own. */
+export function heighten(parent: globalThis.Node | null): void {
+  for (let p = parent; p instanceof HTMLElement; p = p.parentElement) {
+    if (!STACKS.some((c) => p.classList.contains(c))) return;
+    if (p.classList.contains('bl-own-h') || p.classList.contains('bl-tall')) return;
+    p.classList.add('bl-tall');
+  }
+}
+
 /** Appends `child` to `parent` (before `before`). */
 export function insert(
   parent: globalThis.Node,
@@ -143,6 +159,7 @@ export function insert(
   const node = child instanceof globalThis.Node ? child : doc().createTextNode(String(child));
   parent.insertBefore(node, before);
   if (isWide(node)) widen(parent);
+  if (isTall(node)) heighten(parent);
 }
 
 /**
