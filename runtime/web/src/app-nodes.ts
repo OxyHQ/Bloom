@@ -495,24 +495,29 @@ export function SuggestionStack(
   column.appendChild(stage);
   e.append(home, column);
 
-  // The deck scrolls with the document where the panel is a column of the page (the default, `nodes.css`): its scroller is the page's, and the CSS snap is the root's.
-  // In a box of its own (a bounded panel) it is the deck's.
+  // The deck scrolls with whatever scrolls its screen: the document where the panel is a column of the page (the default, `nodes.css`), a host's
+  // scroller where a host gives one (a sheet's body), and the deck itself in a box of its own (a bounded panel). The CSS snap is that scroller's.
   const own = () => /auto|scroll/.test(getComputedStyle(e).overflowY);
+  const host = (): HTMLElement | null => {
+    for (let n = e.parentElement; n && n !== e.ownerDocument.body; n = n.parentElement)
+      if (/auto|scroll/.test(getComputedStyle(n).overflowY)) return n;
+    return null;
+  };
+  const box = (): HTMLElement | null => (own() ? e : host());
   const page = () =>
-    (own()
-      ? e
-      : (e.ownerDocument.scrollingElement ?? e.ownerDocument.documentElement)) as HTMLElement;
-  const win = () => (own() ? e : (e.ownerDocument.defaultView ?? globalThis));
-  const events = () => (own() ? e : e.ownerDocument);
-  // Where the CSS snap puts the stage: its top less its scroll margin and the root's scroll padding (a toolbar's room).
+    (box() ?? e.ownerDocument.scrollingElement ?? e.ownerDocument.documentElement) as HTMLElement;
+  const win = () => box() ?? e.ownerDocument.defaultView ?? globalThis;
+  const events = () => box() ?? e.ownerDocument;
+  // Where the CSS snap puts the stage: its top less its scroll margin and the scroller's scroll padding (a toolbar's room).
   const stopTop = () => {
+    const scroller = box();
     const edge =
       (parseFloat(getComputedStyle(stage).scrollMarginTop) || 0) +
-      (parseFloat(getComputedStyle(own() ? e : e.ownerDocument.documentElement).scrollPaddingTop) ||
+      (parseFloat(getComputedStyle(scroller ?? e.ownerDocument.documentElement).scrollPaddingTop) ||
         0);
     return (
       stage.getBoundingClientRect().top -
-      (own() ? e.getBoundingClientRect().top : 0) +
+      (scroller ? scroller.getBoundingClientRect().top : 0) +
       page().scrollTop -
       edge
     );

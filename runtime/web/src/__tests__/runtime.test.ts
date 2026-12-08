@@ -39,6 +39,8 @@ import {
   m$destructive,
   m$keepOpen,
   m$sheet,
+  $switch,
+  $provide,
   m$topToolbar,
   m$toolbar,
   TopToolbar,
@@ -1299,6 +1301,38 @@ describe('Dialog: presented by its binding, modal over the page', () => {
     } finally {
       dispose();
       document.documentElement.style.overflow = '';
+    }
+  });
+
+  test('a screen a sheet draws later (a branch) still ends its toolbar with the close, and a sheet opened from a pushed screen has no Back of its stack', async () => {
+    const [open, setOpen] = $signal(false);
+    const app = host();
+    const dispose = mount(
+      () =>
+        $provide([[environmentValues.navigationBack, () => {}]], () =>
+          m$sheet(
+            Button(Text('Ask')),
+            open,
+            () =>
+              BottomSheet(
+                $switch(
+                  () => 0,
+                  [() => m$topToolbar(VStack(Text('Alia')), m$toolbar(TopToolbar('Alia'), Button(Text('Recent'))))],
+                ),
+              ),
+            $r(() => ({ onDismiss: () => setOpen(false) })),
+          ),
+        ),
+      app,
+    );
+    try {
+      setOpen(true);
+      await flush();
+      const toolbar = document.querySelector<HTMLElement>('.bl-bottom-sheet-root .bl-top-toolbar')!;
+      expect(toolbar.querySelector('.bl-top-toolbar-close')).not.toBeNull();
+      expect(toolbar.querySelector('.bl-top-toolbar-back')).toBeNull();
+    } finally {
+      dispose();
     }
   });
 

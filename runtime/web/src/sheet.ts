@@ -100,72 +100,82 @@ export function m$sheet(
     if (body?.onDismissAttempt?.() !== false) ($v(options)?.onDismiss ?? dismissState)?.();
   };
   function mountBody(root: HTMLElement, panel: HTMLElement, inner: HTMLElement) {
+    // The sheet's content, and every view it draws later (a branch, a screen's own regions), is built under what closes the sheet
+    // (`sheetDismiss`: a top toolbar in it, a screen's, is the sheet's chrome and ends with its close) and with no Back of the stack under the
+    // sheet (the screen it was opened from is not the sheet's: a toolbar in the sheet has no `navigationBack`).
     const release = mount(
-      () => {
-        // The content is built under what closes the sheet (`sheetDismiss`): a top toolbar in it (a screen's) is the sheet's chrome and ends with its close.
-        const child = $provide([[environmentValues.sheetDismiss, dismiss]], content);
-        const single = Array.isArray(child) && child.length === 1 ? child[0] : child;
-        body = single instanceof HTMLElement ? bodies.get(single as BloomElement) : undefined;
-        const descriptor = body;
-        root.classList.add('bl-sheet-root');
-        root.classList.toggle('bl-bottom-sheet-root', !!descriptor);
-        ownCall(surface, 'label', [$r(() => $v(descriptor?.label) ?? $v(options)?.title)]);
-        if (!descriptor) return child;
-        bind(descriptor.detached ?? false, (value) =>
-          root.classList.toggle('bl-sheet-detached', value),
-        );
-        bind(descriptor.material ?? 'surface', (value) =>
-          panel.classList.toggle('bl-material', value !== 'flat'),
-        );
-        bind(descriptor.sizing ?? 'content', (value) =>
-          root.classList.toggle('bl-sheet-fill', value === 'fill'),
-        );
-        // `.presentationCornerRadius(34)`: the panel's corner (its top ones, or all four when it is detached).
-        bind(descriptor.presentationCornerRadius, (value) => {
-          if (value == null) root.style.removeProperty('--bl-sheet-radius');
-          else root.style.setProperty('--bl-sheet-radius', `${value}px`);
-        });
-        bind(descriptor.maxHeightRatio, (value) => {
-          if (value == null || !Number.isFinite(value) || value <= 0)
-            root.style.removeProperty('--bl-sheet-max-height');
-          else root.style.setProperty('--bl-sheet-max-height', `${Math.min(1, value) * 100}dvh`);
-        });
-        bind(descriptor.maxWidth, (value) => {
-          if (value == null || !Number.isFinite(value) || value <= 0)
-            root.style.removeProperty('--bl-sheet-max-width');
-          else root.style.setProperty('--bl-sheet-max-width', `${value}px`);
-        });
-        // `.bleed()`: the content runs to the panel's edges (and under the safe area), as a camera or a map does.
-        bind(descriptor.bleed ?? false, (value) =>
-          root.classList.toggle('bl-sheet-bleed', !!value),
-        );
-        bind(descriptor.scrollable ?? true, (value) =>
-          root.classList.toggle('bl-sheet-own-scroll', !value),
-        );
-        const grip = el('div', 'bl-sheet-grip');
-        grip.setAttribute('aria-hidden', 'true');
-        bind(descriptor.dragIndicator ?? 'visible', (value) => {
-          grip.hidden = value === 'hidden';
-        });
-        panel.prepend(grip);
-        const removeDrag = installSheetDrag(
-          panel,
-          grip,
-          () => !!$v(descriptor.interactiveDismissDisabled),
-          dismiss,
-        );
-        onCleanup(() => {
-          removeDrag();
-          grip.remove();
-        });
-        const children = el('div', 'bl-sheet-content');
-        insert(children, descriptor.children);
-        return children;
-      },
+      () =>
+        $provide(
+          [
+            [environmentValues.sheetDismiss, dismiss],
+            [environmentValues.navigationBack, undefined],
+          ],
+          () => build(root, panel),
+        ),
       inner,
       undefined,
       scope ?? undefined,
     );
+    function build(root: HTMLElement, panel: HTMLElement) {
+      const child = content();
+      const single = Array.isArray(child) && child.length === 1 ? child[0] : child;
+      body = single instanceof HTMLElement ? bodies.get(single as BloomElement) : undefined;
+      const descriptor = body;
+      root.classList.add('bl-sheet-root');
+      root.classList.toggle('bl-bottom-sheet-root', !!descriptor);
+      ownCall(surface, 'label', [$r(() => $v(descriptor?.label) ?? $v(options)?.title)]);
+      if (!descriptor) return child;
+      bind(descriptor.detached ?? false, (value) =>
+        root.classList.toggle('bl-sheet-detached', value),
+      );
+      bind(descriptor.material ?? 'surface', (value) =>
+        panel.classList.toggle('bl-material', value !== 'flat'),
+      );
+      bind(descriptor.sizing ?? 'content', (value) =>
+        root.classList.toggle('bl-sheet-fill', value === 'fill'),
+      );
+      // `.presentationCornerRadius(34)`: the panel's corner (its top ones, or all four when it is detached).
+      bind(descriptor.presentationCornerRadius, (value) => {
+        if (value == null) root.style.removeProperty('--bl-sheet-radius');
+        else root.style.setProperty('--bl-sheet-radius', `${value}px`);
+      });
+      bind(descriptor.maxHeightRatio, (value) => {
+        if (value == null || !Number.isFinite(value) || value <= 0)
+          root.style.removeProperty('--bl-sheet-max-height');
+        else root.style.setProperty('--bl-sheet-max-height', `${Math.min(1, value) * 100}dvh`);
+      });
+      bind(descriptor.maxWidth, (value) => {
+        if (value == null || !Number.isFinite(value) || value <= 0)
+          root.style.removeProperty('--bl-sheet-max-width');
+        else root.style.setProperty('--bl-sheet-max-width', `${value}px`);
+      });
+      // `.bleed()`: the content runs to the panel's edges (and under the safe area), as a camera or a map does.
+      bind(descriptor.bleed ?? false, (value) =>
+        root.classList.toggle('bl-sheet-bleed', !!value),
+      );
+      bind(descriptor.scrollable ?? true, (value) =>
+        root.classList.toggle('bl-sheet-own-scroll', !value),
+      );
+      const grip = el('div', 'bl-sheet-grip');
+      grip.setAttribute('aria-hidden', 'true');
+      bind(descriptor.dragIndicator ?? 'visible', (value) => {
+        grip.hidden = value === 'hidden';
+      });
+      panel.prepend(grip);
+      const removeDrag = installSheetDrag(
+        panel,
+        grip,
+        () => !!$v(descriptor.interactiveDismissDisabled),
+        dismiss,
+      );
+      onCleanup(() => {
+        removeDrag();
+        grip.remove();
+      });
+      const children = el('div', 'bl-sheet-content');
+      insert(children, descriptor.children);
+      return children;
+    }
     return () => {
       motion.release();
       release();

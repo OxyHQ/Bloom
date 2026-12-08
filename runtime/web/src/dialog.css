@@ -373,6 +373,26 @@
   flex: 1 0 auto;
   min-width: 0;
 }
+/* The sheet already keeps the device's bottom inset under its panel: a screen's bottom toolbar in it keeps only its own 12 of clearance, not the
+   inset a second time (a page's bar pads the inset itself, `nodes.css`). */
+.bl-sheet-root .bl-screen-bottom-toolbar {
+  padding-bottom: 12px;
+}
+/* A welcome deck in a sheet scrolls with the screen it is in, as on the page: the sheet's body is its scroller, its timeline and its snap, and
+   the room it opens in is the body's (a sheet that fills its room is a size container for it). */
+.bl-sheet-root .bl-suggestion-deck {
+  container-type: normal;
+  scroll-timeline: none;
+  overflow-x: clip;
+}
+.bl-sheet-fill .bl-dialog-body:has(.bl-suggestion-deck) {
+  container-type: size;
+}
+.bl-sheet-root .bl-dialog-body:has(.bl-suggestion-deck[data-has-items]) {
+  scroll-timeline: --bloom-deck block;
+  scroll-snap-type: y mandatory;
+  scroll-padding-block-start: var(--bl-top-toolbar-height, 56px);
+}
 .bl-sheet-root .bl-sheet-grip {
   flex: 0 0 36px;
   width: 100%;

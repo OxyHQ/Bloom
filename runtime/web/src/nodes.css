@@ -6069,7 +6069,7 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
   }
 }
 /* The deck on the document's scroll: its timeline is the root's, its snap points the page's, and the room it opens in is the window's (the card's gaps less). A deck in a sheet
-   or a dialog is not the page's: it is in a bounded host (the sheet's body), and scrolls as a Deck panel's does, its own scroll region and timeline. */
+   or a dialog is not the page's: the sheet's body is its scroller, its timeline and its snap (`dialog.css`). */
 html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-suggestion-deck:not(.bl-dialog-root *) {
   --deck-room: 100dvh;
   container-type: normal;
