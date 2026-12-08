@@ -47,6 +47,7 @@ fn an_animation_of_the_apps_own_plays_its_timing() {
       Text("d").animation(.fade, x)
       Text("e").animation(fading ? .linear(duration: 20) : .linear(duration: 0), x)
       Text("f").animation(Animation.easeOut(duration: travel), x)
+      Text("g").animation(fading ? Animation.easeIn(duration: 150) : Animation.linear(duration: 0), x)
     }
   }
 }
@@ -84,4 +85,19 @@ fn a_mask_that_moves_plays_under_the_animation() {
     for call in ["m$mask(", "m$offset(", "LinearGradient([{ color: \"black\", location: 0.34 }"] {
         assert!(out.code.contains(call), "{call}: {}", out.code);
     }
+}
+
+/// `.onLayout { e in … }`: the view's frame as the runtime measures it, read to time what plays (a phrase's overflow).
+#[test]
+fn a_layout_is_read_on_the_dom() {
+    let source = r#"public struct Line: View {
+  @State private var w = 0.0
+  var body: some View {
+    Text("b").onLayout { e in w = e.nativeEvent.layout.width }
+  }
+}
+"#;
+    let out = build("layout", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$onLayout(Text(\"b\"), (e) =>"), "{}", out.code);
 }

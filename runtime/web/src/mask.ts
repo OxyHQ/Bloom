@@ -1,5 +1,5 @@
 // `.mask(LinearGradient(…))` on the DOM: a mask that an `.animation()` in scope plays as the browser's transitions
-// (`nodes.css`'s `.bl-animated` lists `mask-position` and `mask-size`).
+// (`nodes.css`'s `.bl-animated` lists `mask-position`; the mask's size, its own frame, changes at once).
 import type { Node } from './core';
 import type { BloomElement } from './nodes';
 import { $v, effect, onCleanup, type Value } from './reactive';

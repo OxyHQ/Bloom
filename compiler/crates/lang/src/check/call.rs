@@ -4743,12 +4743,15 @@ impl Checker<'_> {
     fn animation_arg(&mut self, value: &Expr) -> bool {
         let Some(TypeName::Def(def)) = self.type_names.get("Animation").cloned() else { return false };
         let want = Ty::Adt(def, Vec::new());
-        // `.linear(duration: d)`, `.timingCurve(…).delay(…)`: a static call of `Animation`, possibly chained.
+        // `.linear(duration: d)`, `.timingCurve(…).delay(…)`, `Animation.easeIn(duration: 150)`: a static call of
+        // `Animation`, possibly chained.
         fn implicit_call(e: &Expr) -> bool {
             match &e.kind {
                 ExprKind::Call(call) => match &call.callee.kind {
                     ExprKind::ImplicitMember(_) => true,
-                    ExprKind::Field(inner, _) => implicit_call(inner),
+                    ExprKind::Field(inner, _) => {
+                        implicit_call(inner) || matches!(&inner.kind, ExprKind::Name(n) if n == "Animation")
+                    }
                     _ => false,
                 },
                 ExprKind::Paren(inner) => implicit_call(inner),

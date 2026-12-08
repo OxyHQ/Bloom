@@ -53,6 +53,7 @@ export { Command, CommandGroup, CommandItem, type CommandRecord } from './comman
 export { Item, Menu, Section, Submenu } from './menu';
 export * from './modifiers';
 export { m$mask } from './mask';
+export { m$onLayout, type LayoutChangeEvent } from './geometry';
 export { timingOf, type AnimationValue } from './timing';
 export { m$when } from './variants';
 export { ButtonGroup, IconCircle, ListItem } from './rows';

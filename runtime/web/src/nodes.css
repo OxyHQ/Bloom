@@ -6224,12 +6224,12 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
    motion's length and curve (`--bl-motion-duration`, `--bl-motion-easing`: set by the `.animation()` in scope and inherited
    by what is inside it). `--bl-motion-on` is that scope's gate (`.animation(motion, value:)` opens it while a change of the
    value plays), `--bl-motion-delay` the view's own wait (`.delay()`) and `--bl-motion-wait` an `Animation`'s (`.delay(_:)`,
-   inherited with its length and curve). A `.mask()`'s position and size play too. None under reduced motion, nor for the frame that
+   inherited with its length and curve). A `.mask()`'s position plays too (its size, the mask's own frame, is at once). None under reduced motion, nor for the frame that
    draws a theme switch. */
 @media (prefers-reduced-motion: no-preference) {
   .bl-animated {
     --bl-motion-delay: 0ms;
-    transition-property: opacity, transform, translate, scale, rotate, mask-position, mask-size;
+    transition-property: opacity, transform, translate, scale, rotate, mask-position;
     transition-duration: calc(var(--bl-motion-duration, 0ms) * var(--bl-motion-on, 1));
     transition-timing-function: var(--bl-motion-easing, ease);
     transition-delay: calc((var(--bl-motion-delay) + var(--bl-motion-wait, 0ms)) * var(--bl-motion-on, 1));
@@ -6261,8 +6261,8 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
 @media (prefers-reduced-motion: no-preference) {
   .bl-animated.bl-animates-colors {
     transition-property:
-      opacity, transform, translate, scale, rotate, mask-position, mask-size, color, background-color,
-      border-color, outline-color, fill, stroke;
+      opacity, transform, translate, scale, rotate, mask-position, color, background-color, border-color,
+      outline-color, fill, stroke;
   }
 }
 /*end*/
