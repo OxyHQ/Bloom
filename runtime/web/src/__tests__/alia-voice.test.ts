@@ -35,3 +35,15 @@ test('draws its layer over the view, in the speaker’s accent, and takes it awa
   expect(host.querySelector('svg.bl-alia-voice')).toBeNull();
   host.remove();
 });
+
+test('a spectral light written with no corner (`none`) draws nothing; an omitted one is a pill', async () => {
+  const { m$aliaLight } = await import('../index');
+  const host = document.body.appendChild(document.createElement('div'));
+  const dispose = mount((() => m$aliaLight(Text('Ask Alia'), undefined)) as never, host);
+  expect(host.querySelector('.bl-alia-light')).toBeNull();
+  dispose();
+  const again = mount((() => m$aliaLight(Text('Ask Alia'))) as never, host);
+  expect(host.querySelector('.bl-alia-light')).not.toBeNull();
+  again();
+  host.remove();
+});

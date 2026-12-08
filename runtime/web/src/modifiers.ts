@@ -655,11 +655,13 @@ export function m$glassTransition(node: Node, transition: Value<string>): BloomE
 /** `.aliaLight(.xl, paused)`: Alia's light round the view (`alia-light.ts`): the radius of its outline, and whether it rests. */
 export function m$aliaLight(
   node: Node,
-  corner: Value<string | number> = 'full',
+  corner?: Value<string | number | undefined>,
   paused: Value<boolean> = false,
 ): BloomElement {
   const e = element(node);
-  mountAliaLight(e, corner, paused);
+  // `.aliaLight(on ? .full : none)`: a corner written as `none` draws no light (an omitted one is a pill).
+  if (arguments.length > 1 && corner === undefined) return e;
+  mountAliaLight(e, (corner ?? 'full') as Value<string | number>, paused);
   return e;
 }
 
