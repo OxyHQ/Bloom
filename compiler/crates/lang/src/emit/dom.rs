@@ -204,9 +204,10 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "hidden",
     // A mask (`.mask(LinearGradient(…))`: the gradient as the view's `mask-image`, placed by its frame and offset).
     "mask",
-    // Motion: a turn (`.rotationEffect`'s lowering) and the point it turns about, and the browser's
+    // Motion: a turn (`.rotationEffect`'s lowering), a scale (`.scaleEffect`'s) and the point both are about, and the browser's
     // transitions: a change of the view's box (and, with `.animatesColors()`, its colours) played over a motion.
     "rotation",
+    "scale",
     "anchor",
     "animation",
     "animatesColors",

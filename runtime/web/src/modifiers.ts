@@ -484,6 +484,21 @@ export function m$rotation(node: Node, v: Value<string | number>): BloomElement 
   return e;
 }
 
+/**
+ * `.scale(.swell)`, `.scale(.pressed)`, `.scale(factor)`: the view drawn that many times its size about its anchor (`.anchor`, the
+ * centre by default), its layout the unscaled one's, as SwiftUI's `scaleEffect` and Compose's `Modifier.scale` keep it: what it
+ * draws past its box (a blur's fade enlarged out of the page) is clipped by whoever clips it. CSS's own `scale`, so it composes
+ * with `.rotation` and the runtime's `transform`s, and plays under `.animation`.
+ */
+export function m$scale(node: Node, v: Value<string | number>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (s) => {
+    const factor = typeof s === 'number' ? s : Number(tokens.scale[s] ?? s);
+    return { scale: String(Number.isFinite(factor) ? factor : 1) };
+  });
+  return e;
+}
+
 // ---- motion ------------------------------------------------------------------------------
 
 /**

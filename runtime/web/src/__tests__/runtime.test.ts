@@ -74,6 +74,7 @@ import {
   m$padding,
   m$presented,
   m$rotation,
+  m$scale,
   m$size,
   m$trailing,
   m$wrapControl,
@@ -476,6 +477,31 @@ describe('nodes and modifiers', () => {
     setAngle(-12.5);
     await flush();
     expect(dial?.style.getPropertyValue('rotate')).toBe('-12.5deg');
+  });
+
+  test('a scale is CSS’s scale, a token’s or computed, composing with a turn', async () => {
+    const [factor, setFactor] = $signal(1.5);
+    const root = host();
+    mount(
+      () =>
+        VStack(
+          m$scale(Text('swell'), 'swell'),
+          m$rotation(m$scale(Text('both'), 'pressed'), 'quarter'),
+          m$scale(Text('live'), factor),
+        ),
+      root,
+    );
+    const scaled = Array.from(root.querySelectorAll('span, p, div')).filter(
+      (e) => (e as HTMLElement).textContent && (e as HTMLElement).style.getPropertyValue('scale'),
+    ) as HTMLElement[];
+    const [swell, both, live] = scaled;
+    expect(swell?.style.getPropertyValue('scale')).toBe('1.2');
+    expect(both?.style.getPropertyValue('scale')).toBe('0.98');
+    expect(both?.style.getPropertyValue('rotate')).toBe('90deg');
+    expect(live?.style.getPropertyValue('scale')).toBe('1.5');
+    setFactor(2);
+    await flush();
+    expect(live?.style.getPropertyValue('scale')).toBe('2');
   });
 
   test('a pressable that is not a native control is focusable and pressed by Enter', () => {

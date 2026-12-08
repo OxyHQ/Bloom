@@ -220,6 +220,7 @@ const tokens = {
   iconSize: scale('iconSize'),
   zIndex: scale('zIndex'),
   rotation: scale('rotation'),
+  scale: scale('scale'),
   anchor: scale('anchor'),
   duration: scale('duration'),
   // Each motion token as CSS plays it: its length in ms and one curve (a cubic-bezier, or a spring's closed form
