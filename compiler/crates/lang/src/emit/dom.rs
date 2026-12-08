@@ -45,6 +45,9 @@ pub(crate) const NODES: &[&str] = &[
     "BottomBar",
     "FAB",
     "Loading",
+    // Bloom's spinner glyph alone (`spinner.ts`), and a silhouette as a picture (`display.ts`, `shapes.ts`).
+    "SpinnerIcon",
+    "Shape",
     "GroupedSection",
     "GroupedSectionItem",
     "SettingsSection",
@@ -321,6 +324,10 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "tint",
     "color",
     "shape",
+    // A `Shape`'s own: its paint, the border inside its outline, and the picture cut to it.
+    "fill",
+    "stroke",
+    "image",
     "loading",
     "readOnly",
     "indeterminate",

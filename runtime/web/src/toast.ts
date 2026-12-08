@@ -27,6 +27,7 @@ import {
   RiInformationFill,
 } from './glyphs.generated';
 import { Icon } from './nodes';
+import { spinnerGlyph } from './spinner';
 import { TEXT_FIELD_WORDS } from './text-field.generated';
 
 /** What a toast is asked for besides its title: Kotlin's `BloomToast`, and an action. */
@@ -159,8 +160,9 @@ function fill(entry: Entry): void {
     disc.className = 'bl-toast-disc';
     disc.setAttribute('aria-hidden', 'true');
     if (type === 'loading') {
-      const spinner = document.createElement('span');
-      spinner.className = 'bl-toast-spinner';
+      // Bloom's spinner, 20 across in the disc's colour (`spinner.ts`).
+      const spinner = spinnerGlyph(20);
+      spinner.classList.add('bl-toast-spinner');
       disc.appendChild(spinner);
     } else disc.appendChild(glyph(mark, 20));
     parts.push(disc);

@@ -11,6 +11,7 @@ import { RiCloseLine, RiVerifiedBadgeFill } from './glyphs.generated';
 import { Icon, type BloomElement } from './nodes';
 import { color } from './modifiers';
 import { $v, type Value } from './reactive';
+import { applyShapeMask, SHAPE_VIEW_BOX, shapeOutline } from './shapes';
 import * as tokens from './tokens.generated';
 
 /** The namespace of an SVG element (a `Sparkline`'s curve). */
@@ -297,7 +298,7 @@ interface AvatarOptions {
  * `Avatar(source, { name: n, initials: i })`: a picture (an `https:`, `data:` or `blob:` address, or a path;
  * an id of an Oxy file needs the app's resolver, which the page has none), or with none the initials disc
  * of the name (tinted by it unless `.tint` says), else the plain fill. `.size` is a rung or a diameter,
- * `.shape` the circle or the squircle, `.verified()` Bloom's tick at the corner and `.presence(…)` its dot.
+ * `.shape` one of Bloom's silhouettes (`shapes.ts`, the circle by default), `.verified()` Bloom's tick at the corner and `.presence(…)` its dot.
  */
 export function Avatar(
   source?: Value<string | null | undefined>,
@@ -307,7 +308,13 @@ export function Avatar(
   e.setAttribute('role', 'img');
   const disc = el('span', 'bl-avatar-disc');
   e.appendChild(disc);
-  const setShape = variant(e, 'bl-avatar-', 'circle');
+  // `.shape(name)`: the disc (its picture, its initials or its fill) cut to Bloom's silhouette (`shapes.ts`); the circle is its round corner.
+  const setShape = (v: Value<string>) =>
+    bind(v, (name) => {
+      const outline = shapeOutline(name);
+      e.classList.toggle('bl-avatar-shaped', outline !== null);
+      applyShapeMask(disc, name);
+    });
   let tint: string | null = null;
   let diameter = 40;
   const draw = () => {
@@ -376,6 +383,115 @@ export function Avatar(
     motion: () => {},
     live: () => {},
     liveBadge: () => {},
+  });
+}
+
+// ---- Shape ----------------------------------------------------------------------------------------
+
+const SHAPE_SVG = 'http://www.w3.org/2000/svg';
+/** The circle as a path in the named shapes' square, for the views that draw an outline (`Shape`). */
+const CIRCLE_OUTLINE = {
+  d: 'M50 0A50 50 0 1 1 50 100A50 50 0 1 1 50 0Z',
+  viewBox: SHAPE_VIEW_BOX,
+} as const;
+let shapes = 0;
+
+/**
+ * `Shape(.heart)`: one of Bloom's silhouettes (`shapes.ts`), `.size` square (a space rung or a number,
+ * 40 by default). `.fill(color)` paints it (the text's colour when nothing else is drawn), `.stroke(color,
+ * width)` draws a border inside its outline (the outline's stroke at twice the width, clipped by the
+ * outline), `.image(source, alt)` fills it with a picture cut to it. An inline `<svg>`: it is a picture,
+ * never a box its content is clipped to.
+ */
+export function Shape(name: Value<string>): BloomElement {
+  const e: BloomElement = el('span', 'bl-shape');
+  const d = doc();
+  const id = `bl-shape${++shapes}`;
+  const svg = d.createElementNS(SHAPE_SVG, 'svg');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  const clip = d.createElementNS(SHAPE_SVG, 'clipPath');
+  clip.id = `${id}-clip`;
+  const clipPath = d.createElementNS(SHAPE_SVG, 'path');
+  clip.appendChild(clipPath);
+  const fill = d.createElementNS(SHAPE_SVG, 'path');
+  fill.setAttribute('fill', 'currentColor');
+  const picture = d.createElementNS(SHAPE_SVG, 'image');
+  picture.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+  picture.setAttribute('clip-path', `url(#${clip.id})`);
+  const border = d.createElementNS(SHAPE_SVG, 'path');
+  border.setAttribute('fill', 'none');
+  border.setAttribute('clip-path', `url(#${clip.id})`);
+  svg.append(clip, fill);
+  e.appendChild(svg);
+  let side = 40;
+  let outline: { d: string; viewBox: number } = CIRCLE_OUTLINE;
+  let strokeWidth = 0;
+  let filled = false;
+  const draw = () => {
+    const vb = outline.viewBox;
+    svg.setAttribute('viewBox', `0 0 ${vb} ${vb}`);
+    svg.setAttribute('width', String(side));
+    svg.setAttribute('height', String(side));
+    for (const p of [clipPath, fill, border]) p.setAttribute('d', outline.d);
+    picture.setAttribute('width', String(vb));
+    picture.setAttribute('height', String(vb));
+    border.setAttribute('stroke-width', String((2 * strokeWidth * vb) / side));
+    // A picture or a border alone leaves the rest of the shape bare; a fill or nothing at all paints it.
+    fill.style.display =
+      filled || (picture.parentNode !== svg && border.parentNode !== svg) ? '' : 'none';
+  };
+  bind(name, (n) => {
+    outline = shapeOutline(n) ?? CIRCLE_OUTLINE;
+    draw();
+  });
+  return own(e, {
+    size: (v: Value<string | number>) =>
+      bind(v, (s) => {
+        const px = typeof s === 'number' ? s : Number(tokens.space[s] ?? s);
+        side = Number.isFinite(px) && px > 0 ? px : 40;
+        draw();
+      }),
+    fill: (v: Value<string>) =>
+      bind(v, (c) => {
+        filled = !!c;
+        fill.setAttribute('fill', c ? (color(c) ?? c) : 'currentColor');
+        draw();
+      }),
+    stroke: (v: Value<string>, width?: Value<string | number>) => {
+      bind(v, (c) => {
+        border.setAttribute('stroke', c ? (color(c) ?? c) : 'currentColor');
+        if (border.parentNode !== svg) svg.appendChild(border);
+        if (strokeWidth === 0) strokeWidth = 1;
+        draw();
+      });
+      if (width !== undefined)
+        bind(width, (w) => {
+          const px = typeof w === 'number' ? w : Number(tokens.borderWidth[w] ?? w);
+          strokeWidth = Number.isFinite(px) && px >= 0 ? px : 1;
+          draw();
+        });
+    },
+    image: (source: Value<string | null | undefined>, alt?: Value<string | null | undefined>) => {
+      bind(source, (src) => {
+        if (src) {
+          picture.setAttribute('href', src);
+          if (picture.parentNode !== svg)
+            svg.insertBefore(picture, border.parentNode === svg ? border : null);
+        } else picture.remove();
+        draw();
+      });
+      if (alt !== undefined)
+        bind(alt, (a) => {
+          if (a) {
+            e.setAttribute('role', 'img');
+            e.setAttribute('aria-label', a);
+          } else {
+            e.removeAttribute('role');
+            e.removeAttribute('aria-label');
+          }
+        });
+    },
   });
 }
 

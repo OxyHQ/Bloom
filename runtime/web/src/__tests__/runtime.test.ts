@@ -672,7 +672,8 @@ describe('the environment', () => {
     expect(stack.classList.contains('bl-disabled')).toBe(false);
     expect((ownButton as HTMLButtonElement).disabled).toBe(false);
     expect(ownButton!.className).toContain('bl-button-lg');
-    expect(root.querySelector('.bl-progress')!.className).toContain('bl-progress-sm');
+    // The spinner took the small rung: 20 across (`nodes.ts`, `LOADING_SIZES`).
+    expect(root.querySelector('.bl-progress > .bl-spinner')!.getAttribute('width')).toBe('20');
     setOff(false);
     await flush();
     expect((taken as HTMLButtonElement).disabled).toBe(false);

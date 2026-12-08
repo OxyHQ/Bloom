@@ -11,6 +11,7 @@ import { AVATAR_SIZES, Face, type FaceMotion, characterOf } from './agent-avatar
 import { AGENT_AVATAR_FILES } from './agent-avatar-files';
 import type { BloomElement } from './nodes';
 import { onCleanup, type Value } from './reactive';
+import { type ShapeOutline, shapeOutline } from './shapes';
 import * as tokens from './tokens.generated';
 
 /** A member: a picture and the names it is called by, or a character (`preset` and its paint). */
@@ -194,6 +195,8 @@ interface GroupState {
   ring: string;
   initials: boolean;
   motion: FaceMotion;
+  /** Each face's silhouette (`shapes.ts`): the circle unless `.shape` names another. */
+  shape: string;
 }
 
 const ringCss = (token: string | null | undefined): string | undefined =>
@@ -221,6 +224,7 @@ export function AvatarGroup(
     ring: 'var(--background)',
     initials: false,
     motion: 'auto',
+    shape: 'circle',
   };
   let list: readonly AvatarGroupItem[] = [];
   let faces: Face[] = [];
@@ -269,9 +273,43 @@ export function AvatarGroup(
     initials: set('initials', () => true),
     motion: set('motion', (v: string) => (v === 'always' || v === 'never' ? v : 'auto')),
     variant: () => {},
-    shape: () => {},
+    shape: set('shape', (v: string | null | undefined) => v ?? 'circle'),
   };
   return e;
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+let rings = 0;
+
+/** A ring `width` wide inside `outline` at `side` px: the outline stroked at twice the width and clipped by itself. */
+function shapeRing(
+  outline: ShapeOutline,
+  side: number,
+  width: number,
+  color: string,
+): SVGSVGElement {
+  const d = doc();
+  const id = `bl-ag-ring${++rings}`;
+  const svg = d.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', 'bl-ag-ring');
+  svg.setAttribute('viewBox', `0 0 ${outline.viewBox} ${outline.viewBox}`);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('width', String(side));
+  svg.setAttribute('height', String(side));
+  svg.setAttribute('aria-hidden', 'true');
+  const clip = d.createElementNS(SVG_NS, 'clipPath');
+  clip.id = id;
+  const clipPath = d.createElementNS(SVG_NS, 'path');
+  clipPath.setAttribute('d', outline.d);
+  clip.appendChild(clipPath);
+  const stroke = d.createElementNS(SVG_NS, 'path');
+  stroke.setAttribute('d', outline.d);
+  stroke.setAttribute('fill', 'none');
+  stroke.setAttribute('stroke', color);
+  stroke.setAttribute('stroke-width', String((2 * width * outline.viewBox) / side));
+  stroke.setAttribute('clip-path', `url(#${id})`);
+  svg.append(clip, stroke);
+  return svg;
 }
 
 /** The members of a group as elements, the characters among them recorded in `faces`. */
@@ -310,6 +348,7 @@ function build(
     ring = row ? 0 : STACK_RING;
   }
   const anyCharacter = shown.some(isCharacter);
+  const outline = shapeOutline(s.shape);
   const count = shown.length + (overflow > 0 ? 1 : 0);
   const overlap = Math.round(s.size / 3);
   const step = row ? (s.spacing ?? overlap) : -(overlap + ring * 2);
@@ -351,6 +390,18 @@ function build(
       else face.el.setAttribute('aria-hidden', 'true');
       faces.push(face);
       cell.appendChild(face.el);
+    } else if (outline) {
+      // Another silhouette: the face is the whole cell, cut to it, and its ring is drawn inside the outline (the outline's stroke at
+      // twice the ring, clipped by the outline itself), never a circle's border around it.
+      cell.classList.add('bl-ag-shaped');
+      const avatar = Avatar(item.uri ?? '', {
+        name: s.initials ? name : undefined,
+        initials: item.initials,
+      });
+      avatar.$own?.size?.(diameter as never);
+      avatar.$own?.shape?.(s.shape as never);
+      cell.appendChild(avatar);
+      if (ring > 0) cell.appendChild(shapeRing(outline, diameter, ring, s.ring));
     } else {
       cell.classList.add('bl-ag-disc');
       if (ring > 0) cell.style.border = `${ring}px solid ${s.ring}`;

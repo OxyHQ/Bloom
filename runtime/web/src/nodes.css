@@ -495,9 +495,37 @@
 .bl-button-xl.bl-button-icon-only .bl-icon {
   --bl-icon: 24px;
 }
+/* A busy button (`.loading(true)`): its content stays, unseen, keeping the button's size, and Bloom's spinner (`spinner.ts`) takes its place in its ink,
+   at the size's glyph (14, 18, 20, 20 and 24 at `xl`; an icon-only button's own table, 16 at `sm`). Both are one cell of the button's grid. */
 .bl-button.bl-loading {
-  opacity: 0.7;
+  display: inline-grid;
+  place-items: center;
   pointer-events: none;
+  --bl-btn-spinner: 20px;
+}
+.bl-button.bl-loading > .bl-button-label {
+  grid-area: 1 / 1;
+  opacity: 0;
+}
+.bl-button-spinner {
+  grid-area: 1 / 1;
+  display: inline-flex;
+}
+.bl-button-spinner > .bl-spinner {
+  width: var(--bl-btn-spinner);
+  height: var(--bl-btn-spinner);
+}
+.bl-button-xs.bl-loading {
+  --bl-btn-spinner: 14px;
+}
+.bl-button-sm.bl-loading {
+  --bl-btn-spinner: 18px;
+}
+.bl-button-sm.bl-button-icon-only.bl-loading {
+  --bl-btn-spinner: 16px;
+}
+.bl-button-xl.bl-loading {
+  --bl-btn-spinner: 24px;
 }
 /* The finger targets the whole button. Its material layers keep the authored
    height, centered in the target, as in button/Button.web.tsx. */
@@ -524,36 +552,67 @@
     margin-inline: auto;
   }
 }
+/* Loading (`nodes.ts`, `spinner.ts`): Bloom's spinner in its tone's colour, the accent by default. `spinner` centres it in 16 of room,
+   its words 8 below in the secondary text; `inline` puts them 8 beside it; `top` is a band across its container twice the spinner's height. */
 .bl-progress {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   align-self: center;
   flex: none;
-  border-radius: 9999px;
-  border: 3px solid color-mix(in srgb, var(--muted-foreground) 25%, transparent);
-  border-top-color: var(--muted-foreground);
-  animation: bl-spin 0.8s linear infinite;
+  gap: 8px;
+  color: var(--primary);
 }
-.bl-progress-md {
-  width: 24px;
-  height: 24px;
+.bl-progress-spinner {
+  padding: 16px;
 }
-.bl-progress-sm {
-  width: 16px;
-  height: 16px;
-  border-width: 2px;
+.bl-progress-inline {
+  flex-direction: row;
 }
-.bl-progress-lg {
-  width: 32px;
-  height: 32px;
+.bl-progress-top {
+  align-self: stretch;
+  height: calc(var(--bl-progress-side, 24px) * 2);
 }
-@keyframes bl-spin {
-  to {
-    transform: rotate(360deg);
-  }
+.bl-progress-label {
+  color: var(--muted-foreground);
+  font-size: var(--bl-progress-text, 15px);
+  text-align: center;
+}
+.bl-progress.bl-tone-neutral {
+  color: var(--foreground);
+}
+.bl-progress.bl-tone-support {
+  color: var(--secondary);
+}
+.bl-progress.bl-tone-action {
+  color: var(--tertiary);
+}
+.bl-progress.bl-tone-success {
+  color: var(--success);
+}
+.bl-progress.bl-tone-warning {
+  color: var(--warning);
+}
+.bl-progress.bl-tone-danger {
+  color: var(--error);
+}
+.bl-progress.bl-tone-info {
+  color: var(--info);
+}
+/* The spinner's glyph (`spinner.ts`): its shapes turn past the box's corners, which the box lets them. */
+.bl-spinner {
+  display: block;
+  flex: none;
+  overflow: visible;
+  pointer-events: none;
+  transform-origin: center;
+}
+.bl-spinner-icon {
+  display: inline-flex;
+  flex: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .bl-progress {
-    animation-duration: 2.4s;
-  }
   .bl-switch-thumb {
     transition: none;
   }
@@ -2755,11 +2814,17 @@ body:has(> #root > .bl-chat-shell) {
   object-fit: cover;
   display: block;
 }
-.bl-avatar-squircle .bl-avatar-disc {
-  border-radius: var(--bl-avatar-radius, 30%);
+/* `Shape(name)` (`display.ts`): a silhouette as an inline picture, its side the `<svg>`'s. */
+.bl-shape {
+  display: inline-flex;
+  flex: none;
 }
-.bl-avatar-square .bl-avatar-disc {
-  border-radius: var(--bl-avatar-radius, 12%);
+.bl-shape > svg {
+  display: block;
+}
+/* An avatar of another silhouette (`.shape(…)`): its disc is cut by the outline's mask (`shapes.ts`), not rounded. */
+.bl-avatar-shaped .bl-avatar-disc {
+  border-radius: var(--bl-avatar-radius, 0);
 }
 .bl-avatar-neutral {
   background: color-mix(in oklab, var(--foreground) 14%, var(--background));
@@ -2860,6 +2925,16 @@ body:has(> #root > .bl-chat-shell) {
 .bl-ag-disc {
   border-radius: 9999px;
   overflow: hidden;
+}
+/* A face of another silhouette (`.shape(…)`): the cut avatar and its ring inside the outline, one cell of the face's grid. */
+.bl-ag-shaped {
+  display: grid;
+}
+.bl-ag-shaped > * {
+  grid-area: 1 / 1;
+}
+.bl-ag-ring {
+  pointer-events: none;
 }
 .bl-ag-more {
   border-radius: 9999px;
@@ -6773,15 +6848,6 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
 .bl-toast[data-type="info"] > .bl-toast-disc {
   background: color-mix(in srgb, var(--info) 14%, transparent);
   color: var(--info-text);
-}
-.bl-toast-spinner {
-  width: 20px;
-  height: 20px;
-  box-sizing: border-box;
-  border-radius: 50%;
-  border: 2px solid color-mix(in srgb, currentColor 25%, transparent);
-  border-top-color: currentColor;
-  animation: bl-spin 0.8s linear infinite;
 }
 .bl-toast-body {
   flex: 1 1 auto;

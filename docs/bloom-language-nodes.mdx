@@ -590,7 +590,7 @@ Modifiers:
 - [`.motion()`](bloom-language-modifiers.mdx#motion) `(value: AvatarMotion)`: Whether its character moves (Bloom's `motion`): `auto` (the default), `always`, `never` (a still portrait); reduced motion always wins.
 - [`.size()`](bloom-language-modifiers.mdx#size) `(value: AvatarSizeToken)`: A rung (`xs` 20, `sm` 24, `md` 32, `lg` 36) or an app's own diameter; 40 with none.
 - [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: AvatarColor)`: The initials disc's tint; derived from the name when not set.
-- [`.shape()`](bloom-language-modifiers.mdx#shape) `(value: ShapeName)`: One of Bloom's silhouettes; the image and the fallback keep it.
+- [`.shape()`](bloom-language-modifiers.mdx#shape) `(value: ShapeName)`: One of Bloom's silhouettes (see `Shape`): the picture, the initials and the fill are cut to it.
 - [`.verified()`](bloom-language-modifiers.mdx#verified) `(value?: boolean)`: Bloom's verified mark in the corner.
 - [`.live()`](bloom-language-modifiers.mdx#live) `(value?: boolean)`: Live-streaming: the live ring, and the LIVE pill unless `liveBadge(false)`.
 - [`.liveBadge()`](bloom-language-modifiers.mdx#livebadge) `(value: boolean)`
@@ -615,7 +615,7 @@ Modifiers:
 - [`.layout()`](bloom-language-modifiers.mdx#layout) `(value: AvatarLayout)`
 - [`.motion()`](bloom-language-modifiers.mdx#motion) `(value: AvatarMotion)`: Each member's character motion (Bloom's `motion`).
 - [`.size()`](bloom-language-modifiers.mdx#size) `(value: AvatarSizeToken)`: Each avatar's diameter (a cluster's whole box); Bloom's default with none.
-- [`.shape()`](bloom-language-modifiers.mdx#shape) `(value: ShapeName)`
+- [`.shape()`](bloom-language-modifiers.mdx#shape) `(value: ShapeName)`: Each face's silhouette (the circle by default); the gap between faces is a ring inside the outline.
 - [`.max()`](bloom-language-modifiers.mdx#max) `(value: number)`: The most avatars before the `+N` chip.
 - [`.total()`](bloom-language-modifiers.mdx#total) `(value: number | undefined)`: The real number of members, when more exist than the items given.
 - [`.spacing()`](bloom-language-modifiers.mdx#spacing) `(value: SpaceToken)`: The gap between avatars of a `row`.
@@ -672,7 +672,7 @@ And every universal modifier.
 
 ### `loading`
 
-- `Loading(text?: TextView)`: Bloom `Loading`: a spinner; a `Text` is what it says beside or below it.
+- `Loading(text?: TextView)`: Bloom `Loading` (`ProgressView()` is the same): Bloom's spinner, a solid shape that morphs into the next of its loop of seven (soft burst, 9-sided cookie, pentagon, pill, sunny, 4-sided cookie, oval) every 650 ms on the emphasized curve while the whole of it turns once every 5 s, the same frames on the web, Android and iOS. It is xs 16, sm 20, md 24, lg (and xl) 44 across, in its tone's colour (the accent unless `.tint` names another, or `.foreground` colours it). `.style(.spinner)` (the default) centres it in 16 of room with its `Text` 8 below; `.inline` puts the text 8 beside it; `.top` is a band across its container twice the spinner's height. A busy `Button`, a loading toast and pull to refresh draw the same spinner. It is for an inline wait (a button, a list's next page, a small control): a screen never waits behind it, it draws its skeleton.
 
 Imported from `@oxy.so/bloom-language`.
 
@@ -798,7 +798,7 @@ And every universal modifier.
 
 ### `shape`
 
-- `Shape(name: ShapeName)`: One of Bloom's silhouettes (`circle`, `squircle`, `heart`…), filled, stroked or holding an image.
+- `Shape(name: ShapeName)`: One of Bloom's silhouettes, as a picture: filled (the text's colour when nothing else is drawn), stroked inside its outline (the outline's stroke at twice the width, clipped by the outline), or holding an image cut to it. The silhouettes are one table on every platform (`runtime/web/src/shapes.ts`, copied to Android and SwiftUI by `runtime/web/scripts/shapes/bake.ts`): the circle; the squircle, a sampled superellipse of exponent 4.5; and closed paths in a 100-unit square, stretched to the box: `square`, `slanted`, `arch`, `semicircle`, `oval`, `pill`, `triangle`, `arrow`, `fan`, `diamond`, `clamshell`, `pentagon`, `gem`, `very-sunny`, `sunny`, `4-sided-cookie`, `6-sided-cookie`, `7-sided-cookie`, `9-sided-cookie`, `12-sided-cookie`, `4-leaf-clover`, `8-leaf-clover`, `burst`, `soft-burst`, `boom`, `soft-boom`, `flower`, `puffy`, `puffy-diamond`, `ghost-ish`, `pixel-circle`, `pixel-triangle`, `bun`, `heart`. A name is written as a token (`.verySunny`) or as the spec spells it (`"4-sided-cookie"`); `Avatar` and `AvatarGroup` take the same names in `.shape`. A silhouette outlines a picture or a mark, never a surface: a card or a panel takes `.corner`.
 
 Imported from `@oxy.so/bloom-language`.
 
@@ -3693,7 +3693,7 @@ And every universal modifier.
 
 ### `spinnerIcon`
 
-- `SpinnerIcon()`: Bloom `SpinnerIcon`: the loader's glyph without its label or its track.
+- `SpinnerIcon()`: Bloom `SpinnerIcon`: the spinner's glyph alone (the same morph as `Loading`), without its room or its label.
 
 Imported from `@oxy.so/bloom-language/spinner-icon`.
 

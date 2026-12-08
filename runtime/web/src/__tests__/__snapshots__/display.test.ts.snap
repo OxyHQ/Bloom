@@ -1,6 +1,6 @@
 // Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
-exports[`Avatar draws the initials disc of a name, tinted by the name unless initials were given 1`] = `"<span class="bl-avatar bl-avatar-circle" role="img" aria-label="Nate" style="--bl-avatar: 40px;"><span class="bl-avatar-disc bl-avatar-initials bl-avatar-blue" style="font-size: 18px;">N</span></span>"`;
+exports[`Avatar draws the initials disc of a name, tinted by the name unless initials were given 1`] = `"<span class="bl-avatar" role="img" aria-label="Nate" style="--bl-avatar: 40px;"><span class="bl-avatar-disc bl-avatar-initials bl-avatar-blue" style="font-size: 18px;">N</span></span>"`;
 
 exports[`Badge draws a count, a tone and a style, and swaps them without keeping the old ones 1`] = `"<span class="bl-badge bl-badge-lg bl-tone-success bl-badge-outlined"><span class="bl-badge-icon" hidden=""></span><span class="bl-badge-label">3</span></span>"`;
 

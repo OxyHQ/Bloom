@@ -1741,6 +1741,10 @@ export const m$filled = /* @__PURE__ */ ownModifier('filled');
 /** `.color(…)`: an `EdgeScrim`'s colour. */
 export const m$color = /* @__PURE__ */ ownModifier('color');
 export const m$shape = /* @__PURE__ */ ownModifier('shape');
+/** A `Shape`'s own (`display.ts`): its paint, the border inside its outline, and the picture cut to it. */
+export const m$fill = /* @__PURE__ */ ownModifier('fill');
+export const m$stroke = /* @__PURE__ */ ownModifier('stroke');
+export const m$image = /* @__PURE__ */ ownModifier('image');
 export const m$loading = /* @__PURE__ */ ownModifier('loading');
 export const m$readOnly = /* @__PURE__ */ ownModifier('readOnly');
 export const m$indeterminate = /* @__PURE__ */ ownModifier('indeterminate');

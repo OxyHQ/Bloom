@@ -4,7 +4,8 @@
 // modifiers (`.title`, `.size`, `.trailing`…) are its element's `$own` handlers, which the
 // modifier functions (`modifiers.ts`) call; a universal one applies to any element.
 
-import { bind, bindClass, type Child, doc, el, insert, type Node } from './core';
+import { bind, bindClass, type Child, doc, el, insert, type Node, variant } from './core';
+import { SPINNER_ICON_SIZE, sizeSpinnerGlyph, spinnerGlyph } from './spinner';
 import { taker } from './environment';
 import { GLYPHS, GLYPH_STYLES } from './icons.generated';
 import { colors, iconSize, opacity as tokenOpacity, space } from './tokens.generated';
@@ -175,19 +176,73 @@ export function RawText(...parts: Child[]): BloomElement {
   return e;
 }
 
-/** The platform's spinner. */
-export function Loading(): BloomElement {
+/** The spinner's side and its words' size at each rung (`xl` draws `lg`'s). */
+const LOADING_SIZES: Readonly<Record<string, { spinner: number; text: number }>> = {
+  xs: { spinner: 16, text: 12 },
+  sm: { spinner: 20, text: 13 },
+  md: { spinner: 24, text: 15 },
+  lg: { spinner: 44, text: 16 },
+  xl: { spinner: 44, text: 16 },
+};
+
+/**
+ * `Loading(text?)`, `ProgressView()`: Bloom's spinner (`spinner.ts`) in its tone's colour, the accent
+ * unless `.tint` names another or `.foreground` colours it. `.style(.spinner)` (the default) centres
+ * it in 16 of room with its words below, `.inline` puts the words beside it, `.top` is a band across
+ * its container twice the spinner's height. An indeterminate progressbar to assistive technology.
+ */
+export function Loading(text?: Child): BloomElement {
   const e: BloomElement = el('div', 'bl-progress');
+  const setStyle = variant(e, 'bl-progress-', 'spinner');
+  const setTone = variant(e, 'bl-tone-', 'accent');
   e.setAttribute('role', 'progressbar');
   e.setAttribute('aria-busy', 'true');
-  let current = 'md';
-  e.classList.add('bl-progress-md');
-  const sized = (size: string) => {
-    e.classList.remove(`bl-progress-${current}`);
-    current = size;
-    e.classList.add(`bl-progress-${size}`);
+  const glyph = spinnerGlyph(LOADING_SIZES.md!.spinner);
+  e.appendChild(glyph);
+  if (text !== undefined && text !== null) {
+    const label = el('span', 'bl-progress-label');
+    insert(label, text);
+    e.appendChild(label);
+  }
+  const sized = (size: string | number) => {
+    const rung = LOADING_SIZES[String(size)] ?? LOADING_SIZES.md!;
+    sizeSpinnerGlyph(glyph, rung.spinner);
+    e.style.setProperty('--bl-progress-side', `${rung.spinner}px`);
+    e.style.setProperty('--bl-progress-text', `${rung.text}px`);
   };
-  return own(e, { size: (size: Value<string>) => bind(size, sized) }, 'loading');
+  sized('md');
+  return own(
+    e,
+    {
+      size: (size: Value<string>) => bind(size, sized),
+      style: setStyle,
+      tint: setTone,
+    },
+    'loading',
+  );
+}
+
+/**
+ * `SpinnerIcon()`: the spinner's glyph alone, 26 square unless `.size` says (an icon rung or a
+ * number), in the text's colour unless `.tint` names one.
+ */
+export function SpinnerIcon(): BloomElement {
+  const e: BloomElement = el('span', 'bl-spinner-icon');
+  e.setAttribute('aria-hidden', 'true');
+  const glyph = spinnerGlyph(SPINNER_ICON_SIZE);
+  e.appendChild(glyph);
+  const sized = (size: string | number) => {
+    const side = typeof size === 'number' ? size : Number(iconSize[size] ?? size);
+    sizeSpinnerGlyph(glyph, Number.isFinite(side) && side > 0 ? side : SPINNER_ICON_SIZE);
+  };
+  return own(e, {
+    size: (v: Value<string | number>) => bind(v, sized),
+    tint: (v: Value<string>) =>
+      bind(v, (c) => {
+        if (c) e.style.color = colors[c] ?? c;
+        else e.style.removeProperty('color');
+      }),
+  });
 }
 
 /**
@@ -287,10 +342,20 @@ export function Button(...content: Child[]): BloomElement {
       // `.iconOnly()`: the button's glyph is its size's (`docs/control-sizing.mdx`), whatever view draws it (a view of the program that holds an icon).
       iconOnly: (v: Value<boolean> = true) =>
         bind(v, (only) => e.classList.toggle('bl-button-icon-only', !!only)),
+      // `.loading(busy)`: the content stays in place, unseen, under Bloom's spinner at the button's glyph size in its ink, and presses
+      // are ignored (`nodes.css`, `.bl-loading`); the content keeps the button's size and its accessible name.
       loading: (v: Value<boolean>) =>
         bind(v, (on) => {
           e.toggleAttribute('aria-busy', !!on);
           e.classList.toggle('bl-loading', !!on);
+          const spinner = e.querySelector(':scope > .bl-button-spinner');
+          if (!on) spinner?.remove();
+          else if (!spinner) {
+            const layer = el('span', 'bl-button-spinner');
+            layer.setAttribute('aria-hidden', 'true');
+            layer.appendChild(spinnerGlyph(20));
+            e.appendChild(layer);
+          }
         }),
       // `.colors(background, foreground)`: a brand's own fill and label over the palette's, solid (`Button`'s `colors` on the flat material): the palette's variables
       // are the pair, and a press darkens it (`nodes.css`, `.bl-colors`).
