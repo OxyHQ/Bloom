@@ -12,6 +12,18 @@ body {
   /* The document does not stretch at the end of its scroll (macOS rubber band, the glow and pull-to-refresh of a phone): a panel inside it does (`nodes.css`). */
   overscroll-behavior: none;
 }
+/* The app's root is at least the window's height and what it holds grows to fill it: a short screen still reaches the bottom, so its bottom bar
+   sits at the window's foot, not under the last row. A longer page grows past it and scrolls. */
+#root {
+  min-height: 100vh;
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+#root > * {
+  flex: 1 0 auto;
+}
 button {
   font: inherit;
   color: inherit;
