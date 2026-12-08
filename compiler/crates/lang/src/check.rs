@@ -13620,6 +13620,8 @@ fn implicit_root(expr: &Expr) -> Option<&Expr> {
         at = match &at.kind {
             ExprKind::Call(call) => match &call.callee.kind {
                 ExprKind::Field(object, _) => object,
+                // `.linear(duration: 300).delay(80)`: a chain from a static call.
+                ExprKind::ImplicitMember(_) if !std::ptr::eq(at, expr) => return Some(at),
                 _ => return None,
             },
             ExprKind::Field(object, _) => object,

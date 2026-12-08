@@ -1,0 +1,159 @@
+/** @jest-environment jsdom */
+// `.animation(Animation)` on the DOM: an `Animation` of the app's own (the standard library's timing: `duration`, a
+// cubic-bezier `curve`, a `wait`) set as the scope's custom properties, and the view's own size played when a change of the
+// `.animation`'s value resizes it (measured by the runtime, from the size it showed). The transitions themselves are
+// `nodes.css`'s, held by the Pixel's Chrome in the PR that added them.
+
+import { $r, $signal, m$animation, m$delay, mount, Text } from '../index';
+import { timingOf } from '../timing';
+
+let dispose: (() => void) | undefined;
+let host: HTMLElement;
+
+function draw(build: () => unknown): HTMLElement {
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  dispose = mount(build as never, host);
+  return host.firstElementChild as HTMLElement;
+}
+
+/** The observers jsdom lacks, each told its size by the test as the browser's layout would. */
+const observed: { target: Element; report: (width: number, height: number) => void }[] = [];
+class FakeResizeObserver {
+  constructor(private readonly callback: ResizeObserverCallback) {}
+  observe(target: Element) {
+    observed.push({
+      target,
+      report: (width, height) =>
+        this.callback(
+          [{ target, borderBoxSize: [{ inlineSize: width, blockSize: height }] } as never],
+          this as never,
+        ),
+    });
+  }
+  disconnect() {}
+  unobserve() {}
+}
+
+beforeAll(() => {
+  (globalThis as { ResizeObserver?: unknown }).ResizeObserver = FakeResizeObserver;
+});
+
+afterEach(() => {
+  dispose?.();
+  dispose = undefined;
+  host?.remove();
+  observed.length = 0;
+  jest.useRealTimers();
+});
+
+const animation = (duration: number, curve: number[], wait = 0) => ({ duration, curve, wait });
+
+describe('timingOf', () => {
+  it('plays a token’s timing, and an Animation as its cubic-bezier over its length after its wait', () => {
+    expect(timingOf('fade')).toMatchObject({ duration: 160, wait: 0 });
+    expect(timingOf(animation(770, [0.3, 0, 0.38, 1]))).toEqual({
+      duration: 770,
+      easing: 'cubic-bezier(0.3, 0, 0.38, 1)',
+      wait: 0,
+    });
+    expect(timingOf(animation(4200, [0, 0, 1, 1], 1300))).toEqual({
+      duration: 4200,
+      easing: 'cubic-bezier(0, 0, 1, 1)',
+      wait: 1300,
+    });
+    expect(timingOf(undefined)).toBeUndefined();
+  });
+});
+
+describe('.animation(Animation)', () => {
+  it('sets its length, curve and wait on the view as the scope’s', () => {
+    const view = draw(() => m$animation(Text('x'), animation(150, [0.42, 0, 1, 1], 80)));
+    expect(view.style.getPropertyValue('--bl-motion-duration')).toBe('150ms');
+    expect(view.style.getPropertyValue('--bl-motion-easing')).toBe('cubic-bezier(0.42, 0, 1, 1)');
+    expect(view.style.getPropertyValue('--bl-motion-wait')).toBe('80ms');
+  });
+
+  it('keeps the gate open for its length, its wait and the view’s own `.delay`', async () => {
+    const [value, setValue] = $signal(0);
+    const view = draw(() =>
+      m$delay(
+        m$animation(
+          Text('x'),
+          animation(300, [0, 0, 1, 1], 1300),
+          $r(() => value()),
+        ),
+        '250',
+      ),
+    );
+    jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'nextTick'] });
+    setValue(1);
+    await Promise.resolve();
+    await Promise.resolve();
+    jest.advanceTimersByTime(300 + 1300 + 250);
+    expect(view.style.getPropertyValue('--bl-motion-on')).toBe('1');
+    jest.advanceTimersByTime(100);
+    expect(view.style.getPropertyValue('--bl-motion-on')).toBe('0');
+  });
+
+  it('plays the size a change of its value lays out, from the size it had, over the same timing', async () => {
+    const [text, setText] = $signal('Ask Alia');
+    const view = draw(() =>
+      m$animation(
+        Text($r(() => text())),
+        animation(240, [0.45, 0, 0.55, 1]),
+        $r(() => text()),
+      ),
+    );
+    const played: { frames: Keyframe[]; options: KeyframeAnimationOptions }[] = [];
+    view.animate = ((frames: Keyframe[], options: KeyframeAnimationOptions) => {
+      played.push({ frames, options });
+      return { cancel() {}, onfinish: null } as unknown as Animation;
+    }) as never;
+    const ro = observed.find((o) => o.target === view)!;
+    ro.report(96, 36);
+    // A layout that is not a change of the value is at once.
+    ro.report(98, 36);
+    expect(played).toHaveLength(0);
+    setText('Where should I start?');
+    await Promise.resolve();
+    await Promise.resolve();
+    ro.report(171, 36);
+    expect(played).toHaveLength(1);
+    expect(played[0]!.frames).toEqual([{ width: '98px' }, { width: '171px' }]);
+    expect(played[0]!.options).toMatchObject({
+      duration: 240,
+      easing: 'cubic-bezier(0.45, 0, 0.55, 1)',
+      delay: 0,
+    });
+    // The frames that resize it as it plays are not a change.
+    ro.report(120, 36);
+    expect(played).toHaveLength(1);
+  });
+
+  it('plays no size under reduced motion', async () => {
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('reduce'),
+      addEventListener() {},
+      removeEventListener() {},
+    })) as never;
+    try {
+      const [text, setText] = $signal('a');
+      const view = draw(() =>
+        m$animation(Text($r(() => text())), animation(240, [0, 0, 1, 1]), $r(() => text())),
+      );
+      const animate = jest.fn();
+      view.animate = animate as never;
+      const ro = observed.find((o) => o.target === view)!;
+      ro.report(40, 36);
+      setText('a longer line');
+      await Promise.resolve();
+      await Promise.resolve();
+      ro.report(140, 36);
+      expect(animate).not.toHaveBeenCalled();
+    } finally {
+      window.matchMedia = matchMedia;
+    }
+  });
+});

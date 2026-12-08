@@ -1140,6 +1140,14 @@ fn import_uses(
     // What derived code (`Codable`) names, as if written at the start.
     uses.extend(derived.iter().map(|n| (n.clone(), crate::codable::synthetic(Span::new(0, 0)))));
     let members = member_names(source);
+    // `.animation(.linear(duration: 300))`: a motion may be the standard library's `Animation`, named by no word of the
+    // file; the checker types the argument as one.
+    if let Some(span) = members.get("animation")
+        && !own.contains("Animation")
+        && offered.contains_key("Animation")
+    {
+        uses.push(("Animation".to_string(), crate::codable::synthetic(*span)));
+    }
     let casts = cast_targets(source);
     // `Box(0)` calls the class's `init` (`Box$$init`), declared beside it.
     let called: BTreeMap<String, Span> = uses.iter().map(|(n, s)| (n.clone(), *s)).collect();

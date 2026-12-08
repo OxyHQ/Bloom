@@ -20,6 +20,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Core.bloom", include_str!("../../../../stdlib/Bloom/Core.bloom")),
     ("Math.bloom", include_str!("../../../../stdlib/Bloom/Math.bloom")),
     ("Time.bloom", include_str!("../../../../stdlib/Bloom/Time.bloom")),
+    ("Animation.bloom", include_str!("../../../../stdlib/Bloom/Animation.bloom")),
     ("URL.bloom", include_str!("../../../../stdlib/Bloom/URL.bloom")),
     ("JSON.bloom", include_str!("../../../../stdlib/Bloom/JSON.bloom")),
     ("HTTP.bloom", include_str!("../../../../stdlib/Bloom/HTTP.bloom")),

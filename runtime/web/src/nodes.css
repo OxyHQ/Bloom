@@ -6223,15 +6223,16 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
 /* `.animation(motion)`: changes to the view's own box (opacity, offset, scale, rotation) play as browser transitions, over the
    motion's length and curve (`--bl-motion-duration`, `--bl-motion-easing`: set by the `.animation()` in scope and inherited
    by what is inside it). `--bl-motion-on` is that scope's gate (`.animation(motion, value:)` opens it while a change of the
-   value plays) and `--bl-motion-delay` the view's own wait (`.delay()`). None under reduced motion, nor for the frame that
+   value plays), `--bl-motion-delay` the view's own wait (`.delay()`) and `--bl-motion-wait` an `Animation`'s (`.delay(_:)`,
+   inherited with its length and curve). A `.mask()`'s position and size play too. None under reduced motion, nor for the frame that
    draws a theme switch. */
 @media (prefers-reduced-motion: no-preference) {
   .bl-animated {
     --bl-motion-delay: 0ms;
-    transition-property: opacity, transform, translate, scale, rotate;
+    transition-property: opacity, transform, translate, scale, rotate, mask-position, mask-size;
     transition-duration: calc(var(--bl-motion-duration, 0ms) * var(--bl-motion-on, 1));
     transition-timing-function: var(--bl-motion-easing, ease);
-    transition-delay: calc(var(--bl-motion-delay) * var(--bl-motion-on, 1));
+    transition-delay: calc((var(--bl-motion-delay) + var(--bl-motion-wait, 0ms)) * var(--bl-motion-on, 1));
   }
   [data-bl-theme-switching] .bl-animated {
     transition: none !important;
@@ -6248,7 +6249,7 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
     transition-property: color, background-color, border-color, outline-color, fill, stroke;
     transition-duration: calc(var(--bl-motion-duration, 0ms) * var(--bl-motion-on, 1));
     transition-timing-function: var(--bl-motion-easing, ease);
-    transition-delay: calc(var(--bl-motion-delay) * var(--bl-motion-on, 1));
+    transition-delay: calc((var(--bl-motion-delay) + var(--bl-motion-wait, 0ms)) * var(--bl-motion-on, 1));
   }
   [data-bl-theme-switching] .bl-animates-colors {
     transition: none !important;
@@ -6260,8 +6261,8 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
 @media (prefers-reduced-motion: no-preference) {
   .bl-animated.bl-animates-colors {
     transition-property:
-      opacity, transform, translate, scale, rotate, color, background-color, border-color,
-      outline-color, fill, stroke;
+      opacity, transform, translate, scale, rotate, mask-position, mask-size, color, background-color,
+      border-color, outline-color, fill, stroke;
   }
 }
 /*end*/

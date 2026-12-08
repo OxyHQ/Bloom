@@ -15,6 +15,7 @@ import { $v, effect, isGetter, onCleanup, type Value } from './reactive';
 import * as tokens from './tokens.generated';
 import { claimColour, scopeTo, startClaim, setColour, setScheme, type Recipe } from './theme';
 import { mountAliaLight } from './alia-light';
+import { animate, type AnimationValue } from './timing';
 import {
   documentLanguage,
   documentLink,
@@ -493,13 +494,8 @@ export function m$rotation(node: Node, v: Value<string | number>): BloomElement 
  * length of the motion each time the value changes) and `--bl-motion-delay` the view's own wait (`.delay()`).
  * The rules that play them are `nodes.css`'s `.bl-animated` and `.bl-animates-colors`: browser transitions, which run
  * on the compositor for the box's own properties (opacity and transforms), and are none under
- * `prefers-reduced-motion`.
+ * `prefers-reduced-motion`. An `Animation`'s wait is `--bl-motion-wait`, inherited with its length and curve (`timing.ts`).
  */
-function motionOf(
-  token: string,
-): { readonly duration: number; readonly easing: string } | undefined {
-  return tokens.motion[token];
-}
 
 /** A duration token (`fast`, `250`) in milliseconds. */
 function milliseconds(token: string | number): number {
@@ -509,47 +505,20 @@ function milliseconds(token: string | number): number {
 
 /**
  * `.animation(motion, value)`: changes to the view's opacity, offset, scale and rotation play with `motion` (a token:
- * `fade`, `dismiss`, the spring `select`…) as browser transitions; so do the colour changes of the `.animatesColors()`
- * views inside it. With a `value`, only a change of that value plays them (the view's other changes are at once).
+ * `fade`, `dismiss`, the spring `select`…, or the standard library's `Animation`: `.timingCurve(…)`, `.linear(duration:)`,
+ * `.easeIn(duration:)`, `.delay(_:)`) as browser transitions; so do the colour changes of the `.animatesColors()` views
+ * inside it. With a `value`, only a change of that value plays them (the view's other changes are at once), and a change
+ * of it that resizes the view plays its size too (`timing.ts`).
  * Not drawn yet: what `.animation` also scopes natively (a matched geometry, `.transition`, `.keyframes`, `.phases`).
  */
 export function m$animation(
   node: Node,
-  motion: Value<string>,
+  motion: Value<string | AnimationValue>,
   value?: Value<unknown>,
 ): BloomElement {
   const e = element(node);
   e.classList.add('bl-animated');
-  let play: { readonly duration: number; readonly easing: string } | undefined;
-  bind(motion, (token) => {
-    play = motionOf(token);
-    if (play === undefined) {
-      e.style.removeProperty('--bl-motion-duration');
-      e.style.removeProperty('--bl-motion-easing');
-      return;
-    }
-    e.style.setProperty('--bl-motion-duration', `${play.duration}ms`);
-    e.style.setProperty('--bl-motion-easing', play.easing);
-  });
-  if (value === undefined) return e;
-  // Shut until the value changes, open for the motion's length (and the view's wait) after it does.
-  e.style.setProperty('--bl-motion-on', '0');
-  let shut: ReturnType<typeof setTimeout> | undefined;
-  let first = true;
-  bind(value, () => {
-    if (first) {
-      first = false;
-      return;
-    }
-    const wait = Number.parseFloat(e.style.getPropertyValue('--bl-motion-delay')) || 0;
-    e.style.setProperty('--bl-motion-on', '1');
-    clearTimeout(shut);
-    shut = setTimeout(
-      () => e.style.setProperty('--bl-motion-on', '0'),
-      (play?.duration ?? 0) + wait + 50,
-    );
-  });
-  onCleanup(() => clearTimeout(shut));
+  animate(e, motion, value);
   return e;
 }
 

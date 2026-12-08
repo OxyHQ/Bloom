@@ -816,6 +816,9 @@ impl Checker<'_> {
                 self.member_call(expr, call, &recv, member, object.span, task_allowed, false)
             }
             ExprKind::ImplicitMember(name) => {
+                // The base of a chain (`.linear(duration: 300).delay(80)`): the chain's expected type.
+                let chained = self.implicit_chains.remove(&expr.id);
+                let expected = expected.or(chained.as_ref());
                 let target = match expected.map(|e| self.resolve(e)) {
                     Some(Ty::Option(inner)) => self.resolve(&inner),
                     Some(other) => other,
@@ -4656,6 +4659,11 @@ impl Checker<'_> {
             }
             return;
         }
+        // `.animation(.linear(duration: 300).delay(80), value: x)`: a motion is a token or the standard library's
+        // `Animation`, a timing of the app's own (SwiftUI's `timingCurve`, `linear`, `easeIn`…, `delay`).
+        if set.name == "motion" && self.animation_arg(value) {
+            return;
+        }
         // `isLiked ? .danger : .neutral`: a token each way.
         if let ExprKind::Ternary(cond, then, otherwise) = &value.kind
             && [then, otherwise].iter().any(|b| matches!(b.kind, ExprKind::ImplicitMember(_)))
@@ -4727,6 +4735,46 @@ impl Checker<'_> {
         // A `Tone?` where TS takes `undefined`.
         let expected = if ui::takes_none(modifier) { Ty::Option(Box::new(expected)) } else { expected };
         self.expr(value, Some(&expected));
+    }
+
+    /// A motion argument that is an `Animation` (the standard library's timing): checked as one, true. A call rooted in an
+    /// implicit member (`.linear(duration: 300)`, `.easeIn(duration: 150).delay(80)`) is `Animation`'s static function; a
+    /// name, a field or an explicit call whose type is `Animation` is taken as it is. False: a token, checked as one.
+    fn animation_arg(&mut self, value: &Expr) -> bool {
+        let Some(TypeName::Def(def)) = self.type_names.get("Animation").cloned() else { return false };
+        let want = Ty::Adt(def, Vec::new());
+        // `.linear(duration: d)`, `.timingCurve(…).delay(…)`: a static call of `Animation`, possibly chained.
+        fn implicit_call(e: &Expr) -> bool {
+            match &e.kind {
+                ExprKind::Call(call) => match &call.callee.kind {
+                    ExprKind::ImplicitMember(_) => true,
+                    ExprKind::Field(inner, _) => implicit_call(inner),
+                    _ => false,
+                },
+                ExprKind::Paren(inner) => implicit_call(inner),
+                // `traveling ? .linear(duration: d) : .linear(duration: 0)`: a timing each way.
+                ExprKind::Ternary(_, then, otherwise) => implicit_call(then) || implicit_call(otherwise),
+                _ => false,
+            }
+        }
+        if implicit_call(value) {
+            self.expr(value, Some(&want));
+            self.out.types.insert(value.id, want.clone());
+            return true;
+        }
+        if !matches!(value.kind, ExprKind::Name(_) | ExprKind::Field(..) | ExprKind::Call(_)) {
+            return false;
+        }
+        let ty = self.boundary(value, None);
+        let ty = match self.resolve(&ty) {
+            Ty::Option(inner) => self.resolve(&inner),
+            other => other,
+        };
+        if matches!(ty, Ty::Adt(d, _) if d == def) {
+            return true;
+        }
+        self.out.types.remove(&value.id);
+        false
     }
 
     /// A token argument that is `none`, or a conditional with a `none` branch: checked, each

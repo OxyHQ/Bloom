@@ -1,0 +1,66 @@
+// Bloom (animation): `Animation`, a timing of the app's own for what a view plays, beside Bloom's named motions.
+//
+// `.animation(motion, value)` takes a motion token (`.fade`, `.dismiss`, the spring `.select`) or an `Animation`: a length in
+// milliseconds over a cubic-bezier curve, after a wait, as SwiftUI's `Animation.timingCurve(_:_:_:_:duration:)`,
+// `.linear(duration:)`, `.easeIn(duration:)` and `.delay(_:)` write it (Bloom's durations are milliseconds):
+//
+//     Text(phrase).opacity(fading ? .transparent : .opaque).animation(.easeIn(duration: 150), fading)
+//     Text(phrase).offset(x: x).animation(.linear(duration: distance / speed).delay(1300), x)
+//     Text(phrase).animation(.timingCurve(0.3, 0, 0.38, 1, duration: 770), phrase)
+//
+// Each backend plays it as it plays a timed motion: the web as the browser's transition over `cubic-bezier(x1, y1, x2, y2)`
+// for `duration` milliseconds after `wait`, Compose as a `tween` over `CubicBezierEasing`, SwiftUI as `timingCurve`.
+
+/// A timing: `duration` milliseconds over the cubic-bezier `curve` (`[x1, y1, x2, y2]`, CSS's and SwiftUI's control
+/// points), starting `wait` milliseconds after the change it plays.
+public struct Animation: Equatable {
+  /// How long it plays, in milliseconds.
+  public let duration: Double
+  /// The cubic-bezier's control points `[x1, y1, x2, y2]`.
+  public let curve: [Double]
+  /// How long it waits before it starts, in milliseconds (what `.delay(_:)` sets).
+  public let wait: Double
+}
+
+extension Animation {
+  /// `duration` milliseconds over the cubic-bezier `(x1, y1)`, `(x2, y2)` (SwiftUI's `timingCurve`, CSS's `cubic-bezier`).
+  public static func timingCurve(
+    _ x1: Double,
+    _ y1: Double,
+    _ x2: Double,
+    _ y2: Double,
+    duration: Double,
+  ) -> Animation {
+    Animation(duration: duration, curve: [x1, y1, x2, y2], wait: 0.0)
+  }
+
+  /// At an even pace for `duration` milliseconds (CSS's `linear`).
+  public static func linear(duration: Double) -> Animation {
+    Animation(duration: duration, curve: [0.0, 0.0, 1.0, 1.0], wait: 0.0)
+  }
+
+  /// Starting slowly, for `duration` milliseconds (CSS's `ease-in`, `cubic-bezier(0.42, 0, 1, 1)`).
+  public static func easeIn(duration: Double) -> Animation {
+    Animation(duration: duration, curve: [0.42, 0.0, 1.0, 1.0], wait: 0.0)
+  }
+
+  /// Ending slowly, for `duration` milliseconds (CSS's `ease-out`, `cubic-bezier(0, 0, 0.58, 1)`).
+  public static func easeOut(duration: Double) -> Animation {
+    Animation(duration: duration, curve: [0.0, 0.0, 0.58, 1.0], wait: 0.0)
+  }
+
+  /// Starting and ending slowly, for `duration` milliseconds (CSS's `ease-in-out`, `cubic-bezier(0.42, 0, 0.58, 1)`).
+  public static func easeInOut(duration: Double) -> Animation {
+    Animation(duration: duration, curve: [0.42, 0.0, 0.58, 1.0], wait: 0.0)
+  }
+
+  /// CSS's `ease` (`cubic-bezier(0.25, 0.1, 0.25, 1)`), for `duration` milliseconds.
+  public static func ease(duration: Double) -> Animation {
+    Animation(duration: duration, curve: [0.25, 0.1, 0.25, 1.0], wait: 0.0)
+  }
+
+  /// The same timing, starting `milliseconds` later (SwiftUI's `delay(_:)`).
+  public func delay(_ milliseconds: Double) -> Animation {
+    Animation(duration: self.duration, curve: self.curve, wait: milliseconds)
+  }
+}
