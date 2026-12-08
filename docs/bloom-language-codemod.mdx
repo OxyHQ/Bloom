@@ -651,3 +651,25 @@ colours (`parity-chrome-colors.json`).
    format.
 5. Review the diff for readability: regions full of `Embed` are correct but
    gain little; convert the embedded components first.
+
+## The proof on the real app
+
+The corpus proves each region in isolation. The parity gate (`web-parity/` in the package, `bloom-parity`) proves
+the converted app: it renders the original web build and the converted one in the same states (routes, widths,
+themes, hover), from the same recorded network, with the page's clock frozen, and fails if any element moves
+more than 1 px or changes a computed style (colour, font, radius, shadow, opacity, overflow, spacing). It reports
+per state, per component and per file, and writes the original beside the converted page with a frame on every
+deviating element. See `packages/bloom-language-codemod/web-parity/README.md`.
+
+Three things make a run honest, and are checked by the codemod itself:
+
+- **One vocabulary.** The codemod is pinned to a language (`bloomPin` in its package.json) and writes the
+  vocabulary of the language the app installs: this commit's, or the released 2.14.0 and 2.15.0 before the toolbar
+  rename (`.header(` and `Header(` instead of `.topToolbar(` and `TopToolbar(`). An app on another language is
+  refused before anything is written. `bloom-language-codemod vocabulary <dir>` moves an app's own sources to
+  the current names.
+- **The same stack on both sides.** The original and the converted build use the app's own language, compiler and
+  kit; changing them changes the page, not the conversion.
+- **No hand rewriting.** `--files <list>` converts the files named; `--manifest` writes what each file became
+  (method, elements converted, why not); `scripts/presentational.mjs` picks the presentational files from the
+  syntax tree, and `scripts/conversion-manifest.mjs` joins the two with the gate's per-file parity.

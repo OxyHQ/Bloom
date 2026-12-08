@@ -17,7 +17,8 @@
     "react-native"
   ],
   "bin": {
-    "bloom-language-codemod": "lib/cli.js"
+    "bloom-language-codemod": "lib/cli.js",
+    "bloom-parity": "web-parity/parity.mjs"
   },
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
@@ -30,6 +31,10 @@
   },
   "files": [
     "lib",
+    "web-parity/*.mjs",
+    "web-parity/cases.json",
+    "web-parity/README.md",
+    "scripts/presentational.mjs",
     "CHANGELOG.md",
     "README.md",
     "LICENSE"
@@ -42,7 +47,11 @@
     "codemod": "bun src/cli.ts",
     "corpus": "bun src/cli.ts parity/sample-app --out parity/corpus --fixtures && rm -rf parity/corpus/files",
     "typescript": "tsc --noEmit -p .",
-    "test": "jest"
+    "test": "jest",
+    "parity": "node web-parity/parity.mjs",
+    "test:gate": "node --test web-parity/__tests__/",
+    "pin": "node scripts/pin.mjs",
+    "presentational": "node scripts/presentational.mjs"
   },
   "dependencies": {
     "@babel/parser": "7.29.11",
@@ -60,5 +69,19 @@
     "nativewind": "5.0.0-rc.0",
     "react-native-css": "3.1.0-rc.0"
   },
-  "packageManager": "bun@1.4.3"
+  "packageManager": "bun@1.4.3",
+  "bloomPin": {
+    "language": "2.15.0",
+    "spec": "407f05bccd7ce21039051b7da9f7bbfde594fae7ce6240b491f1420b1021fa54",
+    "legacy": [
+      {
+        "language": "2.14.0",
+        "spec": "6c962ba5625f4b0212b959b865ad00e6b65f00a4a94f3c7eeee7c5e97a081c5f"
+      },
+      {
+        "language": "2.15.0",
+        "spec": "66ad02d8d25c17f39cb5fb98ecac91f49011ca437a8967eec46900f9f0b186fd"
+      }
+    ]
+  }
 }

@@ -1256,8 +1256,9 @@ export function transformSource(source: string, options: TransformOptions): File
         if (
           at?.parent?.node.kind === 'const' &&
           n.Identifier.check(at.node.id) &&
-          init.arguments.length === 0 &&
-          from !== undefined
+          from !== undefined &&
+          n.CallExpression.check(init) &&
+          init.arguments.length === 0
         )
           insetReads.set(path.node, {
             side: side as 'top' | 'bottom' | 'left' | 'right',

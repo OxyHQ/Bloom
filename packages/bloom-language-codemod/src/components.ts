@@ -233,9 +233,16 @@ const spec = JSON.parse(readFileSync(join(LANGUAGE_PACKAGE, 'spec/language.json'
   nodes: Record<string, { densities?: readonly string[] }>;
 };
 
+/** The enums the toolbar rename gave new names, by the name a language before it has (vocabulary.ts). */
+const LEGACY_ENUMS: Readonly<Record<string, string>> = {
+  topToolbarPresentation: 'headerPresentation',
+  topToolbarTone: 'headerTone',
+  bottomToolbarPinning: 'footerPinning',
+};
+
 /** A spec enum as a token map: a value outside it is no token of the modifier's. */
 function tokens(name: string): Readonly<Record<string, string>> {
-  const values = spec.enums[name];
+  const values = spec.enums[name] ?? spec.enums[LEGACY_ENUMS[name] ?? ''];
   if (!values) throw new Error(`bloom-language-codemod: no enum ${name} in the spec`);
   return Object.fromEntries(values.map((value) => [value, value]));
 }

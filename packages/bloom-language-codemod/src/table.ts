@@ -95,11 +95,16 @@ export interface Table {
 }
 
 /**
- * The Bloom language package the codemod writes for: the one installed beside
- * it (its peer), whose spec, exports and className table it reads.
+ * The Bloom language package the codemod writes for, whose spec, exports and
+ * className table it reads: the one the app it converts installs
+ * (`BLOOM_LANGUAGE_FROM`, the app's directory, which the CLI sets), else the
+ * one installed beside the codemod (its peer). What the codemod writes must
+ * compile against the language the app builds with, not the one it was run from.
  */
 export const LANGUAGE_PACKAGE = dirname(
-  createRequire(__filename).resolve('@oxy.so/bloom-language/package.json'),
+  createRequire(
+    process.env.BLOOM_LANGUAGE_FROM ? join(process.env.BLOOM_LANGUAGE_FROM, 'noop.js') : __filename,
+  ).resolve('@oxy.so/bloom-language/package.json'),
 );
 
 function literal(node: Expression): Arg | undefined {

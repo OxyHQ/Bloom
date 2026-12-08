@@ -15,16 +15,14 @@
  * app's stylesheet app.generated.css), which the parity suites render from a
  * Bloom checkout.
  */
+import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
-import { BEFORE_BLOOM, corpusModule } from './corpus';
-import { exportMap, rewriteImports } from './imports';
-import { overriddenClasses } from './overrides';
-import { report } from './report';
-import { loadTable } from './table';
-import { packageCandidates, packageRoot, tailwind } from './tailwind';
-import { type FileResult, transformSource } from './transform';
+// The language is the app's (BLOOM_LANGUAGE_FROM, set in main before anything reads it), so the
+// modules that read its spec load after that: they are imported in main, not here.
+import type { FileResult } from './transform';
 
 const IGNORED =
   /(\.stories\.|__tests__|__mocks__|\.test\.|\.spec\.|\/test\/|node_modules|\/examples\/|\.d\.ts$)/;
@@ -47,6 +45,7 @@ function arg(name: string): string | undefined {
 
 const USAGE = `Usage: bloom-language-codemod <app dir> [options]
        bloom-language-codemod imports <dir> [--write]
+       bloom-language-codemod vocabulary <dir> [--write]
 
 Moves the app's NativeWind className JSX and Bloom JSX to the Bloom language
 where the result renders the same, and reports why the rest stays JSX.
@@ -59,18 +58,29 @@ Options:
                            (default: global.css or styles/global.css)
   --package <name>=<dir>   read a CSS package the app imports from <dir>
   --fixtures               also write the parity corpus (proven from a Bloom checkout)
+  --files <list>           convert only the files named in <list> (one path per line, relative to
+                           the app dir); every file is still read, for what the others import
+  --manifest <file>        write what each file became (method, elements converted, why not)
+  --allow-vocabulary-mismatch
+                           run although the app's installed language is not the one this codemod
+                           is pinned to (what it writes may not compile there)
   -h, --help               show this help
 
 imports: moves each TS import of the language to the entry that exports it now
 (2.0.0 gave each family of nodes its own: Row from '@oxy.so/bloom-language/containers',
 TextField from '/inputs'), read from the language's package.json#exports. A second run
 changes nothing. Without --write it lists what it would move.
+
+vocabulary: moves the app's own .bloom modules (and TS that imports the language) to the names the
+language has now: .header(…) is .topToolbar(…), Header(…) is TopToolbar(…), PageFooter(…) is
+BottomToolbar(…), and so on (see vocabulary.ts). Without --write it lists what it would move.
 `;
 
 /** `imports <dir> [--write]`: each of the language's TS imports from the entry that exports it. */
-function imports(): void {
+async function imports(): Promise<void> {
   const dir = resolve(process.argv[3] ?? '.');
   const write = process.argv.includes('--write');
+  const { exportMap, rewriteImports } = await import('./imports');
   const map = exportMap();
   const tsFiles = (d: string): string[] =>
     readdirSync(d).flatMap((name) => {
@@ -95,9 +105,59 @@ function imports(): void {
   );
 }
 
+/** `vocabulary <dir> [--write]`: the app's own sources, on the language's current names. */
+async function vocabulary(): Promise<void> {
+  const dir = resolve(process.argv[3] ?? '.');
+  const write = process.argv.includes('--write');
+  process.env.BLOOM_LANGUAGE_FROM = dir;
+  const { installedSpec, migrateVocabulary, vocabularyAgainst } = await import('./vocabulary');
+  const problems = vocabularyAgainst(installedSpec());
+  if (problems.length) {
+    console.error(
+      `bloom-language-codemod: the language installed in ${dir} does not speak the vocabulary this codemod is pinned to:\n  ${problems.join('\n  ')}`,
+    );
+    process.exitCode = 1;
+    return;
+  }
+  const changed = migrateVocabulary(dir, write);
+  for (const [file, calls] of changed) console.log(`${file}: ${calls} name(s)`);
+  console.log(
+    `${write ? 'moved' : 'would move'} ${changed.reduce((n, [, c]) => n + c, 0)} name(s) in ${changed.length} file(s)${write ? '' : ' (pass --write to rewrite them)'}`,
+  );
+}
+
+/**
+ * The codemod writes the vocabulary of the language it was built against (`bloomPin` in package.json:
+ * the digest of its spec), and the app compiles it with the language and compiler it installs. An app on
+ * another language fails at its build, far from here, so it fails here.
+ */
+function checkPin(app: string): string | undefined {
+  const pin = (
+    JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf8')) as {
+      bloomPin: { language: string; spec: string; legacy: { language: string; spec: string }[] };
+    }
+  ).bloomPin;
+  const installed = join(
+    dirname(createRequire(join(app, 'noop.js')).resolve('@oxy.so/bloom-language/package.json')),
+    'spec/language.json',
+  );
+  const digest = createHash('sha256').update(readFileSync(installed)).digest('hex');
+  if (digest === pin.spec || pin.legacy.some((l) => l.spec === digest)) return undefined;
+  const version = (
+    JSON.parse(readFileSync(join(dirname(installed), '..', 'package.json'), 'utf8')) as {
+      version: string;
+    }
+  ).version;
+  return `the language the app installs (@oxy.so/bloom-language ${version}) speaks another vocabulary than the one this codemod is pinned to (${pin.language} of this checkout, spec ${pin.spec.slice(0, 12)}; or the released ${pin.legacy.map((l) => l.language).join(' and ')} before the toolbar rename): what it writes would not compile there. Install the language and the compiler from the Bloom commit of this codemod (they are released together), run \`vocabulary\` over the app's own sources, then convert.`;
+}
+
 async function main(): Promise<void> {
   if (process.argv[2] === 'imports') {
-    imports();
+    await imports();
+    return;
+  }
+  if (process.argv[2] === 'vocabulary') {
+    await vocabulary();
     return;
   }
   if (process.argv.includes('--help') || process.argv.includes('-h')) {
@@ -110,7 +170,43 @@ async function main(): Promise<void> {
     process.exitCode = 1;
     return;
   }
+  if (!process.argv.includes('--allow-vocabulary-mismatch')) {
+    const mismatch = checkPin(app);
+    if (mismatch) {
+      process.stderr.write(`bloom-language-codemod: ${mismatch}\n`);
+      process.exitCode = 1;
+      return;
+    }
+  }
+  process.env.BLOOM_LANGUAGE_FROM = app;
+  const [
+    { BEFORE_BLOOM, corpusModule },
+    { overriddenClasses },
+    { report },
+    { loadTable },
+    tailwindModule,
+    { transformSource },
+  ] = await Promise.all([
+    import('./corpus'),
+    import('./overrides'),
+    import('./report'),
+    import('./table'),
+    import('./tailwind'),
+    import('./transform'),
+  ]);
+  const { packageCandidates, packageRoot, tailwind } = tailwindModule;
+  const { installedSpec, isLegacyVocabulary, toLegacyVocabulary } = await import('./vocabulary');
+  // An app on a released language before the toolbar rename builds with its names, not the language's now.
+  const legacy = isLegacyVocabulary(installedSpec());
   const out = resolve(arg('--out') ?? join(app, '.bloom-language-codemod'));
+  const filesFilter = arg('--files')
+    ? new Set(
+        readFileSync(resolve(arg('--files') as string), 'utf8')
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean),
+      )
+    : undefined;
   const write = process.argv.includes('--write');
   const withFixtures = process.argv.includes('--fixtures');
   const cssEntry =
@@ -136,9 +232,13 @@ async function main(): Promise<void> {
         return readFileSync(candidate, 'utf8');
     return undefined;
   };
-  for (const { path, source } of sources)
-    for (const result of [transformSource(source, { table, readModule: readModule(path) })])
-      for (const c of result.classes) classes.add(c);
+  for (const { path, source } of sources) {
+    // A file the codemod cannot read is reported by the pass below; it does not stop the others.
+    try {
+      for (const c of transformSource(source, { table, readModule: readModule(path) }).classes)
+        classes.add(c);
+    } catch {}
+  }
   const overridden = cssEntry
     ? await overriddenClasses(readFileSync(cssEntry, 'utf8'), cssEntry, [...classes], roots)
     : new Set<string>();
@@ -159,13 +259,32 @@ async function main(): Promise<void> {
       console.error(`${file}: ${(error as Error).message}`);
       continue;
     }
+    if (legacy && result.changed) result = { ...result, code: toLegacyVocabulary(result.code) };
     results.push({ file, result });
     if (!result.changed) continue;
+    if (filesFilter && !filesFilter.has(file)) continue;
     const target = write ? path : join(out, 'files', file);
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, result.code);
   }
   mkdirSync(out, { recursive: true });
+  if (arg('--manifest')) {
+    const manifest = results
+      .filter(({ file }) => !filesFilter || filesFilter.has(file))
+      .map(({ file, result }) => ({
+        file,
+        method: result.changed ? 'codemod' : 'unchanged',
+        candidates: result.candidates,
+        converted: result.converted,
+        unconverted: [
+          ...new Set(result.unconverted.flatMap((u) => u.reasons.map((r) => r.code))),
+        ].sort(),
+      }));
+    writeFileSync(
+      resolve(arg('--manifest') as string),
+      `${JSON.stringify({ files: manifest }, null, 1)}\n`,
+    );
+  }
   const { json, markdown } = report(results, { app, overridden });
   writeFileSync(join(out, 'report.generated.json'), `${JSON.stringify(json, null, 2)}\n`);
   writeFileSync(join(out, 'report.md'), markdown);
