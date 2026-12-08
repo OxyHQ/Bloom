@@ -67,6 +67,7 @@ validation and completion.
 | `app` | every field of `App(…)` below (id, version, build, displayName, schemes, links, icon, adaptiveIcon, splash, permissions, queries…) and `platforms` (`{ "android": 26, "ios": 17, "web": true }` or `["android", "web"]`) |
 | `dependencies` | Bloom packages by name: a version (`from:`), or `{ "from" \| "exact" \| "path", "npm" }` |
 | `bindings` | binding modules by name, `"pkg@x.y.z"`, their files in `bindings/<Name>/` |
+| `modules` | what a folder cannot say of its module, by name: `{ "FeedIsland": { "native": "island" } }` is `Package.bloom`'s `native: .island` (also compiled to the platform's own UI, hosted as a native island); a name no folder gives is B0816 |
 
 The values are checked by `Package.bloom`'s own evaluator, and each error points at its JSON value. Everything else is found:
 

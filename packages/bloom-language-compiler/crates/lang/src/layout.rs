@@ -55,7 +55,9 @@ pub const APP_DIR: &str = "app";
 const NOT_SOURCES: &[&str] =
     &["app", "assets", "locales", "public", "bindings", "node_modules", "android", "ios"];
 
-const TOP_KEYS: &[&str] = &["$schema", "name", "platforms", "app", "dependencies", "bindings"];
+const TOP_KEYS: &[&str] = &["$schema", "name", "platforms", "app", "dependencies", "bindings", "modules"];
+/// What `modules` says of a module found in the folders.
+const MODULE_KEYS: &[&str] = &["native"];
 const DEPENDENCY_KEYS: &[&str] = &["from", "exact", "path", "npm"];
 
 const DOCS: &str = "bloomjson";
@@ -188,6 +190,43 @@ pub fn read(source: &str, filename: &str, root: &Path) -> Result<Manifest, Vec<D
             ),
         }
     }
+    // `"modules": { "FeedIsland": { "native": "island" } }`: what a folder cannot say of its module.
+    let mut islands: Vec<(String, Span)> = Vec::new();
+    if let Some(value) = json.get("modules") {
+        match &value.kind {
+            Kind::Object(members) => {
+                for (module, key_span, settings) in members {
+                    let Kind::Object(fields) = &settings.kind else {
+                        errors.push(
+                            error(
+                                "B0811",
+                                settings.span,
+                                format!("the module `{module}`'s settings are an object"),
+                            )
+                            .label(format!("this is {}", settings.describe()))
+                            .help("write `{ \"native\": \"island\" }`"),
+                        );
+                        continue;
+                    };
+                    unknown_keys(fields, MODULE_KEYS, &format!("the module `{module}`"), &mut errors);
+                    if let Some((_, _, native)) = fields.iter().find(|(k, _, _)| k == "native") {
+                        match native.as_str() {
+                            Some("island") => islands.push((module.clone(), *key_span)),
+                            _ => errors.push(
+                                error("B0811", native.span, "a module's `native` is \"island\"")
+                                    .label(format!("this is {}", native.describe()))
+                                    .help("write `\"native\": \"island\"`: the module is also compiled to the platform's own UI"),
+                            ),
+                        }
+                    }
+                }
+            }
+            _ => errors.push(
+                error("B0811", value.span, "`modules` is an object of modules by name")
+                    .label(format!("this is {}", value.describe())),
+            ),
+        }
+    }
     if !errors.is_empty() {
         return rendered(errors);
     }
@@ -276,6 +315,21 @@ pub fn read(source: &str, filename: &str, root: &Path) -> Result<Manifest, Vec<D
     manifest.targets = found.targets;
     if let Some(app) = app.and_then(|_| manifest.targets.iter_mut().find(|t| t.kind == TargetKind::App)) {
         app.name_span = name_span;
+    }
+    for (module, span) in &islands {
+        match manifest.targets.iter_mut().find(|t| &t.name == module && t.kind == TargetKind::Module) {
+            Some(target) => target.island = true,
+            None => {
+                let modules =
+                    manifest.targets.iter().filter(|t| t.kind == TargetKind::Module).map(|t| t.name.as_str());
+                let help = closest(module, modules).map(|m| format!("did you mean \"{m}\"?"));
+                errors.push(
+                    error("B0816", *span, format!("no module `{module}` in the folders"))
+                        .label("`modules` names a module a folder gives (`components/Feed` is `Feed`)")
+                        .maybe_help(help),
+                );
+            }
+        }
     }
     infer_assets(root, app, &mut manifest);
 
@@ -940,7 +994,13 @@ mod tests {
     #[test]
     fn the_schema_names_every_key_the_manifest_takes() {
         let schema = include_str!("../../../schema/bloom.schema.json");
-        for key in package::APP_LABELS.iter().chain(TOP_KEYS).chain(DEPENDENCY_KEYS).chain(&["platforms"]) {
+        for key in package::APP_LABELS
+            .iter()
+            .chain(TOP_KEYS)
+            .chain(DEPENDENCY_KEYS)
+            .chain(MODULE_KEYS)
+            .chain(&["platforms"])
+        {
             assert!(schema.contains(&format!("\"{key}\": {{")), "the schema has no `{key}`");
         }
     }

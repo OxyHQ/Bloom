@@ -47,6 +47,8 @@ fails until the list is edited. An Expo app says none of that: its folders are i
   `permissions` takes the short names (`"camera"`) or Android's; `queries` takes `{ "package": … }` and `{ "provider": … }`; `adaptiveIcon` is an object.
 - `dependencies`: Bloom packages by name, a version (`from:`) or `{ "from" | "exact" | "path", "npm" }`.
 - `bindings`: binding modules, `{ "Sentry": "@sentry/react-native@6.2.0" }`, their files in `bindings/<Name>/`.
+- `modules`: what a folder cannot say of its module, by name. Today one setting: `{ "FeedIsland": { "native": "island" } }`, `Package.bloom`'s
+  `native: .island`. A name no folder gives is B0816, with the closest one.
 
 The values go through `Package.bloom`'s own evaluator, so both forms check the same things, and each error points at the JSON value it is about. An Expo
 adoption (`adopt:`, `stopgaps:`) stays a `Package.bloom` feature. A package with both files is B0817.
@@ -92,6 +94,22 @@ what any platform's build of it imports. A cycle is B0805 and lists each step wi
 - **Assets** are `assets/`: its fonts and pictures are packed (`fonts:`, `resources:`) unless `app` names its own; the icon and splash are not.
 - **Translations** are `locales/<lang>.json` in i18next's form (nested keys, `{{name}}`, `k_one`/`k_other`), which Bloom reads as its catalogs: the checker's
   keys (B0840), the web's and Android's registered catalogs. `Resources/Localizable/` is still read when it is there, so no app needs a generator.
+
+### Build variants (proposed, not built)
+
+Gemies ships a store build without its preview module, and `DEBUG` is the only build flag a `.bloom` file can test today. The design, for when it is built:
+
+- `bloom.json` names the variants: `"variants": { "store": { "flags": ["STORE"], "exclude": ["Preview"] }, "preview": { "flags": ["PREVIEW"] } }`.
+  `flags` are conditions `#if STORE` reads beside `DEBUG` and `os(…)`; `exclude` names modules (folders) the variant leaves out of the build.
+- `bloom build android --variant store` (and `bloom run`, `dev`, `ir`, `abi`) picks one; with none, no flag is set and nothing is excluded, as today.
+  The Android build adds the variant to the application's build type name and its OTA runtime (`<version>-store`), so a patch for one variant never
+  lands on another.
+- A module a variant excludes cannot be imported by what the variant keeps: the import is B0802 for that variant, naming the variant, so a preview
+  hook in the app is written `#if PREVIEW import Preview #endif` (imports under `#if` already count for the graph, above).
+- `bloom check` checks every variant's graph (each a set of flags and modules), as it checks every platform's.
+
+Why not platform-file suffixes (`X.store.bloom`): variants cross platforms, and a whole module (the preview's screens, its dependencies) is what a
+store build leaves out, not single files.
 
 ## Consequences
 

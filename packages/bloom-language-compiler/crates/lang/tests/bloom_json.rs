@@ -231,6 +231,30 @@ fn a_library_says_its_platforms_without_becoming_an_app() {
 }
 
 #[test]
+fn a_module_is_marked_a_native_island_by_name() {
+    let text = "{\n  \"name\": \"Shop\",\n  \"app\": {},\n  \"modules\": { \"Posts\": { \"native\": \"island\" } }\n}\n";
+    let root = shop("island", &[("bloom.json", text)]);
+    let manifest =
+        read(&root).unwrap_or_else(|e| panic!("{:?}", e.iter().map(|d| &d.rendered).collect::<Vec<_>>()));
+    let islands: Vec<&str> = manifest.targets.iter().filter(|t| t.island).map(|t| t.name.as_str()).collect();
+    assert_eq!(islands, ["Posts"]);
+    // A module no folder gives, with the closest one.
+    let text = text.replace("\"Posts\"", "\"Post\"");
+    let root = shop("island-unknown", &[("bloom.json", &text)]);
+    let found = errors(&root);
+    let unknown = found.iter().find(|d| d.code == "B0816").unwrap_or_else(|| panic!("{found:?}"));
+    assert!(unknown.help.as_deref().unwrap_or("").contains("Posts"), "{unknown:?}");
+    assert_eq!(unknown.line, 4, "{}", unknown.rendered);
+    // Another value, and a key a module does not take.
+    let text =
+        "{ \"name\": \"Shop\", \"modules\": { \"Posts\": { \"native\": \"compose\", \"path\": \"x\" } } }\n";
+    let root = shop("island-bad", &[("bloom.json", text)]);
+    let found = errors(&root);
+    assert!(found.iter().any(|d| d.message.contains("\"island\"")), "{found:?}");
+    assert!(found.iter().any(|d| d.message.contains("has no key \"path\"")), "{found:?}");
+}
+
+#[test]
 fn routes_are_a_module_every_module_imports_and_the_app_gets_its_root_view() {
     let root = shop("routes", &[]);
     let loaded = bloom_lang::modules::load(&root);

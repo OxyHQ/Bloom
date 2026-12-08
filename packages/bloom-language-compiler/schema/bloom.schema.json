@@ -46,6 +46,20 @@
         ]
       }
     },
+    "modules": {
+      "description": "What a folder cannot say of its module, by module name: `{ \"FeedIsland\": { \"native\": \"island\" } }` also compiles the module to the platform's own UI, hosted as a native island.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "native": {
+            "enum": ["island"],
+            "description": "\"island\": the module is also compiled to Kotlin + Compose (Android) and hosted in the app as a native island (Package.bloom's `native: .island`)."
+          }
+        }
+      }
+    },
     "bindings": {
       "description": "Binding modules (`bloom bind`): a JS or native npm package with its version, by module name. The module's files are in bindings/<Name>/.",
       "type": "object",
