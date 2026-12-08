@@ -38,9 +38,14 @@ function createState(context) {
             : 'light',
       };
     },
-    /** The workspace's packages. */
+    /** The workspace's packages (walked again at most every few seconds: many tools ask on each save). */
     packages() {
-      return cli.packagesIn((vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath));
+      const now = Date.now();
+      if (!state.found || now - state.found.at > 5000) {
+        const folders = (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
+        state.found = { at: now, roots: cli.packagesIn(folders) };
+      }
+      return state.found.roots;
     },
     /** The package of the active editor's file, else the workspace's only (or chosen) app. */
     async package({ apps = false } = {}) {
