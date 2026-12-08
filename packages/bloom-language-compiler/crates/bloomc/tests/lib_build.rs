@@ -476,3 +476,55 @@ fn a_library_imports_a_module_of_a_path_dependency() {
     assert!(message.contains("\"@acme/core/bloom\""), "{message}");
     assert!(!npm.join("deps").exists());
 }
+
+/// A library ships no tests: a `bloom.json` package's `*.test.bloom` files beside their modules, and
+/// a `Package.bloom` package's test target, stay out of `--lib`'s output (they were compiled in).
+#[test]
+fn a_librarys_tests_stay_out_of_it() {
+    let layout = write_package(
+        "lib-tests-layout",
+        &[
+            ("bloom.json", "{ \"name\": \"Kit\" }\n"),
+            ("lib/Core/Greeting.bloom", "public func greet() -> String { \"hi\" }\n"),
+            (
+                "lib/Core/Greeting.test.bloom",
+                "import Core\n\ntest(\"greet\") {\n  #expect(greet() == \"hi\")\n}\n",
+            ),
+        ],
+    );
+    let manifest = write_package(
+        "lib-tests-manifest",
+        &[
+            (
+                "Package.bloom",
+                "let package = Package(\n  name: \"Kit\",\n  targets: [.module(\"Core\"), .tests(\"CoreTests\", dependencies: [\"Core\"])]\n)\n",
+            ),
+            ("Sources/Core/Greeting.bloom", "public func greet() -> String { \"hi\" }\n"),
+            (
+                "Tests/CoreTests/GreetingTests.bloom",
+                "import Core\n\ntest(\"greet\") {\n  #expect(greet() == \"hi\")\n}\n",
+            ),
+        ],
+    );
+    for (package, module, test) in [
+        (&layout, "lib/Core/Greeting.js", "lib/Core/Greeting.test.js"),
+        (&manifest, "Sources/Core/Greeting.js", "Tests/CoreTests/GreetingTests.js"),
+    ] {
+        let out = package.with_file_name(format!("{}-out", package.file_name().unwrap().to_string_lossy()));
+        let _ = std::fs::remove_dir_all(&out);
+        let run = Command::new(env!("CARGO_BIN_EXE_bloomc"))
+            .args([
+                "build",
+                &package.to_string_lossy(),
+                "--out",
+                &out.to_string_lossy(),
+                "--lib",
+                "--no-cache",
+            ])
+            .output()
+            .expect("bloomc runs");
+        assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
+        assert!(out.join(module).is_file(), "{}", out.display());
+        assert!(!out.join(test).exists(), "a test in the library: {test}");
+    }
+}

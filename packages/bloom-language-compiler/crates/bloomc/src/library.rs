@@ -120,11 +120,14 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Resu
         ..bloom_lang::Options::default()
     };
     // The package's own modules, then each standard library file they reach.
-    // Another platform's alternative (`X.native.bloom` in a web build) is not the library's.
+    // Another platform's alternative (`X.native.bloom` in a web build) is not the library's, nor
+    // is a test: a `*.test.bloom` file beside its module, or a test target's files.
+    let tests = test_files(&dir);
     let mut queue: Vec<PathBuf> = bloom_files(std::slice::from_ref(&dir))?
         .into_iter()
         .filter(|p| !p.starts_with(&std_dir))
         .filter(|p| platform_of(p).is_none_or(|platform| platforms(options.platform).contains(&platform)))
+        .filter(|p| !tests.contains(&normalize(p)))
         .collect();
     if queue.is_empty() {
         return Err(format!("{}: no .bloom files", dir.display()));
@@ -250,6 +253,24 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Resu
         started.elapsed().as_millis()
     );
     Ok(errors == 0)
+}
+
+/// The package's test files, normalized: what its test targets hold (`Tests/<Name>/`, or a `bloom.json`
+/// package's `*.test.bloom` files beside their modules). A library ships none of them.
+fn test_files(dir: &Path) -> BTreeSet<PathBuf> {
+    let loaded = bloom_lang::modules::load(dir);
+    let Ok(graph) = loaded.as_ref() else { return BTreeSet::new() };
+    let mut out = BTreeSet::new();
+    for (index, target) in graph.manifest.targets.iter().enumerate() {
+        if target.kind == bloom_lang::package::TargetKind::Tests {
+            out.extend(graph.files(index).iter().map(|f| normalize(f)));
+        }
+    }
+    if graph.manifest.layout {
+        let all = bloom_files(std::slice::from_ref(&dir.to_path_buf())).unwrap_or_default();
+        out.extend(all.into_iter().filter(|f| bloom_lang::package::is_test_file(f)).map(|f| normalize(&f)));
+    }
+    out
 }
 
 /// The output path of `file`, without its extension: the package's own under its relative
