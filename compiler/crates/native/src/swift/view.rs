@@ -937,7 +937,8 @@ impl Emitter<'_> {
             args.push(r"value: \.value".into());
             args.push(r"label: \.label".into());
         }
-        let callee = self.expr(&call.callee);
+        // Bloom's `Shape` is BloomUI's `BloomShape`: SwiftUI's own `Shape` is a protocol.
+        let callee = if name == "Shape" { "BloomShape".to_string() } else { self.expr(&call.callee) };
         let trailing = match call.trailing.as_deref() {
             Some(c) if builder => format!(" {}", self.view_closure(c, indent)),
             Some(c) => format!(" {}", self.closure(c, c.span, indent)),

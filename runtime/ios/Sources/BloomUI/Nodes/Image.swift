@@ -212,6 +212,8 @@ public struct Avatar: View {
   var diameter = Double(Tokens.AvatarSize.xl.value)
   let initials: String?
   let initialsBackground, initialsForeground: BloomColor?
+  /// `.shape(.heart)`: one of Bloom's silhouettes (`Shapes.swift`), the circle by default; the picture and the initials are cut to it.
+  var shape = "circle"
 
   public init(_ source: String?, _ name: String? = nil, initials: String? = nil,
               initialsBackground: BloomColor? = nil, initialsForeground: BloomColor? = nil) {
@@ -232,7 +234,7 @@ public struct Avatar: View {
       }
     }
     .frame(width: d, height: d)
-    .clipShape(Circle())
+    .clipShape(Silhouette(shape))
     .accessibilityLabel(name ?? "")
   }
 
@@ -241,6 +243,9 @@ public struct Avatar: View {
     return name?.first.map { String($0).uppercased() } ?? ""
   }
 
+  public func shape(_ name: Tokens.ShapeName) -> Avatar { shape(name.rawValue) }
+  /// A silhouette by the name the spec spells (`"4-sided-cookie"`, which no Swift case names).
+  public func shape(_ name: String) -> Avatar { var avatar = self; avatar.shape = name; return avatar }
   public func size(_ size: Tokens.AvatarSize) -> Avatar { self.size(Double(size.value)) }
   public func size(_ points: Double) -> Avatar {
     var avatar = self
@@ -257,7 +262,8 @@ struct Initials: View {
 
   var body: some View {
     SwiftUI.ZStack {
-      Circle().fill(background.map { palette.color($0) } ?? palette.color(.popover))
+      // The whole box: the avatar cuts it to its silhouette.
+      Rectangle().fill(background.map { palette.color($0) } ?? palette.color(.popover))
       SwiftUI.Text(verbatim: text)
         .font(.custom(BloomTextStyle.interPostScriptName, fixedSize: diameter <= 24 ? 10 : diameter <= 32 ? 16 : diameter <= 40 ? 18 : (diameter * 0.45).rounded()).weight(.semibold))
         .foregroundStyle(foreground.map { palette.color($0) } ?? palette.color(.muted))

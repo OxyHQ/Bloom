@@ -203,7 +203,11 @@ public struct Button<Label: View>: View {
       .opacity(isLoading ? 0 : 1)
       .overlay {
         if isLoading {
-          SwiftUI.ProgressView().controlSize(.small).tint(palette.color(inkKey))
+          // Bloom's spinner at the size's glyph (an icon-only button's own table), in the label's ink.
+          BloomSpinner(
+            diameter: (label is Text || side != .sm) ? buttonSpinnerSide(side) : 16,
+            color: inkOverride.map { palette.color($0) } ?? palette.color(inkKey)
+          )
         }
       }
       .padding(.horizontal, iconWidth == nil ? m.padding + m.labelPadding : 0)
@@ -275,15 +279,16 @@ extension Button where Label == Text {
 
 // ---- Loading -----------------------------------------------------------------------------
 
-/// The spinner: xs 16 / sm 20 / md 24 / lg 44 in `primary`, padded 16; today's Bloom morphs
-/// Material 3 shapes (650 ms each, a turn every 5 s); this first pass turns the first shape
-/// (softBurst) on the same 5 s, and the morph is a follow-up.
+/// `Loading()`, `ProgressView()`: Bloom's spinner (`Shapes.swift`), xs 16 / sm 20 / md 24 / lg 44, in its
+/// tone's colour (the accent unless `.tint` names another, or `.bloomForeground` colours it), centred in
+/// 16 of room.
 public struct Loading: View {
   var explicitSide: Tokens.ControlSize? = nil
+  var tone: Tokens.Tone = .accent
+  var inkOverride: BloomColor? = nil
   @Environment(\.bloomControlSize) private var envSide
   var side: Tokens.ControlSize { explicitSide ?? envSide }
   @Environment(\.bloomPalette) private var palette
-  @State private var turning = false
 
   public init() {}
 
@@ -294,41 +299,35 @@ public struct Loading: View {
     case .md: 24
     case .lg, .xl: 44
     }
-    SoftBurst()
-      .fill(palette.color(.primary))
-      .frame(width: d, height: d)
-      .rotationEffect(.degrees(turning ? 360 : 0))
-      .animation(.linear(duration: 5).repeatForever(autoreverses: false), value: turning)
-      .onAppear { turning = true }
+    BloomSpinner(diameter: d, color: inkOverride.map { palette.color($0) } ?? palette.color(Loading.role(tone)))
       .padding(16)
+      .accessibilityElement()
       .accessibilityLabel("Loading")
+  }
+
+  /// A tone's colour role, as the DOM's `.bl-progress.bl-tone-*`.
+  static func role(_ tone: Tokens.Tone) -> BloomColor {
+    switch tone {
+    case .neutral: "foreground"
+    case .support: "secondary"
+    case .action: "tertiary"
+    case .success: "success"
+    case .warning: "warning"
+    case .danger: "error"
+    case .info: "info"
+    default: "primary"
+    }
   }
 
   public func controlSize(_ size: Tokens.ControlSize) -> Loading { var l = self; l.explicitSide = size; return l }
   public func size(_ size: Tokens.ControlSize) -> Loading { controlSize(size) }
+  public func tint(_ tone: Tokens.Tone) -> Loading { var l = self; l.tone = tone; return l }
+  public func bloomForeground(_ ink: BloomColor) -> Loading { var l = self; l.inkOverride = ink; return l }
 }
 
 /// `ProgressView()` is Bloom's `Loading()`.
 public typealias ProgressView = Loading
 
-/// A ten-lobed burst (Material 3's softBurst, approximated by a rounded star).
-struct SoftBurst: Shape {
-  nonisolated func path(in rect: CGRect) -> Path {
-    var path = Path()
-    let c = CGPoint(x: rect.midX, y: rect.midY)
-    let outer = min(rect.width, rect.height) / 2
-    let inner = outer * 0.8
-    let n = 10
-    for i in 0..<(n * 2) {
-      let r = i % 2 == 0 ? outer : inner
-      let a = Double(i) * .pi / Double(n) - .pi / 2
-      let p = CGPoint(x: c.x + r * CGFloat(cos(a)), y: c.y + r * CGFloat(sin(a)))
-      if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
-    }
-    path.closeSubpath()
-    return path
-  }
-}
 /// A floating action reuses the same native material, hit target and accessibility action as Button.
 public struct FAB<Leading: View, Detail: View>: View {
   let leading: Leading

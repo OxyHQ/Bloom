@@ -421,6 +421,12 @@ public struct ScrollView<Content: View>: _PrimitiveView {
 public struct GeometryReader<Content: View>: _PrimitiveView {
   public init(@ViewBuilder content: @escaping (GeometryProxy) -> Content) {}
 }
+/// A view redrawn on a schedule (Bloom's spinner draws each frame of `.animation`).
+public struct TimelineView<Content: View>: _PrimitiveView {
+  public struct Context { public var date: Date { Date() } }
+  public enum Schedule { case animation }
+  public init(_ schedule: Schedule, @ViewBuilder content: @escaping (Context) -> Content) {}
+}
 public struct GeometryProxy {
   public var size: CGSize { .zero }
   public var safeAreaInsets: EdgeInsets { EdgeInsets() }
@@ -525,6 +531,7 @@ public struct DefaultTabLabel: _PrimitiveView {}
 public struct Path: Sendable {
   public init() {}
   public init(_ rect: CGRect) {}
+  public init(ellipseIn rect: CGRect) {}
   public init(_ build: (inout Path) -> Void) {}
   public mutating func move(to p: CGPoint) {}
   public mutating func addLine(to p: CGPoint) {}
