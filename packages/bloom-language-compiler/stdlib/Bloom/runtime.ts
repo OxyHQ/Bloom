@@ -881,6 +881,18 @@ export function spawn<T>(work: (signal: AbortSignal) => Promise<T>): TaskHandle<
   return { value, signal: controller.signal, cancel: () => controller.abort() };
 }
 
+/** Whether `handle` ends (with a value or a throw) within `ms`: `withTimeout`'s race. */
+export function settlesWithin<T>(ms: number, handle: TaskHandle<T>): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), Math.max(0, ms));
+    const settle = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    handle.value.then(settle, settle);
+  });
+}
+
 export function awaitAll<T>(values: readonly Promise<T>[]): Promise<readonly T[]> {
   return Promise.all(values);
 }

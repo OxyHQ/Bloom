@@ -1,0 +1,186 @@
+// `Browser.bloom`'s externs (`extern module "./browser-window"`): the web's `window.open` and the
+// `message` events of a window this page opened. Off the web (a test, Node, React Native) there is no
+// window: nothing opens.
+
+type Win = {
+  closed: boolean;
+  close(): void;
+  location: { href: string };
+};
+type HostWindow = {
+  open?: (url: string, target: string, features: string) => Win | null;
+  addEventListener?: (type: 'message', listener: (event: MessageEvent) => void) => void;
+  removeEventListener?: (type: 'message', listener: (event: MessageEvent) => void) => void;
+  screenX?: number;
+  screenY?: number;
+  outerWidth?: number;
+  outerHeight?: number;
+};
+
+/** How often a popup's `closed` is read (a cross-origin window fires nothing when it closes). */
+const CLOSE_POLL_MS = 250;
+/** How long a closed popup's last messages may take to arrive: a page posts, then closes. */
+const CLOSE_GRACE_MS = 300;
+
+type Popup = {
+  win: Win;
+  queue: string[];
+  wake: (() => void) | undefined;
+  listener: (event: MessageEvent) => void;
+};
+
+const popups = new Map<number, Popup>();
+let nextId = 1;
+
+function host(): HostWindow | undefined {
+  const win = (globalThis as { window?: HostWindow }).window;
+  return win && typeof win.open === 'function' ? win : undefined;
+}
+
+/** A message as `popupNext` hands it over; data JSON cannot hold is `null`. */
+function messageText(origin: string, data: unknown): string {
+  let json: unknown = null;
+  try {
+    json = data === undefined ? null : JSON.parse(JSON.stringify(data));
+  } catch {
+    json = null;
+  }
+  return JSON.stringify({ kind: 'message', origin, data: json });
+}
+
+/** Shows `url` in a new tab, with no way back to this page (`noopener`). */
+export function browserOpen(url: string): boolean {
+  const win = host();
+  if (!win?.open) return false;
+  try {
+    win.open(url, '_blank', 'noopener,noreferrer');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Opens an empty popup named `name`, centred over the page: its handle, or -1 when blocked. */
+export function popupOpen(name: string, width: number, height: number): number {
+  const win = host();
+  if (!win?.open) return -1;
+  const left = Math.round((win.screenX ?? 0) + ((win.outerWidth ?? 0) - width) / 2);
+  const top = Math.round((win.screenY ?? 0) + ((win.outerHeight ?? 0) - height) / 2);
+  const features = `popup=yes,width=${width},height=${height},left=${left},top=${top},menubar=no,toolbar=no,location=no,status=no`;
+  let opened: Win | null = null;
+  try {
+    opened = win.open('', name, features);
+  } catch {
+    opened = null;
+  }
+  if (!opened) return -1;
+  const id = nextId++;
+  const popup: Popup = {
+    win: opened,
+    queue: [],
+    wake: undefined,
+    // Only the window this page opened: another window's message is not this popup's.
+    listener: (event) => {
+      if (event.source !== (opened as unknown)) return;
+      popup.queue.push(messageText(event.origin, event.data));
+      popup.wake?.();
+    },
+  };
+  win.addEventListener?.('message', popup.listener);
+  popups.set(id, popup);
+  return id;
+}
+
+export function popupNavigate(id: number, url: string): boolean {
+  const popup = popups.get(id);
+  if (!popup || popup.win.closed) return false;
+  try {
+    popup.win.location.href = url;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function popupClose(id: number): void {
+  const popup = popups.get(id);
+  if (!popup) return;
+  try {
+    if (!popup.win.closed) popup.win.close();
+  } catch {}
+  popup.wake?.();
+}
+
+export function popupIsClosed(id: number): boolean {
+  const popup = popups.get(id);
+  if (!popup) return true;
+  try {
+    return popup.win.closed;
+  } catch {
+    return true;
+  }
+}
+
+function forget(id: number): void {
+  const popup = popups.get(id);
+  if (!popup) return;
+  host()?.removeEventListener?.('message', popup.listener);
+  popups.delete(id);
+}
+
+function cancellation(): Error {
+  const error = new Error('The task was cancelled');
+  error.name = 'CancellationError';
+  return error;
+}
+
+const CLOSED = JSON.stringify({ kind: 'closed' });
+
+/** The popup's next event: a message not read yet, the next one, or `closed` after the grace. */
+export function popupNext(id: number, signal: AbortSignal | undefined): Promise<string> {
+  const popup = popups.get(id);
+  if (!popup) return Promise.resolve(CLOSED);
+  const queued = popup.queue.shift();
+  if (queued !== undefined) return Promise.resolve(queued);
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(cancellation());
+      return;
+    }
+    let grace: ReturnType<typeof setTimeout> | undefined;
+    const done = () => {
+      clearInterval(poll);
+      if (grace !== undefined) clearTimeout(grace);
+      signal?.removeEventListener('abort', onAbort);
+      popup.wake = undefined;
+    };
+    const check = () => {
+      const next = popup.queue.shift();
+      if (next !== undefined) {
+        done();
+        resolve(next);
+        return;
+      }
+      if (grace === undefined && popupIsClosed(id)) {
+        grace = setTimeout(() => {
+          const late = popup.queue.shift();
+          done();
+          if (late !== undefined) {
+            resolve(late);
+            return;
+          }
+          forget(id);
+          resolve(CLOSED);
+        }, CLOSE_GRACE_MS);
+      }
+    };
+    const onAbort = () => {
+      done();
+      reject(cancellation());
+    };
+    const poll = setInterval(check, CLOSE_POLL_MS);
+    popup.wake = check;
+    signal?.addEventListener('abort', onAbort, { once: true });
+    check();
+  });
+}

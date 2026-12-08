@@ -306,6 +306,24 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/ColorPresetExterns.kt",
         include_str!("../runtime/android/so/oxy/bloom/std/ColorPresetExterns.kt"),
     ),
+    // AppLifecycle.bloom's: the app is in front while one of its activities is started.
+    (
+        "AppLifecycle",
+        "so/oxy/bloom/std/AppLifecycleExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/AppLifecycleExterns.kt"),
+    ),
+    // Browser.bloom's: a URL in a Custom Tab; no popups.
+    (
+        "Browser",
+        "so/oxy/bloom/std/BrowserExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/BrowserExterns.kt"),
+    ),
+    // SecureRandom.bloom's generator: java.security.SecureRandom.
+    (
+        "SecureRandom",
+        "so/oxy/bloom/std/SecureRandomExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/SecureRandomExterns.kt"),
+    ),
     (
         "Pasteboard",
         "so/oxy/bloom/std/PasteboardExterns.kt",
@@ -771,8 +789,9 @@ pub fn links_std(module: &str) -> bool {
 /// `Task`, `TaskGroup`, `AsyncStream` and `sleep(for:cancellation:)` are written in Bloom over the
 /// runtime's `TaskHandle` and `Channel` (`ConcurrencyExterns.kt`), so the module is compiled into an app
 /// that imports it, as `Storage` is, with no file of its own to add. `Validation` is Bloom through and
-/// through (no `extern` of its own): a `Validatable` struct's derived checks call it.
-const LINKED_BY_THE_BASE_RUNTIME: &[&str] = &["Concurrency", "Validation"];
+/// through (no `extern` of its own): a `Validatable` struct's derived checks call it. `QRCode` is Bloom through and
+/// through too (the encoder and `QRCodeView`).
+const LINKED_BY_THE_BASE_RUNTIME: &[&str] = &["Concurrency", "Validation", "QRCode"];
 
 /// Whether `program` compiles the standard library's `module` (`Dialogs`).
 fn compiles_std(program: &Program, module: &str) -> bool {

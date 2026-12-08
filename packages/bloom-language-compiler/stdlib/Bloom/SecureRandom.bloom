@@ -1,0 +1,98 @@
+// Bloom (I/O): random bytes and strings from the platform's cryptographically secure generator, for
+// secrets a server must not guess (a PKCE verifier, an OAuth `state`, a one-time token).
+//
+//     let verifier = SecureRandom.string(length: 64)          // RFC 7636's unreserved characters
+//     let state = SecureRandom.base64URL(byteCount: 32)        // 256 bits, 43 characters
+//     let token = SecureRandom.hex(byteCount: 32)              // 256 bits, 64 hex digits
+//
+// The web (and Bun or Node in a test) draws from `crypto.getRandomValues`, Android from
+// `java.security.SecureRandom`, iOS from `SecRandomCopyBytes`. There is no seed and no fallback to a
+// weaker generator: a platform without one stops with an error. Never use it where a repeatable
+// sequence is wanted (a test's fixture, a shuffle to replay).
+
+extern module "./secure-random" {
+  /// `count` bytes (each 0 to 255) from the platform's secure generator.
+  private func secureRandomBytes(_ count: Int) -> [Int]
+}
+
+/// The platform's cryptographically secure random generator.
+public struct SecureRandom {
+  /// RFC 3986's unreserved characters, `A-Z a-z 0-9 - . _ ~`: what a PKCE verifier (RFC 7636) is made of.
+  public static let unreserved = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+
+  /// `count` random bytes, each 0 to 255.
+  public static func bytes(_ count: Int) -> [Int] {
+    if count <= 0 {
+      return []
+    }
+    return secureRandomBytes(count)
+  }
+
+  /// `length` characters drawn uniformly from `alphabet` (its user-perceived characters): each
+  /// byte that would favour some characters is drawn again, so none is likelier than another.
+  public static func string(length: Int, alphabet: String = SecureRandom.unreserved) -> String {
+    let characters = alphabet.characters
+    let n = characters.count
+    if length <= 0 || n == 0 {
+      return ""
+    }
+    if n > 256 {
+      fatal("SecureRandom.string: an alphabet of more than 256 characters")
+    }
+    // The largest multiple of `n` that fits in a byte: bytes at or above it are drawn again.
+    let limit = 256 - 256 % n
+    var out: [String] = []
+    while out.count < length {
+      for byte in secureRandomBytes(length - out.count + 8) {
+        if byte < limit && out.count < length {
+          out.append(String(characters[byte % n]))
+        }
+      }
+    }
+    return out.joined(separator: "")
+  }
+
+  /// `byteCount` random bytes as lowercase hex (two digits each).
+  public static func hex(byteCount: Int) -> String {
+    let digits = "0123456789abcdef".characters
+    var out: [String] = []
+    for byte in SecureRandom.bytes(byteCount) {
+      out.append(String(digits[byte >> 4]))
+      out.append(String(digits[byte & 15]))
+    }
+    return out.joined(separator: "")
+  }
+
+  /// `byteCount` random bytes as base64url without padding (RFC 4648 section 5): 32 bytes are
+  /// 43 characters.
+  public static func base64URL(byteCount: Int) -> String {
+    base64URLEncoded(SecureRandom.bytes(byteCount))
+  }
+}
+
+/// `bytes` (each 0 to 255) as base64url without padding (RFC 4648 section 5).
+public func base64URLEncoded(_ bytes: [Int]) -> String {
+  let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_".characters
+  var out: [String] = []
+  var i = 0
+  while i + 2 < bytes.count {
+    let n = (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2]
+    out.append(String(alphabet[(n >> 18) & 63]))
+    out.append(String(alphabet[(n >> 12) & 63]))
+    out.append(String(alphabet[(n >> 6) & 63]))
+    out.append(String(alphabet[n & 63]))
+    i += 3
+  }
+  let rest = bytes.count - i
+  if rest == 1 {
+    let n = bytes[i] << 16
+    out.append(String(alphabet[(n >> 18) & 63]))
+    out.append(String(alphabet[(n >> 12) & 63]))
+  } else if rest == 2 {
+    let n = (bytes[i] << 16) | (bytes[i + 1] << 8)
+    out.append(String(alphabet[(n >> 18) & 63]))
+    out.append(String(alphabet[(n >> 12) & 63]))
+    out.append(String(alphabet[(n >> 6) & 63]))
+  }
+  return out.joined(separator: "")
+}

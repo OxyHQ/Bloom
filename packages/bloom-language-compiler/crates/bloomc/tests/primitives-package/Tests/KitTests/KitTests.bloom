@@ -1,0 +1,54 @@
+import Kit
+
+test("a verifier is 64 unreserved characters, different each time") {
+  let a = verifier()
+  #expect(a.count == 64)
+  #expect(a != verifier())
+  for ch in a.characters { #expect(SecureRandom.unreserved.contains(ch)) }
+}
+test("hex and base64url have their lengths") {
+  #expect(token().count == 64)
+  #expect(state().count == 43)
+  #expect(digits(12).count == 12)
+}
+test("bytes are 0 to 255") {
+  let b = bytes(300)
+  #expect(b.count == 300)
+  for x in b { #expect(x >= 0 && x <= 255) }
+  #expect(bytes(0).count == 0)
+}
+test("base64url of known bytes") {
+  #expect(encoded([]) == "")
+  #expect(encoded([102]) == "Zg")
+  #expect(encoded([102, 111]) == "Zm8")
+  #expect(encoded([102, 111, 111]) == "Zm9v")
+  #expect(encoded([251, 255, 191]) == "-_-_")
+}
+test("raw storage round trip") {
+  #expect(rawRoundTrip() == "{\"a\":1} none")
+}
+test("withTimeout") {
+  #expect(await fast() == "done")
+  let s = await slow()
+  #expect(s == "timeout 30")
+  #expect(await ignoring() == "timeout")
+  #expect(await failing() == "failed 7")
+}
+test("qr") {
+  #expect(qrSize("HELLO") == 21)
+  #expect(qrSize("") == 21)
+}
+test("a program with no document is in front, and its observer stops") {
+  #expect(foreground())
+  #expect(lifecycleStops())
+}
+test("with no window there is no popup and no browser") {
+  #expect(noPopup())
+  #expect(!noBrowser())
+}
+test("a QR code's finder patterns") {
+  #expect(qrDark("HELLO", 0, 0))
+  #expect(qrDark("HELLO", 0, 20))
+  #expect(qrDark("HELLO", 20, 0))
+  #expect(!qrDark("HELLO", 1, 1))
+}

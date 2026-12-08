@@ -8,7 +8,7 @@ import { nativeStorageModule } from './native-storage';
 
 // ---- storage ------------------------------------------------------------------
 
-/** Where a store's strings live: `kv` (`KeyValueStore`), `secure` (`SecureStore`), `file` (`FileStore`). */
+/** Where a store's strings live: `kv` (`KeyValueStore`), `secure` (`SecureStore`), `file` (`FileStore`), `raw` (`RawLocalStorage`). */
 export type StorageBackend = {
   get(name: string, key: string): string | undefined;
   set(name: string, key: string, value: string | undefined): void;
@@ -260,10 +260,60 @@ export function setStorageBackend(kind: string, backend: StorageBackend): void {
   backends[kind] = backend;
 }
 
+/**
+ * `raw` (`RawLocalStorage`): `localStorage` under each key exactly as given, the store's name
+ * ignored, so a key is shared with the origin's other code. Reaching `localStorage` can throw (a
+ * sandboxed frame's `SecurityError`), and so can a write (the quota): then the value stays in memory.
+ */
+function rawWebStorage(): StorageBackend | undefined {
+  let ls: Storage | undefined;
+  try {
+    ls = (globalThis as { localStorage?: Storage }).localStorage;
+  } catch {
+    return undefined;
+  }
+  if (!ls) return undefined;
+  const store = ls;
+  const kept = new Map<string, string | undefined>();
+  return {
+    get: (_name, key) => {
+      if (kept.has(key)) return kept.get(key);
+      try {
+        return store.getItem(key) ?? undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    set: (_name, key, value) => {
+      try {
+        if (value === undefined) store.removeItem(key);
+        else store.setItem(key, value);
+        kept.delete(key);
+      } catch {
+        kept.set(key, value);
+      }
+    },
+    keys: () => {
+      const out: string[] = [];
+      try {
+        for (let i = 0; i < store.length; i++) {
+          const k = store.key(i);
+          if (k !== null) out.push(k);
+        }
+      } catch {}
+      return out;
+    },
+  };
+}
+
 function backend(kind: string): StorageBackend {
   let found = backends[kind];
   if (!found) {
-    found = webStorage(`bloom.${kind}`) ?? nativeStorage(kind) ?? memoryStorage();
+    // Off the web `raw` is the key-value store under the name it is given (`bloom.raw`).
+    found =
+      kind === 'raw'
+        ? (rawWebStorage() ?? backend('kv'))
+        : (webStorage(`bloom.${kind}`) ?? nativeStorage(kind) ?? memoryStorage());
     backends[kind] = found;
   }
   return found;

@@ -999,6 +999,13 @@ Bloom's own native module, `BloomStorage` (Kotlin on Android; Swift on iOS with 
 `bloom build --with-expo` keeps them in the Expo modules it lists instead
 (`expo-sqlite`, `expo-secure-store`, `expo-file-system`). Tests keep values in memory.
 
+Each store keeps its keys under its own namespace (`bloom.kv:<name>:<key>` in `localStorage`).
+`RawLocalStorage` is the one way around it, for a key other code of the same web origin owns:
+
+```swift
+let session = RawLocalStorage.string("oxy.auth.v1")     // what a React app on the origin wrote
+```
+
 ### `struct KeyValueStore: Equatable`
 
 Small values that persist across launches: preferences, drafts, caches.
@@ -1016,6 +1023,14 @@ Secrets (tokens, keys): the platform's keychain or keystore where it has one.
 Larger values (documents, caches of responses), by path within the app's storage.
 
 - `let name: String`
+
+### `struct RawLocalStorage`
+
+The web's `localStorage` itself: each value under exactly the key given, with none of the stores' `bloom.<kind>:<name>:` namespace, so a Bloom page reads and writes a key that other code of the same origin also uses (a React app's session, `oxy.auth.v1`, while both run on one origin). It is raw on purpose: every script of the origin reads these keys and may overwrite them, so prefer a `KeyValueStore` or a `SecureStore` for the app's own values. Off the web no other code shares the keys: Android and iOS keep them in the app's key-value store (`KeyValueStore(name: "bloom.raw")`), and tests in memory. A browser that refuses storage (a sandboxed frame) keeps them in memory too.
+
+- `static func string(_ key: String) -> String?`: The value at exactly `key`, or `none`.
+- `static func set(_ value: String, for key: String)`: Stores `value` at exactly `key`.
+- `static func remove(_ key: String)`: Removes `key`.
 
 ### `extension KeyValueStore`
 
@@ -1166,6 +1181,159 @@ React Native without Bloom's native layer hands its own clipboard to
 ### `final class Pasteboard`
 
 The system's pasteboard, written and read as text.
+
+## SecureRandom
+
+Bloom (I/O): random bytes and strings from the platform's cryptographically secure generator, for
+secrets a server must not guess (a PKCE verifier, an OAuth `state`, a one-time token).
+
+```swift
+let verifier = SecureRandom.string(length: 64)          // RFC 7636's unreserved characters
+let state = SecureRandom.base64URL(byteCount: 32)        // 256 bits, 43 characters
+let token = SecureRandom.hex(byteCount: 32)              // 256 bits, 64 hex digits
+
+```
+
+The web (and Bun or Node in a test) draws from `crypto.getRandomValues`, Android from
+`java.security.SecureRandom`, iOS from `SecRandomCopyBytes`. There is no seed and no fallback to a
+weaker generator: a platform without one stops with an error. Never use it where a repeatable
+sequence is wanted (a test's fixture, a shuffle to replay).
+
+### `struct SecureRandom`
+
+The platform's cryptographically secure random generator.
+
+- `static let unreserved`: RFC 3986's unreserved characters, `A-Z a-z 0-9 - . _ ~`: what a PKCE verifier (RFC 7636) is made of.
+- `static func bytes(_ count: Int) -> [Int]`: `count` random bytes, each 0 to 255.
+- `static func string(length: Int, alphabet: String = SecureRandom.unreserved) -> String`: `length` characters drawn uniformly from `alphabet` (its user-perceived characters): each byte that would favour some characters is drawn again, so none is likelier than another.
+- `static func hex(byteCount: Int) -> String`: `byteCount` random bytes as lowercase hex (two digits each).
+- `static func base64URL(byteCount: Int) -> String`: `byteCount` random bytes as base64url without padding (RFC 4648 section 5): 32 bytes are 43 characters.
+
+### `func base64URLEncoded(_ bytes: [Int]) -> String`
+
+`bytes` (each 0 to 255) as base64url without padding (RFC 4648 section 5).
+
+## QRCode
+
+Bloom (UI): a QR code of a text, and the view that draws it.
+
+```swift
+if let code = QRCode.encode("https://auth.oxy.so/device?user_code=ABCD-1234") {
+  QRCodeView(code: code, moduleSize: 4)
+}
+
+```
+
+Pure Bloom, the same modules on every platform. It follows ISO/IEC 18004 as `bloom run go`'s
+encoder does (crates/bloomc/src/qr.rs): the text's UTF-8 bytes in byte mode, the smallest of the
+40 versions that holds them at the chosen error correction, the data and its Reed-Solomon
+codewords interleaved by block, placed in the zigzag around the function patterns, the mask of the
+lowest penalty, then the format (and, from version 7, version) information. A text too long for
+version 40 has no code. The view draws each module as a box in rows of boxes (flow layout only),
+black on white whatever the theme, with the four-module quiet zone a scanner needs.
+
+### `enum QRErrorCorrection`
+
+How much of a code may be damaged and still read: about 7 %, 15 %, 25 % or 30 % of it. More correction makes a larger code for the same text.
+
+- `case low`
+- `case medium`
+- `case quartile`
+- `case high`
+
+### `struct QRCode: Equatable`
+
+A QR code's modules, row by row.
+
+- `let size: Int`: Modules per side (21 for version 1, 4 more for each version after it).
+- `let modules: [[Bool]]`: `modules[row][column]`, `true` for a dark module.
+- `func isDark(row: Int, column: Int) -> Bool`: Whether the module at `row`, `column` is dark (`false` outside the code).
+- `static func encode(_ text: String, correction: QRErrorCorrection = .medium) -> QRCode?`: The code of `text` (its UTF-8 bytes) at `correction`, or `none` when it does not fit version 40.
+
+### `struct QRCodeView: View`
+
+A `QRCode` drawn as rows of square modules, `moduleSize` points each, black on white with a quiet zone of four modules around it.
+
+- `let code: QRCode`
+- `var moduleSize: Double`
+- `var body: some View`
+
+## AppLifecycle
+
+Bloom (app): whether the app is in front of the person, and the moment it comes back (a browser tab
+shown again, the app returned to from another), for work that must catch up then: a token to
+refresh, a list to reload, a timer that slept.
+
+```swift
+.task {
+  let stop = AppLifecycle.onForeground { _ = Task.run { _ in await account.refreshIfDue() } }
+  defer { stop() }
+  await Task.cancellation
+}
+
+```
+
+The web reads the page's visibility (`document.visibilityState`, its `visibilitychange`), Android
+whether one of the app's activities is started (the application's activity callbacks). A program
+with neither (a test, a server) is always in front and never changes.
+
+### `struct AppLifecycle`
+
+The app's place in front of the person.
+
+- `static var isForeground: Bool`: Whether the app is in front now (the web: its page is visible).
+- `static func onChange(_ action: (Bool) -> Void) -> () -> Void`: Calls `action` with `true` each time the app comes to the front and `false` each time it leaves it, from now on (not for the state it is in now); returns the call that stops it.
+- `static func onForeground(_ action: () -> Void) -> () -> Void`: Calls `action` each time the app comes back to the front, from now on; returns the call that stops it.
+
+## Browser
+
+Bloom (I/O): pages outside the app. `Browser.open` shows a URL in the browser; on the web a
+`PopupWindow` is a small window this page opens from a press and hears back from, as a sign-in
+bridge or an OAuth consent screen does: its `postMessage`s, and its closing.
+
+```swift
+Button("Sign in") {
+  // Synchronously in the press: a browser blocks a window opened later.
+  guard let popup = PopupWindow.open(name: "sign-in", width: 480, height: 640) else { return }
+  _ = Task.run { signal in
+    defer { popup.close() }
+    _ = popup.navigate(to: try await signInURL())
+    while true {
+      switch try await popup.next(cancellation: signal) {
+      case .message(let origin, let data):
+        if origin == "https://auth.example.com" { return handle(data) }
+      case .closed:
+        return
+      }
+    }
+  }
+}
+
+```
+
+Only messages the popup itself posts reach `next` (another window's never do); their `origin` is
+the page's that posted them, to check against the one expected. A popup that closes is `.closed`
+once the messages it posted before closing were read (a page posts and then closes). Android opens
+a URL in a Custom Tab (the browser, where there is none) and has no popups: `PopupWindow.open` is
+`none` there, as it is wherever a browser blocks it, so the caller takes another way. iOS is not
+written yet.
+
+### `struct Browser`
+
+The system's browser.
+
+- `static func open(_ url: URL) -> Bool`: Shows `url` outside the app: a new tab on the web, a Custom Tab (or the browser) on Android. False when there is nothing to show it in.
+
+### `enum PopupEvent`
+
+What a popup did: posted this page a message, or closed.
+
+- `case message(origin: String, data: JSONValue)`: A `postMessage` of the popup: the posting page's origin and the message, read as JSON (a message JSON cannot hold is `JSONValue.null`).
+- `case closed`: The popup closed (the person closed it, or its page did), after its last message.
+
+### `final class PopupWindow`
+
+A window this page opened (the web only).
 
 ## PasteboardNative
 
@@ -1391,6 +1559,14 @@ Work that outlives a view starts with `Task.run`:
 ```swift
 let upload = Task.run { signal in try await api.perform(.post, "media", json: body, cancellation: signal) }
 upload.cancel()
+
+```
+
+A deadline is `withTimeout`: the work's result, or a `TimeoutError` once the time is up first (the
+work is then cancelled, and its result, should it still come, dropped):
+
+```swift
+let outcome = try await withTimeout(.seconds(12)) { signal in await boot(cancellation: signal) }
 ```
 
 ### `typealias TaskSignal`
@@ -1416,6 +1592,16 @@ Waits `duration`; throws a cancellation when `cancellation` fires first.
 ### `func isCancelled(_ error: Error) -> Bool`
 
 Whether `error` is a task's cancellation (not a failure to report).
+
+### `struct TimeoutError: Error, Equatable`
+
+What `withTimeout` throws when its deadline passes before the work ends.
+
+- `let duration: Duration`: The deadline that passed.
+
+### `func withTimeout<T>(_ duration: Duration, _ work: (TaskSignal) async throws -> T) async throws -> T`
+
+`work`'s result, or a `TimeoutError` once `duration` has passed first. At the deadline `work`'s signal fires (it is cancelled, as `Task.cancel()` does) and its result, should it still come, is dropped: the caller goes on at once, even when the work ignores its signal. What `work` throws before the deadline reaches the caller.
 
 ### `struct Task<Success>`
 

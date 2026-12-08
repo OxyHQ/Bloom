@@ -153,6 +153,49 @@ public func sleep(for duration: Duration, cancellation: TaskSignal? = nil) async
   }
 }
 
+/// What `withTimeout` throws when its deadline passes before the work ends.
+public struct TimeoutError: Error, Equatable, Sendable {
+  /// The deadline that passed.
+  public let duration: Duration
+
+  public init(duration: Duration) { self.duration = duration }
+}
+
+/// `work`'s result, or a `TimeoutError` once `duration` has passed first: the work is then
+/// cancelled and its result dropped, and the caller goes on at once.
+public func withTimeout<T: Sendable>(_ duration: Duration, _ work: sending @escaping @isolated(any) (TaskSignal) async throws -> T) async throws -> T {
+  let task = Task<T, any Error>.run(work)
+  let outcome = Locked<Result<T, any Error>?>(nil)
+  let timer = Task {
+    try? await Task.sleep(for: duration < .zero ? .zero : duration)
+    if outcome.withLock({ $0 == nil }) { task.cancel() }
+  }
+  defer { timer.cancel() }
+  return try await withTaskCancellationHandler {
+    let finished = Task { () -> Result<T, any Error> in
+      do { return .success(try await task.value) } catch { return .failure(error) }
+    }
+    let race = await withTaskGroup(of: Result<T, any Error>?.self) { group in
+      group.addTask { await finished.value }
+      group.addTask {
+        try? await Task.sleep(for: duration < .zero ? .zero : duration)
+        return nil
+      }
+      let first = await group.next() ?? nil
+      group.cancelAll()
+      return first
+    }
+    guard let result = race else {
+      task.cancel()
+      throw TimeoutError(duration: duration)
+    }
+    outcome.withLock { $0 = result }
+    return try result.get()
+  } onCancel: {
+    task.cancel()
+  }
+}
+
 /// Whether `error` is a task's cancellation (not a failure to report): Swift's
 /// `CancellationError`, or a cancelled URL request.
 public func isCancelled(_ error: any Error) -> Bool {

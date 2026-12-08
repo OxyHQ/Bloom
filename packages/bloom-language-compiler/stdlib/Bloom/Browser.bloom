@@ -1,0 +1,94 @@
+// Bloom (I/O): pages outside the app. `Browser.open` shows a URL in the browser; on the web a
+// `PopupWindow` is a small window this page opens from a press and hears back from, as a sign-in
+// bridge or an OAuth consent screen does: its `postMessage`s, and its closing.
+//
+//     Button("Sign in") {
+//       // Synchronously in the press: a browser blocks a window opened later.
+//       guard let popup = PopupWindow.open(name: "sign-in", width: 480, height: 640) else { return }
+//       _ = Task.run { signal in
+//         defer { popup.close() }
+//         _ = popup.navigate(to: try await signInURL())
+//         while true {
+//           switch try await popup.next(cancellation: signal) {
+//           case .message(let origin, let data):
+//             if origin == "https://auth.example.com" { return handle(data) }
+//           case .closed:
+//             return
+//           }
+//         }
+//       }
+//     }
+//
+// Only messages the popup itself posts reach `next` (another window's never do); their `origin` is
+// the page's that posted them, to check against the one expected. A popup that closes is `.closed`
+// once the messages it posted before closing were read (a page posts and then closes). Android opens
+// a URL in a Custom Tab (the browser, where there is none) and has no popups: `PopupWindow.open` is
+// `none` there, as it is wherever a browser blocks it, so the caller takes another way. iOS is not
+// written yet.
+
+extern module "./browser-window" {
+  private func browserOpen(_ url: String) -> Bool
+  private func popupOpen(_ name: String, _ width: Int, _ height: Int) -> Int
+  private func popupNavigate(_ id: Int, _ url: String) -> Bool
+  private func popupClose(_ id: Int)
+  private func popupIsClosed(_ id: Int) -> Bool
+  /// The next event as JSON: `{"kind":"message","origin":…,"data":…}` or `{"kind":"closed"}`.
+  private func popupNext(_ id: Int, _ signal: TaskSignal?) async throws -> String
+}
+
+/// The system's browser.
+public struct Browser {
+  /// Shows `url` outside the app: a new tab on the web, a Custom Tab (or the browser) on Android.
+  /// False when there is nothing to show it in.
+  public static func open(_ url: URL) -> Bool { browserOpen(url.absoluteString) }
+}
+
+/// What a popup did: posted this page a message, or closed.
+public enum PopupEvent {
+  /// A `postMessage` of the popup: the posting page's origin and the message, read as JSON (a
+  /// message JSON cannot hold is `JSONValue.null`).
+  case message(origin: String, data: JSONValue)
+  /// The popup closed (the person closed it, or its page did), after its last message.
+  case closed
+}
+
+/// A window this page opened (the web only).
+public final class PopupWindow {
+  let id: Int
+
+  init(id: Int) {
+    self.id = id
+  }
+
+  /// Opens an empty window named `name`, `width` by `height` and centred over the page, to
+  /// `navigate` once its URL is known. Call it synchronously from a press: a browser blocks a window
+  /// opened later, or with no press. `none` when it is blocked, or off the web. A window of the same
+  /// name already open is reused.
+  public static func open(name: String, width: Int, height: Int) -> PopupWindow? {
+    let id = popupOpen(name, width, height)
+    if id < 0 {
+      return none
+    }
+    return PopupWindow(id: id)
+  }
+
+  /// Sends the window to `url`; false when it is closed.
+  public func navigate(to url: URL) -> Bool { popupNavigate(self.id, url.absoluteString) }
+
+  /// Closes the window (nothing when it already is); `next` then answers `.closed`.
+  public func close() { popupClose(self.id) }
+
+  /// Whether the window is closed.
+  public var isClosed: Bool { popupIsClosed(self.id) }
+
+  /// The window's next event: a message it posted that was not read yet, else the next one it posts,
+  /// or `.closed`. Throws a cancellation when `cancellation` fires first (a `withTimeout`'s deadline).
+  public func next(cancellation: TaskSignal? = none) async throws -> PopupEvent {
+    let text = try await popupNext(self.id, cancellation)
+    let event = try JSON.decode(JSONValue.self, from: text).object ?? [:]
+    if event["kind"]?.string == "message" {
+      return .message(origin: event["origin"]?.string ?? "", data: event["data"] ?? JSONValue.null)
+    }
+    return .closed
+  }
+}

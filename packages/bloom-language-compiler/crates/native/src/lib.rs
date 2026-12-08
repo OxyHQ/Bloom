@@ -619,6 +619,10 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("Time", &["Core", "Localization"]),
     ("Localization", &["Core"]),
     ("Validation", &["JSON", "Core", "Localization", "Regex", "URL"]),
+    ("SecureRandom", &["Core"]),
+    ("QRCode", &["Core"]),
+    ("AppLifecycle", &["Core"]),
+    ("Browser", &["Core", "JSON", "URL", "Concurrency"]),
 ];
 
 /// `std` and the standard library modules they depend on, in a stable order.

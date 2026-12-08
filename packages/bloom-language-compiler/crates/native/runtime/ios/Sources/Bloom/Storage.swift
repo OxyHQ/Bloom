@@ -129,6 +129,21 @@ public struct SecureStore: Equatable, Hashable, Sendable {
   public func remove(_ key: String) { BloomStorage.backend("secure").set(name, key, nil) }
 }
 
+/// The web's `localStorage` under each key exactly as given (Storage.bloom's `RawLocalStorage`): iOS
+/// shares it with no other code, so it is the app's key-value store named `bloom.raw`.
+public enum RawLocalStorage {
+  private static let store = KeyValueStore(name: "bloom.raw")
+
+  /// The value at exactly `key`, or `none`.
+  public static func string(_ key: String) -> String? { store.string(key) }
+
+  /// Stores `value` at exactly `key`.
+  public static func set(_ value: String, for key: String) { store.set(value, for: key) }
+
+  /// Removes `key`.
+  public static func remove(_ key: String) { store.remove(key) }
+}
+
 /// Larger values (documents, caches of responses), by path within the app's storage.
 public struct FileStore: Equatable, Hashable, Sendable {
   public let name: String

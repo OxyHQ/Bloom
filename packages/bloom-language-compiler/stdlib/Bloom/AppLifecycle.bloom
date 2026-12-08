@@ -1,0 +1,39 @@
+// Bloom (app): whether the app is in front of the person, and the moment it comes back (a browser tab
+// shown again, the app returned to from another), for work that must catch up then: a token to
+// refresh, a list to reload, a timer that slept.
+//
+//     .task {
+//       let stop = AppLifecycle.onForeground { _ = Task.run { _ in await account.refreshIfDue() } }
+//       defer { stop() }
+//       await Task.cancellation
+//     }
+//
+// The web reads the page's visibility (`document.visibilityState`, its `visibilitychange`), Android
+// whether one of the app's activities is started (the application's activity callbacks). A program
+// with neither (a test, a server) is always in front and never changes.
+
+extern module "./app-lifecycle" {
+  private func appIsForeground() -> Bool
+  private func observeAppForeground(_ onChange: (Bool) -> Void) -> () -> Void
+}
+
+/// The app's place in front of the person.
+public struct AppLifecycle {
+  /// Whether the app is in front now (the web: its page is visible).
+  public static var isForeground: Bool { appIsForeground() }
+
+  /// Calls `action` with `true` each time the app comes to the front and `false` each time it leaves
+  /// it, from now on (not for the state it is in now); returns the call that stops it.
+  public static func onChange(_ action: (Bool) -> Void) -> () -> Void {
+    observeAppForeground(action)
+  }
+
+  /// Calls `action` each time the app comes back to the front, from now on; returns the call that stops it.
+  public static func onForeground(_ action: () -> Void) -> () -> Void {
+    observeAppForeground { front in
+      if front {
+        action()
+      }
+    }
+  }
+}

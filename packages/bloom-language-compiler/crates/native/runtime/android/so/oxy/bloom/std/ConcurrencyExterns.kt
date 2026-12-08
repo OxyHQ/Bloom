@@ -37,7 +37,7 @@ class Pending<T> internal constructor(internal val deferred: Deferred<T>) {
 }
 
 /** Work started by `Task.run`: its signal, its result to come, and its cancellation. */
-class TaskHandle<T> internal constructor(val signal: TaskSignal, private val deferred: Deferred<T>) {
+class TaskHandle<T> internal constructor(val signal: TaskSignal, internal val deferred: Deferred<T>) {
   val value: Pending<T> get() = Pending(deferred)
 
   fun cancel() {
@@ -87,6 +87,13 @@ internal fun <T> spawn(work: suspend (TaskSignal) -> T): TaskHandle<T> {
   val signal = TaskSignal()
   return TaskHandle(signal, bloomTasks.async { work(signal) })
 }
+
+/** Whether [handle] ends (with a value, a throw or a cancellation) within [ms]: `withTimeout`'s race. */
+internal suspend fun <T> settlesWithin(ms: Double, handle: TaskHandle<T>): Boolean =
+  kotlinx.coroutines.withTimeoutOrNull(ms.toLong().coerceAtLeast(0L)) {
+    handle.deferred.join()
+    true
+  } ?: false
 
 internal suspend fun <T> awaitAll(values: List<Pending<T>>): List<T> = values.map { it.deferred }.let { kotlinx.coroutines.awaitAll(*it.toTypedArray()) }
 

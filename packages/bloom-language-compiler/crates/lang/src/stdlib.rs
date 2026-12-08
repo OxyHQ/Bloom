@@ -29,6 +29,11 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("ColorPresets.bloom", include_str!("../../../stdlib/Bloom/ColorPresets.bloom")),
     ("Appearance.bloom", include_str!("../../../stdlib/Bloom/Appearance.bloom")),
     ("Pasteboard.bloom", include_str!("../../../stdlib/Bloom/Pasteboard.bloom")),
+    ("SecureRandom.bloom", include_str!("../../../stdlib/Bloom/SecureRandom.bloom")),
+    // A QR code's modules and the view that draws them, pure Bloom (`QRCode`, `QRCodeView`).
+    ("QRCode.bloom", include_str!("../../../stdlib/Bloom/QRCode.bloom")),
+    ("AppLifecycle.bloom", include_str!("../../../stdlib/Bloom/AppLifecycle.bloom")),
+    ("Browser.bloom", include_str!("../../../stdlib/Bloom/Browser.bloom")),
     // `Pasteboard`'s native interface, which no module imports (`system-clipboard.ts` calls its
     // bridge), so a web build carries no TurboModule.
     ("PasteboardNative.bloom", include_str!("../../../stdlib/Bloom/PasteboardNative.bloom")),
@@ -71,6 +76,11 @@ pub const SOURCES: &[(&str, &str)] = &[
     // standard library file that needs it.
     ("locale-hook.ts", include_str!("../../../stdlib/Bloom/locale-hook.ts")),
     ("stores.ts", include_str!("../../../stdlib/Bloom/stores.ts")),
+    // `SecureRandom`'s generator, `crypto.getRandomValues` (no React).
+    ("secure-random.ts", include_str!("../../../stdlib/Bloom/secure-random.ts")),
+    // `AppLifecycle`'s page visibility, and `Browser`'s `window.open` and popup messages (no React).
+    ("app-lifecycle.ts", include_str!("../../../stdlib/Bloom/app-lifecycle.ts")),
+    ("browser-window.ts", include_str!("../../../stdlib/Bloom/browser-window.ts")),
     // Its native store modules, a file of their own so that the web's (`.web.ts`) requires none.
     ("native-storage.ts", include_str!("../../../stdlib/Bloom/native-storage.ts")),
     ("native-storage.web.ts", include_str!("../../../stdlib/Bloom/native-storage.web.ts")),
