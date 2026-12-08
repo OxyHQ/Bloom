@@ -5730,6 +5730,12 @@ body:has(> #root > .bl-chat-shell) {
 .bl-button-group > .bl-button::after {
   display: none;
 }
+/* A labelled segment (not a circle, not a glyph alone) is its content and 12 on each side, as the original group's segment and the Kotlin runtime's
+   (`ChromeButton`) are: no label inset on top of it. */
+.bl-button-group > .bl-button:has(> .bl-button-label > .bl-text):not(.bl-shape-circle, .bl-button-icon-only) {
+  padding-inline: 12px;
+  --bl-btn-label-pad: 0px;
+}
 .bl-button-group > * + * {
   position: relative;
 }
