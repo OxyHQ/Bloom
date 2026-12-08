@@ -154,6 +154,41 @@ fn split_top(text: &str) -> Vec<String> {
     parts
 }
 
+/// The string literals of `text` that start in `from..to`, each as its quotes' offsets; one
+/// with an interpolation (`\\(`, `${`) is no literal and left out, and so are comments.
+pub fn string_literals(text: &str, from: usize, to: usize) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() && i < to {
+        match bytes[i] {
+            b'/' if bytes.get(i + 1) == Some(&b'/') => {
+                i = text[i..].find('\n').map_or(bytes.len(), |n| i + n);
+            }
+            b'"' => {
+                let open = i;
+                let mut j = i + 1;
+                let mut interpolated = false;
+                while j < bytes.len() && bytes[j] != b'"' && bytes[j] != b'\n' {
+                    if bytes[j] == b'\\' {
+                        interpolated |= bytes.get(j + 1) == Some(&b'(');
+                        j += 1;
+                    } else if bytes[j] == b'$' && bytes.get(j + 1) == Some(&b'{') {
+                        interpolated = true;
+                    }
+                    j += 1;
+                }
+                if j < bytes.len() && bytes[j] == b'"' && !interpolated && open >= from {
+                    out.push((open, j));
+                }
+                i = j + 1;
+            }
+            _ => i += 1,
+        }
+    }
+    out
+}
+
 /// The `///` doc comment written above the line that holds `at`, its markers and one space
 /// taken off each line (an attribute line between, `@MainActor`, is passed over).
 pub fn doc_comment(text: &str, at: u32) -> Option<String> {

@@ -54,6 +54,7 @@ test('activation registers every command and, with a compiler, the language feat
       'codeActions',
       'formatting',
       'color',
+      'inlayHints',
     ])
       assert.ok(kinds.has(kind), `${kind} is registered`);
     // The routes view: one app, its routes at the top, each with its address and file.

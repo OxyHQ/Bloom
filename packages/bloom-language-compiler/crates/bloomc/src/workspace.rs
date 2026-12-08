@@ -48,10 +48,38 @@ pub fn assets(root: &Path) -> Vec<(String, String)> {
     found.into_iter().collect()
 }
 
+/// A catalog: its locale, its file and its flat keys with their text.
+pub type Catalog = (String, PathBuf, BTreeMap<String, String>);
+
+/// [`catalogs`], read again only when a catalog file changed (an editor asks on every scroll).
+pub fn catalogs_cached(root: &Path) -> std::rc::Rc<Vec<Catalog>> {
+    type Cached = (Vec<(PathBuf, Option<std::time::SystemTime>, u64)>, std::rc::Rc<Vec<Catalog>>);
+    thread_local! {
+        static CACHE: std::cell::RefCell<BTreeMap<PathBuf, Cached>> = const { std::cell::RefCell::new(BTreeMap::new()) };
+    }
+    let stamps: Vec<(PathBuf, Option<std::time::SystemTime>, u64)> = bloom_lang::i18n::catalog_paths(root)
+        .into_iter()
+        .map(|path| {
+            let meta = std::fs::metadata(&path).ok();
+            let modified = meta.as_ref().and_then(|m| m.modified().ok());
+            let len = meta.map_or(0, |m| m.len());
+            (path, modified, len)
+        })
+        .collect();
+    if let Some(found) =
+        CACHE.with(|c| c.borrow().get(root).filter(|(s, _)| *s == stamps).map(|(_, v)| v.clone()))
+    {
+        return found;
+    }
+    let read = std::rc::Rc::new(catalogs(root));
+    CACHE.with(|c| c.borrow_mut().insert(root.to_path_buf(), (stamps, read.clone())));
+    read
+}
+
 /// A package's catalogs: each locale and its flat keys with their text (a plural key's `other`
 /// form), the base locale (`en`, else the first) first.
-pub fn catalogs(root: &Path) -> Vec<(String, PathBuf, BTreeMap<String, String>)> {
-    let mut out: Vec<(String, PathBuf, BTreeMap<String, String>)> = bloom_lang::i18n::catalog_files(root)
+pub fn catalogs(root: &Path) -> Vec<Catalog> {
+    let mut out: Vec<Catalog> = bloom_lang::i18n::catalog_files(root)
         .into_iter()
         .map(|file| {
             let mut keys = BTreeMap::new();

@@ -185,6 +185,7 @@ impl Server {
             }
             "textDocument/codeAction" => vec![response(id, self.code_actions(&uri, params.get("range")))],
             "textDocument/documentColor" => vec![response(id, self.colours(&uri))],
+            "textDocument/inlayHint" => vec![response(id, self.inlay_hints(&uri, params.get("range")))],
             // A swatch's colour is its role's: the picker offers the role as written.
             "textDocument/colorPresentation" => {
                 let label = self
@@ -652,6 +653,59 @@ impl Server {
         Value::Array(out)
     }
 
+    /// Each string key of the package's catalogs written in `range` (`String(localized: "home.title")`,
+    /// `Text("home.title")`): its text in the base locale after it, every locale's in its tooltip,
+    /// the ones that miss it named.
+    fn inlay_hints(&self, uri: &str, range_value: &Value) -> Value {
+        let Some(document) = self.documents.get(uri) else { return Value::Null };
+        let Some(root) = crate::workspace::package_root(Path::new(&path_of(uri))) else {
+            return Value::Array(Vec::new());
+        };
+        let catalogs = crate::workspace::catalogs_cached(&root);
+        let Some((base_locale, _, base)) = catalogs.first() else { return Value::Array(Vec::new()) };
+        let text = &document.text;
+        let at = |p: &Value| {
+            text::offset(
+                text,
+                p.get("line").as_u32().unwrap_or(0),
+                p.get("character").as_u32().unwrap_or(u32::MAX),
+            ) as usize
+        };
+        let (from, to) = if range_value.is_null() {
+            (0, text.len())
+        } else {
+            (at(range_value.get("start")), at(range_value.get("end")))
+        };
+        let mut out = Vec::new();
+        for (open, close) in text::string_literals(text, from, to) {
+            let key = &text[open + 1..close];
+            let Some(value) = base.get(key) else { continue };
+            let mut tooltip = format!("`{key}`\n\n");
+            let mut missing = Vec::new();
+            for (locale, _, keys) in catalogs.iter() {
+                match keys.get(key) {
+                    Some(text) => tooltip.push_str(&format!("- **{locale}**: {text}\n")),
+                    None => missing.push(locale.as_str()),
+                }
+            }
+            if !missing.is_empty() {
+                tooltip.push_str(&format!(
+                    "\nMissing in {} (they show the {base_locale} text).",
+                    missing.join(", ")
+                ));
+            }
+            let shown: String = value.chars().take(48).collect();
+            let shown = if shown.len() < value.len() { format!("{shown}…") } else { shown };
+            out.push(object([
+                ("position", position(text, close as u32 + 1)),
+                ("label", format!("= {shown}").into()),
+                ("paddingLeft", true.into()),
+                ("tooltip", object([("kind", "markdown".into()), ("value", tooltip.into())])),
+            ]));
+        }
+        Value::Array(out)
+    }
+
     fn formatting(&self, uri: &str) -> Value {
         let Some(document) = self.documents.get(uri) else { return Value::Null };
         let text = &document.text;
@@ -762,6 +816,7 @@ fn capabilities() -> Value {
                 ),
                 ("documentFormattingProvider", true.into()),
                 ("colorProvider", true.into()),
+                ("inlayHintProvider", true.into()),
                 ("renameProvider", true.into()),
                 (
                     "signatureHelpProvider",
@@ -1175,7 +1230,7 @@ mod tests {
         let out = replies(&[
             STARTED.into(),
             r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#.into(),
-            r#"{"jsonrpc":"2.0","id":2,"method":"textDocument/inlayHint","params":{}}"#.into(),
+            r#"{"jsonrpc":"2.0","id":2,"method":"textDocument/typeDefinition","params":{}}"#.into(),
             r#"{"jsonrpc":"2.0","id":3,"method":"shutdown"}"#.into(),
             r#"{"jsonrpc":"2.0","method":"exit"}"#.into(),
         ]);
@@ -1925,6 +1980,27 @@ mod tests {
             result(&replies(&[open(uri, text), request(3, "textDocument/hover", uri, line, column)]), 3);
         let shown = hover.get("contents").get("value").as_str().unwrap_or("");
         assert!(shown.contains("light and `#") && shown.contains("dark"), "{shown}");
+    }
+
+    #[test]
+    fn a_string_key_shows_its_base_text_and_the_locales_that_miss_it() {
+        let dir = app_package("translations");
+        let source = std::fs::read_to_string(dir.join("app/index.bloom")).unwrap().replacen(
+            "Text(\"Home\")",
+            "Text(String(localized: \"settings.title\")).padding(\"md\")",
+            1,
+        );
+        let uri = uri_of(&dir.join("app/index.bloom"));
+        let hints = format!(
+            r#"{{"jsonrpc":"2.0","id":1,"method":"textDocument/inlayHint","params":{{"textDocument":{{"uri":"{uri}"}},"range":{{"start":{{"line":0,"character":0}},"end":{{"line":99,"character":0}}}}}}}}"#
+        );
+        let out = replies(&[open(&uri, &source), hints]);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let hints = result(&out, 1);
+        let [hint] = hints.as_array() else { panic!("one hint (`\"md\"` is no key): {hints:?}") };
+        assert_eq!(hint.get("label").as_str(), Some("= Settings"));
+        let tooltip = hint.get("tooltip").get("value").as_str().unwrap_or("");
+        assert!(tooltip.contains("**en**: Settings") && tooltip.contains("Missing in es"), "{tooltip}");
     }
 
     #[test]

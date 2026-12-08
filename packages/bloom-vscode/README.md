@@ -54,6 +54,16 @@ you.
 - **Hover** a token for what it is on the web: `.md` of `.padding` is 12 px, `.lg` of `.corner` 16 px,
   `.primary` its light and dark colours. Token completions show the same values.
 
+## Translations
+
+- A **string key** in a `.bloom` file (`String(localized: "home.title")`, `Text("home.title")`) shows its
+  base text beside it (`= Home`); its tooltip lists every locale's text and the locales that miss it.
+- A key the code reads that a locale misses is a warning where it is read (the compiler's B0842),
+  with a quick fix that adds it to those catalogs with the base text.
+- In the **catalogs** themselves (`locales/*.json`): the base catalog's keys that a locale misses are
+  marked on their line, the catalog that misses them says how many at its top, and a key only a
+  locale has (no code reads it) is marked faintly.
+
 ## Quick fixes and refactors
 
 - A diagnostic's own fix (a misspelt modifier or token, a deprecated name) is its preferred fix.
