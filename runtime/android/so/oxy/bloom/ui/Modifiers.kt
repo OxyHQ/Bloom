@@ -699,6 +699,10 @@ object Environment {
   val pathname: String
     @androidx.compose.runtime.Composable get() = LocalNavigator.current.pathname
 
+  /** `@Environment(\.isInButtonGroup)`: whether the view is drawn inside a `ButtonGroup` (one capsule, each button its segment). */
+  val isInButtonGroup: Boolean
+    @androidx.compose.runtime.Composable get() = LocalButtonGroup.current
+
   /** `Redirect(to:)`'s navigator: the one the view is drawn in (a no-op one outside any). */
   val navigator: BloomNavigator
     @androidx.compose.runtime.Composable get() = LocalNavigator.current

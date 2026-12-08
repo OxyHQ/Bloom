@@ -437,6 +437,19 @@ public struct FrameHost<Content: View>: View {
   }
 }
 
+struct InButtonGroupKey: EnvironmentKey {
+  static let defaultValue = false
+}
+
+extension EnvironmentValues {
+  /// `@Environment(\.isInButtonGroup)`: whether the view is drawn inside a `ButtonGroup` (one capsule, each button its
+  /// segment). SwiftUI draws no `ButtonGroup` yet, so nothing sets it and it reads `false`.
+  public var isInButtonGroup: Bool {
+    get { self[InButtonGroupKey.self] }
+    set { self[InButtonGroupKey.self] = newValue }
+  }
+}
+
 struct CornerRadiusKey: EnvironmentKey {
   static let defaultValue: Double? = nil
 }

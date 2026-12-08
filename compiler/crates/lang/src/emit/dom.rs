@@ -1211,7 +1211,10 @@ impl Emitter<'_> {
                             }
                             (Some(None), ExprKind::KeyPath { path, .. })
                                 if path.first().is_some_and(|p| {
-                                    matches!(p.name.as_str(), "disabled" | "controlSize" | "buttonStyle")
+                                    matches!(
+                                        p.name.as_str(),
+                                        "disabled" | "controlSize" | "buttonStyle" | "isInButtonGroup"
+                                    )
                                 }) =>
                             {
                                 let values = self.dom_import("environmentValues");
@@ -1933,7 +1936,10 @@ impl Emitter<'_> {
         }
         if matches!(
             res,
-            CallRes::Modifier { .. } | CallRes::Task | CallRes::OnChange(_) | CallRes::Node("ToolbarGroup")
+            CallRes::Modifier { .. }
+                | CallRes::Task
+                | CallRes::OnChange(_)
+                | CallRes::Node("ToolbarGroup" | "ButtonGroup")
         ) {
             self.dom_provide_chain(expr);
         }
@@ -2404,9 +2410,11 @@ impl Emitter<'_> {
         }
         let base = at;
         let toolbar_group = matches!(self.ck.calls.get(&base.id), Some(CallRes::Node("ToolbarGroup")));
+        // A button group tells what it holds that it is one (`\.isInButtonGroup`, Kotlin's `LocalButtonGroup`).
+        let button_group = matches!(self.ck.calls.get(&base.id), Some(CallRes::Node("ButtonGroup")));
         let bottom_toolbar = matches!(self.ck.calls.get(&base.id), Some(CallRes::Node("BottomToolbar")));
         setters.retain(|(name, _)| *name != "presentation" || bottom_toolbar);
-        if setters.is_empty() && !toolbar_group {
+        if setters.is_empty() && !toolbar_group && !button_group {
             return;
         }
         // Nothing is built inside a node that holds no view (`Loading().controlSize(.sm)`).
@@ -2438,6 +2446,10 @@ impl Emitter<'_> {
             let env = self.dom_import("environmentValues");
             entries.push(Frag::of(format!("[{env}.buttonStyle, \"plain\"]")));
             entries.push(Frag::of(format!("[{env}.inputPlate, \"group\"]")));
+        }
+        if button_group {
+            let env = self.dom_import("environmentValues");
+            entries.push(Frag::of(format!("[{env}.isInButtonGroup, true]")));
         }
         for (name, call) in setters.into_iter().rev() {
             let positional: Vec<&Arg> = call.args.iter().filter(|a| a.label.is_none()).collect();

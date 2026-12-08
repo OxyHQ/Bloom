@@ -35,6 +35,11 @@ export const environmentValues = Object.freeze({
   buttonStyle: Object.freeze({ name: 'buttonStyle', defaultValue: undefined }) as EnvironmentKey<
     string | undefined
   >,
+  /** `\.isInButtonGroup`: the view is inside a `ButtonGroup` (one capsule, each button its segment); the compiler provides it around the group's content. */
+  isInButtonGroup: Object.freeze({
+    name: 'isInButtonGroup',
+    defaultValue: false,
+  }) as EnvironmentKey<boolean>,
   /** What a pushed screen's Back does: the navigator gives it to every screen it draws over another, and the top toolbar drawn there takes it. */
   navigationBack: Object.freeze({
     name: 'navigationBack',
