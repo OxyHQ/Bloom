@@ -172,10 +172,11 @@ const firstNonBlank = (...values: (string | null | undefined)[]): string | undef
   return undefined;
 };
 
-/** Whether a member is drawn as a character: it names a preset the runtime has a file for. */
+/** Whether a member is drawn as a character: it names a preset the runtime has a file for, or a look built from parts (drawn live). */
 function isCharacter(item: AvatarGroupItem): boolean {
-  const preset = characterOf(item).preset;
-  return !!preset && `${preset}/still` in AGENT_AVATAR_FILES;
+  const character = characterOf(item);
+  if (character.shape) return true;
+  return !!character.preset && `${character.preset}/still` in AGENT_AVATAR_FILES;
 }
 
 type GroupLayout = 'stack' | 'row' | 'conversation' | 'cluster';

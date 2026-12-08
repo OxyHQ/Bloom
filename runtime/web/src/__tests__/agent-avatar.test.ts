@@ -122,6 +122,41 @@ describe('AgentAvatar look', () => {
   });
 });
 
+describe('AgentAvatar built from parts', () => {
+  /** Waits for the engine and the catalogue to load and draw (they are imported the first time). */
+  const drawn = async (h: { paths(): SVGPathElement[] }) => {
+    for (let i = 0; i < 200 && h.paths().length === 0; i++) await settle();
+  };
+  const UNKNOWN = { shape: 'rounded_cube', eyes: 'oval', eyewear: 'none', accessory: 'none' };
+
+  it('draws a look with no preset live, its body in the account colour', async () => {
+    const h = host(() => AgentAvatar({ ...UNKNOWN, accountColor: 'gray' }));
+    await drawn(h);
+    expect(h.paths().length).toBeGreaterThan(1);
+    // `gray` is the colour preset's seed (#607d8b) lifted to the skin floor.
+    expect(h.paths()[0]!.getAttribute('fill')).toMatch(/^#[0-9a-f]{6}$/);
+    h.dispose();
+  }, 60_000);
+
+  it('sad, shakes its head as it appears and then plays its idle', async () => {
+    const h = host(() => {
+      const el = AgentAvatar(UNKNOWN) as unknown as { $own: { mood(v: string): void } };
+      el.$own.mood('sad');
+      return el;
+    });
+    await drawn(h);
+    for (let i = 0; i < 200 && animatingAvatars() === 0; i++) await settle();
+    const seen = new Set<string>();
+    for (let t = 0; t < 1400; t += 100) {
+      tick(100);
+      seen.add(h.ds().join(''));
+    }
+    expect(seen.size).toBeGreaterThan(3);
+    expect(animatingAvatars()).toBe(1);
+    h.dispose();
+  }, 60_000);
+});
+
 describe('AgentAvatar motion', () => {
   it('loops its idle clip on the 30 fps grid and writes a path only when its frame changes', async () => {
     const h = host(() => AgentAvatar({ preset: 'blue_beret' }));

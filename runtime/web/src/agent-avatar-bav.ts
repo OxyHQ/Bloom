@@ -12,7 +12,7 @@ export const AVATAR_VIEWBOX = '52 70 216 216';
 /** The grid a clip is baked on, frames a second. */
 export const GRID_FPS = 30;
 /** What an unclipped clip would be: the frame and a margin; the baker leaves it off, a clip adds it back. */
-const CLIP_RECT = 'M-2 -2H322V322H-2Z';
+export const CLIP_RECT = 'M-2 -2H322V322H-2Z';
 const Q = 16;
 
 /** Accessories in the order the baker indexes them (`AVATAR_ACCESSORIES` without the retired `orb`). */
@@ -27,8 +27,9 @@ export const BAV_ACCESSORIES = [
   'crown',
   'felipe_beret',
 ] as const;
-export type BavClipName = 'idle' | 'reaction' | 'work';
-const CLIP_NAMES: readonly BavClipName[] = ['idle', 'reaction', 'work'];
+/** The clips a character plays: its three authored ones, and the head shake a sad mood starts with (a live character's only). */
+export type BavClipName = 'idle' | 'reaction' | 'work' | 'decline';
+const CLIP_NAMES: readonly BavClipName[] = ['idle', 'reaction', 'work', 'decline'];
 
 /** What never changes about a path in a file: its paint. */
 export interface BavSlot {
@@ -49,25 +50,38 @@ export interface BavEntry {
   readonly clip: number;
   readonly opacity: number;
 }
+/** A clip on its grid: how long it lasts, how many grid frames it has, and the paths of each. */
 export interface BavClip {
   readonly duration: number;
   /** Frames on the grid. */
   readonly count: number;
-  /** The distinct frames, and for each grid frame which of them it shows. */
+  /** The paths of grid frame `grid` (0 to `count - 1`). */
+  frame(grid: number): readonly BavEntry[];
+}
+/** A clip as a file stores it: its distinct frames, and for each grid frame which of them it shows. */
+export interface BavFileClip extends BavClip {
   readonly frames: readonly (readonly BavEntry[])[];
   readonly index: Uint16Array;
 }
-export interface Bav {
+/**
+ * A character's frames, as a host draws them: a baked file (`parseBav`), or a live character's (`agent-avatar-live.ts`),
+ * whose frames are made as they are first played.
+ */
+export interface Bav<Clip extends BavClip = BavClip> {
   /** The body paint the preset is drawn in when the app names none. */
   readonly body: string;
+  /** The paths' paints. A live character's grows as frames are made. */
   readonly slots: readonly BavSlot[];
-  readonly shapes: number;
-  readonly clips: Partial<Record<BavClipName, BavClip>>;
+  readonly clips: Partial<Record<BavClipName, Clip>>;
   /** An accessory's still (index into `BAV_ACCESSORIES`). */
   readonly stills: ReadonlyMap<number, readonly BavEntry[]>;
   /** A shape as SVG path data (an outline) or the clip's (with the rectangle it is cut from). */
   path(shape: number): string;
   clipPath(shape: number): string;
+}
+/** A baked file. */
+export interface BavFile extends Bav<BavFileClip> {
+  readonly shapes: number;
   /** A shape's points, as the baker quantized them. */
   points(shape: number): number[][][];
 }
@@ -112,7 +126,7 @@ class Reader {
 const num = (n: number) => String(Math.round(n * 10000) / 10000);
 
 /** Reads a BAV1 file (inflated). `kind` says which sections follow the shared header. */
-export function parseBav(bytes: Uint8Array, kind: 'loops' | 'still'): Bav {
+export function parseBav(bytes: Uint8Array, kind: 'loops' | 'still'): BavFile {
   const r = new Reader(bytes);
   if (String.fromCharCode(r.u8(), r.u8(), r.u8(), r.u8()) !== 'BAV1')
     throw new Error('Not a BAV1 avatar file.');
@@ -150,7 +164,7 @@ export function parseBav(bytes: Uint8Array, kind: 'loops' | 'still'): Bav {
     }
     return entries;
   };
-  const clips: Partial<Record<BavClipName, BavClip>> = {};
+  const clips: Partial<Record<BavClipName, BavFileClip>> = {};
   const stills = new Map<number, readonly BavEntry[]>();
   if (kind === 'loops') {
     for (let n = r.varint(); n > 0; n--) {
@@ -165,7 +179,13 @@ export function parseBav(bytes: Uint8Array, kind: 'loops' | 'still'): Bav {
         distinct.push(frame());
         for (let k = 0; k < repeat && grid < count; k++) index[grid++] = distinct.length - 1;
       }
-      clips[name] = { duration, count, frames: distinct, index };
+      clips[name] = {
+        duration,
+        count,
+        frames: distinct,
+        index,
+        frame: (grid) => distinct[index[grid]!]!,
+      };
     }
   } else {
     for (let n = r.varint(); n > 0; n--) {
@@ -239,10 +259,10 @@ function unbase64(text: string): Uint8Array {
   return bytes;
 }
 
-const loaded = new Map<string, Promise<Bav | undefined>>();
-const peeked = new Map<string, Bav>();
+const loaded = new Map<string, Promise<BavFile | undefined>>();
+const peeked = new Map<string, BavFile>();
 /** A preset's file, loaded once (one chunk per preset and kind); `undefined` for a preset with none. */
-export function loadBav(preset: string, kind: 'loops' | 'still'): Promise<Bav | undefined> {
+export function loadBav(preset: string, kind: 'loops' | 'still'): Promise<BavFile | undefined> {
   const key = `${preset}/${kind}`;
   let known = loaded.get(key);
   if (!known) {
@@ -260,7 +280,7 @@ export function loadBav(preset: string, kind: 'loops' | 'still'): Promise<Bav | 
 }
 
 /** A preset's file if it is already loaded (no waiting). */
-export function peekBav(preset: string, kind: 'loops' | 'still'): Bav | undefined {
+export function peekBav(preset: string, kind: 'loops' | 'still'): BavFile | undefined {
   return peeked.get(`${preset}/${kind}`);
 }
 
@@ -295,6 +315,12 @@ export const AVATAR_COLORS: Readonly<Record<string, string>> = {
 /** A character as the DOM nodes are given one: flat fields (a `character: {…}` record also works). */
 export interface AvatarCharacter {
   readonly preset?: string | null;
+  /** The parts a character is built from (all four without a `preset`; with one, any it changes): drawn live (`agent-avatar-live.ts`). */
+  readonly shape?: string | null;
+  readonly eyes?: string | null;
+  readonly eyewear?: string | null;
+  /** The eyes' separation, 0.5 to 1.5 of the shape's. */
+  readonly eyeSpacing?: number | null;
   readonly color?: string | null;
   /** What `User.color` holds (a Bloom colour preset's key or a hex): the gemie's paint, over `bodyColor` and `color`. */
   readonly accountColor?: string | null;

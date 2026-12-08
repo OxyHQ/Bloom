@@ -111,15 +111,15 @@ function encodeShape(subs: Point[][]): Uint8Array {
   return out.buffer();
 }
 
-interface Slot {
-  paint: number;
+export interface Slot {
+  paint: 0 | 1 | 2;
   fill: string;
   fillOpacity: number;
   glint: boolean;
   stroke: string | undefined;
   strokeWidth: number;
 }
-interface Entry {
+export interface Entry {
   slot: number;
   d: number;
   clip: number;
@@ -129,11 +129,22 @@ interface Entry {
 const hexKey = (bytes: Uint8Array) =>
   Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 
-/** What a file is made of while it is built: the paths' constant paint, the shapes, and the frames. */
-class Pack {
+/** A shape's outline as SVG path data, at the precision it is stored at (what `parseBav` reads back). */
+function shapeText(subs: Point[][]): string {
+  const at = (n: number) => String(Math.round(n * Q) / Q);
+  return subs.map((sub) => `M${sub.map(([x, y]) => `${at(x)} ${at(y)}`).join('L')}Z`).join('');
+}
+
+/**
+ * What a file is made of while it is built: the paths' constant paint, the shapes, and the frames. A live character
+ * (`live.ts`) keeps one too, and reads its shapes back as `texts`.
+ */
+export class FramePack {
   slots: Slot[] = [];
   slotIndex = new Map<string, number>();
   shapes: Uint8Array[] = [];
+  /** Each shape's outline as path data, by the same index as `shapes`. */
+  texts: string[] = [];
   shapeIndex = new Map<string, number>();
 
   slot(path: VectorFrame['paths'][number], part: VectorPart, raw: string, eyes: string): number {
@@ -178,6 +189,7 @@ class Pack {
       index = this.shapes.length;
       this.shapeIndex.set(key, index);
       this.shapes.push(bytes);
+      this.texts.push(shapeText(subs));
     }
     return index + 1;
   }
@@ -245,7 +257,7 @@ async function bakeLoops(preset: AvatarPresetId, loader: VectorAssetLoader) {
   const character = resolveAvatarCharacter({ preset });
   const geometry = await loadVectorGeometry(character, loader);
   const asset = await composeVectorCharacter(character, loader);
-  const loops = new Pack();
+  const loops = new FramePack();
   const clips: {
     name: VectorAction;
     duration: number;
@@ -294,7 +306,7 @@ async function bakeLoops(preset: AvatarPresetId, loader: VectorAssetLoader) {
 /** The preset as authored, then each other accessory on its body, at rest. */
 async function bakeStill(preset: AvatarPresetId, loader: VectorAssetLoader): Promise<Uint8Array> {
   const character = resolveAvatarCharacter({ preset });
-  const stills = new Pack();
+  const stills = new FramePack();
   const variants: { accessory: (typeof BAKED_ACCESSORIES)[number]; entries: Entry[] }[] = [];
   for (const accessory of BAKED_ACCESSORIES) {
     let variant: ReturnType<typeof resolveAvatarCharacter>;

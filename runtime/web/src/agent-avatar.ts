@@ -1,5 +1,6 @@
 // `AgentAvatar` on the DOM: a character drawn from the frames Bloom's own renderer was baked into
-// (`agent-avatar-bav.ts`) and animated as React Native's is: at rest the idle clip loops on its 30 fps
+// (`agent-avatar-bav.ts`), or, for a character built from its parts or in a mood, the frames the renderer makes as
+// they are played (`agent-avatar-live.ts`), and animated as React Native's is: at rest the idle clip loops on its 30 fps
 // grid, a change of `reactionKey` plays the reaction and returns to idle, a change of `workingKey` plays
 // the work clip, `entranceKey` fades the character in. One `requestAnimationFrame` loop serves every
 // avatar on the page; an avatar off screen, on a hidden tab, paused, a portrait or under reduced motion
@@ -20,6 +21,7 @@ import {
   peekBav,
   stillOf,
 } from './agent-avatar-bav';
+import { type AvatarMood, drawsLive, loadLive, peekLive } from './agent-avatar-live';
 import type { BloomElement } from './nodes';
 import { onCleanup, type Value } from './reactive';
 
@@ -115,6 +117,11 @@ export class Face {
   private written: { d: number; clip: number; sig: string }[] = [];
 
   private character: AvatarCharacter = {};
+  private mood: AvatarMood | undefined;
+  /** Whether the character is the engine's (`drawsLive`) rather than a preset's baked file. */
+  private engineDrawn = false;
+  /** Whether the sad mood's head shake has played for the loops now held. */
+  private declined = false;
   private size = 64;
   private haloStyle: FaceHalo | undefined;
   private portrait = false;
@@ -191,6 +198,17 @@ export class Face {
 
   setCharacter(value: unknown): void {
     this.character = characterOf(value);
+    this.reload();
+  }
+  /** `.mood(.sad)`: the character shakes its head once, then stays dejected over every clip (`neutral` lifts it). */
+  setMood(mood: AvatarMood | undefined): void {
+    if (mood === this.mood) return;
+    this.mood = mood;
+    this.reload();
+  }
+  private reload(): void {
+    this.engineDrawn = drawsLive(this.character, this.mood);
+    this.declined = false;
     this.generation++;
     this.still = undefined;
     this.stillEntries = undefined;
@@ -268,7 +286,7 @@ export class Face {
   onStill: (() => void) | undefined;
   /** Whether the character is Clippo's wire (its silhouette is drawn as a circle). */
   get isWire(): boolean {
-    return this.character.preset === 'clippo';
+    return (this.character.shape ?? this.character.preset) === 'clippo';
   }
   /** The body paint the character is drawn in. */
   get bodyColor(): string {
@@ -289,22 +307,35 @@ export class Face {
 
   // ---- loading
 
+  private peekFile(kind: 'loops' | 'still'): Bav | undefined {
+    return this.engineDrawn
+      ? peekLive(this.character, this.mood, kind)
+      : peekBav(this.character.preset ?? '', kind);
+  }
+  private loadFile(kind: 'loops' | 'still'): Promise<Bav | undefined> {
+    return this.engineDrawn
+      ? loadLive(this.character, this.mood, kind)
+      : loadBav(this.character.preset ?? '', kind);
+  }
+
   private loadStill(): void {
-    const preset = this.character.preset ?? '';
     const generation = this.generation;
-    const known = peekBav(preset, 'still');
+    const known = this.peekFile('still');
     if (known) {
       this.takeStill(known);
       return;
     }
-    void loadBav(preset, 'still').then((bav) => {
+    void this.loadFile('still').then((bav) => {
       if (bav && generation === this.generation && !this.disposed) this.takeStill(bav);
     });
   }
 
   private takeStill(bav: Bav): void {
-    const preset = this.character.preset ?? '';
-    const found = stillOf(bav, preset, this.character.accessory);
+    // A live character's still is its own look's, and its loops are that look's.
+    const [own] = bav.stills.values();
+    const found = this.engineDrawn
+      ? own && { entries: own, authored: true }
+      : stillOf(bav, this.character.preset ?? '', this.character.accessory);
     if (!found) return;
     this.still = bav;
     this.stillEntries = found.entries;
@@ -317,19 +348,28 @@ export class Face {
 
   private ensureLoops(): void {
     if (this.loops || this.loading || !this.authored) return;
-    const preset = this.character.preset ?? '';
     const generation = this.generation;
-    const known = peekBav(preset, 'loops');
+    const known = this.peekFile('loops');
     if (known) {
-      this.loops = known;
+      this.takeLoops(known);
       return;
     }
-    this.loading = loadBav(preset, 'loops').then((bav) => {
+    this.loading = this.loadFile('loops').then((bav) => {
       this.loading = undefined;
       if (!bav || generation !== this.generation || this.disposed) return;
-      this.loops = bav;
+      this.takeLoops(bav);
       this.refresh();
     });
+  }
+
+  /** The loops arrive; a sad character starts by shaking its head (the kit's `initialVectorMood`). */
+  private takeLoops(bav: Bav): void {
+    this.loops = bav;
+    if (bav.clips.decline && !this.declined) {
+      this.declined = true;
+      this.action = 'decline';
+      this.time = 0;
+    }
   }
 
   // ---- state
@@ -390,6 +430,10 @@ export class Face {
       if (this.action === 'work' && this.repeats > 1) {
         this.repeats--;
         this.time -= clip.duration;
+      } else if (this.action === 'decline') {
+        // The shake was laid over the idle clip: the idle carries on where it is.
+        this.action = 'idle';
+        clip = loops.clips.idle;
       } else {
         this.action = 'idle';
         this.time = 0;
@@ -404,7 +448,7 @@ export class Face {
       0,
       Math.min(clip.count - 1, Math.floor((t / clip.duration) * clip.count)),
     );
-    this.useEntries(loops, clip.frames[clip.index[grid]!]!);
+    this.useEntries(loops, clip.frame(grid));
     return true;
   }
 
@@ -428,7 +472,14 @@ export class Face {
     // A still of an accessory has its own eyes, so its paint is its own; a file of loops is one character's.
     const scope = bav === this.still ? entries : undefined;
     const was = this.painted;
-    if (!was || was.bav !== bav || was.scope !== scope || was.body !== this.body) {
+    // A live character's paints grow as its frames are made.
+    if (
+      !was ||
+      was.bav !== bav ||
+      was.scope !== scope ||
+      was.body !== this.body ||
+      this.paint.length !== bav.slots.length
+    ) {
       this.painted = { bav, scope, body: this.body };
       this.paint = paintSlots(bav, this.body, scope);
       for (const w of this.written) w.sig = '';
@@ -516,7 +567,8 @@ export function faceModifiers(face: Face): Record<string, (...args: never[]) => 
       bind(v, (s) =>
         face.setSize(typeof s === 'number' ? s : (AVATAR_SIZES[s] ?? (Number(s) || 64))),
       ),
-    mood: () => {},
+    mood: (v: Value<string | null | undefined>) =>
+      bind(v, (m) => face.setMood(m === 'sad' ? 'sad' : undefined)),
     paused: (v: Value<boolean> = true) => bind(v, (on) => face.setPaused(!!on)),
     interactive: (v: Value<boolean> = true) => bind(v, (on) => face.setInteractive(!!on)),
     portrait: (v: Value<boolean> = true) => bind(v, (on) => face.setPortrait(!!on)),
@@ -529,8 +581,9 @@ export function faceModifiers(face: Face): Record<string, (...args: never[]) => 
  * (an accessory of its own is the preset as authored and moves; another is a still). The second
  * argument carries the keys that play its motion (`reactionKey`, `workingKey`, `idleKey`, `entranceKey`,
  * `workingCycles`). `.portrait()` holds the still, `.paused()` the pose at rest, `.interactive()` makes a
- * press play the reaction; `.mood` is the React renderer's. A preset the runtime has no character for
- * draws an empty box.
+ * press play the reaction, `.mood(.sad)` shakes its head and leaves it dejected. A look built from parts
+ * (`shape`, `eyes`, `eyewear`, `accessory`, `eyeSpacing`, no preset) is drawn live by the runtime's engine; a part it
+ * does not have draws an empty box.
  */
 export function AgentAvatar(
   character?: Value<unknown>,

@@ -281,3 +281,27 @@ from its baked frames; neither runs the engine.
   baker. Not ported: the extraction itself (`runtime/avatar`, Three in a browser over Storybook), which is the next step
   before `src/` can go.
 
+
+## 10. Every character on the DOM: built from parts, and in a mood (2026-12-09)
+
+The DOM drew only the nine presets' baked frames, so a gemie with a look of its own showed its initial and Gemies'
+empty states (`mood="sad"` over the unknown look) were blank. A character the baked files do not hold is now drawn live,
+as the kit's `VectorCharacterAvatar` drew it:
+
+* **Which.** `drawsLive` (`agent-avatar-live.ts`): no preset, or a part other than the accessory (`shape`, `eyes`,
+  `eyewear`, `eyeSpacing`), or a mood. An exact preset (with any accessory) keeps its baked file.
+* **The catalogue.** `scripts/avatars/catalog.ts` writes `src/agent-avatar-catalog/`: every asset of
+  `assets/avatar-vectors/` and every payload they share as a module (`export default <json>`), and `index.generated.ts`
+  (the manifest and a dynamic import per file), the structure of the kit's `catalog/` and `vector-assets/`.
+  `vectorAssetLoaderFromFiles` reads it as the baker reads the disk. `agent_avatars_fresh` runs its `--check`.
+* **The engine.** `agent-avatar-engine/live.ts`: `liveStill` composes the idle clip and draws one frame (the still,
+  at once); `liveLoops` composes every clip and projects a frame on the 30 fps grid the first time it is asked for, then
+  keeps it (the kit's `vector-loop.ts`). Frames are kept as a baked file's (`FramePack`), so `Face` draws them with the
+  code that draws a preset (`Bav` is now an interface a file and a live character both implement; `BavClip.frame(grid)`).
+  The body is painted by the face from the app's colour, so the cache key is the look and the mood, never the paint.
+* **The mood.** `vector-mood.ts` copied from the kit. Sad lays the settled mood over every clip; `decline` is the head shake
+  it starts with (1.4 s, the idle under it while the droop sets in, `advanceVectorMood` in one step from the start), after
+  which the idle carries on where it is. Reduced motion, `.portrait()`, `.paused()`: the settled still, no shake.
+
+Not done: the procedural gaze and blinks of a reference face (the bot forms), whose motion never repeats, are not drawn
+(the authored idle is); the pointer's gaze; the 0.28 s blend between clips; Kotlin still draws only the presets.
