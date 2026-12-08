@@ -1,14 +1,14 @@
-import type { ComposedView } from "@oxy.so/bloom-language";
+import type { Node } from "@oxy.so/bloom-language/dom";
 export interface RowContentProps {
   readonly title: string;
   readonly dense?: boolean | undefined | null;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(RowContent())`), or from TSX as `toElement(RowContent())`. */
-export declare const RowContent: (props: RowContentProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(RowContent())` in Bloom, `mount(RowContent, element, props)` from TS). */
+export declare const RowContent: (props: RowContentProps) => Node;
 export declare const Row: typeof RowContent;
 interface CardContentProps {
   readonly label: string;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(CardContent())`), or from TSX as `toElement(CardContent())`. */
-declare const CardContent: (props: CardContentProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(CardContent())` in Bloom, `mount(CardContent, element, props)` from TS). */
+declare const CardContent: (props: CardContentProps) => Node;
 export declare const Card: typeof CardContent;

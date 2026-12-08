@@ -1302,14 +1302,15 @@ fn rewrite_barrel_importers(
 }
 
 /// The views a migrated module exports, from its declarations
-/// (`export declare const X: (props: P) => ComposedView`).
+/// (`export declare const X: (props: P) => Node`).
 fn exported_views(dts: &Path) -> Vec<String> {
     let Ok(text) = std::fs::read_to_string(dts) else { return Vec::new() };
     text.lines()
         .filter_map(|line| {
             let rest = line.strip_prefix("export declare const ")?;
             let (name, ty) = rest.split_once(": ")?;
-            (ty.contains("=> ComposedView") || ty.contains("=> ViewNode")).then(|| name.to_string())
+            (ty.contains("=> Node") || ty.contains("=> ComposedView") || ty.contains("=> ViewNode"))
+                .then(|| name.to_string())
         })
         .collect()
 }

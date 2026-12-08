@@ -730,7 +730,7 @@ impl Emitter<'_> {
         )
     }
 
-    fn dom_react_only(&mut self, span: Span, what: impl Into<String>) -> Frag {
+    pub(super) fn dom_react_only(&mut self, span: Span, what: impl Into<String>) -> Frag {
         let what = what.into();
         self.dom_error(
             "B0961",
@@ -890,13 +890,7 @@ impl Emitter<'_> {
                 }
             }
         }
-        self.view = Some(ViewState {
-            slots: 0,
-            reactive: HashSet::default(),
-            setters,
-            versions: HashMap::default(),
-            live: HashSet::default(),
-        });
+        self.view = Some(ViewState { setters });
         self.dom = Some(DomView { name: name.clone(), ..DomView::default() });
         self.bufs.push(Vec::new());
         let props = self.props_param();
@@ -1509,7 +1503,7 @@ impl Emitter<'_> {
     }
 
     /// A TS React component drawn inside a view: Bloom has no React to draw it (B0961).
-    fn dom_component(&mut self, call: &Call) -> Frag {
+    pub(super) fn dom_component(&mut self, call: &Call) -> Frag {
         let what = match &call.callee.kind {
             ExprKind::Name(name) => format!("a TS component (`{name}`)"),
             _ => "a TS component".to_string(),

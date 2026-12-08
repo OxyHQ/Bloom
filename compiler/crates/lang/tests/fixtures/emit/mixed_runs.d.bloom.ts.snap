@@ -1,8 +1,8 @@
-import type { ComposedView } from "@oxy.so/bloom-language";
+import type { Node } from "@oxy.so/bloom-language/dom";
 export interface NameProps {
   readonly linked: boolean;
   readonly verified: boolean;
   readonly name: string | undefined | null;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Name())`), or from TSX as `toElement(Name())`. */
-export declare const Name: (props: NameProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Name())` in Bloom, `mount(Name, element, props)` from TS). */
+export declare const Name: (props: NameProps) => Node;

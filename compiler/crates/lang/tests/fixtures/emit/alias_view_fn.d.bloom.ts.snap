@@ -1,8 +1,8 @@
-import type { ComposedView } from "@oxy.so/bloom-language";
+import type { Node } from "@oxy.so/bloom-language/dom";
 export type RowRenderer = (p0: string, p1: number, p2?: string | undefined) => Node;
 export interface NestedProps {
   readonly title: string;
   readonly renderRow: (p0: string, p1: number, p2: string | undefined) => Node;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Nested())`), or from TSX as `toElement(Nested())`. */
-export declare const Nested: (props: NestedProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Nested())` in Bloom, `mount(Nested, element, props)` from TS). */
+export declare const Nested: (props: NestedProps) => Node;

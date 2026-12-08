@@ -1,7 +1,7 @@
-import type { ComposedView } from "@oxy.so/bloom-language";
+import type { Node } from "@oxy.so/bloom-language/dom";
 export interface ProbeProps {
   readonly compact: boolean;
   readonly search: () => void;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Probe())`), or from TSX as `toElement(Probe())`. */
-export declare const Probe: (props: ProbeProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Probe())` in Bloom, `mount(Probe, element, props)` from TS). */
+export declare const Probe: (props: ProbeProps) => Node;

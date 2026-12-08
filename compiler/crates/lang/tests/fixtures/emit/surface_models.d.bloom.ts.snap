@@ -1,4 +1,5 @@
-import type { ComposedView, Observable } from "@oxy.so/bloom-language";
+import type { Observable } from "@oxy.so/bloom-language";
+import type { Node } from "@oxy.so/bloom-language/dom";
 export interface Post {
   readonly id: string;
   likes: number;
@@ -16,11 +17,11 @@ export declare function FeedModel$$init(source: string): FeedModel;
 export declare function FeedModel$isEmpty(self: FeedModel): boolean;
 export declare function FeedModel$load(self: FeedModel): void;
 export declare function FeedModel$like(self: FeedModel, post: Post): void;
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(FeedScreen())`), or from TSX as `toElement(FeedScreen())`. */
-export declare const FeedScreen: () => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(FeedScreen())` in Bloom, `mount(FeedScreen, element, props)` from TS). */
+export declare const FeedScreen: () => Node;
 export interface FilterBarProps {
   readonly model: FeedModel;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(FilterBar())`), or from TSX as `toElement(FilterBar())`. */
-export declare const FilterBar: (props: FilterBarProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(FilterBar())` in Bloom, `mount(FilterBar, element, props)` from TS). */
+export declare const FilterBar: (props: FilterBarProps) => Node;
 export declare function tally(): number;

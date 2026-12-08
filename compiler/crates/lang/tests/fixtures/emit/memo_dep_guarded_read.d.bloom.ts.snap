@@ -1,11 +1,11 @@
-import type { ComposedView } from "@oxy.so/bloom-language";
+import type { Node } from "@oxy.so/bloom-language/dom";
 export interface DetailProps {
   readonly data: { job?: { id: string; externalApplyUrl?: string } } | undefined;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Detail())`), or from TSX as `toElement(Detail())`. */
-export declare const Detail: (props: DetailProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Detail())` in Bloom, `mount(Detail, element, props)` from TS). */
+export declare const Detail: (props: DetailProps) => Node;
 export interface ClaimDetailProps {
   readonly data: { job?: { id: string; externalApplyUrl?: string } } | undefined;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(ClaimDetail())`), or from TSX as `toElement(ClaimDetail())`. */
-export declare const ClaimDetail: (props: ClaimDetailProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(ClaimDetail())` in Bloom, `mount(ClaimDetail, element, props)` from TS). */
+export declare const ClaimDetail: (props: ClaimDetailProps) => Node;

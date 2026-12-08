@@ -1,5 +1,3 @@
-// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
-import { c as $c } from "react/compiler-runtime";
 import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
 import { useMemo } from "react";
 import { type AvatarItem } from "@/corpus";
@@ -29,16 +27,7 @@ interface Member {
 }
 
 function useCollab(members: readonly Member[]): number {
-"use no memo";
-const $ = $c(2);
-let collabAvatars: readonly AvatarItem[];
-if ($[0] !== members) {
-collabAvatars = (members.length > 1) ? members.map((m: Member) => ({ id: m.id, uri: m.avatar, color: m.color, username: m.username })) : [];
-$[0] = members;
-$[1] = collabAvatars;
-} else {
-collabAvatars = $[1];
-}
+const collabAvatars: readonly AvatarItem[] = (members.length > 1) ? members.map((m: Member) => ({ id: m.id, uri: m.avatar, color: m.color, username: m.username })) : [];
 return collabAvatars.length;
 }
 

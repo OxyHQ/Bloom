@@ -1,4 +1,4 @@
-import type { ComposedView } from "@oxy.so/bloom-language";
+import type { Node } from "@oxy.so/bloom-language/dom";
 type $Result<T, E> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E };
 interface Draft {
   readonly text: string;
@@ -10,8 +10,8 @@ export interface ComposerProps {
   readonly maxLength?: number;
   readonly onSend: (p0: Draft) => Promise<$Result<undefined, string>>;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Composer())`), or from TSX as `toElement(Composer())`. */
-export declare const Composer: (props: ComposerProps) => ComposedView;
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Badge())`), or from TSX as `toElement(Badge())`. */
-export declare const Badge: () => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Composer())` in Bloom, `mount(Composer, element, props)` from TS). */
+export declare const Composer: (props: ComposerProps) => Node;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Badge())` in Bloom, `mount(Badge, element, props)` from TS). */
+export declare const Badge: () => Node;
 export default Badge;

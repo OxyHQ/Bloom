@@ -1,30 +1,30 @@
-import type { ComposedView } from "@oxy.so/bloom-language";
+import type { Node } from "@oxy.so/bloom-language/dom";
 export interface PostErrorBoundaryProps {
   readonly children: Node;
   readonly postId?: string | undefined | null;
   readonly onCrash?: (p0: string) => void;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(PostErrorBoundary())`), or from TSX as `toElement(PostErrorBoundary())`. */
-export declare const PostErrorBoundary: (props: PostErrorBoundaryProps) => ComposedView;
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Counted())`), or from TSX as `toElement(Counted())`. */
-export declare const Counted: () => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(PostErrorBoundary())` in Bloom, `mount(PostErrorBoundary, element, props)` from TS). */
+export declare const PostErrorBoundary: (props: PostErrorBoundaryProps) => Node;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Counted())` in Bloom, `mount(Counted, element, props)` from TS). */
+export declare const Counted: () => Node;
 export interface LoadedProps {
   readonly id: string;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Loaded())`), or from TSX as `toElement(Loaded())`. */
-export declare const Loaded: (props: LoadedProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Loaded())` in Bloom, `mount(Loaded, element, props)` from TS). */
+export declare const Loaded: (props: LoadedProps) => Node;
 export interface KeyedProps {
   readonly id: string;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Keyed())`), or from TSX as `toElement(Keyed())`. */
-export declare const Keyed: (props: KeyedProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Keyed())` in Bloom, `mount(Keyed, element, props)` from TS). */
+export declare const Keyed: (props: KeyedProps) => Node;
 export interface ChosenProps {
   readonly on: boolean;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Chosen())`), or from TSX as `toElement(Chosen())`. */
-export declare const Chosen: (props: ChosenProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Chosen())` in Bloom, `mount(Chosen, element, props)` from TS). */
+export declare const Chosen: (props: ChosenProps) => Node;
 export interface HelpedProps {
   readonly name: string;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Helped())`), or from TSX as `toElement(Helped())`. */
-export declare const Helped: (props: HelpedProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Helped())` in Bloom, `mount(Helped, element, props)` from TS). */
+export declare const Helped: (props: HelpedProps) => Node;

@@ -1,7 +1,7 @@
-import type { ComposedView } from "@oxy.so/bloom-language";
+import type { Node } from "@oxy.so/bloom-language/dom";
 export interface LanePickerProps {
   readonly lane: string | undefined | null;
   readonly onSelect: (p0: string | null) => void;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(LanePicker())`), or from TSX as `toElement(LanePicker())`. */
-export declare const LanePicker: (props: LanePickerProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(LanePicker())` in Bloom, `mount(LanePicker, element, props)` from TS). */
+export declare const LanePicker: (props: LanePickerProps) => Node;

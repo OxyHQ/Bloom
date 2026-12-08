@@ -654,6 +654,63 @@ public struct Counter: View {
     assert!(found.iter().any(|(_, m)| m.contains("a TS component (`Badge`)")), "{found:#?}");
 }
 
+/// What only React gave a function or a TS caller is B0961 too: a view handed where TS takes a React
+/// element (it crossed as `toElement`), a function's `@State var` (a hook's `useState`) and a TS
+/// component built outside a view. A function's `UniqueID()` is the DOM's own `$uniqueId()`.
+#[test]
+fn react_interop_outside_a_view_is_b0961() {
+    let root = package(
+        "react-interop",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/sheet.ts",
+                "import type { ReactNode } from 'react';\nexport function presentSheet(render: () => ReactNode): void { render(); }\nexport function Badge(props: { title: string }): null { return null; }\n",
+            ),
+            (
+                "Sources/Settings/Opener.bloom",
+                r#"import { Badge, presentSheet } from "./sheet"
+
+public func open() {
+  presentSheet { Text("Details") }
+}
+
+public func useRow() -> String? {
+  @State var open: String? = none
+  return open
+}
+
+public func badge() -> Foreign {
+  Badge(title: "plain")
+}
+"#,
+            ),
+        ],
+    );
+    let options = Options { allow_ts_imports: true, ..dom() };
+    let out = build(&root, "Sources/Settings/Opener.bloom", &options);
+    let found: Vec<(&str, &str)> = out.diagnostics.iter().map(|d| (d.code, d.message.as_str())).collect();
+    assert!(found.iter().all(|(code, _)| *code == "B0961"), "{found:#?}");
+    assert!(found.iter().any(|(_, m)| m.contains("where TS takes a React element")), "{found:#?}");
+    assert!(found.iter().any(|(_, m)| m.contains("`@State var open` in a function")), "{found:#?}");
+    assert!(found.iter().any(|(_, m)| m.contains("a TS component (`Badge`)")), "{found:#?}");
+    assert_eq!(found.len(), 3, "{found:#?}");
+
+    let root = package(
+        "unique-id",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/Identity.bloom",
+                "public func useIdentity() -> UniqueID {\n  @State var id = UniqueID()\n  return id\n}\n",
+            ),
+        ],
+    );
+    let out = build(&root, "Sources/Settings/Identity.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("const id = $uniqueId();") && !out.code.contains("react"), "{}", out.code);
+}
+
 /// `@Observable` on the DOM (the `surface_models` fixture): the model extends the DOM runtime's
 /// `Observable` (the one class the React path re-exports), and a view reads it through
 /// `$observed` with the fields it reads, a state's model and a prop's alike.

@@ -1,6 +1,6 @@
-import type { ComposedView } from "@oxy.so/bloom-language";
+import type { Node } from "@oxy.so/bloom-language/dom";
 export interface NumberedProps {
   readonly titles: readonly string[];
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Numbered())`), or from TSX as `toElement(Numbered())`. */
-export declare const Numbered: (props: NumberedProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Numbered())` in Bloom, `mount(Numbered, element, props)` from TS). */
+export declare const Numbered: (props: NumberedProps) => Node;

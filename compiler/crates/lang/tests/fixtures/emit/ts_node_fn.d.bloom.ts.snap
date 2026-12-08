@@ -1,6 +1,6 @@
-import type { ComposedView } from "@oxy.so/bloom-language";
+import type { Node } from "@oxy.so/bloom-language/dom";
 export interface BylineProps {
   readonly kind: string | undefined | null;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Byline())`), or from TSX as `toElement(Byline())`. */
-export declare const Byline: (props: BylineProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Byline())` in Bloom, `mount(Byline, element, props)` from TS). */
+export declare const Byline: (props: BylineProps) => Node;

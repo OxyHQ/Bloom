@@ -1,10 +1,10 @@
-import type { ComposedView } from "@oxy.so/bloom-language";
+import type { Node } from "@oxy.so/bloom-language/dom";
 export declare const Card$$fallback: string;
 export interface CardProps {
   readonly title: string | undefined | null;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Card())`), or from TSX as `toElement(Card())`. */
-export declare const Card: (props: CardProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Card())` in Bloom, `mount(Card, element, props)` from TS). */
+export declare const Card: (props: CardProps) => Node;
 export declare function cardLabel(title: string | undefined | null): string;
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Plain())`), or from TSX as `toElement(Plain())`. */
-export declare const Plain: () => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Plain())` in Bloom, `mount(Plain, element, props)` from TS). */
+export declare const Plain: () => Node;

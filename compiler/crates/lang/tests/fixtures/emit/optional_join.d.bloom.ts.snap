@@ -1,4 +1,4 @@
-import type { ComposedView } from "@oxy.so/bloom-language";
+import type { Node } from "@oxy.so/bloom-language/dom";
 export declare function primary(c: boolean, name: string | undefined | null, handle: string | undefined | null): string;
 export declare function chained(c: boolean, name: string | undefined | null, other: string | undefined | null): string | undefined;
 export interface PrimaryProps {
@@ -6,5 +6,5 @@ export interface PrimaryProps {
   readonly name?: string | undefined | null;
   readonly handle?: string | undefined | null;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Primary())`), or from TSX as `toElement(Primary())`. */
-export declare const Primary: (props: PrimaryProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Primary())` in Bloom, `mount(Primary, element, props)` from TS). */
+export declare const Primary: (props: PrimaryProps) => Node;

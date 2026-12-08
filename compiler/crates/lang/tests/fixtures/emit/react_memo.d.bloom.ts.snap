@@ -1,8 +1,8 @@
-import type { ComposedView } from "@oxy.so/bloom-language";
+import type { Node } from "@oxy.so/bloom-language/dom";
 export interface RowProps {
   readonly title: string;
   readonly count: number;
   readonly onOpen: (p0: string) => void;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Row())`), or from TSX as `toElement(Row())`. */
-export declare const Row: (props: RowProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Row())` in Bloom, `mount(Row, element, props)` from TS). */
+export declare const Row: (props: RowProps) => Node;

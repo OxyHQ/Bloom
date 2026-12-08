@@ -1,9 +1,9 @@
-import type { ComposedView } from "@oxy.so/bloom-language";
+import type { Node } from "@oxy.so/bloom-language/dom";
 export type Tone = "calm" | "loud";
 export declare function uses(): number;
 export interface InsetProps {
   readonly card: boolean;
   readonly gutter: "sm" | "md" | "lg";
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Inset())`), or from TSX as `toElement(Inset())`. */
-export declare const Inset: (props: InsetProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Inset())` in Bloom, `mount(Inset, element, props)` from TS). */
+export declare const Inset: (props: InsetProps) => Node;

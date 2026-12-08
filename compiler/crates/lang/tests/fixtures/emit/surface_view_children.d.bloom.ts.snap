@@ -1,18 +1,18 @@
-import type { ComposedView } from "@oxy.so/bloom-language";
+import type { Node } from "@oxy.so/bloom-language/dom";
 export interface CardProps {
   readonly title: string;
   readonly children?: Node | undefined | null;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Card())`), or from TSX as `toElement(Card())`. */
-export declare const Card: (props: CardProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Card())` in Bloom, `mount(Card, element, props)` from TS). */
+export declare const Card: (props: CardProps) => Node;
 export interface PanelProps {
   readonly content: Node;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Panel())`), or from TSX as `toElement(Panel())`. */
-export declare const Panel: (props: PanelProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Panel())` in Bloom, `mount(Panel, element, props)` from TS). */
+export declare const Panel: (props: PanelProps) => Node;
 export interface PageProps {
   readonly signedIn: boolean;
   readonly names: readonly string[];
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Page())`), or from TSX as `toElement(Page())`. */
-export declare const Page: (props: PageProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Page())` in Bloom, `mount(Page, element, props)` from TS). */
+export declare const Page: (props: PageProps) => Node;

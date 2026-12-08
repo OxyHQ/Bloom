@@ -1,2 +1,3 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
 export declare function header(): Node;
 export declare function named(): Node;

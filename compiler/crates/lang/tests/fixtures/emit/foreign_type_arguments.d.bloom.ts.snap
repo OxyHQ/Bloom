@@ -1,6 +1,6 @@
 import type { Ref } from "react";
 import type { Keyed, MentionTextInputHandle } from "@/text-input-handle";
-import type { ComposedView } from "@oxy.so/bloom-language";
+import type { Node } from "@oxy.so/bloom-language/dom";
 export type Tone = "calm" | "loud";
 export declare const Tone: { readonly calm: "calm"; readonly loud: "loud" };
 export interface VariantEditorProps {
@@ -8,5 +8,5 @@ export interface VariantEditorProps {
   readonly counter?: Ref<number> | undefined | null;
   readonly pair?: Keyed<string, readonly Tone[]> | undefined | null;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(VariantEditor())`), or from TSX as `toElement(VariantEditor())`. */
-export declare const VariantEditor: (props?: VariantEditorProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(VariantEditor())` in Bloom, `mount(VariantEditor, element, props)` from TS). */
+export declare const VariantEditor: (props?: VariantEditorProps) => Node;

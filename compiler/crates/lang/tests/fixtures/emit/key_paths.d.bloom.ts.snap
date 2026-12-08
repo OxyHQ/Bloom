@@ -1,4 +1,4 @@
-import type { ComposedView } from "@oxy.so/bloom-language";
+import type { Node } from "@oxy.so/bloom-language/dom";
 type $KeyPath<S, V> = { [K in keyof S]-?: S[K] extends V ? K : never }[keyof S] | readonly string[];
 export interface Prefs {
   hideLikes: boolean;
@@ -16,5 +16,5 @@ export interface Counts {
 }
 export declare function bumped(c: Counts, key: $KeyPath<Counts, number>): Counts;
 export declare function identity(c: Counts): string;
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(PrivacyToggles())`), or from TSX as `toElement(PrivacyToggles())`. */
-export declare const PrivacyToggles: () => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(PrivacyToggles())` in Bloom, `mount(PrivacyToggles, element, props)` from TS). */
+export declare const PrivacyToggles: () => Node;

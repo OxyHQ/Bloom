@@ -1,6 +1,6 @@
-import type { ComposedView } from "@oxy.so/bloom-language";
+import type { Node } from "@oxy.so/bloom-language/dom";
 export interface FoldersProps {
   readonly onSubmit: (p0: number) => void;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Folders())`), or from TSX as `toElement(Folders())`. */
-export declare const Folders: (props: FoldersProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Folders())` in Bloom, `mount(Folders, element, props)` from TS). */
+export declare const Folders: (props: FoldersProps) => Node;

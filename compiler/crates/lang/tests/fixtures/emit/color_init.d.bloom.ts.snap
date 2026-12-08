@@ -1,9 +1,9 @@
-import type { ComposedView } from "@oxy.so/bloom-language";
+import type { Node } from "@oxy.so/bloom-language/dom";
 export interface RepostBubbleProps {
   readonly label: string;
   readonly tail: string;
   readonly accent: string;
   readonly shade: number;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(RepostBubble())`), or from TSX as `toElement(RepostBubble())`. */
-export declare const RepostBubble: (props: RepostBubbleProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(RepostBubble())` in Bloom, `mount(RepostBubble, element, props)` from TS). */
+export declare const RepostBubble: (props: RepostBubbleProps) => Node;

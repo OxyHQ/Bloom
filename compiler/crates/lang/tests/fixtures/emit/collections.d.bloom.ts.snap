@@ -1,4 +1,4 @@
-import type { ComposedView } from "@oxy.so/bloom-language";
+import type { Node } from "@oxy.so/bloom-language/dom";
 interface Seen {
   readonly ids: ReadonlySet<string>;
   readonly counts: ReadonlyMap<number, string>;
@@ -6,5 +6,5 @@ interface Seen {
 export interface TagsProps {
   readonly seen: Seen;
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Tags())`), or from TSX as `toElement(Tags())`. */
-export declare const Tags: (props: TagsProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Tags())` in Bloom, `mount(Tags, element, props)` from TS). */
+export declare const Tags: (props: TagsProps) => Node;

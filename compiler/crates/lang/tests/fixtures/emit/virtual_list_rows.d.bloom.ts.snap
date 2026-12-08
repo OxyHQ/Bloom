@@ -1,4 +1,4 @@
-import type { ComposedView } from "@oxy.so/bloom-language";
+import type { Node } from "@oxy.so/bloom-language/dom";
 export interface Person {
   readonly id: string;
   readonly name: string;
@@ -6,10 +6,10 @@ export interface Person {
 export interface PeopleProps {
   readonly people: readonly Person[];
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(People())`), or from TSX as `toElement(People())`. */
-export declare const People: (props: PeopleProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(People())` in Bloom, `mount(People, element, props)` from TS). */
+export declare const People: (props: PeopleProps) => Node;
 export interface NumberedProps {
   readonly people: readonly Person[];
 }
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Numbered())`), or from TSX as `toElement(Numbered())`. */
-export declare const Numbered: (props: NumberedProps) => ComposedView;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Numbered())` in Bloom, `mount(Numbered, element, props)` from TS). */
+export declare const Numbered: (props: NumberedProps) => Node;
