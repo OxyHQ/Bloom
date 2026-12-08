@@ -1942,7 +1942,8 @@ body:has(> #root > .bl-chat-shell) {
    is what the panel shows (the card's colour as the material paints it over the page: its tint over the page's colour through the material's filter), `--bl-panel-fill`
    what it publishes to the views drawn on it (the tint over the page's colour as it is). */
 .bl-chat-shell {
-  --bl-chat-nav-width: min(260px, 86%);
+  /* The narrow window's drawer: the sidebar's 260 and the 12 the page keeps from it, the distance the page slides (the kit's `revealOffset`, AppShellEngine.tsx). */
+  --bl-chat-nav-width: min(272px, 86%);
   --bl-chat-pane-fill: var(--bl-panel-body);
   --bl-chat-pane-radius: var(--bl-panel-radius);
   --bl-chat-pane-gap: var(--bl-panel-gap);

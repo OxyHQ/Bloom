@@ -176,7 +176,7 @@ describe('Mention opens its compact sidebar as Gemies does (one AiChatShell, the
       for (const slots of [gemies, mention]) {
         const l: Looks = await looks(slots, { width: 390, bounded, open: true });
         const pane = l.get('pane')!;
-        expect(pane.get('transform')).toBe('translateX(min(260px, 86%))');
+        expect(pane.get('transform')).toBe('translateX(min(272px, 86%))');
         expect(pane.get('border-radius')).toBe('24px');
         expect(pane.get('margin-block')).toBe('12px');
         expect(pane.get('--bl-panel-gap')).toBe('12px');
@@ -184,8 +184,8 @@ describe('Mention opens its compact sidebar as Gemies does (one AiChatShell, the
         expect(pane.get('box-shadow')).toContain('0 8px 32px');
         expect(pane.get('transition')).toMatch(/transform 200ms ease-out/);
         expect(l.get('shield')!.get('display')).toBe('block');
-        expect(l.get('shield')!.get('inset-inline-start')).toBe('min(260px, 86%)');
-        expect(l.get('nav')!.get('inline-size')).toBe('min(260px, 86%)');
+        expect(l.get('shield')!.get('inset-inline-start')).toBe('min(272px, 86%)');
+        expect(l.get('nav')!.get('inline-size')).toBe('min(272px, 86%)');
         expect(l.get('nav')!.get('visibility')).toBe('visible');
         // the sidebar fills its column: no inset of the app's
         expect(l.get('nav')!.get('padding-block')).toBeUndefined();

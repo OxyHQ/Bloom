@@ -327,7 +327,7 @@ describe('the rules that draw the reveal (nodes.css, and the tables the compiler
       'display: none;',
     );
     // the drawer's column is the sidebar's own width in every app (no inset, no gap of the app's)
-    expect(declared('.bl-chat-shell')).toContain('--bl-chat-nav-width: min(260px, 86%);');
+    expect(declared('.bl-chat-shell')).toContain('--bl-chat-nav-width: min(272px, 86%);');
     expect(sheet).not.toMatch(/data-reveal-flat|bl-chat-nav-inset|bl-chat-reveal-gap/);
   });
 
