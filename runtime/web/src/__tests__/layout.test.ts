@@ -40,6 +40,11 @@ test('a ZStack that holds screens, and a page with an underlay, fill their cell 
   );
 });
 
+test('a top toolbar in a column spans it whatever the column aligns to (a sheet that centres its view)', () => {
+  // the grid cell's `align-self: start` would shrink it to its title and its actions in a column, the close by the title
+  expect(css()).toMatch(/\.bl-v > \.bl-top-toolbar \{\s*align-self: stretch;\s*\}/);
+});
+
 test('one screen, one chrome: of two toolbars one is the screen and the other draws nothing', () => {
   const sheet = css();
   // a toolbar with its own content in an inner screen replaces the outer; one that only has Back gives way to any inner and to a contentful outer

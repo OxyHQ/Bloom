@@ -1623,6 +1623,11 @@
   pointer-events: none;
   z-index: 1;
 }
+/* A top toolbar is as wide as its column whatever the column aligns to (a sheet's view centres its children): its title at the start, its actions at the
+   end, as Kotlin's toolbar fills its width. */
+.bl-v > .bl-top-toolbar {
+  align-self: stretch;
+}
 /* The toolbar's box (the effect's box: its blur and gradient are its `::before`) starts at the top of the window, behind the status bar and the camera cut-out, when the
    toolbar is at the window's top, and the title and the buttons are pushed below the inset. A toolbar in a panel that is a gap from the edge pads by nothing. */
 .bl-top-toolbar {
