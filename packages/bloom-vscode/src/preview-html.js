@@ -16,7 +16,9 @@ const escapeHtml = (text) =>
  */
 function previewHtml({ origin, nonce, cspSource, url }) {
   const devices = Object.entries(DEVICES)
-    .map(([id, d]) => `<option value="${id}">${escapeHtml(d.label)} ${d.width}×${d.height}</option>`)
+    .map(
+      ([id, d]) => `<option value="${id}">${escapeHtml(d.label)} ${d.width}×${d.height}</option>`,
+    )
     .join('');
   return `<!doctype html>
 <html lang="en">

@@ -46,7 +46,15 @@ test('activation registers every command and, with a compiler, the language feat
     assert.ok(vscode.registered.commands.has(command), `${command} is registered`);
   if (process.env.BLOOMC) {
     const kinds = new Set(vscode.registered.providers.map((p) => p.kind));
-    for (const kind of ['hover', 'definition', 'completion', 'rename', 'codeActions', 'formatting'])
+    for (const kind of [
+      'hover',
+      'definition',
+      'completion',
+      'rename',
+      'codeActions',
+      'formatting',
+      'color',
+    ])
       assert.ok(kinds.has(kind), `${kind} is registered`);
     // The routes view: one app, its routes at the top, each with its address and file.
     const routes = await vscode.registered.views.get('bloom.routes').getChildren();

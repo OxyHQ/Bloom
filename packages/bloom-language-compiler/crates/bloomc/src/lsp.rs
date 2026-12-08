@@ -28,8 +28,13 @@ use crate::text;
 
 /// Serves until `exit`; true when `shutdown` came first.
 pub fn serve(mut input: impl BufRead, mut output: impl Write) -> Result<bool, String> {
-    let mut server =
-        Server { documents: HashMap::new(), root: None, shut_down: false, watch_manifests: false };
+    let mut server = Server {
+        documents: HashMap::new(),
+        root: None,
+        shut_down: false,
+        watch_manifests: false,
+        dark: false,
+    };
     while let Some(message) = read_message(&mut input)? {
         // The client's response to a request of the server's (`client/registerCapability`).
         if message.get("method").is_null() && !message.get("id").is_null() {
@@ -85,6 +90,8 @@ struct Server {
     /// The workspace root `initialize` named.
     root: Option<PathBuf>,
     shut_down: bool,
+    /// The scheme the editor's swatches show a colour role in (`initializationOptions.colorScheme`).
+    dark: bool,
     /// The client registers file watchers the server asks for (`workspace.didChangeWatchedFiles.
     /// dynamicRegistration`): once initialized, the server asks for the manifests'.
     watch_manifests: bool,
@@ -121,6 +128,7 @@ impl Server {
                     .get("didChangeWatchedFiles")
                     .get("dynamicRegistration")
                     == &Value::Bool(true);
+                self.dark = params.get("initializationOptions").get("colorScheme").as_str() == Some("dark");
                 vec![response(id, capabilities())]
             }
             "initialized" if self.watch_manifests => vec![watch_manifests()],
@@ -176,6 +184,26 @@ impl Server {
                 }
             }
             "textDocument/codeAction" => vec![response(id, self.code_actions(&uri, params.get("range")))],
+            "textDocument/documentColor" => vec![response(id, self.colours(&uri))],
+            // A swatch's colour is its role's: the picker offers the role as written.
+            "textDocument/colorPresentation" => {
+                let label = self
+                    .documents
+                    .get(&uri)
+                    .map(|d| {
+                        let at = |p: &Value| {
+                            text::offset(
+                                &d.text,
+                                p.get("line").as_u32().unwrap_or(0),
+                                p.get("character").as_u32().unwrap_or(0),
+                            ) as usize
+                        };
+                        let r = params.get("range");
+                        d.text.get(at(r.get("start"))..at(r.get("end"))).unwrap_or("").to_string()
+                    })
+                    .unwrap_or_default();
+                vec![response(id, Value::Array(vec![object([("label", label.into())])]))]
+            }
             // The app's routes (the VS Code extension's routes view): `{ uri }` names the package, or a file of it.
             "bloom/routes" => {
                 let path = PathBuf::from(path_of(params.get("uri").as_str().unwrap_or("")));
@@ -586,6 +614,44 @@ impl Server {
         Value::Array(actions)
     }
 
+    /// The colour roles written as tokens (`.foregroundStyle(.primary)`, `.background(.card)`): each
+    /// one's colour in the editor's scheme, for its swatch.
+    fn colours(&self, uri: &str) -> Value {
+        let Some(document) = self.documents.get(uri) else { return Value::Null };
+        let text = &document.text;
+        let mut out = Vec::new();
+        let bytes = text.as_bytes();
+        for (dot, _) in text.match_indices('.') {
+            let start = dot + 1;
+            if out.len() >= 2000 || !bytes.get(start).is_some_and(|b| b.is_ascii_alphabetic()) {
+                continue;
+            }
+            let Some((set, token)) = complete::token_at(text, start) else { continue };
+            if !crate::tokens::is_colour_set(set) {
+                continue;
+            }
+            let Some((light, dark)) = crate::tokens::colour(token) else { continue };
+            let crate::tokens::Rgba(r, g, b, a) = if self.dark { dark } else { light };
+            let end = start
+                + text[start..]
+                    .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+                    .unwrap_or(text.len() - start);
+            out.push(object([
+                ("range", range(text, Span::new(dot as u32, end as u32))),
+                (
+                    "color",
+                    object([
+                        ("red", Value::Number(r / 255.0)),
+                        ("green", Value::Number(g / 255.0)),
+                        ("blue", Value::Number(b / 255.0)),
+                        ("alpha", Value::Number(a)),
+                    ]),
+                ),
+            ]));
+        }
+        Value::Array(out)
+    }
+
     fn formatting(&self, uri: &str) -> Value {
         let Some(document) = self.documents.get(uri) else { return Value::Null };
         let text = &document.text;
@@ -695,6 +761,7 @@ fn capabilities() -> Value {
                     object([("triggerCharacters", Value::Array(vec![".".into(), "\"".into()]))]),
                 ),
                 ("documentFormattingProvider", true.into()),
+                ("colorProvider", true.into()),
                 ("renameProvider", true.into()),
                 (
                     "signatureHelpProvider",
@@ -794,6 +861,18 @@ fn spec_hover(text: &str, start: usize, end: usize) -> Option<String> {
     if let Some((set, token)) = complete::token_at(text, start) {
         let shown = if token == word { format!("`.{word}`") } else { format!("`.{word}` (`\"{token}\"`)") };
         let mut out = format!("{shown}: a token of `{set}`");
+        if let Some(value) = crate::tokens::value(set, token) {
+            out.push_str(&format!(", {value}{}", crate::tokens::unit(set)));
+        }
+        if crate::tokens::is_colour_set(set)
+            && let Some((light, dark)) = crate::tokens::colour(token)
+        {
+            out.push_str(&format!(
+                ", `{}` light and `{}` dark (Bloom's own palette)",
+                light.hex(),
+                dark.hex()
+            ));
+        }
         if let Some(doc) = Doc::tokens(set) {
             out.push_str(&format!("\n\n[`{set}` in the tokens reference]({})", doc.url()));
         }
@@ -1815,6 +1894,37 @@ mod tests {
         assert_eq!(profile.get("pattern").as_str(), Some("/@:handle"));
         assert_eq!(profile.get("line"), &Value::Number(3.0));
         assert_eq!(find(&routes, "search").get("pattern").as_str(), Some("/search/:query?"));
+    }
+
+    #[test]
+    fn colour_roles_have_swatches_and_tokens_their_values() {
+        let uri = "file:///tmp/bloomc-lsp-colours.bloom";
+        let text = "struct Card: View {\n  var body: some View {\n    Text(\"a\").foregroundStyle(.primary).padding(.md).background(.card)\n  }\n}\n";
+        let initialize = |scheme: &str| {
+            format!(
+                r#"{{"jsonrpc":"2.0","id":9,"method":"initialize","params":{{"initializationOptions":{{"colorScheme":"{scheme}"}}}}}}"#
+            )
+        };
+        let colours = format!(
+            r#"{{"jsonrpc":"2.0","id":1,"method":"textDocument/documentColor","params":{{"textDocument":{{"uri":"{uri}"}}}}}}"#
+        );
+        let light = result(&replies(&[initialize("light"), open(uri, text), colours.clone()]), 1);
+        let dark = result(&replies(&[initialize("dark"), open(uri, text), colours]), 1);
+        let swatches = light.as_array();
+        // `.primary` and `.card`; `.md` is no colour.
+        assert_eq!(swatches.len(), 2, "{light:?}");
+        assert_eq!(swatches[0].get("range").get("start").get("character"), &Value::Number(30.0));
+        assert_ne!(swatches[0].get("color"), dark.as_array()[0].get("color"));
+        let (_, line, column) = cursor(&text.replace(".padding(.md)", ".padding(.m|d)"));
+        let hover =
+            result(&replies(&[open(uri, text), request(2, "textDocument/hover", uri, line, column)]), 2);
+        let shown = hover.get("contents").get("value").as_str().unwrap_or("");
+        assert!(shown.starts_with("`.md`: a token of `padding`, 12 px"), "{shown}");
+        let (_, line, column) = cursor(&text.replace("(.primary)", "(.prim|ary)"));
+        let hover =
+            result(&replies(&[open(uri, text), request(3, "textDocument/hover", uri, line, column)]), 3);
+        let shown = hover.get("contents").get("value").as_str().unwrap_or("");
+        assert!(shown.contains("light and `#") && shown.contains("dark"), "{shown}");
     }
 
     #[test]

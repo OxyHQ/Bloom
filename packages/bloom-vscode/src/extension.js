@@ -28,6 +28,16 @@ function createState(context) {
       if (!state.server) throw new Error('the Bloom compiler is not running: see the Bloom output');
       return cli.cliCommand(state.server, args);
     },
+    /** What the server is started with: the scheme its swatches show (the editor theme's). */
+    initializationOptions() {
+      const kind = vscode.window.activeColorTheme?.kind;
+      return {
+        colorScheme:
+          kind === vscode.ColorThemeKind?.Dark || kind === vscode.ColorThemeKind?.HighContrast
+            ? 'dark'
+            : 'light',
+      };
+    },
     /** The workspace's packages. */
     packages() {
       return cli.packagesIn((vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath));

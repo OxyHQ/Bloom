@@ -129,6 +129,14 @@ export class ColorInformation {
   }
 }
 
+export class ColorPresentation {
+  constructor(label) {
+    this.label = label;
+  }
+}
+
+export const ColorThemeKind = { Light: 1, Dark: 2, HighContrast: 3, HighContrastLight: 4 };
+
 export const InlayHintKind = { Type: 1, Parameter: 2 };
 
 export class InlayHint {
@@ -222,6 +230,7 @@ const output = () => ({ append() {}, appendLine() {}, show() {}, clear() {}, dis
 
 export const window = {
   activeTextEditor: undefined,
+  activeColorTheme: { kind: 2 },
   visibleTextEditors: [],
   createOutputChannel: output,
   createStatusBarItem: () => {

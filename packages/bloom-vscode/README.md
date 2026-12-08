@@ -46,6 +46,14 @@ you.
 - What is in scope (locals, parameters, the module's and the standard library's names), a value's
   members after `.`, the expected enum's cases after a bare `.`, the nodes and the keywords.
 
+## Colours and token values
+
+- A **colour role** written as a token (`.foregroundStyle(.primary)`, `.background(.card)`,
+  `.border(.border)`) shows its swatch: the colour of Bloom's own palette in your editor theme's
+  scheme (light or dark), so the colour an app's own preset paints may differ.
+- **Hover** a token for what it is on the web: `.md` of `.padding` is 12 px, `.lg` of `.corner` 16 px,
+  `.primary` its light and dark colours. Token completions show the same values.
+
 ## Quick fixes and refactors
 
 - A diagnostic's own fix (a misspelt modifier or token, a deprecated name) is its preferred fix.

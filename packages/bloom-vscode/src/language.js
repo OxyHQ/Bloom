@@ -220,6 +220,24 @@ async function start(state) {
         ],
       },
     ),
+    vscode.languages.registerColorProvider(LANGUAGE, {
+      async provideDocumentColors(document) {
+        const colours = await connection.request('textDocument/documentColor', {
+          textDocument: { uri: document.uri.toString() },
+        });
+        return (colours ?? []).map(
+          (c) =>
+            new vscode.ColorInformation(
+              toRange(c.range),
+              new vscode.Color(c.color.red, c.color.green, c.color.blue, c.color.alpha),
+            ),
+        );
+      },
+      async provideColorPresentations(_, { range, document }) {
+        // A role's colour is its theme's: the picker keeps the role as written.
+        return [new vscode.ColorPresentation(document.getText(range))];
+      },
+    }),
     vscode.languages.registerDocumentFormattingEditProvider(LANGUAGE, {
       async provideDocumentFormattingEdits(document) {
         const edits = await connection.request('textDocument/formatting', {

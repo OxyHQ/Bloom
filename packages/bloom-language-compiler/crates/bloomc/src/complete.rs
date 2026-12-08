@@ -475,11 +475,18 @@ fn shorthand_items(argument: &Argument) -> Vec<Item> {
                 continue;
             }
             let set_name = set.name();
-            let detail =
+            let mut detail =
                 if swift == token { set_name.to_string() } else { format!("{set_name} \"{token}\"") };
-            let item_kind =
-                if set_name == "color" || set_name.ends_with("Color") { kind::COLOR } else { kind::VALUE };
+            // Its value on the web: `md` is 12 px, `primary` its light colour.
+            if let Some(value) = crate::tokens::value(set_name, token) {
+                detail.push_str(&format!(" · {value}{}", crate::tokens::unit(set_name)));
+            }
+            let colour =
+                crate::tokens::is_colour_set(set_name).then(|| crate::tokens::colour(token)).flatten();
+            let item_kind = if colour.is_some() { kind::COLOR } else { kind::VALUE };
             items.push(Item {
+                // A colour item's swatch is its documentation's hex (VS Code reads it so).
+                documentation: colour.map(|(light, _)| light.hex()),
                 // The set's own order (`xs`, `sm`, `md`…), not the alphabet's.
                 sort: Some(format!("{order:04}")),
                 ..Item::new(swift, item_kind, Some(detail))
@@ -794,7 +801,7 @@ mod tests {
             assert!(labels(&padding).contains(&wanted), "{wanted} in {:?}", labels(&padding));
         }
         let xxl = padding.iter().find(|i| i.label == "xxl").unwrap();
-        assert_eq!(xxl.detail.as_deref(), Some("padding \"2xl\""));
+        assert_eq!(xxl.detail.as_deref(), Some("padding \"2xl\" · 24 px"));
         // The second value is the amount alone.
         let amount = item_for("Text(\"a\").padding(.horizontal, .|)");
         assert!(!labels(&amount).contains(&"horizontal") && labels(&amount).contains(&"md"));
