@@ -4053,6 +4053,15 @@ body:has(> #root > .bl-chat-shell) {
   gap: 8px;
   min-width: 0;
 }
+/* The title block keeps 4 on each side (the kit's `titleBlock`, `TITLE_PADDING`): after Back the title starts 12 from it (the row's 8 and
+   these 4), with nothing before it 16 from the edge (the row's 12 and these 4). A leading group with nothing in it takes no gap. */
+.bl-top-toolbar:not([data-presentation="content"]) .bl-top-toolbar-title {
+  padding-inline: 4px;
+}
+.bl-top-toolbar:not([data-presentation="content"]) .bl-top-toolbar-row > .bl-top-toolbar-leading:empty,
+[data-no-back] .bl-top-toolbar-row > .bl-top-toolbar-leading:has(> .bl-top-toolbar-back:only-child) {
+  display: none;
+}
 .bl-top-toolbar[data-title-layout="stacked"] .bl-top-toolbar-title {
   flex-direction: column;
   gap: 2px;

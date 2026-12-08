@@ -46,8 +46,8 @@ export function m$onLayout(
 
 /**
  * `.onToolbarRoom { width in … }`: the widest the toolbar action this view is in can grow before it takes room from the
- * top toolbar's title or its leading views (Bloom's `useTopToolbarActionWidth`: the action's width, plus the room between
- * the actions and what leads, less the row's gap), measured by the runtime after each layout that changes it; none outside
+ * top toolbar's title (its text, or its visual: Mention's mark in the middle) or its leading views (Bloom's `useTopToolbarActionWidth`:
+ * the action's width, plus the room between the actions and what leads, less the row's gap), measured by the runtime after each layout that changes it; none outside
  * a top toolbar's actions. A launcher grows to a phrase as far as that room.
  */
 export function m$onToolbarRoom(
@@ -76,10 +76,11 @@ export function m$onToolbarRoom(
       const rtl = getComputedStyle(row).direction === 'rtl';
       const actions = trailing.getBoundingClientRect();
       const box = action.getBoundingClientRect();
-      // What leads: the leading views and the title's own text (its capsule), whichever reaches furthest.
+      // What leads: the leading views, the title's own text (its capsule) and its visual, whichever reaches furthest.
       const leads = [
         row.querySelector<HTMLElement>(':scope > .bl-top-toolbar-leading'),
         row.querySelector<HTMLElement>('.bl-top-toolbar-title-text'),
+        row.querySelector<HTMLElement>('.bl-top-toolbar-visual'),
       ]
         .filter((n): n is HTMLElement => !!n && n.offsetWidth > 0)
         .map((n) => n.getBoundingClientRect());
@@ -97,7 +98,7 @@ export function m$onToolbarRoom(
         observer?.observe(e);
         if (row)
           for (const child of Array.from(
-            row.querySelectorAll(':scope > *, .bl-top-toolbar-title-text'),
+            row.querySelectorAll(':scope > *, .bl-top-toolbar-title-text, .bl-top-toolbar-visual'),
           ))
             observer?.observe(child);
         measure();

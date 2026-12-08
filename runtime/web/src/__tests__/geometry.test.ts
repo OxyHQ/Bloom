@@ -67,3 +67,40 @@ test('a toolbar action’s room is its width and the room between the actions an
   dispose();
   row.remove();
 });
+
+test('a toolbar action’s room ends at the title’s visual: a mark in the middle is never covered', async () => {
+  const row = document.body.appendChild(document.createElement('div'));
+  row.className = 'bl-top-toolbar-row';
+  row.style.columnGap = '8px';
+  const leading = row.appendChild(document.createElement('div'));
+  leading.className = 'bl-top-toolbar-leading';
+  const title = row.appendChild(document.createElement('div'));
+  title.className = 'bl-top-toolbar-title';
+  const visual = title.appendChild(document.createElement('div'));
+  visual.className = 'bl-top-toolbar-visual';
+  const trailing = row.appendChild(document.createElement('div'));
+  trailing.className = 'bl-top-toolbar-trailing';
+  const box = (n: HTMLElement, left: number, width: number) => {
+    Object.defineProperty(n, 'offsetWidth', { value: width, configurable: true });
+    n.getBoundingClientRect = () => ({ left, right: left + width, width }) as DOMRect;
+  };
+  box(row, 0, 412);
+  box(leading, 16, 96);
+  box(visual, 192, 28);
+  box(trailing, 240, 156);
+  const seen: (number | undefined)[] = [];
+  const dispose = mount(
+    (() => {
+      const action = m$onToolbarRoom(Text('Ask Alia'), (w) => seen.push(w));
+      box(action as HTMLElement, 240, 104);
+      return action;
+    }) as never,
+    trailing,
+  );
+  await Promise.resolve();
+  await Promise.resolve();
+  // 104 of its own, 240 - 220 between the actions and the mark, less the 8 of the gap.
+  expect(seen).toEqual([116]);
+  dispose();
+  row.remove();
+});
