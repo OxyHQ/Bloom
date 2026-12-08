@@ -1,5 +1,5 @@
-// BAV1, the agent presets' frames as `scripts/generate-agent-avatars.mjs` bakes them from Bloom's own renderer
-// (`renderVectorFrame`, the engine behind React Native's `AgentAvatar`): each frame of an idle, reaction or work clip
+// BAV1, the agent presets' frames as `packages/bloom-language/scripts/avatars/bake.ts` bakes them from Bloom's own renderer
+// (`renderVectorFrame` of the runtime's avatar engine, `packages/bloom-language/src/dom/agent-avatar-engine`): each frame of an idle, reaction or work clip
 // on a 30 fps grid is the outlines and clips of its paths and nothing else, so a character is animated by drawing
 // frame N. The files are the app's assets (`bloom/avatars/<preset>.still.bav`, `<preset>.loops.bav`).
 package so.oxy.bloom.ui

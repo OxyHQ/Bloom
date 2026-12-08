@@ -1,5 +1,5 @@
 // `AgentAvatar({ preset: "blue_beret", color: "violet", accessory: "none" })`: Bloom's agent avatar, drawn from the
-// frames Bloom's own renderer produces for its presets (`AvatarBav.kt`, baked by `scripts/generate-agent-avatars.mjs`):
+// frames Bloom's own renderer produces for its presets (`AvatarBav.kt`, baked by `packages/bloom-language/scripts/avatars/bake.ts`):
 // the character in its paint (a named `color` or a `bodyColor`, eyes inked to read on it) and accessory, alive as
 // React Native's is, with the same clips: it idles (a gesture, a blink), a change of `reactionKey` plays its reaction,
 // of `workingKey` its work at the computer, of `entranceKey` it fades in. `.portrait()` is the still; the system's

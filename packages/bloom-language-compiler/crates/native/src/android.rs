@@ -727,7 +727,7 @@ pub const THEME_ENGINE: &[(&str, &str)] = &[
     ),
 ];
 
-/// The baked frames of the agent presets (`scripts/generate-agent-avatars.mjs`), by file name.
+/// The baked frames of the agent presets (`packages/bloom-language/scripts/avatars/bake.ts`), by file name.
 const AVATAR_FRAMES: &[(&str, &[u8])] = &[
     ("blue_beret.still.bav", include_bytes!("../runtime/avatars/blue_beret.still.bav")),
     ("blue_beret.loops.bav", include_bytes!("../runtime/avatars/blue_beret.loops.bav")),

@@ -67,7 +67,7 @@ while it shows (a touch has no hover, so the row opens). The checkbox is a real 
 
 One data format, one engine of record. The engine's frames are baked offline and replayed on both renderers; neither renderer runs the engine.
 
-* **`scripts/generate-agent-avatars.mjs`** bakes, for each of the nine presets, `renderVectorFrame` on the 30 fps grid of the idle, reaction
+* **`packages/bloom-language/scripts/avatars/bake.ts`** (until 2026-12-08 `scripts/generate-agent-avatars.mjs` over the kit, section 9) bakes, for each of the nine presets, `renderVectorFrame` on the 30 fps grid of the idle, reaction
   and work clips and writes the outline and clip of each path (`.loops.bav`, 0.7 to 2.3 MiB), plus the still of the preset with each other accessory
   (`.still.bav`, 20 to 46 KiB). Format BAV1: a header (body colour, the paths' paint slots, the pool of shapes delta-coded in 1/16 of a canvas unit), then the
   frames as `[slot, outline, clip, opacity]` lists; a frame equal to the one before it is stored once with a repeat count, a shape once. Written to
@@ -254,3 +254,30 @@ delta is clamped to 64 ms), attributes written only when they differ from what i
 ticker set (`[...tickers]`) is gone: a Set may be changed while it is walked. **The painted halo** (DOM) against the transparent gap (Kotlin) is not a trick: the DOM's cut-out would be an SVG
 `mask` per avatar that the page must rasterise again for every frame, where a stroke in the surface's colour is one path; it needs the surface's colour, which `withHalo` is given, and is wrong on
 a gradient: say so rather than hide it. A mask is the answer if a surface ever is not flat; none is today.
+
+## 9. The renderer is the runtime's (2026-12-08)
+
+Before the React kit goes, the engine the frames are baked with moved out of it, ported from its code (the modules copied,
+only their imports changed): `packages/bloom-language/src/dom/agent-avatar-engine/` holds the character resolution
+(`character.ts`, `catalog-ids.ts`, `character-preset-defaults.ts`, `character-colors.ts`), the composer (`vector-compose.ts`
+and the modules it uses) and the frame projector (`renderVectorFrame`, `vector-frame.ts`, with `vector-visibility.ts` and
+`vector-contour.ts`); the skin floor and the colour parser come from the runtime's own `paint-engine.generated.js`. The
+extracted vector assets it draws are `packages/bloom-language/assets/avatar-vectors/` (not published), read through
+`vectorAssetLoaderFromFiles(manifest, read)`, which replaces the kit's bundler import table. `agent-avatar-engine/bake.ts`
+packs BAV1 with no Node API; `packages/bloom-language/scripts/avatars/bake.ts` (`bun ... [--check]`) writes the files.
+
+Drawing is unchanged: a preset is drawn by `AgentAvatar` on the DOM (`agent-avatar-bav.ts`) and on Kotlin (`AvatarBav.kt`)
+from its baked frames; neither runs the engine.
+
+* **Identity.** Baked with the port, the 18 `.bav` files are byte for byte the committed ones and the DOM chunks carry the
+  same base64; only the generated files' first comment line (the baker's path) changed. `agent_avatars_fresh` runs the
+  baker's `--check` over every file; `src/dom/__tests__/agent-avatar-engine.test.ts` draws Gus's still in process and
+  compares it with the committed file, checks each DOM chunk inflates to its Kotlin file, and fails if the engine or the
+  baker imports anything outside `packages/bloom-language`. (Under jest the engine runs about ten times slower than under
+  bun or Node, because the sandbox makes every global read slow, so the full set is the compiler test's.)
+* **A new preset.** Extract its assets as before (`bun run build:avatar-vectors`, which reads `runtime/avatar` through the
+  kit's Storybook; it now also copies the assets and `vector-template-characters.ts` into the runtime), add it to
+  `AVATAR_PRESETS` and `CHARACTER_PRESET_DEFAULTS` in `agent-avatar-engine/` (and the kit's while it stays), and run the
+  baker. Not ported: the extraction itself (`runtime/avatar`, Three in a browser over Storybook), which is the next step
+  before `src/` can go.
+

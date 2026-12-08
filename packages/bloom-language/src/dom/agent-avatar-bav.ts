@@ -1,5 +1,5 @@
-// BAV1: an agent preset's frames as `scripts/generate-agent-avatars.mjs` bakes them (the outlines and clips
-// Bloom's own renderer draws, on a 30 fps grid per clip), read here for the DOM's `AgentAvatar`,
+// BAV1: an agent preset's frames as `scripts/avatars/bake.ts` bakes them (the outlines and clips
+// Bloom's own renderer, `agent-avatar-engine/`, draws, on a 30 fps grid per clip), read here for the DOM's `AgentAvatar`,
 // `AvatarGroup` and `AgentAvatarSelection`. No engine and no React: a character is animated by writing
 // the paths of frame N. The format is documented in docs/avatars-2026-12.md.
 

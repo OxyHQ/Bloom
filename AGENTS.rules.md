@@ -195,6 +195,7 @@ BloomThemeProvider sets preset/mode, dark class + full-color CSS vars via applyC
 ## Avatar runtime
 
 Flat `AvatarCharacter` (`agent-avatar/character.ts`); animation=`resolveAvatarCharacter(c).authored`, not serialized. SVG only ships; runtime/avatar offline (build:avatar-vectors after edits), never ship WebGL/runtime. **Catalog retarget eye pivot uses its own frame, never PARENT** (carrier=eye turn; six-lobed body rolls180° under still eyes; heart eyes ride body). docs/agent-avatar.mdx, catalog-retarget.test.ts.
+Presets' BAV frames: `packages/bloom-language/scripts/avatars/bake.ts` with the runtime's engine (`src/dom/agent-avatar-engine`, the kit's renderer ported, reads no kit) over `assets/avatar-vectors` (build:avatar-vectors copies its output there); byte-identical to the kit's bake, `agent_avatars_fresh` + agent-avatar-engine.test.ts. docs/avatars-2026-12.md §9.
 
 ## Locale (docs/locale.mdx)
 

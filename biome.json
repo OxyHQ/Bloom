@@ -15,6 +15,7 @@
       "!**/*.generated.*",
       "!docs/audits",
       "!src/agent-avatar/vector-assets",
+      "!packages/bloom-language/assets/avatar-vectors",
       "!templates/agents/avatar-portraits.json",
       "!src/**/index.web.ts",
       "!src/design-tokens/theme.css",

@@ -206,6 +206,15 @@ try {
     { cwd: root, stdio: 'inherit' },
   );
   if (formatting.status !== 0) throw new Error('Vector generated module formatting failed.');
+  // The runtime's avatar engine (packages/bloom-language/src/dom/agent-avatar-engine) and its baker read their own copy
+  // of the assets and the templates, so the presets can be baked without the React kit: keep it the same.
+  const language = path.join(root, 'packages/bloom-language');
+  await fs.rm(path.join(language, 'assets/avatar-vectors'), { recursive: true, force: true });
+  await fs.cp(output, path.join(language, 'assets/avatar-vectors'), { recursive: true });
+  await fs.copyFile(
+    path.join(root, 'src/agent-avatar/vector-template-characters.ts'),
+    path.join(language, 'src/dom/agent-avatar-engine/vector-template-characters.ts'),
+  );
   console.log('Generated', manifest.files.length, 'assets', manifest.coverage);
 } finally {
   await browser.close();

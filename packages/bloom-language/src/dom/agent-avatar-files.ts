@@ -1,4 +1,4 @@
-// The baked avatar files, one chunk each (`scripts/generate-agent-avatars.mjs`): a page that draws a
+// The baked avatar files, one chunk each (`scripts/avatars/bake.ts`): a page that draws a
 // character loads that character's file and no other.
 export const AGENT_AVATAR_FILES: Readonly<Record<string, () => Promise<{ default: string }>>> = {
   'blue_beret/loops': () => import('./agent-avatars/blue_beret-loops.generated'),
