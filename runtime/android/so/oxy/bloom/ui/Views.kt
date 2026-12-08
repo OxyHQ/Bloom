@@ -1331,43 +1331,6 @@ fun Avatar(
   }
 }
 
-/** `Avatar.shape`: Bloom's circle, or its squircle (`SQUIRCLE_PATH`, a superellipse of exponent 4.5). */
-enum class AvatarShape(val shape: androidx.compose.ui.graphics.Shape) {
-  circle(CircleShape),
-  squircle(SquircleShape),
-}
-
-/** Bloom's squircle (`src/shapes/squircle-path.ts`): its outline on a 0..1 square, scaled to the box. */
-object SquircleShape : androidx.compose.ui.graphics.Shape {
-  private val outline: List<Pair<Float, Float>> = listOf(
-    0f to 0.5f, 0.00122f to 0.31674f, 0.00489f to 0.25123f, 0.01103f to 0.20331f, 0.01969f to 0.16478f,
-    0.03097f to 0.13257f, 0.04495f to 0.10518f, 0.0618f to 0.08177f, 0.08177f to 0.0618f, 0.10518f to 0.04495f,
-    0.13257f to 0.03097f, 0.16478f to 0.01969f, 0.20331f to 0.01103f, 0.25123f to 0.00489f, 0.31674f to 0.00122f,
-    0.5f to 0f, 0.68895f to 0.0014f, 0.7564f to 0.00561f, 0.80559f to 0.01267f, 0.84499f to 0.02264f,
-    0.87771f to 0.03564f, 0.9053f to 0.05181f, 0.92862f to 0.07138f, 0.94819f to 0.0947f, 0.96436f to 0.12228f,
-    0.97736f to 0.15501f, 0.98733f to 0.19441f, 0.99439f to 0.2436f, 0.9986f to 0.31105f, 1f to 0.5f,
-    0.9986f to 0.68895f, 0.99439f to 0.7564f, 0.98733f to 0.80559f, 0.97736f to 0.84499f, 0.96436f to 0.87771f,
-    0.94819f to 0.9053f, 0.92862f to 0.92862f, 0.9053f to 0.94819f, 0.87771f to 0.96436f, 0.84499f to 0.97736f,
-    0.80559f to 0.98733f, 0.7564f to 0.99439f, 0.68895f to 0.9986f, 0.5f to 1f, 0.31105f to 0.9986f,
-    0.2436f to 0.99439f, 0.19441f to 0.98733f, 0.15501f to 0.97736f, 0.12228f to 0.96436f, 0.0947f to 0.94819f,
-    0.07138f to 0.92862f, 0.05181f to 0.9053f, 0.03564f to 0.87771f, 0.02264f to 0.84499f, 0.01267f to 0.80559f,
-    0.00561f to 0.7564f, 0.0014f to 0.68895f,
-  )
-
-  override fun createOutline(
-    size: androidx.compose.ui.geometry.Size,
-    layoutDirection: androidx.compose.ui.unit.LayoutDirection,
-    density: androidx.compose.ui.unit.Density,
-  ): androidx.compose.ui.graphics.Outline {
-    val path = androidx.compose.ui.graphics.Path()
-    outline.forEachIndexed { i, (x, y) ->
-      if (i == 0) path.moveTo(x * size.width, y * size.height) else path.lineTo(x * size.width, y * size.height)
-    }
-    path.close()
-    return androidx.compose.ui.graphics.Outline.Generic(path)
-  }
-}
-
 /** The first code point of a name, upper-cased (`getInitial`); `?` for a blank name. */
 internal fun avatarInitial(name: String): String {
   val trimmed = name.trim()
@@ -1435,44 +1398,6 @@ fun Image(
 
 // ---- controls ------------------------------------------------------------------------
 
-/** `ProgressView()`: a turning arc, muted unless `.foreground()` colours it. */
-@Composable
-fun ProgressView(size: ControlSize = ControlSize.md, foreground: Color? = null, modifier: Modifier = Modifier) {
-  val d = when (size) {
-    ControlSize.xs -> 12.dp
-    ControlSize.sm -> 16.dp
-    ControlSize.md -> 24.dp
-    ControlSize.lg, ControlSize.xl -> 32.dp
-  }
-  val turn by rememberInfiniteTransition("spin").animateFloat(
-    0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), "turn",
-  )
-  val arc = foreground ?: Colors.muted
-  Canvas(modifier.size(d)) {
-    drawArc(arc, turn, 270f, false, style = Stroke(width = 2.dp.toPx()))
-  }
-}
-
-/**
- * React Native's `ActivityIndicator` on Android: the platform's indeterminate ring (a 20 dp box at
- * `small`), an arc that grows and shrinks as it turns.
- */
-@Composable
-fun BloomSpinner(diameter: androidx.compose.ui.unit.Dp, color: Color, modifier: Modifier = Modifier) {
-  val transition = rememberInfiniteTransition("spinner")
-  val turn by transition.animateFloat(0f, 360f, infiniteRepeatable(tween(1332, easing = LinearEasing), RepeatMode.Restart), "turn")
-  val sweep by transition.animateFloat(20f, 270f, infiniteRepeatable(tween(666, easing = LinearEasing), RepeatMode.Reverse), "sweep")
-  Canvas(modifier.size(diameter)) {
-    val stroke = size.width / 10f
-    val inset = stroke / 2 + size.width / 12f
-    drawArc(
-      color, turn, sweep, false,
-      topLeft = Offset(inset, inset),
-      size = androidx.compose.ui.geometry.Size(size.width - 2 * inset, size.height - 2 * inset),
-      style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
-    )
-  }
-}
 
 /** `Toggle($on)`: Bloom's switch, with the thumb and track animated. */
 @Composable
@@ -1668,7 +1593,8 @@ fun Button(
           CompositionLocalProvider(LocalForeground provides color) { content() }
         }
       }
-      if (loading) BloomSpinner(20.dp, color)
+      // The spinner at the size's glyph (14, 18, 20, 20, 24; an icon-only button's own table), as the DOM's `.bl-loading`.
+      if (loading) BloomSpinner(if (iconOnly) iconButtonGlyph(size) else buttonSpinnerSide(size), color)
     }
   }
 }

@@ -592,6 +592,11 @@ const NODES: &[&str] = &[
     "Spacer",
     "EmptyView",
     "ProgressView",
+    // `Loading()` is `ProgressView()` (`Shapes.kt`).
+    "Loading",
+    // Bloom's spinner glyph alone, and a silhouette as a picture (`Shapes.kt`).
+    "SpinnerIcon",
+    "Shape",
     "Toggle",
     "Checkbox",
     "TextField",
@@ -807,6 +812,9 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("StatBar" | "SplitBar" | "Meter" | "ProgressBar", "thickness") => "Space",
         ("Sparkline", "tint") => "SparklineTone",
         ("Sparkline", "shape") => "ChartShape",
+        ("SpinnerIcon", "tint") | ("Shape", "fill" | "stroke") => "Colors",
+        ("SpinnerIcon", "size") => "IconSize",
+        ("Shape", "size") => "Space",
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
         ("Button", "linkTone") => "LinkTone",
@@ -9280,11 +9288,38 @@ impl<'a> Emitter<'a> {
                 ("Avatar", "size", Some(a)) if matches!(a.value.kind, ExprKind::Ternary(..)) => {
                     self.dp_arg(node, name, &a.value)
                 }
-                // `.shape(.squircle)`: the circle and the squircle are drawn; Bloom's other shapes not yet.
-                ("Avatar", "shape", Some(a)) if !matches!(&a.value.kind, ExprKind::ImplicitMember(m) if matches!(m.name.as_str(), "circle" | "squircle")) =>
-                {
-                    self.unsupported(a.value.span, "an avatar shape other than `.circle` and `.squircle`");
-                    continue;
+                // `.shape(.heart)`, `.shape("4-sided-cookie")`: every one of Bloom's silhouettes (`Shapes.kt`), by its
+                // name as the spec spells it.
+                ("Avatar", "shape", Some(a)) => match &a.value.kind {
+                    ExprKind::ImplicitMember(m) => {
+                        let token = self.file.checked.swift_tokens.get(&a.value.id).cloned();
+                        format!("AvatarShape({:?})", token.unwrap_or_else(|| m.name.to_string()))
+                    }
+                    ExprKind::Str { parts, .. } if let [StrPart::Text(t)] = parts.as_slice() => {
+                        format!("AvatarShape({t:?})")
+                    }
+                    _ => format!("AvatarShape({})", self.expr(&a.value)),
+                },
+                // `SpinnerIcon().size(.xl)`: an icon rung, as its side in dp.
+                ("SpinnerIcon", "size", Some(a)) => {
+                    let side = self.token_or_expr(node, name, &a.value);
+                    if side.starts_with("IconSize.") { format!("{side}.dp") } else { format!("({side}).dp") }
+                }
+                // `Shape(…).stroke(.primary, .thick)`: the border's colour, and its width (a hairline rung) when given.
+                ("Shape", "stroke", Some(a)) => {
+                    if let Some(width) = m.args.get(1) {
+                        let width = format!(
+                            "BorderWidth.{}",
+                            match &width.value.kind {
+                                ExprKind::ImplicitMember(w) => token_name(&w.name),
+                                ExprKind::Str { parts, .. } if let [StrPart::Text(t)] = parts.as_slice() =>
+                                    token_name(t),
+                                _ => "thin".to_string(),
+                            }
+                        );
+                        args.push(format!("strokeWidth = {width}"));
+                    }
+                    self.token_or_expr(node, name, &a.value)
                 }
                 // A rendition for an image resolver (`"thumb"`): Kotlin loads the URL as it is.
                 ("AvatarGroup", "variant", _) => continue,

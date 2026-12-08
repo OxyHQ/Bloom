@@ -42,7 +42,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** Android's refresh spinner (`SwipeRefreshLayout`'s `CircularProgressDrawable`, DEFAULT). */
+/** The refresh disc: its side, its spinner's box, its fill and shadow. */
 private val DISC = 40.dp
 private val ARC_RADIUS = 8.75.dp
 private val ARC_STROKE = 2.5.dp
@@ -162,32 +162,24 @@ fun PullToRefresh(
   }
 }
 
-/** The disc's arc: while pulled, growing with the pull and turning with it; refreshing, spinning. */
+/**
+ * The disc's spinner, Bloom's one (`BloomSpinner`): while pulled, its first shape turning with the pull
+ * and fading in; refreshing, the spinner itself, morphing and turning.
+ */
 @Composable
 private fun RefreshArc(color: Color, progress: Float, spin: Boolean) {
-  val turn = rememberInfiniteTransition(label = "refresh")
-  // The spinning angle and sweep change every frame: they are read in the layer and the draw scope, never while composing.
-  val angle = turn.animateFloat(0f, 360f, infiniteRepeatable(tween(1332, easing = LinearEasing)), label = "angle")
-  val sweep = turn.animateFloat(20f, 270f, infiniteRepeatable(tween(666, easing = LinearEasing), RepeatMode.Reverse), label = "sweep")
-  Canvas(
-    Modifier
-      .size(ARC_RADIUS * 2 + ARC_STROKE)
-      .graphicsLayer {
-        rotationZ = if (spin) angle.value else progress * 288f - 90f
-        alpha = if (spin) 1f else (0.3f + 0.7f * progress)
-      },
-  ) {
-    val arc = if (spin) sweep.value else 288f * progress * 0.8f
-    val stroke = ARC_STROKE.toPx()
-    val inset = stroke / 2f
-    drawArc(
-      color,
-      startAngle = 0f,
-      sweepAngle = arc,
-      useCenter = false,
-      topLeft = Offset(inset, inset),
-      size = Size(size.width - stroke, size.height - stroke),
-      style = Stroke(stroke, cap = StrokeCap.Square),
-    )
+  val side = ARC_RADIUS * 2 + ARC_STROKE
+  if (spin) {
+    BloomSpinner(side, color)
+    return
   }
+  BloomSpinnerStill(
+    side,
+    color,
+    0f,
+    Modifier.graphicsLayer {
+      rotationZ = progress * 288f - 90f
+      alpha = 0.3f + 0.7f * progress
+    },
+  )
 }
