@@ -1241,9 +1241,9 @@
    window's top (`--bl-top-inset`, `design-tokens/top-edge-inset.ts`), 0 in a panel that is a gap from the edge, and what `.safeArea()` says when it says. */
 /* What the toolbar reserves over the content (`--bl-reading-top`) is that same room, since its row is exactly one row: nothing measures it (an app's own view as the bar,
    `presentation(.content)`, is the one toolbar that is as tall as it is, and publishes its height in this variable itself). A toolbar with nothing in it reserves nothing. */
-/* The row is 56, Bloom's bar; a pushed screen's floating toolbar (it carries Back: the navigator's or `.onBack`'s) is the original floating toolbar's, 12 above and below its
-   floating controls (`OUTER_INSET` round the 44 rung under a finger: 68), as the Kotlin runtime's pushed toolbar is (`pushedLift`, `pushedFoot`). Each screen says its own, so a
-   screen inside another does not take the outer one's. */
+/* The row is 56, Bloom's bar; a floating toolbar (the default presentation, with or without Back) is 12 above and below its floating controls: 68 round the 44 rung under a
+   finger, 60 round the 36 one under a fine pointer, at least 56. A floating title is a capsule as tall as a control, so a toolbar with a title and no control is as tall
+   too. Each screen says its own, so a screen inside another does not take the outer one's. */
 .bl-top-toolbar-screen {
   --bl-top-toolbar-row: 56px;
   --bl-top-toolbar-inset: calc(var(--bl-top-toolbar-row) + var(--bl-top-inset, 0px));
@@ -1255,9 +1255,6 @@
       [data-presentation="navigation"],
       [data-presentation="content"]
     )
-    > .bl-top-toolbar-row
-    > .bl-top-toolbar-leading
-    > .bl-top-toolbar-back
 ) {
   --bl-top-toolbar-row: max(56px, calc(var(--bl-control-floating) + 24px));
 }
@@ -1634,7 +1631,7 @@
   min-height: 56px;
   padding-inline: 12px 20px;
 }
-/* A bar's row is one row, 56 high (68 a pushed floating one, above): the room it reserves is a number CSS knows (`--bl-reading-top`), not a size to ask the browser for. */
+/* A bar's row is one row, 56 high (a floating one 68 under a finger, above): the room it reserves is a number CSS knows (`--bl-reading-top`), not a size to ask the browser for. */
 .bl-top-toolbar:not([data-presentation="content"]) > .bl-top-toolbar-row {
   height: var(--bl-top-toolbar-row, 56px);
   min-height: 0;
