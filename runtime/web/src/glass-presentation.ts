@@ -222,6 +222,7 @@ export function sheetGlassMotion() {
   let morph: Morph | undefined;
   let clock: Animation | undefined;
   let frame = 0;
+  let started: number | undefined;
   /** Where the morph is (0 the control, 1 the sheet), and the run that moves it. */
   let progress = 0;
   let run: { from: number; to: number; duration: number } | undefined;
@@ -395,12 +396,19 @@ export function sheetGlassMotion() {
     const m = morph;
     const r = run;
     if (!m || !r || !clock) return;
-    if (clock.playState === 'paused') clock.play();
-    const elapsed = typeof clock.currentTime === 'number' ? clock.currentTime : 0;
+    // The run's time is the page's own clock from the first frame drawn: the document timeline's time is the frame's
+    // start, which a long task before the frame (the sheet's mount or teardown) leaves behind, so a run timed by it had
+    // spent that task before its first frame (measured on the Pixel: a 220 ms close showed 135 ms).
+    const now = performance.now();
+    started ??= now;
+    const elapsed = now - started;
     const t = r.duration > 0 ? clamp01(elapsed / r.duration) : 1;
     progress = r.from + (r.to - r.from) * cubicBezier(...CURVE, t);
     draw(m, progress);
-    if (t < 1) frame = requestAnimationFrame(tick);
+    if (t < 1) {
+      clock.currentTime = elapsed;
+      frame = requestAnimationFrame(tick);
+    } else clock.finish();
   }
 
   /** Runs the morph from where it is to `to` (1 open, 0 closed), over the opening's or the closing's length. */
@@ -411,9 +419,9 @@ export function sheetGlassMotion() {
     clock?.cancel();
     const duration = to === 1 ? ENTER_MS : EXIT_MS;
     run = { from: progress, to, duration };
-    // The run's clock: the browser's own timeline (its `finished` is what the dialog waits for before it unmounts).
-    // It starts on the first frame drawn after this call (the sheet's own mount or teardown may hold the page first), as
-    // the original's timing started on the next frame of the UI thread.
+    // The run's clock, held and moved by `tick` (its `finished` is what the dialog waits for before it unmounts). It
+    // starts on the first frame drawn after this call, as the original's timing started on the UI thread's next frame.
+    started = undefined;
     const effect = new KeyframeEffect(null, null, { duration, fill: 'forwards' });
     const current = new Animation(effect, m.panel.ownerDocument.timeline);
     clock = current;

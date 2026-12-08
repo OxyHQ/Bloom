@@ -76,6 +76,9 @@ class FakeAnimation {
     this.playState = 'paused';
   }
   cancel() {}
+  finish() {
+    this.end();
+  }
   end() {
     this.settle();
   }
@@ -133,8 +136,14 @@ test('the control lends its face and light to the outline, and gets them back wh
     expect(panel.style.getPropertyValue('--bl-morph-content')).toBe('0');
     expect(backdrop.style.opacity).toBe('0');
     // 5.5 % of the way the face is gone: 8 % of the time, 9 % of the way on the curve.
-    runs[0]!.currentTime = 280 * 0.08;
+    // The run's time starts on the first frame drawn, however long the page was held before it.
+    let now = 5000;
+    const clock = jest.spyOn(performance, 'now').mockImplementation(() => now);
     frames.shift()?.(0);
+    expect(face.style.opacity).toBe('1');
+    now += 280 * 0.08;
+    frames.shift()?.(0);
+    clock.mockRestore();
     expect(Number(face.style.opacity)).toBe(0);
     // Settled: the panel is the ordinary sheet again; the control stays hidden while it is open.
     runs[0]!.end();
