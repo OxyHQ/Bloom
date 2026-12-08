@@ -394,6 +394,45 @@
   animation: none;
   transform-origin: top left;
 }
+/* The matched morph (`glass-presentation.ts`, Bloom's outlined `OriginSheetCard`): the backdrop and every layer follow
+   one progress, so the dialog's own fade out is none. The panel travels by `transform`; its material is a rounded
+   rectangle inset to the live outline (`--bl-morph-inset`, `--bl-morph-radii`) over the control's fill (the tint), its
+   content scales and fades inside it, and its own edge and shadow wait for the sheet. */
+.bl-dialog-root.bl-sheet-glass-matched.bl-leaving {
+  animation: none;
+}
+.bl-dialog.bl-sheet-morph {
+  border-color: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+.bl-dialog.bl-sheet-morph::before,
+.bl-dialog.bl-sheet-morph::after {
+  inset: var(--bl-morph-inset, 0);
+  border-radius: var(--bl-morph-radii);
+}
+.bl-sheet-morph > :not(.bl-sheet-morph-tint) {
+  scale: var(--bl-morph-scale, 1);
+  opacity: var(--bl-morph-content, 1);
+}
+.bl-sheet-morph-tint {
+  position: absolute;
+  inset: var(--bl-morph-inset, 0);
+  z-index: -1;
+  border-radius: var(--bl-morph-radii);
+  background-color: var(--bl-morph-tint-color, transparent);
+  opacity: var(--bl-morph-tint, 0);
+  pointer-events: none;
+}
+/* Above the sheet, where the live outline is: the control's face and its light, which reaches past the edge. */
+.bl-sheet-morph-outline {
+  position: fixed;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  overflow: visible;
+  pointer-events: none;
+}
 
 /* A sheet's own corner (`.presentationCornerRadius`) and a bleeding one (`.bleed()`): content to the panel's edges, under the safe area. */
 .bl-sheet-root[style*="--bl-sheet-radius"] > .bl-dialog {

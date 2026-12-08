@@ -284,16 +284,28 @@ function curveGradient(node: SVGRadialGradientElement, radius: number, unit: num
 }
 
 /** Lays the mask's tiles out for an outline, in a box padded by `pad` on every side. */
-function layoutMask(
+function layoutMask(mask: Mask, { width, height, radius }: Outline, unit: number, pad: number) {
+  layoutMaskCorners(mask, width, height, [radius, radius, radius, radius], unit, pad);
+}
+
+/**
+ * The same mask for an outline whose corners differ (`[topLeft, topRight, bottomLeft, bottomRight]`): a sheet unfolding
+ * from a pill, its bottom corners going square while its top ones keep the panel's radius.
+ */
+function layoutMaskCorners(
   { mask, curves, tiles }: Mask,
-  { width, height, radius }: Outline,
+  width: number,
+  height: number,
+  radii: readonly [number, number, number, number],
   unit: number,
   pad: number,
 ) {
+  const [tl, tr, bl, br] = radii;
   set(mask, 'width', width + 2 * pad);
   set(mask, 'height', height + 2 * pad);
-  for (const curve of curves) curveGradient(curve, radius, unit);
+  for (const [i, curve] of curves.entries()) curveGradient(curve, radii[i] ?? 0, unit);
   for (const [i, tile] of tiles.slice(0, 4).entries()) {
+    const radius = radii[i] ?? 0;
     const onLeft = i % 2 === 0;
     const onTop = i < 2;
     const cx = onLeft ? radius : width - radius;
@@ -315,13 +327,13 @@ function layoutMask(
   // Rails overlap their neighbouring gradients by a CSS pixel, including when fractional layout or page zoom places the
   // tangent between device pixels.
   const straight = [
-    [width - 2 * radius, `1 0 0 -1 ${pad + radius - 1} ${pad + band}`],
-    [width - 2 * radius, `1 0 0 1 ${pad + radius - 1} ${pad + height - band}`],
-    [height - 2 * radius, `0 1 -1 0 ${pad + band} ${pad + radius - 1}`],
-    [height - 2 * radius, `0 1 1 0 ${pad + width - band} ${pad + radius - 1}`],
+    [width - tl - tr, `1 0 0 -1 ${pad + tl - 1} ${pad + band}`],
+    [width - bl - br, `1 0 0 1 ${pad + bl - 1} ${pad + height - band}`],
+    [height - tl - bl, `0 1 -1 0 ${pad + band} ${pad + tl - 1}`],
+    [height - tr - br, `0 1 1 0 ${pad + width - band} ${pad + tr - 1}`],
   ] as const;
   // Where a corner is tighter than the band, the nearest interior edge is the brightest.
-  const blend = radius < band ? 'lighten' : '';
+  const blend = Math.min(tl, tr, bl, br) < band ? 'lighten' : '';
   for (const [i, [length, matrix]] of straight.entries()) {
     const tile = tiles[4 + i];
     if (!tile) continue;
@@ -330,6 +342,127 @@ function layoutMask(
     set(tile, 'transform', `matrix(${matrix})`);
     if (tile.style.mixBlendMode !== blend) tile.style.mixBlendMode = blend;
   }
+}
+
+/** The corners of an outline that unfolds: each its own radius, as CSS resolves a rounded rectangle's overlap. */
+export interface MorphOutline {
+  width: number;
+  height: number;
+  topLeft: number;
+  topRight: number;
+  bottomLeft: number;
+  bottomRight: number;
+}
+
+/** The point `phase` of a lap round an outline whose corners differ, from the top edge tangent to the upper-left corner. */
+export function morphEdgePoint(phase: number, g: MorphOutline): { x: number; y: number } {
+  const { width, height, topLeft: tl, topRight: tr, bottomLeft: bl, bottomRight: br } = g;
+  const top = width - tl - tr;
+  const right = height - tr - br;
+  const bottom = width - bl - br;
+  const left = height - tl - bl;
+  const quarter = Math.PI / 2;
+  const perimeter = top + right + bottom + left + ((tl + tr + bl + br) * Math.PI) / 2;
+  let arc = (phase - Math.floor(phase)) * perimeter;
+  if (arc < top) return { x: tl + arc, y: 0 };
+  arc -= top;
+  if (arc < tr * quarter) {
+    const theta = arc / tr;
+    return { x: width - tr + Math.sin(theta) * tr, y: tr - Math.cos(theta) * tr };
+  }
+  arc -= tr * quarter;
+  if (arc < right) return { x: width, y: tr + arc };
+  arc -= right;
+  if (arc < br * quarter) {
+    const theta = arc / br;
+    return { x: width - br + Math.cos(theta) * br, y: height - br + Math.sin(theta) * br };
+  }
+  arc -= br * quarter;
+  if (arc < bottom) return { x: width - br - arc, y: height };
+  arc -= bottom;
+  if (arc < bl * quarter) {
+    const theta = arc / bl;
+    return { x: bl - Math.sin(theta) * bl, y: height - bl + Math.cos(theta) * bl };
+  }
+  arc -= bl * quarter;
+  if (arc < left) return { x: 0, y: height - bl - arc };
+  if (!tl) return { x: 0, y: 0 };
+  const theta = (arc - left) / tl;
+  return { x: tl - Math.cos(theta) * tl, y: tl - Math.sin(theta) * tl };
+}
+
+/**
+ * Alia's light on an outline that unfolds (Gemies' `AliaMorphLight`): the spectrum held at the phase it had when its
+ * view was pressed (`frame`, its 50 ms frames), drawn round each outline `update` is given, its reach that of the view
+ * it came from (`originHeight`). `host` is a layer the size of the outline; the light reaches past it.
+ */
+export function mountMorphLight(
+  host: HTMLElement,
+  frame: number,
+  originHeight: number,
+): { update: (outline: MorphOutline) => void; remove: () => void } {
+  const id = `bl-alia-light-${++counter}`;
+  const pad = Math.ceil(originHeight * REACH);
+  const mask = buildMask(id);
+  const light = document.createElement('span');
+  light.className = 'bl-alia-light';
+  light.setAttribute('aria-hidden', 'true');
+  light.style.maskImage = `url(#${id})`;
+  light.style.inset = `${-pad}px`;
+  const rotor = document.createElement('span');
+  rotor.className = 'bl-alia-light-rotor';
+  rotor.style.backgroundImage = spectrumField;
+  rotor.style.left = '50%';
+  rotor.style.top = '50%';
+  light.append(rotor);
+  host.append(mask.root, light);
+  const phase = spectrumPhase(frame);
+  return {
+    update(g) {
+      const { width, height } = g;
+      if (width <= 0 || height <= 0) return;
+      layoutMaskCorners(
+        mask,
+        width,
+        height,
+        [g.topLeft, g.topRight, g.bottomLeft, g.bottomRight],
+        originHeight,
+        pad,
+      );
+      const aspect = width / height;
+      const point = morphEdgePoint(phase, g);
+      const angle =
+        (Math.atan2((point.x - width / 2) / (width / 2), (height / 2 - point.y) / (height / 2)) *
+          180) /
+        Math.PI;
+      const diameter =
+        Math.ceil(Math.SQRT2 * Math.max(height + 2 * pad, (width + 2 * pad) / aspect)) + 2;
+      rotor.style.width = `${diameter}px`;
+      rotor.style.height = `${diameter}px`;
+      rotor.style.transform = `translate(-50%, -50%) scaleX(${aspect}) rotate(${angle}deg)`;
+    },
+    remove() {
+      mask.root.remove();
+      light.remove();
+    },
+  };
+}
+
+/** The frame Alia's light round `host` shows now (its orbit's time in 50 ms frames), or its resting frame. */
+export function aliaLightFrame(host: Element): number {
+  const rotor = host.querySelector(':scope > .bl-alia-light .bl-alia-light-rotor');
+  const orbit = rotor?.getAnimations?.()[0];
+  const time = orbit?.currentTime;
+  return typeof time === 'number' ? time / SPECTRUM_FRAME_MS : SPECTRUM_REST_FRAME;
+}
+
+/** Holds Alia's light round `host` where it is (a sheet unfolded from it carries that frame), and lets it travel again. */
+export function holdAliaLight(host: Element, held: boolean): void {
+  const rotor = host.querySelector(':scope > .bl-alia-light .bl-alia-light-rotor');
+  const orbit = rotor?.getAnimations?.()[0];
+  if (!orbit) return;
+  if (held) orbit.pause();
+  else orbit.play();
 }
 
 let counter = 0;
