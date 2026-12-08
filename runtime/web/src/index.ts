@@ -52,6 +52,8 @@ export {
 export { Command, CommandGroup, CommandItem, type CommandRecord } from './command';
 export { Item, Menu, Section, Submenu } from './menu';
 export * from './modifiers';
+export { m$mask } from './mask';
+export { timingOf, type AnimationValue } from './timing';
 export { m$when } from './variants';
 export { ButtonGroup, IconCircle, ListItem } from './rows';
 export { Action, ActionBar } from './actions';

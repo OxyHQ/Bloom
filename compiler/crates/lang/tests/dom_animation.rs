@@ -55,3 +55,33 @@ fn an_animation_of_the_apps_own_plays_its_timing() {
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     assert!(out.code.contains("m$animation("), "{}", out.code);
 }
+
+/// `.offset(x:)` and `.mask(LinearGradient(stops:…))`: drawn by the runtime, the gradient's own frame and offset placing the
+/// mask, so the `.animation()` in scope plays a reveal that sweeps.
+#[test]
+fn a_mask_that_moves_plays_under_the_animation() {
+    let source = r#"public struct Line: View {
+  @State private var shift = 0.0
+  let width: Double
+  var body: some View {
+    Text("b")
+      .offset(x: shift)
+      .mask(
+        LinearGradient(
+          stops: [Gradient.Stop(color: .black, location: 0.34), Gradient.Stop(color: .clear, location: 0.66)],
+          startPoint: .leading,
+          endPoint: .trailing,
+        )
+        .frame(width: width * 3.0)
+        .offset(x: shift),
+      )
+      .animation(.timingCurve(0.3, 0, 0.38, 1, duration: 770), shift)
+  }
+}
+"#;
+    let out = build("mask", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for call in ["m$mask(", "m$offset(", "LinearGradient([{ color: \"black\", location: 0.34 }"] {
+        assert!(out.code.contains(call), "{call}: {}", out.code);
+    }
+}

@@ -180,7 +180,16 @@ export function LinearGradient(
     const [x2, y2] = ANCHORS[String($v(end))] ?? [0.5, 1];
     // CSS angles run clockwise from "up": the gradient line from the start to the end anchor.
     const angle = (Math.atan2(x2 - x1, -(y2 - y1)) * 180) / Math.PI;
-    const list = ($v(stops) ?? []).map((item) => cssColor(Array.isArray(item) ? item[0] : item));
+    // A colour evenly spaced, or a `Gradient.Stop(color:location:)` at its own location (`{ color, location }`).
+    const list = ($v(stops) ?? []).map((item) => {
+      if (item !== null && typeof item === 'object' && !Array.isArray(item) && 'color' in item) {
+        const { color, location } = item as { color: unknown; location?: number };
+        return typeof location === 'number'
+          ? `${cssColor(color)} ${location * 100}%`
+          : cssColor(color);
+      }
+      return cssColor(Array.isArray(item) ? item[0] : item);
+    });
     e.style.backgroundImage = `linear-gradient(${Math.round(angle)}deg, ${list.join(', ')})`;
   };
   bind(stops, paint);

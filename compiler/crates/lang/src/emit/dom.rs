@@ -202,6 +202,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "glass",
     "blur",
     "hidden",
+    // A mask (`.mask(LinearGradient(…))`: the gradient as the view's `mask-image`, placed by its frame and offset).
+    "mask",
     // Motion: a turn (`.rotationEffect`'s lowering) and the point it turns about, and the browser's
     // transitions: a change of the view's box (and, with `.animatesColors()`, its colours) played over a motion.
     "rotation",
@@ -2791,7 +2793,8 @@ mod tests {
     }
 
     /// Every node the emitter lowers is a runtime export, and every modifier an `m$` function of
-    /// `modifiers.ts` (but the ones lowered to the environment around their chain): a name in the
+    /// `modifiers.ts`, `sheet.ts`, `variants.ts` or `mask.ts` (but the ones lowered to the
+    /// environment around their chain): a name in the
     /// tables with nothing behind it would be a bundle that fails to link, not B0960.
     #[test]
     fn every_node_and_modifier_the_emitter_lowers_is_the_runtimes() {
@@ -2802,7 +2805,7 @@ mod tests {
         for node in super::NODES {
             assert!(words.contains(node), "`{node}` is not exported by src/dom/index.ts");
         }
-        let modifiers = ["modifiers.ts", "sheet.ts", "variants.ts"]
+        let modifiers = ["modifiers.ts", "sheet.ts", "variants.ts", "mask.ts"]
             .map(|file| std::fs::read_to_string(format!("{dir}/{file}")).expect(file));
         for name in super::MODIFIERS {
             if matches!(*name, "environment" | "buttonStyle") {
