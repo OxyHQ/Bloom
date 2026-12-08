@@ -450,7 +450,9 @@
    size={floatingSize}` round a floating PageHeader's actions): `md` under a fine pointer, `lg` (44, its label 16) under touch. */
 .bl-top-toolbar:not([data-presentation="bar"], [data-presentation="navigation"], [data-presentation="content"])
   :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing)
-  > .bl-button:not(.bl-shape-circle, .bl-button-glass, .bl-button-glassProminent, .bl-button-xl) {
+  > .bl-button:not(.bl-shape-circle, .bl-button-icon-only, .bl-button-glass, .bl-button-glassProminent, .bl-button-xl):not(
+    :has(> .bl-button-label > .bl-icon:only-child)
+  ) {
   height: var(--bl-control-md);
   padding: 0 8px;
   font-size: 14px;
@@ -460,7 +462,9 @@
 @media (pointer: coarse) {
   .bl-top-toolbar:not([data-presentation="bar"], [data-presentation="navigation"], [data-presentation="content"])
     :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing)
-    > .bl-button:not(.bl-shape-circle, .bl-button-glass, .bl-button-glassProminent, .bl-button-xl) {
+    > .bl-button:not(.bl-shape-circle, .bl-button-icon-only, .bl-button-glass, .bl-button-glassProminent, .bl-button-xl):not(
+    :has(> .bl-button-label > .bl-icon:only-child)
+  ) {
     height: var(--bl-control-lg);
     padding: 0 12px;
     font-size: 16px;
