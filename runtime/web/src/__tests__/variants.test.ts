@@ -2,7 +2,7 @@
 // `.when(condition) { v in … }` on the DOM: a breakpoint is the stylesheet's (a class and a custom property per
 // property), the app's own boolean and `web` are the element's own styles while they hold.
 
-import { $r, $signal, m$frame, m$when, mount, Text, VStack } from '../index';
+import { $r, $signal, m$foreground, m$frame, m$when, mount, SVGIcon, Text, VStack } from '../index';
 import { STYLESHEET } from '../styles.generated';
 import { VARIANT_PROPERTIES } from '../variant-properties';
 
@@ -150,5 +150,21 @@ describe('a state variant', () => {
     expect(part('dark')).toContain('@media(prefers-color-scheme:dark)');
     expect(part('dark')).toContain('.bl-v-dark-color{color:var(--bl-v-dark-color)!important}');
     expect(part('dark')).toContain('[data-theme=dark]');
+  });
+
+  it('sets the scheme’s colour on an SVG mark itself, so it outranks the mark’s own colour', () => {
+    const { host, dispose } = mounted(() =>
+      m$when(m$foreground(SVGIcon('M0 0h1v1z', '0 0 1 1'), 'foreground'), 'dark', (v: Recorder) =>
+        v.foreground('tertiary'),
+      ),
+    );
+    const mark = host.querySelector('svg') as SVGSVGElement;
+    // No wrapper: a wrapper's colour would lose to the mark's own `color`.
+    expect(host.querySelector('.bl-v')).toBeNull();
+    expect(mark.classList.contains('bl-when')).toBe(true);
+    expect(mark.classList.contains('bl-v-dark-color')).toBe(true);
+    expect(mark.style.getPropertyValue('--bl-v-dark-color')).toContain('tertiary');
+    expect(mark.style.color).toContain('foreground');
+    dispose();
   });
 });
