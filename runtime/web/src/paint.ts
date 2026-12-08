@@ -352,6 +352,16 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
         ),
         // What the surface sits on: the gap between a grouped section's rows shows it.
         '--bl-under': depth === 0 ? step.surface : rung.steps[mode][depth - 1]!.surface,
+        // The page's panel (a `Card(…).pinned()` panel, the chat shell's page): the first surface over the page, a material of the card's colour
+        // as Bloom's framed content panel paints it. `--bl-panel-body` is what the panel shows (its tint over the page's colour through the
+        // material's filter: in the dark scheme the card at 0.72 over a lighter page), `--bl-panel-fill` what it publishes to the views
+        // drawn on it (`surfaceFill`: a banner, a docked toolbar), the tint over the page's colour as it is.
+        ...(depth === 0 && rung.steps === ladder
+          ? {
+              '--bl-panel-fill': rung.steps[mode][1]!.surface,
+              '--bl-panel-body': cssRgb(rung.steps[mode][1]!.body),
+            }
+          : {}),
         // The track is the material (`SurfacePaint`): its fill at the material's tint.
         '--bl-switch-off': translucentTint(off.track),
         '--bl-switch-off-thumb': off.thumb,

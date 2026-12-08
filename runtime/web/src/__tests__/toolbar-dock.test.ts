@@ -295,9 +295,35 @@ describe('the host says where the scroller starts, the screen does the rest', ()
 
   it("a chat shell's page publishes its fill as the surface, so a strip, a toolbar and a banner are the page's colour", () => {
     const sheet = flat(nodes);
-    expect(sheet).toContain('.bl-chat-pane { --bloom-surface: var(--bl-chat-pane-fill);');
+    expect(sheet).toContain('.bl-chat-pane { --bloom-surface: var(--bl-panel-fill);');
     // The card panel publishes it the same way.
-    expect(sheet).toContain('--bloom-surface: var(--bl-panel-fill);');
+    expect(sheet).toMatch(
+      /\.bl-card-panel \{ --bl-card-radius: var\(--bl-panel-radius\); background: var\(--bl-panel-body\);[^}]*--bloom-surface: var\(--bl-panel-fill\);/,
+    );
+  });
+
+  it("the page's panel is the card's colour as the material paints it, from the paint engine, in each scheme (the original page in the dark: rgb(23, 52, 78))", () => {
+    // The page's rule declares both, as light-dark() pairs, beside the page's other surface paints.
+    const pair = (name: string) => {
+      const m = STYLESHEET.match(
+        new RegExp(
+          `${name}:light-dark\\(rgb\\((\\d+), (\\d+), (\\d+)\\),rgb\\((\\d+), (\\d+), (\\d+)\\)\\)`,
+        ),
+      );
+      expect(m).not.toBeNull();
+      return { light: m!.slice(1, 4).map(Number), dark: m!.slice(4, 7).map(Number) };
+    };
+    const fill = pair('--bl-panel-fill');
+    const body = pair('--bl-panel-body');
+    // The published fill is the card's tint (0.72) over the page as it is: the fallback palette's dark card rgb(75 41 71) over rgb(31 3 29).
+    expect(fill.dark).toEqual([63, 30, 59]);
+    // What the panel shows is that tint over the page through the material's filter: lighter than what it publishes.
+    for (const mode of ['light', 'dark'] as const)
+      expect(body[mode].reduce((a, b) => a + b)).toBeGreaterThan(
+        fill[mode].reduce((a, b) => a + b),
+      );
+    // No rule makes the panel's colour of its own from the variables any more.
+    expect(STYLESHEET).not.toContain('--bl-panel-fill: light-dark(color-mix');
   });
 
   it('the mark carries the class the stylesheet names it by, so its rules reach it (seen on the Pixel: a mark with no box left the toolbar half docked at rest)', async () => {
