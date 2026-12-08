@@ -35,6 +35,10 @@ use crate::lexer::{self, P, RawPart, Tok, Token};
 
 /// The manifest's file name, at the package root.
 pub const MANIFEST: &str = "Package.bloom";
+/// The manifest of a package laid out by convention (ADR 0012): JSON with comments, the app's
+/// identity and its external dependencies only; its modules, their dependencies, its routes and
+/// its tests come from its folders ([`crate::layout`]).
+pub const JSON_MANIFEST: &str = "bloom.json";
 /// The lockfile beside it.
 pub const RESOLVED: &str = "Package.resolved";
 /// A module's own manifest, in its directory (`Sources/<Name>/Module.bloom`): read when the
@@ -45,6 +49,35 @@ pub const MODULE_MANIFEST: &str = "Module.bloom";
 /// module source: walks of a target's `.bloom` files leave it out.
 pub fn is_manifest(name: &str) -> bool {
     name == MANIFEST || name == MODULE_MANIFEST
+}
+
+/// The manifest of the package at `dir`: its `bloom.json`, else its `Package.bloom`; `None` when
+/// `dir` is no package root. A directory with both is a package whose read reports it (B0817).
+pub fn manifest_in(dir: &Path) -> Option<PathBuf> {
+    [JSON_MANIFEST, MANIFEST].iter().map(|name| dir.join(name)).find(|path| path.is_file())
+}
+
+/// Whether `dir` is a package root: it holds a `bloom.json` or a `Package.bloom`.
+pub fn is_package_dir(dir: &Path) -> bool {
+    manifest_in(dir).is_some()
+}
+
+/// Whether `path` names a `bloom.json`.
+pub fn is_json_manifest(path: &Path) -> bool {
+    path.file_name().is_some_and(|name| name == JSON_MANIFEST)
+}
+
+/// Whether `path` is a test file of a package laid out by convention: `Feed.test.bloom`, or a
+/// platform's (`Feed.test.web.bloom`).
+pub fn is_test_file(path: &Path) -> bool {
+    let Some(stem) = path.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(".bloom")) else {
+        return false;
+    };
+    let stem = ["native", "android", "ios", "web"]
+        .iter()
+        .find_map(|p| stem.strip_suffix(&format!(".{p}")))
+        .unwrap_or(stem);
+    stem.ends_with(".test")
 }
 
 /// An evaluated `Package.bloom`.
@@ -75,6 +108,67 @@ pub struct Manifest {
     /// The `Module.bloom` files [`parse_package`] read, in target order: each one's path
     /// relative to the package root and its text (part of the package's cache keys).
     pub module_files: Vec<ModuleFile>,
+    /// Read from a `bloom.json` (ADR 0012): the targets were found in the package's folders and
+    /// their dependencies in their files' imports, so a file's imports are part of the graph.
+    pub layout: bool,
+}
+
+impl Manifest {
+    /// `files`, the `.bloom` files under target `index`'s directory, as the target's own: a
+    /// target nested deeper in it keeps its files, a test target beside a module (`beside_tests`)
+    /// takes the `*.test.bloom` files and the module the others, and the target's generated files
+    /// (`extra_files`) are added. `root` is the package's root, absolute.
+    pub fn own_files(&self, root: &Path, index: usize, mut files: Vec<PathBuf>) -> Vec<PathBuf> {
+        let abs = |p: &Path| crate::modules::absolute(p);
+        let dir_of = |i: usize| abs(&root.join(self.targets[i].dir()));
+        let own = dir_of(index);
+        let nested: Vec<PathBuf> =
+            (0..self.targets.len()).map(dir_of).filter(|d| *d != own && d.starts_with(&own)).collect();
+        files.retain(|f| {
+            let f = abs(f);
+            !nested.iter().any(|n| f.starts_with(n))
+        });
+        let target = &self.targets[index];
+        let splits = self.layout
+            && (target.beside_tests
+                || self.targets.iter().any(|t| t.beside_tests && abs(&root.join(t.dir())) == own));
+        if splits {
+            let tests = target.kind == TargetKind::Tests;
+            files.retain(|f| is_test_file(f) == tests);
+        }
+        for extra in &target.extra_files {
+            let path = root.join(extra);
+            if path.is_file() && !files.contains(&path) {
+                files.push(path);
+            }
+        }
+        files.sort();
+        files
+    }
+
+    /// Of `candidates` (targets whose directories hold `file`, the deepest first), the one that owns
+    /// it: a `*.test.bloom` file is the test target's beside its module.
+    pub fn owner_of(&self, file: &Path, candidates: &[usize]) -> Option<usize> {
+        let first = *candidates.first()?;
+        if !self.layout {
+            return Some(first);
+        }
+        let generated = candidates
+            .iter()
+            .copied()
+            .find(|&i| self.targets[i].extra_files.iter().any(|e| file.ends_with(e)));
+        if let Some(i) = generated {
+            return Some(i);
+        }
+        let depth = self.targets[first].dir().components().count();
+        let tests = is_test_file(file);
+        candidates
+            .iter()
+            .copied()
+            .filter(|&i| self.targets[i].dir().components().count() == depth)
+            .find(|&i| (self.targets[i].kind == TargetKind::Tests) == tests)
+            .or(Some(first))
+    }
 }
 
 /// A `Module.bloom` read into a [`Manifest`].
@@ -192,6 +286,34 @@ pub struct AppSettings {
     /// installed `react-native` (its patches included) rather than taken prebuilt.
     pub react_native_from_source: bool,
 }
+
+pub(crate) const APP_LABELS: &[&str] = &[
+    "id",
+    "version",
+    "build",
+    "displayName",
+    "title",
+    "schemes",
+    "links",
+    "icon",
+    "adaptiveIcon",
+    "splash",
+    "splashImage",
+    "description",
+    "lang",
+    "themeColor",
+    "themeColorDark",
+    "colorPreset",
+    "url",
+    "socialImage",
+    "socialImageAlt",
+    "fonts",
+    "resources",
+    "permissions",
+    "declaredPermissions",
+    "queries",
+    "reactNativeFromSource",
+];
 
 /// A dotted Android name: an application id or a permission, segments of letters, digits and `_`.
 fn is_android_name(name: &str) -> bool {
@@ -707,6 +829,12 @@ pub struct Target {
     /// The `Module.bloom` that declares the target, relative to the package root; `None` for a
     /// target of `Package.bloom`. Its spans are in that file.
     pub declared_in: Option<PathBuf>,
+    /// A test target of a `bloom.json` package beside its module (ADR 0012): it shares the module's
+    /// directory and takes its `*.test.bloom` files, which the module leaves out.
+    pub beside_tests: bool,
+    /// Files the toolchain writes for the target outside its directory, relative to the package
+    /// root (the routes' `RouteScreen` and `App` under `.bloom/`): part of its files once written.
+    pub extra_files: Vec<String>,
 }
 
 impl Target {
@@ -833,6 +961,25 @@ fn alone(
 /// `Module.bloom` is an error. Without `.modules(in:)`, this is [`parse`]. Each error is
 /// rendered against the file it is in.
 pub fn parse_package(source: &str, filename: &str, root: &Path) -> Result<Manifest, Vec<Diagnostic>> {
+    let json = Path::new(filename).file_name().is_some_and(|n| n == JSON_MANIFEST);
+    let other = if json { MANIFEST } else { JSON_MANIFEST };
+    if root.join(other).is_file() && root.join(if json { JSON_MANIFEST } else { MANIFEST }).is_file() {
+        let mut both = Diagnostic::error(
+            "B0817",
+            Span::default(),
+            "the package has both a bloom.json and a Package.bloom",
+        )
+        .label("a package has one manifest")
+        .help(
+            "keep bloom.json (the app and its external dependencies; modules, routes and tests come from the folders) and remove Package.bloom, or the other way round",
+        )
+        .toolchain(SPEC);
+        both.render(source, filename);
+        return Err(vec![both]);
+    }
+    if json {
+        return crate::layout::read(source, filename, root);
+    }
     let mut errors = Vec::new();
     let manifest = read(source, &mut errors);
     let mut manifest = match manifest {
@@ -963,7 +1110,7 @@ struct Reader<'s> {
     source: &'s str,
 }
 
-const SPEC: &str = "packagebloom";
+pub(crate) const SPEC: &str = "packagebloom";
 
 fn syntax(span: Span, message: impl Into<String>) -> Diagnostic {
     Diagnostic::error("B0810", span, message).toolchain(SPEC)
@@ -1208,7 +1355,7 @@ fn read_head(source: &str, head: &Head, errors: &mut Vec<Diagnostic>) -> Option<
 }
 
 /// `Package.bloom` evaluated; not yet checked as a graph (`validate`).
-fn read(source: &str, errors: &mut Vec<Diagnostic>) -> Option<Manifest> {
+pub(crate) fn read(source: &str, errors: &mut Vec<Diagnostic>) -> Option<Manifest> {
     let value = read_head(source, &PACKAGE_HEAD, errors)?;
     let mut eval = Eval { errors };
     eval.package(value)
@@ -1467,6 +1614,7 @@ impl Eval<'_> {
             stopgaps,
             modules_in,
             module_files: Vec::new(),
+            layout: false,
         };
         Some(manifest)
     }
@@ -1541,34 +1689,8 @@ impl Eval<'_> {
             );
             return None;
         }
-        let labels = [
-            "id",
-            "version",
-            "build",
-            "displayName",
-            "title",
-            "schemes",
-            "links",
-            "icon",
-            "adaptiveIcon",
-            "splash",
-            "splashImage",
-            "description",
-            "lang",
-            "themeColor",
-            "themeColorDark",
-            "colorPreset",
-            "url",
-            "socialImage",
-            "socialImageAlt",
-            "fonts",
-            "resources",
-            "permissions",
-            "declaredPermissions",
-            "queries",
-            "reactNativeFromSource",
-        ];
-        let mut args = self.labeled(value, "App", None, &labels)?;
+        let labels = APP_LABELS;
+        let mut args = self.labeled(value, "App", None, labels)?;
         let mut text = |eval: &mut Self, label: &str| {
             eval.take(&mut args, label).and_then(|v| eval.string(v, &format!("`{label}:`"))).map(|(s, _)| s)
         };
@@ -2220,6 +2342,8 @@ impl Eval<'_> {
             insert_dependency_at: insert,
             every_module,
             declared_in: None,
+            beside_tests: false,
+            extra_files: Vec::new(),
         })
     }
 }
@@ -2227,7 +2351,7 @@ impl Eval<'_> {
 /// Unique names, known dependencies, nothing depends on an app or tests, and no cycles: each
 /// error with the `Module.bloom` its span is in (`None`: `Package.bloom`). An `open` manifest
 /// (`.modules(in:)`, read alone) may depend on modules it does not list.
-fn validate(manifest: &Manifest, open: bool) -> Vec<(Option<PathBuf>, Diagnostic)> {
+pub(crate) fn validate(manifest: &Manifest, open: bool) -> Vec<(Option<PathBuf>, Diagnostic)> {
     let mut out: Vec<(Option<PathBuf>, Diagnostic)> = Vec::new();
     for (i, target) in manifest.targets.iter().enumerate() {
         if let Some(first) = manifest.targets[..i].iter().find(|t| t.name == target.name) {

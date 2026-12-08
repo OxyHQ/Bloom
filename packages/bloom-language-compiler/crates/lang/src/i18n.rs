@@ -64,10 +64,27 @@ thread_local! {
     static LOADED: RefCell<BTreeMap<PathBuf, (Stamp, Rc<Catalogs>)>> = const { RefCell::new(BTreeMap::new()) };
 }
 
-/// The catalogs of the package at `root` (none: an empty `keys`).
-pub fn catalogs(root: &Path) -> Rc<Catalogs> {
-    let dir = root.join(DIR);
-    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
+/// A package's catalog: its locale, the file it is read from and its text as Bloom's catalog
+/// (key → string, or plural forms).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CatalogFile {
+    pub locale: String,
+    pub path: PathBuf,
+    pub text: String,
+}
+
+/// Where a package laid out by convention keeps its translations (ADR 0012): `locales/<lang>.json`,
+/// in i18next's form, read as they are.
+pub const LOCALES: &str = "locales";
+
+thread_local! {
+    /// Each `locales/` file's Bloom form, by its path and the hash of its text.
+    static CONVERTED: RefCell<BTreeMap<PathBuf, (u64, Rc<String>)>> = const { RefCell::new(BTreeMap::new()) };
+}
+
+/// The JSON files of `dir`, sorted.
+fn json_files(dir: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
         .map(|entries| {
             entries
                 .filter_map(|e| e.ok().map(|e| e.path()))
@@ -76,13 +93,144 @@ pub fn catalogs(root: &Path) -> Rc<Catalogs> {
         })
         .unwrap_or_default();
     files.sort();
-    let texts: Vec<(PathBuf, String)> = files
+    files
+}
+
+/// The files the catalogs of the package at `root` are read from: `Resources/Localizable/*.json`,
+/// else `locales/*.json`.
+pub fn catalog_paths(root: &Path) -> Vec<PathBuf> {
+    let own = json_files(&root.join(DIR));
+    if own.is_empty() { json_files(&root.join(LOCALES)) } else { own }
+}
+
+/// The package's catalogs as Bloom reads them: each `Resources/Localizable/<locale>.json` as it is,
+/// or, without that folder, each `locales/<lang>.json` (i18next's form) converted, so the app's
+/// one source of its strings is what people translate.
+pub fn catalog_files(root: &Path) -> Vec<CatalogFile> {
+    let from_locales = json_files(&root.join(DIR)).is_empty();
+    catalog_paths(root)
         .into_iter()
         .map(|path| {
-            let text = std::fs::read_to_string(&path).unwrap_or_default();
-            (path, text)
+            let locale = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let raw = std::fs::read_to_string(&path).unwrap_or_default();
+            let text = if from_locales { converted(&path, &raw).as_ref().clone() } else { raw };
+            CatalogFile { locale, path, text }
         })
-        .collect();
+        .collect()
+}
+
+fn converted(path: &Path, raw: &str) -> Rc<String> {
+    let hash = content_hash(raw);
+    if let Some(found) =
+        CONVERTED.with(|c| c.borrow().get(path).filter(|(h, _)| *h == hash).map(|(_, t)| t.clone()))
+    {
+        return found;
+    }
+    let text = Rc::new(from_i18next(raw));
+    CONVERTED.with(|c| c.borrow_mut().insert(path.to_path_buf(), (hash, text.clone())));
+    text
+}
+
+const CATEGORIES: [&str; 6] = ["zero", "one", "two", "few", "many", "other"];
+
+/// An i18next translation (`locales/en.json`) as Bloom's catalog: nested keys flattened (`{ "post":
+/// { "reply": "…" } }` is `"post.reply"`), `{{name}}` as `{name}`, and `k_one`, `k_other` and the
+/// other CLDR categories as `k: { "one": …, "other": … }` (`k_zero` is kept as the `zero` form,
+/// which i18next takes for a count of 0 in every language). A key that is both a string and plural
+/// forms keeps its string. A file that is not JSON gives an empty catalog.
+pub fn from_i18next(text: &str) -> String {
+    let Ok(json) = crate::jsonc::parse(text) else { return "{}\n".into() };
+    let mut flat: Vec<(String, String)> = Vec::new();
+    fn walk(node: &crate::jsonc::Json, prefix: &str, out: &mut Vec<(String, String)>) {
+        let crate::jsonc::Kind::Object(members) = &node.kind else { return };
+        for (key, _, value) in members {
+            let name = if prefix.is_empty() { key.clone() } else { format!("{prefix}.{key}") };
+            match &value.kind {
+                crate::jsonc::Kind::Str(s) => out.push((name, s.clone())),
+                crate::jsonc::Kind::Object(_) => walk(value, &name, out),
+                _ => {}
+            }
+        }
+    }
+    walk(&json, "", &mut flat);
+    let placeholders = |value: &str| {
+        let mut out = String::new();
+        let mut rest = value;
+        while let Some(open) = rest.find("{{") {
+            let Some(close) = rest[open..].find("}}") else { break };
+            let inner = rest[open + 2..open + close].trim();
+            out.push_str(&rest[..open]);
+            if !inner.is_empty() && inner.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.') {
+                out.push('{');
+                out.push_str(inner);
+                out.push('}');
+            } else {
+                out.push_str(&rest[open..open + close + 2]);
+            }
+            rest = &rest[open + close + 2..];
+        }
+        out.push_str(rest);
+        out
+    };
+    enum Entry {
+        Text(String),
+        Forms(Vec<(String, String)>),
+    }
+    let mut out: Vec<(String, Entry)> = Vec::new();
+    let strings: BTreeSet<&str> = flat.iter().map(|(k, _)| k.as_str()).collect();
+    for (name, value) in &flat {
+        let text = placeholders(value);
+        let plural = name.rsplit_once('_').filter(|(base, cat)| !base.is_empty() && CATEGORIES.contains(cat));
+        match plural {
+            Some((base, category)) if !strings.contains(base) => {
+                match out.iter_mut().find(|(k, _)| k == base) {
+                    Some((_, Entry::Forms(forms))) => forms.push((category.to_string(), text)),
+                    Some(_) => {}
+                    None => out.push((base.to_string(), Entry::Forms(vec![(category.to_string(), text)]))),
+                }
+            }
+            _ => out.push((name.clone(), Entry::Text(text))),
+        }
+    }
+    let quote = |s: &str| {
+        let mut q = String::from("\"");
+        for c in s.chars() {
+            match c {
+                '"' => q.push_str("\\\""),
+                '\\' => q.push_str("\\\\"),
+                '\n' => q.push_str("\\n"),
+                '\r' => q.push_str("\\r"),
+                '\t' => q.push_str("\\t"),
+                c if (c as u32) < 0x20 => q.push_str(&format!("\\u{:04x}", c as u32)),
+                c => q.push(c),
+            }
+        }
+        q.push('"');
+        q
+    };
+    let mut json = String::from("{\n");
+    for (i, (key, entry)) in out.iter().enumerate() {
+        let value = match entry {
+            Entry::Text(text) => quote(text),
+            Entry::Forms(forms) => format!(
+                "{{ {} }}",
+                forms
+                    .iter()
+                    .map(|(c, t)| format!("{}: {}", quote(c), quote(t)))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        };
+        json.push_str(&format!("  {}: {value}{}\n", quote(key), if i + 1 < out.len() { "," } else { "" }));
+    }
+    json.push_str("}\n");
+    json
+}
+
+/// The catalogs of the package at `root` (none: an empty `keys`).
+pub fn catalogs(root: &Path) -> Rc<Catalogs> {
+    let dir = root.join(DIR);
+    let texts: Vec<(PathBuf, String)> = catalog_files(root).into_iter().map(|f| (f.path, f.text)).collect();
     let stamp: Stamp = texts.iter().map(|(path, text)| (path.clone(), content_hash(text))).collect();
     if let Some(found) =
         LOADED.with(|l| l.borrow().get(&dir).filter(|(s, _)| *s == stamp).map(|(_, c)| c.clone()))
@@ -107,6 +255,7 @@ pub fn catalogs(root: &Path) -> Rc<Catalogs> {
 /// Forgets every package's catalogs (an editor's `clear_caches`).
 pub fn clear() {
     LOADED.with(|l| l.borrow_mut().clear());
+    CONVERTED.with(|c| c.borrow_mut().clear());
 }
 
 /// The keys of the JSON object `text` (its top level only).

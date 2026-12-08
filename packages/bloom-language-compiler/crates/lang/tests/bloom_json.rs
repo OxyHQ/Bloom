@@ -1,0 +1,275 @@
+//! `bloom.json` (ADR 0012): a package laid out by convention. The manifest holds the app and the external dependencies;
+//! the modules are the folders, their dependencies the files' imports, the routes `app/`, the tests `*.test.bloom` beside
+//! the code, and every mistake of the layout is a diagnostic that names the folders or files.
+
+use std::path::{Path, PathBuf};
+
+use bloom_lang::modules::PackageGraph;
+use bloom_lang::package::{self, TargetKind};
+use bloom_lang::{Options, compile};
+
+fn package_at(name: &str, files: &[(&str, &str)]) -> PathBuf {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("bloom_json").join(name);
+    let _ = std::fs::remove_dir_all(&root);
+    for (path, text) in files {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    root
+}
+
+fn read(root: &Path) -> Result<package::Manifest, Vec<bloom_lang::Diagnostic>> {
+    let path = package::manifest_in(root).unwrap();
+    let source = std::fs::read_to_string(&path).unwrap();
+    package::parse_package(&source, &path.to_string_lossy(), root)
+}
+
+fn errors(root: &Path) -> Vec<bloom_lang::Diagnostic> {
+    read(root).err().unwrap_or_default()
+}
+
+fn deps(manifest: &package::Manifest, name: &str) -> Vec<String> {
+    let target =
+        manifest.targets.iter().find(|t| t.name == name).unwrap_or_else(|| panic!("no target {name}"));
+    target.dependencies.iter().map(|(d, _)| d.clone()).collect()
+}
+
+const MANIFEST: &str = r#"{
+  // The app and nothing the folders say.
+  "$schema": "https://unpkg.com/@oxy.so/bloom-language-compiler/schema/bloom.schema.json",
+  "name": "Shop",
+  "app": {
+    "id": "so.example.shop",
+    "version": "1.2.0",
+    "build": 12,
+    "schemes": ["shop"],
+    "permissions": ["camera", "android.permission.VIBRATE"],
+    "queries": [{ "provider": "so.oxy.commons.identity" }],
+    "platforms": { "android": 28, "web": true },
+  },
+  "dependencies": { "Bloom": "24.5.0" },
+}
+"#;
+
+const POST: &str = "public struct Post {\n  public let title: String\n}\n";
+const FEED: &str =
+    "import Posts\n\npublic func first(_ posts: [Post]) -> String {\n  posts.first?.title ?? \"\"\n}\n";
+const SESSION: &str = "public func signedIn() -> Bool { false }\n";
+const HOME: &str = "import Feed\nimport Posts\n\nstruct HomeScreen: View {\n  var body: some View { Text(first([Post(title: \"a\")])) }\n}\n";
+const POST_SCREEN: &str =
+    "struct PostScreen: View {\n  let id: String\n  var body: some View { Text(id) }\n}\n";
+const LINK: &str = "import Routes\n\npublic func postRoute(_ id: String) -> Route { Route.post(id: id) }\n";
+const FEED_TEST: &str =
+    "import Feed\nimport Posts\n\ntest(\"first\") {\n  #expect(first([Post(title: \"a\")]) == \"a\")\n}\n";
+
+fn shop(name: &str, extra: &[(&str, &str)]) -> PathBuf {
+    let mut files = vec![
+        ("bloom.json", MANIFEST),
+        ("app/index.bloom", HOME),
+        ("app/p/[id].bloom", POST_SCREEN),
+        ("components/feed/First.bloom", FEED),
+        ("components/feed/First.test.bloom", FEED_TEST),
+        ("lib/Posts/Post.bloom", POST),
+        ("lib/Links/Links.bloom", LINK),
+        ("state/Session.bloom", SESSION),
+        ("assets/fonts/Inter.ttf", ""),
+        ("assets/images/pepe.png", ""),
+    ];
+    files.extend_from_slice(extra);
+    package_at(name, &files)
+}
+
+#[test]
+fn the_folders_are_the_modules_and_the_imports_their_dependencies() {
+    let root = shop("layout", &[]);
+    let manifest =
+        read(&root).unwrap_or_else(|e| panic!("{:?}", e.iter().map(|d| &d.rendered).collect::<Vec<_>>()));
+    assert!(manifest.layout);
+    assert_eq!(manifest.name, "Shop");
+    let names: Vec<(&str, String)> =
+        manifest.targets.iter().map(|t| (t.name.as_str(), t.dir().to_string_lossy().into_owned())).collect();
+    assert_eq!(
+        names,
+        [
+            ("Shop", ".".to_string()),
+            ("Routes", ".bloom/routes/Routes".into()),
+            ("Feed", "components/feed".into()),
+            ("Links", "lib/Links".into()),
+            ("Posts", "lib/Posts".into()),
+            ("State", "state".into()),
+            ("FeedTests", "components/feed".into()),
+        ]
+    );
+    // The app holds `app/` (its routes) and depends on what its files import, and on `Routes`.
+    let app = &manifest.targets[0];
+    assert_eq!(app.kind, TargetKind::App);
+    assert_eq!(app.routes.as_deref(), Some("app"));
+    assert_eq!(deps(&manifest, "Shop"), ["Feed", "Posts", "Routes"]);
+    assert_eq!(deps(&manifest, "Feed"), ["Posts"]);
+    assert_eq!(deps(&manifest, "Links"), ["Routes"]);
+    assert!(deps(&manifest, "State").is_empty());
+    assert_eq!(deps(&manifest, "FeedTests"), ["Feed", "Posts"]);
+    // The app's identity is bloom.json's, read by the manifest's own reader.
+    assert_eq!(manifest.app.id.as_deref(), Some("so.example.shop"));
+    assert_eq!(manifest.app.build, Some(12));
+    assert_eq!(manifest.app.permissions.len(), 2);
+    assert_eq!(manifest.app.queries.len(), 1);
+    assert_eq!(manifest.platforms, [package::Platform::Android(28), package::Platform::Web]);
+    // `assets/` is packed.
+    assert_eq!(manifest.app.fonts, ["assets/fonts/Inter.ttf"]);
+    assert_eq!(manifest.app.resources, ["assets/images/pepe.png"]);
+}
+
+#[test]
+fn a_test_file_is_its_modules_test_target_and_the_module_leaves_it_out() {
+    let root = shop("tests", &[]);
+    let loaded = bloom_lang::modules::load(&root);
+    let graph: &PackageGraph = loaded.as_ref().as_ref().unwrap();
+    let feed = graph.target("Feed").unwrap();
+    let tests = graph.target("FeedTests").unwrap();
+    let names = |i: usize| -> Vec<String> {
+        graph.files(i).iter().map(|f| f.file_name().unwrap().to_string_lossy().into_owned()).collect()
+    };
+    assert_eq!(names(feed), ["First.bloom"]);
+    assert_eq!(names(tests), ["First.test.bloom"]);
+    assert_eq!(graph.target_of(&root.join("components/feed/First.test.bloom")), Some(tests));
+    assert_eq!(graph.target_of(&root.join("components/feed/First.bloom")), Some(feed));
+    // The app at the package's root keeps none of the modules' files.
+    let app = graph.target("Shop").unwrap();
+    let app_files = names(app);
+    assert!(app_files.contains(&"index.bloom".to_string()), "{app_files:?}");
+    assert!(app_files.contains(&"RouteScreen.bloom".to_string()), "{app_files:?}");
+    assert!(!app_files.contains(&"First.bloom".to_string()), "{app_files:?}");
+}
+
+#[test]
+fn routes_are_a_module_every_module_imports_and_the_app_gets_its_root_view() {
+    let root = shop("routes", &[]);
+    let loaded = bloom_lang::modules::load(&root);
+    assert!(loaded.as_ref().is_ok());
+    let routes = std::fs::read_to_string(root.join(bloom_lang::layout::ROUTE_FILE)).unwrap();
+    assert!(routes.contains("public enum Route: Routable"), "{routes}");
+    assert!(routes.contains("@route(\"/p/:id\")\n  case post(id: String)"), "{routes}");
+    let screen = std::fs::read_to_string(root.join(bloom_lang::layout::SCREEN_FILE)).unwrap();
+    assert!(screen.contains("import Routes"), "{screen}");
+    assert!(screen.contains("public struct App: View"), "{screen}");
+    assert!(screen.contains("NavigationStack(root: Route.home)"), "{screen}");
+    // A module that navigates imports `Routes` and compiles.
+    let link = root.join("lib/Links/Links.bloom");
+    let out = compile(LINK, &link.to_string_lossy(), &Options::default());
+    assert!(
+        out.diagnostics.is_empty(),
+        "{:?}",
+        out.diagnostics.iter().map(|d| &d.rendered).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn a_top_layout_without_content_is_the_apps_root_view() {
+    let layout = "import Routes\n\nstruct Shell: View {\n  var body: some View {\n    NavigationStack(root: Route.home) { route in RouteScreen(route: route) }\n  }\n}\n";
+    let root = shop("root-layout", &[("app/_layout.bloom", layout)]);
+    assert!(bloom_lang::modules::load(&root).as_ref().is_ok());
+    let screen = std::fs::read_to_string(root.join(bloom_lang::layout::SCREEN_FILE)).unwrap();
+    assert!(
+        screen.contains("public struct App: View {\n  public var body: some View {\n    Shell()\n"),
+        "{screen}"
+    );
+    // Not drawn around each screen: it draws the stack.
+    assert!(screen.contains("case .home:\n      HomeScreen()"), "{screen}");
+}
+
+#[test]
+fn an_optional_last_segment_is_one_route() {
+    let profile = "struct ProfileScreen: View {\n  let username: String\n  let tab: String?\n  var body: some View { Text(username) }\n}\n";
+    let root = shop("optional", &[("app/@[username]/[[tab]].bloom", profile)]);
+    assert!(bloom_lang::modules::load(&root).as_ref().is_ok());
+    let routes = std::fs::read_to_string(root.join(bloom_lang::layout::ROUTE_FILE)).unwrap();
+    assert!(
+        routes.contains("@route(\"/@:username/:tab\")\n  case profile(username: String, tab: String?)"),
+        "{routes}"
+    );
+    let required = profile.replace("String?", "String");
+    let root = shop("optional-required", &[("app/@[username]/[[tab]].bloom", &required)]);
+    let parts = bloom_lang::file_routes::generate_parts(&root.join("app"), "app", true).unwrap_err();
+    assert_eq!(parts[0].code, "B0852", "{parts:?}");
+}
+
+#[test]
+fn imports_that_go_round_are_a_cycle_naming_the_files() {
+    let posts = "import Feed\n\npublic struct Post {\n  public let title: String\n}\n";
+    let root = shop("cycle", &[("lib/Posts/Post.bloom", posts)]);
+    let found = errors(&root);
+    let cycle = found.iter().find(|d| d.code == "B0805").unwrap_or_else(|| panic!("{found:?}"));
+    assert!(cycle.message.contains("Feed → Posts → Feed"), "{}", cycle.message);
+    assert!(cycle.rendered.contains("components/feed/First.bloom"), "{}", cycle.rendered);
+    assert!(cycle.rendered.contains("lib/Posts/Post.bloom"), "{}", cycle.rendered);
+}
+
+#[test]
+fn two_folders_with_one_module_name_are_an_error() {
+    let root = shop("twice", &[("lib/feed/Other.bloom", SESSION)]);
+    let found = errors(&root);
+    let twice = found.iter().find(|d| d.code == "B0813").unwrap_or_else(|| panic!("{found:?}"));
+    assert!(
+        twice.message.contains("components/feed/") && twice.message.contains("lib/feed/"),
+        "{}",
+        twice.message
+    );
+}
+
+#[test]
+fn a_package_with_two_manifests_is_an_error() {
+    let root = shop(
+        "both",
+        &[("Package.bloom", "let package = Package(name: \"Shop\", targets: [.app(\"Shop\")])\n")],
+    );
+    let found = errors(&root);
+    assert_eq!(found.first().map(|d| d.code), Some("B0817"), "{found:?}");
+    let path = root.join("Package.bloom");
+    let source = std::fs::read_to_string(&path).unwrap();
+    let other = package::parse_package(&source, &path.to_string_lossy(), &root).unwrap_err();
+    assert_eq!(other[0].code, "B0817");
+}
+
+#[test]
+fn the_manifests_mistakes_point_into_bloom_json() {
+    // A key no manifest has, with the closest one.
+    let root = package_at("unknown-key", &[("bloom.json", "{ \"name\": \"Shop\", \"dependecies\": {} }\n")]);
+    let found = errors(&root);
+    assert_eq!(found[0].code, "B0811");
+    assert!(found[0].help.as_deref().unwrap_or("").contains("dependencies"), "{:?}", found[0]);
+    // A syntax error.
+    let root = package_at("syntax", &[("bloom.json", "{ \"name\": \"Shop\" \"app\": {} }\n")]);
+    assert_eq!(errors(&root)[0].code, "B0810");
+    // A value the evaluator refuses, shown at its place in bloom.json.
+    let text = "{\n  \"name\": \"Shop\",\n  \"app\": { \"schemes\": [\"Not A Scheme\"] }\n}\n";
+    let root = package_at("bad-scheme", &[("bloom.json", text), ("app/index.bloom", HOME)]);
+    let found = errors(&root);
+    let scheme = found
+        .iter()
+        .find(|d| d.message.contains("is not a URL scheme"))
+        .unwrap_or_else(|| panic!("{found:?}"));
+    assert_eq!(scheme.line, 3, "{}", scheme.rendered);
+    assert!(scheme.rendered.contains("bloom.json"), "{}", scheme.rendered);
+    // No name.
+    let root = package_at("no-name", &[("bloom.json", "{}\n")]);
+    assert_eq!(errors(&root)[0].code, "B0812");
+}
+
+#[test]
+fn locales_are_the_catalogs() {
+    let en = r#"{ "post": { "reply": "Reply to {{name}}" }, "likes_one": "{{count}} like", "likes_other": "{{count}} likes" }"#;
+    let root = shop(
+        "locales",
+        &[("locales/en.json", en), ("locales/es.json", r#"{ "post": { "reply": "Responder" } }"#)],
+    );
+    let files = bloom_lang::i18n::catalog_files(&root);
+    assert_eq!(files.iter().map(|f| f.locale.as_str()).collect::<Vec<_>>(), ["en", "es"]);
+    assert_eq!(
+        files[0].text,
+        "{\n  \"post.reply\": \"Reply to {name}\",\n  \"likes\": { \"one\": \"{count} like\", \"other\": \"{count} likes\" }\n}\n"
+    );
+    let catalogs = bloom_lang::i18n::catalogs(&root);
+    assert!(catalogs.keys["en"].contains("post.reply") && catalogs.keys["en"].contains("likes"));
+}

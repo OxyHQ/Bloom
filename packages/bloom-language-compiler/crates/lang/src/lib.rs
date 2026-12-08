@@ -29,6 +29,8 @@ pub mod file_routes;
 pub mod i18n;
 #[path = "icons.generated.rs"]
 pub mod icons;
+pub mod jsonc;
+pub mod layout;
 mod lexer;
 mod memo;
 mod model;

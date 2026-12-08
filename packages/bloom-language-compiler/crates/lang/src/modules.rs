@@ -72,12 +72,17 @@ impl PackageGraph {
         absolute(&self.root.join(self.manifest.targets[index].dir()))
     }
 
-    /// The target whose directory holds `file` (the deepest one).
+    /// The target whose directory holds `file` (the deepest one; of a `bloom.json` package, a test file is
+    /// its module's test target's, and a file the toolchain wrote for a target is that target's).
     pub fn target_of(&self, file: &Path) -> Option<usize> {
         let file = absolute(file);
-        (0..self.manifest.targets.len())
-            .filter(|&i| file.starts_with(absolute(&self.dir(i))))
-            .max_by_key(|&i| self.manifest.targets[i].dir().components().count())
+        let mut candidates: Vec<usize> =
+            (0..self.manifest.targets.len()).filter(|&i| file.starts_with(absolute(&self.dir(i)))).collect();
+        candidates.sort_by_key(|&i| std::cmp::Reverse(self.manifest.targets[i].dir().components().count()));
+        let extra = (0..self.manifest.targets.len()).find(|&i| {
+            self.manifest.targets[i].extra_files.iter().any(|e| file == absolute(&self.root.join(e)))
+        });
+        extra.or_else(|| self.manifest.owner_of(&file, &candidates))
     }
 
     pub fn target(&self, name: &str) -> Option<usize> {
@@ -102,15 +107,8 @@ impl PackageGraph {
     }
 
     pub fn files(&self, index: usize) -> Vec<PathBuf> {
-        let mut out = bloom_files(&self.dir(index));
-        // A nested target's files are its own.
-        let nested: Vec<PathBuf> = (0..self.manifest.targets.len())
-            .filter(|&i| i != index && self.dir(i).starts_with(self.dir(index)))
-            .map(|i| self.dir(i))
-            .collect();
-        out.retain(|f| !nested.iter().any(|n| f.starts_with(n)));
-        out.sort();
-        out
+        // A nested target's files are its own (and a test target's beside its module).
+        self.manifest.own_files(&absolute(&self.root), index, bloom_files(&self.dir(index)))
     }
 }
 
@@ -183,7 +181,7 @@ pub fn absolute(path: &Path) -> PathBuf {
 /// The package root above `path`: the nearest directory with a `Package.bloom`.
 pub fn find_root(path: &Path) -> Option<PathBuf> {
     let path = absolute(path);
-    path.ancestors().skip(1).find(|dir| dir.join(package::MANIFEST).is_file()).map(Path::to_path_buf)
+    path.ancestors().skip(1).find(|dir| package::is_package_dir(dir)).map(Path::to_path_buf)
 }
 
 type Loaded = Rc<Result<PackageGraph, Vec<Diagnostic>>>;
@@ -209,7 +207,7 @@ fn npm_module(root: &Path, npm: &str, name: &str) -> Option<Vec<PathBuf>> {
     let mut at = Some(root);
     while let Some(dir) = at {
         let bloom = dir.join("node_modules").join(npm).join("bloom");
-        if bloom.join(package::MANIFEST).is_file() {
+        if package::is_package_dir(&bloom) {
             let loaded = load(&bloom);
             let graph = loaded.as_ref().as_ref().ok()?;
             let t = graph.target(name)?;
@@ -287,7 +285,7 @@ fn path_modules(graph: &PackageGraph, name: &str, native: bool) -> Result<Vec<Pa
         }
         found.push(PathModule {
             package: dependency.name.clone(),
-            manifest: absolute(&root).join(package::MANIFEST),
+            manifest: manifest_path(&absolute(&root)),
             files: other.files_for(t, native),
         });
     }
@@ -396,11 +394,16 @@ pub fn npm_imports(file: &mut File, filename: &str) {
 /// added, changed or removed under `.modules(in:)`'s directory).
 pub fn load(root: &Path) -> Loaded {
     let root = absolute(root);
-    let manifest = root.join(package::MANIFEST);
+    let manifest = manifest_path(&root);
+    let layout = package::is_json_manifest(&manifest);
     let stamps = |modules_in: Option<&str>| -> Stamps {
-        let mut files = vec![manifest.clone()];
+        let mut files = vec![manifest.clone(), root.join(package::MANIFEST)];
         if let Some(dir) = modules_in {
             files.extend(package::module_manifests(&root, dir));
+        }
+        // A package laid out by convention (bloom.json) is its folders, and its targets' dependencies its files' imports.
+        if layout {
+            files.extend(bloom_files(&root));
         }
         files
             .into_iter()
@@ -434,8 +437,14 @@ pub fn load(root: &Path) -> Loaded {
     loaded
 }
 
+/// The manifest of the package at `root`: its `bloom.json`, else its `Package.bloom` (which a read then reports missing).
+pub fn manifest_path(root: &Path) -> PathBuf {
+    package::manifest_in(root).unwrap_or_else(|| root.join(package::MANIFEST))
+}
+
 /// Forgets every package and file summary this thread read.
 pub fn clear() {
+    crate::layout::clear();
     PACKAGES.with(|p| p.borrow_mut().clear());
     SUMMARIES.with(|s| s.borrow_mut().clear());
 }
@@ -610,7 +619,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
         root = own;
         loaded = load(&root);
     }
-    out.reads.push(absolute(&root).join(package::MANIFEST));
+    out.reads.push(manifest_path(&absolute(&root)));
     let graph = match loaded.as_ref() {
         Ok(graph) => {
             // Each `Module.bloom` is read with the manifest: a compile's cache key holds them.

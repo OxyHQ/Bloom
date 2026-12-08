@@ -1,0 +1,951 @@
+//! `bloom.json`: a package laid out by convention, as an Expo app is (ADR 0012).
+//!
+//! The manifest says only what the folders cannot: the package's `name`, the `app` (its id,
+//! version, icon, splash, schemes, links, permissions, platforms…), its external `dependencies`
+//! (Bloom packages on disk or from npm) and its `bindings`. It is JSON with comments and trailing
+//! commas, validated by its published JSON Schema. Everything else is found:
+//!
+//! - **Modules are folders.** Every top-level folder of the package that holds `.bloom` files is a
+//!   source root (`components/`, `lib/`, `state/`, any other), except the folders that mean
+//!   something else (`app/`, `assets/`, `locales/`, `public/`, `bindings/`, `node_modules/`,
+//!   `android/`, `ios/`, dot folders). Each immediate subfolder of a source root is a module named
+//!   after it in PascalCase (`components/Feed` is `Feed`, `lib/post-card` is `PostCard`), its
+//!   subfolders included; a source root's loose files are the module named after the root
+//!   (`lib/*.bloom` is `Lib`). Two folders that give one name are an error (B0813).
+//! - **The app is the package's root.** With an `app` object or an `app/` folder, the package's
+//!   app target is named `name` and holds `app/` (its file routes, ADR 0010) and any loose file
+//!   beside `bloom.json`. `app/` is the routes folder with no `routes:` to write: the toolchain
+//!   writes the `Route` enum into the module `Routes` (`import Routes` anywhere: typed navigation
+//!   from every module) and `RouteScreen` with the app's root view `App` into the app.
+//! - **Dependencies are imports.** A target depends on what its files import: `import Feed` is a
+//!   dependency on the module `Feed`, `import OxyCore` on the package that has that module. A
+//!   cycle is B0805, naming the files whose imports close it.
+//! - **Platform files** are `X.web.bloom`, `X.native.bloom`, `X.android.bloom`, `X.ios.bloom`.
+//! - **Tests sit beside the code**: `Feed.test.bloom` in a module's folder is a test file of the
+//!   module's test target, `<Module>Tests`, which the module itself leaves out.
+//! - **Native modules** are `modules/<Name>/` folders with `android/` or `ios/` beside the
+//!   `extern native` interface, as Expo's local modules are.
+//! - **Assets** are `assets/`: its fonts (`.ttf`, `.otf`) and pictures (`.png`, `.jpg`, `.webp`)
+//!   are packed (`App(fonts:resources:)`) unless the app names its own. **Translations** are
+//!   `locales/<lang>.json`, read as they are (`crate::i18n`).
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use crate::ast::Span;
+use crate::diagnostic::{Diagnostic, closest};
+use crate::jsonc::{self, Json, Kind};
+use crate::lexer::{self, P, Tok};
+use crate::package::{self, InsertAt, Manifest, PERMISSIONS, Target, TargetKind};
+
+/// The module the toolchain writes the app's `Route` enum into.
+pub const ROUTES_MODULE: &str = "Routes";
+/// Where the toolchain writes what it makes from `app/`, relative to the package root: the module
+/// `Routes` and the app's `RouteScreen`.
+pub const ROUTES_DIR: &str = ".bloom/routes/Routes";
+pub const ROUTE_FILE: &str = ".bloom/routes/Routes/Route.bloom";
+pub const SCREEN_FILE: &str = ".bloom/routes/Screens/RouteScreen.bloom";
+/// The app's routes folder.
+pub const APP_DIR: &str = "app";
+
+/// Folders of the package's root that are not source roots.
+const NOT_SOURCES: &[&str] =
+    &["app", "assets", "locales", "public", "bindings", "node_modules", "android", "ios"];
+
+const TOP_KEYS: &[&str] = &["$schema", "name", "app", "dependencies", "bindings"];
+const DEPENDENCY_KEYS: &[&str] = &["from", "exact", "path", "npm"];
+
+const DOCS: &str = "bloomjson";
+
+/// A manifest error, its help by default the schema's (a call with a better one replaces it).
+fn error(code: &'static str, span: Span, message: impl Into<String>) -> Diagnostic {
+    Diagnostic::error(code, span, message)
+        .help(
+            "write it as bloom.json's `$schema` describes (an editor that reads it shows each key and value)",
+        )
+        .toolchain(DOCS)
+}
+
+/// Reads the package at `root` from its `bloom.json` (`source`, shown as `filename`): the manifest
+/// and the targets its folders and imports give. Each error is rendered against the file it is in.
+pub fn read(source: &str, filename: &str, root: &Path) -> Result<Manifest, Vec<Diagnostic>> {
+    let rendered = |mut errors: Vec<Diagnostic>| {
+        for d in &mut errors {
+            d.render(source, filename);
+        }
+        Err(errors)
+    };
+    let json = match jsonc::parse(source) {
+        Ok(json) => json,
+        Err(e) => {
+            return rendered(vec![
+                error("B0810", e.span, e.message)
+                    .label("bloom.json is JSON, with comments and trailing commas allowed")
+                    .help("fix the syntax here; an editor that reads the `$schema` shows it as you type"),
+            ]);
+        }
+    };
+    let mut errors = Vec::new();
+    let Kind::Object(members) = &json.kind else {
+        return rendered(vec![
+            error("B0811", json.span, "bloom.json is an object")
+                .label(format!("this is {}", json.describe()))
+                .help("write `{ \"name\": \"MyApp\", \"app\": { \"id\": \"so.example.app\" } }`"),
+        ]);
+    };
+    unknown_keys(members, TOP_KEYS, "bloom.json", &mut errors);
+    let name = match json.get("name") {
+        Some(Json { kind: Kind::Str(name), span }) => Some((name.clone(), *span)),
+        Some(other) => {
+            errors.push(
+                error("B0811", other.span, "`name` is a string")
+                    .label(format!("this is {}", other.describe())),
+            );
+            None
+        }
+        None => {
+            errors.push(
+                error("B0812", Span::new(json.span.start, json.span.start + 1), "bloom.json has no `name`")
+                    .label("the package's name, which is also its app target's")
+                    .help("add `\"name\": \"MyApp\"`: a capital letter, then letters and digits"),
+            );
+            None
+        }
+    };
+    let app = json.get("app");
+    if let Some(app) = app {
+        match &app.kind {
+            Kind::Object(members) => {
+                let keys: Vec<&str> = package::APP_LABELS.iter().copied().chain(["platforms"]).collect();
+                unknown_keys(members, &keys, "`app`", &mut errors);
+            }
+            _ => errors.push(
+                error("B0811", app.span, "`app` is an object").label(format!("this is {}", app.describe())),
+            ),
+        }
+    }
+    let dependencies = json.get("dependencies");
+    if let Some(deps) = dependencies {
+        match &deps.kind {
+            Kind::Object(members) => {
+                for (dep, _, value) in members {
+                    match &value.kind {
+                        Kind::Str(_) => {}
+                        Kind::Object(fields) => {
+                            unknown_keys(fields, DEPENDENCY_KEYS, &format!("the dependency `{dep}`"), &mut errors)
+                        }
+                        _ => errors.push(
+                            error("B0811", value.span, format!("the dependency `{dep}` is a version or an object"))
+                                .label(format!("this is {}", value.describe()))
+                                .help("write `\"1.2.0\"`, `{ \"path\": \"../Kit\" }` or `{ \"npm\": \"@scope/kit\", \"from\": \"1.2.0\" }`"),
+                        ),
+                    }
+                }
+            }
+            _ => errors.push(
+                error("B0811", deps.span, "`dependencies` is an object of packages by name")
+                    .label(format!("this is {}", deps.describe())),
+            ),
+        }
+    }
+    let mut bindings: Vec<(String, Span, String)> = Vec::new();
+    if let Some(value) = json.get("bindings") {
+        match &value.kind {
+            Kind::Object(members) => {
+                for (binding, key_span, spec) in members {
+                    match spec.as_str() {
+                        Some(npm) => bindings.push((binding.clone(), *key_span, npm.to_string())),
+                        None => errors.push(
+                            error(
+                                "B0811",
+                                spec.span,
+                                format!("the binding `{binding}` is an npm package and its version"),
+                            )
+                            .label(format!("this is {}", spec.describe()))
+                            .help("write `\"@sentry/react-native@6.2.0\"`"),
+                        ),
+                    }
+                }
+            }
+            _ => errors.push(
+                error("B0811", value.span, "`bindings` is an object of binding modules by name")
+                    .label(format!("this is {}", value.describe())),
+            ),
+        }
+    }
+    if !errors.is_empty() {
+        return rendered(errors);
+    }
+    let Some((name, name_span)) = name else { return rendered(errors) };
+
+    // The manifest's values, evaluated by Package.bloom's own reader: one set of checks for both forms.
+    let mut synth = Synth::default();
+    synth.push("let package = Package(name: ");
+    synth.mapped(name_span, |s| s.string(&name));
+    if let Some(platforms) = app.and_then(|a| a.get("platforms")) {
+        synth.push(", platforms: ");
+        synth.platforms(platforms);
+    }
+    if let Some(Json { kind: Kind::Object(deps), .. }) = dependencies {
+        synth.push(", dependencies: [");
+        for (dep, key_span, value) in deps {
+            synth.mapped(*key_span, |s| {
+                s.push(".package(");
+                s.string(dep);
+                match &value.kind {
+                    Kind::Str(version) => {
+                        s.push(", from: ");
+                        s.mapped(value.span, |s| s.string(version));
+                    }
+                    Kind::Object(fields) => {
+                        for key in DEPENDENCY_KEYS {
+                            if let Some((_, _, v)) = fields.iter().find(|(k, _, _)| k == key) {
+                                s.push(&format!(", {key}: "));
+                                s.literal(v);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+                s.push(")");
+            });
+            synth.push(", ");
+        }
+        synth.push("]");
+    }
+    if let Some(Json { kind: Kind::Object(fields), span }) = app {
+        synth.push(", app: ");
+        synth.mapped(*span, |s| {
+            s.push("App(");
+            let mut first = true;
+            for (key, key_span, value) in fields {
+                if key == "platforms" || matches!(value.kind, Kind::Null) {
+                    continue;
+                }
+                if !first {
+                    s.push(", ");
+                }
+                first = false;
+                s.mapped(*key_span, |s| s.push(&format!("{key}: ")));
+                match key.as_str() {
+                    "permissions" => s.permissions(value),
+                    "queries" => s.queries(value),
+                    "adaptiveIcon" => s.call("AdaptiveIcon", value),
+                    _ => s.literal(value),
+                }
+            }
+            s.push(")");
+        });
+    }
+    synth.push(", targets: [])");
+    let mut read_errors = Vec::new();
+    let manifest = package::read(&synth.out, &mut read_errors);
+    for d in &mut read_errors {
+        d.span = synth.remap(d.span, json.span);
+        for label in &mut d.labels {
+            label.span = synth.remap(label.span, json.span);
+        }
+        d.docs = Some(format!("https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-toolchain.mdx#{DOCS}"));
+    }
+    let Some(mut manifest) = manifest.filter(|_| read_errors.is_empty()) else {
+        return rendered(read_errors);
+    };
+    manifest.layout = true;
+    manifest.insert_dependency_at = InsertAt::Call { close: 0 };
+
+    // The targets the folders give.
+    let has_app = app.is_some() || root.join(APP_DIR).is_dir();
+    let mut found = Found::default();
+    discover(root, &name, has_app, &bindings, &mut found);
+    errors.extend(found.errors);
+    manifest.targets = found.targets;
+    if let Some(app) = app.and_then(|_| manifest.targets.iter_mut().find(|t| t.kind == TargetKind::App)) {
+        app.name_span = name_span;
+    }
+    infer_assets(root, app, &mut manifest);
+
+    // Each target's dependencies, from its files' imports.
+    let names = ImportNames::of(root, &manifest);
+    let mut cycle_files: HashMap<(usize, usize), PathBuf> = HashMap::new();
+    for index in 0..manifest.targets.len() {
+        let own = manifest.own_files(root, index, walk(&root.join(manifest.targets[index].dir())));
+        let mut deps: Vec<String> = Vec::new();
+        let mut add = |dep: String, file: &Path, cycle_files: &mut HashMap<(usize, usize), PathBuf>| {
+            if let Some(to) = manifest.targets.iter().position(|t| t.name == dep) {
+                cycle_files.entry((index, to)).or_insert_with(|| file.to_path_buf());
+            }
+            if !deps.contains(&dep) {
+                deps.push(dep);
+            }
+        };
+        for file in &own {
+            for path in imports(file).iter() {
+                if let Some(dep) = names.resolve(path)
+                    && dep != manifest.targets[index].name
+                {
+                    add(dep, file, &mut cycle_files);
+                }
+            }
+        }
+        let target = &manifest.targets[index];
+        if target.routes.is_some() {
+            add(ROUTES_MODULE.to_string(), &root.join(SCREEN_FILE), &mut cycle_files);
+        }
+        if target.name == ROUTES_MODULE && target.path.as_deref() == Some(ROUTES_DIR) {
+            // The enum's own imports: the modules of the route values' types.
+            if let Ok(parts) = crate::file_routes::generate_parts(&root.join(APP_DIR), APP_DIR, true) {
+                for path in module_imports(&parts.routes) {
+                    if let Some(dep) = names.resolve(&path) {
+                        add(dep, &root.join(ROUTE_FILE), &mut cycle_files);
+                    }
+                }
+            }
+        }
+        deps.sort();
+        manifest.targets[index].dependencies = deps.into_iter().map(|d| (d, Span::default())).collect();
+    }
+
+    if let Some(cycle) = package::find_cycle(&manifest) {
+        let names: Vec<&str> = cycle.iter().map(|&i| manifest.targets[i].name.as_str()).collect();
+        let steps: Vec<String> = cycle
+            .iter()
+            .enumerate()
+            .map(|(k, &from)| {
+                let to = cycle[(k + 1) % cycle.len()];
+                let file = cycle_files
+                    .get(&(from, to))
+                    .map_or(String::new(), |f| format!(" ({})", f.strip_prefix(root).unwrap_or(f).display()));
+                format!("`{}` imports `{}`{file}", manifest.targets[from].name, manifest.targets[to].name)
+            })
+            .collect();
+        errors.push(
+            error(
+                "B0805",
+                Span::default(),
+                format!("the modules import each other: {} → {}", names.join(" → "), names[0]),
+            )
+            .label(steps.join("; "))
+            .help("modules form a graph without cycles: move what both need into a module they both import"),
+        );
+    }
+    for (_, d) in package::validate(&manifest, false) {
+        if d.code == "B0805" && errors.iter().any(|e| e.code == "B0805") {
+            continue;
+        }
+        let mut d = d;
+        d.docs = Some(format!("https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-toolchain.mdx#{DOCS}"));
+        errors.push(d);
+    }
+    if errors.is_empty() { Ok(manifest) } else { rendered(errors) }
+}
+
+/// Each key of `members` that `known` does not hold: B0811, with the closest one.
+fn unknown_keys(members: &[(String, Span, Json)], known: &[&str], what: &str, errors: &mut Vec<Diagnostic>) {
+    for (key, span, _) in members {
+        if !known.contains(&key.as_str()) {
+            let help = closest(key, known.iter().copied()).map(|k| format!("did you mean \"{k}\"?"));
+            errors.push(
+                error("B0811", *span, format!("{what} has no key \"{key}\""))
+                    .label(format!(
+                        "it takes {}",
+                        known.iter().map(|k| format!("\"{k}\"")).collect::<Vec<_>>().join(", ")
+                    ))
+                    .maybe_help(help),
+            );
+        }
+    }
+}
+
+/// The text of a `Package(…)` call written from bloom.json's values, each value's range in it mapped
+/// to the JSON it came from, so an error of the evaluator points into bloom.json.
+#[derive(Default)]
+struct Synth {
+    out: String,
+    map: Vec<(u32, u32, Span)>,
+}
+
+impl Synth {
+    fn push(&mut self, text: &str) {
+        self.out.push_str(text);
+    }
+
+    fn mapped(&mut self, span: Span, write: impl FnOnce(&mut Self)) {
+        let start = self.out.len() as u32;
+        write(self);
+        self.map.push((start, self.out.len() as u32, span));
+    }
+
+    fn string(&mut self, text: &str) {
+        self.out.push('"');
+        for c in text.chars() {
+            match c {
+                '"' => self.out.push_str("\\\""),
+                '\\' => self.out.push_str("\\\\"),
+                '\n' => self.out.push_str("\\n"),
+                c => self.out.push(c),
+            }
+        }
+        self.out.push('"');
+    }
+
+    fn literal(&mut self, json: &Json) {
+        self.mapped(json.span, |s| match &json.kind {
+            Kind::Null => s.push("\"\""),
+            Kind::Bool(b) => s.push(if *b { "true" } else { "false" }),
+            Kind::Number(n) if n.fract() == 0.0 => s.push(&format!("{}", *n as i64)),
+            Kind::Number(n) => s.push(&format!("{n}")),
+            Kind::Str(text) => s.string(text),
+            Kind::Array(items) => {
+                s.push("[");
+                for item in items {
+                    s.literal(item);
+                    s.push(", ");
+                }
+                s.push("]");
+            }
+            // Where a value is expected, an object reads as the wrong kind of value.
+            Kind::Object(_) => s.push("[]"),
+        });
+    }
+
+    /// `"camera"` is `.camera`, any other name a string as Android names it.
+    fn permissions(&mut self, json: &Json) {
+        let Kind::Array(items) = &json.kind else { return self.literal(json) };
+        self.mapped(json.span, |s| {
+            s.push("[");
+            for item in items {
+                match item.as_str() {
+                    Some(name) if PERMISSIONS.contains(&name) => {
+                        s.mapped(item.span, |s| s.push(&format!(".{name}")))
+                    }
+                    _ => s.literal(item),
+                }
+                s.push(", ");
+            }
+            s.push("]");
+        });
+    }
+
+    /// `{ "provider": "so.oxy.commons.identity" }` is `.provider("…")`.
+    fn queries(&mut self, json: &Json) {
+        let Kind::Array(items) = &json.kind else { return self.literal(json) };
+        self.mapped(json.span, |s| {
+            s.push("[");
+            for item in items {
+                match &item.kind {
+                    Kind::Object(fields) if fields.len() == 1 => {
+                        let (kind, key_span, value) = &fields[0];
+                        s.mapped(item.span, |s| {
+                            s.mapped(*key_span, |s| s.push(&format!(".{kind}(")));
+                            s.literal(value);
+                            s.push(")");
+                        });
+                    }
+                    _ => s.literal(item),
+                }
+                s.push(", ");
+            }
+            s.push("]");
+        });
+    }
+
+    /// An object as a call of `name` with its members as labelled arguments.
+    fn call(&mut self, name: &str, json: &Json) {
+        let Kind::Object(fields) = &json.kind else { return self.literal(json) };
+        self.mapped(json.span, |s| {
+            s.push(&format!("{name}("));
+            for (k, (key, key_span, value)) in fields.iter().enumerate() {
+                if k > 0 {
+                    s.push(", ");
+                }
+                s.mapped(*key_span, |s| s.push(&format!("{key}: ")));
+                s.literal(value);
+            }
+            s.push(")");
+        });
+    }
+
+    /// `{ "android": 26, "ios": 17, "web": true }` or `["android", "web"]`.
+    fn platforms(&mut self, json: &Json) {
+        self.mapped(json.span, |s| {
+            s.push("[");
+            match &json.kind {
+                Kind::Object(fields) => {
+                    for (key, key_span, value) in fields {
+                        let member = if key == "ios" { "iOS" } else { key.as_str() };
+                        match &value.kind {
+                            Kind::Bool(false) | Kind::Null => continue,
+                            Kind::Bool(true) => s.mapped(*key_span, |s| s.push(&format!(".{member}"))),
+                            _ => s.mapped(*key_span, |s| {
+                                s.push(&format!(".{member}("));
+                                s.literal(value);
+                                s.push(")");
+                            }),
+                        }
+                        s.push(", ");
+                    }
+                }
+                Kind::Array(items) => {
+                    for item in items {
+                        match item.as_str() {
+                            Some(name) => {
+                                let member = if name == "ios" { "iOS" } else { name };
+                                s.mapped(item.span, |s| s.push(&format!(".{member}")));
+                            }
+                            None => s.literal(item),
+                        }
+                        s.push(", ");
+                    }
+                }
+                _ => s.literal(json),
+            }
+            s.push("]");
+        });
+    }
+
+    /// The JSON span of the narrowest value whose text holds `span`; else `whole`.
+    fn remap(&self, span: Span, whole: Span) -> Span {
+        self.map
+            .iter()
+            .filter(|(start, end, _)| *start <= span.start && span.start < (*end).max(*start + 1))
+            .min_by_key(|(start, end, _)| end - start)
+            .map_or(Span::new(whole.start, whole.start + 1), |(_, _, json)| *json)
+    }
+}
+
+#[derive(Default)]
+struct Found {
+    targets: Vec<Target>,
+    errors: Vec<Diagnostic>,
+    /// Each module name and the folder that gave it.
+    names: BTreeMap<String, String>,
+}
+
+impl Found {
+    fn add(&mut self, kind: TargetKind, name: String, path: &str, folder: &str) {
+        if let Some(other) = self.names.get(&name) {
+            self.errors.push(
+                error(
+                    "B0813",
+                    Span::default(),
+                    format!("two folders are the module `{name}`: {other} and {folder}"),
+                )
+                .label("a module is named after its folder")
+                .help("rename one of the folders: module names are imported as written, `import Feed`"),
+            );
+            return;
+        }
+        let valid = name.chars().next().is_some_and(|c| c.is_ascii_uppercase())
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+        if !valid {
+            self.errors.push(
+                error("B0813", Span::default(), format!("the folder {folder} is no module name (`{name}`)"))
+                    .label("a module is its folder's name in PascalCase: letters and digits, starting with a letter")
+                    .help("rename the folder, such as `components/feed` (module `Feed`)"),
+            );
+            return;
+        }
+        self.names.insert(name.clone(), folder.to_string());
+        self.targets.push(target(kind, name, path));
+    }
+}
+
+fn target(kind: TargetKind, name: String, path: &str) -> Target {
+    Target {
+        kind,
+        name,
+        name_span: Span::default(),
+        dependencies: Vec::new(),
+        path: Some(path.to_string()),
+        island: false,
+        native_exclude: Vec::new(),
+        routes: None,
+        span: Span::default(),
+        insert_dependency_at: InsertAt::Call { close: 0 },
+        every_module: None,
+        declared_in: None,
+        beside_tests: false,
+        extra_files: Vec::new(),
+    }
+}
+
+/// A folder's name as a module's: `feed` is `Feed`, `post-card` and `post_card` are `PostCard`.
+pub fn module_name(folder: &str) -> String {
+    folder
+        .split(['-', '_', ' ', '.'])
+        .filter(|part| !part.is_empty())
+        .map(|part| {
+            let mut chars = part.chars();
+            chars.next().map_or_else(String::new, |c| c.to_ascii_uppercase().to_string() + chars.as_str())
+        })
+        .collect()
+}
+
+fn sorted_dir(dir: &Path) -> Vec<PathBuf> {
+    let mut entries: Vec<PathBuf> =
+        std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).collect();
+    entries.sort();
+    entries
+}
+
+fn hidden(path: &Path) -> bool {
+    path.file_name().is_some_and(|n| {
+        let n = n.to_string_lossy();
+        n.starts_with('.') || n == "node_modules"
+    })
+}
+
+/// The `.bloom` files under `dir`, its dot folders and `node_modules` aside, sorted.
+pub fn walk(dir: &Path) -> Vec<PathBuf> {
+    fn go(dir: &Path, out: &mut Vec<PathBuf>) {
+        for path in sorted_dir(dir) {
+            if hidden(&path) {
+                continue;
+            }
+            if path.is_dir() {
+                go(&path, out);
+            } else if path.extension().is_some_and(|e| e == "bloom")
+                && !path.file_name().is_some_and(|n| package::is_manifest(&n.to_string_lossy()))
+            {
+                out.push(path);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    go(dir, &mut out);
+    out
+}
+
+fn has_bloom(dir: &Path) -> bool {
+    !walk(dir).is_empty()
+}
+
+fn loose(dir: &Path) -> Vec<PathBuf> {
+    sorted_dir(dir)
+        .into_iter()
+        .filter(|p| p.is_file() && p.extension().is_some_and(|e| e == "bloom"))
+        .collect()
+}
+
+/// The package's targets from its folders: the app (or the package's own module), the source
+/// roots' modules, the native modules, the bindings, the test targets beside them and `Routes`.
+fn discover(root: &Path, name: &str, has_app: bool, bindings: &[(String, Span, String)], found: &mut Found) {
+    let routes = has_app && root.join(APP_DIR).is_dir();
+    if has_app {
+        let mut app = target(TargetKind::App, name.to_string(), ".");
+        if routes {
+            app.routes = Some(APP_DIR.to_string());
+            app.extra_files = vec![SCREEN_FILE.to_string()];
+        }
+        found.names.insert(name.to_string(), "the package's root".into());
+        found.targets.push(app);
+    } else if !loose(root).is_empty() {
+        found.add(TargetKind::Module, name.to_string(), ".", "the package's root");
+    }
+    if routes {
+        found.add(
+            TargetKind::Module,
+            ROUTES_MODULE.to_string(),
+            ROUTES_DIR,
+            "app/ (the module bloom writes the `Route` enum into)",
+        );
+    }
+    for (binding, _, npm) in bindings {
+        let mut t = target(
+            TargetKind::Bindings { npm: npm.clone() },
+            binding.clone(),
+            &format!("bindings/{binding}"),
+        );
+        t.path = Some(format!("bindings/{binding}"));
+        found.names.insert(binding.clone(), format!("bindings/{binding}"));
+        found.targets.push(t);
+    }
+    for dir in sorted_dir(root) {
+        if !dir.is_dir() || hidden(&dir) {
+            continue;
+        }
+        let folder = dir.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        if NOT_SOURCES.contains(&folder.as_str()) {
+            continue;
+        }
+        for sub in sorted_dir(&dir) {
+            if !sub.is_dir() || hidden(&sub) || !has_bloom(&sub) {
+                continue;
+            }
+            let sub_name = sub.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let path = format!("{folder}/{sub_name}");
+            let native = folder == "modules" && (sub.join("android").is_dir() || sub.join("ios").is_dir());
+            let kind = if native {
+                TargetKind::Native {
+                    kotlin: sub.join("android").is_dir().then(|| format!("{path}/android")),
+                    swift: sub.join("ios").is_dir().then(|| format!("{path}/ios")),
+                }
+            } else {
+                TargetKind::Module
+            };
+            found.add(kind, module_name(&sub_name), &path, &format!("{path}/"));
+        }
+        if loose(&dir).iter().any(|f| !package::is_test_file(f)) {
+            found.add(TargetKind::Module, module_name(&folder), &folder, &format!("{folder}/"));
+        }
+    }
+    // A test target beside each target that has test files.
+    let mut tests = Vec::new();
+    for t in &found.targets {
+        if matches!(t.kind, TargetKind::Bindings { .. }) || t.path.as_deref() == Some(ROUTES_DIR) {
+            continue;
+        }
+        let dir = root.join(t.dir());
+        let own_dir = crate::modules::absolute(&dir);
+        let nested: Vec<PathBuf> = found
+            .targets
+            .iter()
+            .map(|o| crate::modules::absolute(&root.join(o.dir())))
+            .filter(|d| *d != own_dir && d.starts_with(&own_dir))
+            .collect();
+        let has_tests = walk(&dir).iter().any(|f| {
+            let f = crate::modules::absolute(f);
+            package::is_test_file(&f) && !nested.iter().any(|n| f.starts_with(n))
+        });
+        if has_tests {
+            let mut test =
+                target(TargetKind::Tests, format!("{}Tests", t.name), t.path.as_deref().unwrap_or("."));
+            test.beside_tests = true;
+            tests.push((test, t.path.clone().unwrap_or_default()));
+        }
+    }
+    for (test, path) in tests {
+        let name = test.name.clone();
+        if let Some(other) = found.names.get(&name) {
+            found.errors.push(
+                error(
+                    "B0813",
+                    Span::default(),
+                    format!("`{name}` is both the test target of {path}/ and the module of {other}"),
+                )
+                .help("rename the folder: a module's tests are its name with `Tests`"),
+            );
+            continue;
+        }
+        found.names.insert(name, format!("{path}/ (tests)"));
+        found.targets.push(test);
+    }
+}
+
+/// The app's fonts and pictures from `assets/`, unless it names its own.
+fn infer_assets(root: &Path, app: Option<&Json>, manifest: &mut Manifest) {
+    let assets = root.join("assets");
+    if !assets.is_dir() {
+        return;
+    }
+    let named = |key: &str| app.and_then(|a| a.get(key)).is_some();
+    let settings = &mut manifest.app;
+    let mut taken: Vec<String> = [&settings.icon, &settings.splash_image, &settings.social_image]
+        .into_iter()
+        .flatten()
+        .cloned()
+        .collect();
+    if let Some(icon) = &settings.adaptive_icon {
+        taken.push(icon.foreground.clone());
+        taken.extend(icon.background.clone());
+        taken.extend(icon.monochrome.clone());
+    }
+    let mut files = Vec::new();
+    fn go(dir: &Path, out: &mut Vec<PathBuf>) {
+        for path in sorted_dir(dir) {
+            if hidden(&path) {
+                continue;
+            }
+            if path.is_dir() {
+                go(&path, out);
+            } else {
+                out.push(path);
+            }
+        }
+    }
+    go(&assets, &mut files);
+    let mut stems: Vec<String> = Vec::new();
+    for file in files {
+        let relative = file.strip_prefix(root).unwrap_or(&file).to_string_lossy().replace('\\', "/");
+        let extension =
+            file.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+        if ["ttf", "otf"].contains(&extension.as_str()) && !named("fonts") {
+            settings.fonts.push(relative);
+        } else if ["png", "jpg", "jpeg", "webp"].contains(&extension.as_str())
+            && !named("resources")
+            && !taken.contains(&relative)
+        {
+            // `Image("pepe")` draws a picture by its name: the first of a name is the one.
+            let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            if !stems.contains(&stem) {
+                stems.push(stem);
+                settings.resources.push(relative);
+            }
+        }
+    }
+}
+
+/// What an import's name is a dependency on: a target of the package, a package dependency, or the
+/// package dependency that has a module of that name.
+struct ImportNames {
+    package: String,
+    /// Module name → the dependency entry it is.
+    names: HashMap<String, String>,
+}
+
+impl ImportNames {
+    fn of(root: &Path, manifest: &Manifest) -> ImportNames {
+        let mut names = HashMap::new();
+        for known in package::KNOWN_PACKAGES {
+            names.insert(known.name.to_string(), known.name.to_string());
+        }
+        for dependency in &manifest.dependencies {
+            names.insert(dependency.name.clone(), dependency.name.clone());
+            for module in dependency_modules(root, dependency) {
+                names.entry(module).or_insert_with(|| dependency.name.clone());
+            }
+        }
+        for t in &manifest.targets {
+            if !matches!(t.kind, TargetKind::App | TargetKind::Tests) {
+                names.insert(t.name.clone(), t.name.clone());
+            }
+        }
+        ImportNames { package: manifest.name.clone(), names }
+    }
+
+    /// `import Feed`, `import Mention.Feed`, `import OxyCore.OxyClient`.
+    fn resolve(&self, path: &[String]) -> Option<String> {
+        let path = match path {
+            [package, rest @ ..] if *package == self.package && !rest.is_empty() => rest,
+            other => other,
+        };
+        path.iter().rev().find_map(|segment| self.names.get(segment).cloned())
+    }
+}
+
+/// The module names of a package dependency: a package on disk's, or the Bloom package an npm
+/// package ships at `bloom/`.
+fn dependency_modules(root: &Path, dependency: &package::PackageDependency) -> Vec<String> {
+    let dir = match &dependency.requirement {
+        package::Requirement::Path(path) => Some(crate::modules::absolute(&root.join(path))),
+        _ => dependency.npm_name().and_then(|npm| {
+            root.ancestors()
+                .map(|dir| dir.join("node_modules").join(&npm).join("bloom"))
+                .find(|dir| package::is_package_dir(dir))
+        }),
+    };
+    let Some(dir) = dir else { return Vec::new() };
+    let loaded = crate::modules::load(&dir);
+    let Ok(graph) = loaded.as_ref() else { return Vec::new() };
+    graph
+        .manifest
+        .targets
+        .iter()
+        .filter(|t| matches!(t.kind, TargetKind::Module))
+        .map(|t| t.name.clone())
+        .collect()
+}
+
+type Imports = Rc<Vec<Vec<String>>>;
+
+thread_local! {
+    static IMPORTS: RefCell<HashMap<PathBuf, (Option<(Option<std::time::SystemTime>, u64)>, Imports)>> =
+        RefCell::new(HashMap::new());
+}
+
+/// The module imports of the file at `path` (each a dotted path), read once per change.
+pub fn imports(path: &Path) -> Imports {
+    let stamp = std::fs::metadata(path).ok().map(|m| (m.modified().ok(), m.len()));
+    if let Some(found) =
+        IMPORTS.with(|c| c.borrow().get(path).filter(|(s, _)| *s == stamp).map(|(_, i)| i.clone()))
+    {
+        return found;
+    }
+    let source = std::fs::read_to_string(path).unwrap_or_default();
+    let found = Rc::new(module_imports(&source));
+    IMPORTS.with(|c| c.borrow_mut().insert(path.to_path_buf(), (stamp, found.clone())));
+    found
+}
+
+/// The module imports of `source`: `import Feed`, `public import Mention.Feed` (not `import { x }
+/// from "…"`, `import lazy …` or `import(…)`). Every import is read, under any `#if`: a module's
+/// dependencies are what any platform's build of it imports.
+pub fn module_imports(source: &str) -> Vec<Vec<String>> {
+    let tokens = lexer::lex(source, 0, source.len()).tokens;
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < tokens.len() {
+        if matches!(&tokens[i].tok, Tok::Kw(kw) if kw.word() == "import") {
+            let mut path = Vec::new();
+            let mut j = i + 1;
+            while let Some(Tok::Ident(segment)) = tokens.get(j).map(|t| &t.tok) {
+                path.push(segment.clone());
+                j += 1;
+                if matches!(tokens.get(j).map(|t| &t.tok), Some(Tok::P(P::Dot))) {
+                    j += 1;
+                } else {
+                    break;
+                }
+            }
+            let ends = matches!(
+                tokens.get(j).map(|t| &t.tok),
+                None | Some(Tok::Newline | Tok::Eof | Tok::P(P::Semi))
+            );
+            if !path.is_empty() && ends {
+                out.push(path);
+            }
+            i = j;
+            continue;
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Forgets every file's imports this thread read.
+pub fn clear() {
+    IMPORTS.with(|c| c.borrow_mut().clear());
+}
+
+/// What a read of the package at `root` depends on beyond its manifest: every `.bloom` file of a
+/// package laid out by convention (its folders are its modules, its imports their dependencies).
+pub fn watched(root: &Path) -> Vec<PathBuf> {
+    walk(root)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_schema_names_every_key_the_manifest_takes() {
+        let schema = include_str!("../../../schema/bloom.schema.json");
+        for key in package::APP_LABELS.iter().chain(TOP_KEYS).chain(DEPENDENCY_KEYS).chain(&["platforms"]) {
+            assert!(schema.contains(&format!("\"{key}\": {{")), "the schema has no `{key}`");
+        }
+    }
+
+    #[test]
+    fn folder_names_are_module_names() {
+        assert_eq!(module_name("feed"), "Feed");
+        assert_eq!(module_name("post-card"), "PostCard");
+        assert_eq!(module_name("post_card"), "PostCard");
+        assert_eq!(module_name("Feed"), "Feed");
+    }
+
+    #[test]
+    fn imports_are_module_imports_only() {
+        let source = "import Feed\npublic import Mention.Posts\nimport { x } from \"./x\"\nimport lazy { Y } from \"./y\"\n#if os(android)\nimport OxyHost\n#endif\nlet a = 1\n";
+        let found = module_imports(source);
+        assert_eq!(
+            found,
+            vec![
+                vec!["Feed".to_string()],
+                vec!["Mention".into(), "Posts".into()],
+                vec!["OxyHost".to_string()]
+            ]
+        );
+    }
+}

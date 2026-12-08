@@ -50,13 +50,18 @@ enum Seg {
     },
     /// `[...rest]`: the rest of the path.
     Rest(String),
+    /// `[[tab]]`: a value the address may leave off, its last segment (`/@:username/:tab` is `/@ada` and `/@ada/media`).
+    Optional {
+        prefix: String,
+        name: String,
+    },
 }
 
 impl Seg {
     fn pattern(&self) -> String {
         match self {
             Seg::Literal(text) => text.clone(),
-            Seg::Value { prefix, name } => format!("{prefix}:{name}"),
+            Seg::Value { prefix, name } | Seg::Optional { prefix, name } => format!("{prefix}:{name}"),
             Seg::Rest(name) => format!("*{name}"),
         }
     }
@@ -66,6 +71,7 @@ impl Seg {
         match self {
             Seg::Literal(text) => text.clone(),
             Seg::Value { prefix, .. } => format!("{prefix}:"),
+            Seg::Optional { prefix, .. } => format!("{prefix}:?"),
             Seg::Rest(_) => "*".into(),
         }
     }
@@ -87,6 +93,13 @@ fn segment(name: &str) -> Result<Option<Seg>, String> {
         } else {
             Err(format!("`{name}`: a catch-all is `[...name]`"))
         };
+    }
+    if let Some(inner) = name.strip_suffix("]]").and_then(|n| n.rsplit_once("[[")) {
+        let (prefix, inner) = inner;
+        if !is_name(inner) || prefix.contains([']', '[', ':', '*']) {
+            return Err(format!("`{name}`: a value the address may leave off is `[[name]]`"));
+        }
+        return Ok(Some(Seg::Optional { prefix: prefix.into(), name: inner.into() }));
     }
     if let Some(open) = name.find('[') {
         let inner = name[open + 1..].strip_suffix(']').unwrap_or_default();
@@ -262,12 +275,32 @@ fn declared_all(paths: &[PathBuf]) -> Result<Declared, Problem> {
     Ok(first)
 }
 
-fn walk(dir: &Path, segments: &[Seg], layouts: &[String], out: &mut Vec<Route>, problems: &mut Vec<Problem>) {
+/// What a walk of the folder keeps beyond its routes.
+#[derive(Default)]
+struct Walk {
+    /// The folder is a `bloom.json` app's `app/` (ADR 0012): its top `_layout.bloom` may be the app's root view.
+    app_root: bool,
+    /// That root view: a top `_layout.bloom` that takes no `content`, which draws the stack itself.
+    root_view: Option<String>,
+}
+
+fn walk(
+    dir: &Path,
+    segments: &[Seg],
+    layouts: &[String],
+    out: &mut Vec<Route>,
+    problems: &mut Vec<Problem>,
+    state: &mut Walk,
+) {
     let (files, folders) = alternatives(dir);
     let mut layouts = layouts.to_vec();
+    let top = segments.is_empty() && layouts.is_empty() && state.root_view.is_none();
     if let Some(paths) = files.get("_layout") {
         match declared_all(paths) {
             Ok(layout) if layout.content && layout.values.is_empty() => layouts.push(layout.name),
+            Ok(layout) if state.app_root && top && !layout.content && layout.values.is_empty() => {
+                state.root_view = Some(layout.name)
+            }
             Ok(layout) => problems.push(problem(
                 "B0853",
                 &paths[0],
@@ -308,7 +341,7 @@ fn walk(dir: &Path, segments: &[Seg], layouts: &[String], out: &mut Vec<Route>, 
                 }
             }
         }
-        if here.iter().rev().skip(1).any(|s| matches!(s, Seg::Rest(_))) {
+        if here.iter().rev().skip(1).any(|s| matches!(s, Seg::Rest(_) | Seg::Optional { .. })) {
             problems.push(problem(
                 "B0850",
                 file,
@@ -340,7 +373,7 @@ fn walk(dir: &Path, segments: &[Seg], layouts: &[String], out: &mut Vec<Route>, 
             Ok(seg) => {
                 let mut here = segments.to_vec();
                 here.extend(seg);
-                walk(&folder, &here, &layouts, out, problems);
+                walk(&folder, &here, &layouts, out, problems, state);
             }
             Err(why) => problems.push(problem(
                 "B0850",
@@ -361,9 +394,30 @@ fn case_name(screen: &str) -> String {
 
 /// The generated source for the routes folder `dir` (`shown` is how its header names it), or what is wrong with it.
 pub fn generate(dir: &Path, shown: &str) -> Result<String, Vec<Problem>> {
+    generate_parts(dir, shown, false).map(|parts| format!("{}\n{}", parts.routes, parts.screen))
+}
+
+/// What a routes folder generates: the `Route` enum (with its header) and the `RouteScreen` view, apart, as a
+/// `bloom.json` app writes them into the module `Routes` and into the app (ADR 0012).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Parts {
+    /// The header and `enum Route` (with the module imports its values' types need, for a `bloom.json` app).
+    pub routes: String,
+    /// `RouteScreen`.
+    pub screen: String,
+    /// The view of the top `_layout.bloom` that takes no `content`: the app's root view (`app_root` only).
+    pub root_view: Option<String>,
+    /// The case of the route at `/`.
+    pub root_case: String,
+}
+
+/// [`generate`], apart. With `app_root`, the folder is a `bloom.json` app's `app/`: its top `_layout.bloom` may take no
+/// `content` and be the app's root view, and the enum carries the module imports its values' types need.
+pub fn generate_parts(dir: &Path, shown: &str, app_root: bool) -> Result<Parts, Vec<Problem>> {
     let mut routes = Vec::new();
     let mut problems = Vec::new();
-    walk(dir, &[], &[], &mut routes, &mut problems);
+    let mut state = Walk { app_root, root_view: None };
+    walk(dir, &[], &[], &mut routes, &mut problems, &mut state);
     // Each address once, each case once.
     for (i, route) in routes.iter().enumerate() {
         let key: Vec<String> = route.segments.iter().map(Seg::key).collect();
@@ -395,7 +449,9 @@ pub fn generate(dir: &Path, shown: &str) -> Result<String, Vec<Problem>> {
     for route in &routes {
         let named = |name: &str| route.screen.values.iter().find(|(l, _)| l == name);
         for seg in &route.segments {
-            let (Seg::Value { name, .. } | Seg::Rest(name)) = seg else { continue };
+            let (Seg::Value { name, .. } | Seg::Rest(name) | Seg::Optional { name, .. }) = seg else {
+                continue;
+            };
             if route.not_found && named(name).is_none() {
                 continue;
             }
@@ -410,6 +466,14 @@ pub fn generate(dir: &Path, shown: &str) -> Result<String, Vec<Problem>> {
                         route.screen.name
                     ),
                 )),
+                (Seg::Optional { .. }, Some((_, ty))) if !ty.trim_end().ends_with('?') => {
+                    problems.push(problem(
+                        "B0852",
+                        &route.file,
+                        format!("the address may leave `{name}` off, so it is Optional, not `{ty}`"),
+                        format!("write `let {name}: {ty}?`"),
+                    ))
+                }
                 (Seg::Rest(_), Some((_, ty))) if ty.replace(' ', "") != "[String]" => problems.push(problem(
                     "B0852",
                     &route.file,
@@ -452,10 +516,33 @@ pub fn generate(dir: &Path, shown: &str) -> Result<String, Vec<Problem>> {
     let mut order: Vec<&Route> = vec![&routes[root]];
     order.extend(routes.iter().enumerate().filter(|(i, r)| *i != root && !r.not_found).map(|(_, r)| r));
     order.extend(routes.iter().filter(|r| r.not_found));
-    Ok(emit(&order, dir, shown))
+    let (enum_text, screen) = emit(&order, dir, shown, app_root);
+    Ok(Parts { routes: enum_text, screen, root_view: state.root_view, root_case: order[0].case.clone() })
 }
 
-fn emit(routes: &[&Route], dir: &Path, shown: &str) -> String {
+const BUILTIN_VALUES: &[&str] = &["String", "Int", "Double", "Float", "Bool", "[String]"];
+
+fn emit(routes: &[&Route], dir: &Path, shown: &str, app_root: bool) -> (String, String) {
+    // A value's type that is not the language's own is a module's: the enum imports the modules its route file imports.
+    let mut imports: Vec<String> = Vec::new();
+    if app_root {
+        for route in routes {
+            let custom = route
+                .screen
+                .values
+                .iter()
+                .any(|(_, ty)| !BUILTIN_VALUES.contains(&ty.trim_end_matches('?').trim()));
+            if custom {
+                let source = std::fs::read_to_string(&route.file).unwrap_or_default();
+                for path in crate::layout::module_imports(&source) {
+                    let line = format!("import {}\n", path.join("."));
+                    if !imports.contains(&line) {
+                        imports.push(line);
+                    }
+                }
+            }
+        }
+    }
     let mut cases = String::new();
     let mut arms = String::new();
     for (i, route) in routes.iter().enumerate() {
@@ -490,24 +577,33 @@ fn emit(routes: &[&Route], dir: &Path, shown: &str) -> String {
         };
         arms.push_str(&format!("    case {pattern}:\n      {view}\n"));
     }
-    format!(
-        "// Generated by bloom from {shown}/ (file routes, ADR 0010): written on every check and build, never edited.\n\n\
-         /// The app's screens: one case per file of `{shown}/`.\n\
-         public enum Route: Routable {{\n{cases}}}\n\n\
-         /// A route's screen, inside the layouts of its folders.\n\
-         public struct RouteScreen: View {{\n  public let route: Route\n\n  public var body: some View {{\n    switch route {{\n{arms}    }}\n  }}\n}}\n"
+    let header = format!(
+        "// Generated by bloom from {shown}/ (file routes, ADR 0010): written on every check and build, never edited.\n\n"
+    );
+    let imports = if imports.is_empty() { String::new() } else { format!("{}\n", imports.concat()) };
+    (
+        format!(
+            "{header}{imports}/// The app's screens: one case per file of `{shown}/`.\n\
+             public enum Route: Routable {{\n{cases}}}\n"
+        ),
+        format!(
+            "/// A route's screen, inside the layouts of its folders.\n\
+             public struct RouteScreen: View {{\n  public let route: Route\n\n  public var body: some View {{\n    switch route {{\n{arms}    }}\n  }}\n}}\n"
+        ),
     )
 }
 
 /// Writes the generated file of every target of the package at `root` that has `routes:`, when it changed. What is wrong is returned and nothing is
-/// written for that target.
+/// written for that target. A `bloom.json` app (ADR 0012) gets two files under `.bloom/routes/`: the `Route` enum, the module `Routes` any module
+/// imports, and `RouteScreen` with the app's root view `App`, part of the app.
 pub fn sync(root: &Path, manifest: &Manifest) -> Vec<Problem> {
     let mut problems = Vec::new();
-    for target in &manifest.targets {
+    for (index, target) in manifest.targets.iter().enumerate() {
         let Some(routes) = &target.routes else { continue };
         let target_dir = root.join(target.dir());
         let dir = target_dir.join(routes);
         let shown = Path::new(&target.dir()).join(routes).to_string_lossy().replace('\\', "/");
+        let shown = shown.strip_prefix("./").unwrap_or(&shown).to_string();
         if !dir.is_dir() {
             problems.push(problem(
                 "B0850",
@@ -517,13 +613,45 @@ pub fn sync(root: &Path, manifest: &Manifest) -> Vec<Problem> {
             ));
             continue;
         }
-        match generate(&dir, &shown) {
-            Ok(text) => {
-                let out = target_dir.join(GENERATED);
-                if std::fs::read_to_string(&out).ok().as_deref() != Some(text.as_str())
-                    && let Err(e) = std::fs::write(&out, &text)
-                {
-                    problems.push(problem("B0850", &out, e.to_string(), "the toolchain writes this file"));
+        let write = |out: PathBuf, text: String, problems: &mut Vec<Problem>| {
+            if std::fs::read_to_string(&out).ok().as_deref() == Some(text.as_str()) {
+                return;
+            }
+            if let Some(parent) = out.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            if let Err(e) = std::fs::write(&out, &text) {
+                problems.push(problem("B0850", &out, e.to_string(), "the toolchain writes this file"));
+            }
+        };
+        let generated = if manifest.layout {
+            generate_parts(&dir, &shown, true).map(|parts| {
+                let header = parts.routes.split("\n\n").next().unwrap_or_default().to_string();
+                let root_view = app_view(root, manifest, index).is_none().then(|| match &parts.root_view {
+                    Some(view) => format!("{view}()"),
+                    None => format!("NavigationStack(root: Route.{}) {{ route in RouteScreen(route: route) }}", parts.root_case),
+                });
+                let app = root_view.map_or(String::new(), |body| {
+                    format!(
+                        "\n/// The app's root view: {}.\npublic struct App: View {{\n  public var body: some View {{\n    {body}\n  }}\n}}\n",
+                        if parts.root_view.is_some() { format!("`{shown}/_layout.bloom`") } else { "the routes' stack".to_string() }
+                    )
+                });
+                vec![
+                    (root.join(crate::layout::ROUTE_FILE), parts.routes),
+                    (
+                        root.join(crate::layout::SCREEN_FILE),
+                        format!("{header}\n\nimport {}\n\n{}{app}", crate::layout::ROUTES_MODULE, parts.screen),
+                    ),
+                ]
+            })
+        } else {
+            generate(&dir, &shown).map(|text| vec![(target_dir.join(GENERATED), text)])
+        };
+        match generated {
+            Ok(files) => {
+                for (out, text) in files {
+                    write(out, text, &mut problems);
                 }
             }
             Err(found) => problems.extend(found.into_iter().map(|mut p| {
@@ -533,6 +661,27 @@ pub fn sync(root: &Path, manifest: &Manifest) -> Vec<Problem> {
         }
     }
     problems
+}
+
+/// The app's own root view, when a file of target `index` declares one: `App`, or `<Name>App`.
+fn app_view(root: &Path, manifest: &Manifest, index: usize) -> Option<String> {
+    let target = &manifest.targets[index];
+    let names = ["App".to_string(), format!("{}App", target.name)];
+    let files = manifest.own_files(root, index, crate::layout::walk(&root.join(target.dir())));
+    files.iter().filter(|f| !f.ends_with(crate::layout::SCREEN_FILE)).find_map(|file| {
+        let source = std::fs::read_to_string(file).ok()?;
+        source.lines().find_map(|line| {
+            let line = line.trim_start();
+            let line = line.strip_prefix("public ").unwrap_or(line);
+            let rest = line.strip_prefix("struct ")?;
+            names
+                .iter()
+                .find(|n| {
+                    rest.strip_prefix(n.as_str()).is_some_and(|r| r.trim_start().starts_with([':', '<']))
+                })
+                .cloned()
+        })
+    })
 }
 
 /// Whether `file` is in a routes folder of the package at `root` (a save there may change the generated file).
