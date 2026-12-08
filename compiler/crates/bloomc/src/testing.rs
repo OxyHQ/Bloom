@@ -60,10 +60,17 @@ fn standalone(
     let write =
         |file: &str, text: &str| std::fs::write(out.join(file), text).map_err(|e| format!("{file}: {e}"));
     write("testing.cjs", RUNTIME)?;
+    // React and the language's React root are the module the page bundles in their place (a test of a module that
+    // imports the standard library's native bridge loads as the page does, instead of reaching an installed React
+    // package).
+    write(".bloom/no-react.ts", crate::dom::NO_REACT_MODULE)?;
     let mut paths = std::collections::BTreeMap::new();
     let alias = |relative: String| Value::Array(vec![Value::String(relative)]);
     for &(name, filename) in bloom_lang::dom_runtime::SPECIFIERS {
         paths.insert(name.into(), alias(format!("./.bloom/dom/{filename}")));
+    }
+    for &name in crate::dom::REACT_SPECIFIERS {
+        paths.insert(name.into(), alias("./.bloom/no-react.ts".into()));
     }
     paths.insert("bloom:testing".into(), alias("./testing.cjs".into()));
     let config = json::object([("compilerOptions", json::object([("paths", Value::Object(paths))]))]);
