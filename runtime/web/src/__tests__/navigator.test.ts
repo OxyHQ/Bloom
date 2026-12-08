@@ -351,6 +351,37 @@ describe('a page opened on a deep address', () => {
     }
   });
 
+  it('gives Back to a screen at the foot that is not the root, which puts the root in its place; a tab page has none', async () => {
+    const dispose = mount(() => navigationRoot(tabs, [], undefined, screen), document.body);
+    try {
+      await settle();
+      // A tab's page in place of the root: no Back.
+      navigationReplace({ kind: 'search' });
+      await settle();
+      expect(shown()).toContain('search:');
+      expect(navigationCanGoBack()).toBe(false);
+      expect(document.querySelector('.bl-top-toolbar-back')).toBeNull();
+      // Another screen in its place (a link that replaces): it is not the stack's root, so it has Back, though nothing is under it.
+      navigationReplace({ kind: 'c', id: '9' });
+      await settle();
+      expect(location.pathname).toBe('/c/9');
+      expect(navigationCanGoBack()).toBe(true);
+      const back = document.querySelector<HTMLElement>('.bl-top-toolbar-back');
+      expect(back).not.toBeNull();
+      const before = history.length;
+      back!.click();
+      await settle();
+      // The root replaces it: the address is the root's and the browser's tape does not grow.
+      expect(location.pathname).toBe('/');
+      expect(history.length).toBe(before);
+      expect(shown()).toContain('home:');
+      expect(navigationCanGoBack()).toBe(false);
+      expect(document.querySelector('.bl-top-toolbar-back')).toBeNull();
+    } finally {
+      dispose();
+    }
+  });
+
   it('says the page is not found for an address the app has no route for, and goes to the start from it', async () => {
     history.replaceState(null, '', '/nowhere/at/all');
     const dispose = mount(() => navigationRoot([], [], undefined, screen), document.body);

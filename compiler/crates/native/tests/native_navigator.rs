@@ -48,3 +48,22 @@ fn an_apps_own_stack_can_be_the_navigator() {
     assert!(n.contains("override val pathname: String get() = pathnameOf(href())"));
     assert!(n.contains("main.post { replacePath(path) }"));
 }
+
+/// A screen at the foot of the page's stack that is not its root nor a tab's page (a page opened by its address, a screen that replaced the foot)
+/// goes over the root, so its top toolbar draws Back and Back brings the root, as the DOM's navigator does (`awayFromRoot`).
+#[test]
+fn a_screen_away_from_the_root_goes_over_it() {
+    let n = runtime("Navigation.kt");
+    assert!(n.contains(
+        "private fun awayFromRoot(route: Any): Boolean = panel == null && route != root && tabs.none { it.route == route }"
+    ));
+    // replace at the foot: the root under, the screen over at once.
+    assert!(n.contains(
+        "      if (awayFromRoot(route)) {\n        // In place of the foot: the root under it and the screen over it at once (no slide), so it has Back to the root.\n        putRootAtFoot()\n        entries.add(RouteEntry(route, nextKey++, isSheet(route), shown = true))"
+    ));
+    // a restored history whose first screen is away from the root.
+    assert!(
+        n.contains("if (footed) putRootAtFoot() else if (tabs.isEmpty()) base = first else selected = first")
+    );
+    assert!(n.contains("for ((i, key, route) in if (footed) routes else routes.drop(1)) {"));
+}

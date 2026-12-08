@@ -264,6 +264,13 @@ interface Navigator extends UrlClient {
   push(route: Route): void;
   replace(route: Route): void;
   go(delta: number): void;
+  /**
+   * Back as the drawn Back does it: to the screen under the one in front, else (a screen at the foot that is not the stack's root and not a tab's page: a page
+   * opened by its address, a screen that replaced the foot) the root in its place.
+   */
+  back(): void;
+  /** Whether `back()` has somewhere to go. */
+  canGoBack(): boolean;
   /** The history as it stands now (a copy: paths and keys). */
   snapshot(): NavigationState;
   /** The tab chosen: its page alone. */
@@ -422,7 +429,7 @@ export function navigationAddress(href: string, replacing = false): void {
 
 /** Back to the screen under this one. */
 export function navigationBack(): void {
-  front().go(-1);
+  front().back();
 }
 
 /** Forward to the screen Back left (a history keeps what is ahead until something is pushed). */
@@ -436,8 +443,7 @@ export function navigationGo(delta: number): void {
 }
 
 export function navigationCanGoBack(): boolean {
-  const navigator = navigators.length > 0 ? front() : undefined;
-  return (navigator?.snapshot().index ?? 0) > 0;
+  return navigators.length > 0 && front().canGoBack();
 }
 
 export function navigationCanGoForward(): boolean {
@@ -567,6 +573,15 @@ export function navigationRoot<R>(
   const keyScope = options ? options.id : nested ? id : 'page';
   const { root } = installed();
   const rootEntry = (path: string): HistoryEntry => ({ key: `${keyScope}-0`, path });
+  // The stack's root: the panel's source, else the app's root. A screen at the foot that is neither it nor a tab's page (nor a redirect, which is replaced
+  // as soon as it appears) is away from the root: it has Back, which puts the root in its place, as the original's Back did on a page opened by its address.
+  const rootPath = () => options?.source ?? entryPath({ kind: root });
+  const awayFromRoot = ({ entries, index }: NavigationState): boolean => {
+    const entry = entries[index];
+    if (index > 0 || !entry || entry.path === rootPath()) return false;
+    const route = routeOfEntry(entry);
+    return !table?.tabs.some((tab) => tab.case === route.kind) && !redirectOf(route);
+  };
 
   let counter = 0;
   const entryOf = (route: Route, from: readonly HistoryEntry[]): HistoryEntry => {
@@ -658,6 +673,11 @@ export function navigationRoot<R>(
       commit(replaced(latest, entryOf(route, latest.entries)));
       urlReplace(navigator);
     },
+    back() {
+      if (latest.index > 0) navigator.go(-1);
+      else if (awayFromRoot(latest)) navigator.replace(routeOfPath(rootPath()) ?? { kind: root });
+    },
+    canGoBack: () => latest.index > 0 || awayFromRoot(latest),
     go(delta) {
       const next = moved(latest, delta);
       if (next === latest) return;
@@ -761,12 +781,14 @@ export function navigationRoot<R>(
           front.kind === NOT_FOUND
             ? notFoundScreen(String(front.path ?? ''))
             : destination((plainRoutes() ? front.kind : front) as R);
-        // A screen with a screen under it gets Back: every top toolbar drawn in it takes it, so the one that is drawn has it, whichever level of the
-        // screen's own view declared that toolbar. Every view in it reads its stack from the environment (`NavigationLink`).
+        // A screen with a screen under it gets Back, and so does one at the foot that is not the stack's root (`awayFromRoot`): every top toolbar drawn
+        // in it takes it, so the one that is drawn has it, whichever level of the screen's own view declared that toolbar. Every view in it reads its
+        // stack from the environment (`NavigationLink`).
         const given: (readonly [EnvironmentKey<unknown>, Value<unknown>])[] = [
           [navigatorKey as EnvironmentKey<unknown>, navigator],
         ];
-        if (index > 0) given.push([environmentValues.navigationBack, () => navigator.go(-1)]);
+        if (index > 0 || awayFromRoot({ entries, index }))
+          given.push([environmentValues.navigationBack, () => navigator.back()]);
         const screen = $provide(given, draw);
         replacing(screen);
         // A redirecting case has had its screen drawn (the app's effect on it runs); now its entry is replaced, as expo-router's `Redirect` does: no new entry anywhere.

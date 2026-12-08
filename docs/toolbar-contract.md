@@ -6,14 +6,15 @@ original Mention's (its header, its bottom bar, the kit's top toolbar and bottom
 
 ## 1. Back is the router's
 
-**A screen never declares its Back.** Bloom draws it where the stack the screen is in has a screen under it, and draws none where it has
-nothing to go back to: a stack's first screen, a tab's page, a page opened by its address with nothing before it.
+**A screen never declares its Back.** Bloom draws it where the stack the screen is in has a screen under it, and where the screen is not the
+root of its stack (a page opened by its address, a screen that replaced the foot); it draws none on the stack's root and on a tab's page.
 
 | | DOM | Kotlin |
 | --- | --- | --- |
 | Who knows | the navigator: every screen drawn over another gets `navigationBack` in its environment (`navigator.ts`) | the stack: a pushed layer is `LocalPushedScreen`, its Back the stack's `dismiss` |
 | Who draws it | every top toolbar built in that screen takes it (`top-toolbar.ts`), so the one that is drawn has it, whichever level of the view declared the toolbar | `TopToolbar` (`Chrome.kt`): `back = onBack ?: (pushed && !hidden → dismiss)` |
-| Pressing it | `navigator.go(-1)` | `dismiss()`, the platform's Back and the predictive gesture alike |
+| Away from the root | at the foot, a screen that is not the root (the panel's source in a panel) nor a tab's page has Back too (`awayFromRoot`) | such a screen never sits at the foot: `replace` and a restored history put the root under it, as a cold start's deep link does (`awayFromRoot`) |
+| Pressing it | `navigator.back()`: `go(-1)`, or with nothing under it the root in its place (no new entry) | `dismiss()`, the platform's Back and the predictive gesture alike |
 
 What a screen may still say:
 
@@ -27,8 +28,8 @@ A screen that takes an `onBack: () -> Void` from its caller only to hand it to i
 from every screen (29 files: the post, quotes, watch, hashtag, topic, trend graph, feeds, explore, search, profile, about, connections and the
 signed-out page).
 
-Where the original differs: a page opened by its address (`/saved` typed in the bar) showed a Back that went home. Bloom shows none there: the
-stack has nothing under it, and the home is one press away in the tab bar or the sidebar.
+A page opened by its address (`/saved` typed in the bar, `/p/<id>`, `/@handle`) shows Back as the original's did, and Back goes to the stack's root
+(Home): the route is not the root of its stack, so Bloom draws it, and with no history under it Back replaces the page with the root.
 
 ## 2. A top button appears and leaves with its context
 
@@ -69,4 +70,3 @@ profile's name by Back once its banner has scrolled away).
 
 - Kotlin's tab bar does not fold on scroll (§3).
 - Neither runtime morphs a toolbar item in or out (a fade or a width change as it appears); it appears at once.
-- The deep-linked page's Back (§1) is a deliberate difference, not a gap.

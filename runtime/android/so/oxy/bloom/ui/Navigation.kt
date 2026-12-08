@@ -225,8 +225,10 @@ class Navigator internal constructor(
     entries.clear()
     ahead.clear()
     val (_, _, first) = routes.first()
-    if (tabs.isEmpty()) base = first else selected = first
-    for ((i, key, route) in routes.drop(1)) {
+    // A page's history whose first screen is not the stack's root (a page opened by its address): the root at the foot, that screen over it with its Back.
+    val footed = awayFromRoot(first)
+    if (footed) putRootAtFoot() else if (tabs.isEmpty()) base = first else selected = first
+    for ((i, key, route) in if (footed) routes else routes.drop(1)) {
       if (i <= history.index.toInt()) entries.add(RouteEntry(route, nextKey++, isSheet(route), shown = true, historyKey = key))
       else ahead.add(Ahead(route, key, isSheet(route)))
     }
@@ -235,6 +237,18 @@ class Navigator internal constructor(
 
   /** The screen Back takes away, if any. */
   internal fun top(): RouteEntry? = entries.lastOrNull { !it.leaving }
+
+  /**
+   * Whether `route` at the foot of the page's stack would be away from its root: not the root, not a tab's page. Such a screen never sits at the foot: it
+   * goes over the root, so it has Back, and Back (with nothing else under it) brings the root, as the original's Back did on a page opened by its address
+   * and as a cold start's deep link already opens. A panel's foot is its source, which is its own root.
+   */
+  private fun awayFromRoot(route: Any): Boolean = panel == null && route != root && tabs.none { it.route == route }
+
+  /** The stack's root at its foot: the first tab, or the root. */
+  private fun putRootAtFoot() {
+    if (tabs.isEmpty()) base = root else selected = tabs.first().route!!
+  }
 
   /** Whether Back has somewhere to go in this stack: a screen pushed, or a tab other than the first. */
   val canGoBack: Boolean
@@ -302,8 +316,12 @@ class Navigator internal constructor(
   fun replace(route: Any) {
     val top = top()
     if (top == null) {
-      if (tabs.any { it.route == route }) selected = route else if (tabs.isEmpty()) base = route
       ahead.clear()
+      if (awayFromRoot(route)) {
+        // In place of the foot: the root under it and the screen over it at once (no slide), so it has Back to the root.
+        putRootAtFoot()
+        entries.add(RouteEntry(route, nextKey++, isSheet(route), shown = true))
+      } else if (tabs.any { it.route == route }) selected = route else if (tabs.isEmpty()) base = route
       changed()
       return
     }
