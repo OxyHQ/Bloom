@@ -3,6 +3,41 @@ import { bind, el, insert, type Child } from './core';
 import { Button, Icon, type BloomElement } from './nodes';
 import { $r, $signal, $v, effect, type Value } from './reactive';
 
+/** The bar folds once the page has scrolled past this (`TOP_ZONE` of the kit's minimize context, in px): above it the bar is always open. */
+const TOP_ZONE = 24;
+/** A scroll step that counts as a deliberate change of direction (`DIRECTION_THRESHOLD`, in px). */
+const DIRECTION_THRESHOLD = 3;
+/** A tab's widest in the glass capsule (`MAX_EXPANDED_ITEM_WIDTH`), and the capsule's inset at its ends (`ROW_PAD_H`). */
+const MAX_TAB = 88;
+const ROW_PAD = 4;
+
+/**
+ * The bar folds as the page scrolls (the kit's `useMinimizeOnScroll`): down past the top zone it folds, up it opens; at the top it is open. Every vertical scroll of
+ * the page counts, the document's and a bounded host's main scroller (a pane as tall as half the window or more), so the one bar follows whatever is in front.
+ */
+function foldOnScroll(fold: (on: boolean) => void): () => void {
+  if (typeof document === 'undefined') return () => {};
+  const last = new WeakMap<object, number>();
+  const onScroll = (event: Event) => {
+    const target = event.target;
+    const scroller =
+      target === document || target === document.documentElement || target === document.body
+        ? (document.scrollingElement ?? document.documentElement)
+        : target instanceof HTMLElement && target.clientHeight >= innerHeight * 0.5
+          ? target
+          : null;
+    if (!scroller) return;
+    const y = scroller.scrollTop;
+    const before = last.get(scroller) ?? 0;
+    last.set(scroller, y);
+    if (y < TOP_ZONE) fold(false);
+    else if (y - before > DIRECTION_THRESHOLD) fold(true);
+    else if (before - y > DIRECTION_THRESHOLD) fold(false);
+  };
+  document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+  return () => document.removeEventListener('scroll', onScroll, { capture: true });
+}
+
 /** A mark on a tab (`Tab(...).badge(.dot)`): a dot when `count` is 0, else a number; `tone` is the colour's role (the accent by default). */
 export interface TabBadgeValue {
   readonly count?: number;
@@ -43,11 +78,48 @@ export function FAB(...content: Child[]): BloomElement {
   return button;
 }
 
+/**
+ * The app's bottom bar, ONE component in every composition (`BottomBar(Tab(...)...)` with its modifiers):
+ *
+ * - `.style(.glass)` (the default): the tabs in one floating glass capsule, each its glyph over its label, the tab in front on a pill 4 in from the capsule's walls
+ *   (Bloom's `TabBar`: 62 high, a tab 88 at most, the label 9.5/13 semibold); as the page scrolls down the capsule folds to its glyphs (44 high) and opens again
+ *   when it scrolls up (`.minimize(progress)` drives it instead).
+ * - `.style(.bare)`: no capsule and no labels, a plate on the tab in front (Gemies', ChatGPT's bar).
+ * - `.action(FAB(...))`: the primary action beside the tabs, a squircle of the bar's height (Mention's compose); it steps aside while the capsule is folded.
+ *
+ * The bar is a row in the flow of whatever holds it (the shell holds it sticky at the window's foot), the tabs and the action centred in it, 12 from the window's
+ * sides; the room around them lets a press through to the page under the bar.
+ */
 export function BottomBar(...tabs: Destination[]): BloomElement {
   const bar: BloomElement = el('nav', 'bl-bottom-bar');
   const rail = el('div', 'bl-bottom-tabs');
   const action = el('div', 'bl-bottom-action');
   rail.setAttribute('role', 'tablist');
+  // The capsule's comfortable width: 88 a tab and its ends; it gives way when the row is narrower (`flex-shrink`), never wider.
+  rail.style.setProperty('--bl-bottom-tabs-width', `${tabs.length * MAX_TAB + ROW_PAD * 2}px`);
+  // The glass capsule is Bloom's material (its blur, fill and rim, `.bl-material`, live over the page); the bare bar has none.
+  const glass = (on: boolean) => {
+    rail.classList.toggle('bl-material', on);
+    rail.classList.toggle('bl-live', on);
+  };
+  glass(true);
+  let driven = false;
+  const fold = (on: boolean) => {
+    if (bar.hasAttribute('data-minimized') === on) return;
+    bar.toggleAttribute('data-minimized', on);
+    // The action that steps aside is out of reach and of the accessibility tree until the bar opens again.
+    action.inert = on;
+    if (on && action.contains(document.activeElement)) (document.activeElement as HTMLElement | null)?.blur?.();
+  };
+  // The page's scroll is read for as long as the bar is on the page: a bar the page has let go of stops at the next scroll. (Not the reactive owner's
+  // cleanup: a slot's view is built by a computation that may run again while the bar it built stays where it was put.)
+  const stopFolding = foldOnScroll((on) => {
+    if (!bar.isConnected) {
+      stopFolding();
+      return;
+    }
+    if (!driven && bar.dataset.appearance !== 'bare') fold(on);
+  });
   const [selection, bindSelection] = $signal<Selection | undefined>(undefined);
   const [local, select] = $signal('');
   const buttons = tabs.map((tab, i) => {
@@ -71,6 +143,13 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     } else {
       button.appendChild(Icon($r(() => (current() ? tab.active : tab.glyph))));
     }
+    // The tab's name under its glyph (the glass capsule's label; the bare bar draws none). The button's own name is its `aria-label`.
+    const label = el('span', 'bl-bottom-tab-label');
+    label.setAttribute('aria-hidden', 'true');
+    bind(tab.title, (name) => {
+      label.textContent = name;
+    });
+    button.appendChild(label);
     if (badge) {
       // The dot (or the number) hangs from the glyph's top end, over a cut in the glyph (a ring of the tab's own background).
       const mark = el('span', 'bl-bottom-tab-badge');
@@ -129,11 +208,19 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     style: (value: Value<string>) =>
       bind(value, (style) => {
         bar.dataset.appearance = style;
+        glass(style !== 'bare');
+        if (style === 'bare') fold(false);
       }),
     action: (content: Child) => {
       action.replaceChildren();
       insert(action, content);
     },
+    // The fold driven by the app (a pager's or a screen's collapse progress, 0 open to 1 folded) in place of the bar's own reading of the scroll.
+    minimize: (value: Value<number | boolean | undefined>) =>
+      bind(value, (progress) => {
+        driven = progress !== undefined && progress !== null;
+        if (driven) fold(Number(progress) > 0.5);
+      }),
   };
   return bar;
 }

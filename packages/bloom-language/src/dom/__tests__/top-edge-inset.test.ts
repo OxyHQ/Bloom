@@ -140,19 +140,24 @@ describe('the toolbar reads the tokens', () => {
   it('reserves the same room above the content that its box takes', () => {
     // The room the toolbar reserves over the content is that same number, so nothing measures a bar's row (an app's own view as the bar is the one that publishes it).
     expect(css).toContain(
-      '.bl-top-toolbar-screen { --bl-top-toolbar-inset: calc(56px + var(--bl-top-inset, 0px)); --bl-reading-top: var(--bl-top-toolbar-inset); }',
+      '.bl-top-toolbar-screen { --bl-top-toolbar-row: 56px; --bl-top-toolbar-inset: calc(var(--bl-top-toolbar-row) + var(--bl-top-inset, 0px)); --bl-reading-top: var(--bl-top-toolbar-inset); }',
     );
     expect(css).toContain(
       '.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-empty]), .bl-top-toolbar-screen[data-toolbar="none"] { --bl-reading-top: 0px; }',
     );
     expect(css).toContain(
-      '.bl-top-toolbar:not([data-presentation="content"]) > .bl-top-toolbar-row { height: 56px; min-height: 0; }',
+      '.bl-top-toolbar:not([data-presentation="content"]) > .bl-top-toolbar-row { height: var(--bl-top-toolbar-row, 56px); min-height: 0; }',
     );
     expect(css).toContain(
-      '.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-safe-area="on"]) { --bl-top-toolbar-inset: calc(56px + var(--bl-safe-top, 0px)); }',
+      '.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-safe-area="on"]) { --bl-top-toolbar-inset: calc(var(--bl-top-toolbar-row) + var(--bl-safe-top, 0px)); }',
     );
     expect(css).toContain(
-      '.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-safe-area="off"]) { --bl-top-toolbar-inset: 56px; }',
+      '.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-safe-area="off"]) { --bl-top-toolbar-inset: var(--bl-top-toolbar-row); }',
+    );
+    // A pushed screen's floating toolbar (it carries Back) is the original's: 12 above and below its floating controls (68 under a finger).
+    expect(css).toContain('--bl-top-toolbar-row: max(56px, calc(var(--bl-control-floating) + 24px));');
+    expect(css).toMatch(
+      /\.bl-top-toolbar-screen:has\(\s*> \.bl-top-toolbar:not\([^)]*\)\s*> \.bl-top-toolbar-row\s*> \.bl-top-toolbar-leading\s*> \.bl-top-toolbar-back\s*\)/,
     );
     // What the content pins to before the toolbar is measured is the same room, not a second reading of the device.
     expect(css).toContain('var(--bl-reading-top, var(--bl-top-toolbar-inset, 56px))');

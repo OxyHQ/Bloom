@@ -1222,19 +1222,35 @@
    window's top (`--bl-top-inset`, `design-tokens/top-edge-inset.ts`), 0 in a panel that is a gap from the edge, and what `.safeArea()` says when it says. */
 /* What the toolbar reserves over the content (`--bl-reading-top`) is that same room, since its row is exactly one row: nothing measures it (an app's own view as the bar,
    `presentation(.content)`, is the one toolbar that is as tall as it is, and publishes its height in this variable itself). A toolbar with nothing in it reserves nothing. */
+/* The row is 56, Bloom's bar; a pushed screen's floating toolbar (it carries Back: the navigator's or `.onBack`'s) is the original floating toolbar's, 12 above and below its
+   floating controls (`OUTER_INSET` round the 44 rung under a finger: 68), as the Kotlin runtime's pushed toolbar is (`pushedLift`, `pushedFoot`). Each screen says its own, so a
+   screen inside another does not take the outer one's. */
 .bl-top-toolbar-screen {
-  --bl-top-toolbar-inset: calc(56px + var(--bl-top-inset, 0px));
+  --bl-top-toolbar-row: 56px;
+  --bl-top-toolbar-inset: calc(var(--bl-top-toolbar-row) + var(--bl-top-inset, 0px));
   --bl-reading-top: var(--bl-top-toolbar-inset);
+}
+.bl-top-toolbar-screen:has(
+    > .bl-top-toolbar:not(
+        [data-presentation="bar"],
+        [data-presentation="navigation"],
+        [data-presentation="content"]
+      )
+      > .bl-top-toolbar-row
+      > .bl-top-toolbar-leading
+      > .bl-top-toolbar-back
+  ) {
+  --bl-top-toolbar-row: max(56px, calc(var(--bl-control-floating) + 24px));
 }
 .bl-top-toolbar-screen:has(> .bl-top-toolbar[data-empty]),
 .bl-top-toolbar-screen[data-toolbar="none"] {
   --bl-reading-top: 0px;
 }
 .bl-top-toolbar-screen:has(> .bl-top-toolbar[data-safe-area="on"]) {
-  --bl-top-toolbar-inset: calc(56px + var(--bl-safe-top, 0px));
+  --bl-top-toolbar-inset: calc(var(--bl-top-toolbar-row) + var(--bl-safe-top, 0px));
 }
 .bl-top-toolbar-screen:has(> .bl-top-toolbar[data-safe-area="off"]) {
-  --bl-top-toolbar-inset: 56px;
+  --bl-top-toolbar-inset: var(--bl-top-toolbar-row);
 }
 /* The toolbar's foot in the coordinates of whatever scrolls the screen: where a row pinned in the screen holds (`.stickyIndices`, `.sticky`) and what its dock is measured
    from (`dock.ts`, `design-tokens/toolbar-dock.ts`): the frame's gap the toolbar is held at (the document's card; 0 in a bounded host's pane) and the toolbar's own row. */
@@ -1452,6 +1468,127 @@
   height: 56px;
   border-radius: 16px;
 }
+/* The glass bar (`BottomBar`'s default style, Bloom's `TabBar`, the Kotlin runtime's `FloatingBottomBar`): the tabs in one floating capsule, 62 high, 12 from the window's
+   sides (`BottomBar`'s `horizontalInset`) and max(16, the gesture area) above its foot, each tab its 20 glyph over its 9.5/13 label, the tab in front on a pill 4 in from the capsule's walls (the material
+   darkened: black at 10 % light, 30 % dark) in the accent; the action beside it (`.action(FAB(…))`), a squircle of the bar's height, 10 apart. The room around the capsule
+   and the action lets a press through to the page under the bar. Folded (`data-minimized`: the page scrolled down) the capsule is its glyphs, 44 high and 34 narrower at
+   each end, and the action steps aside (it fades, shrinks and gives back its room). */
+.bl-bottom-bar:not([data-appearance="bare"]) {
+  box-sizing: border-box;
+  /* The capsule and the action stand on the bar's foot: folded, the capsule keeps its foot where it was and gives up its top. */
+  align-items: flex-end;
+  gap: 10px;
+  padding: 0 12px max(16px, env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+  transition: gap 250ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.bl-bottom-bar:not([data-appearance="bare"]) > * {
+  pointer-events: auto;
+}
+.bl-bottom-bar:not([data-appearance="bare"]) > .bl-bottom-tabs {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  flex: 0 1 var(--bl-bottom-tabs-width, 360px);
+  block-size: 62px;
+  padding: 0 4px;
+  gap: 0;
+  border-radius: 999px;
+  background: transparent;
+  --bl-fill: var(--bl-b-glass-neutral, var(--surface, var(--background)));
+  --bloom-surface-corner-y: 31px;
+  transition:
+    block-size 250ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    flex-basis 250ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  flex: 1 1 0;
+  box-sizing: border-box;
+  min-width: 44px;
+  block-size: 54px;
+  min-height: 0;
+  padding: 0 4px;
+  border-radius: 999px;
+  color: var(--foreground);
+  transition:
+    block-size 250ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    gap 250ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-tab[aria-selected="true"] {
+  background: light-dark(rgb(0 0 0 / 10%), rgb(0 0 0 / 30%));
+  color: var(--primary);
+}
+.bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-tab > .bl-icon {
+  --bl-icon: 20px;
+  width: 20px;
+  height: 20px;
+}
+.bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-tab > .bl-bottom-avatar {
+  width: 20px;
+  height: 20px;
+}
+.bl-bottom-tab-label {
+  display: block;
+  max-block-size: 13px;
+  overflow: hidden;
+  font: 600 9.5px / 13px var(--font-sans, system-ui, sans-serif);
+  white-space: nowrap;
+  transition:
+    max-block-size 250ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 150ms ease-out;
+}
+.bl-bottom-bar[data-appearance="bare"] .bl-bottom-tab-label {
+  display: none;
+}
+.bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-action > .bl-fab {
+  box-sizing: border-box;
+  inline-size: 62px;
+  min-inline-size: 62px;
+  block-size: 62px;
+  padding: 0;
+  border-radius: 17px;
+}
+.bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-action > .bl-fab .bl-icon {
+  --bl-icon: 26px;
+}
+.bl-bottom-bar:not([data-appearance="bare"]) > .bl-bottom-action {
+  max-inline-size: 62px;
+  transition:
+    max-inline-size 250ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 200ms ease-out,
+    scale 250ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.bl-bottom-bar[data-minimized]:not([data-appearance="bare"]) {
+  gap: 0;
+}
+.bl-bottom-bar[data-minimized]:not([data-appearance="bare"]) > .bl-bottom-tabs {
+  flex-basis: calc(var(--bl-bottom-tabs-width, 360px) - 68px);
+  block-size: 44px;
+}
+.bl-bottom-bar[data-minimized]:not([data-appearance="bare"]) .bl-bottom-tab {
+  block-size: 35px;
+  gap: 0;
+}
+.bl-bottom-bar[data-minimized]:not([data-appearance="bare"]) .bl-bottom-tab-label {
+  max-block-size: 0;
+  opacity: 0;
+}
+.bl-bottom-bar[data-minimized]:not([data-appearance="bare"]) > .bl-bottom-action {
+  max-inline-size: 0;
+  opacity: 0;
+  scale: 0.85;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-bottom-bar,
+  .bl-bottom-bar * {
+    transition: none !important;
+  }
+}
 .bl-top-toolbar {
   position: relative;
   grid-area: 1 / 1;
@@ -1478,9 +1615,9 @@
   min-height: 56px;
   padding-inline: 12px 20px;
 }
-/* A bar's row is one row, 56 high: the room it reserves is a number CSS knows (`--bl-reading-top`), not a size to ask the browser for. */
+/* A bar's row is one row, 56 high (68 a pushed floating one, above): the room it reserves is a number CSS knows (`--bl-reading-top`), not a size to ask the browser for. */
 .bl-top-toolbar:not([data-presentation="content"]) > .bl-top-toolbar-row {
-  height: 56px;
+  height: var(--bl-top-toolbar-row, 56px);
   min-height: 0;
 }
 .bl-top-toolbar-leading,

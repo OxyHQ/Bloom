@@ -1953,6 +1953,10 @@ export const m$checked = /* @__PURE__ */ ownModifier('checked');
 export const m$keepOpen = /* @__PURE__ */ ownModifier('keepOpen');
 export const m$tag = /* @__PURE__ */ ownModifier('tag');
 export const m$action = /* @__PURE__ */ ownModifier('action');
+// A bottom bar's fold driven by the app (`bottom-bar.ts`), and a dialog's room from the window's sides and its tallest (`nodes.ts`).
+export const m$minimize = /* @__PURE__ */ ownModifier('minimize');
+export const m$sideGutter = /* @__PURE__ */ ownModifier('sideGutter');
+export const m$maxHeightRatio = /* @__PURE__ */ ownModifier('maxHeightRatio');
 export const m$selection = /* @__PURE__ */ ownModifier('selection');
 export const m$menuStyle = /* @__PURE__ */ ownModifier('menuStyle');
 export const m$menuWidth = /* @__PURE__ */ ownModifier('menuWidth');

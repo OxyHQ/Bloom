@@ -11,7 +11,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: var(--bl-dialog-gutter, 20px);
   box-sizing: border-box;
   font-family: var(--bl-font, Inter, system-ui, sans-serif);
   /* `backwards`, never `both`: an animation held at its end keeps the root a backdrop root, and
@@ -54,7 +54,7 @@
   flex-direction: column;
   width: var(--bl-dialog-width, 100%);
   max-width: min(100%, var(--bl-dialog-max-width, 480px));
-  max-height: 90vh;
+  max-height: var(--bl-dialog-max-height, 90vh);
   border-radius: 28px;
   border: 1px solid light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.1));
   box-shadow:
@@ -64,6 +64,24 @@
   outline: none;
   overflow: hidden;
   animation: bl-dialog-zoom 280ms cubic-bezier(0.33, 1, 0.68, 1) backwards;
+}
+/* A card with no gutter (`.sideGutter(.none)`) is the window's: as wide as it and as tall as its ratio lets it (`.maxHeightRatio(1)`: the whole window, a full-screen
+   sheet), with no corners, rim or shadow (a card 0 in from the window's square edge has the edge's radius, none). Its body is a column the card's height, so a view in
+   it that fills the height (`.frame(height: .full)`, `.grow()`) has the room. */
+.bl-dialog-root[data-edge] > .bl-dialog {
+  width: 100%;
+  max-width: 100%;
+  height: var(--bl-dialog-max-height, 90vh);
+  border-radius: 0;
+  border-width: 0;
+  box-shadow: none;
+}
+.bl-dialog-root[data-edge] > .bl-dialog > .bl-dialog-body {
+  display: flex;
+  flex-direction: column;
+}
+.bl-dialog-root[data-edge] > .bl-dialog > .bl-dialog-body > .bl-dialog-content {
+  flex: 1 0 auto;
 }
 .bl-dialog-root.bl-leaving {
   animation: bl-dialog-out 150ms ease-out both;

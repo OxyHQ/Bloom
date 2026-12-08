@@ -1132,6 +1132,23 @@ export function dialogSurface(
         const px = typeof p === 'number' ? p : Number(space[p] ?? p);
         panel.style.setProperty('--bl-dialog-padding', `${px}px`);
       }),
+    // The room the card keeps from the window's sides (Bloom's `minSideGutter`, 20 by default). With none the card reaches the window's edges, and its corners are
+    // the window's (none): the concentric radius of a card 0 in from a square edge.
+    sideGutter: (v: Value<string | number>) =>
+      bind(v, (g) => {
+        const px = typeof g === 'number' ? g : Number(space[g] ?? g);
+        const gutter = Number.isFinite(px) ? px : 20;
+        root.style.setProperty('--bl-dialog-gutter', `${gutter}px`);
+        root.toggleAttribute('data-edge', gutter === 0);
+      }),
+    // The card's tallest, a share of the window's height (90 % by default).
+    maxHeightRatio: (v: Value<number>) =>
+      bind(v, (ratio) => {
+        const r = Number(ratio);
+        if (Number.isFinite(r) && r > 0)
+          panel.style.setProperty('--bl-dialog-max-height', `${Math.min(r, 1) * 100}dvh`);
+        else panel.style.removeProperty('--bl-dialog-max-height');
+      }),
     dismissOnBackdrop: (v: Value<boolean> = true) =>
       bind(v, (d) => {
         dismissOnBackdrop = d !== false;

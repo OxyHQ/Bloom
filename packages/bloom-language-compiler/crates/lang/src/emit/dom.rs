@@ -354,6 +354,10 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "toolbar",
     "toolbarLeading",
     "action",
+    // A bottom bar's fold driven by the app, and a dialog's room from the window's sides and its tallest.
+    "minimize",
+    "sideGutter",
+    "maxHeightRatio",
     "search",
     "collapsible",
     "backLabel",
