@@ -157,7 +157,10 @@ describe('PopupWindow on the web', () => {
     opened.closed = true;
     jest.advanceTimersByTime(250);
     post(opened, 'https://auth.oxy.so', { last: true });
-    await expect(next.then(JSON.parse)).resolves.toMatchObject({ kind: 'message', data: { last: true } });
+    await expect(next.then(JSON.parse)).resolves.toMatchObject({
+      kind: 'message',
+      data: { last: true },
+    });
     const closed = popupNext(id, undefined);
     jest.advanceTimersByTime(600);
     await expect(closed.then(JSON.parse)).resolves.toEqual({ kind: 'closed' });
