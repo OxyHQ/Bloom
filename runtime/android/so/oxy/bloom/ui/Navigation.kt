@@ -107,6 +107,9 @@ fun routeSegment(name: String): String =
 /** A `Routable` enum's table: the route a path's segments name (`["post", "42"]`), or null. */
 fun interface RouteTable {
   fun route(segments: List<String>): Any?
+
+  /** The route a path's `segments` and its query name: a case's value the path does not hold comes from the query (`/search?q=x`). */
+  fun route(segments: List<String>, query: Map<String, String>): Any? = route(segments)
 }
 
 /**
@@ -283,15 +286,17 @@ class Navigator internal constructor(
    * with nothing over it, any other route pushed over the screen in front. False when no route
    * has that path.
    */
-  fun open(segments: List<String>): Boolean {
-    val first = tabs.firstOrNull()?.route ?: root
-    if (segments.isEmpty()) {
-      push(first)
-      return true
-    }
-    val route = (root as? Routable)?.routeTable?.route(segments) ?: return false
-    push(if (route == root) first else route)
+  fun open(segments: List<String>, query: Map<String, String> = emptyMap()): Boolean {
+    push(routeOf(segments, query) ?: return false)
     return true
+  }
+
+  /** The route `segments` name (a path's, `["post", "42"]`): the root, or the first tab, for none; null when no route has that path. */
+  fun routeOf(segments: List<String>, query: Map<String, String> = emptyMap()): Any? {
+    val first = tabs.firstOrNull()?.route ?: root
+    if (segments.isEmpty()) return first
+    val route = (root as? Routable)?.routeTable?.route(segments, query) ?: return null
+    return if (route == root) first else route
   }
 
   fun replace(route: Any) {
@@ -400,7 +405,7 @@ object Navigation {
       pending = segments
       return true
     }
-    return nav.open(segments)
+    return nav.open(segments, uri.queryParameterNames.associateWith { uri.getQueryParameter(it).orEmpty() })
   }
 
   /**
@@ -426,6 +431,32 @@ fun push(route: Any) {
 /** Goes to `route` in place of the screen in front. */
 fun replace(route: Any) {
   Navigation.target()?.replace(route)
+}
+
+/**
+ * `push(href: "/p/42")`, `replace(href:)`: goes to an address as expo-router's router does, from a view or from any function. A path the app has a route
+ * for opens that route in the stack a bare `push(route)` goes to, pushed over the screen in front (or in its place); a URL with a scheme or `//host`
+ * opens outside the app, as `@Environment(\.openURL)` does. A path no route names opens nothing (the DOM opens it as a page of its own site).
+ */
+fun navigationAddress(href: String, replacing: Boolean = false) {
+  if (href.isEmpty()) return
+  if (isExternalPath(href)) {
+    runCatching {
+      val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(href))
+        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+      so.oxy.bloom.std.BloomPlatform.context.startActivity(intent)
+    }
+    return
+  }
+  val nav = Navigation.target() ?: return
+  val address = href.substringBefore('#')
+  val decode = { text: String -> runCatching { java.net.URLDecoder.decode(text.replace("+", "%2B"), "UTF-8") }.getOrDefault(text) }
+  val segments = address.substringBefore('?').split('/').filter { it.isNotEmpty() && !(it.startsWith("(") && it.endsWith(")")) }.map(decode)
+  val query = address.substringAfter('?', "").split('&').filter { it.isNotEmpty() }.associate { pair ->
+    decode(pair.substringBefore('=').replace("+", " ")) to decode(pair.substringAfter('=', "").replace("+", " "))
+  }
+  val route = nav.routeOf(segments, query) ?: return
+  if (replacing) nav.replace(route) else nav.push(route)
 }
 
 /** Back to the screen under this one (or closes the sheet in front). */

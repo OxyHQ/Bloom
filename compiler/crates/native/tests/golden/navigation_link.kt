@@ -17,7 +17,9 @@ sealed interface Route : Routable {
   override val routeTable: RouteTable? get() = Companion
 
   companion object : RouteTable {
-    override fun route(segments: List<String>): Any? {
+    override fun route(segments: List<String>): Any? = route(segments, emptyMap())
+
+    override fun route(segments: List<String>, query: Map<String, String>): Any? {
       run {
         if (segments.size == 1 && segments[0] == "home") {
           return Home

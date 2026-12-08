@@ -31,7 +31,9 @@ sealed interface Route : Routable {
   override val routeTable: RouteTable? get() = Companion
 
   companion object : RouteTable {
-    override fun route(segments: List<String>): Any? {
+    override fun route(segments: List<String>): Any? = route(segments, emptyMap())
+
+    override fun route(segments: List<String>, query: Map<String, String>): Any? {
       run {
         if (segments.size == 1 && segments[0] == "home") {
           return Home
@@ -48,8 +50,14 @@ sealed interface Route : Routable {
         }
       }
       run {
+        if (segments.size == 2 && segments[0] == "feeds" && segments[1] == "view") {
+          val v0 = query["descriptor"]
+          if (v0 != null) return FeedView(v0)
+        }
+      }
+      run {
         if (segments.size == 1 && segments[0] == "find") {
-          val v0 = null
+          val v0 = query["page"]?.toLongOrNull()
           return Find(v0)
         }
       }

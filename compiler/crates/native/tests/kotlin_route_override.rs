@@ -56,12 +56,15 @@ fn the_table_tries_the_cases_by_how_fixed_their_first_segment_is() {
 }
 
 #[test]
-fn a_link_has_no_query_so_only_an_optional_one_is_opened() {
+fn a_value_the_path_does_not_hold_is_the_querys() {
     let text = emit("tests/route-override");
-    // `/find` opens `find(page: null)`; `/feeds/view` needs its required `descriptor`, which a path does not hold, so it opens no case.
+    // `/find` opens `find(page: null)` and `/find?page=2` `find(page: 2)`; `/feeds/view` opens only with its required `descriptor` in the query.
     assert!(text.contains("segments.size == 1 && segments[0] == \"find\""), "{text}");
-    assert!(text.contains("val v0 = null\n          return Find(v0)"), "{text}");
-    assert!(!text.contains("return FeedView("), "{text}");
+    assert!(text.contains("val v0 = query[\"page\"]?.toLongOrNull()\n          return Find(v0)"), "{text}");
+    assert!(
+        text.contains("val v0 = query[\"descriptor\"]\n          if (v0 != null) return FeedView(v0)"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -77,7 +80,7 @@ fn the_runtime_keeps_the_at_sign_and_reads_the_authority() {
 }
 
 /// An Optional last value the pattern does not name (`@route("/people/:username")` over `person(username:, tab: String?)`) is
-/// `none`, and the case is in the table: it was skipped, no link opened it. One named by the pattern keeps both addresses.
+/// the address's query (`none` when it has none), and the case is in the table: it was skipped, no link opened it. One named by the pattern keeps both addresses.
 #[test]
 fn an_optional_last_value_the_pattern_leaves_out_is_none() {
     let text = emit("tests/route-override");
@@ -87,7 +90,7 @@ fn an_optional_last_value_the_pattern_leaves_out_is_none() {
     let end = table.find("return null\n").unwrap_or(table.len());
     let case = &table[..end];
     assert!(case.contains("segments.size == 2 &&"), "one address, two segments: {case}");
-    assert!(case.contains("val v1 = null"), "{case}");
+    assert!(case.contains("val v1 = query[\"tab\"]"), "{case}");
     assert!(case.contains("return Person(v0, v1)") || case.contains("return Person(v0, v1)\n"), "{case}");
     // A named one is still both `/search` and `/search/<query>`.
     assert!(text.contains("(segments.size == 1 || segments.size == 2)"), "{text}");

@@ -228,9 +228,6 @@ struct Emitter<'a> {
     problems: Vec<Problem>,
     /// The view being emitted uses `task { }`: it needs a coroutine scope.
     needs_scope: bool,
-    /// The view moves with `push(href:)` / `replace(href:)`: it reads the navigator and the URL
-    /// opener (`Environment.navigator`, `Environment.openUri`) where it draws.
-    needs_navigator: bool,
     /// Names bound in the current function to their Bloom types, where known (receivers).
     locals: Vec<HashMap<String, String>>,
     /// `$0` in the closure being emitted is Kotlin's `it`.
@@ -874,7 +871,6 @@ impl<'a> Emitter<'a> {
             file,
             problems: Vec::new(),
             needs_scope: false,
-            needs_navigator: false,
             locals: vec![HashMap::new()],
             shorthand_it: false,
             rotation_anchor: None,
@@ -2940,7 +2936,7 @@ impl<'a> Emitter<'a> {
             .collect();
         order.sort_by_key(|(rank, params, i, _)| (*rank, *params, *i));
         let mut out = String::from(
-            "  override val routeTable: RouteTable? get() = Companion\n\n  companion object : RouteTable {\n    override fun route(segments: List<String>): Any? {\n",
+            "  override val routeTable: RouteTable? get() = Companion\n\n  companion object : RouteTable {\n    override fun route(segments: List<String>): Any? = route(segments, emptyMap())\n\n    override fun route(segments: List<String>, query: Map<String, String>): Any? {\n",
         );
         for (_, _, _, v) in order {
             let class = upper_first(&v.name.name);
@@ -3018,14 +3014,37 @@ impl<'a> Emitter<'a> {
                     }
                 }
             }
-            // A label the path does not name is the address's query, and a link's path carries none: an Optional one is `null`, a required one opens no case.
+            // A label the path does not name is the address's query (`/search?q=x`, `push(href:)` and a deep link pass it): an Optional one
+            // absent is `null`, a required one absent (or not converting) opens no case.
             let mut query_none = vec![false; n];
             for (index, label) in labels.iter().enumerate() {
-                if !pattern.params().contains(&label.as_str())
-                    && matches!(v.payload[index].ty.kind, TypeKind::Optional(_))
-                {
-                    values[index] = Some("null".to_string());
-                    query_none[index] = true;
+                if pattern.params().contains(&label.as_str()) {
+                    continue;
+                }
+                let raw = format!("query[{label:?}]");
+                let ty = self.ty(&v.payload[index].ty);
+                let conversion = match ty.trim_end_matches('?') {
+                    "String" => Some(raw),
+                    "Long" => Some(format!("{raw}?.toLongOrNull()")),
+                    "Int" => Some(format!("{raw}?.toIntOrNull()")),
+                    "Double" => Some(format!("{raw}?.toDoubleOrNull()")),
+                    "Boolean" => Some(format!("{raw}?.toBooleanStrictOrNull()")),
+                    b if self.is_raw_enum(b) => Some(format!(
+                        "{raw}?.let {{ q -> {b}.entries.firstOrNull {{ it.rawValue.toString() == q }} }}"
+                    )),
+                    _ => None,
+                };
+                let optional = matches!(v.payload[index].ty.kind, TypeKind::Optional(_));
+                match conversion {
+                    Some(c) => {
+                        values[index] = Some(c);
+                        query_none[index] = optional;
+                    }
+                    None if optional => {
+                        values[index] = Some("null".to_string());
+                        query_none[index] = true;
+                    }
+                    None => {}
                 }
             }
             if !convertible || values.iter().any(|v| v.is_none()) {
@@ -4028,7 +4047,6 @@ impl<'a> Emitter<'a> {
 
     fn view_text_in(&mut self, vis: &str, v: &ViewDecl) -> String {
         self.needs_scope = false;
-        self.needs_navigator = false;
         let mut props = Vec::new();
         let mut scope = HashMap::new();
         for p in v.params.iter().flatten() {
@@ -4207,11 +4225,6 @@ impl<'a> Emitter<'a> {
         self.dropped_refs.clear();
         self.locals.pop();
         let scope_line = if self.needs_scope { "  val scope = rememberBloomScope()\n" } else { "" };
-        let navigator_line = if self.needs_navigator {
-            "  val bloomNavigator = Environment.navigator\n  val bloomOpenUri = Environment.openUri\n"
-        } else {
-            ""
-        };
         // A stateless one-node view (the TypeScript backend's `inlineView`) is an inline
         // composable: no restart scope or skipping of its own, its body drawn in its caller's,
         // as it costs no component on React Native. Its lambdas are `noinline` (they are passed
@@ -4234,7 +4247,7 @@ impl<'a> Emitter<'a> {
         };
         let (generics, where_clause) = self.view_type_params(v);
         format!(
-            "@Composable\n{vis}{head}fun {generics}{}({}){where_clause} {{\n{scope_line}{navigator_line}{body}{drawn}}}\n",
+            "@Composable\n{vis}{head}fun {generics}{}({}){where_clause} {{\n{scope_line}{body}{drawn}}}\n",
             v.name.name,
             props.join(", ")
         )
@@ -11296,23 +11309,17 @@ impl<'a> Emitter<'a> {
             return self.call(_e, &plain);
         }
         match self.file.checked.calls.get(&_e.id) {
-            // `push(href: "/post/42")`, `replace(href:)`: the runtime navigator's move, read where
-            // the view draws; a web URL opens outside the app (`\.openURL`'s opener).
+            // `push(href: "/post/42")`, `replace(href:)`: the runtime's `navigationAddress`, from a view or any function: the route the
+            // path (and its query) names in the stack a bare `push(route)` goes to, a URL with a scheme opened outside the app.
             Some(bloom_lang::backend::CallRes::NavigateHref { replace }) => {
-                let move_name = if *replace { "replace" } else { "push" };
-                if !self.in_view {
-                    return self.unsupported(
-                        call.callee.span,
-                        format!(
-                            "`{move_name}(href:)` outside a view (the navigator is read where a view draws)"
-                        ),
-                    );
-                }
-                self.needs_navigator = true;
-                let href = call.args.first().map_or_else(|| "\"/\"".to_string(), |a| self.expr(&a.value));
-                return format!(
-                    "run {{ val bloomHref = {href}; if (bloomHref.startsWith(\"http://\") || bloomHref.startsWith(\"https://\")) {{ bloomOpenUri(bloomHref) }} else {{ bloomNavigator.{move_name}(bloomHref) }}; Unit }}"
-                );
+                let href = call
+                    .args
+                    .iter()
+                    .find(|a| a.label.as_ref().is_some_and(|l| l.name == "href"))
+                    .or_else(|| call.args.first())
+                    .map_or_else(|| "\"/\"".to_string(), |a| self.expr(&a.value));
+                let replacing = if *replace { ", replacing = true" } else { "" };
+                return format!("so.oxy.bloom.ui.navigationAddress({href}{replacing})");
             }
             // `Int(exactly: x)`: `x` when it is a whole number in `Int`'s range, else `none`.
             Some(bloom_lang::backend::CallRes::Exactly) if call.args.len() == 1 => {
