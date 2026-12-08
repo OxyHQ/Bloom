@@ -154,13 +154,16 @@ describe('the toolbar reads the tokens', () => {
     expect(css).toContain(
       '.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-safe-area="off"]) { --bl-top-toolbar-inset: var(--bl-top-toolbar-row); }',
     );
-    // Every floating toolbar is the original's: 12 above and below its floating controls (68 under a finger, 60 under a fine pointer), with Back or
-    // without (a page at the root of its stack, a title alone: the floating title is a capsule as tall as a control).
+    // A floating toolbar with a title or with Back is the original's: 12 above and below a control-high row (68 under a finger, 60 under a fine pointer),
+    // at the root of its stack or pushed; one whose middle is a visual and whose controls are groups (Mention's Home) stays 56, as the original's.
     expect(css).toContain(
-      '.bl-top-toolbar-screen:has( > .bl-top-toolbar:not( [data-presentation="bar"], [data-presentation="navigation"], [data-presentation="content"] ) ) { --bl-top-toolbar-row: max(56px, calc(var(--bl-control-floating) + 24px)); }',
+      '--bl-top-toolbar-row: max(56px, calc(var(--bl-control-floating) + 24px));',
     );
-    expect(css).not.toMatch(
-      /\.bl-top-toolbar-leading\s*> \.bl-top-toolbar-back\s*\)\s*\{\s*--bl-top-toolbar-row/,
+    expect(css).toMatch(
+      /\.bl-top-toolbar-screen:has\(\s*> \.bl-top-toolbar:not\([^)]*\)\[data-titled\]\s*\),/,
+    );
+    expect(css).toMatch(
+      /\.bl-top-toolbar-screen:has\(\s*> \.bl-top-toolbar:not\([^)]*\)\s*> \.bl-top-toolbar-row\s*> \.bl-top-toolbar-leading\s*> \.bl-top-toolbar-back\s*\)/,
     );
     // What the content pins to before the toolbar is measured is the same room, not a second reading of the device.
     expect(css).toContain('var(--bl-reading-top, var(--bl-top-toolbar-inset, 56px))');

@@ -56,6 +56,8 @@ export function TopToolbar(title?: Child): BloomElement {
         !row.querySelector('button, a, input, [role="button"], .bl-top-toolbar-visual') &&
         !(name.textContent ?? '').trim();
       topToolbar.toggleAttribute('data-empty', empty);
+      // A text title: a floating one is a capsule as tall as a control, so the bar is the control-high row (`nodes.css`).
+      topToolbar.toggleAttribute('data-titled', (name.textContent ?? '').trim() !== '');
       // What the screen's toolbar has to draw: nothing, only Back (the one the navigator gives a pushed screen) or something of its own. A view that
       // wraps another screen's view does not stack its toolbar on it: one of the two is the screen (`nodes.css`, one screen, one chrome).
       const own =

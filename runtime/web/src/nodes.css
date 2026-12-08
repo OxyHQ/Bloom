@@ -1241,9 +1241,10 @@
    window's top (`--bl-top-inset`, `design-tokens/top-edge-inset.ts`), 0 in a panel that is a gap from the edge, and what `.safeArea()` says when it says. */
 /* What the toolbar reserves over the content (`--bl-reading-top`) is that same room, since its row is exactly one row: nothing measures it (an app's own view as the bar,
    `presentation(.content)`, is the one toolbar that is as tall as it is, and publishes its height in this variable itself). A toolbar with nothing in it reserves nothing. */
-/* The row is 56, Bloom's bar; a floating toolbar (the default presentation, with or without Back) is 12 above and below its floating controls: 68 round the 44 rung under a
-   finger, 60 round the 36 one under a fine pointer, at least 56. A floating title is a capsule as tall as a control, so a toolbar with a title and no control is as tall
-   too. Each screen says its own, so a screen inside another does not take the outer one's. */
+/* The row is 56, Bloom's bar. A floating toolbar (the default presentation) with a title or with Back, at the root of its stack or pushed, is the original floating
+   toolbar's: 12 above and below a control-high row (the floating title is a capsule as tall as a control, Back is one): 68 round the 44 rung under a finger, 60 round the
+   36 one under a fine pointer, at least 56. One whose middle is a visual and whose controls are its own groups (Mention's Home: the mark between them) stays 56, as the
+   original's is. Each screen says its own, so a screen inside another does not take the outer one's. */
 .bl-top-toolbar-screen {
   --bl-top-toolbar-row: 56px;
   --bl-top-toolbar-inset: calc(var(--bl-top-toolbar-row) + var(--bl-top-inset, 0px));
@@ -1254,7 +1255,17 @@
       [data-presentation="bar"],
       [data-presentation="navigation"],
       [data-presentation="content"]
+    )[data-titled]
+),
+.bl-top-toolbar-screen:has(
+  > .bl-top-toolbar:not(
+      [data-presentation="bar"],
+      [data-presentation="navigation"],
+      [data-presentation="content"]
     )
+    > .bl-top-toolbar-row
+    > .bl-top-toolbar-leading
+    > .bl-top-toolbar-back
 ) {
   --bl-top-toolbar-row: max(56px, calc(var(--bl-control-floating) + 24px));
 }

@@ -274,3 +274,13 @@ test("a title's second line opens with a status, changes its text alone, closes 
   expect(text.textContent).toBe('Typing…');
   toolbar.remove();
 });
+
+describe('a text title', () => {
+  it('marks the toolbar titled (a floating one is then the control-high row), and a visual alone does not', async () => {
+    const titled = TopToolbar('Explore');
+    const untitled = TopToolbar('');
+    await Promise.resolve();
+    expect(titled.hasAttribute('data-titled')).toBe(true);
+    expect(untitled.hasAttribute('data-titled')).toBe(false);
+  });
+});
