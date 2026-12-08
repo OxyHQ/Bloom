@@ -11,9 +11,9 @@ export interface FoldersProps {
 export function Folders(props: FoldersProps): Node {
 const [selected, setSelected] = $signal<string | undefined>(undefined);
 const [rating, setRating] = $signal<number | undefined>(undefined);
-const $view = VStack(Text($r(() => (selected() == null) ? "All" : f(selected()))), $switch(() => (selected() != null) ? 0 : 1, [() => Text($r(() => f(selected())))]), m$onPress(Button(Text("Rate")), () => {
+const $view = VStack(Text($r(() => (selected() == null) ? "All" : f((selected() as string)))), $switch(() => (selected() != null) ? 0 : 1, [() => Text($r(() => f((selected() as string))))]), m$onPress(Button(Text("Rate")), () => {
 if (rating() != null) {
-props.onSubmit(rating());
+props.onSubmit((rating() as number));
 }
 }), m$onPress(Button(Text("Pick")), () => {
 setSelected("a");

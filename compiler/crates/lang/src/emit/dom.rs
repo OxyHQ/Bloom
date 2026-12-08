@@ -912,6 +912,8 @@ impl Emitter<'_> {
             fields.push(format!("  readonly {key}{optional}: {};", self.ts_type(&ty)));
             let read = member(Frag::of(props), &param.name.name).text;
             let read = match &param.default {
+                // `var postId: String? = none`: left out, the prop is already `undefined`.
+                Some(default) if matches!(default.kind, ExprKind::None) => read,
                 Some(default) => {
                     let default = self.expr(default);
                     format!("({read} ?? {})", default.text)
@@ -1020,6 +1022,11 @@ impl Emitter<'_> {
         } else if !kids.is_empty() {
             drawn = Frag::join(kids, ", ").wrap("[", "]");
         }
+        // A body that is one reactive read (`$r(() => pick(…))`): the nodes it gives, built again when it changes.
+        if is_getter_call(&drawn.text) {
+            let nodes = self.dom_import("$nodes");
+            drawn = drawn.wrap(&format!("{nodes}("), ")");
+        }
         self.push_stmt(Frag::of("const $view = ").f(drawn).s(";").clone());
         // Effects, once the body is built: in the order they are written.
         if let Some(root) = root {
@@ -1046,7 +1053,7 @@ impl Emitter<'_> {
         let node = self.dom_import("Node");
         let param = if fields.is_empty() {
             format!("{props}: Record<string, never> = {{}}")
-        } else if fields.iter().all(|f| f.contains("?:")) {
+        } else if fields.iter().all(|f| f.split_once(": ").is_some_and(|(key, _)| key.ends_with('?'))) {
             // Every prop has a default: the view is drawn with `()`, and its props are what it was given, none.
             format!("{props}: {props_name} = {{}}")
         } else {
@@ -1151,7 +1158,10 @@ impl Emitter<'_> {
                     // the std's `EdgeInsets`, the device's safe area (and the screen's chrome around
                     // the view), as the React path reads them with hooks.
                     StateAttr::Env if self.insets_key(state).is_some() => {
-                        let getter = self.dom_import(self.insets_key(state).expect("an insets key"));
+                        // Imported under a name of its own: the member is often named as the key (`contentInsets`).
+                        let key = self.insets_key(state).expect("an insets key");
+                        self.dom_import(&format!("{key} as ${key}"));
+                        let getter = format!("${key}");
                         self.push_stmt(Frag::at(state.span, format!("const {name} = {getter}();")));
                         self.dom.as_mut().expect("the view").getters.insert(local);
                     }
@@ -1229,9 +1239,11 @@ impl Emitter<'_> {
             Member::Fn(f) => {
                 let local = locals[0];
                 let ty = self.ck.locals[local].ty.clone();
-                let ts = self.ts_type(&ty);
                 let function = self.function(f, Some(()));
-                let mut line = Frag::of(format!("const {}: {ts} = ", js_name(&f.name.name)));
+                // A generic function's type is its own arrow's (its type parameters, its witnesses' parameters).
+                let annotation =
+                    if f.generics.is_empty() { format!(": {}", self.ts_type(&ty)) } else { String::new() };
+                let mut line = Frag::of(format!("const {}{annotation} = ", js_name(&f.name.name)));
                 line.f(function).s(";");
                 self.push_stmt(line);
             }
@@ -2012,7 +2024,25 @@ impl Emitter<'_> {
                     return Some(self.dev_at(call.callee.span, out));
                 }
                 let mut values = Vec::new();
+                // `VirtualList(posts.enumerated()) { i, post in … }`: the list itself; the row reads the index from the
+                // runtime's `{ item, index }`.
+                let row = call.trailing.as_ref().and_then(|t| self.ck.row_closures.get(&t.span).copied());
                 for (index, arg) in call.args.iter().enumerate() {
+                    if ctor == "VirtualList"
+                        && row == Some(true)
+                        && let ExprKind::Call(inner) = &arg.value.kind
+                        && let ExprKind::Field(list, _) = &inner.callee.kind
+                    {
+                        values.push(self.dom_placed(list));
+                        continue;
+                    }
+                    // `VirtualList(people, renderRow)`: a function of the item, called with the row's.
+                    if self.ck.row_values.contains(&arg.value.id) {
+                        let mut value = Frag::of("(({ item }) => (");
+                        value.f(self.expr(&arg.value)).s(")(item))");
+                        values.push(value);
+                        continue;
+                    }
                     if ctor == "BottomBar"
                         && let Some((title, route, glyph, span)) = bottom_tab(&arg.value)
                     {
@@ -2474,7 +2504,21 @@ impl Emitter<'_> {
                 _ => value,
             });
         }
-        if object {
+        // `.accessibilityState(checked: on, …)`: the runtime binds each state on its own (a record of values), so each
+        // is placed as a node's argument is, never one getter of the whole record.
+        if object && name.name == "accessibilityState" {
+            let entries: Vec<Frag> = call
+                .args
+                .iter()
+                .filter_map(|a| a.label.as_ref().map(|label| (label, a)))
+                .map(|(label, a)| {
+                    let mut entry = Frag::of(format!("{}: ", prop_key(&label.name)));
+                    entry.f(self.dom_placed(&a.value));
+                    entry
+                })
+                .collect();
+            values.push(Frag::join(entries, ", ").wrap("{ ", " }"));
+        } else if object {
             let labelled: Vec<&Arg> = call.args.iter().filter(|a| a.label.is_some()).collect();
             let reactive = labelled.iter().any(|a| self.dom_reactive(&a.value));
             let (prelude, entries) = self.dom_with_prelude(|this| {
@@ -2600,7 +2644,10 @@ impl Emitter<'_> {
         let task = self.dom_import("$task");
         let signal = "$signal".to_string();
         let saved = self.signal.replace(signal.clone());
+        // Runs after the view is drawn: a path it reads live is bound once (`dom_live_path`).
+        self.handler_depth += 1;
         let body = self.block_body(&trailing.body, Tail::Discard, Some(&signal));
+        self.handler_depth -= 1;
         self.signal = saved;
         let mut line = Frag::at(call.callee.span, format!("{task}(async ({signal}: AbortSignal) => "));
         line.f(body);
@@ -2632,7 +2679,9 @@ impl Emitter<'_> {
         };
         let ts = self.ts_type(ty);
         let same = self.equal("$a", "$b", ty, &mut Vec::new());
+        self.handler_depth += 1;
         let body = self.block_body(&trailing.body, Tail::Discard, None);
+        self.handler_depth -= 1;
         let asyn = if info.is_some_and(|i| i.is_async) { "async " } else { "" };
         let mut line = Frag::at(call.callee.span, format!("{on_change}<{ts}>("));
         line.f(Self::dom_thunk(prelude, value))
@@ -2660,6 +2709,7 @@ impl Emitter<'_> {
             None => None,
         };
         self.bufs.push(Vec::new());
+        self.handler_depth += 1;
         let mut cleanups = Vec::new();
         for stmt in &e.body.stmts {
             if let StmtKind::Defer(block) = &stmt.kind {
@@ -2668,6 +2718,7 @@ impl Emitter<'_> {
                 self.stmt(stmt);
             }
         }
+        self.handler_depth -= 1;
         let lines = self.bufs.pop().expect("the effect");
         let mut out = Frag::at(e.keyword, format!("{effect}(() => {{\n"));
         for line in lines {
@@ -2758,6 +2809,7 @@ mod tests {
                 format!("export function m${name}("),
                 format!("export function m${name}<"),
                 format!("export const m${name} ="),
+                format!("export const m${name}:"),
             ];
             assert!(
                 exported.iter().any(|e| modifiers.iter().any(|module| module.contains(e.as_str()))),
@@ -2765,4 +2817,36 @@ mod tests {
             );
         }
     }
+}
+
+/// Whether `text` is one `$r(() => …)` getter, whole (not a call that starts with one).
+fn is_getter_call(text: &str) -> bool {
+    let Some(rest) = text.strip_prefix("$r(") else { return false };
+    let mut depth = 1usize;
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    for (at, c) in rest.char_indices() {
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == q {
+                quote = None;
+            }
+            continue;
+        }
+        match c {
+            '"' | '\'' | '`' => quote = Some(c),
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return at + 1 == rest.len();
+                }
+            }
+            _ => {}
+        }
+    }
+    false
 }

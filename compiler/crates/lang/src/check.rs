@@ -468,6 +468,8 @@ pub struct CheckResult {
     pub date_arithmetic: HashSet<ExprId>,
     /// `if x is T`: the narrowed local and the one it narrows.
     pub narrowed: HashMap<ExprId, (LocalId, LocalId)>,
+    /// Every narrowed local and the one it narrows, wherever the narrowing was read.
+    pub narrowings: HashMap<LocalId, LocalId>,
     /// `@ref` names passed as the ref itself (`.ref(x)`), not its value.
     pub ref_objects: HashSet<ExprId>,
     /// `..props: Props`: the locals naming a view's whole props (emitted `props`).
@@ -7735,7 +7737,7 @@ impl<'o> Checker<'o> {
                 let Ty::Option(inner) = self.resolve(&self.out.locals[original].ty.clone()) else { return };
                 let ident = Ident { name: name.clone(), span: self.out.locals[original].span };
                 let narrowed = self.declare(&ident, *inner, LocalKind::Let);
-                self.out.narrowed.insert(subject.id, (narrowed, original));
+                self.narrowed_at(subject.id, narrowed, original);
             }
             _ => {}
         }
@@ -7812,7 +7814,7 @@ impl<'o> Checker<'o> {
         let ty = if optional && !keep { Ty::Option(Box::new(narrowed)) } else { narrowed };
         let ident = Ident { name: name.clone(), span: self.out.locals[original].span };
         let local = self.declare(&ident, ty, LocalKind::Let);
-        self.out.narrowed.insert(subject.id, (local, original));
+        self.narrowed_at(subject.id, local, original);
     }
 
     /// A TS union of literals and plain types kept as it is (`width: Foreign<"number | '100%'">?`),
@@ -7865,7 +7867,13 @@ impl<'o> Checker<'o> {
         };
         let ident = Ident { name: name.to_string(), span: self.out.locals[original].span };
         let local = self.declare(&ident, ty, LocalKind::Let);
-        self.out.narrowed.insert(subject.id, (local, original));
+        self.narrowed_at(subject.id, local, original);
+    }
+
+    /// A narrowing read at `id`: `narrowed` stands for `original` there.
+    fn narrowed_at(&mut self, id: ExprId, narrowed: LocalId, original: LocalId) {
+        self.out.narrowed.insert(id, (narrowed, original));
+        self.out.narrowings.insert(narrowed, original);
     }
 
     /// `item.origin != "server"` holding on a TS discriminated union of two members: the other
@@ -7883,7 +7891,7 @@ impl<'o> Checker<'o> {
             let ident =
                 Ident { name: self.out.locals[original].name.clone(), span: self.out.locals[original].span };
             let narrowed = self.declare(&ident, member, LocalKind::Let);
-            self.out.narrowed.insert(id, (narrowed, original));
+            self.narrowed_at(id, narrowed, original);
         } else if let Some((root, path, tagged)) = self.tagged_path(subject) {
             let Some(member) = other(&tagged) else { return };
             let depth = self.scopes.len();
@@ -7960,7 +7968,7 @@ impl<'o> Checker<'o> {
                 {
                     let ident = Ident { name: name.clone(), span: self.out.locals[original].span };
                     let narrowed = self.declare(&ident, ty, LocalKind::Let);
-                    self.out.narrowed.insert(expr.id, (narrowed, original));
+                    self.narrowed_at(expr.id, narrowed, original);
                 }
                 self.narrow_present(expr);
             }
@@ -8120,7 +8128,7 @@ impl<'o> Checker<'o> {
             let ident =
                 Ident { name: self.out.locals[original].name.clone(), span: self.out.locals[original].span };
             let narrowed = self.declare(&ident, member.clone(), LocalKind::Let);
-            self.out.narrowed.insert(id, (narrowed, original));
+            self.narrowed_at(id, narrowed, original);
         } else if let Some((root, path, tagged)) = self.tagged_path(subject) {
             let Some((_, member)) = tagged.members.iter().find(|(v, _)| v == value) else { return };
             let depth = self.scopes.len();

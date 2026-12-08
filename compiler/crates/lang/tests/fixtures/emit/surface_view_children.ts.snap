@@ -6,7 +6,7 @@ export interface CardProps {
   readonly children?: Node | undefined;
 }
 export function Card(props: CardProps): Node {
-const $t0 = $derive(() => (props.children ?? undefined));
+const $t0 = $derive(() => props.children);
 const $view = VStack(Text($r(() => props.title)), $switch(() => (($t0() != null)) ? 0 : 1, [() => $r(() => $t0()!)]));
 return $view;
 }

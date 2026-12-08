@@ -16,7 +16,7 @@ export interface PrimaryProps {
   readonly handle?: string | undefined;
 }
 export function Primary(props: PrimaryProps): Node {
-const text = $derive(() => props.hasName ? (props.name ?? undefined) : (((props.handle ?? undefined) != null) ? `@${(props.handle ?? undefined)}` : undefined));
+const text = $derive(() => props.hasName ? props.name : ((props.handle != null) ? `@${(props.handle as string)}` : undefined));
 const $view = Text($r(() => text() ?? ""));
 return $view;
 }

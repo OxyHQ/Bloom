@@ -1,4 +1,4 @@
-import type { Observable } from "@oxy.so/bloom-language";
+import type { Observable } from "@oxy.so/bloom-language/dom";
 export interface Store extends Observable {
   title: string;
   items: readonly string[];

@@ -7,7 +7,7 @@ export interface CardProps {
   readonly mode?: 'compact' | 'wide' | 'full';
 }
 export function Card(props: CardProps = {}): Node {
-const $view = m$frame(Text($r(() => ((props.mode ?? "wide") === "full") ? "full" : (props.mode ?? "wide"))), $r(() => ({ width: ((props.width ?? undefined) === "100%") ? "full" : (props.width ?? undefined), height: (props.height ?? 260) })));
+const $view = m$frame(Text($r(() => ((props.mode ?? "wide") === "full") ? "full" : ((props.mode ?? "wide") as "compact" | "wide"))), $r(() => ({ width: (props.width === "100%") ? "full" : (props.width as number | undefined), height: (props.height ?? 260) })));
 return $view;
 }
 

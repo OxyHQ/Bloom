@@ -20,7 +20,7 @@ export interface NumberedPeopleProps {
   readonly people: readonly Person[];
 }
 export function NumberedPeople(props: NumberedPeopleProps): Node {
-const $view = VirtualList($r(() => props.people.map((x, i) => [i, x] as const)), $fn1);
+const $view = VirtualList($r(() => props.people), $fn1);
 return $view;
 }
 

@@ -8,7 +8,8 @@ export interface SettingsProps {
 export function Settings(props: SettingsProps): Node {
 const [draft, setDraft] = $signal<InstallmentPrefs>(props.value);
 const $view = VStack(Text($r(() => draft().enabled ? "On" : "Off")), m$onPress(Button(Text("Toggle")), () => {
-setDraft({ countries: draft().countries, message: draft().message, enabled: !draft().enabled });
+const $t0 = draft();
+setDraft({ countries: $t0.countries, message: $t0.message, enabled: !draft().enabled });
 }));
 return $view;
 }

@@ -21,7 +21,7 @@ return $view;
 
 export type Session = "signedOut" | "signedIn";
 
-export const session = (defineEnvironment("session", "signedOut") as import("@oxy.so/bloom-language").EnvironmentKey<Session>);
+export const session = (defineEnvironment("session", "signedOut") as import("@oxy.so/bloom-language/dom").EnvironmentKey<Session>);
 
 const $env_session = session;
 export function Account(props: Record<string, never> = {}): Node {

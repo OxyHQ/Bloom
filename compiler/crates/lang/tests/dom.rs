@@ -830,8 +830,8 @@ fn safe_area_and_content_insets_are_the_runtimes_getters() {
     let out = build(&root, "Sources/Settings/Insets.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     let js = out.code;
-    assert!(js.contains("const safeArea = safeAreaInsets();"), "{js}");
-    assert!(js.contains("const content = contentInsets();"), "{js}");
+    assert!(js.contains("const safeArea = $safeAreaInsets();"), "{js}");
+    assert!(js.contains("const content = $contentInsets();"), "{js}");
     assert!(js.contains("${safeArea().top}"), "{js}");
     assert!(js.contains("${(content().bottom satisfies number) + 8.0}"), "{js}");
     assert!(!js.contains("$env("), "{js}");
@@ -1564,7 +1564,7 @@ fn a_links_label_and_state_describe_the_anchor() {
     // The view keeps its padding; the anchor is described, in the order written.
     assert!(
         out.code.contains(
-            "m$hint(m$accessibilityState(m$label(m$link(m$padding(Text(\"Home\"), \"md\"), $r(() => props.href)), \"Home page\"), $r(() => ({ selected: props.selected }))), \"Opens it\")"
+            "m$hint(m$accessibilityState(m$label(m$link(m$padding(Text(\"Home\"), \"md\"), $r(() => props.href)), \"Home page\"), { selected: $r(() => props.selected) }), \"Opens it\")"
         ),
         "{}",
         out.code

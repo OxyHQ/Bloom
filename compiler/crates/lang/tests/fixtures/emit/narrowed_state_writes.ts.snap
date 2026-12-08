@@ -5,7 +5,7 @@ export function ReportBox(props: Record<string, never> = {}): Node {
 const [report, setReport] = $signal<string | undefined>(undefined);
 const $view = VStack(m$onPress(Button(Text("Report")), () => {
 setReport("");
-}), $switch(() => (report() != null) ? 0 : 1, [() => [TextEditor([report, setReport] as const), m$onPress(m$disabled(Button(Text("Send")), $r(() => (report().trim().length === 0))), () => {
+}), $switch(() => (report() != null) ? 0 : 1, [() => [TextEditor([report, setReport] as const), m$onPress(m$disabled(Button(Text("Send")), $r(() => ((report() as string).trim().length === 0))), () => {
 setReport(undefined);
 })]]));
 return $view;

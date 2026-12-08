@@ -7,7 +7,7 @@ function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: strin
 
 export type Session = "signedOut" | "signedIn";
 
-export const session = (defineEnvironment("session", "signedOut") as import("@oxy.so/bloom-language").EnvironmentKey<Session>);
+export const session = (defineEnvironment("session", "signedOut") as import("@oxy.so/bloom-language/dom").EnvironmentKey<Session>);
 
 export type PrefsState = "loading" | "signedOut" | "ready";
 

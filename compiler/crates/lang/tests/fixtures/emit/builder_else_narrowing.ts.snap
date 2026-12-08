@@ -9,9 +9,9 @@ export interface DraftRowProps {
   readonly item: DraftItem;
 }
 export function DraftRow(props: DraftRowProps): Node {
-const $view = $switch(() => (props.item.origin === "server") ? 0 : 1, [() => m$onPress(Text(item.post.id), () => void (async () => {
-await (publish(item.post.id));
-})()), () => Text($r(() => item.draft.id))]);
+const $view = $switch(() => (props.item.origin === "server") ? 0 : 1, [() => m$onPress(Text($r(() => (props.item as Extract<DraftItem, { origin: "server" }>).post.id)), () => void (async () => {
+await (publish((props.item as Extract<DraftItem, { origin: "server" }>).post.id));
+})()), () => Text($r(() => (props.item as Extract<DraftItem, { origin: "device" }>).draft.id))]);
 return $view;
 }
 

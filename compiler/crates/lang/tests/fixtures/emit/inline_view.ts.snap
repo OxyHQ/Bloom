@@ -17,7 +17,7 @@ export interface PostErrorBoundaryProps {
   readonly onCrash?: (p0: string) => void;
 }
 export function PostErrorBoundary(props: PostErrorBoundaryProps): Node {
-const $view = m$fallback(m$onError(m$resetKey(ErrorBoundary(() => [$r(() => props.children)] as const), $r(() => (props.postId ?? undefined))), (error, info) => (props.onCrash ?? $fn0)(`[PostErrorBoundary] Post ${(props.postId ?? undefined) ?? "unknown"} crashed: ${error.message}`)), (context) => PostErrorFallback({ onRetry: (context.retry satisfies () => void) }));
+const $view = m$fallback(m$onError(m$resetKey(ErrorBoundary(() => [$r(() => props.children)] as const), $r(() => props.postId)), (error, info) => (props.onCrash ?? $fn0)(`[PostErrorBoundary] Post ${props.postId ?? "unknown"} crashed: ${error.message}`)), (context) => PostErrorFallback({ onRetry: (context.retry satisfies () => void) }));
 return $view;
 }
 

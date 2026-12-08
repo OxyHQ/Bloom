@@ -237,6 +237,9 @@ struct Emitter<'a> {
     /// The standard library's views that only React draws (`dom::REACT_STD_VIEWS`), by the name
     /// this file imports them as: on the DOM renderer, a call of one is B0960.
     react_std_views: HashSet<String>,
+    /// Inside a function, closure or `Task` (code that runs when called, not while a view is built):
+    /// a path a DOM view reads live is bound once there (`dom_live_path`).
+    handler_depth: usize,
     /// The names the module imports itself, by module (`useState` from `"react"`): the emitter's
     /// own import of one is that same binding, not a second declaration.
     user_imports: HashSet<(String, String)>,
@@ -317,7 +320,7 @@ pub fn emit(file: &File, ck: &CheckResult, source: &str, filename: &str, options
         hoisted_names: HashMap::default(),
         modifier_names: HashMap::default(),
         hoisted_fns: HashSet::default(),
-        narrowed_from: ck.narrowed.values().map(|(narrowed, original)| (*narrowed, *original)).collect(),
+        narrowed_from: ck.narrowings.iter().map(|(narrowed, original)| (*narrowed, *original)).collect(),
         diagnostics: Vec::new(),
         view: None,
         signal: None,
@@ -346,6 +349,7 @@ pub fn emit(file: &File, ck: &CheckResult, source: &str, filename: &str, options
         guarded: HashSet::default(),
         opened_receiver: None,
         react_std_views: dom::react_std_views(file),
+        handler_depth: 0,
         own_fns: file
             .items
             .iter()
@@ -1718,6 +1722,11 @@ impl<'a> Emitter<'a> {
         if let Some(read) = self.dom_local(local) {
             return read;
         }
+        // A narrowed local (`item` where `item.origin == "server"` holds) is the value it narrows,
+        // read as that one is (a prop's `props.item`): the narrowing is TS's, never a binding.
+        if let Some(&original) = self.narrowed_from.get(&local) {
+            return self.local_name(original);
+        }
         if self.ck.whole_props.contains(&local) {
             return self.props_param().into();
         }
@@ -1884,7 +1893,8 @@ impl<'a> Emitter<'a> {
         let mut out = Frag::at(c.name.span, "");
         if declare {
             if observable {
-                let module = if self.options.library { crate::LIBRARY_OBSERVABLE } else { LANGUAGE };
+                let module =
+                    if self.options.library { crate::LIBRARY_OBSERVABLE } else { crate::dom_runtime::MODULE };
                 self.type_imports.entry(module.into()).or_default().insert("Observable".into());
             }
             let extends = if observable { " extends Observable" } else { "" };
@@ -2399,7 +2409,11 @@ impl<'a> Emitter<'a> {
         if free_view {
             self.dom = Some(dom::DomView::named(&f.name.name));
         }
+        // A function that draws a view is built as a view's body is; any other runs when called.
+        let depth = self.handler_depth;
+        self.handler_depth = if free_view { 0 } else { depth + 1 };
         let out = self.function_inner(f, as_arrow);
+        self.handler_depth = depth;
         if free_view {
             self.dom = None;
         }
@@ -4023,12 +4037,24 @@ impl<'a> Emitter<'a> {
                                 member_path(subject, &tag),
                                 string_literal(case)
                             ));
+                            // On the DOM an arm is a function of its own, where TS does not narrow the
+                            // subject by the test: its bindings read the case's member, cast.
+                            let member = if self.dom.is_some() && !variant.payload.is_empty() {
+                                let union = self.ts_type(&ty);
+                                format!(
+                                    "({subject} as Extract<{union}, {{ {}: {} }}>)",
+                                    prop_key(&tag),
+                                    string_literal(case)
+                                )
+                            } else {
+                                subject.to_string()
+                            };
                             // `@discriminator`: the case's struct is the value itself.
                             if self.ck.flat_enums.contains(def) && variant.payload.len() == 1 {
-                                sub(self, 0, subject.to_string(), &mut tests);
+                                sub(self, 0, member, &mut tests);
                             } else {
                                 for index in 0..variant.payload.len() {
-                                    sub(self, index, format!("{subject}.{}", variant.key(index)), &mut tests);
+                                    sub(self, index, format!("{member}.{}", variant.key(index)), &mut tests);
                                 }
                             }
                         }
@@ -4405,11 +4431,22 @@ impl<'a> Emitter<'a> {
             ExprKind::None | ExprKind::Unit => Frag::of("undefined"),
             ExprKind::Task(block) => {
                 let saved = std::mem::replace(&mut self.conditional, 0);
+                self.handler_depth += 1;
                 let body = self.block_body(&block.stmts, Tail::Discard, None);
+                self.handler_depth -= 1;
                 self.conditional = saved;
                 body.wrap("void (async () => ", ")()")
             }
             ExprKind::Str { parts, .. } => self.string(parts),
+            // A narrowed local a DOM view reads live (`selected()` where `selected != none` holds, a prop's
+            // union member): the read is a call or a member TS does not narrow across closures, so it is
+            // cast to the narrowed type the checker proved.
+            ExprKind::Name(_) if let Some(local) = self.dom_narrowed_read(expr) => {
+                let text = self.local_name(local);
+                let ty = self.ck.locals[local].ty.clone();
+                let ty = self.ts_type(&ty);
+                Frag::of(format!("({text} as {ty})"))
+            }
             // `x != none` narrowed `x` in its block: the narrowed name reads as this one does.
             ExprKind::Name(_) if self.ck.narrowed.contains_key(&expr.id) => {
                 let (narrowed, original) = self.ck.narrowed[&expr.id];
@@ -5678,7 +5715,38 @@ impl<'a> Emitter<'a> {
     /// property among its links (`b.known`, an extension's getter, `Box$known(b)`) runs it on
     /// each read, and TS narrows no call's result, so its value is bound once instead (G5).
     fn stable_path(&self, expr: &Expr) -> bool {
-        is_path(expr) && !self.reads_getter(expr)
+        is_path(expr) && !self.reads_getter(expr) && !(self.handler_depth > 0 && self.dom_live_path(expr))
+    }
+
+    /// The narrowed local `expr` reads, when what it narrows is read live by a DOM view and its type
+    /// is not that one's.
+    fn dom_narrowed_read(&self, expr: &Expr) -> Option<LocalId> {
+        let Some(NameRes::Local(local)) = self.ck.names.get(&expr.id) else { return None };
+        let mut original = *self.narrowed_from.get(local)?;
+        while let Some(&next) = self.narrowed_from.get(&original) {
+            original = next;
+        }
+        (self.dom_local(original).is_some() && self.ck.locals[*local].ty != self.ck.locals[original].ty)
+            .then_some(*local)
+    }
+
+    /// Whether a path starts at what a DOM view reads live (a prop, a state's signal, a derived
+    /// value): read again later (in a closure, after an `await`), it may be another value, and TS
+    /// does not narrow it there, so a condition binds it once.
+    fn dom_live_path(&self, expr: &Expr) -> bool {
+        match &expr.kind {
+            ExprKind::Field(inner, _) | ExprKind::OptField(inner, _) | ExprKind::Paren(inner) => {
+                self.dom_live_path(inner)
+            }
+            ExprKind::Name(_) => match self.ck.names.get(&expr.id) {
+                Some(NameRes::Local(local)) => {
+                    let local = self.narrowed_from.get(local).copied().unwrap_or(*local);
+                    self.dom_local(local).is_some()
+                }
+                _ => false,
+            },
+            _ => false,
+        }
     }
 
     /// Whether a path's links read a computed property: an extension's, a static one, or a
@@ -5715,7 +5783,9 @@ impl<'a> Emitter<'a> {
         let outer_inout = self.inout_ret.take();
         let null_ret = self.ck.closures.get(&c.span).is_some_and(|i| i.null_ret);
         let outer_null = std::mem::replace(&mut self.null_ret, null_ret);
+        self.handler_depth += 1;
         let out = self.closure_inner(c);
+        self.handler_depth -= 1;
         self.null_ret = outer_null;
         self.in_init = outer_init;
         self.inout_ret = outer_inout;
@@ -6709,7 +6779,9 @@ impl<'a> Emitter<'a> {
             CallRes::Spawn => {
                 let closure = call.trailing.as_deref().expect("`Task { … }`'s closure");
                 let saved = std::mem::replace(&mut self.conditional, 0);
+                self.handler_depth += 1;
                 let body = self.block_body(&closure.body, Tail::Discard, None);
+                self.handler_depth -= 1;
                 self.conditional = saved;
                 body.wrap("void (async () => ", ")()")
             }
@@ -7214,8 +7286,13 @@ impl<'a> Emitter<'a> {
                 let mut out = Frag::of("defineEnvironment(");
                 out.f(name.unwrap_or_default()).s(", ").f(value.unwrap_or_default()).s(")");
                 // Typed by its default as Bloom typed it (`defineEnvironment` widens a literal union).
+                // The key's type is the DOM runtime's `EnvironmentKey` (the checker names the language's).
                 let ty = match self.ck.types.get(&expr.id) {
-                    Some(Ty::Foreign(text)) => text.to_string(),
+                    Some(Ty::Foreign(text)) => text.replacen(
+                        "import(\"@oxy.so/bloom-language\").EnvironmentKey<",
+                        &format!("import({:?}).EnvironmentKey<", crate::dom_runtime::MODULE),
+                        1,
+                    ),
                     _ => String::new(),
                 };
                 if !ty.is_empty() && !ty.ends_with("<unknown>") {
@@ -9298,9 +9375,11 @@ impl<'a> Emitter<'a> {
                 ));
             }
         }
-        // The DOM runtime's types a declaration names (a view's `Node`, a binding's `Value`).
+        // The DOM runtime's types a declaration names (a view's `Node`, a binding's `Value`); a library (`--lib`) draws
+        // no view and depends on no runtime.
         for name in ["Node", "Value"] {
-            if mentions(&out, name)
+            if !self.options.library
+                && mentions(&out, name)
                 && !self.dts_items.contains(name)
                 && !self.user_imports.iter().any(|(_, own)| own == name)
             {

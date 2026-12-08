@@ -9,6 +9,7 @@ import { attachTopToolbar, TopToolbar, measureReadingEdge } from './top-toolbar'
 import { registerGlassSource } from './glass-presentation';
 import { bind, el, heighten, insert, widen, type Child, type Node } from './core';
 import type { BloomElement } from './nodes';
+import type { ErrorBoundaryContext } from './error-boundary';
 import { disable, ownCall, stopInherited } from './environment';
 import { $v, effect, isGetter, onCleanup, type Value } from './reactive';
 import * as tokens from './tokens.generated';
@@ -1947,7 +1948,14 @@ export const m$deckAppearance = /* @__PURE__ */ ownModifier('deckAppearance');
 export const m$partTransient = /* @__PURE__ */ ownModifier('partTransient');
 export const m$crossFade = /* @__PURE__ */ ownModifier('crossFade');
 export const m$onLoad = /* @__PURE__ */ ownModifier('onLoad');
-export const m$onError = /* @__PURE__ */ ownModifier('onError');
+// An image's `.onError { }`, and an error boundary's `.onError { error, info in }` (typed, so its closure's parameters are).
+export const m$onError: {
+  (
+    node: Node,
+    handler: (error: Error, info: ErrorBoundaryContext['errorInfo']) => void,
+  ): BloomElement;
+  (node: Node, ...args: unknown[]): BloomElement;
+} = /* @__PURE__ */ ownModifier('onError');
 // A command palette's own (`Command`, `CommandItem`: `command.ts`); `.subtitle` is `m$subtitle`'s, which a palette item answers itself.
 export const m$keywords = /* @__PURE__ */ ownModifier('keywords');
 export const m$shortcut = /* @__PURE__ */ ownModifier('shortcut');
@@ -1974,7 +1982,10 @@ export const m$message = /* @__PURE__ */ ownModifier('message');
 // An error boundary's own (`error-boundary.ts`).
 export const m$retryLabel = /* @__PURE__ */ ownModifier('retryLabel');
 export const m$resetKey = /* @__PURE__ */ ownModifier('resetKey');
-export const m$fallback = /* @__PURE__ */ ownModifier('fallback');
+export const m$fallback: (
+  node: Node,
+  fallback: Child | ((context: ErrorBoundaryContext) => Child),
+) => BloomElement = /* @__PURE__ */ ownModifier('fallback');
 export const m$buttons = /* @__PURE__ */ ownModifier('buttons');
 
 // A text field's and a search's own (`TextField`, `SecureField`, `Search`).

@@ -1,6 +1,0 @@
-import type { Node } from "@oxy.so/bloom-language/dom";
-export interface PriceProps {
-  readonly amount: number;
-}
-/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Price())` in Bloom, `mount(Price, element, props)` from TS). */
-export declare const Price: (props: PriceProps) => Node;

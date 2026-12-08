@@ -27,7 +27,7 @@ export interface RowProps {
   readonly isNested?: boolean | undefined;
 }
 export function Row(props: RowProps = {}): Node {
-const isNested$1 = $derive(() => (props.isNested ?? undefined) ?? false);
+const isNested$1 = $derive(() => props.isNested ?? false);
 const $view = Text($r(() => isNested$1() ? "nested" : "top"));
 return $view;
 }

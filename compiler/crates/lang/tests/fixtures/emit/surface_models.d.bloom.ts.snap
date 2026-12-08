@@ -1,5 +1,4 @@
-import type { Observable } from "@oxy.so/bloom-language";
-import type { Node } from "@oxy.so/bloom-language/dom";
+import type { Node, Observable } from "@oxy.so/bloom-language/dom";
 export interface Post {
   readonly id: string;
   likes: number;

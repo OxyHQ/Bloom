@@ -16,15 +16,17 @@ export interface RowProps {
 }
 export function Row(props: RowProps): Node {
 const $view = VStack(m$onPress(Button(Text("a")), () => {
-if (props.id != null) {
+const $t0 = props.id;
+if ($t0 != null) {
 void (async () => {
-await (work(props.id));
+await (work($t0));
 })();
 } else {
 note("none");
 }
 }), m$onPress(Button(Text("b")), () => {
-if (props.mode === "on") {
+const $t1 = props.mode;
+if ($t1 === "on") {
 note("on");
 } else {
 void (async () => {

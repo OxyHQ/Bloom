@@ -1,8 +1,8 @@
-import { $r, Text, contentInsets } from "@oxy.so/bloom-language/dom";
+import { $r, Text, contentInsets as $contentInsets } from "@oxy.so/bloom-language/dom";
 import type { Node } from "@oxy.so/bloom-language/dom";
 
 export function CaptionClearance(props: Record<string, never> = {}): Node {
-const contentInsets = contentInsets();
+const contentInsets = $contentInsets();
 const $view = Text($r(() => `bottom ${(contentInsets().bottom satisfies number) + 8.0} leading ${contentInsets().leading}`));
 return $view;
 }

@@ -12,7 +12,7 @@ export interface PeopleProps {
 }
 export function People(props: PeopleProps): Node {
 const renderItem = $fn0;
-const $view = VirtualList($r(() => props.people), renderItem);
+const $view = VirtualList($r(() => props.people), (({ item }) => (renderItem)(item)));
 return $view;
 }
 

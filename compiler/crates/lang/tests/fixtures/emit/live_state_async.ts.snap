@@ -19,10 +19,11 @@ const [posts, setPosts] = $signal<readonly string[]>([]);
 const [chosen, setChosen] = $signal<string>("posts");
 const [count, setCount] = $signal<number>(0);
 const readPosts: (fresh: boolean) => Promise<void> = async (fresh: boolean): Promise<void> => {
-if (!(user() != null)) {
+const $t0 = user();
+if (!($t0 != null)) {
 return;
 }
-const got = await (fetchPosts(user().id + chosen()));
+const got = await (fetchPosts($t0.id + chosen()));
 setPosts(fresh ? got : ([...posts(), ...got]));
 setCount(count() + (1));
 };
@@ -42,8 +43,9 @@ $task(async ($signal: AbortSignal) => {
 await (readProfile());
 });
 $task(async ($signal: AbortSignal) => {
-if (user() != null) {
-setPosts(await (fetchPosts(user().id)));
+const $t1 = user();
+if ($t1 != null) {
+setPosts(await (fetchPosts($t1.id)));
 }
 }, () => [chosen()]);
 $onChange<number>(() => count(), ($a: number, $b: number) => $a === $b, ($old: number, $new: number) => {
