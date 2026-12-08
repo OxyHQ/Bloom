@@ -215,3 +215,34 @@ fn the_film_glyph_is_in_the_set_and_drawn() {
     let text: String = files.iter().map(|f| f.text.clone()).collect();
     assert!(text.contains("Icons.film"), "{text}");
 }
+
+/// The glyphs of the settings lists BloomUI's `SettingsDialog` draws on Android (Mention's and Gemies' pages): each was
+/// `Unresolved reference` in the generated Kotlin of a settings list that names it.
+#[test]
+fn the_settings_lists_glyphs_are_in_the_set() {
+    let icons = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui/Icons.kt"),
+    )
+    .expect("Icons.kt");
+    for name in [
+        "shoppingBag3",
+        "earth",
+        "palette",
+        "accessibility",
+        "listUnordered",
+        "heart",
+        "settings6",
+        "bankCard",
+        "dashboard",
+        "database2",
+        "lightbulbFlash",
+        "terminalBox",
+        "computer",
+    ] {
+        let line = icons
+            .lines()
+            .find(|l| l.trim_start().starts_with(&format!("val {name} ")))
+            .unwrap_or_else(|| panic!("{name} is not in Icons.kt"));
+        assert!(!line.contains("listOf()"), "{name} has no path in Icons.kt");
+    }
+}
