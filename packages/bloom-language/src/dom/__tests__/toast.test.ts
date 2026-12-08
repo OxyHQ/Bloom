@@ -2,7 +2,6 @@
 // `toast(…)` on the DOM: the same call and semantics as Kotlin's (`ui/Toast.kt`). The stack, the timers, replacement by `id`, the
 // action, dismissal, the roles and the live region are read from the document the call makes; the layout (heights, the place above
 // the composer, a modal) is Chromium's, in `crates/bloomc/scripts/toast-chrome.mjs`.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { STYLESHEET } from '../styles.generated';
 import { $toast, resetToasts } from '../toast';

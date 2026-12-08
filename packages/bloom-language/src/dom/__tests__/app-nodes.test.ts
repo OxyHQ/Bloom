@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 // The nodes a whole app asks of the DOM: a scroll area, a gradient, tabs, the AI chat's turns, a context menu, the ambient field and the
 // welcome deck, and a ZStack's alignment.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import {
   $r,

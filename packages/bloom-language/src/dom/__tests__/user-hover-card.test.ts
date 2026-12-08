@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 // `UserHoverCard` on the DOM (`user-hover-card.ts`): the profile a hover card presents. Its blocks, the identity as a button whose siblings are the action
 // and the footer (a press on them never opens the profile), the badge beside the handle, the skeleton in the card's own geometry, and options read where they change.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

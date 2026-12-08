@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 // ONE drawer for every app. Gemies (`AiChatShell` itself, in the document) and Mention (BloomUI's `AppShell(drawer: .reveal)`, a bounded window) open their compact sidebar the same way: the page
 // slides aside as a card (24 round, 12 above and below, the card's shadow) by the sidebar's width, uncovering it, with what is left of the page the scrim. This builds the real `AiChatShell`

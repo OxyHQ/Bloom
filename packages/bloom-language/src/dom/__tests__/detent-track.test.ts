@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { $signal, DetentTrack, KeyboardOverlay, m$label, mount, PowerSelector } from '../index';
 

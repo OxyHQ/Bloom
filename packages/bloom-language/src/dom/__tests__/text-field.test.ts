@@ -5,7 +5,6 @@
 // `search/Search.tsx`) and react-native-web's `TextInput`: the input's attributes, its value and
 // keys, the reveal eye, the clear button, and the words and geometry generated from Bloom.
 // Bloom's text-field palette reaches its web font loader, whose font files jest cannot load.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 import {
   Search,
   SecureField,
@@ -34,11 +33,9 @@ import { $provide, environmentValues } from '../environment';
 import { STYLESHEET } from '../styles.generated';
 import { TEXT_FIELD_WORDS } from '../text-field.generated';
 
-// Bloom's own catalogs and geometry, loaded as jest loads them: a static import would typecheck
-// Bloom's sources under this package's config.
-const { TEXT_FIELD_MESSAGES } = jest.requireActual('../../../../../src/text-field/messages');
-const { SEARCH_MESSAGES } = jest.requireActual('../../../../../src/search/messages');
-const { COMMON_MESSAGES } = jest.requireActual('../../../../../src/locale/common-messages');
+// The generator's sources: the English words (`scripts/dom/inputs.json`) and the colour and paint engine's text field geometry.
+import INPUTS from '../../../scripts/dom/inputs.json';
+import { textField } from '../paint-engine.generated';
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -322,20 +319,17 @@ describe("Search: Bloom's Search on the DOM", () => {
 });
 
 describe("what is generated from Bloom's sources", () => {
-  test("the words are Bloom's English catalogs", () => {
-    expect(TEXT_FIELD_WORDS).toEqual({
-      showPassword: TEXT_FIELD_MESSAGES.en.showPassword,
-      hidePassword: TEXT_FIELD_MESSAGES.en.hidePassword,
-      clearQuery: SEARCH_MESSAGES.en.clearQuery,
-      search: COMMON_MESSAGES.en.search,
-      close: COMMON_MESSAGES.en.close,
-    });
+  test("the words are the generator's English words", () => {
+    const { showPassword, hidePassword, clearQuery, search, close } = INPUTS.words;
+    expect(TEXT_FIELD_WORDS).toEqual({ showPassword, hidePassword, clearQuery, search, close });
   });
 
   test("each size's padding and input height are TEXT_FIELD_GEOMETRY's", () => {
-    const { TEXT_FIELD_GEOMETRY } = jest.requireActual('../../../../../src/text-field/shared');
     for (const [size, g] of Object.entries(
-      TEXT_FIELD_GEOMETRY as Record<string, { height: number; paddingHorizontal: number }>,
+      textField.TEXT_FIELD_GEOMETRY as Record<
+        string,
+        { height: number; paddingHorizontal: number }
+      >,
     )) {
       expect(STYLESHEET).toContain(`.bl-tf-${size}{padding:0 ${g.paddingHorizontal}px;`);
       expect(STYLESHEET).toContain(`.bl-tf-${size}>.bl-tf-input{height:${g.height}px;`);

@@ -2,7 +2,6 @@
 // Back and Forward put every scroller of a screen where the person left it (`scroll-restoration.ts`): the document in a single column, a box of a bounded panel (each panel with its own
 // history), and a VirtualList, whose rows are only estimated until they are seen. jsdom lays nothing out: a scroller here is a fake that holds what its content allows (`limit`), and the
 // rows of a list sit where the test's `heights` put them, so what is asserted is what is read when a screen is left, what is written when it is drawn again, and when.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { installRoutes, m$title, mount, ScrollView, Text, VStack } from '../index';
 import { navigationBack, navigationPush, navigationRoot } from '../navigator';

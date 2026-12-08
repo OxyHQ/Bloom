@@ -2,7 +2,6 @@
 // `HoverCard(trigger) { card }` on the DOM (`hover-card.ts`): when it opens and closes (the delays, the bridge onto the card, keyboard focus, Escape,
 // touch), that the card is built when it opens and one at a time, its semantics, and that it never takes the page's scroll, clicks or focus: no layer
 // over the page, no `inert`, no lock on the body, in the document, a Deck panel's column and a compact shell's column alike.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

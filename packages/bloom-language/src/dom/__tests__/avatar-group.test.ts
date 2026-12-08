@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 // `AvatarGroup` on the DOM: Bloom's geometry for the stack, the row and the conversation layout, the faces
 // that are characters and the ones that are pictures, the `+N`, and the gap round each silhouette.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,7 +19,8 @@ import {
   mount,
 } from '../index';
 import { conversationLayout } from '../avatar-group';
-import { computeConversationLayout } from '../../../../../src/avatar-group/conversation-layout';
+// The React kit's `computeConversationLayout` for each count and size below (its layout, kept as data now the kit is gone).
+import GOLDEN from './conversation-layout.golden.json';
 import { setBavInflater } from '../agent-avatar-bav';
 
 beforeAll(() => setBavInflater((bytes) => new Uint8Array(inflateRawSync(bytes))));
@@ -61,7 +61,7 @@ describe('conversation layout', () => {
       for (const size of [20, 24, 28, 32, 36, 40, 48, 72, 80]) {
         const ring = size >= 40 ? 2 : 1.5;
         expect(conversationLayout(count, size, ring)).toEqual(
-          computeConversationLayout(count, size, ring),
+          (GOLDEN as Record<string, unknown>)[`${count}/${size}`],
         );
       }
     },

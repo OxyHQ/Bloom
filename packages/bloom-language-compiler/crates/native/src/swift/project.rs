@@ -7,7 +7,7 @@
 //! <dir>/Sources/<Module>/*.swift the emitted code
 //! <dir>/BloomRuntime/            the runtime (Bloom, BloomTheme, BloomUI), copied
 //! <dir>/App/<Name>App.swift      `@main`: the package's `App` view in Bloom's theme
-//! <dir>/App/Fonts/*.ttf          Inter, BlomusModernus, JetBrains Mono (src/fonts/assets)
+//! <dir>/App/Fonts/*.ttf          Inter, BlomusModernus, JetBrains Mono (packages/bloom-language/assets/fonts)
 //! ```
 //!
 //! On the Mac: `xcodegen generate` then `xcodebuild` (bench/native/ios-build.sh). The runtime
@@ -24,18 +24,18 @@ use crate::{Emitted, Program};
 /// Minimum supported version for the SwiftUI runtime and generated projects.
 pub const IOS_DEPLOYMENT: &str = "16.4";
 
-/// Bloom's fonts on iOS (src/fonts/font-assets.native.ts).
+/// Bloom's fonts on iOS (packages/bloom-language/assets/fonts).
 const RUNTIME: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/swift_runtime.rs"));
 const FONTS: &[(&str, &[u8])] = &[
-    ("InterVariable.ttf", include_bytes!("../../../../../../src/fonts/assets/InterVariable.ttf")),
+    ("InterVariable.ttf", include_bytes!("../../../../../bloom-language/assets/fonts/InterVariable.ttf")),
     (
         "BlomusModernus-Regular.ttf",
-        include_bytes!("../../../../../../src/fonts/assets/BlomusModernus-Regular.ttf"),
+        include_bytes!("../../../../../bloom-language/assets/fonts/BlomusModernus-Regular.ttf"),
     ),
-    ("BlomusModernus-Bold.ttf", include_bytes!("../../../../../../src/fonts/assets/BlomusModernus-Bold.ttf")),
+    ("BlomusModernus-Bold.ttf", include_bytes!("../../../../../bloom-language/assets/fonts/BlomusModernus-Bold.ttf")),
     (
         "JetBrainsMono-Variable.ttf",
-        include_bytes!("../../../../../../src/fonts/assets/JetBrainsMono-Variable.ttf"),
+        include_bytes!("../../../../../bloom-language/assets/fonts/JetBrainsMono-Variable.ttf"),
     ),
 ];
 fn write(path: &Path, text: &str) -> Result<(), String> {

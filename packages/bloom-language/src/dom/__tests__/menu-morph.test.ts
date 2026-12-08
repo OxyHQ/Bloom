@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 // A menu opens as one surface from its trigger's rectangle and corner to its own (`surfaceMorph` on Android): one animation of the panel's box
 // that starts as the trigger's, the rows entering over 0.45..0.85, the trigger fading under it; closing runs back and the trigger returns.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { Button, Item, Menu, mount, Text } from '../index';
 

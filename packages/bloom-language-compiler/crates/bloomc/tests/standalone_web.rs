@@ -261,7 +261,7 @@ fn the_dom_build_declares_the_fonts_the_app_packs() {
     assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
     let app = dir.join("Faces");
     fs::remove_dir_all(app.join("Tests")).ok();
-    let faces = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../src/fonts/assets");
+    let faces = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../bloom-language/assets/fonts");
     fs::create_dir_all(app.join("Resources/Fonts")).unwrap();
     for file in ["InterVariable.ttf", "BlomusModernus-Regular.ttf", "BlomusModernus-Bold.ttf"] {
         fs::copy(faces.join(file), app.join("Resources/Fonts").join(file)).unwrap();

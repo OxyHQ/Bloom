@@ -8,7 +8,7 @@ import Testing
   /// Verify the name against the actual shared font rather than another hard-coded name.
   @Test func nativeTextUsesTheRegisteredBloomAsset() throws {
     var parent = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-    let path = "src/fonts/assets/InterVariable.ttf"
+    let path = "packages/bloom-language/assets/fonts/InterVariable.ttf"
     while !FileManager.default.fileExists(atPath: parent.appendingPathComponent(path).path) {
       let next = parent.deletingLastPathComponent()
       if next == parent { return } // A standalone Swift runtime package has no front-end assets.

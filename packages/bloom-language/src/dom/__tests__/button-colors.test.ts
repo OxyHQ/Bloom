@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
 // `Button(…).colors(background, foreground)` and `.pressed(on)` on the DOM: a brand's solid pair (the sidebar's compose Fab), which an `.inverted()` material does not touch.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { $r, $signal, Button, m$colors, m$inverted, m$pressed, mount, Text } from '../index';
 import { STYLESHEET } from '../styles.generated';

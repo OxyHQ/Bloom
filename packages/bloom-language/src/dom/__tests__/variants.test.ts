@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 // `.when(condition) { v in … }` on the DOM: a breakpoint is the stylesheet's (a class and a custom property per
 // property), the app's own boolean and `web` are the element's own styles while they hold.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { $r, $signal, m$frame, m$when, mount, Text, VStack } from '../index';
 import { STYLESHEET } from '../styles.generated';

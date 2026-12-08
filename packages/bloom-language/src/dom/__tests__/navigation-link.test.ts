@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { installRoutes, mount, m$title, Text, VStack } from '../index';
 import { navigationLink, navigationRoot } from '../navigator';

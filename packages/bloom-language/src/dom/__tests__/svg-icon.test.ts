@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
 // `SVGIcon`: a vector mark as a path in a view box, filled with the foreground, shaped like its box.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { $signal, m$foreground, mount, SVGIcon } from '../index';
 

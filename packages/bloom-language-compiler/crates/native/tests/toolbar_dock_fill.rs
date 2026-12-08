@@ -2,7 +2,7 @@
 //! top toolbar how far it has docked (0 to 1 over the 12dp before it is held, from the list's own state), the toolbar's scrim fades out as
 //! it docks and its fill, the surface fill the row paints, fades in, so the toolbar and the row are one block. The toolbar learns it from
 //! the screen (`ScreenScroll`): the app wires nothing. The DOM runtime does the same change linked to the scroll, with a CSS scroll timeline
-//! (`design-tokens/toolbar-dock.ts`), and the lead is the one number both share. These read the runtime's Kotlin: nothing here draws it (no device was connected).
+//! (`bloom-language/src/design-tokens/toolbar-dock.ts`), and the lead is the one number both share. These read the runtime's Kotlin: nothing here draws it (no device was connected).
 
 use std::path::Path;
 
@@ -23,7 +23,7 @@ fn between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
 #[test]
 fn the_lead_is_the_one_the_dom_uses() {
     let dom = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../src/design-tokens/toolbar-dock.ts"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../bloom-language/src/design-tokens/toolbar-dock.ts"),
     )
     .expect("the dock's tokens");
     let lead = dom

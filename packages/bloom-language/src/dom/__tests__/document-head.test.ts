@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 // The document's head claimed by the views drawn (`document-head.ts`): the newest claim shows, a claim let go shows the one under it or the head as it
 // was, the tags a claim makes are its own, and a value that reads state is followed.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { headClaims } from '../document-head';
 import {

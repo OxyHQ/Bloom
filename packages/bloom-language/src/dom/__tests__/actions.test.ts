@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 // `ActionBar` and `Action` on the DOM (Mention's G15): the count through the bar's format, the active state and its glyph, the pop on a press that
 // turns an action on, zero counts, the trailing slot, and a list a view reads spread into a text.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import {
   $nodes,

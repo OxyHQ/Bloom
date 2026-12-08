@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 // Mention's DOM gaps (G15): a text's line and slant and shadow, a wrapping stack's gaps, a pinned view, the
 // cursor, the faded press, the inverted button, the double tap and a view that follows the scroll.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import {
   $r,

@@ -3,7 +3,6 @@
 // the stacks around them fill their column too, a screen whose content fills the height is its host's height and its list scrolls by itself, and a
 // paging list is a row a page with its position both ways. jsdom lays nothing out: the classes the runtime sets and the rules `nodes.css` gives them
 // are what is asserted here; where a row is placed is faked through `getBoundingClientRect`.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import {
   $signal,

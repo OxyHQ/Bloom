@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 // `ErrorBoundary` on the DOM: the content, or a fallback in its place when the content fails while it is drawn or when it is drawn again;
 // a retry that remounts; a reset key; the app told once per failure; a fallback of its own that sees the error.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import {
   $r,

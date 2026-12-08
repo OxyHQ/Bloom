@@ -4,7 +4,7 @@ use std::{fs, path::Path};
 
 #[test]
 fn message_link_emits_its_cover_ratio_and_label_traits() {
-    let asset = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../src/message-media/bloom");
+    let asset = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/message-link");
     // The compiler installs its standard library beside Package.bloom. Exercise the published
     // files in a consumer directory so the test never writes into the source package.
     let consumer = std::env::temp_dir().join(format!("bloom-message-link-{}", std::process::id()));

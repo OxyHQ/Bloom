@@ -4,7 +4,6 @@
 // the wheel's target being the catcher), no `inert`, no lock on the body (a dialog's, `overlay.ts`). A press outside closes it, and its click goes no further.
 // The panel stays attached to its anchor, placed again once a frame while anything scrolls. The same in every host: the document, a Deck panel's column, a
 // bounded column (the compact shell's).
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import {
   Button,

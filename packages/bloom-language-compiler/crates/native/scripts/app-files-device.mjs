@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { decode, encode } from '../../../scripts/visual-parity/png.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const fonts = join(here, '../../../../../src/fonts/assets');
+const fonts = join(here, '../../../../bloom-language/assets/fonts');
 const serial = process.env.ANDROID_SERIAL;
 if (!serial) throw new Error('name an emulator in ANDROID_SERIAL (never a phone in use)');
 const adbPath = process.env.ADB ?? 'adb';

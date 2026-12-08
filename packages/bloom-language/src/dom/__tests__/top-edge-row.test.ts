@@ -6,7 +6,7 @@ import {
   PROGRESSIVE_EDGE_STOPS,
   PROGRESSIVE_TOP_EDGE_STOPS,
   PROGRESSIVE_TOP_EDGE_TAIL,
-} from '../../../../../src/design-tokens/progressive-edge';
+} from '../../design-tokens/progressive-edge';
 import { DOM_STRUCTURE } from '../structure.generated';
 import { STYLESHEET } from '../styles.generated';
 

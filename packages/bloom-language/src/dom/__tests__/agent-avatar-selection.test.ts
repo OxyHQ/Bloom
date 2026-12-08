@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 // `AgentAvatarSelection` on the DOM: the character that is also a checkbox. Its role and state, what shows when
 // (the character at rest; its silhouette, and its tick once on, when selecting or revealed), and whose a press is.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { inflateRawSync } from 'node:zlib';
 import {

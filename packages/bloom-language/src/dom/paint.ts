@@ -1,11 +1,11 @@
-import type * as Paint from '@oxy.so/bloom/dom-paints';
+import type * as Paint from './paint-engine.generated';
 import type {
   Theme,
   SurfaceLevel,
   BloomTone,
   AccentTone,
   ButtonResolvedSize,
-} from '@oxy.so/bloom/dom-paints';
+} from './paint-engine.generated';
 
 type Mode = 'light' | 'dark';
 type Style = Parameters<typeof Paint.resolveButtonPalette>[0] | 'glass' | 'glassProminent';

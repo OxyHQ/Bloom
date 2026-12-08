@@ -5,18 +5,20 @@
 //   role's CSS variable, and which of the DOM's node kinds take each built-in environment value
 //   (`ENVIRONMENT_TAKERS`).
 // - `styles.generated.ts`: the stylesheet (`STYLESHEET`, its CSS as a raw template literal, which
-//   the React host injects and the compiler reads for `bloom build`'s `bloom.css`). The theme's
-//   variables, light and dark, from Bloom's
-//   theme engine (`buildScopeVars`, the canonical variables the React path's `BloomProvider`
-//   sets); Bloom's one web material (`surfaceMaterialCss`, the Surface's own rules); and the
-//   paints Bloom's components compute, baked per surface depth (the page, a card on it, a card
-//   on that…) from Bloom's own functions: the surface ladder (`resolveSurfaceLayer`,
+//   the compiler reads for `bloom build`'s `bloom.css`). The theme's variables, light and dark, from
+//   the colour and paint engine (`paint-engine.generated.js`: `buildScopeVars`); the one web material
+//   and the paints the components compute, baked per surface depth (the page, a card on it, a card
+//   on that…) from the same engine: the surface ladder (`resolveSurfaceLayer`,
 //   `resolveSurfaceMaterial`), the button palettes (`resolveButtonPalette`), the switch's
 //   (`resolveBloomColors`, `resolveSwitchOffPaint`); then the nodes' rules (`nodes.css`).
 //   A part only some pages need is wrapped in `/*needs:a,b*/ … /*end*/`: the DOM build keeps
 //   it when every name it needs is a string the page's bundle holds (a button style, a tone).
+// - `text-field.generated.ts`, `structure.generated.ts` and the compiler's `preset_pages.generated.rs`.
 //
-// Bloom's modules import `react-native`; it is react-native-web here (`--preload`), as on the web.
+// The colour and paint engine (`paint-engine.generated.js`), the Markdown parsers (`markdown-parser.generated.js`) and the glyphs
+// (`glyphs.generated.ts`, `icons.generated.ts`) were bundled from the React kit, which is gone: they are the runtime's own files now,
+// read here and edited in place. So are the few values the kit computed that the engine does not hold (`inputs.json`: the motion
+// tokens as CSS plays them, the web material's rules, the English words of a text field).
 //
 //   bun run generate:dom [--check]   (in packages/bloom-language)
 import {
@@ -26,11 +28,11 @@ import {
   bottomEdgeEndRules,
   progressiveBottomEdgeMask,
   progressiveTopEdgeMask,
-} from '../../../../src/design-tokens/progressive-edge';
-import { toolbarDockRules } from '../../../../src/design-tokens/toolbar-dock';
-import { topInsetRules } from '../../../../src/design-tokens/top-edge-inset';
-import { topEdgeScrollRules } from '../../../../src/design-tokens/top-edge-scroll';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+} from '../../src/design-tokens/progressive-edge';
+import { toolbarDockRules } from '../../src/design-tokens/toolbar-dock';
+import { topInsetRules } from '../../src/design-tokens/top-edge-inset';
+import { topEdgeScrollRules } from '../../src/design-tokens/top-edge-scroll';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { minify } from './minify';
 import { VARIANT_PROPERTIES } from '../../src/dom/variant-properties';
@@ -42,38 +44,48 @@ const out = join(here, '../../src/dom');
 const spec = JSON.parse(
   readFileSync(join(bloom, 'packages/bloom-language/spec/language.json'), 'utf8'),
 );
-const src = (path: string) => import(join(bloom, 'src', path));
-const { buildScopeVars } = await src('theme/color-scope/style-builder.ts');
-const { buildTheme } = await src('theme/build-theme.ts');
+// The colour and paint engine: the runtime's own bundle (`theme.ts` solves a preset or a seed with it where the page runs).
+const engine = await import('../../src/dom/paint-engine.generated.js');
+const {
+  buildScopeVars,
+  buildTheme,
+  resolveSurfaceLayer,
+  resolveSurfaceMaterial,
+  compositeOnto,
+  resolveSurfaceOptics,
+  surfaceOpticsVars,
+  translucentTint,
+  resolveButtonPalette,
+  resolveButtonGeometry,
+  resolveButtonRamps,
+  BUTTON_SHADOW,
+  resolveBloomColors,
+  resolveSwitchOffPaint,
+  filterColor,
+  parseLook,
+  resolveAccentColors,
+  buttonMenuTint,
+  tintedMenuSurface,
+  resolveMenuPalette,
+  fontFamilies,
+  parseRgba,
+  APP_COLOR_NAMES,
+  paintDeclarations,
+  textField,
+} = engine;
 const { domStyleParts, modeRules, scopedModes, LIGHT, DARK, ROOT, AUTO_DARK_ROOT, DARK_ROOT } =
   await import('../../src/dom/paint');
-const { resolveSurfaceLayer } = await src('surface/use-surface-layer.ts');
-const { resolveSurfaceMaterial } = await src('surface/resolve-surface-material.ts');
-const { compositeOnto, resolveSurfaceOptics, surfaceOpticsVars, translucentTint } =
-  await src('surface/shared.ts');
+const inputs = JSON.parse(readFileSync(join(here, 'inputs.json'), 'utf8')) as {
+  readonly motion: Record<string, { readonly duration: number; readonly easing: string }>;
+  readonly material: string;
+  readonly words: Record<string, string>;
+};
+/** The titles of the scale (`large-title`, `display-*`, `title-1` to `title-3`) are set in the display face. */
+const isDisplayVariant = (variant: string): boolean =>
+  variant.startsWith('large-title-') ||
+  variant.startsWith('display-') ||
+  /^title-[123]-/.test(variant);
 
-const { resolveButtonPalette, resolveButtonGeometry, resolveButtonRamps, BUTTON_SHADOW } =
-  await src('button/shared.ts');
-const { resolveBloomColors } = await src('appearance/colors.ts');
-const { resolveSwitchOffPaint } = await src('switch/paint.ts');
-const { filterColor, parseLook } = await src('surface/filter-color.ts');
-const { resolveAccentColors } = await src('theme/accent-colors.ts');
-const { buttonMenuTint } = await src('floating/menu-trigger-tint.ts');
-const { tintedMenuSurface } = await src('floating/menu-surface-tint.ts');
-const { resolveMenuPalette } = await src('floating/menu-palette.ts');
-const { fontFamilies } = await src('fonts/tokens.ts');
-const { MOTION } = await src('motion/tokens.ts');
-const { cssCurve, timingOf } = await src('motion/timing.ts');
-const { isDisplayVariant } = await src('typography/Typography.tsx');
-const { parseRgba } = await src('theme/color-utils.ts');
-const { APP_COLOR_NAMES } = await src('theme/color-presets.ts');
-
-const textField = await src('text-field/shared.ts');
-const { TEXT_FIELD_MESSAGES } = await src('text-field/messages.ts');
-const { SEARCH_MESSAGES } = await src('search/messages.ts');
-const { COMMON_MESSAGES } = await src('locale/common-messages.ts');
-
-const { paintDeclarations } = await src('theme/paint.ts');
 const paintEngine = {
   resolveSurfaceLayer,
   resolveSurfaceMaterial,
@@ -98,7 +110,6 @@ const paintEngine = {
   paintDeclarations,
   textField,
 };
-const { surfaceMaterialCss } = await src('surface/web-material.ts');
 const scale = (name: string) =>
   // A rung named by its own value (`"6": 6`) is the number the modifier reads anyway: left out.
   Object.fromEntries(
@@ -214,13 +225,8 @@ const tokens = {
   anchor: scale('anchor'),
   duration: scale('duration'),
   // Each motion token as CSS plays it: its length in ms and one curve (a cubic-bezier, or a spring's closed form
-  // sampled as `linear()` points), the same numbers Reanimated's CSS engine takes on native (`motion/timing.ts`).
-  motion: Object.fromEntries(
-    Object.entries(MOTION).map(([name, motion]) => {
-      const timing = timingOf(motion as never);
-      return [name, { duration: timing.duration, easing: cssCurve(timing.curve) }];
-    }),
-  ),
+  // sampled as `linear()` points), the same numbers the native backends take (`inputs.json`).
+  motion: inputs.motion,
   colors,
 };
 // The node kinds the DOM draws (`src/dom/nodes.ts`), by their constructors in the spec.
@@ -281,25 +287,6 @@ const vars = (mode: 'light' | 'dark') =>
     ),
   ) as Record<string, string>;
 
-// The glyphs the runtime draws, from Bloom's own icon components (`icons/remix`).
-const GLYPHS: Record<string, string> = {
-  chevronRight: 'RiArrowRightSLine',
-  info: 'RiInformationLine',
-  tip: 'RiLightbulbLine',
-  warning: 'RiAlertLine',
-  error: 'RiForbidLine',
-  apology: 'RiEmotionUnhappyLine',
-};
-// Bloom's icons are one path each (`createSinglePathSVG`), read from their source.
-const glyphs: Record<string, string> = {};
-for (const [name, component] of Object.entries(GLYPHS)) {
-  const source = readFileSync(join(bloom, 'src/icons/remix', `${component}.tsx`), 'utf8');
-  const path = source.match(/path:\s*'([^']+)'/)?.[1];
-  if (!path) throw new Error(`${component}: no single path`);
-  glyphs[name] = path;
-}
-const icons = `// Generated by scripts/dom/generate.ts from Bloom's icon components. Do not edit.\n/** Each glyph's path, in a 24-unit viewBox. */\nexport const GLYPHS: Readonly<Record<string, string>> = ${JSON.stringify(glyphs)};\n`;
-
 const domPaintSpec = Object.fromEntries(
   ['buttonStyle', 'tone', 'controlSize'].map((key) => [key, spec.enums[key]]),
 );
@@ -327,7 +314,7 @@ const componentRules = (structureOnly = false) =>
     // A top toolbar docks with the row pinned under it (its fill and its edge effect), a page that pins a row (the runtime's `bl-dock-mark`).
     `/*needs:bl-dock-mark*/${minify(toolbarDockRules())}/*end*/`,
     // Bloom's one web material: a surface's tint over its backdrop, frosted, with its edge light.
-    minify(surfaceMaterialCss('.bl-material', 'var(--bl-fill)')),
+    minify(inputs.material),
     // Baked in the flow, as Bloom bakes it: the body is the tint over the backdrop filtered, and
     // the edge light the same layer brightened, with no backdrop filter to run every frame. A
     // floating material (`bl-live`, over content that moves) keeps the live filter, and so does what
@@ -418,41 +405,6 @@ const pageRules = [
 ].join('\n');
 const css = scopedModes(pageRules, ':root');
 
-// Every glyph of Bloom's set that is one path (`createSinglePathSVG`), one export each, so a page
-// carries the glyphs it draws: `Icon(.edit)` imports `RiEditLine` from here on the DOM.
-const glyphExports: string[] = [];
-for (const file of readdirSync(join(bloom, 'src/icons/remix')).sort()) {
-  if (!file.endsWith('.tsx')) continue;
-  const source = readFileSync(join(bloom, 'src/icons/remix', file), 'utf8');
-  const name = file.slice(0, -4);
-  const path = source.match(/createSinglePathSVG\(\{\s*path:\s*'([^']+)'/)?.[1];
-  if (path) glyphExports.push(`export const ${name} = ${JSON.stringify(path)};`);
-}
-// Social glyphs: a single path or several, the same viewBox and fill for each subpath.
-const glyphStyles: Record<string, [number, number, string, string]> = {};
-for (const file of readdirSync(join(bloom, 'src/icons/social')).sort()) {
-  if (!file.endsWith('.tsx')) continue;
-  const source = readFileSync(join(bloom, 'src/icons/social', file), 'utf8');
-  const single = source.match(/createSinglePathSVG\(\{\s*path:\s*'([^']+)'/)?.[1];
-  if (single) {
-    glyphExports.push(`export const ${file.slice(0, -4)} = ${JSON.stringify(single)};`);
-    // A glyph that is not a 24-unit fill (the heart is an 18-unit outline stroked 1.8 wide) carries its own geometry:
-    // the path alone would draw it small and filled.
-    const viewBox = Number(source.match(/viewBox:\s*'0 0 (\d+) \1'/)?.[1] ?? 24);
-    const strokeWidth = Number(source.match(/strokeWidth:\s*([\d.]+)/)?.[1] ?? 0);
-    const linecap = source.match(/strokeLinecap:\s*'(\w+)'/)?.[1] ?? 'butt';
-    const linejoin = source.match(/strokeLinejoin:\s*'(\w+)'/)?.[1] ?? 'miter';
-    if (viewBox !== 24 || strokeWidth > 0)
-      glyphStyles[single] = [viewBox, strokeWidth, linecap, linejoin];
-    continue;
-  }
-  const paths = source.match(/createMultiPathSVG\(\{\s*paths:\s*\[([\s\S]*?)\]/)?.[1];
-  if (!paths) continue;
-  const glyph = [...paths.matchAll(/'([^']+)'/g)].map((match) => match[1]).join(' ');
-  if (glyph) glyphExports.push(`export const ${file.slice(0, -4)} = ${JSON.stringify(glyph)};`);
-}
-const glyphFile = `// Generated by scripts/dom/generate.ts from Bloom's icon set (src/icons/remix). Do not edit.\n// Each glyph's path, in a 24-unit viewBox.\n${glyphExports.join('\n')}\n`;
-
 // The stylesheet as a module: `String.raw` keeps the CSS as it is, and bloomc reads it back between
 // the template's quotes, so it holds neither a backtick nor `${`.
 if (/`|\$\{/.test(css)) throw new Error('the stylesheet holds a backtick or `${`');
@@ -465,101 +417,25 @@ const fallbackVars =
     modeRules((root: string) => root, vars),
     fallbackRoot,
   );
-// A text field's and a search's own words (Bloom's English catalogs: `TEXT_FIELD_MESSAGES`,
-// `SEARCH_MESSAGES`, the common "Search").
+// A text field's and a search's own words (English, `inputs.json`).
+const words = inputs.words;
 const textFieldFile = [
   "// Generated by scripts/dom/generate.ts from Bloom's text field and search catalogs. Do not edit.",
   "/** The reveal button's names, the clear button's, and a search's default name (English). */",
   `export const TEXT_FIELD_WORDS = ${JSON.stringify({
-    showPassword: TEXT_FIELD_MESSAGES.en.showPassword,
-    hidePassword: TEXT_FIELD_MESSAGES.en.hidePassword,
-    clearQuery: SEARCH_MESSAGES.en.clearQuery,
-    search: COMMON_MESSAGES.en.search,
-    close: COMMON_MESSAGES.en.close,
+    showPassword: words.showPassword,
+    hidePassword: words.hidePassword,
+    clearQuery: words.clearQuery,
+    search: words.search,
+    close: words.close,
   })} as const;`,
   "/** The words the page's own controls say besides a text field's: a code block's copy button (English). */",
   `export const COMMON_WORDS = ${JSON.stringify({
-    copy: COMMON_MESSAGES.en.copy,
-    copied: COMMON_MESSAGES.en.copied,
+    copy: words.copy,
+    copied: words.copied,
   })} as const;`,
   '',
 ].join('\n');
-
-// Bloom's colour and paint engine, bundled whole for the runtime: a view that names a preset or a seed of its own
-// (`.colorPreset`, `.seed`) is drawn in a palette the engine solves where the page runs, by the very functions
-// this script bakes the stylesheet from (`theme.ts`), so any of the 65 presets or any colour works, and a page
-// that names none carries none of it.
-const engineBundle = await Bun.build({
-  entrypoints: [join(here, 'engine-entry.ts')],
-  target: 'browser',
-  format: 'esm',
-  minify: false,
-  define: { 'process.env.NODE_ENV': '"production"', __DEV__: 'false' },
-  plugins: [
-    {
-      // The engine reads `Platform` and little else of React Native; the web's own is react-native-web.
-      name: 'react-native-web',
-      setup(build) {
-        build.onResolve({ filter: /^react-native$/ }, () => ({
-          path: 'react-native',
-          namespace: 'rn',
-        }));
-        build.onLoad({ filter: /.*/, namespace: 'rn' }, () => ({
-          contents: 'export * from "react-native-web";',
-          loader: 'js',
-        }));
-      },
-    },
-  ],
-});
-if (!engineBundle.success)
-  throw new Error(`the engine did not bundle: ${engineBundle.logs.join('\n')}`);
-const engineFile = `// Generated by scripts/dom/generate.ts from Bloom's colour and paint engine (scripts/dom/engine-entry.ts). Do not edit.\n${(await engineBundle.outputs[0]!.text()).replaceAll(/^\/\/ .*$/gm, '')}`;
-const engineTypes = `// Generated by scripts/dom/generate.ts. Do not edit.\n// The types of paint-engine.generated.js: the module the React host reads.\nexport * from '@oxy.so/bloom/dom-paints';\n`;
-
-// Bloom's Markdown parsers, bundled for `markdown.ts` (the React component's own, no React in them).
-const markdownBundle = await Bun.build({
-  entrypoints: [join(here, 'markdown-entry.ts')],
-  target: 'browser',
-  format: 'esm',
-});
-if (!markdownBundle.success)
-  throw new Error(`the Markdown parsers did not bundle: ${markdownBundle.logs.join('\n')}`);
-const markdownFile = `// Generated by scripts/dom/generate.ts from Bloom's Markdown parsers (scripts/dom/markdown-entry.ts). Do not edit.\n${(await markdownBundle.outputs[0]!.text()).replaceAll(/^\/\/ .*$/gm, '')}`;
-const markdownTypes = `// Generated by scripts/dom/generate.ts. Do not edit.
-// The types of markdown-parser.generated.js: the parsers of Bloom's \`Markdown\` (src/markdown/types.ts, without React).
-export interface MarkdownInline {
-  readonly type: 'text' | 'code' | 'emphasis' | 'strong' | 'delete' | 'link' | 'break';
-  readonly value?: string;
-  readonly url?: string;
-  readonly label?: string;
-  readonly children?: readonly MarkdownInline[];
-}
-export interface MarkdownListItem {
-  readonly checked?: boolean;
-  readonly children: readonly MarkdownBlock[];
-}
-export interface MarkdownBlock {
-  readonly type: 'heading' | 'paragraph' | 'code' | 'quote' | 'list' | 'rule' | 'table';
-  readonly level?: number;
-  readonly text?: string;
-  readonly language?: string;
-  readonly code?: string;
-  readonly children?: readonly MarkdownBlock[];
-  readonly ordered?: boolean;
-  readonly start?: number;
-  readonly items?: readonly MarkdownListItem[];
-  readonly align?: readonly (string | undefined)[];
-  readonly header?: readonly string[];
-  readonly rows?: readonly (readonly string[])[];
-}
-export interface MarkdownSegment {
-  readonly source: string;
-  readonly block: MarkdownBlock;
-}
-export function parseMarkdown(text: string, previous?: readonly MarkdownSegment[]): MarkdownSegment[];
-export function parseInline(source: string, streaming?: boolean): MarkdownInline[];
-`;
 
 // What a page paints before any script runs, for a preset `App(colorPreset:)` names: the page's background and text in each scheme (`bloomc`'s site, the Android splash).
 const hex = (color: string) => {
@@ -581,22 +457,13 @@ ${(APP_COLOR_NAMES as string[])
 `;
 
 const outputs: [string, string][] = [
-  [join(out, 'markdown-parser.generated.js'), markdownFile],
-  [join(out, 'markdown-parser.generated.d.ts'), markdownTypes],
   [join(out, 'text-field.generated.ts'), textFieldFile],
-  [join(out, 'glyphs.generated.ts'), glyphFile],
   [join(out, 'tokens.generated.ts'), ts],
-  [
-    join(out, 'icons.generated.ts'),
-    `${icons}/** The glyphs that are not a 24-unit fill, by path: [viewBox, stroke width, linecap, linejoin] (the own icons: the heart is an 18-unit outline stroked 1.8 wide). */\nexport const GLYPH_STYLES: Readonly<Record<string, readonly [number, number, string, string]>> = ${JSON.stringify(glyphStyles)};\n`,
-  ],
   [join(out, 'styles.generated.ts'), styles],
-  [join(out, 'paint-engine.generated.js'), engineFile],
   [
     join(bloom, 'packages/bloom-language-compiler/crates/lang/src/preset_pages.generated.rs'),
     presetPages,
   ],
-  [join(out, 'paint-engine.generated.d.ts'), engineTypes],
   [
     join(out, 'structure.generated.ts'),
     `// Generated by scripts/dom/generate.ts. Do not edit.\nexport const FALLBACK_TOKENS = ${JSON.stringify(fallbackVars)};\nexport const DOM_PAINT_SPEC = ${JSON.stringify(domPaintSpec)} as const;\nexport const DOM_STRUCTURE = ${JSON.stringify(

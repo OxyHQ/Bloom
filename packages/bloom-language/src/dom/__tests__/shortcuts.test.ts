@@ -2,7 +2,6 @@
 // `.keyboardShortcut(…)` on the DOM (`shortcuts.ts`): the key and its exact modifiers, `.command` as Cmd or Ctrl by platform, text fields,
 // a disabled or inert view, where a shortcut lives and dies with its view, and the one listener. Chromium drives the same checks against
 // a real page (`crates/bloomc/scripts/command-palette-chrome.mjs`).
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { root } from '../reactive';
 import { keyboardShortcut, shortcutState } from '../shortcuts';

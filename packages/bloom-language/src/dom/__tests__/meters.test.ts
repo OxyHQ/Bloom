@@ -2,7 +2,6 @@
 // `StatBar`, `SplitBar`, `Sparkline` and `CappedChipRow` on the DOM (Mention's G11): what each draws, how it
 // answers its modifiers, and the line fitting of the capped row (jsdom has no layout, so the pills' widths are
 // given).
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import {
   $signal,

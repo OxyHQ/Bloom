@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 // `.link(href)` on the DOM: a real `<a href>` around the view, which the browser opens, copies and shows; the view's
 // own `.onPress` takes a plain click in place of the opening, and the clicks the browser keeps stay the browser's.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import {
   $r,

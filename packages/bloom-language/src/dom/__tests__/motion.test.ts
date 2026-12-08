@@ -2,7 +2,6 @@
 // `.animation(motion)`, `.animatesColors()` and `.delay()` on the DOM: the scope in CSS custom properties (the rules that play
 // them are `nodes.css`'s, held by a real browser in the PR that added them), its gate for `.animation(motion, value:)`, and the
 // theme switch that is at once.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { $r, $signal, m$animatesColors, m$animation, m$delay, mount, Text, VStack } from '../index';
 import { motion } from '../tokens.generated';

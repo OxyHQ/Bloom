@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 // The chrome a whole app asks of the DOM: the tab bar's style, a screen that takes the bar's place, a pushed screen that draws no Back,
 // the title's visual and layout, and an offset.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import {
   $r,

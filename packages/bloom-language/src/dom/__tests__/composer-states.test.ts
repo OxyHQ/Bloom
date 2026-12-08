@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 // The pill composer's states (`ui/ComposerStates.kt`): the tile row, the suggestion rows and the recording row, as a `Composer`'s options draw them,
 // and the screen-focus effect of a screen.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { $r, $screenFocus, $signal, Composer, mount } from '../index';
 import {

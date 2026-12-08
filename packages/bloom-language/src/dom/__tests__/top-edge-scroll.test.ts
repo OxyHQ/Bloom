@@ -1,12 +1,11 @@
 /** @jest-environment jsdom */
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
-import { TOOLBAR_DOCK_LEAD } from '../../../../../src/design-tokens/toolbar-dock';
+import { TOOLBAR_DOCK_LEAD } from '../../design-tokens/toolbar-dock';
 import {
   EDGE_SCROLL_LINKED,
   TOP_EDGE_SCROLL,
   topEdgeScrollRules,
-} from '../../../../../src/design-tokens/top-edge-scroll';
+} from '../../design-tokens/top-edge-scroll';
 import {
   ScrollView,
   Text,

@@ -138,7 +138,7 @@ fn the_chat_toolbar_glyphs_are_named_in_a_program() {
     assert!(text.contains("Icons.moreVertical"), "{text}");
 }
 
-/// Every tab icon of the set that has a filled form in Bloom's icon sources selects as it: the bar swaps a tab's outline for the fill when
+/// Every tab icon of the set that has a filled form in Bloom's glyph set selects as it: the bar swaps a tab's outline for the fill when
 /// it comes to the front (ChatGPT's does, for all three of its tabs), so a glyph with a Remix `Fill` twin must not map to itself. The few
 /// that do are controls, not tabs (a plus, a check, a chevron, a cross, a microphone), where an outline is the right selected form too.
 #[test]
@@ -146,7 +146,9 @@ fn every_tab_glyph_with_a_filled_twin_selects_as_it() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let icons =
         std::fs::read_to_string(root.join("runtime/android/so/oxy/bloom/ui/Icons.kt")).expect("Icons.kt");
-    let remix = root.join("../../../../src/icons/remix");
+    // Bloom's glyph set as the DOM runtime holds it: one export per glyph (`RiHome4Fill`).
+    let glyphs = std::fs::read_to_string(root.join("../../../bloom-language/src/dom/glyphs.generated.ts"))
+        .expect("glyphs.generated.ts");
     let controls = ["add", "arrowDownS", "check", "closeCircle", "mic2", "micOff", "verifiedBadgeLine"];
     let mut plain = Vec::new();
     for line in icons.lines() {
@@ -163,7 +165,7 @@ fn every_tab_glyph_with_a_filled_twin_selects_as_it() {
             .enumerate()
             .map(|(i, c)| if i == 0 { c.to_ascii_uppercase() } else { c })
             .collect();
-        if remix.join(format!("Ri{base}Fill.tsx")).is_file() {
+        if glyphs.contains(&format!("export const Ri{base}Fill = ")) {
             plain.push(name.to_string());
         }
     }

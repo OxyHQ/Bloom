@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 // `VirtualList` and `Submenu` on the DOM: the rows a list keeps and when it asks for more, and the menu level a
 // submenu opens in place of the menu's rows.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import {
   $signal,

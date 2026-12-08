@@ -599,7 +599,7 @@ fn copy_sources(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// One of Bloom's faces: its family, its file in `src/fonts/assets/`, the names a file the app packs may have for it
+/// One of Bloom's faces: its family, its file in `packages/bloom-language/assets/fonts/`, the names a file the app packs may have for it
 /// (`App(fonts:)`, by its name without the extension) and its weights.
 struct Face {
     family: &'static str,
@@ -616,21 +616,21 @@ const FACES: &[Face] = &[
     Face {
         family: "Inter",
         file: "InterVariable.woff2",
-        bytes: include_bytes!("../../../../../src/fonts/assets/InterVariable.woff2"),
+        bytes: include_bytes!("../../../../bloom-language/assets/fonts/InterVariable.woff2"),
         packed: &["InterVariable", "Inter"],
         weight: "100 900",
     },
     Face {
         family: "BlomusModernus",
         file: "BlomusModernus-Regular.woff2",
-        bytes: include_bytes!("../../../../../src/fonts/assets/BlomusModernus-Regular.woff2"),
+        bytes: include_bytes!("../../../../bloom-language/assets/fonts/BlomusModernus-Regular.woff2"),
         packed: &["BlomusModernus-Regular"],
         weight: "400",
     },
     Face {
         family: "BlomusModernus",
         file: "BlomusModernus-Bold.woff2",
-        bytes: include_bytes!("../../../../../src/fonts/assets/BlomusModernus-Bold.woff2"),
+        bytes: include_bytes!("../../../../bloom-language/assets/fonts/BlomusModernus-Bold.woff2"),
         packed: &["BlomusModernus-Bold"],
         weight: "700",
     },

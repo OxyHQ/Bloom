@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 // `Video` and the pool under `VideoPlayer` on the DOM (Mention's G15): one decoder by default (a player that starts takes the decoder of the one that
 // played least recently), the position kept, the poster until it plays, `.muted` / `.loops` as the player's, and `.autoplay` as an observer.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import {
   $signal,

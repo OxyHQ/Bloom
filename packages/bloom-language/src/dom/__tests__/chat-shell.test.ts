@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { $signal, AiChatShell, m$navOpen, mount } from '../index';
 import { onCleanup } from '../reactive';

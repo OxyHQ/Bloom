@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 // `ActivityHeatmap` on the DOM (`activity-heatmap.ts`): the grid of weeks Bloom's React heatmap draws, in UTC, ending on `endDate`, a day a cell coloured by
 // the thresholds its count meets.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import {
   ActivityHeatmap,

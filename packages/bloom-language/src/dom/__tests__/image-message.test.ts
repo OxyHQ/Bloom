@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 // ImageMessage on the DOM: the geometry of `message-media/shared.ts` (the same as the Compose runtime's), the album's cells, and how a bubble
 // sets the media's corners.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { albumLayout, albumRows, fitMedia } from '../chat';
 import { ImageMessage, m$mediaFit, MessageBubble, mount } from '../index';

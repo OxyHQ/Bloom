@@ -1826,7 +1826,7 @@
     "generate:reference": "node scripts/generate-reference.mjs",
     "check:docs": "node scripts/check-doc-examples.mjs",
     "verify:bundle": "node scripts/verify-bundle.mjs",
-    "generate:dom": "bun --preload ./scripts/dom/react-native-web.ts scripts/dom/generate.ts"
+    "generate:dom": "bun scripts/dom/generate.ts"
   },
   "peerDependencies": {
     "@expo/ui": ">=58.0.0",

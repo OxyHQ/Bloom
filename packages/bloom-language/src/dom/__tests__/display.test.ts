@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 // The display and chat nodes on the DOM: what each draws (a golden of its markup, so a change to a node's
 // structure is a change to a file a reviewer reads), and how it answers its own modifiers and its state.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { inflateRawSync } from 'node:zlib';
 import { setBavInflater } from '../agent-avatar-bav';

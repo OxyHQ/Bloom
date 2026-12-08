@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
 // Concentric corners in the DOM (`concentric.ts`): the kit's formula, from the views' declared geometry, drawn once the view is in the page.
-import { resolveConcentricCorners } from '../../../../../src/concentric/geometry';
 import { resolveCorners } from '../concentric';
 import { VStack, m$border, m$corner, m$padding, mount } from '../index';
 
@@ -8,14 +7,15 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('the formula', () => {
   it("is the kit's: each corner less the smaller adjacent gap, clamped at zero, a pill kept", () => {
-    const cases: [number, [number, number, number, number]][] = [
-      [24, [8, 8, 8, 8]],
-      [24, [4, 12, 30, 0]],
-      [12, [16, 16, 16, 16]],
-      [9999, [8, 8, 8, 8]],
-      [20, [0, 0, 0, 0]],
+    // [radius, gaps (top, right, bottom, left), corners (top left, top right, bottom right, bottom left)]: the React kit's `resolveConcentricCorners` gave these.
+    const cases: [number, [number, number, number, number], [number, number, number, number]][] = [
+      [24, [8, 8, 8, 8], [16, 16, 16, 16]],
+      [24, [4, 12, 30, 0], [24, 20, 12, 24]],
+      [12, [16, 16, 16, 16], [0, 0, 0, 0]],
+      [9999, [8, 8, 8, 8], [9999, 9999, 9999, 9999]],
+      [20, [0, 0, 0, 0], [20, 20, 20, 20]],
     ];
-    for (const [radius, [top, right, bottom, left]] of cases) {
+    for (const [radius, [top, right, bottom, left], [tl, tr, br, bl]] of cases) {
       const corners = {
         topLeft: radius,
         topRight: radius,
@@ -23,7 +23,12 @@ describe('the formula', () => {
         bottomLeft: radius,
       };
       const gap = { top, right, bottom, left };
-      expect(resolveCorners(corners, gap)).toEqual(resolveConcentricCorners(corners, gap));
+      expect(resolveCorners(corners, gap)).toEqual({
+        topLeft: tl,
+        topRight: tr,
+        bottomRight: br,
+        bottomLeft: bl,
+      });
     }
   });
 });

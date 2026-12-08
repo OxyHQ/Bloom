@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 // `AgentAvatar` on the DOM: the look its character names, and the motion it plays: the idle loop, the keys that
 // play the reaction and the work clip, and when it holds still (portrait, paused, off screen, reduced motion).
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { inflateRawSync } from 'node:zlib';
 import {

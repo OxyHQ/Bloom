@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 // The compact window's REVEAL drawer, the one both Mention (BloomUI's `AppShell(drawer: .reveal)`) and Gemies (`AiChatShell` itself) draw: the sidebar waits under the page, the
 // page slides aside by the sidebar's width as a card (200 ms, ease-out), and what is left of it is the scrim that closes it. ONE implementation: `AiChatShell` (`chat-shell.ts`) and the
@@ -356,7 +355,7 @@ describe('the rules that draw the reveal (nodes.css, and the tables the compiler
 
   it("keeps the page's top inset while the drawer is open (the title does not jump), and the card's gap from 768", () => {
     const { topInsetRules } =
-      require('../../../../../src/design-tokens/top-edge-inset') as typeof import('../../../../../src/design-tokens/top-edge-inset');
+      require('../../design-tokens/top-edge-inset') as typeof import('../../design-tokens/top-edge-inset');
     const text = topInsetRules();
     expect(text).toContain('.bl-chat-pane{--bl-top-inset:var(--bl-safe-top)}');
     // no rule of the inset names `data-open`: the same inset shut and open

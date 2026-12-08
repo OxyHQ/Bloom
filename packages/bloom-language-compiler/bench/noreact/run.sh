@@ -27,7 +27,7 @@ export NODE_PATH="$bloom_checkout/node_modules"
 rm -rf "$out/dom" && cp -r "$here/app/.bloom/dist/web" "$out/dom"
 # The bench package installs no Bloom: the face comes from the checkout, as the React path's does.
 if [ ! -f "$out/dom/InterVariable.woff2" ]; then
-  cp "$bloom_checkout/src/fonts/assets/InterVariable.woff2" "$out/dom/"
+  cp "$bloom_checkout/packages/bloom-language/assets/fonts/InterVariable.woff2" "$out/dom/"
   { echo "@font-face{font-family:Inter;src:url(InterVariable.woff2) format('woff2');font-weight:100 900;font-display:swap}"; cat "$out/dom/bloom.css"; } > "$out/dom/bloom.css.tmp"
   mv "$out/dom/bloom.css.tmp" "$out/dom/bloom.css"
 fi

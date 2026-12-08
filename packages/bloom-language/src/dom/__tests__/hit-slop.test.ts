@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 // `.hitSlop` on the DOM (Mention's gaps): a press that reaches past a view's bounds, per physical side, laid on
 // a pseudo-element so layout and paint stay as they were.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { m$hitSlop, m$onPress, mount, Text, VStack } from '../index';
 

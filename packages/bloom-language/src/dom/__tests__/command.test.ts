@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 // `Command` on the DOM (`command.ts`): the palette's search, its listbox and its keys, read from the document. Chromium draws the
 // real thing (the layer over the page, focus, the backdrop) in `crates/bloomc/scripts/command-palette-chrome.mjs`.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { Command, CommandGroup, CommandItem, type CommandRecord } from '../command';
 import {

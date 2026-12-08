@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 // A navigator for each panel (`docs/panel-navigation.mdx`): two panels of a window navigate apart, each with its own history, Back, Forward and scroll places; the address
 // bar is the active panel's alone; a history is plain data a host saves and restores.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { HStack, installRoutes, m$title, mount, ScrollView, Text, VStack } from '../index';
 import {

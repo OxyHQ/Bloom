@@ -6,7 +6,7 @@
 //   BLOOM=path/to/bloom CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
 //     node crates/bloomc/scripts/web-fonts-chrome.mjs
 //
-// Not part of `cargo test`: it needs Chrome. The files are the faces Bloom ships (`src/fonts/assets`).
+// Not part of `cargo test`: it needs Chrome. The files are the faces Bloom ships (`packages/bloom-language/assets/fonts`).
 import { execFile, spawnSync } from 'node:child_process';
 import {
   copyFileSync,
@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { decode } from '../../../scripts/visual-parity/png.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const faces = join(here, '../../../../../src/fonts/assets');
+const faces = join(here, '../../../../bloom-language/assets/fonts');
 const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const bloom = process.env.BLOOM ?? 'bloom';
 const run = promisify(execFile);

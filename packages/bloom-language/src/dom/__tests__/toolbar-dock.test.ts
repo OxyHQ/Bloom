@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,7 +12,7 @@ import {
   TOOLBAR_DOCK_TIMELINE,
   dockProgress,
   toolbarDockRules,
-} from '../../../../../src/design-tokens/toolbar-dock';
+} from '../../design-tokens/toolbar-dock';
 import { DOCK_MARK, DOCK_TIMELINE, SCROLL_LINKED as RUNTIME_SCROLL_LINKED } from '../dock';
 import {
   $signal,

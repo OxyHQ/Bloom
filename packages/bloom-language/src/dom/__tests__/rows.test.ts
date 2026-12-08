@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
 // `IconCircle`, `ButtonGroup` and `ListItem` on the DOM (Mention's G15).
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import {
   Button,

@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
 // A colour token at an opacity (`"primary/10"`): the role's colour at that share (`color-mix` over nothing), as Android paints it; a token alone, and an unknown word, as before.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { color, m$background, mount, Text, VStack } from '../index';
 

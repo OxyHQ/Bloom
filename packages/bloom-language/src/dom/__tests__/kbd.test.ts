@@ -1,6 +1,5 @@
 /** @jest-environment jsdom */
 // `Kbd` on the DOM: a shortcut's hint, each chord on a pill, written as the platform writes it.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { $r, $signal, Kbd, m$size, mount } from '../index';
 

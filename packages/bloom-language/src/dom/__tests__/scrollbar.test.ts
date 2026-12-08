@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 // The DOM's scrollbar is the platform's own, themed by CSS alone (page.css): every scroller gets a thin bar in the theme's faint
 // text colour, the `.scrollbar` modifier is one attribute the stylesheet reads, and no script measures or draws a bar.
-jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
 import { ScrollArea, VirtualList, m$scrollbar, mount } from '../index';
 import { STYLESHEET } from '../styles.generated';

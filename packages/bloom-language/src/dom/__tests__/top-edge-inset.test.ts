@@ -9,7 +9,7 @@ import {
   TOP_INSET,
   topInsetAfterGap,
   topInsetRules,
-} from '../../../../../src/design-tokens/top-edge-inset';
+} from '../../design-tokens/top-edge-inset';
 import { $signal, m$safeArea, TopToolbar } from '../index';
 import { DOM_STRUCTURE } from '../structure.generated';
 import { STYLESHEET } from '../styles.generated';
