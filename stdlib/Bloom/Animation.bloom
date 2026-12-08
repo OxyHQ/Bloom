@@ -64,3 +64,66 @@ extension Animation {
     Animation(duration: self.duration, curve: self.curve, wait: milliseconds)
   }
 }
+
+/// One keyframe of a track (SwiftUI's `LinearKeyframe`, `CubicKeyframe`): the `value` the track reaches, over `duration`
+/// milliseconds from the keyframe before it, on the cubic-bezier `curve`.
+public struct Keyframe: Equatable {
+  public let value: Double
+  public let duration: Double
+  public let curve: [Double]
+}
+
+extension Keyframe {
+  /// To `value` at an even pace over `duration` milliseconds (SwiftUI's `LinearKeyframe`).
+  public static func linear(_ value: Double, duration: Double) -> Keyframe {
+    Keyframe(value: value, duration: duration, curve: [0.0, 0.0, 1.0, 1.0])
+  }
+
+  /// To `value` over `duration` milliseconds on the cubic-bezier `(x1, y1)`, `(x2, y2)`.
+  public static func timingCurve(
+    _ value: Double,
+    _ x1: Double,
+    _ y1: Double,
+    _ x2: Double,
+    _ y2: Double,
+    duration: Double,
+  ) -> Keyframe {
+    Keyframe(value: value, duration: duration, curve: [x1, y1, x2, y2])
+  }
+}
+
+/// What `.keyframes(_:_:)` plays (SwiftUI's `KeyframeTrack` of a `keyframeAnimator`): one property of the view, from
+/// `from` through each keyframe in turn, each time the trigger changes to a truthy value; the view's own value after.
+/// `property` is `opacity`, `x` and `y` (points, its offset), `scale`, `rotation` (degrees) or `maskX` (where its
+/// `.mask()` sits in the room the mask leaves, 0 to 100 %, CSS's `mask-position`).
+public struct KeyframeTrack: Equatable {
+  public let property: String
+  public let from: Double
+  public let keyframes: [Keyframe]
+}
+
+extension KeyframeTrack {
+  public static func opacity(from: Double, _ keyframes: [Keyframe]) -> KeyframeTrack {
+    KeyframeTrack(property: "opacity", from: from, keyframes: keyframes)
+  }
+
+  public static func x(from: Double, _ keyframes: [Keyframe]) -> KeyframeTrack {
+    KeyframeTrack(property: "x", from: from, keyframes: keyframes)
+  }
+
+  public static func y(from: Double, _ keyframes: [Keyframe]) -> KeyframeTrack {
+    KeyframeTrack(property: "y", from: from, keyframes: keyframes)
+  }
+
+  public static func scale(from: Double, _ keyframes: [Keyframe]) -> KeyframeTrack {
+    KeyframeTrack(property: "scale", from: from, keyframes: keyframes)
+  }
+
+  public static func rotation(from: Double, _ keyframes: [Keyframe]) -> KeyframeTrack {
+    KeyframeTrack(property: "rotation", from: from, keyframes: keyframes)
+  }
+
+  public static func maskX(from: Double, _ keyframes: [Keyframe]) -> KeyframeTrack {
+    KeyframeTrack(property: "maskX", from: from, keyframes: keyframes)
+  }
+}

@@ -565,6 +565,36 @@ A timing: `duration` milliseconds over the cubic-bezier `curve` (`[x1, y1, x2, y
 - `static func ease(duration: Double) -> Animation`: CSS's `ease` (`cubic-bezier(0.25, 0.1, 0.25, 1)`), for `duration` milliseconds.
 - `func delay(_ milliseconds: Double) -> Animation`: The same timing, starting `milliseconds` later (SwiftUI's `delay(_:)`).
 
+### `struct Keyframe: Equatable`
+
+One keyframe of a track (SwiftUI's `LinearKeyframe`, `CubicKeyframe`): the `value` the track reaches, over `duration` milliseconds from the keyframe before it, on the cubic-bezier `curve`.
+
+- `let value: Double`
+- `let duration: Double`
+- `let curve: [Double]`
+
+### `extension Keyframe`
+
+- `static func linear(_ value: Double, duration: Double) -> Keyframe`: To `value` at an even pace over `duration` milliseconds (SwiftUI's `LinearKeyframe`).
+- `static func timingCurve(_ value: Double, _ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double, duration: Double) -> Keyframe`: To `value` over `duration` milliseconds on the cubic-bezier `(x1, y1)`, `(x2, y2)`.
+
+### `struct KeyframeTrack: Equatable`
+
+What `.keyframes(_:_:)` plays (SwiftUI's `KeyframeTrack` of a `keyframeAnimator`): one property of the view, from `from` through each keyframe in turn, each time the trigger changes to a truthy value; the view's own value after. `property` is `opacity`, `x` and `y` (points, its offset), `scale`, `rotation` (degrees) or `maskX` (where its `.mask()` sits in the room the mask leaves, 0 to 100 %, CSS's `mask-position`).
+
+- `let property: String`
+- `let from: Double`
+- `let keyframes: [Keyframe]`
+
+### `extension KeyframeTrack`
+
+- `static func opacity(from: Double, _ keyframes: [Keyframe]) -> KeyframeTrack`
+- `static func x(from: Double, _ keyframes: [Keyframe]) -> KeyframeTrack`
+- `static func y(from: Double, _ keyframes: [Keyframe]) -> KeyframeTrack`
+- `static func scale(from: Double, _ keyframes: [Keyframe]) -> KeyframeTrack`
+- `static func rotation(from: Double, _ keyframes: [Keyframe]) -> KeyframeTrack`
+- `static func maskX(from: Double, _ keyframes: [Keyframe]) -> KeyframeTrack`
+
 ## URL
 
 Bloom (I/O): `URL` and its query items.

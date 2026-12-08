@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 // `.onLayout` on the DOM: the frame the runtime measured, handed over as React Native's `LayoutChangeEvent`, once per change.
-import { m$onLayout, mount, Text } from '../index';
+import { m$onLayout, m$onToolbarRoom, mount, Text } from '../index';
 
 test('hands the view’s frame over after each layout that changes it', () => {
   let report: ((width: number, height: number) => void) | undefined;
@@ -30,4 +30,40 @@ test('hands the view’s frame over after each layout that changes it', () => {
   expect(seen).toEqual([171.5, 96]);
   dispose();
   host.remove();
+});
+
+test('a toolbar action’s room is its width and the room between the actions and what leads, less the gap', async () => {
+  (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+    observe() {}
+    disconnect() {}
+  };
+  const row = document.body.appendChild(document.createElement('div'));
+  row.className = 'bl-top-toolbar-row';
+  row.style.columnGap = '8px';
+  const leading = row.appendChild(document.createElement('div'));
+  leading.className = 'bl-top-toolbar-leading';
+  const trailing = row.appendChild(document.createElement('div'));
+  trailing.className = 'bl-top-toolbar-trailing';
+  const box = (n: HTMLElement, left: number, width: number) => {
+    Object.defineProperty(n, 'offsetWidth', { value: width, configurable: true });
+    n.getBoundingClientRect = () => ({ left, right: left + width, width }) as DOMRect;
+  };
+  box(row, 0, 412);
+  box(leading, 16, 96);
+  box(trailing, 230, 166);
+  const seen: (number | undefined)[] = [];
+  const dispose = mount(
+    (() => {
+      const action = m$onToolbarRoom(Text('Ask Alia'), (w) => seen.push(w));
+      box(action as HTMLElement, 230, 78);
+      return action;
+    }) as never,
+    trailing,
+  );
+  await Promise.resolve();
+  await Promise.resolve();
+  // 78 of its own, 230 - 112 between the actions and the leading views, less the 8 of the gap.
+  expect(seen).toEqual([188]);
+  dispose();
+  row.remove();
 });

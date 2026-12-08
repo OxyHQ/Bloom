@@ -2219,6 +2219,12 @@ body:has(> #root > .bl-chat-shell) {
 .bl-alia-light-rotor {
   position: absolute;
 }
+/* Alia's aqua light while a voice is heard (`.aliaVoice()`, `alia-voice.ts`): an SVG over the view that reaches past its edge. */
+.bl-alia-voice {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+}
 
 /* The display nodes (`display.ts`; Kotlin's `ui/Display.kt`): Skeleton, Badge, Chip, EmptyState, Avatar. A tone
    is its solid fill (`--bl-t`), the ink on it (`--bl-t-on`) and its own ink on the page (`--bl-t-text`). */

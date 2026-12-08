@@ -53,7 +53,9 @@ export { Command, CommandGroup, CommandItem, type CommandRecord } from './comman
 export { Item, Menu, Section, Submenu } from './menu';
 export * from './modifiers';
 export { m$mask } from './mask';
-export { m$onLayout, type LayoutChangeEvent } from './geometry';
+export { m$onLayout, m$onToolbarRoom, type LayoutChangeEvent } from './geometry';
+export { keyframesOf, m$keyframes, type KeyframeTrackValue } from './keyframes';
+export { aquaSignal, crestGeometry, lipPath, m$aliaVoice } from './alia-voice';
 export { timingOf, type AnimationValue } from './timing';
 export { m$when } from './variants';
 export { ButtonGroup, IconCircle, ListItem } from './rows';

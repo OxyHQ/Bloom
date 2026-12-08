@@ -1601,10 +1601,11 @@
       "collapsable",
       "avoidsKeyboard",
       "ref",
-      "onLayout"
+      "onLayout",
+      "onToolbarRoom"
     ],
     "hostViews": ["stack", "zstack", "spacer", "emptyView"],
-    "handlers": ["ref", "onLayout"]
+    "handlers": ["ref", "onLayout", "onToolbarRoom"]
   },
   "modifiers": {
     "$comment": "name: parameter types, in order. A trailing ? is optional; padding takes (value) or (edge, value). motionValue: a MotionValue (useMotionValue); scale, offset and rotation take one in place of a token. colors: a list of colours, each a color token (a role, a role at an opacity) or an app colour.",
@@ -1617,6 +1618,7 @@
     "overlay": ["value", "overlayAlignment?"],
     "shadow": ["shadow"],
     "aliaLight": ["corner?", "value?"],
+    "aliaVoice": ["value?", "value?", "value?"],
     "ring": ["ring", "borderWidth?", "space?"],
     "position": ["edges"],
     "offset": ["offset"],
@@ -1705,6 +1707,7 @@
     "multiple": ["value?"],
     "ref": ["value"],
     "onLayout": ["value"],
+    "onToolbarRoom": ["value"],
     "liveRegion": ["liveRegion"],
     "accessibilityHidden": ["value?"],
     "accessibilityElement": ["value"],
@@ -2383,6 +2386,7 @@
     "opacity",
     "shadow",
     "aliaLight",
+    "aliaVoice",
     "glass",
     "blur",
     "mask",
@@ -2411,6 +2415,7 @@
     "testID",
     "ref",
     "onLayout",
+    "onToolbarRoom",
     "badge",
     "id",
     "title",
@@ -2562,6 +2567,7 @@
         "opacity",
         "shadow",
         "aliaLight",
+        "aliaVoice",
         "glass",
         "blur",
         "mask",
@@ -2679,7 +2685,7 @@
         "provider",
         "modifier"
       ],
-      "identity": ["id", "ref", "onLayout"]
+      "identity": ["id", "ref", "onLayout", "onToolbarRoom"]
     }
   },
   "nodes": {
@@ -6087,6 +6093,7 @@
     "active",
     "activeDestination",
     "aliaLight",
+    "aliaVoice",
     "allowsHitTesting",
     "autoResize",
     "autoplay",
@@ -6173,6 +6180,7 @@
     "onError",
     "onHover",
     "onLayout",
+    "onToolbarRoom",
     "onLoad",
     "onLongPress",
     "onPress",

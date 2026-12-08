@@ -101,3 +101,26 @@ fn a_layout_is_read_on_the_dom() {
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     assert!(out.code.contains("m$onLayout(Text(\"b\"), (e) =>"), "{}", out.code);
 }
+
+/// `.keyframes(KeyframeTrack…, trigger)`: one track, each keyframe its own duration and curve; and `.onToolbarRoom`.
+#[test]
+fn a_keyframe_track_and_a_toolbar_room_are_drawn() {
+    let source = r#"public struct Line: View {
+  @State private var resolve = 0
+  @State private var room: Double? = none
+  var body: some View {
+    Text("b")
+      .keyframes(
+        KeyframeTrack.opacity(from: 0.0, [Keyframe.linear(0.55, duration: 130.9), Keyframe.linear(0.22, duration: 392.7), Keyframe.linear(0.0, duration: 246.4)]),
+        resolve,
+      )
+      .onToolbarRoom { width in room = width }
+  }
+}
+"#;
+    let out = build("keyframes", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for call in ["m$keyframes(", "KeyframeTrack$$opacity(", "m$onToolbarRoom("] {
+        assert!(out.code.contains(call), "{call}: {}", out.code);
+    }
+}

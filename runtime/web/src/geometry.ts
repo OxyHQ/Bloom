@@ -43,3 +43,67 @@ export function m$onLayout(
   });
   return e;
 }
+
+/**
+ * `.onToolbarRoom { width in … }`: the widest the toolbar action this view is in can grow before it takes room from the
+ * top toolbar's title or its leading views (Bloom's `useTopToolbarActionWidth`: the action's width, plus the room between
+ * the actions and what leads, less the row's gap), measured by the runtime after each layout that changes it; none outside
+ * a top toolbar's actions. A launcher grows to a phrase as far as that room.
+ */
+export function m$onToolbarRoom(
+  node: Node,
+  handler: Value<((width: number | undefined) => void) | undefined>,
+): BloomElement {
+  const e = node as BloomElement;
+  effect(() => {
+    const call = $v(handler);
+    if (typeof call !== 'function') return;
+    let last: number | undefined | null = null;
+    const report = (width: number | undefined) => {
+      if (width === last) return;
+      last = width;
+      call(width);
+    };
+    // Laid out once the view is in the page: the toolbar it is in is found then.
+    let observer: ResizeObserver | undefined;
+    const measure = () => {
+      const trailing = e.closest<HTMLElement>('.bl-top-toolbar-trailing');
+      const row = trailing?.parentElement;
+      if (!trailing || !row) return report(undefined);
+      let action: HTMLElement = e;
+      while (action.parentElement && action.parentElement !== trailing)
+        action = action.parentElement;
+      const rtl = getComputedStyle(row).direction === 'rtl';
+      const actions = trailing.getBoundingClientRect();
+      const box = action.getBoundingClientRect();
+      // What leads: the leading views and the title's own text (its capsule), whichever reaches furthest.
+      const leads = [
+        row.querySelector<HTMLElement>(':scope > .bl-top-toolbar-leading'),
+        row.querySelector<HTMLElement>('.bl-top-toolbar-title-text'),
+      ]
+        .filter((n): n is HTMLElement => !!n && n.offsetWidth > 0)
+        .map((n) => n.getBoundingClientRect());
+      const boundary = rtl
+        ? Math.min(row.getBoundingClientRect().right, ...leads.map((r) => r.left))
+        : Math.max(row.getBoundingClientRect().left, ...leads.map((r) => r.right));
+      const room = rtl ? boundary - actions.right : actions.left - boundary;
+      const gap = Number.parseFloat(getComputedStyle(row).columnGap) || 0;
+      report(Math.max(0, Math.floor(box.width + room - gap + 0.01)));
+    };
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(measure);
+      queueMicrotask(() => {
+        const row = e.closest('.bl-top-toolbar-trailing')?.parentElement;
+        observer?.observe(e);
+        if (row)
+          for (const child of Array.from(
+            row.querySelectorAll(':scope > *, .bl-top-toolbar-title-text'),
+          ))
+            observer?.observe(child);
+        measure();
+      });
+    }
+    onCleanup(() => observer?.disconnect());
+  });
+  return e;
+}
