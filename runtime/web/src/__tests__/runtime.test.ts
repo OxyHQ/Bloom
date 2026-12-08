@@ -10,6 +10,8 @@ import {
   m$maxHeightRatio,
   m$maxWidth,
   m$presentationCornerRadius,
+  m$scrollable,
+  m$sizing,
   Button,
   contentInsets,
   defineEnvironment,
@@ -1159,6 +1161,55 @@ describe('Dialog: presented by its binding, modal over the page', () => {
       );
       expect(STYLESHEET).toContain(
         '.bl-sheet-root[style*=--bl-sheet-max-width]>.bl-dialog{max-width:min(100%,var(--bl-sheet-max-width))}',
+      );
+    } finally {
+      dispose();
+    }
+  });
+
+  test('a sheet that fills its room and owns its scroll gives its height to its content', async () => {
+    const [open, setOpen] = $signal(false);
+    const app = host();
+    const dispose = mount(
+      () =>
+        m$sheet(
+          Button(Text('Ask')),
+          open,
+          () =>
+            m$scrollable(
+              m$sizing(BottomSheet(m$frame(VStack(Text('Alia')), { height: 'full' })), 'fill'),
+              false,
+            ),
+          $r(() => ({ onDismiss: () => setOpen(false) })),
+        ),
+      app,
+    );
+    try {
+      setOpen(true);
+      await flush();
+      const root = document.querySelector<HTMLElement>('.bl-bottom-sheet-root')!;
+      expect(root.classList.contains('bl-sheet-fill')).toBe(true);
+      expect(root.classList.contains('bl-sheet-own-scroll')).toBe(true);
+      // The chain the rules reach: the body, its content, the sheet's content, the view that fills the height.
+      const view = root.querySelector(
+        '.bl-dialog-body > .bl-dialog-content > .bl-sheet-content > .bl-v',
+      )!;
+      expect(view.classList.contains('bl-tall') || view.classList.contains('bl-fill-h')).toBe(true);
+      // Each link is a column that can be less than its rows, and the view that fills the height takes the rest.
+      expect(STYLESHEET).toContain(
+        '.bl-sheet-own-scroll .bl-dialog-body{overflow-y:hidden;display:flex;flex-direction:column}',
+      );
+      expect(STYLESHEET).toContain(
+        '.bl-sheet-own-scroll .bl-dialog-body>.bl-dialog-content,.bl-sheet-own-scroll .bl-sheet-content{flex:1 1 auto;min-height:0}',
+      );
+      expect(STYLESHEET).toContain(
+        '.bl-sheet-own-scroll .bl-sheet-content{display:flex;flex-direction:column}',
+      );
+      expect(STYLESHEET).toContain(
+        '.bl-sheet-own-scroll .bl-sheet-content>*{flex-shrink:1;min-height:0}',
+      );
+      expect(STYLESHEET).toContain(
+        '.bl-sheet-own-scroll .bl-sheet-content>:is(.bl-fill-h,.bl-tall){flex-grow:1}',
       );
     } finally {
       dispose();

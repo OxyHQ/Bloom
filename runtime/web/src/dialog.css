@@ -310,8 +310,30 @@
 .bl-sheet-fill > .bl-dialog {
   height: 100%;
 }
+/* A sheet that owns its scroll (`.scrollable(false)`) gives its room to its content: the body, the content and the sheet's view are a column the panel's
+   height, each able to be less than its rows, and a view that fills the height (`.frame(height: .full)`, `.grow()`) takes what is left, so a conversation's
+   thread scrolls in its own scroller and its composer stays at the panel's foot. Without `.sizing(.fill)` the panel is as tall as the content and the
+   column changes nothing until the window bounds it. */
 .bl-sheet-own-scroll .bl-dialog-body {
   overflow-y: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.bl-sheet-own-scroll .bl-dialog-body > .bl-dialog-content,
+.bl-sheet-own-scroll .bl-sheet-content {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.bl-sheet-own-scroll .bl-sheet-content {
+  display: flex;
+  flex-direction: column;
+}
+.bl-sheet-own-scroll .bl-sheet-content > * {
+  flex-shrink: 1;
+  min-height: 0;
+}
+.bl-sheet-own-scroll .bl-sheet-content > :is(.bl-fill-h, .bl-tall) {
+  flex-grow: 1;
 }
 .bl-sheet-root .bl-sheet-grip {
   flex: 0 0 36px;
