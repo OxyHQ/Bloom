@@ -3,6 +3,7 @@
 // played least recently), the position kept, the poster until it plays, `.muted` / `.loops` as the player's, and `.autoplay` as an observer.
 
 import {
+  $r,
   $signal,
   m$autoplay,
   m$loops,
@@ -38,7 +39,11 @@ function mounted(build: () => unknown): { host: HTMLElement; dispose: () => void
   };
 }
 
+/** Each `element.play()`: the element, whether it was muted then, and whether it was in the page. */
+let played: { element: HTMLVideoElement; muted: boolean; connected: boolean }[] = [];
+
 beforeEach(() => {
+  played = [];
   setVideoDecoders(1);
   // jsdom has no media: the element's play and pause only flip what the pool reads.
   const proto = window.HTMLMediaElement.prototype as unknown as Record<string, unknown>;
@@ -47,6 +52,7 @@ beforeEach(() => {
     get: () => !(proto as { _on?: boolean })._on,
   });
   proto.play = function (this: HTMLVideoElement) {
+    played.push({ element: this, muted: this.muted, connected: this.isConnected });
     this.dispatchEvent(new Event('play'));
     return Promise.resolve();
   };
@@ -136,5 +142,59 @@ test('`.autoplay` plays while the video is on screen and pauses off it', async (
 test('a poster is a modifier too', () => {
   const { host, dispose } = mounted(() => m$poster(Video('https://x/a.mp4'), 'https://x/q.jpg'));
   expect(host.querySelector('.bl-video-poster')?.getAttribute('src')).toBe('https://x/q.jpg');
+  dispose();
+});
+
+test('a player handed as a getter (`Video(player: player)` with the player in a `@State`) is the one drawn', async () => {
+  // bloomc passes a node's value arguments as getters (`Video($r(() => player()))`): the view draws that player, not one of its own.
+  const model = new Model('https://x/a.mp4');
+  const [player] = $signal(model);
+  const { host, dispose } = mounted(() =>
+    Video(
+      $r(() => player()),
+      'https://x/p.jpg',
+    ),
+  );
+  expect(host.querySelector('video')).toBeNull();
+  model.$set('isMuted', true);
+  videoPlay(model);
+  await Promise.resolve();
+  const video = host.querySelector<HTMLVideoElement>('video.bl-video-el');
+  expect(video).not.toBeNull();
+  expect(played).toHaveLength(1);
+  expect(played[0]?.element).toBe(video);
+  expect(host.querySelector<HTMLImageElement>('.bl-video-poster')?.hidden).toBe(true);
+  dispose();
+});
+
+test('`videoPlay` creates the element and starts it with the sound already off when the player is muted', () => {
+  const model = new Model('https://x/a.mp4');
+  model.isMuted = true;
+  videoAttach(model);
+  videoPlay(model);
+  expect(played).toHaveLength(1);
+  expect(played[0]?.muted).toBe(true);
+  expect(played[0]?.element.playsInline).toBe(true);
+  expect(played[0]?.element.getAttribute('src')).toBe('https://x/a.mp4');
+  expect(model.isPlaying).toBe(true);
+});
+
+test('a getter that gives another player swaps the picture', async () => {
+  const a = new Model('https://x/a.mp4');
+  const b = new Model('https://x/b.mp4');
+  const [player, setPlayer] = $signal(a);
+  const { host, dispose } = mounted(() => m$muted(Video($r(() => player()))));
+  expect(a.isMuted).toBe(true);
+  videoPlay(a);
+  await Promise.resolve();
+  expect(host.querySelector('video')?.getAttribute('src')).toBe('https://x/a.mp4');
+  setPlayer(b);
+  await Promise.resolve();
+  // The new player gets what `.muted()` asked for; the old one's picture is gone until the new one plays.
+  expect(b.isMuted).toBe(true);
+  expect(host.querySelector('video')).toBeNull();
+  videoPlay(b);
+  await Promise.resolve();
+  expect(host.querySelector('video')?.getAttribute('src')).toBe('https://x/b.mp4');
   dispose();
 });

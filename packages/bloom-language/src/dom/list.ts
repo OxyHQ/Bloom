@@ -71,7 +71,7 @@ export function VirtualList<T>(
   // `.scrollTargetBehavior(.paging)`: a row a page, the list filling its box (`nodes.css`), and `.scrollPosition(id:)` both ways.
   let paging = false;
   // `.stickyIndices`: the rows held at the chrome's foot as the page scrolls (`FlashList`'s `stickyHeaderIndices`).
-  let pinned: Value<readonly number[] | undefined> = undefined;
+  let pinned: Value<readonly number[] | undefined>;
   // The rows start once the node's own chain has been applied (its `.itemKey` is read when a row is first kept), a
   // microtask after it is built.
   const [started, start] = $signal(false);
@@ -80,6 +80,8 @@ export function VirtualList<T>(
   // A row is built once for its key: it reads its item and index as they are then, so a move redraws nothing.
   // Each row sits in its own block, named by its item's `id` (an `Identifiable`'s) or its key: `.scrollPosition(id:)` finds the row there, a row
   // that draws nothing (a chat's tail) is still a place to scroll to, and a row that is a view with no box of its own (a context menu's) has one.
+  // Each row's name as the app gave it (a number stays a number): what a paging list writes back to `.scrollPosition(id:)`.
+  const names = new WeakMap<HTMLElement, unknown>();
   const build = (item: Getter<T>, index: Getter<number>): Node => {
     const slot = el('div', 'bl-vlist-row');
     const value = untrack(() => item());
@@ -91,7 +93,10 @@ export function VirtualList<T>(
             untrack(() => index()),
           )
         : undefined);
-    if (named !== undefined && typeof named !== 'object') slot.dataset.blId = String(named);
+    if (named !== undefined && typeof named !== 'object') {
+      slot.dataset.blId = String(named);
+      names.set(slot, named);
+    }
     // A pinned row is marked by its place, so a move of the list moves the mark with the row's index. While it is held it tells its screen's
     // toolbar when it docks (`dock.ts`); the observer lasts as long as the row is pinned, not as long as its index stays the same.
     const held = $derive(() => ($v(pinned) ?? []).includes(index()));
@@ -206,7 +211,7 @@ export function VirtualList<T>(
     // scrolled to.
     scrollPosition: (
       position: Value<{
-        readonly id: readonly [Value<string | null | undefined>, (id: string | null) => unknown];
+        readonly id: readonly [Value<unknown>, (id: unknown) => unknown];
       }>,
     ) => {
       const [current, write] = $v(position).id;
@@ -266,9 +271,9 @@ export function VirtualList<T>(
           }
         }
         const id = front?.dataset.blId;
-        if (id === undefined || id === settled) return;
+        if (front === undefined || id === undefined || id === settled) return;
         settled = id;
-        void write(id);
+        void write(names.has(front) ? names.get(front) : id);
       };
       const onScroll = () => {
         clearTimeout(pause);

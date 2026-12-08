@@ -6,9 +6,9 @@
 // HLS (`.m3u8`) plays where the browser plays it itself (Safari); the others need a source it can decode.
 
 import { bind, el } from './core';
-import { type BloomElement } from './nodes';
+import type { BloomElement } from './nodes';
 import { Observable } from './observable';
-import { onCleanup, type Value } from './reactive';
+import { onCleanup, untrack, type Value } from './reactive';
 
 /** The slice of a player the pool drives (expo-video's, and a `<video>` element's under the same names). */
 interface PooledPlayer {
@@ -255,20 +255,28 @@ const FIT: Readonly<Record<string, string>> = { fill: 'cover', fit: 'contain' };
  * The view builds and owns the player of a URL and frees it with the view. `.muted()` and `.loops()` are that player's, `.autoplay()` plays it while
  * it is on screen and pauses it off it (the pool keeps one decoding), `.contentFit`, `.videoGravity`, `.controls` and `.nativeControls` as the
  * kit's. It has no size of its own until its frame says: a picture of the video's own shape is `.aspectRatio`.
+ *
+ * The source is a value like any node's argument: bloomc hands a `@State` player or a URL that is not a literal as a getter (`$r`), and the view
+ * draws the player the getter gives, following it when it gives another one.
  */
-export function Video(source: VideoModel | UrlLike, poster?: Value<UrlLike>): BloomElement {
+export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLike>): BloomElement {
   const e: BloomElement = el('div', 'bl-video');
-  const model: VideoModel = isModel(source) ? source : new OwnedPlayer(urlText(source) ?? '');
-  const owned = !isModel(source);
-  videoAttach(model);
   const image = el('img', 'bl-video-poster');
   image.alt = '';
   image.hidden = true;
   image.draggable = false;
   e.appendChild(image);
+  // The player drawn now: replaced when the source gives another one.
+  let model: VideoModel = new OwnedPlayer('');
   let element: HTMLVideoElement | null = null;
   let controls = false;
   let pip = true;
+  // What `.muted()` and `.loops()` asked for, given to each player the view draws.
+  let muted: boolean | undefined;
+  let loops: boolean | undefined;
+  const showPoster = () => {
+    image.hidden = !image.getAttribute('src') || model.isPlaying;
+  };
   const draw = () => {
     const player = leases.get(model)?.player ?? null;
     const next = player?.element ?? null;
@@ -282,33 +290,44 @@ export function Video(source: VideoModel | UrlLike, poster?: Value<UrlLike>): Bl
       e.insertBefore(element, image);
     }
   };
-  const stop = leaseOf(model).views;
-  stop.add(draw);
-  const unsubscribe = model.$subscribe(['isPlaying'], () => {
-    image.hidden = !image.src || model.isPlaying;
-  });
-  onCleanup(() => {
-    stop.delete(draw);
-    unsubscribe();
-    if (owned) videoRelease(model);
-  });
+  bind(source, (given) =>
+    untrack(() => {
+      const owned = !isModel(given);
+      const next: VideoModel = isModel(given) ? given : new OwnedPlayer(urlText(given) ?? '');
+      model = next;
+      videoAttach(next);
+      if (muted !== undefined && next.isMuted !== muted) next.$set('isMuted', muted);
+      if (loops !== undefined && next.loops !== loops) next.$set('loops', loops);
+      const views = leaseOf(next).views;
+      views.add(draw);
+      const unsubscribe = next.$subscribe(['isPlaying'], showPoster);
+      draw();
+      showPoster();
+      onCleanup(() => {
+        views.delete(draw);
+        unsubscribe();
+        if (owned) videoRelease(next);
+      });
+    }),
+  );
   if (poster !== undefined)
     bind(poster, (p) => {
       const text = urlText(p);
       if (text) image.src = text;
       else image.removeAttribute('src');
-      image.hidden = !text || model.isPlaying;
+      showPoster();
     });
-  draw();
   let observer: IntersectionObserver | undefined;
   e.$own = {
     muted: (v: Value<boolean> = true) =>
       bind(v, (on) => {
-        if (model.isMuted !== !!on) model.$set('isMuted', !!on);
+        muted = !!on;
+        if (model.isMuted !== muted) model.$set('isMuted', muted);
       }),
     loops: (v: Value<boolean> = true) =>
       bind(v, (on) => {
-        if (model.loops !== !!on) model.$set('loops', !!on);
+        loops = !!on;
+        if (model.loops !== loops) model.$set('loops', loops);
       }),
     // Plays while it is on screen and pauses off it: the browser says when it is (an observer), nothing is measured.
     autoplay: (v: Value<boolean> = true) =>
@@ -351,7 +370,7 @@ export function Video(source: VideoModel | UrlLike, poster?: Value<UrlLike>): Bl
         const text = urlText(p);
         if (text) image.src = text;
         else image.removeAttribute('src');
-        image.hidden = !text || model.isPlaying;
+        showPoster();
       }),
   };
   return e;

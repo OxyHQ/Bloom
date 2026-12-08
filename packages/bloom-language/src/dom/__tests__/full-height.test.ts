@@ -166,4 +166,51 @@ describe('a paging list', () => {
     dispose();
     host.remove();
   });
+
+  it('writes back the key `.itemKey` gave, as it gave it: a reel compared with its id is in front', async () => {
+    // A number key stays a number, so `current == row.item.id` holds for the page in front (Mention's Clips: `current.map { $0 == row.item.id }`).
+    const [current, setCurrent] = $signal<unknown>(null);
+    const writes: unknown[] = [];
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    let list!: HTMLElement;
+    const dispose = mount(
+      (() => {
+        list = m$scrollPosition(
+          m$itemKey(
+            m$scrollTargetBehavior(
+              VirtualList([{ n: 10 }, { n: 20 }], ({ item }) => Text(String(item.n))),
+              'paging',
+            ),
+            (row: { n: number }) => row.n,
+          ),
+          {
+            id: [
+              current,
+              (id: unknown) => {
+                writes.push(id);
+                setCurrent(id);
+              },
+            ] as const,
+          },
+        );
+        return list;
+      }) as never,
+      host,
+    );
+    await flush();
+    await flush();
+    const rows = [...host.querySelectorAll<HTMLElement>('.bl-vlist-row')];
+    list.getBoundingClientRect = () => ({ top: 0 }) as DOMRect;
+    rows.forEach((row, i) => {
+      row.getBoundingClientRect = () => ({ top: i * 800 - 800 }) as DOMRect;
+      row.scrollIntoView = jest.fn();
+    });
+    list.dispatchEvent(new Event('scrollend'));
+    await flush();
+    expect(writes).toEqual([20]);
+    expect(rows[1]?.scrollIntoView).not.toHaveBeenCalled();
+    dispose();
+    host.remove();
+  });
 });
