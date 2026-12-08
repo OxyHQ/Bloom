@@ -1,0 +1,72 @@
+// `SettingsDialog` (the kit's `src/settings-modal/SettingsModalBase.tsx`, `SettingsModal` and `SettingsLayout`): an app's settings, its pages grouped in sections, each page
+// with its title and glyph, and the page's own view from the app. Where they open is Bloom's decision, not the app's:
+//
+//   web      a modal dialog over the page (the kit's 871×614 panel): the list beside the page in a wide window (a 274 rail, 220 below `lg`), the list and then the page
+//            in a narrow one, Back between them, the close button on every page.
+//   native   a screen of the app's navigation stack (Android, iOS): the list, then each page pushed over it with the stack's Back and its predictive gesture.
+//
+// What this file holds is the platforms' common part: what the app declares (`SettingsDialogGroup`, `SettingsDialogPage`, `SettingsDialogLabels`) and the lookups the
+// views share, plain values with no navigation (`bloom test` loads them alone). `SettingsDialogState` is the state one app keeps for its settings, and
+// `SettingsPresentation` how each platform opens them.
+
+/// One page of the list (`SettingsNavItem` with a `page`): its id, its title and its glyph. The id names it to the app's `page` builder and in its route.
+public struct SettingsDialogPage: Identifiable, Equatable {
+  public let id: String
+  public let title: String
+  public let icon: Glyph
+}
+
+/// A section of the list (`SettingsNavGroup`): its title (a heading above its rows) and its pages, in order.
+public struct SettingsDialogGroup: Identifiable, Equatable {
+  public let id: String
+  public let title: String
+  public let pages: [SettingsDialogPage]
+}
+
+/// The words the settings say themselves (the kit's `labels`), in the app's language: English until the app gives its own.
+public struct SettingsDialogLabels {
+  /// The close button's name (the dialog's).
+  public var close: String = "Close"
+  /// The back button's name (a page's, to the list).
+  public var back: String = "Back"
+  /// The search field's placeholder; none draws no field.
+  public var search: String? = none
+  /// What the list says when the search finds nothing.
+  public var noResults: String = "No Results"
+}
+
+/// A page's title: its row's in `groups`, else what `fallback` says (a page reached from another page and not listed: an app's `privacy/blocked`), else its id.
+public func settingsDialogTitle(
+  _ groups: [SettingsDialogGroup],
+  _ page: String,
+  _ fallback: ((String) -> String?)?,
+) -> String {
+  for group in groups { for item in group.pages { if item.id == page { return item.title } } }
+  if let fallback { if let title = fallback(page) { return title } }
+  return page
+}
+
+/// The first page of the list: what the dialog shows beside the list when no page is chosen (the kit's `defaultPage`, its first row with a page).
+public func firstSettingsPage(_ groups: [SettingsDialogGroup]) -> String? {
+  for group in groups { if let first = group.pages.first { return first.id } }
+  return none
+}
+
+/// The pages whose title holds `query` (ignoring case and the spaces around it), the groups left with none dropped (the kit's search, which its owner filtered: Bloom
+/// filters by the titles it draws).
+public func searchSettingsDialog(
+  _ groups: [SettingsDialogGroup],
+  _ query: String,
+) -> [SettingsDialogGroup] {
+  let needle = query.trimmed().lowercased()
+  if needle.isEmpty { return groups }
+  var out: [SettingsDialogGroup] = []
+  for group in groups {
+    var kept: [SettingsDialogPage] = []
+    for item in group.pages { if item.title.lowercased().contains(needle) { kept.append(item) } }
+    if kept.count > 0 {
+      out.append(SettingsDialogGroup(id: group.id, title: group.title, pages: kept))
+    }
+  }
+  return out
+}

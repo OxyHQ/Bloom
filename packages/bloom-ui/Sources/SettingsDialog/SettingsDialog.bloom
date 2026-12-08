@@ -1,0 +1,19 @@
+// The settings on a native host (Android, iOS) are screens of the app's navigation stack, not a dialog: `SettingsDialogScreen` draws them at the app's settings route and
+// `SettingsDialogState.open` pushes that route. So the dialog the app draws in its shell draws nothing here; it takes what the web's does
+// (`SettingsDialog.web.bloom`), so one call serves both.
+
+/// The settings dialog: on a native host nothing (the settings are the stack's screens); on the web, the dialog.
+public struct SettingsDialog: View {
+  public let state: SettingsDialogState
+  public let title: String
+  public let groups: [SettingsDialogGroup]
+  public let page: (String) -> View
+  public var pageTitle: ((String) -> String?)? = none
+  public var header: (() -> View)? = none
+  public var pageActions: ((String) -> View)? = none
+  public var labels: SettingsDialogLabels = SettingsDialogLabels()
+
+  public var body: some View {
+    EmptyView()
+  }
+}

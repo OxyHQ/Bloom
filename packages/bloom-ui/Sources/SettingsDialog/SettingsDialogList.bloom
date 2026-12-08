@@ -1,0 +1,81 @@
+// The list of an app's settings (the kit's `SettingsRail`): its groups, each a heading over its rows, and a row per page. One row for every place the list is drawn: the
+// rail beside a page (the selected page's row filled) and the list on its own (each row a page to go into, with a chevron), on the web and on a native host.
+//
+//   list      groups 20 apart; a group is 4 from its top, its heading (8 in, `body` medium, the secondary text) 6 above its rows, the rows 4 apart
+//   row       8 all round, corner 10: the glyph (20, the secondary icon) 8 from the label (`body` medium, one line); the label in the text colour when the row is
+//             selected or goes into a page, else the secondary text; a chevron (20) at the end of a row that goes into a page
+//   paint     selected: background/tertiary; hovered (the web): the same at 60%; at rest nothing (`SettingsDialogRowSurface`)
+
+/// One row: a page's glyph and title. `selected` fills it (the page shown beside the rail); `chevron` says it goes into its page (the list on its own).
+struct SettingsDialogRow: View {
+  let page: SettingsDialogPage
+  let selected: Bool
+  let chevron: Bool
+  let onPress: () -> Unit
+
+  var body: some View {
+    SettingsDialogRowSurface(selected: selected, label: page.title, onPress: onPress) {
+      HStack(alignment: .center, spacing: .sm) {
+        Icon(page.icon).size(.md).foreground(.muted)
+        Text(page.title)
+        .font(.body)
+        .weight(.medium)
+        .lines(1)
+        .foreground(selected || chevron ? .foreground : .muted)
+        .shrink(.normal)
+        .grow()
+        if chevron { Icon(.arrowRightS).size(.md).foreground(.muted) }
+      }
+      .padding(.all, .sm)
+      .frame(width: .full)
+    }
+  }
+}
+
+/// The groups and their rows. `selected` is the page shown beside the list (none draws no row selected: the list on its own, whose rows have chevrons when `chevrons`).
+/// A search that left nothing says `noResults`.
+struct SettingsDialogGroups: View {
+  let groups: [SettingsDialogGroup]
+  let selected: String?
+  let chevrons: Bool
+  let noResults: String
+  let onSelect: (String) -> Unit
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .xl) {
+      for group in groups {
+        VStack(alignment: .leading, spacing: "6") {
+          Text(group.title)
+          .font(.body)
+          .weight(.medium)
+          .foreground(.muted)
+          .role(.header)
+          .padding(.leading, .sm)
+          VStack(alignment: .leading, spacing: .xs) {
+            for page in group.pages {
+              SettingsDialogRow(
+                page: page,
+                selected: selected == page.id,
+                chevron: chevrons,
+                onPress: { onSelect(page.id) },
+              )
+              .id(page.id)
+            }
+          }
+          .frame(width: .full)
+        }
+        .padding(.top, .xs)
+        .frame(width: .full)
+        .id(group.id)
+      }
+      if groups.isEmpty {
+        Text(noResults)
+        .foreground(.muted)
+        .padding(.vertical, .md)
+        .frame(width: .full)
+        .textAlign(.center)
+      }
+    }
+    .frame(width: .full)
+  }
+}

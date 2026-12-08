@@ -1,0 +1,12 @@
+// How the settings open on the web: as a dialog over the page (`SettingsDialog.web.bloom`). Opening them presents it at a page (or the list) and the address stays where it
+// is; a row of the list shows its page inside the dialog. `SettingsPresentation.bloom` is the native hosts': screens of the stack.
+
+/// Opens the dialog at `page` (`none`: the list, or beside it the first page), the search cleared.
+func presentSettings(_ state: SettingsDialogState, _ page: String?) {
+  state.page = page
+  state.query = ""
+  state.isPresented = true
+}
+
+/// Shows `page` in the dialog.
+func showSettingsPage(_ state: SettingsDialogState, _ page: String) { state.page = page }

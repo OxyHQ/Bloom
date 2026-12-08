@@ -1,5 +1,5 @@
 let package = Package(
   name: "BloomUI",
   platforms: [.iOS(17), .android(26), .web],
-  targets: [.module("AppShell", dependencies: ["Deck"]), .module("Deck"), .module("Sidebar"), .module("ChatComposer"), .module("ChatIndicators"), .module("PowerSelector")]
+  targets: [.module("AppShell", dependencies: ["Deck"]), .module("Deck"), .module("Sidebar"), .module("ChatComposer"), .module("ChatIndicators"), .module("PowerSelector"), .module("SettingsDialog"), .tests("SettingsDialogTests", dependencies: ["SettingsDialog"])]
 )
