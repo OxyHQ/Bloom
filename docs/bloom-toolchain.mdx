@@ -117,9 +117,9 @@ module `Posts`. Its files share one namespace, so a name declared in one file is
 in scope in the others with no import.
 
 - **Imports name modules**: `import Posts`, or qualified by the package,
-  `import Mention.Posts`. `import Bloom` (the core, implicit) and `import BloomData`
-  name the toolchain's packages, which map to today's runtime packages
-  (`@oxy.so/bloom`, `@oxy.so/bloom-data`).
+  `import Mention.Posts`. `import Bloom` (the core, implicit) and `import BloomRouter`
+  name the toolchain's packages, which map to today's runtime packages. The data
+  layer (`@Model`, `@Query`, keyed queries) is the core's own (`Data.bloom`).
 - **Visibility**: `public` (the modules that import this one), `internal` (the
   default, written or not: the whole module) and `private` (the file).
 - **Dependencies are declared**: a module imports only the targets its manifest
@@ -164,7 +164,6 @@ let package = Package(
   platforms: [.iOS(17), .android(26), .web],
   dependencies: [
     .package("Bloom", from: "23.9.1"),
-    .package("BloomData", from: "0.1.2"),
   ],
   targets: [
     .app("Mention", dependencies: ["Feed", "Posts", "Sentry"]),

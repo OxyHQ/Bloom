@@ -107,11 +107,21 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("routing-expo.ts", include_str!("../../../../stdlib/Bloom/routing-expo.ts")),
     ("router.ts", include_str!("../../../../stdlib/Bloom/router.ts")),
     ("models.ts", include_str!("../../../../stdlib/Bloom/models.ts")),
-    // Its durable store on Android and iOS (SQLite), a file of its own so that the web's
-    // (`.web.ts`) carries none of expo-sqlite, its devtools hook or the SQLite persister.
-    ("data-store.ts", include_str!("../../../../stdlib/Bloom/data-store.ts")),
-    ("data-store.web.ts", include_str!("../../../../stdlib/Bloom/data-store.web.ts")),
-    ("data-sql.ts", include_str!("../../../../stdlib/Bloom/data-sql.ts")),
+    // Its data layer (`models.ts`'s): records by key, lists, sources, optimistic actions, realtime and
+    // keyed queries, plain TypeScript with no renderer (Android's is the Kotlin runtime's).
+    ("data/action.ts", include_str!("../../../../stdlib/Bloom/data/action.ts")),
+    ("data/definition.ts", include_str!("../../../../stdlib/Bloom/data/definition.ts")),
+    ("data/entity.ts", include_str!("../../../../stdlib/Bloom/data/entity.ts")),
+    ("data/environment.ts", include_str!("../../../../stdlib/Bloom/data/environment.ts")),
+    ("data/persist.ts", include_str!("../../../../stdlib/Bloom/data/persist.ts")),
+    ("data/query-client.ts", include_str!("../../../../stdlib/Bloom/data/query-client.ts")),
+    ("data/query-observer.ts", include_str!("../../../../stdlib/Bloom/data/query-observer.ts")),
+    ("data/query.ts", include_str!("../../../../stdlib/Bloom/data/query.ts")),
+    ("data/realtime.ts", include_str!("../../../../stdlib/Bloom/data/realtime.ts")),
+    ("data/root.ts", include_str!("../../../../stdlib/Bloom/data/root.ts")),
+    ("data/share.ts", include_str!("../../../../stdlib/Bloom/data/share.ts")),
+    ("data/source.ts", include_str!("../../../../stdlib/Bloom/data/source.ts")),
+    ("data/store.ts", include_str!("../../../../stdlib/Bloom/data/store.ts")),
     // The document picker: Bloom's native module, or the app's installed one during a port;
     // a hidden file input on the web (not `documents.ts`: a case-blind file system reads it as
     // `Documents.ts`).

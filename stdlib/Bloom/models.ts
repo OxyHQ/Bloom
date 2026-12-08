@@ -1,41 +1,29 @@
-// The standard library's data primitives (`Data.bloom`), over Bloom's data layer
-// (`@oxy.so/bloom-data`): a `@Model` type is an entity keyed by its unique field, plus one
-// list of every id it holds (insertion order), both copied to SQLite on Android and iOS.
+// The standard library's data primitives (`Data.bloom`), over Bloom's data layer (`./data`, plain
+// TypeScript with no renderer): a `@Model` type is an entity keyed by its unique field, plus one list
+// of every id it holds (insertion order). The web keeps them in memory (an app that wants them on disk
+// opens its own store, `setActiveStore`); Android's are the Kotlin runtime's (`runtime/android`).
 // Only `Data.bloom` sees this file, through its `extern module "./models"`.
 
+import { action } from './data/action';
+import { type Entity, entity, type List, list } from './data/entity';
+import { type EventSocket, realtime } from './data/realtime';
+import { type ListSource, source } from './data/source';
 import {
-  type Entity,
-  entity,
-  type List,
-  list,
-  realtime,
-  type EventSocket,
-  setActiveStore,
-  activeStore,
-  useEntities,
-  useEntity,
-  useListState,
-  useList,
-  action,
-  source,
-  type ListSource,
   type InstalledClient,
-  KeyedQueryObserver,
-  type KeyedQueryView,
-  PagedQueryObserver,
   type OptimisticRecord,
-  type PagedQueryView,
   type QueryCache,
   type QueryDefaults,
   type QueryKey,
   queryCache,
-  useKeyedQuery,
-  usePagedQuery,
-} from '@oxy.so/bloom-data';
+} from './data/query';
+import {
+  KeyedQueryObserver,
+  type KeyedQueryView,
+  PagedQueryObserver,
+  type PagedQueryView,
+} from './data/query-observer';
 
-// The app's durable store on Android and iOS: a file of its own, so that the web's
-// (`data-store.web.ts`) carries none of expo-sqlite, its devtools hook or the SQLite persister.
-import { openNativeStore } from './data-store';
+export type { EventSocket };
 
 /** The key of the list of every record a model holds. */
 const ALL = 'all';
@@ -50,26 +38,6 @@ export type ModelHandle<T> = {
   readonly persist?: boolean;
 };
 
-function onNative(): boolean {
-  return (globalThis as { navigator?: { product?: string } }).navigator?.product === 'ReactNative';
-}
-
-let opened = false;
-
-/**
- * Opens the app's durable store once, before the first model registers: SQLite on
- * Android and iOS (`bloom-data.db`; Bloom's native storage module in a `bloom build`,
- * expo-sqlite with `--with-expo`), memory on the web and in tests. An app that opened
- * its own store first (one per account) keeps it.
- */
-function ensureStore(): void {
-  if (opened) return;
-  opened = true;
-  if (activeStore() || !onNative()) return;
-  const store = openNativeStore();
-  if (store) setActiveStore(store);
-}
-
 /**
  * Registers the model `name`, keyed by its field `key`. `encode`/`decode` (a `Codable` model's,
  * from its codec) are what a runtime that keeps records as text uses; the web's persister keeps
@@ -82,7 +50,6 @@ export function modelRegister<T>(
   _encode?: ((value: T) => string) | null,
   _decode?: ((text: string) => T | undefined) | null,
 ): ModelHandle<T> {
-  ensureStore();
   const key = keyName(field) ?? '';
   const records = entity<T & object>(name, {
     id: (record) => {
@@ -188,33 +155,31 @@ export function compareBy(key: string, reverse: boolean): (a: unknown, b: unknow
   };
 }
 
-const loading = new WeakSet<object>();
-
 /**
- * `@Query`: the model's records, filtered and sorted, re-rendered when one of them (or
- * the list) changes. The first read of a model also reads its durable copy.
+ * The hooks `@Query` lowered onto for a renderer that draws again on a change (Android's Compose
+ * reads the Kotlin runtime's). The web's views are drawn once over signals and read a query through
+ * an observation (`keyedQueryObserve` below, under the runtime's `$observe`); a hook called there
+ * says so instead of returning a value that never changes.
  */
-export function useModelQuery<T>(
-  model: ModelHandle<T>,
-  sort: string | undefined,
-  reverse: boolean,
-  filter: ((record: T) => boolean) | undefined,
-): readonly T[] {
-  if (!loading.has(model)) {
-    loading.add(model);
-    void model.all.load(ALL);
-  }
-  const ids = useListState(model.all, ALL)?.ids ?? [];
-  const records = useEntities(model.entity, ids);
-  let out = records.filter((r): r is T & object => r !== undefined) as T[];
-  if (filter) out = out.filter(filter);
-  if (sort !== undefined) out = [...out].sort(compareBy(sort, reverse));
-  return out;
+function webHasNoHook(name: string): never {
+  throw new Error(
+    `Bloom: ${name} draws again on a change, which a web view does not: the web reads a query through an observation (\`observeKeyedQuery\`)`,
+  );
 }
 
-/** One record by key, re-rendered when it changes; `undefined` while none is held. */
-export function useModelRecord<T>(model: ModelHandle<T>, id: string | undefined): T | undefined {
-  return useEntity(model.entity, id);
+/** `@Query`'s records of a model, filtered and sorted: Android's (see {@link webHasNoHook}). */
+export function useModelQuery<T>(
+  _model: ModelHandle<T>,
+  _sort: string | undefined,
+  _reverse: boolean,
+  _filter: ((record: T) => boolean) | undefined,
+): readonly T[] {
+  return webHasNoHook('@Query of a model');
+}
+
+/** One record by key: Android's (see {@link webHasNoHook}). */
+export function useModelRecord<T>(_model: ModelHandle<T>, _id: string | undefined): T | undefined {
+  return webHasNoHook('@Query of a record');
 }
 
 // ---- sources ------------------------------------------------------------------
@@ -262,11 +227,9 @@ export function sourceMore<T>(handle: SourceHandle<T>): Promise<void> {
   return handle.source.more(handle.name);
 }
 
-/** `@Query(source)`: the source's records in its order, read from the server when due. */
-export function useSourceQuery<T>(handle: SourceHandle<T>): readonly T[] {
-  const view = useList(handle.source, handle.name);
-  const records = useEntities(handle.model.entity, view.ids);
-  return records.filter((r): r is T & object => r !== undefined);
+/** `@Query(source)`: Android's (see {@link webHasNoHook}). */
+export function useSourceQuery<T>(_handle: SourceHandle<T>): readonly T[] {
+  return webHasNoHook('@Query of a source');
 }
 
 // ---- actions ------------------------------------------------------------------
@@ -325,107 +288,65 @@ function stateOf<T>(view: KeyedQueryView<T>): QueryStateValue<T> {
   };
 }
 
-const ms = (value: number | undefined): number | undefined => value;
-
 export function queryCacheShared(): QueryCache {
   return queryCache;
 }
 
 export function useKeyedQueryState<T>(
-  key: QueryKey,
-  fetch: (signal: AbortSignal) => Promise<T>,
-  enabled: boolean,
-  staleMs: number | undefined,
-  gcMs: number | undefined,
-  retry: number | undefined,
-  intervalMs: number | undefined,
-  refetchOnFocus: boolean,
-  keepsPrevious: boolean,
-  placeholder:
+  _key: QueryKey,
+  _fetch: (signal: AbortSignal) => Promise<T>,
+  _enabled: boolean,
+  _staleMs: number | undefined,
+  _gcMs: number | undefined,
+  _retry: number | undefined,
+  _intervalMs: number | undefined,
+  _refetchOnFocus: boolean,
+  _keepsPrevious: boolean,
+  _placeholder:
     | ((previous: T | undefined, previousKey: QueryKey | undefined) => T | undefined)
     | undefined,
-  persists: boolean,
+  _persists: boolean,
 ): QueryStateValue<T> {
-  return stateOf(
-    useKeyedQuery<T>({
-      key,
-      fetch,
-      enabled,
-      staleTime: ms(staleMs),
-      gcTime: ms(gcMs),
-      retry,
-      refetchInterval: ms(intervalMs),
-      refetchOnFocus,
-      keepsPrevious,
-      placeholder,
-      persists,
-    }),
-  );
+  return webHasNoHook('@Query(key:)');
 }
 
 export function useSelectedQueryState<R, T>(
-  key: QueryKey,
-  fetch: (signal: AbortSignal) => Promise<R>,
-  select: (raw: R) => T,
-  enabled: boolean,
-  staleMs: number | undefined,
-  gcMs: number | undefined,
-  retry: number | undefined,
-  intervalMs: number | undefined,
-  refetchOnFocus: boolean,
-  keepsPrevious: boolean,
-  persists: boolean,
+  _key: QueryKey,
+  _fetch: (signal: AbortSignal) => Promise<R>,
+  _select: (raw: R) => T,
+  _enabled: boolean,
+  _staleMs: number | undefined,
+  _gcMs: number | undefined,
+  _retry: number | undefined,
+  _intervalMs: number | undefined,
+  _refetchOnFocus: boolean,
+  _keepsPrevious: boolean,
+  _persists: boolean,
 ): QueryStateValue<T> {
-  return stateOf(
-    useKeyedQuery<R, T>({
-      key,
-      fetch,
-      select,
-      enabled,
-      staleTime: ms(staleMs),
-      gcTime: ms(gcMs),
-      retry,
-      refetchInterval: ms(intervalMs),
-      refetchOnFocus,
-      keepsPrevious,
-      persists,
-    }),
-  );
+  return webHasNoHook('@Query(key:select:)');
 }
 
 export function usePagedQueryState<T, P>(
-  key: QueryKey,
-  fetch: (page: P, signal: AbortSignal) => Promise<T>,
-  initialPage: P,
-  nextPage: (last: T, pages: readonly T[], lastParam: P, params: readonly P[]) => P | undefined,
-  enabled: boolean,
-  staleMs: number | undefined,
-  gcMs: number | undefined,
-  retry: number | undefined,
-  refetchOnFocus: boolean,
-  persists: boolean,
+  _key: QueryKey,
+  _fetch: (page: P, signal: AbortSignal) => Promise<T>,
+  _initialPage: P,
+  _nextPage: (last: T, pages: readonly T[], lastParam: P, params: readonly P[]) => P | undefined,
+  _enabled: boolean,
+  _staleMs: number | undefined,
+  _gcMs: number | undefined,
+  _retry: number | undefined,
+  _refetchOnFocus: boolean,
+  _persists: boolean,
 ): PagedQueryStateValue<T> {
-  const view: PagedQueryView<T, P> = usePagedQuery<T, P>({
-    key,
-    fetch,
-    initialPage,
-    nextPage,
-    enabled,
-    staleTime: ms(staleMs),
-    gcTime: ms(gcMs),
-    retry,
-    refetchOnFocus,
-    persists,
-  });
-  return pagedStateOf(view);
+  return webHasNoHook('@PagedQuery');
 }
 
-// ---- keyed queries with no React: the DOM renderer's readers -----------------------
+// ---- keyed queries: the DOM renderer's readers ----------------------------------------
 //
 // One per `use…QueryState` above, the same arguments and an `onChange`: the DOM renderer lowers a
 // view's query member to `$observe(() => args, (args, onChange) => …Observe(...args, onChange))`,
 // calls `update(...args)` when what they read changes, `dispose()` when the view leaves, and reads
-// `view()` when told. The observers are bloom-data's, the React hooks' own.
+// `view()` when told. The observers are the data layer's (`./data/query-observer`).
 
 /** A query read with no renderer: its state now, new arguments, and the end of the read. */
 export interface QueryObservation<S, A extends unknown[]> {

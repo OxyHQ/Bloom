@@ -959,7 +959,7 @@ impl<'a> Formatter<'a> {
                     )
                 }
                 Member::State(state) if matches!(state.attr, StateAttr::List | StateAttr::Record) => {
-                    why = Some("`@list`/`@record` wait for BloomData's 2.0 `@Model`".into())
+                    why = Some("`@list`/`@record` become a `@Model` store and `@Query` by hand".into())
                 }
                 _ => {}
             }

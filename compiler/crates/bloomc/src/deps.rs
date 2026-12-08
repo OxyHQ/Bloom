@@ -510,7 +510,7 @@ mod tests {
     #[test]
     fn a_resolved_file_round_trips() {
         let mut resolved = Resolved::default();
-        resolved.bloom.insert("BloomData".into(), ("@oxy.so/bloom-data".into(), "0.1.2".into()));
+        resolved.bloom.insert("BloomRouter".into(), ("@oxy.so/bloom-language".into(), "1.23.0".into()));
         resolved.npm.push(Locked {
             name: "left-pad".into(),
             version: "1.3.0".into(),

@@ -4974,7 +4974,6 @@ impl<'o> Checker<'o> {
             return;
         }
         let specifier = match import.source.as_str() {
-            "bloom/data" => "@oxy.so/bloom-data",
             "bloom/router" => "@oxy.so/bloom-language/router",
             "bloom/motion" => "@oxy.so/bloom-language",
             other => other,

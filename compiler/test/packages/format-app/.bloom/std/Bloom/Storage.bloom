@@ -14,6 +14,11 @@
 // Bloom's own native module, `BloomStorage` (Kotlin on Android; Swift on iOS with `bloom build ios`). A
 // `bloom build --with-expo` keeps them in the Expo modules it lists instead
 // (`expo-sqlite`, `expo-secure-store`, `expo-file-system`). Tests keep values in memory.
+//
+// Each store keeps its keys under its own namespace (`bloom.kv:<name>:<key>` in `localStorage`).
+// `RawLocalStorage` is the one way around it, for a key other code of the same web origin owns:
+//
+//     let session = RawLocalStorage.string("oxy.auth.v1")     // what a React app on the origin wrote
 
 /// The native storage module (ADR 0002, section 7): its Kotlin and Swift implementations
 /// (`Native/BloomStorage/`) conform to this interface through the TurboModule spec the
@@ -32,7 +37,7 @@ extern native "BloomStorage" {
   @extern("sqlExec") private func nativeSqlExec(_ db: Int, _ source: String)
   /// Runs one statement with `params` (a JSON array): the rows it changed.
   @extern("sqlRun") private func nativeSqlRun(_ db: Int, _ source: String, _ params: String) -> Int
-  /// The rows of one query with `params` (a JSON array), framed as `data-sql.ts`'s `decodeRows` reads them.
+  /// The rows of one query with `params` (a JSON array), framed as `Databases.kt`'s `rows` writes them.
   @extern("sqlAll") private func nativeSqlAll(_ db: Int, _ source: String, _ params: String) -> String
   @extern("sqlClose") private func nativeSqlClose(_ db: Int)
   /// Deletes the database file `name` (closing it first).
@@ -60,6 +65,22 @@ private func put(_ kind: String, _ name: String, _ key: String, _ value: String?
   }
 }
 
+/// Where `RawLocalStorage` keeps its keys off the web (the key-value store of this name).
+private let RAW_NAMESPACE = "bloom.raw"
+
+private func rawGet(_ key: String) -> String? {
+  if storageIsNative("kv") { return nativeGet("kv", RAW_NAMESPACE, key) }
+  return storageGet("raw", RAW_NAMESPACE, key)
+}
+
+private func rawPut(_ key: String, _ value: String?) {
+  if storageIsNative("kv") {
+    nativeSet("kv", RAW_NAMESPACE, key, value)
+  } else {
+    storageSet("raw", RAW_NAMESPACE, key, value)
+  }
+}
+
 private func keysOf(_ kind: String, _ name: String) -> [String] {
   if storageIsNative(kind) { return nativeKeys(kind, name) }
   return storageKeys(kind, name)
@@ -79,6 +100,24 @@ public struct SecureStore: Equatable {
 /// Larger values (documents, caches of responses), by path within the app's storage.
 public struct FileStore: Equatable {
   public let name: String
+}
+
+/// The web's `localStorage` itself: each value under exactly the key given, with none of the stores'
+/// `bloom.<kind>:<name>:` namespace, so a Bloom page reads and writes a key that other code of the same
+/// origin also uses (a React app's session, `oxy.auth.v1`, while both run on one origin). It is raw on
+/// purpose: every script of the origin reads these keys and may overwrite them, so prefer a
+/// `KeyValueStore` or a `SecureStore` for the app's own values. Off the web no other code shares the
+/// keys: Android and iOS keep them in the app's key-value store (`KeyValueStore(name: "bloom.raw")`),
+/// and tests in memory. A browser that refuses storage (a sandboxed frame) keeps them in memory too.
+public struct RawLocalStorage {
+  /// The value at exactly `key`, or `none`.
+  public static func string(_ key: String) -> String? { rawGet(key) }
+
+  /// Stores `value` at exactly `key`.
+  public static func set(_ value: String, for key: String) { rawPut(key, value) }
+
+  /// Removes `key`.
+  public static func remove(_ key: String) { rawPut(key, none) }
 }
 
 extension KeyValueStore {

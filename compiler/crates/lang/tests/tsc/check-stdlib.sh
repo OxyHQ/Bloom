@@ -15,9 +15,8 @@ out="$here/out-stdlib"
 rm -rf "$out" && mkdir -p "$out"
 # The runtime files (runtime.ts, routing.ts, router.ts, …) as written, the emitted files beside them.
 cp "$repo"/stdlib/Bloom/*.ts "$out/"
-# The data layer's web backing (`@Model`, `Data.bloom`) imports the React-era `@oxy.so/bloom-data`, which
-# is gone: it is left out until the web has a data layer of its own.
-rm -f "$out/models.ts" "$out/data-store.ts" "$out/data-store.web.ts" "$out/data-sql.ts"
+# The data layer `models.ts` stands on (`data/`), as the compiler writes it beside it.
+cp -R "$repo"/stdlib/Bloom/data "$out/data"
 # The standard library's `text.ts` (embedded): a re-export of the language's `/text`.
 cp "$std/text.ts" "$out/text.ts"
 # The language's runtime, as far as the standard library names it.

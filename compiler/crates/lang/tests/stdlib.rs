@@ -914,21 +914,23 @@ fn the_native_store_modules_are_a_platform_file_of_their_own() {
 }
 
 #[test]
-fn the_data_store_is_a_platform_file_of_its_own() {
+fn the_data_layer_is_the_standard_librarys_own() {
     // lang-ship-4: `models.ts` required expo-sqlite itself, so a web bundle with a `@Query` view
-    // carried it and its devtools hook in the boot chunk (+16.8 KiB on Mention). They are
-    // `data-store.ts`'s, and the web's `data-store.web.ts` requires none.
-    let root = package("data-store", &[]);
+    // carried it and its devtools hook in the boot chunk (+16.8 KiB on Mention). The data layer is
+    // the standard library's own TypeScript (`data/`), written beside `models.ts`: no package, no
+    // React, no native store required.
+    let root = package("data-layer", &[]);
     stdlib::ensure(&root);
     let dir = root.join(".bloom/std/Bloom");
-    let native = std::fs::read_to_string(dir.join("data-store.ts")).unwrap();
-    let web = std::fs::read_to_string(dir.join("data-store.web.ts")).unwrap();
     let models = std::fs::read_to_string(dir.join("models.ts")).unwrap();
-    assert!(native.contains("require('expo-sqlite')"), "{native}");
-    assert!(native.contains("require('@oxy.so/bloom-data/sqlite')"), "{native}");
-    assert!(!web.contains("require(") && !web.contains("sqlite'"), "{web}");
-    assert!(models.contains("from './data-store'"), "{models}");
+    assert!(models.contains("from './data/query'"), "{models}");
     assert!(!models.contains("require(") && !models.contains("sqlite'"), "{models}");
+    for (name, _) in stdlib::SOURCES.iter().filter(|(n, _)| n.starts_with("data/") || *n == "models.ts") {
+        let text = std::fs::read_to_string(dir.join(name)).unwrap();
+        for gone in ["@oxy.so/bloom-data", "from 'react'", "require("] {
+            assert!(!text.contains(gone), "{name} reaches {gone}");
+        }
+    }
 }
 
 /// `nextPage:` gets TanStack Query's `getNextPageParam` arguments (lang-mention-30, Mention's

@@ -18,9 +18,9 @@
 //
 // `@Model` derives `Post.store` at compile time, beside `Codable`'s `Post.self`, keyed by
 // the `@Attribute(.unique)` field (else `id`). A view's `@Query` re-renders when one of
-// its records changes, and only then. Records persist across launches: Android and iOS
-// copy them to SQLite in the background (`@oxy.so/bloom-data/sqlite` on `expo-sqlite`);
-// the web and tests keep them in memory.
+// its records changes, and only then. Records persist across launches on Android (the
+// Kotlin runtime's SQLite copy, written in the background); the web and tests keep them in
+// memory (`models.ts` over the standard library's data layer, `data/`).
 
 extern module "./models" {
   private func modelRegister<T>(_ name: String, _ key: KeyPath<T, String>, _ persist: Bool, _ encode: ((T) -> String)?, _ decode: ((String) -> T?)?) -> ModelHandle<T>
@@ -85,7 +85,7 @@ public typealias SourceHandle<T> = Foreign<"any">
 public typealias MutationHandle<A, R> = Foreign<"any">
 
 /// What `Realtime` listens on: a socket with `on(event, listener)` and `off` (socket.io's).
-public typealias EventSocket = Foreign<"import('@oxy.so/bloom-data').EventSocket">
+public typealias EventSocket = Foreign<"{ on(event: string, listener: (payload: any) => void): unknown; off(event: string, listener: (payload: any) => void): unknown }">
 
 /// A `@Query`'s order.
 public enum SortOrder {

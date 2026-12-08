@@ -2,7 +2,7 @@
 # The data layer on Kotlin against the TypeScript one: every tests/data/<name>.scenario run by the
 # JVM harness (tests/jvm/DataConformance.kt) over the Kotlin runtime (runtime/android/so/oxy/bloom/data
 # and std/DataExterns.kt) must print its <name>.out, which test/data-conformance.test.ts holds the
-# TypeScript runtime (@oxy.so/bloom-data, stdlib/Bloom/models.ts) to.
+# TypeScript runtime (stdlib/Bloom/data, stdlib/Bloom/models.ts) to.
 # Uses the Kotlin compiler from the Gradle cache (GRADLE_USER_HOME_DIR, else GRADLE_USER_HOME, else ~/.gradle).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)

@@ -11,7 +11,7 @@
 //! let package = Package(
 //!   name: "Mention",
 //!   platforms: [.iOS(17), .android(26), .web],
-//!   dependencies: [.package("BloomData", from: "2.0.0")],
+//!   dependencies: [.package("BloomRouter", from: "1.0.0")],
 //!   targets: [
 //!     .app("Mention", dependencies: ["Posts"]),
 //!     .module("Posts"),
@@ -660,7 +660,7 @@ impl fmt::Display for Platform {
     }
 }
 
-/// `.package("BloomData", from: "2.0.0")`: another Bloom package.
+/// `.package("BloomRouter", from: "1.0.0")`: another Bloom package.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PackageDependency {
     pub name: String,
@@ -684,7 +684,7 @@ pub enum Requirement {
     From(Version),
     /// `exact: "2.0.0"`.
     Exact(Version),
-    /// `path: "../BloomData"`: a package on disk.
+    /// `path: "../BloomUI"`: a package on disk.
     Path(String),
 }
 
@@ -878,7 +878,8 @@ pub fn split_npm_spec(spec: &str) -> (&str, Option<&str>) {
 }
 
 /// A Bloom package the toolchain ships or knows, and the npm packages it
-/// stands on (ADR 0002: `Bloom` and `BloomData` map to today's runtime).
+/// stands on (ADR 0002: `Bloom` maps to today's runtime; the data layer, ADR 0002's `BloomData`,
+/// is the standard library's own `Data.bloom`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KnownPackage {
     pub name: &'static str,
@@ -897,12 +898,6 @@ pub const KNOWN_PACKAGES: &[KnownPackage] = &[
         runtime: &["@oxy.so/bloom-language"],
         // The UI nodes and modifiers are the language's own: nothing to import.
         specifier: None,
-    },
-    KnownPackage {
-        name: "BloomData",
-        npm: "@oxy.so/bloom-data",
-        runtime: &[],
-        specifier: Some("bloom/data"),
     },
     KnownPackage {
         name: "BloomRouter",
@@ -2605,7 +2600,7 @@ let package = Package(
   platforms: [.iOS(17), .android(26), .web],
   dependencies: [
     .package("Bloom", from: "24.0.0"),
-    .package("BloomData", from: "2.0.0"),
+    .package("Charts", npm: "@oxy.so/charts", from: "2.0.0"),
   ],
   targets: [
     .app("Mention", dependencies: ["Feed", "Posts", "Settings"]),
@@ -2633,7 +2628,7 @@ let package = Package(
         assert_eq!(m.platforms, [Platform::Ios(17), Platform::Android(26), Platform::Web]);
         assert_eq!(m.dependencies.len(), 2);
         assert_eq!(m.dependencies[1].requirement, Requirement::From(Version::parse("2.0.0").unwrap()));
-        assert_eq!(m.dependencies[1].npm_name().as_deref(), Some("@oxy.so/bloom-data"));
+        assert_eq!(m.dependencies[1].npm_name().as_deref(), Some("@oxy.so/charts"));
         let kinds: Vec<&str> = m.targets.iter().map(|t| t.kind.word()).collect();
         assert_eq!(kinds, ["app", "module", "module", "module", "module", "bindings", "tests"]);
         assert_eq!(m.targets[5].npm(), Some(("@sentry/react-native", Some("6.2.0"))));
@@ -2926,7 +2921,7 @@ let package = Package(
         );
         assert!(e.iter().any(|e| e.contains("B0815")), "{e:?}");
         let e = errors(
-            "let package = Package(name: \"A\", dependencies: [.package(\"BloomData\", from: \"two\")], targets: [.app(\"A\")])",
+            "let package = Package(name: \"A\", dependencies: [.package(\"BloomRouter\", from: \"two\")], targets: [.app(\"A\")])",
         );
         assert!(e.iter().any(|e| e.contains("B0814")), "{e:?}");
         let e = errors(
@@ -2971,14 +2966,14 @@ let package = Package(
     fn adds_dependencies_and_targets_in_the_authors_layout() {
         let m = parse(MENTION, "Package.bloom").unwrap();
         let out = with_dependency(MENTION, &m, ".package(\"BloomRouter\", from: \"1.0.0\")");
-        assert!(out.contains("    .package(\"BloomData\", from: \"2.0.0\"),\n    .package(\"BloomRouter\", from: \"1.0.0\"),\n  ],"), "{out}");
+        assert!(out.contains("    .package(\"Charts\", npm: \"@oxy.so/charts\", from: \"2.0.0\"),\n    .package(\"BloomRouter\", from: \"1.0.0\"),\n  ],"), "{out}");
         assert!(parse(&out, "Package.bloom").is_ok());
         let one = "let package = Package(name: \"A\", targets: [.app(\"A\")])";
         let m = parse(one, "Package.bloom").unwrap();
-        let out = with_dependency(one, &m, ".package(\"BloomData\", from: \"2.0.0\")");
+        let out = with_dependency(one, &m, ".package(\"BloomRouter\", from: \"1.0.0\")");
         assert_eq!(
             out,
-            "let package = Package(name: \"A\", targets: [.app(\"A\")], dependencies: [.package(\"BloomData\", from: \"2.0.0\")])"
+            "let package = Package(name: \"A\", targets: [.app(\"A\")], dependencies: [.package(\"BloomRouter\", from: \"1.0.0\")])"
         );
         assert!(parse(&out, "Package.bloom").is_ok());
         let out = with_target(one, ".bindings(\"Sentry\", npm: \"@sentry/react-native@6.2.0\")").unwrap();

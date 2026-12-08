@@ -512,7 +512,7 @@ fn an_import_is_a_declared_dependency() {
         &[
             ("Package.bloom", &manifest),
             ("Sources/Posts/Post.bloom", "public view Post {\n  body {\n    Text(\"p\")\n  }\n}\n"),
-            ("Sources/Feed/Rows.bloom", "import Posts\nimport Feeds\nimport BloomData\nimport Feed\n"),
+            ("Sources/Feed/Rows.bloom", "import Posts\nimport Feeds\nimport BloomRouter\nimport Feed\n"),
         ],
     );
     let out = build(&root, "Sources/Feed/Rows.bloom", &Options::default());
@@ -523,7 +523,7 @@ fn an_import_is_a_declared_dependency() {
         ("B0802", "add \"Posts\" to `.module(\"Feed\", dependencies: […])` in Package.bloom".into())
     );
     assert_eq!(found[1], ("B0801", "did you mean `Feed`?".into()));
-    assert_eq!(found[2], ("B0802", "run `bloom add BloomData`".into()));
+    assert_eq!(found[2], ("B0802", "run `bloom add BloomRouter`".into()));
     assert_eq!(found[3].0, "B0801", "its own module: {found:?}");
 }
 

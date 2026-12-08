@@ -2455,9 +2455,9 @@ struct Feed: View {
 
 `@Model` derives `Post.store` at compile time, beside `Codable`'s `Post.self`, keyed by
 the `@Attribute(.unique)` field (else `id`). A view's `@Query` re-renders when one of
-its records changes, and only then. Records persist across launches: Android and iOS
-copy them to SQLite in the background (`@oxy.so/bloom-data/sqlite` on `expo-sqlite`);
-the web and tests keep them in memory.
+its records changes, and only then. Records persist across launches on Android (the
+Kotlin runtime's SQLite copy, written in the background); the web and tests keep them in
+memory (`models.ts` over the standard library's data layer, `data/`).
 
 ### `typealias QueryObservationHandle<S>`
 

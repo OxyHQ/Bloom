@@ -8,7 +8,7 @@
 //! - every `public` item of the modules it imports (`import Posts`,
 //!   `import Mention.Posts`), each of them a dependency of its target in the
 //!   manifest;
-//! - the names of a toolchain package it imports (`import BloomData`), which
+//! - the names of a toolchain package it imports (`import BloomRouter`), which
 //!   map to today's runtime packages underneath.
 //!
 //! [`prepare`] rewrites a file's module imports, before it is checked, into the
@@ -1770,7 +1770,6 @@ fn names_in(
 /// The names a runtime package exports.
 fn runtime_exports(from: &Path, known: &KnownPackage, options: &Options) -> Vec<String> {
     let specifier = match known.specifier {
-        Some("bloom/data") => "@oxy.so/bloom-data",
         Some("bloom/router") => "@oxy.so/bloom-language/router",
         _ => known.npm,
     };
