@@ -11,7 +11,9 @@ html,
 body {
   height: 100%;
 }
-#root {
+/* With the status line showing, the root is the grid's second row and may shrink inside it; otherwise it keeps the page's own rule (`page.css`:
+   at least the window's height), so a short screen still reaches the foot. */
+body:has(> #bloom-connection:not(:empty)) > #root {
   grid-row: 2;
   min-width: 0;
   min-height: 0;
