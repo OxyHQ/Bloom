@@ -660,6 +660,50 @@ pub fn bridge(module: &Module) -> String {
     out
 }
 
+/// The bridges a TypeScript library carries for the `extern native` modules of `source`
+/// (`bloom build --lib`, ADR 0004 G2), as (module name, TS): no React Native links a native module
+/// there, so each is a stub. `isAvailable()` is false, every function throws an error naming the
+/// module (an `async` one rejects with it), an event's listener is never called, and a view is
+/// nothing. A library whose package holds an Android or iOS module (`modules/<Name>/`) so builds
+/// whole; only the code that calls it on the device needs the platform. The stub reads any
+/// signature, even one the device's bridge does not carry (a dictionary): its functions take
+/// anything and return `never`, which every caller's type accepts.
+pub fn library_bridges(source: &str) -> Vec<(String, String)> {
+    let (file, _, _) = crate::parse(source, "");
+    let mut out = Vec::new();
+    for item in &file.items {
+        let ItemKind::Extern(block) = &item.kind else { continue };
+        if !block.native {
+            continue;
+        }
+        let name = &block.package.name;
+        let mut text = String::from(HEADER);
+        text.push_str(&format!(
+            "\n/** Why a call fails: the module's Kotlin and Swift are not in a TypeScript library. */\nfunction notLinked(): Error {{\n  return new Error('Bloom: the native module {name} is not in this TypeScript library (bloom build android and ios link it)');\n}}\n\n/** The native module is linked: never in a TypeScript library. */\nexport function isAvailable(): boolean {{\n  return false;\n}}\n"
+        ));
+        for inner in &block.items {
+            let ItemKind::Fn(f) = &inner.kind else { continue };
+            let export = extern_name(inner, &f.name.name);
+            let body = if f.ret.as_ref().is_some_and(is_view) {
+                "  // A native view: nothing without the native module.\n  return null as never;".to_string()
+            } else if matches!(module_event(block, inner, f), Ok(Some(_))) {
+                "  // The module's events: none without the native module.\n  return (() => {}) as never;"
+                    .to_string()
+            } else if f.is_async {
+                "  return Promise.reject(notLinked());".to_string()
+            } else {
+                "  throw notLinked();".to_string()
+            };
+            let ret = if f.is_async { "Promise<never>" } else { "never" };
+            text.push_str(&format!(
+                "\nexport function {export}(..._args: unknown[]): {ret} {{\n{body}\n}}\n"
+            ));
+        }
+        out.push((name.clone(), text));
+    }
+    out
+}
+
 /// What every native view's bridge shares: the lazy load and the fill style.
 const VIEW_HOST: &str = r#"
 type Host = ComponentType<Record<string, unknown>>;

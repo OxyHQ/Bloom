@@ -122,13 +122,18 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Resu
     // The package's own modules, then each standard library file they reach.
     // Another platform's alternative (`X.native.bloom` in a web build) is not the library's, nor
     // is a test: a `*.test.bloom` file beside its module, or a test target's files.
+    // Of a module's alternatives, the build takes one (`X.android.bloom`, else `X.native.bloom`,
+    // else `X.bloom` on Android), as `resolve` and Metro pick them.
     let tests = test_files(&dir);
-    let mut queue: Vec<PathBuf> = bloom_files(std::slice::from_ref(&dir))?
+    let own: Vec<PathBuf> = bloom_files(std::slice::from_ref(&dir))?
         .into_iter()
         .filter(|p| !p.starts_with(&std_dir))
-        .filter(|p| platform_of(p).is_none_or(|platform| platforms(options.platform).contains(&platform)))
         .filter(|p| !tests.contains(&normalize(p)))
         .collect();
+    let mut queue: Vec<PathBuf> = match options.platform {
+        Some(platform) => bloom_lang::modules::for_platform(own, platform_name(platform)),
+        None => own.into_iter().filter(|p| platform_of(p).is_none()).collect(),
+    };
     if queue.is_empty() {
         return Err(format!("{}: no .bloom files", dir.display()));
     }
@@ -164,6 +169,9 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Resu
     }
     let mut seen: BTreeSet<PathBuf> = BTreeSet::new();
     let mut written: BTreeMap<PathBuf, ()> = BTreeMap::new();
+    // Each `extern native` module's bridge, as its importer names it beside itself
+    // (`modules/OxyPlatform/NativeOxyPlatformBridge`): the library's stub of it.
+    let mut stubs: BTreeSet<PathBuf> = BTreeSet::new();
     let (mut errors, mut warnings, mut modules) = (0, 0, 0);
     while let Some(file) = queue.pop() {
         let file = normalize(&file);
@@ -193,12 +201,43 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Resu
             // build's entry does, here at the end of the library's own runtime.
             code.push_str(&catalogs(&dir)?);
         }
+        // A package's `extern native` module (an Android or iOS module, `modules/<Name>/`): no React
+        // Native links it in a TypeScript library, so its bridge is a stub that says so when called.
+        if !file.starts_with(&std_dir) && source.contains("extern native") {
+            for (name, text) in bloom_lang::native::library_bridges(&source) {
+                let bridge = bloom_lang::native::bridge_file(&name);
+                let stem = bridge.trim_end_matches(".ts");
+                let at = target.parent().unwrap_or(&out).join(stem);
+                let mut keep = |_: &str| None;
+                match emit {
+                    Emit::Ts => write(&with_suffix(&at, ".ts"), &text)?,
+                    Emit::Js => {
+                        let js = bloom_language_compiler::strip_types_mapping(&text, &bridge, &mut keep)?;
+                        write(&with_suffix(&at, ".js"), &js)?;
+                        write(&with_suffix(&at, ".d.ts"), &runtime_declarations(&text, &bridge, &mut keep))?;
+                    }
+                }
+                stubs.insert(file.parent().unwrap_or(&dir).join(stem));
+            }
+        }
         let mut reached = Vec::new();
         let mut missing = Vec::new();
         // TypeScript keeps its type imports: the language's types are the library's own there.
         let ts = emit == Emit::Ts;
         let mut map = |specifier: &str| {
-            mapped(specifier, &file, &dir, &places, &out, &target, options, &mut reached, &mut missing, ts)
+            mapped(
+                specifier,
+                &file,
+                &dir,
+                &places,
+                &out,
+                &target,
+                options,
+                &stubs,
+                &mut reached,
+                &mut missing,
+                ts,
+            )
         };
         if emit == Emit::Ts {
             // TypeScript as it is, its specifiers the output's (`./Session.js`): the package's
@@ -224,7 +263,19 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Resu
         // What only the declarations name (a type's module) is compiled in too.
         let mut typed = Vec::new();
         let mut map = |specifier: &str| {
-            mapped(specifier, &file, &dir, &places, &out, &target, options, &mut typed, &mut Vec::new(), true)
+            mapped(
+                specifier,
+                &file,
+                &dir,
+                &places,
+                &out,
+                &target,
+                options,
+                &stubs,
+                &mut typed,
+                &mut Vec::new(),
+                true,
+            )
         };
         let dts = match dts {
             Some(dts) => bloom_language_compiler::strip::rewrite_declarations(
@@ -312,6 +363,7 @@ fn mapped(
     out: &Path,
     target: &Path,
     options: &BuildOptions,
+    stubs: &BTreeSet<PathBuf>,
     reached: &mut Vec<PathBuf>,
     missing: &mut Vec<String>,
     declaration: bool,
@@ -333,6 +385,10 @@ fn mapped(
         return None;
     }
     let from = file.parent().unwrap_or(dir);
+    // A native module's bridge: the library's stub, written beside the module's output.
+    if stubs.contains(&normalize(&from.join(specifier))) {
+        return Some(format!("{specifier}.js"));
+    }
     let Some(source) = resolve(&from.join(specifier), options.platform) else {
         let hint =
             if options.platform.is_none() { " (a platform's alternative needs `--platform`)" } else { "" };
@@ -397,6 +453,17 @@ fn js_extension(specifier: &str) -> Option<String> {
 fn resolve(path: &Path, platform: Option<bloom_lang::Platform>) -> Option<PathBuf> {
     let path = normalize(path);
     if path.is_file() {
+        // A module's default file named as it is (`./AccountBackend.bloom`, where the compiler found
+        // the name): the build's platform's alternative (`AccountBackend.native.bloom`) replaces it.
+        if platform_of(&path).is_none()
+            && let Some(stem) = path.to_str().and_then(|p| p.strip_suffix(".bloom"))
+            && let Some(alternative) = platforms(platform)
+                .iter()
+                .map(|p| PathBuf::from(format!("{stem}.{p}.bloom")))
+                .find(|p| p.is_file())
+        {
+            return Some(alternative);
+        }
         return Some(path);
     }
     let candidates = [".ts"].into_iter().map(String::from).chain(

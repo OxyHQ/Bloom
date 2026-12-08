@@ -5107,8 +5107,12 @@ impl<'o> Checker<'o> {
                 self.out.dependencies.insert(config);
             }
         }
-        // An import the compiler wrote (an icon BloomUI names) is the platform's to resolve.
-        if file.is_none() && !crate::codable::is_synthetic(import.source_span) {
+        // An import the compiler wrote (an icon BloomUI names) is the platform's to resolve, and so is
+        // an `extern native` module's bridge, which the build writes (or a library build stubs): its
+        // names are typed by the `extern native` block itself.
+        let native_bridge = matches!(import.kind, ImportKind::Namespace(_))
+            && import.source.strip_prefix("./Native").is_some_and(|rest| rest.ends_with("Bridge"));
+        if file.is_none() && !native_bridge && !crate::codable::is_synthetic(import.source_span) {
             self.out.diagnostics.push(
                 Diagnostic::warning(
                     "B0602",

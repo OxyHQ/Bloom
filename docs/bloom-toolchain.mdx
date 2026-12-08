@@ -320,9 +320,15 @@ library, as `@oxy.so/core` is (ADR 0004):
 - A `package.json` with `"type": "module"` is written when the output has none. One already
   there must declare `"type": "module"`, or the build stops before writing anything.
 - A module's platform alternatives (`X.web.bloom`, `X.native.bloom`) are resolved for
-  `--platform`: its own file first, then `.native` on Android and iOS, then the default `X.bloom`.
+  `--platform`: its own file first, then `.native` on Android and iOS, then the default `X.bloom`,
+  which the build then leaves out. A platform the package's `platforms` do not list is refused.
 - Tests are not the library's: a `bloom.json` package's `*.test.bloom` files and a test target's
   files stay out of the output.
+- A package's `extern native` module (`modules/<Name>/`, an Android or iOS module) has no React
+  Native to link it in a TypeScript library: its bridge (`Native<Name>Bridge.js`) is a stub whose
+  `isAvailable()` is false and whose functions throw, or reject, naming the module. So a package
+  that holds one builds whole, and only code that calls it on the device needs the platform (a
+  platform file, `X.android.bloom`, keeps it out of the web build).
 - The package's string catalogs (`Resources/Localizable/<locale>.json`) are registered by the
   library's own runtime, so `String(localized:)` finds them.
 - A module of a package it depends on by `path:` is compiled into `<dir>/deps/<package name>/`, or,

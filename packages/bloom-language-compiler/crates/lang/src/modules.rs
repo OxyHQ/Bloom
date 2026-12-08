@@ -1120,6 +1120,25 @@ fn import_uses(
             .filter(|(n, _)| n == name)
             .all(|(_, at)| scopes.iter().any(|s| s.start <= at.start && at.end <= s.end))
     };
+    // An enum's case declared (`case confirm(String)`) is no use of a name: a file whose only
+    // `confirm` is its case's imports no `confirm` (the web's dialogs).
+    let case_decls: Vec<(&str, Span)> = file
+        .items
+        .iter()
+        .filter_map(|item| match &item.kind {
+            ItemKind::Enum(e) => Some(e.variants.iter().map(|v| (v.name.name.as_str(), v.name.span))),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    let only_a_case = |name: &str| -> bool {
+        let decls: Vec<Span> = case_decls.iter().filter(|(n, _)| *n == name).map(|(_, s)| *s).collect();
+        !decls.is_empty()
+            && all_uses
+                .iter()
+                .filter(|(n, _)| n == name)
+                .all(|(_, at)| decls.iter().any(|d| d.start == at.start))
+    };
     // What derived code (`Codable`) names, as if written at the start.
     uses.extend(derived.iter().map(|n| (n.clone(), crate::codable::synthetic(Span::new(0, 0)))));
     let members = member_names(source);
@@ -1262,6 +1281,9 @@ fn import_uses(
             chosen.retain(|o| !o.is_std());
         }
         if local_members.contains(&name) && chosen.iter().all(|o| o.is_std()) && only_a_member(&name) {
+            continue;
+        }
+        if only_a_case(&name) {
             continue;
         }
         if chosen.len() > 1 {

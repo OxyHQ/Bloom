@@ -528,3 +528,109 @@ fn a_librarys_tests_stay_out_of_it() {
         assert!(!out.join(test).exists(), "a test in the library: {test}");
     }
 }
+
+/// A `bloom.json` library built whole (oxy's OxyCore: modules by folder, tests beside them, an
+/// Android `extern native` module, platform files and its own `platforms`): the tests stay out of the
+/// library, each module's alternative for the build's platform replaces its default file, the native
+/// module's bridge is a stub that says it is not linked, an enum case is no use of the standard
+/// library's name, and a platform the library does not list is refused.
+#[test]
+fn a_whole_bloom_json_library_builds_without_its_tests_and_with_a_native_modules_stub() {
+    let package = write_package(
+        "lib-layout",
+        &[
+            (
+                "bloom.json",
+                "{\n  // A library that builds for Android and the web.\n  \"name\": \"Kit\",\n  \"platforms\": [\"android\", \"web\"],\n}\n",
+            ),
+            (
+                "lib/Core/Greeting.bloom",
+                "public func greet() -> String {\n  \"hi \" + backend()\n}\n\npublic enum Step {\n  case confirm(String)\n  case done\n}\n\npublic func describe(_ step: Step) -> String {\n  switch step {\n  case .confirm(let code): return \"confirm \" + code\n  case .done: return \"done\"\n  }\n}\n",
+            ),
+            (
+                "lib/Core/Greeting.test.bloom",
+                "import Core\n\ntest(\"greet\") {\n  #expect(greet() == \"hi web\")\n}\n",
+            ),
+            ("lib/Core/Backend.bloom", "func backend() -> String { \"web\" }\n"),
+            (
+                "lib/Core/Backend.native.bloom",
+                "import Platform\n\nfunc backend() -> String { \"native\" }\n\npublic func presence() async throws -> String {\n  try await providerPresence(\"so.oxy.commons\")\n}\n",
+            ),
+            (
+                "modules/Platform/Platform.bloom",
+                "extern native \"Platform\" {\n  @extern(\"providerPresence\") public func providerPresence(_ authority: String) async throws -> String\n  @extern(\"providerCall\") public func providerCall(_ authority: String, _ extras: [String: String]) async throws -> [String: String]\n}\n",
+            ),
+            ("modules/Platform/android/Platform.kt", "// The module's Kotlin.\n"),
+        ],
+    );
+    let build = |platform: &str, emit: &str| {
+        let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("lib-layout-{platform}-{emit}"));
+        let _ = std::fs::remove_dir_all(&out);
+        let run = Command::new(env!("CARGO_BIN_EXE_bloomc"))
+            .args(["build", &package.to_string_lossy(), "--out", &out.to_string_lossy(), "--lib"])
+            .args(["--platform", platform, "--emit", emit, "--no-cache"])
+            .output()
+            .expect("bloomc runs");
+        (out, run)
+    };
+    for emit in ["js", "ts"] {
+        for platform in ["web", "android"] {
+            let (out, run) = build(platform, emit);
+            let stderr = String::from_utf8_lossy(&run.stderr);
+            assert!(run.status.success(), "{platform} {emit}: {stderr}");
+            assert!(!stderr.contains("warning["), "{platform} {emit}: {stderr}");
+            let core = out.join("lib/Core");
+            assert!(core.join(format!("Greeting.{emit}")).is_file(), "{platform} {emit}");
+            assert!(
+                !core.join(format!("Greeting.test.{emit}")).exists(),
+                "{platform} {emit}: a test in the library"
+            );
+            let greeting = std::fs::read_to_string(core.join(format!("Greeting.{emit}"))).unwrap();
+            assert!(
+                !greeting.contains("Dialogs"),
+                "{platform} {emit}: an enum case imported a name\n{greeting}"
+            );
+            let (own, other) =
+                if platform == "web" { ("Backend", "Backend.native") } else { ("Backend.native", "Backend") };
+            assert!(core.join(format!("{own}.{emit}")).is_file(), "{platform} {emit}: no {own}");
+            assert!(
+                !core.join(format!("{other}.{emit}")).exists(),
+                "{platform} {emit}: {other} in the library"
+            );
+            // The native module is the library's on every platform, its bridge a stub.
+            let bridge = out.join(format!("modules/Platform/NativePlatformBridge.{emit}"));
+            assert!(bridge.is_file(), "{platform} {emit}: {}", bridge.display());
+        }
+    }
+    // A platform the library does not list.
+    let (_, run) = build("ios", "js");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(!run.status.success(), "{stderr}");
+    assert!(stderr.contains("builds for android, web"), "{stderr}");
+    if !has("node") {
+        eprintln!("skipped the Node run: no node");
+        return;
+    }
+    for (platform, expected) in
+        [("web", "hi web|confirm 1"), ("android", "hi native|confirm 1|false|Platform")]
+    {
+        let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("lib-layout-{platform}-js"));
+        let module = |path: &str| format!("file://{}", out.join(path).display());
+        let mut script = format!(
+            "const g = await import({:?});\nconst lines = [g.greet(), g.describe({{ kind: 'confirm', _0: '1' }})];\n",
+            module("lib/Core/Greeting.js")
+        );
+        if platform == "android" {
+            script.push_str(&format!(
+                "const b = await import({:?});\nconst p = await import({:?});\nlines.push(String(p.isAvailable()));\ntry {{ await b.presence(); lines.push('linked'); }} catch (e) {{ lines.push(/native module Platform/.test(e.message) ? 'Platform' : e.message); }}\n",
+                module("lib/Core/Backend.native.js"),
+                module("modules/Platform/NativePlatformBridge.js")
+            ));
+        }
+        script.push_str("console.log(lines.join('|'));\n");
+        let node =
+            Command::new("node").args(["--input-type=module", "-e", &script]).output().expect("node runs");
+        assert!(node.status.success(), "{platform}: {}", String::from_utf8_lossy(&node.stderr));
+        assert_eq!(String::from_utf8_lossy(&node.stdout).trim(), expected, "{platform}");
+    }
+}
