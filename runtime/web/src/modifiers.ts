@@ -686,10 +686,20 @@ export function m$glass(node: Node): BloomElement {
   return e;
 }
 
-export function m$blur(node: Node): BloomElement {
+/**
+ * `.blur()`: the view floats over the content as an island, Bloom's blur material. `.blur(radius)`: the view's own pixels blurred by a Gaussian of
+ * that radius in points, as Compose's `Modifier.blur` and SwiftUI's `.blur(radius:)` draw it (a photo's blurred bands beside a reel); 0 draws it sharp.
+ */
+export function m$blur(node: Node, radius?: Value<number>): BloomElement {
   const e = element(node);
-  e.$painted = true;
-  e.classList.add('bl-surface', 'bl-material', 'bl-blur');
+  if (radius === undefined) {
+    e.$painted = true;
+    e.classList.add('bl-surface', 'bl-material', 'bl-blur');
+    return e;
+  }
+  bindStyle(e, radius, (r) => ({
+    filter: Number.isFinite(r) && r > 0 ? `blur(${r}px)` : undefined,
+  }));
   return e;
 }
 

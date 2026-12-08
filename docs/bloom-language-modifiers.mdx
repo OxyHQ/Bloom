@@ -354,11 +354,11 @@ A glass material behind the view: `regular` (the default) or `clear`, optionally
 
 ### `blur`
 
-The view floats over content as an island: Bloom's `BlurIsland`, the shared material with its shadow (the lens on Android), a capsule unless a `corner` names its radius.
+With no radius, the view floats over content as an island: Bloom's `BlurIsland`, the shared material with its shadow (the lens on Android), a capsule unless a `corner` names its radius. With a radius in points (`.blur(24)`), the view's own pixels are blurred by a Gaussian of that radius, past its bounds (the web's `filter: blur()`, Compose's `Modifier.blur`, SwiftUI's `.blur(radius:)`): a photo's blurred bands beside a reel. 0 draws it sharp.
 
 - Category: `paint`, draws a layer around or behind the view: fill, border, corner, glass, shadow, opacity
-- Parameters: none
-- Signature: `.blur()`
+- Parameters: a value (optional)
+- Signature: `.blur(value?: number)`
 - Taken by: every node (universal)
 
 ### `foreground`

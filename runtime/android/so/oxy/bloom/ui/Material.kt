@@ -10,6 +10,7 @@ import android.view.ViewGroup
 import androidx.compose.runtime.Composable
 import androidx.core.view.doOnPreDraw
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -956,6 +957,15 @@ fun Modifier.bloomBlur(corner: Dp = Dp.Infinity): Modifier = composed {
   if (LocalSheetContent.current) return@composed bloomGlass(GlassValue.regular, corner)
   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return@composed bloomWindowLens(GlassValue.regular, corner)
   bloomMaterial(materialShape(corner), Colors.popover)
+}
+
+/**
+ * `.blur(radius)`: the view's own pixels blurred by a Gaussian of `radius` points, past its bounds as the web's `filter: blur()` and
+ * SwiftUI's `.blur(radius:)` draw it (a photo's blurred bands beside a reel); 0 draws it sharp. `.blur()` is the island above.
+ */
+fun Modifier.bloomBlur(radius: Number): Modifier {
+  val r = radius.toFloat()
+  return if (r > 0f) this.blur(r.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded) else this
 }
 
 /**

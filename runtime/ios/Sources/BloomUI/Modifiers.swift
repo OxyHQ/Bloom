@@ -237,6 +237,12 @@ extension View {
     modifier(ViewGlass(kind: kind))
   }
 
+  /// `.blur(radius)`: the view's own pixels blurred by a Gaussian of `radius` points (a photo's blurred bands beside a reel), as the web's
+  /// `filter: blur()` and Compose's `Modifier.blur` draw it; 0 draws it sharp.
+  public func bloomBlur(_ radius: Double) -> some View {
+    blur(radius: CGFloat(max(0, radius)))
+  }
+
   /// `.corner(.lg)`: a radius, circular as React Native draws it (`.cornerCurve(.smooth)`
   /// is continuous).
   public func bloomCorner(_ corner: Tokens.Corner) -> some View {

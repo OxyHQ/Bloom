@@ -410,7 +410,7 @@ pub const MODIFIERS: &[(&str, &[&str])] = &[
     ("corner", &["corner", "cornerSide?"]),
     ("opacity", &["opacity"]),
     ("glass", &["glass?"]),
-    ("blur", &[]),
+    ("blur", &["value?"]),
     ("foreground", &["color"]),
     ("font", &["font"]),
     ("weight", &["weight"]),
