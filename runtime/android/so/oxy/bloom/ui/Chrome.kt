@@ -869,6 +869,7 @@ fun TopToolbar(
   // own `.onBack` when it has one, else the stack's, unless `.navigationBarBackButtonHidden()`.
   val hidden = backHidden || LocalBackHidden.current
   val back: (() -> Unit)? = onBack ?: if (pushed && !hidden) ::dismiss else null
+  val sheetClose = LocalSheetDismiss.current
   val lift = if (pushed) m.pushedLift else 0.dp
   val foot = if (pushed) m.pushedFoot else 0.dp
   val scroll = LocalScreenScroll.current
@@ -984,10 +985,12 @@ fun TopToolbar(
         Row(horizontalArrangement = Arrangement.spacedBy(m.topToolbarGap), verticalAlignment = Alignment.CenterVertically) {
           if (!searching) toolbar?.invoke()
           if (search != null) CompositionLocalProvider(LocalTopToolbarSearch provides expanded) { search() }
+          // A toolbar drawn in a sheet is the sheet's chrome: it ends with the sheet's close (`LocalSheetDismiss`, `Sheets.kt`).
+          if (!searching && sheetClose != null) TopToolbarIconButton(Icons.close, "Close", sheetClose)
         }
       }
       val hasLeading = !searching && (back != null || leading != null)
-      val hasTrailing = toolbar != null || search != null
+      val hasTrailing = toolbar != null || search != null || sheetClose != null
       Row(
         // A bar with a width of its own (`.frame(maxWidth:)`: the column's) sits in the middle of the room it is given; without one the line changes nothing.
         modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally).then(modifier).fillMaxWidth().padding(top = lift + m.topToolbarTop).height(m.control).then(
@@ -1491,7 +1494,14 @@ private fun ScreenChromeLayers(
   // A chrome with no top toolbar of its own (a bottom toolbar around a thread) leaves the status bar to the screen within it
   // that declares one: that screen's content runs under the bar, and padding it here would clip the content at the inset.
   val withinDrawsBehind = topToolbar == null && edge?.value == true
-  val screen = if (ownScreen || behindStatus || withinDrawsBehind || outer.status > 0.dp) filled else filled.windowInsetsPadding(safeTop)
+  // A screen in a sheet: the sheet sits below the status bar and above the navigation bar and the keyboard, so the screen owes them nothing,
+  // and it tells the sheet it is the host's screen (the sheet then pads nothing of its own, `Sheets.kt`).
+  val inSheet = LocalSheetContent.current
+  val hostsScreen = LocalSheetHostsScreen.current
+  if (inSheet && hostsScreen != null && (topToolbar != null || bottomToolbar != null)) {
+    androidx.compose.runtime.SideEffect { if (!hostsScreen.value) hostsScreen.value = true }
+  }
+  val screen = if (inSheet || ownScreen || behindStatus || withinDrawsBehind || outer.status > 0.dp) filled else filled.windowInsetsPadding(safeTop)
   if ((topToolbar == null && bottomToolbar == null) || ownScreen) {
     Box(screen.fillMaxSize()) {
       content()
@@ -1520,8 +1530,8 @@ private fun ScreenChromeLayers(
     else bottomToolbarKeyboard
   val showsBottomToolbar = bottomToolbar != null && (keyboardPolicy != BottomToolbarKeyboard.hide || !keyboardUp)
   val overlaysBottomToolbar = showsBottomToolbar && bottomToolbarPlacement == ChromePlacement.overlay
-  val bottomSystem = WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom)
-  val bottomToolbarInsets = if (keyboardPolicy == BottomToolbarKeyboard.follow) bottomSystem.union(ime) else bottomSystem
+  val bottomSystem = if (inSheet) WindowInsets(0, 0, 0, 0) else WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom)
+  val bottomToolbarInsets = if (keyboardPolicy == BottomToolbarKeyboard.follow && !inSheet) bottomSystem.union(ime) else bottomSystem
   // What the top toolbar reads of the page: its scroll and its first sticky row's docking.
   val scroll = remember { ScreenScroll() }
   // The screen's room starts below the status bar (the stack's `Screen`): the top toolbar's band.

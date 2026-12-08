@@ -6933,6 +6933,9 @@ impl<'a> Emitter<'a> {
         if !sheet.show_drag_indicator {
             args.push("showDragIndicator = false".to_string());
         }
+        if sheet.fill {
+            args.push("fill = true".to_string());
+        }
         if let Some(radius) = sheet.corner_radius {
             args.push(format!(
                 "cornerRadius = androidx.compose.ui.unit.Dp(({}).toFloat())",

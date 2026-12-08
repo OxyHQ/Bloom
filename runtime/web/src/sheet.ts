@@ -2,7 +2,7 @@
 import { installSheetDrag } from './sheet-drag';
 import { bind, type Child, el, insert, mount, type Node } from './core';
 import { sheetGlassMotion, type GlassIdentity } from './glass-presentation';
-import { ownCall } from './environment';
+import { $provide, environmentValues, ownCall } from './environment';
 import { type BloomElement, dialogSurface } from './nodes';
 import { $r, $v, context, onCleanup, type Value } from './reactive';
 
@@ -102,7 +102,8 @@ export function m$sheet(
   function mountBody(root: HTMLElement, panel: HTMLElement, inner: HTMLElement) {
     const release = mount(
       () => {
-        const child = content();
+        // The content is built under what closes the sheet (`sheetDismiss`): a top toolbar in it (a screen's) is the sheet's chrome and ends with its close.
+        const child = $provide([[environmentValues.sheetDismiss, dismiss]], content);
         const single = Array.isArray(child) && child.length === 1 ? child[0] : child;
         body = single instanceof HTMLElement ? bodies.get(single as BloomElement) : undefined;
         const descriptor = body;

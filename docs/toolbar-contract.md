@@ -76,8 +76,26 @@ profile's name by Back once its banner has scrolled away).
 | The dock | the row pinned at `--bl-chrome-top` right under the toolbar (`m$sticky`, `.stickyIndices`), `design-tokens/toolbar-dock.ts` | `ToolbarDock` in `ScreenChrome` (`Chrome.kt`): the toolbar's fill follows the docked row |
 | `.titleReveal(.onDock)` | the title shows once the row docks | the same (`TitleReveal.onDock`) |
 
-## 5. What is not done
+## 5. A screen in a sheet: the host draws its own control
 
+A screen is drawn the same way whatever hosts it (the document, a Deck panel, the compact shell, a sheet): it declares its top toolbar (its title,
+its actions, the app's menu first where the app gives one), its content and its bottom toolbar, and the host gives what scrolls it and its own
+controls. A sheet's control is its close, the last control of the toolbar drawn in it, as Back is the first of a pushed screen's (§1). A screen
+never takes a flag to know it is in a sheet, and draws no chrome of its own for one.
+
+| | DOM | Kotlin |
+| --- | --- | --- |
+| Who knows | the sheet: it builds its content under `sheetDismiss` (`sheet.ts`) | `BloomSheet` provides `LocalSheetDismiss` (`Sheets.kt`) |
+| Who draws the close | every top toolbar built in the sheet (`top-toolbar.ts`, `bl-top-toolbar-close`), after the screen's actions; it does not count as content (`data-toolbar`) | `TopToolbar` (`Chrome.kt`), after the trailing controls |
+| What scrolls the screen | the sheet's body (`dialog.css`): the frame's gap is 0, the sheet pads nothing of its own, the screen is at least the body's height, so its top toolbar sits under the grip and its bottom toolbar at the sheet's foot, sticky in the flow | the screen's own scroller in the card; the sheet resets the stack's locals (status-bar edge, insets, pushed, underlay) so the screen is the sheet's, owes nothing to the system bars or the keyboard, and the sheet pads only the handle's row (`LocalSheetHostsScreen`) |
+| Drag to dismiss | the grip, or a pull down from the body's top; a body scrolled away from its top keeps the gesture (`sheet-drag.ts`) | the card's drag (`sheetDragging`) |
+| The page under it | locked while the sheet is open: the document's root and body take `overflow: hidden` (the offset is kept, the scrollbar's room padded), the backdrop takes no gesture and the sheet's scrollers contain theirs (`overlay.ts`, `dialog.css`) | the sheet is a window of its own (`Dialog`): its nested scroll never reaches the screen behind, and the screen's scroll state is not handed into it (`LocalScreenScroll` reset) |
+
+Gemies' Ask Alia sheet is the case: `BottomSheet(AliaChat(…))`, the same conversation screen the Gemies app's first tab draws.
+
+## 6. What is not done
+
+- The sheet's close is labelled "Close" on both runtimes (the Dialog's own close is too): there is no modifier to name it in the reader's language yet.
 - Kotlin's standalone `BottomBar` (one embedded in a screen, not the stack's tab bar) does not fold, and Kotlin has no `.minimize(progress)` (§3).
 - On Kotlin an `if let`, an `if` with an `else` or an `if` inside a group of the toolbar draws its items at once (§2): what it proved would not hold
   while the leaving item plays out. Neither runtime eases the room an item gives or takes: the row takes its new layout at once.

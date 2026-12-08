@@ -21,6 +21,8 @@ pub(crate) struct Presentation<'a> {
     pub glass_transition: Option<&'a str>,
     /// `.presentationBackground(.card)`: the sheet's own fill.
     pub background: Option<&'a Expr>,
+    /// `.sizing(.fill)`: the card is as tall as its room (a conversation's screen), not as its content.
+    pub fill: bool,
 }
 
 impl<'a> Presentation<'a> {
@@ -64,6 +66,7 @@ impl<'a> Presentation<'a> {
             glass_id: None,
             glass_transition: None,
             background: None,
+            fill: false,
         };
         match options {
             [] => {}
@@ -115,6 +118,11 @@ impl<'a> Presentation<'a> {
                 "presentationCornerRadius" => sheet.corner_radius = first,
                 "presentationBackground" => sheet.background = first,
                 "bleed" => sheet.bleed = Some(first),
+                "sizing" => match first.and_then(token) {
+                    Some("fill") => sheet.fill = true,
+                    Some("content") => sheet.fill = false,
+                    _ => return Err("a native sheet sizing other than fill or content".into()),
+                },
                 other => return Err(format!("BottomSheet.{other} on a native target")),
             }
         }

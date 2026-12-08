@@ -39,6 +39,9 @@ import {
   m$destructive,
   m$keepOpen,
   m$sheet,
+  m$topToolbar,
+  m$toolbar,
+  TopToolbar,
   m$glassID,
   m$glassTransition,
   m$detached,
@@ -1211,6 +1214,99 @@ describe('Dialog: presented by its binding, modal over the page', () => {
       expect(STYLESHEET).toContain(
         '.bl-sheet-own-scroll .bl-sheet-content>:is(.bl-fill-h,.bl-tall){flex-grow:1}',
       );
+    } finally {
+      dispose();
+    }
+  });
+
+  test('a sheet hosts a screen as it is drawn anywhere: its body scrolls the screen and the screen\'s toolbar ends with the sheet\'s close', async () => {
+    const [open, setOpen] = $signal(false);
+    const app = host();
+    const dispose = mount(
+      () =>
+        m$sheet(
+          Button(Text('Ask')),
+          open,
+          () =>
+            m$sizing(
+              BottomSheet(
+                m$topToolbar(VStack(Text('Alia')), m$toolbar(TopToolbar('Alia'), Button(Text('Recent')))),
+              ),
+              'fill',
+            ),
+          $r(() => ({ onDismiss: () => setOpen(false) })),
+        ),
+      app,
+    );
+    try {
+      setOpen(true);
+      await flush();
+      const root = document.querySelector<HTMLElement>('.bl-bottom-sheet-root')!;
+      // The screen is the sheet's content as it is anywhere else: no flag, no other toolbar.
+      const toolbar = root.querySelector<HTMLElement>(
+        '.bl-sheet-content > .bl-top-toolbar-screen > .bl-top-toolbar',
+      )!;
+      const trailing = [...toolbar.querySelectorAll('.bl-top-toolbar-trailing > button')];
+      // The screen's own action first, then the host's close, the last control of the row.
+      expect(trailing.map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual([
+        'Recent',
+        'Close',
+      ]);
+      expect(trailing[1]!.classList.contains('bl-top-toolbar-close')).toBe(true);
+      // The close is the host's: the toolbar still says it has content of its own (its title and action), and only that.
+      expect(toolbar.parentElement!.dataset.toolbar).toBe('content');
+      (trailing[1] as HTMLButtonElement).click();
+      await flush();
+      expect(open()).toBe(false);
+      // The body is what scrolls the screen (a bounded host, as a Deck's part): frame gap 0, no padding of the sheet's, the screen at least the body's height.
+      expect(STYLESHEET).toContain('.bl-sheet-root{--bl-frame-top: 0px;--bl-frame-bottom: 0px}');
+      expect(STYLESHEET).toContain(
+        '.bl-sheet-root:has(.bl-sheet-content :is(.bl-top-toolbar-screen,.bl-bottom-toolbar-screen)) .bl-dialog-body>.bl-dialog-content{flex:1 0 auto;padding:0}',
+      );
+    } finally {
+      dispose();
+    }
+  });
+
+  test('the page under an open sheet does not scroll: its root and body are locked, its offset kept, and both come back on close', async () => {
+    const [open, setOpen] = $signal(false);
+    const app = host();
+    document.documentElement.style.overflow = 'clip';
+    const dispose = mount(
+      () =>
+        m$sheet(
+          Button(Text('Ask')),
+          open,
+          () => BottomSheet(Text('Alia')),
+          $r(() => ({ onDismiss: () => setOpen(false) })),
+        ),
+      app,
+    );
+    try {
+      setOpen(true);
+      await flush();
+      // The document's root is what scrolls a page on the document's flow: a hidden body alone does not stop it once the root has an overflow.
+      expect(document.documentElement.style.overflow).toBe('hidden');
+      expect(document.body.style.overflow).toBe('hidden');
+      // The backdrop takes no gesture, and the sheet's scroller keeps its own.
+      expect(STYLESHEET).toContain('.bl-dialog-backdrop{touch-action:none}');
+      expect(STYLESHEET).toContain('overscroll-behavior:contain');
+      setOpen(false);
+      await flush();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(document.documentElement.style.overflow).toBe('clip');
+      expect(document.body.style.overflow).toBe('');
+    } finally {
+      dispose();
+      document.documentElement.style.overflow = '';
+    }
+  });
+
+  test('a top toolbar outside a sheet has no close of a sheet', () => {
+    const app = host();
+    const dispose = mount(() => m$toolbar(TopToolbar('Alia'), Button(Text('Recent'))), app);
+    try {
+      expect(app.querySelector('.bl-top-toolbar-close')).toBeNull();
     } finally {
       dispose();
     }

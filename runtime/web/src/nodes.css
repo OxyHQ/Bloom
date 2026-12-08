@@ -6068,8 +6068,9 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
     overflow: hidden;
   }
 }
-/* The deck on the document's scroll: its timeline is the root's, its snap points the page's, and the room it opens in is the window's (the card's gaps less). */
-html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-suggestion-deck {
+/* The deck on the document's scroll: its timeline is the root's, its snap points the page's, and the room it opens in is the window's (the card's gaps less). A deck in a sheet
+   or a dialog is not the page's: it is in a bounded host (the sheet's body), and scrolls as a Deck panel's does, its own scroll region and timeline. */
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-suggestion-deck:not(.bl-dialog-root *) {
   --deck-room: 100dvh;
   container-type: normal;
   scroll-timeline: none;
@@ -6078,23 +6079,23 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-suggest
 @media (min-width: 768px) {
   html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
     .bl-chat-shell
-    .bl-suggestion-deck {
+    .bl-suggestion-deck:not(.bl-dialog-root *) {
     --deck-room: calc(100dvh - 2 * var(--bl-chat-pane-gap));
   }
 }
-html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-suggestion-column {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-suggestion-column:not(.bl-dialog-root *) {
   padding: clamp(16px, calc(var(--deck-room) * 0.39), calc(var(--deck-room) - 155px)) 16px 24px;
   --deck-opening: clamp(140px, calc(var(--deck-room) * 0.24), 200px);
 }
 html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])):has(
-  .bl-suggestion-deck[data-has-items]
+  .bl-suggestion-deck[data-has-items]:not(.bl-dialog-root *)
 ) {
   scroll-timeline: --bloom-deck block;
   scroll-snap-type: y mandatory;
   scroll-padding-block-start: var(--bl-top-toolbar-height, 56px);
 }
 html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
-  .bl-suggestion-deck[data-has-items]
+  .bl-suggestion-deck[data-has-items]:not(.bl-dialog-root *)
   .bl-suggestion-stage {
   min-height: calc(var(--deck-room) + var(--deck-opening));
 }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,6 +33,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.union
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -114,6 +118,15 @@ enum class SheetMaterial { surface, flat }
 private val LocalSheetPresented = compositionLocalOf { true }
 
 /**
+ * What closes the sheet a view is in: the sheet gives it to its content, and a top toolbar drawn there (a screen's, [ScreenChrome]) ends with
+ * its close, as a pushed screen's toolbar starts with its Back. The screen declares its title and actions the same way in every host.
+ */
+internal val LocalSheetDismiss = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/** Set by a screen's chrome drawn in a sheet: the sheet is then that screen's host and pads nothing of its own but the handle's row. */
+internal val LocalSheetHostsScreen = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
+
+/**
  * A detached sheet in its own window over the app, as Bloom's SheetShell presents a menu on a
  * phone: the app behind blurred and dimmed ([bloomBackdrop]), the card floating 16dp in from the
  * sides and above the navigation bar, rising on the sheet's spring; the handle, a press on the
@@ -134,6 +147,8 @@ fun BloomSheet(
   cornerRadius: Dp = SheetGeometry.corner,
   /** `.bleed()`: the content runs to the window's edges: no body padding, no width limit, down under the navigation bar (a camera's panel, a map). */
   bleed: Boolean = false,
+  /** `.sizing(.fill)`: the card is as tall as its room (a conversation's screen, its composer at the card's foot), not as its content. */
+  fill: Boolean = false,
   bodyPadding: PaddingValues = PaddingValues(SheetGeometry.bodyPadding),
   maxWidth: Dp = SheetGeometry.maxWidth,
   // `.presentationBackground(.card)`: the sheet's own fill, in place of its material.
@@ -310,6 +325,7 @@ fun BloomSheet(
         .footPadding(bottomGapPx)
         .widthIn(max = if (bleed) Dp.Infinity else maxWidth)
         .heightIn(max = maxHeight)
+        .then(if (fill) Modifier.fillMaxHeight() else Modifier)
         .fillMaxWidth()
         .onSizeChanged { height = it.height.toFloat() }
         .onGloballyPositioned { glassOrigin = it.localToScreen(Offset.Zero) }
@@ -335,11 +351,38 @@ fun BloomSheet(
             dismiss { close(); true }
           },
         ) {
+          // A screen in the sheet (a view that declares its top or bottom toolbar) is drawn as anywhere else and the sheet is its host: its
+          // toolbar is the sheet's chrome under the handle, its content fills the card, and the sheet adds no padding of its own. The screen
+          // is the sheet's, not the one under the sheet: what the stack and the screen below set for their chrome does not reach it.
+          val hostsScreen = remember { mutableStateOf(false) }
+          val padding = when {
+            bleed -> PaddingValues(0.dp)
+            hostsScreen.value -> PaddingValues(top = if (showDragIndicator) SheetGeometry.handleTop + SheetGeometry.handleHeight + 10.dp else 0.dp)
+            else -> bodyPadding
+          }
           Column(
-            Modifier.fillMaxWidth().footPadding(navigationPaddingPx).padding(if (bleed) PaddingValues(0.dp) else bodyPadding),
+            Modifier.fillMaxWidth().then(if (fill) Modifier.fillMaxHeight() else Modifier).footPadding(navigationPaddingPx).padding(padding),
             verticalArrangement = Arrangement.spacedBy(gap),
           ) {
-            CompositionLocalProvider(LocalSheetContent provides true, LocalSheetPresented provides open, content = content)
+            CompositionLocalProvider(
+              LocalSheetContent provides true,
+              LocalSheetPresented provides open,
+              LocalSheetDismiss provides { close() },
+              LocalSheetHostsScreen provides hostsScreen,
+              LocalScreenEdge provides null,
+              LocalChromeInsets provides ChromeInsets(),
+              LocalPushedScreen provides false,
+              LocalBackHidden provides false,
+              LocalInnerTopToolbar provides null,
+              LocalScreenUnderlay provides null,
+              LocalScreenScroll provides null,
+              LocalScreenBackdrop provides null,
+              LocalBarReplaced provides null,
+              LocalOwnScreen provides null,
+              // The sheet sits below the status bar and above the navigation bar and the keyboard: a toolbar in it owes them nothing.
+              LocalAppConsumedInsets provides WindowInsets.statusBars.union(WindowInsets.displayCutout).union(WindowInsets.navigationBars),
+              content = content,
+            )
           }
           if (showDragIndicator) SheetHandle(onPress = { close() })
         }

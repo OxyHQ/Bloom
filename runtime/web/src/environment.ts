@@ -45,6 +45,11 @@ export const environmentValues = Object.freeze({
     name: 'navigationBack',
     defaultValue: undefined,
   }) as EnvironmentKey<(() => void) | undefined>,
+  /** What closes the sheet a view is in: the sheet gives it to its content, and a top toolbar drawn there ends with its close (`sheet.ts`). */
+  sheetDismiss: Object.freeze({
+    name: 'sheetDismiss',
+    defaultValue: undefined,
+  }) as EnvironmentKey<(() => void) | undefined>,
 });
 
 /** An app's own environment value (`EnvironmentKey("session", default: v)`): define each once. */

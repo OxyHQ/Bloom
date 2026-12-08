@@ -10,9 +10,12 @@
 // - **Inert.** While a modal is open, everything else in the document body is `inert` (out of the
 //   tab order and the accessibility tree) and `aria-hidden`; each element gets back exactly what
 //   it had when the last modal closes.
-// - **Scroll.** The page under a modal does not scroll: the body's overflow is hidden, with the
-//   scrollbar's width kept as padding so nothing shifts. The page's scroll offset is never
-//   written: it is where it was when the modal closes (scroll restoration has nothing to undo).
+// - **Scroll.** The page under a modal does not scroll: the overflow of the document's root and of
+//   the body is hidden (the root is what scrolls a page on the document's flow, and a hidden body
+//   alone does not stop it once the root has an overflow of its own), with the scrollbar's width
+//   kept as padding so nothing shifts. The page's scroll offset is never written: it is where it was
+//   when the modal closes (scroll restoration has nothing to undo). The modal's own scroller keeps
+//   the gesture (`overscroll-behavior: contain`, `dialog.css`), and the backdrop takes none.
 // - **Escape**, in modal-keyboard.ts's three steps: claimed in the capture phase by the top
 //   modal, dismissed in the bubble phase unless something prevented it, and, for a key a text
 //   field stopped, after dispatch. A key that is part of an IME composition is never Escape.
@@ -127,7 +130,7 @@ function topLayer(): Layer | undefined {
 
 /** Every element `inert` was set on, and what it had before. */
 const hidden = new Map<Element, { inert: boolean; ariaHidden: string | null }>();
-let scrollLock: { overflow: string; paddingRight: string } | null = null;
+let scrollLock: { root: string; overflow: string; paddingRight: string } | null = null;
 
 function visible(element: HTMLElement): boolean {
   for (let n: HTMLElement | null = element; n; n = n.parentElement) {
@@ -258,13 +261,20 @@ function lockScroll(): void {
   if (scrollLock) return;
   const body = document.body;
   const gap = window.innerWidth - document.documentElement.clientWidth;
-  scrollLock = { overflow: body.style.overflow, paddingRight: body.style.paddingRight };
+  const root = document.documentElement;
+  scrollLock = {
+    root: root.style.overflow,
+    overflow: body.style.overflow,
+    paddingRight: body.style.paddingRight,
+  };
+  root.style.overflow = 'hidden';
   body.style.overflow = 'hidden';
   if (gap > 0) body.style.paddingRight = `${gap}px`;
 }
 
 function unlockScroll(): void {
   if (!scrollLock) return;
+  document.documentElement.style.overflow = scrollLock.root;
   document.body.style.overflow = scrollLock.overflow;
   document.body.style.paddingRight = scrollLock.paddingRight;
   scrollLock = null;

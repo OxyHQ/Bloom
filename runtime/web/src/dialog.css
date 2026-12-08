@@ -31,6 +31,10 @@
   backdrop-filter: saturate(1.8) blur(16px);
   -webkit-backdrop-filter: saturate(1.8) blur(16px);
 }
+/* A drag on the backdrop moves nothing: the page under a modal does not scroll (`overlay.ts` locks it), and the modal's own scroller keeps its gesture. */
+.bl-dialog-backdrop {
+  touch-action: none;
+}
 .bl-dialog-backdrop:disabled {
   cursor: default;
 }
@@ -334,6 +338,40 @@
 }
 .bl-sheet-own-scroll .bl-sheet-content > :is(.bl-fill-h, .bl-tall) {
   flex-grow: 1;
+}
+/* A sheet that holds a screen (a view that declares its top or bottom toolbar: Ask Alia's conversation) is that screen's host, as a Deck's part is
+   (`docs/dom-web-app/screen-and-chrome.md` §2): its body is what scrolls the screen, the frame's gap is 0, the sheet pads nothing of its own (the screen
+   declares its own padding, as it does in a column of the page), and the screen is at least the body's height, so its top toolbar sits under the grip and
+   its bottom toolbar at the sheet's foot, both sticky in the flow while the content scrolls between them. The screen is drawn as it is anywhere else. */
+.bl-sheet-root {
+  --bl-frame-top: 0px;
+  --bl-frame-bottom: 0px;
+}
+.bl-sheet-root:has(.bl-sheet-content :is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen))
+  .bl-dialog-body {
+  display: flex;
+  flex-direction: column;
+}
+.bl-sheet-root:has(.bl-sheet-content :is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen))
+  .bl-dialog-body
+  > .bl-dialog-content {
+  flex: 1 0 auto;
+  padding: 0;
+}
+.bl-sheet-content:has(:is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen)) {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.bl-sheet-content
+  > :is(
+    .bl-top-toolbar-screen,
+    .bl-bottom-toolbar-screen,
+    :has(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen)
+  ) {
+  flex: 1 0 auto;
+  min-width: 0;
 }
 .bl-sheet-root .bl-sheet-grip {
   flex: 0 0 36px;

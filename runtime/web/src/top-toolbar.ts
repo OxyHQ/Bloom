@@ -2,7 +2,7 @@
 // content and its controls never inherit the scroll or the material's mask.
 import { bind, el, insert, presence, type Child, type Node, type Presence } from './core';
 import { $env, environmentValues, ownCall } from './environment';
-import { RiArrowLeftLine } from './glyphs.generated';
+import { RiArrowLeftLine, RiCloseLine } from './glyphs.generated';
 import { Button, Icon, type BloomElement } from './nodes';
 import { $v, context, isGetter, onCleanup, untrack, type Value } from './reactive';
 
@@ -105,7 +105,7 @@ export function TopToolbar(title?: Child): BloomElement {
       const own =
         (name.textContent ?? '').trim() !== '' ||
         row.querySelector(
-          'button:not(.bl-top-toolbar-back), a, input, [role="button"], .bl-top-toolbar-visual',
+          'button:not(.bl-top-toolbar-back, .bl-top-toolbar-close), a, input, [role="button"], .bl-top-toolbar-visual',
         ) !== null;
       topToolbar.parentElement?.setAttribute(
         'data-toolbar',
@@ -120,6 +120,8 @@ export function TopToolbar(title?: Child): BloomElement {
 
   let back: BloomElement | undefined;
   let backLabel = 'Back';
+  // The close of the sheet the toolbar is drawn in (the sheet gives it, `sheetDismiss`): the last control of the row, after the screen's own actions.
+  let close: BloomElement | undefined;
   let stopMeasuring: (() => void) | undefined;
   topToolbar.$own = {
     title: (value: Child) => {
@@ -245,7 +247,10 @@ export function TopToolbar(title?: Child): BloomElement {
       row.appendChild(slot);
     },
     toolbarLeading: (...views: Child[]) => insert(leading, views),
-    toolbar: (...views: Child[]) => insert(trailing, views),
+    toolbar: (...views: Child[]) => {
+      insert(trailing, views);
+      if (close) trailing.appendChild(close);
+    },
     backLabel: (v: Value<string | undefined>) =>
       bind(v, (value) => {
         backLabel = value ?? 'Back';
@@ -273,6 +278,18 @@ export function TopToolbar(title?: Child): BloomElement {
   if (panelActions !== undefined) {
     const build = $v(panelActions) as (() => Child) | undefined;
     if (typeof build === 'function') insert(trailing, untrack(build));
+  }
+  // A toolbar drawn in a sheet is the sheet's chrome: the sheet gives what closes it (`sheetDismiss`, `sheet.ts`) and the toolbar ends with its close, as a
+  // pushed screen's toolbar starts with its Back. The screen declares its title and actions the same way in every host; the host adds its own control.
+  const sheetClose = untrack($env(environmentValues.sheetDismiss));
+  if (sheetClose) {
+    close = Button(Icon(RiCloseLine));
+    ownCall(close, 'style', ['glass']);
+    ownCall(close, 'shape', ['circle']);
+    close.classList.add('bl-top-toolbar-close');
+    close.setAttribute('aria-label', 'Close');
+    close.onclick = () => sheetClose();
+    trailing.appendChild(close);
   }
   return topToolbar;
 }
