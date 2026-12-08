@@ -118,6 +118,35 @@
         "title": "Run on a Phone (BloomGO QR)",
         "category": "Bloom",
         "icon": "$(device-mobile)"
+      },
+      {
+        "command": "bloom.routes.refresh",
+        "title": "Refresh Routes",
+        "category": "Bloom",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "bloom.routes.openFile",
+        "title": "Open the Route's File",
+        "category": "Bloom"
+      },
+      {
+        "command": "bloom.routes.openInBrowser",
+        "title": "Open the Route in the Browser",
+        "category": "Bloom",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "bloom.routes.preview",
+        "title": "Preview the Route",
+        "category": "Bloom",
+        "icon": "$(preview)"
+      },
+      {
+        "command": "bloom.routes.copyAddress",
+        "title": "Copy the Route's Address",
+        "category": "Bloom",
+        "icon": "$(copy)"
       }
     ],
     "configuration": {
@@ -150,6 +179,70 @@
         "editor.insertSpaces": true,
         "editor.defaultFormatter": "oxy.bloom-vscode"
       }
+    },
+    "views": {
+      "explorer": [
+        {
+          "id": "bloom.routes",
+          "name": "Bloom Routes",
+          "icon": "images/icon.png",
+          "when": "bloom.hasPackage"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "bloom.routes",
+        "contents": "No routes yet: an app's routes are the files of its app/ folder, or the cases of its Routable enum.\n[New Route](command:bloom.new.route)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "bloom.routes.refresh",
+          "when": "view == bloom.routes",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "bloom.routes.openInBrowser",
+          "when": "view == bloom.routes && viewItem == bloomRoute",
+          "group": "inline@1"
+        },
+        {
+          "command": "bloom.routes.preview",
+          "when": "view == bloom.routes && viewItem == bloomRoute",
+          "group": "inline@2"
+        },
+        {
+          "command": "bloom.routes.copyAddress",
+          "when": "view == bloom.routes && viewItem == bloomRoute",
+          "group": "inline@3"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "bloom.routes.openFile",
+          "when": "false"
+        },
+        {
+          "command": "bloom.routes.openInBrowser",
+          "when": "false"
+        },
+        {
+          "command": "bloom.routes.preview",
+          "when": "false"
+        },
+        {
+          "command": "bloom.routes.copyAddress",
+          "when": "false"
+        },
+        {
+          "command": "bloom.dev.menu",
+          "when": "false"
+        }
+      ]
     }
   },
   "scripts": {

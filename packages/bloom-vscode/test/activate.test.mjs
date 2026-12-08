@@ -2,7 +2,9 @@
 // and registers every command its manifest lists and what the language server serves. With BLOOMC
 // (a built `bloom`), the server is the real one.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import Module, { createRequire } from 'node:module';
 import test from 'node:test';
 
@@ -22,6 +24,20 @@ test('activation registers every command and, with a compiler, the language feat
     delete require.cache.vscode;
   });
   if (process.env.BLOOMC) vscode.__settings.set('bloom.bloomcPath', process.env.BLOOMC);
+  // A workspace with an app laid out as `bloom new` lays one out.
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'bloom-vscode-activate-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, 'app', 'p'), { recursive: true });
+  writeFileSync(join(root, 'bloom.json'), '{ "name": "Shop", "app": { "id": "a.b" } }\n');
+  writeFileSync(
+    join(root, 'app', 'index.bloom'),
+    'struct HomeScreen: View {\n  var body: some View { Text("Home") }\n}\n',
+  );
+  writeFileSync(
+    join(root, 'app', 'p', '[id].bloom'),
+    'struct PScreen: View {\n  let id: String\n\n  var body: some View { Text(id) }\n}\n',
+  );
+  vscode.workspace.workspaceFolders = [{ uri: vscode.Uri.file(root), name: 'Shop' }];
   const extension = require('../src/extension.js');
   const context = { subscriptions: [], extensionUri: { fsPath: '.' }, extensionPath: '.' };
   await extension.activate(context);
@@ -32,5 +48,18 @@ test('activation registers every command and, with a compiler, the language feat
     const kinds = new Set(vscode.registered.providers.map((p) => p.kind));
     for (const kind of ['hover', 'definition', 'completion', 'rename', 'codeActions', 'formatting'])
       assert.ok(kinds.has(kind), `${kind} is registered`);
+    // The routes view: one app, its routes at the top, each with its address and file.
+    const routes = await vscode.registered.views.get('bloom.routes').getChildren();
+    assert.deepEqual(
+      routes.map((node) => [node.item.label, node.item.description]),
+      [
+        ['/', 'Route.home'],
+        ['/p/:id', 'Route.p(id: String)'],
+      ],
+    );
+    assert.equal(
+      decodeURIComponent(routes[1].route.uri),
+      `file://${join(root, 'app', 'p', '[id].bloom')}`,
+    );
   }
 });

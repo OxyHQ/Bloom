@@ -45,10 +45,12 @@ function createState(context) {
   return state;
 }
 
-const FEATURES = ['./format', './devserver'];
+const FEATURES = ['./format', './devserver', './routes'];
 
 async function activate(context) {
   const state = createState(context);
+  // The Bloom views show in a workspace with a package.
+  vscode.commands.executeCommand('setContext', 'bloom.hasPackage', state.packages().length > 0);
   // The tools that do not need the language server are there even when it cannot start.
   for (const feature of FEATURES) require(feature).activate(state);
   await language.start(state);

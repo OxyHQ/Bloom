@@ -94,6 +94,16 @@ stop.
   the BloomGO app scans (when the compiler has BloomGO).
 - **Bloom: Open the App in the Browser** opens the page (starting the server first).
 
+## Routes
+
+The **Bloom Routes** view (in the Explorer) lists the app's routes with their addresses: the files of
+`app/` (`/`, `/settings`, `/p/:id`, `/@:handle`, `/docs/*rest`…) or the cases of a hand-written
+`Routable` enum, each with its case and values (`Route.p(id: String)`), the root marked with a house
+and a redirect with where it sends. A click opens the route's file (its case's line, for a
+hand-written enum). Its inline buttons open the route in the browser through the dev server, in the
+live preview, or copy its address, asking for the values the address takes. The view follows the
+files as they are saved, added and removed.
+
 ## Requirements
 
 Install the Bloom compiler in your project:

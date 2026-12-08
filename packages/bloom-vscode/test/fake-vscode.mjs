@@ -292,7 +292,11 @@ export const languages = {
   registerInlayHintsProvider: provider('inlayHints'),
 };
 
-export const env = { openExternal: async () => true, asExternalUri: async (uri) => uri };
+export const env = {
+  openExternal: async () => true,
+  asExternalUri: async (uri) => uri,
+  clipboard: { writeText: async () => {} },
+};
 
 export const tests = {
   createTestController: (id, label) => ({

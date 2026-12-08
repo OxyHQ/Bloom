@@ -54,6 +54,7 @@ mod parallel;
 mod platform;
 mod project;
 mod qr;
+mod routes;
 mod scaffold;
 mod site;
 mod standalone;

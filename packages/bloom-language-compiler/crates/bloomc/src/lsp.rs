@@ -176,6 +176,16 @@ impl Server {
                 }
             }
             "textDocument/codeAction" => vec![response(id, self.code_actions(&uri, params.get("range")))],
+            // The app's routes (the VS Code extension's routes view): `{ uri }` names the package, or a file of it.
+            "bloom/routes" => {
+                let path = PathBuf::from(path_of(params.get("uri").as_str().unwrap_or("")));
+                let root = if bloom_lang::package::is_package_dir(&path) {
+                    Some(path)
+                } else {
+                    crate::workspace::package_root(&path)
+                };
+                vec![response(id, root.map_or(Value::Null, |root| crate::routes::json(&root, uri_of)))]
+            }
             // Any other request is answered "not supported"; notifications are ignored.
             _ if !id.is_null() => vec![object([
                 ("jsonrpc", "2.0".into()),
@@ -1755,6 +1765,56 @@ mod tests {
         assert!(expected.contains("\n  let title: String\n"), "{expected}");
         let out = replies(&[open(uri, "struct Card: View {\n  var body: some View {\n"), formatting(2)]);
         assert_eq!(result(&out, 2), Value::Array(Vec::new()));
+    }
+
+    #[test]
+    fn the_routes_are_the_file_routes_with_their_addresses_and_files() {
+        let dir = app_package("routes-view");
+        let ask = |uri: &str| {
+            format!(r#"{{"jsonrpc":"2.0","id":1,"method":"bloom/routes","params":{{"uri":"{uri}"}}}}"#)
+        };
+        let out = replies(&[ask(&uri_of(&dir))]);
+        let answer = result(&out, 1);
+        // A hand-written enum (a `Package.bloom` app's form) is read the same way: its case's line.
+        let hand = std::env::temp_dir().join(format!("bloomc-lsp-hand-routes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&hand);
+        std::fs::create_dir_all(&hand).unwrap();
+        std::fs::write(hand.join("bloom.json"), "{ \"name\": \"Hand\", \"app\": { \"id\": \"a.b\" } }\n")
+            .unwrap();
+        std::fs::write(
+            hand.join("App.bloom"),
+            "public enum Route: Routable {\n  case feed\n  @route(\"/@:handle\")\n  case profile(handle: String)\n  case search(query: String?)\n}\n\nstruct App: View {\n  var body: some View {\n    NavigationStack(root: Route.feed) { route in Text(\"x\") }\n  }\n}\n",
+        )
+        .unwrap();
+        let hand_out = replies(&[ask(&uri_of(&hand.join("App.bloom")))]);
+        let hand_answer = result(&hand_out, 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::remove_dir_all(&hand).unwrap();
+
+        assert_eq!(answer.get("enum").as_str(), Some("Route"), "{answer:?}");
+        let routes = answer.get("routes").as_array().to_vec();
+        let find = |routes: &[Value], name: &str| {
+            routes
+                .iter()
+                .find(|r| r.get("name").as_str() == Some(name))
+                .cloned()
+                .unwrap_or_else(|| panic!("{name} in {routes:?}"))
+        };
+        let home = find(&routes, "home");
+        assert_eq!(home.get("pattern").as_str(), Some("/"));
+        assert_eq!(home.get("root"), &Value::Bool(true));
+        assert_eq!(home.get("uri").as_str(), Some(uri_of(&dir.join("app/index.bloom")).as_str()));
+        let p = find(&routes, "p");
+        assert_eq!(p.get("pattern").as_str(), Some("/p/:id"));
+        assert_eq!(p.get("uri").as_str(), Some(uri_of(&dir.join("app/p/[id].bloom")).as_str()));
+        assert_eq!(p.get("params").as_array()[0].get("type").as_str(), Some("String"));
+
+        let routes = hand_answer.get("routes").as_array().to_vec();
+        assert_eq!(find(&routes, "feed").get("pattern").as_str(), Some("/"));
+        let profile = find(&routes, "profile");
+        assert_eq!(profile.get("pattern").as_str(), Some("/@:handle"));
+        assert_eq!(profile.get("line"), &Value::Number(3.0));
+        assert_eq!(find(&routes, "search").get("pattern").as_str(), Some("/search/:query?"));
     }
 
     #[test]
