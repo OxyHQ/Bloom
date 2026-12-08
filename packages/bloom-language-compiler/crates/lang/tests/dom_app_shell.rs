@@ -54,7 +54,7 @@ fn the_app_shell_draws_on_the_dom() {
 }
 
 /// The compact window's reveal drawer is the chat shell's base (`AiChatShell`), the one Gemies draws: the shell is a configuration of it, with the app's binding as its state, the
-/// numbers of the drawer as the slots the DOM node reads, and the id every bounded shell has (the page's rules tell the document from a bounded window by it). No second drawer.
+/// numbers of the drawer as the slots the DOM node reads, and the page as the document (the chat shell's document mode, Gemies' too: no bounded id on it). No second drawer.
 #[test]
 fn the_compact_window_is_the_chat_shells_reveal_drawer() {
     let root = package("reveal");
@@ -81,9 +81,9 @@ fn the_compact_window_is_the_chat_shells_reveal_drawer() {
             out.code
         );
     }
-    // the app's binding is the shell's state, and the shell is a bounded window under the id the page's rules read
+    // the app's binding is the shell's state; the compact page is the document, so only the bounded shell of a split or a Deck carries the id the page's rules read
     assert_eq!(out.code.matches("m$navOpen(").count(), 2, "{}", out.code);
-    assert_eq!(out.code.matches("\"app-shell-bounded\"").count(), 4, "{}", out.code);
+    assert_eq!(out.code.matches("\"app-shell-bounded\"").count(), 1, "{}", out.code);
     // the compact window is chosen by one condition, and the overlay drawer is a different value of the same option, not another reveal
     assert!(!out.code.contains("app-shell-reveal"), "{}", out.code);
 }
