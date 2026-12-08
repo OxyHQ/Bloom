@@ -921,9 +921,11 @@ fn dependency_modules(root: &Path, dependency: &package::PackageDependency) -> V
 }
 
 type Imports = Rc<Vec<Vec<String>>>;
+/// A file's modification time and length when it was read: a change to either reads it again.
+type Stamp = Option<(Option<std::time::SystemTime>, u64)>;
 
 thread_local! {
-    static IMPORTS: RefCell<HashMap<PathBuf, (Option<(Option<std::time::SystemTime>, u64)>, Imports)>> =
+    static IMPORTS: RefCell<HashMap<PathBuf, (Stamp, Imports)>> =
         RefCell::new(HashMap::new());
 }
 

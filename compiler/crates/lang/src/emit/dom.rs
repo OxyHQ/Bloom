@@ -2199,7 +2199,7 @@ impl Emitter<'_> {
             CallRes::Component => self.dom_component(call),
             // `Redirect(to: path)`: draws nothing; once it appears, the stack it is in puts the path's route in place of the screen in front.
             CallRes::Redirect => {
-                let Some(to) = call.args.first() else { return None };
+                let to = call.args.first()?;
                 let redirect = self.dom_import("$redirect");
                 self.dom_placed_value(&to.value).wrap(&format!("{redirect}("), ")")
             }
