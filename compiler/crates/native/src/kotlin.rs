@@ -318,6 +318,9 @@ struct Emitter<'a> {
     /// A body's views held in a `let` (`let row = HStack { … }.padding(…)`), drawn where they are
     /// used, with the modifiers each use adds (`row.border(…)` in one branch, `row` in the other).
     view_lets: HashMap<String, Expr>,
+    /// The indent of a top toolbar's item slot (`.toolbar { … }`, `.toolbarLeading { … }`) while it is emitted: an `if` written there with no `else`
+    /// is an item that appears and leaves with its context (`ToolbarItemPresence`), as the DOM's toolbar plays it.
+    toolbar_items: Option<usize>,
     /// Inside a `.when`'s `{ v in v.… }`, whose `v` the checker leaves untyped: a token written as
     /// text (`"background/80"`, `"sm"`) is read as the parameter's token.
     text_tokens: bool,
@@ -909,6 +912,7 @@ impl<'a> Emitter<'a> {
             nest: Vec::new(),
             chained: HashMap::new(),
             view_lets: HashMap::new(),
+            toolbar_items: None,
             text_tokens: false,
             lowered_fn: false,
             type_subst: HashMap::new(),
@@ -5901,6 +5905,20 @@ impl<'a> Emitter<'a> {
         }
         match &e.kind {
             ExprKind::None => String::new(),
+            // A toolbar item an `if` brings and takes (`.toolbar { if signedIn { … } }`): it appears and leaves with its context. Only a plain
+            // condition with no `else`: its views do not lean on what the condition proved, so the item may play out after it no longer holds.
+            ExprKind::If(i)
+                if self.toolbar_items == Some(indent)
+                    && i.otherwise.is_none()
+                    && matches!(i.cond, Cond::Expr(_)) =>
+            {
+                let Cond::Expr(c) = &i.cond else { unreachable!() };
+                let cond = self.expr(c);
+                let outer = self.toolbar_items.take();
+                let then = self.view_block(&i.then.stmts, indent + 1, modifier);
+                self.toolbar_items = outer;
+                format!("{p}so.oxy.bloom.ui.ToolbarItemPresence(visible = {cond}) {{\n{then}{p}}}\n")
+            }
             ExprKind::If(i) => self.if_stmt(i, indent, Mode::View, modifier),
             ExprKind::Match(m) => self.match_stmt(m, indent, Mode::View, modifier),
             ExprKind::Paren(inner) => self.view_stmt(inner, indent, modifier),
@@ -7117,7 +7135,7 @@ impl<'a> Emitter<'a> {
                 }
                 "toolbar" | "toolbarLeading" => {
                     let slot = if *name == "toolbar" { "toolbar" } else { "leading" };
-                    let views = self.chrome_views(call, indent + 2);
+                    let views = self.toolbar_views(call, indent + 2);
                     args.push(format!("{slot} = {views}"));
                 }
                 "onBack" => {
@@ -7167,7 +7185,7 @@ impl<'a> Emitter<'a> {
                                 match *m {
                                     "toolbar" | "toolbarLeading" => {
                                         let slot = if *m == "toolbar" { "toolbar" } else { "leading" };
-                                        let views = self.chrome_views(c, indent + 2);
+                                        let views = self.toolbar_views(c, indent + 2);
                                         args.push(format!("{slot} = {views}"));
                                     }
                                     "search" => {
@@ -7396,6 +7414,15 @@ impl<'a> Emitter<'a> {
             }
         }
         format!("{{\n{inner}{p}}}")
+    }
+
+    /// A top toolbar's item slot: its views as [`Self::chrome_views`] draws them, an `if` with no `else` written directly in it appearing and
+    /// leaving with a motion (`ToolbarItemPresence`).
+    fn toolbar_views(&mut self, call: &Call, indent: usize) -> String {
+        let outer = self.toolbar_items.replace(indent + 1);
+        let views = self.chrome_views(call, indent);
+        self.toolbar_items = outer;
+        views
     }
 
     fn chrome_views(&mut self, call: &Call, indent: usize) -> String {

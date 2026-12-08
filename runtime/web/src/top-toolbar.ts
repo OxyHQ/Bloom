@@ -1,6 +1,6 @@
 // A screen owns the scroller; the top toolbar is its sibling, so its material can sample
 // content and its controls never inherit the scroll or the material's mask.
-import { bind, el, insert, type Child, type Node } from './core';
+import { bind, el, insert, presence, type Child, type Node, type Presence } from './core';
 import { $env, environmentValues, ownCall } from './environment';
 import { RiArrowLeftLine } from './glyphs.generated';
 import { Button, Icon, type BloomElement } from './nodes';
@@ -25,6 +25,41 @@ export function measureReadingEdge(chrome: HTMLElement, side: 'top' | 'bottom'):
   return stop;
 }
 
+/**
+ * A toolbar item that appears or leaves with its context (an `if` in `.toolbar { … }`) grows in from 0.7 and fades in, or shrinks to 0.7 and fades
+ * out, over 300 ms on `withTiming`'s curve: the old kit's ScaleAndFadeIn and ScaleAndFadeOut, as Kotlin's `ToolbarItemPresence` plays them. The
+ * row keeps its layout for the items that are left; a leaving item is out of reach while it goes. Under reduced motion it is at once.
+ */
+const ITEM_MOTION = { duration: 300, easing: 'cubic-bezier(0.455, 0.03, 0.515, 0.955)' } as const;
+const still = (node: Element) =>
+  !node.animate ||
+  !!node.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const itemPresence: Presence = {
+  enter(node) {
+    if (still(node)) return;
+    node.animate(
+      [
+        { opacity: 0, scale: '0.7' },
+        { opacity: 1, scale: '1' },
+      ],
+      ITEM_MOTION,
+    );
+  },
+  leave(node, done) {
+    (node as HTMLElement).inert = true;
+    if (still(node)) return done();
+    node
+      .animate(
+        [
+          { opacity: 1, scale: '1' },
+          { opacity: 0, scale: '0.7' },
+        ],
+        { ...ITEM_MOTION, fill: 'forwards' },
+      )
+      .finished.then(done, done);
+  },
+};
+
 export function TopToolbar(title?: Child): BloomElement {
   const topToolbar: BloomElement = el('header', 'bl-top-toolbar');
   const row = el('div', 'bl-top-toolbar-row');
@@ -48,10 +83,17 @@ export function TopToolbar(title?: Child): BloomElement {
   insert(name, title);
   row.append(leading, heading, trailing);
   topToolbar.appendChild(row);
+  // The items an `if` brings and takes appear and leave (`itemPresence`), in the row and in a button group of it.
+  presence(leading, itemPresence);
+  presence(trailing, itemPresence);
   // A toolbar with nothing in it (no control, no title, no visual: a docked sidebar's screen has no menu button) draws no veil, blur or fade:
   // there is nothing to read under, so the content is whole to the window's edge.
   if (typeof MutationObserver !== 'undefined') {
     const sync = () => {
+      for (const group of row.querySelectorAll(
+        ':is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing) > .bl-button-group',
+      ))
+        presence(group, itemPresence);
       const empty =
         !row.querySelector('button, a, input, [role="button"], .bl-top-toolbar-visual') &&
         !(name.textContent ?? '').trim();

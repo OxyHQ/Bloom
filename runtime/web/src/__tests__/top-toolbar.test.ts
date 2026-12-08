@@ -284,3 +284,68 @@ describe('a text title', () => {
     expect(untitled.hasAttribute('data-titled')).toBe(false);
   });
 });
+
+test('an item an `if` brings into the toolbar grows and fades in, one it takes shrinks and fades out in its place, and the first build plays nothing', async () => {
+  const { $switch, mount } = require('../index') as typeof import('../index');
+  const played: { node: Element; frames: Keyframe[]; options: KeyframeAnimationOptions }[] = [];
+  let finish: () => void = () => {};
+  const animate = jest.fn(function (
+    this: Element,
+    frames: Keyframe[],
+    options: KeyframeAnimationOptions,
+  ) {
+    played.push({ node: this, frames, options });
+    return { finished: new Promise<void>((resolve) => (finish = resolve)) } as unknown as Animation;
+  });
+  (Element.prototype as unknown as { animate: typeof animate }).animate = animate;
+  const [signedIn, setSignedIn] = $signal(true);
+  const host = document.createElement('div');
+  document.body.append(host);
+  const dispose = mount(
+    () =>
+      m$toolbar(
+        TopToolbar('Profile'),
+        $switch(() => (signedIn() ? 0 : 1), [() => Button('Message'), () => null]),
+        Button('More'),
+      ),
+    host,
+  );
+  try {
+    const trailing = host.querySelector('.bl-top-toolbar-trailing')!;
+    const names = () => [...trailing.querySelectorAll('button')].map((b) => b.textContent);
+    expect(names()).toEqual(['Message', 'More']);
+    expect(played).toHaveLength(0);
+    // Taken: the item stays where it was, out of reach, shrinking and fading over 300 ms, then it is gone.
+    setSignedIn(false);
+    await Promise.resolve();
+    const leaving = trailing.querySelector('button')!;
+    expect(leaving.textContent).toBe('Message');
+    expect((leaving as HTMLElement).inert).toBe(true);
+    expect(played[0]?.node).toBe(leaving);
+    expect(played[0]?.frames).toEqual([
+      { opacity: 1, scale: '1' },
+      { opacity: 0, scale: '0.7' },
+    ]);
+    expect(played[0]?.options).toMatchObject({
+      duration: 300,
+      easing: 'cubic-bezier(0.455, 0.03, 0.515, 0.955)',
+      fill: 'forwards',
+    });
+    finish();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(names()).toEqual(['More']);
+    // Brought: it grows from 0.7 and fades in.
+    setSignedIn(true);
+    await Promise.resolve();
+    expect(names()).toEqual(['Message', 'More']);
+    expect(played[1]?.node.textContent).toBe('Message');
+    expect(played[1]?.frames).toEqual([
+      { opacity: 0, scale: '0.7' },
+      { opacity: 1, scale: '1' },
+    ]);
+  } finally {
+    dispose();
+    host.remove();
+    delete (Element.prototype as unknown as { animate?: unknown }).animate;
+  }
+});

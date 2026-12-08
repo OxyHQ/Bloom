@@ -38,6 +38,15 @@ holds, and the row keeps its layout for the items that are left. The conditions 
 front); the toolbar draws what it is given. Examples in Mention: the profile's bell and message buttons only for another reader's profile and
 only with a session; Notifications' settings beside "Ask Alia".
 
+The toolbar plays the change: an item that comes grows in from 0.7 and fades in, one that goes shrinks to 0.7 and fades out in its place, out of
+reach, over 300 ms on `cubic-bezier(0.455, 0.03, 0.515, 0.955)` (the old kit's ScaleAndFadeIn and ScaleAndFadeOut). A screen's first build plays
+nothing.
+
+| | DOM | Kotlin |
+| --- | --- | --- |
+| Who plays it | a branch (`$switch`) drawn in the toolbar's leading or trailing row, or in a button group of it, as it changes (`presence`, `core.ts`; `itemPresence`, `top-toolbar.ts`) | an `if` with a plain condition and no `else` written directly in `.toolbar { … }` or `.toolbarLeading { … }`: the compiler draws it in `ToolbarItemPresence` (`Chrome.kt`) |
+| The leaving item | the element, still, before the branch until it has gone | a picture of its last frame, keeping its room |
+
 The DOM tells the chrome what a toolbar holds (`data-toolbar`: `none`, `back` or `content`), so a toolbar that is only Back gives way to an
 inner one with content (one chrome, [screen and chrome](dom-web-app/screen-and-chrome.md) §1), and a toolbar that holds nothing keeps no row.
 
@@ -70,4 +79,5 @@ profile's name by Back once its banner has scrolled away).
 ## 5. What is not done
 
 - Kotlin's standalone `BottomBar` (one embedded in a screen, not the stack's tab bar) does not fold, and Kotlin has no `.minimize(progress)` (§3).
-- Neither runtime morphs a toolbar item in or out (a fade or a width change as it appears); it appears at once.
+- On Kotlin an `if let`, an `if` with an `else` or an `if` inside a group of the toolbar draws its items at once (§2): what it proved would not hold
+  while the leaving item plays out. Neither runtime eases the room an item gives or takes: the row takes its new layout at once.

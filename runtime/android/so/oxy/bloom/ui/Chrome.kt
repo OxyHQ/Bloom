@@ -78,6 +78,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.layout
@@ -778,6 +779,47 @@ internal fun GlyphOf(icon: IconData, size: Dp, color: Color, cut: BadgeCut? = nu
     }
   }
 }
+
+/**
+ * A toolbar item that appears or leaves with its context (an `if` in `.toolbar { … }`): it grows in from 0.7 and fades in, or shrinks to 0.7 and
+ * fades out, over 300 ms on `withTiming`'s curve (the old kit's ScaleAndFadeIn and ScaleAndFadeOut), as the DOM's toolbar plays them
+ * (`top-toolbar.ts`). A leaving item is a picture of its last frame, keeping its room and out of reach until it has gone: it is not composed again
+ * with a context it no longer has. The first composition plays nothing, so a screen's toolbar does not play its items in as the screen comes.
+ */
+@Composable
+fun ToolbarItemPresence(visible: Boolean, content: @Composable () -> Unit) {
+  val progress = remember { androidx.compose.animation.core.Animatable(if (visible) 1f else 0f) }
+  LaunchedEffect(visible) { progress.animateTo(if (visible) 1f else 0f, ToolbarItemMotion) }
+  if (!visible && progress.value == 0f) return
+  val picture = androidx.compose.ui.graphics.rememberGraphicsLayer()
+  var room by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+  val density = LocalDensity.current
+  val motion = Modifier.graphicsLayer {
+    val p = progress.value
+    alpha = p
+    scaleX = 0.7f + 0.3f * p
+    scaleY = 0.7f + 0.3f * p
+  }
+  if (visible) {
+    Box(
+      motion.onSizeChanged { room = it }.drawWithContent {
+        picture.record { this@drawWithContent.drawContent() }
+        drawLayer(picture)
+      },
+      contentAlignment = Alignment.Center,
+    ) { content() }
+  } else {
+    Box(
+      motion
+        .size(with(density) { room.width.toDp() }, with(density) { room.height.toDp() })
+        .clearAndSetSemantics {}
+        .drawBehind { drawLayer(picture) },
+    )
+  }
+}
+
+/** A toolbar item's appearing and leaving: `withTiming`'s 300 ms on `Easing.inOut(Easing.quad)`. */
+private val ToolbarItemMotion = tween<Float>(300, easing = androidx.compose.animation.core.CubicBezierEasing(0.455f, 0.03f, 0.515f, 0.955f))
 
 /** Whether the views drawn are a top toolbar's controls (Bloom's floating size, glass islands). */
 internal val LocalTopToolbarControls = staticCompositionLocalOf { false }

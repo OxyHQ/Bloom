@@ -159,6 +159,30 @@ export function $nodes(list: Getter<Node>): Region {
   return { $region: (parent, before) => insert(parent, list, before) };
 }
 
+/**
+ * A container whose branches' elements appear and leave with a motion (a toolbar's items, `top-toolbar.ts`): `enter` plays on an element a change
+ * of branch brings, `leave` on one it takes, which stays where it was, out of the branch, until `done`. Only a change plays: a first build is
+ * drawn as it is, so a screen's toolbar does not play its items in as the screen comes.
+ */
+export interface Presence {
+  enter(node: Element): void;
+  leave(node: Element, done: () => void): void;
+}
+const presences = new WeakMap<globalThis.Node, Presence>();
+
+/** The motion the branches drawn directly in `container` play as they change (see `Presence`). */
+export function presence(container: globalThis.Node, motion: Presence): void {
+  presences.set(container, motion);
+}
+
+/** The elements between two markers. */
+function elementsBetween(start: globalThis.Node, end: globalThis.Node): Element[] {
+  const out: Element[] = [];
+  for (let n = start.nextSibling; n && n !== end; n = n.nextSibling)
+    if (n.nodeType === 1) out.push(n as Element);
+  return out;
+}
+
 /** The nodes between two markers, removed. */
 function clear(start: globalThis.Node, end: globalThis.Node): void {
   const parent = end.parentNode;
@@ -206,8 +230,12 @@ export function $switch(index: number | (() => number), arms: readonly (() => Ch
       effect(() => {
         const next = index();
         if (next === current) return;
+        // A change (not the first build) in a container with a motion: what the old arm drew leaves, what the new one draws enters.
+        const motion =
+          current !== undefined && end.parentNode ? presences.get(end.parentNode) : undefined;
         current = next;
         release?.();
+        const leaving = motion ? elementsBetween(start, end) : [];
         clear(start, end);
         const target = end.parentNode;
         if (!target) return;
@@ -217,6 +245,13 @@ export function $switch(index: number | (() => number), arms: readonly (() => Ch
           insert(target, arms[next]?.() ?? null, end);
           return dispose;
         }, true);
+        if (!motion) return;
+        for (const node of elementsBetween(start, end)) motion.enter(node);
+        // The departing elements (their arm is disposed: they are still pictures) stay where they were, before the branch, until they have left.
+        for (const node of leaving) {
+          target.insertBefore(node, start);
+          motion.leave(node, () => node.remove());
+        }
       });
     },
   };
