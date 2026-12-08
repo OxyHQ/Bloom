@@ -48,6 +48,7 @@ import {
 } from './route-pattern';
 import { morph } from './morph';
 import { navigateTo } from './navigation';
+import { openURLAction } from './open-url';
 import { barTab, BottomBar, FAB, type TabBadgeValue } from './bottom-bar';
 import { Icon, type BloomElement } from './nodes';
 import {
@@ -400,6 +401,23 @@ export function navigationPush<R>(route: R): void {
 
 export function navigationReplace<R>(route: R): void {
   front().replace(asRoute(route));
+}
+
+/**
+ * `push(href: "/p/42")`, `replace(href:)`: goes to an address as expo-router's router does. A path the app has a route for opens that route, pushed over the screen
+ * in front (or in its place); anything else (a URL with a scheme, `//host/…`, a path no route names) opens outside the app, as `@Environment(\.openURL)` does.
+ * Callable anywhere, in a view or not: it moves the stack in front.
+ */
+export function navigationAddress(href: string, replacing = false): void {
+  if (!href) return;
+  const outside = /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('//');
+  const route = outside || !table ? undefined : routeOfPath(withoutBase(href));
+  if (route === undefined) {
+    openURLAction({ absoluteString: href });
+    return;
+  }
+  if (replacing) navigationReplace(route);
+  else navigationPush(route);
 }
 
 /** Back to the screen under this one. */

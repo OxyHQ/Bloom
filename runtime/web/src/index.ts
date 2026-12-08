@@ -42,7 +42,13 @@ export { ChatComposer, Composer, ComposerFocusLayout } from './composer';
 export { Search, SecureField, TextEditor, TextField, type TextBinding } from './text-field';
 export { openURLAction } from './open-url';
 export { Navigation, type Navigate, setNavigator } from './navigation';
-export { $pathname, $redirect, installRoutes, type RouteTable } from './navigator';
+export {
+  $pathname,
+  $redirect,
+  installRoutes,
+  navigationAddress,
+  type RouteTable,
+} from './navigator';
 export { Command, CommandGroup, CommandItem, type CommandRecord } from './command';
 export { Item, Menu, Section, Submenu } from './menu';
 export * from './modifiers';

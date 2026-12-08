@@ -7095,9 +7095,18 @@ impl<'a> Emitter<'a> {
             CallRes::Redirect => self.dom_react_only(call.callee.span, "`Redirect` outside a view"),
             // `push(href: "/post/42")`, `replace(href:)`: the language router's moves, under names
             // no import of the file's takes.
+            // On the DOM the runtime's `navigationAddress`: the route the path names pushed (or in place), anything else opened outside the app.
             CallRes::NavigateHref { replace } => {
-                let move_name = if replace { "replace" } else { "push" };
-                self.dom_unsupported(call.callee.span, format!("`{move_name}(href:)` (the router's move)"))
+                let go = self.dom_import("navigationAddress");
+                let href = call
+                    .args
+                    .iter()
+                    .find(|a| a.label.as_ref().is_some_and(|l| l.name == "href"))
+                    .or_else(|| call.args.first())
+                    .map_or(Frag::of("\"\""), |a| self.expr(&a.value));
+                let mut out = Frag::of(format!("{go}("));
+                out.f(href).s(if replace { ", true)" } else { ")" });
+                out
             }
             CallRes::Ok | CallRes::Err => {
                 self.uses_result = true;

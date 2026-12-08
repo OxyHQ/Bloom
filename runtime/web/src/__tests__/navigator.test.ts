@@ -3,6 +3,7 @@
 import { installRoutes, mount, m$title, Text, VStack } from '../index';
 import {
   $redirect,
+  navigationAddress,
   navigationBack,
   navigationCanGoBack,
   navigationHref,
@@ -524,5 +525,38 @@ describe('which case an address names', () => {
     expect(routePath({ kind: 'search' })).toBe('/search');
     expect(routeOfPath('/search')).toEqual({ kind: 'search' });
     expect(routeOfPath('/search/cats')).toEqual({ kind: 'search', query: 'cats' });
+  });
+});
+
+describe('push(href:) and replace(href:)', () => {
+  it('opens the route an address names, pushed or in place, and anything else outside the app', async () => {
+    const opened: unknown[] = [];
+    const open = jest.spyOn(window, 'open').mockImplementation(((...args: unknown[]) => {
+      opened.push(args[0]);
+      return null;
+    }) as never);
+    const dispose = mount(() => navigationRoot([], [], undefined, screen), document.body);
+    try {
+      await settle();
+      navigationAddress('/c/42');
+      await settle();
+      expect(location.pathname).toBe('/c/42');
+      expect(shown()).toContain('c:42');
+      expect(navigationCanGoBack()).toBe(true);
+      navigationAddress('/c/43', true);
+      await settle();
+      expect(location.pathname).toBe('/c/43');
+      navigationBack();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      // Replaced: Back goes to the root, not to /c/42.
+      expect(location.pathname).toBe('/');
+      navigationAddress('https://mention.org/about');
+      navigationAddress('/no/such/route/here');
+      expect(opened).toEqual(['https://mention.org/about', 'http://localhost/no/such/route/here']);
+      expect(location.pathname).toBe('/');
+    } finally {
+      dispose();
+      open.mockRestore();
+    }
   });
 });
