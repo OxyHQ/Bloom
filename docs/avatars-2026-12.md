@@ -67,12 +67,12 @@ while it shows (a touch has no hover, so the row opens). The checkbox is a real 
 
 One data format, one engine of record. The engine's frames are baked offline and replayed on both renderers; neither renderer runs the engine.
 
-* **`packages/bloom-language/scripts/avatars/bake.ts`** (until 2026-12-08 `scripts/generate-agent-avatars.mjs` over the kit, section 9) bakes, for each of the nine presets, `renderVectorFrame` on the 30 fps grid of the idle, reaction
+* **`runtime/web/scripts/avatars/bake.ts`** (until 2026-12-08 `scripts/generate-agent-avatars.mjs` over the kit, section 9) bakes, for each of the nine presets, `renderVectorFrame` on the 30 fps grid of the idle, reaction
   and work clips and writes the outline and clip of each path (`.loops.bav`, 0.7 to 2.3 MiB), plus the still of the preset with each other accessory
   (`.still.bav`, 20 to 46 KiB). Format BAV1: a header (body colour, the paths' paint slots, the pool of shapes delta-coded in 1/16 of a canvas unit), then the
   frames as `[slot, outline, clip, opacity]` lists; a frame equal to the one before it is stored once with a repeat count, a shape once. Written to
   `crates/native/runtime/avatars/` (an Android app packs them as assets only when its sources draw a character: 3.0 MiB deflated for the nine) and, deflated and base64,
-  to `packages/bloom-language/src/dom/agent-avatars/` (one chunk per character and kind, loaded on demand). `--check` (the test `agent_avatars_fresh`) fails when
+  to `runtime/web/src/agent-avatars/` (one chunk per character and kind, loaded on demand). `--check` (the test `agent_avatars_fresh`) fails when
   they are stale. It also writes `AgentAvatarPresets.generated.kt` (each preset's own accessory, the named body colours).
 * **Kotlin** (`AvatarBav.kt`, `AgentAvatar.kt`, `AvatarGroup.kt`, `AgentAvatarSelection.kt`): `AgentAvatar(preset, color, bodyColor, accessory, portrait, paused, interactive, reactionKey,
   workingKey, idleKey, entranceKey, workingCycles, halo)`. The body paint is a hex `bodyColor` lifted to L* 45 (`normalizeAvatarSkinColor`, with the Kotlin colour engine), else a named
@@ -83,7 +83,7 @@ One data format, one engine of record. The engine's frames are baked offline and
   members (`preset`, `color`, `bodyColor`, `accessory` fields of the app's struct), `.layout(.stack | .row | .conversation)` with `computeConversationLayout` ported,
   `.motion`, the gap cut transparent (an offscreen layer and `BlendMode.Clear`) or painted in `.ringColor`. `AgentAvatarSelection(character, $selected, label)`, `.size`,
   `.selecting`, `.revealOnHover` (a pointer), `.onToggle`: one checkbox node (role, state, label) always; a press toggles only while the mark shows.
-* **DOM** (`packages/bloom-language/src/dom/agent-avatar*.ts`, `avatar-group.ts`): the same frames, decoded with `DecompressionStream`, one shared requestAnimationFrame,
+* **DOM** (`runtime/web/src/agent-avatar*.ts`, `avatar-group.ts`): the same frames, decoded with `DecompressionStream`, one shared requestAnimationFrame,
   IntersectionObserver, `prefers-reduced-motion`; `AvatarGroup` with the same geometry (the gap is a painted halo); `AgentAvatarSelection` with CSS `:hover`.
 * **Language**: `AgentAvatarSelection` is a node (TypeScript authoring in `controls/agent-avatar.tsx`, the spec, the entries, the generated tables); `AgentAvatar`'s second
   argument takes the keys; `AvatarGroup`'s `.layout(.conversation)` and `.motion` compile on Kotlin.
@@ -258,13 +258,13 @@ a gradient: say so rather than hide it. A mask is the answer if a surface ever i
 ## 9. The renderer is the runtime's (2026-12-08)
 
 Before the React kit goes, the engine the frames are baked with moved out of it, ported from its code (the modules copied,
-only their imports changed): `packages/bloom-language/src/dom/agent-avatar-engine/` holds the character resolution
+only their imports changed): `runtime/web/src/agent-avatar-engine/` holds the character resolution
 (`character.ts`, `catalog-ids.ts`, `character-preset-defaults.ts`, `character-colors.ts`), the composer (`vector-compose.ts`
 and the modules it uses) and the frame projector (`renderVectorFrame`, `vector-frame.ts`, with `vector-visibility.ts` and
 `vector-contour.ts`); the skin floor and the colour parser come from the runtime's own `paint-engine.generated.js`. The
-extracted vector assets it draws are `packages/bloom-language/assets/avatar-vectors/` (not published), read through
+extracted vector assets it draws are `runtime/assets/avatar-vectors/` (not published), read through
 `vectorAssetLoaderFromFiles(manifest, read)`, which replaces the kit's bundler import table. `agent-avatar-engine/bake.ts`
-packs BAV1 with no Node API; `packages/bloom-language/scripts/avatars/bake.ts` (`bun ... [--check]`) writes the files.
+packs BAV1 with no Node API; `runtime/web/scripts/avatars/bake.ts` (`bun ... [--check]`) writes the files.
 
 Drawing is unchanged: a preset is drawn by `AgentAvatar` on the DOM (`agent-avatar-bav.ts`) and on Kotlin (`AvatarBav.kt`)
 from its baked frames; neither runs the engine.
@@ -273,7 +273,7 @@ from its baked frames; neither runs the engine.
   same base64; only the generated files' first comment line (the baker's path) changed. `agent_avatars_fresh` runs the
   baker's `--check` over every file; `src/dom/__tests__/agent-avatar-engine.test.ts` draws Gus's still in process and
   compares it with the committed file, checks each DOM chunk inflates to its Kotlin file, and fails if the engine or the
-  baker imports anything outside `packages/bloom-language`. (Under jest the engine runs about ten times slower than under
+  baker imports anything outside `runtime/web`. (Under jest the engine runs about ten times slower than under
   bun or Node, because the sandbox makes every global read slow, so the full set is the compiler test's.)
 * **A new preset.** Extract its assets as before (`bun run build:avatar-vectors`, which reads `runtime/avatar` through the
   kit's Storybook; it now also copies the assets and `vector-template-characters.ts` into the runtime), add it to

@@ -3,13 +3,13 @@
 - **Status:** accepted (2026-11-26; the owner: "si, haz todas las fases!"). Phase 0 complete; phases 1–3 in progress (see "State and next steps").
 - **Date:** 2026-11-26
 - **Spec:** [Bloom language specification, draft 0](../bloom-lang-spec.mdx)
-- **Supersedes:** nothing. Builds on the embedded language ([design](../bloom-language.mdx)) and its compiler (`packages/bloom-language-compiler/STUDY.md`).
+- **Supersedes:** nothing. Builds on the embedded language (design) and its compiler (`compiler/STUDY.md`).
 
 ## Context
 
 Bloom's UI is already a language: SwiftUI-style chains of nodes and modifiers embedded in
 TypeScript (`@oxy.so/bloom-language`, "the embedded language"), checked and optimised by a Rust
-pre-pass on Oxc (`packages/bloom-language-compiler`), with its data layer in `@oxy.so/bloom-data`.
+pre-pass on Oxc (`compiler`), with its data layer in `@oxy.so/bloom-data`.
 Cost gates hold every node to the fibers, hooks and context reads of the JSX it stands for.
 Mention's UI is about 97% embedded language on `feat/mention-on-language`.
 
@@ -34,7 +34,7 @@ bueno, como Rust y otros lenguajes top".
    `match`, `Option`/`Result` with `?`, generics, immutability by default), and compile-time
    reactivity.
 2. **One compiler, `bloomc`, in Rust**, in the existing compiler workspace
-   (`packages/bloom-language-compiler/crates/{lang,fmt,bloomc}`, plus the existing napi addon),
+   (`compiler/crates/{lang,fmt,bloomc}`, plus the existing napi addon),
    shipped through the same prebuilt-binary pipeline. The pipeline:
 
    ```
@@ -179,7 +179,7 @@ Draft PRs, nothing merged or published:
 |---|---|---|
 | [Bloom #963](https://github.com/OxyHQ/Bloom/pull/963) | `feat/bloom-lang-design` | this ADR and the spec (draft 0.2) |
 | [Bloom #967](https://github.com/OxyHQ/Bloom/pull/967) | `feat/bloom-lang-core` | `crates/lang` (`bloom_lang`): lexer, recovering parser with a comment table, resolver, type checker, `.d.ts` reader for the boundary, emitter with its own memo scopes, source maps, `.d.bloom.ts`; goldens and a `tsc` check of every emitted file |
-| [Bloom #964](https://github.com/OxyHQ/Bloom/pull/964) (stacked on #967) | `feat/bloom-lang-tooling` | `crates/fmt` (the formatter), `crates/bloomc` (`check`, `fmt`, `build` with an incremental cache, `lsp` with diagnostics, hover and formatting), napi `compileBloom`/`checkBloom`/`formatBloom`, Metro and Jest adapters, `bloom-lang-dts`, `packages/bloom-vscode` (TextMate grammar, LSP client), the `.bloom` cost gate, the 1000-file benchmark |
+| [Bloom #964](https://github.com/OxyHQ/Bloom/pull/964) (stacked on #967) | `feat/bloom-lang-tooling` | `crates/fmt` (the formatter), `crates/bloomc` (`check`, `fmt`, `build` with an incremental cache, `lsp` with diagnostics, hover and formatting), napi `compileBloom`/`checkBloom`/`formatBloom`, Metro and Jest adapters, `bloom-lang-dts`, `tools/vscode` (TextMate grammar, LSP client), the `.bloom` cost gate, the 1000-file benchmark |
 | [Mention #2046](https://github.com/OxyHQ/Mention/pull/2046) | `feat/bloom-lang-proof` | Settings → Notifications in `.bloom`, logic included, running in Mention's web build and Jest, with the measurement harness |
 
 What the subset covers: primitives, lists, string-keyed maps, tuples, structs (defaults, `.with`,

@@ -6,7 +6,7 @@ order: 98
 
 # SettingsDialog
 
-`SettingsDialog` is an app's settings as one BloomUI component (`packages/bloom-ui/Sources/SettingsDialog`, `import SettingsDialog`): the app declares its pages, grouped in sections, and gives each page's view; Bloom draws the list, frames the pages and decides where they open. It is the port of the kit's [`SettingsModal`](/docs/settings-modal) and `SettingsLayout` to the new Bloom.
+`SettingsDialog` is an app's settings as one BloomUI component (`ui/Sources/SettingsDialog`, `import SettingsDialog`): the app declares its pages, grouped in sections, and gives each page's view; Bloom draws the list, frames the pages and decides where they open. It is the port of the kit's [`SettingsModal`](/docs/settings-modal) and `SettingsLayout` to the new Bloom.
 
 | Platform | How the settings open |
 | --- | --- |
@@ -71,4 +71,4 @@ How each platform presents is the module's platform alternatives, which the comp
 
 ## Tests
 
-`bloom test` in `packages/bloom-ui` runs `Tests/SettingsDialogTests` (a page's title, the first page beside the rail, the search). The state and the views use the navigation's standard library, which the standalone test runner cannot load yet; the Kotlin they compile to is built by `bloom build android`.
+`bloom test` in `ui` runs `Tests/SettingsDialogTests` (a page's title, the first page beside the rail, the search). The state and the views use the navigation's standard library, which the standalone test runner cannot load yet; the Kotlin they compile to is built by `bloom build android`.

@@ -19,7 +19,7 @@ fails until the list is edited. An Expo app says none of that: its folders are i
 ### The manifest
 
 `bloom.json` at the package's root, JSON with `//` and `/* */` comments and trailing commas, validated by its JSON Schema
-(`packages/bloom-language-compiler/schema/bloom.schema.json`, published with the compiler and named by `$schema`; the VS Code extension maps it):
+(`compiler/schema/bloom.schema.json`, published with the compiler and named by `$schema`; the VS Code extension maps it):
 
 ```jsonc
 {
@@ -34,7 +34,7 @@ fails until the list is edited. An Expo app says none of that: its folders are i
   },
   "dependencies": {
     "Bloom": "24.5.0",
-    "BloomUI": { "path": "../../../Bloom/packages/bloom-ui" },
+    "BloomUI": { "path": "../../../Bloom/ui" },
   },
 }
 ```

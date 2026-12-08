@@ -1631,7 +1631,7 @@ A token is written by its Swift name, an implicit member of the parameter's toke
 opacity `.foreground(.primary.opacity(0.1))`. Each compiles to today's token string (`"md"`, `"2xl"`,
 `"caption-1"`, `"muted"`, `"primary/10"`), so the cost is the string literal's. The names come from
 a table GENERATED over `spec/language.json`'s token sets
-(`packages/bloom-language-compiler/scripts/generate-swift-tokens.mjs`, output
+(`compiler/scripts/generate-swift-tokens.mjs`, output
 `crates/lang/src/swift_tokens.generated.rs`, checked by the package's `test`): `Nxl`/`Nxs` become
 N `x`s (`2xl` → `.xxl`), kebab-case becomes camelCase (`caption-1` → `.caption1`,
 `top-leading` → `.topLeading`), and a token with no Swift name (a number, a CSS value) stays a

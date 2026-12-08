@@ -56,7 +56,7 @@ Bloom Language and the native runtimes follow the same names:
 Files and directories moved with `git mv`: `src/page-header`, `src/page-footer`,
 `src/app-shell/AppShellHeader.tsx`, `src/chat-screen/ChatHeader.tsx`, `src/ai-chat/AiChatHeaderInset.tsx`,
 `src/layout/header-dock.tsx`, `src/lens/chrome/glass-*.tsx`, `docs/page-header.mdx`, `docs/page-footer.mdx`,
-`packages/bloom-language/src/{platform/header-*,router/screen-header*,dom/header.ts,dom/page-footer.ts,chrome/page-footer*,entries/page-footer.ts}`,
+`runtime/web/src/{platform/header-*,router/screen-header*,dom/header.ts,dom/page-footer.ts,chrome/page-footer*,entries/page-footer.ts}`,
 `crates/native/runtime/{android ProgressiveHeader.kt, ios Nodes/Header.swift, Nodes/ScreenFooter.swift}` and the test files named after them.
 
 ## Kept as header or footer

@@ -1,13 +1,13 @@
 name: Shell browser checks
 
-# The browser-level assertions of BloomUI's AppShell and Deck (`packages/bloom-ui/checks`: geometry, scroll, the footer over a panel, the Deck's columns), run in
+# The browser-level assertions of BloomUI's AppShell and Deck (`ui/checks`: geometry, scroll, the footer over a panel, the Deck's columns), run in
 # Chromium on the runner (never on a person's machine). Builds the check apps with the language compiler and runs each check against its build.
 on:
   pull_request:
     paths:
-      - 'packages/bloom-ui/**'
-      - 'packages/bloom-language/src/dom/**'
-      - 'packages/bloom-language-compiler/**'
+      - 'ui/**'
+      - 'runtime/web/src/**'
+      - 'compiler/**'
       - '.github/workflows/shell-checks.yml'
   workflow_dispatch:
 
@@ -32,7 +32,7 @@ jobs:
           rustup toolchain install 1.99.0 --profile minimal
           rustup default 1.99.0
       - name: Build the compiler's binary
-        run: cd packages/bloom-language-compiler && cargo build -p bloomc --bins --locked
+        run: cd compiler && cargo build -p bloomc --bins --locked
       - name: Playwright and its Chromium
         run: |
           mkdir -p /tmp/pw && cd /tmp/pw
@@ -41,6 +41,6 @@ jobs:
           npx playwright-core install --with-deps chromium
       - name: The checks
         env:
-          BLOOM: packages/bloom-language-compiler/target/debug/bloom
+          BLOOM: target/debug/bloom
           BLOOM_CHECK_REQUIRE: /tmp/pw/package.json
-        run: packages/bloom-ui/checks/run-ci.sh
+        run: ui/checks/run-ci.sh

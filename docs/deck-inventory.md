@@ -2,7 +2,7 @@
 
 The original is Mention's web (production React, served locally on port 4325, `/deck`) and the old kit's panel system it uses (`Bloom/src/app-shell`, `src/panel-routing`).
 Every row says where the original does it (file and line), whether it was **verified in the original** running (a capture or a measure, listed below) or only read in the code, what
-Bloom's `Deck` ([ADR 0009](adr/0009-deck.md)) does, and its status: **done** (built and checked in a browser by `packages/bloom-ui/checks/shell-deck.mjs`), **app** (the app
+Bloom's `Deck` ([ADR 0009](adr/0009-deck.md)) does, and its status: **done** (built and checked in a browser by `ui/checks/shell-deck.mjs`), **app** (the app
 declares it), **partial**, **pending**, **not in the original** (then it is not in Bloom either).
 Mention paths are under `packages/frontend`, the kit's under `Bloom/src`. Captures are in `.android-build/mention-web-shots/deck/` (`oracle/` the original, `compare/` Bloom,
 `side-by-side/` both): `1-add-panel`, `2-likes-split`, `3-close-split`, `4-settings-dialog`.

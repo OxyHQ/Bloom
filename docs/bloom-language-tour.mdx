@@ -7,11 +7,11 @@ description: The Bloom language topic by topic, from views and modifiers to navi
 
 One topic per section, each with an example that compiles: CI runs every
 `check` block of this page through the language compiler and TypeScript
-(`packages/bloom-language/scripts/check-doc-examples.mjs`). Start with
-[getting started](bloom-language-getting-started.mdx) for the setup. The
+(`runtime/web/scripts/check-doc-examples.mjs`). Start with
+getting started for the setup. The
 reference lists every [node](bloom-language-nodes.mdx),
 [modifier](bloom-language-modifiers.mdx) and [token](bloom-language-tokens.mdx);
-[the design document](bloom-language.mdx) says how each part is drawn and why.
+the design document says how each part is drawn and why.
 
 ## Views and stacks
 
@@ -635,7 +635,7 @@ export const NoteList = view(function NoteList() {
 `entity` holds records, `list` orders ids, `source` loads pages (retries,
 staleness, offline pause, refetch on focus), `action` applies an optimistic
 change, runs the call, then settles or rolls back. The whole model, the
-persisters and the boot read are in [Bloom data](bloom-data.mdx).
+persisters and the boot read are in Bloom data.
 
 ## Platforms
 
@@ -655,7 +655,7 @@ Bloom's everywhere else; the same chain runs on all four.
 - `.when('ios', …)` and the other platform conditions are settled at render.
 - iOS paths are typechecked and tested against stand-ins; Android is verified
   on a Pixel and the web in Chrome (see
-  [Platform components](bloom-language.mdx#platform-components)).
+  Platform components).
 
 ## Accessibility
 

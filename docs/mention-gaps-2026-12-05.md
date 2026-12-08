@@ -39,7 +39,7 @@ constructs not covered and 77 files emitted. Two source changes in the copy, nei
   a plain string literal, `"aria-level": 1`, for a TS component (a JSX prop), is a small parser change
   (`Parser::args` already lexes record keys that way) plus `bloom_fmt` (print a non-identifier label quoted) and
   the emitter, which already quotes non-identifier keys (`prop_key`). Not done: the grammar of
-  `packages/tree-sitter-bloom` must change in the same PR and no `tree-sitter` CLI was available here to
+  `tools/tree-sitter-bloom` must change in the same PR and no `tree-sitter` CLI was available here to
   generate and test it. The workaround stands, `..["aria-level": 1]`.
 - **G2 heading level.** `.headingLevel(n)` exists but is the `TopToolbar` title's (`aria-level` of the screen
   title); on a `Text` it does nothing. A level on any `.role(.header)` view is a modifier the four renderers read:

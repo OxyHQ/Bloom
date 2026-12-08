@@ -17,7 +17,7 @@ cache), so the source can never be one; a bridge from a TS store would leave And
 |---|---|---|---|
 | Server data, read by request (a feed, a profile, settings) | A keyed query: `@Query`, `@PagedQuery`, `QuerySpec`, changed by `Mutation` | `@Query(key: …)` | `useQuery` with the same key |
 | App or viewer state with behaviour (a poll, hidden items, the reader's languages, a reset) | An `@Observable` store: a class with `static let shared` | `Store.shared.field`, `Store.shared.method()` | The old store's file, now a facade |
-| Records by id that many lists share | Bloom data's entities (`@Model`, [Bloom data](bloom-data.mdx)) | `@Model` stores | `useEntity`, `useList` |
+| Records by id that many lists share | Bloom data's entities (`@Model`, Bloom data) | `@Model` stores | `useEntity`, `useList` |
 
 ## Server data: keyed queries, one cache with TanStack
 

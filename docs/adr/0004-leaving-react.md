@@ -19,7 +19,7 @@ ADR 0003 decided native: `.bloom` compiles to Kotlin + Compose and to Swift + Sw
 JavaScript on the device. It left two things on React:
 
 - **The web.** `.bloom` compiles to TypeScript over the language runtime
-  (`packages/bloom-language`). The runtime draws through React: `render.tsx` (4,385 lines) and
+  (`runtime/web`). The runtime draws through React: `render.tsx` (4,385 lines) and
   `node.ts` (6,323) turn nodes into Bloom's React Native components, which react-native-web
   draws into the DOM.
 - **The app code and its libraries during the migration.** Mention is React Native + Hermes, with

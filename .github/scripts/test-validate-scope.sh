@@ -16,21 +16,19 @@ check() { # check <name> <expected families> <expected android> <paths...>
     fail=1
   fi
 }
-ALL=',build,language,language-bundle,language-parity,tests,android,'
-ALLA='["legacy","default","predictive"]'
+ALL=',build,language,android,'
+ALLA='["default"]'
 check docs-only ',build,' '[]' docs/a.mdx changes/x.md README.md
-check native-only ',build,language,android,' '["default"]' packages/bloom-language-compiler/crates/native/src/kotlin.rs
-check native+docs ',build,language,android,' '["default"]' packages/bloom-language-compiler/crates/native/src/kotlin.rs changes/k.md
-check language-ts ',build,language,language-bundle,language-parity,' '[]' packages/bloom-language/src/dom/view.ts
-check grammar ',build,language,language-bundle,language-parity,' '[]' packages/tree-sitter-bloom/grammar.js
-check native+language ',build,language,language-bundle,language-parity,android,' '["default"]' \
-  packages/bloom-language-compiler/crates/native/src/a.rs packages/bloom-language/src/x.ts
-check compiler-crate ',build,language,android,' '["default"]' packages/bloom-language-compiler/crates/lang/src/lib.rs packages/bloom-language-compiler/Cargo.lock
-check compiler-stdlib ',build,language,android,' '["default"]' packages/bloom-language-compiler/stdlib/Bloom/Text.bloom
-check stdlib-native "$ALL" "$ALLA" scripts/native-check/stdlib-native/src/main/A.kt
-check bloom-src "$ALL" "$ALLA" src/button/Button.tsx
+check native-only ',build,language,android,' '["default"]' compiler/crates/native/src/kotlin.rs
+check native+docs ',build,language,android,' '["default"]' compiler/crates/native/src/kotlin.rs changes/k.md
+check web-runtime ',build,language,' '[]' runtime/web/src/view.ts
+check grammar ',build,language,' '[]' tools/tree-sitter-bloom/grammar.js
+check native+web ',build,language,android,' '["default"]' compiler/crates/native/src/a.rs runtime/web/src/x.ts
+check stdlib ',build,language,android,' '["default"]' stdlib/Bloom/Text.bloom
+check ui ',build,language,android,' '["default"]' ui/Sources/Deck/Deck.bloom
 check workflow "$ALL" "$ALLA" .github/workflows/validate.yml docs/a.md
 check lockfile "$ALL" "$ALLA" bun.lock
+check cargo "$ALL" "$ALLA" Cargo.lock
 check empty "$ALL" "$ALLA"
 [ "$fail" = 0 ] && echo "validate-scope: all cases pass"
 exit "$fail"

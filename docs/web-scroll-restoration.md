@@ -37,6 +37,6 @@ What is not covered: a scroller that is a *window* (the browser's own restoratio
 
 ## Tests
 
-- `packages/bloom-language/src/dom/__tests__/scroll-restoration.test.ts` (jsdom, with the layout stubbed): the entry id, what is written and when, a restore that waits for the content, gives up, yields to the person, a reload through `sessionStorage` and its fallback to the state, Back and Forward.
+- `runtime/web/src/__tests__/scroll-restoration.test.ts` (jsdom, with the layout stubbed): the entry id, what is written and when, a restore that waits for the content, gives up, yields to the person, a reload through `sessionStorage` and its fallback to the state, Back and Forward.
 - `crates/bloomc/scripts/scroll-restoration-chrome.mjs` (Chromium, over `crates/native/tests/scroll-restoration`): the measured case (a scroller at 300, to `/profile/pepe`, Back, again at 300), Forward and Back twice, a later place (640), a reload on the next screen, a reload on the screen itself, a `VirtualList` whose rows come a tick later, the deck open at its stop, a wheel after the restore, and no history write while scrolling.
 - `crates/native/scripts/scroll-restoration-device.mjs` (an emulator): the same fixture on Android.

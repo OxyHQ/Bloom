@@ -17,7 +17,7 @@ DOM had no `.when(…)` either, though the spec has had width variants since 2.0
 
 ## Decision
 
-**One piece, `AppShell` (BloomUI, written in `.bloom`, `packages/bloom-ui/Sources/AppShell`), with a base every app
+**One piece, `AppShell` (BloomUI, written in `.bloom`, `ui/Sources/AppShell`), with a base every app
 shares, a presentation each chooses, and slots for the rest.** It is `.bloom`, so the DOM and Android compile the same
 source; its conditions are `.when(.lg) { v in … }`.
 

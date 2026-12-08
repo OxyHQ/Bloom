@@ -4,7 +4,7 @@ Each panel of a window (a Deck, a split) has a navigator of its own: its own sta
 once, in Bloom's core, for the DOM and for Android; an app only declares the panels. Apps with one stack change nothing: the page's stack is the same implicit navigator it
 always was.
 
-Code: `navigator.ts`, `navigation-history.ts`, `navigation-url.ts` and `scroll-restoration.ts` (DOM, `packages/bloom-language/src/dom/`); `Navigation.kt` (Android); the API in
+Code: `navigator.ts`, `navigation-history.ts`, `navigation-url.ts` and `scroll-restoration.ts` (DOM, `runtime/web/src/`); `Navigation.kt` (Android); the API in
 `stdlib/Bloom/Navigation.bloom`. Checks: `__tests__/panel-navigation.test.ts` (jsdom), `scripts/panel-navigation-web.mjs` (Chromium), `scripts/panel-navigation-device.mjs`
 (emulator), `tests/golden/panel_navigation.kt`, `tests/kotlin_panel_navigation.rs`.
 

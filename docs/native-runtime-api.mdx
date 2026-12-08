@@ -532,7 +532,7 @@ On a Mac with Xcode, an installed iPhone simulator and XcodeGen, `crates/native/
 
 ## Conformance
 
-One suite, `packages/bloom-language-compiler/conformance/`: each case is a `.bloom` program and
+One suite, `compiler/conformance/`: each case is a `.bloom` program and
 its expected output (printed lines, JSON text, formatted strings). It runs on the TypeScript
 backend (Node), on Kotlin (JVM unit tests, plus a device lane through hangar) and on Swift (the
 Mac lane; the Foundation parts also on Linux, `swift test` against Node's expected output). Golden emit tests per construct live with each backend; the conformance suite is what

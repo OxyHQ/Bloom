@@ -39,7 +39,7 @@ goes first.
    - `@oxy.so/bloom-language`'s peer on `@oxy.so/bloom` moves to the new Bloom when the language
      relies on it (write a `Compatibility` fragment saying so);
    - the codemod's peer on the language moves to the language it writes;
-   - the compiler's six platform packages (`packages/bloom-language-compiler/npm/*`) take the
+   - the compiler's six platform packages (`compiler/npm/*`) take the
      compiler's version.
 
    A package can be released with no fragment of its own (the compiler for a new spec). Its
@@ -59,20 +59,20 @@ goes first.
 
 ## The VS Code extension
 
-`packages/bloom-vscode` is the editor extension, `oxy.bloom-vscode`, listed as "Bloom Language"
+`tools/vscode` is the editor extension, `oxy.bloom-vscode`, listed as "Bloom Language"
 (the Marketplace refuses "Bloom": another extension already uses that display name) on the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=oxy.bloom-vscode)
 and [Open VSX](https://open-vsx.org/extension/oxy/bloom-vscode). It is not an npm package, so it
 stays `private: true` (Oxy's npm release would otherwise try to publish it) and takes no changelog
 fragment. Its version is its own, and the same rule holds: a version merged to `main` is the
 release.
 
-- **A release** is a PR from `main` that bumps `packages/bloom-vscode/package.json`'s `version`
+- **A release** is a PR from `main` that bumps `tools/vscode/package.json`'s `version`
   alone (a fix is a patch, a feature a minor), titled `chore(release): the VS Code extension
   0.2.0`, its body listing what changed for people using it. Enqueue it as any PR.
 - **What runs**: on that push to `main`, [`vscode-extension-release.yml`](../.github/workflows/vscode-extension-release.yml)
   asks both registries whether they have the version. When one does not, it waits for Validate
   Bloom to have passed on the commit (the npm release's own check), packages one `.vsix` with the
-  `vsce` locked in `packages/bloom-vscode/release/`, publishes that file to each registry missing
+  `vsce` locked in `tools/vscode/release/`, publishes that file to each registry missing
   it from the `vscode-marketplace` environment, then tags the commit `bloom-vscode@<version>` with
   a GitHub release that carries the `.vsix` (never marked latest). A version already on both
   registries runs nothing past the first job.

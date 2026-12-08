@@ -5,8 +5,8 @@ description: Moves an app's NativeWind className JSX and Bloom JSX to the Bloom 
 
 # Bloom language codemod
 
-`packages/bloom-language-codemod` (`@oxy.so/bloom-language-codemod`)
-rewrites an app's JSX as [Bloom language](./bloom-language.mdx) chains, only
+`tools/codemod` (`@oxy.so/bloom-language-codemod`)
+rewrites an app's JSX as Bloom language chains, only
 where the result renders the same. Everything else stays JSX, embedded in the
 chain with `Embed`, and the report says why.
 
@@ -53,7 +53,7 @@ is `toElement`'s second argument, a child's `.id()`).
 
 A className converts only when **every** class lands exactly. One class that
 does not keeps the element JSX. Each class goes through the className table
-(`packages/bloom-language/codemod/classnames.generated.json`):
+(`runtime/web/codemod/classnames.generated.json`):
 
 - A width class and a colour class (`border-b border-border`) are one
   `.border(role, width, edge)`; `absolute` and its insets are one
@@ -87,7 +87,7 @@ Measured on the corpus and kept as reasons (`measuredDifference` and
 ## Bloom components
 
 Each rule in `src/components.ts` names the node a Bloom component is, as the
-language's parity cases pair them (`packages/bloom-language/parity/*.cases.tsx`):
+language's parity cases pair them (`runtime/web/parity/*.cases.tsx`):
 its constructor's arguments (a prop, a `Binding` of a value prop and its
 setter, the text children, an options object, a chip's label and glyphs), its
 modifiers by Bloom prop, and its children. Each value has a form: a static
@@ -126,8 +126,8 @@ view. Any other sum, or insets handed in as a prop, is a reason. Its parity
 draws both sides under a phone's insets (47 top, 34 bottom).
 
 Geometry a style computes as the view renders is points, the number the
-language's frame, edges and stacking order take (see [Styles computed at
-runtime](./bloom-language.mdx#styles-computed-at-runtime)): `width: itemSize`
+language's frame, edges and stacking order take (see Styles computed at
+runtime): `width: itemSize`
 is `.frame({ width: itemSize })`, joined with the frame the classes write
 (`w-12` and `height: itemSize / 2` are `.frame({ width: '48', height: itemSize
 / 2 })`); `top: insets.top + 8` beside `absolute right-4` is `.position({
@@ -529,8 +529,8 @@ A style the component's caller hands in (a parameter, a name destructured
 from one, or a property of either: `style={[styles.row, style]}`,
 `style={props.containerStyle}`, `style?.container`) is its own reason,
 `caller-style`. It is no style the codemod could read later: the language
-takes no style object from a caller (see [Styles computed at
-runtime](bloom-language.mdx#styles-computed-at-runtime)). The caller chains
+takes no style object from a caller (see Styles computed at
+runtime). The caller chains
 modifiers on the view it places, and a part inside takes a recipe (`look?:
 ViewModifier`, chained as `.modifier(look)`), which changes the component's
 props and every caller's, a change the codemod leaves to the app. Geometry a
@@ -552,7 +552,7 @@ parity proof (`--fixtures`, then the suites below) runs from a Bloom worktree
 (`bun install` there first), on an app read from anywhere:
 
 ```bash
-cd packages/bloom-language-codemod
+cd tools/codemod
 bun src/cli.ts ~/Oxy/Mention/packages/frontend --out /tmp/mention-codemod --fixtures
 # a CSS package the app imports that neither the app's install nor Bloom's holds:
 #   --package @oxy.so/app-preset=~/Oxy/oxy/packages/app-preset
@@ -583,7 +583,7 @@ Without `CODEMOD_CORPUS` the suites render the package's own sample
 ## The proof
 
 Each region is rendered twice in Jest through the language's parity harness
-(`packages/bloom-language/parity/support`), under Bloom's provider, in light
+(`runtime/web/parity/support`), under Bloom's provider, in light
 and dark:
 
 - **Before:** the JSX as written, drawn by NativeWind's own runtime
@@ -659,7 +659,7 @@ the converted app: it renders the original web build and the converted one in th
 themes, hover), from the same recorded network, with the page's clock frozen, and fails if any element moves
 more than 1 px or changes a computed style (colour, font, radius, shadow, opacity, overflow, spacing). It reports
 per state, per component and per file, and writes the original beside the converted page with a frame on every
-deviating element. See `packages/bloom-language-codemod/web-parity/README.md`.
+deviating element. See `tools/codemod/web-parity/README.md`.
 
 Three things make a run honest, and are checked by the codemod itself:
 

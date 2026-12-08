@@ -2,7 +2,7 @@
 
 `claude/web-app6` is `origin/main` with `claude/avatars`, `claude/frame-fraction` and `claude/chrome-match` merged, this branch's own commits on them and the two commits of `claude/route-override`; before the rebase it was `claude/web-app5`, which was `claude/web-app3` merged with `claude/chrome-match`, `claude/avatars`, `claude/composer-islands` and `claude/frame-fraction`. It builds
 Gemies (`claude/gemies-native-next`, checked at v79, v84, v87 and v90 `9cd24dd9c`) for the web from the same `.bloom` sources as Android, with
-`bloom build web --renderer dom`. This is what it changed in the DOM renderer (`packages/bloom-language/src/dom`, `crates/lang/src/emit/dom.rs`,
+`bloom build web --renderer dom`. This is what it changed in the DOM renderer (`runtime/web/src`, `crates/lang/src/emit/dom.rs`,
 `crates/bloomc`), the app patches the web still needs, and the Chrome checks that pin it.
 
 ## DOM changes
