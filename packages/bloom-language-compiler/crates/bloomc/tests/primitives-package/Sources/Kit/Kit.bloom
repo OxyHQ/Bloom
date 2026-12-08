@@ -84,6 +84,8 @@ public func noPopup() -> Bool {
 
 public func noBrowser() -> Bool { Browser.open(URL.parse("https://oxy.so")!) }
 
+public func noOrigin() -> Bool { Browser.origin == none }
+
 public func qrDark(_ text: String, _ row: Int, _ column: Int) -> Bool {
   QRCode.encode(text, correction: .low)?.isDark(row: row, column: column) ?? false
 }

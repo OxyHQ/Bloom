@@ -19,6 +19,10 @@
 //       }
 //     }
 //
+// `Browser.origin` is the page's own origin on the web (`https://app.example.com`), for what must name
+// it: a sign-in bridge's redirect, a `postMessage` target. It is `none` off the web, where there is no
+// page, and for a page whose origin is opaque (a `file:` page).
+//
 // Only messages the popup itself posts reach `next` (another window's never do); their `origin` is
 // the page's that posted them, to check against the one expected. A popup that closes is `.closed`
 // once the messages it posted before closing were read (a page posts and then closes). Android opens
@@ -28,6 +32,8 @@
 
 extern module "./browser-window" {
   private func browserOpen(_ url: String) -> Bool
+  /// The page's `location.origin`; `none` off the web or when it is opaque.
+  private func pageOrigin() -> String?
   private func popupOpen(_ name: String, _ width: Int, _ height: Int) -> Int
   private func popupNavigate(_ id: Int, _ url: String) -> Bool
   private func popupClose(_ id: Int)
@@ -41,6 +47,11 @@ public struct Browser {
   /// Shows `url` outside the app: a new tab on the web, a Custom Tab (or the browser) on Android.
   /// False when there is nothing to show it in.
   public static func open(_ url: URL) -> Bool { browserOpen(url.absoluteString) }
+
+  /// The origin of the page the app runs in (`https://app.example.com`: scheme, host and a port that
+  /// is not the default), as a browser compares origins. `none` off the web, and for a page whose
+  /// origin is opaque (a `file:` page).
+  public static var origin: String? { pageOrigin() }
 }
 
 /// What a popup did: posted this page a message, or closed.

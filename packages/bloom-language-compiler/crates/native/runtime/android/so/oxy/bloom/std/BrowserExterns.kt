@@ -1,7 +1,8 @@
 // `stdlib/Bloom/Browser.bloom`'s externs for the kotlin-compose backend: a URL opens in a Custom Tab
 // (the `ACTION_VIEW` intent with the Custom Tabs session extra, which a browser that has them honours
-// and any other treats as a plain view, with no androidx.browser dependency), and there are no popups:
-// `PopupWindow.open` is `none`, so the popup externs below are never reached.
+// and any other treats as a plain view, with no androidx.browser dependency); there is no page, so
+// `Browser.origin` is `none`; and there are no popups: `PopupWindow.open` is `none`, so the popup
+// externs below are never reached.
 package so.oxy.bloom.std
 
 import android.content.ActivityNotFoundException
@@ -25,6 +26,9 @@ internal fun browserOpen(url: String): Boolean {
     false
   }
 }
+
+/** There is no page on Android: `Browser.origin` is `none`. */
+internal fun pageOrigin(): String? = null
 
 @Suppress("UNUSED_PARAMETER")
 internal fun popupOpen(name: String, width: Long, height: Long): Long = -1L

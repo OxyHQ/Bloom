@@ -42,9 +42,10 @@ test("a program with no document is in front, and its observer stops") {
   #expect(foreground())
   #expect(lifecycleStops())
 }
-test("with no window there is no popup and no browser") {
+test("with no window there is no popup, no browser and no page origin") {
   #expect(noPopup())
   #expect(!noBrowser())
+  #expect(noOrigin())
 }
 test("a QR code's finder patterns") {
   #expect(qrDark("HELLO", 0, 0))

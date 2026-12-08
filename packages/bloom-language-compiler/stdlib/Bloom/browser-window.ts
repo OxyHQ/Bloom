@@ -1,5 +1,5 @@
-// `Browser.bloom`'s externs (`extern module "./browser-window"`): the web's `window.open` and the
-// `message` events of a window this page opened. Off the web (a test, Node, React Native) there is no
+// `Browser.bloom`'s externs (`extern module "./browser-window"`): the page's origin, the web's `window.open`
+// and the `message` events of a window this page opened. Off the web (a test, Node, React Native) there is no
 // window: nothing opens.
 
 type Win = {
@@ -58,6 +58,15 @@ export function browserOpen(url: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * The page's origin (`location.origin`); `undefined` off the web (no `location`) and for an opaque
+ * origin, which a browser spells `"null"` (a `file:` page, a sandboxed frame).
+ */
+export function pageOrigin(): string | undefined {
+  const origin = (globalThis as { location?: { origin?: unknown } }).location?.origin;
+  return typeof origin === 'string' && origin !== '' && origin !== 'null' ? origin : undefined;
 }
 
 /** Opens an empty popup named `name`, centred over the page: its handle, or -1 when blocked. */

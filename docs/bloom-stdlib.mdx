@@ -1311,6 +1311,10 @@ Button("Sign in") {
 
 ```
 
+`Browser.origin` is the page's own origin on the web (`https://app.example.com`), for what must name
+it: a sign-in bridge's redirect, a `postMessage` target. It is `none` off the web, where there is no
+page, and for a page whose origin is opaque (a `file:` page).
+
 Only messages the popup itself posts reach `next` (another window's never do); their `origin` is
 the page's that posted them, to check against the one expected. A popup that closes is `.closed`
 once the messages it posted before closing were read (a page posts and then closes). Android opens
@@ -1323,6 +1327,7 @@ written yet.
 The system's browser.
 
 - `static func open(_ url: URL) -> Bool`: Shows `url` outside the app: a new tab on the web, a Custom Tab (or the browser) on Android. False when there is nothing to show it in.
+- `static var origin: String?`: The origin of the page the app runs in (`https://app.example.com`: scheme, host and a port that is not the default), as a browser compares origins. `none` off the web, and for a page whose origin is opaque (a `file:` page).
 
 ### `enum PopupEvent`
 

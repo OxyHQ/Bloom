@@ -5,12 +5,13 @@
  * globals: `RawLocalStorage` reads and writes `localStorage` under the exact key (and keeps a value in
  * memory when a write throws), the stores' own keys keep their namespace; `PopupWindow` opens a centred
  * window, hears only its own window's messages, reports `closed` after the messages it posted, and
- * stops at a cancellation; `AppLifecycle` follows `visibilitychange`; `SecureRandom` draws from
+ * stops at a cancellation; `Browser.origin` is the page's `location.origin`; `AppLifecycle` follows `visibilitychange`; `SecureRandom` draws from
  * `crypto.getRandomValues`.
  */
 import { appIsForeground, observeAppForeground } from '../stdlib/Bloom/app-lifecycle';
 import {
   browserOpen,
+  pageOrigin,
   popupClose,
   popupIsClosed,
   popupNavigate,
@@ -191,6 +192,29 @@ describe('PopupWindow on the web', () => {
     delete (globalThis as { window?: unknown }).window;
     expect(popupOpen('w', 10, 10)).toBe(-1);
     expect(browserOpen('https://oxy.so')).toBe(false);
+  });
+});
+
+describe('Browser.origin', () => {
+  afterEach(() => {
+    delete (globalThis as { location?: unknown }).location;
+  });
+
+  it("is the page's origin on the web", () => {
+    (globalThis as { location?: unknown }).location = {
+      origin: 'https://gemies.ai',
+      href: 'https://gemies.ai/c/1?x=2',
+    };
+    expect(pageOrigin()).toBe('https://gemies.ai');
+    (globalThis as { location?: unknown }).location = { origin: 'http://localhost:8081' };
+    expect(pageOrigin()).toBe('http://localhost:8081');
+  });
+
+  it('is none for an opaque origin and off the web', () => {
+    (globalThis as { location?: unknown }).location = { origin: 'null' };
+    expect(pageOrigin()).toBeUndefined();
+    delete (globalThis as { location?: unknown }).location;
+    expect(pageOrigin()).toBeUndefined();
   });
 });
 
