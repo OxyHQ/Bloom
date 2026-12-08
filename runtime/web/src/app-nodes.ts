@@ -207,14 +207,15 @@ export function TabItem(id: Value<string>, label: Value<string>): BloomElement {
   const e: BloomElement = el('button', 'bl-tabitem');
   (e as BloomElement & HTMLButtonElement).type = 'button';
   e.setAttribute('role', 'tab');
+  // The glyph is in the tab only once it has one: an empty one would still take the label's 6 of gap (its CSS `display` outranks `hidden`), so every
+  // text tab would stand 6 wider than the kit's, its label 6 off its 10 of padding.
   const icon = el('span', 'bl-tabitem-icon');
-  icon.hidden = true;
   const text = el('span', 'bl-tabitem-label');
   const count = el('span', 'bl-tabitem-count');
   count.hidden = true;
   const trailing = el('span', 'bl-tabitem-trailing');
   trailing.hidden = true;
-  e.append(icon, text, count, trailing);
+  e.append(text, count, trailing);
   bind(id, (v) => {
     e.dataset.tabId = String(v);
   });
@@ -230,9 +231,9 @@ export function TabItem(id: Value<string>, label: Value<string>): BloomElement {
       }),
     icon: (path: Value<string>) => {
       icon.replaceChildren();
+      if (!icon.isConnected || icon.parentNode !== e) e.prepend(icon);
       bind(path, (d) => {
         icon.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`;
-        icon.hidden = false;
       });
     },
     iconOnly: (v: Value<boolean> = true) =>

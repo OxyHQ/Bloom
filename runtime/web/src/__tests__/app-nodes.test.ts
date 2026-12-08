@@ -17,6 +17,7 @@ import {
   m$alignment,
   m$axis,
   m$count,
+  m$icon,
   m$scrollbar,
   m$style,
   mount,
@@ -96,6 +97,15 @@ describe('Tabs', () => {
     await settle();
     expect(chosen()).toBe('b');
     expect(tabs[1]?.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it("holds no glyph until it has one: a text tab's label is its first child, so it keeps no gap before it", () => {
+    const plain = TabItem('a', 'All');
+    expect(plain.querySelector('.bl-tabitem-icon')).toBeNull();
+    expect(plain.firstElementChild?.className).toBe('bl-tabitem-label');
+    const drawn = m$icon(TabItem('b', 'Media'), 'M0 0h24v24H0z');
+    expect(drawn.firstElementChild?.className).toBe('bl-tabitem-icon');
+    expect(drawn.querySelector('.bl-tabitem-icon svg')).not.toBeNull();
   });
 });
 

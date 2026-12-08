@@ -22,6 +22,7 @@ import {
   m$multiline,
   m$onClearText,
   m$onSubmit,
+  m$padding,
   m$placeholder,
   m$revealable,
   m$size,
@@ -311,6 +312,15 @@ describe("Search: Bloom's Search on the DOM", () => {
     expect(cleared).toBe(1);
     expect(clear.style.display).toBe('none');
     expect(document.activeElement).toBe(inputOf(search));
+  });
+
+  test('a padding on it is room around its pill: the field is wrapped and keeps its own box unpadded', () => {
+    const search = Search(text());
+    const padded = m$padding(search, 'horizontal', 'lg');
+    expect(padded).not.toBe(search);
+    expect(padded.firstElementChild).toBe(search);
+    expect(padded.style.getPropertyValue('padding-inline-start')).not.toBe('');
+    expect(search.style.getPropertyValue('padding-inline-start')).toBe('');
   });
 
   test("its own size reaches only its input on React: it stays at the container's", () => {

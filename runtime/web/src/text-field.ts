@@ -622,6 +622,9 @@ function field(
       });
   }
   e.$own = { ...e.$own, ...handlers };
+  // The field paints itself (its fill, outline and ring are layers over its whole box): a `.padding` on it is room around that paint, as on any
+  // painted view (`m$padding` wraps it), never room inside the pill.
+  e.$painted = true;
   return taker(e, kind);
 }
 
