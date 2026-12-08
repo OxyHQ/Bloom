@@ -1,0 +1,83 @@
+/** @jest-environment jsdom */
+// `FollowButton` on the DOM: a switch on the app's own button, its two labels in one cell, the press writing the binding's
+// opposite and staying its own, and the busy and disabled states taking no press.
+
+import { $signal, FollowButton, m$loading, m$size, mount } from '../index';
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+let dispose: (() => void) | undefined;
+let host: HTMLElement;
+
+function draw(build: () => unknown): HTMLButtonElement {
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  dispose = mount(build as never, host);
+  return host.querySelector('button.bl-follow-button') as HTMLButtonElement;
+}
+
+afterEach(() => {
+  dispose?.();
+  dispose = undefined;
+  host?.remove();
+});
+
+describe('FollowButton', () => {
+  it('is a subtle support switch at sm whose press writes the opposite and never reaches the row', async () => {
+    const [following, setFollowing] = $signal(false);
+    let rowPresses = 0;
+    const button = draw(() =>
+      FollowButton([following, setFollowing], { label: 'Follow', followingLabel: 'Following' }),
+    );
+    host.addEventListener('click', () => {
+      rowPresses += 1;
+    });
+    expect(button.getAttribute('role')).toBe('switch');
+    expect(button.getAttribute('aria-checked')).toBe('false');
+    expect(button.classList.contains('bl-button-subtle')).toBe(true);
+    expect(button.classList.contains('bl-tone-support')).toBe(true);
+    expect(button.classList.contains('bl-button-sm')).toBe(true);
+    expect([...button.querySelectorAll('.bl-follow-label')].map((l) => l.textContent)).toEqual([
+      'Follow',
+      'Following',
+    ]);
+    expect(button.getAttribute('aria-label')).toBe('Follow');
+    button.click();
+    await settle();
+    expect(following()).toBe(true);
+    expect(rowPresses).toBe(0);
+    expect(button.getAttribute('aria-checked')).toBe('true');
+    expect(button.classList.contains('bl-pressed')).toBe(true);
+    expect(button.getAttribute('aria-label')).toBe('Following');
+    const [idle, active] = [...button.querySelectorAll<HTMLElement>('.bl-follow-label')];
+    expect(idle.style.opacity).toBe('0');
+    expect(active.style.opacity).toBe('1');
+  });
+
+  it('says its name and hint, and takes no press while loading or disabled', () => {
+    const [following, setFollowing] = $signal(true);
+    const [busy] = $signal(true);
+    const button = draw(() =>
+      m$size(
+        m$loading(
+          FollowButton([following, setFollowing], {
+            label: 'Join',
+            followingLabel: 'Joined',
+            accessibilityLabel: 'Joined @fediverse',
+            accessibilityHint: 'Leaves @fediverse',
+          }),
+          busy,
+        ),
+        'md',
+      ),
+    );
+    expect(button.getAttribute('aria-label')).toBe('Joined @fediverse');
+    expect(button.getAttribute('aria-description')).toBe('Leaves @fediverse');
+    expect(button.disabled).toBe(true);
+    expect(button.classList.contains('bl-button-md')).toBe(true);
+    button.click();
+    expect(following()).toBe(true);
+    const disabled = draw(() => FollowButton([following, setFollowing], { disabled: true }));
+    disabled.click();
+    expect(following()).toBe(true);
+  });
+});

@@ -141,6 +141,8 @@ pub(crate) const NODES: &[&str] = &[
     "Kbd",
     // A provider's sign-in button, its mark and "Continue with …" (`social-button.ts`).
     "SocialButton",
+    // A follow toggle whose label slides between its two words (`follow-button.ts`).
+    "FollowButton",
     // The command palette (`command.ts`): the palette, its groups and its commands.
     "Command",
     "CommandGroup",
