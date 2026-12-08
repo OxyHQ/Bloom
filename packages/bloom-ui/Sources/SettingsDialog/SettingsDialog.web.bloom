@@ -4,10 +4,11 @@
 //   regular   (from `lg` whatever the pointer, from `md` with a fine one: `Viewport.wide`, `Viewport.regular`) the list as a rail beside the page: 274 wide from
 //             `lg`, 220 below it, the surface fill, a line between them; the rail is one scroll, the page another. With no page chosen the first one is shown, its
 //             row selected.
-//   compact   the list on its own, each row a page to go into; a page with Back to the list. One scroll each.
+//   compact   the list on its own, each row a page to go into; a page with Back to the list. One scroll each. The dialog is the whole window here (the kit's
+//             compact `SettingsModal`: "full screen, no radius, no gutter"), a sheet edge to edge.
 //   bar       each pane's top: Back (a page in `compact`), its title, the close button. The page's content is inset 32 (24 below `lg`, 16 in `compact`).
 //
-// A narrow window keeps the dialog's own gutter. The panel is 614 high, so the rail and the page scroll each in itself; a window lower than that scrolls the dialog's body.
+// From `md` the panel is 614 high, so the rail and the page scroll each in itself; a window lower than that scrolls the dialog's body. Compact, it is the window's height.
 // `SettingsDialog.bloom` is the native hosts' (there it draws nothing: their settings are screens of the stack, `SettingsDialogScreen`).
 
 /// The kit's panel (`PANEL_WIDTH`, `PANEL_HEIGHT`), its rail (`RAIL_WIDTH`, `RAIL_WIDTH_MEDIUM` below `lg`) and a pane's bar (a 36 button in 12 above and below).
@@ -37,6 +38,7 @@ public struct SettingsDialog: View {
   private let viewport = Viewport.shared
 
   public var body: some View {
+    let regular = viewport.regular || viewport.wide
     Dialog(
       SettingsDialogPanel(
         state: state,
@@ -47,19 +49,44 @@ public struct SettingsDialog: View {
         header: header,
         pageActions: pageActions,
         labels: labels,
-        regular: viewport.regular || viewport.wide,
+        regular: regular,
         wide: viewport.wide,
       ),
     )
     .label(title)
     .frame(width: SETTINGS_PANEL_WIDTH, maxWidth: SETTINGS_PANEL_WIDTH)
     .padding(.none)
+    // Compact: no gutter and the window's whole height (the card is then the window's, with no corners); from `md` the kit's floating panel.
+    .sideGutter(regular ? .xl : .none)
+    .maxHeightRatio(regular ? 0.9 : 1.0)
     .presented(Binding(get: state.isPresented, set: { on in if !on { state.close() } }))
   }
 }
 
-/// What the dialog holds: the rail beside the page, or the list and then the page.
+/// What the dialog holds, at the panel's height: the kit's 614 from `md`; compact, the dialog's whole height (the window's).
 struct SettingsDialogPanel: View {
+  let state: SettingsDialogState
+  let title: String
+  let groups: [SettingsDialogGroup]
+  let page: (String) -> View
+  let pageTitle: ((String) -> String?)?
+  let header: (() -> View)?
+  let pageActions: ((String) -> View)?
+  let labels: SettingsDialogLabels
+  let regular: Bool
+  let wide: Bool
+
+  var body: some View {
+    if regular {
+      SettingsDialogColumns(state: state, title: title, groups: groups, page: page, pageTitle: pageTitle, header: header, pageActions: pageActions, labels: labels, regular: regular, wide: wide).frame(width: .full, height: SETTINGS_PANEL_HEIGHT)
+    } else {
+      SettingsDialogColumns(state: state, title: title, groups: groups, page: page, pageTitle: pageTitle, header: header, pageActions: pageActions, labels: labels, regular: regular, wide: wide).frame(width: .full, height: .full)
+    }
+  }
+}
+
+/// The rail beside the page, or the list and then the page.
+struct SettingsDialogColumns: View {
   let state: SettingsDialogState
   let title: String
   let groups: [SettingsDialogGroup]
@@ -174,7 +201,6 @@ struct SettingsDialogPanel: View {
         .grow()
       }
     }
-    .frame(width: .full, height: SETTINGS_PANEL_HEIGHT)
   }
 }
 
