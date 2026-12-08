@@ -55,9 +55,11 @@ fn the_blur_strip_is_min_of_the_ramp_and_the_band_and_the_bottom_edge_is_untouch
     );
     assert!(edge.contains("ProgressiveEdgeRamp.topStops, ProgressiveEdgeRamp.topCovered"));
     assert!(edge.contains("if (fromBottom) ProgressiveEdgeRamp.stops else ProgressiveEdgeRamp.topStops"));
-    // The bottom toolbar's band is still its room plus the ramp.
+    // The bottom toolbar's band is still its room plus the ramp, read at layout (the keyboard moves it every frame).
     let chrome = runtime("Chrome.kt");
-    assert!(chrome.contains(".height(occupied + ProgressiveEdgeRamp.lengthDp.dp))"));
+    assert!(chrome.contains(
+        "(bottomToolbarRoom.intValue - keyboard).coerceAtLeast(0) + ProgressiveEdgeRamp.lengthDp.dp.roundToPx()"
+    ));
 }
 
 #[test]
