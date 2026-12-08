@@ -14,6 +14,51 @@ use crate::files::{bloom_files, normalize};
 /// Where the standard library's compiled files go in the output.
 const STD_OUT: &str = "std/Bloom";
 
+/// Where the modules of the packages a library depends on by `path:` go in the output, each package
+/// under its name (`deps/OxyCore/Sources/OxyCore/Session.js`), unless it is also an npm package.
+const DEPS_OUT: &str = "deps";
+
+/// The files a library reaches outside its own directory: the standard library (its own cache, or a
+/// dependency's), and the packages it depends on by `path:`.
+struct Places {
+    std_dir: PathBuf,
+    /// Each `path:` dependency: its root, its name, and the npm package that ships it (`.package("OxyCore",
+    /// path: "../core/bloom", npm: "@oxy.so/core")`), whose compiled entry (`@oxy.so/core/bloom`) is imported
+    /// in place of its modules.
+    deps: Vec<(PathBuf, String, Option<String>)>,
+}
+
+impl Places {
+    fn of(dir: &Path, std_dir: PathBuf) -> Result<Places, String> {
+        let mut deps = Vec::new();
+        if let Ok(graph) = bloom_lang::modules::load(dir).as_ref() {
+            let npm_of = |name: &str| {
+                graph.manifest.dependencies.iter().find(|d| d.name == name).and_then(|d| d.npm.clone())
+            };
+            for package in bloom_lang::modules::dependency_packages(graph)? {
+                let npm = npm_of(&package.name);
+                deps.push((normalize(&bloom_lang::modules::absolute(&package.root)), package.name, npm));
+            }
+        }
+        Ok(Places { std_dir, deps })
+    }
+
+    /// The dependency `file` is a module of: its root, name and npm package.
+    fn dependency(&self, file: &Path) -> Option<&(PathBuf, String, Option<String>)> {
+        self.deps.iter().find(|(root, _, _)| file.starts_with(root))
+    }
+}
+
+/// `file`'s path under a standard library cache (`<any package>/.bloom/std/Bloom/<rel>`), the same
+/// toolchain's files whichever package's cache it is.
+fn std_relative(file: &Path) -> Option<PathBuf> {
+    let parts: Vec<_> = file.components().collect();
+    let at = parts.windows(3).position(|w| {
+        w[0].as_os_str() == ".bloom" && w[1].as_os_str() == "std" && w[2].as_os_str() == "Bloom"
+    })?;
+    Some(parts[at + 3..].iter().collect())
+}
+
 /// The language's types as a library's declarations name them (`import type { Binding } from
 /// "@oxy.so/bloom-language"` in a standard library `.d.ts`), declared as TS reads them.
 const LANGUAGE_TYPES: &str =
@@ -52,6 +97,7 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Resu
         }
     }
     let std_dir = bloom_lang::stdlib::dir(&dir);
+    let places = Places::of(&dir, std_dir.clone())?;
     let compile_options = bloom_lang::Options {
         root: Some(dir.clone()),
         platform: options.platform,
@@ -108,7 +154,7 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Resu
         if !seen.insert(file.clone()) {
             continue;
         }
-        let target = target_of(&file, &dir, &std_dir, &out)?;
+        let target = target_of(&file, &dir, &places, &out)?;
         let source = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
         let (mut code, dts) = if file.extension().is_some_and(|e| e == "bloom") {
             let output = bloom_lang::compile(&source, &file.to_string_lossy(), &compile_options);
@@ -136,7 +182,7 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Resu
         // TypeScript keeps its type imports: the language's types are the library's own there.
         let ts = emit == Emit::Ts;
         let mut map = |specifier: &str| {
-            mapped(specifier, &file, &dir, &std_dir, &out, &target, options, &mut reached, &mut missing, ts)
+            mapped(specifier, &file, &dir, &places, &out, &target, options, &mut reached, &mut missing, ts)
         };
         if emit == Emit::Ts {
             // TypeScript as it is, its specifiers the output's (`./Session.js`): the package's
@@ -162,18 +208,7 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Resu
         // What only the declarations name (a type's module) is compiled in too.
         let mut typed = Vec::new();
         let mut map = |specifier: &str| {
-            mapped(
-                specifier,
-                &file,
-                &dir,
-                &std_dir,
-                &out,
-                &target,
-                options,
-                &mut typed,
-                &mut Vec::new(),
-                true,
-            )
+            mapped(specifier, &file, &dir, &places, &out, &target, options, &mut typed, &mut Vec::new(), true)
         };
         let dts = match dts {
             Some(dts) => bloom_language_compiler::strip::rewrite_declarations(
@@ -205,15 +240,21 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Resu
 }
 
 /// The output path of `file`, without its extension: the package's own under its relative
-/// path, the standard library's under `std/Bloom/`. A file outside the package has no place in
-/// its output: an error, never its own path (which `out.join` would write beside the source).
-fn target_of(file: &Path, dir: &Path, std_dir: &Path, out: &Path) -> Result<PathBuf, String> {
-    let (base, rel) = match (file.strip_prefix(std_dir), file.strip_prefix(dir)) {
-        (Ok(rel), _) => (out.join(STD_OUT), rel.to_path_buf()),
-        (Err(_), Ok(rel)) => (out.to_path_buf(), rel.to_path_buf()),
-        (Err(_), Err(_)) => {
+/// path, the standard library's under `std/Bloom/`, a `path:` dependency's under `deps/<its name>/`.
+/// Any other file outside the package has no place in its output: an error, never its own path
+/// (which `out.join` would write beside the source).
+fn target_of(file: &Path, dir: &Path, places: &Places, out: &Path) -> Result<PathBuf, String> {
+    let std_rel =
+        file.strip_prefix(&places.std_dir).ok().map(Path::to_path_buf).or_else(|| std_relative(file));
+    let (base, rel) = match (std_rel, file.strip_prefix(dir), places.dependency(file)) {
+        (Some(rel), _, _) => (out.join(STD_OUT), rel),
+        (None, Ok(rel), _) => (out.to_path_buf(), rel.to_path_buf()),
+        (None, Err(_), Some((root, name, _))) => {
+            (out.join(DEPS_OUT).join(name), file.strip_prefix(root).unwrap_or(file).to_path_buf())
+        }
+        (None, Err(_), None) => {
             return Err(format!(
-                "{} is outside the package {}: a library's modules are its own",
+                "{} is outside the package {}: a library's modules are its own, its standard library's and those of the packages it depends on by `path:`",
                 file.display(),
                 dir.display()
             ));
@@ -233,7 +274,7 @@ fn mapped(
     specifier: &str,
     file: &Path,
     dir: &Path,
-    std_dir: &Path,
+    places: &Places,
     out: &Path,
     target: &Path,
     options: &BuildOptions,
@@ -264,7 +305,22 @@ fn mapped(
         missing.push(format!("cannot find the module {specifier}{hint}"));
         return None;
     };
-    let to = match target_of(&source, dir, std_dir, out) {
+    // A dependency's standard library cache holds the same toolchain's files: the library's own are read.
+    let source = match std_relative(&source) {
+        Some(rel) if !source.starts_with(&places.std_dir) && places.std_dir.join(&rel).is_file() => {
+            places.std_dir.join(rel)
+        }
+        _ => source,
+    };
+    // A module of a `path:` dependency that is also an npm package is that package's compiled entry
+    // (`@oxy.so/core/bloom`, what `.package(…, npm:)` imports): never compiled in a second time.
+    if !source.starts_with(dir)
+        && std_relative(&source).is_none()
+        && let Some((_, _, Some(npm))) = places.dependency(&source)
+    {
+        return Some(format!("{npm}/bloom"));
+    }
+    let to = match target_of(&source, dir, places, out) {
         Ok(to) => to,
         Err(error) => {
             missing.push(error);

@@ -413,3 +413,66 @@ fn an_observable_class_in_a_library_brings_its_own_store() {
     assert!(node.status.success(), "{}", String::from_utf8_lossy(&node.stderr));
     assert_eq!(String::from_utf8_lossy(&node.stdout).trim(), "2 2");
 }
+
+/// A library that imports a module of a package it depends on by `path:` (#1509's follow-up, oxy's
+/// OxyAccountUI over OxyCore): the dependency's modules are compiled in under `deps/<name>/`, or, when the
+/// dependency is also an npm package (`npm:`), imported from its compiled entry (`<npm>/bloom`) and not
+/// compiled in. It stopped with "outside the package: a library's modules are its own".
+#[test]
+fn a_library_imports_a_module_of_a_path_dependency() {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lib-path-dependency");
+    let _ = std::fs::remove_dir_all(&root);
+    let write = |path: &str, text: &str| {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write(
+        "core/Package.bloom",
+        "let package = Package(\n  name: \"Core\",\n  platforms: [.web],\n  targets: [.module(\"Core\")]\n)\n",
+    );
+    write(
+        "core/Sources/Core/Failure.bloom",
+        "public struct Failure: Equatable {\n  public let code: String\n}\n\npublic func failure(_ code: String) -> Failure { Failure(code: code) }\n",
+    );
+    let ui = |npm: &str| {
+        format!(
+            "let package = Package(\n  name: \"UI\",\n  platforms: [.web],\n  dependencies: [.package(\"Core\", path: \"../core\"{npm})],\n  targets: [.module(\"AccountUI\", dependencies: [\"Core\"])]\n)\n"
+        )
+    };
+    write("ui/Package.bloom", &ui(""));
+    write(
+        "ui/Sources/AccountUI/Message.bloom",
+        "import Core\n\npublic func message(_ code: String) -> String {\n  \"failed: \" + failure(code).code\n}\n",
+    );
+    let build = |emit: &str, name: &str| {
+        let out = root.join(name);
+        let run = Command::new(env!("CARGO_BIN_EXE_bloomc"))
+            .args(["build", &root.join("ui").to_string_lossy(), "--out", &out.to_string_lossy(), "--lib"])
+            .args(["--platform", "web", "--emit", emit])
+            .output()
+            .expect("bloomc runs");
+        assert!(run.status.success(), "{emit}: {}", String::from_utf8_lossy(&run.stderr));
+        out
+    };
+    let ts = build("ts", "out-ts");
+    let message = std::fs::read_to_string(ts.join("Sources/AccountUI/Message.ts")).unwrap();
+    assert!(message.contains("../../deps/Core/Sources/Core/Failure.js"), "{message}");
+    assert!(ts.join("deps/Core/Sources/Core/Failure.ts").is_file());
+    assert!(!ts.join("deps/Core/.bloom").exists(), "the dependency's standard library is the library's own");
+    if has("node") {
+        let js = build("js", "out-js");
+        let module = format!("file://{}", js.join("Sources/AccountUI/Message.js").display());
+        let script = format!("const m = await import({module:?});\nconsole.log(m.message(\"E1\"));\n");
+        let node =
+            Command::new("node").args(["--input-type=module", "-e", &script]).output().expect("node runs");
+        assert!(node.status.success(), "{}", String::from_utf8_lossy(&node.stderr));
+        assert_eq!(String::from_utf8_lossy(&node.stdout).trim(), "failed: E1");
+    }
+    // Also an npm package: its compiled entry, and nothing of it compiled in.
+    write("ui/Package.bloom", &ui(", npm: \"@acme/core\""));
+    let npm = build("ts", "out-npm");
+    let message = std::fs::read_to_string(npm.join("Sources/AccountUI/Message.ts")).unwrap();
+    assert!(message.contains("\"@acme/core/bloom\""), "{message}");
+    assert!(!npm.join("deps").exists());
+}

@@ -126,9 +126,11 @@ module's exports. The native build (`bloom-native`, `bloom build android`) compi
 the app imports, and the ones they import in turn, into the app's program under the app's Kotlin
 package, and `bloom build android` also copies the Kotlin of the `.native` targets of every package it
 depends on. Two packages with a module of one name are B0807, and a module of the app with the
-name of a dependency's is the same error. The TypeScript library build (`--lib`) cannot place a
-module outside its package: a dependency that is also an npm package (`npm:`) is imported from
-that package's `bloom` entry instead.
+name of a dependency's is the same error. The TypeScript library build (`--lib`) compiles the
+dependency's modules it reaches into `<out>/deps/<package name>/`, at their paths in that package;
+a dependency that is also an npm package (`.package("OxyCore", path: "../core/bloom", npm:
+"@oxy.so/core")`) is imported from that package's `bloom` entry instead (`@oxy.so/core/bloom`), and
+nothing of it is compiled in.
 
 Nothing depends on an `.app` or `.tests` target, and a binding module depends only
 on other binding modules. Mistakes are reported with the fix: an unknown argument
@@ -239,6 +241,8 @@ library, as `@oxy.so/core` is (ADR 0004):
   `--platform`: its own file first, then `.native` on Android and iOS, then the default `X.bloom`.
 - The package's string catalogs (`Resources/Localizable/<locale>.json`) are registered by the
   library's own runtime, so `String(localized:)` finds them.
+- A module of a package it depends on by `path:` is compiled into `<dir>/deps/<package name>/`, or,
+  when that dependency names its npm package (`npm:`), imported from `<npm package>/bloom`.
 
 Node runs the output as it is, and tsc reads its declarations with `nodenext` resolution
 (`crates/bloomc/tests/lib_build.rs`). `--lib --emit ts` writes TypeScript instead, with the same
