@@ -138,6 +138,21 @@ editor, drawn by the DOM runtime through the dev server (started when it is not 
 - The address field shows where the page is and goes where you type; Reload and Browser do what
   they say.
 
+## New files and bloom.json
+
+- **Bloom: New Route** asks for an address as `app/` writes it (`settings`, `p/[id]`, `@[handle]`,
+  `docs/[...rest]`, `search/[[query]]`, `(shop)/cart`) and makes its file with its screen
+  (`PScreen` with `let id: String`, a catch-all's `[String]`, an Optional's `String?`).
+- **Bloom: New Screen** makes `components/<module>/<Name>Screen.bloom` (a title and a scroll), for an app
+  whose routes are a hand-written `Routable` enum or a screen pushed inside another.
+- **Bloom: New Component** makes `components/<module>/<Name>.bloom`: a public view and a `…Preview` view
+  with sample values, which the live preview draws.
+- The same three are under **New Bloom File** on a folder of the Explorer (a folder of `app/` starts the
+  address there; a folder of `components/` is the module), and New Route is on the Routes view.
+- `bloom.json` is JSON with comments and trailing commas, validated (and completed) by the schema the
+  extension carries, the compiler's `schema/bloom.schema.json`: it works offline, whatever the file's
+  `$schema` says.
+
 ## Requirements
 
 Install the Bloom compiler in your project:

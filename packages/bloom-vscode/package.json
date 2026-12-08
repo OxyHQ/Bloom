@@ -56,10 +56,9 @@
     "jsonValidation": [
       {
         "fileMatch": "bloom.json",
-        "url": "https://unpkg.com/@oxy.so/bloom-language-compiler/schema/bloom.schema.json"
+        "url": "./schemas/bloom.schema.json"
       }
     ],
-    "languages-jsonc-bloom-json": null,
     "languages": [
       {
         "id": "bloom",
@@ -75,6 +74,12 @@
           "light": "./images/icon.png",
           "dark": "./images/icon.png"
         }
+      },
+      {
+        "id": "jsonc",
+        "filenames": [
+          "bloom.json"
+        ]
       }
     ],
     "grammars": [
@@ -153,6 +158,22 @@
         "title": "Open Preview",
         "category": "Bloom",
         "icon": "$(open-preview)"
+      },
+      {
+        "command": "bloom.new.route",
+        "title": "New Route",
+        "category": "Bloom",
+        "icon": "$(new-file)"
+      },
+      {
+        "command": "bloom.new.screen",
+        "title": "New Screen",
+        "category": "Bloom"
+      },
+      {
+        "command": "bloom.new.component",
+        "title": "New Component",
+        "category": "Bloom"
       }
     ],
     "configuration": {
@@ -208,6 +229,11 @@
           "command": "bloom.routes.refresh",
           "when": "view == bloom.routes",
           "group": "navigation"
+        },
+        {
+          "command": "bloom.new.route",
+          "when": "view == bloom.routes",
+          "group": "navigation"
         }
       ],
       "view/item/context": [
@@ -255,8 +281,35 @@
           "when": "resourceLangId == bloom",
           "group": "navigation"
         }
+      ],
+      "explorer/context": [
+        {
+          "submenu": "bloom.new",
+          "when": "explorerResourceIsFolder && bloom.hasPackage",
+          "group": "navigation@9"
+        }
+      ],
+      "bloom.new": [
+        {
+          "command": "bloom.new.route",
+          "group": "1@1"
+        },
+        {
+          "command": "bloom.new.screen",
+          "group": "1@2"
+        },
+        {
+          "command": "bloom.new.component",
+          "group": "1@3"
+        }
       ]
-    }
+    },
+    "submenus": [
+      {
+        "id": "bloom.new",
+        "label": "New Bloom File"
+      }
+    ]
   },
   "scripts": {
     "test": "node --test test/*.test.mjs checks/*.test.mjs",

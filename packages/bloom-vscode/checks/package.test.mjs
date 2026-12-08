@@ -118,3 +118,18 @@ test('every command the manifest lists is registered, and formatting on save sta
   assert.equal(bloom['editor.defaultFormatter'], `${manifest.publisher}.${manifest.name}`);
   assert.equal(bloom['editor.formatOnSave'], undefined);
 });
+
+test('bloom.json is JSON with comments, validated by the compiler’s schema the extension carries', () => {
+  const ours = JSON.parse(read('schemas/bloom.schema.json'));
+  const compiler = JSON.parse(read('../bloom-language-compiler/schema/bloom.schema.json'));
+  // The editor's own keywords aside (trailing commas, comments), the compiler's schema as it is.
+  const { allowTrailingCommas, allowComments, ...rest } = ours;
+  assert.equal(allowTrailingCommas, true);
+  assert.equal(allowComments, true);
+  assert.deepEqual(rest, compiler, 'copy schema/bloom.schema.json of the compiler into schemas/');
+  assert.deepEqual(manifest.contributes.jsonValidation, [
+    { fileMatch: 'bloom.json', url: './schemas/bloom.schema.json' },
+  ]);
+  const jsonc = manifest.contributes.languages.find((l) => l.id === 'jsonc');
+  assert.deepEqual(jsonc?.filenames, ['bloom.json']);
+});
