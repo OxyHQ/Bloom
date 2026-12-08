@@ -194,6 +194,43 @@ fn a_top_level_folders_loose_files_are_its_module_beside_the_roots_own() {
 }
 
 #[test]
+fn a_library_says_its_platforms_without_becoming_an_app() {
+    let root = package_at(
+        "library-platforms",
+        &[
+            ("bloom.json", "{ \"name\": \"Kit\", \"platforms\": { \"android\": 26, \"web\": true } }\n"),
+            ("lib/Session/Session.bloom", SESSION),
+        ],
+    );
+    let manifest =
+        read(&root).unwrap_or_else(|e| panic!("{:?}", e.iter().map(|d| &d.rendered).collect::<Vec<_>>()));
+    assert_eq!(manifest.platforms, [package::Platform::Android(26), package::Platform::Web]);
+    assert!(manifest.builds_for("android") && manifest.builds_for("web") && !manifest.builds_for("ios"));
+    assert_eq!(manifest.platform_names(), "android, web");
+    assert!(manifest.targets.iter().all(|t| t.kind != TargetKind::App), "{:?}", manifest.targets);
+    // The list form too.
+    let root = package_at(
+        "library-platforms-list",
+        &[("bloom.json", "{ \"name\": \"Kit\", \"platforms\": [\"web\"] }\n"), ("Kit.bloom", SESSION)],
+    );
+    assert_eq!(read(&root).unwrap().platforms, [package::Platform::Web]);
+    // Said at the top and in `app`: once.
+    let text = "{\n  \"name\": \"Shop\",\n  \"platforms\": [\"web\"],\n  \"app\": { \"platforms\": [\"android\"] }\n}\n";
+    let root = package_at("platforms-twice", &[("bloom.json", text)]);
+    let found = errors(&root);
+    let twice =
+        found.iter().find(|d| d.message.contains("said twice")).unwrap_or_else(|| panic!("{found:?}"));
+    assert_eq!(twice.line, 4, "{}", twice.rendered);
+    // A platform no manifest knows, at its place in bloom.json.
+    let root = package_at(
+        "platforms-unknown",
+        &[("bloom.json", "{\n  \"name\": \"Kit\",\n  \"platforms\": [\"windows\"]\n}\n")],
+    );
+    let found = errors(&root);
+    assert!(found.iter().any(|d| d.line == 3), "{found:?}");
+}
+
+#[test]
 fn routes_are_a_module_every_module_imports_and_the_app_gets_its_root_view() {
     let root = shop("routes", &[]);
     let loaded = bloom_lang::modules::load(&root);

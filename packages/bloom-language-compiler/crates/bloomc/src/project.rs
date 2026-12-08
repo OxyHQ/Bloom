@@ -70,16 +70,36 @@ impl Package {
             "web" => Platform::Web,
             other => return Err(format!("no platform `{other}`: use web, android or ios")),
         };
-        if self
+        if !self
             .manifest
             .platforms
             .iter()
             .any(|p| std::mem::discriminant(p) == std::mem::discriminant(&target))
         {
-            Ok(())
-        } else {
-            Err(format!("the manifest does not list `{platform}` among its platforms"))
+            return Err(format!("the manifest does not list `{platform}` among its platforms"));
         }
+        // A package it depends on by `path:` that says it builds for other platforms (a library's
+        // `platforms` in its bloom.json) is not built for this one.
+        if let Ok(graph) = bloom_lang::modules::load(&self.root).as_ref()
+            && let Ok(dependencies) = bloom_lang::modules::dependency_packages(graph)
+        {
+            for dependency in dependencies {
+                if !dependency
+                    .platforms
+                    .iter()
+                    .any(|p| std::mem::discriminant(p) == std::mem::discriminant(&target))
+                {
+                    let listed: Vec<String> = dependency.platforms.iter().map(ToString::to_string).collect();
+                    return Err(format!(
+                        "the package `{}` ({}) does not build for `{platform}`: its platforms are {}",
+                        dependency.name,
+                        dependency.root.display(),
+                        listed.join(", ")
+                    ));
+                }
+            }
+        }
+        Ok(())
     }
 
     /// `.bloom/`: everything the toolchain generates (git-ignored).

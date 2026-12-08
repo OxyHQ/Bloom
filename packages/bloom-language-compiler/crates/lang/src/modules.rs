@@ -312,6 +312,8 @@ pub struct DependencyPackage {
     pub modules: Vec<DependencyModule>,
     /// Its `.native` targets' Kotlin and Swift directories, absolute.
     pub native: Vec<(String, PathBuf, PathBuf)>,
+    /// The platforms it builds for (its manifest's `platforms`, all three when it says none).
+    pub platforms: Vec<package::Platform>,
 }
 
 /// The packages `graph` depends on by `path:`, transitively and each once (the first path that
@@ -364,7 +366,13 @@ fn collect_dependency_packages(
                 _ => {}
             }
         }
-        out.push(DependencyPackage { name: dependency.name.clone(), root, modules, native });
+        out.push(DependencyPackage {
+            name: dependency.name.clone(),
+            root,
+            modules,
+            native,
+            platforms: other.manifest.platforms.clone(),
+        });
         collect_dependency_packages(other, seen, out)?;
     }
     Ok(())

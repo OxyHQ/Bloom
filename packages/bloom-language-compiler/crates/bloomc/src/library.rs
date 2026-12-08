@@ -96,6 +96,19 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Resu
             ));
         }
     }
+    // A library that says its platforms (`platforms` in its bloom.json) builds for those only.
+    if let Some(platform) = options.platform
+        && let Ok(graph) = bloom_lang::modules::load(&dir).as_ref()
+    {
+        let name = platform_name(platform);
+        if !graph.manifest.builds_for(name) {
+            return Err(format!(
+                "{}: the package builds for {} (its platforms), not {name}",
+                dir.display(),
+                graph.manifest.platform_names()
+            ));
+        }
+    }
     let std_dir = bloom_lang::stdlib::dir(&dir);
     let places = Places::of(&dir, std_dir.clone())?;
     let compile_options = bloom_lang::Options {
@@ -381,6 +394,15 @@ fn platforms(platform: Option<bloom_lang::Platform>) -> &'static [&'static str] 
         Some(bloom_lang::Platform::Android) => &["android", "native"],
         Some(bloom_lang::Platform::Ios) => &["ios", "native"],
         None => &[],
+    }
+}
+
+/// `bloom build`'s name of `platform`: `web`, `android`, `ios`.
+fn platform_name(platform: bloom_lang::Platform) -> &'static str {
+    match platform {
+        bloom_lang::Platform::Web => "web",
+        bloom_lang::Platform::Android => "android",
+        bloom_lang::Platform::Ios => "ios",
     }
 }
 

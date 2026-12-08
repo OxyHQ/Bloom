@@ -15,6 +15,10 @@
       "type": "string",
       "pattern": "^[A-Z][A-Za-z0-9_]*$"
     },
+    "platforms": {
+      "$ref": "#/definitions/platforms",
+      "description": "The platforms the package builds for and their minimums; by default all three. A library says them here (it builds for them without being an app); an app here or in `app.platforms`, not both."
+    },
     "app": {
       "$ref": "#/definitions/app"
     },
@@ -61,6 +65,50 @@
     }
   },
   "definitions": {
+    "platforms": {
+      "description": "Platforms and their minimums.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "android": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 21
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "The lowest Android API level (true: 26)."
+            },
+            "ios": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 15
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "The lowest iOS version (true: 17)."
+            },
+            "web": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "array",
+          "items": {
+            "enum": ["android", "ios", "web"]
+          }
+        }
+      ]
+    },
     "version": {
       "type": "string",
       "pattern": "^v?\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$"
@@ -240,48 +288,8 @@
           }
         },
         "platforms": {
-          "description": "The platforms the app builds for and their minimums; by default all three.",
-          "oneOf": [
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "android": {
-                  "oneOf": [
-                    {
-                      "type": "integer",
-                      "minimum": 21
-                    },
-                    {
-                      "type": "boolean"
-                    }
-                  ],
-                  "description": "The lowest Android API level (true: 26)."
-                },
-                "ios": {
-                  "oneOf": [
-                    {
-                      "type": "integer",
-                      "minimum": 15
-                    },
-                    {
-                      "type": "boolean"
-                    }
-                  ],
-                  "description": "The lowest iOS version (true: 17)."
-                },
-                "web": {
-                  "type": "boolean"
-                }
-              }
-            },
-            {
-              "type": "array",
-              "items": {
-                "enum": ["android", "ios", "web"]
-              }
-            }
-          ]
+          "$ref": "#/definitions/platforms",
+          "description": "The platforms the app builds for and their minimums; by default all three. Said here or at the top, not both."
         },
         "reactNativeFromSource": {
           "type": "boolean",

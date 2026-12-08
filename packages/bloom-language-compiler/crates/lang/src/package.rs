@@ -114,6 +114,31 @@ pub struct Manifest {
 }
 
 impl Manifest {
+    /// Whether the package builds for `platform` (`"android"`, `"ios"`, `"web"`): its `platforms`
+    /// list it (all three when it says none). A library's say where it may be built and used.
+    pub fn builds_for(&self, platform: &str) -> bool {
+        self.platforms.iter().any(|p| {
+            matches!(
+                (p, platform),
+                (Platform::Android(_), "android") | (Platform::Ios(_), "ios") | (Platform::Web, "web")
+            )
+        })
+    }
+
+    /// Its platforms as `bloom.json` names them, for a message: `android, web`.
+    pub fn platform_names(&self) -> String {
+        let names: Vec<&str> = self
+            .platforms
+            .iter()
+            .map(|p| match p {
+                Platform::Android(_) => "android",
+                Platform::Ios(_) => "ios",
+                Platform::Web => "web",
+            })
+            .collect();
+        names.join(", ")
+    }
+
     /// `files`, the `.bloom` files under target `index`'s directory, as the target's own: a
     /// target nested deeper in it keeps its files, a test target beside a module (`beside_tests`)
     /// takes the `*.test.bloom` files and the module the others, and the target's generated files

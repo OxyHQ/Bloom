@@ -1,7 +1,8 @@
 //! `bloom.json`: a package laid out by convention, as an Expo app is (ADR 0012).
 //!
-//! The manifest says only what the folders cannot: the package's `name`, the `app` (its id,
-//! version, icon, splash, schemes, links, permissions, platforms…), its external `dependencies`
+//! The manifest says only what the folders cannot: the package's `name`, its `platforms` (a
+//! library's too, which builds for them without being an app), the `app` (its id, version, icon,
+//! splash, schemes, links, permissions, platforms…), its external `dependencies`
 //! (Bloom packages on disk or from npm) and its `bindings`. It is JSON with comments and trailing
 //! commas, validated by its published JSON Schema. Everything else is found:
 //!
@@ -54,7 +55,7 @@ pub const APP_DIR: &str = "app";
 const NOT_SOURCES: &[&str] =
     &["app", "assets", "locales", "public", "bindings", "node_modules", "android", "ios"];
 
-const TOP_KEYS: &[&str] = &["$schema", "name", "app", "dependencies", "bindings"];
+const TOP_KEYS: &[&str] = &["$schema", "name", "platforms", "app", "dependencies", "bindings"];
 const DEPENDENCY_KEYS: &[&str] = &["from", "exact", "path", "npm"];
 
 const DOCS: &str = "bloomjson";
@@ -126,6 +127,18 @@ pub fn read(source: &str, filename: &str, root: &Path) -> Result<Manifest, Vec<D
             ),
         }
     }
+    // The platforms: the package's (a library's, or an app's), or the app's own `app.platforms`; said once.
+    let platforms = match (json.get("platforms"), app.and_then(|a| a.get("platforms"))) {
+        (Some(top), Some(inner)) => {
+            errors.push(
+                error("B0811", inner.span, "the platforms are said twice")
+                    .label(format!("bloom.json's `platforms` says them already (line {})", line_of(source, top.span)))
+                    .help("keep one: `platforms` at the top (any package's, a library's too) or the app's `app.platforms`"),
+            );
+            None
+        }
+        (top, inner) => top.or(inner),
+    };
     let dependencies = json.get("dependencies");
     if let Some(deps) = dependencies {
         match &deps.kind {
@@ -184,7 +197,7 @@ pub fn read(source: &str, filename: &str, root: &Path) -> Result<Manifest, Vec<D
     let mut synth = Synth::default();
     synth.push("let package = Package(name: ");
     synth.mapped(name_span, |s| s.string(&name));
-    if let Some(platforms) = app.and_then(|a| a.get("platforms")) {
+    if let Some(platforms) = platforms {
         synth.push(", platforms: ");
         synth.platforms(platforms);
     }
@@ -339,6 +352,11 @@ pub fn read(source: &str, filename: &str, root: &Path) -> Result<Manifest, Vec<D
         errors.push(d);
     }
     if errors.is_empty() { Ok(manifest) } else { rendered(errors) }
+}
+
+/// The line (from 1) `span` starts on in `source`.
+fn line_of(source: &str, span: Span) -> usize {
+    source[..(span.start as usize).min(source.len())].matches('\n').count() + 1
 }
 
 /// Each key of `members` that `known` does not hold: B0811, with the closest one.

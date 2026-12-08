@@ -40,6 +40,9 @@ fails until the list is edited. An Expo app says none of that: its folders are i
 ```
 
 - `name` (required): the package's name and its app target's.
+- `platforms`: the platforms the package builds for, in `app.platforms`' forms. A library says them here and stays a library (oxy's OxyCore is
+  `["android", "web"]`); an app says them here or in `app`, not both. A `--lib` build refuses a platform its library does not list, and an app's build
+  one a `path:` dependency does not.
 - `app`: every field of `App(…)` (`docs/bloom-toolchain.mdx`), plus `platforms` (`{ "android": 26, "ios": 17, "web": true }` or `["android", "web"]`).
   `permissions` takes the short names (`"camera"`) or Android's; `queries` takes `{ "package": … }` and `{ "provider": … }`; `adaptiveIcon` is an object.
 - `dependencies`: Bloom packages by name, a version (`from:`) or `{ "from" | "exact" | "path", "npm" }`.

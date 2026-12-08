@@ -63,6 +63,7 @@ validation and completion.
 | Key | Holds |
 |---|---|
 | `name` | the package's name (required), which its app target takes |
+| `platforms` | the platforms the package builds for, as `app.platforms` takes them (all three when unsaid): a library says them here and stays a library (`"platforms": ["android", "web"]`); an app says them here or in `app`, not both. `bloom build <platform>` refuses a platform a `path:` dependency does not list, and `--lib` one the library does not |
 | `app` | every field of `App(…)` below (id, version, build, displayName, schemes, links, icon, adaptiveIcon, splash, permissions, queries…) and `platforms` (`{ "android": 26, "ios": 17, "web": true }` or `["android", "web"]`) |
 | `dependencies` | Bloom packages by name: a version (`from:`), or `{ "from" \| "exact" \| "path", "npm" }` |
 | `bindings` | binding modules by name, `"pkg@x.y.z"`, their files in `bindings/<Name>/` |
