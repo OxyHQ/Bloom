@@ -446,6 +446,27 @@
 .bl-button.bl-button-glassProminent:not(.bl-button-lg, .bl-button-xl) {
   height: var(--bl-control-floating);
 }
+/* A labelled button in a floating top toolbar's groups is the bar's control size whatever its chain says (the kit's `BloomScope
+   size={floatingSize}` round a floating PageHeader's actions): `md` under a fine pointer, `lg` (44, its label 16) under touch. */
+.bl-top-toolbar:not([data-presentation="bar"], [data-presentation="navigation"], [data-presentation="content"])
+  :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing)
+  > .bl-button:not(.bl-shape-circle, .bl-button-glass, .bl-button-glassProminent, .bl-button-xl) {
+  height: var(--bl-control-md);
+  padding: 0 8px;
+  font-size: 14px;
+  line-height: 20px;
+  --bl-btn-label-pad: 4px;
+}
+@media (pointer: coarse) {
+  .bl-top-toolbar:not([data-presentation="bar"], [data-presentation="navigation"], [data-presentation="content"])
+    :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing)
+    > .bl-button:not(.bl-shape-circle, .bl-button-glass, .bl-button-glassProminent, .bl-button-xl) {
+    height: var(--bl-control-lg);
+    padding: 0 12px;
+    font-size: 16px;
+    line-height: 22px;
+  }
+}
 /* ...unless the chain asks for the large one: then it is the large button's own size (the control size's), so a row of glass and solid
    large buttons is one height. */
 .bl-button-glassProminent {
@@ -2520,6 +2541,15 @@ body:has(> #root > .bl-chat-shell) {
   background: var(--bl-t);
   color: var(--bl-t-on);
   border-color: transparent;
+}
+/* A subtle chip is the kit's `variant="subtle"` (`resolveChipPaint`): its tone's tint with the secondary text at rest (the neutral tone's accent),
+   and once on the accent's tint with the accent's text, never the solid fill. */
+.bl-chip-subtle:not(.bl-chip-tinted) {
+  color: var(--muted-foreground);
+}
+.bl-chip.bl-chip-subtle.bl-chip-on {
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+  color: var(--primary-text);
 }
 .bl-chip.bl-disabled {
   opacity: 0.5;
