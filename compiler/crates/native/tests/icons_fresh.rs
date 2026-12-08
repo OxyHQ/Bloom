@@ -2,6 +2,26 @@
 
 use std::path::Path;
 
+/// Icons.kt and the SwiftUI runtime's `Glyphs.generated.swift` are what `scripts/icons.py` writes from Bloom's glyph set
+/// (`runtime/web/src/glyphs.generated.ts`): a glyph added to the set or to `scripts/glyphs` and not regenerated, or a hand edit, fails here.
+#[test]
+fn the_native_glyphs_are_what_icons_py_writes() {
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/icons.py");
+    for flags in [&["--check"][..], &["--check", "--swift"][..]] {
+        let output = std::process::Command::new("python3")
+            .arg(&script)
+            .args(flags)
+            .output()
+            .expect("python3 runs icons.py");
+        assert!(
+            output.status.success(),
+            "icons.py {flags:?}: {}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
 /// The glyphs Gemies' menu draws (the web sidebar's rows and its catalog button) exist on Android: each one was
 /// `Unresolved reference` in the generated Kotlin and drew the home glyph by name.
 #[test]
