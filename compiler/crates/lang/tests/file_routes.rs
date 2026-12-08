@@ -78,7 +78,9 @@ fn a_good_tree_writes_the_file_and_a_bad_one_says_why() {
     let screen = |name: &str, props: &str| {
         format!("struct {name}: View {{\n{props}  var body: some View {{ Text(\"x\") }}\n}}\n")
     };
-    let cases: Vec<(&str, Vec<(&str, String)>, &str, &str)> = vec![
+    // Each case: its folder, its route files, the code it reports and a word of the message.
+    type Case<'a> = (&'a str, Vec<(&'a str, String)>, &'a str, &'a str);
+    let cases: Vec<Case> = vec![
         (
             "no-root",
             vec![("settings.bloom", screen("SettingsScreen", ""))],

@@ -136,7 +136,7 @@ pub fn colour(role: &str) -> Option<(Rgba, Rgba)> {
     match t.roles.get(role) {
         Some(var) => t.palette.get(var).copied(),
         None => light_dark(&t.scales.get("colors").and_then(|c| c.get(role).cloned()).unwrap_or_default())
-            .or_else(|| match role {
+            .or(match role {
                 "white" => Some((Rgba(255.0, 255.0, 255.0, 1.0), Rgba(255.0, 255.0, 255.0, 1.0))),
                 "black" => Some((Rgba(0.0, 0.0, 0.0, 1.0), Rgba(0.0, 0.0, 0.0, 1.0))),
                 "transparent" => Some((Rgba(0.0, 0.0, 0.0, 0.0), Rgba(0.0, 0.0, 0.0, 0.0))),
