@@ -106,3 +106,15 @@ test('the PATH serves bloomc, then bloom; a setting or the workspace, only itsel
   const own = { command: '/x/bloom', args: ['lsp'], from: 'setting' };
   assert.deepEqual(candidates(own), [own]);
 });
+
+test('every command the manifest lists is registered, and formatting on save stays the user’s choice', () => {
+  const { readdirSync } = require('node:fs');
+  const sources = readdirSync(new URL('../src', import.meta.url))
+    .map((file) => read(`src/${file}`).toString())
+    .join('\n');
+  for (const { command } of manifest.contributes.commands)
+    assert.ok(sources.includes(`'${command}'`), `${command} is not registered`);
+  const bloom = manifest.contributes.configurationDefaults['[bloom]'];
+  assert.equal(bloom['editor.defaultFormatter'], `${manifest.publisher}.${manifest.name}`);
+  assert.equal(bloom['editor.formatOnSave'], undefined);
+});

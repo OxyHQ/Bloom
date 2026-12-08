@@ -138,3 +138,169 @@ export class InlayHint {
     this.kind = kind;
   }
 }
+
+// ---- The editor's services, recording what the extension registers -------------------------
+
+export const registered = { commands: new Map(), providers: [], views: new Map(), statusBar: [] };
+
+const disposable = () => ({ dispose() {} });
+const event = () => () => disposable();
+
+export class EventEmitter {
+  constructor() {
+    this.listeners = [];
+    this.event = (listener) => {
+      this.listeners.push(listener);
+      return disposable();
+    };
+  }
+  fire(value) {
+    for (const listener of this.listeners) listener(value);
+  }
+  dispose() {}
+}
+
+export const ThemeColor = class {
+  constructor(id) {
+    this.id = id;
+  }
+};
+export const ThemeIcon = class {
+  constructor(id) {
+    this.id = id;
+  }
+};
+export const StatusBarAlignment = { Left: 1, Right: 2 };
+export const ViewColumn = { Active: -1, Beside: -2, One: 1, Two: 2 };
+export const TreeItemCollapsibleState = { None: 0, Collapsed: 1, Expanded: 2 };
+export const ProgressLocation = { Notification: 15, Window: 10 };
+export const ConfigurationTarget = { Global: 1, Workspace: 2 };
+export const TestRunProfileKind = { Run: 1, Debug: 2, Coverage: 3 };
+
+export class TreeItem {
+  constructor(label, collapsibleState) {
+    this.label = label;
+    this.collapsibleState = collapsibleState;
+  }
+}
+
+export class TestMessage {
+  constructor(message) {
+    this.message = message;
+  }
+}
+
+const settings = new Map();
+
+export const workspace = {
+  workspaceFolders: [],
+  isTrusted: true,
+  textDocuments: [],
+  getConfiguration: (section) => ({
+    get: (key, fallback) => settings.get(`${section}.${key}`) ?? fallback,
+    update: async (key, value) => settings.set(`${section}.${key}`, value),
+  }),
+  createFileSystemWatcher: () => ({
+    onDidChange: event(),
+    onDidCreate: event(),
+    onDidDelete: event(),
+    dispose() {},
+  }),
+  onDidOpenTextDocument: event(),
+  onDidChangeTextDocument: event(),
+  onDidSaveTextDocument: event(),
+  onDidCloseTextDocument: event(),
+  onDidChangeConfiguration: event(),
+  saveAll: async () => true,
+  applyEdit: async () => true,
+  openTextDocument: async (uri) => ({ uri }),
+  fs: { writeFile: async () => {}, createDirectory: async () => {} },
+};
+export const __settings = settings;
+
+const output = () => ({ append() {}, appendLine() {}, show() {}, clear() {}, dispose() {} });
+
+export const window = {
+  activeTextEditor: undefined,
+  visibleTextEditors: [],
+  createOutputChannel: output,
+  createStatusBarItem: () => {
+    const item = { show() {}, hide() {}, dispose() {} };
+    registered.statusBar.push(item);
+    return item;
+  },
+  showWarningMessage: async () => undefined,
+  showInformationMessage: async () => undefined,
+  showErrorMessage: async () => undefined,
+  showQuickPick: async () => undefined,
+  showInputBox: async () => undefined,
+  setStatusBarMessage: () => disposable(),
+  registerTreeDataProvider: (id, provider) => {
+    registered.views.set(id, provider);
+    return disposable();
+  },
+  createTreeView: (id, options) => {
+    registered.views.set(id, options.treeDataProvider);
+    return { dispose() {}, reveal() {} };
+  },
+  registerWebviewPanelSerializer: () => disposable(),
+  onDidChangeActiveTextEditor: event(),
+  onDidChangeTextEditorSelection: event(),
+  showTextDocument: async () => ({}),
+  withProgress: async (_, task) => task({ report() {} }),
+};
+
+export const commands = {
+  registerCommand: (id, handler) => {
+    registered.commands.set(id, handler);
+    return disposable();
+  },
+  executeCommand: async () => undefined,
+};
+
+const provider =
+  (kind) =>
+  (...args) => {
+    registered.providers.push({ kind, args });
+    return disposable();
+  };
+
+export const languages = {
+  createDiagnosticCollection: () => ({ set() {}, delete() {}, clear() {}, dispose() {} }),
+  registerHoverProvider: provider('hover'),
+  registerDefinitionProvider: provider('definition'),
+  registerReferenceProvider: provider('references'),
+  registerCompletionItemProvider: provider('completion'),
+  registerRenameProvider: provider('rename'),
+  registerSignatureHelpProvider: provider('signatureHelp'),
+  registerCodeActionsProvider: provider('codeActions'),
+  registerDocumentFormattingEditProvider: provider('formatting'),
+  registerColorProvider: provider('color'),
+  registerInlayHintsProvider: provider('inlayHints'),
+};
+
+export const env = { openExternal: async () => true, asExternalUri: async (uri) => uri };
+
+export const tests = {
+  createTestController: (id, label) => ({
+    id,
+    label,
+    items: { replace() {}, add() {}, forEach() {}, get() {} },
+    createRunProfile: () => disposable(),
+    createTestItem: (itemId, itemLabel, uri) => ({
+      id: itemId,
+      label: itemLabel,
+      uri,
+      children: { replace() {}, add() {}, forEach() {} },
+    }),
+    createTestRun: () => ({
+      started() {},
+      passed() {},
+      failed() {},
+      skipped() {},
+      end() {},
+      appendOutput() {},
+    }),
+    dispose() {},
+  }),
+};

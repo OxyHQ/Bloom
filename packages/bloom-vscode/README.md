@@ -18,7 +18,7 @@ in `.bloom` files and compiled by the Bloom compiler to the Bloom UI kit. This e
   see (a `public` one, or any of a module's own); **signature help** inside a call.
 - **Completion** everywhere a name, a member or a token goes (below).
 - **Quick fixes and refactors** (the light bulb, `Cmd+.`), below.
-- **Formatting** (Format Document): the layout of `bloom fmt`.
+- **Formatting**: the layout of `bloom fmt`, on Format Document and on save (below).
 - **Snippets** for the 2.0 forms: `view`, `state`, `binding`, `func`, `async throws`, `switch`,
   `guard let`, `if let`, `do`, `for`, `enum`, `struct`, `protocol`, `extension`, `@Observable`,
   `test` and `Task`.
@@ -61,6 +61,19 @@ you.
   `String(localized: "home.goToTheFirst", defaultValue: "Go to the first screen")`, keyed after its view
   and its first words, and the key is written into the base catalog (nested as i18next writes it; the
   file is made when the package has none).
+
+## Formatting
+
+The extension is `.bloom` files' default formatter, so Format Document (`Shift+Alt+F`) and, when you
+turn on `editor.formatOnSave`, every save lay the file out as `bloom fmt` does (the language server runs
+the same formatter, on the text in the editor). Whether to format on save stays your setting:
+
+```json
+"[bloom]": { "editor.formatOnSave": true }
+```
+
+A file that does not parse is left as it is (its diagnostics say why). **Bloom: Format Package
+(bloom fmt)** saves the open files and runs `bloom fmt` over the whole package.
 
 ## Requirements
 

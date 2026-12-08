@@ -42,7 +42,10 @@
     "Linters"
   ],
   "main": "./src/extension.js",
-  "activationEvents": [],
+  "activationEvents": [
+    "workspaceContains:**/bloom.json",
+    "workspaceContains:**/Package.bloom"
+  ],
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
@@ -81,6 +84,13 @@
         "path": "./syntaxes/bloom.tmLanguage.json"
       }
     ],
+    "commands": [
+      {
+        "command": "bloom.formatPackage",
+        "title": "Format Package (bloom fmt)",
+        "category": "Bloom"
+      }
+    ],
     "configuration": {
       "title": "Bloom",
       "properties": {
@@ -100,7 +110,8 @@
     "configurationDefaults": {
       "[bloom]": {
         "editor.tabSize": 2,
-        "editor.insertSpaces": true
+        "editor.insertSpaces": true,
+        "editor.defaultFormatter": "oxy.bloom-vscode"
       }
     }
   },

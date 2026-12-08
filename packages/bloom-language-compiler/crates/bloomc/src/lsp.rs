@@ -1739,6 +1739,25 @@ mod tests {
     }
 
     #[test]
+    fn formatting_is_bloom_fmts_layout_and_leaves_a_file_that_does_not_parse() {
+        let uri = "file:///tmp/bloomc-lsp-format.bloom";
+        let messy = "struct Card: View {\nlet title: String\n    var body: some View {\n Text(title).padding(.md)\n}\n}\n";
+        let formatting = |id: u32| {
+            format!(
+                r#"{{"jsonrpc":"2.0","id":{id},"method":"textDocument/formatting","params":{{"textDocument":{{"uri":"{uri}"}},"options":{{"tabSize":4,"insertSpaces":false}}}}}}"#
+            )
+        };
+        let out = replies(&[open(uri, messy), formatting(1)]);
+        let edits = result(&out, 1).as_array().to_vec();
+        let expected = bloom_fmt::format(messy, "/tmp/bloomc-lsp-format.bloom").unwrap();
+        assert_eq!(edits.len(), 1);
+        assert_eq!(edits[0].get("newText").as_str(), Some(expected.as_str()));
+        assert!(expected.contains("\n  let title: String\n"), "{expected}");
+        let out = replies(&[open(uri, "struct Card: View {\n  var body: some View {\n"), formatting(2)]);
+        assert_eq!(result(&out, 2), Value::Array(Vec::new()));
+    }
+
+    #[test]
     fn file_uris_are_decoded_and_encoded() {
         assert_eq!(path_of("file:///a/My%20App/x.bloom"), "/a/My App/x.bloom");
         assert_eq!(path_of("file:///C:/a/x.bloom"), "C:/a/x.bloom");
