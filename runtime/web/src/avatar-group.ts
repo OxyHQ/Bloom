@@ -1,5 +1,5 @@
-// `AvatarGroup` on the DOM: Bloom's facepile (`src/avatar-group`, `AvatarGroupBase`) with its three
-// compact layouts, `stack`, `row` and `conversation`, over photos, initials and characters. Characters are
+// `AvatarGroup` on the DOM: Bloom's facepile (`src/avatar-group`, `AvatarGroupBase`) with its four
+// compact layouts, `stack`, `row`, `conversation` and `cluster`, over photos, initials and characters. Characters are
 // drawn by `agent-avatar.ts` with a gap cut round their silhouette (a halo painted in the surface's
 // colour, `withHalo`); photos and initials are circles with a ring of the same colour. The gap is
 // painted, not transparent: a group over a surface that is not `ringColor` shows it (Bloom's masks, which
@@ -68,6 +68,102 @@ export function conversationLayout(count: number, size: number, ring: number): B
   }));
 }
 
+/** `cluster`'s pack (`cluster-layout.ts`): the gap kept between bubbles and the radii, in the primary's radius. */
+const CLUSTER_GAP = 0.12;
+const CLUSTER_SECONDARY_MAX = 0.9;
+const CLUSTER_SECONDARY_MIN = 0.8;
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+
+/** One separation pass of the pack: any two bubbles closer than their radii and the gap move apart; the first stays put. */
+function separate(xs: number[], ys: number[], radii: number[]): void {
+  for (let i = 0; i < radii.length; i++) {
+    for (let j = i + 1; j < radii.length; j++) {
+      let dx = xs[j]! - xs[i]!;
+      let dy = ys[j]! - ys[i]!;
+      let dist = Math.hypot(dx, dy);
+      const min = radii[i]! + radii[j]! + CLUSTER_GAP;
+      if (dist >= min) continue;
+      if (dist < 1e-6) {
+        const a = (i + 1) * GOLDEN_ANGLE + j;
+        dx = Math.cos(a);
+        dy = Math.sin(a);
+        dist = 1;
+      }
+      const push = min - dist;
+      const nx = dx / dist;
+      const ny = dy / dist;
+      const share = i === 0 ? 1 : 0.5;
+      if (i !== 0) {
+        xs[i] = xs[i]! - nx * push * share;
+        ys[i] = ys[i]! - ny * push * share;
+      }
+      xs[j] = xs[j]! + nx * push * share;
+      ys[j] = ys[j]! + ny * push * share;
+    }
+  }
+}
+
+/**
+ * The magnetic bubble cluster (`computeClusterLayout`): two equal faces on a diagonal, a triangle, a 2×2 square, then a
+ * deterministic pack of near-equal bubbles (the first pinned at the centre, the rest seeded on a golden-angle spiral, pulled in
+ * and pushed apart a fixed number of times) fitted to the box. The same count always gives the same bubbles.
+ */
+export function clusterLayout(count: number): Bubble[] {
+  if (count <= 0) return [];
+  if (count === 1) return [{ cx: 0.5, cy: 0.5, d: 1 }];
+  if (count === 2)
+    return [
+      { cx: 0.35, cy: 0.65, d: 0.64 },
+      { cx: 0.65, cy: 0.35, d: 0.64 },
+    ];
+  if (count === 3)
+    return [
+      { cx: 0.5, cy: 0.69, d: 0.54 },
+      { cx: 0.285, cy: 0.24, d: 0.4 },
+      { cx: 0.715, cy: 0.24, d: 0.4 },
+    ];
+  if (count === 4) {
+    const spacing = 1 + CLUSTER_GAP / 2;
+    const d = 0.5 / ((spacing * Math.SQRT2) / 2 + 0.5);
+    const half = (d * spacing) / 2;
+    return [
+      { cx: 0.5 - half, cy: 0.5 - half, d },
+      { cx: 0.5 + half, cy: 0.5 - half, d },
+      { cx: 0.5 - half, cy: 0.5 + half, d },
+      { cx: 0.5 + half, cy: 0.5 + half, d },
+    ];
+  }
+  const radii = Array.from({ length: count }, (_, i) =>
+    i === 0
+      ? 1
+      : CLUSTER_SECONDARY_MAX +
+        (CLUSTER_SECONDARY_MIN - CLUSTER_SECONDARY_MAX) * ((i - 1) / (count - 2)),
+  );
+  const xs = radii.map((_, i) => (i === 0 ? 0 : 1.7 * Math.sqrt(i) * Math.cos(i * GOLDEN_ANGLE)));
+  const ys = radii.map((_, i) => (i === 0 ? 0 : 1.7 * Math.sqrt(i) * Math.sin(i * GOLDEN_ANGLE)));
+  for (let pass = 0; pass < 580; pass++) {
+    if (pass < 500)
+      for (let i = 1; i < count; i++) {
+        xs[i] = xs[i]! * 0.95;
+        ys[i] = ys[i]! * 0.95;
+      }
+    separate(xs, ys, radii);
+  }
+  const left = Math.min(...radii.map((r, i) => xs[i]! - r));
+  const right = Math.max(...radii.map((r, i) => xs[i]! + r));
+  const top = Math.min(...radii.map((r, i) => ys[i]! - r));
+  const bottom = Math.max(...radii.map((r, i) => ys[i]! + r));
+  const cx = (left + right) / 2;
+  const cy = (top + bottom) / 2;
+  const reach = Math.max(...radii.map((r, i) => Math.hypot(xs[i]! - cx, ys[i]! - cy) + r));
+  const scale = reach > 1e-6 ? 0.5 / reach : 0.5;
+  return radii.map((r, i) => ({
+    cx: 0.5 + (xs[i]! - cx) * scale,
+    cy: 0.5 + (ys[i]! - cy) * scale,
+    d: 2 * r * scale,
+  }));
+}
+
 const firstNonBlank = (...values: (string | null | undefined)[]): string | undefined => {
   for (const v of values) {
     const t = v?.trim();
@@ -105,7 +201,8 @@ const ringCss = (token: string | null | undefined): string | undefined =>
 /**
  * `AvatarGroup(members).layout(.conversation).size(.xl).max(4)`: overlapping avatars (`stack`, the default),
  * adjacent ones (`row`), or the compact identity of a chat (`conversation`: one face, two on a diagonal,
- * three in a triangle, four in a square, the first in front, at most four, no `+N` unless `.overflow(.count)`).
+ * three in a triangle, four in a square, the first in front, at most four, no `+N` unless `.overflow(.count)`), or the magnetic
+ * bubble cluster (`cluster`: up to twenty near-equal bubbles packed in the square, the first in front, its `+N` the last).
  * A member with a `preset` is a character (`color`, `bodyColor`, `accessory` its look); `.motion(.never)` holds
  * it still. `.ringColor` is the surface behind: the gap between faces is drawn in it.
  */
@@ -183,9 +280,10 @@ function build(
   faces: Face[],
   layout: { gridTemplateColumns: string; gap: string },
 ): HTMLElement[] {
-  if (s.layout === 'cluster' && globalThis.console)
-    console.warn('Bloom DOM: AvatarGroup `.cluster` is drawn as a stack');
-  const conversation = s.layout === 'conversation';
+  // A conversation and a cluster are both bubbles in one square: a conversation at most four (no `+N` unless asked), a cluster
+  // up to twenty (its `+N` the last bubble) with a ring of 2% of the side.
+  const cluster = s.layout === 'cluster';
+  const conversation = cluster || s.layout === 'conversation';
   const row = s.layout === 'row';
   const out: HTMLElement[] = [];
   const total = s.total ?? list.length;
@@ -195,14 +293,15 @@ function build(
   let ring: number;
   let bubbles: Bubble[] = [];
   if (conversation) {
-    const cap = Math.max(1, Math.min(4, s.max ?? 4));
-    const mode = s.overflow ?? 'truncate';
+    const cap = Math.max(1, cluster ? (s.max ?? 20) : Math.min(4, s.max ?? 4));
+    const mode = s.overflow ?? (cluster ? 'count' : 'truncate');
     const has = mode !== 'truncate' && total > cap;
     shown = list.slice(0, has ? Math.max(0, cap - 1) : cap);
     overflow = has ? Math.max(0, total - shown.length) : 0;
     const count = shown.length + (overflow > 0 ? 1 : 0);
-    ring = count === 1 ? 0 : s.size >= 40 ? 2 : 1.5;
-    bubbles = conversationLayout(count, s.size, ring);
+    ring =
+      count === 1 ? 0 : cluster ? Math.max(1, Math.round(s.size * 0.02)) : s.size >= 40 ? 2 : 1.5;
+    bubbles = cluster ? clusterLayout(count) : conversationLayout(count, s.size, ring);
   } else {
     const cap = Math.max(0, s.max ?? 5);
     shown = list.slice(0, cap);

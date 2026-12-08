@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-// `AvatarGroup` on the DOM: Bloom's geometry for the stack, the row and the conversation layout, the faces
+// `AvatarGroup` on the DOM: Bloom's geometry for the stack, the row, the conversation and the cluster layout, the faces
 // that are characters and the ones that are pictures, the `+N`, and the gap round each silhouette.
 
 import { readFileSync } from 'node:fs';
@@ -18,9 +18,11 @@ import {
   m$total,
   mount,
 } from '../index';
-import { conversationLayout } from '../avatar-group';
+import { clusterLayout, conversationLayout } from '../avatar-group';
 // The React kit's `computeConversationLayout` for each count and size below (its layout, kept as data now the kit is gone).
 import GOLDEN from './conversation-layout.golden.json';
+// The kit's `computeClusterLayout` for one to eight bubbles.
+import CLUSTER from './cluster-layout.golden.json';
 import { setBavInflater } from '../agent-avatar-bav';
 
 beforeAll(() => setBavInflater((bytes) => new Uint8Array(inflateRawSync(bytes))));
@@ -116,6 +118,51 @@ describe('conversation layout', () => {
     expect(el.querySelector('.bl-ag-more')?.textContent).toBe('+2');
     // Beside characters it is the number alone, not a chip.
     expect(el.querySelector('.bl-ag-plain')).not.toBeNull();
+  });
+});
+
+describe('cluster layout', () => {
+  it('packs each count as the kit did', () => {
+    for (let count = 1; count <= 8; count++) {
+      const kit = (CLUSTER as Record<string, { cx: number; cy: number; d: number }[]>)[`${count}`]!;
+      clusterLayout(count).forEach((b, i) => {
+        expect(b.cx).toBeCloseTo(kit[i]!.cx, 9);
+        expect(b.cy).toBeCloseTo(kit[i]!.cy, 9);
+        expect(b.d).toBeCloseTo(kit[i]!.d, 9);
+      });
+    }
+  });
+
+  it('draws two pictures on a diagonal in a 36 square with a 1 ring, the first in front', async () => {
+    const el = host(() =>
+      m$layout(
+        m$size(
+          AvatarGroup([
+            { id: 'a', uri: 'a.png' },
+            { id: 'b', uri: 'b.png' },
+          ]),
+          36,
+        ),
+        'cluster',
+      ),
+    );
+    await settle();
+    const slots = [...el.querySelectorAll<HTMLElement>('.bl-ag-slot')];
+    const at = slots.map((s) => [
+      parseFloat(s.style.paddingInlineStart),
+      parseFloat(s.style.paddingTop),
+    ]);
+    [
+      [1.08, 11.88],
+      [11.88, 1.08],
+    ].forEach(([x, y], i) => {
+      expect(at[i]![0]).toBeCloseTo(x!, 6);
+      expect(at[i]![1]).toBeCloseTo(y!, 6);
+    });
+    expect(slots.map((s) => s.style.zIndex)).toEqual(['2', '1']);
+    expect(el.querySelector<HTMLElement>('.bl-ag-cell')?.style.border).toBe(
+      '1px solid var(--background)',
+    );
   });
 });
 
