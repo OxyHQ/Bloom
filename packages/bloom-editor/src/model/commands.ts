@@ -17,7 +17,7 @@ import {
   type Segment,
   type TextEdit,
   type TextMarks,
-} from '@oxy.so/bloom-text/model';
+} from '../text/model';
 import {
   type Block,
   type BlockId,

@@ -1,10 +1,15 @@
 /** @jest-environment jsdom */
-// BAV1 on the DOM: the decoder reads what the baker wrote, and what it reads is what Bloom's renderer drew.
+// BAV1 on the DOM: the decoder reads what the baker wrote, and what it reads is what the runtime's avatar engine draws.
 import { inflateRawSync } from 'node:zlib';
-import { composeVectorCharacter } from '../../../../../src/agent-avatar/vector-compose';
-import { vectorAssetLoader } from '../../../../../src/agent-avatar/vector-assets';
-import { renderVectorFrame } from '../../../../../src/agent-avatar/vector-frame';
-import { resolveAvatarCharacter } from '../../../../../src/agent-avatar/character';
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { resolveAvatarCharacter } from '../agent-avatar-engine/character';
+import {
+  type VectorAssetManifest,
+  vectorAssetLoaderFromFiles,
+} from '../agent-avatar-engine/vector-asset-files';
+import { composeVectorCharacter } from '../agent-avatar-engine/vector-compose';
+import { renderVectorFrame } from '../agent-avatar-engine/vector-frame';
 import {
   AVATAR_COLORS,
   bodyPaint,
@@ -27,6 +32,12 @@ const PRESETS = [
   'lime_headphones',
   'clippo',
 ] as const;
+
+const assets = join(resolve(__dirname, '../../..'), 'assets/avatar-vectors');
+const vectorAssetLoader = vectorAssetLoaderFromFiles(
+  JSON.parse(readFileSync(join(assets, 'manifest.json'), 'utf8')) as VectorAssetManifest,
+  async (path: string): Promise<unknown> => JSON.parse(readFileSync(join(assets, path), 'utf8')),
+);
 
 beforeAll(() => setBavInflater((bytes) => new Uint8Array(inflateRawSync(bytes))));
 

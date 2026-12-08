@@ -1,12 +1,12 @@
 {
   "name": "@oxy.so/bloom-language-codemod",
   "version": "0.12.0",
-  "description": "Moves an app's NativeWind className JSX and Bloom JSX to Bloom's UI language, only where the rendered result stays identical, and proves it with the language's parity harness.",
+  "description": "Moves an app's NativeWind className JSX and Bloom JSX to Bloom's TypeScript language, only where the rendered result stays identical.",
   "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/OxyHQ/Bloom.git",
-    "directory": "packages/bloom-language-codemod"
+    "directory": "tools/codemod"
   },
   "homepage": "https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-codemod.mdx",
   "keywords": [
@@ -17,8 +17,7 @@
     "react-native"
   ],
   "bin": {
-    "bloom-language-codemod": "lib/cli.js",
-    "bloom-parity": "web-parity/parity.mjs"
+    "bloom-language-codemod": "lib/cli.js"
   },
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
@@ -31,9 +30,7 @@
   },
   "files": [
     "lib",
-    "web-parity/*.mjs",
-    "web-parity/cases.json",
-    "web-parity/README.md",
+    "language",
     "scripts/presentational.mjs",
     "CHANGELOG.md",
     "README.md",
@@ -45,11 +42,8 @@
   "scripts": {
     "build": "rm -rf lib && tsc -p tsconfig.build.json && chmod +x lib/cli.js",
     "codemod": "bun src/cli.ts",
-    "corpus": "bun src/cli.ts parity/sample-app --out parity/corpus --fixtures && rm -rf parity/corpus/files",
     "typescript": "tsc --noEmit -p .",
     "test": "jest",
-    "parity": "node web-parity/parity.mjs",
-    "test:gate": "node --test web-parity/__tests__/",
     "pin": "node scripts/pin.mjs",
     "presentational": "node scripts/presentational.mjs"
   },
@@ -62,17 +56,10 @@
   "peerDependencies": {
     "@oxy.so/bloom-language": ">=2.8.0"
   },
-  "devDependencies": {
-    "@oxy.so/bloom-language": "workspace:*",
-    "bloom-22": "https://registry.npmjs.org/@oxy.so/bloom/-/bloom-22.1.11.tgz",
-    "lightningcss": "1.30.1",
-    "nativewind": "5.0.0-rc.0",
-    "react-native-css": "3.1.0-rc.0"
-  },
   "packageManager": "bun@1.4.3",
   "bloomPin": {
     "language": "2.15.0",
-    "spec": "407f05bccd7ce21039051b7da9f7bbfde594fae7ce6240b491f1420b1021fa54",
+    "spec": "b47dfe62a5be43f8dd2120ad255ca0ab9de29612731b6308d5b1858ed9c7e7d4",
     "legacy": [
       {
         "language": "2.14.0",

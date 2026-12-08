@@ -1,6 +1,6 @@
 // The image seed in Bloom (the Wu quantizer, the assignment of colours to its representatives, and
 // the scoring), as bloom-native emits it for kotlin-compose, held on the JVM to
-// src/theme/__tests__/fixtures/image-seed-golden.txt (scripts/generate-image-seed-golden.ts). Each
+// test/goldens/image-seed-golden.txt. Each
 // image's opaque pixels are its `counts` again. Run by scripts/kotlin-golden.sh. Exits 1 on any
 // difference.
 import bloom.bloomthemeengine.colorengine.ScoreOptions
@@ -16,7 +16,7 @@ fun pairsOf(s: String): Map<Long, Long> =
   if (s.isEmpty()) emptyMap() else s.split(',').associate { p -> p.substringBefore(':').toLong(16) to p.substringAfter(':').toLong() }.let { LinkedHashMap(it) }
 
 fun main(args: Array<String>) {
-  val lines = File(args[0]).parentFile.parentFile.resolve("fixtures/image-seed-golden.txt").readLines().filter { it.isNotBlank() }
+  val lines = File(args[0]).parentFile.resolve("image-seed-golden.txt").readLines().filter { it.isNotBlank() }
   var checked = 0
   var differences = 0
   var wuMs = 0.0

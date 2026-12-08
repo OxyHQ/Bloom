@@ -2,7 +2,7 @@
 // Writes `bloomPin` into package.json: the languages this codemod writes for, each by version and the
 // digest of its spec.
 //
-//   - `language`/`spec`: the language of this checkout (the vocabulary the codemod knows);
+//   - `language`/`spec`: the vocabulary the codemod carries (`language/`, the TypeScript language's last);
 //   - `legacy`: the released languages before the toolbar rename (2.14.0 and 2.15.0, which the released
 //     compilers 1.22.0/1.23.0 and kits 24.4.0/24.5.0 build with), written for by turning the names
 //     round (vocabulary.ts).
@@ -20,18 +20,17 @@ const LEGACY = [
 ];
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const language = join(root, '..', 'bloom-language');
-const { version } = JSON.parse(readFileSync(join(language, 'package.json'), 'utf8'));
 const spec = createHash('sha256')
-  .update(readFileSync(join(language, 'spec/language.json')))
+  .update(readFileSync(join(root, 'language/spec/language.json')))
   .digest('hex');
 const file = join(root, 'package.json');
 const pkg = JSON.parse(readFileSync(file, 'utf8'));
-const pin = { language: version, spec, legacy: LEGACY };
+// The vocabulary the codemod carries (`language/`) is the TypeScript language's last one.
+const pin = { language: pkg.bloomPin.language, spec, legacy: LEGACY };
 if (process.argv.includes('--check')) {
   if (JSON.stringify(pkg.bloomPin) !== JSON.stringify(pin)) {
     console.error(
-      `bloomPin is stale (language ${version}, spec ${spec.slice(0, 12)}): run \`node scripts/pin.mjs\``,
+      `bloomPin is stale (language ${pin.language}, spec ${spec.slice(0, 12)}): run \`node scripts/pin.mjs\``,
     );
     process.exit(1);
   }
@@ -39,6 +38,6 @@ if (process.argv.includes('--check')) {
   pkg.bloomPin = pin;
   writeFileSync(file, `${JSON.stringify(pkg, null, 2)}\n`);
   console.log(
-    `bloomPin: language ${version}, spec ${spec.slice(0, 12)}; legacy ${LEGACY.map((l) => l.language).join(', ')}`,
+    `bloomPin: language ${pin.language}, spec ${spec.slice(0, 12)}; legacy ${LEGACY.map((l) => l.language).join(', ')}`,
   );
 }

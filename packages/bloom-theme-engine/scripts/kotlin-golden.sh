@@ -28,6 +28,6 @@ java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect
 # HARNESS: the golden checks to run (default: every slice's).
 status=0
 for harness in ${HARNESS:-Slice1ConformanceKt Slice2ConformanceKt Slice3ConformanceKt ImageSeedConformanceKt}; do
-  java -cp "$OUT/classes:$STDLIB:$COROUTINES" "$harness" "$ROOT/src/theme/__tests__/__fixtures__/golden-color-engine.txt" || status=1
+  java -cp "$OUT/classes:$STDLIB:$COROUTINES" "$harness" "$PKG/test/goldens/golden-color-engine.txt" || status=1
 done
 exit $status

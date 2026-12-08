@@ -1,6 +1,6 @@
 // The image seed in Bloom (the Wu quantizer, the assignment of colours to its representatives,
 // and the scoring) compiled to TypeScript by bloomc, held to
-// src/theme/__tests__/fixtures/image-seed-golden.txt (scripts/generate-image-seed-golden.ts). Each
+// goldens/image-seed-golden.txt (written by the TypeScript engine). Each
 // image's opaque pixels are its `counts` again (each colour that many times): the quantizer's sums
 // do not depend on their order.
 import { describe, expect, test } from 'bun:test';
@@ -9,17 +9,7 @@ import { join } from 'node:path';
 import { assignToRepresentatives, score } from '../Sources/ColorEngine/ImageSeed.bloom';
 import { quantizeWu } from '../Sources/ColorEngine/QuantizerWu.bloom';
 
-const GOLDEN = join(
-  __dirname,
-  '..',
-  '..',
-  '..',
-  'src',
-  'theme',
-  '__tests__',
-  'fixtures',
-  'image-seed-golden.txt',
-);
+const GOLDEN = join(__dirname, 'goldens', 'image-seed-golden.txt');
 
 const argb = (h: string): number => Number.parseInt(h, 16);
 const hex = (n: number): string => n.toString(16).padStart(8, '0');

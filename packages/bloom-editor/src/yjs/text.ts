@@ -8,7 +8,7 @@ import {
   type MentionMark,
   type Segment,
   type TextMarks,
-} from '@oxy.so/bloom-text/model';
+} from '../text/model';
 import type * as Y from 'yjs';
 
 type Attributes = Record<string, unknown>;

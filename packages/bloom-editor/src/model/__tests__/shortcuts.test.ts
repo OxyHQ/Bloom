@@ -1,4 +1,4 @@
-import { segmentsToPlainText } from '@oxy.so/bloom-text/model';
+import { segmentsToPlainText } from '../../text/model';
 import {
   applyBlockShortcut,
   applyInlineShortcut,

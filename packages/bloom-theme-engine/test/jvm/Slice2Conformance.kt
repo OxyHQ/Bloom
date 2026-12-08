@@ -1,6 +1,6 @@
 // Slice 2 of the colour engine written in Bloom (the roles, the schemes, generateRoleColors), as
 // bloom-native emits it for kotlin-compose, held on the JVM to the role goldens:
-// src/theme/__tests__/fixtures/color-roles-golden.txt (scripts/generate-color-roles-golden.ts) and
+// test/goldens/color-roles-golden.txt and
 // fixtures/color-engine-golden.json (the frozen Material reference). Colours, exactly.
 // Run by scripts/kotlin-golden.sh (HARNESS=Slice2ConformanceKt). Exits 1 on any difference.
 import bloom.bloomthemeengine.colorengine.GenerateOptions
@@ -23,7 +23,7 @@ fun materialGolden(text: String): List<Pair<String, List<Pair<String, String>>>>
   }.toList()
 
 fun main(args: Array<String>) {
-  val fixtures = File(args[0]).parentFile.parentFile.resolve("fixtures")
+  val fixtures = File(args[0]).parentFile
   val all = fixtures.resolve("color-roles-golden.txt").readLines().filter { it.isNotBlank() }
   val names = all.first().removePrefix("# ").split(' ')
   var checked = 0

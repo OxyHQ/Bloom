@@ -11,7 +11,7 @@
  * else's concurrent change still lands next to the block it was placed by.
  * An anchor that no longer exists puts the block at the end of its parent.
  */
-import { mergeText, type Segment, segmentsEqual } from '@oxy.so/bloom-text/model';
+import { mergeText, type Segment, segmentsEqual } from '../text/model';
 import {
   type Block,
   type BlockId,

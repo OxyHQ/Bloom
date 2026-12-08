@@ -12,5 +12,5 @@
     "noUncheckedIndexedAccess": true,
     "types": ["jest", "node"]
   },
-  "include": ["src", "parity/*.tsx", "parity/support"]
+  "include": ["src"]
 }

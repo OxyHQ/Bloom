@@ -15,7 +15,7 @@ import {
   splitSegmentsAt,
   type TextEdit,
   type ToggleableMark,
-} from '@oxy.so/bloom-text/model';
+} from '../text/model';
 import type { CommandContext } from './commands';
 import { getBlock, positionOf } from './document';
 import type { BlockId } from './document';

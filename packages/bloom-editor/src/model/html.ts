@@ -15,7 +15,7 @@ import {
   isSafeLink,
   type Segment,
   type TextMarks,
-} from '@oxy.so/bloom-text/model';
+} from '../text/model';
 import type { Schema } from './schema';
 import type { BlockSnapshot } from './snapshot';
 

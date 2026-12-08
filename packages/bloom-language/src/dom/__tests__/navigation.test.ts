@@ -4,7 +4,6 @@
 // `navigate(…)` as a value (§9): a press takes it like a handler, and called it goes there now,
 // through the app's router (`setNavigator`), else the renderer's own, else the location.
 import { $navigate, Button, m$onPress, mount, Navigation, setNavigator } from '../index';
-import { Navigation as ReactNavigation } from '../../node';
 
 afterEach(() => {
   setNavigator(undefined);
@@ -24,8 +23,6 @@ describe('navigate(…)', () => {
     expect(to).toBeInstanceOf(Function);
     expect(to.href).toBe('/p/[id]');
     expect(to.params).toEqual({ id: 7 });
-    // The React path's Navigation is this one: a press there tells it apart from a handler.
-    expect(ReactNavigation).toBe(Navigation);
   });
 
   test('called, goes through the app router, else the renderer one', () => {

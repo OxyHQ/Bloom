@@ -1,9 +1,7 @@
 // Slice 2 (contrast, the contrast curve, tone-delta pairs, colour roles, variants, the dynamic
 // scheme, the dislike analyzer, generateRoleColors) of the colour engine written in Bloom, compiled
-// to TypeScript by bloomc, held to the role goldens and to the TypeScript engine itself.
+// to TypeScript by bloomc, held to the role goldens.
 import { describe, expect, test } from 'bun:test';
-import { generateRoleColors as tsGenerateRoleColors } from '../../../src/theme/color-engine/generate-role-colors';
-import type { SchemeVariant as TsSchemeVariant } from '../../../src/theme/color-engine/scheme-variants';
 import { generateRoleColors } from '../Sources/ColorEngine/GenerateRoleColors.bloom';
 import { PRESET_SEEDS, materialGolden, rgbToHex, roleGolden } from './roles';
 
@@ -34,10 +32,6 @@ describe('the colour engine in Bloom, slice 2, on the TypeScript backend', () =>
           );
         }
       });
-      // The TypeScript engine's own strings, in the same order.
-      const ts = tsGenerateRoleColors({ ...options, variant: line.variant as TsSchemeVariant });
-      expect(Object.keys(roles)).toEqual(Object.keys(ts));
-      expect(Object.values(roles)).toEqual(Object.values(ts));
     }
     console.log(
       `slice 2 (TS backend): ${lines.length} schemes, ${checked - differences.length} of ${checked} role colours identical to the golden`,

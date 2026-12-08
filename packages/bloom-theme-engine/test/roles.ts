@@ -1,11 +1,11 @@
-// The role goldens: src/theme/__tests__/fixtures/color-roles-golden.txt
-// (scripts/generate-color-roles-golden.ts: seed × variant × contrast × light and dark, and pinned
-// accents) and the frozen Material reference, fixtures/color-engine-golden.json (5 presets × 4
+// The role goldens: goldens/color-roles-golden.txt
+// (written by the TypeScript engine: seed × variant × contrast × light and dark, and pinned
+// accents) and the frozen Material reference, goldens/color-engine-golden.json (5 presets × 4
 // variants × light and dark). Both are colours, held exactly.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const FIXTURES = join(__dirname, '..', '..', '..', 'src', 'theme', '__tests__', 'fixtures');
+const FIXTURES = join(__dirname, 'goldens');
 
 export interface RoleGoldenLine {
   seed: string;

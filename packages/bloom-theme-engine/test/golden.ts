@@ -1,5 +1,5 @@
 // The colour engine's golden, shared by the backends' gates: one line per seed of
-// src/theme/__tests__/__fixtures__/golden-color-engine.txt (scripts/generate-color-engine-golden.ts),
+// goldens/golden-color-engine.txt (written by the TypeScript engine this one was held to),
 // and the rule every port is held to: every colour exactly, every raw number (CAM16 hue and chroma,
 // L*) within RELATIVE_BOUND of the TypeScript's (fdlibm's `pow` and V8's or JavaScriptCore's may
 // round an ulp apart, which an ill-conditioned hue widens to about 1e-14). On the TypeScript backend
@@ -17,17 +17,7 @@ export const GOLDEN_TONES = [
 /** Fields 1–3 of a line are raw numbers; every other field is a colour. */
 export const NUMBER_FIELDS = new Set([1, 2, 3]);
 
-export const GOLDEN_FILE = join(
-  __dirname,
-  '..',
-  '..',
-  '..',
-  'src',
-  'theme',
-  '__tests__',
-  '__fixtures__',
-  'golden-color-engine.txt',
-);
+export const GOLDEN_FILE = join(__dirname, 'goldens', 'golden-color-engine.txt');
 
 export function goldenLines(): string[][] {
   return readFileSync(GOLDEN_FILE, 'utf8')

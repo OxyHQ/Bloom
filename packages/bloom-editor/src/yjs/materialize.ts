@@ -14,7 +14,7 @@
  * Blocks that did not change keep their previous objects, so a view that
  * draws one row per block redraws only the rows that changed.
  */
-import { segmentsEqual } from '@oxy.so/bloom-text/model';
+import { segmentsEqual } from '../text/model';
 import type * as Y from 'yjs';
 import type { Block, BlockId, EditorDocument } from '../model/document';
 import { blocksMap, FIELD, indexOf, parentOf, textOf } from './layout';

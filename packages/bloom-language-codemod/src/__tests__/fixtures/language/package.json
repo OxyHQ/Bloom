@@ -1,0 +1,11 @@
+{
+  "name": "@oxy.so/bloom-language",
+  "private": true,
+  "exports": {
+    ".": { "react-native": { "default": "./src/index.ts" } },
+    "./containers": { "react-native": { "default": "./src/entries/containers.ts" } },
+    "./inputs": { "react-native": { "default": "./src/entries/inputs.ts" } },
+    "./list": { "react-native": { "default": "./src/entries/list.ts" } },
+    "./package.json": "./package.json"
+  }
+}

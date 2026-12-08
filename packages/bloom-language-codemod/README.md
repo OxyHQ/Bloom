@@ -45,10 +45,6 @@ npx bloom-language-codemod imports . --write   # rewrite the imports in place
 
 The language's `package.json#exports` is the source of truth. It covers values and types, and keeps aliases, `type` imports and default imports. A name already imported from its entry is left as it is, and so is a name no entry exports, so a second run changes nothing. It reads `.ts` and `.tsx` files, skipping `node_modules`. On Mention it moved 352 names in 139 files.
 
-## The proof
-
-Every converted region can be rendered before and after through Bloom's parity harness, native and web, light and dark (`--fixtures`, then the parity suites). The proof runs from a Bloom checkout; see [the codemod's guide](https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-codemod.mdx).
-
 ## License
 
 See `LICENSE`.

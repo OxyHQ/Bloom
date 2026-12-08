@@ -70,15 +70,13 @@ describe('legacy vocabulary', () => {
 });
 
 describe('bloomPin', () => {
-  it('is the language of this checkout (run `node scripts/pin.mjs` after the language changes)', () => {
+  it('is the vocabulary this codemod carries (run `node scripts/pin.mjs` after it changes)', () => {
     const root = join(__dirname, '..', '..');
     const pin = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).bloomPin;
-    const language = join(root, '..', 'bloom-language');
-    expect(pin).toMatchObject({
-      language: JSON.parse(readFileSync(join(language, 'package.json'), 'utf8')).version,
-      spec: createHash('sha256')
-        .update(readFileSync(join(language, 'spec/language.json')))
+    expect(pin.spec).toBe(
+      createHash('sha256')
+        .update(readFileSync(join(root, 'language/spec/language.json')))
         .digest('hex'),
-    });
+    );
   });
 });

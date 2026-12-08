@@ -5,7 +5,7 @@
  * import/export: transformers convert other formats (Markdown, HTML, a Notion
  * export) to and from snapshots, and inserting a snapshot is one transaction.
  */
-import { segmentsToPlainText, type Segment } from '@oxy.so/bloom-text/model';
+import { segmentsToPlainText, type Segment } from '../text/model';
 import type { IdFactory } from './commands';
 import { type Block, type BlockId, childrenOf, type EditorDocument, getBlock } from './document';
 import type { Transaction } from './operations';

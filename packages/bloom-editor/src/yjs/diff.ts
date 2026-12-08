@@ -4,7 +4,7 @@
  * store as an ordinary remote transaction, which keeps the store's history and
  * selection rules in force.
  */
-import { segmentsEqual } from '@oxy.so/bloom-text/model';
+import { segmentsEqual } from '../text/model';
 import {
   type Block,
   type BlockId,

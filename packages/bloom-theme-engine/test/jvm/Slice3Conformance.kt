@@ -1,6 +1,6 @@
 // Slice 3 of the colour engine written in Bloom (the colour policy, a seed's canonical tokens, the
 // JS theme's colours), as bloom-native emits it for kotlin-compose, held on the JVM to
-// src/theme/__tests__/fixtures/seed-tokens-golden.txt (scripts/generate-seed-tokens-golden.ts),
+// test/goldens/seed-tokens-golden.txt,
 // whose preset lines are golden-resolved-tokens.json's entries. Every token and colour exactly.
 // Run by scripts/kotlin-golden.sh. Exits 1 on any difference.
 import bloom.bloomthemeengine.colorengine.SchemeVariant
@@ -11,7 +11,7 @@ import java.io.File
 import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
-  val all = File(args[0]).parentFile.parentFile.resolve("fixtures/seed-tokens-golden.txt").readLines().filter { it.isNotBlank() }
+  val all = File(args[0]).parentFile.resolve("seed-tokens-golden.txt").readLines().filter { it.isNotBlank() }
   val tokenNames = all[0].split('\t').drop(1)
   val colorNames = all[1].split('\t').drop(1)
   var checked = 0

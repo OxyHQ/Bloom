@@ -14,7 +14,7 @@ import {
   type Segment,
   splitSegmentsAt,
   type TextEdit,
-} from '@oxy.so/bloom-text/model';
+} from '../text/model';
 import { type CommandContext, editText } from './commands';
 import { type Block, type EditorDocument, getBlock, positionOf } from './document';
 import type { BlockId } from './document';

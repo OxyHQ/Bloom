@@ -7,7 +7,7 @@
  * immutable; operations return a new document that shares every block they
  * did not touch.
  */
-import type { Segment } from '@oxy.so/bloom-text/model';
+import type { Segment } from '../text/model';
 
 export type BlockId = string;
 

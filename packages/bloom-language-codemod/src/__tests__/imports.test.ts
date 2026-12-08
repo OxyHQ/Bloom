@@ -1,6 +1,8 @@
+import { join } from 'node:path';
 import { exportMap, rewriteImports } from '../imports';
 
-const map = exportMap();
+// A language package of a few entries, read as the CLI reads the one an app installs.
+const map = exportMap(join(__dirname, 'fixtures/language'));
 
 describe('imports', () => {
   it('reads the entries from the export map', () => {

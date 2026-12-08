@@ -1,4 +1,0 @@
-/// The greeting the app shows.
-public func greeting(name: String) -> String {
-  "Hello, \(name)!"
-}

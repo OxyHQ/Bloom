@@ -1,6 +1,6 @@
 // Slice 1 of the colour engine written in Bloom (packages/bloom-theme-engine), as bloom-native emits
 // it for kotlin-compose, held to the TypeScript engine's golden
-// (src/theme/__tests__/__fixtures__/golden-color-engine.txt) on the JVM: every colour exactly, every
+// (test/goldens/golden-color-engine.txt) on the JVM: every colour exactly, every
 // raw number (CAM16 hue and chroma, L*) within RELATIVE_BOUND of the TypeScript's (StrictMath's
 // fdlibm `pow` rounds a few inputs an ulp apart from JavaScript's). It also says how many numbers are
 // bit-identical. Run by scripts/kotlin-golden.sh. Exits 1 on any difference.
