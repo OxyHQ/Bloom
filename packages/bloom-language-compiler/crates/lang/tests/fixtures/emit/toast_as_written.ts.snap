@@ -1,13 +1,13 @@
-import { toast } from "@oxy.so/bloom-language/core";
+import { $toast } from "@oxy.so/bloom-language/dom";
 
 export function report(message: string, detail: string): void {
-toast.error(message);
-toast.success("Saved", { description: detail });
-toast.warning(message);
-toast.info(message);
-toast.loading("Posting");
-toast(message);
-toast(message, { type: "warning" });
+$toast.error(message);
+$toast.success("Saved", { description: detail });
+$toast.warning(message);
+$toast.info(message);
+$toast.loading("Posting");
+$toast(message);
+$toast(message, { type: "warning" });
 }
 
 interface Local {

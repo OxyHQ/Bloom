@@ -45,11 +45,7 @@ fn a_js_null_codable_field_is_null_on_the_wire() {
     // on React's TS and on the DOM's alike.
     let root = package("js-null", &[("Sources/Model/Note.bloom", JS_NULL_FIELDS)]);
     let path = root.join("Sources/Model/Note.bloom");
-    let dom = Options {
-        renderer: bloom_lang::Renderer::Dom,
-        platform: Some(bloom_lang::Platform::Web),
-        ..Options::default()
-    };
+    let dom = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     for (options, name) in [(Options::default(), "js-null.ts.snap"), (dom, "js-null.dom.ts.snap")] {
         let out = compile(JS_NULL_FIELDS, &path.to_string_lossy(), &options);
         assert!(out.diagnostics.is_empty(), "{}", rendered(&out));

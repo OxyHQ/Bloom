@@ -1,6 +1,0 @@
-import type { ComposedView } from "@oxy.so/bloom-language";
-export interface FamiliesProps {
-  readonly liked: boolean;
-}
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Families())`), or from TSX as `toElement(Families())`. */
-export declare const Families: (props: FamiliesProps) => ComposedView;

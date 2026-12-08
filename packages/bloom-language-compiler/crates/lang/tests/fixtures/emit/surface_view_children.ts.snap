@@ -1,36 +1,34 @@
-import { HStack, Text, VStack, inlineView } from "@oxy.so/bloom-language/core";
-import type { Child } from "@oxy.so/bloom-language";
+import { $derive, $each, $r, $switch, HStack, Text, VStack } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 
 export interface CardProps {
   readonly title: string;
-  readonly children?: Child | undefined;
+  readonly children?: Node | undefined;
 }
-export const Card = inlineView(function Card(props: CardProps) {
-"use no memo";
-const { title, children = undefined } = props;
-return VStack(Text(title), (children != null) ? children : null);
-});
+export function Card(props: CardProps): Node {
+const $t0 = $derive(() => (props.children ?? undefined));
+const $view = VStack(Text($r(() => props.title)), $switch(() => (($t0() != null)) ? 0 : 1, [() => $r(() => $t0()!)]));
+return $view;
+}
 
 export interface PanelProps {
-  readonly content: Child;
+  readonly content: Node;
 }
-export const Panel = inlineView(function Panel(props: PanelProps) {
-"use no memo";
-const { content } = props;
-return HStack(content);
-});
+export function Panel(props: PanelProps): Node {
+const $view = HStack($r(() => props.content));
+return $view;
+}
 
-const $view0 = Card({ title: "Hi", children: Text("inside") });
-const $view1 = Card({ title: "Empty" });
-const $view2 = Text("Names");
-const $view3 = Text("Welcome");
 export interface PageProps {
   readonly signedIn: boolean;
   readonly names: readonly string[];
 }
-export const Page = inlineView(function Page(props: PageProps) {
-"use no memo";
-const { signedIn, names } = props;
-return VStack($view0, $view1, Panel({ content: [$view2, (signedIn) ? $view3 : null, names.map((name) => Text(name))] }));
-});
+export function Page(props: PageProps): Node {
+const $view = VStack(Card({ title: "Hi", get children() {
+return Text("inside");
+} }), Card({ title: "Empty" }), Panel({ get content() {
+return [Text("Names"), $switch(() => (props.signedIn) ? 0 : 1, [() => Text("Welcome")]), $each(() => props.names, (name, $index) => Text($r(() => name())))];
+} }));
+return $view;
+}
 

@@ -37,16 +37,6 @@ impl Drop for App {
 }
 
 #[test]
-fn a_screen_outside_the_routes_is_imported_and_mounted() {
-    let app = App::new("named");
-    let out = app.compile("./A/AScreen.bloom", "AScreen");
-    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
-    // A React component (its hooks the router's): an element where it is drawn, never called.
-    assert!(out.code.contains("Embed($jsx(AScreen, { title: \"x\" }))"), "{}", out.code);
-    assert!(!out.code.contains("AScreen({"), "{}", out.code);
-}
-
-#[test]
 fn a_routes_screen_is_its_default_export_not_a_name() {
     let app = App::new("route");
     let out = app.compile("../app/welcome.bloom", "WelcomeScreen");

@@ -2,7 +2,7 @@
 //! whose module loads when it is first drawn or preloaded, one `lazyView` per name with a plain
 //! `import()` (no catch handler), drawn in React's `Suspense`.
 
-use bloom_lang::{Options, Renderer, compile};
+use bloom_lang::{Options, compile};
 
 /// A folder with a lazily loaded view (`Panel.bloom`), a model that is not a view
 /// (`Model.bloom`) and the file under test, compiled at `Host.bloom`.
@@ -25,13 +25,13 @@ impl App {
         App(root)
     }
 
-    fn compile_with(&self, source: &str, renderer: Renderer) -> bloom_lang::Output {
-        let options = Options { root: Some(self.0.clone()), renderer, ..Default::default() };
+    fn compile_with(&self, source: &str) -> bloom_lang::Output {
+        let options = Options { root: Some(self.0.clone()), ..Default::default() };
         compile(source, &self.0.join("Host.bloom").to_string_lossy(), &options)
     }
 
     fn compile(&self, source: &str) -> bloom_lang::Output {
-        self.compile_with(source, Renderer::default())
+        self.compile_with(source)
     }
 }
 
@@ -46,44 +46,6 @@ fn codes(out: &bloom_lang::Output) -> Vec<String> {
 }
 
 const HOST: &str = "import lazy { Panel } from \"./Panel\"\n\npublic struct Host: View {\n  var body: some View {\n    VStack {\n      Deferred { Panel(title: \"Hi\") } placeholder: { Text(\"Loading\") }\n    }\n    .onAppear { preload(Panel) }\n  }\n}\n";
-
-#[test]
-fn a_lazy_view_loads_through_a_plain_import_and_draws_in_suspense() {
-    let app = App::new("emit");
-    let out = app.compile(HOST);
-    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
-    // One component per name, its module loaded by a plain `import()` with no catch handler.
-    assert!(
-        out.code
-            .contains("const Panel = lazyView(() => import(\"./Panel\").then(($module) => $module.Panel));"),
-        "{}",
-        out.code
-    );
-    assert!(!out.code.contains(".catch("), "{}", out.code);
-    // No static import of the lazy module.
-    assert!(!out.code.contains("from \"./Panel\""), "{}", out.code);
-    assert!(out.code.contains("lazyView"), "{}", out.code);
-    // `Deferred` is `Suspense`, its fallback the placeholder; the view an element in it.
-    assert!(out.code.contains("$jsx(Suspense, { fallback: $render("), "{}", out.code);
-    assert!(
-        out.code.contains("Embed($jsx(Panel, { title: \"Hi\" } satisfies ComponentProps<typeof Panel>))"),
-        "{}",
-        out.code
-    );
-    assert!(out.code.contains("import { Suspense, "), "{}", out.code);
-    // `preload` starts the same loader.
-    assert!(out.code.contains("preload(Panel)"), "{}", out.code);
-}
-
-#[test]
-fn a_deferred_without_a_placeholder_draws_nothing_meanwhile() {
-    let app = App::new("bare");
-    let out = app.compile(
-        "import lazy { Panel } from \"./Panel\"\n\npublic struct Host: View {\n  var body: some View {\n    Deferred { Panel(title: \"Hi\") }\n  }\n}\n",
-    );
-    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
-    assert!(out.code.contains("$jsx(Suspense, { fallback: null, children: $render("), "{}", out.code);
-}
 
 #[test]
 fn a_lazy_view_drawn_outside_a_deferred_is_an_error() {
@@ -133,7 +95,7 @@ fn preload_takes_a_lazy_view() {
 #[test]
 fn the_dom_renderer_reports_a_lazy_view() {
     let app = App::new("dom");
-    let out = app.compile_with(HOST, Renderer::Dom);
+    let out = app.compile_with(HOST);
     assert!(codes(&out).iter().any(|c| c == "B0960"), "{:?}", out.diagnostics);
 }
 

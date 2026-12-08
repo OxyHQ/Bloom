@@ -1,8 +1,5 @@
-// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
-import { c as $c } from "react/compiler-runtime";
-import { Text, view } from "@oxy.so/bloom-language/core";
-import { VirtualList } from "@oxy.so/bloom-language/list";
-import { useEffect, useRef, useState } from "react";
+import { $onChange, $r, $signal, Text, VirtualList, m$scrollPosition, m$scrollTargetBehavior } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 
 export interface Reel {
   readonly id: string;
@@ -14,31 +11,14 @@ export interface ReelsProps {
   readonly reels: readonly Reel[];
   readonly onPage: (p0: string) => void;
 }
-export const Reels = view(function Reels(props: ReelsProps) {
-"use no memo";
-const $ = $c(3);
-const { reels, onPage } = props;
-const [current, setCurrent] = useState<string | undefined>(undefined);
-const $t0 = useRef<string | undefined>(current);
-useEffect(() => {
-const _ = $t0.current;
-if (_ === current) return;
-$t0.current = current;
-{
-if (current != null) {
-onPage(current);
+export function Reels(props: ReelsProps): Node {
+const [current, setCurrent] = $signal<string | undefined>(undefined);
+const $view = m$scrollPosition(m$scrollTargetBehavior(VirtualList($r(() => props.reels), $fn0), "paging"), $r(() => ({ id: [current, setCurrent] as const })));
+$onChange<string | undefined>(() => current(), ($a: string | undefined, $b: string | undefined) => $a === $b, (_: string | undefined, id: string | undefined) => {
+if (id != null) {
+props.onPage(id);
 }
-}
-}, [current]);
-let $t1;
-if ($[0] !== reels || $[1] !== current) {
-$t1 = VirtualList(reels, $fn0).scrollTargetBehavior("paging").scrollPosition({ id: [current, setCurrent] as const });
-$[0] = reels;
-$[1] = current;
-$[2] = $t1;
-} else {
-$t1 = $[2];
-}
-return $t1;
 });
+return $view;
+}
 

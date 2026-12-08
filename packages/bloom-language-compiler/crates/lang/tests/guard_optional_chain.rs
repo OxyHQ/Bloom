@@ -81,7 +81,7 @@ fn a_clause_with_statements_of_its_own_is_one_balanced_operand() {
     });
     assert!(ts.is_ok(), "{:?}\n{}", ts.err(), out.code);
     // The same module for the DOM, which has its own lowering of a condition's clauses.
-    let dom = Options { renderer: bloom_lang::Renderer::Dom, ..options };
+    let dom = Options { ..options };
     let out = compile(AWAITING, &path.to_string_lossy(), &dom);
     assert!(
         out.diagnostics.is_empty(),

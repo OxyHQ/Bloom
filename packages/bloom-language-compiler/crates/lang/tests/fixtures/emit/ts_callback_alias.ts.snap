@@ -1,26 +1,16 @@
-// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
-import { c as $c } from "react/compiler-runtime";
-import { Button, Text, toElement, view } from "@oxy.so/bloom-language/core";
+import { toElement } from "@oxy.so/bloom-language/core";
+import { Button, Text, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 import { presentSheet } from "@/sheet";
 
-const $view0 = Button(Text("Close"));
-const $fn1 = (surface: Parameters<(Parameters<typeof presentSheet>[0])>[0]) => toElement($view0.onPress(() => surface.dismiss()));
-const $open = async (): Promise<void> => {
-await (presentSheet($fn1));
+const $fn0 = (surface: Parameters<(Parameters<typeof presentSheet>[0])>[0]) => toElement(m$onPress(Button(Text("Close")), () => surface.dismiss()));
+export function Opener(props: Record<string, never> = {}): Node {
+const open: () => Promise<void> = async (): Promise<void> => {
+await (presentSheet($fn0));
 };
-const $view1 = Button(Text("Open"));
-export const Opener = view(function Opener() {
-"use no memo";
-const $ = $c(1);
-let $t0;
-if ($[0] === Symbol.for("react.memo_cache_sentinel")) {
-$t0 = $view1.onPress(() => void (async () => {
-await ($open());
+const $view = m$onPress(Button(Text("Open")), () => void (async () => {
+await (open());
 })());
-$[0] = $t0;
-} else {
-$t0 = $[0];
+return $view;
 }
-return $t0;
-});
 

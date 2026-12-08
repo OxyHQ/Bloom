@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use bloom_lang::{Options, Renderer, compile};
+use bloom_lang::{Options, compile};
 
 const MANIFEST: &str = r#"let package = Package(
   name: "Bench",
@@ -29,8 +29,7 @@ fn package(name: &str, files: &[(&str, &str)]) -> PathBuf {
 fn build(name: &str, source: &str) -> bloom_lang::Output {
     let root = package(name, &[("Package.bloom", MANIFEST), ("Sources/Settings/View.bloom", source)]);
     let path = root.join("Sources/Settings/View.bloom");
-    let options =
-        Options { renderer: Renderer::Dom, platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     compile(&std::fs::read_to_string(&path).unwrap(), &path.to_string_lossy(), &options)
 }
 

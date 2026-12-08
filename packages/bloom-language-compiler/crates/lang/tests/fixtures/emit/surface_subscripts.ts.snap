@@ -1,6 +1,5 @@
-// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
-import { c as $c } from "react/compiler-runtime";
-import { Text, view } from "@oxy.so/bloom-language/core";
+import { $r, $switch, Text } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
   return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
 }
@@ -39,18 +38,8 @@ return $own(d, key) ?? 0;
 export interface RowProps {
   readonly users: readonly User[];
 }
-export const Row = view(function Row(props: RowProps) {
-"use no memo";
-const $ = $c(2);
-const { users } = props;
-let $t0;
-if ($[0] !== users) {
-$t0 = (users.length > 0) ? Text(users[0]!.name) : null;
-$[0] = users;
-$[1] = $t0;
-} else {
-$t0 = $[1];
+export function Row(props: RowProps): Node {
+const $view = $switch(() => (props.users.length > 0) ? 0 : 1, [() => Text($r(() => props.users[0]!.name))]);
+return $view;
 }
-return $t0;
-});
 

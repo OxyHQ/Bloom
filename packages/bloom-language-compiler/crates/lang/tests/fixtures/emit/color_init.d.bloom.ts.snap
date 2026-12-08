@@ -1,7 +1,7 @@
-import type { ComposedView, InkToken } from "@oxy.so/bloom-language";
+import type { ComposedView } from "@oxy.so/bloom-language";
 export interface RepostBubbleProps {
   readonly label: string;
-  readonly tail: InkToken;
+  readonly tail: string;
   readonly accent: string;
   readonly shade: number;
 }

@@ -54,11 +54,7 @@ fn a_discriminated_enum_is_coded_flat() {
     // and the DOM's alike.
     let root = package("discriminated", &[("Sources/Model/Media.bloom", DISCRIMINATED)]);
     let path = root.join("Sources/Model/Media.bloom");
-    let dom = Options {
-        renderer: bloom_lang::Renderer::Dom,
-        platform: Some(bloom_lang::Platform::Web),
-        ..Options::default()
-    };
+    let dom = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     for (options, name) in [(Options::default(), "discriminated.ts.snap"), (dom, "discriminated.dom.ts.snap")]
     {
         let out = compile(DISCRIMINATED, &path.to_string_lossy(), &options);

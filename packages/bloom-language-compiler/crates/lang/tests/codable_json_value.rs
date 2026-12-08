@@ -55,11 +55,7 @@ fn a_json_value_field_is_coded_as_it_is() {
     assert!(react.diagnostics.is_empty(), "{}", rendered(&react));
     stdlib_golden("json-value.ts.snap", &react.code);
     stdlib_golden("json-value.d.ts.snap", react.dts.as_deref().unwrap_or_default());
-    let dom = Options {
-        renderer: bloom_lang::Renderer::Dom,
-        platform: Some(bloom_lang::Platform::Web),
-        ..Options::default()
-    };
+    let dom = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     let dom = compile(JSON_VALUE_FIELDS, &path.to_string_lossy(), &dom);
     assert!(dom.diagnostics.is_empty(), "{}", rendered(&dom));
     stdlib_golden("json-value.dom.ts.snap", &dom.code);

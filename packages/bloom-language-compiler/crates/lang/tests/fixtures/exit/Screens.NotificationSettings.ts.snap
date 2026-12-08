@@ -1,40 +1,18 @@
-// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
-import { c as $c } from "react/compiler-runtime";
-import { HStack, Loading, Spacer, Text, VStack, useEnvironment, useLiveState, useObserved, view } from "@oxy.so/bloom-language/core";
-import { Toggle } from "@oxy.so/bloom-language/inputs";
-import { useEffect } from "react";
+import { $env, $observed, $signal, $switch, $task, HStack, Loading, Spacer, Text, Toggle, VStack, m$align, m$font, m$foreground, m$label, m$spacing } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 import type { Session } from "../Settings/NotificationPrefs.bloom";
-import type { Child } from "@oxy.so/bloom-language";
 import { session, type NotificationPrefsModel, SettingsSkeleton, SignInPrompt, SettingsSection, type PrefKey, NotificationPrefsModel$$init, NotificationPrefsModel$binding, NotificationPrefsModel$load, PrefKey$$allCases, PrefKey$detail, PrefKey$title } from "../Settings/NotificationPrefs.bloom";
 
 const $env_session = session;
-const $fields0 = ["enabled", "isSaving", "state"] as const;
-const $view1 = Loading().controlSize("sm");
-const $view2 = Spacer();
-export const NotificationSettings = view(function NotificationSettings() {
-"use no memo";
-const $ = $c(4);
-const session = useEnvironment($env_session);
-const [model, setModel, model$live] = useLiveState<NotificationPrefsModel>(() => NotificationPrefsModel$$init());
-const $t0 = useObserved(model, $fields0);
-useEffect(() => {
-const $controller = new AbortController();
-const $signal = $controller.signal;
-void (async () => {
-await (NotificationPrefsModel$load(model$live.current, session));
-})();
-return () => $controller.abort();
-}, []);
-let $t1;
-if ($[0] !== model.state || $[1] !== model.isSaving || $[2] !== $t0) {
-$t1 = ((model.state === "loading") ? SettingsSkeleton() : (model.state === "signedOut") ? SignInPrompt("settings.notifications.signInRequired") : VStack((model.isSaving) ? $view1 : null, SettingsSection({ title: "settings.notifications.sections.types", rows: (): Child => [PrefKey$$allCases.map((key) => HStack(VStack(Text(PrefKey$title(key)), Text(PrefKey$detail(key)).foreground("muted").font("body-2")).align("start"), $view2, Toggle(NotificationPrefsModel$binding(model, key)).label(PrefKey$title(key))))] })).spacing("lg"));
-$[0] = model.state;
-$[1] = model.isSaving;
-$[2] = $t0;
-$[3] = $t1;
-} else {
-$t1 = $[3];
-}
-return $t1;
+export function NotificationSettings(props: Record<string, never> = {}): Node {
+const session = $env($env_session);
+const [model, setModel] = $signal<NotificationPrefsModel>(NotificationPrefsModel$$init());
+const model$observed = $observed(() => model(), ["enabled", "isSaving", "state"]);
+const $t0 = model$observed().state;
+const $view = $switch(() => ($t0 === "loading") ? 0 : ($t0 === "signedOut") ? 1 : ($t0 === "ready") ? 2 : 3, [() => SettingsSkeleton(), () => SignInPrompt("settings.notifications.signInRequired"), () => m$spacing(VStack($switch(() => (model$observed().isSaving) ? 0 : 1, [() => Loading()]), SettingsSection({ title: "settings.notifications.sections.types", rows: (): Node => [PrefKey$$allCases.map((key) => HStack(m$align(VStack(Text(PrefKey$title(key)), m$font(m$foreground(Text(PrefKey$detail(key)), "muted"), "body-2")), "start"), Spacer(), m$label(Toggle(NotificationPrefsModel$binding(model$observed(), key)), PrefKey$title(key))))] })), "lg")]);
+$task(async ($signal: AbortSignal) => {
+await (NotificationPrefsModel$load(model$observed(), session()));
 });
+return $view;
+}
 

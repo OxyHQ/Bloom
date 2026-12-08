@@ -1,10 +1,9 @@
-import type { Child, ComposedView } from "@oxy.so/bloom-language";
-import type { ReactElement } from "react";
+import type { ComposedView } from "@oxy.so/bloom-language";
 export interface Chrome {
   readonly title: string;
-  readonly toolbarActions: (Child | ReactElement) | undefined | null;
-  readonly summary: Child | ReactElement;
-  readonly renderTab: (p0: string) => Child | ReactElement;
+  readonly toolbarActions: Node | undefined | null;
+  readonly summary: Node;
+  readonly renderTab: (p0: string) => Node;
 }
 export interface ShellProps {
   readonly chrome: Chrome;

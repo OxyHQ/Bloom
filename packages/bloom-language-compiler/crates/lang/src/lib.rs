@@ -97,19 +97,9 @@ pub struct Options {
     pub platform: Option<Platform>,
     /// What `#if DEBUG` tests; without it, `dev`. [`check`] checks a file that tests it both ways.
     pub debug: Option<bool>,
-    /// What a view's body draws through (ADR 0004): React (`@oxy.so/bloom-language`, the default)
-    /// or the DOM directly (`bloom build web --renderer dom`). Only the views' lowering differs:
-    /// a module with no view emits the same TypeScript under either.
-    pub renderer: Renderer,
     /// The build is the native backend's (`bloom-native`, Kotlin + Compose): a target's
     /// `nativeExclude:` files are not its module's.
     pub native: bool,
-    /// With the DOM renderer, inside a React app (the Metro adapter's per-module renderer, ADR
-    /// 0004's migration): each exported view is exported as a React component that mounts it
-    /// (`$reactView`, from `@oxy.so/bloom-language/dom/react`), so the module's TS importers do
-    /// not change, and as its DOM function `View$dom`, which another DOM module's view calls
-    /// (`$dom(View)`). Temporary, as the React host is.
-    pub react_exports: bool,
     /// A `bloomc build --lib` module: the language's runtime pieces it uses that a library
     /// compiles in (`@Observable`'s store, [`LIBRARY_OBSERVABLE`]) are imported from their own
     /// file, which the library writes beside the standard library's, and never from a renderer's
@@ -134,28 +124,6 @@ pub struct DevTools {
 /// export, only what `bloomc build --lib` rewrites to its own copy of the React-free store
 /// (`src/dom/observable.ts`, `std/Bloom/language/observable.js`).
 pub const LIBRARY_OBSERVABLE: &str = "@oxy.so/bloom-language/observable";
-
-/// What a view's body draws through (ADR 0004, "The web without React").
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Renderer {
-    /// A view is a React component over the language's nodes (`@oxy.so/bloom-language`).
-    #[default]
-    React,
-    /// A view is a function called once that builds the DOM, over signals: its state reads are
-    /// bound where the body places them, so a write updates those nodes and nothing else.
-    Dom,
-}
-
-impl Renderer {
-    /// `react` or `dom`, as `--renderer` writes it.
-    pub fn parse(text: &str) -> Option<Renderer> {
-        match text {
-            "react" => Some(Renderer::React),
-            "dom" => Some(Renderer::Dom),
-            _ => None,
-        }
-    }
-}
 
 /// A compiled `.bloom` module.
 #[derive(Debug, Clone)]

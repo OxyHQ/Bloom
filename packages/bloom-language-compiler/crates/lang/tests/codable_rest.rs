@@ -46,11 +46,7 @@ public func copied(_ name: PersonName?) -> [String: JSONValue]? { name?.extra }
 fn a_rest_field_holds_the_other_keys() {
     let root =
         package("names", &[("Sources/Model/CodableRest.bloom", NAMES), ("Sources/Model/Use.bloom", USE)]);
-    let dom = Options {
-        renderer: bloom_lang::Renderer::Dom,
-        platform: Some(bloom_lang::Platform::Web),
-        ..Options::default()
-    };
+    let dom = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     for (file, source, stem) in [("CodableRest", NAMES, "codable-rest"), ("Use", USE, "codable-rest-use")] {
         let path = root.join(format!("Sources/Model/{file}.bloom"));
         for (options, suffix) in [(Options::default(), "ts.snap"), (dom.clone(), "dom.ts.snap")] {

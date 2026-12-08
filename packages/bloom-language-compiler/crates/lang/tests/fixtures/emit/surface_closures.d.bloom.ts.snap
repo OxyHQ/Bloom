@@ -1,5 +1,4 @@
-import type { Child, ComposedView } from "@oxy.so/bloom-language";
-import type { ReactElement } from "react";
+import type { ComposedView } from "@oxy.so/bloom-language";
 export interface PaneProps {
   readonly onTap: () => Promise<void>;
 }
@@ -11,7 +10,7 @@ export declare const session: import("@oxy.so/bloom-language").EnvironmentKey<Se
 export declare const Account: () => ComposedView;
 export interface SectionProps {
   readonly title: string;
-  readonly rows: () => Child | ReactElement;
+  readonly rows: () => Node;
 }
 /** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Section())`), or from TSX as `toElement(Section())`. */
 export declare const Section: (props: SectionProps) => ComposedView;

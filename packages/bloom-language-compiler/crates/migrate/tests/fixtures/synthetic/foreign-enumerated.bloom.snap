@@ -1,13 +1,2 @@
-// `results.map((u, i) => …)` of a destructured TS hook's list (no binding to type): JS's own
-// `map` with its index, `results.map { u, index in … }`, not Bloom's `enumerated()`.
-
-import { usePeopleSearch } from "./people-search"
-
-public struct People: View {
-  let { results } = usePeopleSearch()
-  let labels: [String] = results.map { u, index in "\(index + 1). \(u.name)" }
-
-  var body: some View {
-    VStack { Text(labels.joined(", ")) }
-  }
-}
+refused
+0: bloomc:B0961: a TS hook needs React, which Bloom does not have

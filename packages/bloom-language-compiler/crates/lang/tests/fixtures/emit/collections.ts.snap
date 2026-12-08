@@ -1,8 +1,6 @@
-// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
-import { c as $c } from "react/compiler-runtime";
-import { Button, Text, VStack, view } from "@oxy.so/bloom-language/core";
 import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
-import { useState } from "react";
+import { $each, $r, $signal, Button, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 function $mapDeleting<K, V>(map: ReadonlyMap<K, V>, key: K): ReadonlyMap<K, V> {
   const copy = new Map(map);
   copy.delete(key);
@@ -55,24 +53,13 @@ return (sum + [...seen.counts.keys()].length) + ((seen.ids.size === 0) ? 0 : 1);
 export interface TagsProps {
   readonly seen: Seen;
 }
-export const Tags = view(function Tags(props: TagsProps) {
-"use no memo";
-const $ = $c(3);
-const { seen } = props;
-const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set<string>());
-let $t0;
-if ($[0] !== seen.ids || $[1] !== picked) {
-$t0 = VStack([...seen.ids].map((id) => Button(Text(id)).onPress(() => {
-setPicked((picked) => $setInserting(picked, id));
-})), Text(`${picked.size}`));
-$[0] = seen.ids;
-$[1] = picked;
-$[2] = $t0;
-} else {
-$t0 = $[2];
+export function Tags(props: TagsProps): Node {
+const [picked, setPicked] = $signal<ReadonlySet<string>>(new Set<string>());
+const $view = VStack($each(() => [...props.seen.ids], (id, $index) => m$onPress(Button(Text($r(() => id()))), () => {
+setPicked($setInserting(picked(), id()));
+})), Text($r(() => `${picked().size}`)));
+return $view;
 }
-return $t0;
-});
 
 function joined(a: readonly number[], b: readonly number[]): readonly number[] {
 return [0, ...a, ...b.filter((x: number) => x > 1), 9];

@@ -1,26 +1,14 @@
-// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
-import { c as $c } from "react/compiler-runtime";
-import { Button, Text, view } from "@oxy.so/bloom-language/core";
-import { useState } from "react";
+import { $signal, Button, Text, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
   return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
 }
 
-const $view0 = Button(Text("Count"));
-export const Tally = view(function Tally() {
-"use no memo";
-const $ = $c(2);
-const [counts, setCounts] = useState<Readonly<Record<string, number>>>(() => ({}));
-let $t0;
-if ($[0] !== counts) {
-$t0 = $view0.onPress(() => {
-setCounts((counts) => ({ ...counts, ["a"]: ($own(counts, "a") ?? 0) + 1 }));
+export function Tally(props: Record<string, never> = {}): Node {
+const [counts, setCounts] = $signal<Readonly<Record<string, number>>>({});
+const $view = m$onPress(Button(Text("Count")), () => {
+setCounts({ ...counts(), ["a"]: ($own(counts(), "a") ?? 0) + 1 });
 });
-$[0] = counts;
-$[1] = $t0;
-} else {
-$t0 = $[1];
+return $view;
 }
-return $t0;
-});
 

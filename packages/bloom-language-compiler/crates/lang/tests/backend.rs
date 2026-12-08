@@ -269,38 +269,3 @@ fn bloomlang_walk(file: &bloom_lang::Ast, f: &mut dyn FnMut(&bloom_lang::ast::Ex
         }
     });
 }
-
-/// `.rotationEffect(_:anchor:)` (SwiftUI's) in a package file: the language's `.rotation` in
-/// degrees, a token when written out as one, and the chain's `.anchor`; degrees written out that
-/// are no token are an error, as any number written where a token goes.
-#[test]
-fn rotation_effect_is_the_rotation_in_degrees() {
-    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("rotation-effect");
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(root.join("Sources/App")).unwrap();
-    std::fs::write(
-        root.join("Package.bloom"),
-        "let package = Package(\n  name: \"Shop\",\n  platforms: [.iOS(17), .android(26), .web],\n  targets: [.app(\"App\")]\n)\n",
-    )
-    .unwrap();
-    let source = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../native/tests/golden/rotation_effect.bloom"),
-    )
-    .unwrap();
-    let path = root.join("Sources/App/Turns.bloom");
-    std::fs::write(&path, &source).unwrap();
-    let out = bloom_lang::compile(&source, &path.to_string_lossy(), &Options::default());
-    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    let ts = out.code;
-    assert!(ts.contains(r#".rotation("45")"#), "{ts}");
-    assert!(ts.contains(".rotation(angle)"), "{ts}");
-    assert!(ts.contains(r#".rotation(angle * 57.29577951308232).anchor("top-leading")"#), "{ts}");
-    assert!(ts.contains(r#".rotation(open ? ("quarter") : ("none"))"#), "{ts}");
-    assert!(ts.contains(r#".rotation("none")"#), "{ts}");
-
-    let bad = source.replace(".degrees(45)", ".degrees(30)");
-    std::fs::write(&path, &bad).unwrap();
-    let out = bloom_lang::compile(&bad, &path.to_string_lossy(), &Options::default());
-    let message: Vec<String> = out.diagnostics.iter().map(|d| d.message.clone()).collect();
-    assert!(message.iter().any(|m| m.contains("rotation") && m.contains("30")), "{message:?}");
-}

@@ -37,11 +37,7 @@ const SIGNUP: &str = include_str!("../../../test/packages/format-app/Sources/App
 fn the_checks_and_the_decode_are_derived_beside_the_type() {
     let root = package("signup", &[("Sources/Model/Validation.bloom", SIGNUP)]);
     let path = root.join("Sources/Model/Validation.bloom");
-    let dom = Options {
-        renderer: bloom_lang::Renderer::Dom,
-        platform: Some(bloom_lang::Platform::Web),
-        ..Options::default()
-    };
+    let dom = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     for (options, name) in [(Options::default(), "validation.ts.snap"), (dom, "validation.dom.ts.snap")] {
         let out = compile(SIGNUP, &path.to_string_lossy(), &options);
         assert!(out.diagnostics.is_empty() && out.warnings.is_empty(), "{}", rendered(&out));

@@ -1,16 +1,4 @@
-// A TS component's children of text and values are the `children` string React hands it: JSX's
-// whitespace (each line trimmed at its line breaks, joined by a space), values interpolated.
-
-import { SectionHeading } from "./heading"
-
-public struct Room: View {
-  let count: Float
-  let handle: String
-  var body: some View {
-    VStack {
-      SectionHeading(children: "Host")
-      SectionHeading(children: "Participants (\(count))")
-      SectionHeading(level: 2, children: "Accounts in this pack · @\(handle)")
-    }
-  }
-}
+refused
+0: bloomc:B0961: a TS component (`SectionHeading`) needs React, which Bloom does not have
+0: bloomc:B0961: a TS component (`SectionHeading`) needs React, which Bloom does not have
+0: bloomc:B0961: a TS component (`SectionHeading`) needs React, which Bloom does not have

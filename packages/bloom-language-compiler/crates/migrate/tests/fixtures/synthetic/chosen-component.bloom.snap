@@ -1,13 +1,3 @@
-// A component chosen by a condition, then drawn (`const Glyph = playing ? PauseGlyph : PlayGlyph;
-// <Glyph size="sm" />`): each branch's component drawn with those arguments.
-
-import { PauseGlyph, PlayGlyph } from "./glyphs"
-
-public struct Playback: View {
-  let playing: Bool
-  let Glyph = playing ? PauseGlyph : PlayGlyph
-
-  var body: some View {
-    VStack { (playing ? PauseGlyph(size: "sm") : PlayGlyph(size: "sm")) }
-  }
-}
+refused
+0: bloomc:B0961: a TS component (`PauseGlyph`) needs React, which Bloom does not have
+0: bloomc:B0961: a TS component (`PlayGlyph`) needs React, which Bloom does not have

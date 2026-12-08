@@ -1,15 +1,14 @@
-import { Button, Text, inlineView } from "@oxy.so/bloom-language/core";
+import { Button, Text, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 
-const $view0 = Button(Text("Pick"));
 export interface PickerProps {
   readonly options: readonly string[];
   readonly onPick: (p0: readonly string[]) => void;
 }
-export const Picker = inlineView(function Picker(props: PickerProps) {
-"use no memo";
-const { options, onPick } = props;
-return $view0.onPress(() => onPick(options));
-});
+export function Picker(props: PickerProps): Node {
+const $view = m$onPress(Button(Text("Pick")), () => props.onPick(props.options));
+return $view;
+}
 
 export function firstTwo(xs: readonly string[]): readonly string[] {
 return [...xs.slice(0, 2)];

@@ -1,16 +1,13 @@
-import { EdgeScrim } from "@oxy.so/bloom-language/bottom-toolbar";
-import { VStack, inlineView } from "@oxy.so/bloom-language/core";
+import { $r, EdgeScrim, VStack, m$color, m$frame } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 
 const scrimHeight: number = 96;
 
-const $view0 = EdgeScrim("bottom").frame({ height: scrimHeight });
-const $view1 = EdgeScrim("top").color("card").frame({ height: scrimHeight });
 export interface SignInFadeProps {
   readonly top: boolean;
 }
-export const SignInFade = inlineView(function SignInFade(props: SignInFadeProps) {
-"use no memo";
-const { top } = props;
-return VStack($view0, $view1, EdgeScrim(top ? ("top") : ("bottom")).color("background/60").frame({ height: scrimHeight }));
-});
+export function SignInFade(props: SignInFadeProps): Node {
+const $view = VStack(m$frame(EdgeScrim("bottom"), { height: scrimHeight }), m$frame(m$color(EdgeScrim("top"), "card"), { height: scrimHeight }), m$frame(m$color(EdgeScrim($r(() => props.top ? ("top") : ("bottom"))), "background/60"), { height: scrimHeight }));
+return $view;
+}
 

@@ -1,4 +1,4 @@
-import type { Binding, ComposedView } from "@oxy.so/bloom-language";
+import type { ComposedView } from "@oxy.so/bloom-language";
 export interface Post {
   readonly id: string;
   readonly text: string;
@@ -13,7 +13,7 @@ export interface PostRowProps {
 /** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(PostRow())`), or from TSX as `toElement(PostRow())`. */
 export declare const PostRow: (props: PostRowProps) => ComposedView;
 export interface ComposerProps {
-  readonly isOn: Binding<boolean>;
+  readonly isOn: readonly [Value<boolean>, (value: boolean) => void];
 }
 /** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Composer())`), or from TSX as `toElement(Composer())`. */
 export declare const Composer: (props: ComposerProps) => ComposedView;

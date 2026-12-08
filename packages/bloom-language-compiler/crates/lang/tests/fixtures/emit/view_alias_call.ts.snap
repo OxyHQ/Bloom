@@ -1,23 +1,24 @@
-import { Text, VStack, inlineView } from "@oxy.so/bloom-language/core";
+import { $each, $r, Text, VStack } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 
 export interface RowProps {
   readonly title: string;
   readonly onOpen?: (() => void) | undefined;
 }
-export const Row = inlineView(function Row(props: RowProps) {
-"use no memo";
-const { title, onOpen = undefined } = props;
-return Text(title);
-});
+export function Row(props: RowProps): Node {
+const $view = Text($r(() => props.title));
+return $view;
+}
 
 export const RowAlias = Row;
 
 export interface ListProps {
   readonly titles: readonly string[];
 }
-export const List = inlineView(function List(props: ListProps) {
-"use no memo";
-const { titles } = props;
-return VStack(...titles.map((t) => RowAlias({ title: t, onOpen: undefined })));
-});
+export function List(props: ListProps): Node {
+const $view = VStack($each(() => props.titles, (t, $index) => RowAlias({ get title() {
+return t();
+}, onOpen: undefined })));
+return $view;
+}
 

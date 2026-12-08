@@ -1,6 +1,5 @@
-// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
-import { c as $c } from "react/compiler-runtime";
-import { Text, view } from "@oxy.so/bloom-language/core";
+import { $derive, $r, Text } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 
 export function f(x: number | undefined = undefined): number {
 const x$1 = x ?? 0;
@@ -27,19 +26,9 @@ return x + y;
 export interface RowProps {
   readonly isNested?: boolean | undefined;
 }
-export const Row = view(function Row(props: RowProps) {
-"use no memo";
-const $ = $c(2);
-const { isNested = undefined } = props;
-let $t0;
-if ($[0] !== isNested) {
-const isNested$1 = isNested ?? false;
-$t0 = Text(isNested$1 ? "nested" : "top");
-$[0] = isNested;
-$[1] = $t0;
-} else {
-$t0 = $[1];
+export function Row(props: RowProps = {}): Node {
+const isNested$1 = $derive(() => (props.isNested ?? undefined) ?? false);
+const $view = Text($r(() => isNested$1() ? "nested" : "top"));
+return $view;
 }
-return $t0;
-});
 

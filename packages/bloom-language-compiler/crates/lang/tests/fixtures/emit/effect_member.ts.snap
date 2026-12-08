@@ -1,76 +1,59 @@
-// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
-import { c as $c } from "react/compiler-runtime";
-import { Text, view } from "@oxy.so/bloom-language/core";
-import { useEffect, useState } from "react";
+import { $effect, $r, $signal, $task, Text } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 import { logger } from "@oxy.so/core/logger";
 
 export interface TickerProps {
   readonly label: string;
   readonly step?: number;
 }
-export const Ticker = view(function Ticker(props: TickerProps) {
-"use no memo";
-const $ = $c(3);
-const { label, step = 1 } = props;
-const [count, setCount] = useState<number>(0);
-const [paused, setPaused] = useState<boolean>(false);
-const [seen, setSeen] = useState<number>(0);
-useEffect(() => {
-if (paused) {
+export function Ticker(props: TickerProps): Node {
+const [count, setCount] = $signal<number>(0);
+const [paused, setPaused] = $signal<boolean>(false);
+const [seen, setSeen] = $signal<number>(0);
+$effect(() => {
+if (paused()) {
 return;
 }
-logger.info(`watching ${label}`);
+logger.info(`watching ${props.label}`);
 return () => {
-logger.info(`stopped ${label}`);
+{
+logger.info(`stopped ${props.label}`);
+}
 };
-}, [paused, label]);
-useEffect(() => {
-setSeen(count);
-}, [count]);
-useEffect(() => {
+});
+$effect(() => {
+setSeen(count());
+}, () => [count()]);
+$effect(() => {
 logger.info("changed");
-}, [count, paused]);
-useEffect(() => {
+}, () => [count(), paused()]);
+$effect(() => {
 logger.info("a");
-const $t0 = () => {
-logger.info("a done");
-};
-logger.info(`b ${step}`);
+logger.info(`b ${(props.step ?? 1)}`);
 return () => {
 {
 logger.info("b done");
 }
-$t0();
+{
+logger.info("a done");
+}
 };
-}, [step]);
-useEffect(() => {
-const $controller = new AbortController();
-const $signal = $controller.signal;
-void (async () => {
-const $t1 = () => {
+});
+const $view = Text($r(() => `${props.label}: ${count()}`));
+$task(async ($signal: AbortSignal) => {
+const $t0 = () => {
 logger.info("task over");
 };
-$signal.addEventListener("abort", $t1);
+$signal.addEventListener("abort", $t0);
 try {
 await (new Promise<void>((resolve) => setTimeout(resolve, 1000)));
 if ($signal.aborted) return;
-setCount((count) => count + (step));
+setCount(count() + ((props.step ?? 1)));
 } finally {
-$signal.removeEventListener("abort", $t1);
-if (!$signal.aborted) $t1();
+$signal.removeEventListener("abort", $t0);
+if (!$signal.aborted) $t0();
 }
-})();
-return () => $controller.abort();
-}, [label, step]);
-let $t2;
-if ($[0] !== label || $[1] !== count) {
-$t2 = Text(`${label}: ${count}`);
-$[0] = label;
-$[1] = count;
-$[2] = $t2;
-} else {
-$t2 = $[2];
+}, () => [props.label, (props.step ?? 1)]);
+return $view;
 }
-return $t2;
-});
 

@@ -1,9 +1,8 @@
-import type { Child, ComposedView } from "@oxy.so/bloom-language";
-import type { ReactElement } from "react";
-export type RowRenderer = (p0: string, p1: number, p2?: string | undefined) => Child | ReactElement;
+import type { ComposedView } from "@oxy.so/bloom-language";
+export type RowRenderer = (p0: string, p1: number, p2?: string | undefined) => Node;
 export interface NestedProps {
   readonly title: string;
-  readonly renderRow: (p0: string, p1: number, p2: string | undefined) => Child | ReactElement;
+  readonly renderRow: (p0: string, p1: number, p2: string | undefined) => Node;
 }
 /** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Nested())`), or from TSX as `toElement(Nested())`. */
 export declare const Nested: (props: NestedProps) => ComposedView;

@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use bloom_lang::{Options, Renderer, compile, stdlib};
+use bloom_lang::{Options, compile, stdlib};
 
 const MANIFEST: &str = "let package = Package(\n  name: \"App\",\n  targets: [\n    .app(\"App\"),\n  ]\n)\n";
 
@@ -38,31 +38,6 @@ fn value_imports(code: &str) -> Vec<String> {
             Some(l[start + 1..end].to_string())
         })
         .collect()
-}
-
-/// The generated view is its art as one module constant (made once, when the module loads) and a
-/// view drawing it with the std's `IllustrationView`; nothing else is imported.
-#[test]
-fn a_generated_illustration_is_its_art_as_a_constant_and_a_view() {
-    let root = package("badge", &[("Sources/App/BadgeMarkIllustration.bloom", BADGE)]);
-    let path = root.join("Sources/App/BadgeMarkIllustration.bloom");
-    let out = compile(BADGE, &path.to_string_lossy(), &Options::default());
-    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    assert!(out.code.contains("\nconst art = { width: 384, height: 330, nodes: ["), "{}", out.code);
-    assert!(out.code.contains("IllustrationView(art, size)"), "{}", out.code);
-    let imports = value_imports(&out.code);
-    assert!(
-        imports.iter().all(|i| i == "../../.bloom/std/Bloom/Illustration.bloom"
-            || i.starts_with("@oxy.so/bloom-language")
-            || i == "react/compiler-runtime"),
-        "{imports:?}"
-    );
-    let golden =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/illustration-badge.ts.snap");
-    if std::env::var_os("BLOOM_BLESS").is_some() {
-        std::fs::write(&golden, &out.code).unwrap();
-    }
-    assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
 }
 
 /// react-native-svg is reached only through an illustration: `illustration-canvas.ts` alone
@@ -101,8 +76,7 @@ fn only_an_illustration_reaches_react_native_svg() {
 fn the_dom_renderer_draws_an_illustration() {
     let root = package("dom", &[("Sources/App/BadgeMarkIllustration.bloom", BADGE)]);
     let path = root.join("Sources/App/BadgeMarkIllustration.bloom");
-    let dom =
-        Options { renderer: Renderer::Dom, platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let dom = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     let out = compile(BADGE, &path.to_string_lossy(), &dom);
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
     assert!(out.code.contains("IllustrationView(art, props.size)"), "{}", out.code);

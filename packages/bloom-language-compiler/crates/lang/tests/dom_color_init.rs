@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use bloom_lang::{Options, Renderer, compile};
+use bloom_lang::{Options, compile};
 
 fn package(name: &str, files: &[(&str, &str)]) -> PathBuf {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom_color_init").join(name);
@@ -25,7 +25,7 @@ const MANIFEST: &str = r#"let package = Package(
 "#;
 
 fn dom() -> Options {
-    Options { renderer: Renderer::Dom, platform: Some(bloom_lang::Platform::Web), ..Options::default() }
+    Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() }
 }
 
 fn build(root: &Path, file: &str, options: &Options) -> bloom_lang::Output {
@@ -89,21 +89,6 @@ fn a_mix_is_the_runtimes_color_mix_over_both_colours() {
     assert!(imports.iter().any(|l| l.contains("colorMix")), "{js}");
 }
 
-#[test]
-fn react_does_not_draw_a_mix() {
-    let root = package(
-        "react_does_not_draw_a_mix",
-        &[("Package.bloom", MANIFEST), ("Sources/Settings/Badge.bloom", MIX)],
-    );
-    let out = build(&root, "Sources/Settings/Badge.bloom", &Options::default());
-    let messages: Vec<&str> = out.diagnostics.iter().map(|d| d.message.as_str()).collect();
-    assert!(
-        out.diagnostics.iter().all(|d| d.code == "B0960")
-            && messages.iter().any(|m| m.contains("the React renderer does not draw `Color(mix:with:by:)`")),
-        "{messages:#?}"
-    );
-}
-
 const PAIR: &str = r##"
 public struct GoldCheck: View {
   let tail: Color
@@ -136,19 +121,4 @@ fn a_pair_is_the_runtimes_color_pair_over_both_colours() {
     let imports: Vec<&str> =
         js.lines().filter(|l| l.contains("from \"@oxy.so/bloom-language/dom\"")).collect();
     assert!(imports.iter().any(|l| l.contains("colorPair")), "{js}");
-}
-
-#[test]
-fn react_does_not_draw_a_pair() {
-    let root = package(
-        "react_does_not_draw_a_pair",
-        &[("Package.bloom", MANIFEST), ("Sources/Settings/Gold.bloom", PAIR)],
-    );
-    let out = build(&root, "Sources/Settings/Gold.bloom", &Options::default());
-    let messages: Vec<&str> = out.diagnostics.iter().map(|d| d.message.as_str()).collect();
-    assert!(
-        out.diagnostics.iter().all(|d| d.code == "B0960")
-            && messages.iter().any(|m| m.contains("the React renderer does not draw `Color(light:dark:)`")),
-        "{messages:#?}"
-    );
 }

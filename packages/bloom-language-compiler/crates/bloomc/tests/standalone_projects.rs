@@ -207,14 +207,6 @@ fn the_native_target_and_the_certificate_a_declaring_app_must_carry() {
     );
     assert!(error.contains("declares permissions (so.oxy.permission.IDENTITY)"), "{error}");
     assert!(error.contains("BLOOM_ANDROID_CERT_SHA256"), "{error}");
-    // A package that adopts a React Native app has no standalone application to build.
-    fs::write(
-        app.join("Package.bloom"),
-        manifest.replace("  targets: [", "  adopt: Expo(entry: \"expo-router/entry\"),\n  targets: ["),
-    )
-    .unwrap();
-    let error = fail(&["build", "android", "--target", "native", "--generate"], &[], &[]);
-    assert!(error.contains("--target native builds the standalone application"), "{error}");
     let _ = fs::remove_dir_all(&dir);
 }
 

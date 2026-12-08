@@ -1,7 +1,6 @@
-// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
-import { c as $c } from "react/compiler-runtime";
-import { Button, Text, view } from "@oxy.so/bloom-language/core";
 import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
+import { Button, Text, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 function $put<V>(map: Record<string, V>, key: string, value: V): void {
   if (key === "__proto__") Object.defineProperty(map, key, { value, writable: true, enumerable: true, configurable: true });
   else map[key] = value;
@@ -30,38 +29,19 @@ count = count + ($characterCount(t));
 return count;
 }
 
-const $view0 = Button(Text("Count"));
 export interface CounterProps {
   readonly tags: readonly string[];
   readonly onCount: (p0: number) => void;
 }
-export const Counter = view(function Counter(props: CounterProps) {
-"use no memo";
-const $ = $c(5);
-const { tags, onCount } = props;
-let tap: () => void;
-if ($[0] !== tags || $[1] !== onCount) {
-tap = (): void => {
+export function Counter(props: CounterProps): Node {
+const tap: () => void = (): void => {
 let seen = 0;
-tags.map((t: string) => {
+props.tags.map((t: string) => {
 seen = seen + (1);
 });
-onCount(seen);
+props.onCount(seen);
 };
-$[0] = tags;
-$[1] = onCount;
-$[2] = tap;
-} else {
-tap = $[2];
+const $view = m$onPress(Button(Text("Count")), () => tap());
+return $view;
 }
-let $t0;
-if ($[3] !== tap) {
-$t0 = $view0.onPress(() => tap());
-$[3] = tap;
-$[4] = $t0;
-} else {
-$t0 = $[4];
-}
-return $t0;
-});
 

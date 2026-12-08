@@ -207,8 +207,6 @@ pub struct BuildOptions {
     pub dev: bool,
     /// `--platform web|android|ios`: what `#if os(…)` tests.
     pub platform: Option<bloom_lang::Platform>,
-    /// `--renderer dom`: views compiled for the DOM renderer (ADR 0004).
-    pub renderer: bloom_lang::Renderer,
 }
 
 const CACHE_FILE: &str = ".bloomc-cache";
@@ -305,8 +303,7 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions) -> Result<bool, Str
             _ => Vec::new(),
         })
         .collect();
-    let digest = compiler_digest(options.dev)
-        ^ hash(&[format!("{:?} {:?}", options.platform, options.renderer).as_bytes()]);
+    let digest = compiler_digest(options.dev) ^ hash(&[format!("{:?}", options.platform).as_bytes()]);
     let mut foreign: HashMap<PathBuf, u128> = HashMap::new();
     let keys = keys(&files, &contents, &deps, digest, &mut foreign);
 
@@ -331,11 +328,7 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions) -> Result<bool, Str
         })
         .collect();
 
-    let compile_options = bloom_lang::Options {
-        platform: options.platform,
-        renderer: options.renderer,
-        ..self::options(options.dev)
-    };
+    let compile_options = bloom_lang::Options { platform: options.platform, ..self::options(options.dev) };
     let results: Vec<Result<Compiled, String>> = parallel::map(&stale, options.jobs, |&i| {
         let file = &files[i];
         let output = bloom_lang::compile(&sources[i], &shown(file), &compile_options);

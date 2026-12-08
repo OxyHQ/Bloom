@@ -2,7 +2,7 @@
 //! the content have loaded and the pending value `p` (a TS promise, a Bloom `async` call) has
 //! settled. On TS it is the runtime's `DeferredAfter`, which calls `after` once per mount.
 
-use bloom_lang::{Options, Renderer, compile};
+use bloom_lang::{Options, compile};
 
 /// A folder with a lazily loaded view (`Panel.bloom`) and a TS module of promises
 /// (`tagField.ts`), the file under test compiled at `Host.bloom`.
@@ -25,14 +25,13 @@ impl App {
         App(root)
     }
 
-    fn compile_with(&self, source: &str, renderer: Renderer) -> bloom_lang::Output {
-        let options =
-            Options { root: Some(self.0.clone()), renderer, allow_ts_imports: true, ..Default::default() };
+    fn compile_with(&self, source: &str) -> bloom_lang::Output {
+        let options = Options { root: Some(self.0.clone()), allow_ts_imports: true, ..Default::default() };
         compile(source, &self.0.join("Host.bloom").to_string_lossy(), &options)
     }
 
     fn compile(&self, source: &str) -> bloom_lang::Output {
-        self.compile_with(source, Renderer::default())
+        self.compile_with(source)
     }
 }
 
@@ -51,50 +50,6 @@ fn host(deferred: &str) -> String {
     format!(
         "import lazy {{ Panel }} from \"./Panel\"\nimport {{ preloadTagField, count }} from \"./tagField\"\n\nfunc warm() async -> Int {{ 1 }}\n\npublic struct Host: View {{\n  let title: String\n\n  var body: some View {{\n    VStack {{\n      {deferred}\n    }}\n  }}\n}}\n"
     )
-}
-
-#[test]
-fn a_ts_promise_is_waited_for_by_the_runtimes_deferred_after() {
-    let app = App::new("ts");
-    let out = app.compile(&host(
-        "Deferred(after: preloadTagField()) { Panel(title: title) } placeholder: { Text(\"Loading\") }",
-    ));
-    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
-    // A thunk, so the runtime calls it once per mount (a state initialiser), never per render.
-    assert!(
-        out.code.contains(
-            "$jsx(DeferredAfter, { after: () => preloadTagField(), fallback: $render($view0), children: $render(Embed($jsx(Panel, { title: title }"
-        ),
-        "{}",
-        out.code
-    );
-    assert!(out.code.contains("DeferredAfter"), "{}", out.code);
-    let core =
-        out.code.lines().find(|l| l.contains("from \"@oxy.so/bloom-language/core\"")).expect("core import");
-    assert!(core.contains("DeferredAfter"), "{core}");
-    // No `Suspense` of its own: `DeferredAfter` holds it.
-    assert!(!out.code.contains("Suspense"), "{}", out.code);
-}
-
-#[test]
-fn a_bloom_async_call_is_waited_for_too() {
-    let app = App::new("bloom-async");
-    let out = app.compile(&host("Deferred(after: warm()) { Panel(title: \"Hi\") }"));
-    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
-    assert!(
-        out.code.contains("$jsx(DeferredAfter, { after: () => warm(), fallback: null, children: $render("),
-        "{}",
-        out.code
-    );
-}
-
-#[test]
-fn a_deferred_without_after_is_still_suspense() {
-    let app = App::new("plain");
-    let out = app.compile(&host("Deferred { Panel(title: \"Hi\") } placeholder: { Text(\"Loading\") }"));
-    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
-    assert!(out.code.contains("$jsx(Suspense, { fallback: $render("), "{}", out.code);
-    assert!(!out.code.contains("DeferredAfter"), "{}", out.code);
 }
 
 #[test]
@@ -125,9 +80,8 @@ fn deferred_takes_one_after_in_its_parentheses() {
 #[test]
 fn the_dom_renderer_reports_deferred_after() {
     let app = App::new("dom");
-    let out = app.compile_with(
-        &host("Deferred(after: preloadTagField()) { Panel(title: \"Hi\") } placeholder: { Text(\"…\") }"),
-        Renderer::Dom,
-    );
+    let out = app.compile_with(&host(
+        "Deferred(after: preloadTagField()) { Panel(title: \"Hi\") } placeholder: { Text(\"…\") }",
+    ));
     assert!(codes(&out).iter().any(|c| c == "B0960"), "{:?}", out.diagnostics);
 }

@@ -1,5 +1,5 @@
-import { Text, VStack, inlineView } from "@oxy.so/bloom-language/core";
-import type { Child } from "@oxy.so/bloom-language";
+import { $derive, $r, $switch, Text, VStack } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 import { fetchCount, ping } from "@/api";
 type $Result<T, E> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E };
 function $errorField(error: unknown, name: "message" | "name"): string {
@@ -93,28 +93,19 @@ const big = $t8;
 return big ? n : 0.0;
 }
 
-const $view0 = Text("Idle");
 export interface CounterProps {
   readonly load: Load;
   readonly label: string | undefined;
 }
-export const Counter = inlineView(function Counter(props: CounterProps) {
-"use no memo";
-const { load, label } = props;
-let $t9: Child;
-if (label != null) {
-const shown = label.toUpperCase();
-$t9 = Text(shown);
-} else {
-$t9 = null;
+export function Counter(props: CounterProps): Node {
+const $t9 = $derive(() => props.label);
+const $view = VStack($switch(() => (($t9() != null)) ? 0 : 1, [() => {
+const shown = $derive(() => $t9()!.toUpperCase());
+return Text($r(() => shown()));
+}]), $switch(() => (props.load.kind === "idle") ? 0 : (props.load.kind === "ready") ? 1 : 2, [() => Text("Idle"), () => {
+const line = `${props.load.count} items`;
+return Text(line);
+}]));
+return $view;
 }
-let $t10: Child;
-if (load.kind === "idle") {
-$t10 = $view0;
-} else {
-const line = `${load.count} items`;
-$t10 = Text(line);
-}
-return VStack($t9, $t10);
-});
 

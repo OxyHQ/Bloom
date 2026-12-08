@@ -1,5 +1,5 @@
 //! The message library's public source must compile in the same form a consumer installs.
-use bloom_lang::{Options, Platform, Renderer, compile};
+use bloom_lang::{Options, Platform, compile};
 use std::{fs, path::Path};
 
 #[test]
@@ -15,7 +15,7 @@ fn message_link_emits_its_cover_ratio_and_label_traits() {
     let path = consumer.join(&file);
     fs::copy(asset.join(file), &path).unwrap();
     let source = fs::read_to_string(&path).unwrap();
-    let options = Options { renderer: Renderer::Dom, platform: Some(Platform::Web), ..Options::default() };
+    let options = Options { platform: Some(Platform::Web), ..Options::default() };
     let output = compile(&source, &path.to_string_lossy(), &options);
     fs::remove_dir_all(consumer).unwrap();
     assert!(output.diagnostics.is_empty(), "{:?}", output.diagnostics);

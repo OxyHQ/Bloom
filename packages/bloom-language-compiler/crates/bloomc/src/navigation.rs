@@ -7,19 +7,16 @@
 //! is `/post/<id>`), so a deep link or a web URL opens the screen the stack's `destination`
 //! draws for that case.
 //!
-//! - A Bloom build (`bloom build android`) installs the Bloom router (`stdlib/Bloom/router.ts`,
-//!   over react-native-screens) with the table as its spec: `router_spec`. No file routes.
-//! - The Expo path (the web, `--with-expo`) writes expo-router's file routes from the table
-//!   (`.bloom/build/app/`): `write_routes`.
+//! The DOM page's navigator takes the table as its routes (`dom_table`), and `bloom ir` and the
+//! native backends read the same enum.
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use bloom_lang::analysis::{Node, walk_file};
 use bloom_lang::ast::*;
 use bloom_lang::package::TargetKind;
 
-use crate::project::{Package, write};
+use crate::project::Package;
 
 /// One case of the routes enum.
 #[derive(Debug, Clone, PartialEq)]
@@ -74,49 +71,7 @@ pub fn segment(name: &str) -> String {
     out
 }
 
-impl Case {
-    /// Whether its last associated value is Optional: the path may leave it off
-    /// (`case search(query: String?)` is `/search` and `/search/<query>`).
-    fn optional_last(&self) -> bool {
-        self.params.last().is_some_and(|(_, ty)| ty.ends_with('?'))
-    }
-
-    /// The route file's path under `app/`, without its extension: `post/[id]`.
-    fn file(&self) -> String {
-        let mut out = segment(&self.name);
-        for (label, _) in &self.params {
-            out.push_str(&format!("/[{label}]"));
-        }
-        out
-    }
-
-    /// Its route files: [`Case::file`], and, when its last value is Optional, the path without it.
-    fn files(&self) -> Vec<String> {
-        let mut out = vec![self.file()];
-        if self.optional_last() {
-            let mut short = segment(&self.name);
-            for (label, _) in &self.params[..self.params.len() - 1] {
-                short.push_str(&format!("/[{label}]"));
-            }
-            out.push(short);
-        }
-        out
-    }
-
-    /// Its labels in the route table: an Optional last one marked `?` (`["query?"]`).
-    fn labels(&self) -> Vec<String> {
-        let last = self.params.len().saturating_sub(1);
-        self.params
-            .iter()
-            .enumerate()
-            .map(
-                |(i, (l, _))| {
-                    if i == last && self.optional_last() { quote(&format!("{l}?")) } else { quote(l) }
-                },
-            )
-            .collect()
-    }
-}
+impl Case {}
 
 /// A case named in an argument: `Route.feed`, `.feed`.
 fn case_name(e: &Expr) -> Option<String> {
@@ -325,11 +280,6 @@ fn enums(package: &Package) -> BTreeMap<String, Vec<Case>> {
     out
 }
 
-/// The app's route table, when its root view has a `NavigationStack`.
-pub fn table(package: &Package) -> Result<Option<Table>, String> {
-    read(package, true)
-}
-
 /// [`table`] for a navigator that is handed the tabs, the sheets and the action as values when it
 /// starts (the DOM's): a tab's title or icon the app computes is not an error, and only the
 /// literal icons are returned (`Tab::icon`), for the glyphs the entry must import.
@@ -502,180 +452,6 @@ pub fn dom_table(table: &Table) -> String {
     crate::json::write(&Value::Object(fields.into_iter().map(|(k, v)| (k.to_string(), v)).collect()))
 }
 
-fn quote(s: &str) -> String {
-    crate::json::write(&crate::json::Value::String(s.to_string()))
-}
-
-/// The route's value from its URL's parameters (`p`): `{ tag: "post", id: p.id }`.
-fn value_of(case: &Case) -> String {
-    if case.params.is_empty() {
-        return quote(&case.name);
-    }
-    let fields: Vec<String> = case
-        .params
-        .iter()
-        .enumerate()
-        .map(|(i, (label, ty))| {
-            let raw = format!("p[{}]", quote(label));
-            let base = ty.trim_end_matches('?');
-            let mut value = match base {
-                "Int" | "Double" | "Float" => format!("Number({raw})"),
-                "Bool" => format!("{raw} === 'true'"),
-                _ => format!("({raw} ?? '')"),
-            };
-            // An Optional last value the path left off is `none`.
-            if i + 1 == case.params.len() && case.optional_last() {
-                value = match base {
-                    "Int" | "Double" | "Float" | "Bool" => {
-                        format!("({raw} === undefined ? undefined : {value})")
-                    }
-                    _ => raw.clone(),
-                };
-            }
-            format!("{}: {value}", quote(label))
-        })
-        .collect();
-    format!("({{ tag: {}, {} }})", quote(&case.name), fields.join(", "))
-}
-
-/// The Expo path: writes expo-router's route files under `build/app/`, and returns the root
-/// layout's registration. `std_routing` is the standard library's `routing-expo` from `app/`.
-pub fn write_routes(build: &Path, std_routing: &str, table: &Table) -> Result<String, String> {
-    let header =
-        "// Generated by bloom from the app's NavigationStack: regenerated on every build, never edited.\n";
-    let app = build.join("app");
-    let _ = std::fs::remove_dir_all(&app);
-    let tabbed = |name: &str| table.tabs.iter().any(|t| t.case == name);
-    let depth = |file: &str| "../".repeat(file.matches('/').count());
-    for case in &table.cases {
-        let files = if case.name == table.root { vec!["index".to_string()] } else { case.files() };
-        for file in files {
-            let file = if tabbed(&case.name) { format!("(tabs)/{file}") } else { file };
-            let routing = format!("{}{}", depth(&file), std_routing);
-            let params = if case.params.is_empty() { "()" } else { "(p)" };
-            write(
-                &app.join(format!("{file}.js")),
-                &format!(
-                    "{header}import {{ screen }} from '@oxy.so/bloom-language/router';\nimport {{ routeScreen }} from '{routing}';\n\n// `{}.{}`\nexport default screen(routeScreen({params} => {}));\n",
-                    table.enum_name,
-                    case.name,
-                    value_of(case)
-                ),
-            )?;
-        }
-    }
-    if !table.tabs.is_empty() {
-        write(
-            &app.join("(tabs)/_layout.js"),
-            &format!(
-                "{header}import {{ createElement }} from 'react';\nimport {{ View }} from 'react-native';\nimport {{ TabPagerBottomBar }} from '@oxy.so/bloom/tab-pager';\nimport {{ layout, TabView }} from '@oxy.so/bloom-language/router';\n\n// The tabs' pages (Bloom's tab pager), over the bar.\nconst Pages = layout(() => TabView());\n\nexport default function Tabs() {{\n  return createElement(View, {{ style: {{ flex: 1 }} }}, createElement(Pages), createElement(TabPagerBottomBar));\n}}\n"
-            ),
-        )?;
-    }
-    // The stack: the root (or the tabs), then every other route, sheets presented.
-    let mut stack = vec![if table.tabs.is_empty() { quote("index") } else { quote("(tabs)") }];
-    for case in &table.cases {
-        if case.name == table.root || tabbed(&case.name) {
-            continue;
-        }
-        for file in case.files() {
-            if table.sheets.contains(&case.name) {
-                stack.push(format!("Sheet({})", quote(&file)));
-            } else {
-                stack.push(quote(&file));
-            }
-        }
-    }
-    let routes: Vec<String> =
-        table.cases.iter().map(|c| format!("{}: [{}]", quote(&c.name), c.labels().join(", "))).collect();
-    Ok(format!(
-        "const table = {{ root: {}, routes: {{ {} }} }};\nregisterNavigation({{\n  ...table,\n  navigator: layout(() => Stack({})),\n  driver: expoDriver(table),\n}});\n",
-        quote(&table.root),
-        routes.join(", "),
-        stack.join(", ")
-    ))
-}
-
-/// The tab bar's glyph for a tab, and its filled shape when Bloom's set has one.
-fn tab_icons(tab: &Tab) -> (String, Option<String>) {
-    let icon = bloom_lang::bloomui::icon_component(&tab.icon);
-    let fill = bloom_lang::bloomui::selected_tab_glyph(&icon);
-    (icon, fill)
-}
-
-/// A Bloom build: the Bloom router's spec (`stdlib/Bloom/router.ts`'s `RouterSpec`) as a JS
-/// expression, and the icon components it names (each imported by the entry).
-pub fn router_spec(table: &Table) -> (Vec<String>, String) {
-    let mut icons = Vec::new();
-    let routes: Vec<String> =
-        table.cases.iter().map(|c| format!("{}: [{}]", quote(&c.name), c.labels().join(", "))).collect();
-    let read: Vec<String> = table
-        .cases
-        .iter()
-        .map(|c| {
-            let params = if c.params.is_empty() { "()" } else { "(p)" };
-            format!("    {}: {params} => {},", quote(&c.name), value_of(c))
-        })
-        .collect();
-    let sheets: Vec<String> = table.sheets.iter().map(|s| quote(s)).collect();
-    let tabs: Vec<String> = table
-        .tabs
-        .iter()
-        .map(|t| {
-            let (icon, fill) = tab_icons(t);
-            icons.push(icon.clone());
-            let active = match fill {
-                Some(f) => {
-                    icons.push(f.clone());
-                    format!(", activeIcon: {f}")
-                }
-                None => String::new(),
-            };
-            format!("    {{ route: {}, title: {}, icon: {icon}{active} }},", quote(&t.case), quote(&t.title))
-        })
-        .collect();
-    let tabs = if tabs.is_empty() { "[]".to_string() } else { format!("[\n{}\n  ]", tabs.join("\n")) };
-    (
-        icons,
-        format!(
-            "{{\n  root: {},\n  routes: {{ {} }},\n  sheets: [{}],\n  tabs: {tabs},\n  read: {{\n{}\n  }},\n}}",
-            quote(&table.root),
-            routes.join(", "),
-            sheets.join(", "),
-            read.join("\n")
-        ),
-    )
-}
-
-/// The tab pager's destinations (its pages and the bar's items).
-pub fn destinations(table: &Table) -> (Vec<String>, String) {
-    let mut icons = Vec::new();
-    let items: Vec<String> = table
-        .tabs
-        .iter()
-        .map(|t| {
-            let (icon, fill) = tab_icons(t);
-            icons.push(icon.clone());
-            let active = match &fill {
-                Some(f) => {
-                    icons.push(f.clone());
-                    format!(", activeIcon: {f}")
-                }
-                None => String::new(),
-            };
-            let name = if t.case == table.root { "index".to_string() } else { segment(&t.case) };
-            let href = if t.case == table.root { "/".to_string() } else { format!("/{}", segment(&t.case)) };
-            format!(
-                "  {{ name: {}, href: {}, label: {}, icon: {icon}{active}, page: true, bar: true }}",
-                quote(&name),
-                quote(&href),
-                quote(&t.title)
-            )
-        })
-        .collect();
-    (icons, format!("[\n{},\n]", items.join(",\n")))
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -731,10 +507,10 @@ public struct App: View {
         let table_json = dom_table(&table);
         assert!(table_json.contains("\"paths\":{\"details\":\"/@:username/details\"}"), "{table_json}");
         // The router's table does not read it: the build says so.
-        let why = super::table(&package).unwrap_err();
+        let why = super::read(&package, true).unwrap_err();
         assert!(why.contains("`Route.details` has a `@route`"), "{why}");
         // An app with none has no `paths`.
-        let plain = dom_table(&super::table(&self::package("plain", APP)).unwrap().unwrap());
+        let plain = dom_table(&super::read(&self::package("plain", APP), true).unwrap().unwrap());
         assert!(!plain.contains("paths"), "{plain}");
     }
 
@@ -745,9 +521,9 @@ public struct App: View {
         let package = package("redirect", &app);
         let json = dom_table(&routes(&package).unwrap().unwrap());
         assert!(json.contains("\"redirects\":{\"deck\":\"/\"}"), "{json}");
-        let why = super::table(&package).unwrap_err();
+        let why = super::read(&package, true).unwrap_err();
         assert!(why.contains("`Route.deck` has a `@redirect`"), "{why}");
-        let plain = dom_table(&super::table(&self::package("plain-redirect", APP)).unwrap().unwrap());
+        let plain = dom_table(&super::read(&self::package("plain-redirect", APP), true).unwrap().unwrap());
         assert!(!plain.contains("redirects"), "{plain}");
     }
 
@@ -775,54 +551,18 @@ public struct App: View {
             "Tab(route: Route.settings, title: \"Settings\", icon: \"settings\").badge(TabBadge.dot),",
         );
         let package = package("badged", &app);
-        let table = table(&package).unwrap().unwrap();
+        let table = read(&package, true).unwrap().unwrap();
         assert_eq!(table.tabs.iter().map(|t| t.icon.as_str()).collect::<Vec<_>>(), ["home", "settings"]);
     }
 
-    /// The routes enum is the router's route table: each case a file, its associated values
-    /// the route's typed parameters, the tabs a group, the sheets presented.
+    /// The routes enum is the router's route table: the root, the tabs, the sheets.
     #[test]
-    fn the_routes_enum_writes_the_route_files() {
+    fn the_routes_enum_is_the_table() {
         let package = package("routes", APP);
-        let table = table(&package).unwrap().unwrap();
+        let table = read(&package, true).unwrap().unwrap();
         assert_eq!(table.root, "feed");
         assert_eq!(table.sheets, ["compose"]);
         assert_eq!(table.tabs.len(), 2);
-        crate::expo::generate(&package).unwrap();
-        let app = package.build_dir().join("app");
-        let read = |p: &str| std::fs::read_to_string(app.join(p)).unwrap_or_else(|_| panic!("no app/{p}"));
-        assert!(read("(tabs)/index.js").contains("routeScreen(() => \"feed\")"));
-        assert!(read("(tabs)/settings.js").contains("routeScreen(() => \"settings\")"));
-        assert!(read("(tabs)/_layout.js").contains("TabView()"));
-        let post = read("post/[id]/[page].js");
-        assert!(
-            post.contains("({ tag: \"post\", \"id\": (p[\"id\"] ?? ''), \"page\": Number(p[\"page\"]) })"),
-            "{post}"
-        );
-        assert!(post.contains("from '../../../../std/Bloom/routing-expo'"), "{post}");
-        assert!(read("compose.js").contains("\"compose\""));
-        let root = read("_layout.js");
-        assert!(
-            root.contains(
-                "navigator: layout(() => Stack(\"(tabs)\", \"post/[id]/[page]\", Sheet(\"compose\")))"
-            ),
-            "{root}"
-        );
-        assert!(
-            root.contains(
-                "routes: { \"feed\": [], \"post\": [\"id\", \"page\"], \"settings\": [], \"compose\": [] }"
-            ),
-            "{root}"
-        );
-        assert!(root.contains("import { RiHomeLine } from '@oxy.so/bloom/icons/RiHomeLine'"), "{root}");
-        assert!(root.contains("name: \"settings\", href: \"/settings\", label: \"Settings\", icon: RiSettingsLine, page: true"), "{root}");
-        assert!(root.contains("TabPagerProvider"), "{root}");
-        // The tab bar's taps reach it through the gesture handler's root (Android drops them without).
-        assert!(root.contains("createElement(\n    GestureHandlerRootView,"), "{root}");
-        let index = std::fs::read_to_string(package.build_dir().join("index.js")).unwrap();
-        assert_eq!(index.lines().last(), Some("import 'expo-router/entry';"));
-        let app_json = std::fs::read_to_string(package.build_dir().join("app.json")).unwrap();
-        assert!(app_json.contains("\"scheme\": \"shop\""), "{app_json}");
         let _ = std::fs::remove_dir_all(&package.root);
     }
 
@@ -837,28 +577,12 @@ public struct App: View {
                 "      case .compose: Text(\"Compose\")\n      case .trendGraph: Text(\"Trends\")\n      case .search(let q): Text(q ?? \"\")\n      case .liveRoom(let id, let tab): Text(id)\n",
             );
         let package = package("kebab", &app);
-        let table = table(&package).unwrap().unwrap();
+        let table = read(&package, true).unwrap().unwrap();
         assert_eq!(segment("trendGraph"), "trend-graph");
         assert_eq!(segment("liveRoom"), "live-room");
         assert_eq!(segment("p"), "p");
-        crate::expo::generate(&package).unwrap();
-        let app_dir = package.build_dir().join("app");
-        let read =
-            |p: &str| std::fs::read_to_string(app_dir.join(p)).unwrap_or_else(|_| panic!("no app/{p}"));
-        assert!(read("trend-graph.js").contains("\"trendGraph\""));
-        // An Optional last value: a route file with it and one without.
-        assert!(read("search/[query].js").contains("({ tag: \"search\", \"query\": p[\"query\"] })"));
-        assert!(read("search.js").contains("({ tag: \"search\", \"query\": p[\"query\"] })"));
-        assert!(read("live-room/[id]/[tab].js").contains("\"tab\": p[\"tab\"]"));
-        assert!(read("live-room/[id].js").contains("\"id\": (p[\"id\"] ?? '')"));
-        let root = read("_layout.js");
-        assert!(
-            root.contains("\"trendGraph\": [], \"search\": [\"query?\"], \"liveRoom\": [\"id\", \"tab?\"]"),
-            "{root}"
-        );
-        assert!(root.contains("\"search/[query]\", \"search\""), "{root}");
-        let (_, spec) = router_spec(&table);
-        assert!(spec.contains("\"search\": [\"query?\"]"), "{spec}");
+        let json = dom_table(&table);
+        assert!(json.contains("\"trendGraph\""), "{json}");
         let _ = std::fs::remove_dir_all(&package.root);
     }
 
@@ -869,10 +593,10 @@ public struct App: View {
             "case .post(let id): Text(id)",
         );
         let package = package("unlabeled", &unlabeled);
-        let error = table(&package).unwrap_err();
+        let error = read(&package, true).unwrap_err();
         assert!(error.contains("`Route.post`'s associated values need labels"), "{error}");
         let package = self::package("icon", &APP.replace("icon: \"settings\"", "icon: \"noSuchGlyph\""));
-        let error = table(&package).unwrap_err();
+        let error = read(&package, true).unwrap_err();
         assert!(error.contains("\"noSuchGlyph\" is not an icon of Bloom's set"), "{error}");
     }
 }

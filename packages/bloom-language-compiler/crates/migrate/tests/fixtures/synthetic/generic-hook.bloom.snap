@@ -1,19 +1,2 @@
-// A generic TS hook's type argument: its declared result `CatalogSearch<T>` types the binding,
-// with `T` substituted, and the type is imported from the hook's module.
-
-import { useCatalogSearch } from "./catalog-search"
-import { type CatalogSearch } from "./catalog-search"
-
-private struct Song {
-  let id: String
-  let title: String
-}
-
-public struct SongResults: View {
-  let query: String
-  let search: CatalogSearch<Song> = useCatalogSearch(query)
-
-  var body: some View {
-    VStack { for song in search.results { Text(song.title).id(song.id) } }
-  }
-}
+refused
+0: bloomc:B0961: a TS hook needs React, which Bloom does not have

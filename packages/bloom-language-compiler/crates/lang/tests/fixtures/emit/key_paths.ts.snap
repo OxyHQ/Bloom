@@ -1,7 +1,5 @@
-// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
-import { c as $c } from "react/compiler-runtime";
-import { Button, Text, view } from "@oxy.so/bloom-language/core";
-import { useState } from "react";
+import { $signal, Button, Text, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 type $KeyPath<S, V> = { [K in keyof S]-?: S[K] extends V ? K : never }[keyof S] | readonly string[];
 function $keyPath<V>(value: unknown, key: string | readonly string[]): V {
   if (typeof key === "string") return (value as Record<string, V>)[key] as V;
@@ -61,44 +59,19 @@ export function identity(c: Counts): string {
 return c.id;
 }
 
-const $view0 = Button(Text("Likes"));
-export const PrivacyToggles = view(function PrivacyToggles() {
-"use no memo";
-const $ = $c(7);
-const [prefs, setPrefs] = useState<Prefs>(() => ({ hideLikes: false, hideReplies: false, name: "" }));
-const [counts, setCounts] = useState<Counts>(() => ({ likes: 0, title: "", id: "" }));
-let flip: (key: $KeyPath<Prefs, boolean>) => void;
-if ($[0] !== prefs) {
-flip = (key: $KeyPath<Prefs, boolean>): void => {
-setPrefs((prefs) => $keyPathSet(prefs, key, !($keyPath<boolean>(prefs, key))));
+export function PrivacyToggles(props: Record<string, never> = {}): Node {
+const [prefs, setPrefs] = $signal<Prefs>({ hideLikes: false, hideReplies: false, name: "" });
+const [counts, setCounts] = $signal<Counts>({ likes: 0, title: "", id: "" });
+const flip: (key: $KeyPath<Prefs, boolean>) => void = (key: $KeyPath<Prefs, boolean>): void => {
+setPrefs((prefs()) => $keyPathSet(prefs(), key, !($keyPath<boolean>(prefs(), key))));
 };
-$[0] = prefs;
-$[1] = flip;
-} else {
-flip = $[1];
-}
-let bump: (key: $KeyPath<Counts, number>) => void;
-if ($[2] !== counts) {
-bump = (key: $KeyPath<Counts, number>): void => {
-setCounts((counts) => $keyPathSet(counts, key, $keyPath<number>(counts, key) + (2)));
+const bump: (key: $KeyPath<Counts, number>) => void = (key: $KeyPath<Counts, number>): void => {
+setCounts((counts()) => $keyPathSet(counts(), key, $keyPath<number>(counts(), key) + (2)));
 };
-$[2] = counts;
-$[3] = bump;
-} else {
-bump = $[3];
-}
-let $t0;
-if ($[4] !== flip || $[5] !== bump) {
-$t0 = $view0.onPress(() => {
+const $view = m$onPress(Button(Text("Likes")), () => {
 flip("hideLikes");
 bump("likes");
 });
-$[4] = flip;
-$[5] = bump;
-$[6] = $t0;
-} else {
-$t0 = $[6];
+return $view;
 }
-return $t0;
-});
 

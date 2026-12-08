@@ -42,31 +42,8 @@ export interface Context {
   readonly palette?: Getter<string>;
   /** Ask the app palette for the button variant this view actually displays. */
   readonly buttonPaint?: (style: string, tone: string) => void;
-  /** The React host that mounted the view (`react.ts`, `/dom/react`), which draws its TS components. */
-  readonly react?: ReactHost;
   /** The environment values set above (`$provide`, `environment.ts`), by name. */
   readonly env?: ReadonlyMap<string, Value<unknown>>;
-}
-
-/** What a React host does for the DOM views it mounted: their TS components, through portals. */
-export interface ReactHost {
-  /** A TSX child supplied to a compiled View parameter. The standalone renderer has no React peer. */
-  readonly element?: (
-    child: unknown,
-  ) => { component: unknown; props: Record<string, unknown> } | undefined;
-  /** Draws `component` with `props` into `target`; returns its update and its removal. */
-  portal(
-    target: Element,
-    component: unknown,
-    props: Record<string, unknown>,
-  ): {
-    update(props: Record<string, unknown>): void;
-    remove(): void;
-  };
-  /** A React element that holds DOM nodes (a Bloom view given to a TS component). */
-  slot(build: () => unknown): unknown;
-  /** The React component that mounts a DOM view with TS hooks, which it runs (`$hooked`). */
-  view(view: (props: never) => unknown): unknown;
 }
 
 interface SignalState {

@@ -301,18 +301,3 @@ fn node_densities(set: &str) -> &'static [&'static str] {
         .and_then(|kind| NODES.iter().find(|node| node.kind == kind))
         .map_or(&[], |node| node.densities)
 }
-
-#[cfg(test)]
-mod tests {
-    /// Every token set the language's TS unions with `boolean` is one bloomc takes a `Bool` for.
-    #[test]
-    fn bool_sets_follow_the_tokens() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../bloom-language/src/tokens.ts");
-        let source = std::fs::read_to_string(path).expect("the language's tokens.ts");
-        for line in source.lines() {
-            let Some(rest) = line.split(" = boolean | (typeof ENUMS.").nth(1) else { continue };
-            let set = rest.split(')').next().expect("a set name");
-            assert!(super::takes_bool(set), "`{set}` takes a boolean in tokens.ts: add it to BOOL_SETS");
-        }
-    }
-}

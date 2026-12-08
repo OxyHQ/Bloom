@@ -1,47 +1,24 @@
-// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
-import { c as $c } from "react/compiler-runtime";
-import { Button, Text, VStack, view } from "@oxy.so/bloom-language/core";
-import { useState } from "react";
+import { $r, $signal, Button, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 
-const $log = (): number => {
-return 1 + 1;
-};
-const $view0 = Button(Text("Save"));
-const $view1 = Button(Text("Bump"));
-const $view2 = Button(Text("Log"));
-export const Saver = view(function Saver() {
-"use no memo";
-const $ = $c(4);
-const [status, setStatus] = useState<string>("ready");
-const [count, setCount] = useState<number>(0);
-let save: () => void;
-let bump: () => void;
-if ($[0] === Symbol.for("react.memo_cache_sentinel")) {
-save = (): void => {
+export function Saver(props: Record<string, never> = {}): Node {
+const [status, setStatus] = $signal<string>("ready");
+const [count, setCount] = $signal<number>(0);
+const save: () => void = (): void => {
 void (async () => {
 setStatus("saved");
 })();
 };
-bump = (): void => {
+const bump: () => void = (): void => {
 const apply = () => {
-setCount((count) => count + (1));
+setCount(count() + (1));
 };
 apply();
 };
-$[0] = save;
-$[1] = bump;
-} else {
-save = $[0];
-bump = $[1];
+const log: () => number = (): number => {
+return 1 + 1;
+};
+const $view = VStack(Text($r(() => status())), m$onPress(Button(Text("Save")), () => save()), m$onPress(Button(Text("Bump")), () => bump()), m$onPress(Button(Text("Log")), () => log()));
+return $view;
 }
-let $t0;
-if ($[2] !== status) {
-$t0 = VStack(Text(status), $view0.onPress(() => save()), $view1.onPress(() => bump()), $view2.onPress(() => $log()));
-$[2] = status;
-$[3] = $t0;
-} else {
-$t0 = $[3];
-}
-return $t0;
-});
 

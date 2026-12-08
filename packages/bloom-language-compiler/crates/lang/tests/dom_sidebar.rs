@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use bloom_lang::{Options, Renderer, compile};
+use bloom_lang::{Options, compile};
 
 const SIDEBAR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../bloom-ui/Sources/Sidebar");
 
@@ -29,8 +29,7 @@ fn package(file: &str) -> PathBuf {
 fn compiled(file: &str) -> bloom_lang::Output {
     let path = package(file).join("Sources/Sidebar").join(file);
     let source = std::fs::read_to_string(&path).unwrap();
-    let options =
-        Options { renderer: Renderer::Dom, platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     std::thread::Builder::new()
         .stack_size(16 * 1024 * 1024)
         .spawn(move || compile(&source, &path.to_string_lossy(), &options))

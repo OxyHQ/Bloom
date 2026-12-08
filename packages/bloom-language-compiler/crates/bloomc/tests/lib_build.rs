@@ -375,14 +375,14 @@ fn an_observable_class_in_a_library_brings_its_own_store() {
             ),
         ],
     );
-    for renderer in ["react", "dom"] {
+    for renderer in ["dom"] {
         for emit in ["js", "ts"] {
             let out =
                 Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("lib-observable-{renderer}-{emit}"));
             let _ = std::fs::remove_dir_all(&out);
             let run = Command::new(env!("CARGO_BIN_EXE_bloomc"))
                 .args(["build", &package.to_string_lossy(), "--out", &out.to_string_lossy(), "--lib"])
-                .args(["--renderer", renderer, "--emit", emit])
+                .args(["--emit", emit])
                 .output()
                 .expect("bloomc runs");
             assert!(run.status.success(), "{renderer} {emit}: {}", String::from_utf8_lossy(&run.stderr));

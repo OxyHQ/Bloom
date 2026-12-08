@@ -1,7 +1,5 @@
-// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
-import { c as $c } from "react/compiler-runtime";
-import { Text, VStack, useLiveState, view } from "@oxy.so/bloom-language/core";
-import { useEffect, useRef, useState } from "react";
+import { $onChange, $r, $signal, $task, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 
 interface Account {
   readonly id: string;
@@ -15,92 +13,44 @@ async function fetchPosts(id: string): Promise<readonly string[]> {
 return [id];
 }
 
-const $view0 = Text("x");
-const ProfileScreen = view(function ProfileScreen() {
-"use no memo";
-const $ = $c(12);
-const [user, setUser, user$live] = useLiveState<Account | undefined>(undefined);
-const [posts, setPosts, posts$live] = useLiveState<readonly string[]>(() => []);
-const [chosen, setChosen, chosen$live] = useLiveState<string>("posts");
-const [count, setCount] = useState<number>(0);
-let readPosts: (fresh: boolean) => Promise<void>;
-if ($[0] !== user || $[1] !== chosen || $[2] !== posts) {
-readPosts = async (fresh: boolean): Promise<void> => {
-const $t0 = user$live.current;
-if (!($t0 != null)) {
+function ProfileScreen(props: Record<string, never> = {}): Node {
+const [user, setUser] = $signal<Account | undefined>(undefined);
+const [posts, setPosts] = $signal<readonly string[]>([]);
+const [chosen, setChosen] = $signal<string>("posts");
+const [count, setCount] = $signal<number>(0);
+const readPosts: (fresh: boolean) => Promise<void> = async (fresh: boolean): Promise<void> => {
+if (!(user() != null)) {
 return;
 }
-const got = await (fetchPosts($t0.id + chosen$live.current));
-setPosts((posts) => fresh ? got : ([...posts, ...got]));
-setCount((count) => count + (1));
+const got = await (fetchPosts(user().id + chosen()));
+setPosts(fresh ? got : ([...posts(), ...got]));
+setCount(count() + (1));
 };
-$[0] = user;
-$[1] = chosen;
-$[2] = posts;
-$[3] = readPosts;
-} else {
-readPosts = $[3];
-}
-let readProfile: () => Promise<void>;
-let select: (key: string) => void;
-if ($[4] !== readPosts) {
-readProfile = async (): Promise<void> => {
+const readProfile: () => Promise<void> = async (): Promise<void> => {
 const found = await (fetchAccount());
 setUser(found);
 await (readPosts(true));
 };
-select = (key: string): void => {
+const select: (key: string) => void = (key: string): void => {
 setChosen(key);
 void (async () => {
 await (readPosts(true));
 })();
 };
-$[4] = readPosts;
-$[5] = readProfile;
-$[6] = select;
-} else {
-readProfile = $[5];
-select = $[6];
-}
-useEffect(() => {
-const $controller = new AbortController();
-const $signal = $controller.signal;
-void (async () => {
+const $view = VStack(Text($r(() => `${posts().length}`)), m$onPress(Text("x"), () => select("media")));
+$task(async ($signal: AbortSignal) => {
 await (readProfile());
-})();
-return () => $controller.abort();
-}, []);
-useEffect(() => {
-const $controller = new AbortController();
-const $signal = $controller.signal;
-void (async () => {
-const $t1 = user$live.current;
-if ($t1 != null) {
-setPosts(await (fetchPosts($t1.id)));
-}
-})();
-return () => $controller.abort();
-}, [chosen]);
-const $t2 = useRef<number>(count);
-useEffect(() => {
-const $t3 = $t2.current;
-if ($t3 === count) return;
-$t2.current = count;
-{
-void (async () => {
-setPosts(await (fetchPosts(chosen$live.current)));
-})();
-}
-}, [count]);
-let $t4;
-if ($[9] !== posts || $[10] !== select) {
-$t4 = VStack(Text(`${posts.length}`), ($[7] !== select ? ($[7] = select, $[8] = $view0.onPress(() => select("media"))) : $[8]));
-$[9] = posts;
-$[10] = select;
-$[11] = $t4;
-} else {
-$t4 = $[11];
-}
-return $t4;
 });
+$task(async ($signal: AbortSignal) => {
+if (user() != null) {
+setPosts(await (fetchPosts(user().id)));
+}
+}, () => [chosen()]);
+$onChange<number>(() => count(), ($a: number, $b: number) => $a === $b, ($old: number, $new: number) => {
+void (async () => {
+setPosts(await (fetchPosts(chosen())));
+})();
+});
+return $view;
+}
 

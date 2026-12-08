@@ -33,9 +33,9 @@ fn standalone_app_builds_a_dom_entry_point_without_installing_a_host() {
     for path in ["node_modules", "package.json", ".bloom/build/package.json", ".bloom/build/node_modules"] {
         assert!(!app.join(path).exists(), "{path} leaked into the standalone build");
     }
-    let invalid = bloom(&app, &["build", "web", "--with-expo", "--renderer", "dom"]);
+    let invalid = bloom(&app, &["build", "web", "--renderer", "react"]);
     assert!(!invalid.status.success());
-    assert!(String::from_utf8_lossy(&invalid.stderr).contains("cannot be combined"));
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("only renderer"));
     fs::remove_dir_all(dir).unwrap();
 }
 

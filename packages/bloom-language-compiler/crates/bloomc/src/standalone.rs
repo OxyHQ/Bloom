@@ -173,7 +173,7 @@ fn gradle() -> String {
 
 fn android(package: &Package, dir: &Path, dist: &Path, mode: &Mode) -> Result<PathBuf, String> {
     let release = mode.release || mode.store;
-    let key = if release { Some(crate::android::release_key(package)?) } else { None };
+    let key = if release { Some(crate::signing::release_key(package)?) } else { None };
     let invoke = |args: &[&str]| {
         let program = gradle();
         let mut command = Command::new(&program);
@@ -190,7 +190,7 @@ fn android(package: &Package, dir: &Path, dist: &Path, mode: &Mode) -> Result<Pa
         if status.success() { Ok(()) } else { Err(format!("{program} {} failed ({status})", args.join(" "))) }
     };
     if mode.store {
-        return crate::android::store_release(package, dir, |task, abis, splits| {
+        return crate::signing::store_release(package, dir, |task, abis, splits| {
             invoke(&[&format!(":app:{task}"), &format!("-PbloomArchitectures={abis}"), splits])
         });
     }
@@ -512,7 +512,6 @@ pub(crate) fn dev(package: &Package, mode: &Mode) -> Result<bool, String> {
     let id = application_id(package);
     let dev_mode = Mode {
         release: false,
-        with_expo: false,
         generate: false,
         store: false,
         dev: true,

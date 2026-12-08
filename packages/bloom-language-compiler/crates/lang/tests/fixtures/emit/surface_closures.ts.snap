@@ -1,7 +1,5 @@
-// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
-import { c as $c } from "react/compiler-runtime";
-import { Button, Text, VStack, defineEnvironment, environmentValues, inlineView, useEnvironment, view } from "@oxy.so/bloom-language/core";
-import type { Child } from "@oxy.so/bloom-language";
+import { $env, $r, $switch, Button, Text, VStack, defineEnvironment, environmentValues, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 
 function row(action: () => void, label: () => string): string {
 return label();
@@ -13,59 +11,35 @@ const $fn2 = () => "Go";
 export interface PaneProps {
   readonly onTap: () => Promise<void>;
 }
-export const Pane = view(function Pane(props: PaneProps) {
-"use no memo";
-const $ = $c(3);
-const { onTap } = props;
-const disabled = useEnvironment(environmentValues.disabled);
-let $t0;
-if ($[0] !== disabled || $[1] !== onTap) {
-$t0 = VStack(Text(row($fn0, $fn2)), Button(Text(disabled ? "Off" : "On")).onPress(() => void (async () => {
-await (onTap());
+export function Pane(props: PaneProps): Node {
+const disabled = $env(environmentValues.disabled);
+const $view = VStack(Text(row($fn0, $fn2)), m$onPress(Button(Text($r(() => disabled() ? "Off" : "On"))), () => void (async () => {
+await (props.onTap());
 })()));
-$[0] = disabled;
-$[1] = onTap;
-$[2] = $t0;
-} else {
-$t0 = $[2];
+return $view;
 }
-return $t0;
-});
 
 export type Session = "signedOut" | "signedIn";
 
 export const session = (defineEnvironment("session", "signedOut") as import("@oxy.so/bloom-language").EnvironmentKey<Session>);
 
 const $env_session = session;
-const $view0 = Text("Sign in");
-const $view1 = Text("Welcome");
-export const Account = view(function Account() {
-"use no memo";
-const $ = $c(2);
-const session = useEnvironment($env_session);
-let $t1;
-if ($[0] !== session) {
-$t1 = ((session === "signedOut") ? $view0 : $view1);
-$[0] = session;
-$[1] = $t1;
-} else {
-$t1 = $[1];
+export function Account(props: Record<string, never> = {}): Node {
+const session = $env($env_session);
+const $view = $switch(() => (session() === "signedOut") ? 0 : (session() === "signedIn") ? 1 : 2, [() => Text("Sign in"), () => Text("Welcome")]);
+return $view;
 }
-return $t1;
-});
 
 export interface SectionProps {
   readonly title: string;
-  readonly rows: () => Child;
+  readonly rows: () => Node;
 }
-export const Section = inlineView(function Section(props: SectionProps) {
-"use no memo";
-const { title, rows } = props;
-return VStack(Text(title), rows());
-});
+export function Section(props: SectionProps): Node {
+const $view = VStack(Text($r(() => props.title)), $r(() => props.rows()));
+return $view;
+}
 
-const $view2 = Text("First");
-function names(xs: readonly string[]): Child {
-return Section({ title: "Names", rows: (): Child => [$view2, xs.map((x) => Text(x))] });
+function names(xs: readonly string[]): Node {
+return Section({ title: "Names", rows: (): Node => [Text("First"), xs.map((x) => Text(x))] });
 }
 

@@ -1,18 +1,13 @@
-//! The DOM renderer's runtime (ADR 0004). It is `@oxy.so/bloom-language`'s, published at
-//! [`MODULE`] (`src/dom/`), and what the modules bloomc emits with `--renderer dom` import; Bloom's
-//! glyphs are [`GLYPHS`], and the React interop host `@oxy.so/bloom-language/dom/react`.
+//! The DOM renderer's runtime (ADR 0004): `runtime/web/src`, which the modules bloomc emits import
+//! from [`MODULE`]; Bloom's glyphs are [`GLYPHS`].
 //!
-//! The compiler also embeds a copy, read from the language's source at build time: `bloom build
-//! web --renderer dom` writes it beside the compiled modules (`.bloom/build-dom/.bloom/dom/`) and
-//! bundles that copy, so a standalone build needs no install and always draws with the runtime of
-//! the compiler that emitted it. An app that bundles the modules itself (Metro) resolves the
-//! published package, pinned to this compiler's release (`bloomc::expo::RUNTIME`).
+//! The compiler embeds it, read from the runtime's source at build time: `bloom build web` writes it
+//! beside the compiled modules (`.bloom/build-dom/.bloom/dom/`) and bundles that copy, so a build
+//! needs no install and always draws with the runtime of the compiler that emitted it.
 
 use std::path::{Path, PathBuf};
 
-/// The `@oxy.so/bloom-language` release this compiler emits for, the one that publishes the runtime
-/// it imports: an app that bundles the modules itself (Metro) must resolve this version
-/// (`bloomc`'s `expo::RUNTIME` pins it, and its test keeps it equal to the language's version).
+/// The `@oxy.so/bloom-language` release that publishes this runtime (`runtime/web/package.json`).
 pub const LANGUAGE_VERSION: &str = "2.15.0";
 
 /// Where emitted modules import the runtime from.
@@ -21,13 +16,6 @@ pub const MODULE: &str = "@oxy.so/bloom-language/dom";
 /// Where emitted modules import Bloom's glyphs from, one export each (`Icon(.edit)`'s
 /// `RiEditLine`), never the React components `@oxy.so/bloom/icons/<Name>` are.
 pub const GLYPHS: &str = "@oxy.so/bloom-language/dom/glyphs";
-
-/// The React interop host (`BloomDomHost`), the migration's temporary bridge: what a module
-/// compiled with [`crate::Options::react_exports`] wraps its exported views with.
-pub const REACT: &str = "@oxy.so/bloom-language/dom/react";
-
-/// The names emitted modules import from [`REACT`] rather than [`MODULE`].
-pub const REACT_NAMES: &[&str] = &["$reactView"];
 
 /// The development tools (`bloom dev web`): what a module compiled with [`crate::Options::devtools`]
 /// imports its `$dev…` names from. Only `bloom dev web` serves it (the compiler's own `dev.ts`); a

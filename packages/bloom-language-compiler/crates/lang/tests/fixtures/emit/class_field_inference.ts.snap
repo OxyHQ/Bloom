@@ -1,4 +1,4 @@
-import { Observable } from "@oxy.so/bloom-language/core";
+import { Observable } from "@oxy.so/bloom-language/dom";
 
 function seed(): readonly string[] {
 return ["a"];

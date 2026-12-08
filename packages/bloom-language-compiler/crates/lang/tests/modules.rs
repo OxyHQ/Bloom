@@ -468,62 +468,8 @@ fn platform_files_are_alternatives_not_siblings() {
     assert!(out.code.contains("import { NotificationsList } from \"./NotificationsList\";"), "{}", out.code);
 }
 
-#[test]
-fn a_class_is_imported_with_its_init() {
-    // M9: a reference held in `@State` is often a class of another file; `Box(0)` is its
-    // `init` (`Box$$init`), imported as a value beside the type.
-    let root = package(
-        "class-init",
-        &[
-            ("Package.bloom", MANIFEST),
-            (
-                "Sources/Feed/Box.bloom",
-                "public final class Box<T> {\n  public var value: T\n  public init(_ value: T) { self.value = value }\n}\n",
-            ),
-            (
-                "Sources/Feed/Ticker.bloom",
-                "public struct Ticker: View {\n  @State private var timer = Box(0)\n  var body: some View {\n    Button(Text(\"Tick\")).onPress { timer.value += 1 }\n  }\n}\n",
-            ),
-        ],
-    );
-    let out = build(&root, "Sources/Feed/Ticker.bloom", &Options::default());
-    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
-    assert!(out.code.contains("import { type Box, Box$$init } from \"./Box.bloom\";"), "{}", out.code);
-    assert!(out.code.contains("useState<Box<number>>(() => Box$$init(0))"), "{}", out.code);
-}
-
 fn app(imports: &str) -> String {
     format!("{imports}\n\npublic view Home {{\n  body {{\n    Lines()\n  }}\n}}\n")
-}
-
-#[test]
-fn internal_is_the_module_and_private_the_file() {
-    let root = package(
-        "access",
-        &[
-            ("Package.bloom", MANIFEST),
-            ("Sources/Feed/Line.bloom", INTERNAL_ROW),
-            ("Sources/Feed/Rows.bloom", USES_ROW),
-        ],
-    );
-    let out = build(&root, "Sources/Feed/Rows.bloom", &Options::default());
-    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
-    assert!(out.code.contains("import { Line } from \"./Line.bloom\";"), "{}", out.code);
-    let row = build(&root, "Sources/Feed/Line.bloom", &Options::default());
-    assert!(
-        row.code.contains("export const Line"),
-        "an internal item is exported for its module: {}",
-        row.code
-    );
-
-    std::fs::write(root.join("Sources/Feed/Line.bloom"), format!("private {INTERNAL_ROW}")).unwrap();
-    let out = build(&root, "Sources/Feed/Rows.bloom", &Options::default());
-    assert_eq!(codes(&out), ["B0804"], "{:?}", out.diagnostics);
-    assert!(
-        out.diagnostics[0].message.contains("private to Sources/Feed/Line.bloom"),
-        "{}",
-        out.diagnostics[0].message
-    );
 }
 
 #[test]
@@ -762,33 +708,6 @@ fn a_nested_type_is_named_by_its_path_across_files_and_self_is_implicit() {
     let [old] = app.warnings.as_slice() else { panic!("one warning: {:?}", app.warnings) };
     assert_eq!(old.code, "B0951");
     assert_eq!(old.fix.as_ref().map(|(_, text)| text.as_str()), Some("Locale.HourCycle"));
-}
-
-/// A TS type that names a `.bloom` module's own type (`import type { ZzMenuActions } from
-/// './Menu.bloom'`, through its `.d.bloom.ts`) is that Bloom type, so a TS hook's function of it
-/// fits a Bloom parameter of it (lang-mention-17: Mention's useTrendItemMenu and TrendItemRow).
-#[test]
-fn a_ts_type_naming_a_bloom_type_is_that_type() {
-    let root = package(
-        "ts-names-bloom",
-        &[
-            (
-                "Menu.bloom",
-                "public struct ZzMenuActions {\n  let onHide: () -> Unit\n}\n\npublic struct ZzRow: View {\n  let title: String\n  var actions: ((String) -> ZzMenuActions)? = none\n\n  var body: some View { Text(title) }\n}\n",
-            ),
-            ("Menu.d.bloom.ts", "export interface ZzMenuActions {\n  readonly onHide: () => void;\n}\n"),
-            (
-                "useZzMenu.ts",
-                "import type { ZzMenuActions } from './Menu.bloom';\n\nexport function useZzMenu(): (title: string) => ZzMenuActions {\n  return () => ({ onHide: () => undefined });\n}\n",
-            ),
-            (
-                "use.bloom",
-                "import { ZzRow } from \"./Menu.bloom\"\nimport { useZzMenu } from \"./useZzMenu\"\n\npublic struct ZzList: View {\n  let menu = useZzMenu()\n\n  var body: some View { ZzRow(title: \"a\", actions: menu) }\n}\n",
-            ),
-        ],
-    );
-    let out = build(&root, "use.bloom", &Options::default());
-    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
 }
 
 /// A protocol extension across files and modules: the protocol in one file, its extension in

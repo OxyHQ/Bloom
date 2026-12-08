@@ -12,7 +12,7 @@
 
 use bloom_lang::package::{self, TargetKind, split_npm_spec};
 
-use crate::expo::write_manifests;
+use crate::deps::write_manifests;
 use crate::platform::run_in;
 use crate::project::{CheckOptions, Package, check_modules, write};
 

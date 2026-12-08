@@ -1,7 +1,6 @@
-// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
-import { c as $c } from "react/compiler-runtime";
-import { Text, VStack, view } from "@oxy.so/bloom-language/core";
 import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
+import { $derive, $r, Text, VStack, m$corner, m$frame, m$padding } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 
 export type Tone = "calm" | "loud";
 
@@ -24,46 +23,12 @@ export interface InsetProps {
   readonly card: boolean;
   readonly gutter: "sm" | "md" | "lg";
 }
-export const Inset = view(function Inset(props: InsetProps) {
-"use no memo";
-const $ = $c(12);
-const { card, gutter } = props;
-let inset: "md" | "sm" | "lg";
-if ($[0] !== card || $[1] !== gutter) {
-inset = card ? "md" : gutter;
-$[0] = card;
-$[1] = gutter;
-$[2] = inset;
-} else {
-inset = $[2];
+export function Inset(props: InsetProps): Node {
+const inset = $derive(() => props.card ? "md" : props.gutter);
+const side = $derive(() => props.card ? "96" : "48");
+const corner = $derive(() => props.card ? "10" : "lg");
+const label = $derive(() => props.card ? "card" : "row");
+const $view = VStack(m$corner(m$frame(m$padding(Text($r(() => label() + "!")), "leading", $r(() => inset())), $r(() => ({ width: side(), height: side() }))), $r(() => corner())), Text($r(() => `${$characterCount(label())}`)));
+return $view;
 }
-let side: "96" | "48";
-let corner: "10" | "lg";
-let label: "card" | "row";
-if ($[3] !== card) {
-side = card ? "96" : "48";
-corner = card ? "10" : "lg";
-label = card ? "card" : "row";
-$[3] = card;
-$[4] = side;
-$[5] = corner;
-$[6] = label;
-} else {
-side = $[4];
-corner = $[5];
-label = $[6];
-}
-let $t0;
-if ($[7] !== label || $[8] !== inset || $[9] !== side || $[10] !== corner) {
-$t0 = VStack(Text(label + "!").padding("leading", inset).frame({ width: side, height: side }).corner(corner), Text(`${$characterCount(label)}`));
-$[7] = label;
-$[8] = inset;
-$[9] = side;
-$[10] = corner;
-$[11] = $t0;
-} else {
-$t0 = $[11];
-}
-return $t0;
-});
 

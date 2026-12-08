@@ -1,7 +1,5 @@
-// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
-import { c as $c } from "react/compiler-runtime";
-import { Button, Text, view } from "@oxy.so/bloom-language/core";
-import { useState } from "react";
+import { $signal, Button, Text, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 function $appendAll<T>(items: T[], more: readonly T[]): void {
   for (const item of more) items.push(item);
 }
@@ -189,37 +187,26 @@ bags[$t6] = { ...bags[$t6]!, items: ($mutated(bags[1]!.items, ($copy) => $copy.p
 return [c, bags[1]!] as const;
 }
 
-const $view0 = Button(Text("Add"));
-const Basket = view(function Basket() {
-"use no memo";
-const $ = $c(3);
-const [items, setItems] = useState<readonly number[]>(() => []);
-const [counts, setCounts] = useState<Readonly<Record<string, number>>>(() => ({}));
-let $t8;
-if ($[0] !== items || $[1] !== counts) {
-$t8 = $view0.onPress(() => {
-const $t7 = items.length;
-setItems((items) => $mutated(items, ($copy) => $copy.push($t7)));
-setItems((items) => $mutated(items, ($copy) => $swapAt($copy, 0, 1)));
-setCounts((counts) => $mutated(counts, ($copy) => $removeAll($copy)));
+function Basket(props: Record<string, never> = {}): Node {
+const [items, setItems] = $signal<readonly number[]>([]);
+const [counts, setCounts] = $signal<Readonly<Record<string, number>>>({});
+const $view = m$onPress(Button(Text("Add")), () => {
+const $t7 = items().length;
+setItems($mutated(items(), ($copy) => $copy.push($t7)));
+setItems($mutated(items(), ($copy) => $swapAt($copy, 0, 1)));
+setCounts($mutated(counts(), ($copy) => $removeAll($copy)));
 });
-$[0] = items;
-$[1] = counts;
-$[2] = $t8;
-} else {
-$t8 = $[2];
+return $view;
 }
-return $t8;
-});
 
 export function escapes(ys: readonly number[]): readonly (readonly number[])[] {
 let xs: number[] = [...ys];
-const $t9 = 0;
-xs[$t9] = xs[$t9]! + (1);
+const $t8 = 0;
+xs[$t8] = xs[$t8]! + (1);
 let g: (readonly number[])[] = [[...xs]];
+const $t9 = 0;
 const $t10 = 0;
-const $t11 = 0;
-g[$t10] = $at(g[$t10]!, $t11, 2);
+g[$t9] = $at(g[$t9]!, $t10, 2);
 const f = () => [...xs];
 return [[...xs], f(), g[0]!];
 }
@@ -230,7 +217,7 @@ return n;
 }
 
 function fill(xs: number[], v: number): number[] {
-for (let i = 0, $t12 = xs.length; i < $t12; i++) {
+for (let i = 0, $t11 = xs.length; i < $t11; i++) {
 xs[i] = v;
 }
 xs.push(v);
@@ -258,28 +245,28 @@ return [[...xs], xs];
 
 export function inouts(): readonly [readonly number[], number, number, number, readonly number[], readonly number[]] {
 let xs: number[] = [1, 2, 3];
-const $t13 = fill(xs, 7);
-xs = $t13;
-const $t14 = takeLast(xs);
-xs = $t14[1];
-const last = $t14[0];
+const $t12 = fill(xs, 7);
+xs = $t12;
+const $t13 = takeLast(xs);
+xs = $t13[1];
+const last = $t13[0];
 let n = 1;
+const $t14 = bump(n);
+n = $t14;
 const $t15 = bump(n);
 n = $t15;
-const $t16 = bump(n);
-n = $t16;
 let a = 1;
 let b = 2;
-const $t17 = swapped(a, b);
-a = $t17[0];
-b = $t17[1];
+const $t16 = swapped(a, b);
+a = $t16[0];
+b = $t16[1];
 let bag: Bag = { items: [5] };
-const $t18 = fill([...bag.items], 9);
-bag = { ...bag, items: ($t18 as number[]) };
+const $t17 = fill([...bag.items], 9);
+bag = { ...bag, items: ($t17 as number[]) };
 let ys: number[] = [4];
-const $t19 = echo(ys);
-ys = $t19[1];
-const echoed = $t19[0];
+const $t18 = echo(ys);
+ys = $t18[1];
+const echoed = $t18[0];
 ys.push(1);
 return [[...xs], last, n, (a * 10) + b, bag.items, [...echoed, ...ys]] as const;
 }

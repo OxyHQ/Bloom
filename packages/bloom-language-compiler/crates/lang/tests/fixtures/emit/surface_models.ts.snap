@@ -1,7 +1,5 @@
-// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
-import { c as $c } from "react/compiler-runtime";
-import { Button, HStack, Observable, Text, VStack, useObserved, view } from "@oxy.so/bloom-language/core";
-import { useEffect, useState } from "react";
+import { $effect, $observed, $r, $signal, $switch, Button, HStack, Observable, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 function $at<T>(items: readonly T[], at: number, item: T): readonly T[] {
   const out = items.slice();
   out[at] = item;
@@ -56,59 +54,31 @@ function Counter$bump(self: Counter): void {
 self.count = self.count + (1);
 }
 
-const $fields0 = ["isLoading", "posts", "source"] as const;
-const $view1 = Text("Loading");
-const $view2 = Button(Text("Like"));
-export const FeedScreen = view(function FeedScreen() {
-"use no memo";
-const $ = $c(4);
-const [model, setModel] = useState<FeedModel>(() => FeedModel$$init("home"));
-const $t0 = useObserved(model, $fields0);
-useEffect(() => {
-FeedModel$load(model);
-}, []);
-let $t2;
-if ($[0] !== model.isLoading || $[1] !== model.posts || $[2] !== $t0) {
-$t2 = VStack((model.isLoading) ? $view1 : null, Text(`${model.posts.length} posts`), $view2.onPress(() => {
-const $t1 = model.posts[0];
-if ($t1 != null) {
-FeedModel$like(model, $t1);
+export function FeedScreen(props: Record<string, never> = {}): Node {
+const [model, setModel] = $signal<FeedModel>(FeedModel$$init("home"));
+const model$observed = $observed(() => model(), ["isLoading", "posts", "source"]);
+$effect(() => {
+FeedModel$load(model$observed());
+}, () => []);
+const $view = VStack($switch(() => (model$observed().isLoading) ? 0 : 1, [() => Text("Loading")]), Text($r(() => `${model$observed().posts.length} posts`)), m$onPress(Button(Text("Like")), () => {
+const $t0 = model$observed().posts[0];
+if ($t0 != null) {
+FeedModel$like(model$observed(), $t0);
 }
 }));
-$[0] = model.isLoading;
-$[1] = model.posts;
-$[2] = $t0;
-$[3] = $t2;
-} else {
-$t2 = $[3];
+return $view;
 }
-return $t2;
-});
 
-const $fields3 = ["filter", "posts"] as const;
-const $view4 = Button(Text("Clear"));
-const $view5 = Text("Nothing yet");
 export interface FilterBarProps {
   readonly model: FeedModel;
 }
-export const FilterBar = view(function FilterBar(props: FilterBarProps) {
-"use no memo";
-const $ = $c(3);
-const { model } = props;
-const $t3 = useObserved(model, $fields3);
-let $t4;
-if ($[0] !== model.filter || $[1] !== $t3) {
-$t4 = HStack(Text(model.filter), $view4.onPress(() => {
-model.$set("filter", "");
-}), (FeedModel$isEmpty(model)) ? $view5 : null);
-$[0] = model.filter;
-$[1] = $t3;
-$[2] = $t4;
-} else {
-$t4 = $[2];
+export function FilterBar(props: FilterBarProps): Node {
+const model$observed = $observed(() => props.model, ["filter", "posts"]);
+const $view = HStack(Text($r(() => model$observed().filter)), m$onPress(Button(Text("Clear")), () => {
+model$observed().$set("filter", "");
+}), $switch(() => (FeedModel$isEmpty(model$observed())) ? 0 : 1, [() => Text("Nothing yet")]));
+return $view;
 }
-return $t4;
-});
 
 export function tally(): number {
 const counter = new Counter();

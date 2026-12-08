@@ -3,14 +3,12 @@ import { presentSheet } from "@/sheet";
 import { loadAuthor } from "@/author";
 import { title } from "@/author";
 
-const $view0 = Text("Details");
-const $view1 = Text("Summary");
 export async function open(detailed: boolean): Promise<void> {
 await (presentSheet((surface: Parameters<(Parameters<typeof presentSheet>[0])>[0]) => {
 if (detailed) {
-return toElement($view0);
+return toElement(Text("Details"));
 }
-return toElement($view1);
+return toElement(Text("Summary"));
 }));
 }
 

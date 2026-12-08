@@ -228,10 +228,6 @@
         "platforms": {
           "$ref": "#/definitions/platforms",
           "description": "The platforms the app builds for and their minimums; by default all three. Said here or at the top, not both."
-        },
-        "reactNativeFromSource": {
-          "type": "boolean",
-          "description": "React Native's Android libraries built from the installed react-native (a hybrid app)."
         }
       }
     }

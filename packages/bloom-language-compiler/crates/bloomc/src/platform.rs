@@ -9,11 +9,9 @@ use crate::project::{CheckOptions, Package};
 /// How a build runs.
 pub struct Mode {
     pub release: bool,
-    /// Android through Expo's prebuild and modules (`--with-expo`), not Bloom's own project.
-    pub with_expo: bool,
     /// Write the native project and stop, without building it (`--generate`).
     pub generate: bool,
-    /// A store release (`--store`): the AAB and one APK per ABI (`android::build`).
+    /// A store release (`--store`): the AAB and one APK per ABI (`signing::store_release`).
     pub store: bool,
     /// `bloom dev android`: the debug build also carries the route recorder (`standalone::DEV_FILES`).
     pub dev: bool,
@@ -26,7 +24,6 @@ impl Mode {
     pub(crate) fn new(args: &crate::Args, check: &CheckOptions) -> Mode {
         Mode {
             release: args.release,
-            with_expo: args.with_expo,
             generate: args.generate,
             store: args.store,
             dev: false,

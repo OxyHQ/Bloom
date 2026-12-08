@@ -103,6 +103,11 @@ fn migrated_fixtures_compile_to_the_same_typescript() {
         // Against the formatted 0.x source: formatting alone sorts the imports.
         let formatted = bloom_fmt::format(&source, &name).expect("the fixture formats");
         let before = bloom_lang::compile(&formatted, &name, &options());
+        // A fixture whose 0.x source draws what the DOM does not (a TS hook, a lazy view) has no
+        // TypeScript to compare.
+        if !before.diagnostics.is_empty() {
+            continue;
+        }
         let after = bloom_lang::compile(&migrated, &name, &options());
         if !after.diagnostics.is_empty() {
             let rendered: Vec<&str> = after.diagnostics.iter().map(|d| d.rendered.as_str()).collect();
@@ -163,8 +168,8 @@ fn effects_become_body_modifiers() {
 /// ref handed to a host view (`.ref(field)`) with `T? = none` is `ViewRef<T>()`.
 #[test]
 fn refs_become_ref_and_view_ref() {
-    let source = std::fs::read_to_string(fixtures().join("emit/refs.bloom")).expect("the fixture");
-    let (migrated, _) = bloom_fmt::migrate(&source, "emit/refs.bloom").expect("it migrates");
+    let source = std::fs::read_to_string(fixtures().join("sources/refs.bloom")).expect("the fixture");
+    let (migrated, _) = bloom_fmt::migrate(&source, "sources/refs.bloom").expect("it migrates");
     assert!(migrated.contains("@State private var timer = Ref(0)"), "{migrated}");
     assert!(migrated.contains("@State private var field = ViewRef<ViewInstance>()"), "{migrated}");
     assert!(migrated.contains("timer.value = field == none ? 0 : timer.value + 1"), "{migrated}");

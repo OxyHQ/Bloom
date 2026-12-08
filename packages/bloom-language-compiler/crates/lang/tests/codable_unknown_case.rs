@@ -38,11 +38,7 @@ const KINDS: &str = include_str!("../../../test/packages/format-app/Sources/App/
 fn an_unknown_raw_value_decodes_to_the_unknown_case() {
     let root = package("kinds", &[("Sources/Model/UnknownCases.bloom", KINDS)]);
     let path = root.join("Sources/Model/UnknownCases.bloom");
-    let dom = Options {
-        renderer: bloom_lang::Renderer::Dom,
-        platform: Some(bloom_lang::Platform::Web),
-        ..Options::default()
-    };
+    let dom = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     for (options, name) in [(Options::default(), "unknown-case.ts.snap"), (dom, "unknown-case.dom.ts.snap")] {
         let out = compile(KINDS, &path.to_string_lossy(), &options);
         assert!(out.diagnostics.is_empty(), "{}", rendered(&out));

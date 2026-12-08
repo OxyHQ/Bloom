@@ -1,24 +1,3 @@
-// An optional child inside a branch that tested it (`tabBar ? <Card>{tabBar}</Card> : null`) is
-// the child itself: bloomc has narrowed it, so the codemod's `if let tabBar = tabBar` goes.
-
-import { Card } from "./card"
-
-private struct TabsProps {
-  @jsNull let tabBar: View?
-}
-
-public struct Tabs: View {
-  let tabBar: View?
-  let depth: Float
-  let sticky = tabBar != none ? (Card(
-    // The strip's title.
-    title: "tabs \(depth)",
-  ) { tabBar }) : none
-
-  var body: some View {
-    Card(title: "page") {
-      sticky
-      Text("end")
-    }
-  }
-}
+refused
+0: bloomc:B0961: a TS component (`Card`) needs React, which Bloom does not have
+0: bloomc:B0961: a TS component (`Card`) needs React, which Bloom does not have

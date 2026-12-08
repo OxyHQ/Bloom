@@ -116,7 +116,7 @@ pub struct Capabilities {
     pub schemes: BTreeSet<String>,
     /// The app's `.native` targets and `extern native` modules.
     pub native_modules: BTreeSet<String>,
-    /// `.bindings` targets' npm packages and the stopgaps the build links.
+    /// `.bindings` targets' npm packages the build links.
     pub linked: BTreeSet<String>,
 }
 
@@ -306,7 +306,7 @@ pub fn record(program: &Program, lowered: &Lowered) -> Abi {
             native_modules.insert(t.name.clone());
         }
     }
-    let mut linked: BTreeSet<String> = manifest
+    let linked: BTreeSet<String> = manifest
         .targets
         .iter()
         .filter_map(|t| match &t.kind {
@@ -314,7 +314,6 @@ pub fn record(program: &Program, lowered: &Lowered) -> Abi {
             _ => None,
         })
         .collect();
-    linked.extend(manifest.stopgaps.iter().map(|s| format!("expo:{}", s.name)));
     let settings = &manifest.app;
     let capabilities = Capabilities {
         app_id: settings.id.clone().unwrap_or_else(|| format!("so.bloom.{}", manifest.name.to_lowercase())),

@@ -2,11 +2,10 @@
 //!
 //! ```text
 //! bloom new <name> [--template app|module|package-app|package-module]
-//! bloom init --adopt
 //! bloom check [--tsc] [--project <dir>] [--allow-ts-imports] [--jobs N] [paths…]
 //! bloom fmt [--check] [--fix | --fix-only] [--jobs N] [paths…]
-//! bloom build web|android|ios [--release] [--store] [--target native|react-native] [--with-expo] [--generate]
-//! bloom run web|android|ios [--release] [--device <serial>] [--with-expo]
+//! bloom build web|android|ios [--release] [--store] [--generate]
+//! bloom run web|android|ios [--release] [--device <serial>]
 //! bloom dev web [--port N] [--view Module/View] [--editor <name or URL template>]
 //! bloom dev android [--device <serial>]
 //! bloom test [filter]
@@ -31,8 +30,6 @@
 //! run is deterministic.
 
 mod actions;
-mod adopt;
-mod android;
 mod bind;
 mod bloomgo;
 mod bloomgo_adb;
@@ -42,7 +39,6 @@ mod complete;
 mod deps;
 mod devweb;
 mod dom;
-mod expo;
 mod files;
 mod illustrations;
 mod json;
@@ -56,6 +52,7 @@ mod project;
 mod qr;
 mod routes;
 mod scaffold;
+mod signing;
 mod site;
 mod standalone;
 mod testing;
@@ -70,11 +67,10 @@ use std::process::ExitCode;
 
 const USAGE: &str = "usage:
   bloom new <name> [--template app|module|package-app|package-module]
-  bloom init --adopt
   bloom check [--tsc] [--project <dir>] [--allow-ts-imports] [--jobs N] [paths…]
   bloom fmt [--check] [--fix | --fix-only] [--jobs N] [paths…]
-  bloom build web|android|ios [--release] [--store] [--target native|react-native] [--with-expo] [--generate] [--renderer react|dom] [--view Module/View] [--base /path/]
-  bloom run web|android|ios [--release] [--device <serial>] [--with-expo]
+  bloom build web|android|ios [--release] [--store] [--generate] [--view Module/View] [--base /path/]
+  bloom run web|android|ios [--release] [--device <serial>]
   bloom run go [--lan] [--port N] [--platform android|ios] [--no-interactive]
   bloom dev web [--port N] [--view Module/View] [--editor vscode|cursor|zed|idea|<URL template>]
   bloom dev android [--device <serial>]
@@ -89,7 +85,7 @@ const USAGE: &str = "usage:
   bloom ir --go [--platform android|ios] [--out <dir>]
   bloom abi [--platform android|ios] [--out <file>]
   bloom patch --abi <record> [--cold-start] [--channel <name>] [--number N] [--base <dir>] [--out <dir>]
-  bloomc build <dir> --out <dir> [--jobs N] [--no-cache] [--dev] [--platform web|android|ios] [--renderer react|dom] [--lib [--emit js|ts]]";
+  bloomc build <dir> --out <dir> [--jobs N] [--no-cache] [--dev] [--platform web|android|ios] [--lib [--emit js|ts]]";
 
 /// The command line, read by hand (the workspace takes no new crates).
 #[derive(Debug, Default)]
@@ -107,34 +103,23 @@ struct Args {
     dev: bool,
     /// `bloomc build <dir> --platform web`: what `#if os(…)` tests.
     platform: Option<bloom_lang::Platform>,
-    /// Explicit renderer override. Packages and host libraries have different defaults.
-    renderer: Option<bloom_lang::Renderer>,
-    /// `build web --renderer dom --view Module/View`: the view the page mounts.
+    /// `build web --view Module/View`: the view the page mounts.
     view: Option<String>,
-    /// `build web --renderer dom --base /path/`: where the page is served from.
+    /// `build web --base /path/`: where the page is served from.
     web_base: Option<String>,
     /// `bloomc build <package> --out <dir> --lib`: a plain npm library (`.js` + `.d.ts`).
     lib: bool,
     /// `--lib --emit ts`: TypeScript sources with `.js` specifiers, for a package's own tsc.
     emit_ts: bool,
     release: bool,
-    /// `build`/`run android --with-expo`: Expo's prebuild and modules underneath (the
-    /// fallback while phase F replaces them, ADR 0002 section 7).
-    with_expo: bool,
-    /// `build|run android|ios --target native|react-native`: which build the package asks for, so
-    /// a script does not depend on what its manifest implies. `native` is the standalone
-    /// application (Compose and SwiftUI, no JavaScript); `react-native` the hybrid build over React
-    /// Native's Gradle plugin. Without it a package that adopts a React Native app builds the
-    /// hybrid and any other the standalone application.
-    target: Option<BuildTarget>,
+    /// `build|run android|ios --target native`: the standalone application, the one build there is.
+    target: bool,
     /// `build android --generate`: write the Gradle project (for Android Studio) and stop.
     generate: bool,
     /// `build android --store`: a release for the stores, the app bundle (AAB) and one APK per
     /// ABI, signed and checked against `$BLOOM_ANDROID_CERT_SHA256` when it is set.
     store: bool,
     tsc: bool,
-    /// `init --adopt`: an existing Expo app becomes a Bloom package.
-    adopt: bool,
     /// `check --tsc --project <dir>` outside a package: the tsconfig project to check against.
     project: Option<PathBuf>,
     allow_ts_imports: bool,
@@ -202,31 +187,31 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
                         .ok_or(format!("--platform {name}: not web, android or ios"))?,
                 );
             }
+            // The DOM is the web's one renderer and the standalone application the native platforms'
+            // one build: `--renderer dom` and `--target native` name them, for scripts that still do.
             "--renderer" => {
-                let name = value(&mut raw, "--renderer", "react or dom")?;
-                args.renderer = Some(
-                    bloom_lang::Renderer::parse(&name)
-                        .ok_or(format!("--renderer {name}: not react or dom"))?,
-                );
+                let name = value(&mut raw, "--renderer", "dom")?;
+                if name != "dom" {
+                    return Err(format!("--renderer {name}: the DOM is the web's only renderer"));
+                }
             }
             "--view" => args.view = Some(value(&mut raw, "--view", "a view (Module/View)")?),
             "--release" => args.release = true,
             "--target" => {
-                let name = value(&mut raw, "--target", "native or react-native")?;
-                args.target = Some(match name.as_str() {
-                    "native" => BuildTarget::Native,
-                    "react-native" => BuildTarget::ReactNative,
-                    other => return Err(format!("--target {other}: not native or react-native")),
-                });
+                let name = value(&mut raw, "--target", "native")?;
+                if name != "native" {
+                    return Err(format!(
+                        "--target {name}: the standalone application (`native`) is the only build"
+                    ));
+                }
+                args.target = true;
             }
-            "--with-expo" => args.with_expo = true,
             "--generate" => args.generate = true,
             "--store" => {
                 args.store = true;
                 args.release = true;
             }
             "--tsc" => args.tsc = true,
-            "--adopt" => args.adopt = true,
             "--project" | "-p" => args.project = Some(value(&mut raw, "--project", "a directory")?.into()),
             "--allow-ts-imports" => args.allow_ts_imports = true,
             "--out" => args.out = Some(value(&mut raw, "--out", "a directory")?.into()),
@@ -282,18 +267,13 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
         return Err("--check is for `migrate --from 0.x`; `migrate` without --write changes nothing".into());
     }
     // A store release is the app bundle and the APKs of `build android` alone: `run` would
-    // install the bundle, and the web and Expo builds make no store artifacts.
+    // install the bundle, and the web build makes no store artifacts.
     let android_build = args.command == "build" && args.paths == [PathBuf::from("android")];
-    if args.target == Some(BuildTarget::Native) && args.with_expo {
-        return Err("--target native is the application with no React Native; --with-expo is Expo's".into());
-    }
-    if args.target.is_some() && !matches!(args.command.as_str(), "build" | "run") {
+    if args.target && !matches!(args.command.as_str(), "build" | "run") {
         return Err("--target is for `build` and `run`".into());
     }
-    if args.store && (!android_build || args.with_expo) {
-        return Err(
-            "--store is for `build android` (without --with-expo): a store release's bundle and APKs".into(),
-        );
+    if args.store && !android_build {
+        return Err("--store is for `build android`: a store release's bundle and APKs".into());
     }
     Ok(args)
 }
@@ -342,72 +322,47 @@ pub fn main() -> ExitCode {
     }
 }
 
-/// `--target`: the build an application asks for by name.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum BuildTarget {
-    Native,
-    ReactNative,
-}
-
-/// Applications select the renderer at the package boundary. Compilation for a host
-/// library (`build --out`) keeps its own renderer and does not pass through here.
+/// `build`/`run` of a package: the DOM page on the web, the standalone application (Compose,
+/// SwiftUI) on Android and iOS.
 fn run_package(platform: &str, args: &Args, check: &project::CheckOptions) -> Result<bool, String> {
-    use bloom_lang::Renderer;
     let package = project::require(&[])?;
-    if args.renderer == Some(Renderer::Dom) && (args.with_expo || platform != "web") {
-        return Err("--renderer dom requires web and cannot be combined with --with-expo".into());
-    }
     let run = args.command == "run";
-    let standalone = match args.target {
-        Some(BuildTarget::Native) if package.manifest.adopt.is_some() => {
-            return Err(
-                "--target native builds the standalone application, and this package adopts a React Native app (`adopt:`)"
-                    .into(),
-            );
-        }
-        Some(BuildTarget::Native) => true,
-        Some(BuildTarget::ReactNative) => false,
-        None => !args.with_expo && package.manifest.adopt.is_none(),
-    };
-    if args.target.is_some() && !matches!(platform, "android" | "ios") {
+    if args.target && !matches!(platform, "android" | "ios") {
         return Err(format!("--target is for the native platforms (android, ios), not {platform}"));
     }
-    if platform == "web" && (args.renderer == Some(Renderer::Dom) || (args.renderer.is_none() && standalone))
-    {
-        package.require_platform(platform)?;
-        let options = dom::DomOptions {
-            jobs: check.jobs,
-            view: args.view.clone(),
-            dev: args.dev || (run && !args.release),
-            base: dom::normalize_base(args.web_base.as_deref().unwrap_or("/")),
-        };
-        if !dom::build(&package, &options)? {
-            return Ok(false);
+    match platform {
+        "web" => {
+            package.require_platform(platform)?;
+            let options = dom::DomOptions {
+                jobs: check.jobs,
+                view: args.view.clone(),
+                dev: args.dev || (run && !args.release),
+                base: dom::normalize_base(args.web_base.as_deref().unwrap_or("/")),
+            };
+            if !dom::build(&package, &options)? {
+                return Ok(false);
+            }
+            if run {
+                dom::serve(&package)?;
+            }
+            Ok(true)
         }
-        if run {
-            dom::serve(&package)?;
+        "android" | "ios" => {
+            let mode = platform::Mode::new(args, check);
+            if run {
+                standalone::run(&package, platform, &mode)
+            } else {
+                standalone::build(&package, platform, &mode)
+            }
         }
-        return Ok(true);
+        other => Err(format!("{other}: not web, android or ios")),
     }
-    let mode = platform::Mode::new(args, check);
-    if standalone && args.renderer.is_none() && matches!(platform, "android" | "ios") {
-        return if run {
-            standalone::run(&package, platform, &mode)
-        } else {
-            standalone::build(&package, platform, &mode)
-        };
-    }
-    if run { expo::run(&package, platform, &mode) } else { expo::build(&package, platform, &mode) }
 }
 
 fn run(args: &Args, jobs: usize) -> Result<bool, String> {
     let check_options =
         project::CheckOptions { jobs, tsc: args.tsc, allow_ts_imports: args.allow_ts_imports };
     match args.command.as_str() {
-        "init" if args.adopt => adopt::adopt(&std::env::current_dir().map_err(|e| e.to_string())?),
-        "init" => {
-            Err("init takes --adopt (an existing Expo app); a new package is `bloom new <Name>`".into())
-        }
         "new" => scaffold::new(&one(args, "a package name")?, args.template.as_deref().unwrap_or("app")),
         "check" => match project::find(&args.paths)? {
             Some(package) if args.paths.is_empty() => project::check(&package, &check_options),
@@ -431,26 +386,14 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
             ([dir], Some(out)) if args.lib => library::build(
                 dir,
                 out,
-                &build::BuildOptions {
-                    jobs,
-                    cache: false,
-                    dev: args.dev,
-                    platform: args.platform,
-                    renderer: args.renderer.unwrap_or_default(),
-                },
+                &build::BuildOptions { jobs, cache: false, dev: args.dev, platform: args.platform },
                 if args.emit_ts { library::Emit::Ts } else { library::Emit::Js },
             ),
             // `bloomc build <dir> --out <dir>`: the 0.x file build.
             ([dir], Some(out)) => build::build(
                 dir,
                 out,
-                &build::BuildOptions {
-                    jobs,
-                    cache: !args.no_cache,
-                    dev: args.dev,
-                    platform: args.platform,
-                    renderer: args.renderer.unwrap_or_default(),
-                },
+                &build::BuildOptions { jobs, cache: !args.no_cache, dev: args.dev, platform: args.platform },
             ),
             ([platform], None) => run_package(&platform.to_string_lossy(), args, &check_options),
             _ => Err("build takes a platform (web, android or ios), or <dir> --out <dir>".to_string()),
@@ -602,15 +545,15 @@ mod tests {
         }
     }
 
-    /// `--target` names the build: the standalone application, or the hybrid over React Native.
+    /// `--target native` and `--renderer dom` name the one build and the one renderer there are.
     #[test]
-    fn target_names_the_build() {
-        assert_eq!(args("build android --target native --store").unwrap().target, Some(BuildTarget::Native));
-        assert_eq!(args("run ios --target react-native").unwrap().target, Some(BuildTarget::ReactNative));
-        assert_eq!(args("build android").unwrap().target, None);
+    fn target_and_renderer_name_the_one_there_is() {
+        assert!(args("build android --target native --store").unwrap().target);
+        assert!(!args("build android").unwrap().target);
+        assert!(args("build web --renderer dom").is_ok());
         for (line, error) in [
-            ("build android --target web", "not native or react-native"),
-            ("build android --target native --with-expo", "no React Native"),
+            ("build android --target react-native", "the only build"),
+            ("build web --renderer react", "only renderer"),
             ("check --target native", "for `build` and `run`"),
             ("build android --target", "needs"),
         ] {
@@ -627,9 +570,7 @@ mod tests {
 
     #[test]
     fn store_is_only_for_an_android_build() {
-        for line in
-            ["run android --store", "build web --store", "build android --store --with-expo", "check --store"]
-        {
+        for line in ["run android --store", "build web --store", "check --store"] {
             let error = args(line).unwrap_err();
             assert!(error.contains("--store is for `build android`"), "{line}: {error}");
         }

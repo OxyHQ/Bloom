@@ -592,9 +592,6 @@ impl DevSite {
     /// The site of a standalone DOM page's file, when its build asks for the tools.
     pub(super) fn of(options: &crate::Options, filename: &str, source: &str) -> Option<Self> {
         let tools = options.devtools.as_ref()?;
-        if options.renderer != crate::Renderer::Dom || options.react_exports {
-            return None;
-        }
         let path = std::path::Path::new(filename);
         let file = path.strip_prefix(&tools.root).unwrap_or(path).to_string_lossy().replace('\\', "/");
         let mut lines = vec![0];
@@ -659,7 +656,7 @@ impl Emitter<'_> {
     /// Whether `f` is a function that returns a view (or one that may be nothing) and is emitted outside any view: its body is
     /// drawn by the DOM runtime as a view's is. A function inside a view is drawn under that view.
     pub(super) fn dom_free_view_function(&self, f: &FnDecl) -> bool {
-        if self.options.renderer != crate::Renderer::Dom || self.dom.is_some() {
+        if self.dom.is_some() {
             return false;
         }
         let ret = f
@@ -720,7 +717,7 @@ impl Emitter<'_> {
             "B0960",
             span,
             format!("the DOM renderer does not draw {what} yet"),
-            "build this module for React (`--renderer react`), or add it to the DOM runtime (ADR 0004)",
+            "write it another way, or add it to the DOM runtime (ADR 0004)",
         )
     }
 
@@ -729,8 +726,8 @@ impl Emitter<'_> {
         self.dom_error(
             "B0961",
             span,
-            format!("{what} needs React, which a view built for the DOM does not have"),
-            "mount this view from React (`BloomDomHost`) and pass the value as a prop, or write it in Bloom",
+            format!("{what} needs React, which Bloom does not have"),
+            "write it in Bloom",
         )
     }
 
@@ -889,7 +886,6 @@ impl Emitter<'_> {
             reactive: HashSet::default(),
             setters,
             versions: HashMap::default(),
-            menu: false,
             live: HashSet::default(),
         });
         self.dom = Some(DomView { name: name.clone(), ..DomView::default() });
@@ -935,11 +931,9 @@ impl Emitter<'_> {
                 _ => None,
             })
             .collect();
-        // Only a React app runs them (`BloomDomHost`): a standalone page has no React.
-        if !self.options.react_exports {
-            for (l, _) in &hook_members {
-                self.dom_react_only(l.value.span, "a TS hook on a page without React");
-            }
+        // React runs a TS hook; a Bloom page has no React.
+        for (l, _) in &hook_members {
+            self.dom_react_only(l.value.span, "a TS hook");
         }
         for (_, locals) in &hook_members {
             for local in locals.iter() {
@@ -1055,12 +1049,7 @@ impl Emitter<'_> {
         } else {
             format!("{props}: {props_name}")
         };
-        // Inside a React app (`react_exports`), what the module exports is a React component
-        // that mounts the view, so its TS importers do not change; the function itself stays
-        // the module's, for its own views' calls, and is exported as `Name$dom`.
-        let react = self.options.react_exports;
         let prefix = match v.kind {
-            _ if react => String::new(),
             ViewKind::View => export.to_string(),
             // A route's default export: the router mounts it (ADR 0004: the router on the DOM is
             // its own family; a screen built here is mounted with `mount`).
@@ -1074,7 +1063,7 @@ impl Emitter<'_> {
         out.s("}\n");
         // The view is a hot-swappable one in the tools' registry (`$devView`): called as before, its
         // body replaced when its module is.
-        if self.dev_site.is_some() && !react && v.kind == ViewKind::View {
+        if self.dev_site.is_some() && v.kind == ViewKind::View {
             let origin = self.dev_origin(v.name.span);
             let view = self.dom_import("$devView");
             out.s(&format!("{name} = {view}({name:?}, {origin:?}, {name});\n"));
@@ -1083,23 +1072,7 @@ impl Emitter<'_> {
             out.f(hooks);
             out.s(&format!("{name}.$hooks = {name}$hooks;\n"));
         }
-        if react {
-            let wrap = self.dom_import("$reactView");
-            match v.kind {
-                ViewKind::View if !export.is_empty() => {
-                    out.s(&format!(
-                        "const {name}$react = {wrap}({name});\nexport {{ {name}$react as {name}, {name} as {name}$dom }};\n"
-                    ));
-                    if item.visibility == Visibility::PubDefault {
-                        out.s(&format!("export default {name}$react;\n"));
-                    }
-                }
-                ViewKind::View => {}
-                _ => {
-                    out.s(&format!("export default {wrap}({name});\n"));
-                }
-            }
-        } else if v.kind == ViewKind::View && item.visibility == Visibility::PubDefault {
+        if v.kind == ViewKind::View && item.visibility == Visibility::PubDefault {
             out.s(&format!("export default {name};\n"));
         }
         out
@@ -1395,7 +1368,7 @@ impl Emitter<'_> {
     fn dom_query(&self, l: &LetStmt) -> Option<&'static str> {
         let ExprKind::Call(call) = &l.value.kind else { return None };
         let ExprKind::Name(name) = &call.callee.kind else { return None };
-        let observe = if name == crate::i18n::LOCALE_HOOK && !self.options.react_exports {
+        let observe = if name == crate::i18n::LOCALE_HOOK {
             "observeLocalization"
         } else {
             crate::model::query_observer(name)?
@@ -1526,82 +1499,13 @@ impl Emitter<'_> {
         out
     }
 
-    /// A TS React component drawn inside a DOM view (`$react`): the host renders it into the
-    /// view's element through a portal, so the app's providers reach it. Its props are read again
-    /// when what they read changes; a view given as a prop or as its children is a DOM slot.
-    fn dom_component(&mut self, expr: &Expr, call: &Call) -> Frag {
-        // Only a React app has the host that draws it: a standalone page (`bloom build web
-        // --renderer dom`) mounts the view with no React, where `$react` would throw.
-        if !self.options.react_exports {
-            let what = match &call.callee.kind {
-                ExprKind::Name(name) => format!("a TS component (`{name}`) on a page without React"),
-                _ => "a TS component on a page without React".to_string(),
-            };
-            return self.dom_react_only(call.callee.span, what);
-        }
-        // Text children (`Text(style: …) { String(localized: …) }`) are the slot's value as React
-        // takes it, a string, read with the other props, so a change draws it again.
-        let text =
-            call.trailing.as_ref().filter(|t| self.ck.text_children.contains(&t.span)).map(|t| {
-                match t.body.as_slice() {
-                    [Stmt { kind: StmtKind::Expr(line), .. }] => Ok((t, line)),
-                    _ => Err(t.span),
-                }
-            });
-        if let Some(Err(span)) = text {
-            return self.dom_unsupported(span, "a TS component's text children of more than one line");
-        }
-        let component = self.expr(&call.callee);
-        let react = self.dom_import("$react");
-        let (prelude, props) = self.dom_with_prelude(|this| {
-            let mut entries = Vec::new();
-            for arg in &call.args {
-                if arg.spread {
-                    entries.push(this.operand(&arg.value).wrap("...", ""));
-                    continue;
-                }
-                let Some(label) = &arg.label else { continue };
-                let mut entry = Frag::of(format!("{}: ", prop_key(&label.name)));
-                if matches!(this.ck.types.get(&arg.value.id), Some(Ty::View(_))) {
-                    let slot = this.dom_import("$slot");
-                    let node = this.dom_child(&arg.value);
-                    entry.s(&format!("{slot}(() => ")).f(node).s(")");
-                } else if matches!(this.ck.types.get(&arg.value.id), Some(Ty::Option(inner)) if matches!(**inner, Ty::View(_)))
-                {
-                    // A view that may be nothing (`View?`): `null` to React, else a slot holding it.
-                    let slot = this.dom_import("$optionalSlot");
-                    entry.s(&format!("{slot}(() => ")).f(this.expr(&arg.value)).s(")");
-                } else {
-                    entry.f(this.expr(&arg.value));
-                }
-                entries.push(entry);
-            }
-            if let Some(Ok((trailing, line))) = text {
-                let name =
-                    this.ck.component_slots.get(&trailing.span).cloned().unwrap_or_else(|| "children".into());
-                let mut entry = Frag::of(format!("{}: ", prop_key(&name)));
-                entry.f(this.expr(line));
-                entries.push(entry);
-            } else if let Some(trailing) = &call.trailing {
-                let slot = this.dom_import("$slot");
-                let name =
-                    this.ck.component_slots.get(&trailing.span).cloned().unwrap_or_else(|| "children".into());
-                let children = this.dom_children(&trailing.body);
-                let value = match children.len() {
-                    0 => Frag::of("null"),
-                    1 => children.into_iter().next().expect("one"),
-                    _ => Frag::join(children, ", ").wrap("[", "]"),
-                };
-                let mut entry = Frag::of(format!("{}: {slot}(() => ", prop_key(&name)));
-                entry.f(value).s(")");
-                entries.push(entry);
-            }
-            Frag::join(entries, ", ").wrap("({ ", " })")
-        });
-        let _ = expr;
-        let mut out = Frag::at(call.callee.span, format!("{react}("));
-        out.f(component).s(", ").f(Self::dom_thunk(prelude, props)).s(")");
-        out
+    /// A TS React component drawn inside a view: Bloom has no React to draw it (B0961).
+    fn dom_component(&mut self, call: &Call) -> Frag {
+        let what = match &call.callee.kind {
+            ExprKind::Name(name) => format!("a TS component (`{name}`)"),
+            _ => "a TS component".to_string(),
+        };
+        self.dom_react_only(call.callee.span, what)
     }
 
     // ---- the body ----------------------------------------------------------------
@@ -2273,27 +2177,9 @@ impl Emitter<'_> {
                     return Some(self.dom_unsupported(call.callee.span, "a screen built as a value"));
                 }
                 let props = self.dom_view_props(call, &params, trailing.as_deref());
-                // Inside a React app, another module's view is its React component: its DOM
-                // function is `$dom(View)` (`View$dom`), or an error naming it when that module
-                // was built for React.
-                let imported = !matches!(&call.callee.kind, ExprKind::Name(name) if self.own_items.contains(name.as_str()));
-                // A view of this file with TS hooks: drawn through the React host, which runs its
-                // hooks (`$hooked`); another module's is `$dom`'s to tell.
-                let hooked = matches!(&call.callee.kind, ExprKind::Name(name) if self.hooked_views.contains(name.as_str()));
                 let empty = props.is_empty();
                 let props = if empty { Frag::of("{}") } else { Frag::join(props, ", ").wrap("{ ", " }") };
-                if hooked {
-                    let function = self.dom_import("$hooked");
-                    let mut out = Frag::at(call.callee.span, format!("{function}("));
-                    out.f(self.operand(&call.callee)).s(", ").f(props).s(")");
-                    return Some(out);
-                }
-                let mut out = if self.options.react_exports && imported {
-                    let dom = self.dom_import("$dom");
-                    self.operand(&call.callee).wrap(&format!("{dom}("), ")")
-                } else {
-                    self.operand(&call.callee)
-                };
+                let mut out = self.operand(&call.callee);
                 if empty {
                     out.s("()");
                 } else {
@@ -2301,7 +2187,7 @@ impl Emitter<'_> {
                 }
                 out
             }
-            CallRes::Component => self.dom_component(expr, call),
+            CallRes::Component => self.dom_component(call),
             // `Redirect(to: path)`: draws nothing; once it appears, the stack it is in puts the path's route in place of the screen in front.
             CallRes::Redirect => {
                 let Some(to) = call.args.first() else { return None };

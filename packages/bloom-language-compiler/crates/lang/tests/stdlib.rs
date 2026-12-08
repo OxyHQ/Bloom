@@ -45,36 +45,6 @@ fn every_standard_library_file_compiles() {
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
-/// `@jsClass` (ADR 0004 G3): a class TS constructs and calls as a JS class. The runtime test is
-/// `test/js-class.test.ts`.
-const JS_CLASSES: &str = include_str!("../../../test/packages/format-app/Sources/App/JsClasses.bloom");
-
-#[test]
-fn a_js_class_is_a_class_ts_constructs_and_calls() {
-    let root = package("js-classes", &[("Sources/Model/JsClasses.bloom", JS_CLASSES)]);
-    let path = root.join("Sources/Model/JsClasses.bloom");
-    let out = compile(JS_CLASSES, &path.to_string_lossy(), &Options::default());
-    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    assert!(out.code.contains("request(...args: $Tail<typeof HttpClient$request>)"), "{}", out.code);
-    let dts = out.dts.clone().unwrap_or_default();
-    assert!(dts.contains("export declare class HttpClient {"), "{dts}");
-    // Each member's types spelled out: the API an editor shows and a review diffs.
-    assert!(dts.contains("constructor(base: string);"), "{dts}");
-    assert!(dts.contains("request(path: string): string;"), "{dts}");
-    assert!(dts.contains("mint(): Promise<number>;"), "{dts}");
-    assert!(!dts.contains("$Tail"), "{dts}");
-    // Its own state stays out of TS's view.
-    assert!(!dts.contains("secret"), "{dts}");
-    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/js-classes.ts.snap");
-    let golden_dts = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/js-classes.d.ts.snap");
-    if std::env::var_os("BLOOM_BLESS").is_some() {
-        std::fs::write(&golden, &out.code).unwrap();
-        std::fs::write(&golden_dts, &dts).unwrap();
-    }
-    assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
-    assert_eq!(std::fs::read_to_string(&golden_dts).unwrap_or_default(), dts);
-}
-
 /// An actor's stored `var` read from outside it is awaited, as Swift's isolation has it: the
 /// read is queued after the actor's calls made before it. A `let` is read in place.
 const ACTOR_READS: &str = r#"// An actor's stored `var` read from outside it is awaited (Swift's isolation): the read is
@@ -343,11 +313,7 @@ fn a_string_enum_is_a_value_of_its_name_and_its_cases_a_tuple() {
     // and on the DOM's alike.
     let root = package("string-enum", &[("Sources/Model/Feed.bloom", STRING_ENUM)]);
     let path = root.join("Sources/Model/Feed.bloom");
-    let dom = Options {
-        renderer: bloom_lang::Renderer::Dom,
-        platform: Some(bloom_lang::Platform::Web),
-        ..Options::default()
-    };
+    let dom = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     for (options, name) in [(Options::default(), "string-enum.ts.snap"), (dom, "string-enum.dom.ts.snap")] {
         let out = compile(STRING_ENUM, &path.to_string_lossy(), &options);
         assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
@@ -357,110 +323,6 @@ fn a_string_enum_is_a_value_of_its_name_and_its_cases_a_tuple() {
         }
         assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code, "{name}");
     }
-}
-
-const FEED_TITLE: &str = r#"public struct FeedTitle: View {
-  let count: Int
-
-  var body: some View {
-    VStack {
-      Text("feed.title")
-      Text(String(localized: "feed.count", count: count))
-      Text("Plain text stays as written")
-    }
-  }
-}
-"#;
-
-const TICKER: &str = r#"public struct Ticker: View {
-  @State private var timer = Ref(0)
-  @State private var shown = 0
-
-  var body: some View {
-    VStack {
-      Text("\(shown)")
-      Button(Text("Tick")).onPress { timer.value += 1 }
-      Button(Text("Show")).onPress { shown = timer.value }
-    }
-  }
-}
-"#;
-
-#[test]
-fn a_ref_keeps_a_value_across_renders_without_one() {
-    // `useRef(0)`'s 2.0 form: the standard library's `Ref<T>` held in `@State`, made once
-    // (one hook); writing `timer.value` draws nothing.
-    let root = package("ref", &[("Sources/Model/Ticker.bloom", TICKER)]);
-    let path = root.join("Sources/Model/Ticker.bloom");
-    let out = compile(TICKER, &path.to_string_lossy(), &Options::default());
-    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    assert!(out.code.contains("useState<Ref<number>>(() => Ref$$init(0))"), "{}", out.code);
-    assert!(out.code.contains("timer.value = timer.value + (1);"), "{}", out.code);
-    // The class's `init` is imported with it, as a value.
-    assert!(out.code.contains("import { type Ref, Ref$$init } from"), "{}", out.code);
-}
-
-const RECIPES: &str = r#"let card = defineModifier { v in v.padding(.md) }
-
-private func control(_ icon: IconComponent, _ look: ViewModifier?) -> View {
-  Icon(icon).modifier(look ?? card)
-}
-"#;
-
-#[test]
-fn bloom_ui_types_and_recipes_need_no_import() {
-    // M8: `ViewModifier`, `IconComponent`, `defineModifier` and `defineTokens` are BloomUI's,
-    // so a package file names them without `import … from "@oxy.so/bloom-language"`.
-    let root = package("bloom-ui", &[("Sources/Model/Controls.bloom", RECIPES)]);
-    let path = root.join("Sources/Model/Controls.bloom");
-    // The embedded language's declarations are the repository's (`node_modules`).
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
-    let options = Options { root: Some(repo.clone()), ..Options::default() };
-    let out = compile(RECIPES, &path.to_string_lossy(), &options);
-    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    assert!(
-        // From the entry that exports each (`/core`), never the root's every family.
-        out.code
-            .contains("import { defineModifier, type ViewModifier } from \"@oxy.so/bloom-language/core\";")
-            && out.code.contains("IconComponent"),
-        "{}",
-        out.code
-    );
-    // A file that still imports them (the migration mode) keeps its one import.
-    let written = format!(
-        "import {{ type IconComponent, type ViewModifier, defineModifier }} from \"@oxy.so/bloom-language\"\n{RECIPES}"
-    );
-    std::fs::write(&path, &written).unwrap();
-    let options = Options { allow_ts_imports: true, root: Some(repo), ..Options::default() };
-    let out = compile(&written, &path.to_string_lossy(), &options);
-    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-}
-
-#[test]
-fn bloom_uis_action_is_the_action_bars_node_and_bloomdatas_a_mutation() {
-    // R1: the standard library's optimistic change is `Mutation`, so `Action` in an
-    // `ActionBar` is BloomUI's node, not a struct of the standard library.
-    const BAR: &str = r#"func send(_ id: String) async -> Int { id.count }
-
-public struct Bar: View {
-  let like = Mutation.make("like") { (id: String) in await send(id) }
-  var body: some View {
-    ActionBar {
-      ActionGroup {
-        Action(.close, "Close").onPress { Task { await like.run("a") } }
-      }
-    }
-  }
-}
-"#;
-    let root = package("ui-action", &[("Sources/App/Bar.bloom", BAR)]);
-    let path = root.join("Sources/App/Bar.bloom");
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
-    let options = Options { root: Some(repo), ..Options::default() };
-    let out = compile(BAR, &path.to_string_lossy(), &options);
-    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    assert!(out.code.contains("Action(RiCloseLine, \"Close\")"), "{}", out.code);
-    assert!(out.code.contains("Mutation$$make(\"like\""), "{}", out.code);
 }
 
 #[test]
@@ -587,52 +449,6 @@ fn a_localized_string_with_a_default_value() {
     );
 }
 
-#[test]
-fn localized_strings_are_checked_against_the_catalogs() {
-    let en = r#"{ "feed.title": "Home", "feed.count": { "one": "{count} post", "other": "{count} posts" } }"#;
-    let es = r#"{ "feed.title": "Inicio" }"#;
-    let root = package(
-        "i18n",
-        &[
-            ("Resources/Localizable/en.json", en),
-            ("Resources/Localizable/es.json", es),
-            ("Sources/Model/FeedTitle.bloom", FEED_TITLE),
-        ],
-    );
-    let path = root.join("Sources/Model/FeedTitle.bloom");
-    let out = compile(FEED_TITLE, &path.to_string_lossy(), &Options::default());
-    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    // In a view, each lookup reads the locale the view's hook read, so a switch re-draws it.
-    assert!(out.code.contains("const bloom$locale = useLocalization();"), "{}", out.code);
-    assert!(
-        out.code.contains("String$$localized(\"feed.title\", undefined, undefined, bloom$locale)"),
-        "{}",
-        out.code
-    );
-    assert!(
-        out.code.contains("String$$localized(\"feed.count\", undefined, count, bloom$locale)"),
-        "{}",
-        out.code
-    );
-    assert!(
-        out.code.contains("$[0] !== bloom$locale"),
-        "the label's memo depends on the locale: {}",
-        out.code
-    );
-    assert!(out.code.contains("\"Plain text stays as written\""), "{}", out.code);
-    let warnings: Vec<&str> = out.warnings.iter().map(|w| w.code).collect();
-    assert_eq!(warnings, ["B0842"], "es.json lacks feed.count");
-
-    let typo =
-        FEED_TITLE.replace("\"feed.count\"", "\"feed.cuont\"").replace("\"feed.title\"", "\"feed.titel\"");
-    let out = compile(&typo, &path.to_string_lossy(), &Options::default());
-    let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
-    assert_eq!(codes, ["B0840"], "{}", rendered(&out));
-    assert_eq!(out.diagnostics[0].help.as_deref(), Some("did you mean `feed.count`?"));
-    let warnings: Vec<&str> = out.warnings.iter().map(|w| w.code).collect();
-    assert_eq!(warnings, ["B0841"]);
-}
-
 /// A catalog rewritten without its modified time changing (two writes within one tick of
 /// the kernel's coarse file clock, as on Seldon's CI VMs) is read again: the catalogs are
 /// cached on their content, never on their modified time.
@@ -673,232 +489,6 @@ fn the_reference_is_generated_from_the_sources() {
         std::fs::read_to_string(&path).unwrap_or_default() == reference,
         "docs/bloom-stdlib.mdx is stale: run BLOOM_BLESS=1 cargo test -p bloom_lang --test stdlib reference"
     );
-}
-
-/// Mention's API client, a feed model and the settings store, on the standard library
-/// alone (ADR 0002 phase B's exit): `examples/MentionPort`, compiled and kept as goldens.
-#[test]
-fn mentions_model_network_and_settings_layers_need_no_bindings() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/MentionPort");
-    let goldens = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/mention");
-    let mut failures = Vec::new();
-    for module in ["API", "Posts", "Feed", "Settings"] {
-        let dir = root.join("Sources").join(module);
-        let mut files: Vec<PathBuf> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).collect();
-        files.sort();
-        for path in files {
-            let source = std::fs::read_to_string(&path).unwrap();
-            assert!(
-                !source.contains("extern module") && !source.contains("Foreign"),
-                "no bindings: {}",
-                path.display()
-            );
-            let out = compile(&source, &path.to_string_lossy(), &Options::default());
-            if !out.diagnostics.is_empty() {
-                failures.push(format!("{}:\n{}", path.display(), rendered(&out)));
-                continue;
-            }
-            let name = format!("{module}.{}.ts.snap", path.file_stem().unwrap().to_string_lossy());
-            let golden = goldens.join(name);
-            if std::env::var_os("BLOOM_BLESS").is_some() {
-                std::fs::create_dir_all(&goldens).unwrap();
-                std::fs::write(&golden, &out.code).unwrap();
-            } else if std::fs::read_to_string(&golden).unwrap_or_default() != out.code {
-                failures.push(format!("{} differs", golden.display()));
-            }
-        }
-    }
-    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
-}
-
-const ROW: &str = r#"public struct Row: View {
-  let names: [String]
-  let likes: Int
-  let createdAt: Date
-  @State private var on = true
-
-  var body: some View {
-    VStack(spacing: .sm) {
-      ForEach(names) { name in
-        Text(name).foregroundStyle(.muted).lineLimit(1)
-      }
-      HStack(alignment: .center, spacing: .xs) {
-        Button(action: { on = !on }) { Label("\(likes)", icon: .like) }
-        Label("Saved", icon: .bookmark)
-        Text(createdAt, format: .relative)
-        Toggle("Likes", isOn: $on)
-        Toggle("Reposts", isOn: $on).description("When someone reposts you")
-      }
-      List(names) { name in Text(name) }
-      ProgressView()
-    }
-  }
-}
-"#;
-
-#[test]
-fn bloomui_names_lower_onto_the_languages_nodes() {
-    let root = package("bloomui", &[("Sources/Model/Row.bloom", ROW)]);
-    let path = root.join("Sources/Model/Row.bloom");
-    let out = compile(ROW, &path.to_string_lossy(), &Options::default());
-    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/bloomui.ts.snap");
-    if std::env::var_os("BLOOM_BLESS").is_some() {
-        std::fs::write(&golden, &out.code).unwrap();
-    }
-    assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
-}
-
-/// The compiler's table of Bloom's icon set is the set: every `Ri*` glyph of
-/// `src/icons/remix`, and the `./icons/<Name>Icon` exports.
-#[test]
-fn icons_are_blooms_icon_set() {
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
-    let mut names: Vec<String> = std::fs::read_dir(repo.join("src/icons/remix"))
-        .unwrap()
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter(|n| n.starts_with("Ri") && n.ends_with(".tsx"))
-        .map(|n| n.trim_end_matches(".tsx").to_string())
-        .collect();
-    let manifest = std::fs::read_to_string(repo.join("package.json")).unwrap();
-    for line in manifest.lines() {
-        let line = line.trim();
-        if let Some(rest) = line.strip_prefix("\"./icons/")
-            && let Some((name, _)) = rest.split_once('"')
-            && name.ends_with("Icon")
-            && name.chars().all(|c| c.is_ascii_alphanumeric())
-        {
-            names.push(name.to_string());
-        }
-    }
-    names.sort();
-    names.dedup();
-    let body: String = names.iter().map(|n| format!("    \"{n}\",\n")).collect();
-    let text = format!(
-        "//! Generated by `BLOOM_BLESS=1 cargo test -p bloom_lang --test stdlib icons` from Bloom's icon set\n//! (`src/icons/remix`, and the `./icons/<Name>Icon` exports). Do not edit.\n\n/// Every glyph component of `@oxy.so/bloom/icons/<Name>`, sorted.\npub const ICONS: &[&str] = &[\n{body}];\n"
-    );
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/icons.generated.rs");
-    if std::env::var_os("BLOOM_BLESS").is_some() {
-        std::fs::write(&path, &text).unwrap();
-    }
-    assert_eq!(
-        std::fs::read_to_string(&path).unwrap_or_default(),
-        text,
-        "src/icons.generated.rs is stale: run BLOOM_BLESS=1 cargo test -p bloom_lang --test stdlib icons"
-    );
-}
-
-#[test]
-fn an_icon_outside_blooms_set_is_reported() {
-    let badge = |glyph: &str| {
-        format!("public struct Badge: View {{\n  var body: some View {{\n    Icon(.{glyph})\n  }}\n}}\n")
-    };
-    let good = badge("verified");
-    let root = package("icons", &[("Sources/Model/Badge.bloom", &good)]);
-    let path = root.join("Sources/Model/Badge.bloom");
-    let out = compile(&good, &path.to_string_lossy(), &Options::default());
-    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    assert!(out.code.contains("@oxy.so/bloom/icons/RiVerifiedBadgeLine"), "{}", out.code);
-    // A glyph with no Line/Fill pair (`RiHand`) is its bare name.
-    let hand = badge("hand");
-    std::fs::write(&path, &hand).unwrap();
-    let out = compile(&hand, &path.to_string_lossy(), &Options::default());
-    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    assert!(out.code.contains("@oxy.so/bloom/icons/RiHand\""), "{}", out.code);
-    let bad = badge("noSuchGlyph");
-    std::fs::write(&path, &bad).unwrap();
-    let out = compile(&bad, &path.to_string_lossy(), &Options::default());
-    let text = rendered(&out);
-    assert!(
-        text.contains("B0502") && text.contains("`.noSuchGlyph` is not an icon of Bloom's set"),
-        "{text}"
-    );
-}
-
-#[test]
-fn an_icon_beside_its_written_glyph_import_is_that_import() {
-    // M7: the glyph import `Icon(.close)` adds was a second `RiCloseLine` (B0217) whose
-    // derived span rendered past the source, a panic in `Diagnostic::render`.
-    let source = "import { RiCloseLine } from \"@oxy.so/bloom/icons/RiCloseLine\"\n\npublic struct CloseButton: View {\n  var body: some View {\n    VStack {\n      Icon(RiCloseLine)\n      Icon(.close)\n    }\n  }\n}\n";
-    let root = package("icon-import", &[("Sources/Model/CloseButton.bloom", source)]);
-    let path = root.join("Sources/Model/CloseButton.bloom");
-    let options = Options { allow_ts_imports: true, ..Options::default() };
-    let out = compile(source, &path.to_string_lossy(), &options);
-    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    assert_eq!(out.code.matches("from \"@oxy.so/bloom/icons/RiCloseLine\"").count(), 1, "{}", out.code);
-}
-
-const REFRESHABLE: &str = r#"func reload() async {
-  try? await sleep(for: Duration.milliseconds(10))
-}
-
-public struct Feed: View {
-  let names: [String]
-
-  var body: some View {
-    List(names) { name in Text(name) }
-      .refreshable { await reload() }
-  }
-}
-"#;
-
-/// `List(…).refreshable { … }`: SwiftUI's pull to refresh, an async action. The view gets a
-/// refreshing state; the pull sets it and runs the action, whose end clears it.
-#[test]
-fn refreshable_runs_an_async_action() {
-    let root = package("refreshable", &[("Sources/Model/Feed.bloom", REFRESHABLE)]);
-    let path = root.join("Sources/Model/Feed.bloom");
-    let out = compile(REFRESHABLE, &path.to_string_lossy(), &Options::default());
-    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    assert!(out.code.contains("useState<boolean>(false)"), "{}", out.code);
-    assert!(out.code.contains(".refreshable(refreshAction("), "{}", out.code);
-    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/refreshable.ts.snap");
-    if std::env::var_os("BLOOM_BLESS").is_some() {
-        std::fs::write(&golden, &out.code).unwrap();
-    }
-    assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
-}
-
-const MODEL: &str = r#"@Model public struct Note: Codable, Equatable {
-  @Attribute(.unique) public let slug: String
-  public var text: String
-  public let createdAt: Date
-  public var pinned: Bool = false
-}
-
-public func remember(_ note: Note) -> Bool {
-  Note.store.insert(note)
-  return Note.store.update(note.slug) { n in Note(slug: n.slug, text: n.text, createdAt: n.createdAt, pinned: true) }
-}
-
-public struct Notes: View {
-  @Query(Note.self, sort: \.createdAt, order: .reverse, filter: { $0.pinned }) var pinned: [Note]
-  @Query(Note.self, id: "welcome") var welcome: Note?
-
-  var body: some View {
-    VStack(spacing: .sm) {
-      Text(welcome?.text ?? "")
-      ForEach(pinned) { note in Text(note.text) }
-    }
-  }
-}
-"#;
-
-/// `@Model` derives the type's store (`Note.store`, keyed by its `@Attribute(.unique)`
-/// field), and a view's `@Query` reads it with the data layer's hooks.
-#[test]
-fn a_model_is_derived_and_queried() {
-    let root = package("model", &[("Sources/Model/Notes.bloom", MODEL)]);
-    let path = root.join("Sources/Model/Notes.bloom");
-    let out = compile(MODEL, &path.to_string_lossy(), &Options::default());
-    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    assert!(out.code.contains("modelStore(\"Note\", \"slug\", Note$$self)"), "{}", out.code);
-    assert!(out.code.contains("useQuery(Note$$store, \"createdAt\", \"reverse\""), "{}", out.code);
-    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/model.ts.snap");
-    if std::env::var_os("BLOOM_BLESS").is_some() {
-        std::fs::write(&golden, &out.code).unwrap();
-    }
-    assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
 }
 
 #[test]
@@ -1034,25 +624,6 @@ fn an_actor_serialises_its_methods() {
     assert!(!out.diagnostics.is_empty(), "a call without await compiles:\n{}", out.code);
 }
 
-/// `BloomImage` (`src/image/`, the UI kit) draws the standard library's native image view
-/// through the same specs the toolchain generates from `extern native "BloomImage"`
-/// (`stdlib/Bloom/Image.bloom`): its copies are generated, never edited.
-#[test]
-fn the_ui_kits_image_specs_are_generated_from_the_image_interface() {
-    let image = stdlib::native_modules().into_iter().find(|m| m.name == "BloomImage").unwrap();
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../src/image");
-    for (file, text) in image.specs() {
-        let path = dir.join(&file);
-        if std::env::var_os("BLOOM_BLESS").is_some() {
-            std::fs::write(&path, &text).unwrap();
-        }
-        assert!(
-            std::fs::read_to_string(&path).unwrap_or_default() == text,
-            "src/image/{file} is stale: run BLOOM_BLESS=1 cargo test -p bloom_lang --test stdlib image_specs"
-        );
-    }
-}
-
 /// Swift's FormatStyle over Intl: `0...3` is a `ClosedRange` where one is expected, and
 /// `.dateTime.month(.abbreviated).day()` an implicit member chain from `DateFormat.dateTime`.
 const FORMATS: &str = r#"public func amounts(_ x: Float, _ n: Int) -> [String] {
@@ -1158,27 +729,6 @@ fn a_static_let_is_not_a_field() {
     assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
 }
 
-/// `@Transparent` structs are their one field (`type UserID = string`), and
-/// `@State private var id = UniqueID()` is one `useId()`, read as `id.string`. The runtime
-/// test is `test/transparent.test.tsx`.
-const TRANSPARENT: &str = include_str!("../../../test/packages/format-app/Sources/App/Transparent.bloom");
-
-#[test]
-fn a_transparent_struct_is_its_field_and_unique_id_is_use_id() {
-    let root = package("transparent", &[("Sources/Model/Transparent.bloom", TRANSPARENT)]);
-    let path = root.join("Sources/Model/Transparent.bloom");
-    let out = compile(TRANSPARENT, &path.to_string_lossy(), &Options::default());
-    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    assert!(out.code.contains("export type UserID = string;"), "{}", out.code);
-    assert!(out.code.contains("const id = useId();"), "{}", out.code);
-    assert!(!out.code.contains("setId"), "{}", out.code);
-    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/transparent.ts.snap");
-    if std::env::var_os("BLOOM_BLESS").is_some() {
-        std::fs::write(&golden, &out.code).unwrap();
-    }
-    assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
-}
-
 /// `UniqueID()` is a `@State`'s initial value only (B0420), and that state is never set (B0403).
 #[test]
 fn unique_id_is_only_a_states_initial_value() {
@@ -1207,50 +757,6 @@ fn errors_read_leniently_and_objects_compare_by_identity() {
     let out = compile(ERRORS_IDENTITY, &path.to_string_lossy(), &Options::default());
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
     let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/errors-identity.ts.snap");
-    if std::env::var_os("BLOOM_BLESS").is_some() {
-        std::fs::write(&golden, &out.code).unwrap();
-    }
-    assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
-}
-
-/// `await Task.cancellation` and a `.task`'s `sleep(for:)` taking its cancellation (mention15
-/// task-defer-runs-at-once). The runtime test is `test/task-cancellation.test.tsx`.
-const TASK_CANCELLATION: &str =
-    include_str!("../../../test/packages/format-app/Sources/App/TaskCancellation.bloom");
-
-#[test]
-fn a_task_awaits_its_cancellation_and_hands_it_to_sleep() {
-    let root = package("task-cancellation", &[("Sources/Model/TaskCancellation.bloom", TASK_CANCELLATION)]);
-    let path = root.join("Sources/Model/TaskCancellation.bloom");
-    let out = compile(TASK_CANCELLATION, &path.to_string_lossy(), &Options::default());
-    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    assert!(out.code.contains("await ($cancellation($signal));"), "{}", out.code);
-    assert!(out.code.contains("sleep((Duration$$milliseconds)(50), $signal)"), "{}", out.code);
-    let golden =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/task-cancellation.ts.snap");
-    if std::env::var_os("BLOOM_BLESS").is_some() {
-        std::fs::write(&golden, &out.code).unwrap();
-    }
-    assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
-}
-
-/// An HTTP request in a `.task` takes the task's cancellation, and a throw once the task is
-/// cancelled runs no `catch`. The runtime test is `test/task-http.test.tsx`.
-const TASK_HTTP: &str = include_str!("../../../test/packages/format-app/Sources/App/TaskHTTP.bloom");
-
-#[test]
-fn a_tasks_request_is_cancelled_with_it_and_runs_no_catch() {
-    let root = package("task-http", &[("Sources/Model/TaskHTTP.bloom", TASK_HTTP)]);
-    let path = root.join("Sources/Model/TaskHTTP.bloom");
-    let out = compile(TASK_HTTP, &path.to_string_lossy(), &Options::default());
-    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    assert!(out.code.contains("path, undefined, undefined, $signal)"), "{}", out.code);
-    assert!(
-        out.code.contains("} catch ($error) {\nconst error = $error as Error;\nif ($signal.aborted) return;"),
-        "{}",
-        out.code
-    );
-    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/task-http.ts.snap");
     if std::env::var_os("BLOOM_BLESS").is_some() {
         std::fs::write(&golden, &out.code).unwrap();
     }
@@ -1287,24 +793,6 @@ fn lists_and_strings_slice_as_swift_does() {
     let out = compile(SLICES, &path.to_string_lossy(), &Options::default());
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
     let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/slices.ts.snap");
-    if std::env::var_os("BLOOM_BLESS").is_some() {
-        std::fs::write(&golden, &out.code).unwrap();
-    }
-    assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
-}
-
-/// Swift's `URL(string:)` and `@Environment(\.openURL)`. The runtime test is `test/links.test.ts`.
-const LINKS: &str = include_str!("../../../test/packages/format-app/Sources/App/Links.bloom");
-
-#[test]
-fn a_url_is_read_and_opened_as_swift_does() {
-    let root = package("links", &[("Sources/Model/Links.bloom", LINKS)]);
-    let path = root.join("Sources/Model/Links.bloom");
-    let out = compile(LINKS, &path.to_string_lossy(), &Options::default());
-    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    // The system's action, not a hook: the same function in every render.
-    assert!(out.code.contains("const openURL = openURLAction;"), "{}", out.code);
-    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/links.ts.snap");
     if std::env::var_os("BLOOM_BLESS").is_some() {
         std::fs::write(&golden, &out.code).unwrap();
     }
@@ -1443,86 +931,6 @@ fn the_data_store_is_a_platform_file_of_its_own() {
     assert!(!models.contains("require(") && !models.contains("sqlite'"), "{models}");
 }
 
-const NOTE_TIPS: &str = r#"public struct NoteTip {
-  public let icon: Glyph
-  public let title: String
-}
-
-public let tips: [NoteTip] = [
-  NoteTip(icon: .teamLine, title: "Write with others"),
-  NoteTip(icon: .heart, title: "Like"),
-]
-
-public struct NoteTipList: View {
-  var body: some View {
-    VStack {
-      for tip in tips {
-        HStack {
-          Icon(tip.icon).size("md")
-          Text(tip.title)
-        }
-      }
-    }
-  }
-}
-"#;
-
-/// `Glyph`, an icon of Bloom's set as a value (lang-mention-27's NoteTipList, which stored a
-/// `React.ComponentType`): `.teamLine` where one is expected is its glyph component, imported
-/// one per file, and `Icon(tip.icon)` draws it. A name outside the set is B0502.
-#[test]
-fn a_glyph_is_an_icon_of_the_set_as_a_value() {
-    let root = package("glyphs", &[("Sources/App/NoteTips.bloom", NOTE_TIPS)]);
-    let path = root.join("Sources/App/NoteTips.bloom");
-    let out = compile(NOTE_TIPS, &path.to_string_lossy(), &Options::default());
-    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    assert!(
-        out.code.contains("import { RiTeamLine } from \"@oxy.so/bloom/icons/RiTeamLine\";"),
-        "{}",
-        out.code
-    );
-    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/glyphs.ts.snap");
-    if std::env::var_os("BLOOM_BLESS").is_some() {
-        std::fs::write(&golden, &out.code).unwrap();
-    }
-    assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
-    let bad = "public let bad: Glyph = .noSuchGlyphAnywhere\n";
-    let out = compile(bad, &root.join("Sources/App/Bad.bloom").to_string_lossy(), &Options::default());
-    assert!(out.diagnostics.iter().any(|d| d.code == "B0502"), "{}", rendered(&out));
-}
-
-/// `@PagedQuery` with no declared page type (lang-mention-28, Mention's `useInfiniteQuery`, whose TS
-/// never names it): the fetch is checked first, so its result is the page `nextPage:`'s `lastPage`
-/// is, and what it passes the page parameter to is the parameter's type. A declared page type keeps
-/// the fetch after the options (`initialPage: none` and the type give its parameters theirs).
-#[test]
-fn a_paged_querys_page_type_comes_from_its_fetch() {
-    let source = r#"private struct Page {
-  let items: [String]
-  var nextCursor: String? = none
-}
-
-private func list(_ id: String, _ cursor: String?) async -> Page { Page(items: [id, cursor ?? ""]) }
-
-public struct Items: View {
-  let id: String
-  @PagedQuery(key: ["items", id], initialPage: none, nextPage: { lastPage, _ in lastPage.nextCursor })
-  private var itemsQuery = { pageParam, signal in try await list(id, pageParam) }
-  @PagedQuery(key: ["typed", id], initialPage: none, nextPage: { lastPage, _ in lastPage.nextCursor })
-  private var typedQuery: Page = { cursor, signal in try await list(id, cursor ?? "") }
-
-  var body: some View {
-    Text("\(itemsQuery.pages.count) \(typedQuery.pages.count)")
-  }
-}
-"#;
-    let root = package("paged_inferred", &[("Sources/App/Items.bloom", source)]);
-    let path = root.join("Sources/App/Items.bloom");
-    let out = compile(source, &path.to_string_lossy(), &Options::default());
-    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    assert!(out.code.contains("usePagedQuery(async (pageParam"), "{}", out.code);
-}
-
 /// `nextPage:` gets TanStack Query's `getNextPageParam` arguments (lang-mention-30, Mention's
 /// jobs/[id]/applications): the last page, every page, the last page's param and every page's
 /// param, so a cursor already read can end the pages. A closure taking only the first two still
@@ -1583,36 +991,6 @@ fn the_query_caches_defaults_are_configured_in_bloom() {
     let out = compile(source, &path.to_string_lossy(), &Options::default());
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
     assert!(out.code.contains("QueryCache$configure("), "{}", out.code);
-}
-
-/// `@Query(key:, persists: false)` (and `QuerySpec(persists:)`): a key an app's query persister keeps
-/// out of storage, as react-query's `meta: { persist: false }` (Mention's membership queries).
-#[test]
-fn a_query_that_is_not_persisted_says_so() {
-    let source = r#"public struct Membership: View {
-  let id: String
-  @Query(key: ["membership", id], staleTime: .zero, persists: false)
-  private var body0: String = { signal in "protected" }
-
-  var body: some View { Text(body0.value ?? "") }
-}
-
-public func membershipSpec(_ id: String) -> QuerySpec<String> {
-  QuerySpec(key: ["membership", id], persists: false) { signal in "protected" }
-}
-"#;
-    let root = package("query_persists", &[("Sources/App/Membership.bloom", source)]);
-    let path = root.join("Sources/App/Membership.bloom");
-    let out = compile(source, &path.to_string_lossy(), &Options::default());
-    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    let call = out.code.lines().find(|l| l.contains("useKeyedQuery(")).unwrap_or_default();
-    assert!(call.ends_with(", false);"), "{}", out.code);
-    assert!(
-        out.code
-            .contains("$persists$_([\"membership\", id], undefined, undefined, undefined, undefined, false,"),
-        "{}",
-        out.code
-    );
 }
 
 /// A credential lane's shape on the main actor, and a caller off it.
@@ -1740,8 +1118,7 @@ public struct App: View {{
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
     assert!(out.code.contains("NavigationLink("), "{}", out.code);
     // The DOM draws it too (a view of a library over a `Routable` included): no diagnostic, and the link is the standard library's.
-    let dom =
-        Options { root: options.root.clone(), renderer: bloom_lang::Renderer::Dom, ..Options::default() };
+    let dom = Options { root: options.root.clone(), ..Options::default() };
     let out = compile(&program, &path.to_string_lossy(), &dom);
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
     assert!(out.code.contains("NavigationLink"), "{}", out.code);
@@ -1789,7 +1166,7 @@ public struct Window: View {
     let root = package("navigation-panel", &[("Sources/Model/Panel.bloom", program)]);
     let path = root.join("Sources/Model/Panel.bloom");
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
-    let dom = Options { root: Some(repo), renderer: bloom_lang::Renderer::Dom, ..Options::default() };
+    let dom = Options { root: Some(repo), ..Options::default() };
     let out = compile(program, &path.to_string_lossy(), &dom);
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
     assert!(out.code.contains("NavigationPanel("), "{}", out.code);

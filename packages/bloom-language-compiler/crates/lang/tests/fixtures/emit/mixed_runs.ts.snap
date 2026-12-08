@@ -1,15 +1,13 @@
-import { RawText, Text, VStack, inlineView } from "@oxy.so/bloom-language/core";
+import { $r, $switch, RawText, Text, VStack, m$weight } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 
-const $view0 = Text("link");
-const $view1 = Text("✓").weight("bold");
 export interface NameProps {
   readonly linked: boolean;
   readonly verified: boolean;
   readonly name: string | undefined;
 }
-export const Name = inlineView(function Name(props: NameProps) {
-"use no memo";
-const { linked, verified, name } = props;
-return VStack(RawText(linked ? $view0 : (name ?? "")), RawText(linked ? $view0 : name), Text("by ", verified ? $view1 : (linked ? "@" : ""), name ?? ""));
-});
+export function Name(props: NameProps): Node {
+const $view = VStack(RawText($switch(() => (props.linked) ? 0 : 1, [() => Text("link"), () => props.name ?? ""])), RawText($switch(() => (props.linked) ? 0 : 1, [() => Text("link"), () => props.name])), Text("by ", $switch(() => (props.verified) ? 0 : 1, [() => m$weight(Text("✓"), "bold"), () => $switch(() => (props.linked) ? 0 : 1, [() => "@", () => ""])]), $r(() => props.name ?? "")));
+return $view;
+}
 

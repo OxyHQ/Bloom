@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use bloom_lang::{Options, Renderer, compile};
+use bloom_lang::{Options, compile};
 
 const SHELL: &str = include_str!("../../../../bloom-ui/Sources/AppShell/AppShell.bloom");
 const DECK: &str = include_str!("../../../../bloom-ui/Sources/Deck/Deck.bloom");
@@ -39,8 +39,7 @@ fn package(name: &str) -> PathBuf {
 fn the_app_shell_draws_on_the_dom() {
     let root = package("shell");
     let path = root.join("Sources/Shell/AppShell.bloom");
-    let options =
-        Options { renderer: Renderer::Dom, platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     let out = compiled(path, options);
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     // The side columns (bounded, sticky, and the framed context card) are hidden, and shown again from `lg`; the bar is hidden from it. The Deck is not hidden by a variant: below `lg` it is never made.
@@ -59,8 +58,7 @@ fn the_app_shell_draws_on_the_dom() {
 fn the_compact_window_is_the_chat_shells_reveal_drawer() {
     let root = package("reveal");
     let path = root.join("Sources/Shell/AppShell.bloom");
-    let options =
-        Options { renderer: Renderer::Dom, platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     let out = compiled(path, options);
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     // both forms of the compact window (one sidebar for the drawer and the docked column; the drawer's sidebar and the rail) are `AiChatShell`
@@ -93,8 +91,7 @@ fn the_compact_window_is_the_chat_shells_reveal_drawer() {
 fn the_deck_draws_its_row_panels_dividers_and_grips() {
     let root = package("deck");
     let path = root.join("Sources/Deck/Deck.bloom");
-    let options =
-        Options { renderer: Renderer::Dom, platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     let out = std::thread::Builder::new()
         .stack_size(16 * 1024 * 1024)
         .spawn(move || compile(DECK, &path.to_string_lossy(), &options))

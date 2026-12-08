@@ -1,11 +1,11 @@
-import { Text, VStack, inlineView } from "@oxy.so/bloom-language/core";
+import { $r, Text, VStack } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 
 export interface LazyPanelProps {
   readonly title: string;
 }
-export const LazyPanel = inlineView(function LazyPanel(props: LazyPanelProps) {
-"use no memo";
-const { title } = props;
-return VStack(Text(title));
-});
+export function LazyPanel(props: LazyPanelProps): Node {
+const $view = VStack(Text($r(() => props.title)));
+return $view;
+}
 

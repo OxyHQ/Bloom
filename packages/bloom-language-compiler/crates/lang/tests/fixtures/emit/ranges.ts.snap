@@ -1,4 +1,5 @@
-import { HStack, Text, inlineView } from "@oxy.so/bloom-language/core";
+import { $each, $r, HStack, Text } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 
 export function total(n: number): number {
 let sum = 0;
@@ -40,19 +41,16 @@ return turns;
 export interface DotsProps {
   readonly count: number;
 }
-export const Dots = inlineView(function Dots(props: DotsProps) {
-"use no memo";
-const { count } = props;
-return HStack(...Array.from({ length: count }, ($_, i) => Text(`${i}`)));
-});
+export function Dots(props: DotsProps): Node {
+const $view = HStack($each(() => Array.from({ length: props.count }, ($_, i) => i), (i, $index) => Text($r(() => `${i()}`))));
+return $view;
+}
 
-const $view0 = Text("*");
 export interface StarsProps {
   readonly rating: number;
 }
-export const Stars = inlineView(function Stars(props: StarsProps) {
-"use no memo";
-const { rating } = props;
-return HStack(...Array.from({ length: rating }, ($_) => $view0));
-});
+export function Stars(props: StarsProps): Node {
+const $view = HStack($each(() => Array.from({ length: props.rating }, ($_, i) => 1 + i), ($item, $index) => Text("*")));
+return $view;
+}
 

@@ -1,3 +1,2 @@
-import type { Child } from "@oxy.so/bloom-language";
-export declare function header(): Child;
-export declare function named(): Child;
+export declare function header(): Node;
+export declare function named(): Node;

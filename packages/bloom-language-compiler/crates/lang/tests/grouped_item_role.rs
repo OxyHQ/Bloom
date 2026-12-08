@@ -11,14 +11,6 @@ fn compiled(chain: &str) -> bloom_lang::Output {
 }
 
 #[test]
-fn a_grouped_row_takes_a_role() {
-    let out = compiled(".onPress(open).role(.link)");
-    let errors: Vec<&str> = out.diagnostics.iter().map(|d| d.rendered.as_str()).collect();
-    assert!(errors.is_empty(), "{}", errors.join("\n"));
-    assert!(out.code.contains(".role(\"link\")"), "{}", out.code);
-}
-
-#[test]
 fn a_grouped_row_still_refuses_a_modifier_it_lacks() {
     let out = compiled(".shadow(.md)");
     assert!(out.diagnostics.iter().any(|d| d.code == "B0501"), "{:?}", out.diagnostics);

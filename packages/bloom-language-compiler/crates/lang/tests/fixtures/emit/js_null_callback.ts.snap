@@ -1,15 +1,12 @@
-import { Button, Text, VStack, inlineView } from "@oxy.so/bloom-language/core";
+import { Button, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 
-const $view0 = Button(Text("Any"));
-const $view1 = Button(Text("Same"));
-const $view2 = Button(Text("Main"));
 export interface LanePickerProps {
   readonly lane: string | undefined;
   readonly onSelect: (p0: string | null) => void;
 }
-export const LanePicker = inlineView(function LanePicker(props: LanePickerProps) {
-"use no memo";
-const { lane, onSelect } = props;
-return VStack($view0.onPress(() => onSelect(null)), $view1.onPress(() => onSelect((lane ?? null))), $view2.onPress(() => onSelect("main")));
-});
+export function LanePicker(props: LanePickerProps): Node {
+const $view = VStack(m$onPress(Button(Text("Any")), () => props.onSelect(null)), m$onPress(Button(Text("Same")), () => props.onSelect((props.lane ?? null))), m$onPress(Button(Text("Main")), () => props.onSelect("main")));
+return $view;
+}
 

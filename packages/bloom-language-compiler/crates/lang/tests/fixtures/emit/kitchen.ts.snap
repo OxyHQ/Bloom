@@ -1,9 +1,6 @@
-// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
-import { c as $c } from "react/compiler-runtime";
-import { Button, HStack, Spacer, Text, VStack, inlineView, toast, useLiveState, view } from "@oxy.so/bloom-language/core";
-import { TextField, Toggle } from "@oxy.so/bloom-language/inputs";
 import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
-import { useEffect, useState } from "react";
+import { $derive, $each, $r, $signal, $switch, $task, $toast, Button, HStack, Spacer, Text, TextField, Toggle, VStack, m$disabled, m$foreground, m$label, m$onPress, m$padding, m$spacing } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 type $Result<T, E> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E };
 function $sorted<T>(items: readonly T[], before: (a: T, b: T) => boolean): readonly T[] {
   return [...items].sort((a, b) => (before(a, b) ? -1 : before(b, a) ? 1 : 0));
@@ -67,85 +64,46 @@ function tagged(draft: Draft, tag: string): Draft {
 return { ...draft, tags: $sorted([...draft.tags, tag], (a: string, b: string) => a < b) };
 }
 
-const $view0 = Spacer();
-const $view1 = Button(Text("Send"));
 export interface ComposerProps {
   readonly maxLength?: number;
   readonly onSend: (p0: Draft) => Promise<$Result<undefined, string>>;
 }
-export const Composer = view(function Composer(props: ComposerProps) {
-"use no memo";
-const $ = $c(29);
-const { maxLength = 280, onSend } = props;
-const [draft, setDraft, draft$live] = useLiveState<Draft>(() => ({ text: "", sensitive: false, tags: [] }));
-const [sending, setSending] = useState<boolean>(false);
-const [sent, setSent, sent$live] = useLiveState<number>(0);
-const left = maxLength - $characterCount(draft.text);
-const canSend = ((!sending) && (left >= 0)) && (!(draft.text.length === 0));
-let tone: Tone;
-if ($[0] !== left) {
-tone = (left < 20) ? ("loud") : ("calm");
-$[0] = left;
-$[1] = tone;
-} else {
-tone = $[1];
-}
-let send: () => Promise<void>;
-if ($[2] !== onSend || $[3] !== draft) {
-send = async (): Promise<void> => {
+export function Composer(props: ComposerProps): Node {
+const [draft, setDraft] = $signal<Draft>({ text: "", sensitive: false, tags: [] });
+const [sending, setSending] = $signal<boolean>(false);
+const [sent, setSent] = $signal<number>(0);
+const left = $derive(() => (props.maxLength ?? 280) - $characterCount(draft().text));
+const canSend = $derive(() => ((!sending()) && (left() >= 0)) && (!(draft().text.length === 0)));
+const tone = $derive(() => (left() < 20) ? ("loud") : ("calm"));
+const send: () => Promise<void> = async (): Promise<void> => {
 setSending(true);
 try {
-const $t2 = await (onSend(draft$live.current));
+const $t2 = await (props.onSend(draft()));
 if ($t2.ok) {
 setDraft({ text: "", sensitive: false, tags: [] });
-setSent((sent) => sent + (1));
+setSent(sent() + (1));
 } else {
-toast($t2.error, { type: "error" });
+$toast($t2.error, { type: "error" });
 }
 } finally {
 setSending(false);
 }
 };
-$[2] = onSend;
-$[3] = draft;
-$[4] = send;
-} else {
-send = $[4];
-}
-useEffect(() => {
-const $controller = new AbortController();
-const $signal = $controller.signal;
-void (async () => {
-if (sent$live.current > 0) {
+const $t3 = $derive(() => first(draft().tags));
+const $view = m$padding(m$spacing(VStack(TextField([$r(() => draft().text), (value: any) => setDraft({ ...draft(), text: value })] as const, "What is new?"), m$spacing(HStack(m$label(Toggle([$r(() => draft().sensitive), (value: any) => setDraft({ ...draft(), sensitive: value })] as const), "Sensitive"), Spacer(), m$foreground(Text($r(() => `${left()}`)), $r(() => (left() < 0) ? "error" : "muted")), m$onPress(m$disabled(Button(Text("Send")), $r(() => !canSend())), () => void (async () => {
+await (send());
+})())), "sm"), $switch(() => (($t3() != null)) ? 0 : 1, [() => m$foreground(Text($r(() => $t3()!)), "muted")]), $each(() => draft().tags, (tag, $index) => Text($r(() => tag()))), Text($r(() => `${loudness(tone())}`))), "md"), "lg");
+$task(async ($signal: AbortSignal) => {
+if (sent() > 0) {
 await (new Promise<void>((resolve) => setTimeout(resolve, 1000)));
 }
-})();
-return () => $controller.abort();
-}, [sent]);
-let $t4;
-if ($[21] !== draft.text || $[22] !== draft.sensitive || $[23] !== left || $[24] !== canSend || $[25] !== send || $[26] !== draft.tags || $[27] !== tone) {
-const $t3 = first(draft.tags);
-$t4 = VStack(($[5] !== draft.text ? ($[5] = draft.text, $[6] = TextField([draft.text, (value: string) => setDraft((draft) => ({ ...draft, text: value }))] as const, "What is new?")) : $[6]), ($[14] !== draft.sensitive || $[15] !== left || $[16] !== canSend || $[17] !== send ? ($[14] = draft.sensitive, $[15] = left, $[16] = canSend, $[17] = send, $[18] = HStack(($[7] !== draft.sensitive ? ($[7] = draft.sensitive, $[8] = Toggle([draft.sensitive, (value: boolean) => setDraft((draft) => ({ ...draft, sensitive: value }))] as const).label("Sensitive")) : $[8]), $view0, ($[9] !== left ? ($[9] = left, $[10] = Text(`${left}`).foreground((left < 0) ? "error" : "muted")) : $[10]), ($[11] !== canSend || $[12] !== send ? ($[11] = canSend, $[12] = send, $[13] = $view1.disabled(!canSend).onPress(() => void (async () => {
-await (send());
-})())) : $[13])).spacing("sm")) : $[18]), ($t3 != null) ? Text($t3).foreground("muted") : null, draft.tags.map((tag) => Text(tag)), ($[19] !== tone ? ($[19] = tone, $[20] = Text(`${loudness(tone)}`)) : $[20])).spacing("md").padding("lg");
-$[21] = draft.text;
-$[22] = draft.sensitive;
-$[23] = left;
-$[24] = canSend;
-$[25] = send;
-$[26] = draft.tags;
-$[27] = tone;
-$[28] = $t4;
-} else {
-$t4 = $[28];
+}, () => [sent()]);
+return $view;
 }
-return $t4;
-});
 
-const $view2 = Text("a");
-export const Badge = inlineView(function Badge() {
-"use no memo";
-return $view2;
-});
+export function Badge(props: Record<string, never> = {}): Node {
+const $view = Text("a");
+return $view;
+}
 export default Badge;
 

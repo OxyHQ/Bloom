@@ -79,14 +79,6 @@ fn emit_fixtures() {
             output.map.as_deref().is_some_and(|map| map.contains("\"mappings\"")),
             "{name} has a source map"
         );
-        // bloomc's output is a fixed point of the embedded pass: everything that pass does
-        // to a module (hoisting static chains, the React Compiler opt-in, lowering
-        // `toElement`) bloomc has already done or does not need. An optimisation added to
-        // the pass that would change bloomc's output fails here until bloomc does it too.
-        let again = bloom_language_compiler::compile(&output.code, &format!("{name}.ts"));
-        if again.changed {
-            failures.push(format!("{name}: the embedded pass changes bloomc's output:\n{}", again.code));
-        }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
@@ -245,97 +237,4 @@ fn routes_follow_the_app_tree() {
     let after = compile(source, "Link.bloom", &options);
     let _ = std::fs::remove_dir_all(&root);
     assert!(after.diagnostics.is_empty(), "the new route is seen: {:?}", after.diagnostics);
-}
-
-/// A 2.0 screen is its route's default export under the app's router folder, and its named
-/// export anywhere else (`emit/screen_named`), so a route that renders it can import it.
-#[test]
-fn a_screen_is_default_only_in_a_route() {
-    let source = "public struct Welcome: Screen {\n  var body: some View { Text(\"hi\") }\n}\n";
-    let route = compile(source, "app/welcome.bloom", &options());
-    assert!(route.code.contains("export default screen(function Welcome"), "{}", route.code);
-    let elsewhere = compile(source, "components/Welcome.bloom", &options());
-    assert!(elsewhere.code.contains("export const Welcome = screen(function Welcome"), "{}", elsewhere.code);
-}
-
-/// A route's props are its URL's params (de-ts-2, Mention's `useLocalSearchParams` reads): the
-/// route default-exports the screen reading them (`routeParams`), each by its kind; an `Int`
-/// with no default or `none` is B0708 (an absent or malformed param has no value). Outside a
-/// route a screen's props stay its caller's.
-#[test]
-fn a_routes_props_are_its_urls_params() {
-    let source = "public struct WatchScreen: Screen {\n  let id: String\n  let mediaIndex: Int?\n  let thread: String?\n  var tab: String = \"all\"\n  var muted: Bool = false\n  let onDone: () -> Void\n\n  var body: some View { Text(\"\\(id) \\(mediaIndex ?? 0) \\(thread ?? \"\") \\(tab) \\(muted)\").onPress { onDone() } }\n}\n";
-    let route = compile(source, "app/watch/[id].bloom", &options());
-    assert!(route.diagnostics.is_empty(), "{:?}", route.diagnostics);
-    assert!(route.code.contains("const WatchScreen = screen(function WatchScreen"), "{}", route.code);
-    assert!(
-        route.code.contains(
-            "export default routeParams(WatchScreen, { id: \"string\", mediaIndex: \"int?\", thread: \"string?\", tab: \"string?\", muted: \"bool?\" });"
-        ),
-        "{}",
-        route.code
-    );
-    assert!(
-        route.code.contains("import { routeParams, screen } from \"@oxy.so/bloom-language/router\";"),
-        "{}",
-        route.code
-    );
-    let elsewhere = compile(source, "components/Watch.bloom", &options());
-    assert!(!elsewhere.code.contains("routeParams"), "{}", elsewhere.code);
-    let required = source.replace("let mediaIndex: Int?", "let mediaIndex: Int");
-    let bad = compile(&required, "app/watch/[id].bloom", &options());
-    assert!(bad.diagnostics.iter().any(|d| d.code == "B0708"), "{:?}", bad.diagnostics);
-    let fine = compile(&required, "components/Watch.bloom", &options());
-    assert!(!fine.diagnostics.iter().any(|d| d.code == "B0708"), "{:?}", fine.diagnostics);
-}
-
-/// A package's `exports` patterns (`"./icons/Ri*"`), resolved as Node and TS do: the longest
-/// matching prefix, its `*` replaced, `types` read before `react-native`, `import`, `default`.
-#[test]
-fn package_exports_patterns() {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("exports_patterns");
-    let _ = std::fs::remove_dir_all(&root);
-    let bloom = root.join("node_modules/@oxy.so/bloom");
-    let files = [
-        (
-            "package.json",
-            r#"{
-  "name": "@oxy.so/bloom",
-  "exports": {
-    "./icons/*": { "types": "./lib/typescript/module/icons/wrong/*.d.ts" },
-    "./icons/Ri*": {
-      "react-native": {
-        "types": "./lib/typescript/module/icons/remix/Ri*.d.ts",
-        "default": "./src/icons/remix/Ri*.tsx"
-      },
-      "import": { "types": "./lib/typescript/module/icons/remix/Ri*.d.ts", "default": "./lib/module/icons/remix/Ri*.js" }
-    },
-    "./icons/LikeIcon": [{ "import": { "types": "./lib/typescript/module/icons/LikeIcon.d.ts" } }]
-  }
-}"#,
-        ),
-        (
-            "lib/typescript/module/icons/remix/RiHeart3Line.d.ts",
-            "export declare const RiHeart3Line: import(\"react\").ForwardRefExoticComponent<{ size?: number }>;\n",
-        ),
-        (
-            "lib/typescript/module/icons/LikeIcon.d.ts",
-            "export declare function LikeIcon({ size }: { size?: number }): import(\"react\").JSX.Element;\n",
-        ),
-    ];
-    for (path, text) in files {
-        let path = bloom.join(path);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, text).unwrap();
-    }
-    let source = std::fs::read_to_string(fixtures().join("packages/exports_patterns.bloom")).unwrap();
-    let file = root.join("Liked.bloom");
-    let options = Options { root: Some(root.clone()), ..Default::default() };
-    let output = compile(&source, &file.to_string_lossy(), &options);
-    let all: Vec<&str> =
-        output.diagnostics.iter().chain(&output.warnings).map(|d| d.rendered.as_str()).collect();
-    assert!(all.is_empty(), "{}", all.join("\n\n"));
-    if let Err(failure) = snapshot(&fixtures().join("packages/exports_patterns.ts.snap"), &output.code) {
-        panic!("{failure}");
-    }
 }

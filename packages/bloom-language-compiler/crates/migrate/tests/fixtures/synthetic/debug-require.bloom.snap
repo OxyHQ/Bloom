@@ -1,19 +1,2 @@
-// A module only development builds load, as TS writes the boundary (React Native's development
-// flag choosing a lazy module or nothing, drawn as `X ? <X /> : alt`): Swift's compile-time
-// conditional, `#if DEBUG` around the import and the view, so a release build never reads the
-// module (#1152).
-
-// Production must not ship developer fixtures.
-#if DEBUG
-import { default as Playground } from "./playground"
-#endif
-
-public struct PlaygroundRoute: View {
-  var body: some View {
-    #if DEBUG
-    Playground()
-    #else
-    Text("Not available")
-    #endif
-  }
-}
+refused
+0: bloomc:B0961: a TS component (`Playground`) needs React, which Bloom does not have

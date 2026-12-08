@@ -280,12 +280,8 @@ pub(super) fn compile_graph(
 ) -> Result<bool, String> {
     let root = &package.root;
     let std_dir = bloom_lang::stdlib::dir(root);
-    let compile = bloom_lang::Options {
-        platform: Some(bloom_lang::Platform::Web),
-        renderer: bloom_lang::Renderer::Dom,
-        dev,
-        ..package.options(false)
-    };
+    let compile =
+        bloom_lang::Options { platform: Some(bloom_lang::Platform::Web), dev, ..package.options(false) };
     let dependencies = dependency_roots(package)?;
     let base = mirror_base(package)?;
     let dirs: Vec<PathBuf> = package

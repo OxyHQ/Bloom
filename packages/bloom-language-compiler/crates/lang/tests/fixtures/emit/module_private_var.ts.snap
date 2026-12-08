@@ -1,5 +1,5 @@
-import { Text, view } from "@oxy.so/bloom-language/core";
-import { useEffect, useState } from "react";
+import { $effect, $signal, Text } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 
 let globalShowChannelInfo: (() => void) | undefined = undefined;
 
@@ -7,20 +7,21 @@ export function showChannelInfo(): void {
 globalShowChannelInfo?.();
 }
 
-const $view0 = Text("Channels");
-export const ChannelInfoHost = view(function ChannelInfoHost() {
-"use no memo";
-const [open, setOpen] = useState<boolean>(false);
-useEffect(() => {
+export function ChannelInfoHost(props: Record<string, never> = {}): Node {
+const [open, setOpen] = $signal<boolean>(false);
+$effect(() => {
 globalShowChannelInfo = () => {
 setOpen(true);
 };
-}, []);
-useEffect(() => {
+}, () => []);
+$effect(() => {
 return () => {
+{
 globalShowChannelInfo = undefined;
+}
 };
-}, []);
-return $view0;
-});
+}, () => []);
+const $view = Text("Channels");
+return $view;
+}
 

@@ -145,17 +145,6 @@ export function insert(
     child.$region(parent, before);
     return;
   }
-  if (typeof child === 'object' && !(child instanceof globalThis.Node)) {
-    const element = context()?.react?.element?.(child);
-    if (element) {
-      insert(
-        parent,
-        $react(element.component, () => element.props),
-        before,
-      );
-      return;
-    }
-  }
   const node = child instanceof globalThis.Node ? child : doc().createTextNode(String(child));
   parent.insertBefore(node, before);
   if (isWide(node)) widen(parent);
@@ -188,24 +177,8 @@ function dynamic(parent: globalThis.Node, before: globalThis.Node | null, build:
   const end = doc().createTextNode('');
   parent.insertBefore(start, before);
   parent.insertBefore(end, before);
-  const host = context()?.react;
-  let portal: ReturnType<NonNullable<typeof host>['portal']> | undefined;
-  if (host) onCleanup(() => portal?.remove());
   effect(() => {
     const children = build();
-    const element = typeof children === 'object' ? host?.element?.(children) : undefined;
-    if (element && host) {
-      if (portal) portal.update(element.props);
-      else {
-        clear(start, end);
-        const target = el('div', 'bl-react');
-        end.parentNode?.insertBefore(target, end);
-        portal = host.portal(target, element.component, element.props);
-      }
-      return;
-    }
-    portal?.remove();
-    portal = undefined;
     clear(start, end);
     const at = end.parentNode;
     if (at) untrack(() => insert(at, children, end));
@@ -391,89 +364,5 @@ export function mount<P>(
   );
 }
 
-/**
- * A TS React component in a DOM view: an element the React host that mounted the view draws it
- * into, through a portal (so the app's providers reach it). `props` is read again when what it
- * reads changes. Temporary, as the host is: a component written in Bloom draws on the DOM.
- */
-export function $react(component: unknown, props: () => Record<string, unknown>): Node {
-  const host = context()?.react;
-  if (!host) {
-    throw new Error(
-      'A TS component in a DOM view needs the React host: mount the view with BloomDomHost.',
-    );
-  }
-  const target = el('div', 'bl-react');
-  let portal: ReturnType<typeof host.portal> | null = null;
-  effect(() => {
-    const next = props();
-    untrack(() => {
-      if (portal) portal.update(next);
-      else portal = host.portal(target, component, next);
-    });
-  });
-  onCleanup(() => portal?.remove());
-  return target;
-}
-
-/** A Bloom view given to a TS component (a prop, its children): a React element holding its nodes. */
-export function $slot(build: () => Node): unknown {
-  const host = context()?.react;
-  if (!host) throw new Error('A TS component in a DOM view needs the React host.');
-  const made = context();
-  return host.slot(() => ({ build, context: made }));
-}
-
-/**
- * A Bloom view that may be nothing (`View?`) given to a TS component: `null`, which React draws as
- * nothing, or a slot holding its node. Read in the component's props, so a change gives it again.
- */
-export function $optionalSlot(value: () => Node | null | undefined): unknown {
-  const node = value();
-  return node == null ? null : $slot(() => node);
-}
-
-/**
- * A view with TS hooks (`View.$hooks`), drawn by another view: React runs hooks, so it is drawn
- * through the React host, as the React component that mounts it (`BloomDomHost`), its props
- * read again when what they read changes. Only inside a React app: the compiler rejects a TS hook
- * on a page without React (B0961).
- */
-export function $hooked<P extends object>(
-  view: ((props: P) => Node) & { $hooks?: unknown },
-  props: P,
-): Node {
-  const host = context()?.react;
-  if (!host) {
-    throw new Error(
-      `${view.name || 'A view'} runs TS hooks, which need React: mount the view that draws it with BloomDomHost.`,
-    );
-  }
-  return $react(host.view(view), () => ({ ...props }) as Record<string, unknown>);
-}
-
 export { $v };
 
-/** A view another module exports, as a module compiled inside a React app exports it. */
-type ExportedView<P> = ((props: P) => unknown) & {
-  readonly $dom?: (props: P) => Node;
-  readonly displayName?: string;
-};
-
-/**
- * Another module's view, called by a view (ADR 0004's migration, `react_exports`): inside a React
- * app a module exports each view as a React component that mounts it, its DOM function beside it
- * (`$reactView`'s `$dom`). A view of a module built for React has none: drawing it from a DOM view
- * is an error naming it, never a silent fallback.
- */
-export function $dom<P>(view: ExportedView<P>): (props: P) => Node {
-  if (typeof view.$dom === 'function') {
-    const dom = view.$dom as ((props: P) => Node) & { $hooks?: unknown };
-    // Its TS hooks run in React: drawn through the host (`$hooked`).
-    return dom.$hooks ? (props: P) => $hooked(dom as never, props as never) : dom;
-  }
-  const name = view.displayName ?? view.name ?? 'a view';
-  throw new Error(
-    `${name} is built for React, so a view built for the DOM cannot draw it: build its module for the DOM too (withBloomLanguage's \`dom\`).`,
-  );
-}

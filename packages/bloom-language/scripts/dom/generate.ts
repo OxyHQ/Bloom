@@ -259,9 +259,25 @@ const domKinds = new Set(
     .filter(([, node]) => node.constructors?.some((c) => DOM_CONSTRUCTORS.includes(c)))
     .map(([kind]) => kind),
 );
-// The runtime's tables only: a stylesheet alone (`--css`) needs none.
-const { ENVIRONMENT_TAKERS } = await import(
-  join(bloom, 'packages/bloom-language/src/generated/spec.generated.ts')
+// The node kinds that take each environment value: they list its modifier (from its token set).
+const specNodes = spec.nodes as Record<string, Record<string, unknown> & { modifiers: string[] }>;
+const ENVIRONMENT_TAKERS = Object.fromEntries(
+  Object.entries(spec.environment.values as Record<string, { own: string; set?: string }>)
+    .filter(([name]) => name !== '$comment')
+    .map(([name, value]) => [
+      name,
+      {
+        own: value.own,
+        kinds: Object.entries(specNodes)
+          .filter(
+            ([kind, node]) =>
+              kind !== '$comment' &&
+              node.modifiers.includes(value.own) &&
+              (value.set === undefined || node[value.own] === value.set),
+          )
+          .map(([kind]) => kind),
+      },
+    ]),
 );
 // Each built-in value: the modifier a node inside takes it as, and the DOM's kinds that take it.
 const takers = Object.fromEntries(

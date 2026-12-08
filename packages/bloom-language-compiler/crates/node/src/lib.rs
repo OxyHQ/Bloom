@@ -108,21 +108,16 @@ pub struct BloomOptions {
     pub paths: Option<std::collections::HashMap<String, Vec<String>>>,
     /// A development build.
     pub dev: Option<bool>,
-    /// The app's Expo Router folder, relative to `root` (default: `app/` or `src/app/`).
+    /// The app's routes folder, relative to `root` (default: `app/` or `src/app/`).
     pub app: Option<String>,
     /// The migration mode (`--allow-ts-imports`, ADR 0002 section 4): an app module may import
     /// TS by path, as `bloom migrate` checks its output. For an app part-way through a port.
     pub allow_ts_imports: Option<bool>,
-    /// The platform the build is for (`web`, `android`, `ios`), what `#if os(…)` tests: Metro's
-    /// and Jest's. Another name is no platform.
+    /// The platform the build is for (`web`, `android`, `ios`), what `#if os(…)` tests. Another
+    /// name is no platform.
     pub platform: Option<String>,
-    /// What `#if DEBUG` tests (Metro's `dev`); without it, `dev`.
+    /// What `#if DEBUG` tests; without it, `dev`.
     pub debug: Option<bool>,
-    /// What a view draws through (ADR 0004): `react` (the default) or `dom`.
-    pub renderer: Option<String>,
-    /// With `renderer: "dom"`, each exported view is also a React component (ADR 0004's
-    /// migration): what the Metro adapter's per-module renderer compiles with.
-    pub react_exports: Option<bool>,
 }
 
 fn lang_options(options: Option<BloomOptions>) -> bloom_lang::Options {
@@ -135,8 +130,6 @@ fn lang_options(options: Option<BloomOptions>) -> bloom_lang::Options {
         allow_ts_imports: options.allow_ts_imports.unwrap_or(false),
         platform: options.platform.as_deref().and_then(bloom_lang::Platform::from_host),
         debug: options.debug,
-        renderer: options.renderer.as_deref().and_then(bloom_lang::Renderer::parse).unwrap_or_default(),
-        react_exports: options.react_exports.unwrap_or(false),
         ..bloom_lang::Options::default()
     }
 }

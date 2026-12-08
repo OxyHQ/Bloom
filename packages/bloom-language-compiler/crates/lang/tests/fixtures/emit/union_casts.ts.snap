@@ -1,4 +1,5 @@
-import { Button, HStack, Text, inlineView } from "@oxy.so/bloom-language/core";
+import { $each, $r, Button, HStack, Text, m$foreground, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
   return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
 }
@@ -40,9 +41,8 @@ export interface TabsProps {
   readonly selected: "videos" | "following" | "live";
   readonly onSelect: (p0: "videos" | "following" | "live") => void;
 }
-export const Tabs = inlineView(function Tabs(props: TabsProps) {
-"use no memo";
-const { selected, onSelect } = props;
-return HStack(...TABS.map((tab) => Button(Text(tab)).foreground((tab === selected) ? ("foreground") : ("muted")).onPress(() => onSelect(tab))));
-});
+export function Tabs(props: TabsProps): Node {
+const $view = HStack($each(() => TABS, (tab, $index) => m$onPress(m$foreground(Button(Text($r(() => tab()))), $r(() => (tab() === props.selected) ? ("foreground") : ("muted"))), () => props.onSelect(tab()))));
+return $view;
+}
 

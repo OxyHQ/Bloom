@@ -1,12 +1,11 @@
-import { Text, inlineView } from "@oxy.so/bloom-language/core";
+import { $r, Text, m$accessibilityState, m$allowsHitTesting, m$when } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 
-const $view0 = Text("a").allowsHitTesting(false);
 export interface RowProps {
   readonly on: boolean;
 }
-export const Row = inlineView(function Row(props: RowProps) {
-"use no memo";
-const { on } = props;
-return $view0.allowsHitTesting(on).when(on, (v) => v.padding("xs")).when("dark", (v) => v.padding("sm")).accessibilityState({ checked: on, disabled: false, selected: on }).accessibilityState({ checked: "mixed" });
-});
+export function Row(props: RowProps): Node {
+const $view = m$accessibilityState(m$accessibilityState(m$when(m$when(m$allowsHitTesting(m$allowsHitTesting(Text("a"), false), $r(() => props.on)), $r(() => props.on), (v) => v.padding("xs")), "dark", (v) => v.padding("sm")), $r(() => ({ checked: props.on, disabled: false, selected: props.on }))), { checked: "mixed" });
+return $view;
+}
 

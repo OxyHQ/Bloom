@@ -37,11 +37,7 @@ const POINTS: &str = include_str!("../../../test/packages/format-app/Sources/App
 fn a_codable_tuple_is_a_json_array() {
     let root = package("points", &[("Sources/Model/CodableTuples.bloom", POINTS)]);
     let path = root.join("Sources/Model/CodableTuples.bloom");
-    let dom = Options {
-        renderer: bloom_lang::Renderer::Dom,
-        platform: Some(bloom_lang::Platform::Web),
-        ..Options::default()
-    };
+    let dom = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     for (options, name) in [(Options::default(), "codable-tuple.ts.snap"), (dom, "codable-tuple.dom.ts.snap")]
     {
         let out = compile(POINTS, &path.to_string_lossy(), &options);

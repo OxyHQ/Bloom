@@ -22,9 +22,9 @@ fn options() -> Options {
 }
 
 fn port() -> (String, bloom_lang::Analysis) {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/emit/notifications_port.bloom");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sources/notifications_port.bloom");
     let source = std::fs::read_to_string(path).expect("the fixture");
-    let analysis = analyze(&source, "emit/notifications_port.bloom", &options());
+    let analysis = analyze(&source, "sources/notifications_port.bloom", &options());
     (source, analysis)
 }
 

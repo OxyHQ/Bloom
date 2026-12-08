@@ -587,7 +587,6 @@ fn build_site(package: &Package, options: &DevOptions) -> Result<Site, String> {
     let base = dom::mirror_base(package)?;
     let compile = bloom_lang::Options {
         platform: Some(bloom_lang::Platform::Web),
-        renderer: bloom_lang::Renderer::Dom,
         dev: true,
         devtools: Some(bloom_lang::DevTools { root: base.clone() }),
         ..package.options(false)

@@ -141,7 +141,7 @@ pub fn query_observer(hook: &str) -> Option<&'static str> {
 /// What `@Query` members lowered onto (in the parser), to import as written names are:
 /// the source never spells them. Built for the DOM, also each keyed query's reader with no
 /// renderer (`query_observer`), which the DOM view calls.
-pub fn query_names(file: &File, dom: bool) -> BTreeSet<String> {
+pub fn query_names(file: &File) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
     for item in &file.items {
         let ItemKind::View(view) = &item.kind else { continue };
@@ -152,7 +152,7 @@ pub fn query_names(file: &File, dom: bool) -> BTreeSet<String> {
                 && QUERY_HOOKS.contains(&name.as_str())
             {
                 names.insert(name.clone());
-                if let Some(observer) = query_observer(name).filter(|_| dom) {
+                if let Some(observer) = query_observer(name) {
                     names.insert(observer.to_string());
                 }
                 // A keyed query's declared type, wrapped (`QueryState<Feed>`).

@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use bloom_lang::{Options, Renderer, compile};
+use bloom_lang::{Options, compile};
 
 fn package(name: &str, files: &[(&str, &str)]) -> PathBuf {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom_rotation").join(name);
@@ -26,7 +26,7 @@ const MANIFEST: &str = r#"let package = Package(
 "#;
 
 fn dom() -> Options {
-    Options { renderer: Renderer::Dom, platform: Some(bloom_lang::Platform::Web), ..Options::default() }
+    Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() }
 }
 
 fn build(root: &Path, file: &str, options: &Options) -> bloom_lang::Output {

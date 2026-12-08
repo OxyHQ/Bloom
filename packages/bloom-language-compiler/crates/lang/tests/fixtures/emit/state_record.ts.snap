@@ -1,20 +1,9 @@
-// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
-import { c as $c } from "react/compiler-runtime";
-import { Text, view } from "@oxy.so/bloom-language/core";
-import { useState } from "react";
+import { $r, $signal, Text } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 
-export const Draft = view(function Draft() {
-"use no memo";
-const $ = $c(2);
-const [draft, setDraft] = useState<{ title: string; description: string }>(() => ({ title: "", description: "" }));
-let $t0;
-if ($[0] !== draft.title) {
-$t0 = Text(draft.title);
-$[0] = draft.title;
-$[1] = $t0;
-} else {
-$t0 = $[1];
+export function Draft(props: Record<string, never> = {}): Node {
+const [draft, setDraft] = $signal<{ title: string; description: string }>({ title: "", description: "" });
+const $view = Text($r(() => draft().title));
+return $view;
 }
-return $t0;
-});
 

@@ -1,15 +1,15 @@
-import { Text, inlineView } from "@oxy.so/bloom-language/core";
+import { $r, Text, m$frame } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 
 export interface CardProps {
   readonly width?: (number | '100%') | undefined;
   readonly height?: number;
   readonly mode?: 'compact' | 'wide' | 'full';
 }
-export const Card = inlineView(function Card(props: CardProps) {
-"use no memo";
-const { width = undefined, height = 260, mode = "wide" } = props;
-return Text((mode === "full") ? "full" : mode).frame({ width: (width === "100%") ? "full" : width, height: height });
-});
+export function Card(props: CardProps = {}): Node {
+const $view = m$frame(Text($r(() => ((props.mode ?? "wide") === "full") ? "full" : (props.mode ?? "wide"))), $r(() => ({ width: ((props.width ?? undefined) === "100%") ? "full" : (props.width ?? undefined), height: (props.height ?? 260) })));
+return $view;
+}
 
 export function label(size: number | 'auto'): string {
 return (size === "auto") ? "auto" : `${size}px`;

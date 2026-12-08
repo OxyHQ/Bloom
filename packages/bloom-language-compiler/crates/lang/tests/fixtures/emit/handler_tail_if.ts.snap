@@ -1,4 +1,5 @@
-import { Button, Text, VStack, inlineView } from "@oxy.so/bloom-language/core";
+import { Button, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 
 function note(s: string): void {
 }
@@ -9,25 +10,21 @@ note(id);
 
 export type Mode = "on" | "off";
 
-const $view0 = Button(Text("a"));
-const $view1 = Button(Text("b"));
 export interface RowProps {
   readonly id: string | undefined;
   readonly mode: Mode;
 }
-export const Row = inlineView(function Row(props: RowProps) {
-"use no memo";
-const { id, mode } = props;
-return VStack($view0.onPress(() => {
-if (id != null) {
+export function Row(props: RowProps): Node {
+const $view = VStack(m$onPress(Button(Text("a")), () => {
+if (props.id != null) {
 void (async () => {
-await (work(id));
+await (work(props.id));
 })();
 } else {
 note("none");
 }
-}), $view1.onPress(() => {
-if (mode === "on") {
+}), m$onPress(Button(Text("b")), () => {
+if (props.mode === "on") {
 note("on");
 } else {
 void (async () => {
@@ -35,5 +32,6 @@ await (work("off"));
 })();
 }
 }));
-});
+return $view;
+}
 

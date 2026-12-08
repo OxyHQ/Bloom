@@ -1,17 +1,11 @@
 // Bloom's DOM runtime (ADR 0004), `@oxy.so/bloom-language/dom`: what `bloomc --renderer dom` output
 // imports, the web without React. Each node and modifier is its own export, so an app pays only
-// for what it draws; Bloom's glyphs are `/dom/glyphs`, and the React interop host `/dom/react`.
-// `bloom build web --renderer dom` bundles the copy embedded in the compiler that emitted the
+// for what it draws; Bloom's glyphs are `/dom/glyphs`. `bloom build web` bundles the copy embedded in the compiler that emitted the
 // page, so the two are always the same release.
 
 export {
-  $dom,
   $each,
-  $hooked,
   $nodes,
-  $optionalSlot,
-  $react,
-  $slot,
   $switch,
   type Child,
   insert,

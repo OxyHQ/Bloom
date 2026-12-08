@@ -54,41 +54,6 @@ fn an_import_in_an_inactive_branch_is_not_read() {
 }
 
 #[test]
-fn statements_builder_children_and_modifiers_take_conditionals() {
-    let source = r#"public struct Probe: View {
-  var body: some View {
-    VStack {
-      Text("always")
-      #if DEBUG
-      Text("debug build")
-      #endif
-      Text("chained")
-        #if os(web)
-        .padding(.sm)
-        #endif
-    }
-  }
-}
-
-public func total() -> Int {
-  var n = 1
-  #if DEBUG
-  n += 10
-  #else
-  n += 100
-  #endif
-  return n
-}
-"#;
-    let debug = ok(source, Some(Platform::Web), true);
-    assert!(debug.contains("debug build") && debug.contains(".padding(") && debug.contains("10"), "{debug}");
-    assert!(!debug.contains("100"), "{debug}");
-    let release = ok(source, Some(Platform::Ios), false);
-    assert!(!release.contains("debug build") && !release.contains(".padding("), "{release}");
-    assert!(release.contains("100"), "{release}");
-}
-
-#[test]
 fn a_build_without_a_platform_reports_an_os_test() {
     let out = build(ITEMS, None, false);
     assert!(out.diagnostics.iter().any(|d| d.code == "B0112"), "{:?}", out.diagnostics);

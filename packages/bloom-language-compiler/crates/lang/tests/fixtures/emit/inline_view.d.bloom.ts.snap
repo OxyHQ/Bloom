@@ -1,7 +1,6 @@
-import type { Child, ComposedView } from "@oxy.so/bloom-language";
-import type { ReactElement } from "react";
+import type { ComposedView } from "@oxy.so/bloom-language";
 export interface PostErrorBoundaryProps {
-  readonly children: Child | ReactElement;
+  readonly children: Node;
   readonly postId?: string | undefined | null;
   readonly onCrash?: (p0: string) => void;
 }

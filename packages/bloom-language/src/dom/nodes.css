@@ -102,8 +102,7 @@
   height: auto;
   width: 1px;
 }
-.bl-group-contents,
-.bl-react {
+.bl-group-contents {
   display: contents;
 }
 .bl-scroll {

@@ -1,35 +1,23 @@
-// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
-import { c as $c } from "react/compiler-runtime";
-import { VStack, view } from "@oxy.so/bloom-language/core";
-import { useState } from "react";
+import { $signal, VStack } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 import { NoteRows } from "./ts_intersection_rows.bloom";
 import { type Note } from "@/draft-intersection";
 
 export interface NoteSheetProps {
   readonly notes: readonly Note[];
 }
-export const NoteSheet = view(function NoteSheet(props: NoteSheetProps) {
-"use no memo";
-const $ = $c(3);
-const { notes } = props;
-const [picked, setPicked] = useState<Note | undefined>(undefined);
-let open: (note: Note) => void;
-if ($[0] === Symbol.for("react.memo_cache_sentinel")) {
-open = (note: Note): void => {
+export function NoteSheet(props: NoteSheetProps): Node {
+const [picked, setPicked] = $signal<Note | undefined>(undefined);
+const open: (note: Note) => void = (note: Note): void => {
 setPicked(note);
 };
-$[0] = open;
-} else {
-open = $[0];
+const $view = VStack(NoteRows({ get notes() {
+return props.notes;
+}, onPick: (note: Note) => open(note) }), NoteRows({ get notes() {
+return props.notes;
+}, get onPick() {
+return open;
+} }));
+return $view;
 }
-let $t0;
-if ($[1] !== notes) {
-$t0 = VStack(NoteRows({ notes: notes, onPick: (note: Note) => open(note) }), NoteRows({ notes: notes, onPick: open }));
-$[1] = notes;
-$[2] = $t0;
-} else {
-$t0 = $[2];
-}
-return $t0;
-});
 

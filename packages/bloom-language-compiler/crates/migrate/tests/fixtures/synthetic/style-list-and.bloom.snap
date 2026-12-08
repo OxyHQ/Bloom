@@ -1,15 +1,2 @@
-// `dim && { opacity: 0.5 }` in a TS component's style list: JS hands React Native `false` or the
-// object, and it skips the `false`; in Bloom it is the object or none.
-
-import { CountLabel } from "./count-label"
-
-public struct Dimmed: View {
-  let dim: Bool
-  var body: some View {
-    VStack {
-      CountLabel(tone: "muted", style: [{ padding: 4 }, (dim ? { opacity: 0.5 } : none)]) {
-        RawText("\(1)")
-      }
-    }
-  }
-}
+refused
+0: bloomc:B0961: a TS component (`CountLabel`) needs React, which Bloom does not have

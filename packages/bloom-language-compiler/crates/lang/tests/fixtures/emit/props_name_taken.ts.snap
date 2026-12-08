@@ -1,18 +1,17 @@
-import { Text, VStack, inlineView } from "@oxy.so/bloom-language/core";
-import type { Child } from "@oxy.so/bloom-language";
+import { $r, Text, VStack } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 
 export interface MenuProps {
   readonly profile: string | undefined;
-  readonly children: Child;
+  readonly children: Node;
 }
 
 export interface MenuProps {
   readonly profile: string | undefined;
-  readonly children: Child;
+  readonly children: Node;
 }
-export const Menu = inlineView(function Menu(props: MenuProps) {
-"use no memo";
-const { profile, children } = props;
-return VStack(Text(profile ?? ""), children);
-});
+export function Menu(props: MenuProps): Node {
+const $view = VStack(Text($r(() => props.profile ?? "")), $r(() => props.children));
+return $view;
+}
 

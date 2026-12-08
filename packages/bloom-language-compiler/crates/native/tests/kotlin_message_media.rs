@@ -44,40 +44,6 @@ fn read(path: PathBuf) -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
-/// The geometry is React Native's (`src/message-media/shared.ts`): the same numbers in the same words, so a change to one is seen in the other.
-#[test]
-fn the_albums_geometry_is_react_natives() {
-    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let shared = read(manifest.join("../../../../src/message-media/shared.ts"));
-    let kotlin = read(manifest.join("runtime/android/so/oxy/bloom/ui/MessageMedia.kt"));
-    let number = |source: &str, name: &str| -> String {
-        let at = source.find(name).unwrap_or_else(|| panic!("{name} is not in the source"));
-        source[at + name.len()..]
-            .trim_start_matches([' ', '=', ':'])
-            .chars()
-            .take_while(|c| c.is_ascii_digit() || *c == '.')
-            .collect()
-    };
-    for (rn, ours) in [
-        ("export const MESSAGE_MEDIA_WIDTH", "const val WIDTH"),
-        ("export const MESSAGE_MEDIA_RADIUS", "const val RADIUS"),
-        ("export const ALBUM_GAP", "const val GAP"),
-        ("export const MAX_ALBUM_TILES", "const val MAX_TILES"),
-    ] {
-        assert_eq!(number(&shared, rn), number(&kotlin, ours), "{rn}");
-    }
-    // The frame's height as a fraction of its width, per row count.
-    assert!(shared.contains("{ 1: 0.5, 2: 0.75, 3: 0.94 }"), "the frame ratios of shared.ts changed");
-    assert!(kotlin.contains("mapOf(1 to 0.5, 2 to 0.75, 3 to 0.94)"), "{kotlin}");
-    // The photo's own aspect ratio and ceiling (`ImageMessage`'s defaults).
-    let image = read(manifest.join("../../../../src/message-media/ImageMessage.tsx"));
-    assert_eq!(number(&image, "aspectRatio ="), number(&kotlin, "const val SINGLE_ASPECT"));
-    assert_eq!(number(&image, "maxHeight ="), number(&kotlin, "const val SINGLE_MAX_HEIGHT"));
-    // The rows of an album: one row to 2 tiles, two to 6, three beyond.
-    assert!(shared.contains("count <= 2 ? 1 : count <= 6 ? 2 : 3"));
-    assert!(kotlin.contains("if (count <= 2) 1 else if (count <= 6) 2 else 3"));
-}
-
 /// A `content:` URL is a source (a picked photo), as `file:` is.
 #[test]
 fn an_image_source_may_be_a_content_url() {

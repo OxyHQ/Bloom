@@ -157,9 +157,6 @@ struct ViewState {
     /// Each `@Observable` model the view holds → its subscription's version, which stands
     /// for the model where a cache depends on all of it (a member it calls).
     versions: HashMap<LocalId, String>,
-    /// A menu's actions or content (`actions()`, `menu()`): a body the menu runs, as the TS
-    /// wrote it, with no memo cache (the content's runs inside the component presenting it).
-    menu: bool,
     /// The `@State`s an async function or a `Task` reads (`live_states`): held by
     /// `useLiveState`, and read live (`x$live.current`) in every function and closure.
     live: HashSet<LocalId>,
@@ -218,8 +215,6 @@ struct Emitter<'a> {
     hoisted_fns: HashSet<usize>,
     /// Each narrowed local (`x` inside `if x != none`) → the one it narrows.
     narrowed_from: HashMap<LocalId, LocalId>,
-    /// Static trees hoisted to module scope, by their text.
-    hoisted_trees: HashMap<String, String>,
     /// The item's expressions that are the same value on every evaluation (`mark_static`).
     statics: HashSet<ExprId>,
     /// Emitting a hoisted tree: what is inside it is not hoisted again.
@@ -304,9 +299,6 @@ struct Emitter<'a> {
     /// The standard library's views that only React draws (`dom::REACT_STD_VIEWS`), by the name
     /// this file imports them as: on the DOM renderer, a call of one is B0960.
     react_std_views: HashSet<String>,
-    /// The file's own views with TS hooks (`let user = useAuth()`): on the DOM, a view calling one
-    /// draws it through the React host that runs them (`$hooked`).
-    hooked_views: HashSet<String>,
     /// Inside a function, closure or `Task` of a view: its live states read `x$live.current`.
     live_depth: usize,
     /// The live state whose updater is being emitted (`setX((x) => …)`): it reads its argument.
@@ -392,7 +384,6 @@ pub fn emit(file: &File, ck: &CheckResult, source: &str, filename: &str, options
         modifier_names: HashMap::default(),
         hoisted_fns: HashSet::default(),
         narrowed_from: ck.narrowed.values().map(|(narrowed, original)| (*narrowed, *original)).collect(),
-        hoisted_trees: HashMap::default(),
         statics: HashSet::default(),
         in_static: false,
         hoisting: None,
@@ -446,35 +437,6 @@ pub fn emit(file: &File, ck: &CheckResult, source: &str, filename: &str, options
             .collect(),
         live_depth: 0,
         live_off: None,
-        hooked_views: file
-            .items
-            .iter()
-            .enumerate()
-            .filter_map(|(index, item)| {
-                let ItemKind::View(v) = &item.kind else { return None };
-                let info = ck.views.get(&index)?;
-                v.members
-                    .iter()
-                    .zip(&info.members)
-                    .any(|(member, locals)| {
-                        let Member::Let(l) = member else { return false };
-                        if options.renderer == crate::Renderer::Dom
-                            && let ExprKind::Call(call) = &l.value.kind
-                            && let ExprKind::Name(name) = &call.callee.kind
-                            && (crate::model::query_observer(name).is_some()
-                                || (!options.react_exports
-                                    && name == crate::i18n::LOCALE_HOOK
-                                    && crate::codable::is_synthetic(l.value.span)))
-                            && matches!(ck.calls.get(&l.value.id), Some(CallRes::Bloom { .. }))
-                        {
-                            return false;
-                        }
-                        locals.first().is_some_and(|l| ck.locals[*l].kind == LocalKind::Hook)
-                            || ck.hook_lets.contains(&l.span)
-                    })
-                    .then(|| v.name.name.clone())
-            })
-            .collect(),
         user_imports: file
             .imports
             .iter()
@@ -1113,9 +1075,6 @@ impl<'a> Emitter<'a> {
         if !self.dom_imports.is_empty() {
             let (types, values): (Vec<&String>, Vec<&String>) =
                 self.dom_imports.iter().partition(|n| matches!(n.as_str(), "Node" | "Value"));
-            // The React interop host's names (`$reactView`) are `/dom/react`'s.
-            let (react, values): (Vec<&String>, Vec<&String>) =
-                values.into_iter().partition(|n| crate::dom_runtime::REACT_NAMES.contains(&n.as_str()));
             // The development tools' (`$devAt`) are `/dom/dev`'s, which only `bloom dev web` serves.
             let (dev, values): (Vec<&String>, Vec<&String>) =
                 values.into_iter().partition(|n| crate::dom_runtime::DEV_NAMES.contains(&n.as_str()));
@@ -1125,14 +1084,6 @@ impl<'a> Emitter<'a> {
                     "import {{ {} }} from {};\n",
                     names.join(", "),
                     string_literal(crate::dom_runtime::DEV)
-                ));
-            }
-            if !react.is_empty() {
-                let names: Vec<&str> = react.iter().map(|n| n.as_str()).collect();
-                out.s(&format!(
-                    "import {{ {} }} from {};\n",
-                    names.join(", "),
-                    string_literal(crate::dom_runtime::REACT)
                 ));
             }
             if !values.is_empty() {
@@ -1202,49 +1153,27 @@ impl<'a> Emitter<'a> {
         matches!(self.ck.names.get(&callee.id), Some(NameRes::Local(l)) if self.ck.lazy_views.contains(l))
     }
 
-    /// `import lazy { X } from "./X"`: one component per view, its module loaded by a plain
-    /// `import()` when it is first drawn or preloaded (`lazyView`, memoised), so the module is
-    /// a chunk of its own on the web and a static require on native (Metro inlines `import()`).
-    fn lazy_import(&mut self, import: &Import) -> Frag {
-        let ImportKind::Named(specs) = &import.kind else { return Frag::default() };
-        let mut out = Frag::default();
-        for spec in specs.iter().filter(|spec| !spec.type_only) {
-            self.import_name(LANGUAGE, "lazyView");
-            let (name, local) = (crate::nested::js(&spec.name.name), crate::nested::js(&spec.local().name));
-            out.mark(import.span);
-            out.s(&format!(
-                "const {local} = lazyView(() => import({}).then(($module) => $module.{name}));\n",
-                string_literal(&import.source)
-            ));
-        }
-        out
-    }
-
     fn import(&mut self, import: &Import) -> Frag {
         if matches!(import.kind, ImportKind::Module(_)) {
             return Frag::default();
         }
         if import.lazy {
-            if self.options.renderer == crate::Renderer::Dom {
-                self.diagnostics.push(
-                    crate::diagnostic::Diagnostic::error("B0960", import.span, "the DOM renderer does not draw a lazy view (`import lazy`) yet")
-                        .label("not drawn by the DOM renderer")
-                        .help("build this module for React (`--renderer react`), or add it to the DOM runtime (ADR 0004)")
-                        .toolchain("the-dom-renderer"),
-                );
-                return Frag::default();
-            }
-            return self.lazy_import(import);
+            self.diagnostics.push(
+                crate::diagnostic::Diagnostic::error(
+                    "B0960",
+                    import.span,
+                    "the DOM renderer does not draw a lazy view (`import lazy`) yet",
+                )
+                .label("not drawn by the DOM renderer")
+                .help("import the module as it is, or add lazy views to the DOM runtime (ADR 0004)")
+                .toolchain("the-dom-renderer"),
+            );
+            return Frag::default();
         }
         // The DOM renderer draws Bloom's glyphs from its own table (`/dom/glyphs`), one
         // export each, never the React components `@oxy.so/bloom/icons/<Name>` are.
         let specifier = match import.source.as_str() {
-            source
-                if self.options.renderer == crate::Renderer::Dom
-                    && source.starts_with("@oxy.so/bloom/icons/") =>
-            {
-                crate::dom_runtime::GLYPHS
-            }
+            source if source.starts_with("@oxy.so/bloom/icons/") => crate::dom_runtime::GLYPHS,
             "bloom/data" => DATA,
             "bloom/router" => ROUTER,
             "bloom/motion" => LANGUAGE,
@@ -1435,8 +1364,7 @@ impl<'a> Emitter<'a> {
                         // Built for the DOM, a keyed query's hook is typed by the checker and
                         // never called: its reader with no renderer runs in its place
                         // (`dom_observe`), so the module does not import it.
-                        if self.options.renderer == crate::Renderer::Dom
-                            && crate::codable::is_synthetic(spec.span)
+                        if crate::codable::is_synthetic(spec.span)
                             && crate::model::query_observer(name).is_some()
                         {
                             return false;
@@ -1641,45 +1569,23 @@ impl<'a> Emitter<'a> {
             }
             Ty::Async(t) | Ty::Promise(t) => format!("Promise<{}>", self.ts_return(t, false)),
             // The DOM renderer's nodes are its runtime's (`Node`), and a binding is a getter's.
-            Ty::View(_) if self.options.renderer == crate::Renderer::Dom => {
+            Ty::View(_) => {
                 self.dom_imports.insert("Node".into());
                 "Node".into()
             }
-            Ty::Binding(t) if self.options.renderer == crate::Renderer::Dom => {
+            // A library (`--lib`) ships no runtime to import a getter's type from: its binding is the
+            // value and its setter.
+            Ty::Binding(t) if self.options.library => {
+                let t = self.ts_type(t);
+                format!("readonly [{t}, (value: {t}) => void]")
+            }
+            Ty::Binding(t) => {
                 let t = self.ts_type(t);
                 self.dom_imports.insert("Value".into());
                 format!("readonly [Value<{t}>, (value: {t}) => void]")
             }
-            // A scroll view, as the language types it (`ScrollView(…)` is a `ScrollViewNode`), so
-            // its own modifiers type-check on a prop of it.
-            Ty::View(Some("scrollView")) => {
-                if !self.ck.type_imports.iter().any(|name| name == "ScrollViewNode") {
-                    self.type_imports.entry(LANGUAGE.into()).or_default().insert("ScrollViewNode".into());
-                }
-                "ScrollViewNode".into()
-            }
-            Ty::View(_) if self.slot_inputs => {
-                self.type_imports.entry(LANGUAGE.into()).or_default().insert("Child".into());
-                self.type_imports.entry("react".into()).or_default().insert("ReactElement".into());
-                "Child | ReactElement".into()
-            }
-            Ty::View(_) => {
-                self.type_imports.entry(LANGUAGE.into()).or_default().insert("Child".into());
-                "Child".into()
-            }
-            Ty::Binding(t) => {
-                self.type_imports.entry(LANGUAGE.into()).or_default().insert("Binding".into());
-                format!("Binding<{}>", self.ts_type(t))
-            }
-            // A colour: a role, a role at an opacity, or an app colour (`Color(hex:)`), as the
-            // runtime paints each (React's `InkToken`; a CSS string on the DOM renderer).
-            Ty::Strings(set) if set.token && set.name == "color" => {
-                if self.options.renderer == crate::Renderer::Dom {
-                    return "string".into();
-                }
-                self.type_imports.entry(LANGUAGE.into()).or_default().insert("InkToken".into());
-                "InkToken".into()
-            }
+            // A colour: a role, a role at an opacity, or an app colour (`Color(hex:)`): a CSS string.
+            Ty::Strings(set) if set.token && set.name == "color" => "string".into(),
             Ty::Strings(set) => set.values.iter().map(|v| string_literal(v)).collect::<Vec<_>>().join(" | "),
             // A `Foreign<"…">` alias the file declares or imports: its name (`foreign_aliases`).
             Ty::Foreign(path) if !self.alias_body && self.ck.foreign_aliases.contains_key(&**path) => {
@@ -1972,93 +1878,6 @@ impl<'a> Emitter<'a> {
         matches!(self.ck.names.get(&root.id), Some(NameRes::Local(local)) if self.reads_live(*local))
     }
 
-    /// A view's `@State`s that an async function or a `Task` reads, and the view's functions
-    /// those call (transitively). A closure a render made outlives that render (an `await`, a
-    /// task started by a press), so it reads these live, as SwiftUI and Kotlin read state: a
-    /// read after a write (`user = found; await readPosts()`) sees the write.
-    fn live_states(&self, v: &ViewDecl, members: &[Vec<LocalId>]) -> HashSet<LocalId> {
-        let mut states: HashSet<LocalId> = HashSet::default();
-        let mut fns: HashMap<LocalId, &FnDecl> = HashMap::default();
-        for (member, locals) in v.members.iter().zip(members) {
-            match member {
-                Member::State(s)
-                    if s.attr == StateAttr::State && !self.ck.unique_ids.contains(&s.value.id) =>
-                {
-                    states.extend(locals.first().copied());
-                }
-                Member::Fn(f) => {
-                    if let Some(local) = locals.first() {
-                        fns.insert(*local, f);
-                    }
-                }
-                _ => {}
-            }
-        }
-        if states.is_empty() {
-            return HashSet::default();
-        }
-        // The bodies that run after the render: async functions, and every `Task { }` and
-        // `.task { }` anywhere in the view.
-        let mut bodies: Vec<&[Stmt]> =
-            fns.values().filter(|f| f.is_async).map(|f| f.body.stmts.as_slice()).collect();
-        let mut everything: Vec<&Stmt> = v.body.stmts.iter().collect();
-        for member in &v.members {
-            match member {
-                Member::Fn(f) => everything.extend(f.body.stmts.iter()),
-                Member::Effect(e) => everything.extend(e.body.stmts.iter()),
-                _ => {}
-            }
-        }
-        for stmt in everything {
-            crate::analysis::walk_stmt(stmt, &mut |node| {
-                let crate::analysis::Node::Expr(e) = node else { return };
-                match &e.kind {
-                    ExprKind::Task(block) => bodies.push(&block.stmts),
-                    ExprKind::Closure(c) if self.ck.closures.get(&c.span).is_some_and(|i| i.is_async) => {
-                        bodies.push(&c.body);
-                    }
-                    // `Task { }`, `.task { }`, an async `.onChange { }`.
-                    ExprKind::Call(call) => {
-                        let Some(closure) = call.trailing.as_deref() else { return };
-                        let spawn = matches!(self.ck.calls.get(&e.id), Some(CallRes::Spawn));
-                        let task =
-                            matches!(&call.callee.kind, ExprKind::Field(_, name) if name.name == "task");
-                        let is_async = self.ck.closures.get(&closure.span).is_some_and(|i| i.is_async);
-                        if spawn || task || is_async {
-                            bodies.push(&closure.body);
-                        }
-                    }
-                    _ => {}
-                }
-            });
-        }
-        let mut live: HashSet<LocalId> = HashSet::default();
-        let mut seen: HashSet<LocalId> = HashSet::default();
-        while let Some(body) = bodies.pop() {
-            let mut called = Vec::new();
-            for stmt in body {
-                crate::analysis::walk_stmt(stmt, &mut |node| {
-                    let crate::analysis::Node::Expr(e) = node else { return };
-                    if let ExprKind::Name(_) = e.kind
-                        && let Some(NameRes::Local(local)) = self.ck.names.get(&e.id)
-                    {
-                        if states.contains(local) {
-                            live.insert(*local);
-                        } else if fns.contains_key(local) {
-                            called.push(*local);
-                        }
-                    }
-                });
-            }
-            for local in called {
-                if seen.insert(local) {
-                    bodies.push(&fns[&local].body.stmts);
-                }
-            }
-        }
-        live
-    }
-
     fn setter(&self, local: LocalId) -> String {
         self.view
             .as_ref()
@@ -2176,41 +1995,9 @@ impl<'a> Emitter<'a> {
                 out.s("\n");
                 out
             }
-            ItemKind::View(v) if self.options.renderer == crate::Renderer::Dom => {
-                self.dom_view_decl(index, item, v)
-            }
-            ItemKind::View(v) => self.view_decl(index, item, v),
+            ItemKind::View(v) => self.dom_view_decl(index, item, v),
             ItemKind::Class(c) => self.class_decl(c, export, false, &[]),
             ItemKind::Protocol(p) => self.protocol_decl(p, export),
-        }
-    }
-
-    /// `useObserved(model, fields)` for the models among `locals` the view reads: it draws
-    /// again when one of those fields changes.
-    fn subscribe(&mut self, observed: &[(LocalId, Vec<String>)], locals: &[LocalId]) {
-        for (local, fields) in observed {
-            if !locals.contains(local) || fields.is_empty() {
-                continue;
-            }
-            self.import_name(LANGUAGE, "useObserved");
-            let list: Vec<String> = fields.iter().map(|f| string_literal(f)).collect();
-            let key = format!("[{}] as const", list.join(", "));
-            let fields_name = match self.hoisted_trees.get(&key) {
-                Some(name) => name.clone(),
-                None => {
-                    let name = format!("$fields{}", self.hoisted_trees.len());
-                    self.hoisted.push(Frag::of(format!("const {name} = {key};")));
-                    self.hoisted_trees.insert(key, name.clone());
-                    name
-                }
-            };
-            let version = self.temp();
-            let name = self.local_name(*local);
-            self.push_stmt(Frag::of(format!("const {version} = useObserved({name}, {fields_name});")));
-            if let Some(view) = self.view.as_mut() {
-                view.versions.insert(*local, version);
-                view.reactive.insert(*local);
-            }
         }
     }
 
@@ -2268,10 +2055,8 @@ impl<'a> Emitter<'a> {
             // from `/dom` on the DOM, where a page without React resolves nothing else.
             if self.options.library {
                 self.import_name(crate::LIBRARY_OBSERVABLE, "Observable");
-            } else if self.options.renderer == crate::Renderer::Dom {
-                self.dom_import("Observable");
             } else {
-                self.import_name(LANGUAGE, "Observable");
+                self.dom_import("Observable");
             }
             " extends Observable"
         } else {
@@ -2527,27 +2312,6 @@ impl<'a> Emitter<'a> {
         let mut params = params;
         params.extend(self.ck.assoc_generics.get(&span).into_iter().flatten().map(|n| n.replace('.', "$")));
         format!("<{}>", params.join(", "))
-    }
-
-    /// A generic view's props type outside its function (its `==` comparator): each type
-    /// parameter as its shape, or `unknown` (`ProfileGridListProps<ProfileGridEntry>`), which
-    /// is what `view()` erases the generic body to.
-    fn erased_props(&mut self, props_name: &str, generics: &[Ident], span: Span) -> String {
-        if generics.is_empty() {
-            return props_name.to_string();
-        }
-        let shapes = self.ck.shapes.get(&span).cloned().unwrap_or_default();
-        let args: Vec<String> = (0..generics.len())
-            .map(|index| {
-                let bounds: Vec<String> = shapes
-                    .iter()
-                    .filter(|(i, _)| *i as usize == index)
-                    .map(|(_, s)| self.ts_type(s))
-                    .collect();
-                if bounds.is_empty() { "unknown".to_string() } else { bounds.join(" & ") }
-            })
-            .collect();
-        format!("{props_name}<{}>", args.join(", "))
     }
 
     /// A struct's `@rest` field (by `ty`, optional or not): its name, and the named keys its
@@ -4085,7 +3849,6 @@ impl<'a> Emitter<'a> {
                 // temp, and the arm's name is that temp: a path read in place would build it again for the test and for each use, and the ones that were never
                 // drawn would stay alive (their navigators, their effects).
                 if let PatternKind::Bind(bound) = &pattern.kind
-                    && self.options.renderer == crate::Renderer::Dom
                     && matches!(&value_ty, Ty::Option(inner) if matches!(**inner, Ty::View(_)))
                 {
                     let name = self.temp();
@@ -4692,12 +4455,7 @@ impl<'a> Emitter<'a> {
         // `.teamLine` where a `Glyph` goes: the icon set's glyph component, imported one per file;
         // on the DOM, its path from the DOM's own table (`/dom/glyphs`), as a written icon import is.
         if let Some(glyph) = self.ck.glyphs.get(&expr.id).cloned() {
-            let module = if self.options.renderer == crate::Renderer::Dom {
-                crate::dom_runtime::GLYPHS
-            } else {
-                icon_module(&glyph)
-            };
-            self.imports.entry(module).or_default().insert(glyph.clone());
+            self.imports.entry(crate::dom_runtime::GLYPHS).or_default().insert(glyph.clone());
             out.s(&glyph);
             return out;
         }
@@ -7276,9 +7034,6 @@ impl<'a> Emitter<'a> {
             self.import_name("react", "useId");
             return Frag::at(expr.span, "useId()");
         }
-        if self.hoistable(expr) {
-            return self.hoist(expr);
-        }
         let open = if call.optional { "?.(" } else { "(" };
         let Some(res) = self.ck.calls.get(&expr.id).cloned() else {
             let callee = self.operand(&call.callee);
@@ -7839,17 +7594,7 @@ impl<'a> Emitter<'a> {
             // no import of the file's takes.
             CallRes::NavigateHref { replace } => {
                 let move_name = if replace { "replace" } else { "push" };
-                if self.options.renderer == crate::Renderer::Dom {
-                    return self.dom_unsupported(
-                        call.callee.span,
-                        format!("`{move_name}(href:)` (the router's move)"),
-                    );
-                }
-                self.import_name(ROUTER, &format!("{move_name} as ${move_name}"));
-                let href = call.args.first().map_or(Frag::of("\"/\""), |a| self.expr(&a.value));
-                let mut out = Frag::at(call.callee.span, format!("${move_name}("));
-                out.f(href).s(")");
-                out
+                self.dom_unsupported(call.callee.span, format!("`{move_name}(href:)` (the router's move)"))
             }
             CallRes::Ok | CallRes::Err => {
                 self.uses_result = true;
@@ -7866,13 +7611,8 @@ impl<'a> Emitter<'a> {
                 // As written: Bloom's member (`toast.error(m)`), its options an object only when
                 // some are named (an app's mocks of each spelling see the call they expect).
                 // On the DOM it is the runtime's own (`toast.ts`): a region of the page's, never React's toaster.
-                let toast = if self.options.renderer == crate::Renderer::Dom {
-                    self.dom_import("$toast");
-                    "$toast"
-                } else {
-                    self.import_name(LANGUAGE, "toast");
-                    "toast"
-                };
+                self.dom_import("$toast");
+                let toast = "$toast";
                 let mut values: Vec<Frag> =
                     call.args.iter().filter(|a| a.label.is_none()).map(|a| self.expr(&a.value)).collect();
                 let named: Vec<Frag> = call
@@ -7903,19 +7643,8 @@ impl<'a> Emitter<'a> {
             CallRes::Toast | CallRes::Navigate => {
                 // On the DOM, a place to go is a document's: the runtime's `$navigate`, never the
                 // React router (the page is the only one the DOM draws).
-                let name = if res == CallRes::Navigate && self.options.renderer == crate::Renderer::Dom {
-                    self.dom_import("$navigate");
-                    "$navigate"
-                } else if res == CallRes::Toast && self.options.renderer == crate::Renderer::Dom {
-                    // A toast is the runtime's own on the DOM (`toast.ts`).
-                    self.dom_import("$toast");
-                    "$toast"
-                } else {
-                    let (module, name) =
-                        if res == CallRes::Toast { (LANGUAGE, "toast") } else { (ROUTER, "navigate") };
-                    self.import_name(module, name);
-                    name
-                };
+                let name = if res == CallRes::Navigate { "$navigate" } else { "$toast" };
+                self.dom_import(name);
                 let mut values: Vec<Frag> =
                     call.args.iter().filter(|a| a.label.is_none()).map(|a| self.expr(&a.value)).collect();
                 // `navigate(…, replace: true)`: an option, not a route parameter.
@@ -7977,11 +7706,7 @@ impl<'a> Emitter<'a> {
             CallRes::EnvironmentKey => {
                 // A DOM build has no React: its keys are the DOM runtime's (read by name, so a
                 // key either runtime made is the same key).
-                if self.options.renderer == crate::Renderer::Dom {
-                    self.dom_import("defineEnvironment");
-                } else {
-                    self.import_name(LANGUAGE, "defineEnvironment");
-                }
+                self.dom_import("defineEnvironment");
                 let name = call.args.iter().find(|a| a.label.is_none()).map(|a| self.expr(&a.value));
                 let value = call
                     .args
@@ -8066,21 +7791,11 @@ impl<'a> Emitter<'a> {
             // `Color(hex:)` / `Color(red:green:blue:opacity:)`: the runtime's app colour (React's
             // `AppColorToken`, the DOM renderer's CSS string), a known value as its hex.
             CallRes::Color { hex, argb } => {
-                let dom = self.options.renderer == crate::Renderer::Dom;
                 if let Some(argb) = argb {
-                    let text = argb_hex(argb);
-                    if dom {
-                        return Frag::of(string_literal(&text));
-                    }
-                    self.import_name(LANGUAGE, "colorHex");
-                    return Frag::of(format!("colorHex({})", string_literal(&text)));
+                    return Frag::of(string_literal(&argb_hex(argb)));
                 }
                 let name = if hex { "colorHex" } else { "colorRGB" };
-                if dom {
-                    self.dom_import(name);
-                } else {
-                    self.import_name(LANGUAGE, name);
-                }
+                self.dom_import(name);
                 let values: Vec<Frag> = call.args.iter().map(|a| self.expr(&a.value)).collect();
                 let mut out = Frag::at(call.callee.span, name);
                 out.f(Frag::join(values, ", ").wrap("(", ")"));
@@ -8090,19 +7805,6 @@ impl<'a> Emitter<'a> {
             // of both colours, so a role stays its theme variable and follows the scheme. A React
             // token is one fixed value in both schemes, with no theme to resolve a role in.
             CallRes::ColorMix => {
-                if self.options.renderer != crate::Renderer::Dom {
-                    self.diagnostics.push(
-                        Diagnostic::error(
-                            "B0960",
-                            call.callee.span,
-                            "the React renderer does not draw `Color(mix:with:by:)`",
-                        )
-                        .label("not drawn by the React renderer")
-                        .help("build this module for the DOM (`--renderer dom`) or native; React's colour tokens are fixed values with no theme to mix a role in")
-                        .toolchain("the-dom-renderer"),
-                    );
-                    return Frag::of("undefined");
-                }
                 self.dom_import("colorMix");
                 let values: Vec<Frag> = call.args.iter().map(|a| self.expr(&a.value)).collect();
                 let mut out = Frag::at(call.callee.span, "colorMix");
@@ -8113,19 +7815,6 @@ impl<'a> Emitter<'a> {
             // the page's `color-scheme` (set by the theme in scope) answers; a role stays its theme
             // variable. A React token is one fixed value in both schemes.
             CallRes::ColorPair => {
-                if self.options.renderer != crate::Renderer::Dom {
-                    self.diagnostics.push(
-                        Diagnostic::error(
-                            "B0960",
-                            call.callee.span,
-                            "the React renderer does not draw `Color(light:dark:)`",
-                        )
-                        .label("not drawn by the React renderer")
-                        .help("build this module for the DOM (`--renderer dom`) or native; React's colour tokens are fixed values with no scheme to choose by")
-                        .toolchain("the-dom-renderer"),
-                    );
-                    return Frag::of("undefined");
-                }
                 self.dom_import("colorPair");
                 let values: Vec<Frag> = call.args.iter().map(|a| self.expr(&a.value)).collect();
                 let mut out = Frag::at(call.callee.span, "colorPair");
@@ -9682,21 +9371,6 @@ fn expr_assigns(expr: &Expr) -> bool {
 impl<'a> Emitter<'a> {
     // ---- views ----------------------------------------------------------------
 
-    /// What `stmts` read that can change between renders, as the longest member
-    /// paths (`auth.isPending`, `prefs.likes`): values are immutable, so a path's
-    /// value is the dependency. A method keeps its receiver (`router.push(…)`
-    /// depends on `router`); an assigned state is written, not read.
-    fn deps(&self, stmts: &[Stmt]) -> Vec<String> {
-        let mut out = Vec::new();
-        for stmt in stmts {
-            self.stmt_deps(stmt, &mut out);
-        }
-        // `auth` covers `auth.isPending`.
-        let all = out.clone();
-        out.retain(|d| !all.iter().any(|p| p != d && covers(p, d)));
-        out
-    }
-
     fn expr_deps(&self, expr: &Expr) -> Vec<String> {
         let mut out = Vec::new();
         self.collect(expr, &mut out);
@@ -9976,9 +9650,6 @@ impl<'a> Emitter<'a> {
         {
             return self.child(expr);
         }
-        if self.hoistable(expr) {
-            return self.expr(expr);
-        }
         let deps = self.expr_deps(expr);
         let narrower = !deps.is_empty()
             && deps.iter().all(|d| parent.iter().any(|p| covers(p, d)))
@@ -10188,38 +9859,6 @@ impl<'a> Emitter<'a> {
         }
     }
 
-    /// A static node chain: built once, at module scope.
-    fn hoistable(&self, expr: &Expr) -> bool {
-        // A DOM node is one element, in one place: built where it is drawn, never shared, in a
-        // view's body or in a function that returns one (`func caption() -> some View`).
-        !self.in_dom_view()
-            && self.options.renderer != crate::Renderer::Dom
-            && !self.in_static
-            && self.statics.contains(&expr.id)
-            && matches!(
-                self.ck.calls.get(&expr.id),
-                Some(CallRes::Node(_) | CallRes::Modifier { .. } | CallRes::Component | CallRes::View { .. })
-            )
-    }
-
-    /// `expr` (a static chain) as a module constant; the same tree twice is one constant.
-    fn hoist(&mut self, expr: &Expr) -> Frag {
-        self.in_static = true;
-        let outer = self.hoisting.replace(expr.id);
-        let value = self.child(expr);
-        self.hoisting = outer;
-        self.in_static = false;
-        if let Some(name) = self.hoisted_trees.get(&value.text) {
-            return Frag::of(name.clone());
-        }
-        let name = format!("$view{}", self.hoisted_trees.len());
-        self.hoisted_trees.insert(value.text.clone(), name.clone());
-        let mut decl = Frag::of(format!("const {name} = "));
-        decl.f(value).s(";");
-        self.hoisted.push(decl);
-        Frag::of(name)
-    }
-
     /// A node's argument: a view is a child that may be cached on its own.
     fn node_arg(&mut self, value: &Expr) -> Frag {
         if matches!(self.ck.types.get(&value.id), Some(Ty::View(_)))
@@ -10272,46 +9911,6 @@ impl<'a> Emitter<'a> {
         };
         self.push_stmt(render_memo(&group));
         self.memo_group = Some(group);
-    }
-
-    /// `name` computed by `prelude; value`, again only when a dependency changed.
-    fn memo(
-        &mut self,
-        name: &str,
-        ty: Option<String>,
-        deps: &[String],
-        prelude: Vec<Frag>,
-        value: Frag,
-    ) -> Frag {
-        let dep_names: Vec<String> = deps.to_vec();
-        let view = self.view.as_mut().expect("a view");
-        let base = view.slots;
-        view.slots += dep_names.len() + 1;
-        let slot = base + dep_names.len();
-        let cond = if dep_names.is_empty() {
-            format!("$[{slot}] === Symbol.for(\"react.memo_cache_sentinel\")")
-        } else {
-            dep_names
-                .iter()
-                .enumerate()
-                .map(|(i, d)| format!("$[{}] !== {d}", base + i))
-                .collect::<Vec<_>>()
-                .join(" || ")
-        };
-        let mut out = Frag::of(match ty {
-            Some(ty) => format!("let {name}: {ty};\n"),
-            None => format!("let {name};\n"),
-        });
-        out.s(&format!("if ({cond}) {{\n"));
-        for line in prelude {
-            out.f(line).s("\n");
-        }
-        out.s(&format!("{name} = ")).f(value).s(";\n");
-        for (i, d) in dep_names.iter().enumerate() {
-            out.s(&format!("$[{}] = {d};\n", base + i));
-        }
-        out.s(&format!("$[{slot}] = {name};\n}} else {{\n{name} = $[{slot}];\n}}"));
-        out
     }
 
     /// A hook function (`func useX`): its top-level `let`s are memoised in one `$c` cache on
@@ -10372,7 +9971,6 @@ impl<'a> Emitter<'a> {
             reactive,
             setters: HashMap::default(),
             versions: HashMap::default(),
-            menu: false,
             live: HashSet::default(),
         });
         self.memo_group = None;
@@ -10473,587 +10071,6 @@ impl<'a> Emitter<'a> {
         }
     }
 
-    /// `struct X: MenuActions` / `struct X: MenuContent` (2.0), once its props and members are
-    /// in the buffer: `actions(function X(props) { …; return { tag: action } })` or
-    /// `menu(function X(props) { …; return rows })`, as the TS wrote them. The stored `let`s
-    /// are the props, a member may call a hook, and `body` is the result.
-    fn menu_decl(
-        &mut self,
-        item: &Item,
-        v: &ViewDecl,
-        props_decl: Frag,
-        props_name: &str,
-        no_props: bool,
-    ) -> Frag {
-        match v.kind {
-            ViewKind::MenuActions => self.stmts(&v.body.stmts, Tail::Return, None),
-            _ => {
-                let mut rows = Vec::new();
-                for stmt in &v.body.stmts {
-                    match &stmt.kind {
-                        StmtKind::Let(_) | StmtKind::Var(_) => self.stmt(stmt),
-                        _ => rows.extend(self.children(std::slice::from_ref(stmt))),
-                    }
-                }
-                let value = match rows.len() {
-                    1 if !rows[0].text.starts_with("...") => rows.pop().expect("one row"),
-                    _ => Frag::join(rows, ", ").wrap("[", "]"),
-                };
-                let mut line = Frag::of("return ");
-                line.f(value).s(";");
-                self.push_stmt(line);
-            }
-        }
-        let lines = self.bufs.pop().expect("the menu's body");
-        self.view = None;
-        let plain = if v.kind == ViewKind::MenuActions { "actions" } else { "menu" };
-        // `let actions = usePostActions(post)` beside it is the module's name too: renamed.
-        let wrapper = if self.names.contains(plain) { format!("${plain}") } else { plain.to_string() };
-        if wrapper == plain {
-            self.import_name(LANGUAGE, plain);
-        } else {
-            self.import_name(LANGUAGE, &format!("{plain} as {wrapper}"));
-        }
-        let mut body = Frag::default();
-        body.reserve_lines(&lines);
-        for line in lines {
-            body.f(line).s("\n");
-        }
-        let param = if no_props {
-            String::new()
-        } else {
-            format!("{}: {props_name}{}", self.props_param(), self.generics(&v.generics))
-        };
-        let generics = self.shaped_generics(&v.generics, v.span);
-        let export = if item.visibility.exported(self.options.modules) { "export " } else { "" };
-        let name = &v.name.name;
-        let mut out = props_decl;
-        out.mark(item.span)
-            .s(&format!("{export}const {name} = {wrapper}(function {name}{generics}({param}) {{\n"))
-            .f(body)
-            .s("});\n");
-        self.view_generics.clear();
-        out
-    }
-
-    fn view_decl(&mut self, index: usize, item: &Item, v: &ViewDecl) -> Frag {
-        let info = self.ck.views.get(&index).cloned().unwrap_or_default();
-        let mut setters = HashMap::default();
-        for locals in &info.members {
-            for local in locals {
-                if self.ck.locals[*local].kind == LocalKind::State {
-                    let plain = format!("set{}", capitalised(&self.ck.locals[*local].name));
-                    let name = if self.names.contains(&plain) { format!("${plain}") } else { plain };
-                    setters.insert(*local, name);
-                }
-            }
-        }
-        // The props, and a name for their whole value (`..props: P`), are what a render reads.
-        let reactive = info.props.iter().chain(self.ck.whole_props.iter()).copied().collect();
-        // A modifier's body is built per call, with no memo cache of its own, as a menu's is.
-        let menu = v.kind.is_menu() || v.kind == ViewKind::Modifier;
-        let live = if self.options.renderer == crate::Renderer::Dom {
-            HashSet::default()
-        } else {
-            self.live_states(v, &info.members)
-        };
-        self.view = Some(ViewState { slots: 0, reactive, setters, versions: HashMap::default(), menu, live });
-        self.memo_group = None;
-        self.bufs.push(Vec::new());
-        // Props.
-        let export = if !item.visibility.exported(self.options.modules)
-            || matches!(v.kind, ViewKind::Screen | ViewKind::Layout)
-        {
-            ""
-        } else {
-            "export "
-        };
-        let mut props_name = format!("{}Props", v.name.name);
-        let mut props_decl = Frag::default();
-        // A generic view (`struct ProfileGridList<T: ProfileGridEntry>: View`): a generic body
-        // and props type, and a witness prop for each protocol bound.
-        let generic = !v.generics.is_empty();
-        let witness_props = self.witness_params(v.span, &v.generics);
-        self.view_generics = self.shaped_generics(&v.generics, v.span);
-        // A route's props read from its URL (`routeParams`): each one's name and kind.
-        let mut route_params: Vec<(String, &'static str)> = Vec::new();
-        if !info.props.is_empty() || !witness_props.is_empty() {
-            let params = v.params.as_deref().unwrap_or_default();
-            let mut fields = Vec::new();
-            let mut targets = Vec::new();
-            let mut extends = Vec::new();
-            let mut spreads = info.spreads.iter();
-            let mut props = info.props.iter();
-            for param in params {
-                if param.spread {
-                    // `..Props`: the interface extends it; its fields are destructured.
-                    let Some((ty, range)) = spreads.next() else { continue };
-                    let defaults: Vec<FieldDefault> = match ty {
-                        Ty::Adt(def, _) => {
-                            self.ck.defs[*def].fields().iter().map(|f| f.default.clone()).collect()
-                        }
-                        _ => Vec::new(),
-                    };
-                    // A TS interface is extended; a Bloom struct's fields are written out,
-                    // those with a default optional.
-                    let ts = matches!(ty, Ty::Adt(def, _) if matches!(self.ck.defs[*def].origin, Origin::Ts { .. }));
-                    if ts {
-                        extends.push(self.ts_type(ty));
-                    }
-                    for (index, local) in info.props[range.clone()].iter().enumerate() {
-                        props.next();
-                        if !ts {
-                            let optional = if defaults.get(index).is_some_and(|d| *d != FieldDefault::None) {
-                                "?"
-                            } else {
-                                ""
-                            };
-                            let prop_ty = self.ck.locals[*local].ty.clone();
-                            fields.push(format!(
-                                "  readonly {}{optional}: {};",
-                                prop_key(&self.ck.locals[*local].name),
-                                self.ts_type(&prop_ty)
-                            ));
-                        }
-                        let mut target = Frag::of(self.local_name(*local));
-                        match defaults.get(index) {
-                            Some(FieldDefault::Expr(id)) => {
-                                if let Some(value) = self.default_expr(*id) {
-                                    target.s(" = ").f(value);
-                                }
-                            }
-                            Some(FieldDefault::Literal(text)) => {
-                                target.s(&format!(" = {text}"));
-                            }
-                            _ => {}
-                        }
-                        targets.push(target);
-                    }
-                    continue;
-                }
-                let Some(local) = props.next() else { break };
-                let mut ty = self.ck.locals[*local].ty.clone();
-                if self.ck.locals[*local].kind == LocalKind::Bound {
-                    ty = Ty::Binding(Box::new(ty));
-                }
-                if let Some(kind) = route_param_kind(&ty, param.default.is_some()) {
-                    route_params.push((param.name.name.clone(), kind));
-                }
-                let optional = if param.default.is_some() { "?" } else { "" };
-                fields.push(format!(
-                    "  readonly {}{optional}: {};",
-                    prop_key(&param.name.name),
-                    self.ts_type(&ty)
-                ));
-                let mut target = Frag::of(js_name(&param.name.name));
-                if let Some(default) = &param.default {
-                    target.s(" = ").f(self.expr(default));
-                }
-                targets.push(target);
-            }
-            for witness in &witness_props {
-                fields.push(format!("  readonly {witness};"));
-                let name = witness.split(':').next().unwrap_or_default();
-                targets.push(Frag::of(name));
-            }
-            if fields.is_empty() && !extends.is_empty() {
-                // Only spreads: the props are their type, under the name it has.
-                props_name = extends.join(" & ");
-            } else {
-                if extends.contains(&props_name) {
-                    // `view PostCard(..PostCardProps, …)`: its own name is taken.
-                    props_name = format!("{}ViewProps", v.name.name);
-                }
-                let extends = if extends.is_empty() {
-                    String::new()
-                } else {
-                    format!(" extends {}", extends.join(", "))
-                };
-                let generics = self.shaped_generics(&v.generics, v.span);
-                props_decl = Frag::of(format!(
-                    "{export}interface {props_name}{generics}{extends} {{\n{}\n}}\n",
-                    fields.join("\n")
-                ));
-            }
-            let mut line = Frag::of("const ");
-            line.f(Frag::join(targets, ", ").wrap("{ ", " }")).s(&format!(" = {};", self.props_param()));
-            self.push_stmt(line);
-        }
-        // A component that goes somewhere (`navigate(…)`) reads its router once, as a TSX
-        // component's `useRouter()`: a view drawn inline (no hook) keeps its presses' navigator.
-        self.view_router = !v.kind.is_menu()
-            && v.kind != ViewKind::Modifier
-            && self.navigates(item, false)
-            && !self.inlinable(index, v);
-        if self.view_router {
-            self.import_name(ROUTER, "useNavigator");
-            self.push_stmt(Frag::of(format!("const {ROUTER_VAR} = useNavigator();")));
-        }
-        let observed = self.ck.observed.get(&index).cloned().unwrap_or_default();
-        self.subscribe(&observed, &info.props);
-        for (member, locals) in v.members.iter().zip(&info.members) {
-            self.member(member, locals);
-            self.subscribe(&observed, locals);
-        }
-        // A view with a handle (`public func focus()`): the ref a caller's `.ref(r)` passes holds
-        // those functions, the current ones of each render.
-        let handle =
-            (v.kind == ViewKind::View).then(|| self.ck.view_handles.get(&v.name.name).cloned()).flatten();
-        let forwards =
-            v.members.iter().any(|m| matches!(m, Member::State(s) if s.attr == StateAttr::Forwarded));
-        if let Some(Ty::Adt(def, _)) = &handle
-            && !forwards
-        {
-            let wanted: Vec<String> = self.ck.defs[*def].fields().iter().map(|f| f.name.clone()).collect();
-            let mut entries = Vec::new();
-            let mut deps = Vec::new();
-            for (member, locals) in v.members.iter().zip(&info.members) {
-                if let Member::Fn(f) = member
-                    && wanted.contains(&f.name.name)
-                    && let Some(local) = locals.first()
-                {
-                    let read = self.local_name(*local);
-                    let key = js_name(&f.name.name);
-                    entries.push(if read == key { key } else { format!("{key}: {read}") });
-                    if !read.starts_with('$') {
-                        deps.push(read);
-                    }
-                }
-            }
-            self.import_name("react", "useImperativeHandle");
-            self.push_stmt(Frag::of(format!(
-                "useImperativeHandle($ref, () => ({{ {} }}), [{}]);",
-                entries.join(", "),
-                deps.join(", ")
-            )));
-        }
-        if v.kind.is_menu() {
-            return self.menu_decl(
-                item,
-                v,
-                props_decl,
-                &props_name,
-                info.props.is_empty() && witness_props.is_empty(),
-            );
-        }
-        // Tasks: one effect each, with an `AbortController`.
-        let root = v
-            .body
-            .stmts
-            .iter()
-            .rev()
-            .find_map(|s| if let StmtKind::Expr(e) = &s.kind { Some(e) } else { None });
-        if let Some(root) = root {
-            for (call, watched) in self.effects(root) {
-                match watched {
-                    Some(ty) => self.change_effect(call, &ty),
-                    None => self.task_effect(call),
-                }
-            }
-        }
-        if v.kind == ViewKind::Modifier {
-            let has_props = !info.props.is_empty() || !witness_props.is_empty();
-            return self.modifier_decl(item, v, props_decl, &props_name, has_props);
-        }
-        // A stateless view whose body is one node: no component of its own (`inlineView`).
-        if self.inlinable(index, v) {
-            return self.inline_view(item, v, props_decl, &props_name, !info.props.is_empty());
-        }
-        // The stateful modifiers its body applies, called here, and what the body then reads.
-        let applied = self.hoist_modifiers(&v.body);
-        // The body, cached on what it reads.
-        let mut deps = self.deps(&v.body.stmts);
-        deps.extend(applied);
-        // The view's router: a press built with it is built again when it changes.
-        if self.view_router {
-            deps.push(ROUTER_VAR.to_string());
-        }
-        self.bufs.push(Vec::new());
-        self.scope = Some(deps.clone());
-        self.body_span = Some(v.body.span);
-        let mut value = Frag::default();
-        for stmt in &v.body.stmts {
-            match &stmt.kind {
-                StmtKind::Expr(expr) => value = self.child(expr),
-                _ => self.stmt(stmt),
-            }
-        }
-        self.scope = None;
-        self.body_span = None;
-        let prelude = self.bufs.pop().expect("the body");
-        if deps.is_empty() && prelude.is_empty() && is_ident(&value.text) {
-            // A body that is a hoisted tree (or a module constant) is already one value: no cache.
-            let mut line = Frag::of("return ");
-            line.f(value).s(";");
-            self.push_stmt(line);
-        } else {
-            let tree = self.temp();
-            let memo = self.memo(&tree, None, &deps, prelude, value);
-            self.push_stmt(memo);
-            self.push_stmt(Frag::of(format!("return {tree};")));
-        }
-        let lines = self.bufs.pop().expect("the view");
-        let slots = self.view.take().expect("the view").slots;
-        self.view_router = false;
-        let mut body = Frag::of("\"use no memo\";\n");
-        if slots > 0 {
-            self.import_name("react/compiler-runtime", "c");
-            body.s(&format!("const $ = $c({slots});\n"));
-        }
-        body.reserve_lines(&lines);
-        for line in lines {
-            body.f(line).s("\n");
-        }
-        let has_props = !info.props.is_empty() || !witness_props.is_empty();
-        let own_props = format!("{props_name}{}", self.generics(&v.generics));
-        let param = if has_props { format!("{}: {own_props}", self.props_param()) } else { String::new() };
-        let generics = self.shaped_generics(&v.generics, v.span);
-        let name = &v.name.name;
-        let (wrapper, module, prefix) = match v.kind {
-            ViewKind::View => (
-                if handle.is_some() { "handleView" } else { "view" },
-                LANGUAGE,
-                format!(
-                    "{}const {name} = ",
-                    if !item.visibility.exported(self.options.modules) { "" } else { "export " }
-                ),
-            ),
-            ViewKind::Screen | ViewKind::Layout if v.surface.is_some() && self.named_screens => (
-                if v.kind == ViewKind::Screen { "screen" } else { "layout" },
-                ROUTER,
-                format!(
-                    "{}const {name} = ",
-                    if !item.visibility.exported(self.options.modules) { "" } else { "export " }
-                ),
-            ),
-            // One built as a value in the file is bound to its name too (`const Loading = …;
-            // export default Loading;`), where it is mounted.
-            ViewKind::Screen | ViewKind::Layout if self.screens.contains(name.as_str()) => (
-                if v.kind == ViewKind::Screen { "screen" } else { "layout" },
-                ROUTER,
-                format!("const {name} = "),
-            ),
-            // A route whose props are its URL's params: bound to its name, the default export
-            // is it reading them (`routeParams`).
-            ViewKind::Screen | ViewKind::Layout if !route_params.is_empty() && !self.named_screens => (
-                if v.kind == ViewKind::Screen { "screen" } else { "layout" },
-                ROUTER,
-                format!("const {name} = "),
-            ),
-            ViewKind::Screen => ("screen", ROUTER, "export default ".to_string()),
-            ViewKind::Layout => ("layout", ROUTER, "export default ".to_string()),
-            ViewKind::MenuActions | ViewKind::MenuContent => unreachable!("emitted by `menu_decl`"),
-            ViewKind::Modifier => unreachable!("emitted by `modifier_decl`"),
-        };
-        self.import_name(module, wrapper);
-        let mut out = props_decl;
-        let param = match &handle {
-            Some(ty) => {
-                let ts = self.ts_type(ty);
-                // `export type FieldHandle = { … }`, for a TS caller's `useRef<FieldHandle>`.
-                if !prefix.is_empty() && prefix.starts_with("export ") {
-                    out.s(&format!("export type {name}Handle = {ts};\n"));
-                }
-                let props =
-                    if param.is_empty() { "_props: Record<string, never>".to_string() } else { param };
-                format!("{props}, $ref: import(\"react\").Ref<{ts}>")
-            }
-            None => param,
-        };
-        out.mark(item.span)
-            .s(&format!("{prefix}{wrapper}(function {name}{generics}({param}) {{\n"))
-            .f(body)
-            .s("}");
-        let props_name = self.erased_props(&props_name, &v.generics, v.span);
-        if let Some(equal) =
-            v.members.iter().find_map(|m| if let Member::Equal(e) = m { Some(e) } else { None })
-            && v.kind == ViewKind::View
-        {
-            let body = self.block_body(&equal.body.stmts, Tail::Return, None);
-            out.mark(equal.span).s(&format!(
-                ", ({}: {props_name}, {}: {props_name}): boolean => ",
-                js_name(&equal.old.name),
-                js_name(&equal.new.name)
-            ));
-            out.f(body);
-        }
-        out.s(")");
-        // `view()` erases a generic body to its bounds: the factory is cast back to generic
-        // (a type only; one component, as for any view).
-        if generic && v.kind == ViewKind::View {
-            self.type_imports.entry(LANGUAGE.into()).or_default().insert("ComposedView".into());
-            out.s(&format!(" as {generics}({param}) => ComposedView"));
-        }
-        out.s(";\n");
-        self.view_generics.clear();
-        // `pub default view`: the module's default export too.
-        if v.kind == ViewKind::View && item.visibility == Visibility::PubDefault {
-            out.s(&format!("export default {name};\n"));
-        }
-        // A route bound to its name (built as a value here): still the module's default export,
-        // reading its props from its URL when it has some.
-        if matches!(v.kind, ViewKind::Screen | ViewKind::Layout)
-            && !(v.surface.is_some() && self.named_screens)
-            && (!route_params.is_empty() && !self.named_screens || self.screens.contains(name.as_str()))
-        {
-            if route_params.is_empty() || self.named_screens {
-                out.s(&format!("export default {name};\n"));
-            } else {
-                self.import_name(ROUTER, "routeParams");
-                let kinds: Vec<String> = route_params
-                    .iter()
-                    .map(|(param, kind)| format!("{}: {}", prop_key(param), string_literal(kind)))
-                    .collect();
-                out.s(&format!("export default routeParams({name}, {{ {} }});\n", kinds.join(", ")));
-            }
-        }
-        out
-    }
-
-    /// Whether a view is drawn in its caller's tree, with no component (fiber) of its own: a
-    /// `struct X: View` that holds nothing (no `@State`, environment, `let` member, method,
-    /// effect, comparator or observed model, so its body calls no hook) and whose body is one
-    /// node: a chain with no `.task`/`.onChange` and no `.id()` of its own (its key is its
-    /// caller's). Its semantics are a view's: the body is built from the props it is called
-    /// with, and the modifiers chained on it apply around its body (`inlineView`). A generic
-    /// view keeps its component (its witnesses are props).
-    /// The stateful `.modifier(X(…))` calls of a body (outside closures and rows, B0422), in order.
-    fn stateful_modifiers<'b>(&self, body: &'b Block) -> Vec<&'b Expr> {
-        let mut out = Vec::new();
-        for stmt in &body.stmts {
-            crate::analysis::walk_stmt(stmt, &mut |node| {
-                if let crate::analysis::Node::Expr(e) = node
-                    && self.ck.view_modifiers.get(&e.id) == Some(&true)
-                {
-                    out.push(e);
-                }
-            });
-        }
-        out
-    }
-
-    /// Calls each stateful modifier a body applies, once per render, before the body:
-    /// `const $mod0 = Gate({ … });` (its state is the view's, as a hook's is). The names, which
-    /// the body reads.
-    fn hoist_modifiers(&mut self, body: &Block) -> Vec<String> {
-        let mut names = Vec::new();
-        for use_site in self.stateful_modifiers(body) {
-            let ExprKind::Call(call) = &use_site.kind else { continue };
-            let Some(arg) = call.args.first() else { continue };
-            let name = format!("$mod{}", self.modifier_names.len());
-            let mut line = Frag::at(arg.value.span, format!("const {name} = "));
-            line.f(self.expr(&arg.value)).s(";");
-            self.push_stmt(line);
-            self.modifier_names.insert(use_site.id, name.clone());
-            names.push(name);
-        }
-        names
-    }
-
-    /// `struct Gate: ViewModifier` (2.0), once its props and members are in the buffer:
-    /// `function Gate(props) { …members; return (content) => body; }`. A stateless one is called
-    /// where it is applied (`Gate({ … })(view)`); a stateful one once per render at the top of the
-    /// view applying it, so its members' hooks are that view's. Either way its result is the
-    /// view's place in the tree: a screen's root keeps the chrome `content` declares, or the one
-    /// the body's other view declares (`.topToolbar(false)` hides the top toolbar and its toolbar).
-    fn modifier_decl(
-        &mut self,
-        item: &Item,
-        v: &ViewDecl,
-        props_decl: Frag,
-        props_name: &str,
-        has_props: bool,
-    ) -> Frag {
-        self.hoist_modifiers(&v.body);
-        self.bufs.push(Vec::new());
-        let mut value = Frag::default();
-        for stmt in &v.body.stmts {
-            match &stmt.kind {
-                StmtKind::Expr(expr) => value = self.child(expr),
-                _ => self.stmt(stmt),
-            }
-        }
-        let prelude = self.bufs.pop().expect("the modifier's body");
-        let child = self.ts_type(&Ty::View(None));
-        // What `.modifier(…)` is applied to: a view node, which takes modifiers.
-        self.type_imports.entry(LANGUAGE.into()).or_default().insert("ComposedView".into());
-        let content = v.content.as_ref().map_or_else(|| "content".to_string(), |c| js_name(&c.name));
-        let mut closure = Frag::of(format!("return ({content}: ComposedView): {child} => "));
-        if prelude.is_empty() {
-            closure.f(value.wrap("(", ")")).s(";");
-        } else {
-            closure.s("{\n");
-            for line in prelude {
-                closure.f(line).s("\n");
-            }
-            closure.s("return ").f(value).s(";\n};");
-        }
-        self.push_stmt(closure);
-        let lines = self.bufs.pop().expect("the modifier");
-        let slots = self.view.take().expect("the modifier").slots;
-        let mut body = Frag::of("\"use no memo\";\n");
-        if slots > 0 {
-            self.import_name("react/compiler-runtime", "c");
-            body.s(&format!("const $ = $c({slots});\n"));
-        }
-        body.reserve_lines(&lines);
-        for line in lines {
-            body.f(line).s("\n");
-        }
-        // Every prop with a default: `Card()` passes none.
-        let defaulted = v.params.iter().flatten().all(|p| p.default.is_some());
-        let param = if has_props {
-            format!(
-                "{}: {props_name}{}{}",
-                self.props_param(),
-                self.generics(&v.generics),
-                if defaulted { " = {}" } else { "" }
-            )
-        } else {
-            String::new()
-        };
-        let generics = self.shaped_generics(&v.generics, v.span);
-        let export = if item.visibility.exported(self.options.modules) { "export " } else { "" };
-        let name = &v.name.name;
-        let mut out = props_decl;
-        out.mark(item.span)
-            .s(&format!(
-                "{export}function {name}{generics}({param}): ({content}: ComposedView) => {child} {{\n"
-            ))
-            .f(body)
-            .s("}\n");
-        self.view_generics.clear();
-        out
-    }
-
-    /// Whether `item` holds a `navigate(…)` (`called`: one called, `navigate(…)()`).
-    fn navigates(&self, item: &Item, called: bool) -> bool {
-        let mut found = false;
-        crate::analysis::walk_item(item, &mut |node| {
-            if let crate::analysis::Node::Expr(e) = node
-                && self.is_navigate(e, called)
-            {
-                found = true;
-            }
-        });
-        found
-    }
-
-    /// Whether `body` calls a `navigate(…)` (`navigate(…)()`).
-    fn navigates_called(&self, body: &Block) -> bool {
-        let mut found = false;
-        for stmt in &body.stmts {
-            crate::analysis::walk_stmt(stmt, &mut |node| {
-                if let crate::analysis::Node::Expr(e) = node
-                    && self.is_navigate(e, true)
-                {
-                    found = true;
-                }
-            });
-        }
-        found
-    }
-
     fn is_navigate(&self, e: &Expr, called: bool) -> bool {
         let navigate = |x: &Expr| matches!(self.ck.calls.get(&x.id), Some(CallRes::Navigate));
         match &e.kind {
@@ -11061,91 +10078,6 @@ impl<'a> Emitter<'a> {
             _ if !called => navigate(e),
             _ => false,
         }
-    }
-
-    fn inlinable(&self, index: usize, v: &ViewDecl) -> bool {
-        if v.kind != ViewKind::View || !v.generics.is_empty() || !v.members.is_empty() {
-            return false;
-        }
-        // `navigate(…)()` in a handler goes through the view's router, a hook: a component.
-        if self.navigates_called(&v.body) {
-            return false;
-        }
-        if !self.stateful_modifiers(&v.body).is_empty() {
-            return false;
-        }
-        if self.ck.observed.get(&index).is_some_and(|o| !o.is_empty()) {
-            return false;
-        }
-        let [stmt] = v.body.stmts.as_slice() else { return false };
-        let StmtKind::Expr(root) = &stmt.kind else { return false };
-        if !matches!(root.kind, ExprKind::Call(_))
-            || !matches!(self.ck.types.get(&root.id), Some(Ty::View(_)))
-        {
-            return false;
-        }
-        if !self.effects(root).is_empty() {
-            return false;
-        }
-        // The root's own `.id()` would be its key in the caller's list.
-        let mut current = root;
-        while let ExprKind::Call(call) = &current.kind {
-            match &call.callee.kind {
-                ExprKind::Field(receiver, name) => {
-                    if name.name == "id"
-                        && matches!(self.ck.calls.get(&current.id), Some(CallRes::Modifier { .. }))
-                    {
-                        return false;
-                    }
-                    current = receiver;
-                }
-                _ => break,
-            }
-        }
-        true
-    }
-
-    /// `inlineView(function X(props) { return <body>; })`: the body built where the view is
-    /// called, with no memo cache (the caller's caches the call) and no hook.
-    fn inline_view(
-        &mut self,
-        item: &Item,
-        v: &ViewDecl,
-        props_decl: Frag,
-        props_name: &str,
-        has_props: bool,
-    ) -> Frag {
-        let StmtKind::Expr(root) = &v.body.stmts[0].kind else {
-            unreachable!("an inlinable body is one node")
-        };
-        self.body_span = Some(v.body.span);
-        let value = self.child(root);
-        self.body_span = None;
-        let mut line = Frag::of("return ");
-        line.f(value).s(";");
-        self.push_stmt(line);
-        let lines = self.bufs.pop().expect("the view");
-        let slots = self.view.take().expect("the view").slots;
-        debug_assert_eq!(slots, 0, "an inlined view has no memo cache");
-        let mut body = Frag::of("\"use no memo\";\n");
-        body.reserve_lines(&lines);
-        for line in lines {
-            body.f(line).s("\n");
-        }
-        self.import_name(LANGUAGE, "inlineView");
-        let name = &v.name.name;
-        let export = if item.visibility.exported(self.options.modules) { "export " } else { "" };
-        let param = if has_props { format!("{}: {props_name}", self.props_param()) } else { String::new() };
-        let mut out = props_decl;
-        out.mark(item.span)
-            .s(&format!("{export}const {name} = inlineView(function {name}({param}) {{\n"))
-            .f(body)
-            .s("});\n");
-        self.view_generics.clear();
-        if item.visibility == Visibility::PubDefault {
-            out.s(&format!("export default {name};\n"));
-        }
-        out
     }
 
     /// What an `id:` re-runs for, as effect dependencies: a tuple's values each, so
@@ -11156,84 +10088,6 @@ impl<'a> Emitter<'a> {
             ExprKind::Paren(inner) => self.dep_values(inner),
             _ => vec![self.expr(id)],
         }
-    }
-
-    /// `effect { … }`: one `useEffect` on its reads (or `id:`); the `defer`s at its
-    /// top are the cleanup it returns, last first.
-    fn effect(&mut self, e: &EffectDecl) {
-        // `.onScreenFocus`/`.onScreenBlur`: the router's `useScreenFocus` (expo-router's
-        // `useFocusEffect`, a deck panel's own on the web), which runs the latest body each time
-        // the screen comes into focus and its cleanup each time it loses it.
-        let hook = if e.focus {
-            self.import_name(ROUTER, "useScreenFocus");
-            "useScreenFocus"
-        } else {
-            self.import_name("react", "useEffect");
-            "useEffect"
-        };
-        let deps = match &e.id {
-            // `id: ()` (`.onAppear`): once, after the first render.
-            Some(Expr { kind: ExprKind::Unit, .. }) => Vec::new(),
-            Some(id) => self.dep_values(id),
-            None => self.deps(&e.body.stmts).into_iter().map(Frag::of).collect(),
-        };
-        enum Cleanup {
-            Named(String),
-            Inline(Frag),
-        }
-        let mut cleanups = Vec::new();
-        self.bufs.push(Vec::new());
-        let stmts = &e.body.stmts;
-        for (index, stmt) in stmts.iter().enumerate() {
-            let StmtKind::Defer(block) = &stmt.kind else {
-                self.stmt(stmt);
-                continue;
-            };
-            let body = self.block_body(&block.stmts, Tail::Discard, None);
-            if stmts[index..].iter().all(|s| matches!(s.kind, StmtKind::Defer(_))) {
-                cleanups.push(Cleanup::Inline(body));
-            } else {
-                // A cleanup set before more work: named where it is, returned at the end.
-                let name = self.temp();
-                let mut line = Frag::at(stmt.span, format!("const {name} = () => "));
-                line.f(body).s(";");
-                self.push_stmt(line);
-                cleanups.push(Cleanup::Named(name));
-            }
-        }
-        let lines = self.bufs.pop().expect("the effect");
-        let mut out = Frag::at(e.keyword, format!("{hook}(() => {{\n"));
-        out.reserve_lines(&lines);
-        for line in lines {
-            out.f(line).s("\n");
-        }
-        match cleanups.len() {
-            0 => {}
-            1 => match cleanups.pop().expect("one") {
-                Cleanup::Named(name) => {
-                    out.s(&format!("return {name};\n"));
-                }
-                Cleanup::Inline(body) => {
-                    out.s("return () => ").f(body).s(";\n");
-                }
-            },
-            _ => {
-                out.s("return () => {\n");
-                for cleanup in cleanups.into_iter().rev() {
-                    match cleanup {
-                        Cleanup::Named(name) => out.s(&format!("{name}();\n")),
-                        Cleanup::Inline(body) => out.f(body).s("\n"),
-                    };
-                }
-                out.s("};\n");
-            }
-        }
-        if e.focus {
-            out.s("});");
-        } else {
-            out.s("}, ").f(Frag::join(deps, ", ").wrap("[", "]")).s(");");
-        }
-        self.push_stmt(out);
     }
 
     /// A `@State` instance's callbacks given again on each render (`crate::refresh`): the
@@ -11259,317 +10113,6 @@ impl<'a> Emitter<'a> {
         self.push_stmt(line);
     }
 
-    fn member(&mut self, member: &Member, locals: &[LocalId]) {
-        match member {
-            Member::Effect(e) => self.effect(e),
-            // `memo`'s comparator: the second argument of `view()`.
-            Member::Equal(_) => {}
-            Member::State(state) => {
-                let local = locals[0];
-                let ty = self.ck.locals[local].ty.clone();
-                let ts = self.ts_type(&ty);
-                let name = self.local_name(local);
-                let line = match state.attr {
-                    StateAttr::Namespace => {
-                        self.import_name(
-                            bloom_language_compiler::entries::module_of("useNamespace"),
-                            "useNamespace",
-                        );
-                        Frag::at(state.span, format!("const {name} = useNamespace();"))
-                    }
-                    // `@Forwarded let ref`: the caller's ref, `forwardRef`'s second argument.
-                    StateAttr::Forwarded => Frag::at(
-                        state.span,
-                        format!("const {} = $ref;", js_name(&self.ck.locals[local].name)),
-                    ),
-                    StateAttr::Ref => {
-                        self.import_name("react", "useRef");
-                        let raw = js_name(&self.ck.locals[local].name);
-                        if self.is_view_ref(local) {
-                            let inner = match &ty {
-                                Ty::Option(inner) => self.ts_type(inner),
-                                other => self.ts_type(other),
-                            };
-                            Frag::at(state.span, format!("const {raw} = useRef<{inner} | null>(null);"))
-                        } else {
-                            let mut line = Frag::at(state.span, format!("const {raw} = useRef<{ts}>("));
-                            line.f(self.expr(&state.value)).s(");");
-                            line
-                        }
-                    }
-                    // `@State private var id = UniqueID()`: React's `useId()`, never set.
-                    StateAttr::State if self.ck.unique_ids.contains(&state.value.id) => {
-                        let mut line = Frag::at(state.span, format!("const {name} = "));
-                        line.f(self.expr(&state.value)).s(";");
-                        line
-                    }
-                    StateAttr::State => {
-                        let live = self.view.as_ref().is_some_and(|v| v.live.contains(&local));
-                        let setter = self.setter(local);
-                        let value = self.expr(&state.value);
-                        let constant = matches!(
-                            state.value.kind,
-                            ExprKind::Int(_)
-                                | ExprKind::Float(_)
-                                | ExprKind::Bool(_)
-                                | ExprKind::None
-                                | ExprKind::Str { .. }
-                        );
-                        // A state an async function or a `Task` reads: its live value beside it.
-                        let mut line = if live {
-                            self.import_name(LANGUAGE, "useLiveState");
-                            Frag::at(
-                                state.span,
-                                format!("const [{name}, {setter}, {name}$live] = useLiveState<{ts}>("),
-                            )
-                        } else {
-                            self.import_name("react", "useState");
-                            Frag::at(state.span, format!("const [{name}, {setter}] = useState<{ts}>("))
-                        };
-                        if constant {
-                            line.f(value);
-                        } else {
-                            line.s("() => ").f(
-                                // An object literal as the arrow's body is parenthesised (`{`
-                                // would open a block): a record's (`{ title: "" }`), a call's, a
-                                // dictionary's (`[:]`), any value written as one.
-                                if value.text.starts_with('{') { value.wrap("(", ")") } else { value },
-                            );
-                        }
-                        line.s(");");
-                        line
-                    }
-                    StateAttr::List => {
-                        self.import_name(DATA, "useList");
-                        let mut line = Frag::at(state.span, format!("const {name} = useList("));
-                        line.f(self.expr(&state.value)).s(");");
-                        line
-                    }
-                    StateAttr::Record => {
-                        self.import_name(DATA, "useRecord");
-                        let mut line = Frag::at(state.span, format!("const {name} = useRecord("));
-                        // `Post.record(id)` reads the entity `Post` at `id`.
-                        match &state.value.kind {
-                            ExprKind::Call(call) if matches!(&call.callee.kind, ExprKind::Field(_, m) if m.name == "record") =>
-                            {
-                                let ExprKind::Field(entity, _) = &call.callee.kind else { unreachable!() };
-                                let mut values = vec![self.expr(entity)];
-                                values.extend(self.args(call));
-                                line.f(Frag::join(values, ", "));
-                            }
-                            _ => {
-                                line.f(self.expr(&state.value));
-                            }
-                        }
-                        line.s(");");
-                        line
-                    }
-                    // `@Environment(\.openURL)`: the system's action (SwiftUI's `OpenURLAction`), a
-                    // function, the same in every render: no hook, no dependency.
-                    StateAttr::Env if self.open_url(state) => {
-                        self.import_name(LANGUAGE, "openURLAction");
-                        Frag::at(state.span, format!("const {name} = openURLAction;"))
-                    }
-                    StateAttr::Env => {
-                        let own_hook = self.ck.env_keys.get(&state.span) == Some(&None)
-                            && matches!(&state.value.kind, ExprKind::KeyPath { path, .. }
-                                if path.first().is_some_and(|p| matches!(p.name.as_str(), "locale" | "pathname" | "safeAreaInsets" | "contentInsets")));
-                        if !own_hook {
-                            self.import_name(LANGUAGE, "useEnvironment");
-                        }
-                        let mut line = Frag::at(state.span, format!("const {name} = useEnvironment("));
-                        // `@Environment(\.k)`: the key in scope, or a built-in value's.
-                        match (self.ck.env_keys.get(&state.span).copied(), &state.value.kind) {
-                            (Some(Some(key)), _) => {
-                                let mut key = self.local_name(key);
-                                // `@Environment(\.session) var session`: the key under another name.
-                                if key == name {
-                                    let alias = format!("$env_{key}");
-                                    self.hoisted.push(Frag::of(format!("const {alias} = {key};")));
-                                    key = alias;
-                                }
-                                line.s(&key);
-                            }
-                            // `@Environment(\.locale)`: the provider's locale, `useLocale()`.
-                            (Some(None), ExprKind::KeyPath { path, .. })
-                                if path.first().is_some_and(|p| p.name == "locale") =>
-                            {
-                                self.import_name(LANGUAGE, "useLocale");
-                                line = Frag::at(state.span, format!("const {name} = useLocale("));
-                            }
-                            // `@Environment(\.pathname)`: the route's path, the router's `usePathname()`
-                            // (expo-router's, a deck panel's own on the web), under a name no import of
-                            // the file's takes.
-                            (Some(None), ExprKind::KeyPath { path, .. })
-                                if path.first().is_some_and(|p| p.name == "pathname") =>
-                            {
-                                self.import_name(ROUTER, "usePathname as $usePathname");
-                                line = Frag::at(state.span, format!("const {name} = $usePathname("));
-                            }
-                            // `@Environment(\.safeAreaInsets)`: the device's insets as `EdgeInsets`.
-                            (Some(None), ExprKind::KeyPath { path, .. })
-                                if path.first().is_some_and(|p| p.name == "safeAreaInsets") =>
-                            {
-                                self.import_name(LANGUAGE, "useSafeAreaEdgeInsets");
-                                line = Frag::at(state.span, format!("const {name} = useSafeAreaEdgeInsets("));
-                            }
-                            // `@Environment(\.contentInsets)`: the safe area plus the screen's chrome.
-                            (Some(None), ExprKind::KeyPath { path, .. })
-                                if path.first().is_some_and(|p| p.name == "contentInsets") =>
-                            {
-                                self.import_name(LANGUAGE, "useContentEdgeInsets");
-                                line = Frag::at(state.span, format!("const {name} = useContentEdgeInsets("));
-                            }
-                            (Some(None), ExprKind::KeyPath { path, .. }) => {
-                                self.import_name(LANGUAGE, "environmentValues");
-                                let key = path.first().map_or("", |p| p.name.as_str()).to_string();
-                                line.s(&member_path("environmentValues", &key));
-                            }
-                            _ => {
-                                line.f(self.expr(&state.value));
-                            }
-                        }
-                        line.s(");");
-                        line
-                    }
-                };
-                self.push_stmt(line);
-                if state.attr == StateAttr::State && !self.ck.unique_ids.contains(&state.value.id) {
-                    self.state_refresh(state.span, &name, &state.value);
-                }
-                // A forwarded ref is the caller's, which may change (a callback ref): reactive.
-                if !matches!(state.attr, StateAttr::Ref | StateAttr::Namespace) && !self.open_url(state) {
-                    self.view.as_mut().expect("a view").reactive.insert(local);
-                }
-            }
-            Member::Let(l) => {
-                let kind = locals.first().map(|l| self.ck.locals[*l].kind.clone());
-                let annotation = l.ty.as_ref().and_then(|t| self.ck.type_exprs.get(&t.span).cloned());
-                let deps = self.expr_deps(&l.value);
-                let hook = kind == Some(LocalKind::Hook) || self.ck.hook_lets.contains(&l.span);
-                let target = self.binding_target(&l.pattern);
-                let menu = self.view.as_ref().is_some_and(|v| v.menu);
-                if hook || menu || trivial(&l.value) {
-                    let value = self.expr(&l.value);
-                    let annotation =
-                        annotation.map(|ty| format!(": {}", self.ts_type(&ty))).unwrap_or_default();
-                    let head = if l.pattern.kind == PatternKind::Wildcard {
-                        String::new()
-                    } else {
-                        format!("const {target}{annotation} = ")
-                    };
-                    let mut line = Frag::at(l.span, head);
-                    line.f(value).s(";");
-                    self.push_stmt(line);
-                    if hook || !deps.is_empty() {
-                        self.view.as_mut().expect("a view").reactive.extend(locals.iter().copied());
-                    }
-                    return;
-                }
-                self.bufs.push(Vec::new());
-                let value = self.expr(&l.value);
-                let prelude = self.bufs.pop().expect("the value");
-                let (name, destructure) = match &l.pattern.kind {
-                    PatternKind::Bind(name) => (js_name(&name.name), false),
-                    _ => (self.temp(), true),
-                };
-                // One optional only by a guard TS says never fires (`viewPost?.id`) declares no
-                // type: TS's own (`string`) is what the assignment gives it.
-                let ty = locals
-                    .first()
-                    .filter(|l| !destructure && !self.ck.claim_only.contains(l))
-                    .map(|l| self.ck.locals[*l].ty.clone())
-                    .or(annotation);
-                let ty = ty.map(|t| self.ts_type(&t));
-                self.push_memo(name.clone(), ty, &deps, prelude, value);
-                if destructure && l.pattern.kind != PatternKind::Wildcard {
-                    self.push_stmt(Frag::of(format!("const {target} = {name};")));
-                }
-                if !deps.is_empty() {
-                    self.view.as_mut().expect("a view").reactive.extend(locals.iter().copied());
-                }
-            }
-            Member::Fn(f) => {
-                let local = locals[0];
-                let deps = self.deps(&f.body.stmts);
-                let mut reads_view = self.fn_reads_view(f);
-                if !reads_view && mentions_param(&self.ck.locals[local].ty) {
-                    // Hoisted out of a generic view: it declares the view's type parameters.
-                    self.arrow_generics = Some(self.view_generics.clone());
-                }
-                let mut function = self.function(f, Some(()));
-                self.arrow_generics = None;
-                // One that reads a witness of the view's (`$w_T_Titled`, `item.title` of a
-                // `T: Titled`) reads the view: it stays in it, where the witness is.
-                if !reads_view && reads_outer_witness(&function.text, &f.generics) {
-                    reads_view = true;
-                    function = self.function(f, Some(()));
-                }
-                let name = js_name(&f.name.name);
-                if !reads_view {
-                    // A handler that reads nothing of its view is a module function.
-                    let hoisted = format!("${}", f.name.name);
-                    let mut decl = Frag::of(format!("const {hoisted} = "));
-                    decl.f(function).s(";");
-                    self.hoisted.push(decl);
-                    self.hoisted_names.insert(self.ck.locals[local].span, hoisted);
-                    return;
-                }
-                let ty = self.ck.locals[local].ty.clone();
-                let ts = self.ts_type(&ty);
-                if self.view.as_ref().is_some_and(|v| v.menu) {
-                    let mut line = Frag::of(format!("const {name}: {ts} = "));
-                    line.f(function).s(";");
-                    self.push_stmt(line);
-                    self.view.as_mut().expect("a view").reactive.insert(local);
-                    return;
-                }
-                self.push_memo(name, Some(ts), &deps, Vec::new(), function);
-                if !deps.is_empty() {
-                    self.view.as_mut().expect("a view").reactive.insert(local);
-                }
-            }
-        }
-    }
-
-    /// Whether a member `fn` reads a member, a prop or a state of its view.
-    fn fn_reads_view(&self, f: &FnDecl) -> bool {
-        let mut reads = false;
-        crate::check::walk_stmts(&f.body.stmts, &mut |_, id| {
-            let local = match self.ck.names.get(&id) {
-                Some(NameRes::Local(local)) => Some(*local),
-                _ => self.ck.bindings.get(&id).map(|(l, _)| *l),
-            };
-            if let Some(local) = local {
-                let info = &self.ck.locals[local];
-                if info.view.is_some() && !(info.span.start >= f.span.start && info.span.end <= f.span.end) {
-                    reads = true;
-                }
-            }
-        });
-        reads || stmts_assign(&f.body.stmts) || self.writes_view(f)
-    }
-
-    /// Whether `f` writes a state, binding or other local of its view anywhere in its body,
-    /// a closure's included (`Task { status = "done" }`): its setter is the view's, so `f`
-    /// stays in the view.
-    fn writes_view(&self, f: &FnDecl) -> bool {
-        self.ck.assigns.iter().any(|(span, res)| {
-            let local = match res {
-                AssignRes::State { local, .. }
-                | AssignRes::Var { local, .. }
-                | AssignRes::Place { local, .. }
-                | AssignRes::Bound { local } => *local,
-                _ => return false,
-            };
-            let info = &self.ck.locals[local];
-            span.start >= f.span.start
-                && span.end <= f.span.end
-                && info.view.is_some()
-                && !(info.span.start >= f.span.start && info.span.end <= f.span.end)
-        })
-    }
-
     /// The `.task` and `.onChange` calls of the body's root chain, in the order
     /// they are written; an `.onChange` with the type it watches.
     fn effects<'e>(&self, root: &'e Expr) -> Vec<(&'e Call, Option<Ty>)> {
@@ -11588,68 +10131,6 @@ impl<'a> Emitter<'a> {
         }
         out.reverse();
         out
-    }
-
-    fn task_effect(&mut self, call: &Call) {
-        let Some(trailing) = &call.trailing else { return };
-        self.import_name("react", "useEffect");
-        let signal = "$signal".to_string();
-        let saved = self.signal.replace(signal.clone());
-        self.live_depth += 1;
-        let body = self.block_body(&trailing.body, Tail::Discard, Some(&signal));
-        self.live_depth -= 1;
-        self.signal = saved;
-        let deps: Vec<Frag> = call.args.iter().flat_map(|a| self.dep_values(&a.value)).collect();
-        let mut line = Frag::at(
-            call.callee.span,
-            "useEffect(() => {\nconst $controller = new AbortController();\nconst $signal = $controller.signal;\nvoid (async () => ",
-        );
-        line.f(body)
-            .s(")();\nreturn () => $controller.abort();\n}, ")
-            .f(Frag::join(deps, ", ").wrap("[", "]"))
-            .s(");");
-        self.push_stmt(line);
-    }
-
-    /// `.onChange(of: value) { old, new in … }`: one effect on `value`, with the
-    /// value it last ran for in a ref, so the first render and an equal value
-    /// (`==`, structural) do not run it.
-    fn change_effect(&mut self, call: &Call, ty: &Ty) {
-        let (Some(trailing), Some(arg)) = (&call.trailing, call.args.first()) else { return };
-        self.import_name("react", "useEffect");
-        self.import_name("react", "useRef");
-        let value = self.path_or_temp(&arg.value);
-        let previous = self.temp();
-        let ts = self.ts_type(ty);
-        self.push_stmt(Frag::of(format!("const {previous} = useRef<{ts}>({value});")));
-        let info = self.ck.closures.get(&trailing.span).cloned();
-        let params = info.as_ref().map(|i| i.params.clone()).unwrap_or_default();
-        let old = match params.first() {
-            Some(local) => self.local_name(*local),
-            None => self.temp(),
-        };
-        if let Some(new) = params.get(1) {
-            self.aliases.insert(*new, value.clone());
-        }
-        let same = self.equal(&old, &value, ty, &mut Vec::new());
-        // An async one runs past the render that ran it: it reads the view's state live.
-        let live = info.as_ref().is_some_and(|i| i.is_async);
-        self.live_depth += usize::from(live);
-        let body = self.block_body(&trailing.body, Tail::Discard, None);
-        self.live_depth -= usize::from(live);
-        let mut line = Frag::at(
-            call.callee.span,
-            format!(
-                "useEffect(() => {{\nconst {old} = {previous}.current;\nif ({same}) return;\n{previous}.current = {value};\n"
-            ),
-        );
-        if info.is_some_and(|i| i.is_async) {
-            line.s("void (async () => ").f(body).s(")();\n");
-        } else {
-            line.f(body).s("\n");
-        }
-        line.s(&format!("}}, [{value}]);"));
-        self.push_stmt(line);
     }
 
     // ---- declarations -----------------------------------------------------------
@@ -12280,16 +10761,6 @@ fn case_literal(v: &VariantDef) -> String {
     if v.unknown { format!("({literal} as string)") } else { literal }
 }
 
-/// Whether `text` (a function's) names a witness parameter (`$w_T_P`) of a type parameter that
-/// is not the function's own: its enclosing view's.
-fn reads_outer_witness(text: &str, own: &[Ident]) -> bool {
-    text.match_indices("$w_").any(|(at, _)| {
-        let param: String =
-            text[at + 3..].chars().take_while(|c| *c != '_' && (c.is_alphanumeric())).collect();
-        !param.is_empty() && !own.iter().any(|g| g.name == param)
-    })
-}
-
 /// Whether a class declares an `init` (its `T$$init`).
 fn has_init(c: &ClassDecl) -> bool {
     c.body.members.iter().any(|m| matches!(&m.kind, TypeMemberKind::Func(f) if f.name.name == "init"))
@@ -12306,24 +10777,6 @@ fn contains_call(expr: &Expr) -> bool {
         }
     });
     found
-}
-
-/// How a route reads a prop from its URL (`routeParams`'s kinds): a `String` as written (`""`
-/// when absent); an optional or defaulted `String`, `Int`, `Double` or `Bool` only when the URL
-/// holds one. `None`: a prop the URL cannot give (a closure, a struct), left to a caller.
-fn route_param_kind(ty: &Ty, defaulted: bool) -> Option<&'static str> {
-    let (inner, optional) = match ty {
-        Ty::Option(inner) => (&**inner, true),
-        other => (other, defaulted),
-    };
-    match (inner, optional) {
-        (Ty::Str, false) => Some("string"),
-        (Ty::Str, true) => Some("string?"),
-        (Ty::Int, true) => Some("int?"),
-        (Ty::Float, true) => Some("number?"),
-        (Ty::Bool, true) => Some("bool?"),
-        _ => None,
-    }
 }
 
 /// `0xAARRGGBB` as CSS's hex: `#rrggbb`, or `#rrggbbaa` when it is not opaque.

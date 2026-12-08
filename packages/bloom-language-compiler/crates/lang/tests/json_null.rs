@@ -41,11 +41,7 @@ fn json_null_is_a_value_kept_through_a_default() {
     // an untyped foreign value is no optional. React's TS and the DOM's alike.
     let root = package("json-null", &[("Sources/Model/Keys.bloom", JSON_NULLS)]);
     let path = root.join("Sources/Model/Keys.bloom");
-    let dom = Options {
-        renderer: bloom_lang::Renderer::Dom,
-        platform: Some(bloom_lang::Platform::Web),
-        ..Options::default()
-    };
+    let dom = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     for (options, name) in [(Options::default(), "json-null.ts.snap"), (dom, "json-null.dom.ts.snap")] {
         let out = compile(JSON_NULLS, &path.to_string_lossy(), &options);
         assert!(out.diagnostics.is_empty(), "{}", rendered(&out));

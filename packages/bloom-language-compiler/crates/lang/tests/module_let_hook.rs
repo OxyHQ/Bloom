@@ -18,27 +18,6 @@ private let useCount = makeCounter()
 "#;
 
 #[test]
-fn a_module_constant_named_like_a_hook_runs_every_render() {
-    let (found, code) = compiled(&format!(
-        "{HOOK}
-public struct P: View {{
-  let label: String
-  let count = useCount()
-
-  var body: some View {{
-    Text(\"\\(label) \\(count)\")
-  }}
-}}
-"
-    ));
-    assert!(found.is_empty(), "{found:?}");
-    assert!(code.contains("const count = useCount();"), "{code}");
-    assert!(!code.contains("count = useCount();\n$[0] = count;"), "{code}");
-    // Its value is a dependency of what draws it.
-    assert!(code.contains("$[1] !== count"), "{code}");
-}
-
-#[test]
 fn a_module_constant_hook_is_called_where_hooks_are() {
     let (found, _) = compiled(&format!(
         "{HOOK}

@@ -1,8 +1,5 @@
-// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
-import { c as $c } from "react/compiler-runtime";
-import { Text, VStack, useLiveState, view } from "@oxy.so/bloom-language/core";
-import { TextField } from "@oxy.so/bloom-language/inputs";
-import { useEffect, useRef, useState } from "react";
+import { $onChange, $r, $signal, $task, Text, TextField, VStack } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 import { fetchCount } from "@/api";
 
 interface Draft {
@@ -20,38 +17,22 @@ await (new Promise<void>((resolve) => setTimeout(resolve, 20)));
 return 2;
 }
 
-export const Search = view(function Search() {
-"use no memo";
-const $ = $c(5);
-const [query, setQuery, query$live] = useLiveState<string>("");
-const [draft, setDraft] = useState<Draft>(() => ({ text: "", tags: [] }));
-const [saved, setSaved] = useState<boolean>(true);
-const [total, setTotal] = useState<number>(0.0);
-const [first, setFirst] = useState<number>(0);
-const $t0 = useRef<string>(query);
-useEffect(() => {
-const old = $t0.current;
-if (old === query) return;
-$t0.current = query;
-{
-if ((old.length === 0) && (!(query.length === 0))) {
+export function Search(props: Record<string, never> = {}): Node {
+const [query, setQuery] = $signal<string>("");
+const [draft, setDraft] = $signal<Draft>({ text: "", tags: [] });
+const [saved, setSaved] = $signal<boolean>(true);
+const [total, setTotal] = $signal<number>(0.0);
+const [first, setFirst] = $signal<number>(0);
+const $view = VStack(TextField([query, setQuery] as const, "Search"), Text($r(() => `${total()}`)));
+$onChange<string>(() => query(), ($a: string, $b: string) => $a === $b, (old: string, new_: string) => {
+if ((old.length === 0) && (!(new_.length === 0))) {
 setSaved(false);
 }
-}
-}, [query]);
-const $t1 = useRef<Draft>(draft);
-useEffect(() => {
-const $t2 = $t1.current;
-if ($t2.text === draft.text && $t2.tags.length === draft.tags.length && $t2.tags.every(($x0, $i0) => $x0 === draft.tags[$i0]!)) return;
-$t1.current = draft;
-{
+});
+$onChange<Draft>(() => draft(), ($a: Draft, $b: Draft) => $a.text === $b.text && $a.tags.length === $b.tags.length && $a.tags.every(($x0, $i0) => $x0 === $b.tags[$i0]!), ($old: Draft, $new: Draft) => {
 setSaved(false);
-}
-}, [draft]);
-useEffect(() => {
-const $controller = new AbortController();
-const $signal = $controller.signal;
-void (async () => {
+});
+$task(async ($signal: AbortSignal) => {
 const [a, b] = await (Promise.all([loadA(), loadB()]));
 if ($signal.aborted) return;
 if ($signal.aborted) {
@@ -59,30 +40,19 @@ return;
 }
 setFirst(await (Promise.race([loadA(), loadB()])));
 if ($signal.aborted) return;
-let $t3!: readonly [number, number];
-let $t4: Error | undefined;
+let $t0!: readonly [number, number];
+let $t1: Error | undefined;
 try {
-$t3 = await Promise.all([fetchCount(query$live.current), fetchCount("all")]);
+$t0 = await Promise.all([fetchCount(query()), fetchCount("all")]);
 } catch ($error) {
-$t4 = $error instanceof Error ? $error : new Error(String($error));
+$t1 = $error instanceof Error ? $error : new Error(String($error));
 }
-if ($t4 === undefined) {
-setTotal(($t3[0] / $t3[1]) + (a + b));
+if ($t1 === undefined) {
+setTotal(($t0[0] / $t0[1]) + (a + b));
 } else {
 setTotal(0.0);
 }
-})();
-return () => $controller.abort();
-}, [query]);
-let $t5;
-if ($[2] !== query || $[3] !== total) {
-$t5 = VStack(($[0] !== query ? ($[0] = query, $[1] = TextField([query, setQuery] as const, "Search")) : $[1]), Text(`${total}`));
-$[2] = query;
-$[3] = total;
-$[4] = $t5;
-} else {
-$t5 = $[4];
+}, () => [query()]);
+return $view;
 }
-return $t5;
-});
 

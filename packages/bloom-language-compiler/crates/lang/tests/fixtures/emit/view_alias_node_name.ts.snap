@@ -1,15 +1,13 @@
-import { EmptyState } from "@oxy.so/bloom-language/containers";
-import { inlineView } from "@oxy.so/bloom-language/core";
+import { $r, $switch, EmptyState, m$style } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
 
-const $view0 = EmptyState();
 export interface EmptyStateViewProps {
   readonly title?: string | undefined;
 }
-export const EmptyStateView = inlineView(function EmptyStateView(props: EmptyStateViewProps) {
-"use no memo";
-const { title = undefined } = props;
-return ((title != null) ? EmptyState(title!) : $view0).style("compact");
-});
+export function EmptyStateView(props: EmptyStateViewProps = {}): Node {
+const $view = m$style($switch(() => ((props.title ?? undefined) != null) ? 0 : 1, [() => EmptyState($r(() => (props.title ?? undefined)!)), () => EmptyState()]), "compact");
+return $view;
+}
 
 const EmptyState$module = EmptyStateView;
 export { EmptyState$module as EmptyState };

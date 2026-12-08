@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use bloom_lang::{DevTools, Options, Renderer, compile};
+use bloom_lang::{DevTools, Options, compile};
 
 const MANIFEST: &str = "let package = Package(\n  name: \"Probe\",\n  platforms: [.web],\n  targets: [\n    .module(\"Probe\"),\n  ]\n)\n";
 
@@ -21,13 +21,7 @@ fn package(name: &str) -> (PathBuf, PathBuf) {
 }
 
 fn dom(devtools: Option<DevTools>) -> Options {
-    Options {
-        renderer: Renderer::Dom,
-        platform: Some(bloom_lang::Platform::Web),
-        dev: true,
-        devtools,
-        ..Options::default()
-    }
+    Options { platform: Some(bloom_lang::Platform::Web), dev: true, devtools, ..Options::default() }
 }
 
 fn emit(file: &Path, options: &Options) -> String {
@@ -77,19 +71,4 @@ fn without_the_option_the_output_has_none_of_it() {
     let code = emit(&file, &dom(None));
     assert!(!code.contains("$dev") && !code.contains("bloom-language/dom/dev"), "{code}");
     assert!(code.contains("$signal"), "{code}");
-}
-
-#[test]
-fn the_tools_only_belong_to_the_standalone_dom_page() {
-    let (root, file) = package("react");
-    // The React renderer, and the DOM one inside a React app, take no tools.
-    let react = Options {
-        renderer: Renderer::React,
-        platform: Some(bloom_lang::Platform::Web),
-        devtools: Some(DevTools { root: root.clone() }),
-        ..Options::default()
-    };
-    assert!(!emit(&file, &react).contains("$dev"));
-    let hosted = Options { react_exports: true, ..dom(Some(DevTools { root })) };
-    assert!(!emit(&file, &hosted).contains("$dev"));
 }

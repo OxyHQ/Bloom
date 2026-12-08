@@ -581,7 +581,7 @@ pub fn prepare(file: &mut File, source: &str, filename: &str, options: &Options)
 fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Options) -> Resolution {
     let mut out = Resolution { diagnostics: crate::externs::lower(file), ..Resolution::default() };
     let mut derived = crate::codable::lower(file, &mut out.diagnostics);
-    derived.extend(crate::model::query_names(file, options.renderer == crate::Renderer::Dom));
+    derived.extend(crate::model::query_names(file));
     derived.extend(crate::extensions::actor_runners(file));
     let path = absolute(Path::new(filename));
     let tests_allowed = in_tests(&path, options);
@@ -659,9 +659,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     derived.extend(names);
     out.ui_forms = forms;
     let locale_names = crate::i18n::lower(file, &absolute(&root), &mut out.diagnostics);
-    if options.renderer == crate::Renderer::Dom
-        && (locale_names.contains(&crate::i18n::LOCALE_HOOK) || crate::i18n::reads_locale(file))
-    {
+    if locale_names.contains(&crate::i18n::LOCALE_HOOK) || crate::i18n::reads_locale(file) {
         derived.insert("observeLocalization".to_string());
     }
     derived.extend(locale_names.into_iter().map(String::from));
