@@ -101,6 +101,9 @@ pub const SOURCES: &[(&str, &str)] = &[
     // module of an illustration a view draws (not `illustration.ts`, which a case-blind file
     // system reads as `Illustration.ts`).
     ("illustration-canvas.ts", include_str!("../../../stdlib/Bloom/illustration-canvas.ts")),
+    // The DOM's: an inline `<svg>` painted with the theme's variables, no React (a web bundler reads it as
+    // `illustration-canvas.ts`).
+    ("illustration-canvas.web.ts", include_str!("../../../stdlib/Bloom/illustration-canvas.web.ts")),
     ("routing-expo.ts", include_str!("../../../stdlib/Bloom/routing-expo.ts")),
     ("router.ts", include_str!("../../../stdlib/Bloom/router.ts")),
     ("models.ts", include_str!("../../../stdlib/Bloom/models.ts")),

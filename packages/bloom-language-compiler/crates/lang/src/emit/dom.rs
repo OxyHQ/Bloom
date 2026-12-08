@@ -144,11 +144,9 @@ pub(crate) const NODES: &[&str] = &[
 ];
 
 /// The standard library's views drawn with React alone, by their std file: a DOM view that calls one
-/// is B0960 (the React path's element is not a DOM node).
-pub(crate) const REACT_STD_VIEWS: &[(&str, &[&str])] = &[
-    // An illustration: react-native-svg in the app's theme (`illustration-canvas.ts`).
-    ("Illustration.bloom", &["IllustrationView"]),
-];
+/// is B0960 (the React path's element is not a DOM node). None now: an illustration draws on the DOM
+/// as an inline `<svg>` (`illustration-canvas.web.ts`).
+pub(crate) const REACT_STD_VIEWS: &[(&str, &[&str])] = &[];
 
 /// The names `file` imports [`REACT_STD_VIEWS`] by (the standard library's implicit imports).
 pub(crate) fn react_std_views(file: &File) -> HashSet<String> {

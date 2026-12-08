@@ -2551,6 +2551,9 @@ body:has(> #root > .bl-chat-shell) {
 }
 /*end*/
 /*needs:bl-empty*/
+/* The legacy kit's `EmptyState` (`EMPTY_STATE_GEOMETRY`): comfortable 48 above and below, 16 between the parts, the title
+   (`headline-semibold`, the display face) and its line (`body-regular`) 6 apart in a block at most 360 wide; compact 24, 12,
+   `body-medium` over `body-2-regular` 4 apart, at most 280. The glyph is 32 (compact 24), its disc 64 (compact 52). */
 .bl-empty {
   display: flex;
   flex-direction: column;
@@ -2559,14 +2562,16 @@ body:has(> #root > .bl-chat-shell) {
   align-self: stretch;
   box-sizing: border-box;
   text-align: center;
-  padding: 32px 24px;
-  gap: 12px;
+  padding: 48px 0;
+  gap: 16px;
 }
 .bl-empty-compact {
-  padding: 16px;
-  gap: 8px;
+  padding: 24px 0;
+  gap: 12px;
 }
-.bl-empty > [hidden] {
+.bl-empty > [hidden],
+.bl-empty-text > [hidden],
+.bl-empty-text:not(:has(> :not([hidden]))) {
   display: none;
 }
 .bl-empty-media {
@@ -2576,10 +2581,10 @@ body:has(> #root > .bl-chat-shell) {
   color: var(--muted-foreground);
 }
 .bl-empty-media .bl-icon {
-  --bl-icon: 40px;
+  --bl-icon: 32px;
 }
 .bl-empty-compact .bl-empty-media .bl-icon {
-  --bl-icon: 32px;
+  --bl-icon: 24px;
 }
 .bl-empty-circle {
   width: 64px;
@@ -2588,8 +2593,8 @@ body:has(> #root > .bl-chat-shell) {
   background: var(--muted);
 }
 .bl-empty-compact .bl-empty-circle {
-  width: 48px;
-  height: 48px;
+  width: 52px;
+  height: 52px;
 }
 .bl-empty-circle .bl-icon {
   --bl-icon: 32px;
@@ -2600,32 +2605,55 @@ body:has(> #root > .bl-chat-shell) {
 .bl-empty-art {
   flex-direction: column;
 }
+.bl-empty-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: 360px;
+}
+.bl-empty-compact .bl-empty-text {
+  gap: 4px;
+  max-width: 280px;
+}
 .bl-empty-title {
-  font-size: 20px;
-  line-height: 25px;
+  font-family: var(--bl-font-display, inherit);
+  font-size: 16px;
+  line-height: 22px;
   font-weight: 600;
   color: var(--foreground);
 }
 .bl-empty-compact .bl-empty-title {
-  font-size: 16px;
-  line-height: 22px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
 }
 .bl-empty-description {
-  font-size: 15px;
+  font-size: 14px;
   line-height: 20px;
   color: var(--muted-foreground);
-  max-width: 360px;
   white-space: pre-wrap;
+}
+.bl-empty-compact .bl-empty-description {
+  font-size: 13px;
+  line-height: 18px;
 }
 .bl-empty-content {
   display: contents;
 }
-.bl-empty-actions,
+/* Up to two actions in a row that wraps, 8 apart; the caption centred under them. */
+.bl-empty-actions {
+  display: flex;
+  flex-flow: row wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
 .bl-empty-caption {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
 }
 /*end*/
 /*needs:bl-avatar*/

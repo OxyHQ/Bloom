@@ -188,7 +188,10 @@ export function Chip(...children: Child[]): BloomElement {
 /**
  * `EmptyState("No messages").icon(.chat3).description("Say hello").action(Button("New"))`: a titled
  * explanation with a glyph, its content between the explanation and the actions. `.illustration` is a
- * view above the title in place of the glyph, `.caption` a view under the actions.
+ * view above the title in place of the glyph, `.caption` a view under the actions. The legacy kit's
+ * geometry (`EMPTY_STATE_GEOMETRY`): centred in the room it is given, the mark, the text (the title
+ * and the line under it as one block, closer together and capped in width), the content, the actions
+ * and the caption one gap apart.
  */
 export function EmptyState(
   title?: Value<string | null | undefined> | Child,
@@ -209,13 +212,16 @@ export function EmptyState(
   }
   const body = el('div', 'bl-empty-description');
   body.hidden = true;
+  // The title and its line, one block (`gap: textGap`, `maxWidth`), hidden while both are.
+  const text = el('div', 'bl-empty-text');
+  text.append(heading, body);
   const content = el('div', 'bl-empty-content');
   insert(content, children);
   const actions = el('div', 'bl-empty-actions');
   actions.hidden = true;
   const caption = el('div', 'bl-empty-caption');
   caption.hidden = true;
-  e.append(media, heading, body, content, actions, caption);
+  e.append(media, text, content, actions, caption);
   const setStyle = variant(e, 'bl-empty-', 'comfortable');
   let illustration = false;
   let iconPath: Value<unknown> | null = null;

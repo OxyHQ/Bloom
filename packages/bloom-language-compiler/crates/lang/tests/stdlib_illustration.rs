@@ -95,20 +95,15 @@ fn only_an_illustration_reaches_react_native_svg() {
     assert!(!out.code.contains("Illustration"), "{}", out.code);
 }
 
-/// The DOM renderer (the web without React) does not draw an illustration yet: B0960 at the call,
-/// never a React element placed as a DOM node.
+/// The DOM renderer (the web without React) draws an illustration: the std's `IllustrationView`, whose canvas is
+/// `illustration-canvas.web.ts` there (an inline `<svg>`), with no diagnostic.
 #[test]
-fn the_dom_renderer_reports_an_illustration() {
+fn the_dom_renderer_draws_an_illustration() {
     let root = package("dom", &[("Sources/App/BadgeMarkIllustration.bloom", BADGE)]);
     let path = root.join("Sources/App/BadgeMarkIllustration.bloom");
     let dom =
         Options { renderer: Renderer::Dom, platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     let out = compile(BADGE, &path.to_string_lossy(), &dom);
-    let text = rendered(&out);
-    assert_eq!(out.diagnostics.len(), 1, "{text}");
-    assert!(
-        text.contains("error[B0960]: the DOM renderer does not draw `IllustrationView`, an illustration (react-native-svg) yet"),
-        "{text}"
-    );
-    assert!(text.contains("IllustrationView(art, size: size)"), "{text}");
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(out.code.contains("IllustrationView(art, props.size)"), "{}", out.code);
 }
