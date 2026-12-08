@@ -8,7 +8,8 @@ fn top_toolbar_keeps_conditional_leading_content_and_a_bound_search_slot() {
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
     let file = &files.iter().find(|f| f.text.contains("fun Find(")).unwrap().text;
     assert!(file.contains("TopToolbar(title = \"Agents\", leading = {"), "{file}");
-    assert!(file.contains("if (showMenu)"), "{file}");
+    // The conditional leading item appears and leaves with its context (`ToolbarItemPresence`, the toolbar contract §2).
+    assert!(file.contains("so.oxy.bloom.ui.ToolbarItemPresence(visible = showMenu) {"), "{file}");
     assert!(file.contains("search = {"), "{file}");
     assert!(
         file.contains(
