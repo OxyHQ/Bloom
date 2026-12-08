@@ -2,6 +2,8 @@
 
 Two rules, the same on both backends: **one screen is one panel with one chrome**, and **on the web the main panel scrolls with the document**.
 
+How the toolbars change together (Back from the router, a button by context, the folding bottom island, the docked strip) is [the toolbar contract](../toolbar-contract.md).
+
 ## 1. One screen, one chrome
 
 A screen is a single panel. It has one top toolbar, one bottom toolbar (a composer) and, where the app has tabs, the tab bar. A view that declares a
