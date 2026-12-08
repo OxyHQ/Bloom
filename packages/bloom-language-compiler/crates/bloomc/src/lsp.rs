@@ -34,6 +34,7 @@ pub fn serve(mut input: impl BufRead, mut output: impl Write) -> Result<bool, St
         shut_down: false,
         watch_manifests: false,
         dark: false,
+        platform: None,
     };
     while let Some(message) = read_message(&mut input)? {
         // The client's response to a request of the server's (`client/registerCapability`).
@@ -92,6 +93,9 @@ struct Server {
     shut_down: bool,
     /// The scheme the editor's swatches show a colour role in (`initializationOptions.colorScheme`).
     dark: bool,
+    /// The platform documents are checked for (`initializationOptions.platform`, `bloom/setPlatform`): its
+    /// files (`X.web.bloom`) and its `#if os(…)` branches; none checks each platform's.
+    platform: Option<bloom_lang::Platform>,
     /// The client registers file watchers the server asks for (`workspace.didChangeWatchedFiles.
     /// dynamicRegistration`): once initialized, the server asks for the manifests'.
     watch_manifests: bool,
@@ -129,6 +133,7 @@ impl Server {
                     .get("dynamicRegistration")
                     == &Value::Bool(true);
                 self.dark = params.get("initializationOptions").get("colorScheme").as_str() == Some("dark");
+                self.platform = platform_named(params.get("initializationOptions").get("platform").as_str());
                 vec![response(id, capabilities())]
             }
             "initialized" if self.watch_manifests => vec![watch_manifests()],
@@ -162,6 +167,17 @@ impl Server {
                     }
                 }
                 self.republish(|_| true)
+            }
+            // The editor's platform changed: every open document is checked again for it.
+            "bloom/setPlatform" => {
+                self.platform = platform_named(params.get("platform").as_str());
+                bloom_lang::clear_caches();
+                for document in self.documents.values_mut() {
+                    document.analysis = None;
+                }
+                let mut uris: Vec<String> = self.documents.keys().cloned().collect();
+                uris.sort();
+                uris.iter().map(|uri| self.publish(uri)).collect()
             }
             "textDocument/didClose" => {
                 self.documents.remove(&uri);
@@ -240,7 +256,7 @@ impl Server {
             .find(|dir| dir.join("tsconfig.json").is_file())
             .map(Path::to_path_buf)
             .or_else(|| self.root.clone());
-        bloom_lang::Options { root, ..Default::default() }
+        bloom_lang::Options { root, platform: self.platform, ..Default::default() }
     }
 
     /// The document's text and analysis, analysed now if it changed.
@@ -717,6 +733,16 @@ impl Server {
             // Formatted already, or it does not parse (its diagnostics say why).
             _ => Value::Array(Vec::new()),
         }
+    }
+}
+
+/// `web`, `android`, `ios`: the platform; anything else none (each platform's).
+fn platform_named(name: Option<&str>) -> Option<bloom_lang::Platform> {
+    match name? {
+        "web" => Some(bloom_lang::Platform::Web),
+        "android" => Some(bloom_lang::Platform::Android),
+        "ios" => Some(bloom_lang::Platform::Ios),
+        _ => None,
     }
 }
 
@@ -2001,6 +2027,30 @@ mod tests {
         assert_eq!(hint.get("label").as_str(), Some("= Settings"));
         let tooltip = hint.get("tooltip").get("value").as_str().unwrap_or("");
         assert!(tooltip.contains("**en**: Settings") && tooltip.contains("Missing in es"), "{tooltip}");
+    }
+
+    #[test]
+    fn the_chosen_platform_resolves_its_files_and_its_conditions() {
+        let dir = app_package("platform");
+        std::fs::create_dir_all(dir.join("lib/kit")).unwrap();
+        std::fs::write(dir.join("lib/kit/Row.web.bloom"), "func row() -> Int { 1 }\n").unwrap();
+        std::fs::write(dir.join("lib/kit/Row.android.bloom"), "func row() -> String { \"a\" }\n").unwrap();
+        let source = "public func count() -> Int {\n  let n: Int = row()\n  #if os(Android)\n  let s: Int = \"no\"\n  #endif\n  return n\n}\n";
+        let uri = uri_of(&dir.join("lib/kit/Use.bloom"));
+        let set = |platform: &str| {
+            format!(
+                r#"{{"jsonrpc":"2.0","method":"bloom/setPlatform","params":{{"platform":"{platform}"}}}}"#
+            )
+        };
+        let out = replies(&[open(&uri, source), set("web"), set("android")]);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let codes = |publication: &Value| -> Vec<String> {
+            errors(publication).iter().filter_map(|d| d.get("code").as_str().map(String::from)).collect()
+        };
+        // For the web: `Row.web.bloom`'s `row() -> Int`, and the Android branch is not read.
+        assert_eq!(codes(&out[1]), Vec::<String>::new(), "{:?}", out[1]);
+        // For Android: `row() -> String` is no `Int`, and its branch's mistake is one too.
+        assert_eq!(codes(&out[2]).len(), 2, "{:?}", out[2]);
     }
 
     #[test]

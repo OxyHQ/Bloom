@@ -48,7 +48,17 @@ test('activation registers every command and, with a compiler, the language feat
   );
   vscode.workspace.workspaceFolders = [{ uri: vscode.Uri.file(root), name: 'Shop' }];
   const extension = require('../src/extension.js');
-  const context = { subscriptions: [], extensionUri: { fsPath: '.' }, extensionPath: '.' };
+  const kept = new Map();
+  const workspaceState = {
+    get: (key) => kept.get(key),
+    update: async (key, value) => kept.set(key, value),
+  };
+  const context = {
+    subscriptions: [],
+    extensionUri: { fsPath: '.' },
+    extensionPath: '.',
+    workspaceState,
+  };
   await extension.activate(context);
   t.after(() => extension.deactivate());
   for (const { command } of manifest.contributes.commands)
@@ -75,6 +85,10 @@ test('activation registers every command and, with a compiler, the language feat
         ['/p/:id', 'Route.p(id: String)'],
       ],
     );
+    // The platform: chosen, kept, and sent to the server.
+    await vscode.registered.commands.get('bloom.platform.choose')('android');
+    assert.equal(kept.get('bloom.platform'), 'android');
+    assert.ok(vscode.registered.statusBar.some((item) => item.text === '$(device-mobile) Android'));
     // The Test Explorer: the package, its test file, its test, run with bloom test.
     const [controller] = vscode.registered.testControllers;
     const shop = controller.items.get(root);

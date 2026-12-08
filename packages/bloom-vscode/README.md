@@ -138,6 +138,14 @@ editor, drawn by the DOM runtime through the dev server (started when it is not 
 - The address field shows where the page is and goes where you type; Reload and Browser do what
   they say.
 
+## The platform
+
+The status bar's platform (`All`, `Web`, `Android`, `iOS`; **Bloom: Choose the Platform to Check
+For**) is what the language server checks the files for: a platform's own files win (`Row.web.bloom`
+on the web; `Row.android.bloom`, then `Row.native.bloom`, on Android), and only its `#if os(…)`
+branches are read. `All` (the default, or the `bloom.platform` setting) checks each `#if os(…)` branch.
+The choice is kept per workspace.
+
 ## Tests
 
 The **Testing** view lists each package's tests (`test("name") { … }` in the `*.test.bloom` files
@@ -162,6 +170,17 @@ does not check marks its tests errored.
   extension carries, the compiler's `schema/bloom.schema.json`: it works offline, whatever the file's
   `$schema` says.
 
+## Convert to Bloom
+
+Select React code in a `.tsx` file (a component, or JSX alone) and run **Bloom: Convert to Bloom**
+(also in the editor's context menu, and as a refactor on the selection; with nothing selected, the
+whole file). The selection, with the file's imports, goes through the Bloom codemod
+(`@oxy.so/bloom-language-codemod`: NativeWind `className` JSX and Bloom JSX to the language, where it
+renders the same) and then `bloom migrate` (the language to `.bloom`, compiled before it is offered),
+and the Bloom opens beside it: a `struct …: View` with its stacks, modifiers and tokens. What did not
+convert is said at its top and in the Bloom output. The codemod is the workspace's install, else a
+Bloom checkout's (`packages/bloom-language-codemod`, run by Bun), or `bloom.codemodPath`.
+
 ## Requirements
 
 Install the Bloom compiler in your project:
@@ -181,6 +200,8 @@ then `bloom`, from your `PATH`. Highlighting and snippets work without the compi
 |---|---|---|
 | `bloom.bloomcPath` | `bloomc` | The compiler to run as the language server, `bloom` or `bloomc`, by name or path. Left at the default, the workspace's own compiler is used first. The dev server, the tests and the other commands run the same compiler. |
 | `bloom.dev.port` | unset | The port `bloom dev web` serves at; unset, 8081 or the next free one. |
+| `bloom.platform` | `all` | The platform the language server checks for until one is chosen in the status bar. |
+| `bloom.codemodPath` | unset | The codemod Convert to Bloom runs (`lib/cli.js` by Node, `src/cli.ts` by Bun). |
 
 The extension also sets 2-space indentation for `.bloom` files, as the formatter writes them.
 

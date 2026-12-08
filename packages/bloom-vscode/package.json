@@ -174,6 +174,17 @@
         "command": "bloom.new.component",
         "title": "New Component",
         "category": "Bloom"
+      },
+      {
+        "command": "bloom.platform.choose",
+        "title": "Choose the Platform to Check For",
+        "category": "Bloom",
+        "icon": "$(layers)"
+      },
+      {
+        "command": "bloom.convertToBloom",
+        "title": "Convert to Bloom",
+        "category": "Bloom"
       }
     ],
     "configuration": {
@@ -191,6 +202,22 @@
           ],
           "default": null,
           "description": "The port `bloom dev web` serves the page at. Unset, it takes 8081, or the next free port."
+        },
+        "bloom.platform": {
+          "type": "string",
+          "enum": [
+            "all",
+            "web",
+            "android",
+            "ios"
+          ],
+          "default": "all",
+          "markdownDescription": "The platform the language server checks for until one is chosen in the status bar: its files (`X.web.bloom`, `X.android.bloom`, `X.native.bloom` off the web) and its `#if os(…)` branches. `all` checks each platform's."
+        },
+        "bloom.codemodPath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The Bloom codemod Convert to Bloom runs: its `lib/cli.js` (run by Node) or `src/cli.ts` (run by Bun). Unset, the workspace's `@oxy.so/bloom-language-codemod`, else a Bloom checkout's `packages/bloom-language-codemod`."
         }
       }
     },
@@ -301,6 +328,13 @@
         {
           "command": "bloom.new.component",
           "group": "1@3"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "bloom.convertToBloom",
+          "when": "editorHasSelection && resourceLangId =~ /^(typescriptreact|javascriptreact)$/",
+          "group": "1_modification@9"
         }
       ]
     },

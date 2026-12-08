@@ -5010,6 +5010,30 @@ impl<'o> Checker<'o> {
         }
         // `import { Row } from "./Row"`: a `.bloom` module when one is there, never both.
         let relative = specifier.starts_with("./") || specifier.starts_with("../");
+        // `./X` for a build of one platform (`Options::platform`, an editor's chosen one): its own
+        // file first (`X.android.bloom`), then the native one off the web, then the default `X.bloom`, as
+        // `modules::for_platform` picks a build's files.
+        if relative
+            && Path::new(specifier).extension().is_none()
+            && let Some(platform) = self.options.platform
+        {
+            let own = match platform {
+                crate::conditions::Platform::Web => "web",
+                crate::conditions::Platform::Android => "android",
+                crate::conditions::Platform::Ios => "ios",
+            };
+            let dir = self.path.parent().unwrap_or(Path::new("."));
+            let native = (platform != crate::conditions::Platform::Web)
+                .then(|| dir.join(format!("{specifier}.native.bloom")));
+            let chosen = [Some(dir.join(format!("{specifier}.{own}.bloom"))), native]
+                .into_iter()
+                .flatten()
+                .find(|p| p.is_file());
+            if let Some(path) = chosen {
+                self.import_bloom(import, &path);
+                return;
+            }
+        }
         if relative && Path::new(specifier).extension().is_none() {
             let with_extension = format!("{specifier}.bloom");
             if self.path.parent().unwrap_or(Path::new(".")).join(&with_extension).is_file() {
