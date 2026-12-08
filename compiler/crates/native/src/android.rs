@@ -186,6 +186,14 @@ const RUNTIME: &[(&str, &str)] = &[
     ("so/oxy/bloom/ui/Video.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Video.kt")),
     ("so/oxy/bloom/ui/Toast.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Toast.kt")),
     (
+        "so/oxy/bloom/ui/SocialButton.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/SocialButton.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/SocialBrands.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/SocialBrands.kt"),
+    ),
+    (
         "so/oxy/bloom/ui/Shortcuts.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/Shortcuts.kt"),
     ),

@@ -60,6 +60,7 @@ export { ButtonGroup, IconCircle, ListItem } from './rows';
 export { Action, ActionBar } from './actions';
 export { ErrorBoundary, type ErrorBoundaryContext } from './error-boundary';
 export { Kbd } from './kbd';
+export { SocialButton } from './social-button';
 export { SVGIcon } from './svg-icon';
 export { Video } from './video';
 export {

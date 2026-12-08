@@ -5648,6 +5648,40 @@ body:has(> #root > .bl-chat-shell) {
   --bl-btn-a: color-mix(in srgb, var(--bl-btn-bg) 92%, black);
 }
 /*end*/
+/* `SocialButton` (`social-button.ts`): a button of its size's height, 300 wide at `md` and 250 at `sm` (`--bl-social-width`), 12 or 10 in
+   from each side (`--bl-social-pad`), the mark and the label 8 apart; `.fullWidth()` its container's width, `.iconOnly()` a circle. */
+/*needs:bl-social-button*/
+.bl-button.bl-social-button {
+  width: var(--bl-social-width, 300px);
+  max-width: 100%;
+  padding-inline: var(--bl-social-pad, 12px);
+  gap: 8px;
+}
+.bl-button.bl-social-button.bl-social-full {
+  width: 100%;
+}
+.bl-button.bl-social-button.bl-button-icon-only {
+  padding: 0;
+}
+.bl-social-button > .bl-button-label {
+  min-width: 0;
+  padding: 0;
+}
+.bl-social-glyph {
+  display: flex;
+  flex: none;
+  pointer-events: none;
+}
+.bl-social-glyph > svg {
+  display: block;
+}
+.bl-social-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/*end*/
 /* `.scrollLinked(over:scale:x:y:opacity:anchor:)`: the view's transform and opacity as the nearest enclosing scroll
    moves through `over`, each value the one at the range's end, linear from the identity at its start and clamped.
    A scroll-driven animation: the browser runs it off the main thread. Where there is none, a view stays at the

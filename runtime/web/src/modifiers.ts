@@ -1685,6 +1685,8 @@ export const m$iconOnly = /* @__PURE__ */ ownModifier('iconOnly');
 export const m$stopPropagation = /* @__PURE__ */ ownModifier('stopPropagation');
 export const m$reorderable = /* @__PURE__ */ ownModifier('reorderable');
 export const m$fullWidth = /* @__PURE__ */ ownModifier('fullWidth');
+// A social button's verb: "Continue with", "Sign in with", "Sign up with" (`social-button.ts`).
+export const m$intent = /* @__PURE__ */ ownModifier('intent');
 export const m$onReorder = /* @__PURE__ */ ownModifier('onReorder');
 export const m$dragTranslation = /* @__PURE__ */ ownModifier('dragTranslation');
 export const m$pressOpenTab = /* @__PURE__ */ ownModifier('pressOpenTab');

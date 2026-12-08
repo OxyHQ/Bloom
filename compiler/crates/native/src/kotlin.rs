@@ -673,6 +673,7 @@ const NODES: &[&str] = &[
     "AiChatUserMessage",
     "AiChatAssistantMessage",
     "AiChatMessageLine",
+    "SocialButton",
 ];
 
 /// A modifier's category, from the spec (`modifierCategories`): `node` when it is an option
@@ -806,6 +807,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
         ("Button", "linkTone") => "LinkTone",
+        ("SocialButton", "style") => "SocialButtonStyle",
+        ("SocialButton", "intent") => "SocialIntent",
         ("Button", "shape") => "ButtonShape",
         ("Tabs", "style") => "TabsStyle",
         ("Tabs", "pressOpenTab") => "PressOpenTab",

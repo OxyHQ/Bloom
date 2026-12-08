@@ -139,6 +139,8 @@ pub(crate) const NODES: &[&str] = &[
     "ErrorBoundary",
     // A shortcut's hint (`kbd.ts`).
     "Kbd",
+    // A provider's sign-in button, its mark and "Continue with …" (`social-button.ts`).
+    "SocialButton",
     // The command palette (`command.ts`): the palette, its groups and its commands.
     "Command",
     "CommandGroup",
@@ -336,6 +338,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "stopPropagation",
     "reorderable",
     "fullWidth",
+    // A social button's verb (`social-button.ts`).
+    "intent",
     "onReorder",
     "dragTranslation",
     "pressOpenTab",
