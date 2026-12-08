@@ -101,6 +101,8 @@ struct SettingsDialogColumns: View {
   var body: some View {
     let shown = searchSettingsDialog(groups, state.query)
     let inset = !regular ? 16.0 : wide ? 32.0 : 24.0
+    // Compact, the bar is the kit's TopToolbar row: 12 from the window's edges (the content keeps its 16).
+    let barInset = !regular ? 12.0 : inset
     HStack(alignment: .top, spacing: .none) {
       if regular {
         // The rail and the page side by side; beside the rail a page is always shown (the first one until another is chosen).
@@ -162,6 +164,7 @@ struct SettingsDialogColumns: View {
           actions: pageActions.map { make in { make(id) } },
           labels: labels,
           inset: inset,
+          barInset: barInset,
         ) { page(id) }
         .grow()
         .id(id)
@@ -173,7 +176,7 @@ struct SettingsDialogColumns: View {
             close: { state.close() },
             actions: none,
             labels: labels,
-            inset: inset,
+            inset: barInset,
           )
           if let placeholder = labels.search {
             SettingsDialogSearch(state: state, placeholder: placeholder)
@@ -191,6 +194,8 @@ struct SettingsDialogColumns: View {
                 onSelect: { id in state.show(id) },
               )
             }
+            // 12 under the bar before the first group (the kit's list, under its 60 toolbar).
+            .padding(.top, .md)
             .padding(.horizontal, inset)
             .padding(.bottom, .xl)
             .frame(width: .full)
@@ -223,9 +228,10 @@ struct SettingsDialogBar: View {
         .label(labels.back)
         .onPress { back() }
       }
+      // The kit's settings page title is its TopToolbar's: 16, medium.
       Text(title)
       .font(.headline)
-      .weight(.semibold)
+      .weight(.medium)
       .lines(1)
       .role(.header)
       .headingLevel(2)
@@ -241,8 +247,9 @@ struct SettingsDialogBar: View {
         .onPress { close() }
       }
     }
+    // 60 high: a 36 button in 12 above and below, a finger's 44 in 8.
     .padding(.horizontal, inset)
-    .padding(.vertical, .md)
+    .padding(.vertical, .sm)
     .frame(width: .full, minHeight: SETTINGS_BAR_HEIGHT)
   }
 }
@@ -255,6 +262,8 @@ struct SettingsDialogPane: View {
   let actions: (() -> View)?
   let labels: SettingsDialogLabels
   let inset: Double
+  /// The bar's own room at the sides (compact: the toolbar row's 12), the content's `inset` when none.
+  var barInset: Double? = none
   let content: View
 
   var body: some View {
@@ -265,7 +274,7 @@ struct SettingsDialogPane: View {
         close: close,
         actions: actions,
         labels: labels,
-        inset: inset,
+        inset: barInset ?? inset,
       )
       ScrollView {
         VStack(alignment: .leading, spacing: .lg) { content }
