@@ -60,6 +60,7 @@ mod testing;
 mod text;
 mod tsc;
 mod updates;
+mod workspace;
 
 use std::path::PathBuf;
 use std::process::ExitCode;

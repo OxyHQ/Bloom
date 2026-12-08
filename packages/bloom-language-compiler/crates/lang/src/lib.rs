@@ -211,6 +211,12 @@ pub fn swift_token_name(set: &str, token: &str) -> Option<&'static str> {
         .map(|(name, _)| *name)
 }
 
+/// Every Swift name of token set `set` and the token each compiles to (`(xxl, "2xl")`, the
+/// aliases too: `leading` is `start`), in the set's order: what an editor offers after `.`.
+pub fn swift_tokens(set: &str) -> &'static [(&'static str, &'static str)] {
+    swift_tokens::SWIFT_TOKENS.iter().find(|(name, _)| *name == set).map_or(&[], |(_, pairs)| *pairs)
+}
+
 pub fn parse(source: &str, filename: &str) -> (Ast, Comments, Vec<Diagnostic>) {
     let (file, comments, mut diagnostics) = parser::parse(source);
     // The syntax errors; a 0.x form's deprecation (a warning) is the checker's to report.

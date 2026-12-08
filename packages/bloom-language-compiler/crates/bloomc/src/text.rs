@@ -154,6 +154,87 @@ fn split_top(text: &str) -> Vec<String> {
     parts
 }
 
+/// The `///` doc comment written above the line that holds `at`, its markers and one space
+/// taken off each line (an attribute line between, `@MainActor`, is passed over).
+pub fn doc_comment(text: &str, at: u32) -> Option<String> {
+    let at = (at as usize).min(text.len());
+    let line_start = text[..at].rfind('\n').map_or(0, |i| i + 1);
+    let mut lines: Vec<&str> = Vec::new();
+    for line in text[..line_start].lines().rev() {
+        let trimmed = line.trim();
+        if let Some(doc) = trimmed.strip_prefix("///") {
+            lines.push(doc.strip_prefix(' ').unwrap_or(doc));
+        } else if trimmed.starts_with('@') && lines.is_empty() {
+            continue;
+        } else {
+            break;
+        }
+    }
+    if lines.is_empty() {
+        return None;
+    }
+    lines.reverse();
+    Some(lines.join("\n"))
+}
+
+/// The keywords a declaration's header starts with (after its modifiers): what hover shows of
+/// the declaration as written, up to its body.
+const DECLARATION_KEYWORDS: &[&str] = &[
+    "func",
+    "init",
+    "struct",
+    "enum",
+    "class",
+    "actor",
+    "protocol",
+    "typealias",
+    "case",
+    "view",
+    "fn",
+    "extension",
+    "subscript",
+    "macro",
+];
+
+/// A declaration's header as written: from its line's first word (after its attributes) to
+/// its body's `{` or `=`, or the line's end, its brackets closed and its spaces collapsed:
+/// `public func greeting(name: String) -> String`. `None` for a `let`/`var` (its type says more)
+/// or anything that is no declaration.
+pub fn declaration_header(text: &str, name_at: u32) -> Option<String> {
+    let name_at = (name_at as usize).min(text.len());
+    let start = text[..name_at].rfind('\n').map_or(0, |i| i + 1);
+    let head = &text[start..name_at];
+    let words: Vec<&str> = head.split_whitespace().filter(|w| !w.starts_with('@')).collect();
+    if !words.iter().any(|w| DECLARATION_KEYWORDS.contains(w)) {
+        return None;
+    }
+    let mut depth = 0i32;
+    let mut end = text.len();
+    let mut previous = ' ';
+    for (i, c) in text[start..].char_indices() {
+        let arrow = c == '>' && previous == '-';
+        previous = c;
+        match c {
+            '>' if arrow => {}
+            '(' | '[' | '<' => depth += 1,
+            ')' | ']' | '>' => depth -= 1,
+            '{' | '\n' if depth <= 0 => {
+                end = start + i;
+                break;
+            }
+            '=' if depth <= 0 && start + i > name_at => {
+                end = start + i;
+                break;
+            }
+            _ => {}
+        }
+    }
+    let header =
+        text[start..end].split_whitespace().filter(|w| !w.starts_with('@')).collect::<Vec<_>>().join(" ");
+    let header = header.replace("( ", "(").replace(" )", ")").replace(" ,", ",");
+    (!header.is_empty()).then_some(header)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -180,6 +261,24 @@ mod tests {
         assert_eq!(open_call(text, 20), Some((17, 0)));
         assert_eq!(open_call(text, 24), Some((8, 2)));
         assert_eq!(open_call("let x = 1", 5), None);
+    }
+
+    #[test]
+    fn reads_a_doc_comment_and_a_header() {
+        let text = "/// A card.\n/// With a title.\n@MainActor\npublic struct Card: View {\n  let title: String\n}\n\n/// Hello.\npublic func greet(\n  name: String,\n  times: Int = 1\n) -> String {\n";
+        let card = text.find("Card").unwrap() as u32;
+        assert_eq!(doc_comment(text, card).as_deref(), Some("A card.\nWith a title."));
+        assert_eq!(declaration_header(text, card).as_deref(), Some("public struct Card: View"));
+        let greet = text.find("greet").unwrap() as u32;
+        assert_eq!(doc_comment(text, greet).as_deref(), Some("Hello."));
+        assert_eq!(
+            declaration_header(text, greet).as_deref(),
+            Some("public func greet(name: String, times: Int = 1) -> String")
+        );
+        let title = text.find("title:").unwrap() as u32;
+        assert_eq!(doc_comment(text, title), None);
+        assert_eq!(declaration_header(text, title), None);
+        assert_eq!(declaration_header("  case p(id: String)\n", 7).as_deref(), Some("case p(id: String)"));
     }
 
     #[test]

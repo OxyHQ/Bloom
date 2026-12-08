@@ -9,9 +9,14 @@ in `.bloom` files and compiled by the Bloom compiler to the Bloom UI kit. This e
 - **Syntax highlighting** for Bloom 2.0 (structs, views, `@State`, `switch`, `guard`,
   `async`/`throws`, string interpolation, `"""` strings) and for 0.x files.
 - **Diagnostics** as you type: the compiler's own errors and warnings, each with its `B` code.
-- **Hover** with the type the checker found.
-- **Go to definition** and **find all references**.
-- **Completion** of names, members, modifiers and tokens.
+- **Hover**: a declaration as written (`public func greeting(name: String) -> String`) and its `///` doc
+  comment, from the file that declares it (another module's, the standard library's); a modifier's
+  parameters, a token's set (`.md` of `space`) and a node's kind, each linked to its section of the
+  reference; else the type the checker found.
+- **Go to definition** into this file, another module, the standard library (`.bloom/std/`) and a TS
+  declaration; **find all references** and **rename** (F2) across the package for a name other files
+  see (a `public` one, or any of a module's own); **signature help** inside a call.
+- **Completion** everywhere a name, a member or a token goes (below).
 - **Formatting** (Format Document): the layout of `bloom fmt`.
 - **Snippets** for the 2.0 forms: `view`, `state`, `binding`, `func`, `async throws`, `switch`,
   `guard let`, `if let`, `do`, `for`, `enum`, `struct`, `protocol`, `extension`, `@Observable`,
@@ -22,6 +27,23 @@ in `.bloom` files and compiled by the Bloom compiler to the Bloom UI kit. This e
 Diagnostics, hover, definitions, references, completion and formatting come from the Bloom
 language server, `bloom lsp` (`bloomc lsp` is the same program), which the extension starts for
 you.
+
+## Completion
+
+- **Tokens** after `.` in a modifier's or a stack's argument: `.padding(.md)`, `.padding(.horizontal, .lg)`,
+  `.foregroundStyle(.muted)`, `.font(.headline)`, `.frame(maxWidth: .full)`, `VStack(alignment: .leading, spacing: .sm)`,
+  each set in its own order (`xs`, `sm`, `md`…) with the token it compiles to (`xxl` is `"2xl"`); inside a 0.x
+  string too (`.padding("md")`).
+- **Icons** where a glyph goes: `Icon(.heart)`, `.icon(.robot2)`, `Label("Likes", icon: .heart)`,
+  `Tab(…, icon: "home")`, each with its glyph (`RiHeartLine`).
+- **Routes**: `Route.` lists the cases with their values and inserts them to fill in (`Route.p(id: ▢)`),
+  from the file routes of `app/` or a hand-written `Routable` enum.
+- **Names of the package's other modules**: a public view, type or function of a module the file does
+  not import is offered from its first letter, and choosing it adds the `import`.
+- **Pictures** in `Image("…")` (the files of `assets/`, or `Resources/`), and **string keys** in
+  `String(localized: "…")`, each with its text in the base locale.
+- What is in scope (locals, parameters, the module's and the standard library's names), a value's
+  members after `.`, the expected enum's cases after a bare `.`, the nodes and the keywords.
 
 ## Requirements
 

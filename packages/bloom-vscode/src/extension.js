@@ -1,7 +1,7 @@
 // The Bloom extension's language client: runs `bloomc lsp` or `bloom lsp` (the
 // workspace's own compiler when it has one, see ./bloomc-path) and speaks the LSP messages
 // it serves: incremental sync, diagnostics, hover, go-to-definition,
-// references, completion and formatting. Written against VS Code's API
+// references, rename, signature help, completion and formatting. Written against VS Code's API
 // directly, with no client library: the server's surface is small and the
 // extension has no build step.
 const { spawn } = require('node:child_process');
@@ -9,14 +9,13 @@ const vscode = require('vscode');
 
 const { candidates, resolveBloomc } = require('./bloomc-path');
 const { Connection } = require('./connection');
+const protocol = require('./protocol');
 
 const LANGUAGE = 'bloom';
 
-const toRange = (range) =>
-  new vscode.Range(range.start.line, range.start.character, range.end.line, range.end.character);
-const fromPosition = (position) => ({ line: position.line, character: position.character });
-const toLocation = (location) =>
-  new vscode.Location(vscode.Uri.parse(location.uri), toRange(location.range));
+const toRange = (range) => protocol.toRange(vscode, range);
+const { fromPosition } = protocol;
+const toLocation = (location) => protocol.toLocation(vscode, location);
 
 let connection;
 
@@ -156,7 +155,8 @@ async function activate(context) {
           'textDocument/definition',
           at(document, position),
         );
-        return location ? toLocation(location) : null;
+        if (!location) return null;
+        return Array.isArray(location) ? location.map(toLocation) : toLocation(location);
       },
     }),
     vscode.languages.registerReferenceProvider(LANGUAGE, {
@@ -173,20 +173,36 @@ async function activate(context) {
       {
         async provideCompletionItems(document, position) {
           const items = await connection.request('textDocument/completion', at(document, position));
-          return (items ?? []).map((item) => {
-            // LSP's kinds are one more than VS Code's.
-            const completion = new vscode.CompletionItem(item.label, item.kind - 1);
-            completion.detail = item.detail;
-            if (item.textEdit) {
-              completion.range = toRange(item.textEdit.range);
-              completion.insertText = item.textEdit.newText;
-            }
-            return completion;
-          });
+          return (items ?? []).map((item) => protocol.toCompletionItem(vscode, item));
         },
       },
       '.',
       '"',
+    ),
+    vscode.languages.registerRenameProvider(LANGUAGE, {
+      async provideRenameEdits(document, position, newName) {
+        // The server's refusal (`two words` is not a name, a name declared outside the
+        // package) is the editor's message.
+        const edit = await connection.request('textDocument/rename', {
+          ...at(document, position),
+          newName,
+        });
+        return protocol.toWorkspaceEdit(vscode, edit);
+      },
+    }),
+    vscode.languages.registerSignatureHelpProvider(
+      LANGUAGE,
+      {
+        async provideSignatureHelp(document, position) {
+          const help = await connection.request(
+            'textDocument/signatureHelp',
+            at(document, position),
+          );
+          return protocol.toSignatureHelp(vscode, help);
+        },
+      },
+      '(',
+      ',',
     ),
     vscode.languages.registerDocumentFormattingEditProvider(LANGUAGE, {
       async provideDocumentFormattingEdits(document) {

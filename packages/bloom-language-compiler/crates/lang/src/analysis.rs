@@ -58,6 +58,9 @@ pub struct Definition {
     pub owner: Option<String>,
 }
 
+/// A case's associated values: each one's label (none for a positional one) and its type.
+pub type CaseValues = Vec<(Option<String>, String)>;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MemberKind {
     Field,
@@ -178,6 +181,29 @@ impl Analysis {
             return Vec::new();
         };
         self.members(ty)
+    }
+
+    /// The cases of the enum named `name` (`Route`, or `Load<T>`'s `Load`) with their associated
+    /// values as Bloom writes them: `("p", [(Some("id"), "String")])`. Empty for any other name.
+    pub fn cases_of(&self, name: &str) -> Vec<(String, CaseValues)> {
+        let Some(def) = self.defs.iter().find(|d| d.name == name) else { return Vec::new() };
+        let DefKind::Enum(variants) = &def.kind else { return Vec::new() };
+        variants
+            .iter()
+            .filter(|v| !v.unknown)
+            .map(|v| {
+                let payload = v
+                    .payload
+                    .iter()
+                    .map(|(label, ty)| {
+                        let label =
+                            label.clone().filter(|l| !(l.starts_with('_') && l[1..].parse::<u32>().is_ok()));
+                        (label, self.show(ty))
+                    })
+                    .collect();
+                (v.name.clone(), payload)
+            })
+            .collect()
     }
 
     fn show(&self, ty: &Ty) -> String {

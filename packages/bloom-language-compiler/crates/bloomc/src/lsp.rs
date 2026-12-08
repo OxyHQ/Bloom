@@ -241,33 +241,55 @@ impl Server {
         Some(text::offset(text, position.get("line").as_u32()?, position.get("character").as_u32()?))
     }
 
+    /// A definition's header as written (`public func greeting(name: String) -> String`, its
+    /// type for a value) and its `///` doc comment, from the file that declares it; a modifier's
+    /// parameters, a node's kind and a token's set with their docs; else the expression's type.
     fn hover(&mut self, uri: &str, position: &Value) -> Value {
         let Some(offset) = self.offset(uri, position) else { return Value::Null };
+        let options = self.options(uri);
         let Some((text, analysis)) = self.analysed(uri) else { return Value::Null };
-        let (shown, span) = match analysis.definition_at(offset).map(|def| &analysis.definitions[def]) {
-            Some(d) => {
-                let shown = match &d.ty {
-                    Some(ty) if d.kind != DefinitionKind::Item || !ty.is_empty() => {
-                        format!("{}: {ty}", d.name)
-                    }
-                    _ => d.name.clone(),
-                };
-                (shown, None)
-            }
-            None => match analysis.type_at(offset) {
-                Some(ty) => (ty, None::<Span>),
-                None => return Value::Null,
-            },
-        };
         let (start, end) = text::word_at(text, offset);
-        let span = span.unwrap_or(Span::new(start, end));
-        object([
-            (
-                "contents",
-                object([("kind", "markdown".into()), ("value", format!("```bloom\n{shown}\n```").into())]),
-            ),
-            ("range", range(text, span)),
-        ])
+        let word_span = Span::new(start, end);
+        let hover = |markdown: String| {
+            object([
+                ("contents", object([("kind", "markdown".into()), ("value", markdown.into())])),
+                ("range", range(text, word_span)),
+            ])
+        };
+        if let Some(d) = analysis.definition_at(offset).map(|def| &analysis.definitions[def]) {
+            let typed = match &d.ty {
+                Some(ty) if d.kind != DefinitionKind::Item || !ty.is_empty() => format!("{}: {ty}", d.name),
+                _ => d.name.clone(),
+            };
+            // The declaration as written, where it is: this file, or another `.bloom` file (the
+            // standard library's too).
+            let site = match &d.origin {
+                DefinitionOrigin::Local if d.span.end > 0 => Some((text.to_string(), d.span)),
+                DefinitionOrigin::Bloom(path) => bloom_declaration(path, d, &options),
+                _ => None,
+            };
+            // A type's, a function's or a case's header (a parameter on its function's line is not).
+            let declared =
+                matches!(d.kind, DefinitionKind::Item | DefinitionKind::Case | DefinitionKind::Import);
+            let header = site
+                .as_ref()
+                .filter(|_| declared)
+                .and_then(|(source, span)| text::declaration_header(source, span.start));
+            let doc = site.as_ref().and_then(|(source, span)| text::doc_comment(source, span.start));
+            let mut markdown = format!("```bloom\n{}\n```", header.unwrap_or(typed));
+            if let Some(doc) = doc {
+                markdown.push_str("\n\n---\n\n");
+                markdown.push_str(&doc);
+            }
+            return hover(markdown);
+        }
+        if let Some(markdown) = spec_hover(text, start as usize, end as usize) {
+            return hover(markdown);
+        }
+        match analysis.type_at(offset) {
+            Some(ty) => hover(format!("```bloom\n{ty}\n```")),
+            None => Value::Null,
+        }
     }
 
     fn definition(&mut self, uri: &str, position: &Value) -> Value {
@@ -495,27 +517,14 @@ impl Server {
         let path = path_of(uri);
         let Some(document) = self.documents.get(uri) else { return Value::Null };
         let text = &document.text;
-        let items =
-            complete::complete(text, offset, &|patched| bloom_lang::analyze(patched, &path, &options));
-        Value::Array(
-            items
-                .into_iter()
-                .map(|item| {
-                    let mut fields =
-                        vec![("label", Value::from(item.label.clone())), ("kind", item.kind.into())];
-                    if let Some(detail) = item.detail {
-                        fields.push(("detail", detail.into()));
-                    }
-                    if let Some(span) = item.replace {
-                        fields.push((
-                            "textEdit",
-                            object([("range", range(text, span)), ("newText", item.label.into())]),
-                        ));
-                    }
-                    Value::Object(fields.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
-                })
-                .collect(),
-        )
+        let project = crate::workspace::DocumentProject::of(Path::new(&path));
+        let items = complete::complete(
+            text,
+            offset,
+            &|patched| bloom_lang::analyze(patched, &path, &options),
+            &project,
+        );
+        Value::Array(items.into_iter().map(|item| completion_item(text, item)).collect())
     }
 
     /// The quick fixes of the diagnostics in `range`: each one's machine-applicable edit (a
@@ -563,6 +572,42 @@ impl Server {
             _ => Value::Array(Vec::new()),
         }
     }
+}
+
+/// LSP's `CompletionItem` of a completion.
+fn completion_item(text: &str, item: complete::Item) -> Value {
+    let mut fields = vec![("label", Value::from(item.label.clone())), ("kind", item.kind.into())];
+    if let Some(detail) = item.detail {
+        fields.push(("detail", detail.into()));
+    }
+    if let Some(documentation) = item.documentation {
+        fields
+            .push(("documentation", object([("kind", "markdown".into()), ("value", documentation.into())])));
+    }
+    if let Some(sort) = item.sort {
+        fields.push(("sortText", sort.into()));
+    }
+    let snippet = item.snippet.is_some();
+    let new_text = item.snippet.unwrap_or_else(|| item.label.clone());
+    if snippet {
+        // InsertTextFormat.Snippet.
+        fields.push(("insertTextFormat", 2u32.into()));
+    }
+    match item.replace {
+        Some(span) => {
+            fields.push(("textEdit", object([("range", range(text, span)), ("newText", new_text.into())])))
+        }
+        None if snippet => fields.push(("insertText", new_text.into())),
+        None => {}
+    }
+    if !item.edits.is_empty() {
+        let edits = item
+            .edits
+            .into_iter()
+            .map(|(span, new)| object([("range", range(text, span)), ("newText", new.into())]));
+        fields.push(("additionalTextEdits", Value::Array(edits.collect())));
+    }
+    Value::Object(fields.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
 }
 
 fn capabilities() -> Value {
@@ -643,6 +688,16 @@ fn apply_change(text: &mut String, change: &Value) {
 /// Where a definition of another `.bloom` file is: its declaration there, by
 /// name and kind (a case also by its enum).
 fn in_bloom_file(path: &Path, wanted: &Definition, options: &bloom_lang::Options) -> Option<Value> {
+    let (source, span) = bloom_declaration(path, wanted, options)?;
+    Some(location(&uri_of(path), &source, span))
+}
+
+/// The text of another `.bloom` file and its declaration's name of a definition it declares.
+fn bloom_declaration(
+    path: &Path,
+    wanted: &Definition,
+    options: &bloom_lang::Options,
+) -> Option<(String, Span)> {
     let source = std::fs::read_to_string(path).ok()?;
     let analysis = bloom_lang::analyze(&source, &path.to_string_lossy(), options);
     let kind = if wanted.kind == DefinitionKind::Import { DefinitionKind::Item } else { wanted.kind };
@@ -653,7 +708,50 @@ fn in_bloom_file(path: &Path, wanted: &Definition, options: &bloom_lang::Options
             && d.kind == kind
             && (kind != DefinitionKind::Case || d.ty == wanted.ty)
     })?;
-    Some(location(&uri_of(path), &source, found.span))
+    let span = found.span;
+    Some((source, span))
+}
+
+/// What the language's reference says of the name at `start..end` when it is no definition: a
+/// modifier (`.padding`: its parameters), a token in a modifier's argument (`.md`: its set and
+/// the token it compiles to) or a node (`VStack`), each with its section of the docs.
+fn spec_hover(text: &str, start: usize, end: usize) -> Option<String> {
+    use bloom_language_compiler::Doc;
+    use bloom_language_compiler::spec::{MODIFIERS, NODES};
+    let word = &text[start..end];
+    if word.is_empty() {
+        return None;
+    }
+    if let Some((set, token)) = complete::token_at(text, start) {
+        let shown = if token == word { format!("`.{word}`") } else { format!("`.{word}` (`\"{token}\"`)") };
+        let mut out = format!("{shown}: a token of `{set}`");
+        if let Some(doc) = Doc::tokens(set) {
+            out.push_str(&format!("\n\n[`{set}` in the tokens reference]({})", doc.url()));
+        }
+        return Some(out);
+    }
+    if text[..start].ends_with('.') {
+        let name = match word {
+            "foregroundStyle" => "foreground",
+            "lineLimit" => "lines",
+            other => other,
+        };
+        let (_, params) = MODIFIERS.iter().find(|(m, _)| *m == name)?;
+        let doc = Doc::find_modifier(name)?;
+        return Some(format!(
+            "```bloom\n.{word}({})\n```\n\nA modifier. [`{name}` in the modifiers reference]({})",
+            params.join(", "),
+            doc.url()
+        ));
+    }
+    let node = NODES.iter().find(|n| n.constructors.contains(&word))?;
+    Some(format!(
+        "```bloom\n{word}\n```\n\nA `{}` node: {} modifiers. [`{}` in the nodes reference]({})",
+        node.kind,
+        node.modifiers.len(),
+        node.kind,
+        Doc::Node(node.kind).url()
+    ))
 }
 
 /// Where a TS file declares `name`: its `function`, `const`, `class`,
@@ -1374,6 +1472,145 @@ mod tests {
         let edit = headline.get("textEdit").get("range");
         assert_eq!(edit.get("start").get("character"), &Value::Number(22.0));
         assert_eq!(edit.get("end").get("character"), &Value::Number(24.0));
+    }
+
+    /// A `bloom.json` app as `bloom new` lays one out, with a route that takes a value, a
+    /// component module, a picture and two catalogs, in a fresh temp dir.
+    fn app_package(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("bloomc-lsp-app-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for sub in ["app/p", "components/cards", "lib/greeting", "assets/images", "locales"] {
+            std::fs::create_dir_all(dir.join(sub)).unwrap();
+        }
+        let files: &[(&str, &str)] = &[
+            (
+                "bloom.json",
+                "{\n  \"name\": \"Demo\",\n  \"app\": { \"id\": \"so.example.demo\", \"platforms\": { \"web\": true } },\n  \"dependencies\": {}\n}\n",
+            ),
+            (
+                "app/_layout.bloom",
+                "struct RootLayout: View {\n  let content: View\n\n  var body: some View {\n    VStack(spacing: .none) { content }\n  }\n}\n",
+            ),
+            (
+                "app/index.bloom",
+                "import Routes\nimport Greeting\n\n/// The first screen.\nstruct HomeScreen: View {\n  var body: some View {\n    VStack(alignment: .leading, spacing: .md) {\n      Text(greeting(name: \"Demo\")).padding(.lg)\n      NavigationLink(Route.home) { Text(\"Home\") }\n    }\n  }\n}\n",
+            ),
+            (
+                "app/p/[id].bloom",
+                "/// A post, at `/p/:id`.\nstruct PScreen: View {\n  let id: String\n\n  var body: some View {\n    Text(id)\n  }\n}\n",
+            ),
+            (
+                "components/cards/Card.bloom",
+                "/// A card with a title.\npublic struct PostCard: View {\n  let title: String\n\n  public var body: some View {\n    Text(title).padding(.md)\n  }\n}\n\n/// A card's title for `name`.\npublic func cardTitle(_ name: String) -> String { name }\n",
+            ),
+            (
+                "lib/greeting/Greeting.bloom",
+                "/// Hello to `name`.\npublic func greeting(name: String) -> String {\n  \"Hello, \\(name)!\"\n}\n",
+            ),
+            (
+                "locales/en.json",
+                "{ \"home\": { \"title\": \"Home\" }, \"settings\": { \"title\": \"Settings\" } }\n",
+            ),
+            ("locales/es.json", "{ \"home\": { \"title\": \"Inicio\" } }\n"),
+        ];
+        for (name, text) in files {
+            std::fs::write(dir.join(name), text).unwrap();
+        }
+        std::fs::write(dir.join("assets/images/logo.png"), b"\x89PNG").unwrap();
+        crate::files::normalize(&dir)
+    }
+
+    /// The completion at `needle`'s `|` in `file` of `dir`, with `needle` written over `replaced`.
+    fn complete_in(dir: &Path, file: &str, replaced: &str, needle: &str) -> Value {
+        let source = std::fs::read_to_string(dir.join(file)).unwrap();
+        assert!(source.contains(replaced), "{replaced} in {file}");
+        let (text, line, column) = cursor(&source.replacen(replaced, needle, 1));
+        let uri = uri_of(&dir.join(file));
+        let out = replies(&[open(&uri, &text), request(1, "textDocument/completion", &uri, line, column)]);
+        result(&out, 1)
+    }
+
+    #[test]
+    fn completion_of_a_routes_cases_inserts_their_values() {
+        let dir = app_package("routes");
+        let items = complete_in(&dir, "app/index.bloom", "Route.home", "Route.|");
+        let p = items.as_array().iter().find(|i| i.get("label").as_str() == Some("p")).cloned();
+        std::fs::remove_dir_all(&dir).unwrap();
+        let p = p.unwrap_or_else(|| panic!("Route.p in {items:?}"));
+        assert_eq!(p.get("insertText").as_str(), Some("p(id: ${1:id})"));
+        assert_eq!(p.get("insertTextFormat"), &Value::Number(2.0));
+        assert_eq!(p.get("detail").as_str(), Some("Route.p(id: String)"));
+    }
+
+    #[test]
+    fn completion_offers_the_tokens_of_a_shorthand_argument() {
+        let dir = app_package("tokens");
+        let padding = labels(&complete_in(&dir, "app/index.bloom", ".padding(.lg)", ".padding(.|)"));
+        let spacing = labels(&complete_in(&dir, "app/index.bloom", "spacing: .md", "spacing: .|"));
+        let alignment = labels(&complete_in(&dir, "app/index.bloom", "alignment: .leading", "alignment: .|"));
+        std::fs::remove_dir_all(&dir).unwrap();
+        for wanted in ["horizontal", "md", "xxl"] {
+            assert!(padding.contains(&wanted.to_string()), "{wanted} in {padding:?}");
+        }
+        assert!(spacing.contains(&"sm".to_string()), "{spacing:?}");
+        assert!(alignment.contains(&"leading".to_string()), "{alignment:?}");
+    }
+
+    #[test]
+    fn completion_offers_another_modules_names_with_their_import() {
+        let dir = app_package("imports");
+        let items = complete_in(&dir, "app/index.bloom", "Text(\"Home\")", "Pos|");
+        let card = items.as_array().iter().find(|i| i.get("label").as_str() == Some("PostCard")).cloned();
+        // A module this file imports already brings its names unimported.
+        let greeting =
+            items.as_array().iter().filter(|i| i.get("label").as_str() == Some("greeting")).count();
+        let pictures = complete_in(&dir, "app/index.bloom", "Text(\"Home\")", "Image(\"|\", \"\")");
+        let keys = complete_in(&dir, "app/index.bloom", "Text(\"Home\")", "Text(String(localized: \"|\"))");
+        std::fs::remove_dir_all(&dir).unwrap();
+        let card = card.unwrap_or_else(|| panic!("PostCard in {:?}", labels(&items)));
+        assert_eq!(card.get("detail").as_str(), Some("import Cards"));
+        let edit = &card.get("additionalTextEdits").as_array()[0];
+        assert_eq!(edit.get("newText").as_str(), Some("import Cards\n"));
+        // After `import Greeting`, the file's second line.
+        assert_eq!(edit.get("range").get("start").get("line"), &Value::Number(2.0));
+        assert!(greeting <= 1, "{items:?}");
+        assert_eq!(labels(&pictures), ["logo"]);
+        assert_eq!(labels(&keys), ["home.title", "settings.title"]);
+    }
+
+    /// The hover at `needle`'s `|` in `file` of `dir`: its markdown.
+    fn hover_in(dir: &Path, file: &str, needle: &str) -> String {
+        let source = std::fs::read_to_string(dir.join(file)).unwrap();
+        let plain = needle.replace('|', "");
+        let at =
+            source.find(&plain).unwrap_or_else(|| panic!("{plain} in {file}")) + needle.find('|').unwrap();
+        let (line, column) = text::position(&source, at as u32);
+        let uri = uri_of(&dir.join(file));
+        let out = replies(&[open(&uri, &source), request(1, "textDocument/hover", &uri, line, column)]);
+        result(&out, 1).get("contents").get("value").as_str().unwrap_or("").to_string()
+    }
+
+    #[test]
+    fn hover_shows_the_declaration_its_doc_and_the_references_sections() {
+        let dir = app_package("hover");
+        let function = hover_in(&dir, "app/index.bloom", "Text(gree|ting(");
+        let modifier = hover_in(&dir, "app/index.bloom", ".padd|ing(.lg)");
+        let token = hover_in(&dir, "app/index.bloom", "spacing: .m|d");
+        let node = hover_in(&dir, "app/index.bloom", "VSta|ck(");
+        let screen = hover_in(&dir, "app/index.bloom", "struct Home|Screen");
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            function,
+            "```bloom\npublic func greeting(name: String) -> String\n```\n\n---\n\nHello to `name`."
+        );
+        assert!(modifier.starts_with("```bloom\n.padding(edge?, padding)\n```"), "{modifier}");
+        assert!(modifier.contains("bloom-language-modifiers.mdx#padding"), "{modifier}");
+        assert!(token.starts_with("`.md`: a token of `space`"), "{token}");
+        assert!(node.contains("bloom-language-nodes.mdx#"), "{node}");
+        assert!(
+            screen.contains("struct HomeScreen: View") && screen.ends_with("The first screen."),
+            "{screen}"
+        );
     }
 
     #[test]

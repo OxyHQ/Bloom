@@ -232,11 +232,11 @@ const ICON_ALIASES: &[(&str, &str)] =
     &[("verified", "verifiedBadge"), ("verifiedFill", "verifiedBadgeFill"), ("moreVertical", "more2")];
 
 /// The nodes whose first parameter is an icon component, which take a glyph by name.
-pub(crate) const ICON_NODES: &[&str] = &["Icon", "IconCircle", "Action", "GroupedSectionIcon"];
+pub const ICON_NODES: &[&str] = &["Icon", "IconCircle", "Action", "GroupedSectionIcon"];
 
 /// The modifiers whose first value is an icon component (`.icon(.robot2)`, spec `IconComponent`): the
 /// glyph by name, as the nodes of `ICON_NODES` take it.
-pub(crate) const ICON_MODIFIERS: &[&str] = &["icon", "activeIcon", "trailingIcon", "primaryAction"];
+pub const ICON_MODIFIERS: &[&str] = &["icon", "activeIcon", "trailingIcon", "primaryAction"];
 
 /// Whether `component` (`RiHeartLine`) is a glyph of Bloom's icon set.
 pub fn icon_exists(component: &str) -> bool {
