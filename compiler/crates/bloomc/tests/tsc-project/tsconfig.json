@@ -1,0 +1,16 @@
+{
+  // The project `bloomc check --tsc` checks in tests/tsc.rs: its own paths, and the DOM
+  // runtime the emitted modules import, as a stub of the names they use (stubs/runtime.d.ts).
+  "compilerOptions": {
+    "strict": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "skipLibCheck": true,
+    "types": [],
+    "paths": {
+      "@/*": ["./src/*"],
+      "@oxy.so/bloom-language/dom": ["./stubs/runtime.d.ts"]
+    }
+  }
+}

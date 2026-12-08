@@ -1,0 +1,313 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://unpkg.com/@oxy.so/bloom-language-compiler/schema/bloom.schema.json",
+  "title": "bloom.json",
+  "description": "A Bloom package laid out by convention (ADR 0012): the app's identity and its external dependencies. Modules are the folders (components/Feed is `import Feed`), their dependencies the files' imports, the routes the files of app/, the tests *.test.bloom beside the code, the assets assets/ and the translations locales/.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name"],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "name": {
+      "description": "The package's name, which is also its app target's (and its loose files' module for a library). Imported as written.",
+      "type": "string",
+      "pattern": "^[A-Z][A-Za-z0-9_]*$"
+    },
+    "platforms": {
+      "$ref": "#/definitions/platforms",
+      "description": "The platforms the package builds for and their minimums; by default all three. A library says them here (it builds for them without being an app); an app here or in `app.platforms`, not both."
+    },
+    "app": {
+      "$ref": "#/definitions/app"
+    },
+    "dependencies": {
+      "description": "Bloom packages the package depends on, by name: a version (`\"24.5.0\"`, that version or a later one with the same major), or where it is. A package on disk makes its modules importable by their own names.",
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "$ref": "#/definitions/version"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "from": {
+                "$ref": "#/definitions/version",
+                "description": "That version or a later one with the same major."
+              },
+              "exact": {
+                "$ref": "#/definitions/version",
+                "description": "Exactly that version."
+              },
+              "path": {
+                "type": "string",
+                "description": "A Bloom package on disk, relative to this directory."
+              },
+              "npm": {
+                "type": "string",
+                "description": "The npm package that carries it, when the toolchain does not know it (its Bloom module is at `bloom/`)."
+              }
+            }
+          }
+        ]
+      }
+    },
+    "modules": {
+      "description": "What a folder cannot say of its module, by module name: `{ \"FeedIsland\": { \"native\": \"island\" } }` also compiles the module to the platform's own UI, hosted as a native island.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "native": {
+            "enum": ["island"],
+            "description": "\"island\": the module is also compiled to Kotlin + Compose (Android) and hosted in the app as a native island (Package.bloom's `native: .island`)."
+          }
+        }
+      }
+    },
+    "bindings": {
+      "description": "Binding modules (`bloom bind`): a JS or native npm package with its version, by module name. The module's files are in bindings/<Name>/.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^@?[^@]+@.+$"
+      }
+    }
+  },
+  "definitions": {
+    "platforms": {
+      "description": "Platforms and their minimums.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "android": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 21
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "The lowest Android API level (true: 26)."
+            },
+            "ios": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 15
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "The lowest iOS version (true: 17)."
+            },
+            "web": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "array",
+          "items": {
+            "enum": ["android", "ios", "web"]
+          }
+        }
+      ]
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^v?\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$"
+    },
+    "file": {
+      "type": "string",
+      "description": "A file of the package, relative to its root."
+    },
+    "colour": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}$"
+    },
+    "app": {
+      "description": "What the platform builds say about the app. Every field has a default.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The application id (bundle identifier); by default so.bloom.<name>.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+$"
+        },
+        "version": {
+          "type": "string",
+          "description": "The version people see; by default 1.0.0."
+        },
+        "build": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The build number (Android's version code); by default 1."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "The name under the icon; by default the package's name."
+        },
+        "title": {
+          "type": "string",
+          "description": "The web page's title where it says more than the app's name."
+        },
+        "description": {
+          "type": "string",
+          "description": "What the app is, in a sentence (the page's description and link previews)."
+        },
+        "lang": {
+          "type": "string",
+          "description": "The page's language, a BCP 47 tag; by default en."
+        },
+        "schemes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9+.-]*$"
+          },
+          "description": "The URL schemes deep links use; by default the name, lowercased."
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Web hosts whose https addresses the app opens (Android App Links, iOS Universal Links), such as \"mention.org\"."
+        },
+        "icon": {
+          "$ref": "#/definitions/file",
+          "description": "A square PNG, or an icon pack's directory."
+        },
+        "adaptiveIcon": {
+          "type": "object",
+          "description": "Android's adaptive launcher icon.",
+          "additionalProperties": false,
+          "required": ["foreground"],
+          "properties": {
+            "foreground": {
+              "$ref": "#/definitions/file"
+            },
+            "background": {
+              "type": "string",
+              "description": "A PNG of the package, or a colour (#RRGGBB)."
+            },
+            "monochrome": {
+              "$ref": "#/definitions/file"
+            }
+          }
+        },
+        "splash": {
+          "$ref": "#/definitions/colour",
+          "description": "The launch background; by default white."
+        },
+        "splashImage": {
+          "$ref": "#/definitions/file",
+          "description": "An image centred on the launch background."
+        },
+        "themeColor": {
+          "$ref": "#/definitions/colour"
+        },
+        "themeColorDark": {
+          "$ref": "#/definitions/colour"
+        },
+        "colorPreset": {
+          "type": "string",
+          "description": "The app's own colour preset (`blue`, `forest-fire`), painted before the app runs."
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https://",
+          "description": "Where the app is served from on the web."
+        },
+        "socialImage": {
+          "$ref": "#/definitions/file",
+          "description": "The link preview's picture, a 1200 by 630 .png or .jpg."
+        },
+        "socialImageAlt": {
+          "type": "string"
+        },
+        "fonts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/file"
+          },
+          "description": "Font files the app packs; by default every .ttf and .otf of assets/."
+        },
+        "resources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/file"
+          },
+          "description": "Pictures `Image(\"name\")` draws; by default every .png, .jpg and .webp of assets/ that is not the icon or the splash."
+        },
+        "permissions": {
+          "type": "array",
+          "description": "What the app asks for: a short name, or a permission as Android names it.",
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "camera",
+                  "microphone",
+                  "location",
+                  "notifications",
+                  "contacts",
+                  "photos",
+                  "biometrics",
+                  "vibrate"
+                ]
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "declaredPermissions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Permissions the app defines for the apps signed with its key."
+        },
+        "queries": {
+          "type": "array",
+          "description": "Apps and content providers the app talks to (Android 11's package visibility).",
+          "items": {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 1,
+            "additionalProperties": false,
+            "properties": {
+              "package": {
+                "type": "string",
+                "description": "An application id."
+              },
+              "provider": {
+                "type": "string",
+                "description": "A content provider's authority."
+              }
+            }
+          }
+        },
+        "platforms": {
+          "$ref": "#/definitions/platforms",
+          "description": "The platforms the app builds for and their minimums; by default all three. Said here or at the top, not both."
+        }
+      }
+    }
+  },
+  "allowTrailingCommas": true,
+  "allowComments": true
+}

@@ -1,0 +1,39 @@
+{
+  "name": "@oxy.so/bloom-language",
+  "version": "2.15.0",
+  "description": "Bloom's web runtime: the DOM renderer the compiler's web output draws through (signals, nodes, modifiers, the stylesheet), its text helpers and design tokens. The compiler embeds it; this package publishes it at `@oxy.so/bloom-language/dom`.",
+  "keywords": [
+    "bloom",
+    "bloomui",
+    "dom",
+    "oxy"
+  ],
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OxyHQ/Bloom.git",
+    "directory": "runtime/web"
+  },
+  "exports": {
+    "./dom": "./src/index.ts",
+    "./dom/glyphs": "./src/glyphs.generated.ts",
+    "./text": "./text/text.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "text",
+    "LICENSE",
+    "!**/__tests__/**"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "test": "jest",
+    "typescript": "tsc --noEmit -p .",
+    "generate:dom": "bun scripts/dom/generate.ts",
+    "generate:graphemes": "node scripts/generate-graphemes.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

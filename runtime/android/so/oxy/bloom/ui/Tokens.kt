@@ -1,0 +1,475 @@
+// BloomUI's token types for Compose that are not values: edges, alignments, control sizes and
+// styles. The values (space, corner, sizes, the type ramp, colour roles, tones and every
+// preset's palette) are generated from the spec and Bloom's colour engine into
+// BloomTheme.generated.kt; none is typed here.
+@file:Suppress("EnumEntryName")
+
+package so.oxy.bloom.ui
+
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
+import bloom.bloomthemeengine.colorengine.SchemeVariant
+import bloom.bloomthemeengine.colorengine.SeedThemeOptions
+import bloom.bloomthemeengine.colorengine.seedTokens
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+
+/** A frame's length relative to its parent: `full` fills it, `auto` is the content's own. */
+object Length {
+  val full: Dp = Dp.Infinity
+  val auto: Dp = Dp.Unspecified
+}
+
+/** A length that is a fraction of the parent's (`.frame(width: "3/4")`, React's `75%`). */
+data class LengthFraction(val fraction: Float)
+
+enum class Edge { all, horizontal, vertical, top, bottom, leading, trailing }
+
+/** A VStack's alignment of its children across. */
+enum class HAlign { leading, center, trailing, start, end, stretch }
+
+/** An HStack's alignment of its children across. */
+enum class VAlign { top, center, bottom, start, end, baseline }
+
+/** Bloom's control scale: 24, 32, 36, 44 and `xl` 56 (docs/control-sizing.mdx), the circle buttons of a profile. */
+enum class ControlSize { xs, sm, md, lg, xl }
+enum class ButtonShape { circle, pill, fit }
+
+enum class ButtonStyle { solid, subtle, outline, plain, glass, glassProminent }
+
+/**
+ * `.linkTone(…)`: a plain button drawn as a link (Bloom's `ButtonLinkTone`), its label in the
+ * primary colour, the secondary text or the text colour on no fill.
+ */
+enum class LinkTone { primary, secondary, text }
+
+/** `.textAlign(…)`: a text's lines in its box (`start`/`end` follow the layout direction). */
+enum class TextAlignment(val compose: androidx.compose.ui.text.style.TextAlign) {
+  start(androidx.compose.ui.text.style.TextAlign.Start),
+  center(androidx.compose.ui.text.style.TextAlign.Center),
+  end(androidx.compose.ui.text.style.TextAlign.End),
+  justify(androidx.compose.ui.text.style.TextAlign.Justify),
+  left(androidx.compose.ui.text.style.TextAlign.Left),
+  right(androidx.compose.ui.text.style.TextAlign.Right),
+}
+
+/** `.textCase(…)`: the text upper- or lower-cased, or each word capitalised (CSS's `text-transform`). */
+enum class TextCase {
+  uppercase, lowercase, capitalize;
+
+  fun apply(text: String): String = when (this) {
+    uppercase -> text.uppercase()
+    lowercase -> text.lowercase()
+    capitalize -> text.split(' ').joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
+  }
+}
+
+/** `.tracking(…)`: the spec's tracking scale, letter spacing in em (CSS's `letter-spacing`). */
+object Tracking {
+  const val tight = -0.025
+  const val wide = 0.025
+  const val wider = 0.05
+  const val widest = 0.1
+  /** `"-0.02em"`, `"-0.01em"`, `"0.04em"`. */
+  const val _0_02em = -0.02
+  const val _0_01em = -0.01
+  const val _0_04em = 0.04
+}
+
+enum class ContentFit { cover, contain, fill, none, scaleDown }
+
+/** Bloom's default preset, the one an app draws with before it chooses. */
+const val DEFAULT_PRESET = "oxy"
+
+private val LocalPalette = staticCompositionLocalOf<BloomPalette?> { null }
+
+/** Whether the theme in scope is dark (its material's edge is the dark one). */
+val LocalDark = staticCompositionLocalOf { false }
+
+/** The preset in scope, by name: a scope that sets only the scheme keeps the colour. */
+private val LocalPreset = staticCompositionLocalOf { DEFAULT_PRESET }
+
+/**
+ * The seed recipe in scope (`.seed(…)`, `.secondarySeed(…)`, `.tertiarySeed(…)`, `.colorVariant(…)`, `.contrast(…)`), kept by a scope that sets only the scheme
+ * and tuned by one that sets only some of it.
+ */
+private data class SeedRecipe(
+  val seed: String? = null,
+  val secondary: String? = null,
+  val tertiary: String? = null,
+  val variant: ColorVariant? = null,
+  val contrast: Double? = null,
+)
+
+private val LocalRecipe = staticCompositionLocalOf { SeedRecipe() }
+
+/** `.colorVariant(…)`: how the engine turns a seed's tones into roles (`vivid` is every preset's). */
+enum class ColorVariant { vivid, vibrant, expressive, tonalSpot, neutral, monochrome }
+
+/** `.colorScope(…)`: the scheme a screen or an app is drawn in. */
+enum class ColorScopeMode { light, dark }
+
+/**
+ * What the app's activity gives the app's root, so the system bars (the status bar's clock and the
+ * navigation bar's icons) are drawn for the scheme the app is in, not the device's.
+ */
+fun interface SystemBars {
+  fun scheme(dark: Boolean)
+}
+
+val LocalSystemBars = staticCompositionLocalOf<SystemBars?> { null }
+
+/** The generated activity's [SystemBars]: edge to edge, the bars transparent and their icons for the scheme. */
+fun androidx.activity.ComponentActivity.bloomSystemBars(): SystemBars = SystemBars { dark ->
+  val style = androidx.activity.SystemBarStyle.auto(
+    android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT,
+  ) { dark }
+  enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+}
+
+/** The theme in scope: the palette every colour role reads. */
+object BloomTheme {
+  val palette: BloomPalette
+    @Composable @ReadOnlyComposable get() = LocalPalette.current ?: defaultPalette(isSystemInDarkTheme())
+
+  private val light by lazy { requireNotNull(BloomPresets.palette(DEFAULT_PRESET, dark = false)) }
+  private val dark by lazy { requireNotNull(BloomPresets.palette(DEFAULT_PRESET, dark = true)) }
+
+  internal fun defaultPalette(isDark: Boolean): BloomPalette = if (isDark) dark else light
+}
+
+/**
+ * `BloomThemeProvider(preset:)`: the subtree draws with a preset's palette, in the system's
+ * scheme unless `dark` says. A colour scope (`ColorScope`) is the same provider, nested.
+ */
+@Composable
+fun BloomThemeProvider(
+  preset: String = DEFAULT_PRESET,
+  dark: Boolean = isSystemInDarkTheme(),
+  colors: Map<String, Long>? = null,
+  seed: String? = null,
+  secondarySeed: String? = null,
+  tertiarySeed: String? = null,
+  variant: ColorVariant? = null,
+  contrast: Double? = null,
+  content: @Composable () -> Unit,
+) {
+  val preset0 = BloomPresets.palette(preset, dark) ?: BloomTheme.defaultPalette(dark)
+  // A seed's theme (a colour the person picked, an ambient accent), resolved on the device by
+  // Bloom's colour engine, the one the TypeScript engine's goldens hold. A preset that is only
+  // tuned (a variant, a contrast, an accent) is its seed's recipe, solved the same way.
+  val tuned = seed != null || variant != null || contrast != null || secondarySeed != null || tertiarySeed != null
+  val recipe = remember(preset, seed, secondarySeed, tertiarySeed, variant, contrast) {
+    if (!tuned) null else seedRecipeFor(preset, seed, secondarySeed, tertiarySeed, variant, contrast)
+  }
+  val base = if (recipe == null) preset0 else remember(preset0, recipe, dark) {
+    preset0.with(seedPaletteColors(recipe.seed!!, dark, recipe.secondary, recipe.tertiary, recipe.variant?.engine(), recipe.contrast ?: 0.0))
+  }
+  // A theme resolved elsewhere (an island's host app: its accents, seed or ambient colour) wins
+  // over the preset's own colours, token by token.
+  val palette = if (colors.isNullOrEmpty()) base else remember(base, colors) { base.with(colors) }
+  CompositionLocalProvider(
+    LocalPalette provides palette,
+    LocalDark provides dark,
+    LocalPreset provides preset,
+    LocalRecipe provides (recipe ?: SeedRecipe()),
+    LocalThemeColors provides (colors ?: emptyMap()),
+    // `backing`: the surface fill the host draws the island on (its `useSurfaceFill()`), what a
+    // lens in the island's page samples.
+    LocalBacking provides colors?.get("backing")?.let { Color(it) },
+    content = content,
+  )
+}
+
+private fun ColorVariant.engine(): SchemeVariant? = SchemeVariant.entries.firstOrNull { it.name == name }
+
+/**
+ * The seed recipe of a tuned scope. With a seed it is that seed's; with none, the preset's own seed (`BloomPresets.seed`: its hex, variant and accents) is
+ * tuned, so a preset whose tokens are authored by hand has no seed and stays as it is. None of the five: no recipe.
+ */
+private fun seedRecipeFor(
+  preset: String,
+  seed: String?,
+  secondary: String?,
+  tertiary: String?,
+  variant: ColorVariant?,
+  contrast: Double?,
+): SeedRecipe? {
+  if (seed != null) return SeedRecipe(seed, secondary, tertiary, variant, contrast)
+  val own = BloomPresets.seed(preset) ?: return null
+  return SeedRecipe(
+    own.hex,
+    secondary ?: own.secondary,
+    tertiary ?: own.tertiary,
+    variant ?: ColorVariant.entries.firstOrNull { it.name == own.variant },
+    contrast,
+  )
+}
+
+
+/**
+ * `.colorPreset(…)`, `.seed(…)`, `.secondarySeed(…)`, `.tertiarySeed(…)`, `.colorVariant(…)`, `.contrast(…)` and `.colorScope(…)`: the view and what is inside
+ * it drawn in a colour recipe and a scheme of its own, the rest of the theme kept. A scope that names no preset
+ * keeps the one in scope (and its seed); one that names a preset leaves the seed behind (a seed is
+ * given over its preset). No scheme (`.colorScope(nil)`) is the scheme in scope: the device's at
+ * the app's root. A value that changes (the person's accent or appearance, read from the app's
+ * storage) draws the subtree again, with no activity of its own to restart.
+ *
+ * `systemBars` is the app's root: the status and navigation bars take its scheme (the host's
+ * [LocalSystemBars]), so the icons stay readable when the person chose a scheme the device is not in.
+ */
+@Composable
+fun ColorScope(
+  preset: ColorPreset? = null,
+  scope: ColorScopeMode? = null,
+  seed: String? = null,
+  secondarySeed: String? = null,
+  tertiarySeed: String? = null,
+  variant: ColorVariant? = null,
+  contrast: Double? = null,
+  systemBars: Boolean = false,
+  content: @Composable () -> Unit,
+) {
+  val dark = when (scope) {
+    ColorScopeMode.dark -> true
+    ColorScopeMode.light -> false
+    null -> LocalDark.current
+  }
+  val name = preset?.token ?: LocalPreset.current
+  // A scope that names a preset leaves the recipe of the one around it behind; one that names none keeps it and
+  // tunes it with what it says (a seed given over its preset, an accent, a variant, a contrast).
+  val inherited = if (preset == null) LocalRecipe.current else SeedRecipe()
+  val recipe = SeedRecipe(
+    seed ?: inherited.seed,
+    secondarySeed ?: inherited.secondary,
+    tertiarySeed ?: inherited.tertiary,
+    variant ?: inherited.variant,
+    contrast ?: inherited.contrast,
+  )
+  if (systemBars) {
+    val bars = LocalSystemBars.current
+    SideEffect { bars?.scheme(dark) }
+  }
+  BloomThemeProvider(
+    preset = name,
+    dark = dark,
+    seed = recipe.seed,
+    secondarySeed = recipe.secondary,
+    tertiarySeed = recipe.tertiary,
+    variant = recipe.variant,
+    contrast = recipe.contrast,
+    content = content,
+  )
+}
+
+/**
+ * An island's theme from Bloom's colour engine (ADR 0003): the preset's palette derived on the
+ * device from its seed (`EngineThemes`), the host's colours only for what a palette does not hold
+ * (an avatar's tints, `backing`). A preset with hand-authored tokens has no seed and keeps the
+ * host's colours. `ThemeProof` holds the derived palette equal to React Native's on the device.
+ */
+@Composable
+fun BloomEngineThemeProvider(
+  preset: String = DEFAULT_PRESET,
+  dark: Boolean = isSystemInDarkTheme(),
+  hostColors: Map<String, Long>? = null,
+  content: @Composable () -> Unit,
+) {
+  val engine = remember(preset, dark) { EngineThemes.palette(preset, dark) }
+  if (engine == null) {
+    BloomThemeProvider(preset = preset, dark = dark, colors = hostColors, content = content)
+    return
+  }
+  // The host's resolved colours win: under a colour scope (a profile's own colour, which the
+  // host's preset does not name) they are the scope's, and unscoped they equal the engine's
+  // (the theme proof). The engine fills what the host does not send.
+  val colors = remember(engine, hostColors) { engine + hostColors.orEmpty() }
+  BloomThemeProvider(preset = preset, dark = dark, colors = colors, content = content)
+}
+
+/** Each preset's palette as Bloom's colour engine derives it on the device, solved once. */
+object EngineThemes {
+  private val solved = HashMap<String, Map<String, Long>>()
+
+  /** The palette of `preset` in a scheme, by field name; none for a preset with no seed. */
+  fun palette(preset: String, dark: Boolean): Map<String, Long>? {
+    val key = "$preset/$dark"
+    synchronized(solved) { solved[key]?.let { return it } }
+    val seed = BloomPresets.seed(preset) ?: return null
+    val variant = SchemeVariant.entries.firstOrNull { it.name == seed.variant }
+    val colors = seedPaletteColors(seed.hex, dark, seed.secondary, seed.tertiary, variant)
+    synchronized(solved) { solved[key] = colors }
+    return colors
+  }
+
+  /** Solves `preset` off the main thread, so a composition finds it ready. */
+  fun warm(preset: String, dark: Boolean) {
+    Thread({ palette(preset, dark) }, "bloom-engine-theme").start()
+  }
+}
+
+/**
+ * A seed's palette colours by field name (`--primary-foreground` → `primaryForeground`), from the
+ * colour engine's `seedTokens` (`runtime/theme-engine`, `SeedTheme.bloom`).
+ */
+fun seedPaletteColors(
+  seed: String,
+  dark: Boolean,
+  secondarySeed: String? = null,
+  tertiarySeed: String? = null,
+  variant: SchemeVariant? = null,
+  contrastLevel: Double = 0.0,
+): Map<String, Long> {
+  val tokens: Map<String, String> = seedTokens(
+    SeedThemeOptions(
+      seed = seed,
+      isDark = dark,
+      variant = variant,
+      contrastLevel = contrastLevel,
+      secondarySeed = secondarySeed,
+      tertiarySeed = tertiarySeed,
+    ),
+  )
+  val out = HashMap<String, Long>()
+  for ((token, value) in tokens) {
+    val argb = parseCssColor(value) ?: continue
+    val name = token.removePrefix("--").split('-').mapIndexed { i, part ->
+      if (i == 0) part else part.replaceFirstChar { it.uppercase() }
+    }.joinToString("")
+    out[name] = argb
+  }
+  return out
+}
+
+/**
+ * The colours a host app handed over beyond the palette's tokens, by name: what its theme
+ * resolves that the palette has no field for (an avatar's tints, `avatarBlue`, …, and `backing`,
+ * the surface fill the island is drawn on).
+ */
+val LocalThemeColors = staticCompositionLocalOf<Map<String, Long>> { emptyMap() }
+
+/**
+ * The page's fill, the language's `page` colour (`Colors.page`, `.screenBackground(.page)`): what a host paints its screens on (`colors["page"]`, Mention's panel `card`),
+ * else, in the light scheme, the theme's `background`, and in the dark one its `card`: Bloom's first surface over the page is a
+ * step off it in dark (`levelBackground`, src/styles/surface-levels.ts: `surfaceFillOn(page)`), and React Native paints its
+ * screens on that surface (the `gemies` preset: `#203b19`, where `background` is `#001200`, near black), as the designs'
+ * captures show. The stack's screens and the lenses over them read it; a sheet or a menu keeps the theme's `background`, as
+ * Bloom's sheets draw on it.
+ */
+@Composable
+@ReadOnlyComposable
+fun bloomPageFill(): Color =
+  LocalThemeColors.current["page"]?.let { Color(it) } ?: if (LocalDark.current) Colors.card else Colors.background
+
+/**
+ * A theme's colours as React Native's Bloom hands them over (`useColorTokens()`: `background` to
+ * `#fff8f6`, `rgb(255 248 246)`, `rgba(…)`), as ARGB by field name. A value it cannot read is left
+ * out, so the preset's colour stays.
+ */
+fun parseThemeColors(json: String?): Map<String, Long>? {
+  if (json.isNullOrBlank()) return null
+  val obj = try { org.json.JSONObject(json) } catch (_: org.json.JSONException) { return null }
+  val out = HashMap<String, Long>()
+  for (name in obj.keys()) {
+    val argb = parseCssColor(obj.optString(name)) ?: continue
+    out[name] = argb
+  }
+  return out
+}
+
+/** `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb(r g b)`, `rgb(r g b / a)`, `rgb(r, g, b)` and `rgba(r, g, b, a)`. */
+internal fun parseCssColor(text: String): Long? {
+  val t = text.trim().lowercase()
+  if (t.startsWith("#")) {
+    val hex = t.substring(1)
+    val full = when (hex.length) {
+      3 -> hex.map { "$it$it" }.joinToString("") + "ff"
+      6 -> hex + "ff"
+      8 -> hex
+      else -> return null
+    }
+    val v = full.toLongOrNull(16) ?: return null
+    val rgb = v ushr 8
+    val a = v and 0xff
+    return (a shl 24) or rgb
+  }
+  val open = t.indexOf('(')
+  if (open < 0 || !t.endsWith(")") || !t.startsWith("rgb")) return null
+  val parts = t.substring(open + 1, t.length - 1).replace("/", " ").replace(",", " ").split(' ').filter { it.isNotEmpty() }
+  if (parts.size < 3) return null
+  fun channel(p: String): Long? =
+    if (p.endsWith("%")) p.dropLast(1).toDoubleOrNull()?.let { Math.round(it * 2.55).toLong() } else p.toDoubleOrNull()?.let { Math.round(it).toLong() }
+  val r = channel(parts[0]) ?: return null
+  val g = channel(parts[1]) ?: return null
+  val b = channel(parts[2]) ?: return null
+  val a = parts.getOrNull(3)?.let { p ->
+    if (p.endsWith("%")) p.dropLast(1).toDoubleOrNull()?.div(100.0) else p.toDoubleOrNull()
+  } ?: 1.0
+  val alpha = Math.round(a.coerceIn(0.0, 1.0) * 255).toLong()
+  return (alpha shl 24) or (r.coerceIn(0, 255) shl 16) or (g.coerceIn(0, 255) shl 8) or b.coerceIn(0, 255)
+}
+
+/**
+ * `Color(red:green:blue:opacity:)` of a `.bloom` file with a computed channel (SwiftUI's sRGB
+ * initializer): each channel from 0 to 1, clamped, as Compose's `Color` takes it. A channel
+ * written out is a constant (`Color(0xAARRGGBB)`), which bloomc writes itself.
+ */
+fun bloomColor(red: Double, green: Double, blue: Double, opacity: Double = 1.0): Color {
+    fun channel(value: Double): Float = if (value.isNaN()) 0f else value.coerceIn(0.0, 1.0).toFloat()
+    return Color(red = channel(red), green = channel(green), blue = channel(blue), alpha = channel(opacity))
+}
+
+/**
+ * `Color(mix: a, with: b, by: t)` of a `.bloom` file: `a` mixed toward `b` by `t` (0 is `a`, 1 is
+ * `b`, clamped), channel by channel in sRGB as CSS's `color-mix(in srgb, …)` does it, premultiplied
+ * by each alpha. Both colours are already resolved in the theme in scope (a role is read where the
+ * view draws, so the mix follows the scheme). Compose's own `lerp` mixes in Oklab, which is not
+ * what the web draws; this is one pass over the floats, a value class in and out.
+ */
+fun bloomColorMix(from: Color, to: Color, by: Double): Color {
+    val share = if (by.isNaN()) 0f else by.coerceIn(0.0, 1.0).toFloat()
+    val keep = 1f - share
+    val alpha = from.alpha * keep + to.alpha * share
+    if (alpha <= 0f) return Color.Transparent
+    val fromWeight = from.alpha * keep
+    val toWeight = to.alpha * share
+    return Color(
+        red = (from.red * fromWeight + to.red * toWeight) / alpha,
+        green = (from.green * fromWeight + to.green * toWeight) / alpha,
+        blue = (from.blue * fromWeight + to.blue * toWeight) / alpha,
+        alpha = alpha,
+    )
+}
+
+/**
+ * `Color(light: a, dark: b)` of a `.bloom` file: `a` in the light scheme, `b` in the dark one,
+ * chosen by the scheme in scope (`LocalDark`) where the view draws, so a colour scope that forces
+ * a scheme is followed.
+ */
+@Composable
+@ReadOnlyComposable
+fun bloomColorPair(light: Color, dark: Color): Color = if (LocalDark.current) dark else light
+
+/**
+ * `Color(hex: s)` of a `.bloom` file with a computed `s`: a hex of 3, 4, 6 or 8 digits (CSS's
+ * order, the alpha last), as the TypeScript runtime's `colorHex` reads it; anything else is
+ * transparent, so a colour read from data never stops the view drawing.
+ */
+fun bloomHexColor(hex: String): Color {
+    val digits = hex.removePrefix("#")
+    if (!hex.startsWith("#") || digits.any { Character.digit(it, 16) < 0 }) return Color.Transparent
+    val full = when (digits.length) {
+        3, 4 -> digits.map { "$it$it" }.joinToString("")
+        6, 8 -> digits
+        else -> return Color.Transparent
+    }
+    val rgb = full.substring(0, 6).toLong(16)
+    val alpha = if (full.length == 8) full.substring(6).toLong(16) else 0xFFL
+    return Color((alpha shl 24) or rgb)
+}

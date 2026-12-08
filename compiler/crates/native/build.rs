@@ -1,0 +1,37 @@
+// The standalone Swift backend must work after the compiler checkout has been removed.
+use std::env;
+use std::fmt::Write;
+use std::fs;
+use std::path::Path;
+
+fn collect(root: &Path, path: &Path, files: &mut Vec<String>) {
+    if path.is_dir() {
+        for entry in fs::read_dir(path).expect("read Swift runtime directory") {
+            collect(root, &entry.expect("read runtime entry").path(), files);
+        }
+    } else if path.extension().is_some_and(|ext| ext == "swift") {
+        let relative = path.strip_prefix(root).unwrap().to_str().expect("UTF-8 project paths");
+        files.push(relative.replace('\\', "/"));
+    }
+}
+
+fn main() {
+    // The Swift runtime, `runtime/ios` at the repository root.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/ios");
+    let root = root.as_path();
+    let mut files = vec!["Package.swift".to_owned()];
+    println!("cargo:rerun-if-changed={}", root.join("Package.swift").display());
+    println!("cargo:rerun-if-changed={}", root.join("Sources").display());
+    collect(root, &root.join("Sources"), &mut files);
+    files.sort();
+    let mut generated = String::from("&[\n");
+    for path in files {
+        writeln!(
+            generated,
+            "({path:?}, include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../../runtime/ios/\", {path:?}))),"
+        )
+        .unwrap();
+    }
+    generated.push(']');
+    fs::write(Path::new(&env::var_os("OUT_DIR").unwrap()).join("swift_runtime.rs"), generated).unwrap();
+}

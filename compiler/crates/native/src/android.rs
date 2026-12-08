@@ -1,0 +1,1262 @@
+//! The Gradle project around the kotlin-compose output: an app module with the emitted
+//! sources, Bloom's Kotlin runtime (`runtime/android/`), and an activity that sets the
+//! package's `App` view as its content. Compose Foundation only (no Material), R8 on, and
+//! `profileinstaller` so the Compose libraries' baseline profiles are installed with the app.
+
+use std::path::Path;
+
+use crate::Program;
+
+/// The runtime's sources, embedded so the binary writes a complete project.
+const RUNTIME: &[(&str, &str)] = &[
+    ("so/oxy/bloom/std/Std.kt", include_str!("../../../../runtime/android/so/oxy/bloom/std/Std.kt")),
+    ("so/oxy/bloom/std/Externs.kt", include_str!("../../../../runtime/android/so/oxy/bloom/std/Externs.kt")),
+    (
+        "so/oxy/bloom/std/CharacterKinds.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/CharacterKinds.kt"),
+    ),
+    (
+        "so/oxy/bloom/std/Platform.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/Platform.kt"),
+    ),
+    ("so/oxy/bloom/std/Files.kt", include_str!("../../../../runtime/android/so/oxy/bloom/std/Files.kt")),
+    (
+        "so/oxy/bloom/std/TimeExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/TimeExterns.kt"),
+    ),
+    (
+        "so/oxy/bloom/std/Builtins.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/Builtins.kt"),
+    ),
+    ("so/oxy/bloom/std/InPlace.kt", include_str!("../../../../runtime/android/so/oxy/bloom/std/InPlace.kt")),
+    (
+        "so/oxy/bloom/std/KeyPaths.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/KeyPaths.kt"),
+    ),
+    ("so/oxy/bloom/std/Tuples.kt", include_str!("../../../../runtime/android/so/oxy/bloom/std/Tuples.kt")),
+    (
+        "so/oxy/bloom/std/ConcurrencyExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/ConcurrencyExterns.kt"),
+    ),
+    (
+        "so/oxy/bloom/std/MainActor.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/MainActor.kt"),
+    ),
+    (
+        "so/oxy/bloom/std/LocalizationExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/LocalizationExterns.kt"),
+    ),
+    (
+        "so/oxy/bloom/std/MathExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/MathExterns.kt"),
+    ),
+    (
+        "so/oxy/bloom/std/NumberFormatExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/NumberFormatExterns.kt"),
+    ),
+    ("so/oxy/bloom/ui/Tokens.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Tokens.kt")),
+    (
+        "so/oxy/bloom/ui/ThemeProof.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/ThemeProof.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/BloomTheme.generated.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/BloomTheme.generated.kt"),
+    ),
+    ("so/oxy/bloom/ui/Views.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Views.kt")),
+    ("so/oxy/bloom/ui/Settings.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Settings.kt")),
+    ("so/oxy/bloom/ui/Display.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Display.kt")),
+    (
+        "so/oxy/bloom/ui/AgentAvatar.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/AgentAvatar.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/AvatarBav.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/AvatarBav.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/AgentAvatarPresets.generated.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/AgentAvatarPresets.generated.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/AgentAvatarSelection.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/AgentAvatarSelection.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/ComposerParts.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/ComposerParts.kt"),
+    ),
+    ("so/oxy/bloom/ui/Chat.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Chat.kt")),
+    (
+        "so/oxy/bloom/ui/MessageMedia.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/MessageMedia.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/AiChatMessages.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/AiChatMessages.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/AliaLight.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/AliaLight.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/AmbientField.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/AmbientField.kt"),
+    ),
+    ("so/oxy/bloom/ui/Markdown.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Markdown.kt")),
+    (
+        "so/oxy/bloom/ui/MarkdownParser.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/MarkdownParser.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/PowerSelector.generated.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/PowerSelector.generated.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/KeyboardOverlay.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/KeyboardOverlay.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/ComposerFocusLayout.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/ComposerFocusLayout.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/ComposerImeBackController.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/ComposerImeBackController.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/DetentTrack.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/DetentTrack.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/ComposerBar.generated.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/ComposerBar.generated.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/PortableComposer.generated.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/PortableComposer.generated.kt"),
+    ),
+    ("so/oxy/bloom/ui/Controls.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Controls.kt")),
+    ("so/oxy/bloom/ui/Checkbox.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Checkbox.kt")),
+    (
+        "so/oxy/bloom/ui/ComposerStates.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/ComposerStates.kt"),
+    ),
+    ("so/oxy/bloom/ui/ItemRow.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/ItemRow.kt")),
+    ("so/oxy/bloom/ui/Card.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Card.kt")),
+    ("so/oxy/bloom/ui/ListItem.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/ListItem.kt")),
+    ("so/oxy/bloom/ui/Inputs.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Inputs.kt")),
+    (
+        "so/oxy/bloom/ui/DatePicker.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/DatePicker.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/GlassPresentation.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/GlassPresentation.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/SheetGestures.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/SheetGestures.kt"),
+    ),
+    ("so/oxy/bloom/ui/Sheets.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Sheets.kt")),
+    (
+        "so/oxy/bloom/ui/Navigation.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/Navigation.kt"),
+    ),
+    ("so/oxy/bloom/ui/FlexRow.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/FlexRow.kt")),
+    (
+        "so/oxy/bloom/ui/FlexColumn.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/FlexColumn.kt"),
+    ),
+    ("so/oxy/bloom/ui/Grid.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Grid.kt")),
+    (
+        "so/oxy/bloom/ui/ResponsiveGrid.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/ResponsiveGrid.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/GridColumns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/GridColumns.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/TabsReveal.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/TabsReveal.kt"),
+    ),
+    ("so/oxy/bloom/ui/Tabs.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Tabs.kt")),
+    ("so/oxy/bloom/ui/Refresh.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Refresh.kt")),
+    ("so/oxy/bloom/ui/Video.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Video.kt")),
+    ("so/oxy/bloom/ui/Toast.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Toast.kt")),
+    (
+        "so/oxy/bloom/ui/Shortcuts.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/Shortcuts.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/DocumentHead.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/DocumentHead.kt"),
+    ),
+    ("so/oxy/bloom/ui/Share.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Share.kt")),
+    ("so/oxy/bloom/ui/Paging.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Paging.kt")),
+    (
+        "so/oxy/bloom/ui/Modifiers.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/Modifiers.kt"),
+    ),
+    ("so/oxy/bloom/ui/Back.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Back.kt")),
+    (
+        "so/oxy/bloom/ui/Navigator.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/Navigator.kt"),
+    ),
+    ("so/oxy/bloom/ui/Slot.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Slot.kt")),
+    (
+        "so/oxy/bloom/ui/ScreenFocus.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/ScreenFocus.kt"),
+    ),
+    ("so/oxy/bloom/ui/Image.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Image.kt")),
+    (
+        "so/oxy/bloom/ui/ImageSources.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/ImageSources.kt"),
+    ),
+    ("so/oxy/bloom/ui/Async.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Async.kt")),
+    ("so/oxy/bloom/ui/Position.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Position.kt")),
+    ("so/oxy/bloom/ui/Icons.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Icons.kt")),
+    (
+        "so/oxy/bloom/ui/TrustBadge.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/TrustBadge.kt"),
+    ),
+    ("so/oxy/bloom/ui/Material.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Material.kt")),
+    (
+        "so/oxy/bloom/ui/AvatarGroup.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/AvatarGroup.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/ProgressiveTopToolbar.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/ProgressiveTopToolbar.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/ProgressiveEdgeRamp.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/ProgressiveEdgeRamp.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/AiChatShell.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/AiChatShell.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/AnchoredMenu.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/AnchoredMenu.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/GlassMenu.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/GlassMenu.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/SuggestionStack.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/SuggestionStack.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/SuggestionStackMotion.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/SuggestionStackMotion.kt"),
+    ),
+    ("so/oxy/bloom/ui/Chrome.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Chrome.kt")),
+    (
+        "so/oxy/bloom/ui/DefaultAvatar.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/DefaultAvatar.kt"),
+    ),
+    ("so/oxy/bloom/ui/BloomRef.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/BloomRef.kt")),
+    ("so/oxy/bloom/color/Hct.kt", include_str!("../../../../runtime/android/so/oxy/bloom/color/Hct.kt")),
+];
+
+/// The runtime's externs of a standard library module that names that module's own types
+/// (`HTTPReply`, `HTTPError`): written only for a program that compiles the module (`--std HTTP`).
+const STD_RUNTIME: &[(&str, &str, &str)] = &[
+    (
+        "HTTP",
+        "so/oxy/bloom/std/HttpExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/HttpExterns.kt"),
+    ),
+    // WebSocket.bloom's connection: OkHttp's WebSocket (its dependency is written into the app's build file).
+    (
+        "WebSocket",
+        "so/oxy/bloom/std/WebSocketExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/WebSocketExterns.kt"),
+    ),
+    // Permissions.bloom, Media.bloom and Camera.bloom: what the activity is asked for (`BloomResults`, registered by the
+    // generated `MainActivity`) and the externs over it. CameraX is a dependency of an app that uses the camera only.
+    (
+        "Permissions",
+        "so/oxy/bloom/std/BloomResults.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/BloomResults.kt"),
+    ),
+    (
+        "Permissions",
+        "so/oxy/bloom/std/PermissionsExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/PermissionsExterns.kt"),
+    ),
+    (
+        "Documents",
+        "so/oxy/bloom/std/BloomResults.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/BloomResults.kt"),
+    ),
+    (
+        "Documents",
+        "so/oxy/bloom/std/DocumentsExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/DocumentsExterns.kt"),
+    ),
+    (
+        "Media",
+        "so/oxy/bloom/std/BloomResults.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/BloomResults.kt"),
+    ),
+    (
+        "Media",
+        "so/oxy/bloom/std/MediaExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/MediaExterns.kt"),
+    ),
+    (
+        "Camera",
+        "so/oxy/bloom/std/BloomResults.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/BloomResults.kt"),
+    ),
+    (
+        "Camera",
+        "so/oxy/bloom/std/CameraExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/CameraExterns.kt"),
+    ),
+    // Audio.bloom: the microphone (`MediaRecorder`), asked for through the same activity results.
+    (
+        "Audio",
+        "so/oxy/bloom/std/BloomResults.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/BloomResults.kt"),
+    ),
+    (
+        "Audio",
+        "so/oxy/bloom/std/AudioExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/AudioExterns.kt"),
+    ),
+    // Dialogs.bloom's: the host's dialogs (`bloomDialogs`), which the app's host installs.
+    (
+        "Dialogs",
+        "so/oxy/bloom/std/DialogsExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/DialogsExterns.kt"),
+    ),
+    // The host's side: the requests a program awaits (no Compose) and `DialogHost`, which the
+    // generated activity places at the app's root and which draws them.
+    (
+        "Dialogs",
+        "so/oxy/bloom/std/DialogQueue.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/DialogQueue.kt"),
+    ),
+    (
+        "Dialogs",
+        "so/oxy/bloom/ui/DialogHost.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/DialogHost.kt"),
+    ),
+    (
+        "Logger",
+        "so/oxy/bloom/std/LoggerExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/LoggerExterns.kt"),
+    ),
+    // Storage.bloom's stores: Bloom's own storage module's (`BloomStorage`, the files a React Native
+    // build links as its TurboModule), with the externs over them. An island never compiles Storage
+    // (`bloomc`'s islands take `JSON,Core`), so the module's classes are in an app once.
+    (
+        "Storage",
+        "so/oxy/bloom/storage/Stores.kt",
+        include_str!("../../../../stdlib/Bloom/Native/BloomStorage/android/so/oxy/bloom/storage/Stores.kt"),
+    ),
+    (
+        "Storage",
+        "so/oxy/bloom/storage/Databases.kt",
+        include_str!(
+            "../../../../stdlib/Bloom/Native/BloomStorage/android/so/oxy/bloom/storage/Databases.kt"
+        ),
+    ),
+    (
+        "Storage",
+        "so/oxy/bloom/std/StorageExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/StorageExterns.kt"),
+    ),
+    // Illustration.bloom's `IllustrationView`: the tree drawn on a Compose Canvas, its colours
+    // blended towards the theme's roles (IllustrationBlend.kt, Compose-free for the JVM programs).
+    (
+        "Illustration",
+        "so/oxy/bloom/std/IllustrationExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/IllustrationExterns.kt"),
+    ),
+    (
+        "Illustration",
+        "so/oxy/bloom/std/IllustrationBlend.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/IllustrationBlend.kt"),
+    ),
+    // Pasteboard.bloom's `Pasteboard.general`: the system's ClipboardManager, as text.
+    // Bundle.bloom's: the version and build the manifest holds (`App(version:, build:)`).
+    (
+        "Bundle",
+        "so/oxy/bloom/std/BundleExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/BundleExterns.kt"),
+    ),
+    // Viewport.bloom's: the window's size class (600 dp and up is regular).
+    (
+        "Viewport",
+        "so/oxy/bloom/std/ViewportExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/ViewportExterns.kt"),
+    ),
+    // ColorPresets.bloom's: the theme's preset lists and the token a persisted name stands for.
+    (
+        "ColorPresets",
+        "so/oxy/bloom/std/ColorPresetExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/ColorPresetExterns.kt"),
+    ),
+    // AppLifecycle.bloom's: the app is in front while one of its activities is started.
+    (
+        "AppLifecycle",
+        "so/oxy/bloom/std/AppLifecycleExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/AppLifecycleExterns.kt"),
+    ),
+    // Browser.bloom's: a URL in a Custom Tab; no popups.
+    (
+        "Browser",
+        "so/oxy/bloom/std/BrowserExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/BrowserExterns.kt"),
+    ),
+    // SecureRandom.bloom's generator: java.security.SecureRandom.
+    (
+        "SecureRandom",
+        "so/oxy/bloom/std/SecureRandomExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/SecureRandomExterns.kt"),
+    ),
+    (
+        "Pasteboard",
+        "so/oxy/bloom/std/PasteboardExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/PasteboardExterns.kt"),
+    ),
+    // Data.bloom's runtime: the data layer (bloom-data's port) and the externs over it.
+    (
+        "Data",
+        "so/oxy/bloom/data/Environment.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/data/Environment.kt"),
+    ),
+    (
+        "Data",
+        "so/oxy/bloom/data/Query.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/data/Query.kt"),
+    ),
+    (
+        "Data",
+        "so/oxy/bloom/data/QueryObserver.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/data/QueryObserver.kt"),
+    ),
+    (
+        "Data",
+        "so/oxy/bloom/data/Values.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/data/Values.kt"),
+    ),
+    (
+        "Data",
+        "so/oxy/bloom/data/Store.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/data/Store.kt"),
+    ),
+    (
+        "Data",
+        "so/oxy/bloom/data/Entity.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/data/Entity.kt"),
+    ),
+    (
+        "Data",
+        "so/oxy/bloom/data/Action.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/data/Action.kt"),
+    ),
+    (
+        "Data",
+        "so/oxy/bloom/data/Source.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/data/Source.kt"),
+    ),
+    (
+        "Data",
+        "so/oxy/bloom/data/Realtime.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/data/Realtime.kt"),
+    ),
+    (
+        "Data",
+        "so/oxy/bloom/std/DataExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/DataExterns.kt"),
+    ),
+    (
+        "Regex",
+        "so/oxy/bloom/std/RegexExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/RegexExterns.kt"),
+    ),
+];
+
+/// The lens engine the runtime's material draws through (Bloom's `android/lens-engine`, free of
+/// React Native): written beside the runtime, and replaced by the engine's own Gradle project
+/// (`:oxy.so-bloom-lens-engine`) when an app links Bloom's Android library (`bloom build`'s
+/// `:bloom-islands`), so its classes are in the app once.
+pub const ENGINE_PACKAGE: &str = "so/oxy/bloom/glassmenu";
+const ENGINE: &[(&str, &str)] = &[
+    (
+        "so/oxy/bloom/glassmenu/motion/GlassMotion.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/motion/GlassMotion.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/motion/GlassMorphTuning.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/motion/GlassMorphTuning.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/motion/GlassMorphFrame.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/motion/GlassMorphFrame.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/presentation/MatchedSheetMotion.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/presentation/MatchedSheetMotion.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/presentation/GlassMatchedSheetView.kt",
+        include_str!(
+            "../../../../runtime/android/so/oxy/bloom/glassmenu/presentation/GlassMatchedSheetView.kt"
+        ),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/backdrop/GlassBackdrop.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/backdrop/GlassBackdrop.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/backdrop/GlassLens.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/backdrop/GlassLens.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/chrome/StaticGlassCache.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/chrome/StaticGlassCache.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/field/GlassFieldTexture.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/field/GlassFieldTexture.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/field/GlassGaussianField.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/field/GlassGaussianField.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/field/GlassShapes.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/field/GlassShapes.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/field/RoundedField.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/field/RoundedField.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/field/RoundedUnion.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/field/RoundedUnion.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/motion/GlassJelly.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/motion/GlassJelly.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/motion/GlassSpring.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/motion/GlassSpring.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/overlay/GlassMenuOverlay.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/overlay/GlassMenuOverlay.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/overlay/GlassMenuSession.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/overlay/GlassMenuSession.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/overlay/GlassSubmenuLayer.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/overlay/GlassSubmenuLayer.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/overlay/GlassDevGuard.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/overlay/GlassDevGuard.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/overlay/GlassScrub.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/overlay/GlassScrub.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/overlay/WindowAnchorBounds.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/overlay/WindowAnchorBounds.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/content/GlassMenuContent.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/content/GlassMenuContent.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/content/GlassRow.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/content/GlassRow.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/content/GlassIcons.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/content/GlassIcons.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/content/GlassHostHooks.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/content/GlassHostHooks.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/motion/GlassGroup.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/motion/GlassGroup.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/records/GlassMenuItem.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/records/GlassMenuItem.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/records/GlassMenuLook.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/records/GlassMenuLook.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/GlassMenuAnchorFrame.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/GlassMenuAnchorFrame.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/GlassMenuAnchorCore.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/GlassMenuAnchorCore.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/records/GlassMember.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/records/GlassMember.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/backdrop/SiblingLensBackdrop.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/backdrop/SiblingLensBackdrop.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/overlay/GlassFeedback.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/overlay/GlassFeedback.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/records/GlassAbsorbRecord.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/records/GlassAbsorbRecord.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/records/GlassMenuConfigRecord.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/records/GlassMenuConfigRecord.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/records/GlassShrinkRecord.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/records/GlassShrinkRecord.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/records/GlassTriggerConfigRecord.kt",
+        include_str!(
+            "../../../../runtime/android/so/oxy/bloom/glassmenu/records/GlassTriggerConfigRecord.kt"
+        ),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/render/GlassRecipe.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/render/GlassRecipe.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/backdrop/ReadingEdges.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/backdrop/ReadingEdges.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/render/GlassRenderer.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/render/GlassRenderer.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/render/GlassShaders.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/render/GlassShaders.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/render/GlassStill.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/render/GlassStill.kt"),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/render/GlassSurfaceState.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/render/GlassSurfaceState.kt"),
+    ),
+];
+
+/// The versions the project builds with: React Native 0.88's AGP, and Compose and Kotlin
+/// releases past the 7-day supply-chain quarantine.
+const AGP: &str = "9.2.1";
+const KOTLIN: &str = "2.2.10";
+const COMPOSE: &str = "1.12.1";
+const ACTIVITY: &str = "1.11.0";
+const PROFILEINSTALLER: &str = "1.4.0";
+const COROUTINES: &str = "1.10.2";
+/// Media3, the version expo-video ships (one ExoPlayer in an app that has both).
+const MEDIA3: &str = "1.9.1";
+/// OkHttp, which `WebSocket` is over (`WebSocketExterns.kt`): in an app that compiles the module only.
+const OKHTTP: &str = "4.12.0";
+/// CameraX and the EXIF reader its photos are turned upright by (`CameraExterns.kt`): in an app that compiles `Camera` only.
+const CAMERAX: &str = "1.4.2";
+const EXIFINTERFACE: &str = "1.3.7";
+
+/// The Kotlin runtime's sources, as files under a source root (`so/oxy/bloom/ui/Views.kt`).
+/// Bloom's colour engine, written once in Bloom (`runtime/theme-engine`) and emitted by this
+/// backend (`scripts/emit-runtime.sh`), with the standard library's `Math` and `Core` it calls: the theme of
+/// a seed on the device, with the code the TypeScript goldens hold (`tests/theme_engine.rs` keeps
+/// this copy fresh).
+pub const THEME_ENGINE: &[(&str, &str)] = &[
+    ("so/oxy/bloom/std/Math.kt", include_str!("../../../../runtime/android/so/oxy/bloom/std/Math.kt")),
+    ("so/oxy/bloom/std/Core.kt", include_str!("../../../../runtime/android/so/oxy/bloom/std/Core.kt")),
+    (
+        "bloom/bloomthemeengine/colorengine/Cam16.kt",
+        include_str!("../../../../runtime/android/bloom/bloomthemeengine/colorengine/Cam16.kt"),
+    ),
+    (
+        "bloom/bloomthemeengine/colorengine/ColorPolicy.kt",
+        include_str!("../../../../runtime/android/bloom/bloomthemeengine/colorengine/ColorPolicy.kt"),
+    ),
+    (
+        "bloom/bloomthemeengine/colorengine/ColorRole.kt",
+        include_str!("../../../../runtime/android/bloom/bloomthemeengine/colorengine/ColorRole.kt"),
+    ),
+    (
+        "bloom/bloomthemeengine/colorengine/ColorRoles.kt",
+        include_str!("../../../../runtime/android/bloom/bloomthemeengine/colorengine/ColorRoles.kt"),
+    ),
+    (
+        "bloom/bloomthemeengine/colorengine/ColorUtils.kt",
+        include_str!("../../../../runtime/android/bloom/bloomthemeengine/colorengine/ColorUtils.kt"),
+    ),
+    (
+        "bloom/bloomthemeengine/colorengine/Contrast.kt",
+        include_str!("../../../../runtime/android/bloom/bloomthemeengine/colorengine/Contrast.kt"),
+    ),
+    (
+        "bloom/bloomthemeengine/colorengine/DynamicScheme.kt",
+        include_str!("../../../../runtime/android/bloom/bloomthemeengine/colorengine/DynamicScheme.kt"),
+    ),
+    (
+        "bloom/bloomthemeengine/colorengine/GenerateRoleColors.kt",
+        include_str!("../../../../runtime/android/bloom/bloomthemeengine/colorengine/GenerateRoleColors.kt"),
+    ),
+    (
+        "bloom/bloomthemeengine/colorengine/Hct.kt",
+        include_str!("../../../../runtime/android/bloom/bloomthemeengine/colorengine/Hct.kt"),
+    ),
+    (
+        "bloom/bloomthemeengine/colorengine/HctSolver.kt",
+        include_str!("../../../../runtime/android/bloom/bloomthemeengine/colorengine/HctSolver.kt"),
+    ),
+    (
+        "bloom/bloomthemeengine/colorengine/ImageSeed.kt",
+        include_str!("../../../../runtime/android/bloom/bloomthemeengine/colorengine/ImageSeed.kt"),
+    ),
+    (
+        "bloom/bloomthemeengine/colorengine/MathUtils.kt",
+        include_str!("../../../../runtime/android/bloom/bloomthemeengine/colorengine/MathUtils.kt"),
+    ),
+    (
+        "bloom/bloomthemeengine/colorengine/PresetLabels.generated.kt",
+        include_str!(
+            "../../../../runtime/android/bloom/bloomthemeengine/colorengine/PresetLabels.generated.kt"
+        ),
+    ),
+    (
+        "bloom/bloomthemeengine/colorengine/QuantizerWu.kt",
+        include_str!("../../../../runtime/android/bloom/bloomthemeengine/colorengine/QuantizerWu.kt"),
+    ),
+    (
+        "bloom/bloomthemeengine/colorengine/SchemeVariants.kt",
+        include_str!("../../../../runtime/android/bloom/bloomthemeengine/colorengine/SchemeVariants.kt"),
+    ),
+    (
+        "bloom/bloomthemeengine/colorengine/SeedTheme.kt",
+        include_str!("../../../../runtime/android/bloom/bloomthemeengine/colorengine/SeedTheme.kt"),
+    ),
+    (
+        "bloom/bloomthemeengine/colorengine/TonalPalette.kt",
+        include_str!("../../../../runtime/android/bloom/bloomthemeengine/colorengine/TonalPalette.kt"),
+    ),
+    (
+        "bloom/bloomthemeengine/colorengine/ViewingConditions.kt",
+        include_str!("../../../../runtime/android/bloom/bloomthemeengine/colorengine/ViewingConditions.kt"),
+    ),
+];
+
+/// The baked frames of the agent presets (`runtime/web/scripts/avatars/bake.ts`), by file name.
+const AVATAR_FRAMES: &[(&str, &[u8])] = &[
+    ("blue_beret.still.bav", include_bytes!("../../../../runtime/assets/avatars/blue_beret.still.bav")),
+    ("blue_beret.loops.bav", include_bytes!("../../../../runtime/assets/avatars/blue_beret.loops.bav")),
+    ("alfred.still.bav", include_bytes!("../../../../runtime/assets/avatars/alfred.still.bav")),
+    ("alfred.loops.bav", include_bytes!("../../../../runtime/assets/avatars/alfred.loops.bav")),
+    ("purple_heart.still.bav", include_bytes!("../../../../runtime/assets/avatars/purple_heart.still.bav")),
+    ("purple_heart.loops.bav", include_bytes!("../../../../runtime/assets/avatars/purple_heart.loops.bav")),
+    ("lime_frog.still.bav", include_bytes!("../../../../runtime/assets/avatars/lime_frog.still.bav")),
+    ("lime_frog.loops.bav", include_bytes!("../../../../runtime/assets/avatars/lime_frog.loops.bav")),
+    ("coral_monocle.still.bav", include_bytes!("../../../../runtime/assets/avatars/coral_monocle.still.bav")),
+    ("coral_monocle.loops.bav", include_bytes!("../../../../runtime/assets/avatars/coral_monocle.loops.bav")),
+    ("gus.still.bav", include_bytes!("../../../../runtime/assets/avatars/gus.still.bav")),
+    ("gus.loops.bav", include_bytes!("../../../../runtime/assets/avatars/gus.loops.bav")),
+    (
+        "blue_spectacles.still.bav",
+        include_bytes!("../../../../runtime/assets/avatars/blue_spectacles.still.bav"),
+    ),
+    (
+        "blue_spectacles.loops.bav",
+        include_bytes!("../../../../runtime/assets/avatars/blue_spectacles.loops.bav"),
+    ),
+    (
+        "lime_headphones.still.bav",
+        include_bytes!("../../../../runtime/assets/avatars/lime_headphones.still.bav"),
+    ),
+    (
+        "lime_headphones.loops.bav",
+        include_bytes!("../../../../runtime/assets/avatars/lime_headphones.loops.bav"),
+    ),
+    ("clippo.still.bav", include_bytes!("../../../../runtime/assets/avatars/clippo.still.bav")),
+    ("clippo.loops.bav", include_bytes!("../../../../runtime/assets/avatars/clippo.loops.bav")),
+];
+
+/// Whether the app's own sources draw a character (`AgentAvatar`, a gemie in an `AvatarGroup`, `AgentAvatarSelection`).
+fn uses_avatars(program: &Program) -> bool {
+    program
+        .modules
+        .iter()
+        .filter(|m| !m.std)
+        .flat_map(|m| &m.files)
+        .any(|f| f.source.contains("AgentAvatar") || f.source.contains("AvatarGroup"))
+}
+
+pub fn runtime_sources(program: &Program) -> Vec<crate::Emitted> {
+    RUNTIME
+        .iter()
+        .chain(ENGINE)
+        .chain(THEME_ENGINE)
+        .copied()
+        .chain(std_runtime(program))
+        .map(|(path, text)| crate::Emitted { path: path.into(), text: (*text).to_string() })
+        .collect()
+}
+
+/// The standard library modules' externs `program` compiles (`STD_RUNTIME`).
+fn std_runtime(program: &Program) -> impl Iterator<Item = (&'static str, &'static str)> + '_ {
+    STD_RUNTIME
+        .iter()
+        .filter(|(module, _, _)| compiles_std(program, module))
+        .map(|(_, path, text)| (*path, *text))
+}
+
+/// Whether the Android runtime has Kotlin for the standard library's `module` (`Storage`'s stores
+/// and externs): an app that imports it links it. A module without (`Navigation`, whose names are
+/// the runtime's own stack) is not compiled from its `.bloom`.
+pub fn links_std(module: &str) -> bool {
+    STD_RUNTIME.iter().any(|(name, _, _)| *name == module) || LINKED_BY_THE_BASE_RUNTIME.contains(&module)
+}
+
+/// The modules whose Kotlin is the base runtime's (`RUNTIME`, written for every app): `Concurrency`'s
+/// `Task`, `TaskGroup`, `AsyncStream` and `sleep(for:cancellation:)` are written in Bloom over the
+/// runtime's `TaskHandle` and `Channel` (`ConcurrencyExterns.kt`), so the module is compiled into an app
+/// that imports it, as `Storage` is, with no file of its own to add. `Validation` is Bloom through and
+/// through (no `extern` of its own): a `Validatable` struct's derived checks call it. `QRCode` is Bloom through and
+/// through too (the encoder and `QRCodeView`).
+const LINKED_BY_THE_BASE_RUNTIME: &[&str] = &["Concurrency", "Validation", "QRCode"];
+
+/// Whether `program` compiles the standard library's `module` (`Dialogs`).
+fn compiles_std(program: &Program, module: &str) -> bool {
+    // The standard library is one module (`Bloom`), its files named after its modules (#1266).
+    program.modules.iter().any(|m| {
+        m.std
+            && m.files.iter().any(|f| std::path::Path::new(&f.path).file_stem().is_some_and(|s| s == module))
+    })
+}
+
+fn write(path: &Path, text: &str) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The module whose `App` view is the activity's content: the app target, by convention the
+/// module named like the package.
+fn app_module(program: &Program) -> String {
+    program
+        .modules
+        .iter()
+        .find(|m| m.name == program.name)
+        .or_else(|| program.modules.iter().find(|m| m.files.iter().any(|f| f.source.contains("struct App:"))))
+        .map(|m| m.name.clone())
+        .unwrap_or_else(|| program.name.clone())
+}
+
+/// Text for an XML attribute or element.
+fn xml(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "\\'")
+}
+
+/// Java's reserved words: a segment of an application ID that is one (`org.mention.app.native`)
+/// cannot name a package, so the namespace (the code's package and `R`'s) takes it with a `_`.
+const JAVA_RESERVED: &[&str] = &[
+    "abstract",
+    "assert",
+    "boolean",
+    "break",
+    "byte",
+    "case",
+    "catch",
+    "char",
+    "class",
+    "const",
+    "continue",
+    "default",
+    "do",
+    "double",
+    "else",
+    "enum",
+    "extends",
+    "final",
+    "finally",
+    "float",
+    "for",
+    "goto",
+    "if",
+    "implements",
+    "import",
+    "instanceof",
+    "int",
+    "interface",
+    "long",
+    "native",
+    "new",
+    "package",
+    "private",
+    "protected",
+    "public",
+    "return",
+    "short",
+    "static",
+    "strictfp",
+    "super",
+    "switch",
+    "synchronized",
+    "this",
+    "throw",
+    "throws",
+    "transient",
+    "try",
+    "void",
+    "volatile",
+    "while",
+    "true",
+    "false",
+    "null",
+];
+
+/// The code's namespace for application ID `id`: the ID, each reserved segment with a `_`.
+pub fn namespace_of(id: &str) -> String {
+    id.split('.')
+        .map(|s| if JAVA_RESERVED.contains(&s) { format!("{s}_") } else { s.to_string() })
+        .collect::<Vec<_>>()
+        .join(".")
+}
+
+pub fn write_project(dir: &Path, program: &Program, id: &str) -> Result<(), String> {
+    project(dir, program, id, 26, true)
+}
+
+/// A distributable app uses the package's minimum SDK and the developer's release signing identity.
+pub fn write_app_project(dir: &Path, program: &Program, id: &str, minimum_sdk: u32) -> Result<(), String> {
+    project(dir, program, id, minimum_sdk.max(26), false)
+}
+
+fn project(dir: &Path, program: &Program, id: &str, minimum_sdk: u32, benchmark: bool) -> Result<(), String> {
+    let release_signing = if benchmark {
+        "signingConfig = signingConfigs.getByName(\"debug\")"
+    } else {
+        "signingConfig = signingConfigs.findByName(\"bloomRelease\")"
+    };
+    let signing_configs = if benchmark {
+        ""
+    } else {
+        r#"  signingConfigs {
+    System.getenv("BLOOM_ANDROID_KEYSTORE")?.let { store ->
+      create("bloomRelease") {
+        storeFile = file(store)
+        storePassword = requireNotNull(System.getenv("BLOOM_ANDROID_KEYSTORE_PASSWORD"))
+        keyAlias = System.getenv("BLOOM_ANDROID_KEY_ALIAS") ?: "upload"
+        keyPassword = System.getenv("BLOOM_ANDROID_KEY_PASSWORD") ?: storePassword
+      }
+    }
+  }
+"#
+    };
+
+    let (abi_properties, bundle_abis, split_apks) = if benchmark {
+        ("", "", "")
+    } else {
+        (
+            r#"val bloomAbis = providers.gradleProperty("bloomArchitectures").orNull?.split(",").orEmpty()
+val bloomSplitApks = providers.gradleProperty("bloomAbiSplits").orNull == "true"
+
+"#,
+            r#"    if (!bloomSplitApks && bloomAbis.isNotEmpty()) { ndk { abiFilters += bloomAbis } }
+"#,
+            r#"  splits {
+    abi {
+      isEnable = bloomSplitApks
+      reset()
+      if (bloomAbis.isNotEmpty()) include(*bloomAbis.toTypedArray())
+      isUniversalApk = false
+    }
+  }
+"#,
+        )
+    };
+    let namespace = namespace_of(id);
+    // `Package.bloom`'s `app: App(…)`: the name under the icon, the version, the icon.
+    let app = &program.app;
+    let label = app.display_name.clone().unwrap_or_else(|| program.name.clone());
+    let version_code = app.build.unwrap_or(1);
+    let version_name = app.version.clone().unwrap_or_else(|| "1.0.0".into());
+    let header = "// Generated by bloom-native --target kotlin-compose. Do not edit.\n";
+    let mut std_dependencies = String::new();
+    if compiles_std(program, "WebSocket") {
+        std_dependencies.push_str(&format!("  implementation(\"com.squareup.okhttp3:okhttp:{OKHTTP}\")\n"));
+    }
+    if compiles_std(program, "Camera") {
+        for artifact in ["camera-core", "camera-camera2", "camera-lifecycle", "camera-view"] {
+            std_dependencies
+                .push_str(&format!("  implementation(\"androidx.camera:{artifact}:{CAMERAX}\")\n"));
+        }
+        std_dependencies.push_str(&format!(
+            "  implementation(\"androidx.exifinterface:exifinterface:{EXIFINTERFACE}\")\n"
+        ));
+    }
+    write(
+        &dir.join("settings.gradle.kts"),
+        &format!(
+            "{header}pluginManagement {{\n  repositories {{\n    google()\n    mavenCentral()\n    gradlePluginPortal()\n  }}\n}}\n\ndependencyResolutionManagement {{\n  repositories {{\n    google()\n    mavenCentral()\n  }}\n}}\n\nrootProject.name = \"{}Compose\"\ninclude(\":app\")\n",
+            program.name
+        ),
+    )?;
+    write(
+        &dir.join("build.gradle.kts"),
+        &format!(
+            "{header}plugins {{\n  id(\"com.android.application\") version \"{AGP}\" apply false\n  id(\"org.jetbrains.kotlin.android\") version \"{KOTLIN}\" apply false\n  id(\"org.jetbrains.kotlin.plugin.compose\") version \"{KOTLIN}\" apply false\n}}\n"
+        ),
+    )?;
+    write(
+        &dir.join("gradle.properties"),
+        "org.gradle.jvmargs=-Xmx3072m\nandroid.useAndroidX=true\nandroid.builtInKotlin=false\nandroid.newDsl=false\nkotlin.code.style=official\n",
+    )?;
+    write(
+        &dir.join("gradle/wrapper/gradle-wrapper.properties"),
+        "distributionBase=GRADLE_USER_HOME\ndistributionPath=wrapper/dists\ndistributionUrl=https\\://services.gradle.org/distributions/gradle-9.4.1-bin.zip\nzipStoreBase=GRADLE_USER_HOME\nzipStorePath=wrapper/dists\n",
+    )?;
+    write(
+        &dir.join("app/build.gradle.kts"),
+        &format!(
+            r#"{header}plugins {{
+  id("com.android.application")
+  id("org.jetbrains.kotlin.android")
+  id("org.jetbrains.kotlin.plugin.compose")
+}}
+
+{abi_properties}android {{
+  namespace = "{namespace}"
+  compileSdk = 37
+  defaultConfig {{
+    applicationId = "{id}"
+    minSdk = {minimum_sdk}
+    targetSdk = 36
+    versionCode = {version_code}
+    versionName = "{version_name}"
+{bundle_abis}  }}
+{split_apks}{signing_configs}  buildTypes {{
+    // A development build is its own app beside the release one: `<id>.dev` (Oxy's convention, `org.mention.app.dev`),
+    // so both install on one device and a development build never replaces the store's.
+    debug {{
+      applicationIdSuffix = ".dev"
+    }}
+    release {{
+      isMinifyEnabled = true
+      isShrinkResources = true
+      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+      {release_signing}
+    }}
+  }}
+  compileOptions {{
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+  }}
+  buildFeatures {{ compose = true }}
+  packaging {{ resources {{ excludes += "/META-INF/{{AL2.0,LGPL2.1}}" }} }}
+}}
+
+kotlin {{
+  compilerOptions {{ jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }}
+}}
+
+dependencies {{
+  implementation("androidx.activity:activity-compose:{ACTIVITY}")
+  implementation("androidx.customview:customview:1.1.0")
+  implementation("androidx.compose.runtime:runtime:{COMPOSE}")
+  implementation("androidx.compose.ui:ui:{COMPOSE}")
+  implementation("androidx.compose.foundation:foundation:{COMPOSE}")
+  implementation("androidx.profileinstaller:profileinstaller:{PROFILEINSTALLER}")
+  implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:{COROUTINES}")
+  implementation("androidx.media3:media3-exoplayer:{MEDIA3}")
+  implementation("androidx.media3:media3-exoplayer-hls:{MEDIA3}")
+{std_dependencies}}}
+"#
+        ),
+    )?;
+    // Deep links: the app's URL schemes (`mention://p/42`) and, verified, its web hosts' `https`
+    // addresses (`App(links:)`, Android App Links), each opening the route its path names.
+    let schemes =
+        if app.schemes.is_empty() { vec![program.name.to_lowercase()] } else { app.schemes.clone() };
+    let mut links = String::new();
+    for scheme in &schemes {
+        let _ = std::fmt::Write::write_fmt(
+            &mut links,
+            format_args!(
+                "      <intent-filter>\n        <action android:name=\"android.intent.action.VIEW\" />\n        <category android:name=\"android.intent.category.DEFAULT\" />\n        <category android:name=\"android.intent.category.BROWSABLE\" />\n        <data android:scheme=\"{}\" />\n      </intent-filter>\n",
+                xml(scheme)
+            ),
+        );
+    }
+    if !app.links.is_empty() {
+        links.push_str("      <intent-filter android:autoVerify=\"true\">\n        <action android:name=\"android.intent.action.VIEW\" />\n        <category android:name=\"android.intent.category.DEFAULT\" />\n        <category android:name=\"android.intent.category.BROWSABLE\" />\n        <data android:scheme=\"https\" />\n");
+        for host in &app.links {
+            let _ = std::fmt::Write::write_fmt(
+                &mut links,
+                format_args!("        <data android:host=\"{}\" />\n", xml(host)),
+            );
+        }
+        links.push_str("      </intent-filter>\n");
+    }
+    // `App(permissions:, declaredPermissions:, queries:)`: what the app asks for, what it defines for
+    // the apps of its signer, and the packages and providers it can see.
+    let declared = app.android_declared_permissions();
+    // An app that uses the camera declares it (and that a device without one still installs it).
+    let camera = compiles_std(program, "Camera");
+    let mut base = vec!["android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"];
+    if camera {
+        base.push("android.permission.CAMERA");
+    }
+    // An app that records the microphone declares it, and that a device without one still installs it.
+    let microphone = compiles_std(program, "Audio");
+    if microphone {
+        base.push("android.permission.RECORD_AUDIO");
+    }
+    let mut uses = bloom_lang::package::android_uses_permissions(&base, &app.permissions);
+    if camera {
+        uses.push_str(
+            "  <uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />\n",
+        );
+    }
+    if microphone {
+        uses.push_str(
+            "  <uses-feature android:name=\"android.hardware.microphone\" android:required=\"false\" />\n",
+        );
+    }
+    let queries = app.android_queries();
+    write(
+        &dir.join("app/src/main/AndroidManifest.xml"),
+        &format!(
+            r#"<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated by bloom-native (target kotlin-compose). Do not edit. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+{declared}{uses}{queries}  <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="false" android:supportsRtl="true" android:theme="@style/AppTheme" android:enableOnBackInvokedCallback="true">
+    <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode|smallestScreenSize" android:windowSoftInputMode="adjustResize">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+{links}    </activity>
+    <!-- BloomPlatform.context, set as the app starts (so/oxy/bloom/std/Platform.kt). -->
+    <provider android:name="so.oxy.bloom.std.BloomPlatformInit" android:authorities="${{applicationId}}.bloom-platform" android:exported="false" />
+  </application>
+</manifest>
+"#
+        ),
+    )?;
+    write(
+        &dir.join("app/src/main/res/values/strings.xml"),
+        &format!("<resources>\n  <string name=\"app_name\">{}</string>\n</resources>\n", xml(&label)),
+    )?;
+    // The launcher icon, as every Android build of the app writes it (`adaptiveIcon:`, `icon:`,
+    // else Bloom's own).
+    bloom_android_res::write_android_resources(
+        &app.android_launcher_icon(&program.root),
+        &program.root,
+        &dir.join("app/src/main/res"),
+    )?;
+    write(
+        &dir.join("app/src/main/res/values/styles.xml"),
+        "<resources>\n  <style name=\"AppTheme\" parent=\"android:Theme.Material.Light.NoActionBar\">\n    <item name=\"android:windowBackground\">@android:color/white</item>\n  </style>\n</resources>\n",
+    )?;
+    // The package's string catalogs, in the app's assets, registered before the first frame (as
+    // `bloom build` registers them on TypeScript; the runtime's LocalizationExterns.kt is in every
+    // build).
+    let catalogs_dir = dir.join("app/src/main/assets/bloom/localizable");
+    let _ = std::fs::remove_dir_all(&catalogs_dir);
+    let mut register_catalogs = "";
+    {
+        // `Resources/Localizable/<locale>.json`, or `locales/<lang>.json` converted (ADR 0012).
+        let files = bloom_lang::i18n::catalog_files(&program.root);
+        for file in &files {
+            write(&catalogs_dir.join(format!("{}.json", file.locale)), &file.text)?;
+        }
+        if !files.is_empty() {
+            register_catalogs = "    so.oxy.bloom.std.registerBundledCatalogs(assets)\n";
+        }
+    }
+    // The characters' frames (`AgentAvatar`, `AvatarGroup` of gemies, `AgentAvatarSelection`) are the app's assets
+    // (`bloom/avatars/<preset>.{still,loops}.bav`), packed only into an app that draws one: about 3 MiB, deflated.
+    let avatars_dir = dir.join("app/src/main/assets/bloom/avatars");
+    let _ = std::fs::remove_dir_all(&avatars_dir);
+    if uses_avatars(program) {
+        for (name, bytes) in AVATAR_FRAMES {
+            std::fs::create_dir_all(&avatars_dir).map_err(|e| format!("{}: {e}", avatars_dir.display()))?;
+            std::fs::write(avatars_dir.join(name), bytes)
+                .map_err(|e| format!("{}: {e}", avatars_dir.display()))?;
+        }
+    }
+    // The files the app packs (`App(fonts:, resources:)`), in its assets: the runtime reads Bloom's faces from
+    // `fonts/` by file name, and an `Image("name")` finds `resources/name.<ext>`.
+    for (folder, files) in [("fonts", &app.fonts), ("resources", &app.resources)] {
+        let target = dir.join("app/src/main/assets").join(folder);
+        let _ = std::fs::remove_dir_all(&target);
+        for file in files {
+            let from = program.root.join(file);
+            let bytes = std::fs::read(&from).map_err(|e| format!("`App({folder}:)` names {file}: {e}"))?;
+            let name = from.file_name().unwrap_or_default();
+            std::fs::create_dir_all(&target).map_err(|e| format!("{}: {e}", target.display()))?;
+            std::fs::write(target.join(name), bytes).map_err(|e| format!("{}: {e}", target.display()))?;
+        }
+    }
+    // What the activity is asked for (a permission, a picker) is registered as it is created.
+    let register_results = if ["Permissions", "Media", "Camera", "Documents", "Audio"]
+        .iter()
+        .any(|m| compiles_std(program, m))
+    {
+        "    so.oxy.bloom.std.BloomResults.register(this)\n"
+    } else {
+        ""
+    };
+    // Application-owned. A --runtime/--library island inherits this from its host.
+    write(
+        &dir.join("app/src/main/res/raw/bloom_connection_messages.json"),
+        include_str!("../../../../runtime/assets/connection-messages.json"),
+    )?;
+    write(
+        &dir.join("app/src/main/kotlin/so/oxy/bloom/ui/ConnectionFrame.kt"),
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/ConnectionFrame.kt"),
+    )?;
+    let app_package = crate::kotlin::package_of(&program.name, &app_module(program));
+    // A program that awaits `confirm`/`alert` has the host's dialogs at its root.
+    let root = if compiles_std(program, "Dialogs") { "App(); so.oxy.bloom.ui.DialogHost()" } else { "App()" };
+    let id_dir: std::path::PathBuf = namespace.split('.').collect();
+    write(
+        &dir.join("app/src/main/kotlin").join(id_dir).join("MainActivity.kt"),
+        &format!(
+            "{header}package {namespace}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport androidx.compose.runtime.CompositionLocalProvider\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\nimport so.oxy.bloom.ui.LocalSystemBars\nimport so.oxy.bloom.ui.bloomSystemBars\nimport so.oxy.bloom.ui.ConnectionFrame\nimport so.oxy.bloom.ui.Navigation\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    so.oxy.bloom.std.bloomDevelopment = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0\n{register_catalogs}{register_results}    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    // A deep link that started the app opens its route as the stack starts.\n    if (savedInstanceState == null) intent?.data?.let {{ Navigation.open(it) }}\n    setContent {{\n      // The app's root view may set the scheme (`.colorScope`): the system bars follow it.\n      CompositionLocalProvider(LocalSystemBars provides this@MainActivity.bloomSystemBars()) {{\n        BloomThemeProvider {{ ConnectionFrame(R.raw.bloom_connection_messages) {{ {root}; so.oxy.bloom.ui.BloomToastStack() }} }}\n      }}\n    }}\n  }}\n\n  // A deep link while the app runs (`singleTask`): its route, over the screen in front.\n  override fun onNewIntent(intent: android.content.Intent) {{\n    super.onNewIntent(intent)\n    intent.data?.let {{ Navigation.open(it) }}\n  }}\n\n  // A key of a physical keyboard goes to the app's `.keyboardShortcut`s first; the views get what no shortcut used.\n  override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =\n    so.oxy.bloom.ui.BloomShortcuts.dispatch(this, event) || super.dispatchKeyEvent(event)\n}}\n"
+        ),
+    )?;
+    for (path, text) in RUNTIME.iter().chain(ENGINE).chain(THEME_ENGINE).copied().chain(std_runtime(program))
+    {
+        write(&dir.join("app/src/main/kotlin").join(path), text)?;
+    }
+    Ok(())
+}

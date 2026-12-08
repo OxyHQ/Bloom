@@ -9,31 +9,15 @@
       "!.worktrees",
       "!**/dist",
       "!**/coverage",
-      "!**/.expo",
-      "!**/.next",
-      "!**/drizzle/meta",
+      "!**/.bloom",
+      "!**/target",
       "!**/*.generated.*",
-      "!docs/audits",
-      "!src/agent-avatar/vector-assets",
-      "!packages/bloom-language/assets/avatar-vectors",
-      "!templates/agents/avatar-portraits.json",
-      "!src/**/index.web.ts",
-      "!src/design-tokens/theme.css",
-      "!src/design-tokens/tokens.json",
-      "!src/image/BloomImageViewNativeComponent.ts",
-      "!src/image/NativeBloomImage.ts",
-      "!src/phone-input/countries.ts",
-      "!src/phone-input/flags.ts",
-      "!src/icons/remix",
-      "!src/theme/__tests__/fixtures",
-      "!src/theme/__tests__/__fixtures__",
-      "!packages/bloom-language-compiler/crates/migrate/tests/fixtures",
-      "!src/agent-avatar/__tests__/artwork-golden.json",
-      "!src/lens/menu",
-      "!src/lens/chrome",
-      "!packages/tree-sitter-bloom/src",
-      "!packages/bloom-tmlanguage/bloom.tmLanguage.json",
-      "!packages/bloom-tmlanguage/index.js"
+      "!runtime/assets/avatar-vectors",
+      "!compiler/crates/migrate/tests/fixtures",
+      "!tools/tree-sitter-bloom/src",
+      "!tools/tmlanguage/bloom.tmLanguage.json",
+      "!tools/tmlanguage/index.js",
+      "!tools/codemod/language"
     ]
   },
   "formatter": {
@@ -98,15 +82,7 @@
         "noUnusedFunctionParameters": "warn",
         "noUnusedImports": "warn",
         "noUnusedVariables": "warn",
-        "noReactNativeRawText": "warn",
-        "useExhaustiveDependencies": {
-          "level": "warn",
-          "options": {
-            "hooks": [{ "name": "useThemeRecipe", "closureIndex": 0, "dependenciesIndex": 1 }]
-          }
-        },
-        "useHookAtTopLevel": "warn",
-        "useJsxKeyInIterable": "warn"
+        "useHookAtTopLevel": "warn"
       },
       "performance": {
         "noAccumulatingSpread": "warn"

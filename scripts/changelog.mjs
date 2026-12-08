@@ -60,10 +60,9 @@ const CHANGELOG = 'CHANGELOG.md';
 const VERSION_HEADING = /^## (\d+\.\d+\.\d+)\s*$/m;
 
 /**
- * The packages a fragment can name: Bloom itself and every published package
- * directly under packages/ (not a private one, not the compiler's platform
- * packages, which follow the compiler and keep no CHANGELOG). Name -> its
- * directory, relative to root.
+ * The packages a fragment can name: every published workspace of the root package.json (not a
+ * private one, not the compiler's platform packages, which follow the compiler and keep no
+ * CHANGELOG). Name -> its directory, relative to root.
  */
 export function changelogPackages(root) {
   const packages = new Map();
@@ -71,14 +70,25 @@ export function changelogPackages(root) {
     const manifest = join(root, dir, 'package.json');
     if (!existsSync(manifest)) return;
     const { name, private: isPrivate } = JSON.parse(readFileSync(manifest, 'utf8'));
-    if (!isPrivate) packages.set(name, dir);
+    if (!isPrivate && !dir.startsWith(join('compiler', 'npm'))) packages.set(name, dir);
   };
   add('.');
-  if (existsSync(join(root, 'packages')))
-    for (const entry of readdirSync(join(root, 'packages'), { withFileTypes: true }).sort((a, b) =>
+  const rootManifest = join(root, 'package.json');
+  // A root that declares no workspaces keeps its packages under packages/.
+  const workspaces = (existsSync(rootManifest) &&
+    JSON.parse(readFileSync(rootManifest, 'utf8')).workspaces) || ['packages/*'];
+  for (const pattern of workspaces.filter((w) => !w.startsWith('!')).sort()) {
+    if (!pattern.endsWith('/*')) {
+      add(pattern);
+      continue;
+    }
+    const parent = pattern.slice(0, -2);
+    if (!existsSync(join(root, parent))) continue;
+    for (const entry of readdirSync(join(root, parent), { withFileTypes: true }).sort((a, b) =>
       a.name.localeCompare(b.name),
     ))
-      if (entry.isDirectory()) add(join('packages', entry.name));
+      if (entry.isDirectory()) add(join(parent, entry.name));
+  }
   return packages;
 }
 

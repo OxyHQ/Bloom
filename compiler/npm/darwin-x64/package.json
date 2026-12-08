@@ -1,0 +1,34 @@
+{
+  "name": "@oxy.so/bloom-language-compiler-darwin-x64",
+  "version": "1.23.0",
+  "cpu": [
+    "x64"
+  ],
+  "main": "bloom-language-compiler.darwin-x64.node",
+  "files": [
+    "bloom-language-compiler.darwin-x64.node",
+    "bloomc.darwin-x64"
+  ],
+  "description": "The Bloom compiler and `bloom` CLI: builds .bloom applications for Android (Jetpack Compose) and the web (DOM). Its React target and adapters for existing hosts are the legacy runtime.",
+  "keywords": [
+    "bloom",
+    "bloom-language",
+    "bloomui",
+    "compiler",
+    "jetpack-compose",
+    "dom",
+    "oxy"
+  ],
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OxyHQ/Bloom.git",
+    "directory": "compiler"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "os": [
+    "darwin"
+  ]
+}

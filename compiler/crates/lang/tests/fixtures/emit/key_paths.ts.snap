@@ -1,0 +1,77 @@
+import { $signal, Button, Text, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+type $KeyPath<S, V> = { [K in keyof S]-?: S[K] extends V ? K : never }[keyof S] | readonly string[];
+function $keyPath<V>(value: unknown, key: string | readonly string[]): V {
+  if (typeof key === "string") return (value as Record<string, V>)[key] as V;
+  let at: unknown = value;
+  for (const k of key) at = at == null ? undefined : (at as Record<string, unknown>)[k];
+  return at as V;
+}
+function $keyPathSet<S>(value: S, key: string | readonly string[], next: unknown): S {
+  const path = typeof key === "string" ? [key] : key;
+  const set = (at: unknown, i: number): unknown => {
+    if (i === path.length) return next;
+    if (at == null) return at;
+    const k = path[i]!;
+    return { ...(at as object), [k]: set((at as Record<string, unknown>)[k], i + 1) };
+  };
+  return set(value, 0) as S;
+}
+
+export interface Prefs {
+  hideLikes: boolean;
+  hideReplies: boolean;
+  name: string;
+}
+
+export function read(p: Prefs, key: $KeyPath<Prefs, boolean>): boolean {
+return $keyPath<boolean>(p, key);
+}
+
+export function toggled(p: Prefs, key: $KeyPath<Prefs, boolean>): Prefs {
+let next = p;
+next = $keyPathSet(next, key, !($keyPath<boolean>(p, key)));
+return next;
+}
+
+export function both(p: Prefs): Prefs {
+return toggled(toggled(p, "hideLikes"), "hideReplies");
+}
+
+export function readWritable(p: Prefs, key: $KeyPath<Prefs, boolean>): boolean {
+return read(p, key);
+}
+
+export interface Counts {
+  likes: number;
+  title: string;
+  readonly id: "";
+}
+
+export function bumped(c: Counts, key: $KeyPath<Counts, number>): Counts {
+let next = c;
+next = $keyPathSet(next, key, $keyPath<number>(next, key) + (1));
+next = ({ ...next, ["title"]: next["title"] + ("!") } as typeof next);
+return next;
+}
+
+export function identity(c: Counts): string {
+return c.id;
+}
+
+export function PrivacyToggles(props: Record<string, never> = {}): Node {
+const [prefs, setPrefs] = $signal<Prefs>({ hideLikes: false, hideReplies: false, name: "" });
+const [counts, setCounts] = $signal<Counts>({ likes: 0, title: "", id: "" });
+const flip: (key: $KeyPath<Prefs, boolean>) => void = (key: $KeyPath<Prefs, boolean>): void => {
+setPrefs($keyPathSet(prefs(), key, !($keyPath<boolean>(prefs(), key))));
+};
+const bump: (key: $KeyPath<Counts, number>) => void = (key: $KeyPath<Counts, number>): void => {
+setCounts($keyPathSet(counts(), key, $keyPath<number>(counts(), key) + (2)));
+};
+const $view = m$onPress(Button(Text("Likes")), () => {
+flip("hideLikes");
+bump("likes");
+});
+return $view;
+}
+

@@ -1,0 +1,68 @@
+//! BloomUI's `Sidebar` (`ui/Sources/Sidebar`): a destination with an address (`SidebarNavItem.href`), in the docked panel and
+//! in the rail, and the logo's (`SidebarLogo.href`), are links on the DOM that say what a link says; one without an address is the button it was.
+
+use std::path::{Path, PathBuf};
+
+use bloom_lang::{Options, compile};
+
+const SIDEBAR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../ui/Sources/Sidebar");
+
+/// The Sidebar module as BloomUI declares it, copied into a package of its own (one for each file: the tests run side by side).
+fn package(file: &str) -> PathBuf {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom-sidebar").join(file);
+    let _ = std::fs::remove_dir_all(&root);
+    let module = root.join("Sources/Sidebar");
+    std::fs::create_dir_all(&module).unwrap();
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Bench\",\n  platforms: [.web],\n  targets: [\n    .module(\"Sidebar\"),\n  ]\n)\n",
+    )
+    .unwrap();
+    for file in std::fs::read_dir(SIDEBAR).unwrap() {
+        let file = file.unwrap().path();
+        std::fs::copy(&file, module.join(file.file_name().unwrap())).unwrap();
+    }
+    root
+}
+
+/// One file of the module compiled on a thread with a main thread's stack (the checker recurses deep on a long file).
+fn compiled(file: &str) -> bloom_lang::Output {
+    let path = package(file).join("Sources/Sidebar").join(file);
+    let source = std::fs::read_to_string(&path).unwrap();
+    let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(move || compile(&source, &path.to_string_lossy(), &options))
+        .unwrap()
+        .join()
+        .unwrap()
+}
+
+/// A row with an address is `m$link(row, address)` described by its label and state; without one it is the row, a button, so described.
+fn assert_row_is_a_link_or_a_button(code: &str) {
+    assert!(code.contains("m$link(row()"), "{code}");
+    assert!(code.contains("m$accessibilityState(m$label(m$link(row()"), "{code}");
+    assert!(code.contains("m$role(row(), \"button\")"), "{code}");
+}
+
+#[test]
+fn a_destination_with_an_address_is_a_link() {
+    let out = compiled("SidebarItem.bloom");
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert_row_is_a_link_or_a_button(&out.code);
+}
+
+#[test]
+fn a_rail_destination_with_an_address_is_a_link() {
+    let out = compiled("SidebarRail.bloom");
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert_row_is_a_link_or_a_button(&out.code);
+}
+
+#[test]
+fn the_logo_with_an_address_is_a_link() {
+    let out = compiled("SidebarLogoView.bloom");
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$label(m$link(mark()"), "{}", out.code);
+    assert!(out.code.contains("m$role(mark(), \"button\")"), "{}", out.code);
+}

@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# The shell's browser-level checks, for CI (a GitHub runner with Playwright's browser installed; never run on a person's machine): builds each check app with the compiler
+# and runs its check against the build. Usage, from the repository's root, with `bloom` built (BLOOM=path/to/bloom) and `playwright-core` installed under $BLOOM_CHECK_REQUIRE's folder:
+#   BLOOM=compiler/target/debug/bloom BLOOM_CHECK_REQUIRE=/tmp/pw/package.json ui/checks/run-ci.sh
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../../.." && pwd)
+bloom=$(cd "$(dirname "${BLOOM:?BLOOM is the compiler's binary}")" && pwd)/$(basename "$BLOOM")
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+fail=0
+# name, the check's app source, its script
+for entry in "Doc:DocumentShell:shell-doc.mjs" "Deck:DeckShell:shell-deck.mjs" "Panels:ShellPanels:shell-panels.mjs"; do
+  IFS=: read -r name source script <<<"$entry"
+  dir="$work/$name"
+  mkdir -p "$dir/Sources/${name}Check"
+  cp "$root/ui/checks/$source-App.bloom" "$dir/Sources/${name}Check/App.bloom"
+  cat >"$dir/Package.bloom" <<PACKAGE
+let package = Package(
+  name: "${name}Check",
+  platforms: [.iOS(17), .android(26), .web],
+  dependencies: [
+    .package("Bloom", from: "24.5.0"),
+    .package("BloomUI", path: "$root/ui"),
+  ],
+  app: App(id: "so.bloom.shellcheck.$(echo "$name" | tr 'A-Z' 'a-z')", version: "0.1.0", build: 1, displayName: "${name}Check", schemes: ["shellcheck"]),
+  targets: [.app("${name}Check", path: "Sources/${name}Check", dependencies: ["BloomUI"])]
+)
+PACKAGE
+  (cd "$dir" && "$bloom" build web --renderer dom --view "${name}Check/App")
+  mkdir -p "$work/shots"
+  node "$root/ui/checks/$script" "$dir/.bloom/dist/web" "$work/shots" || fail=1
+done
+exit $fail

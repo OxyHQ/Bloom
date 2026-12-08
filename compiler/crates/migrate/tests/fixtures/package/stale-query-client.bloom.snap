@@ -1,0 +1,25 @@
+// Mention's G12: a view whose `useQuery` becomes Bloom's `@Query` and that keeps a `queryClient` call the
+// translation has no form for. That call acts on TanStack's cache, where nothing reads any more, so the list
+// would not refresh: it carries a `// bloom: review` note (the file is "needs review", never a clean
+// migration). `invalidateQueries({ queryKey })`, which has a form, stays `QueryCache.shared.invalidate`.
+
+import { useQueryClient } from "@tanstack/react-query"
+
+private func words() async -> [String] { ["a"] }
+
+public struct Words: View {
+  let queryClient = useQueryClient()
+  @Query(key: ["words"]) private var listQuery = { signal in try await words() }
+  let list = listQuery.value ?? []
+
+  var body: some View {
+    VStack {
+      Text(list.joined(", "))
+      Button(Text("Refresh"))
+      .onPress {
+        // bloom: review: `queryClient.invalidateQueries(…)` still acts on TanStack's cache while this file's queries are now Bloom's (`QueryCache.shared`), so a list read through one will not refresh: write `QueryCache.shared.invalidate(key)` (`exactly:` for `exact: true`), or keep the file `.tsx`
+        queryClient.invalidateQueries(predicate: { query in query.queryKey[0] == "words" })
+      }
+    }
+  }
+}
