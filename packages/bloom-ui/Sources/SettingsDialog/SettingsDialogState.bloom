@@ -35,4 +35,11 @@ public final class SettingsDialogState {
 
   /// Closes the dialog.
   public func close() { isPresented = false }
+
+  /// Goes to a place outside the settings (a sign-in, a page a settings page links to): on the web the dialog closes and the route is pushed under it, on a
+  /// native host the route is pushed over the settings screen, whose Back returns to it.
+  public func leave(_ route: Routable) {
+    isPresented = false
+    push(route)
+  }
 }
