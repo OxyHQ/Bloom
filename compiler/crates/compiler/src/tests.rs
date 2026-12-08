@@ -1258,8 +1258,10 @@ fn percentages_of_the_parent_are_tokens_of_a_frame_and_an_edge() {
         "export const P = () => Text('a').frame({ width: '31%', maxHeight: '90%' }).position({ left: '25%', right: '25%' });\n",
     );
     assert!(fine.diagnostics.is_empty(), "{:?}", first_message(&fine));
-    let frame = chrome("export const P = () => Text('a').frame({ width: '45%' });\n");
-    assert!(first_message(&frame).is_some_and(|m| m.contains("'45%'")), "{:?}", first_message(&frame));
+    let any = chrome("export const P = () => Text('a').frame({ width: '48%', minWidth: '12.5%' });\n");
+    assert!(any.diagnostics.is_empty(), "{:?}", first_message(&any));
+    let over = chrome("export const P = () => Text('a').frame({ width: '145%' });\n");
+    assert!(first_message(&over).is_some_and(|m| m.contains("'145%'")), "{:?}", first_message(&over));
     let edge = chrome("export const P = () => Text('a').position({ top: '90%' });\n");
     assert!(first_message(&edge).is_some_and(|m| m.contains("'90%'")), "{:?}", first_message(&edge));
 }
@@ -3697,6 +3699,10 @@ fn every_token_parameter_takes_exactly_what_the_runtime_types_take() {
                 .filter_map(|(_, tokens)| tokens.iter().copied().find(|token| !expected.contains(token))),
         );
         candidates.extend(["primary/40", "primary/nope", "nope"]);
+        // A length takes every percentage of the parent, listed or not (`'25%'`, an edge's).
+        if param.sets.contains(&"length") {
+            expected.extend(candidates.iter().copied().filter(|c| crate::length_percent(c)));
+        }
         let mut source = imports.clone();
         let mut starts = vec![0];
         for candidate in &candidates {

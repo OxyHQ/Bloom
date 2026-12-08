@@ -933,6 +933,10 @@ fn check_token(modifier: &str, doc: Doc, set: &str, value: &Expression) -> Resul
         }
         _ => (set, token),
     };
+    // Any percentage of the parent is a length (`'48%'`), unlisted.
+    if set == "length" && crate::length_percent(token) {
+        return Ok(());
+    }
     let docs = vec![doc, Doc::tokens(set).unwrap_or(Doc::Tour(Tour::Tokens))];
     known(modifier, set, tokens(set), token, literal.span, docs, || token_elsewhere(token, set))
 }

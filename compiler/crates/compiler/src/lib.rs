@@ -46,6 +46,17 @@ pub use strip::{strip_types, strip_types_mapping};
 #[path = "spec.generated.rs"]
 pub mod spec;
 
+/// A percentage of the parent written where a length goes (`'48%'`, `'94%'`, React Native's and CSS's
+/// `width: '48%'`): a number from 0 to 100 and `%`. Every one is a length token without being listed,
+/// as every colour role at an opacity is a colour.
+pub fn length_percent(token: &str) -> bool {
+    token
+        .strip_suffix('%')
+        .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit() || c == '.'))
+        .and_then(|n| n.parse::<f64>().ok())
+        .is_some_and(|n| (0.0..=100.0).contains(&n))
+}
+
 use std::collections::HashSet;
 
 use oxc_allocator::{Allocator, TakeIn};

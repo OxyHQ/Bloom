@@ -220,13 +220,17 @@ pub fn arity(params: &[&str]) -> (usize, Option<usize>) {
     (required, total)
 }
 
-/// Whether `token` is in `set`; a colour role may carry an opacity (`primary/10`).
+/// Whether `token` is in `set`; a colour role may carry an opacity (`primary/10`), and a length may be
+/// any percentage of the parent (`"48%"`).
 pub fn token_ok(set: &StrSet, token: &str) -> bool {
     let known = match set.token.then(|| spec_set(&set.name)).flatten() {
         Some(tokens) => tokens.contains(token),
         None => set.values.iter().any(|t| t == token),
     };
     if known {
+        return true;
+    }
+    if set.token && set.name == "length" && bloom_language_compiler::length_percent(token) {
         return true;
     }
     if set.token
