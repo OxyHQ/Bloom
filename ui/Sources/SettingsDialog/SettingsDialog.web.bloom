@@ -194,10 +194,10 @@ struct SettingsDialogColumns: View {
                 onSelect: { id in state.show(id) },
               )
             }
-            // 12 under the bar before the first group (the kit's list, under its 60 toolbar).
+            // The kit's `railContentCompact`: 16 at the sides, 12 above, 24 below.
             .padding(.top, .md)
             .padding(.horizontal, inset)
-            .padding(.bottom, .xl)
+            .padding(.bottom, "2xl")
             .frame(width: .full)
           }
           .grow()
