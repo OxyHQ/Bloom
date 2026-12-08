@@ -17,6 +17,7 @@ in `.bloom` files and compiled by the Bloom compiler to the Bloom UI kit. This e
   declaration; **find all references** and **rename** (F2) across the package for a name other files
   see (a `public` one, or any of a module's own); **signature help** inside a call.
 - **Completion** everywhere a name, a member or a token goes (below).
+- **Quick fixes and refactors** (the light bulb, `Cmd+.`), below.
 - **Formatting** (Format Document): the layout of `bloom fmt`.
 - **Snippets** for the 2.0 forms: `view`, `state`, `binding`, `func`, `async throws`, `switch`,
   `guard let`, `if let`, `do`, `for`, `enum`, `struct`, `protocol`, `extension`, `@Observable`,
@@ -44,6 +45,22 @@ you.
   `String(localized: "…")`, each with its text in the base locale.
 - What is in scope (locals, parameters, the module's and the standard library's names), a value's
   members after `.`, the expected enum's cases after a bare `.`, the nodes and the keywords.
+
+## Quick fixes and refactors
+
+- A diagnostic's own fix (a misspelt modifier or token, a deprecated name) is its preferred fix.
+- **Add `import X`** for a name another module of the package declares `public` (B0202).
+- **B0508** (`.margin`, `.offset`, `.position`, `.zIndex`): a `.margin` becomes the view's outer `.padding`
+  when that is the same space, that is, when nothing after it in the chain paints or reads the box and no
+  press, hover or gesture covers the view (a negative or `auto` margin is left alone); `.zIndex` can be
+  removed (a later view is drawn over an earlier one). An `.offset` or a `.position` has no mechanical
+  rewrite: where the view goes is a layout to write (a stack's `spacing:`, `.padding`, a `ZStack` layer).
+- **Translations**: a key missing from the base catalog (B0840) is added there with its `defaultValue`;
+  a key missing from other locales (B0842) is added to each with the base text, to translate.
+- **Extract to locales/en.json** on a string literal (Refactor, `Ctrl+Shift+R`): the text becomes
+  `String(localized: "home.goToTheFirst", defaultValue: "Go to the first screen")`, keyed after its view
+  and its first words, and the key is written into the base catalog (nested as i18next writes it; the
+  file is made when the package has none).
 
 ## Requirements
 

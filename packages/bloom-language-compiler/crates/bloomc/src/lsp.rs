@@ -527,9 +527,12 @@ impl Server {
         Value::Array(items.into_iter().map(|item| completion_item(text, item)).collect())
     }
 
-    /// The quick fixes of the diagnostics in `range`: each one's machine-applicable edit (a
-    /// deprecated name's rename, `type` → `typealias`).
+    /// The quick fixes of the diagnostics in `range` (each one's machine-applicable edit: a
+    /// deprecated name's rename, `type` → `typealias`; and `actions`': the missing `import`, a
+    /// margin as padding, a string key added to the catalogs) and the refactors of what is there (a
+    /// string extracted to the base catalog).
     fn code_actions(&mut self, uri: &str, range_value: &Value) -> Value {
+        let path = PathBuf::from(path_of(uri));
         let Some((text, analysis)) = self.analysed(uri) else { return Value::Null };
         let at = |position: &Value| {
             text::offset(
@@ -539,10 +542,9 @@ impl Server {
             )
         };
         let (start, end) = (at(range_value.get("start")), at(range_value.get("end")));
-        let actions = analysis
-            .diagnostics
+        let diagnostics: Vec<&Diagnostic> = analysis.diagnostics.iter().chain(&analysis.warnings).collect();
+        let mut actions: Vec<Value> = diagnostics
             .iter()
-            .chain(&analysis.warnings)
             .filter(|d| d.span.start <= end && start <= d.span.end)
             .filter_map(|d| {
                 let (span, replacement) = d.fix.as_ref()?;
@@ -557,6 +559,20 @@ impl Server {
                 ]))
             })
             .collect();
+        for action in crate::actions::actions(text, &path, &diagnostics, start, end) {
+            let mut fields = vec![
+                ("title", Value::from(action.title)),
+                ("kind", action.kind.into()),
+                ("edit", workspace_edit(uri, text, action.edits)),
+            ];
+            if action.preferred {
+                fields.push(("isPreferred", true.into()));
+            }
+            if let Some(index) = action.fixes {
+                fields.push(("diagnostics", Value::Array(vec![diagnostic(text, diagnostics[index])])));
+            }
+            actions.push(Value::Object(fields.into_iter().map(|(k, v)| (k.to_string(), v)).collect()));
+        }
         Value::Array(actions)
     }
 
@@ -572,6 +588,43 @@ impl Server {
             _ => Value::Array(Vec::new()),
         }
     }
+}
+
+/// LSP's `WorkspaceEdit` of edits in the document (`uri`, `text`) and in other files (read from
+/// disk, or made first: `documentChanges` with a `create`).
+fn workspace_edit(uri: &str, text: &str, edits: Vec<crate::actions::Edit>) -> Value {
+    let mut by_file: Vec<(String, Option<String>, bool, Vec<Value>)> = Vec::new();
+    for edit in edits {
+        let (file_uri, source) = match &edit.file {
+            None => (uri.to_string(), Some(text.to_string())),
+            Some(file) => (uri_of(file), std::fs::read_to_string(file).ok()),
+        };
+        let source_text = source.clone().unwrap_or_default();
+        let change = object([("range", range(&source_text, edit.span)), ("newText", edit.text.into())]);
+        match by_file.iter_mut().find(|(u, ..)| *u == file_uri) {
+            Some((_, _, create, changes)) => {
+                *create |= edit.create;
+                changes.push(change);
+            }
+            None => by_file.push((file_uri, source, edit.create, vec![change])),
+        }
+    }
+    if by_file.iter().any(|(_, _, create, _)| *create) {
+        let mut document_changes = Vec::new();
+        for (file_uri, _, create, changes) in by_file {
+            if create {
+                document_changes.push(object([("kind", "create".into()), ("uri", file_uri.as_str().into())]));
+            }
+            document_changes.push(object([
+                ("textDocument", object([("uri", file_uri.into()), ("version", Value::Null)])),
+                ("edits", Value::Array(changes)),
+            ]));
+        }
+        return object([("documentChanges", Value::Array(document_changes))]);
+    }
+    let changes =
+        by_file.into_iter().map(|(file_uri, _, _, changes)| (file_uri, Value::Array(changes))).collect();
+    object([("changes", Value::Object(changes))])
 }
 
 /// LSP's `CompletionItem` of a completion.
@@ -637,7 +690,13 @@ fn capabilities() -> Value {
                     "signatureHelpProvider",
                     object([("triggerCharacters", Value::Array(vec!["(".into(), ",".into()]))]),
                 ),
-                ("codeActionProvider", object([("codeActionKinds", Value::Array(vec!["quickfix".into()]))])),
+                (
+                    "codeActionProvider",
+                    object([(
+                        "codeActionKinds",
+                        Value::Array(vec!["quickfix".into(), "refactor.extract".into()]),
+                    )]),
+                ),
             ]),
         ),
         ("serverInfo", object([("name", "bloomc".into())])),
@@ -1611,6 +1670,72 @@ mod tests {
             screen.contains("struct HomeScreen: View") && screen.ends_with("The first screen."),
             "{screen}"
         );
+    }
+
+    /// The code actions at `needle`'s `|` in `file` of `dir`, with `needle` written over `replaced`.
+    fn actions_in(dir: &Path, file: &str, replaced: &str, needle: &str) -> Vec<Value> {
+        let source = std::fs::read_to_string(dir.join(file)).unwrap();
+        let (text, line, column) = cursor(&source.replacen(replaced, needle, 1));
+        let uri = uri_of(&dir.join(file));
+        let out = replies(&[
+            open(&uri, &text),
+            format!(
+                r#"{{"jsonrpc":"2.0","id":1,"method":"textDocument/codeAction","params":{{"textDocument":{{"uri":"{uri}"}},"range":{{"start":{{"line":{line},"character":{column}}},"end":{{"line":{line},"character":{column}}}}},"context":{{"diagnostics":[]}}}}}}"#
+            ),
+        ]);
+        result(&out, 1).as_array().to_vec()
+    }
+
+    fn titled<'a>(actions: &'a [Value], start: &str) -> &'a Value {
+        actions
+            .iter()
+            .find(|a| a.get("title").as_str().is_some_and(|t| t.starts_with(start)))
+            .unwrap_or_else(|| panic!("`{start}…` in {actions:?}"))
+    }
+
+    #[test]
+    fn code_actions_import_rewrite_a_margin_and_extract_a_string() {
+        let dir = app_package("actions");
+        let index = uri_of(&dir.join("app/index.bloom"));
+        let en = uri_of(&dir.join("locales/en.json"));
+        // A name of a module the file does not import.
+        let import = actions_in(&dir, "app/index.bloom", "Text(\"Home\")", "Text(card|Title(\"a\"))");
+        let margin = actions_in(&dir, "app/index.bloom", ".padding(.lg)", ".background(.card).mar|gin(.lg)");
+        let extract =
+            actions_in(&dir, "app/index.bloom", "Text(\"Home\")", "Text(\"Go to the fi|rst screen\")");
+        let missing = actions_in(
+            &dir,
+            "app/index.bloom",
+            "Text(\"Home\")",
+            "Text(String(localized: \"settings.ti|tle\"))",
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        let action = titled(&import, "Add `import Cards`");
+        let edit = &action.get("edit").get("changes").get(&index).as_array()[0];
+        assert_eq!(edit.get("newText").as_str(), Some("import Cards\n"));
+        assert_eq!(action.get("diagnostics").as_array()[0].get("code").as_str(), Some("B0202"));
+
+        let action = titled(&margin, "Use `.padding`");
+        let edit = &action.get("edit").get("changes").get(&index).as_array()[0];
+        assert_eq!(edit.get("newText").as_str(), Some("padding"));
+
+        let action = titled(&extract, "Extract to locales/en.json as `home.goToTheFirst`");
+        assert_eq!(action.get("kind").as_str(), Some("refactor.extract"));
+        let changes = action.get("edit").get("changes");
+        assert_eq!(
+            changes.get(&index).as_array()[0].get("newText").as_str(),
+            Some("String(localized: \"home.goToTheFirst\", defaultValue: \"Go to the first screen\")")
+        );
+        let added = changes.get(&en).as_array()[0].get("newText").as_str().unwrap_or("").to_string();
+        assert_eq!(added, ", \"goToTheFirst\": \"Go to the first screen\"");
+
+        // `settings.title` is in en.json, not in es.json (B0842): added there with the English text.
+        let action = titled(&missing, "Add \"settings.title\" to es.json");
+        let es = action.get("edit").get("changes").as_array();
+        assert!(es.is_empty());
+        let es = action.get("edit").get("changes").get(&uri_of(&dir.join("locales/es.json"))).as_array();
+        assert!(es[0].get("newText").as_str().is_some_and(|t| t.contains("\"Settings\"")), "{action:?}");
     }
 
     #[test]

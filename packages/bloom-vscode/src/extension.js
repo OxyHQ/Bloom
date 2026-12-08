@@ -1,7 +1,7 @@
 // The Bloom extension's language client: runs `bloomc lsp` or `bloom lsp` (the
 // workspace's own compiler when it has one, see ./bloomc-path) and speaks the LSP messages
 // it serves: incremental sync, diagnostics, hover, go-to-definition,
-// references, rename, signature help, completion and formatting. Written against VS Code's API
+// references, rename, signature help, code actions, completion and formatting. Written against VS Code's API
 // directly, with no client library: the server's surface is small and the
 // extension has no build step.
 const { spawn } = require('node:child_process');
@@ -203,6 +203,27 @@ async function activate(context) {
       },
       '(',
       ',',
+    ),
+    vscode.languages.registerCodeActionsProvider(
+      LANGUAGE,
+      {
+        async provideCodeActions(document, range, context) {
+          const actions = await connection.request('textDocument/codeAction', {
+            textDocument: { uri: document.uri.toString() },
+            range: protocol.fromRange(range),
+            context: { diagnostics: context.diagnostics.map(protocol.fromDiagnostic) },
+          });
+          return (actions ?? []).map((action) =>
+            protocol.toCodeAction(vscode, action, context.diagnostics),
+          );
+        },
+      },
+      {
+        providedCodeActionKinds: [
+          vscode.CodeActionKind.QuickFix,
+          vscode.CodeActionKind.RefactorExtract,
+        ],
+      },
     ),
     vscode.languages.registerDocumentFormattingEditProvider(LANGUAGE, {
       async provideDocumentFormattingEdits(document) {

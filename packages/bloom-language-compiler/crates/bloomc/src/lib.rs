@@ -30,6 +30,7 @@
 //! parallelism by default); output and diagnostics come out in path order, so a
 //! run is deterministic.
 
+mod actions;
 mod adopt;
 mod android;
 mod bind;
