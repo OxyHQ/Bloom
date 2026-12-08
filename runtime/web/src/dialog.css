@@ -402,6 +402,13 @@
 .bl-sheet-root.bl-sheet-detached[style*="--bl-sheet-radius"] > .bl-dialog {
   border-radius: var(--bl-sheet-radius);
 }
+/* `.maxHeightRatio(r)`: at most that share of the window's height; `.maxWidth(w)`: at most that wide (800 by default from md), centred. */
+.bl-sheet-root[style*="--bl-sheet-max-height"] > .bl-dialog {
+  max-height: min(100%, var(--bl-sheet-max-height));
+}
+.bl-sheet-root[style*="--bl-sheet-max-width"] > .bl-dialog {
+  max-width: min(100%, var(--bl-sheet-max-width));
+}
 .bl-sheet-bleed > .bl-dialog {
   padding-bottom: 0;
   overflow: hidden;

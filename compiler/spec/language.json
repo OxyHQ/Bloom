@@ -3578,12 +3578,15 @@
         "interactiveDismissDisabled",
         "onDismissAttempt",
         "manualActivation",
+        "maxHeightRatio",
+        "maxWidth",
         "bottomToolbar",
         "progress",
         "label",
         "id"
       ],
-      "params": { "material": ["sheetMaterial"] }
+      "params": { "material": ["sheetMaterial"],
+        "maxWidth": ["value"] }
     },
     "sidebar": {
       "constructors": ["Sidebar"],

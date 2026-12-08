@@ -318,6 +318,9 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "scrollable",
     "sizing",
     "presentationCornerRadius",
+    // A bottom sheet's tallest share of the window, its widest, and which gesture moves it (`sheet.ts`).
+    "maxWidth",
+    "manualActivation",
     "tabBarStyle",
     "replacesBottomBar",
     "navigationBarBackButtonHidden",

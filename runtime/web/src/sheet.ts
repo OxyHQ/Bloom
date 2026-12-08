@@ -20,6 +20,8 @@ interface Body {
   scrollable?: Value<boolean>;
   sizing?: Value<string>;
   presentationCornerRadius?: Value<number>;
+  maxHeightRatio?: Value<number>;
+  maxWidth?: Value<number>;
   bleed?: Value<boolean>;
   interactiveDismissDisabled?: Value<boolean>;
   label?: Value<string | undefined>;
@@ -57,6 +59,17 @@ export function BottomSheet(...children: Child[]): BloomElement {
     presentationCornerRadius: (value: Value<number>) => {
       body.presentationCornerRadius = value;
     },
+    // `.maxHeightRatio(0.83)`: the sheet is at most that share of the window's height (the original Ask Alia sheet's 0.83).
+    maxHeightRatio: (value: Value<number>) => {
+      body.maxHeightRatio = value;
+    },
+    // `.maxWidth(600)`: the widest the sheet grows, in points, centred in a wider window (800 when it says none).
+    maxWidth: (value: Value<number>) => {
+      body.maxWidth = value;
+    },
+    // `.manualActivation()`: which gesture moves the sheet on a touch screen (the handle's own, or the body's). On the DOM the grip is the one
+    // handle and a body that scrolls keeps its scroll, which is that mode already: nothing more to set.
+    manualActivation: (_value?: Value<boolean>) => {},
     bleed: (value: Value<boolean> = true) => {
       body.bleed = value;
     },
@@ -110,6 +123,16 @@ export function m$sheet(
         bind(descriptor.presentationCornerRadius, (value) => {
           if (value == null) root.style.removeProperty('--bl-sheet-radius');
           else root.style.setProperty('--bl-sheet-radius', `${value}px`);
+        });
+        bind(descriptor.maxHeightRatio, (value) => {
+          if (value == null || !Number.isFinite(value) || value <= 0)
+            root.style.removeProperty('--bl-sheet-max-height');
+          else root.style.setProperty('--bl-sheet-max-height', `${Math.min(1, value) * 100}dvh`);
+        });
+        bind(descriptor.maxWidth, (value) => {
+          if (value == null || !Number.isFinite(value) || value <= 0)
+            root.style.removeProperty('--bl-sheet-max-width');
+          else root.style.setProperty('--bl-sheet-max-width', `${value}px`);
         });
         // `.bleed()`: the content runs to the panel's edges (and under the safe area), as a camera or a map does.
         bind(descriptor.bleed ?? false, (value) =>

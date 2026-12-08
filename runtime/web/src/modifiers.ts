@@ -1975,6 +1975,9 @@ export const m$action = /* @__PURE__ */ ownModifier('action');
 export const m$minimize = /* @__PURE__ */ ownModifier('minimize');
 export const m$sideGutter = /* @__PURE__ */ ownModifier('sideGutter');
 export const m$maxHeightRatio = /* @__PURE__ */ ownModifier('maxHeightRatio');
+// A bottom sheet's widest (`sheet.ts`) and its gesture mode.
+export const m$maxWidth = /* @__PURE__ */ ownModifier('maxWidth');
+export const m$manualActivation = /* @__PURE__ */ ownModifier('manualActivation');
 export const m$selection = /* @__PURE__ */ ownModifier('selection');
 export const m$menuStyle = /* @__PURE__ */ ownModifier('menuStyle');
 export const m$menuWidth = /* @__PURE__ */ ownModifier('menuWidth');

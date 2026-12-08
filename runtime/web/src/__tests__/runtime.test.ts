@@ -6,6 +6,10 @@
 
 import {
   BottomSheet,
+  m$manualActivation,
+  m$maxHeightRatio,
+  m$maxWidth,
+  m$presentationCornerRadius,
   Button,
   contentInsets,
   defineEnvironment,
@@ -93,6 +97,7 @@ import {
   VStack,
 } from '../index';
 import type { Observation } from '../index';
+import { STYLESHEET } from '../styles.generated';
 import type { BloomElement } from '../nodes';
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -1091,6 +1096,44 @@ describe('Dialog: presented by its binding, modal over the page', () => {
       expect(onDismiss).toHaveBeenCalledTimes(1);
       expect(document.activeElement).toBe(trigger);
       expect(builds).toBe(1);
+    } finally {
+      dispose();
+    }
+  });
+
+  test('a bottom sheet is at most its share of the window high and its own width wide, and takes a gesture mode', async () => {
+    const [open, setOpen] = $signal(false);
+    const app = host();
+    const trigger = Button(Text('Ask')) as HTMLButtonElement;
+    const dispose = mount(
+      () =>
+        m$sheet(
+          trigger,
+          open,
+          () =>
+            m$manualActivation(
+              m$presentationCornerRadius(
+                m$maxWidth(m$maxHeightRatio(BottomSheet(Text('Alia')), 0.83), 600),
+                40,
+              ),
+            ),
+          $r(() => ({ onDismiss: () => setOpen(false) })),
+        ),
+      app,
+    );
+    try {
+      setOpen(true);
+      await flush();
+      const root = document.querySelector<HTMLElement>('.bl-bottom-sheet-root')!;
+      expect(root.style.getPropertyValue('--bl-sheet-max-height')).toBe('83dvh');
+      expect(root.style.getPropertyValue('--bl-sheet-max-width')).toBe('600px');
+      expect(root.style.getPropertyValue('--bl-sheet-radius')).toBe('40px');
+      expect(STYLESHEET).toContain(
+        '.bl-sheet-root[style*=--bl-sheet-max-height]>.bl-dialog{max-height:min(100%,var(--bl-sheet-max-height))}',
+      );
+      expect(STYLESHEET).toContain(
+        '.bl-sheet-root[style*=--bl-sheet-max-width]>.bl-dialog{max-width:min(100%,var(--bl-sheet-max-width))}',
+      );
     } finally {
       dispose();
     }
