@@ -571,7 +571,10 @@ fn copy_sources(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
             continue;
         }
         let code = [".ts", ".tsx", ".js", ".mjs", ".json"].iter().any(|ext| name.ends_with(ext));
-        if !code || name.ends_with(".d.bloom.ts") {
+        // A package's own `tsconfig.json` (a path dependency's TypeScript side, oxy's core) is not the build's: the build
+        // writes its own at the root, and a copy nearer a dependency's files would hide its `paths` (the DOM runtime's
+        // specifiers) from them.
+        if !code || name.ends_with(".d.bloom.ts") || name == "tsconfig.json" {
             continue;
         }
         // The web's fork of a platform file is the file itself here (`x.web.ts` as `x.ts`), as
