@@ -78,7 +78,7 @@ impl PackageGraph {
         let file = absolute(file);
         let mut candidates: Vec<usize> =
             (0..self.manifest.targets.len()).filter(|&i| file.starts_with(absolute(&self.dir(i)))).collect();
-        candidates.sort_by_key(|&i| std::cmp::Reverse(self.manifest.targets[i].dir().components().count()));
+        candidates.sort_by_key(|&i| std::cmp::Reverse(self.manifest.targets[i].depth()));
         let extra = (0..self.manifest.targets.len()).find(|&i| {
             self.manifest.targets[i].extra_files.iter().any(|e| file == absolute(&self.root.join(e)))
         });

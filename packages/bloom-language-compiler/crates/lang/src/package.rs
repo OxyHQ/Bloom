@@ -160,12 +160,12 @@ impl Manifest {
         if let Some(i) = generated {
             return Some(i);
         }
-        let depth = self.targets[first].dir().components().count();
+        let depth = self.targets[first].depth();
         let tests = is_test_file(file);
         candidates
             .iter()
             .copied()
-            .filter(|&i| self.targets[i].dir().components().count() == depth)
+            .filter(|&i| self.targets[i].depth() == depth)
             .find(|&i| (self.targets[i].kind == TargetKind::Tests) == tests)
             .or(Some(first))
     }
@@ -851,6 +851,14 @@ impl Target {
             TargetKind::Native { .. } => "Native",
         };
         PathBuf::from(base).join(&self.name)
+    }
+
+    /// How deep [`Self::dir`] is under the package root, in folders: the root itself (`"."`, a
+    /// `bloom.json` package's app or library module) is 0, `state` 1, `lib/Feed` 2. `"."` is one path
+    /// component, so counting components made the root as deep as a top-level folder, and the root
+    /// took that folder's loose files (`state/*.bloom`, module `State`).
+    pub fn depth(&self) -> usize {
+        self.dir().components().filter(|c| matches!(c, std::path::Component::Normal(_))).count()
     }
 
     /// A `.native` target's Kotlin and Swift source directories, relative to the package root.

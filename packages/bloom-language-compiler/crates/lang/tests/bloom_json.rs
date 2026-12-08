@@ -144,6 +144,56 @@ fn a_test_file_is_its_modules_test_target_and_the_module_leaves_it_out() {
 }
 
 #[test]
+fn a_top_level_folders_loose_files_are_its_module_beside_the_roots_own() {
+    // The package's root (`.`, the library module `Kit`) has loose files, and so has the top-level
+    // folder `conformance/`: its files are the module `Conformance`, never the root's.
+    let root = package_at(
+        "root-and-folder",
+        &[
+            ("bloom.json", "{ \"name\": \"Kit\" }\n"),
+            ("Kit.bloom", SESSION),
+            ("conformance/Run.bloom", "import Kit\n\npublic func run() -> Bool { signedIn() }\n"),
+            ("conformance/Run.test.bloom", "import Conformance\n\ntest(\"run\") {\n  #expect(!run())\n}\n"),
+            ("state/Session.bloom", "public func other() -> Bool { true }\n"),
+        ],
+    );
+    let loaded = bloom_lang::modules::load(&root);
+    let graph: &PackageGraph = loaded
+        .as_ref()
+        .as_ref()
+        .unwrap_or_else(|e| panic!("{:?}", e.iter().map(|d| &d.rendered).collect::<Vec<_>>()));
+    let names = |i: usize| -> Vec<String> {
+        graph.files(i).iter().map(|f| f.file_name().unwrap().to_string_lossy().into_owned()).collect()
+    };
+    let kit = graph.target("Kit").unwrap();
+    let conformance = graph.target("Conformance").unwrap();
+    let tests = graph.target("ConformanceTests").unwrap();
+    let state = graph.target("State").unwrap();
+    assert_eq!(names(kit), ["Kit.bloom"]);
+    assert_eq!(names(conformance), ["Run.bloom"]);
+    assert_eq!(graph.target_of(&root.join("Kit.bloom")), Some(kit));
+    assert_eq!(graph.target_of(&root.join("conformance/Run.bloom")), Some(conformance));
+    assert_eq!(graph.target_of(&root.join("conformance/Run.test.bloom")), Some(tests));
+    assert_eq!(graph.target_of(&root.join("state/Session.bloom")), Some(state));
+    assert_eq!(deps(&graph.manifest, "Conformance"), ["Kit"]);
+    // It compiles as its folder's module: `signedIn` is `Kit`'s, reached through its import.
+    let run = root.join("conformance/Run.bloom");
+    let source = std::fs::read_to_string(&run).unwrap();
+    let out = compile(&source, &run.to_string_lossy(), &Options::default());
+    assert!(
+        out.diagnostics.is_empty(),
+        "{:?}",
+        out.diagnostics.iter().map(|d| &d.rendered).collect::<Vec<_>>()
+    );
+    // And the app's case: `state/` beside an app at the root is `State`'s.
+    let root = shop("app-and-folder", &[("Extra.bloom", "func extra() -> Int { 1 }\n")]);
+    let loaded = bloom_lang::modules::load(&root);
+    let graph: &PackageGraph = loaded.as_ref().as_ref().unwrap();
+    assert_eq!(graph.target_of(&root.join("state/Session.bloom")), graph.target("State"));
+    assert_eq!(graph.target_of(&root.join("Extra.bloom")), graph.target("Shop"));
+}
+
+#[test]
 fn routes_are_a_module_every_module_imports_and_the_app_gets_its_root_view() {
     let root = shop("routes", &[]);
     let loaded = bloom_lang::modules::load(&root);
