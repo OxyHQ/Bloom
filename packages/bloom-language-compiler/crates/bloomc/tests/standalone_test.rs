@@ -21,7 +21,7 @@ fn scaffold_runs_filtered_tests_and_reports_failures_without_installing_a_host()
     }
     let root = std::env::temp_dir().join(format!("bloom-standalone-tests-{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();
-    let new = bloom(&root, &["new", "Notes"]);
+    let new = bloom(&root, &["new", "Notes", "--template", "package-app"]);
     assert!(new.status.success(), "{}", log(&new));
     let app = root.join("Notes");
     let original = bloom(&app, &["test"]);

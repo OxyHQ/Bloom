@@ -253,23 +253,18 @@ pub fn generate_for(package: &Package, bloom: bool) -> Result<(), String> {
         // The standard library, before Metro resolves the entry's imports of it.
         let std_dir = bloom_lang::stdlib::dir(&package.root);
         bloom_lang::stdlib::ensure(&package.root);
-        // The package's string catalogs (`Resources/Localizable/<locale>.json`), registered at startup.
-        let mut catalog_files: Vec<std::path::PathBuf> =
-            std::fs::read_dir(package.root.join(bloom_lang::i18n::DIR))
-                .map(|entries| {
-                    entries
-                        .filter_map(|e| e.ok().map(|e| e.path()))
-                        .filter(|p| p.extension().is_some_and(|x| x == "json"))
-                        .collect()
-                })
-                .unwrap_or_default();
-        catalog_files.sort();
+        // The package's string catalogs (`Resources/Localizable/<locale>.json`, or `locales/<lang>.json` converted),
+        // registered at startup from their Bloom form in the build.
+        let mut catalog_files: Vec<(String, std::path::PathBuf)> = Vec::new();
+        for file in bloom_lang::i18n::catalog_files(&package.root) {
+            let out = build.join("localizable").join(format!("{}.json", file.locale));
+            write(&out, &file.text)?;
+            catalog_files.push((file.locale, out));
+        }
         let catalogs_from = |base: &Path| -> String {
             catalog_files
                 .iter()
-                .map(|file| {
-                    let locale =
-                        file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                .map(|(locale, file)| {
                     format!(
                         "registerCatalog('{locale}', require('{}'));\n",
                         crate::files::relative_url(base, file)

@@ -62,7 +62,7 @@ impl std::fmt::Display for LoadError {
 /// Reads and checks the package at `root` for `platform`.
 pub fn load(root: &Path, platform: bloom_lang::Platform) -> Result<Program, Vec<LoadError>> {
     let root = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
-    let manifest_path = root.join(bloom_lang::package::MANIFEST);
+    let manifest_path = bloom_lang::modules::manifest_path(&root);
     let err = |file: &Path, message: String| vec![LoadError { file: file.to_path_buf(), message }];
     let text = std::fs::read_to_string(&manifest_path).map_err(|e| err(&manifest_path, e.to_string()))?;
     let manifest = bloom_lang::package::parse_package(&text, &manifest_path.to_string_lossy(), &root)
@@ -89,8 +89,10 @@ pub fn load(root: &Path, platform: bloom_lang::Platform) -> Result<Program, Vec<
             continue;
         }
         let dir = root.join(target.dir());
-        let mut paths: Vec<PathBuf> = walk(&dir);
-        paths.sort();
+        let index = manifest.targets.iter().position(|t| std::ptr::eq(t, target)).unwrap_or_default();
+        // The target's own files: a nested target's are its own (an app at the package's root), and the toolchain's
+        // generated ones (the routes of a bloom.json app) are added.
+        let paths: Vec<PathBuf> = manifest.own_files(&root, index, walk(&dir));
         let mut files = Vec::new();
         for path in paths {
             let source = match std::fs::read_to_string(&path) {

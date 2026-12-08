@@ -1139,18 +1139,10 @@ dependencies {{
     let _ = std::fs::remove_dir_all(&catalogs_dir);
     let mut register_catalogs = "";
     {
-        let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(program.root.join(bloom_lang::i18n::DIR))
-            .map(|entries| {
-                entries
-                    .filter_map(|e| e.ok().map(|e| e.path()))
-                    .filter(|p| p.extension().is_some_and(|x| x == "json"))
-                    .collect()
-            })
-            .unwrap_or_default();
-        files.sort();
+        // `Resources/Localizable/<locale>.json`, or `locales/<lang>.json` converted (ADR 0012).
+        let files = bloom_lang::i18n::catalog_files(&program.root);
         for file in &files {
-            let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
-            write(&catalogs_dir.join(file.file_name().unwrap_or_default()), &text)?;
+            write(&catalogs_dir.join(format!("{}.json", file.locale)), &file.text)?;
         }
         if !files.is_empty() {
             register_catalogs = "    so.oxy.bloom.std.registerBundledCatalogs(assets)\n";

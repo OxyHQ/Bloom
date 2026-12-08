@@ -22,7 +22,7 @@ fn standalone_app_builds_a_dom_entry_point_without_installing_a_host() {
     if app.exists() {
         fs::remove_dir_all(&app).unwrap();
     }
-    let new = bloom(&dir, &["new", "OxyStarter"]);
+    let new = bloom(&dir, &["new", "OxyStarter", "--template", "package-app"]);
     assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
     let build = bloom(&app, &["build", "web"]);
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
@@ -46,7 +46,7 @@ fn a_dom_build_resolves_the_text_helpers_the_stores_the_alternatives_and_the_cat
     let dir = std::env::temp_dir().join(format!("bloom-dom-isolated-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    let new = bloom(&dir, &["new", "Notes"]);
+    let new = bloom(&dir, &["new", "Notes", "--template", "package-app"]);
     assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
     let app = dir.join("Notes");
     fs::remove_dir_all(app.join("Tests")).ok();
@@ -103,7 +103,7 @@ fn the_dom_build_gives_the_app_its_version_and_build() {
     let dir = std::env::temp_dir().join(format!("bloom-dom-version-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    let new = bloom(&dir, &["new", "Versioned"]);
+    let new = bloom(&dir, &["new", "Versioned", "--template", "package-app"]);
     assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
     let app = dir.join("Versioned");
     fs::remove_dir_all(app.join("Tests")).ok();
@@ -146,7 +146,7 @@ fn the_dom_build_draws_a_navigation_stack_over_the_browsers_history() {
     let dir = std::env::temp_dir().join(format!("bloom-dom-stack-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    let new = bloom(&dir, &["new", "Stacked"]);
+    let new = bloom(&dir, &["new", "Stacked", "--template", "package-app"]);
     assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
     let app = dir.join("Stacked");
     hand_written_routes(&app, "Stacked");
@@ -182,7 +182,7 @@ fn the_dom_build_draws_the_tab_bar_with_the_glyphs_of_its_icons() {
     let dir = std::env::temp_dir().join(format!("bloom-dom-tabs-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    let new = bloom(&dir, &["new", "Tabbed"]);
+    let new = bloom(&dir, &["new", "Tabbed", "--template", "package-app"]);
     assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
     let app = dir.join("Tabbed");
     hand_written_routes(&app, "Tabbed");
@@ -220,7 +220,7 @@ fn the_dom_build_draws_a_views_colour_preset_scheme_and_seed() {
     let dir = std::env::temp_dir().join(format!("bloom-dom-theme-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    let new = bloom(&dir, &["new", "Themed"]);
+    let new = bloom(&dir, &["new", "Themed", "--template", "package-app"]);
     assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
     let app = dir.join("Themed");
     fs::remove_dir_all(app.join("Tests")).ok();
@@ -257,7 +257,7 @@ fn the_dom_build_declares_the_fonts_the_app_packs() {
     let dir = std::env::temp_dir().join(format!("bloom-dom-fonts-app-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    let new = bloom(&dir, &["new", "Faces"]);
+    let new = bloom(&dir, &["new", "Faces", "--template", "package-app"]);
     assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
     let app = dir.join("Faces");
     fs::remove_dir_all(app.join("Tests")).ok();
@@ -313,7 +313,7 @@ fn the_dom_build_draws_the_display_and_chat_nodes_and_ships_only_their_rules() {
     let dir = std::env::temp_dir().join(format!("bloom-dom-display-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    let new = bloom(&dir, &["new", "Gallery"]);
+    let new = bloom(&dir, &["new", "Gallery", "--template", "package-app"]);
     assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
     let app = dir.join("Gallery");
     fs::remove_dir_all(app.join("Tests")).ok();
@@ -361,7 +361,7 @@ fn a_dom_build_gives_a_dependency_on_disk_the_standard_library_and_the_nodes() {
         "public struct Row: Codable, Identifiable {\n  public let id: String\n  public let text: String\n}\n\npublic struct Tile: View {\n  let row: Row\n  public var body: some View {\n    VStack(alignment: .leading, spacing: .sm) {\n      Text(row.text)\n    }\n  }\n}\n",
     )
     .unwrap();
-    let new = bloom(&dir, &["new", "Shelf"]);
+    let new = bloom(&dir, &["new", "Shelf", "--template", "package-app"]);
     assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
     let app = dir.join("Shelf");
     fs::remove_dir_all(app.join("Tests")).ok();

@@ -4,7 +4,7 @@
 //! (`bloom_lang::analyze`) and its diagnostics published; a save republishes
 //! the open documents that import the saved file, and a watched TS file's
 //! change is forgotten and republishes every open document. The server asks a client that can
-//! register watchers for `**/Package.bloom` and `**/Module.bloom`: a module manifest added,
+//! register watchers for `**/Package.bloom`, `**/Module.bloom` and `**/bloom.json`: a manifest added,
 //! changed or removed rebuilds the package's module graph (it is read again once its files'
 //! stamps differ) and republishes every open document. Hover shows a
 //! definition's or an expression's type; go-to-definition reaches Bloom
@@ -91,7 +91,7 @@ struct Server {
 }
 
 /// The files that make a package's module graph: a change to one reads the package again.
-const MANIFEST_GLOBS: [&str; 2] = ["**/Package.bloom", "**/Module.bloom"];
+const MANIFEST_GLOBS: [&str; 3] = ["**/Package.bloom", "**/Module.bloom", "**/bloom.json"];
 
 fn response(id: &Value, result: Value) -> Value {
     object([("jsonrpc", "2.0".into()), ("id", id.clone()), ("result", result)])
@@ -737,7 +737,7 @@ impl Wanted<'_> {
 /// Whether `path` is a file of a 2.0 package (a `Package.bloom` above it): a directory module's
 /// files see one another's items.
 fn in_package(path: &Path) -> bool {
-    path.ancestors().skip(1).any(|dir| dir.join("Package.bloom").is_file())
+    path.ancestors().skip(1).any(bloom_lang::package::is_package_dir)
 }
 
 /// The `.bloom` files that may name an item of `declaring`: its package's (the directory with
@@ -747,7 +747,7 @@ fn project_files(declaring: &Path, workspace: Option<&Path>) -> Vec<PathBuf> {
     let project = declaring
         .ancestors()
         .skip(1)
-        .find(|dir| dir.join("Package.bloom").is_file())
+        .find(|dir| bloom_lang::package::is_package_dir(dir))
         .map(Path::to_path_buf)
         .or_else(|| workspace.filter(|w| declaring.starts_with(w)).map(Path::to_path_buf));
     let deep = project.is_some();
@@ -964,7 +964,7 @@ mod tests {
             .iter()
             .filter_map(|w| w.get("globPattern").as_str())
             .collect();
-        assert_eq!(globs, ["**/Package.bloom", "**/Module.bloom"]);
+        assert_eq!(globs, ["**/Package.bloom", "**/Module.bloom", "**/bloom.json"]);
         // A client that cannot register watchers is not asked.
         let out =
             replies(&[STARTED.into(), r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#.into()]);

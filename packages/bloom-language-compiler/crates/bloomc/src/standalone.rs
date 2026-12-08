@@ -408,7 +408,8 @@ fn watched(package: &Package) -> Vec<(PathBuf, Option<(std::time::SystemTime, u6
     let mut dirs = package.source_dirs();
     dirs.extend(crate::dom::dependency_roots(package).unwrap_or_default());
     dirs.push(package.root.join("Resources"));
-    let mut files: Vec<PathBuf> = vec![package.root.join(bloom_lang::package::MANIFEST)];
+    dirs.push(package.root.join(bloom_lang::i18n::LOCALES));
+    let mut files: Vec<PathBuf> = vec![bloom_lang::modules::manifest_path(&package.root)];
     for dir in dirs {
         collect(&dir, &mut files);
     }

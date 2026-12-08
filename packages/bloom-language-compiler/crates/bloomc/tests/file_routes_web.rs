@@ -34,22 +34,20 @@ fn a_new_app_starts_on_file_routes() {
     assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
     let app = dir.join("Garden");
     let read = |p: &str| fs::read_to_string(app.join(p)).unwrap_or_else(|_| panic!("no {p}"));
-    assert!(read("Package.bloom").contains("routes: \"app\""));
-    assert!(
-        read("Sources/Garden/app/index.bloom")
-            .contains("Open Sources/Garden/app/index.bloom to start working on your app.")
-    );
-    assert!(read("Sources/Garden/app/+not-found.bloom").contains("struct NotFoundScreen: View"));
-    assert!(read("Sources/Garden/app/_layout.bloom").contains("let content: View"));
-    assert!(read(".gitignore").contains("Routes.generated.bloom"));
+    // bloom.json and an Expo app's layout (ADR 0012): `app/` is the routes with nothing to declare.
+    assert!(read("bloom.json").contains("\"name\": \"Garden\""));
+    assert!(read("app/index.bloom").contains("Open app/index.bloom to start working on your app."));
+    assert!(read("app/+not-found.bloom").contains("struct NotFoundScreen: View"));
+    assert!(read("app/_layout.bloom").contains("let content: View"));
+    assert!(read(".gitignore").contains(".bloom/"));
     let build = bloom(&app, &["build", "web"]);
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
-    assert!(read("Sources/Garden/Routes.generated.bloom").contains("case notFound(path: [String])"));
+    assert!(read(".bloom/routes/Routes/Route.bloom").contains("case notFound(path: [String])"));
     let js = read(".bloom/dist/web/entry.js");
     assert!(js.contains("paths:{notFound:\"/*path\"}"), "the route table has no catch-all");
     assert!(js.contains("to start working on your app"));
     // A path value the screen does not take: the check says so, with its code and the fix.
-    let post = app.join("Sources/Garden/app/post/[id].bloom");
+    let post = app.join("app/post/[id].bloom");
     fs::create_dir_all(post.parent().unwrap()).unwrap();
     fs::write(&post, "struct PostScreen: View {\n  var body: some View { Text(\"Post\") }\n}\n").unwrap();
     let check = bloom(&app, &["check"]);

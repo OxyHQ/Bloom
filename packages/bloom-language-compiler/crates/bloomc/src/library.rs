@@ -391,23 +391,14 @@ fn platform_of(path: &Path) -> Option<&str> {
     stem.rsplit_once('.').map(|(_, platform)| platform)
 }
 
-/// The package's string catalogs (`Resources/Localizable/<locale>.json`) as runtime statements
-/// registering each (`registerCatalog("en", {…});`), or nothing when it has none.
+/// The package's string catalogs (`Resources/Localizable/<locale>.json`, or `locales/<lang>.json`
+/// converted) as runtime statements registering each (`registerCatalog("en", {…});`), or nothing
+/// when it has none.
 pub(crate) fn catalogs(dir: &Path) -> Result<String, String> {
-    let mut files: Vec<PathBuf> = std::fs::read_dir(dir.join(bloom_lang::i18n::DIR))
-        .map(|entries| {
-            entries
-                .filter_map(|e| e.ok().map(|e| e.path()))
-                .filter(|p| p.extension().is_some_and(|x| x == "json"))
-                .collect()
-        })
-        .unwrap_or_default();
-    files.sort();
     let mut out = String::new();
-    for file in files {
-        let locale = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-        let catalog = crate::json::parse(&text).map_err(|e| format!("{}: {e}", file.display()))?;
+    for file in bloom_lang::i18n::catalog_files(dir) {
+        let locale = file.locale;
+        let catalog = crate::json::parse(&file.text).map_err(|e| format!("{}: {e}", file.path.display()))?;
         // JSON is a JavaScript expression as it is.
         out.push_str(&format!("\nregisterCatalog('{locale}', {});\n", crate::json::write(&catalog)));
     }

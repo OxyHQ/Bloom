@@ -65,7 +65,7 @@ func hidden() -> Int { 1 }
 ",
     );
     let travel = root.join("Travel");
-    let made = bloom(&root, &["new", "Travel"]);
+    let made = bloom(&root, &["new", "Travel", "--template", "package-app"]);
     assert!(made.status.success(), "{}", stderr(&made));
     let manifest = fs::read_to_string(travel.join("Package.bloom")).unwrap();
     write(
@@ -198,7 +198,7 @@ fn pure_fixture(name: &str) -> (PathBuf, PathBuf) {
         &kit.join("Sources/KitCore/Words.bloom"),
         "public func shout(_ text: String) -> String { text.uppercased() + \"!\" }\n",
     );
-    let made = bloom(&root, &["new", "Travel"]);
+    let made = bloom(&root, &["new", "Travel", "--template", "package-app"]);
     assert!(made.status.success(), "{}", stderr(&made));
     let travel = root.join("Travel");
     let manifest = fs::read_to_string(travel.join("Package.bloom")).unwrap();

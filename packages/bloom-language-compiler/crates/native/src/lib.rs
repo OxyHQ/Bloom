@@ -677,14 +677,22 @@ pub fn load_modules_for_target(
     // Absolute: the checker resolves the standard library's own imports (`./URL.bloom`) from
     // each file's path, which a relative package path breaks.
     let dir = &std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
-    let manifest_path = dir.join("Package.bloom");
+    let manifest_path = bloom_lang::modules::manifest_path(dir);
     let manifest = std::fs::read_to_string(&manifest_path).map_err(|e| {
         vec![Problem { file: manifest_path.clone(), span: Span::default(), message: e.to_string() }]
     })?;
-    let name = package_name(&manifest).unwrap_or_else(|| "App".into());
     // The app's settings (`bloom build` checks the manifest itself; here a manifest that does
     // not evaluate leaves the defaults).
-    let parsed = bloom_lang::package::parse(&manifest, &manifest_path.to_string_lossy()).ok();
+    let parsed = if bloom_lang::package::is_json_manifest(&manifest_path) {
+        bloom_lang::package::parse_package(&manifest, &manifest_path.to_string_lossy(), dir).ok()
+    } else {
+        bloom_lang::package::parse(&manifest, &manifest_path.to_string_lossy()).ok()
+    };
+    let name = parsed
+        .as_ref()
+        .map(|m| m.name.clone())
+        .or_else(|| package_name(&manifest))
+        .unwrap_or_else(|| "App".into());
     let app = parsed.as_ref().map(|manifest| manifest.app.clone()).unwrap_or_default();
     // File routes (ADR 0010): the generated `Route` and `RouteScreen` are written before the modules are read.
     if let Some(parsed) = &parsed {

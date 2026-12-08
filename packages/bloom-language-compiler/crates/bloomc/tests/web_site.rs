@@ -42,7 +42,7 @@ fn new_app(name: &str) -> (PathBuf, PathBuf) {
     let dir = std::env::temp_dir().join(format!("bloom-site-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    let new = bloom(&dir, &["new", "Demo"]);
+    let new = bloom(&dir, &["new", "Demo", "--template", "package-app"]);
     assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
     let app = dir.join("Demo");
     fs::remove_dir_all(app.join("Tests")).ok();

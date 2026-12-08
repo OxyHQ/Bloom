@@ -73,7 +73,7 @@ pub fn app(name: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("bloom-dev-web-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    let new = bloom(&dir, &["new", "Probe"]);
+    let new = bloom(&dir, &["new", "Probe", "--template", "package-app"]);
     assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
     let app = dir.join("Probe");
     fs::remove_dir_all(app.join("Tests")).ok();

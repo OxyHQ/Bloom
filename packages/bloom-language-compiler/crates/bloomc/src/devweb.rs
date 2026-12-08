@@ -9,7 +9,7 @@
 //!   `update` with the modules to evaluate again (the changed ones and the modules that import
 //!   them, each under a new `?v=`); the page imports them and swaps the views they define in
 //!   place (`dom/dev/dev.ts`), keeping their state, scroll and focus. What cannot be applied in
-//!   place (the entry, `Package.bloom`, a resource, a string catalog) sends `reload`. A save that
+//!   place (the entry, the manifest, a resource, a string catalog) sends `reload`. A save that
 //!   does not compile sends `error`: the page keeps its last good build and shows the problem.
 //! - **The page's errors in the terminal.** The page sends its uncaught exceptions, unhandled
 //!   rejections and `console.error`s to `/@dev/log`, printed beside the compile problems.
@@ -547,12 +547,18 @@ impl Site {
     }
 }
 
+/// The manifest's file name, for a problem that is the manifest's (`bloom.json` or `Package.bloom`).
+fn manifest_name(root: &Path) -> String {
+    bloom_lang::modules::manifest_path(root)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
 fn page_watch(package: &Package) -> Vec<PathBuf> {
     let root = &package.root;
-    let mut files = vec![root.join(bloom_lang::package::MANIFEST)];
-    if let Ok(entries) = std::fs::read_dir(root.join(bloom_lang::i18n::DIR)) {
-        files.extend(entries.flatten().map(|e| e.path()));
-    }
+    let mut files = vec![bloom_lang::modules::manifest_path(root)];
+    files.extend(bloom_lang::i18n::catalog_paths(root));
     let app = &package.manifest.app;
     files.extend(app.resources.iter().chain(&app.fonts).map(|file| root.join(file)));
     // The pictures the head and the manifest are made of.
@@ -816,7 +822,7 @@ fn commit(site: &mut Site, session: &str, staged: Staged, started: Instant) -> O
             }
         }
         Err(error) => {
-            site.problems = vec![Problem::plain("Package.bloom", error)];
+            site.problems = vec![Problem::plain(&manifest_name(&site.package.root), error)];
             return Outcome::Error;
         }
     }
@@ -932,7 +938,8 @@ fn on_change(shared: &Shared, changed: BTreeSet<PathBuf>) {
                 eprintln!("bloom dev: the package changed, rebuilt in {} ms", started.elapsed().as_millis());
             }
             Err(error) => {
-                let problems = vec![Problem::plain("Package.bloom", error)];
+                let root = shared.site.read().expect("the site").package.root.clone();
+                let problems = vec![Problem::plain(&manifest_name(&root), error)];
                 shared.hub.publish(format!(
                     "{{\"type\":\"error\",\"rev\":0,\"problems\":{}}}",
                     problems_json(&problems)

@@ -417,6 +417,12 @@ pub fn add(package: &Package, name: &str, from: Option<&str>, npm: Option<&str>)
     let version = newest(&npm_name, requirement.as_ref())?;
     let npm_part = if npm.is_some() { format!(", npm: \"{npm_name}\"") } else { String::new() };
     let entry = format!(".package(\"{name}\"{npm_part}, from: \"{version}\")");
+    if package.manifest.layout {
+        return Err(format!(
+            "this package's manifest is bloom.json: add `\"{name}\": {{ {}\"from\": \"{version}\" }}` to its `dependencies`",
+            if npm.is_some() { format!("\"npm\": \"{npm_name}\", ") } else { String::new() }
+        ));
+    }
     let updated = package::with_dependency(&package.source, &package.manifest, &entry);
     package::parse_package(&updated, package::MANIFEST, &package.root)
         .map_err(|e| format!("the edited manifest does not evaluate: {:?}", e.first().map(|d| &d.message)))?;

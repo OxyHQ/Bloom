@@ -46,6 +46,11 @@ pub fn bind(package: &Package, spec: &str, name: Option<&str>) -> Result<bool, S
         }
         Some(_) => {}
         None => {
+            if package.manifest.layout {
+                return Err(format!(
+                    "this package's manifest is bloom.json: add `\"{name}\": \"{npm}@{version}\"` to its `bindings`, and the module's files go in bindings/{name}/"
+                ));
+            }
             let entry = format!(".bindings(\"{name}\", npm: \"{npm}@{version}\")");
             let updated = package::with_target(&package.source, &entry)
                 .ok_or("Package.bloom has no `targets: [ … ]` to add the binding module to")?;

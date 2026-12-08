@@ -37,10 +37,11 @@ pub struct CheckOptions {
 }
 
 impl Package {
-    /// Reads the package at `root` (its `Module.bloom` files too, with `.modules(in:)`); the
-    /// manifests' errors are printed.
+    /// Reads the package at `root` from its `bloom.json` (its targets from its folders, ADR 0012)
+    /// or its `Package.bloom` (its `Module.bloom` files too, with `.modules(in:)`); the manifests'
+    /// errors are printed.
     pub fn load(root: &Path) -> Result<Package, String> {
-        let path = root.join(package::MANIFEST);
+        let path = bloom_lang::modules::manifest_path(root);
         let source = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         match package::parse_package(&source, &shown(&path), root) {
             Ok(manifest) => {
@@ -77,7 +78,7 @@ impl Package {
         {
             Ok(())
         } else {
-            Err(format!("Package.bloom does not list `.{platform}` in `platforms:`"))
+            Err(format!("the manifest does not list `{platform}` among its platforms"))
         }
     }
 
@@ -101,14 +102,10 @@ impl Package {
         if !dir.is_dir() {
             return Vec::new();
         }
-        let mut files = bloom_files(&[dir]).unwrap_or_default();
-        // A target nested in another's directory keeps its own files.
-        let nested: Vec<PathBuf> = (0..self.manifest.targets.len())
-            .filter(|&i| i != index && self.target_dir(i).starts_with(self.target_dir(index)))
-            .map(|i| self.target_dir(i))
-            .collect();
-        files.retain(|f| !nested.iter().any(|n| f.starts_with(n)));
-        files
+        let files = bloom_files(&[dir]).unwrap_or_default();
+        // A target nested in another's directory keeps its own files (and a test target's beside its module).
+        let root = std::path::absolute(&self.root).unwrap_or_else(|_| self.root.clone());
+        self.manifest.own_files(&root, index, files)
     }
 
     /// The directories of the targets that exist.
@@ -142,7 +139,7 @@ pub fn find(paths: &[PathBuf]) -> Result<Option<Package>, String> {
     };
     let Some(root) = std::iter::once(start.as_path())
         .chain(start.ancestors().skip(1))
-        .find(|dir| dir.join(package::MANIFEST).is_file())
+        .find(|dir| package::is_package_dir(dir))
     else {
         return Ok(None);
     };
@@ -152,7 +149,7 @@ pub fn find(paths: &[PathBuf]) -> Result<Option<Package>, String> {
 /// The package around the working directory, or an error that says how to make one.
 pub fn require(paths: &[PathBuf]) -> Result<Package, String> {
     find(paths)?.ok_or_else(|| {
-        "not inside a Bloom package (no Package.bloom here or above): create one with `bloom new <Name>`"
+        "not inside a Bloom package (no bloom.json or Package.bloom here or above): create one with `bloom new <Name>`"
             .to_string()
     })
 }

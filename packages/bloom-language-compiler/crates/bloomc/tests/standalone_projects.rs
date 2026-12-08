@@ -14,7 +14,7 @@ fn command(cwd: &Path, args: &[&str]) -> String {
 fn new_package_emits_real_application_projects_and_prunes_a_removed_source() {
     let dir = std::env::temp_dir().join(format!("bloom-new-native-targets-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
-    command(&dir, &["new", "Travel"]);
+    command(&dir, &["new", "Travel", "--template", "package-app"]);
     let app = dir.join("Travel");
     let helper = app.join("Sources/TravelKit/Extra.bloom");
     fs::write(
@@ -96,7 +96,7 @@ fn new_package_emits_real_application_projects_and_prunes_a_removed_source() {
 fn store_build_signs_the_requested_splits_and_keeps_the_previous_release_on_a_bad_pin() {
     let dir = std::env::temp_dir().join(format!("bloom-compose-store-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
-    command(&dir, &["new", "Travel"]);
+    command(&dir, &["new", "Travel", "--template", "package-app"]);
     let app = dir.join("Travel");
     let build = |pin: Option<&str>| {
         let mut process = Command::new(env!("CARGO_BIN_EXE_bloom"));
@@ -141,7 +141,7 @@ fn store_build_signs_the_requested_splits_and_keeps_the_previous_release_on_a_ba
 fn the_android_project_links_the_standard_library_the_app_imports() {
     let dir = std::env::temp_dir().join(format!("bloom-std-link-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
-    command(&dir, &["new", "Travel"]);
+    command(&dir, &["new", "Travel", "--template", "package-app"]);
     let app = dir.join("Travel");
     let std = app.join(".bloom/native/android/app/src/main/kotlin/so/oxy/bloom");
     command(&app, &["build", "android", "--generate"]);
@@ -172,7 +172,7 @@ fn the_native_target_and_the_certificate_a_declaring_app_must_carry() {
     let dir = std::env::temp_dir().join(format!("bloom-native-target-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    command(&dir, &["new", "Travel"]);
+    command(&dir, &["new", "Travel", "--template", "package-app"]);
     let app = dir.join("Travel");
     // Explicit, it is what a package with nothing else says does by default.
     command(&app, &["build", "android", "--target", "native", "--generate"]);
@@ -226,7 +226,7 @@ fn the_kotlin_of_a_native_target_is_copied_into_the_application() {
     let dir = std::env::temp_dir().join(format!("bloom-native-kotlin-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    command(&dir, &["new", "Travel"]);
+    command(&dir, &["new", "Travel", "--template", "package-app"]);
     let app = dir.join("Travel");
     let manifest = fs::read_to_string(app.join("Package.bloom")).unwrap();
     fs::write(
@@ -295,7 +295,7 @@ fn an_app_that_uses_task_links_concurrency() {
     let dir = std::env::temp_dir().join(format!("bloom-links-concurrency-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    command(&dir, &["new", "Travel"]);
+    command(&dir, &["new", "Travel", "--template", "package-app"]);
     let app = dir.join("Travel");
     fs::write(
         app.join("Sources/TravelKit/Work.bloom"),

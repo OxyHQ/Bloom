@@ -50,6 +50,13 @@
     }
   },
   "contributes": {
+    "jsonValidation": [
+      {
+        "fileMatch": "bloom.json",
+        "url": "https://unpkg.com/@oxy.so/bloom-language-compiler/schema/bloom.schema.json"
+      }
+    ],
+    "languages-jsonc-bloom-json": null,
     "languages": [
       {
         "id": "bloom",

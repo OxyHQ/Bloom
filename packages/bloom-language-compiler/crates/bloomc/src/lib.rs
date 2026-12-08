@@ -1,7 +1,7 @@
 //! `bloom` (and its migration alias `bloomc`): Bloom's command line (ADR 0002, section 2).
 //!
 //! ```text
-//! bloom new <name> [--template app|module]
+//! bloom new <name> [--template app|module|package-app|package-module]
 //! bloom init --adopt
 //! bloom check [--tsc] [--project <dir>] [--allow-ts-imports] [--jobs N] [paths…]
 //! bloom fmt [--check] [--fix | --fix-only] [--jobs N] [paths…]
@@ -65,7 +65,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 const USAGE: &str = "usage:
-  bloom new <name> [--template app|module]
+  bloom new <name> [--template app|module|package-app|package-module]
   bloom init --adopt
   bloom check [--tsc] [--project <dir>] [--allow-ts-imports] [--jobs N] [paths…]
   bloom fmt [--check] [--fix | --fix-only] [--jobs N] [paths…]
@@ -226,7 +226,10 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
             "--project" | "-p" => args.project = Some(value(&mut raw, "--project", "a directory")?.into()),
             "--allow-ts-imports" => args.allow_ts_imports = true,
             "--out" => args.out = Some(value(&mut raw, "--out", "a directory")?.into()),
-            "--template" => args.template = Some(value(&mut raw, "--template", "app or module")?),
+            "--template" => {
+                args.template =
+                    Some(value(&mut raw, "--template", "app, module, package-app or package-module")?)
+            }
             "--device" => args.device = Some(value(&mut raw, "--device", "a device serial")?),
             "--from" => args.from = Some(value(&mut raw, "--from", "a version")?),
             "--npm" => args.npm = Some(value(&mut raw, "--npm", "an npm package")?),
