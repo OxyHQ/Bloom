@@ -48,10 +48,13 @@ fn a_files_own_push_href_wins() {
     assert!(out.code.contains("push(\"/a\")"), "{}", out.code);
 }
 
+/// The DOM goes by the runtime's `navigationAddress` (was B0960), from a free function as from a view.
 #[test]
-fn the_dom_renderer_reports_it() {
-    let source = "public func go() {\n  push(href: \"/a\")\n}\n";
+fn the_dom_renderer_goes_by_the_runtimes_address() {
+    let source = "public func go() {\n  push(href: \"/a\")\n  replace(href: \"/b\")\n}\n";
     let options = Options { platform: Some(bloom_lang::Platform::Web), ..Default::default() };
     let out = compile(source, "Go.bloom", &options);
-    assert!(out.diagnostics.iter().any(|d| d.code == "B0960"), "{}", rendered(&out));
+    assert!(!out.diagnostics.iter().any(|d| d.code == "B0960"), "{}", rendered(&out));
+    assert!(out.code.contains("navigationAddress(\"/a\")"), "{}", out.code);
+    assert!(out.code.contains("navigationAddress(\"/b\", true)"), "{}", out.code);
 }
