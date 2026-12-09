@@ -7,9 +7,10 @@
 // elsewhere (`video-hls.ts`, loaded only then); a playlist that fails falls back to the original file given with `.fallback(…)`.
 
 import { bind, el } from './core';
+import { type Frame, length, m$aspectRatio, m$frame } from './modifiers';
 import type { BloomElement } from './nodes';
 import { Observable } from './observable';
-import { onCleanup, untrack, type Value } from './reactive';
+import { $r, $v, isGetter, onCleanup, untrack, type Value } from './reactive';
 import {
   claimSession,
   holdsSession,
@@ -538,6 +539,9 @@ const FIT: Readonly<Record<string, string>> = { fill: 'cover', fit: 'contain' };
  * played if the playlist fails.
  *
  * Its box is what its frame gives it; with no height of its own it takes the media's shape once the size is known (`.aspectRatio` wins).
+ * `.frame(maxHeight: h)` with no height (and no width, or `.full`) is the media's own width under that ceiling, as a post's video: as wide as
+ * `h` times its ratio, never wider than its parent (or its `maxWidth`), as tall as that width gives (a tall video narrow, not a wide box with
+ * black bars). The ratio is `.aspectRatio`'s from the first paint, else the media's once its size is known (16:9 until then): CSS, nothing measured.
  *
  * The source is a value like any node's argument: bloomc hands a `@State` player or a URL that is not a literal as a getter (`$r`), and the view
  * draws the player the getter gives, following it when it gives another one.
@@ -639,9 +643,10 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   };
   // The element's events the view follows: its size (the box's shape), a failure, waiting for data, the end.
   const events: Record<string, (event: Event) => void> = {
+    // Its shape once, a number (`video.css` multiplies a ceiling by it); a ratio the app gave (`.aspectRatio`) still wins.
     loadedmetadata: () => {
       if (element && element.videoWidth > 0 && element.videoHeight > 0)
-        e.style.setProperty('--bl-video-ratio', `${element.videoWidth} / ${element.videoHeight}`);
+        e.style.setProperty('--bl-video-ratio', String(element.videoWidth / element.videoHeight));
     },
     // The pool's word that the source failed with nothing to fall back to (`failed`): a playlist that fails with a `.fallback` plays it instead.
     [VIDEO_FAILED]: () => {
@@ -812,7 +817,11 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     showPoster();
   };
   if (poster !== undefined) bind(poster, setPoster);
-  const setControls = (on: boolean) => {
+  // The controls are drawn with nothing around them following what they read (`untrack`): their state is their own. Read by a view's build
+  // (a branch around the video), every write of it (waiting, the time) would build the view again, with new controls that write again:
+  // the page would lock ("A reactive computation keeps scheduling itself").
+  const setControls = (on: boolean) => untrack(() => drawControls(on));
+  const drawControls = (on: boolean) => {
     e.toggleAttribute('data-controls', on);
     if (on && !chrome) {
       chrome = videoChrome(host);
@@ -902,7 +911,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       bind(v, (on) => {
         pip = !!on;
         if (element) element.disablePictureInPicture = !pip;
-        chrome?.attach(element);
+        untrack(() => chrome?.attach(element));
       }),
     poster: (v: Value<UrlLike>) => bind(v, setPoster),
     // `.nowPlaying(VideoNowPlaying(title:artist:artwork:))`: what the system's media controls say plays while this video does.
@@ -936,30 +945,32 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     labels: (v: Value<VideoLabels | null | undefined>) =>
       bind(v, (l) => {
         labels = l;
-        chrome?.labels(l);
-        bare?.words();
+        untrack(() => {
+          chrome?.labels(l);
+          bare?.words();
+        });
       }),
     // `.chapters([VideoChapter(title:start:), …])`: the bar's segments and the chapter pill (`video-controls-model.ts`).
     chapters: (v: Value<readonly VideoChapter[] | null | undefined>) =>
       bind(v, (list) => {
         chapters = list;
-        chrome?.chapters(list);
+        untrack(() => chrome?.chapters(list));
       }),
     // `.autoplayNext($on)`: the controls' autoplay switch, the app's to follow (its next video when this one ends).
     autoplayNext: (binding: AutoplayBinding | null | undefined) => {
       autoplayNext = binding;
-      chrome?.autoplayNext(binding);
+      untrack(() => chrome?.autoplayNext(binding));
     },
     // `.upNext(VideoUpNext(title:poster:))`: the next video the app offers when this one ends with the autoplay switch on; `.onAutoplayNext`
     // runs when its countdown ends or its play is pressed (the app goes there).
     upNext: (v: Value<VideoUpNext | null | undefined>) =>
       bind(v, (next) => {
         upNext = next;
-        chrome?.upNext(next);
+        untrack(() => chrome?.upNext(next));
       }),
     onAutoplayNext: (f: (() => unknown) | null | undefined) => {
       onNext = f ?? undefined;
-      chrome?.onAutoplayNext(onNext);
+      untrack(() => chrome?.onAutoplayNext(onNext));
     },
     onTimeUpdate: (f: ((seconds: number) => unknown) | null | undefined) => {
       onTime = f ?? undefined;
@@ -967,6 +978,64 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     onEnded: (f: (() => unknown) | null | undefined) => {
       onEnd = f ?? undefined;
     },
+    // `.aspectRatio(r)`: the box's shape, and the media's before it loads (`--bl-video-given`, what a ceiling multiplies: `video.css`).
+    aspectRatio: (v: Value<number>) => {
+      bind(v, (r) => {
+        if (Number.isFinite(r) && r > 0) e.style.setProperty('--bl-video-given', String(r));
+        else e.style.removeProperty('--bl-video-given');
+      });
+      generic('aspectRatio', () => m$aspectRatio(e, v));
+    },
+    // `.frame(maxHeight: h)` with no height and no width of its own (`.full` is the parent's): the media's width under that ceiling (`ceiling`).
+    // The width and the widest it may be are `video.css`'s, from the ratio: the frame keeps the rest (`uncapped`).
+    frame: (a: Value<Frame | string | number>, b?: Value<string | number>) => {
+      if (b !== undefined) {
+        generic('frame', () => m$frame(e, a, b));
+        return;
+      }
+      bind(a, (f) => {
+        const cap = ceiling(f);
+        e.toggleAttribute('data-bl-capped', cap !== undefined);
+        if (cap === undefined) {
+          e.style.removeProperty('--bl-video-cap');
+          e.style.removeProperty('--bl-video-most');
+          return;
+        }
+        e.style.setProperty('--bl-video-cap', cap);
+        const most = (f as Frame).maxWidth;
+        if (most !== undefined && String(most) !== 'full')
+          e.style.setProperty('--bl-video-most', `min(100%, ${length(most)})`);
+        else e.style.removeProperty('--bl-video-most');
+      });
+      generic('frame', () => m$frame(e, isGetter(a) ? $r(() => uncapped($v(a))) : uncapped(a)));
+    },
+  };
+  /** A modifier the view takes over drawn as any view's too (its own handler set aside while the generic one runs). */
+  const generic = (name: string, run: () => unknown) => {
+    const own = e.$own as Record<string, unknown>;
+    const handler = own[name];
+    delete own[name];
+    try {
+      run();
+    } finally {
+      own[name] = handler;
+    }
   };
   return e;
+}
+
+/** The ceiling of a frame that sizes a video from its ratio: a `maxHeight` (not `.full`), no height, and no width but `.full`. */
+function ceiling(f: Frame | string | number): string | undefined {
+  if (typeof f !== 'object' || f === null) return undefined;
+  if (f.maxHeight === undefined || String(f.maxHeight) === 'full' || f.height !== undefined)
+    return undefined;
+  if (f.width !== undefined && String(f.width) !== 'full') return undefined;
+  return length(f.maxHeight);
+}
+
+/** What the frame itself draws of a frame with a ceiling: all of it but the width and the widest (`video.css`'s, from the ratio). */
+function uncapped(f: Frame | string | number): Frame | string | number {
+  if (ceiling(f) === undefined) return f;
+  const { width: _width, maxWidth: _maxWidth, ...rest } = f as Frame;
+  return rest;
 }

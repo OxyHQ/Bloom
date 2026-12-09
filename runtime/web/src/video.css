@@ -1,7 +1,7 @@
 /* A video (`video.ts`) and its controls (`video-controls.ts`), only on a page that draws one (`paint.ts`).
    The picture (its `<video>`, and its poster until it plays) and every layer over it share the box's one grid cell, as a
    ZStack's layers do. The box fills what its frame gives it; with no height of its own it is the media's shape
-   (`--bl-video-ratio`, once its size is known; a frame or `.aspectRatio` wins). `--bl-video-fit` is `.contentFit` /
+   (`--bl-video-ratio`, width over height once its size is known; a frame or `.aspectRatio` wins). `--bl-video-fit` is `.contentFit` /
    `.videoGravity`. */
 .bl-video {
   display: grid;
@@ -15,6 +15,16 @@
   background: var(--muted);
   aspect-ratio: var(--bl-video-ratio, auto);
   outline: none;
+  /* Its shape as a number: `.aspectRatio`'s, else the media's once known, else 16:9. */
+  --bl-video-k: var(--bl-video-given, var(--bl-video-ratio, 1.7778));
+}
+/* `.frame(maxHeight:)` with no height or width of its own (`data-bl-capped`, `video.ts`): the media's own width under the ceiling, never wider
+   than its parent (or its `maxWidth`), and the height that width gives, as Mention's single video (`mediaBoxStyle`: a tall one narrow). A
+   parent that hugs it (`.frame(width: .fit)`) takes that width: its widest contribution is the ceiling's, the parent's room clamps it. */
+.bl-video[data-bl-capped] {
+  width: calc(var(--bl-video-cap) * var(--bl-video-k));
+  max-width: var(--bl-video-most, 100%);
+  aspect-ratio: var(--bl-video-k);
 }
 .bl-video > * {
   grid-area: 1 / 1;

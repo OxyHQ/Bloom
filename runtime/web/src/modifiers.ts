@@ -367,6 +367,8 @@ export function m$grow(node: Node, v: Value<number | string> = 1): BloomElement 
  */
 export function m$aspectRatio(node: Node, value: Value<number>): BloomElement {
   const e = element(node);
+  // A view that also sizes itself by the ratio (a video under a ceiling, `video.ts`) takes it.
+  if (ownCall(e, 'aspectRatio', [value])) return e;
   bindStyle(e, value, (ratio) => ({
     'aspect-ratio': Number.isFinite(ratio) && ratio > 0 ? String(ratio) : undefined,
   }));

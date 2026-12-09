@@ -5,7 +5,9 @@
 import {
   $r,
   $signal,
+  m$aspectRatio,
   m$autoplay,
+  m$frame,
   m$loops,
   m$muted,
   m$poster,
@@ -21,6 +23,7 @@ import {
   m$startAt,
   VirtualList,
 } from '../index';
+import { effect, root } from '../reactive';
 import {
   setVideoDecoders,
   VIDEO_PAGER_DECODERS,
@@ -479,4 +482,122 @@ test('the next video swapped in place keeps the view, its box and so its full sc
   dispose();
   full = null;
   (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = original;
+});
+
+describe('a video under a ceiling takes its own width (`.frame(maxHeight:)`, Mention’s single video)', () => {
+  /** What `video.css` draws a capped box at in a column `column` wide: the ratio's width under the ceiling, never wider than the column. */
+  function drawn(box: HTMLElement, column: number): { width: number; height: number } {
+    const given = Number(box.style.getPropertyValue('--bl-video-given'));
+    const natural = Number(box.style.getPropertyValue('--bl-video-ratio'));
+    const k = given > 0 ? given : natural > 0 ? natural : 16 / 9;
+    const cap = Number.parseFloat(box.style.getPropertyValue('--bl-video-cap'));
+    const width = Math.min(column, cap * k);
+    return { width: Math.round(width * 10) / 10, height: Math.round((width / k) * 10) / 10 };
+  }
+  const capped = (ratio?: number) =>
+    mounted(() => {
+      const v = m$frame(Video('https://x/a.mp4'), { minWidth: 100, maxHeight: 420 });
+      return ratio === undefined ? v : m$aspectRatio(v, ratio);
+    });
+
+  test('a tall, a square and a wide video with their shape from the server: the shape from the first paint', () => {
+    const cases: [number, { width: number; height: number }][] = [
+      [9 / 16, { width: 236.3, height: 420 }],
+      [1, { width: 388, height: 388 }],
+      [16 / 9, { width: 388, height: 218.3 }],
+    ];
+    for (const [ratio, size] of cases) {
+      const { host, dispose } = capped(ratio);
+      const box = host.querySelector<HTMLElement>('.bl-video') as HTMLElement;
+      expect(box.hasAttribute('data-bl-capped')).toBe(true);
+      expect(box.style.getPropertyValue('--bl-video-cap')).toBe('420px');
+      // The width is the stylesheet's (from the ratio), never the frame's: no width or widest of its own, its floor and ceiling kept.
+      expect(box.style.width).toBe('');
+      expect(box.style.maxWidth).toBe('');
+      expect(box.style.minWidth).toBe('100px');
+      expect(box.style.maxHeight).toBe('420px');
+      expect(drawn(box, 388)).toEqual(size);
+      dispose();
+    }
+  });
+
+  test('a video with no shape from the server takes the video’s once it loads (16:9 until then), and the server’s wins when it has one', async () => {
+    const vertical = (video: HTMLVideoElement) => {
+      Object.defineProperty(video, 'videoWidth', { configurable: true, get: () => 1080 });
+      Object.defineProperty(video, 'videoHeight', { configurable: true, get: () => 1920 });
+      video.dispatchEvent(new Event('loadedmetadata'));
+    };
+    const model = new Model('https://x/tall.mp4');
+    const { host, dispose } = mounted(() => m$frame(Video(model), { maxHeight: 420 }));
+    const box = host.querySelector<HTMLElement>('.bl-video') as HTMLElement;
+    expect(drawn(box, 388)).toEqual({ width: 388, height: 218.3 });
+    videoPlay(model);
+    await Promise.resolve();
+    vertical(host.querySelector('video') as HTMLVideoElement);
+    expect(drawn(box, 388)).toEqual({ width: 236.3, height: 420 });
+    dispose();
+
+    const given = new Model('https://x/given.mp4');
+    const shaped = mounted(() => m$aspectRatio(m$frame(Video(given), { maxHeight: 420 }), 0.9));
+    videoPlay(given);
+    await Promise.resolve();
+    vertical(shaped.host.querySelector('video') as HTMLVideoElement);
+    const shapedBox = shaped.host.querySelector<HTMLElement>('.bl-video') as HTMLElement;
+    expect(drawn(shapedBox, 388)).toEqual({ width: 378, height: 420 });
+    shaped.dispose();
+  });
+
+  test('a width of its own, or a height, is no ceiling: the frame draws it as any view’s', () => {
+    const { host, dispose } = mounted(() =>
+      m$frame(Video('https://x/a.mp4'), { width: 300, maxHeight: 420 }),
+    );
+    const box = host.querySelector<HTMLElement>('.bl-video') as HTMLElement;
+    expect(box.hasAttribute('data-bl-capped')).toBe(false);
+    expect(box.style.width).toBe('300px');
+    dispose();
+  });
+
+  test('a `maxWidth` narrower than the column is the widest it may be', () => {
+    const { host, dispose } = mounted(() =>
+      m$frame(Video('https://x/a.mp4'), { maxWidth: 320, maxHeight: 420 }),
+    );
+    const box = host.querySelector<HTMLElement>('.bl-video') as HTMLElement;
+    expect(box.style.getPropertyValue('--bl-video-most')).toBe('min(100%, 320px)');
+    expect(box.classList.contains('bl-max-w')).toBe(false);
+    dispose();
+  });
+});
+
+test('a video with controls under a ceiling, built by a view, never builds that view again (the controls’ own state is not the view’s)', async () => {
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const model = new Model('https://x/a.mp4');
+  let builds = 0;
+  const stop = root((dispose) => {
+    // A view's build (a branch around the player): before the fix it read the controls' state, so their first write built it again, with
+    // new controls that wrote again, and the page locked ("A reactive computation keeps scheduling itself").
+    effect(() => {
+      builds += 1;
+      if (builds > 5) throw new Error('the view is built again and again');
+      host.replaceChildren(
+        m$aspectRatio(m$frame(m$controls(Video(model), 'automatic'), { maxHeight: 420 }), 16 / 9),
+      );
+    });
+    return dispose;
+  });
+  videoPlay(model);
+  await new Promise((done) => setTimeout(done, 20));
+  const video = host.querySelector('video') as HTMLVideoElement;
+  Object.defineProperty(video, 'videoWidth', { configurable: true, get: () => 1920 });
+  Object.defineProperty(video, 'videoHeight', { configurable: true, get: () => 1080 });
+  video.dispatchEvent(new Event('loadedmetadata'));
+  video.dispatchEvent(new Event('waiting'));
+  model.$set('duration', 10);
+  model.$set('currentTime', 3);
+  video.dispatchEvent(new Event('playing'));
+  await new Promise((done) => setTimeout(done, 20));
+  expect(builds).toBe(1);
+  expect(host.querySelector('.bl-video')?.hasAttribute('data-bl-capped')).toBe(true);
+  stop();
+  host.remove();
 });

@@ -382,7 +382,7 @@ test('`.onTimeUpdate` follows the position, `.onEnded` runs at the end, and the 
   Object.defineProperty(video, 'videoWidth', { configurable: true, value: 1920 });
   Object.defineProperty(video, 'videoHeight', { configurable: true, value: 1080 });
   video.dispatchEvent(new Event('loadedmetadata'));
-  expect(p.root.style.getPropertyValue('--bl-video-ratio')).toBe('1920 / 1080');
+  expect(p.root.style.getPropertyValue('--bl-video-ratio')).toBe(String(1920 / 1080));
   video.dispatchEvent(new Event('ended'));
   expect(ended).toBe(1);
   p.dispose();
