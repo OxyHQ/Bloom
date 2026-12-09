@@ -2805,6 +2805,8 @@ impl Emitter<'_> {
             None => "$old".to_string(),
         };
         let new = match params.get(1) {
+            // `{ _, _ in … }`: the second wildcard a name of its own (JS refuses a parameter name twice).
+            Some(local) if self.local_name(*local) == "_" => param_js_name(1, "_"),
             Some(local) => self.local_name(*local),
             None => "$new".to_string(),
         };

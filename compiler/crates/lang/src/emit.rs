@@ -5863,18 +5863,16 @@ impl<'a> Emitter<'a> {
                 .params
                 .iter()
                 .zip(&info.params)
-                .map(|(p, local)| {
+                .enumerate()
+                .map(|(i, (p, local))| {
                     let ty = self.ck.locals[*local].ty.clone();
-                    format!("{}: {}", js_name(&p.name.name), self.ts_type(&ty))
+                    format!("{}: {}", param_js_name(i, &p.name.name), self.ts_type(&ty))
                 })
                 .collect();
             let children = self.children(&c.body);
             return Frag::join(children, ", ").wrap(&format!("({}): {child} => [", params.join(", ")), "]");
         }
-        // `{ _, _ in … }`: each wildcard a parameter of its own (TS refuses a name twice).
-        let param_name = |i: usize, name: &str| {
-            if name == "_" && i > 0 { format!("_{i}") } else { js_name(name) }
-        };
+        let param_name = param_js_name;
         let params: Vec<String> = c
             .params
             .iter()
@@ -5913,7 +5911,8 @@ impl<'a> Emitter<'a> {
                 .unwrap_or(Ty::Unknown);
             let item_ty =
                 if matches!(item, Ty::Var(_) | Ty::Unknown) { "unknown".into() } else { self.ts_type(&item) };
-            let names: Vec<String> = c.params.iter().map(|p| js_name(&p.name.name)).collect();
+            let names: Vec<String> =
+                c.params.iter().enumerate().map(|(i, p)| param_js_name(i, &p.name.name)).collect();
             let fields = if enumerated {
                 format!("{{ item: {}, index: {} }}", names[1], names[0])
             } else if indexed {
@@ -5929,7 +5928,8 @@ impl<'a> Emitter<'a> {
             // `xs.enumerated().map { (i, x) in … }` is `xs.map((x, i) => …)`.
             vec![params[1].clone(), params[0].clone()]
         } else if c.tuple || self.ck.splat_closures.contains(&c.span) {
-            let names: Vec<String> = c.params.iter().map(|p| js_name(&p.name.name)).collect();
+            let names: Vec<String> =
+                c.params.iter().enumerate().map(|(i, p)| param_js_name(i, &p.name.name)).collect();
             let types: Vec<String> =
                 info.params
                     .iter()
@@ -9584,4 +9584,10 @@ fn argb_hex(argb: u32) -> String {
 /// map (`Foreign`, or unknown), which TS may give as `undefined` though Bloom cannot see it.
 fn unwrapped(ty: &Ty) -> bool {
     matches!(ty, Ty::Option(_) | Ty::Foreign(_) | Ty::Unknown)
+}
+
+/// A closure's `i`th parameter as JS names it: each wildcard after the first a name of its own (`{ _, _ in … }` is
+/// `(_, _1) =>`), since JS refuses a parameter name twice ("Duplicate parameter name not allowed in this context").
+pub(crate) fn param_js_name(i: usize, name: &str) -> String {
+    if name == "_" && i > 0 { format!("_{i}") } else { js_name(name) }
 }
