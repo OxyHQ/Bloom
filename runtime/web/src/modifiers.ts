@@ -1972,6 +1972,8 @@ export const m$poster = /* @__PURE__ */ ownModifier('poster');
 export const m$page = /* @__PURE__ */ ownModifier('page');
 export const m$pageIndicator = /* @__PURE__ */ ownModifier('pageIndicator');
 export const m$mediaCorner = /* @__PURE__ */ ownModifier('mediaCorner');
+// A segmented control's own (`segmented.ts`): announced as tabs.
+export const m$tabs = /* @__PURE__ */ ownModifier('tabs');
 // A Deck's own (`deck.ts`).
 export const m$panelId = /* @__PURE__ */ ownModifier('panelId');
 export const m$panelWidth = /* @__PURE__ */ ownModifier('panelWidth');

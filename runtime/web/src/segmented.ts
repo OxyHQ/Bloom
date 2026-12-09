@@ -1,0 +1,134 @@
+// `Segmented($value, Option(a, "A"), Option(b, "B"))` on the DOM (ADR 0004): the kit's `SegmentedControl`
+// (`src/segmented-control/SegmentedControl.tsx`). A full-pill track (`backgroundSecondary`, 4 of padding, 2 between the segments)
+// with the chosen segment on a card-coloured thumb that slides under it over 200 ms; a chosen label is medium in the text's
+// colour, the others regular in the secondary text. `.style(.plain)` draws neither track nor thumb. It is a radio group: the
+// arrow keys move the choice, and only the chosen segment is in the tab order.
+//
+//              xs         sm       md       lg
+//   segment h  16         24       28       36
+//   padding-x  6          8        10       12
+//   text       caption-1  body-2   body     body
+//   control h  24         32       36       44
+
+import { bind, type Child, el } from './core';
+import { type BloomElement, own } from './nodes';
+import { $v, onCleanup, type Value } from './reactive';
+
+interface OptionBody {
+  value: Value<unknown>;
+  label: Value<string>;
+}
+const options = new WeakMap<BloomElement, OptionBody>();
+
+/** `Option(value, label)`: one choice of a segmented control. Outside one its template paints nothing. */
+export function Option(value: Value<unknown>, label: Value<string>): BloomElement {
+  const node: BloomElement = el('template');
+  options.set(node, { value, label });
+  node.$own = { description: () => {} };
+  return node;
+}
+
+function optionsOf(children: readonly Child[]): OptionBody[] {
+  const out: OptionBody[] = [];
+  const walk = (child: Child) => {
+    if (Array.isArray(child)) child.forEach(walk);
+    else if (child instanceof HTMLElement) {
+      const body = options.get(child as BloomElement);
+      if (body) out.push(body);
+    }
+  };
+  children.forEach(walk);
+  return out;
+}
+
+/** `Segmented($value, Option(…)…)`: the choice is the option whose value the binding holds. */
+export function Segmented<V>(
+  selection: readonly [Value<V>, (value: V) => unknown],
+  ...children: Child[]
+): BloomElement {
+  const root: BloomElement = el('div', 'bl-segmented bl-segmented-md');
+  root.setAttribute('role', 'radiogroup');
+  const thumb = el('span', 'bl-segmented-thumb');
+  thumb.setAttribute('aria-hidden', 'true');
+  root.appendChild(thumb);
+  const items = optionsOf(children);
+  const segments = items.map((option) => {
+    const segment = el('button', 'bl-segment') as HTMLButtonElement;
+    segment.type = 'button';
+    segment.setAttribute('role', 'radio');
+    bind(option.label, (label) => {
+      segment.textContent = label ?? '';
+    });
+    segment.addEventListener('click', () => {
+      if (!segment.disabled) void selection[1]($v(option.value) as V);
+    });
+    root.appendChild(segment);
+    return segment;
+  });
+  const chosenIndex = () =>
+    items.findIndex((option) => Object.is($v(option.value), $v(selection[0])));
+  // The thumb sits under the chosen segment: its offset and width, measured once the row is laid out and again when it resizes.
+  const place = () => {
+    const chosen = segments[chosenIndex()];
+    thumb.hidden = !chosen;
+    if (!chosen) return;
+    thumb.style.width = `${chosen.offsetWidth}px`;
+    thumb.style.transform = `translateX(${chosen.offsetLeft}px)`;
+  };
+  // A radio's state is `aria-checked`; a tab's (`.tabs()`) `aria-selected`.
+  let state = 'aria-checked';
+  const mark = () => {
+    const at = chosenIndex();
+    segments.forEach((segment, i) => {
+      segment.setAttribute(state, i === at ? 'true' : 'false');
+      segment.tabIndex = i === at || (at < 0 && i === 0) ? 0 : -1;
+    });
+    place();
+  };
+  bind(selection[0], mark);
+  root.addEventListener('keydown', (event) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    if (!step || segments.length === 0) return;
+    event.preventDefault();
+    const rtl =
+      getComputedStyle(root).direction === 'rtl' &&
+      (event.key === 'ArrowRight' || event.key === 'ArrowLeft');
+    const from = Math.max(chosenIndex(), 0);
+    const next = (from + (rtl ? -step : step) + segments.length) % segments.length;
+    void selection[1]($v(items[next]!.value) as V);
+    segments[next]!.focus();
+  });
+  if (typeof ResizeObserver === 'function') {
+    const observer = new ResizeObserver(() => {
+      place();
+      // The first placement does not slide: the thumb starts where the choice is.
+      requestAnimationFrame(() => root.classList.add('bl-segmented-placed'));
+    });
+    observer.observe(root);
+    onCleanup(() => observer.disconnect());
+  }
+  const setSize = (size: Value<string>) =>
+    bind(size, (value) => {
+      for (const rung of ['xs', 'sm', 'md', 'lg', 'xl'])
+        root.classList.toggle(`bl-segmented-${rung}`, rung === (value ?? 'md'));
+    });
+  return own(root, {
+    size: setSize,
+    style: (style: Value<string>) =>
+      bind(style, (value) => root.classList.toggle('bl-segmented-plain', value === 'plain')),
+    tabs: () => {
+      root.setAttribute('role', 'tablist');
+      for (const segment of segments) {
+        segment.setAttribute('role', 'tab');
+        segment.removeAttribute('aria-checked');
+      }
+      state = 'aria-selected';
+      mark();
+    },
+    disabled: (value: Value<boolean> = true) =>
+      bind(value, (off) => {
+        root.classList.toggle('bl-disabled', !!off);
+        for (const segment of segments) segment.disabled = !!off;
+      }),
+  });
+}

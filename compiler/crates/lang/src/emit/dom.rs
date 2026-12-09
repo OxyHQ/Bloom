@@ -156,6 +156,9 @@ pub(crate) const NODES: &[&str] = &[
     "CommandItem",
     // The full-screen media viewer `.fullScreenCover` presents (`gallery.ts`).
     "Gallery",
+    // A segmented control and its options (`segmented.ts`).
+    "Segmented",
+    "Option",
 ];
 
 /// The standard library's views drawn with React alone, by their std file: a DOM view that calls one
@@ -544,6 +547,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "page",
     "pageIndicator",
     "mediaCorner",
+    // A segmented control's own: it switches what is shown under it.
+    "tabs",
     "allowsPictureInPicture",
     "poster",
     // A Deck's own (`deck.ts`).

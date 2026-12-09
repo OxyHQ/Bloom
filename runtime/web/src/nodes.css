@@ -7713,3 +7713,106 @@ button.bl-heatmap-cell:focus-visible {
   border-color: var(--foreground);
 }
 /*end*/
+/* The segmented control (`segmented.ts`, the kit's `SegmentedControl`): a full-pill track, 4 of padding and 2 between the segments, the chosen
+   one on a card-coloured thumb sliding under it over 200 ms `ease`; a segment `GEOMETRY`'s height and sides (16/6, 24/8, 28/10 by default,
+   36/12), its label `caption-1`, `body-2` or `body`, medium and in the text's colour when chosen, regular in the secondary text when not
+   (the text's colour under a hover, over 200 ms). `plain` has no track, padding or thumb. Disabled: half opacity. */
+/*needs:bl-segmented*/
+.bl-segmented {
+  --bl-seg-h: 28px;
+  --bl-seg-pad: 10px;
+  --bl-seg-font: 14px;
+  --bl-seg-lh: 20px;
+  position: relative;
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 9999px;
+  background: var(--muted);
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.bl-segmented-xs {
+  --bl-seg-h: 16px;
+  --bl-seg-pad: 6px;
+  --bl-seg-font: 12px;
+  --bl-seg-lh: 16px;
+}
+.bl-segmented-sm {
+  --bl-seg-h: 24px;
+  --bl-seg-pad: 8px;
+  --bl-seg-font: 13px;
+  --bl-seg-lh: 18px;
+}
+.bl-segmented-lg,
+.bl-segmented-xl {
+  --bl-seg-h: 36px;
+  --bl-seg-pad: 12px;
+}
+.bl-segmented-thumb {
+  position: absolute;
+  inset-block: 4px;
+  inset-inline-start: 0;
+  border-radius: 9999px;
+  background: var(--card);
+  box-shadow: 0 1px 0 0 light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.16));
+  pointer-events: none;
+}
+.bl-segmented-placed > .bl-segmented-thumb {
+  transition:
+    transform 200ms ease,
+    width 200ms ease;
+}
+.bl-segment {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--bl-seg-h);
+  padding: 0 var(--bl-seg-pad);
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: var(--bl-seg-font);
+  line-height: var(--bl-seg-lh);
+  font-weight: 400;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 200ms ease;
+}
+.bl-segment:hover:not(:disabled),
+.bl-segment:is([aria-checked="true"], [aria-selected="true"]) {
+  color: var(--foreground);
+}
+.bl-segment:is([aria-checked="true"], [aria-selected="true"]) {
+  font-weight: 500;
+}
+.bl-segment:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 0;
+  z-index: 1;
+}
+.bl-segment:disabled {
+  cursor: not-allowed;
+}
+.bl-segmented.bl-disabled {
+  opacity: 0.5;
+}
+.bl-segmented-plain {
+  padding: 0;
+  background: transparent;
+}
+.bl-segmented-plain > .bl-segmented-thumb {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-segmented-placed > .bl-segmented-thumb,
+  .bl-segment {
+    transition: none;
+  }
+}
+/*end*/

@@ -654,6 +654,9 @@ const SWIFT_SPELLED: &[&str] =
 
 const NODES: &[&str] = &[
     "Text",
+    // A segmented control and its options (`Segmented.kt`).
+    "Segmented",
+    "Option",
     "Icon",
     "IconCircle",
     "Avatar",
@@ -883,6 +886,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Chip", "size") => "ChipSize",
         ("Badge", "style") => "BadgeStyle",
         ("Chip", "style") => "ChipStyle",
+        ("Segmented", "style") => "SegmentedStyle",
         ("EmptyState", "style") => "EmptyStateStyle",
         ("EmptyState", "media") => "EmptyStateMedia",
         // A meter's colours are the theme's roles, its thickness a rung of the space scale; a
