@@ -100,8 +100,12 @@ public struct AiChatShell<Content: View>: View {
       let offset = size.persistent ? size.column : translation ?? (shown ? size.travel : 0)
       SwiftUI.ZStack(alignment: .leading) {
         if size.persistent || shown || translation != nil {
+          // The drawer's room is the shell's, never the sidebar's (the kit's reveal host, AppShellEngine.tsx): 12 above and below it and 6 across, so it sits
+          // in the column plus 12 the page slides by. Docked, the column is the sidebar's own.
           (size.persistent ? sidebar : mobileSidebar ?? sidebar)?()
             .frame(width: size.column)
+            .padding(.horizontal, size.persistent ? 0 : 6)
+            .padding(.vertical, size.persistent ? 0 : 12)
             .frame(maxHeight: .infinity)
             .accessibilityAddTraits(shown ? .isModal : [])
             .accessibilityAction(.escape) { open.wrappedValue = false }

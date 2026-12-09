@@ -85,7 +85,7 @@ fun AiChatShell(
     val wide = maxWidth >= 1024.dp
     val width = (if (wide && sidebarCollapsed) collapsedSidebarWidth else sidebarWidth)
       .coerceIn(0.dp, if (wide) maxWidth else (maxWidth - 56.dp).coerceAtLeast(0.dp))
-    val travel = with(density) { (width + 12.dp).toPx() }
+    val travel = with(density) { (width + REVEAL_INSET).toPx() }
     var prepared by remember { mutableStateOf(false) }
     // Give the conversation its first frame before measuring the navigation viewport. The
     // covered viewport retains its scroll state and its window lenses stay out of the scene.
@@ -162,7 +162,11 @@ fun AiChatShell(
         val available = wide || open
         val accessibility = if (available) Modifier.semantics { if (!wide) dismiss { close(); true } }
           else Modifier.clearAndSetSemantics {}
-        Box(Modifier.width(width).fillMaxHeight().then(if (wide) Modifier.background(dock) else Modifier)
+        // The drawer's room is the shell's, never the sidebar's (the kit's reveal host, AppShellEngine.tsx): 12 from the window's top and bottom and the
+        // device's bars, and 6 across, so the sidebar sits in the 272 the page slides by. Docked, the column is the sidebar's own.
+        val room = if (wide) Modifier else Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Vertical))
+          .padding(horizontal = REVEAL_INSET / 2, vertical = REVEAL_INSET)
+        Box(Modifier.width(if (wide) width else width + REVEAL_INSET).fillMaxHeight().then(if (wide) Modifier.background(dock) else Modifier).then(room)
           .graphicsLayer { alpha = if (wide || motion.progress > 0f) 1f else 0f }
           .then(accessibility).focusProperties { onEnter = { if (!available) cancelFocusChange() } }
           .focusRequester(sidebarFocus).focusGroup()) {
@@ -216,6 +220,8 @@ fun AiChatShell(
 
 /** The revealed card's corner radius before the card is scaled down, in dp: 30 dp drawn, as gemies.ai draws it. */
 private val CARD_RADIUS = 31.dp
+/** The drawer's room around the sidebar and the page's beside it (the web's `--bl-chat-reveal-inset`): 12, the distance the page slides past the sidebar. */
+private val REVEAL_INSET = 12.dp
 
 /** The black over the card at rest in the reveal: 10.3 %, so each channel is 0.897 of the page's. */
 private const val CARD_DIM = 0.103f

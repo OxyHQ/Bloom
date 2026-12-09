@@ -187,9 +187,11 @@ describe('Mention opens its compact sidebar as Gemies does (one AiChatShell, the
         expect(l.get('shield')!.get('inset-inline-start')).toBe('min(272px, 86%)');
         expect(l.get('nav')!.get('inline-size')).toBe('min(272px, 86%)');
         expect(l.get('nav')!.get('visibility')).toBe('visible');
-        // the sidebar fills its column: no inset of the app's
-        expect(l.get('nav')!.get('padding-block')).toBeUndefined();
-        expect(l.get('nav')!.get('padding-inline-start')).toBeUndefined();
+        // the sidebar's room is the shell's, the same in both (the kit's reveal host): 12 above and below with the device's edges, 6 across
+        expect(l.get('nav')!.get('padding-block')).toBe(
+          'calc(12px + env(safe-area-inset-top,0px)) calc(12px + env(safe-area-inset-bottom,0px))',
+        );
+        expect(l.get('nav')!.get('padding-inline')).toBe('calc(12px / 2)');
         expect(l.get('state')!.get('pane.inert')).toBe('true');
         expect(l.get('state')!.get('nav.inert')).toBe('false');
       }

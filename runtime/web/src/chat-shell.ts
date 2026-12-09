@@ -76,11 +76,12 @@ export function AiChatShell(content: Child, slots: Value<ChatShellSlots>): Bloom
   let close = () => {};
   let trigger: Element | null = null;
   let collapsed = false;
+  let railed = false;
   const sync = () => {
     const modal = !wide.matches && open;
     if (wide.matches || open) showSidebar(!wide.matches);
     else if (separateMobile && !builtForMobile) removeSidebar();
-    navigation.inert = wide.matches ? collapsed : !open;
+    navigation.inert = wide.matches ? collapsed && !railed : !open;
     pane.inert = modal;
     shell.dataset.open = String(open);
     if (modal && !trigger) {
@@ -107,8 +108,8 @@ export function AiChatShell(content: Child, slots: Value<ChatShellSlots>): Bloom
       }
     }
   });
-  // A docked sidebar folds: its column shrinks to `collapsedSidebarWidth` (animated) and the panel takes the room. What a folded sidebar
-  // holds is out of the tab order and the accessibility tree until it is unfolded.
+  // A docked sidebar folds: its column shrinks to `collapsedSidebarWidth` (animated) and the panel takes the room. Folded to nothing, what it
+  // holds is out of the tab order and the accessibility tree until it is unfolded; folded to a width, it is the sidebar's rail and stays.
   effect(() => {
     const options = $v(slots);
     collapsed = !!options.sidebarCollapsed;
@@ -125,6 +126,9 @@ export function AiChatShell(content: Child, slots: Value<ChatShellSlots>): Bloom
     const width = options.collapsedSidebarWidth;
     const px = typeof width === 'number' ? width : Number.parseFloat(String(width ?? ''));
     shell.style.setProperty('--bl-chat-collapsed-width', `${Number.isFinite(px) ? px : 0}px`);
+    // Folded to a width of its own, the sidebar is its rail (BloomUI's `Sidebar` collapsed): it stays in sight and in reach, in that width.
+    railed = collapsed && Number.isFinite(px) && px > 0;
+    shell.dataset.rail = String(railed);
     untrack(sync);
   });
   shield.addEventListener('click', () => close());

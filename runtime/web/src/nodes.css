@@ -2026,6 +2026,12 @@ body:has(> #root > .bl-chat-shell) {
   min-height: 0;
   overflow: auto;
   contain: layout paint;
+  /* The sidebar's room in the drawer is the shell's, never the sidebar's (the kit's reveal host, AppShellEngine.tsx): 12 from the window's top and bottom and the device's
+     edges, and half of it across, so the 260 sidebar sits in the 272 the page slides by. */
+  box-sizing: border-box;
+  padding-block: calc(var(--bl-chat-reveal-inset) + env(safe-area-inset-top, 0px))
+    calc(var(--bl-chat-reveal-inset) + env(safe-area-inset-bottom, 0px));
+  padding-inline: calc(var(--bl-chat-reveal-inset) / 2);
   visibility: hidden;
   /* Closing, the sidebar stays in sight while the page slides back over it (200 ms), then goes. */
   transition: visibility 0s linear 200ms;
@@ -2111,6 +2117,12 @@ body:has(> #root > .bl-chat-shell) {
   .bl-chat-shell[data-collapsed="true"] > .bl-chat-pane {
     margin-inline-start: var(--bl-chat-pane-gap);
   }
+  /* Folded to a width of its own (`collapsedSidebarWidth`), the sidebar is its rail: in sight, in that width. */
+  .bl-chat-shell[data-rail="true"] > .bl-chat-nav {
+    visibility: visible;
+    transition: none;
+    min-inline-size: var(--bl-chat-collapsed-width);
+  }
   /* Docked, the sidebar is the navigation: the bottom tab bar is the compact width's. */
   .bl-chat-shell .bl-bottom-bar {
     display: none;
@@ -2118,6 +2130,9 @@ body:has(> #root > .bl-chat-shell) {
   .bl-chat-nav {
     visibility: visible;
     inline-size: 100%;
+    /* Docked, its top and foot line up with the page's card (the kit's `alignTopToPanels`): the page's gap above and below, nothing across. */
+    padding-block: var(--bl-chat-pane-gap);
+    padding-inline: 0;
     /* Folding moves the column, not the sidebar's layout: its rows keep their width and slide under the panel. */
     min-inline-size: var(--bl-chat-dock-min, 260px);
   }
