@@ -102,7 +102,7 @@ extern module "./file-digest" {
 
 /// A file's content hash, read a slice at a time and never held whole: what a large upload addresses a file by before it sends it.
 ///
-///     let sha = try await FileDigest.sha256(of: video.url) { read in progress = Double(read) / Double(size) }
+///     let sha = try await FileDigest.sha256(of: video.url, onProgress: { read in progress = Double(read) / Double(size) })
 public enum FileDigest {
   /// The SHA-256 of the file at `url` (a `PickedDocument`'s, a `CapturedPhoto`'s), as lowercase hex; `onProgress` hears how many bytes
   /// have been read. A file that cannot be read, or `cancellation`, throws.
