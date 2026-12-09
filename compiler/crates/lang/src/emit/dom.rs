@@ -529,6 +529,12 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // Its position as it plays and its end (`.onTimeUpdate`, `.onEnded`).
     "onTimeUpdate",
     "onEnded",
+    // Its chapters and the controls' autoplay switch (`.chapters([…])`, `.autoplayNext($on)`).
+    "chapters",
+    "autoplayNext",
+    // The next video the app offers at the end, and going there (`.upNext(…)`, `.onAutoplayNext { … }`).
+    "upNext",
+    "onAutoplayNext",
     // A gallery's own.
     "page",
     "pageIndicator",

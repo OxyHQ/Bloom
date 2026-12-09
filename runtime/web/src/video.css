@@ -46,18 +46,18 @@
   cursor: none;
 }
 .bl-video:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--primary);
   outline-offset: -2px;
 }
 
-/* The controls: 12% black over the picture and the scrim at its foot; the speed at the top, the transport in the middle
-   (exactly: the rows around it are equal), the timeline and the bar at the foot. */
+/* The controls (`video-controls.ts`): a layer over the picture, its foot at the end of it: the progress bar over a floating toolbar
+   of glass islands. A scrim only under the foot (black at 56% fading to nothing over 160, or 60% of the height when that is less)
+   keeps the glyphs legible over a light frame; the rest of the picture is untouched. */
 .bl-video-chrome {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
-  grid-template-columns: minmax(0, 1fr);
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.82), transparent 48%), rgba(0, 0, 0, 0.12);
-  color: #fff;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  background: linear-gradient(to top, rgb(0 0 0 / 0.56), rgb(0 0 0 / 0) min(160px, 60%));
+  color: var(--foreground);
   transition: opacity 150ms ease-out;
   user-select: none;
   -webkit-user-select: none;
@@ -66,144 +66,235 @@
   opacity: 0;
   pointer-events: none;
 }
-.bl-video-chrome button {
+/* Two layers of the chrome's one cell, as a ZStack's: the centre button in the middle of the picture, the foot at its end. */
+.bl-video-chrome > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+}
+.bl-video-center {
+  place-self: center;
+  display: flex;
+}
+/* The kit's play button (`PlayButton`, inverse, large): the text colour's 56 disc, the background's 28 glyph, hover mixes 16% of the
+   background in; its glyph morphs between play and pause. While the spinner shows it gives it its place. */
+.bl-video-center-play {
   appearance: none;
   border: 0;
-  margin: 0;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  -webkit-tap-highlight-color: transparent;
-}
-.bl-video-chrome button:focus-visible,
-.bl-video-track:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.bl-video-top {
-  align-self: start;
-  display: flex;
-  justify-content: flex-end;
-  padding: 12px;
-}
-.bl-video-chrome .bl-video-speed {
-  min-width: 50px;
-  padding: 6px 7px;
-  border-radius: 9999px;
-  background: rgba(15, 18, 24, 0.8);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 15px;
-  font-variant-numeric: tabular-nums;
-}
-.bl-video-chrome .bl-video-speed[data-active] {
-  color: var(--accent);
-}
-.bl-video-transport {
+  padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 17px;
-}
-.bl-video-skip {
-  padding: 10px;
-  border-radius: 9999px;
-  background: rgba(15, 18, 24, 0.68);
-}
-/* The play button (`PlayButton`, inverse, large): the text colour's 56 disc, the background's 28 glyph, hover mixes 16% of
-   the background in. Its glyph turns between play and pause (`d` where the browser animates it). */
-.bl-video-chrome .bl-video-play {
   width: 56px;
   height: 56px;
   border-radius: 9999px;
   background: var(--foreground);
   color: var(--background);
-  display: grid;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
-.bl-video-play > * {
-  grid-area: 1 / 1;
-}
-.bl-video-chrome .bl-video-play:hover {
+.bl-video-center-play:hover {
   background: color-mix(in srgb, var(--foreground) 84%, var(--background));
 }
-.bl-video-play-glyph path {
-  transition: d 160ms cubic-bezier(0.2, 0, 0, 1);
+.bl-video-center-play .bl-icon {
+  --bl-icon: 28px;
 }
-.bl-video-play-busy,
-.bl-video-play[data-busy] .bl-video-play-glyph {
+.bl-video-center-play:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.bl-video-chrome:is([data-busy], [data-upnext]) .bl-video-center {
+  visibility: hidden;
+}
+/* At the end the centre button is the replay (Bloom's refresh glyph in place of play). */
+.bl-video-replay-glyph,
+.bl-video-center-play[data-ended] .bl-video-play-glyph {
   display: none;
 }
-.bl-video-play[data-busy] .bl-video-play-busy {
-  display: block;
+.bl-video-center-play[data-ended] .bl-video-replay-glyph {
+  display: flex;
 }
-.bl-video-bottom {
+/* The speaker's island while the browser keeps it muted (its autoplay policy): "Unmute" beside the speaker, pressable. */
+.bl-video-unmute {
+  cursor: pointer;
+  padding-inline: 0 14px;
+}
+/* Up next: over the whole picture, 64% black, a column in its middle: "Up next", the next video's card (its poster 16:9, 112 wide,
+   rounded 8, and its title on two lines), the countdown ring round a play button (64, the ring the tint filling as it counts) and
+   Cancel. */
+.bl-video-upnext {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 12px;
+  background: rgb(0 0 0 / 0.64);
+  color: var(--foreground);
+  text-align: center;
+}
+.bl-video-upnext-label {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: color-mix(in srgb, var(--foreground) 72%, transparent);
+}
+.bl-video-upnext-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(420px, 100%);
+  min-width: 0;
+}
+.bl-video-upnext-poster {
+  flex: none;
+  width: 112px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--muted);
+}
+.bl-video-upnext-poster[hidden] {
+  display: none;
+}
+.bl-video-upnext-title {
+  min-width: 0;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  text-align: start;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.bl-video-upnext-play {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--foreground);
+  cursor: pointer;
+}
+.bl-video-upnext-play > * {
+  grid-area: 1 / 1;
+}
+.bl-video-upnext-ring {
+  width: 64px;
+  height: 64px;
+  rotate: -90deg;
+}
+.bl-video-upnext-track {
+  stroke: color-mix(in srgb, var(--foreground) 24%, transparent);
+}
+.bl-video-upnext-arc {
+  stroke: var(--primary);
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 100ms linear;
+}
+.bl-video-upnext-play .bl-icon {
+  --bl-icon: 28px;
+}
+@media (max-width: 420px) {
+  .bl-video-upnext {
+    gap: 8px;
+  }
+  .bl-video-upnext-poster {
+    width: 80px;
+  }
+  .bl-video-upnext-play,
+  .bl-video-upnext-ring {
+    width: 52px;
+    height: 52px;
+  }
+}
+.bl-video-foot {
   align-self: end;
   display: flex;
   flex-direction: column;
-  padding: 0 12px 8px;
-}
-.bl-video-timeline {
-  height: 23px;
-  padding: 0 7px;
-}
-.bl-video-bar {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-}
-.bl-video-times {
-  flex: 1 1 auto;
+  gap: 8px;
+  padding: 0 12px 12px;
   min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 3px;
 }
-.bl-video-time {
-  min-width: 36px;
-  text-align: center;
-  font-size: 12px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+.bl-video-chrome :is(.bl-button, .bl-video-track, .bl-switch):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
-.bl-video-tools,
-.bl-video-sound {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-}
-.bl-video-tool {
-  padding: 4px;
-  border-radius: 9999px;
-  background: transparent;
-}
-.bl-video-chrome .bl-video-tool[hidden] {
+/* What the width or the media leaves out (`playerItems`) takes no room. */
+.bl-video-toolbar [hidden] {
   display: none;
 }
-/* The volume rail (`VolumeControl`'s, `sliderVisibility="hover"`): its room is kept and it shows under the pointer or with
-   focus; a device with no pointer to hover has none (its own buttons set the volume). */
-.bl-video-volume {
-  width: 72px;
-  opacity: 0;
-  transition: opacity 150ms ease-out;
+/* The leading islands shrink before the trailing group: the chapter pill gives its room first, its title cut short. */
+.bl-video-toolbar {
+  min-width: 0;
 }
-.bl-video-sound:hover .bl-video-volume,
-.bl-video-sound:focus-within .bl-video-volume {
+.bl-video-toolbar > * {
+  flex: none;
+}
+.bl-video-toolbar > .bl-video-chapter-menu {
+  flex: 0 1 auto;
+  min-width: 0;
+  align-self: center;
+}
+.bl-video-chapter {
+  max-width: 100%;
+  min-width: 0;
+}
+.bl-video-chapter > .bl-button-label {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding-inline: 8px 2px;
+}
+.bl-video-chapter-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+.bl-video-chapter .bl-icon {
+  --bl-icon: 18px;
+}
+/* The play glyphs turn between play and pause (`d` where the browser animates it). */
+.bl-video-play-glyph path {
+  transition: d 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+.bl-video-times {
+  display: flex;
+}
+.bl-video-time {
+  white-space: pre;
+}
+/* The volume rail (`VolumeControl`'s, `sliderVisibility="hover"`): in the speaker's island, closed to nothing until the pointer is over
+   the island or a control of it has focus, then 64 wide and 12 in from the island's end. A device that cannot hover has none (its own
+   buttons set the volume). */
+.bl-video-volume {
+  width: 0;
+  opacity: 0;
+  transition:
+    width 150ms ease-out,
+    opacity 150ms ease-out,
+    padding 150ms ease-out;
+  box-sizing: content-box;
+}
+.bl-video-sound:is(:hover, :focus-within) .bl-video-volume {
+  width: 64px;
+  padding-inline-end: 12px;
   opacity: 1;
 }
-@media (hover: none), (pointer: coarse) {
-  .bl-video-sound .bl-video-volume {
-    display: none;
-  }
-}
 
-/* The scrubber (`MediaTrack`): a 4 rail centred in its height, the buffered part and the fill over it, a 12 thumb at the
-   fill's end, all layers of one cell. The fill is the text colour, the accent under the pointer, dragging or focused;
-   the thumb shows in those states. */
+/* A slider of the controls (`track`): its layers share one cell, 16 high, the rail centred in it. */
 .bl-video-track {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -215,6 +306,7 @@
   cursor: pointer;
   --bl-f: 0;
   --bl-b: 0;
+  --bl-h: 0;
 }
 .bl-video-track > * {
   grid-area: 1 / 1;
@@ -222,26 +314,6 @@
 .bl-video-track[aria-disabled="true"] {
   cursor: default;
   opacity: 0.5;
-}
-.bl-video-rail {
-  display: grid;
-  height: 4px;
-  border-radius: 9999px;
-  background: color-mix(in srgb, var(--foreground) 24%, transparent);
-  overflow: hidden;
-}
-.bl-video-rail > * {
-  grid-area: 1 / 1;
-  height: 100%;
-}
-.bl-video-buffered {
-  width: calc(var(--bl-b) * 100%);
-  background: color-mix(in srgb, var(--foreground) 44%, transparent);
-}
-.bl-video-fill {
-  width: calc(var(--bl-f) * 100%);
-  border-radius: 9999px;
-  background: var(--foreground);
 }
 .bl-video-thumb-lane {
   display: flex;
@@ -254,18 +326,103 @@
   width: 12px;
   height: 12px;
   border-radius: 9999px;
-  background: var(--foreground);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
+  background: var(--primary);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.24);
   translate: 50% 0;
-  opacity: 0;
 }
-.bl-video-track:not([aria-disabled="true"]):is(:hover, [data-dragging], :focus-visible)
-  .bl-video-fill {
-  background: var(--accent);
+/* The volume rail: a 4 rail, its fill the text colour, the knob the text colour. */
+.bl-video-rail {
+  display: grid;
+  height: 4px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--foreground) 24%, transparent);
+  overflow: hidden;
 }
-.bl-video-track:not([aria-disabled="true"]):is(:hover, [data-dragging], :focus-visible)
-  .bl-video-thumb {
-  opacity: 1;
+.bl-video-rail > .bl-video-fill {
+  grid-area: 1 / 1;
+  width: calc(var(--bl-f) * 100%);
+  background: var(--foreground);
+}
+.bl-video-volume .bl-video-thumb {
+  background: var(--foreground);
+}
+
+/* The progress bar: a segment per chapter, 2 apart, each a 4 rail (6 under the pointer or while dragged) of the track's colour with its
+   buffered part and its played part in the tint; the knob in the tint at the playhead; under a mouse a bubble over the point with the
+   chapter and the time. */
+.bl-video-progress {
+  height: 20px;
+}
+.bl-video-segments {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.bl-video-segment {
+  display: grid;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 4px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--foreground) 28%, transparent);
+  overflow: hidden;
+  transition: height 120ms ease-out;
+}
+.bl-video-segment > * {
+  grid-area: 1 / 1;
+  height: 100%;
+}
+.bl-video-segment[data-hover],
+.bl-video-progress[data-dragging] .bl-video-segment {
+  height: 6px;
+}
+.bl-video-buffered {
+  width: calc(var(--bl-b) * 100%);
+  background: color-mix(in srgb, var(--foreground) 48%, transparent);
+}
+.bl-video-segment > .bl-video-fill {
+  width: calc(var(--bl-f) * 100%);
+  background: var(--primary);
+}
+.bl-video-progress .bl-video-thumb {
+  transition: scale 120ms ease-out;
+}
+.bl-video-progress:is(:hover, [data-dragging]) .bl-video-thumb {
+  scale: 1.17;
+}
+.bl-video-hover-lane {
+  display: flex;
+  justify-content: flex-end;
+  align-self: start;
+  width: clamp(40px, calc(var(--bl-h) * 100%), calc(100% - 40px));
+  pointer-events: none;
+}
+.bl-video-preview {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  translate: 50% calc(-100% - 6px);
+  max-width: 200px;
+  padding: 4px 10px;
+  border-radius: 12px;
+  background: rgb(0 0 0 / 0.72);
+  color: #fff;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bl-video-preview-chapter {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bl-video-preview > [hidden],
+.bl-video-track > [hidden] {
+  display: none;
 }
 
 /* Bloom's spinner while it waits with the controls hidden; the unavailable message (60% black, its words and a retry). */

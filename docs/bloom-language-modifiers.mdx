@@ -5368,6 +5368,42 @@ Runs when a video plays to its end (it pauses there; never while it loops).
 - Signature: `.onEnded(action: () => void)`
 - Taken by: [video](bloom-language-nodes.mdx#video)
 
+### `chapters`
+
+A video's chapters (`VideoChapter(title:start:)`): the controls' progress bar is a segment per chapter and the chapter pill names the one playing and lists them.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.chapters(value: [VideoChapter])`
+- Taken by: [video](bloom-language-nodes.mdx#video)
+
+### `autoplayNext`
+
+The controls' autoplay switch (a play glyph in its knob), bound to the app's value: on, the end of the video offers `.upNext` and counts down to it.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.autoplayNext(value: Binding<boolean>)`
+- Taken by: [video](bloom-language-nodes.mdx#video)
+
+### `upNext`
+
+The next video the app offers when this one ends with the autoplay switch on (`VideoUpNext(title:poster:)`): its card and a five-second ring round a play button; Cancel leaves the replay.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.upNext(value: VideoUpNext?)`
+- Taken by: [video](bloom-language-nodes.mdx#video)
+
+### `onAutoplayNext`
+
+Runs when the countdown to the next video ends or its play is pressed: the app goes there.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.onAutoplayNext(action: () => void)`
+- Taken by: [video](bloom-language-nodes.mdx#video)
+
 ### `poster`
 
 The image drawn until the video's first frame (Bloom's `VideoPlayer` and `Video(url)`).

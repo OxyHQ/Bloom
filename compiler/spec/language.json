@@ -2205,6 +2205,10 @@
     "onTimeUpdate": ["value"],
     "onEnded": ["value"],
     "length": ["value"],
+    "chapters": ["value"],
+    "autoplayNext": ["value"],
+    "upNext": ["value"],
+    "onAutoplayNext": ["value"],
     "characters": ["otpCharacters"],
     "onComplete": ["value"],
     "presentedAt": ["value"],
@@ -4404,7 +4408,11 @@
         "autoplay",
         "labels",
         "onTimeUpdate",
-        "onEnded"
+        "onEnded",
+        "chapters",
+        "autoplayNext",
+        "upNext",
+        "onAutoplayNext"
       ],
       "params": { "autoplay": ["value?"] }
     },

@@ -10,12 +10,15 @@ import type { BloomElement } from './nodes';
 import { Observable } from './observable';
 import { onCleanup, untrack, type Value } from './reactive';
 import {
+  type AutoplayBinding,
   type ChromeHost,
   unavailableLayer,
   VIDEO_WORDS,
   type VideoChrome,
   videoChrome,
+  type VideoChapter,
   type VideoLabels,
+  type VideoUpNext,
 } from './video-controls';
 
 /** The slice of a player the pool drives (expo-video's, and a `<video>` element's under the same names). */
@@ -116,6 +119,8 @@ interface Lease {
   /** The position to start from when it plays again (after giving its decoder up, or a seek). */
   resume: number;
   stops: (() => void)[];
+  /** The browser would not start it with sound: it plays muted instead, until the reader turns the sound on. */
+  policyMuted: boolean;
   /** Who draws it: a view subscribed here draws again when its player comes or goes. */
   readonly views: Set<() => void>;
 }
@@ -142,6 +147,7 @@ export function videoAttach(model: VideoModel, url?: string): void {
     player: null,
     resume: 0,
     stops: [],
+    policyMuted: false,
     views: new Set(),
   });
 }
@@ -214,9 +220,21 @@ function acquire(lease: Lease): PooledPlayer {
 export function videoPlay(model: VideoModel): void {
   const lease = leaseOf(model);
   const player = acquire(lease);
-  // A browser may refuse a sound it was not asked for: the player stays paused, and says so.
+  // A browser may refuse a sound it was not asked for (its autoplay policy): it starts muted instead, and the controls offer the sound
+  // back; refused even muted, the player stays paused, and says so.
   void Promise.resolve(player.play()).catch(() => {
-    if (lease.player === player && !player.playing) model.$set('isPlaying', false);
+    if (lease.player !== player || player.playing) return;
+    if (!player.muted) {
+      player.muted = true;
+      lease.policyMuted = true;
+      model.$set('isMuted', true);
+      changed(lease);
+      void Promise.resolve(player.play()).catch(() => {
+        if (lease.player === player && !player.playing) model.$set('isPlaying', false);
+      });
+      return;
+    }
+    model.$set('isPlaying', false);
   });
   model.$set('isPlaying', true);
 }
@@ -268,8 +286,9 @@ const FIT: Readonly<Record<string, string>> = { fill: 'cover', fit: 'contain' };
  * The view builds and owns the player of a URL and frees it with the view. `.muted()` and `.loops()` are that player's, `.autoplay()` plays it while
  * it is on screen and pauses it off it (the pool keeps one decoding), `.contentFit` and `.videoGravity` fit the picture.
  *
- * `.controls(.automatic)` draws Bloom's player over it (`video-controls.ts`: the play button, the scrubber, the times, the sound, the speed,
- * full screen and picture in picture), `.controls(.hidden)` none; `.nativeControls(true)` is the browser's own instead. `.labels({ … })` words the
+ * `.controls(.automatic)` draws Bloom's player over it (`video-controls.ts`: the progress bar, then a floating toolbar of glass islands: play,
+ * the sound, the time, the chapter, and autoplay, captions, settings, picture in picture and full screen), `.controls(.hidden)` none;
+ * `.chapters([…])` segments its bar and names the chapter, `.autoplayNext($on)` adds the autoplay switch; `.nativeControls(true)` is the browser's own instead. `.labels({ … })` words the
  * controls. `.onTimeUpdate { seconds in … }` follows the position and `.onEnded { … }` runs when it plays to its end (never while it loops). A video
  * that fails to load says so (with a retry under Bloom's controls).
  *
@@ -301,6 +320,11 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   let onEnd: (() => unknown) | undefined;
   let chrome: VideoChrome | null = null;
   let labels: VideoLabels | null | undefined;
+  let chapters: readonly VideoChapter[] | null | undefined;
+  let upNext: VideoUpNext | null | undefined;
+  let onNext: (() => unknown) | undefined;
+  let ended = false;
+  let autoplayNext: AutoplayBinding | null | undefined;
   const words = () => ({ ...VIDEO_WORDS, ...(labels ?? {}) }) as Required<VideoLabels>;
   // Without controls an unavailable video still says so (no retry: nothing to press it with).
   let bare: ReturnType<typeof unavailableLayer> | null = null;
@@ -335,14 +359,28 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     },
     loadstart: () => setWaiting(true),
     waiting: () => setWaiting(true),
-    seeking: () => setWaiting(true),
+    seeking: () => {
+      setWaiting(true);
+      if (ended && element && element.currentTime < element.duration - 0.25) {
+        ended = false;
+        chrome?.sync();
+      }
+    },
     playing: () => setWaiting(false),
     canplay: () => setWaiting(false),
     seeked: () => setWaiting(false),
     pause: () => setWaiting(false),
     ended: () => {
       setWaiting(false);
+      ended = true;
+      chrome?.sync();
       void onEnd?.();
+    },
+    play: () => {
+      if (ended) {
+        ended = false;
+        chrome?.sync();
+      }
     },
   };
   const draw = () => {
@@ -370,7 +408,11 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     currentTime: () => model.currentTime,
     duration: () => model.duration,
     isMuted: () => model.isMuted,
-    setMuted: (on) => model.$set('isMuted', on),
+    setMuted: (on) => {
+      const lease = leases.get(model);
+      if (lease && !on) lease.policyMuted = false;
+      model.$set('isMuted', on);
+    },
     element: () => element,
     play: () => {
       held = false;
@@ -388,6 +430,8 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       videoPlay(model);
     },
     pictureInPicture: () => pip,
+    policyMuted: () => (leases.get(model)?.policyMuted ?? false) && model.isMuted,
+    ended: () => ended,
   };
   bind(source, (given) =>
     untrack(() => {
@@ -398,6 +442,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       if (muted !== undefined && next.isMuted !== muted) next.$set('isMuted', muted);
       if (loops !== undefined && next.loops !== loops) next.$set('loops', loops);
       e.style.removeProperty('--bl-video-ratio');
+      ended = false;
       setFailed(false);
       const views = leaseOf(next).views;
       views.add(draw);
@@ -430,6 +475,10 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     if (on && !chrome) {
       chrome = videoChrome(host);
       chrome.labels(labels);
+      chrome.chapters(chapters);
+      chrome.autoplayNext(autoplayNext);
+      chrome.upNext(upNext);
+      chrome.onAutoplayNext(onNext);
       for (const layer of chrome.layers) e.appendChild(layer);
       if (bare) {
         bare.layer.remove();
@@ -501,6 +550,28 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
         chrome?.labels(l);
         bare?.words();
       }),
+    // `.chapters([VideoChapter(title:start:), …])`: the bar's segments and the chapter pill (`video-controls-model.ts`).
+    chapters: (v: Value<readonly VideoChapter[] | null | undefined>) =>
+      bind(v, (list) => {
+        chapters = list;
+        chrome?.chapters(list);
+      }),
+    // `.autoplayNext($on)`: the controls' autoplay switch, the app's to follow (its next video when this one ends).
+    autoplayNext: (binding: AutoplayBinding | null | undefined) => {
+      autoplayNext = binding;
+      chrome?.autoplayNext(binding);
+    },
+    // `.upNext(VideoUpNext(title:poster:))`: the next video the app offers when this one ends with the autoplay switch on; `.onAutoplayNext`
+    // runs when its countdown ends or its play is pressed (the app goes there).
+    upNext: (v: Value<VideoUpNext | null | undefined>) =>
+      bind(v, (next) => {
+        upNext = next;
+        chrome?.upNext(next);
+      }),
+    onAutoplayNext: (f: (() => unknown) | null | undefined) => {
+      onNext = f ?? undefined;
+      chrome?.onAutoplayNext(onNext);
+    },
     onTimeUpdate: (f: ((seconds: number) => unknown) | null | undefined) => {
       onTime = f ?? undefined;
     },

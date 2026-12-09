@@ -2034,6 +2034,12 @@ export const m$poster = /* @__PURE__ */ ownModifier('poster');
 /** `.onTimeUpdate { seconds in … }`: the video's position as it plays; `.onEnded { … }`: it played to its end. */
 export const m$onTimeUpdate = /* @__PURE__ */ ownModifier('onTimeUpdate');
 export const m$onEnded = /* @__PURE__ */ ownModifier('onEnded');
+/** `.chapters([VideoChapter(title:start:), …])`: a video's chapters (its bar's segments, the chapter pill); `.autoplayNext($on)`: the controls' autoplay switch. */
+export const m$chapters = /* @__PURE__ */ ownModifier('chapters');
+export const m$autoplayNext = /* @__PURE__ */ ownModifier('autoplayNext');
+/** `.upNext(VideoUpNext(title:poster:))`: the next video offered at the end; `.onAutoplayNext { … }`: its countdown ended (go there). */
+export const m$upNext = /* @__PURE__ */ ownModifier('upNext');
+export const m$onAutoplayNext = /* @__PURE__ */ ownModifier('onAutoplayNext');
 // A gallery's own (`gallery.ts`): the page it shows, its indicator and its pictures' corner.
 export const m$page = /* @__PURE__ */ ownModifier('page');
 export const m$pageIndicator = /* @__PURE__ */ ownModifier('pageIndicator');

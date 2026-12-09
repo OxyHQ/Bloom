@@ -1,41 +1,70 @@
 // A video's own controls on the DOM (`Video(…).controls(.automatic)`): Bloom's player, the one every platform draws (Android's
-// `VideoControls` in `Video.kt`, SwiftUI's in `Video.swift`). Its parts are the media family's: the round play button whose
-// glyph morphs between play and pause, the scrubber with its buffered part and its times, the speaker that mutes beside a
-// volume rail, the playback speed menu; and the player's own: a scrim over the picture's foot, back and forward ten seconds
-// either side of the play button, full screen, picture in picture where the browser has it, Bloom's spinner while it waits,
-// and an unavailable video's message with a retry.
+// `VideoControlsLayer` in `VideoControls.kt`, SwiftUI's in `Video.swift`), on Bloom's toolbar and its islands of glass, the base the
+// app toolbars are built on (`docs/toolbar-contract.md`): a floating `BottomToolbar`, round glass buttons, `ButtonGroup`s.
 //
-//   chrome      over the whole picture: 12% black, and black at 82% fading up to nothing at 48% of its height
-//   speed       top trailing, 12 in: the rate ("1.5×") on a capsule of 80% near-black, 12/500 tabular; opens the menu
-//   transport   centred, 17 apart: back 10 (a 44 disc of 68% near-black, its 24 glyph), the play button (56, glyph 28, the
-//               text colour's disc with the background's glyph), forward 10
-//   timeline    12 in from the sides and 8 from the foot: the scrubber 23 tall, 7 in, over the bar: the time, "/ length",
-//               then mute (with its volume rail on hover), picture in picture and full screen, 20 glyphs 4 in
-//   scrubber    a 4 rail, the buffered part and the fill (the text colour, the accent under the pointer, dragging or focused),
-//               a 12 thumb shown in those states; a `slider` named "Playback position", its value "1:23 / 3:45"
+//   chrome      over the whole picture, white on the dark palette whatever the page's scheme; a scrim only under the foot (black
+//               at 56% fading to nothing over 160, or 60% of the height when that is less), so a light frame keeps the glyphs legible
+//   progress    across the foot, 12 in from the sides: one segment per chapter (2 apart), each a 4 rail (6 under the pointer) with
+//               its buffered part and its played part in the tint; a 12 knob in the tint at the playhead; under a mouse a bubble
+//               with the time (and the chapter) over the point; a `slider` named "Playback position", its value "1:23 / 3:45"
+//   toolbar     under it, a floating `BottomToolbar` (`bottom-toolbar.ts`), its islands of live glass (`bl-live`):
+//                 leading   play / pause, a round island (its glyph morphs between the two); the speaker, a round island that
+//                           opens into a volume rail under a mouse; the time ("0:07 / 6:14", a group holding a text); the chapter
+//                           pill (its title and a chevron, opening the chapters) when the media has chapters
+//                 trailing  one group: the autoplay switch (a play glyph in its knob) when the app follows it (`.autoplayNext`),
+//                           captions when the media has some, settings (the speed, the captions, and what a phone's toolbar left
+//                           out; a "4K" / "HD" badge from the picture's height), picture in picture where the browser has it,
+//                           full screen
+//               A player under 600 wide (a phone) draws fewer (`playerItems`, `video-controls-model.ts`): play, the speaker, the
+//               time, the chapter pill (from 360), settings and full screen; the islands are 44 under touch.
 //
-// The controls show while it is paused and hide 3 s after it plays or after the last touch of them; a tap on the picture
-// shows or hides them, the pointer over it (a mouse) shows them. A double tap on the picture's left or right third skips
-// ten seconds back or forward. With focus in the player: Space and K play or pause, ← and → skip ten seconds, F is full
-// screen, M mutes. Layout is flow: the chrome is a layer of the video's grid, its rows a grid of their own.
+// The controls show while it is paused and hide 3 s after it plays or after the last touch of them; a tap on the picture shows or
+// hides them, the pointer over it (a mouse) shows them. A double tap on the picture's left or right third skips ten seconds back
+// or forward. With focus in the player: Space and K play or pause, ← and → skip ten seconds, F is full screen, M mutes, C turns
+// the captions on or off and I is picture in picture; each button's hint names its key as the platform writes it (`chord.ts`).
+// Over the middle of the picture the kit's round play button (56, its glyph morphing between play and pause) shows and hides with
+// the controls; while it waits for data Bloom's spinner takes its place (after 400 ms, so a quick load never flashes it). The browser offers no cast here: its Remote Playback
+// needs the element's own cast button over the picture, which Bloom keeps off. Layout is flow: the chrome is a layer of the
+// video's grid, the foot a column at its end.
 
+import { formatChord, parseChord } from './chord';
 import { el } from './core';
+import { BottomToolbar } from './bottom-toolbar';
 import {
+  RiArrowRightSLine,
+  RiClosedCaptioningFill,
+  RiClosedCaptioningLine,
   RiCollapseDiagonalLine,
   RiExpandDiagonalSLine,
-  RiForward10Line,
   RiPictureInPictureExitLine,
   RiPictureInPictureLine,
-  RiReplay10Line,
+  RiPlayFill,
+  RiRefreshLine,
+  RiSettings3Line,
   RiVolumeDownLine,
   RiVolumeMuteLine,
   RiVolumeUpLine,
 } from './glyphs.generated';
-import { Item, Menu, Section } from './menu';
+import { Item, Menu, Section, Submenu } from './menu';
 import { m$colorScope } from './modifiers';
-import { Button } from './nodes';
-import { $r, $signal } from './reactive';
+import { type BloomElement, Button, Icon, Toggle } from './nodes';
+import { $r, $signal, $v, type Value } from './reactive';
+import { ButtonGroup } from './rows';
 import { spinnerGlyph } from './spinner';
+import {
+  barSegments,
+  chapterIndexAt,
+  type PlacedChapter,
+  type PlayerCapabilities,
+  type PlayerItem,
+  placeChapters,
+  playerItems,
+  qualityBadge,
+  settingsExtras,
+  type VideoChapter,
+} from './video-controls-model';
+
+export type { VideoChapter } from './video-controls-model';
 
 /** The words the controls say, each replaceable by `.labels({ … })` (English by default). */
 export interface VideoLabels {
@@ -54,6 +83,16 @@ export interface VideoLabels {
   readonly skipForward?: string;
   readonly unavailable?: string;
   readonly retry?: string;
+  readonly settings?: string;
+  readonly captions?: string;
+  readonly captionsOff?: string;
+  readonly chapters?: string;
+  readonly autoplay?: string;
+  readonly cast?: string;
+  readonly upNext?: string;
+  readonly cancel?: string;
+  readonly replay?: string;
+  readonly playNext?: string;
 }
 
 export const VIDEO_WORDS: Required<VideoLabels> = {
@@ -72,7 +111,26 @@ export const VIDEO_WORDS: Required<VideoLabels> = {
   skipForward: 'Forward 10 seconds',
   unavailable: 'Video unavailable',
   retry: 'Retry',
+  settings: 'Settings',
+  captions: 'Captions',
+  captionsOff: 'Off',
+  chapters: 'Chapters',
+  autoplay: 'Autoplay',
+  cast: 'Cast',
+  upNext: 'Up next',
+  cancel: 'Cancel',
+  replay: 'Replay',
+  playNext: 'Play now',
 };
+
+/** The next video the app offers when this one ends (`VideoUpNext(title:poster:)`). */
+export interface VideoUpNext {
+  readonly title: string;
+  readonly poster?: string | { readonly absoluteString: string } | null;
+}
+
+/** How long the countdown to the next video runs, in seconds. */
+export const UP_NEXT_SECONDS = 5;
 
 /** The rates of the speed menu, slowest first. */
 export const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3] as const;
@@ -82,8 +140,25 @@ export const CONTROLS_HIDE_MS = 3000;
 const SEEK_SETTLE_MS = 300;
 /** Two taps this close are a double tap. */
 const DOUBLE_TAP_MS = 300;
+/** How long it waits for data before Bloom's spinner shows (a quick load never flashes it). */
+export const BUSY_DELAY_MS = 400;
 /** What a skip, a double tap and an arrow key move by. */
 export const SKIP_SECONDS = 10;
+
+/** The keys of the player (with focus in it), as `.keyboardShortcut` declares them. */
+export const VIDEO_KEYS = {
+  play: 'K',
+  mute: 'M',
+  fullscreen: 'F',
+  captions: 'C',
+  pictureInPicture: 'I',
+} as const;
+
+/** A control's hint: its name and its key as the platform writes it (`Pause (K)`). */
+export function hintWithKey(name: string, key: string): string {
+  const chord = parseChord(key);
+  return chord ? `${name} (${formatChord(chord)})` : name;
+}
 
 /** Seconds as a clock: `m:ss` under an hour, `h:mm:ss` from an hour, floored; anything not a finite positive number is `0:00`. */
 export function formatClock(seconds: number): string {
@@ -119,105 +194,123 @@ export const PAUSE_SHAPE = 'M6 4L9 4L9 20L6 20ZM15 4L18 4L18 20L15 20Z';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-function glyph(path: string, size: number): SVGSVGElement {
+/** The play button's glyph: an icon box holding the morphing path. */
+function playGlyph(): { box: HTMLElement; path: SVGPathElement } {
+  const box = el('span', 'bl-icon bl-video-play-glyph');
+  box.setAttribute('aria-hidden', 'true');
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('width', String(size));
-  svg.setAttribute('height', String(size));
-  svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
-  const p = document.createElementNS(SVG_NS, 'path');
-  p.setAttribute('d', path);
-  p.setAttribute('fill', 'currentColor');
-  svg.appendChild(p);
-  return svg;
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', PLAY_SHAPE);
+  path.setAttribute('fill', 'currentColor');
+  svg.appendChild(path);
+  box.appendChild(svg);
+  return { box, path };
 }
 
-function setGlyph(svg: SVGSVGElement, path: string): void {
-  svg.firstElementChild?.setAttribute('d', path);
-}
+type Own = Record<string, (...args: never[]) => unknown>;
+const call = (e: Element, name: string, ...args: unknown[]) =>
+  ((e as BloomElement).$own as Own | undefined)?.[name]?.(...(args as never[]));
 
-function iconButton(className: string, path: string, size: number): HTMLButtonElement {
-  const b = el('button', className);
-  b.type = 'button';
-  b.appendChild(glyph(path, size));
+/**
+ * A glyph button of the toolbar: Bloom's `Button` with an icon alone, round; `glass` is its own island, `plain` a segment of a
+ * group (the group's glass is its body).
+ */
+function glyphButton(glyph: Value<string>, className: string, style: 'glass' | 'plain') {
+  const icon = Icon(glyph);
+  const b = Button(icon);
+  b.classList.add(className);
+  call(b, 'style', style);
+  call(b, 'shape', 'circle');
+  call(b, 'iconOnly', true);
   return b;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** The scrubber (`MediaTrack`): a rail, a buffered part, a fill and a thumb, dragged, clicked or stepped with keys. */
+/** A slider of the controls (the volume rail, the progress bar): its value is dragged, clicked or stepped with keys. */
 interface Track {
   readonly node: HTMLElement;
   set(value: number, max: number, buffered?: number): void;
   label(name: string): void;
 }
 
-function mediaTrack(o: {
+interface TrackOptions {
   className: string;
   step: number;
   valueText: (value: number) => string;
   onPreview?: (value: number) => void;
   onCommit: (value: number) => void;
   onDrag?: (dragging: boolean) => void;
-}): Track {
-  const track = el('div', `bl-video-track ${o.className}`);
-  track.setAttribute('role', 'slider');
-  track.tabIndex = 0;
-  track.setAttribute('aria-valuemin', '0');
-  const rail = el('div', 'bl-video-rail');
-  const buffered = el('div', 'bl-video-buffered');
-  const fill = el('div', 'bl-video-fill');
-  rail.append(buffered, fill);
-  const lane = el('div', 'bl-video-thumb-lane');
-  lane.appendChild(el('div', 'bl-video-thumb'));
-  track.append(rail, lane);
+  /** The track's drawing: called with the shown value, its max and the buffered end whenever one of them changes. */
+  draw?: (shown: number, max: number, buffered: number) => void;
+  /** A mouse over the track (not dragging) at `value`, or null when it leaves. */
+  onHover?: (value: number | null) => void;
+}
+
+function track(o: TrackOptions, ...layers: HTMLElement[]): Track {
+  const node = el('div', `bl-video-track ${o.className}`);
+  node.setAttribute('role', 'slider');
+  node.tabIndex = 0;
+  node.setAttribute('aria-valuemin', '0');
+  node.append(...layers);
   let value = 0;
   let max = 0;
+  let buffered = 0;
   let drag: number | null = null;
   const draw = () => {
     const shown = clamp(drag ?? value, 0, max);
-    track.style.setProperty('--bl-f', String(max > 0 ? shown / max : 0));
-    track.setAttribute('aria-valuemax', String(Math.round(max * 100) / 100));
-    track.setAttribute('aria-valuenow', String(Math.round(shown * 100) / 100));
-    track.setAttribute('aria-valuetext', o.valueText(shown));
-    track.setAttribute('aria-disabled', max > 0 ? 'false' : 'true');
+    node.style.setProperty('--bl-f', String(max > 0 ? shown / max : 0));
+    node.setAttribute('aria-valuemax', String(Math.round(max * 100) / 100));
+    node.setAttribute('aria-valuenow', String(Math.round(shown * 100) / 100));
+    node.setAttribute('aria-valuetext', o.valueText(shown));
+    node.setAttribute('aria-disabled', max > 0 ? 'false' : 'true');
+    o.draw?.(shown, max, buffered);
   };
   const at = (clientX: number) => {
-    const r = track.getBoundingClientRect();
+    const r = node.getBoundingClientRect();
     return r.width > 0 && max > 0 ? clamp((clientX - r.left) / r.width, 0, 1) * max : 0;
   };
-  track.addEventListener('pointerdown', (event) => {
+  node.addEventListener('pointerdown', (event) => {
     if (max <= 0 || event.button > 0) return;
     event.preventDefault();
     event.stopPropagation();
-    track.setPointerCapture?.(event.pointerId);
+    node.setPointerCapture?.(event.pointerId);
     drag = at(event.clientX);
-    track.dataset.dragging = '';
+    node.dataset.dragging = '';
     o.onDrag?.(true);
     o.onPreview?.(drag);
     draw();
   });
-  track.addEventListener('pointermove', (event) => {
-    if (drag === null) return;
+  node.addEventListener('pointermove', (event) => {
+    if (drag === null) {
+      if (event.pointerType === 'mouse' && max > 0) o.onHover?.(at(event.clientX));
+      return;
+    }
     drag = at(event.clientX);
     o.onPreview?.(drag);
+    o.onHover?.(drag);
     draw();
+  });
+  node.addEventListener('pointerleave', () => {
+    if (drag === null) o.onHover?.(null);
   });
   const end = () => {
     if (drag === null) return;
     const to = drag;
     drag = null;
-    delete track.dataset.dragging;
+    delete node.dataset.dragging;
     o.onDrag?.(false);
+    o.onHover?.(null);
     o.onCommit(to);
     draw();
   };
-  track.addEventListener('pointerup', end);
-  track.addEventListener('pointercancel', end);
+  node.addEventListener('pointerup', end);
+  node.addEventListener('pointercancel', end);
   // A press on the rail is not a tap on the picture.
-  track.addEventListener('click', (event) => event.stopPropagation());
-  track.addEventListener('keydown', (event) => {
+  node.addEventListener('click', (event) => event.stopPropagation());
+  node.addEventListener('keydown', (event) => {
     if (max <= 0) return;
     const to =
       event.key === 'ArrowRight' || event.key === 'ArrowUp'
@@ -236,16 +329,27 @@ function mediaTrack(o: {
   });
   draw();
   return {
-    node: track,
+    node,
     set(v, m, b) {
       value = Number.isFinite(v) ? v : 0;
       max = Number.isFinite(m) && m > 0 ? m : 0;
-      if (b !== undefined)
-        track.style.setProperty('--bl-b', String(max > 0 ? clamp(b / max, 0, 1) : 0));
+      if (b !== undefined) {
+        buffered = Number.isFinite(b) ? b : 0;
+        node.style.setProperty('--bl-b', String(max > 0 ? clamp(buffered / max, 0, 1) : 0));
+      }
       draw();
     },
-    label: (name) => track.setAttribute('aria-label', name),
+    label: (name) => node.setAttribute('aria-label', name),
   };
+}
+
+/** The volume rail: a 4 rail, its fill and a 12 knob. */
+function volumeRail(o: Omit<TrackOptions, 'className'>): Track {
+  const rail = el('div', 'bl-video-rail');
+  rail.appendChild(el('div', 'bl-video-fill'));
+  const lane = el('div', 'bl-video-thumb-lane');
+  lane.appendChild(el('div', 'bl-video-thumb'));
+  return track({ ...o, className: 'bl-video-volume' }, rail, lane);
 }
 
 /** What the controls drive: the player of the view now, and its picture's element while it has a decoder. */
@@ -263,10 +367,17 @@ export interface ChromeHost {
   retry(): void;
   /** Whether picture in picture may be offered (`.allowsPictureInPicture`). */
   pictureInPicture(): boolean;
+  /** Whether the browser refused to start it with sound and it plays muted instead (its autoplay policy). */
+  policyMuted(): boolean;
+  /** Whether it played to its end (and has not started again). */
+  ended(): boolean;
 }
 
+/** The app's autoplay switch (`.autoplayNext($on)`): whether it is on, and turning it. */
+export type AutoplayBinding = readonly [Value<boolean>, (on: boolean) => unknown];
+
 export interface VideoChrome {
-  /** The layers it adds over the picture, in order: the controls, the spinner and the unavailable message. */
+  /** The layers it adds over the picture, in order: the spinner, the controls and the unavailable message. */
   readonly layers: readonly HTMLElement[];
   /** The player's state changed (playing, position, length, sound): draws it again. */
   sync(): void;
@@ -277,6 +388,16 @@ export interface VideoChrome {
   /** Whether it waits for data while it should be playing. */
   waiting(waiting: boolean): void;
   labels(labels: VideoLabels | null | undefined): void;
+  /** The media's chapters (`.chapters([…])`). */
+  chapters(chapters: readonly VideoChapter[] | null | undefined): void;
+  /** The app's autoplay switch (`.autoplayNext($on)`), or none. */
+  autoplayNext(binding: AutoplayBinding | null | undefined): void;
+  /** The next video the app offers (`.upNext(VideoUpNext(…))`), or none. */
+  upNext(next: VideoUpNext | null | undefined): void;
+  /** What runs when the countdown to the next video ends, or its play is pressed (`.onAutoplayNext { … }`). */
+  onAutoplayNext(action: (() => unknown) | null | undefined): void;
+  /** The player's width changed (its observer; a test calls it). */
+  resize(width: number): void;
   dispose(): void;
 }
 
@@ -290,10 +411,9 @@ export function unavailableLayer(words: () => Required<VideoLabels>, retry: (() 
   let button: HTMLElement | null = null;
   if (retry) {
     button = Button($r(() => words().retry)) as HTMLElement;
-    const own = (button as { $own?: Record<string, (v: string) => void> }).$own;
-    own?.style?.('subtle');
-    own?.tint?.('neutral');
-    own?.size?.('sm');
+    call(button, 'style', 'subtle');
+    call(button, 'tint', 'neutral');
+    call(button, 'size', 'sm');
     button.addEventListener('click', (event) => {
       event.stopPropagation();
       retry();
@@ -308,6 +428,24 @@ export function unavailableLayer(words: () => Required<VideoLabels>, retry: (() 
   };
 }
 
+/** The captions the element has: its subtitle and caption tracks. */
+function captionTracks(element: HTMLVideoElement | null): TextTrack[] {
+  const list = element?.textTracks;
+  if (!list) return [];
+  const out: TextTrack[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const t = list[i];
+    if (t && (t.kind === 'subtitles' || t.kind === 'captions')) out.push(t);
+  }
+  return out;
+}
+
+/** Whether the pointer can hover (a mouse): the volume rail is offered then. */
+function canHover(): boolean {
+  const query = globalThis.matchMedia?.('(hover: hover) and (pointer: fine)');
+  return query ? query.matches : true;
+}
+
 /** Builds the controls of `host`. */
 export function videoChrome(host: ChromeHost): VideoChrome {
   const { root } = host;
@@ -317,110 +455,376 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
   let scrubbing: number | null = null;
   let settle: { to: number; until: number } | null = null;
-  let menuOpen = false;
-  let rate = 1;
+  let menusOpen = 0;
   let volume = 1;
   let failed = false;
   let waiting = false;
+  let width = 0;
+  let given: readonly VideoChapter[] = [];
+  let chapters: PlacedChapter[] = [];
+  const [rate, setRateSignal] = $signal(1);
+  const [badge, setBadge] = $signal<string | null>(null);
+  const [captionIndex, setCaptionIndex] = $signal(-1);
+  const [captionList, setCaptionList] = $signal<readonly TextTrack[]>([]);
+  const [chapterIndex, setChapterIndex] = $signal(-1);
+  const [autoplay, setAutoplay] = $signal<AutoplayBinding | null>(null);
+  const [soundGlyph, setSoundGlyph] = $signal<string>(RiVolumeUpLine);
+  const [pipGlyph, setPipGlyph] = $signal<string>(RiPictureInPictureLine);
+  const [fullGlyph, setFullGlyph] = $signal<string>(RiExpandDiagonalSLine);
+  let lastDuration = -1;
 
   const chrome = el('div', 'bl-video-chrome');
-  // The controls are white on a dark scrim whatever the page's scheme: the dark palette's text, accent and lines.
+  // The controls are white on the dark palette whatever the page's scheme: its text, tint, lines and glass.
   m$colorScope(chrome, 'dark');
+  const foot = el('div', 'bl-video-foot');
 
-  // ---- top: the speed menu
-  const top = el('div', 'bl-video-top');
-  const speed = el('button', 'bl-video-speed');
-  speed.type = 'button';
-  const rows = PLAYBACK_RATES.map((r) => {
-    const row = Item(formatRate(r)) as HTMLElement & {
-      $own?: Record<string, (v: unknown) => void>;
-    };
-    row.$own?.tag?.(String(r));
-    return row;
-  });
-  const section = Section(...rows) as HTMLElement & { $own?: Record<string, (v: unknown) => void> };
-  const [rateValue, setRateValue] = $signal<string>('1');
-  section.$own?.title?.($r(() => words().playbackSpeed));
-  section.$own?.selection?.([rateValue, (v: string) => setRate(Number(v))] as const);
-  const menu = Menu(speed, section) as HTMLElement & {
-    $own?: Record<string, (v: unknown) => void>;
+  // ---- the progress bar: a segment per chapter, the knob, the hover bubble
+  const segments = el('div', 'bl-video-segments');
+  const knobLane = el('div', 'bl-video-thumb-lane');
+  knobLane.appendChild(el('div', 'bl-video-thumb'));
+  const hoverLane = el('div', 'bl-video-hover-lane');
+  const bubble = el('div', 'bl-video-preview');
+  const bubbleTime = el('span', 'bl-video-preview-time');
+  const bubbleChapter = el('span', 'bl-video-preview-chapter');
+  bubble.append(bubbleChapter, bubbleTime);
+  hoverLane.appendChild(bubble);
+  hoverLane.hidden = true;
+  let hovered: number | null = null;
+  const drawSegments = (shown: number, max: number, buffered: number) => {
+    const parts = barSegments(chapters, shown, buffered, max);
+    while (segments.children.length > parts.length) segments.lastElementChild?.remove();
+    while (segments.children.length < parts.length) {
+      const seg = el('div', 'bl-video-segment');
+      seg.append(el('div', 'bl-video-buffered'), el('div', 'bl-video-fill'));
+      segments.appendChild(seg);
+    }
+    const hoverAt = hovered === null ? -1 : chapterIndexAt(chapters, hovered);
+    parts.forEach((part, i) => {
+      const seg = segments.children[i] as HTMLElement;
+      seg.style.flexGrow = String(part.share);
+      seg.style.setProperty('--bl-f', String(part.played));
+      seg.style.setProperty('--bl-b', String(part.buffered));
+      seg.toggleAttribute('data-hover', hoverAt === i || (hovered !== null && parts.length === 1));
+    });
   };
-  const [open, setOpenSignal] = $signal(false);
-  menu.$own?.presented?.([
-    open,
-    (next: boolean) => {
-      menuOpen = next;
-      setOpenSignal(next);
-      if (next) clearTimeout(hideTimer);
-      else schedule();
+  const progress = track(
+    {
+      className: 'bl-video-progress',
+      step: SKIP_SECONDS,
+      valueText: (v) => `${formatClock(v)} / ${formatClock(host.duration())}`,
+      onPreview: (v) => {
+        scrubbing = v;
+        drawTimes();
+      },
+      onDrag: (dragging) => {
+        if (dragging) clearTimeout(hideTimer);
+        else scrubbing = null;
+      },
+      onCommit: (v) => seekTo(v),
+      draw: drawSegments,
+      onHover: (v) => {
+        hovered = v;
+        hoverLane.hidden = v === null;
+        const d = host.duration();
+        if (v !== null && d > 0) {
+          progress.node.style.setProperty('--bl-h', String(v / d));
+          bubbleTime.textContent = formatClock(v);
+          const at = chapterIndexAt(chapters, v);
+          bubbleChapter.textContent = at >= 0 ? (chapters[at]?.title ?? '') : '';
+          bubbleChapter.hidden = at < 0;
+        }
+        drawTimes();
+      },
     },
-  ] as const);
-  menu.$own?.label?.($r(() => words().playbackSpeed));
-  top.appendChild(menu);
+    segments,
+    knobLane,
+    hoverLane,
+  );
 
-  // ---- middle: back, play, forward
-  const middle = el('div', 'bl-video-transport');
-  const back = iconButton('bl-video-skip', RiReplay10Line, 24);
-  const forward = iconButton('bl-video-skip', RiForward10Line, 24);
-  const play = el('button', 'bl-video-play');
-  play.type = 'button';
-  const shape = glyph(PLAY_SHAPE, 28);
-  shape.classList.add('bl-video-play-glyph');
-  const busy = spinnerGlyph(28);
-  busy.classList.add('bl-video-play-busy');
-  play.append(shape, busy);
-  middle.append(back, play, forward);
+  // ---- the toolbar
+  const toolbar = BottomToolbar();
+  call(toolbar, 'presentation', 'floating');
+  toolbar.classList.add('bl-video-toolbar', 'bl-live');
 
-  // ---- bottom: the timeline and the bar
-  const bottom = el('div', 'bl-video-bottom');
-  const timeline = mediaTrack({
-    className: 'bl-video-timeline',
-    step: SKIP_SECONDS,
-    valueText: (v) => `${formatClock(v)} / ${formatClock(host.duration())}`,
-    onPreview: (v) => {
-      scrubbing = v;
-      drawTimes();
-    },
-    onDrag: (dragging) => {
-      if (dragging) clearTimeout(hideTimer);
-      else scrubbing = null;
-    },
-    onCommit: (v) => seekTo(v),
-  });
-  const bar = el('div', 'bl-video-bar');
-  const times = el('div', 'bl-video-times');
-  const elapsed = el('span', 'bl-video-time');
-  const length = el('span', 'bl-video-time');
-  times.append(elapsed, length);
-  const tools = el('div', 'bl-video-tools');
-  const sound = el('div', 'bl-video-sound');
-  const mute = iconButton('bl-video-tool', RiVolumeUpLine, 20);
-  const level = mediaTrack({
-    className: 'bl-video-volume',
+  // play / pause, its own round island
+  const play = glyphButton('', 'bl-video-play', 'glass');
+  // While it waits for data the island is a busy button (`.loading`): Bloom's spinner in its glyph's place, out of reach.
+  const [busySignal, setBusySignal] = $signal(false);
+  call(play, 'loading', busySignal);
+  const { box: playShape, path: playPath } = playGlyph();
+  play.querySelector('.bl-button-label')?.replaceChildren(playShape);
+
+  // the speaker and, under a mouse, its volume rail: one island
+  const mute = glyphButton(soundGlyph, 'bl-video-mute', 'plain');
+  const level = volumeRail({
     step: 0.05,
     valueText: (v) => `${Math.round(v * 100)}%`,
     onPreview: (v) => setVolume(v),
     onCommit: (v) => setVolume(v),
   });
-  sound.append(mute, level.node);
-  const pip = iconButton('bl-video-tool', RiPictureInPictureLine, 20);
-  const full = iconButton('bl-video-tool', RiExpandDiagonalSLine, 20);
-  tools.append(sound, pip, full);
-  bar.append(times, tools);
-  bottom.append(timeline.node, bar);
-  chrome.append(top, middle, bottom);
+  // A browser that would not start it with sound started it muted (`policyMuted`): the island says so beside the speaker.
+  const unmuteHint = el('span', 'bl-text bl-video-unmute');
+  unmuteHint.hidden = true;
+  const sound = ButtonGroup(mute, unmuteHint, level.node);
+  sound.classList.add('bl-video-sound');
+  call(sound, 'size', 'floating');
+  call(sound, 'dividers', false);
 
-  // ---- the spinner while the controls are hidden, and the unavailable message
+  // the time, a pill of words
+  const elapsed = el('span', 'bl-video-time');
+  const length = el('span', 'bl-video-time');
+  const times = el('span', 'bl-text bl-video-times');
+  times.append(elapsed, length);
+  const time = ButtonGroup(times);
+  time.classList.add('bl-video-time-pill');
+  call(time, 'size', 'floating');
+
+  // the chapter pill and its menu
+  const chapterTitle = el('span', 'bl-video-chapter-title');
+  const chapterButton = Button(chapterTitle, Icon(RiArrowRightSLine));
+  chapterButton.classList.add('bl-video-chapter');
+  call(chapterButton, 'style', 'glass');
+  const chapterRows = Section();
+  call(chapterRows, 'selection', [
+    $r(() => String(chapterIndex())),
+    (v: string) => {
+      const c = chapters[Number(v)];
+      if (c) seekTo(c.start);
+    },
+  ] as const);
+  const chapterMenu = Menu(chapterButton, chapterRows);
+  chapterMenu.classList.add('bl-video-chapter-menu');
+
+  // the trailing group: autoplay, captions, settings, picture in picture, full screen
+  const autoSwitch = Toggle([
+    $r(() => {
+      const b = autoplay();
+      return b ? !!$v(b[0]) : false;
+    }),
+    (on: boolean) => {
+      void autoplay()?.[1](on);
+      schedule();
+      queueMicrotask(drawUpNext);
+    },
+  ]);
+  autoSwitch.classList.add('bl-video-autoplay');
+  call(autoSwitch, 'thumbIcon', RiPlayFill);
+  call(autoSwitch, 'tint', 'neutral');
+
+  const captions = glyphButton(
+    $r(() => (captionIndex() >= 0 ? RiClosedCaptioningFill : RiClosedCaptioningLine)),
+    'bl-video-captions',
+    'plain',
+  );
+
+  const settingsButton = glyphButton(RiSettings3Line, 'bl-video-settings', 'plain');
+  call(settingsButton, 'badge', badge);
+  const autoRow = Item($r(() => words().autoplay));
+  call(
+    autoRow,
+    'checked',
+    $r(() => {
+      const b = autoplay();
+      return b ? !!$v(b[0]) : false;
+    }),
+  );
+  call(autoRow, 'keepOpen', true);
+  call(autoRow, 'onPress', () => {
+    const b = autoplay();
+    if (b) void b[1](!$v(b[0]));
+  });
+  const pipRow = Item($r(() => words().pictureInPicture));
+  call(pipRow, 'icon', RiPictureInPictureLine);
+  call(pipRow, 'onPress', () => togglePip());
+  const extras = Section(autoRow, pipRow);
+  const captionRows = Section();
+  call(captionRows, 'selection', [
+    $r(() => String(captionIndex())),
+    (v: string) => setCaption(Number(v)),
+  ] as const);
+  const captionMenu = Submenu(
+    $r(() => words().captions),
+    captionRows,
+  );
+  const rateRows = Section(
+    ...PLAYBACK_RATES.map((r) => {
+      const row = Item(formatRate(r));
+      call(row, 'tag', String(r));
+      return row;
+    }),
+  );
+  call(rateRows, 'selection', [
+    $r(() => String(rate())),
+    (v: string) => setRate(Number(v)),
+  ] as const);
+  const rateMenu = Submenu(
+    $r(() => `${words().playbackSpeed} · ${formatRate(rate())}`),
+    rateRows,
+  );
+  const settingsMenu = Menu(settingsButton, extras, Section(captionMenu, rateMenu));
+  settingsMenu.classList.add('bl-video-settings-menu');
+
+  const pip = glyphButton(pipGlyph, 'bl-video-pip', 'plain');
+  const full = glyphButton(fullGlyph, 'bl-video-full', 'plain');
+  const tools = ButtonGroup(autoSwitch, captions, settingsMenu, pip, full);
+  tools.classList.add('bl-video-tools');
+  call(tools, 'size', 'floating');
+
+  toolbar.append(play, sound, time, chapterMenu);
+  call(toolbar, 'toolbar', tools);
+  foot.append(progress.node, toolbar);
+  // The centre: the kit's round play button (`PlayButton`, inverse, large), shown with the controls and hiding with them.
+  const center = el('div', 'bl-video-center');
+  const bigPlay = el('button', 'bl-video-center-play');
+  bigPlay.type = 'button';
+  const { box: bigShape, path: bigPath } = playGlyph();
+  const replayIcon = Icon(RiRefreshLine);
+  replayIcon.classList.add('bl-video-replay-glyph');
+  bigPlay.append(bigShape, replayIcon);
+  center.appendChild(bigPlay);
+  chrome.append(center, foot);
+
+  // Every menu of the controls keeps them shown while it is open.
+  for (const menu of [chapterMenu, settingsMenu]) {
+    const [open, setOpen] = $signal(false);
+    call(menu, 'presented', [
+      open,
+      (next: boolean) => {
+        setOpen(next);
+        menusOpen = Math.max(0, menusOpen + (next ? 1 : -1));
+        if (next) clearTimeout(hideTimer);
+        else schedule();
+      },
+    ] as const);
+  }
+
+  // ---- the spinner while it waits, and the unavailable message
+  // Bloom's spinner over the middle of the picture while it waits for data, after a moment (a quick load never flashes it); the centre
+  // button gives it its place.
   const spinner = el('div', 'bl-video-busy');
   spinner.appendChild(spinnerGlyph(44));
   spinner.hidden = true;
+  let busyTimer: ReturnType<typeof setTimeout> | undefined;
+  let busy = false;
   const unavailable = unavailableLayer(words, () => host.retry());
+
+  // ---- up next: when it ends with the autoplay switch on and the app offers a next video, its card and a countdown ring round a play
+  // button; at the ring's end (or a press of it) the app goes there (`.onAutoplayNext`); Cancel leaves the replay button.
+  const [upNextValue, setUpNextValue] = $signal<VideoUpNext | null>(null);
+  let goNext: (() => unknown) | null = null;
+  let cancelled = false;
+  let upNextTimer: ReturnType<typeof setInterval> | undefined;
+  let upNextLeft = 0;
+  const upNextLayer = el('div', 'bl-video-upnext');
+  upNextLayer.hidden = true;
+  m$colorScope(upNextLayer, 'dark');
+  const upNextLabel = el('span', 'bl-video-upnext-label');
+  const upNextCard = el('div', 'bl-video-upnext-card');
+  const upNextPoster = el('img', 'bl-video-upnext-poster');
+  upNextPoster.alt = '';
+  const upNextTitle = el('span', 'bl-video-upnext-title');
+  upNextCard.append(upNextPoster, upNextTitle);
+  const upNextRing = el('button', 'bl-video-upnext-play');
+  upNextRing.type = 'button';
+  const ring = document.createElementNS(SVG_NS, 'svg');
+  ring.setAttribute('viewBox', '0 0 64 64');
+  ring.setAttribute('aria-hidden', 'true');
+  ring.classList.add('bl-video-upnext-ring');
+  const ringTrack = document.createElementNS(SVG_NS, 'circle');
+  const arc = document.createElementNS(SVG_NS, 'circle');
+  for (const c of [ringTrack, arc]) {
+    c.setAttribute('cx', '32');
+    c.setAttribute('cy', '32');
+    c.setAttribute('r', '30');
+    c.setAttribute('fill', 'none');
+    c.setAttribute('stroke-width', '4');
+  }
+  ringTrack.classList.add('bl-video-upnext-track');
+  arc.classList.add('bl-video-upnext-arc');
+  arc.setAttribute('pathLength', '100');
+  ring.append(ringTrack, arc);
+  const ringPlay = Icon(RiPlayFill);
+  upNextRing.append(ring, ringPlay);
+  const upNextCancel = Button($r(() => words().cancel)) as HTMLElement;
+  call(upNextCancel, 'style', 'glass');
+  call(upNextCancel, 'size', 'sm');
+  upNextLayer.append(upNextLabel, upNextCard, upNextRing, upNextCancel);
+  const upNextShown = () => !upNextLayer.hidden;
+  const stopCountdown = () => {
+    clearInterval(upNextTimer);
+    upNextTimer = undefined;
+  };
+  const advance = () => {
+    stopCountdown();
+    upNextLayer.hidden = true;
+    chrome.removeAttribute('data-upnext');
+    void goNext?.();
+  };
+  upNextRing.addEventListener('click', (event) => {
+    event.stopPropagation();
+    advance();
+  });
+  upNextCancel.addEventListener('click', (event) => {
+    event.stopPropagation();
+    cancelled = true;
+    stopCountdown();
+    drawUpNext();
+  });
+  upNextLayer.addEventListener('click', (event) => event.stopPropagation());
+  function autoplayOn() {
+    const b = autoplay();
+    return b ? !!$v(b[0]) : false;
+  }
+  function drawUpNext() {
+    const next = upNextValue();
+    const show =
+      !failed &&
+      host.ended() &&
+      !playing() &&
+      !cancelled &&
+      autoplayOn() &&
+      next !== null &&
+      goNext !== null;
+    if (!host.ended() || playing()) cancelled = false;
+    chrome.toggleAttribute('data-upnext', show);
+    if (!show) {
+      stopCountdown();
+      upNextLayer.hidden = true;
+      return;
+    }
+    const w = words();
+    upNextLabel.textContent = w.upNext;
+    upNextTitle.textContent = next.title;
+    const poster =
+      next.poster == null
+        ? ''
+        : typeof next.poster === 'string'
+          ? next.poster
+          : next.poster.absoluteString;
+    if (poster) upNextPoster.src = poster;
+    upNextPoster.hidden = !poster;
+    upNextRing.setAttribute('aria-label', `${w.playNext}: ${next.title}`);
+    if (upNextLayer.hidden) {
+      upNextLayer.hidden = false;
+      upNextLeft = UP_NEXT_SECONDS * 10;
+      arc.style.setProperty('stroke-dashoffset', '100');
+      stopCountdown();
+      upNextTimer = setInterval(() => {
+        upNextLeft -= 1;
+        arc.style.setProperty(
+          'stroke-dashoffset',
+          String((upNextLeft / (UP_NEXT_SECONDS * 10)) * 100),
+        );
+        if (upNextLeft <= 0) advance();
+      }, 100);
+    }
+  }
 
   // ---- behaviour
   const playing = () => host.isPlaying();
   const schedule = () => {
     clearTimeout(hideTimer);
-    if (!playing() || scrubbing !== null || menuOpen) return;
+    if (!playing() || scrubbing !== null || menusOpen > 0) return;
     hideTimer = setTimeout(() => setShown(false), CONTROLS_HIDE_MS);
   };
   const setShown = (next: boolean) => {
@@ -455,10 +859,8 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   };
   const skip = (by: number) => seekTo(host.currentTime() + by);
   function setRate(next: number) {
-    rate = next;
-    setRateValue(String(next));
+    setRateSignal(next);
     if (element) element.playbackRate = next;
-    drawRate();
     schedule();
   }
   function setVolume(next: number) {
@@ -468,6 +870,31 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     drawSound();
     schedule();
   }
+  const toggleMute = () => {
+    const next = !host.isMuted();
+    host.setMuted(next);
+    if (!next && volume === 0) setVolume(1);
+    drawSound();
+    schedule();
+  };
+  function setCaption(index: number) {
+    const list = captionTracks(element);
+    list.forEach((t, i) => {
+      t.mode = i === index ? 'showing' : 'disabled';
+    });
+    setCaptionIndex(index >= 0 && index < list.length ? index : -1);
+    drawCaptions();
+    schedule();
+  }
+  let lastCaption = 0;
+  const toggleCaptions = () => {
+    const list = captionTracks(element);
+    if (list.length === 0) return;
+    if (captionIndex() >= 0) {
+      lastCaption = captionIndex();
+      setCaption(-1);
+    } else setCaption(Math.min(lastCaption, list.length - 1));
+  };
   const isFullscreen = () => {
     const d = document as Document & { webkitFullscreenElement?: Element | null };
     return (d.fullscreenElement ?? d.webkitFullscreenElement ?? null) === root;
@@ -494,13 +921,13 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     else v?.webkitEnterFullscreen?.();
     schedule();
   };
-  const togglePip = () => {
-    if (!element) return;
+  function togglePip() {
+    if (!element || !canPip()) return;
     if (document.pictureInPictureElement === element)
       void document.exitPictureInPicture().catch(() => {});
     else void element.requestPictureInPicture?.().catch(() => {});
     schedule();
-  };
+  }
 
   const press = (b: HTMLElement, run: () => void) =>
     b.addEventListener('click', (event) => {
@@ -508,44 +935,73 @@ export function videoChrome(host: ChromeHost): VideoChrome {
       run();
     });
   press(play, togglePlay);
-  press(back, () => skip(-SKIP_SECONDS));
-  press(forward, () => skip(SKIP_SECONDS));
-  press(mute, () => {
-    const next = !host.isMuted();
-    host.setMuted(next);
-    if (!next && volume === 0) setVolume(1);
-    schedule();
-  });
+  press(bigPlay, togglePlay);
+  press(mute, toggleMute);
+  press(captions, toggleCaptions);
   press(pip, togglePip);
   press(full, toggleFullscreen);
-  speed.addEventListener('click', (event) => event.stopPropagation());
+  // A press on a menu's button, the switch or a rail is the control's, not a tap on the picture.
+  unmuteHint.addEventListener('click', (event) => {
+    event.stopPropagation();
+    toggleMute();
+  });
+  for (const quiet of [chapterButton, settingsButton, autoSwitch, level.node, time])
+    quiet.addEventListener('click', (event) => event.stopPropagation());
   level.node.addEventListener('pointerdown', () => clearTimeout(hideTimer));
+  // The foot's room between the islands is the controls', not the picture.
+  foot.addEventListener('click', (event) => event.stopPropagation());
 
-  // A tap on the picture shows or hides the controls; a double tap on a side third skips.
-  let lastTap: { at: number; side: -1 | 0 | 1; shown: boolean } | null = null;
+  // A tap on the picture plays or pauses it and shows the controls (a moment, while it plays). Under touch a double tap on a side third
+  // skips ten seconds: a tap there waits the double tap's moment before it plays or pauses, a tap in the middle never waits. A mouse's
+  // double click is full screen (YouTube's).
+  let pendingTap: { at: number; side: -1 | 1; timer: ReturnType<typeof setTimeout> } | null = null;
+  let lastPointer = '';
+  const tapPlay = () => {
+    togglePlay();
+    setShown(true);
+  };
   const onClick = (event: MouseEvent) => {
-    if (failed) return;
+    if (failed || upNextShown()) return;
     const r = root.getBoundingClientRect();
     const x = r.width > 0 ? (event.clientX - r.left) / r.width : 0.5;
     const side: -1 | 0 | 1 = x < 1 / 3 ? -1 : x > 2 / 3 ? 1 : 0;
     const now = Date.now();
     const touch = (event as PointerEvent).pointerType === 'touch' || lastPointer === 'touch';
-    if (
-      touch &&
-      lastTap &&
-      now - lastTap.at < DOUBLE_TAP_MS &&
-      side !== 0 &&
-      side === lastTap.side
-    ) {
-      skip(side * SKIP_SECONDS);
-      setShown(true);
-      lastTap = null;
+    if (!touch || side === 0) {
+      if (pendingTap) {
+        clearTimeout(pendingTap.timer);
+        pendingTap = null;
+      }
+      tapPlay();
       return;
     }
-    lastTap = { at: now, side, shown };
-    setShown(!shown);
+    if (pendingTap && pendingTap.side === side && now - pendingTap.at < DOUBLE_TAP_MS) {
+      clearTimeout(pendingTap.timer);
+      pendingTap = null;
+      skip(side * SKIP_SECONDS);
+      setShown(true);
+      return;
+    }
+    if (pendingTap) clearTimeout(pendingTap.timer);
+    pendingTap = {
+      at: now,
+      side,
+      timer: setTimeout(() => {
+        pendingTap = null;
+        tapPlay();
+      }, DOUBLE_TAP_MS),
+    };
   };
-  let lastPointer = '';
+  const onDoubleClick = (event: MouseEvent) => {
+    if (failed || lastPointer === 'touch') return;
+    if (
+      (event.target as HTMLElement | null)?.closest(
+        '.bl-video-foot, .bl-video-center, .bl-video-upnext',
+      )
+    )
+      return;
+    toggleFullscreen();
+  };
   const onPointerDown = (event: PointerEvent) => {
     lastPointer = event.pointerType;
   };
@@ -553,7 +1009,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     if (event.pointerType === 'mouse') reveal();
   };
   const onPointerLeave = (event: PointerEvent) => {
-    if (event.pointerType === 'mouse' && playing() && !menuOpen && scrubbing === null) {
+    if (event.pointerType === 'mouse' && playing() && menusOpen === 0 && scrubbing === null) {
       clearTimeout(hideTimer);
       hideTimer = setTimeout(() => setShown(false), 600);
     }
@@ -568,30 +1024,46 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     else if (key === 'ArrowLeft') skip(-SKIP_SECONDS);
     else if (key === 'ArrowRight') skip(SKIP_SECONDS);
     else if (key === 'f') toggleFullscreen();
-    else if (key === 'm') mute.click();
+    else if (key === 'm') toggleMute();
+    else if (key === 'c' && captionTracks(element).length > 0) toggleCaptions();
+    else if (key === 'i' && canPip()) togglePip();
     else return;
     event.preventDefault();
     reveal();
   };
   root.tabIndex = 0;
   root.addEventListener('click', onClick);
+  root.addEventListener('dblclick', onDoubleClick);
   root.addEventListener('pointerdown', onPointerDown);
   root.addEventListener('pointermove', onPointerMove);
   root.addEventListener('pointerleave', onPointerLeave);
   root.addEventListener('keydown', onKey);
   const onFullscreen = () => {
     const on = isFullscreen();
-    setGlyph(
-      full.firstElementChild as SVGSVGElement,
-      on ? RiCollapseDiagonalLine : RiExpandDiagonalSLine,
-    );
-    full.setAttribute('aria-label', on ? words().exitFullscreen : words().fullscreen);
+    setFullGlyph(on ? RiCollapseDiagonalLine : RiExpandDiagonalSLine);
+    named(full, on ? words().exitFullscreen : words().fullscreen, VIDEO_KEYS.fullscreen);
     if (!on) (screen.orientation as ScreenOrientation & { unlock?: () => void })?.unlock?.();
   };
   document.addEventListener('fullscreenchange', onFullscreen);
   document.addEventListener('webkitfullscreenchange', onFullscreen);
+  // The player's width picks the toolbar's items (`playerItems`): a phone's player draws fewer.
+  const observer =
+    typeof ResizeObserver === 'function'
+      ? new ResizeObserver(([entry]) => {
+          if (entry) resize(entry.contentRect.width);
+        })
+      : null;
+  observer?.observe(root);
 
   // ---- drawing
+  /** A control's name, and its hint with its key. */
+  function named(b: HTMLElement, name: string, key?: string) {
+    b.setAttribute('aria-label', name);
+    if (key) {
+      b.setAttribute('aria-keyshortcuts', key);
+      b.title = hintWithKey(name, key);
+    } else b.title = name;
+  }
   const shownTime = () => {
     if (scrubbing !== null) return scrubbing;
     if (settle && Date.now() < settle.until) return settle.to;
@@ -602,63 +1074,152 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     const d = host.duration();
     const t = shownTime();
     elapsed.textContent = formatClock(t);
-    length.textContent = `/ ${formatClock(d)}`;
-    timeline.set(t, d, element ? bufferedEnd(element) : 0);
+    length.textContent = ` / ${formatClock(d)}`;
+    progress.set(t, d, element ? bufferedEnd(element) : 0);
+    drawChapter(t);
   }
-  function drawRate() {
-    speed.textContent = formatRate(rate);
-    speed.toggleAttribute('data-active', rate !== 1);
-    speed.setAttribute('aria-label', `${words().playbackSpeed}, ${formatRate(rate)}`);
+  function drawChapter(t: number) {
+    const at = chapterIndexAt(chapters, t);
+    if (at !== chapterIndex()) setChapterIndex(at);
+    chapterTitle.textContent = at >= 0 ? (chapters[at]?.title ?? '') : '';
+    chapterButton.setAttribute(
+      'aria-label',
+      at >= 0 ? `${words().chapters}: ${chapters[at]?.title ?? ''}` : words().chapters,
+    );
   }
   function drawSound() {
     const muted = host.isMuted();
-    setGlyph(
-      mute.firstElementChild as SVGSVGElement,
+    setSoundGlyph(
       muted || volume <= 0 ? RiVolumeMuteLine : volume < 0.5 ? RiVolumeDownLine : RiVolumeUpLine,
     );
-    mute.setAttribute('aria-label', muted ? words().unmute : words().mute);
+    named(mute, muted ? words().unmute : words().mute, VIDEO_KEYS.mute);
+    unmuteHint.textContent = words().unmute;
+    unmuteHint.hidden = !(muted && host.policyMuted());
     level.set(muted ? 0 : volume, 1);
   }
   function drawBusy() {
     const wait = waiting && playing() && !failed;
-    play.toggleAttribute('data-busy', wait);
-    play.setAttribute('aria-busy', wait ? 'true' : 'false');
-    spinner.hidden = !wait || shown;
+    if (!wait) {
+      clearTimeout(busyTimer);
+      busyTimer = undefined;
+      busy = false;
+    } else if (!busy && busyTimer === undefined) {
+      busyTimer = setTimeout(() => {
+        busyTimer = undefined;
+        busy = true;
+        drawBusy();
+      }, BUSY_DELAY_MS);
+    }
+    root.setAttribute('aria-busy', busy ? 'true' : 'false');
+    chrome.toggleAttribute('data-busy', busy);
+    setBusySignal(busy);
+    spinner.hidden = !busy;
   }
-  const drawPip = () => {
-    const can =
+  function canPip() {
+    return (
       host.pictureInPicture() &&
       element !== null &&
       typeof document !== 'undefined' &&
       (document as Document & { pictureInPictureEnabled?: boolean }).pictureInPictureEnabled ===
         true &&
-      !element.disablePictureInPicture;
-    pip.hidden = !can;
-    const on = can && document.pictureInPictureElement === element;
-    setGlyph(
-      pip.firstElementChild as SVGSVGElement,
-      on ? RiPictureInPictureExitLine : RiPictureInPictureLine,
+      !element.disablePictureInPicture
     );
-    pip.setAttribute('aria-label', on ? words().exitPictureInPicture : words().pictureInPicture);
+  }
+  const drawPip = () => {
+    const on = canPip() && document.pictureInPictureElement === element;
+    setPipGlyph(on ? RiPictureInPictureExitLine : RiPictureInPictureLine);
+    named(
+      pip,
+      on ? words().exitPictureInPicture : words().pictureInPicture,
+      VIDEO_KEYS.pictureInPicture,
+    );
+    drawItems();
   };
+  function drawCaptions() {
+    const list = captionTracks(element);
+    if (list.length !== captionList().length || list.some((t, i) => t !== captionList()[i])) {
+      setCaptionList(list);
+      const off = Item($r(() => words().captionsOff));
+      call(off, 'tag', '-1');
+      captionRows.replaceChildren(
+        off,
+        ...list.map((t, i) => {
+          const row = Item(t.label || t.language || `${words().captions} ${i + 1}`);
+          call(row, 'tag', String(i));
+          return row;
+        }),
+      );
+    }
+    const showing = list.findIndex((t) => t.mode === 'showing');
+    if (showing !== captionIndex()) setCaptionIndex(showing);
+    named(captions, words().captions, VIDEO_KEYS.captions);
+    captions.setAttribute('aria-pressed', showing >= 0 ? 'true' : 'false');
+    drawItems();
+  }
+  const drawQuality = () => setBadge(qualityBadge(element?.videoHeight ?? 0));
+  function capabilities(): PlayerCapabilities {
+    return {
+      chapters: chapters.length > 0,
+      autoplay: autoplay() !== null,
+      captions: captionList().length > 0,
+      cast: false,
+      pictureInPicture: canPip(),
+      volumeRail: canHover(),
+    };
+  }
+  /** Shows the items the width and the media allow, and the settings rows for what the toolbar left out. */
+  function drawItems() {
+    const caps = capabilities();
+    // Before it is laid out (0 wide) it is drawn as a wide player.
+    const items = new Set<PlayerItem>(playerItems(width > 0 ? width : Infinity, caps));
+    const parts: [HTMLElement, PlayerItem][] = [
+      [play, 'play'],
+      [mute, 'mute'],
+      [level.node, 'volume'],
+      [time, 'time'],
+      [chapterMenu, 'chapter'],
+      [autoSwitch, 'autoplay'],
+      [captions, 'captions'],
+      [settingsMenu, 'settings'],
+      [pip, 'pictureInPicture'],
+      [full, 'fullscreen'],
+    ];
+    for (const [node, item] of parts) node.hidden = !items.has(item);
+    chrome.dataset.size = width > 0 && width < 600 ? 'compact' : 'regular';
+    const more = settingsExtras([...items], caps);
+    autoRow.hidden = !more.includes('autoplay');
+    pipRow.hidden = !more.includes('pictureInPicture');
+    extras.hidden = autoRow.hidden && pipRow.hidden;
+    captionMenu.hidden = !caps.captions;
+  }
   const drawWords = () => {
     const w = words();
-    back.setAttribute('aria-label', w.skipBack);
-    forward.setAttribute('aria-label', w.skipForward);
-    timeline.label(w.seek);
+    progress.label(w.seek);
     level.label(w.volume);
+    named(settingsButton, w.settings);
+    autoSwitch.setAttribute('aria-label', w.autoplay);
+    autoSwitch.title = w.autoplay;
+    call(chapterMenu, 'label', w.chapters);
+    call(settingsMenu, 'label', w.settings);
     unavailable.words();
-    drawRate();
     drawSound();
     drawPip();
+    drawCaptions();
     onFullscreen();
+    drawTimes();
   };
   let wasPlaying: boolean | null = null;
   function sync() {
     const on = playing();
-    setGlyph(shape, on ? PAUSE_SHAPE : PLAY_SHAPE);
-    shape.style.setProperty('d', `path("${on ? PAUSE_SHAPE : PLAY_SHAPE}")`);
-    play.setAttribute('aria-label', on ? words().pause : words().play);
+    playPath.setAttribute('d', on ? PAUSE_SHAPE : PLAY_SHAPE);
+    playPath.style.setProperty('d', `path("${on ? PAUSE_SHAPE : PLAY_SHAPE}")`);
+    named(play, on ? words().pause : words().play, VIDEO_KEYS.play);
+    bigPath.setAttribute('d', on ? PAUSE_SHAPE : PLAY_SHAPE);
+    bigPath.style.setProperty('d', `path("${on ? PAUSE_SHAPE : PLAY_SHAPE}")`);
+    const over = !on && host.ended();
+    bigPlay.toggleAttribute('data-ended', over);
+    named(bigPlay, over ? words().replay : on ? words().pause : words().play, VIDEO_KEYS.play);
+    drawUpNext();
     if (on !== wasPlaying) {
       wasPlaying = on;
       if (on) schedule();
@@ -667,20 +1228,27 @@ export function videoChrome(host: ChromeHost): VideoChrome {
         setShown(true);
       }
     }
+    const d = host.duration();
+    if (d !== lastDuration) {
+      lastDuration = d;
+      if (given.length > 0) relayChapters();
+    }
     drawTimes();
     drawSound();
     drawBusy();
   }
+  function resize(next: number) {
+    if (next === width) return;
+    width = next;
+    drawItems();
+  }
 
-  // The element's own reports the model has no field for: the buffered part, the rate, the volume, picture in picture.
+  // The element's own reports the model has no field for: the buffered part, the rate, the volume, picture in picture, the
+  // picture's size (the quality badge) and its captions.
   const reports: Record<string, () => void> = {
     progress: drawTimes,
     ratechange: () => {
-      if (element && element.playbackRate !== rate) {
-        rate = element.playbackRate;
-        setRateValue(String(rate));
-        drawRate();
-      }
+      if (element && element.playbackRate !== rate()) setRateSignal(element.playbackRate);
     },
     volumechange: () => {
       if (element && element.volume !== volume) {
@@ -690,13 +1258,25 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     },
     enterpictureinpicture: drawPip,
     leavepictureinpicture: drawPip,
-    loadedmetadata: drawPip,
+    loadedmetadata: () => {
+      drawPip();
+      drawQuality();
+      drawCaptions();
+      drawTimes();
+    },
+    resize: drawQuality,
   };
+  const trackReports = ['addtrack', 'removetrack', 'change'];
   const listen = (on: boolean) => {
     if (!element) return;
     for (const [name, run] of Object.entries(reports)) {
       if (on) element.addEventListener(name, run);
       else element.removeEventListener(name, run);
+    }
+    const list = element.textTracks as (TextTrackList & EventTarget) | undefined;
+    for (const name of trackReports) {
+      if (on) list?.addEventListener?.(name, drawCaptions);
+      else list?.removeEventListener?.(name, drawCaptions);
     }
   };
 
@@ -705,18 +1285,20 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   sync();
 
   return {
-    layers: [chrome, spinner, unavailable.layer],
+    layers: [spinner, chrome, upNextLayer, unavailable.layer],
     sync,
     attach(next) {
       if (next === element) return;
       listen(false);
       element = next;
       if (element) {
-        element.playbackRate = rate;
+        element.playbackRate = rate();
         element.volume = volume;
       }
       listen(true);
       drawPip();
+      drawQuality();
+      drawCaptions();
       drawTimes();
     },
     failed(on) {
@@ -734,10 +1316,33 @@ export function videoChrome(host: ChromeHost): VideoChrome {
       drawWords();
       sync();
     },
+    chapters(list) {
+      given = list ?? [];
+      relayChapters();
+    },
+    autoplayNext(binding) {
+      setAutoplay(binding ?? null);
+      drawItems();
+      drawUpNext();
+    },
+    upNext(next) {
+      setUpNextValue(next ?? null);
+      drawUpNext();
+    },
+    onAutoplayNext(action) {
+      goNext = action ?? null;
+      drawUpNext();
+    },
+    resize,
     dispose() {
       clearTimeout(hideTimer);
+      clearTimeout(busyTimer);
       listen(false);
+      observer?.disconnect();
       root.removeEventListener('click', onClick);
+      root.removeEventListener('dblclick', onDoubleClick);
+      if (pendingTap) clearTimeout(pendingTap.timer);
+      clearInterval(upNextTimer);
       root.removeEventListener('pointerdown', onPointerDown);
       root.removeEventListener('pointermove', onPointerMove);
       root.removeEventListener('pointerleave', onPointerLeave);
@@ -746,4 +1351,30 @@ export function videoChrome(host: ChromeHost): VideoChrome {
       document.removeEventListener('webkitfullscreenchange', onFullscreen);
     },
   };
+
+  /** Places the given chapters on the media (again once its length is known) and draws their rows, the bar and the pill. */
+  function relayChapters() {
+    const placed = placeChapters(given, host.duration());
+    const same =
+      placed.length === chapters.length &&
+      placed.every(
+        (c, i) =>
+          c.start === chapters[i]?.start &&
+          c.end === chapters[i]?.end &&
+          c.title === chapters[i]?.title,
+      );
+    if (!same) {
+      chapters = placed;
+      chapterRows.replaceChildren(
+        ...placed.map((c, i) => {
+          const row = Item(`${c.title} · ${formatClock(c.start)}`);
+          call(row, 'tag', String(i));
+          return row;
+        }),
+      );
+      setChapterIndex(-2);
+    }
+    drawItems();
+    drawTimes();
+  }
 }

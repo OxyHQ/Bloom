@@ -1453,6 +1453,20 @@ A player of one video, AVPlayer's shape: the app makes it, holds it in a `@State
 
 ## Gallery
 
+### `struct VideoChapter: Equatable`
+
+A chapter of a video: its title and where it starts, in seconds from the start (YouTube's chapters). Given to the view with `Video(…).chapters([…])`, the chapters split Bloom's progress bar into segments and name the one playing in the controls' chapter pill, which lists them all; each ends where the next starts. With none the bar is one segment and there is no pill.  Video(url: clip.url).controls(.automatic).chapters([ VideoChapter(title: "Intro", start: 0), VideoChapter(title: "The build", start: 42), ])
+
+- `let title: String`
+- `let start: Double`
+
+### `struct VideoUpNext: Equatable`
+
+The next video an app offers when this one ends (`Video(…).upNext(…)`): its title and its poster's address. With the controls' autoplay switch on (`.autoplayNext($on)`), the end shows its card and a countdown ring; at the ring's end, or a press of its play, `.onAutoplayNext { … }` runs (the app goes there); Cancel leaves the replay button.  Video(url: clip.url).controls(.automatic) .autoplayNext($autoplay) .upNext(VideoUpNext(title: next.title, poster: next.poster)) .onAutoplayNext { open(next) }
+
+- `let title: String`
+- `var poster: String?`
+
 Bloom (UI): a picture of the media viewer.
 
 ```swift
