@@ -102,10 +102,19 @@ interface Routable {
    * moving between two routes with the same one keeps the screen and changes its tab ([TabContent]).
    */
   val routeTabOf: String? get() = null
+
+  /**
+   * `@reuse`: the case's screen stays for every address of the case. A push of another address of it over the screen in front is a new step Back returns
+   * from, drawn by the same screen with the new values (Compose passes them to the same composables: nothing is composed again).
+   */
+  val routeReuses: Boolean get() = false
 }
 
 /** The screen [route] is a tab of (`@tab`), or null. */
 internal fun tabScreenOf(route: Any?): String? = (route as? Routable)?.routeTabOf
+
+/** Whether two routes are the same case of the routes enum (`watch(id: "a")` and `watch(id: "b")`), whatever their values. */
+internal fun sameCase(a: Any, b: Any): Boolean = a.javaClass == b.javaClass
 
 /** A case's path segment: its name in kebab-case (`trendGraph` is `trend-graph`). */
 fun routeSegment(name: String): String =
@@ -170,11 +179,14 @@ fun DestinationAvatarGlyph(avatar: DestinationAvatar, modifier: Modifier = Modif
 /** A screen on the stack: its route, the key its saved state is held by, and how far it is out. */
 @Stable
 internal class RouteEntry(route: Any, val key: Long, val sheet: Boolean, shown: Boolean, val historyKey: String? = null) {
-  /** The route it draws: another tab of its screen (`@tab`) takes its place, the screen staying. */
+  /**
+   * The route it draws: another tab of its screen (`@tab`), another address of its case pushed (`@reuse`) or replaced takes its place, the screen staying
+   * and drawing the new values.
+   */
   var route by mutableStateOf(route)
 
-  /** The tabs it showed before the one in front, the latest last: Back returns to them before it takes the screen away. */
-  val tabsBefore = mutableStateListOf<Any>()
+  /** The routes it showed before the one in front (tabs of its screen, addresses of a `@reuse` case), the latest last: Back returns to them before it takes the screen away. */
+  val routesBefore = mutableStateListOf<Any>()
 
   /** 0: in front, at rest. 1: out (to the right for a pushed screen, below for a sheet). */
   val out = Animatable(if (shown) 0f else 1f)
@@ -255,14 +267,24 @@ class Navigator internal constructor(
   /** The route the screen at [route]'s place shows: another of its tabs, or itself. */
   internal fun shown(route: Any): Any = footTabs[route] ?: route
 
-  /** Whether `route` is another tab of the screen in front (`@tab`): it is shown in that screen, which stays. */
-  private fun showTab(route: Any): Boolean {
-    val screen = tabScreenOf(route) ?: return false
+  /**
+   * Whether `route` is shown by the screen in front, which stays: another tab of it (`@tab`), or another address of its case when the case reuses its screen
+   * (`@reuse`, the screen pushed over the foot).
+   */
+  private fun showInPlace(route: Any): Boolean {
     val top = top()
+    if (top != null && !top.sheet && (route as? Routable)?.routeReuses == true && sameCase(top.route, route)) {
+      if (top.route != route) {
+        top.routesBefore.add(top.route)
+        top.route = route
+      }
+      return true
+    }
+    val screen = tabScreenOf(route) ?: return false
     if (top != null) {
       if (top.sheet || tabScreenOf(top.route) != screen) return false
       if (top.route != route) {
-        top.tabsBefore.add(top.route)
+        top.routesBefore.add(top.route)
         top.route = route
       }
       return true
@@ -276,11 +298,11 @@ class Navigator internal constructor(
     return true
   }
 
-  /** Back to the tab the screen in front showed before, when it showed one. */
+  /** Back to the route the screen in front showed before (a tab of it, an address of its `@reuse` case), when it showed one. */
   private fun tabBack(): Boolean {
     val top = top()
     if (top != null) {
-      val before = top.tabsBefore.removeLastOrNull() ?: return false
+      val before = top.routesBefore.removeLastOrNull() ?: return false
       top.route = before
       return true
     }
@@ -289,8 +311,8 @@ class Navigator internal constructor(
     return true
   }
 
-  /** Whether Back goes to a tab before in the screen in front, rather than taking a screen away. */
-  internal val backIsTab: Boolean get() = top()?.tabsBefore?.isNotEmpty() ?: footTabsBefore.isNotEmpty()
+  /** Whether Back goes to a route before in the screen in front (a tab, an address of its `@reuse` case), rather than taking a screen away. */
+  internal val backIsTab: Boolean get() = top()?.routesBefore?.isNotEmpty() ?: footTabsBefore.isNotEmpty()
   internal val entries = mutableStateListOf<RouteEntry>()
   internal val ahead = mutableStateListOf<Ahead>()
   internal var scope: CoroutineScope? = null
@@ -383,8 +405,8 @@ class Navigator internal constructor(
 
   fun push(route: Any) {
     ahead.clear()
-    // Another tab of the screen in front: shown there, the screen staying (a history step Back returns from).
-    if (showTab(route)) {
+    // Another tab of the screen in front, or another address of its `@reuse` case: shown there, the screen staying (a history step Back returns from).
+    if (showInPlace(route)) {
       changed()
       return
     }
@@ -453,10 +475,17 @@ class Navigator internal constructor(
       changed()
       return
     }
+    ahead.clear()
+    // Another address of the case in front: the same screen at its new address, drawing the new values (Clips following the reel in front); nothing
+    // is composed again and its saved state stays.
+    if (!top.sheet && sameCase(top.route, route)) {
+      top.route = route
+      changed()
+      return
+    }
     val index = entries.indexOf(top)
     top.presented?.complete(null)
     entries[index] = RouteEntry(route, nextKey++, isSheet(route), shown = true)
-    ahead.clear()
     changed()
   }
 

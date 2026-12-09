@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 
-import { installRoutes, mount, m$title, Text, VStack } from '../index';
+import { $r, installRoutes, mount, m$title, Text, VStack } from '../index';
 import {
   $redirect,
   navigationAddress,
@@ -45,8 +45,9 @@ const tabs = [
 ];
 const compose = { route: { kind: 'compose' }, title: 'Compose', icon: 'add' };
 
+// A screen reads its route's values where it draws them, as a compiled one does: a screen that stays for another address of its case draws the new ones.
 const screen = (route: { kind: string; [label: string]: unknown }) =>
-  m$title(VStack(Text(`${route.kind}:${String(route.id ?? route.n ?? '')}`)), route.kind);
+  m$title(VStack(Text($r(() => `${route.kind}:${String(route.id ?? route.n ?? '')}`))), route.kind);
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const shown = () => inSight(document.querySelector('.bl-navigation-stack'));
@@ -102,6 +103,38 @@ describe('routes and paths', () => {
     expect(routeOfPath('/nowhere')).toBeUndefined();
     expect(routeOfPath('/c')).toBeUndefined();
     expect(navigationHref({ kind: 'c', id: '9' })).toBe('/c/9');
+  });
+
+  it('leaves the Optional last values off an address, the last first (`[[postId]]/[[mediaIndex]]`)', () => {
+    installRoutes(
+      {
+        root: 'home',
+        paths: { clip: '/clips/:postId/:mediaIndex', at: '/@:handle/:tab' },
+        routes: {
+          home: [],
+          clip: [
+            { label: 'postId', type: 'String?' },
+            { label: 'mediaIndex', type: 'Int?' },
+          ],
+          at: [
+            { label: 'handle', type: 'String' },
+            { label: 'tab', type: 'String?' },
+          ],
+        },
+        tabs: [],
+      } as never,
+      glyphs,
+    );
+    expect(routeOfPath('/clips')).toEqual({ kind: 'clip' });
+    expect(routeOfPath('/clips/42')).toEqual({ kind: 'clip', postId: '42' });
+    expect(routeOfPath('/clips/42/1')).toEqual({ kind: 'clip', postId: '42', mediaIndex: 1 });
+    expect(routeOfPath('/clips/42/1/x')).toBeUndefined();
+    expect(routePath({ kind: 'clip' })).toBe('/clips');
+    expect(routePath({ kind: 'clip', postId: '42' })).toBe('/clips/42');
+    expect(routePath({ kind: 'clip', postId: '42', mediaIndex: 1 })).toBe('/clips/42/1');
+    // A required value is never left off.
+    expect(routeOfPath('/@ada')).toEqual({ kind: 'at', handle: 'ada' });
+    expect(routeOfPath('/@')).toBeUndefined();
   });
 });
 

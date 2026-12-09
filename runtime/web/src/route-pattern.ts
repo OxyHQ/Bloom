@@ -70,10 +70,19 @@ export function decoded(segment: string): string {
   }
 }
 
-/** The address of a route: its slots with its values in them; an Optional last value that is `undefined` leaves its segment off. */
+/** The address of a route: its slots with its values in them; Optional last values that are `undefined` leave their segments off. */
 export function pathOf(slots: readonly Slot[], route: Record<string, unknown>): string {
   const parts: string[] = [];
-  for (const [index, slot] of slots.entries()) {
+  // The values left off: the run of bare values at the end that hold none (`/clips` for `/clips/:postId/:mediaIndex` with neither).
+  let end = slots.length;
+  while (end > 0) {
+    const slot = slots[end - 1]!;
+    const value = slot.param === undefined ? 0 : route[slot.param];
+    if (slot.param === undefined || slot.rest === true || (value !== undefined && value !== null))
+      break;
+    end -= 1;
+  }
+  for (const slot of slots.slice(0, end)) {
     if (slot.param === undefined) {
       parts.push(slot.prefix);
       continue;
@@ -84,7 +93,6 @@ export function pathOf(slots: readonly Slot[], route: Record<string, unknown>): 
       for (const part of list) parts.push(encodeURIComponent(String(part)).replace(/%40/g, '@'));
       continue;
     }
-    if ((value === undefined || value === null) && index === slots.length - 1) continue;
     // The `@` of a prefix is the address's own; only a value is escaped, and the `@` inside a value stays one too: a fediverse handle's
     // address is `/@ana@mastodon.social`, the spelling every link to it already uses, and `@` is a legal path character.
     parts.push(`${slot.prefix}${encodeURIComponent(String(value ?? '')).replace(/%40/g, '@')}`);
@@ -92,9 +100,26 @@ export function pathOf(slots: readonly Slot[], route: Record<string, unknown>): 
   return `/${parts.join('/')}`;
 }
 
+/** How many of the last slots are Optional values the address may leave off: bare values (no prefix) whose type ends in `?`, at the end. */
+export function optionalTail(slots: readonly Slot[], params: Params): number {
+  let count = 0;
+  for (let at = slots.length - 1; at >= 0; at--) {
+    const slot = slots[at]!;
+    const optional =
+      slot.param !== undefined &&
+      slot.rest !== true &&
+      slot.prefix === '' &&
+      (params.find((p) => p.label === slot.param)?.type.endsWith('?') ?? false);
+    if (!optional) break;
+    count += 1;
+  }
+  return count;
+}
+
 /**
  * The route these segments name for this case, or `undefined`. A segment is compared as the text it is (a link may write the `@` as
- * `%40`); an Optional last value (`type` ends in `?`, its segment has no prefix) may be left off.
+ * `%40`); the Optional last values (`type` ends in `?`, their segments have no prefix) may be left off, the last first (`/clips`,
+ * `/clips/42` and `/clips/42/1` for `/clips/:postId/:mediaIndex`).
  */
 export function matchSlots(
   kind: string,
@@ -103,15 +128,12 @@ export function matchSlots(
   params: Params,
 ): Record<string, unknown> | undefined {
   const last = slots[slots.length - 1];
-  const optional =
-    last?.param !== undefined &&
-    last.prefix === '' &&
-    (params.find((p) => p.label === last.param)?.type.endsWith('?') ?? false);
   const rest = last?.rest === true;
   if (
     rest
       ? segments.length < slots.length
-      : segments.length !== slots.length && !(optional && segments.length === slots.length - 1)
+      : segments.length > slots.length ||
+        segments.length < slots.length - optionalTail(slots, params)
   )
     return undefined;
   const route: Record<string, unknown> = { kind };

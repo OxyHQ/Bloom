@@ -101,6 +101,11 @@ export interface RouteTable {
    * address once their values are filled in are tabs of one screen: the stack moving from one to the other keeps the screen and draws its `TabContent` again.
    */
   readonly tabOf?: Readonly<Record<string, string>>;
+  /**
+   * Cases whose screen stays for every address of the case (`@reuse`): a push of another address of the case in front is a new entry (Back gives the address
+   * before back) drawn by the same screen, whose values change in place. A replace with the same case keeps its screen for any case.
+   */
+  readonly reuses?: readonly string[];
   readonly routes: Readonly<Record<string, Params>>;
   readonly tabs: readonly {
     readonly case: string;
@@ -179,6 +184,26 @@ export function noteTabMove(side: number): void {
 
 /** The route kind of the screen an address that names none of the app's draws. */
 const NOT_FOUND = '$notFound';
+
+/** Whether a screen of `kind` stays while the stack pushes another address of its case (`@reuse`). */
+function reuses(kind: string): boolean {
+  return table?.reuses?.includes(kind) ?? false;
+}
+
+/**
+ * The route a kept screen is drawn for: one value for the screen's life, whose values are those of the entry the screen shows now (`current`). Its case never
+ * changes (a screen stays only for addresses of its own case); each value is read where the screen reads it, so what a view draws from `id` follows the
+ * address, as any other reactive read does, and nothing is built again.
+ */
+function liveRoute(kind: string, current: Getter<Route>): Route {
+  const live: Record<string, unknown> = {};
+  Object.defineProperty(live, 'kind', { value: kind, enumerable: true });
+  const labels =
+    kind === NOT_FOUND ? ['path'] : (installed().routes[kind] ?? []).map((p) => p.label);
+  for (const label of labels)
+    Object.defineProperty(live, label, { get: () => current()[label], enumerable: true });
+  return Object.freeze(live) as Route;
+}
 
 /** `/` for the root, `/c/42` for `c(id: "42")`; an Optional last value that is `none` is left off. Under the page's base. */
 export function routePath(route: Route): string {
@@ -852,25 +877,30 @@ export function navigationRoot<R>(
   });
   /**
    * The screen that draws each entry up to the one in front, in order: an entry's own; one for a run of entries that are tabs of one screen (`@tab`), kept while
-   * the stack moves between them (a replace in the run keeps it too: the run is named by where it starts); and at the foot of a stack with a tab bar, the
-   * page of that tab, one for each tab, as a tab navigator keeps each of its tabs.
+   * the stack moves between them (a replace in the run keeps it too: the run is named by where it starts); one for a run of entries of one `@reuse` case
+   * (another address of it pushed over the screen in front is that screen, its values changed); and at the foot of a stack with a tab bar, the page of that
+   * tab, one for each tab, as a tab navigator keeps each of its tabs.
    */
   const screensOf = ({ entries, index }: NavigationState): string[] => {
     const ids: string[] = [];
     let before: string | undefined;
+    let kindBefore: string | undefined;
     for (let at = 0; at <= index && at < entries.length; at++) {
       const route = routeOfEntry(entries[at]!);
       const screen = tabScreenOf(route);
       ids.push(
         at === 0 && tabs.some((tab) => tab.route.kind === route.kind)
           ? `foot:${route.kind}`
-          : screen === undefined
-            ? `entry:${entries[at]!.key}`
-            : screen === before
+          : screen !== undefined
+            ? screen === before
               ? ids[at - 1]!
-              : `${screen}#${at}`,
+              : `${screen}#${at}`
+            : route.kind === kindBefore && reuses(route.kind)
+              ? ids[at - 1]!
+              : `entry:${entries[at]!.key}`,
       );
       before = screen;
+      kindBefore = route.kind;
     }
     return ids;
   };
@@ -926,8 +956,11 @@ export function navigationRoot<R>(
    * were scrolled) and out of sight while they are covered, as a native stack keeps them; with a tab bar, each tab's page once it has been shown.
    */
   const kept = new Map<string, Kept>();
-  /** The screen in front, by `screensOf`. */
+  /** The screen in front, by `screensOf`, and the entry it was last shown for. */
   let shown: string | undefined;
+  let shownEntry: string | undefined;
+  /** How each kept screen is told the route of the entry it shows (`liveRoute`), by `screensOf`. */
+  const follows = new Map<string, (route: Route) => void>();
   /** The entry each tab bar's page was last drawn for: where its place was left. */
   const footEntry = new Map<string, string>();
   /** The front screen's box: where its place is read from and written to. */
@@ -958,7 +991,15 @@ export function navigationRoot<R>(
     },
     replace(route) {
       navigator.leave();
-      commit(replaced(latest, entryOf(route, latest.entries)));
+      // Another address of the case in front is the same entry at its new address: its screen stays and reads the new values (Clips following the
+      // reel in front), its place stays, nothing is drawn again. Another case is a new entry, and a new screen.
+      const here = latest.entries[latest.index];
+      const same =
+        here !== undefined && route.kind !== NOT_FOUND && routeOfEntry(here).kind === route.kind;
+      const entry = same
+        ? { key: here.key, path: entryPath(route), route }
+        : entryOf(route, latest.entries);
+      commit(replaced(latest, entry));
       urlReplace(navigator);
     },
     back() {
@@ -1039,6 +1080,7 @@ export function navigationRoot<R>(
     else queueMicrotask(syncPathname);
     for (const screen of kept.values()) screen.dispose();
     kept.clear();
+    follows.clear();
   });
 
   // Whether the screen in front takes the tab bar's place (`.replacesBottomBar()`): the bar steps aside while it is.
@@ -1051,13 +1093,23 @@ export function navigationRoot<R>(
   let placeBefore = untrack(() => state().index);
   let first = true;
   /** Builds the screen of the entry in front, in a box of its own at the end of the stack's (the front screen is the last one built). */
-  const build = (entries: readonly HistoryEntry[], index: number, direction: string): Kept => {
+  const build = (
+    id: string,
+    entries: readonly HistoryEntry[],
+    index: number,
+    direction: string,
+  ): Kept => {
     const here = entries[index]!.key;
     const front = routeOfEntry(entries[index]!);
+    // The screen is handed a live route (`liveRoute`): when it stays for another address of its case, the values it reads are the new ones.
+    const [current, setCurrent] = $signal(front);
+    follows.set(id, (next) => {
+      if (entryPath(next) !== entryPath(untrack(current))) setCurrent(next);
+    });
     const draw = () =>
       front.kind === NOT_FOUND
         ? notFoundScreen(String(front.path ?? ''))
-        : destination((plainRoutes() ? front.kind : front) as R);
+        : destination((plainRoutes() ? front.kind : liveRoute(front.kind, current)) as R);
     // A screen with a screen under it gets Back, and so does one at the foot that is not the stack's root (`awayFromRoot`): every top toolbar drawn
     // in it takes it, so the one that is drawn has it, whichever level of the screen's own view declared that toolbar. Every view in it reads its
     // stack from the environment (`NavigationLink`), and whether its screen is the one in front (`.onScreenFocus`, `keepAlive`).
@@ -1092,11 +1144,26 @@ export function navigationRoot<R>(
     for (const [held, screen] of kept)
       if (!stays.has(held) && !held.startsWith('foot:')) {
         kept.delete(held);
+        follows.delete(held);
         if (shown === held) shown = undefined;
         screen.dispose();
       }
-    // Another tab of the screen in front: the screen stays as it is (`TabContent` draws the tab).
-    if (id === shown) return;
+    // The screen in front reads the route of the entry in front: a screen that stays for another address of its case (a replace, `@reuse`) has its values
+    // changed in place.
+    follows.get(id)?.(routeOfEntry(entries[index]!));
+    if (id === shown) {
+      const moved = shownEntry !== drawn;
+      shownEntry = drawn;
+      placeBefore = index;
+      // Another entry drawn by the screen in front (`@reuse`): it is put where that entry was left, the top for a new one, as its content comes. Another tab of
+      // the screen in front (`TabContent` draws the tab, and puts it in place), a tab bar's page and a replace (the same entry) stay as they are.
+      if (moved && id.startsWith('entry:')) {
+        const box = kept.get(id)?.box;
+        if (box) places.enter(box, drawn);
+      }
+      return;
+    }
+    shownEntry = drawn;
     const direction = first
       ? 'none'
       : index > placeBefore
@@ -1115,7 +1182,7 @@ export function navigationRoot<R>(
       screen.uncover();
       places.enter(screen.box, drawn, true);
     } else {
-      screen = build(entries, index, direction);
+      screen = build(id, entries, index, direction);
       kept.set(id, screen);
       places.enter(screen.box, drawn);
     }

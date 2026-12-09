@@ -106,7 +106,7 @@ describe('a screen covered by a push', () => {
     }
   });
 
-  it('keeps every screen of a deeper stack, and a replace does not keep the screen it replaces', async () => {
+  it('keeps every screen of a deeper stack, and a replace with another case does not keep the screen it replaces', async () => {
     const dispose = mount(() => navigationRoot([], [], undefined, screen), document.body);
     try {
       await settle();
@@ -115,9 +115,9 @@ describe('a screen covered by a push', () => {
       navigationPush({ kind: 'c', id: '2' });
       await settle();
       expect(all()).toEqual(['home:', 'c:1', 'c:2']);
-      navigationReplace({ kind: 'c', id: '3' });
+      navigationReplace({ kind: 'search' });
       await settle();
-      expect(all()).toEqual(['home:', 'c:1', 'c:3']);
+      expect(all()).toEqual(['home:', 'c:1', 'search:']);
       navigationBack();
       await settle(20);
       expect(front()?.dataset.name).toBe('c:1');

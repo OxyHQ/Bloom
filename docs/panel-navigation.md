@@ -43,9 +43,21 @@ was left, instantly.
   focus when it was covered). While it is covered, a node another child of `parent` takes (a view built once outside both and handed to each, a profile's summary) is noted
   with a `MutationObserver` and put back where it was on `uncover()`. The stack keeps each screen with it; a tabs screen's `TabContent` keeps each tab's page with it (the
   caller decides what to keep and when to let go). On Android, `TabContent` keeps each tab composed (`Navigation.kt`).
-- **Another address of the same route** (`/watch/1` to `/watch/2`, a suggestion or an autoplay's next video) is a push, as on a native stack: a new screen over
-  the one before, which is kept (Back returns to the video before as it was left). Nothing outside the stack is built again: the shell, the sidebar and the rails are
-  views around the stack, and a push changes only the stack's screens. What an app draws around the stack from the address (`@Environment(\.pathname)`) must be a
+- **Another address of the same route.** A screen's route values are reactive inputs, so a screen can stay while its address changes:
+  - **A replace with the case in front** (Clips following the reel in front: `/clips/A` to `/clips/B`) is the same entry at its new address: the same screen,
+    its values changed in place (no new screen, no fade, no scroll jump, nothing drawn again), and no history step (Back leaves the screen). For any case.
+  - **A push of another address of a `@reuse` case** (`@reuse` above the case, `@reuse struct WatchScreen: View` in file routes: Watch's next video, a
+    suggestion) is a new entry, so Back has somewhere to go, drawn by the same screen: its values change in place, its player stays (in full screen too).
+    Back and Forward between those entries change them again (each entry keeps its scroll place; a new one starts at the top). The stack's model stays one
+    screen per run of entries, as a `@tab` run is (`screensOf`): a screen pushed over the run is its own, and Back to the run shows the same screen.
+  - **A push of another address of any other case** (`/p/1` to `/p/2`) is a native stack's: a new screen over the one before, which is kept (Back returns to
+    it as it was left).
+  - **How the values reach the screen.** The DOM hands each kept screen a live route (`liveRoute`, `navigator.ts`): one value for the screen's life whose
+    values read the entry it shows now; the arm of a `switch` on a reactive value reads what its pattern binds through it while the arm holds (the compiler's
+    `dom_held_arm`), so `RouteScreen`'s `case let .watch(id)` gives `WatchScreen` a getter of `id`, and the arm is drawn again only when the case changes. On
+    Android the entry's route is state (`RouteEntry.route`): a replace with the same case, or a push of a `@reuse` case (`Routable.routeReuses`), sets it, and
+    Compose passes the new values to the same composables. A screen loads by its values where it reads them (`.task(id: id)`), never once at its start.
+  - Nothing outside the stack is built again: the shell, the sidebar and the rails are views around the stack, and a push changes only the stack's screens. What an app draws around the stack from the address (`@Environment(\.pathname)`) must be a
   branch on the kind of page (an `if` in a view's body, which Bloom draws again only when the branch changes), not an expression read where it is drawn (a view
   argument such as `context: onWatch() ? Rail() : none`, which is built again at every address). A screen that publishes something to the views around it does it
   in `.onScreenFocus` (and takes it back in `.onScreenBlur`), not in `.onAppear`, since a kept screen comes in front again without appearing again.
@@ -53,7 +65,8 @@ was left, instantly.
   `QueryCache`) show a cached value at once and read again quietly only when it is stale, for a screen that is drawn again.
 
 Checks: `__tests__/stack-retention.test.ts` (node identity, no task run again, focus, a replace, media paused, page flags, tab bar pages, `keepAlive` giving back a
-shared node), `__tests__/tab-routes.test.ts`, `__tests__/scroll-restoration.test.ts`.
+shared node), `__tests__/same-route.test.ts` (a replace and a `@reuse` push keep the screen node and change its values, Back gives them back),
+`__tests__/tab-routes.test.ts`, `__tests__/scroll-restoration.test.ts`; `tests/dom_route_params.rs` (the arm's getters), `tests/kotlin_route_reuse.rs`.
 
 ## The API (`.bloom`)
 
@@ -146,6 +159,7 @@ it as JSON: keys and paths, `normalizeNavigation` rules map one to one); delete 
 
 Cada panel tiene su propio navegador: pila, atrás, adelante, `go(n)` e historial serializable (`NavigationHistory`). Es una pila nativa: las pantallas de debajo se conservan
 tapadas (los mismos nodos, sin volver a leer ni a ejecutar `.task`), y atrás las muestra tal cual, en su sitio de scroll, antes de pintar; cada pestaña de la barra también se
-conserva. La primitiva común es `keepAlive` (pantallas de la pila y páginas de `TabContent`). Se declara con `NavigationPanel` y `NavigationStack` dentro; los
+conserva. La primitiva común es `keepAlive` (pantallas de la pila y páginas de `TabContent`). Los valores de la ruta llegan a la pantalla como lecturas reactivas: un `replace` a la misma ruta cambia los valores de la misma pantalla sin rehacer nada,
+y un `push` de otra dirección de una ruta `@reuse` añade una entrada (Atrás devuelve la anterior) dibujada por la misma pantalla. Se declara con `NavigationPanel` y `NavigationStack` dentro; los
 enlaces y el atrás de cada pantalla van a su panel. La URL es solo la del panel activo, que recibe el atrás y adelante del navegador (en Android, el atrás del sistema). Una app de un
 solo panel no cambia.

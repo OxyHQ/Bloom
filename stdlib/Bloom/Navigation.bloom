@@ -78,6 +78,12 @@
 // returns to the tab before, a reload and a link open the tab they name. The screen is drawn by the arm of its first case, so the cases of one screen share
 // an arm (`case .profilePosts, .profileMedia:`). The DOM and Android read it.
 //
+// A screen's route values are reactive inputs: the screen reads them where it uses them (`.task(id: id)`), so it can stay while its address changes. A
+// `replace` with the case in front is the same entry at its new address (Clips following the reel in front): the same screen, its values changed in place,
+// no history step. `@reuse` above a case (`@reuse struct WatchScreen: View` in file routes) makes a push of another address of it over the screen in front
+// a new entry drawn by that same screen (Watch's next video: Back gives the video before back, the player stays); any other case pushed again is a screen
+// of its own over the one before. The DOM and Android read it (`docs/panel-navigation.md`).
+//
 // A last segment `*rest` is a catch-all: the rest of the path, one segment or more, as a `[String]` value (`@route("/docs/*rest")` over
 // `case docs(rest: [String])` is `/docs/guides/start`). It is tried after the other routes of its rank, and one at the top (`/*path`) after every other.
 //

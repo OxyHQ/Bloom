@@ -38,6 +38,7 @@ generated code is ordinary Bloom, so every backend reads it as it reads the hand
 | `p/[id].bloom` | `/p/:id` (a value) | `p(id: String)` |
 | `@[handle].bloom` | `/@:handle` (a literal prefix and a value) | |
 | `docs/[...rest].bloom` | `/docs/*rest` (the rest of the path, one or more segments) | `rest: [String]` |
+| `clips/[[postId]]/[[mediaIndex]].bloom` | `/clips`, `/clips/:postId`, `/clips/:postId/:mediaIndex`: values the address may leave off, the last first (a file, or a folder with only such values under it) | `clips(postId: String?, mediaIndex: Int?)` |
 | `(tabs)/home.bloom` | `/home`: a group adds no segment | |
 | `_layout.bloom` | none: the view around every screen of its folder | |
 | `_tabs.bloom` | none: the same view, kept while the stack moves between its folder's screens (its tabs) | each tab's case gets `@tab` |
@@ -67,6 +68,12 @@ struct PostScreen: View {
   takes (text, numbers, `Bool`, an enum with raw values) and `[String]` for a catch-all.
 - **A redirect** is a screen whose body is `Redirect(to: "/")` alone, as in Expo: its case gets `@redirect("/")`, so the DOM leaves no entry for it, and
   Android draws the `Redirect`.
+- **`@reuse struct WatchScreen: View`** gives its case `@reuse`: the screen stays for every address of the route. Another address of it pushed over it (the
+  next video, a suggestion) is a new history entry, Back gives the address before back, and the same screen draws it with the new values (its player stays,
+  in full screen too). Without it, a push of another address is a screen of its own over the one before (a native stack's). A replace with the same route
+  keeps the screen for any route (Clips following the reel in front). The screen reads its values where it uses them (`.task(id: id)`), which is what a
+  screen does on every backend: the DOM hands it a live route and its arm of `RouteScreen` reads the values through it; Compose passes the new values to
+  the same composables (`docs/panel-navigation.md`).
 
 ### Typed navigation
 
