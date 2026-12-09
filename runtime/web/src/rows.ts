@@ -83,9 +83,12 @@ export function ListItem(title?: Value<string>): BloomElement {
   trailing.classList.add('bl-hidden');
   e.append(prefix, body, trailing);
   let content: Child | null = null;
+  let subtitle: Value<string | null | undefined> = null;
   let supporting: Value<string | null | undefined> = null;
   let lines: Value<number | string> = 1;
   const heading = el('span', 'bl-li-title');
+  // A person's line under their name (the kit's `person.subtitle`: the handle), one line in the supporting's type.
+  const second = el('span', 'bl-li-supporting');
   const sub = el('span', 'bl-li-supporting');
   bind(title ?? '', (t) => {
     heading.textContent = t;
@@ -99,6 +102,11 @@ export function ListItem(title?: Value<string>): BloomElement {
       return;
     }
     body.replaceChildren(heading);
+    const handle = $v(subtitle);
+    if (handle != null && handle !== '') {
+      second.textContent = handle;
+      body.appendChild(second);
+    }
     const text = $v(supporting);
     if (text != null && text !== '') {
       sub.textContent = text;
@@ -116,6 +124,10 @@ export function ListItem(title?: Value<string>): BloomElement {
   };
   let pressed: (() => unknown) | null | undefined;
   return own(e, {
+    subtitle: (v: Value<string | null | undefined>) => {
+      subtitle = v;
+      bind(v, drawBody);
+    },
     supporting: (v: Value<string | null | undefined>) => {
       supporting = v;
       bind(v, drawBody);

@@ -38,8 +38,8 @@ object ListItemLines {
 
 /**
  * `ListItem(title)`: Bloom's list row (`src/list/ListItemBase.tsx`) as React Native draws it on a
- * phone. A row of `prefix` (in a 36 box), the text (the title in `body-medium`, one line, and the
- * `supporting` line in `body-2-regular` in the secondary text, 2 under it) or the caller's
+ * phone. A row of `prefix` (in a 36 box), the text (the title in `body-medium`, one line, a person's `subtitle` (their handle) in
+ * `body-2-regular`, muted, one line, and the `supporting` line in `body-2-regular` in the secondary text, 2 apart) or the caller's
  * `content`, and `trailing`; 10 apart, 10 across and 8 down, at least 56 tall (`compact`: 8 apart,
  * 6 across, `compactPadding` down, 30 tall). The trailing slot is kept when it draws nothing, so
  * its gap stays, as in React. The row is 28 round; a press tints it with the selected fill (the
@@ -49,6 +49,7 @@ object ListItemLines {
 @Composable
 fun ListItem(
   title: String = "",
+  subtitle: String? = null,
   supporting: String? = null,
   supportingLines: Long = 1L,
   label: String? = null,
@@ -105,6 +106,9 @@ fun ListItem(
       } else {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
           Text(title, font = Font.body, weight = Weight.medium, foreground = Colors.foreground, lines = 1L)
+          if (!subtitle.isNullOrEmpty()) {
+            Text(subtitle, font = Font.body2, weight = Weight.regular, foreground = Colors.muted, lines = 1L)
+          }
           if (supporting != null) {
             Text(supporting, font = Font.body2, weight = Weight.regular, foreground = Colors.muted, lines = supportingLines)
           }

@@ -6368,18 +6368,21 @@ a.bl-button[aria-disabled="true"] {
   gap: 2px;
   min-width: 0;
 }
+/* The kit's string title, `body-medium` (14/20, 500). */
 .bl-li-title {
   overflow: hidden;
-  font-size: 15px;
+  font-size: 14px;
   line-height: 20px;
   font-weight: 500;
   color: var(--foreground);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Its line breaks are kept, as React Native's text keeps them (a bio of two lines). */
 .bl-li-supporting {
   display: -webkit-box;
   overflow: hidden;
+  white-space: pre-line;
   font-size: 13px;
   line-height: 18px;
   color: var(--muted-foreground);

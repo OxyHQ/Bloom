@@ -909,7 +909,7 @@ fn node_owns(node: &str, name: &str) -> bool {
             // `.clipped()` clips its content to its corner, not its shadow.
             | ("Card", "padding" | "clipped")
             // A list row dims itself and takes no press; its `.label` is its name.
-            | ("ListItem", "disabled" | "label")
+            | ("ListItem", "disabled" | "label" | "subtitle")
             // A sortable chip row's disabled stops its drag, keys and actions; its chips keep their own presses and paint.
             | ("SortableChipRow", "disabled")
             // A search's `.label` is its name and its placeholder (Bloom's `label` prop).

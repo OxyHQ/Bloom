@@ -4071,6 +4071,7 @@
       "constructors": ["ListItem", "PersonRow", "CallRow", "ConversationRow"],
       "modifiers": [
         "supporting",
+        "subtitle",
         "supportingLines",
         "prefix",
         "trailing",
