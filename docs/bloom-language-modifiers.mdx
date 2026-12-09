@@ -6253,6 +6253,16 @@ The title after the back button (`start`, the default) or centred on the bar.
 - Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar), [chatTopToolbar](bloom-language-nodes.mdx#chattoptoolbar), [agentChat](bloom-language-nodes.mdx#agentchat)
 - `titleAlign` tokens: `'start'`, `'center'`
 
+### `titleWeight`
+
+The bar's title in a weight of Text's `.weight` set, over its own (500; a capsule's 600). The large title of `.titleDisplay(.large)` keeps its bold.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: [weight](bloom-language-tokens.mdx#weight)
+- Signature: `.titleWeight(value: WeightName)`
+- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar)
+- `weight` tokens: `'light'`, `'regular'`, `'medium'`, `'semibold'`, `'bold'`, `'extrabold'`
+
 ### `titleLayout`
 
 The visual beside the label (`inline`, the default) or above it (`stacked`, which top-aligns the side controls).

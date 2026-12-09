@@ -1919,6 +1919,7 @@ export const m$presentation = /* @__PURE__ */ ownModifier('presentation');
 export const m$titleDisplay = /* @__PURE__ */ ownModifier('titleDisplay');
 export const m$inPage = /* @__PURE__ */ ownModifier('inPage');
 export const m$titleAlign = /* @__PURE__ */ ownModifier('titleAlign');
+export const m$titleWeight = /* @__PURE__ */ ownModifier('titleWeight');
 export const m$safeArea = /* @__PURE__ */ ownModifier('safeArea');
 export const m$dismissOnBackdrop = /* @__PURE__ */ ownModifier('dismissOnBackdrop');
 export const m$onDismissed = /* @__PURE__ */ ownModifier('onDismissed');

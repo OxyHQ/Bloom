@@ -908,6 +908,7 @@ fun TopToolbar(
   title: String? = null,
   titleView: (@Composable () -> Unit)? = null,
   titleAlign: TextAlignment = TextAlignment.start,
+  titleWeight: FontWeight? = null,
   titleVisual: (@Composable () -> Unit)? = null,
   onTitle: (() -> Unit)? = null,
   titleLabel: String? = null,
@@ -1066,7 +1067,7 @@ fun TopToolbar(
           // Under a large title the bar's title is the second level and its second line is the large title's.
           title != null || titleVisual != null -> ToolbarIdentity(
             title, titleVisual, titleLayout, titleAppearance, titleAlign == TextAlignment.center, if (large) null else subtitle,
-            if (large) null else subtitleView,
+            if (large) null else subtitleView, titleWeight,
           )
         }
       }
@@ -1148,6 +1149,7 @@ private fun ToolbarIdentity(
   centred: Boolean,
   subtitle: (() -> String?)? = null,
   subtitleView: (@Composable () -> Unit)? = null,
+  weight: FontWeight? = null,
 ) {
   val m = ChromeMetrics
   val stacked = layout == TitleLayout.stacked && visual != null
@@ -1161,7 +1163,9 @@ private fun ToolbarIdentity(
     if (title != null) {
       BasicText(
         title,
-        style = Font.headlineMedium.copy(color = Colors.foreground, fontFamily = BloomFonts.display()),
+        // `.titleWeight(.bold)`: the label in a weight of Text's set, over the headline's 500.
+        style = Font.headlineMedium.copy(color = Colors.foreground, fontFamily = BloomFonts.display())
+          .let { if (weight != null) it.copy(fontWeight = weight) else it },
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.semantics { heading() },

@@ -7837,6 +7837,13 @@ impl<'a> Emitter<'a> {
                         args.push(format!("titleAlign = {v}"));
                     }
                 }
+                // `.titleWeight(.bold)`: the title in a weight of Text's `.weight` set (`Weight.bold`, a `FontWeight`).
+                "titleWeight" => {
+                    if let Some(a) = c.args.first() {
+                        let v = self.token_or_expr("TopToolbar", "weight", &a.value);
+                        args.push(format!("titleWeight = {v}"));
+                    }
+                }
                 "onBack" => {
                     let action = match c.trailing.as_deref() {
                         Some(cl) => self.closure(cl),

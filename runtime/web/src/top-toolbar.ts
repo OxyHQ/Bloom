@@ -6,6 +6,7 @@ import { $env, environmentValues, ownCall } from './environment';
 import { RiArrowLeftLine, RiCloseLine } from './glyphs.generated';
 import { Button, Icon, type BloomElement } from './nodes';
 import { $v, context, isGetter, onCleanup, untrack, type Value, callback } from './reactive';
+import * as tokens from './tokens.generated';
 
 // Chrome is outside the scroller. Its size is published only where CSS cannot know it: a bottom toolbar (a composer grows with its text, a banner with its lines) and a
 // toolbar that is the app's own view (`presentation(.content)`). A top toolbar's row is exactly one row (`nodes.css`: `--bl-reading-top` is the token), so nothing is measured.
@@ -393,6 +394,12 @@ export function TopToolbar(title?: Child): BloomElement {
       bind(v, (value) => {
         heading.style.textAlign = value === 'start' ? 'start' : value;
         topToolbar.dataset.titleAlign = value;
+      }),
+    // `.titleWeight(.bold)`: the bar's title in a weight of Text's `.weight` set, over its own (500, a capsule's 600). It is the name's own, so a
+    // capsule round it keeps its look; the large title (`.titleDisplay(.large)`) keeps its bold.
+    titleWeight: (v: Value<string>) =>
+      bind(v, (value) => {
+        name.style.fontWeight = String(tokens.weight[value] ?? value);
       }),
     headingLevel: (v: Value<number>) =>
       bind(v, (value) => heading.setAttribute('aria-level', String(value))),

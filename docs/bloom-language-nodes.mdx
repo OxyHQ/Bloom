@@ -1070,6 +1070,7 @@ Modifiers:
 - [`.safeArea()`](bloom-language-modifiers.mdx#safearea) `(value?: boolean)`: Pads its top by the device's safe area. Bloom's default: a toolbar at the top edge of the window pads by it, so its blur and gradient start behind the status bar and the camera; a toolbar in a panel a gap from the edge does not. `false` opts out, `true` forces it.
 - [`.frame()`](bloom-language-modifiers.mdx#frame) `(value: FrameSpec)`
 - [`.titleAlign()`](bloom-language-modifiers.mdx#titlealign) `(value: TitleAlign)`: The title after the back button (`start`, the default) or centred on the bar.
+- [`.titleWeight()`](bloom-language-modifiers.mdx#titleweight) `(value: WeightName)`: The bar's title in a weight of Text's `.weight` set (`.titleWeight(.bold)`), over its own 500.
 - [`.titleVisual()`](bloom-language-modifiers.mdx#titlevisual) `(...value: Child[])`: An avatar or a cluster of them, drawn with the label: beside it, or above it with `titleLayout('stacked')`.
 - [`.titleAction()`](bloom-language-modifiers.mdx#titleaction) `(label: string | (() => void) | undefined, action?: () => void)`: The whole title (its visual, its capsule and its label) is one button of at least 44 points, named by the title. The native hosts and the DOM draw it.
 - [`.titleLayout()`](bloom-language-modifiers.mdx#titlelayout) `(value: TitleLayout)`: The visual beside the label (`inline`, the default) or above it (`stacked`, which top-aligns the side controls).

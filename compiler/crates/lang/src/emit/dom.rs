@@ -409,6 +409,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "scrollEdge",
     "presentation",
     "titleAlign",
+    // A top toolbar's title weight (`top-toolbar.ts`).
+    "titleWeight",
     "headingLevel",
     "safeArea",
     "dismissOnBackdrop",
