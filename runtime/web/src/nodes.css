@@ -6168,7 +6168,9 @@ a.bl-button[aria-disabled="true"] {
 .bl-button-group > [hidden] {
   display: none;
 }
-.bl-button-group:not(.bl-group-flush, .bl-group-separated) > :not([hidden]) ~ :not([hidden])::before {
+.bl-button-group:not(.bl-group-flush, .bl-group-separated)
+  > :not([hidden])
+  ~ :not([hidden])::before {
   content: "";
   position: absolute;
   inset-inline-start: -1px;
@@ -6177,7 +6179,9 @@ a.bl-button[aria-disabled="true"] {
   width: 1px;
   background: color-mix(in srgb, var(--foreground) 14%, transparent);
 }
-.bl-group-vertical:not(.bl-group-flush, .bl-group-separated) > :not([hidden]) ~ :not([hidden])::before {
+.bl-group-vertical:not(.bl-group-flush, .bl-group-separated)
+  > :not([hidden])
+  ~ :not([hidden])::before {
   inset-inline-start: 20%;
   inset-inline-end: 20%;
   top: -1px;
