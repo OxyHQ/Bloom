@@ -25,6 +25,7 @@ import {
 } from './document-head';
 import { keyboardShortcut } from './shortcuts';
 import { drawConcentric, recordCorners, recordEdges } from './concentric';
+import { boundedHost, childrenChanged, styleChanged } from './marks';
 
 type Css = Partial<Record<string, string>>;
 
@@ -48,6 +49,8 @@ function bindStyle<T>(e: HTMLElement, value: Value<T>, css: (v: T) => Css): void
     for (const k of Object.keys(last)) e.style.removeProperty(k);
     last = css(v);
     style(e, last);
+    // The stack it is in reads its children's inline style (a child that grows, one that is the column's width: `marks.ts`).
+    styleChanged(e);
   });
 }
 
@@ -174,6 +177,7 @@ export function m$padding(node: Node, a: Value<unknown> = 'md', b?: Value<unknow
         : 'bl-v',
     );
     outer.appendChild(e);
+    childrenChanged(outer);
     outer.$control = e.$control ?? e;
     e = outer;
   }
@@ -1504,6 +1508,8 @@ export function m$id<N extends Node>(node: N, key: unknown): N {
   if (node instanceof HTMLElement && key != null) {
     const id = isGetter(key as Value<unknown>) ? $v(key as Value<unknown>) : key;
     if (id != null) node.dataset.blId = String(id);
+    // The shell's bounded host: its pane scrolls the screens, not the window (`marks.ts`, `nodes.css`'s hosts).
+    if (id === 'app-shell-bounded') boundedHost();
   }
   return node;
 }

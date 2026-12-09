@@ -16,6 +16,7 @@ import {
   type Value,
 } from './reactive';
 import { releasePrepaint } from './theme-prepaint';
+import { childrenChanged } from './marks';
 
 /** A region: children between two markers, built again by its computation. */
 export interface Region {
@@ -157,8 +158,12 @@ export function insert(
   }
   const node = child instanceof globalThis.Node ? child : doc().createTextNode(String(child));
   parent.insertBefore(node, before);
+  if (node.nodeType !== 1) return;
   if (isWide(node)) widen(parent);
   if (isTall(node)) heighten(parent);
+  childrenChanged(parent);
+  // Its own children are all there now, including those a modifier put in it directly (a padding's wrapper around a painted view).
+  childrenChanged(node);
 }
 
 /**
@@ -198,11 +203,14 @@ function clear(start: globalThis.Node, end: globalThis.Node): void {
   const parent = end.parentNode;
   if (!parent) return;
   let n = start.nextSibling;
+  let elements = false;
   while (n && n !== end) {
     const next = n.nextSibling;
+    if (n.nodeType === 1) elements = true;
     parent.removeChild(n);
     n = next;
   }
+  if (elements) childrenChanged(parent);
 }
 
 /** A region `build` fills, again when its reads change (each build owns what it creates). */
@@ -335,14 +343,18 @@ export function $each<T>(
           for (const [k, r] of rows) if (next.get(k) !== r) removeRow(r);
           // Walk the rows in their new order; move only those out of place.
           let cursor: globalThis.Node | null = start.nextSibling;
+          let moved = false;
           for (const r of order) {
             if (r.start === cursor) {
               cursor = r.end.nextSibling;
             } else {
               moveRow(r, p, cursor ?? end);
+              moved = true;
             }
           }
           rows = next;
+          // The rows are put in place directly, not through `insert`: the stack they are in reads its marks again.
+          if (moved) childrenChanged(p);
         });
       });
     },

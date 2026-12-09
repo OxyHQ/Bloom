@@ -1596,7 +1596,8 @@ describe("Dialog's declarative chrome: .title, .message and .buttons (DialogCont
     expect(by('aria-labelledby')).toBe('Delete this draft?');
     expect(by('aria-describedby')).toBe("This can't be undone.");
     const order = [...panel.querySelectorAll('.bl-dialog-content > *')].map((e) => e.className);
-    expect(order[0]).toBe('bl-dialog-chrome-title');
+    // The title over a message that is shown is closer to it (`dialog.css`), a class the dialog sets.
+    expect(order[0]).toBe('bl-dialog-chrome-title bl-dialog-title-over-message');
     expect(order[1]).toBe('bl-dialog-message');
     expect(order[order.length - 1]).toBe('bl-dialog-actions-row');
     expect(document.querySelector('.bl-dialog-backdrop')?.getAttribute('aria-label')).toBe(

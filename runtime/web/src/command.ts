@@ -171,6 +171,17 @@ export function Command(...rows: Child[]): BloomElement {
   list.setAttribute('role', 'listbox');
   field.setAttribute('aria-controls', list.id);
   insert(list, rows);
+  // The list is drawn while it shows a command (`nodes.css`): read when the query hides some and when its rows change.
+  const showList = () =>
+    list.classList.toggle(
+      'bl-command-list-empty',
+      list.querySelector('.bl-command-item:not([hidden])') === null,
+    );
+  if (typeof MutationObserver !== 'undefined') {
+    const rowsChanged = new MutationObserver(showList);
+    rowsChanged.observe(list, { childList: true, subtree: true });
+    onCleanup(() => rowsChanged.disconnect());
+  }
   const empty = el('div', 'bl-command-empty');
   empty.hidden = true;
   empty.textContent = WORDS.empty;
@@ -243,6 +254,7 @@ export function Command(...rows: Child[]): BloomElement {
       group.hidden = group.querySelector('.bl-command-item:not([hidden])') === null;
     }
     empty.hidden = shown !== 0;
+    showList();
     status.textContent = shown === 0 ? WORDS.empty : WORDS.matches(shown);
     const first = reachable()[0];
     activate(active && reachable().includes(active) ? active : first, false);

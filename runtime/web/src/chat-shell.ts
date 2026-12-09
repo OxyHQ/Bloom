@@ -1,6 +1,7 @@
 import { bind, doc, el, insert, type Child } from './core';
 import { pinFrame } from './card-frame';
 import type { BloomElement } from './nodes';
+import { pageFlag } from './marks';
 import { restoreFocus, tabbablesWithin } from './overlay';
 import { context, effect, onCleanup, root, untrack, $v, type Value } from './reactive';
 
@@ -84,6 +85,8 @@ export function AiChatShell(content: Child, slots: Value<ChatShellSlots>): Bloom
     navigation.inert = wide.matches ? collapsed && !railed : !open;
     pane.inert = modal;
     shell.dataset.open = String(open);
+    // The page under an open drawer does not scroll (`nodes.css`): the page says the drawer is open.
+    pageFlag('bl-drawer-open', shell, open);
     if (modal && !trigger) {
       trigger = doc().activeElement;
       navigation.focus({ preventScroll: true });
@@ -136,6 +139,7 @@ export function AiChatShell(content: Child, slots: Value<ChatShellSlots>): Bloom
   onCleanup(() => {
     wide.removeEventListener('change', sync);
     removeSidebar();
+    pageFlag('bl-drawer-open', shell, false);
   });
   shell.$own = {
     navOpen: (binding: readonly [Value<boolean>, (next: boolean) => void]) => {

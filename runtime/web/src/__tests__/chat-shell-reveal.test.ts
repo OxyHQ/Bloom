@@ -14,7 +14,7 @@
 // - focus: it goes into the sidebar (`<nav tabindex=-1>`) when it opens, is held there (Tab wraps), and goes back to what had it when it closes.
 // - the page is `inert` while the drawer is open under 768 (and the sidebar is `inert` while it is shut): nothing under the scrim takes a key or a press.
 // - scroll: the shell is a clipped box (`overflow: clip`) and the page under the scrim is inert, so nothing scrolls while it is open; in the document (Gemies) the page's own scroll is
-//   locked by `html:has(.bl-chat-shell[data-open])` (`overflow: hidden`).
+//   locked while the page says the drawer is open (`html.bl-drawer-open`, set by the shell: `overflow: hidden`).
 // - reduced motion: no transition on the shell or the page.
 // - safe area: the page keeps `--bl-top-inset: var(--bl-safe-top)` while the drawer is open, so its title does not jump while it slides (`design-tokens/top-edge-inset.ts`).
 import { $signal, AiChatShell, m$navOpen, mount } from '../index';
@@ -202,6 +202,8 @@ describe('the reveal drawer in a compact window (the structure AppShell and Gemi
     const nav = shell.querySelector('nav') as HTMLElement;
     const pane = shell.querySelector('.bl-chat-pane') as HTMLElement;
     expect(shell.dataset.open).toBe('true');
+    // the page says the drawer is open (the document's scroll is locked under it), and stops saying it when it shuts
+    expect(document.documentElement.classList.contains('bl-drawer-open')).toBe(true);
     expect(calls).toEqual(['mobileSidebar']);
     expect(nav.querySelector('#first')).not.toBeNull();
     expect(nav.inert).toBe(false);
@@ -221,6 +223,7 @@ describe('the reveal drawer in a compact window (the structure AppShell and Gemi
     await tick();
     expect(open()).toBe(false);
     expect(shell.dataset.open).toBe('false');
+    expect(document.documentElement.classList.contains('bl-drawer-open')).toBe(false);
     expect(nav.inert).toBe(true);
     expect((shell.querySelector('.bl-chat-pane') as HTMLElement).inert).toBe(false);
     expect(document.activeElement).toBe(menu);
@@ -310,7 +313,7 @@ describe('the rules that draw the reveal (nodes.css, and the tables the compiler
     expect(shell).toContain('isolation: isolate;');
     // the document (Gemies) locks the page's own scroll while a narrow window's drawer is open
     expect(sheet.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ \)/g, ')')).toMatch(
-      /@media \(max-width: 767\.98px\) \{\s*html:not\([^)]*\)[^{]*:has\(\.bl-chat-shell\[data-open="true"\]\) \{\s*overflow: hidden;/,
+      /@media \(max-width: 767\.98px\) \{\s*html:not\([^)]*\)\.bl-drawer-open \{\s*overflow: hidden;/,
     );
   });
 

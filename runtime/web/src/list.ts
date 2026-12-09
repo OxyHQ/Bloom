@@ -7,6 +7,7 @@
 import { $each, bind, type Child, el, heighten, insert, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { watchDock } from './dock';
+import { marksAncestors } from './marks';
 import {
   $derive,
   $signal,
@@ -60,6 +61,8 @@ export function VirtualList<T>(
   row: (row: ListRow<T>) => Node,
 ): BloomElement {
   const e: BloomElement = el('div', 'bl-vlist');
+  // The stacks above a list hold a scroller (`marks.ts`).
+  marksAncestors(e);
   const header = el('div', 'bl-vlist-header');
   const body = el('div', 'bl-vlist-body');
   const empty = el('div', 'bl-vlist-empty');

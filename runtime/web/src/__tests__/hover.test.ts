@@ -50,7 +50,7 @@ test('a child that grows marks itself, so the row that holds it can fill its col
     require('node:path').join(__dirname, '../nodes.css'),
     'utf8',
   ) as string;
-  expect(css).toContain('.bl-v > .bl-h:has(> [style*="flex-grow"], > [data-grows])');
+  expect(css).toContain('.bl-v > .bl-h.bl-holds-grow {');
 });
 
 test('a stack that grows also shrinks, so a fraction-capped bubble is a fraction of the room there is', () => {

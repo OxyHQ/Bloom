@@ -49,7 +49,7 @@ import {
 import { morph } from './morph';
 import { navigateTo } from './navigation';
 import { openURLAction } from './open-url';
-import { barTab, BottomBar, FAB, type TabBadgeValue } from './bottom-bar';
+import { barTab, bareTabBar, BottomBar, FAB, type TabBadgeValue } from './bottom-bar';
 import { Icon, type BloomElement } from './nodes';
 import {
   $derive,
@@ -882,8 +882,10 @@ export function navigationRoot<R>(
     host.classList.add('bl-navigation-tabs');
     effect(() => {
       bar.hidden = state().index > 0 || barReplaced();
+      bareTabBar(bar);
     });
     host.appendChild(bar);
+    bareTabBar(bar);
   }
   return host;
 }

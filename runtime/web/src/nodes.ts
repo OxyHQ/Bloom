@@ -7,6 +7,7 @@
 import { bind, bindClass, type Child, doc, el, insert, type Node, variant } from './core';
 import { SPINNER_ICON_SIZE, sizeSpinnerGlyph, spinnerGlyph } from './spinner';
 import { taker } from './environment';
+import { marksAncestors } from './marks';
 import { GLYPHS, GLYPH_STYLES } from './icons.generated';
 import { colors, iconSize, opacity as tokenOpacity, space } from './tokens.generated';
 import { type Listbox, openListbox } from './listbox';
@@ -145,7 +146,10 @@ function gridSpace(v: string | number | null | undefined): string | undefined {
 
 /** Takes the free space along its stack's axis. */
 export function Spacer(): BloomElement {
-  return el('div', 'bl-spacer');
+  const e: BloomElement = el('div', 'bl-spacer');
+  // The stacks above it fill a ZStack along their axis (`nodes.css`, `marks.ts`).
+  marksAncestors(e);
+  return e;
 }
 
 /** A hairline between siblings. */
@@ -252,6 +256,7 @@ export function SpinnerIcon(): BloomElement {
 export function ScrollView(...children: Child[]): BloomElement {
   const e: BloomElement = el('div', 'bl-scroll');
   insert(e, children);
+  marksAncestors(e);
   return e;
 }
 
@@ -1223,6 +1228,15 @@ export function dialogSurface(
     );
   };
 
+  // A title over a message that is shown is closer to it (`dialog.css`).
+  const titleOverMessage = () => {
+    const title = inner.querySelector(':scope > .bl-dialog-chrome-title');
+    const message = title?.nextElementSibling;
+    title?.classList.toggle(
+      'bl-dialog-title-over-message',
+      !!message?.classList.contains('bl-dialog-message') && !(message as HTMLElement).hidden,
+    );
+  };
   /** A text of the dialog's chrome, made once, before `before` in the content. */
   const chrome = (
     tag: 'h2' | 'p',
@@ -1330,6 +1344,7 @@ export function dialogSurface(
     // action row under it.
     title: (v: Value<string | null | undefined>) => {
       const t = chrome('h2', 'bl-dialog-chrome-title', `${id}-heading`, inner.firstChild);
+      titleOverMessage();
       bind(v, (text) => {
         t.textContent = text ?? '';
         t.hidden = !text;
@@ -1349,6 +1364,7 @@ export function dialogSurface(
       bind(v, (text) => {
         m.textContent = text ?? '';
         m.hidden = !text;
+        titleOverMessage();
         if (text) panel.setAttribute('aria-describedby', m.id);
         else panel.removeAttribute('aria-describedby');
       });

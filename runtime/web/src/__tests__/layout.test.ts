@@ -35,9 +35,8 @@ test('a settings section fills its column whatever the column aligns to', () => 
 });
 
 test('a ZStack that holds screens, and a page with an underlay, fill their cell like a screen does', () => {
-  expect(css()).toMatch(
-    /\.bl-z > \.bl-z:has\(> :is\(\.bl-bottom-toolbar-screen, \.bl-top-toolbar-screen\)\)/,
-  );
+  // the runtime marks the ZStack that holds a screen (`marks.ts`, `marks.test.ts`)
+  expect(css()).toMatch(/\.bl-z > \.bl-z\.bl-z-screens,/);
 });
 
 test('a top toolbar in a column spans it whatever the column aligns to (a sheet that centres its view)', () => {
@@ -79,7 +78,8 @@ test("a bounded host's pane scrolls its screens: a box the shell sizes, with the
 
 test('a root that fills the height is the window: its panels are bounded viewports, split in rows and columns of grow cells', () => {
   const sheet = css();
-  expect(sheet).toMatch(/#root:has\(> \.bl-fill-h\) \{\s*block-size: 100vh;/);
+  // the runtime marks the root whose view fills the height (`marks.ts`, `marks.test.ts`)
+  expect(sheet).toMatch(/#root\.bl-root-fill \{\s*block-size: 100vh;/);
   expect(sheet).toMatch(/#root > \.bl-fill-h \{\s*flex: 1 1 0;\s*min-height: 0;/);
 });
 

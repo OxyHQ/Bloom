@@ -251,7 +251,7 @@
   font-weight: 600;
   color: var(--foreground);
 }
-.bl-dialog-chrome-title:has(+ .bl-dialog-message:not([hidden])) {
+.bl-dialog-chrome-title.bl-dialog-title-over-message {
   padding-bottom: 4px;
 }
 .bl-dialog-message {

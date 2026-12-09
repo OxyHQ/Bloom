@@ -76,8 +76,7 @@
 }
 /* A ZStack that holds a scroll region is bounded by the cell it is in, as the region is (`min-height: 0`, `max-height: 100%` below): its one grid track is the cell's, not the length of
    the region's content, or a screen drawn in a panel (a feed over its overlay) would grow to its list and never scroll. */
-.bl-z:has(> .bl-scroll),
-.bl-z:has(> .bl-vlist) {
+.bl-z.bl-z-scroller {
   flex: 1 1 auto;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
@@ -1244,10 +1243,8 @@
 .bl-top-toolbar-screen[data-toolbar="content"]
   .bl-top-toolbar-screen[data-toolbar="back"]
   > .bl-top-toolbar-viewport,
-.bl-z:not([style]):has(
-  > :only-child:is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen, .bl-underlaid)
-),
-.bl-z:not([style]):has(> .bl-z:only-child:not([style])) {
+/* (`bl-z-through`, `marks.ts`: one child that is a screen, a page with something under it, or a ZStack with nothing of its own.) */
+.bl-z.bl-z-through:not([style]) {
   display: contents;
   /* A box that gives way is not a chrome: it does not state a room of its own, the one under the bar that is drawn is the content's. */
   --bl-chrome-top: inherit;
@@ -1349,8 +1346,7 @@
   height: auto;
   max-height: none;
 }
-:is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen)
-  :is(.bl-v, .bl-h):has(.bl-vlist, .bl-scroll) {
+:is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen) :is(.bl-v, .bl-h).bl-holds-scroll {
   flex-shrink: 0;
 }
 /* The room a toolbar's box takes above the content is its row plus the inset it pads by (below, `.bl-top-toolbar`): the device's safe area where the toolbar is at the
@@ -2005,12 +2001,13 @@
   }
 }
 
-body:has(> #root > .bl-chat-shell) {
+/* The root's view is the chat shell (`bl-root-chat`, `marks.ts`). */
+html.bl-root-chat > body {
   height: 100vh;
   /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
   height: 100dvh;
 }
-#root:has(> .bl-chat-shell) {
+#root.bl-root-chat {
   block-size: 100vh;
   /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
   block-size: 100dvh;
@@ -2776,8 +2773,7 @@ body:has(> #root > .bl-chat-shell) {
   gap: 12px;
 }
 .bl-empty > [hidden],
-.bl-empty-text > [hidden],
-.bl-empty-text:not(:has(> :not([hidden]))) {
+.bl-empty-text > [hidden] {
   display: none;
 }
 .bl-empty-media {
@@ -4106,16 +4102,16 @@ body:has(> #root > .bl-chat-shell) {
   margin-inline: 0;
 }
 /* ...but beside a Spacer it is as wide as it needs, up to its maximum (a bubble in a row), and the Spacer takes the rest. */
-.bl-h:has(> .bl-spacer) > .bl-max-w {
+.bl-h.bl-spaced > .bl-max-w {
   flex: 0 1 auto;
 }
 /* A stack with a Spacer fills the ZStack it is in along its axis (SwiftUI's greedy spacer), where a ZStack centres what it holds. */
-.bl-z > .bl-v:has(> .bl-spacer),
-.bl-z > .bl-h:has(.bl-v > .bl-spacer) {
+.bl-z > .bl-v.bl-spaced,
+.bl-z > .bl-h.bl-holds-column-spacer {
   align-self: stretch;
 }
-.bl-z > .bl-h:has(> .bl-spacer),
-.bl-z > .bl-v:has(.bl-h > .bl-spacer) {
+.bl-z > .bl-h.bl-spaced,
+.bl-z > .bl-v.bl-holds-row-spacer {
   justify-self: stretch;
 }
 .bl-z > .bl-fill-w {
@@ -5235,7 +5231,7 @@ body:has(> #root > .bl-chat-shell) {
 /* A root that fills the height (`.frame(maxHeight: .full)`: a row of panels, a column of them, a screen) is the window's height, as a SwiftUI root that expands
    is: the panels in it are bounded viewports (`.grow()` cells with `min-height: 0`), each with its own scroll and its own soft edge, and none moves with the
    page. A panel split in two is a stack of two of them. */
-#root:has(> .bl-fill-h) {
+#root.bl-root-fill {
   block-size: 100vh;
   /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
   block-size: 100dvh;
@@ -5252,7 +5248,7 @@ body:has(> #root > .bl-chat-shell) {
   align-self: stretch;
   justify-self: stretch;
 }
-#root > .bl-z:has(> .bl-chat-shell) {
+#root > .bl-z.bl-root-chat-z {
   block-size: 100vh;
   /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
   block-size: 100dvh;
@@ -5321,20 +5317,17 @@ body:has(> #root > .bl-chat-shell) {
 .bl-v > .bl-scroll {
   align-self: stretch;
 }
-.bl-v > .bl-h:has(> [style*="flex-grow"], > [data-grows]) {
+.bl-v > .bl-h.bl-holds-grow {
   align-self: stretch;
 }
 /* A stack holding a view that fills the width (`.frame(width: .full)`) fills the column it is in, as a flexible child does in SwiftUI. */
-.bl-v > :is(.bl-v, .bl-h):has(> [style*="width: 100%"]) {
+.bl-v > :is(.bl-v, .bl-h).bl-holds-full-width {
   align-self: stretch;
 }
 
 /* A bare tab bar is the last row of the tabs' column, sticky at the foot (with the hosts, below): the content passes under it and ends above it. A screen's bottom toolbar (the
    composer) holds over it by its room: the rail (50), the room under it (24.6 past the gesture area, never less than 16) and the 11.6 px the composer keeps over the plate
    (ChatGPT's bar, measured on a 420 dpi screen: plate 76.5 x 50 dp, tabs 118.5 apart, the plate 24.6 above the bar's gap, the composer 11.6 over it). */
-.bl-navigation-tabs:has(> .bl-bottom-bar[data-appearance="bare"]:not([hidden])) {
-  --bl-tab-bar: calc(86.2px + max(0px, 16px - env(safe-area-inset-bottom, 0px)));
-}
 .bl-navigation-tabs .bl-screen-bottom-toolbar {
   inset-block-end: calc(var(--bl-frame-bottom, 0px) + var(--bl-tab-bar, 0px));
 }
@@ -5342,6 +5335,10 @@ body:has(> #root > .bl-chat-shell) {
   .bl-chat-shell .bl-navigation-tabs {
     --bl-tab-bar: 0px;
   }
+}
+/* The tabs say when their bare bar is shown (`bl-tabs-bare`, `bottom-bar.ts`); after the wide window's 0, which it holds over. */
+.bl-navigation-tabs.bl-tabs-bare {
+  --bl-tab-bar: calc(86.2px + max(0px, 16px - env(safe-area-inset-bottom, 0px)));
 }
 /* The drawer's card carries its own shadow while it is slid over the sidebar. */
 .bl-chat-shell[data-open="true"] > .bl-chat-pane {
@@ -6222,7 +6219,7 @@ a.bl-button[aria-disabled="true"] {
 }
 .bl-z > :is(.bl-bottom-toolbar-screen, .bl-top-toolbar-screen),
 /* a ZStack that holds screens (a screen that switches between two, or wraps one) is a screen too: the size of the cell it is in */
-.bl-z > .bl-z:has(> :is(.bl-bottom-toolbar-screen, .bl-top-toolbar-screen)),
+.bl-z > .bl-z.bl-z-screens,
 /* ...and so is a page with something under it (`.underlay`): the box of the page, not the length of its content */
 .bl-z > .bl-underlaid {
   align-self: stretch;
@@ -6235,7 +6232,8 @@ a.bl-button[aria-disabled="true"] {
    - The DOCUMENT (a root that does not fill the height): the window scrolls the page (the browser's scrollbar, scroll restoration, the address bar, find in page). The panel's
      frame is a fixed card behind the content, and its veil cuts the card's rounded corners at the window's edges; the bars are held a frame's gap from the window's edges.
    - A BOUNDED host (the compact pane, `app-shell-bounded`; a Deck's part): its pane scrolls, and the frame's gap is outside it.
-   The two are told apart by `html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))`. */
+   The two are told apart by `html:not(.bl-bounded, #root.bl-bounded)`: the runtime marks the page bounded when the root's view fills the height or the shell's
+   bounded host is drawn (`marks.ts`); the never-matching `#root.bl-bounded` keeps the specificity of the condition it reads. */
 .bl-navigation-screens > .bl-z {
   flex: 1 0 auto;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
@@ -6279,23 +6277,21 @@ a.bl-button[aria-disabled="true"] {
 }
 
 /* The document: the page grows with its screens and the window scrolls it. */
-html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) #root:has(> .bl-chat-shell),
-html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
-  #root
-  > .bl-z:has(> .bl-chat-shell) {
+html:not(.bl-bounded, #root.bl-bounded) #root.bl-root-chat,
+html:not(.bl-bounded, #root.bl-bounded) #root > .bl-z.bl-root-chat-z {
   block-size: auto;
   min-block-size: 100vh;
   /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
   min-block-size: 100dvh;
 }
-html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-chat-shell {
+html:not(.bl-bounded, #root.bl-bounded) .bl-chat-shell {
   height: auto;
   flex: 1 0 auto;
   overflow: visible;
   overflow-x: clip;
 }
 /* The pane is the card (`card-frame.ts`, `.bl-card-pinned`); the navigation column beside it holds the window's height while the page scrolls. */
-html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-chat-shell > .bl-chat-nav {
+html:not(.bl-bounded, #root.bl-bounded) .bl-chat-shell > .bl-chat-nav {
   position: sticky;
   inset-block-start: 0;
   align-self: start;
@@ -6304,56 +6300,46 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-chat-sh
   block-size: 100dvh;
   z-index: 3;
 }
-html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
-  .bl-chat-shell
-  > .bl-chat-pane {
+html:not(.bl-bounded, #root.bl-bounded) .bl-chat-shell > .bl-chat-pane {
   position: relative;
   z-index: 1;
   /* `clip` is not a scroller: the sticky bars stick to the window, and what spills past the panel (a glow, the composer's foot) adds no scroll. */
   overflow: clip;
 }
-html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
-  .bl-chat-shell[data-open="true"]
-  > .bl-chat-shield {
+html:not(.bl-bounded, #root.bl-bounded) .bl-chat-shell[data-open="true"] > .bl-chat-shield {
   position: fixed;
 }
 /* The drawer is open on a narrow window: the page under it does not scroll. */
 @media (max-width: 767.98px) {
-  html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])):has(
-    .bl-chat-shell[data-open="true"]
-  ) {
+  html:not(.bl-bounded, #root.bl-bounded).bl-drawer-open {
     overflow: hidden;
   }
 }
 /* The deck on the document's scroll: its timeline is the root's, its snap points the page's, and the room it opens in is the window's (the card's gaps less). A deck in a sheet
    or a dialog is not the page's: the sheet's body is its scroller, its timeline and its snap (`dialog.css`). */
-html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
-  .bl-suggestion-deck:not(.bl-dialog-root *) {
+html:not(.bl-bounded, #root.bl-bounded) .bl-suggestion-deck:not(.bl-dialog-root *) {
   --deck-room: 100dvh;
   container-type: normal;
   scroll-timeline: none;
   overflow-x: clip;
 }
 @media (min-width: 768px) {
-  html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
+  html:not(.bl-bounded, #root.bl-bounded)
     .bl-chat-shell
     .bl-suggestion-deck:not(.bl-dialog-root *) {
     --deck-room: calc(100dvh - 2 * var(--bl-chat-pane-gap));
   }
 }
-html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
-  .bl-suggestion-column:not(.bl-dialog-root *) {
+html:not(.bl-bounded, #root.bl-bounded) .bl-suggestion-column:not(.bl-dialog-root *) {
   padding: clamp(16px, calc(var(--deck-room) * 0.39), calc(var(--deck-room) - 155px)) 16px 24px;
   --deck-opening: clamp(140px, calc(var(--deck-room) * 0.24), 200px);
 }
-html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])):has(
-  .bl-suggestion-deck[data-has-items]:not(.bl-dialog-root *)
-) {
+html:not(.bl-bounded, #root.bl-bounded).bl-page-deck {
   scroll-timeline: --bloom-deck block;
   scroll-snap-type: y mandatory;
   scroll-padding-block-start: var(--bl-top-toolbar-height, 56px);
 }
-html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
+html:not(.bl-bounded, #root.bl-bounded)
   .bl-suggestion-deck[data-has-items]:not(.bl-dialog-root *)
   .bl-suggestion-stage {
   min-height: calc(var(--deck-room) + var(--deck-opening));
@@ -6809,7 +6795,7 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
   padding: 8px;
   max-height: 360px;
 }
-.bl-command-list:not(:has(.bl-command-item:not([hidden]))) {
+.bl-command-list.bl-command-list-empty {
   display: none;
 }
 .bl-command-group[hidden],

@@ -3,11 +3,12 @@
 // (`ui/AiChatMessages.kt`, `Tabs.kt`) from the theme's variables. Their rules are `nodes.css`'s (`/*needs:bl-…*/`).
 
 import { bind, type Child, el, insert, variant } from './core';
+import { marksAncestors, pageFlag } from './marks';
 import type { BloomElement } from './nodes';
 import { Menu } from './menu';
 import { colors } from './tokens.generated';
 import type { Value } from './reactive';
-import { $v } from './reactive';
+import { $v, onCleanup } from './reactive';
 
 function own(e: BloomElement, handlers: Record<string, (...args: never[]) => void>): BloomElement {
   e.$own = { ...e.$own, ...handlers };
@@ -98,6 +99,7 @@ export function ScrollArea(...children: Child[]): BloomElement {
   // The page's scroll region (`bl-scroll`, what the toolbars' chrome looks for) as a column that gaps and pads its content.
   const e: BloomElement = el('div', 'bl-scroll bl-scroll-area');
   insert(e, children);
+  marksAncestors(e);
   return own(e, {
     axis: (v: Value<string>) =>
       bind(v, (axis) => {
@@ -476,6 +478,17 @@ export function SuggestionStack(
   options: Value<DeckOptions>,
 ): BloomElement {
   const e: BloomElement = el('div', 'bl-scroll bl-suggestion-deck');
+  marksAncestors(e);
+  // A deck with cards on the page's own scroll (not a sheet's or a dialog's) snaps the page (`nodes.css`): the page says so, once the deck is in it.
+  let onPage = false;
+  const placeDeck = () =>
+    queueMicrotask(() =>
+      pageFlag('bl-page-deck', e, onPage && e.isConnected && !e.closest('.bl-dialog-root')),
+    );
+  onCleanup(() => {
+    onPage = false;
+    pageFlag('bl-page-deck', e, false);
+  });
   const column = el('div', 'bl-suggestion-column');
   const heading = el('header', 'bl-suggestion-heading');
   const title = el('h1', '');
@@ -574,6 +587,8 @@ export function SuggestionStack(
     list.replaceChildren();
     stage.hidden = items.length === 0;
     e.toggleAttribute('data-has-items', items.length > 0);
+    onPage = items.length > 0;
+    placeDeck();
     items.forEach((item, index) => {
       const row = el('div', 'bl-suggestion-item');
       row.style.setProperty('--deck-depth', String(Math.min(index, 2)));

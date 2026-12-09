@@ -38,6 +38,13 @@ function foldOnScroll(fold: (on: boolean) => void): () => void {
   return () => document.removeEventListener('scroll', onScroll, { capture: true });
 }
 
+/** The tabs a bare bar is shown in hold their room for it (`nodes.css`'s `--bl-tab-bar`): the bar says so to them, as it changes. */
+export function bareTabBar(bar: HTMLElement): void {
+  const tabs = bar.parentElement;
+  if (tabs?.classList.contains('bl-navigation-tabs'))
+    tabs.classList.toggle('bl-tabs-bare', bar.dataset.appearance === 'bare' && !bar.hidden);
+}
+
 /** A mark on a tab (`Tab(...).badge(.dot)`): a dot when `count` is 0, else a number; `tone` is the colour's role (the accent by default). */
 export interface TabBadgeValue {
   readonly count?: number;
@@ -209,6 +216,7 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     style: (value: Value<string>) =>
       bind(value, (style) => {
         bar.dataset.appearance = style;
+        bareTabBar(bar);
         glass(style !== 'bare');
         if (style === 'bare') fold(false);
       }),

@@ -204,18 +204,23 @@ export function EmptyState(
   media.hidden = true;
   const heading = el('div', 'bl-empty-title');
   heading.hidden = true;
+  const body = el('div', 'bl-empty-description');
+  body.hidden = true;
+  // The title and its line, one block (`gap: textGap`, `maxWidth`), hidden while both are.
+  const text = el('div', 'bl-empty-text');
+  text.hidden = true;
+  const showText = () => {
+    text.hidden = heading.hidden && body.hidden;
+  };
   // `EmptyState("Title", Text("…"))`; a view first (`EmptyState(Text("…"))`) is content, not a title.
   if (title instanceof globalThis.Node || Array.isArray(title)) children.unshift(title as Child);
   else {
     bind(title as Value<string | null | undefined>, (t) => {
       heading.textContent = t ?? '';
       heading.hidden = t == null || t === '';
+      showText();
     });
   }
-  const body = el('div', 'bl-empty-description');
-  body.hidden = true;
-  // The title and its line, one block (`gap: textGap`, `maxWidth`), hidden while both are.
-  const text = el('div', 'bl-empty-text');
   text.append(heading, body);
   const content = el('div', 'bl-empty-content');
   insert(content, children);
@@ -247,6 +252,7 @@ export function EmptyState(
       bind(v, (d) => {
         body.textContent = d ?? '';
         body.hidden = d == null || d === '';
+        showText();
       }),
     style: setStyle,
     media: (v: Value<string>) =>

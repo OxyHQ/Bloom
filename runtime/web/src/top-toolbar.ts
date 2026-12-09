@@ -107,10 +107,11 @@ export function TopToolbar(title?: Child): BloomElement {
         row.querySelector(
           'button:not(.bl-top-toolbar-back, .bl-top-toolbar-close), a, input, [role="button"], .bl-top-toolbar-visual',
         ) !== null;
-      topToolbar.parentElement?.setAttribute(
-        'data-toolbar',
-        empty ? 'none' : own ? 'content' : 'back',
-      );
+      // Written only when it changes: a launcher that changes its phrase rewrites the row, and the screens read this attribute.
+      const has = empty ? 'none' : own ? 'content' : 'back';
+      const screen = topToolbar.parentElement;
+      if (screen && screen.getAttribute('data-toolbar') !== has)
+        screen.setAttribute('data-toolbar', has);
     };
     const watch = new MutationObserver(sync);
     watch.observe(row, { childList: true, subtree: true, characterData: true });
