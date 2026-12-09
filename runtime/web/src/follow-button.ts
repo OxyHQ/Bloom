@@ -45,11 +45,19 @@ export function FollowButton(
     label.style.gridArea = '1 / 1';
     label.style.whiteSpace = 'nowrap';
     label.style.textAlign = 'center';
+    // The old kit's `FollowLabel`: `body-semibold` (body's 14 on 20, semibold), whatever the button's size, not the button's
+    // own label type.
+    label.style.fontSize = '14px';
+    label.style.lineHeight = '20px';
+    label.style.fontWeight = '600';
     label.setAttribute('aria-hidden', 'true');
   }
   stack.append(idle, active);
   const e = Button(stack);
   e.classList.add('bl-follow-button');
+  // The labels are the button's `trailing` view in the old kit, which keeps no label padding: the button is the longer
+  // label and its own 8 on each side.
+  e.style.setProperty('--bl-btn-label-pad', '0px');
   e.setAttribute('role', 'switch');
   const base = { ...e.$own };
   base.style?.('subtle' as never);

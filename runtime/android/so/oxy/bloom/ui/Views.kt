@@ -2492,8 +2492,8 @@ fun FollowButton(
     ControlSize.xl -> 56.dp to 20.dp
   }
   val shape = RoundedCornerShape(h / 2)
-  val (font, weight) = buttonType(size.control)
-  val text = font.copy(color = fg, fontWeight = weight)
+  // The old kit's `FollowLabel`: `body-semibold` at every size, not the button's own label type.
+  val text = Font.body.copy(color = fg, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
   val inert = disabled || loading
   val describe = accessibilityLabel ?: label
   Box(
