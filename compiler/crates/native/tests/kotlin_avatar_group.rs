@@ -36,8 +36,8 @@ fn an_avatar_group_reports_what_it_does_not_draw() {
     );
 }
 
-/// A character is a preset in a paint and an accessory, and the keys that play it: a part of its own (`shape:`), a mood
-/// and a spread are reported (the frames are the presets', and a mood is a procedural pose Kotlin has not got).
+/// A character is a preset in a paint and an accessory, its parts and mood (the runtime draws the preset whose look they are), and
+/// the keys that play it: an option it does not take is reported.
 #[test]
 fn an_agent_avatar_reports_what_it_does_not_draw() {
     let messages = problems_of(
@@ -45,12 +45,6 @@ fn an_agent_avatar_reports_what_it_does_not_draw() {
     );
     assert_eq!(
         messages,
-        [
-            "kotlin-compose: the avatar character's `shape` (Kotlin draws the presets, in their own colour and accessory) is not supported by this backend yet",
-            "kotlin-compose: the avatar character's `eyes` (Kotlin draws the presets, in their own colour and accessory) is not supported by this backend yet",
-            "kotlin-compose: the avatar character's `eyewear` (Kotlin draws the presets, in their own colour and accessory) is not supported by this backend yet",
-            "kotlin-compose: AgentAvatar's `.mood` is not supported by this backend yet",
-            "kotlin-compose: the agent avatar option `onReady` is not supported by this backend yet",
-        ],
+        ["kotlin-compose: the agent avatar option `onReady` is not supported by this backend yet"]
     );
 }

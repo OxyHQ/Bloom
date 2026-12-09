@@ -5,6 +5,9 @@ package so.oxy.bloom.ui
 internal object AgentAvatarPresets {
   val accessory: Map<String, String> = mapOf("blue_beret" to "felipe_beret", "alfred" to "bow", "purple_heart" to "none", "lime_frog" to "bow", "coral_monocle" to "none", "gus" to "none", "blue_spectacles" to "three_lobe", "lime_headphones" to "headphones", "clippo" to "none")
 
+  /** Each preset's look (its shape, eyes and eyewear): a character built from those parts is that preset. */
+  val looks: Map<String, List<String>> = mapOf("blue_beret" to listOf("six_lobed_flower", "oval", "none"), "alfred" to listOf("rounded_triangle", "sleepy_lids", "tall_oval_frames"), "purple_heart" to listOf("heart", "oval", "round_sunglasses"), "lime_frog" to listOf("rounded_head_two_ears", "todd", "none"), "coral_monocle" to listOf("twelve_scalloped_rosette", "double_highlights", "monocle"), "gus" to listOf("rounded_diamond", "oval", "classic_sunglasses"), "blue_spectacles" to listOf("rounded_cube", "crescent_inset", "tall_oval_frames"), "lime_headphones" to listOf("circle_two_ears", "swept_lids", "none"), "clippo" to listOf("clippo", "clippo", "none"))
+
   /** Named body colours (`color:`), `#rrggbb` as an int. */
   val colors: Map<String, Int> = mapOf("pink" to 0xFA70AB, "orchid" to 0xDD6ADC, "violet" to 0xA25BFF, "blue" to 0x4778FF, "cyan" to 0x00B1FF, "teal" to 0x04BB9F, "lime" to 0xB6D80B, "yellow" to 0xFFCC38, "coral" to 0xFF8066)
 

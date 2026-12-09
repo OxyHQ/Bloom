@@ -378,9 +378,27 @@ internal object AvatarClock {
   }
 }
 
+/** `.mood(…)`: the character's settled mood (the spec's `agentMood`). */
+enum class AvatarMood { neutral, sad }
+
+/**
+ * The packed preset a character draws: [preset] as it is, or the preset whose look its parts are ([shape], [eyes], [eyewear],
+ * each the preset's own where left out), as the DOM keeps a preset's baked file for its own look. A look no preset has, and eyes
+ * spaced their own way ([eyeSpacing]), have no frames on Kotlin (the DOM draws them live, `agent-avatar-live.ts`): null.
+ */
+internal fun avatarPresetOf(preset: String?, shape: String?, eyes: String?, eyewear: String?, eyeSpacing: Double?): String? {
+  if (eyeSpacing != null) return null
+  if (shape == null && eyes == null && eyewear == null) return preset
+  val own = preset?.let { AgentAvatarPresets.looks[it] }
+  val look = listOf(shape ?: own?.get(0), eyes ?: own?.get(1), eyewear ?: own?.get(2) ?: "none")
+  return AgentAvatarPresets.looks.entries.firstOrNull { it.value == look }?.key
+}
+
 /**
  * `AgentAvatar`: [preset]'s character, [size] a side (Bloom's 64 when none), named [label]. [color] and [bodyColor] paint
- * it, [accessory] wears another's. A preset the app does not pack draws nothing (its box is still there).
+ * it, [accessory] wears another's. A character built from parts ([shape], [eyes], [eyewear], [eyeSpacing]) is the preset
+ * whose look they are ([avatarPresetOf]). A preset the app does not pack, and a look none has, draw nothing (the box is still
+ * there). Kotlin has no frames of a [mood] yet: the character is drawn as it is.
  *
  * It moves unless [portrait] or [paused] (a still), the system's animations are off, [accessory] is not the preset's own, or it
  * is out of view or the app out of the foreground. A change of [reactionKey] plays its reaction, of [workingKey] its work at
@@ -389,7 +407,7 @@ internal object AvatarClock {
  */
 @Composable
 fun AgentAvatar(
-  preset: String,
+  preset: String? = null,
   size: AvatarSize? = null,
   label: String? = null,
   modifier: Modifier = Modifier,
@@ -406,13 +424,56 @@ fun AgentAvatar(
   entranceKey: Long? = null,
   workingCycles: Long = 1,
   halo: AvatarHalo? = null,
+  shape: String? = null,
+  eyes: String? = null,
+  eyewear: String? = null,
+  eyeSpacing: Double? = null,
+  mood: AvatarMood? = null,
 ) = AgentAvatar(
   preset, size?.dp ?: 64.dp, label, modifier, color, bodyColor, accessory, accountColor, portrait, paused, interactive,
-  reactionKey, workingKey, idleKey, entranceKey, workingCycles, halo,
+  reactionKey, workingKey, idleKey, entranceKey, workingCycles, halo, shape, eyes, eyewear, eyeSpacing, mood,
 )
 
 @Composable
 fun AgentAvatar(
+  preset: String? = null,
+  size: Dp,
+  label: String? = null,
+  modifier: Modifier = Modifier,
+  color: String? = null,
+  bodyColor: String? = null,
+  accessory: String? = null,
+  accountColor: String? = null,
+  portrait: Boolean = false,
+  paused: Boolean = false,
+  interactive: Boolean = false,
+  reactionKey: Long? = null,
+  workingKey: Long? = null,
+  idleKey: Long? = null,
+  entranceKey: Long? = null,
+  workingCycles: Long = 1,
+  halo: AvatarHalo? = null,
+  shape: String? = null,
+  eyes: String? = null,
+  eyewear: String? = null,
+  eyeSpacing: Double? = null,
+  mood: AvatarMood? = null,
+) {
+  val drawn = avatarPresetOf(preset, shape, eyes, eyewear, eyeSpacing)
+  if (drawn == null) {
+    val named = if (label == null) Modifier else Modifier.semantics { contentDescription = label }
+    androidx.compose.foundation.layout.Box(modifier.size(size).then(named))
+    return
+  }
+  PresetAvatar(
+    drawn, size, label, modifier, color, bodyColor, accessory, accountColor, portrait, paused, interactive,
+    reactionKey, workingKey, idleKey, entranceKey, workingCycles, halo,
+  )
+}
+
+/** A packed preset's character, alive ([AgentAvatar]). */
+@Composable
+private fun PresetAvatar(
   preset: String,
   size: Dp,
   label: String? = null,

@@ -65,6 +65,11 @@ const presetsKt =
   '/** The presets the app packs frames for, with the accessory each is authored with (it is the one that animates). */\n' +
   'internal object AgentAvatarPresets {\n' +
   `  val accessory: Map<String, String> = mapOf(${BAKED_PRESETS.map((p) => `"${p}" to "${CHARACTER_PRESET_DEFAULTS[p]!.accessory}"`).join(', ')})\n\n` +
+  "  /** Each preset's look (its shape, eyes and eyewear): a character built from those parts is that preset. */\n" +
+  `  val looks: Map<String, List<String>> = mapOf(${BAKED_PRESETS.map((p) => {
+    const { shape, eyes, eyewear } = CHARACTER_PRESET_DEFAULTS[p]!;
+    return `"${p}" to listOf("${shape}", "${eyes}", "${eyewear}")`;
+  }).join(', ')})\n\n` +
   '  /** Named body colours (`color:`), `#rrggbb` as an int. */\n' +
   `  val colors: Map<String, Int> = mapOf(${Object.entries(CHARACTER_COLORS)
     .map(([k, v]) => `"${k}" to 0x${v.slice(1).toUpperCase()}`)

@@ -11,6 +11,6 @@ import so.oxy.bloom.std.*
 
 @Composable
 inline fun ThreadChip(author: String, index: Long, count: Long, modifier: Modifier = Modifier) {
-  Text(buildList<TextRun> { add(TextRun(author)); add(TextRun(" ${index}/${count} ", font = Font._11, color = Colors.muted, background = Colors.surface)); }, modifier = modifier)
+  Text(buildList<TextRun> { add(TextRun(author)); add(TextRun(" ${index}/${count} ", font = fontOfSize(11.0), color = Colors.muted, background = Colors.surface)); }, modifier = modifier)
 }
 

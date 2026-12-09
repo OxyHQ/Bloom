@@ -1,11 +1,14 @@
 //! Presentation metadata shared by the Compose and SwiftUI emitters.
-use bloom_lang::ast::{Call, Expr, ExprKind, RecordEntry, StmtKind, StrPart};
+use bloom_lang::ast::{Call, Expr, ExprKind, RecordEntry, Stmt, StmtKind, StrPart};
 
 use crate::view_chain::{constructor, unwind};
 
 pub(crate) struct Presentation<'a> {
     pub open: &'a Expr,
-    pub body: &'a Call,
+    /// What the sheet draws: a `BottomSheet`'s children (its arguments, then its trailing block), or the content closure's
+    /// views when it is any other view (`{ OxyAccountDialog(…) }`), as the DOM's `.sheet` takes any content.
+    pub views: Vec<&'a Expr>,
+    pub block: Option<&'a [Stmt]>,
     pub label: Option<&'a Expr>,
     pub on_dismiss: Option<&'a Expr>,
     /// Absent uses the raw sheet's attached layout. An omitted argument to `.detached()` means true.
@@ -34,28 +37,40 @@ impl<'a> Presentation<'a> {
             ([], Some(body)) => (body, rest),
             ([content, options @ ..], None) => {
                 let ExprKind::Closure(closure) = &content.value.kind else {
-                    return Err("a native sheet needs a BottomSheet content closure".into());
+                    return Err("a sheet's content that is not a closure".into());
                 };
                 (closure, options)
             }
             _ => return Err("a sheet needs one content closure".into()),
         };
-        let [statement] = closure.body.as_slice() else {
-            return Err("a native sheet needs one BottomSheet wrapping its content".into());
+        // `{ BottomSheet { … }.detached() }`: the sheet's own options on its content; any other content is drawn as it is.
+        let bottom_sheet = match closure.body.as_slice() {
+            [statement] => match &statement.kind {
+                StmtKind::Expr(expr) | StmtKind::Return(Some(expr)) => {
+                    let chain = unwind(expr);
+                    match &chain.base.kind {
+                        ExprKind::Call(body) if constructor(chain.base) == Some("BottomSheet") => {
+                            Some((body, chain.mods))
+                        }
+                        _ => None,
+                    }
+                }
+                _ => None,
+            },
+            _ => None,
         };
-        let (StmtKind::Expr(expr) | StmtKind::Return(Some(expr))) = &statement.kind else {
-            return Err("a native sheet needs a BottomSheet as its content".into());
+        let (views, block, mods) = match bottom_sheet {
+            Some((body, mods)) => (
+                body.args.iter().map(|a| &a.value).collect(),
+                body.trailing.as_deref().map(|c| c.body.as_slice()),
+                mods,
+            ),
+            None => (Vec::new(), Some(closure.body.as_slice()), Vec::new()),
         };
-        let chain = unwind(expr);
-        let ExprKind::Call(body) = &chain.base.kind else {
-            return Err("a native sheet needs a BottomSheet as its content".into());
-        };
-        if constructor(chain.base) != Some("BottomSheet") {
-            return Err("a native sheet needs a BottomSheet as its content".into());
-        }
         let mut sheet = Self {
             open: &open.value,
-            body,
+            views,
+            block,
             label: None,
             on_dismiss: None,
             detached: None,
@@ -87,7 +102,7 @@ impl<'a> Presentation<'a> {
             }
             _ => return Err("extra arguments to a native sheet".into()),
         }
-        for (name, modifier, _) in chain.mods {
+        for (name, modifier, _) in mods {
             let first = modifier.args.first().map(|a| &a.value);
             match name.name.as_str() {
                 "glassID" => {

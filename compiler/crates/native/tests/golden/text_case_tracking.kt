@@ -12,7 +12,7 @@ import so.oxy.bloom.std.*
 @Composable
 inline fun SiteRow(site: String, modifier: Modifier = Modifier) {
   VStack(alignment = HAlign.start, spacing = Space.xs, modifier = modifier) {
-    Text(site, font = Font.xs, leading = Leading._16px, weight = Weight.medium, textCase = TextCase.uppercase, tracking = Tracking.wide)
+    Text(site, font = Font.xs, leading = leadingOf(16.0), weight = Weight.medium, textCase = TextCase.uppercase, tracking = Tracking.wide)
     Text(site, textCase = TextCase.lowercase, tracking = Tracking.tight)
     Text(site, textCase = TextCase.capitalize, tracking = Tracking._0_04em)
     Text(site, tracking = Tracking._0_02em)

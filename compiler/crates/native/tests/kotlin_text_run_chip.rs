@@ -24,8 +24,8 @@ fn a_runs_font_and_background_are_its_own_and_corner_and_label_draw_nothing() {
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
     let text: String = files.iter().map(|f| f.text.clone()).collect();
     let run =
-        text.split("TextRun(\" 1/3 \"").nth(1).and_then(|r| r.split(')').next()).expect("the chip's run");
-    for part in ["font = Font._11", "color = Colors.muted", "background = Colors.surface"] {
+        text.split("TextRun(\" 1/3 \"").nth(1).and_then(|r| r.split("));").next()).expect("the chip's run");
+    for part in ["font = fontOfSize(11.0", "color = Colors.muted", "background = Colors.surface"] {
         assert!(run.contains(part), "{part}: {text}");
     }
     assert!(!text.contains("Post 1 of 3"), "{text}");

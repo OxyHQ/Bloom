@@ -25,6 +25,9 @@ import androidx.compose.ui.zIndex
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.hoverable
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -56,6 +59,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
@@ -222,6 +226,22 @@ fun cornerShape(radius: Dp, side: CornerSide = CornerSide.all): Shape = when (si
   CornerSide.topRight -> AbsoluteRoundedCornerShape(topRight = radius)
   CornerSide.bottomLeft -> AbsoluteRoundedCornerShape(bottomLeft = radius)
   CornerSide.bottomRight -> AbsoluteRoundedCornerShape(bottomRight = radius)
+}
+
+/**
+ * `.ring(.primary, .thick)`: a ring around the box that takes no room, in its corner's shape (`corner` and `cornerSide`, which the
+ * emitter passes when the view has a `.corner`), drawn behind it: the DOM's box shadow with no blur and no offset (`0 0 0 2px`), and
+ * what `.when(.focused) { v in v.ring(…) }` draws.
+ */
+fun Modifier.bloomRing(
+  color: Color,
+  width: Dp = 2.dp,
+  corner: Dp = 0.dp,
+  cornerSide: CornerSide = CornerSide.all,
+): Modifier = drawBehind {
+  val w = if (width == Dp.Hairline) 0.5.dp.toPx() else width.toPx()
+  val outline = cornerShape(corner + (w / 2).toDp(), cornerSide).createOutline(Size(size.width + w, size.height + w), layoutDirection, this)
+  translate(-w / 2, -w / 2) { drawOutline(outline, color, style = Stroke(w)) }
 }
 
 /**
@@ -853,4 +873,33 @@ internal fun Modifier.widthFraction(fraction: Float, extra: Dp = 0.dp): Modifier
   }
   val placeable = measurable.measure(constraints.copy(minWidth = minOf(constraints.minWidth, cap), maxWidth = cap))
   layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
+/** What `.when(.hovered)` and `.when(.focused)` read of a view: a pointer over it, a key's focus on it. */
+@androidx.compose.runtime.Stable
+class BloomViewState internal constructor(
+  hovered: androidx.compose.runtime.State<Boolean>,
+  focused: androidx.compose.runtime.State<Boolean>,
+) {
+  val hovered: Boolean by hovered
+  val focused: Boolean by focused
+}
+
+/**
+ * `.when(.hovered) { v in v.background(.popover) }`, `.when(.focused) { v in v.ring(.primary) }`: the view's [chain] reads
+ * [BloomViewState], and its variants hold while the state does, each in its place in the chain as a `Bool`'s variant is.
+ * The state is followed outside the chain, so a press inside it (its focus target) is the focus it sees.
+ */
+fun Modifier.bloomViewStates(
+  hovered: Boolean = false,
+  focused: Boolean = false,
+  chain: @androidx.compose.runtime.Composable (BloomViewState) -> Modifier,
+): Modifier = composed {
+  val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+  val isHovered = source.collectIsHoveredAsState()
+  val isFocused = remember { androidx.compose.runtime.mutableStateOf(false) }
+  val state = remember { BloomViewState(isHovered, isFocused) }
+  (if (hovered) Modifier.hoverable(source) else Modifier)
+    .then(if (focused) Modifier.onFocusChanged { isFocused.value = it.isFocused } else Modifier)
+    .then(chain(state))
 }

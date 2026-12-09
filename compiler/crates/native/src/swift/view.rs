@@ -784,11 +784,11 @@ impl Emitter<'_> {
             let _ = write!(glass, ", glassTransition: .{transition}");
         }
         let mut body = String::new();
-        for child in &sheet.body.args {
-            let _ = writeln!(body, "{inner}{}", self.view_arg(&child.value, indent + 1));
+        for child in &sheet.views {
+            let _ = writeln!(body, "{inner}{}", self.view_arg(child, indent + 1));
         }
-        if let Some(children) = &sheet.body.trailing {
-            body.push_str(&self.view_block(&children.body, indent + 1));
+        if let Some(block) = sheet.block {
+            body.push_str(&self.view_block(block, indent + 1));
         }
         format!(
             "\n{level}.bloomDetachedSheet(isPresented: {binding}, maxWidth: BloomSheetMetrics.panelMaxWidth, material: .{material}, detached: {detached}, showDragIndicator: {}, label: {label}{glass}) {{\n{body}{level}}}",

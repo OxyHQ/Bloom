@@ -318,6 +318,12 @@ struct Emitter<'a> {
     /// A body's views held in a `let` (`let row = HStack { … }.padding(…)`), drawn where they are
     /// used, with the modifiers each use adds (`row.border(…)` in one branch, `row` in the other).
     view_lets: HashMap<String, Expr>,
+    /// The states the modifier chain being emitted reads (`.when(.hovered)`, `.when(.focused)`): its chain is drawn in
+    /// `bloomViewStates`, which follows them.
+    view_states: Vec<&'static str>,
+    /// The node's own modifiers in the `.when(…)` variants of the chain being emitted (`v.font("48")`, a stack's
+    /// `v.spacing(.none)`), each with its condition: the node's argument is the variant's while it holds (`node`).
+    node_variants: Vec<(String, String, Call)>,
     /// The indent of a top toolbar's item slot (`.toolbar { … }`, `.toolbarLeading { … }`) while it is emitted: an `if` written there with no `else`
     /// is an item that appears and leaves with its context (`ToolbarItemPresence`), as the DOM's toolbar plays it.
     toolbar_items: Option<usize>,
@@ -469,6 +475,37 @@ fn condition_token(call: &Call) -> Option<&str> {
         ExprKind::ImplicitMember(m) => Some(m.name.as_str()),
         _ => None,
     }
+}
+
+/// A token of `class` in Kotlin: its member (`Font.title`), or, for a size the spec names by its number (`.font("48")`,
+/// `.leading("48px")`), that size, which no table has to list.
+fn token_value(class: &str, token: &str) -> String {
+    match class {
+        "Font" if let Ok(points) = token.parse::<f64>() => format!("fontOfSize({points:?})"),
+        "Leading" if let Some(Ok(points)) = token.strip_suffix("px").map(str::parse::<f64>) => {
+            format!("leadingOf({points:?})")
+        }
+        _ => format!("{class}.{}", token_name(token)),
+    }
+}
+
+/// A state the view settles as it renders that the runtime follows (`bloomViewStates`).
+fn view_state(condition: &str) -> Option<&'static str> {
+    match condition {
+        "hovered" => Some("hovered"),
+        "focused" => Some("focused"),
+        _ => None,
+    }
+}
+
+/// A modifier chain that reads the view's states (`states`, from its `.when(.hovered)` variants), drawn in
+/// `bloomViewStates`, which follows them outside the chain.
+fn in_view_states(states: &[&str], chain: String) -> String {
+    if states.is_empty() {
+        return chain;
+    }
+    let follows: Vec<String> = states.iter().map(|s| format!("{s} = true")).collect();
+    format!(".bloomViewStates({}) {{ bloomViewState -> Modifier{chain} }}", follows.join(", "))
 }
 
 /// A breakpoint condition's rung, in dp (`spec.scales.breakpoint`: the web's min-width of the same name).
@@ -796,6 +833,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Item" | "Submenu", "iconForeground") => "Colors",
         ("Icon" | "IconCircle", "size") => "IconSize",
         ("AgentAvatar" | "AgentAvatarSelection", "size") => "AvatarSize",
+        ("AgentAvatar", "mood") => "AvatarMood",
         ("ComposerBanner", "tint") => "Colors",
         ("MessageBubble", "groupPosition") => "MessagePosition",
         ("MessageBubble", "mediaFit") => "MessageMediaFit",
@@ -920,6 +958,8 @@ impl<'a> Emitter<'a> {
             nest: Vec::new(),
             chained: HashMap::new(),
             view_lets: HashMap::new(),
+            view_states: Vec::new(),
+            node_variants: Vec::new(),
             toolbar_items: None,
             text_tokens: false,
             lowered_fn: false,
@@ -1863,7 +1903,7 @@ impl<'a> Emitter<'a> {
             // and state), and the modifier of a view it declares (`CameraPreview`).
             out.push_str("import androidx.compose.runtime.*\n");
             if self.file.ast.items.iter().any(|i| matches!(i.kind, ItemKind::View(_))) {
-                out.push_str("import androidx.compose.ui.Modifier\n");
+                out.push_str("import androidx.compose.ui.Modifier\nimport so.oxy.bloom.ui.*\n");
             }
         } else {
             out.push_str("import androidx.compose.runtime.*\nimport androidx.compose.ui.Modifier\nimport kotlinx.coroutines.launch\nimport so.oxy.bloom.ui.*\nimport so.oxy.bloom.std.*\n");
@@ -3360,9 +3400,15 @@ impl<'a> Emitter<'a> {
                 };
                 format!("  {over}{vis}var {name}{annotated} by {state}{setter}\n")
             }
+            // Written by `init` (`self.collapsed = collapsed`): snapshot state from that first write.
             (true, None) => {
-                self.unsupported(field.span, "an `@Observable` field with no initial value");
-                String::new()
+                let annotated = match &written {
+                    Some(t) => format!(": {t}"),
+                    None => {
+                        self.class_field_kty(owner, &field.name).map(|t| format!(": {t}")).unwrap_or_default()
+                    }
+                };
+                format!("  {over}{vis}var {name}{annotated} by BloomInitState(){setter}\n")
             }
             (false, Some(v)) => {
                 let v = self.expr(v);
@@ -5866,6 +5912,10 @@ impl<'a> Emitter<'a> {
         // `.hidden()` and the `v.hidden()` of a `.when(.lg)` variant decide one expression, in source order
         // (the last that holds wins): `mods` is outermost first, so the source order is its reverse.
         let mut hidden_chain: Option<String> = None;
+        // `content.sheet(open, { … })`: the sheet the value presents, drawn after it as a node's is.
+        let mut presentations = String::new();
+        let outer_states = std::mem::take(&mut self.view_states);
+        let outer_node_variants = std::mem::take(&mut self.node_variants);
         for (name, call) in mods.iter().rev() {
             match *name {
                 "hidden" => {
@@ -5877,6 +5927,7 @@ impl<'a> Emitter<'a> {
                         layout.insert(0, m);
                     }
                 }
+                "sheet" => presentations.push_str(&self.sheet_presentation(call, indent)),
                 n if universal(n) => layout.insert(0, self.layout_modifier("VStack", n, call)),
                 n => {
                     self.unsupported(call.callee.span, format!("`.{n}` on a view value"));
@@ -5886,13 +5937,25 @@ impl<'a> Emitter<'a> {
         if let Some(hidden) = hidden_chain {
             layout.insert(0, format!(".bloomHidden({hidden})"));
         }
-        // Read outermost first, Compose's order.
+        let states = std::mem::replace(&mut self.view_states, outer_states);
+        if !states.is_empty() {
+            layout = vec![in_view_states(&states, layout.concat())];
+        }
+        for (_, name, call) in std::mem::replace(&mut self.node_variants, outer_node_variants) {
+            self.unsupported(call.callee.span, format!("`.{name}` in a `.when(…)` variant"));
+        }
+        // Read outermost first, Compose's order. A value that only presents is drawn as it is.
         let base = outer.unwrap_or("Modifier");
-        Some(format!(
-            "{p}androidx.compose.foundation.layout.Box(modifier = {base}{}) {{\n{p}  {}()\n{p}}}\n",
-            layout.concat(),
-            kw(n)
-        ))
+        let drawn = if layout.is_empty() && outer.is_none() {
+            format!("{p}{}()\n", kw(n))
+        } else {
+            format!(
+                "{p}androidx.compose.foundation.layout.Box(modifier = {base}{}) {{\n{p}  {}()\n{p}}}\n",
+                layout.concat(),
+                kw(n)
+            )
+        };
+        Some(drawn + &presentations)
     }
 
     fn view_stmt(&mut self, e: &Expr, indent: usize, modifier: Option<&str>) -> String {
@@ -6189,6 +6252,15 @@ impl<'a> Emitter<'a> {
             }
             return Some(self.view_stmt(&trigger.value, indent, outer));
         }
+        // `Dialog(content).presented($open)`: Bloom's dialog, which a phone presents from the bottom as the
+        // `.sheet` does (`BloomDialog` over `BloomSheet`): its name, padding, width, ceiling and scroll, and
+        // whether a press beside it closes it.
+        if chain.name == "Dialog"
+            && !self.decls.views.contains_key("Dialog")
+            && !self.is_local_view_fn("Dialog")
+        {
+            return Some(self.dialog_node(&chain, indent));
+        }
         // `Group { … }`: no view of its own (React's `Fragment`, render.tsx's `group`): its views,
         // where it is, as if they were there, so a modifier on it has no box to go on. Its screen
         // chrome (`.title`, `.toolbar`) is the screen's, as on any view.
@@ -6342,6 +6414,10 @@ impl<'a> Emitter<'a> {
         // `.hidden()`, and what a `.when(…)` variant's `v.hidden()` makes of it: one expression, the last
         // variant that holds deciding (a variant overrides the chain before it).
         let mut hidden_chain: Option<String> = None;
+        // The states this chain's variants read (`.when(.hovered)`) and its node's own modifiers in them, its own: a view
+        // drawn inside it has its own.
+        let outer_states = std::mem::take(&mut self.view_states);
+        let outer_node_variants = std::mem::take(&mut self.node_variants);
         for (name, call) in &chain.mods {
             match *name {
                 "glassID" => {
@@ -6763,7 +6839,11 @@ impl<'a> Emitter<'a> {
             // background whatever the order, so that one is drawn in the corner's shape.
             let at = layout.iter().position(|m| m.starts_with(".bloomCorner(")).unwrap_or(usize::MAX);
             for m in layout.iter_mut().skip(at.saturating_add(1)) {
-                *m = round_backgrounds(m, &radius, &rounds);
+                *m = round_calls(m, ".bloomBackground(", &radius, &rounds);
+            }
+            // A ring follows the corner whatever the order, as a box shadow follows the border radius.
+            for m in layout.iter_mut() {
+                *m = round_calls(m, ".bloomRing(", &radius, &rounds);
             }
             // The material's surface too (`.glass().corner(.lg)`): a capsule otherwise.
             for m in layout.iter_mut().filter(|m| {
@@ -6816,6 +6896,11 @@ impl<'a> Emitter<'a> {
         // Bloom's modifiers wrap outward (the last is outermost), Compose's chain runs from the
         // outside in: reversed.
         layout.reverse();
+        let states = std::mem::replace(&mut self.view_states, outer_states);
+        if !states.is_empty() {
+            layout = vec![in_view_states(&states, layout.concat())];
+        }
+        let node_variants = std::mem::replace(&mut self.node_variants, outer_node_variants);
         let source_modifier = outer.unwrap_or("Modifier");
         let outer = if glass_source.is_some() { None } else { outer };
         let modifier = match (outer, layout.is_empty()) {
@@ -6826,8 +6911,12 @@ impl<'a> Emitter<'a> {
         };
         // A view the program declares under a node's name (its own `Section`) is the program's.
         let drawn = if NODES.contains(&chain.name) && !self.decls.views.contains_key(chain.name) {
+            self.node_variants = node_variants;
             self.node(&chain, &node_mods, modifier, indent)
         } else if self.decls.views.contains_key(chain.name) || self.is_local_view_fn(chain.name) {
+            for (_, name, call) in &node_variants {
+                self.unsupported(call.callee.span, format!("`.{name}` in a `.when(…)` variant"));
+            }
             for (name, call) in &node_mods {
                 let span = call.callee.span;
                 self.unsupported(span, format!("`.{name}` on a view of the app"));
@@ -6965,13 +7054,95 @@ impl<'a> Emitter<'a> {
             args.push(format!("background = {fill}"));
         }
         let mut body = String::new();
-        for arg in &sheet.body.args {
-            body.push_str(&self.view_stmt(&arg.value, indent + 1, None));
+        for view in &sheet.views {
+            body.push_str(&self.view_stmt(view, indent + 1, None));
         }
-        if let Some(content) = &sheet.body.trailing {
-            body.push_str(&self.view_block(&content.body, indent + 1, None));
+        if let Some(block) = sheet.block {
+            body.push_str(&self.view_block(block, indent + 1, None));
         }
         format!("{p}BloomSheet({}) {{\n{body}{p}}}\n", args.join(", "))
+    }
+
+    /// `Dialog(content).presented(binding)`: `BloomDialog`, which presents while the binding holds and
+    /// writes it false when asked to close. Its modifiers are its own arguments; one the runtime does not
+    /// take is reported.
+    fn dialog_node(&mut self, chain: &Chain, indent: usize) -> String {
+        let p = pad(indent);
+        let mut args = Vec::new();
+        let mut presented = None;
+        for (name, call) in &chain.mods {
+            let first = call.args.first().map(|a| &a.value);
+            match (*name, first) {
+                ("presented", Some(binding)) => presented = Some(self.expr(binding)),
+                ("label", Some(v)) => args.push(format!("label = {}", self.expr(v))),
+                ("title", Some(v)) => args.push(format!("title = {}", self.expr(v))),
+                ("dismissOnBackdrop", v) => {
+                    args.push(format!("dismissOnBackdrop = {}", v.map_or("true".into(), |v| self.expr(v))))
+                }
+                ("scrollable", v) => {
+                    args.push(format!("scrollable = {}", v.map_or("true".into(), |v| self.expr(v))))
+                }
+                ("padding", Some(v)) if call.args.len() == 1 => {
+                    args.push(format!("padding = {}", self.length_arg(v)))
+                }
+                ("maxHeightRatio", Some(v)) => {
+                    args.push(format!("maxHeightRatio = ({}).toFloat()", self.expr(v)))
+                }
+                ("frame", _)
+                    if let [a] = call.args.as_slice()
+                        && a.label.as_ref().is_some_and(|l| l.name == "maxWidth") =>
+                {
+                    args.push(format!("maxWidth = {}", self.length_arg(&a.value)))
+                }
+                ("testID" | "id", _) => {}
+                (name, _) => {
+                    let what = format!("`.{name}` on a `Dialog`");
+                    return format!("{p}{}\n", self.unsupported(call.callee.span, what));
+                }
+            }
+        }
+        let Some(presented) = presented else {
+            let what = "a `Dialog` that is not `.presented(…)` (`.dialog(…)`, `.control(…)`)";
+            return format!("{p}{}\n", self.unsupported(chain.call.callee.span, what));
+        };
+        args.insert(0, format!("presented = {presented}"));
+        let mut body = String::new();
+        for arg in &chain.call.args {
+            body.push_str(&self.view_stmt(&arg.value, indent + 1, None));
+        }
+        if let Some(content) = chain.call.trailing.as_deref() {
+            body.push_str(&self.view_block(&content.body, indent + 1, None));
+        }
+        format!("{p}BloomDialog({}) {{\n{body}{p}}}\n", args.join(", "))
+    }
+
+    /// A text's `.font(…)`s, in order, as one style: a size or a role (`"36"`, `.title`) and a face (`.display`, `.mono`,
+    /// the spec's `fontFamily`), each the last written, as the DOM's font size and family are two properties.
+    fn text_font(&mut self, fonts: &[&Call]) -> String {
+        let mut size = None;
+        let mut face = None;
+        for call in fonts {
+            let Some(a) = call.args.first() else { continue };
+            let token = self.file.checked.swift_tokens.get(&a.value.id).cloned().or(match &a.value.kind {
+                ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                ExprKind::Str { parts, .. } => match parts.as_slice() {
+                    [StrPart::Text(t)] => Some(t.clone()),
+                    _ => None,
+                },
+                _ => None,
+            });
+            match token.as_deref() {
+                Some("display") => face = Some("TextFace.display"),
+                Some("mono") => face = Some("TextFace.mono"),
+                Some("system-mono") => face = Some("TextFace.systemMono"),
+                _ => size = Some(self.token_or_expr("Text", "font", &a.value)),
+            }
+        }
+        let size = size.unwrap_or_else(|| "Font.body".to_string());
+        match face {
+            Some(face) => format!("{size}.inFace({face})"),
+            None => size,
+        }
     }
 
     /// The first node `e` builds (outside its closures) that the runtime does not draw, and where.
@@ -7530,17 +7701,28 @@ impl<'a> Emitter<'a> {
     }
 
     /// `.when(on) { v in v.padding(4) }` on a `Bool`: the variant's layout modifiers while `on`
-    /// holds (`.then(if (on) Modifier… else Modifier)`). A condition the view settles as it renders
-    /// (`.pressed`, `"dark"`, a breakpoint), and a variant's other modifiers (its paint), are
-    /// reported until the runtime has them.
+    /// holds (`.then(if (on) Modifier… else Modifier)`). A breakpoint is the window's width, `.dark`
+    /// and `.light` the scheme it is drawn in, and `.hovered` and `.focused` the view's state
+    /// (`bloomViewStates`); another condition the view settles as it renders (`.pressed`) is
+    /// reported until the runtime has it.
     fn bool_variant(&mut self, node: &str, call: &Call, hidden_chain: &mut Option<String>) -> Option<String> {
         // A breakpoint (`.lg`: the window is at least that wide, the web's min-width media query at the same
         // rung) is the window's width in dp; the schemes and states are reported until the runtime has them.
-        let mut breakpoint = None;
+        let mut settled = None;
         if let Some(condition) = condition_token(call) {
-            match breakpoint_width(condition) {
-                Some(width) => breakpoint = Some(format!("Environment.windowWidthDp >= {width}")),
-                None => {
+            match (breakpoint_width(condition), view_state(condition)) {
+                (Some(width), _) => settled = Some(format!("Environment.windowWidthDp >= {width}")),
+                // The scheme the view is drawn in (`ColorScope`'s, the app's).
+                (None, None) if condition == "dark" => settled = Some("LocalDark.current".to_string()),
+                (None, None) if condition == "light" => settled = Some("!LocalDark.current".to_string()),
+                // A pointer over the view, a key's focus on it: what its chain's `bloomViewStates` follows.
+                (None, Some(state)) => {
+                    if !self.view_states.contains(&state) {
+                        self.view_states.push(state);
+                    }
+                    settled = Some(format!("bloomViewState.{state}"));
+                }
+                (None, None) => {
                     self.unsupported(
                         call.callee.span,
                         format!("`.when(\"{condition}\")` (a variant the view settles as it renders)"),
@@ -7556,7 +7738,7 @@ impl<'a> Emitter<'a> {
             );
             return None;
         };
-        let on = match breakpoint {
+        let on = match settled {
             Some(on) => on,
             None => self.expr(&call.args.first()?.value),
         };
@@ -7576,7 +7758,8 @@ impl<'a> Emitter<'a> {
                 layout.push(self.layout_modifier(node, name, inner));
                 self.text_tokens = false;
             } else {
-                self.unsupported(inner.callee.span, format!("`.{name}` in a `.when(…)` variant"));
+                // The node's own (`v.font("48")`): its argument while `on` holds (`node`).
+                self.node_variants.push((on.clone(), name.to_string(), inner.clone()));
             }
         }
         if layout.iter().all(String::is_empty) {
@@ -7800,6 +7983,8 @@ impl<'a> Emitter<'a> {
                 let param = match (name, a.label.as_ref().map(|l| l.name.as_str())) {
                     // `.border(color, width, edge)`.
                     ("border", None) => ["borderColor", "borderWidth", "borderEdge"].get(i).copied().unwrap_or("value"),
+                    // `.ring(color, width)`.
+                    ("ring", None) => ["borderColor", "borderWidth"].get(i).copied().unwrap_or("value"),
                     ("padding" | "margin", _)
                         if matches!(&a.value.kind, ExprKind::ImplicitMember(m) if is_edge(&m.name)) =>
                     {
@@ -8094,12 +8279,12 @@ impl<'a> Emitter<'a> {
                     let alpha = pct.parse::<f64>().unwrap_or(100.0) / 100.0;
                     format!("{class}.{}.copy(alpha = {alpha}f)", token_name(role))
                 }
-                None => format!("{class}.{}", token_name(&token)),
+                None => token_value(class, &token),
             };
         }
         match &value.kind {
             ExprKind::ImplicitMember(m) => {
-                format!("{}.{}", length_or_space(token_class(node, param), &m.name), token_name(&m.name))
+                token_value(length_or_space(token_class(node, param), &m.name), &m.name)
             }
             ExprKind::Str { parts, .. }
                 if self.text_tokens
@@ -8111,7 +8296,7 @@ impl<'a> Emitter<'a> {
                         let alpha = pct.parse::<f64>().unwrap_or(100.0) / 100.0;
                         format!("{class}.{}.copy(alpha = {alpha}f)", token_name(role))
                     }
-                    None => format!("{class}.{}", token_name(token)),
+                    None => token_value(class, token),
                 }
             }
             // A token chosen by a condition (`Icon(muted ? .volumeMute : .volumeUp)`): each
@@ -8134,6 +8319,7 @@ impl<'a> Emitter<'a> {
         indent: usize,
     ) -> String {
         let p = pad(indent);
+        let variants = std::mem::take(&mut self.node_variants);
         // `RawText(…)` is `Text`'s other spelling (spec: one node).
         let node = match chain.name {
             "RawText" => "Text",
@@ -8558,8 +8744,8 @@ impl<'a> Emitter<'a> {
                     continue;
                 }
                 // `AgentAvatar({ preset: "blue_beret", color: "violet", accessory: "none" })`: the character, in its paint and
-                // accessory. (`bodyColor` is a `#rrggbb`, `color` a Bloom colour name or a hex.) A part of its own
-                // (`shape:`, `eyes:`, `eyewear:`) is not drawn: Kotlin has the frames of the presets.
+                // accessory. (`bodyColor` is a `#rrggbb`, `color` a Bloom colour name or a hex.) A character built from parts
+                // (`shape:`, `eyes:`, `eyewear:`, `eyeSpacing:`) is the preset whose look they are (`avatarPresetOf`).
                 ("AgentAvatar" | "AgentAvatarSelection", None) if positional == 0 => {
                     positional += 1;
                     let ExprKind::Record(fields) = &a.value.kind else {
@@ -8572,18 +8758,18 @@ impl<'a> Emitter<'a> {
                                 if matches!(
                                     key.name.as_str(),
                                     "preset" | "color" | "bodyColor" | "accessory" | "accountColor"
-                                ) =>
+                                ) || node == "AgentAvatar"
+                                    && matches!(key.name.as_str(), "shape" | "eyes" | "eyewear") =>
                             {
                                 args.push(format!("{} = {}", key.name, self.expr(value)));
                             }
+                            RecordEntry::Field { key, value }
+                                if node == "AgentAvatar" && key.name == "eyeSpacing" =>
+                            {
+                                args.push(format!("eyeSpacing = ({})?.toDouble()", self.expr(value)));
+                            }
                             RecordEntry::Field { key, .. } => {
-                                self.unsupported(
-                                    key.span,
-                                    format!(
-                                        "the avatar character's `{}` (Kotlin draws the presets, in their own colour and accessory)",
-                                        key.name
-                                    ),
-                                );
+                                self.unsupported(key.span, format!("the avatar character's `{}`", key.name));
                             }
                             RecordEntry::Spread(value) => {
                                 self.unsupported(value.span, "a spread avatar character");
@@ -8913,9 +9099,20 @@ impl<'a> Emitter<'a> {
         let mut content_margins: Vec<String> = Vec::new();
         // A card's padding, inside its fill (`contentModifier`), in the order written.
         let mut card_padding: Vec<String> = Vec::new();
+        // A text's `.font(…)`s, one style (`text_font`), where the first is written.
+        let mut text_fonts: Vec<&Call> = Vec::new();
+        let mut font_at = None;
         // The node's own modifiers, as its parameters.
         for (name, m) in mods {
             let arg = m.args.first();
+            if node == "Text" && *name == "font" {
+                if font_at.is_none() {
+                    font_at = Some(args.len());
+                    args.push(String::new());
+                }
+                text_fonts.push(m);
+                continue;
+            }
             if node == "BottomToolbar" && *name == "toolbar" {
                 let mut content = String::new();
                 for item in &m.args {
@@ -9235,8 +9432,7 @@ impl<'a> Emitter<'a> {
             // What the display nodes do not draw yet is reported, not left for Gradle to find.
             if matches!(
                 (node, *name),
-                ("AgentAvatar", "mood")
-                    | ("MessageBubble", "tail" | "metaOverlay" | "senderTint")
+                ("MessageBubble", "tail" | "metaOverlay" | "senderTint")
                     | ("Markdown", "codeBlock")
                     | ("Badge", "color" | "placement")
                     | ("Chip", "hue")
@@ -9557,6 +9753,46 @@ impl<'a> Emitter<'a> {
                 other => other,
             };
             args.push(format!("{param} = {value}"));
+        }
+        if let Some(at) = font_at {
+            args[at] = format!("font = {}", self.text_font(&text_fonts));
+        }
+        // A variant's own modifier (`.when(.md) { v in v.font("48") }`): the argument is the variant's while its
+        // condition holds, the last variant that holds deciding, as the chain reads.
+        for (on, name, m) in &variants {
+            let param = match name.as_str() {
+                "foregroundStyle" => "foreground",
+                "align" => "alignment",
+                other => other,
+            };
+            let value = if node == "Text" && name == "font" {
+                let mut fonts = text_fonts.clone();
+                fonts.push(m);
+                self.text_tokens = true;
+                let font = self.text_font(&fonts);
+                self.text_tokens = false;
+                Some(font)
+            } else {
+                m.args.first().filter(|_| m.args.len() == 1).map(|a| {
+                    self.text_tokens = true;
+                    let value = self.token_or_expr(node, name, &a.value);
+                    self.text_tokens = false;
+                    value
+                })
+            };
+            let head = format!("{param} = ");
+            match (value, args.iter_mut().find(|a| a.starts_with(&head))) {
+                (Some(value), Some(arg)) => {
+                    let base = arg[head.len()..].to_string();
+                    *arg = format!("{head}if ({on}) {value} else ({base})");
+                }
+                _ => {
+                    self.unsupported(
+                        m.callee.span,
+                        format!("`.{name}` in a `.when(…)` variant, on a view with no `.{name}` of its own"),
+                    );
+                }
+            }
         }
         if !card_padding.is_empty() {
             card_padding.reverse();
@@ -10648,7 +10884,7 @@ impl<'a> Emitter<'a> {
                         let alpha = pct.parse::<f64>().unwrap_or(100.0) / 100.0;
                         format!("{class}.{}.copy(alpha = {alpha}f)", token_name(role))
                     }
-                    _ => format!("{class}.{}", token_name(t)),
+                    _ => token_value(&class, t),
                 }
             }
             ExprKind::Str { parts, .. } => self.string(parts),
@@ -12432,14 +12668,13 @@ fn app_color(text: &str) -> Option<String> {
     }
 }
 
-/// Each `.bloomBackground(color)` in `m` drawn in a corner's shape: `, corner = radius` (and its
-/// `rounds`, `, cornerSide = side`) before its closing parenthesis.
-fn round_backgrounds(m: &str, radius: &str, rounds: &str) -> String {
-    const HEAD: &str = ".bloomBackground(";
+/// Each call of `head` in `m` (`.bloomBackground(`, `.bloomRing(`) drawn in a corner's shape: `, corner = radius`
+/// (and its `rounds`, `, cornerSide = side`) before its closing parenthesis.
+fn round_calls(m: &str, head: &str, radius: &str, rounds: &str) -> String {
     let mut out = String::new();
     let mut rest = m;
-    while let Some(i) = rest.find(HEAD) {
-        let start = i + HEAD.len();
+    while let Some(i) = rest.find(head) {
+        let start = i + head.len();
         out.push_str(&rest[..start]);
         let mut depth = 1;
         let mut end = None;

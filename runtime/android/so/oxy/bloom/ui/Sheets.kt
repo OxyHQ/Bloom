@@ -11,6 +11,8 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -70,6 +72,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import android.os.Build
 import so.oxy.bloom.glassmenu.presentation.GlassMatchedSheetView
+import so.oxy.bloom.std.Binding
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -156,6 +159,12 @@ fun BloomSheet(
   sourceID: String? = null,
   namespace: BloomGlassNamespace? = null,
   transition: GlassTransition = GlassTransition.matchedGeometry,
+  /** A press on the backdrop closes it (a dialog's `.dismissOnBackdrop(false)` keeps it for Back, the handle and a pull). */
+  dismissOnBackdrop: Boolean = true,
+  /** The body scrolls when it is taller than the card's ceiling (a dialog's `.scrollable()`). */
+  scrollable: Boolean = false,
+  /** The card's ceiling, a share of the window's height (a dialog's `.maxHeightRatio(0.9)`). */
+  maxHeightRatio: Float? = null,
   content: @Composable () -> Unit,
 ) {
   if (!LocalSheetPresented.current) return
@@ -277,7 +286,11 @@ fun BloomSheet(
     val size = LocalWindowInfo.current.containerSize
     val screenHeight = size.height.toFloat()
     val wide = with(density) { size.width.toDp() >= 800.dp }
-    val maxHeight = if (wide) with(density) { size.height.toDp() * 0.85f } else Dp.Infinity
+    val maxHeight = when {
+      maxHeightRatio != null -> with(density) { size.height.toDp() * maxHeightRatio }
+      wide -> with(density) { size.height.toDp() * 0.85f }
+      else -> Dp.Infinity
+    }
     val topGap = with(density) { maxOf(WindowInsets.statusBars.getTop(this).toDp() + SheetGeometry.edgeGap, SheetGeometry.edgeGap) }
     SheetPredictiveBack(window, open,
       begin = {
@@ -314,7 +327,7 @@ fun BloomSheet(
         .fillMaxSize()
         .bloomBackdrop(SheetGeometry.DIM, backdropProgress),
     ) {
-      Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { close() } })
+      if (dismissOnBackdrop) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { close() } })
       val shape = sheetShape(cornerRadius, detached)
       // Screen-space glass samples the card's resting layout. A compositor-only slide can
       // otherwise leave its cached render node clipped to the screen's last few pixels.
@@ -361,7 +374,9 @@ fun BloomSheet(
             else -> bodyPadding
           }
           Column(
-            Modifier.fillMaxWidth().then(if (fill) Modifier.fillMaxHeight() else Modifier).footPadding(navigationPaddingPx).padding(padding),
+            Modifier.fillMaxWidth().then(if (fill) Modifier.fillMaxHeight() else Modifier)
+              .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+              .footPadding(navigationPaddingPx).padding(padding),
             verticalArrangement = Arrangement.spacedBy(gap),
           ) {
             CompositionLocalProvider(
@@ -402,6 +417,41 @@ fun BloomSheet(
         }
       }
     }
+  }
+}
+
+/**
+ * `Dialog(content).presented($open)`: Bloom's dialog, which a phone presents from the bottom as [BloomSheet] (the DOM's from
+ * the bottom below `md`): it is up while [presented] holds, and asked to close it writes false. [title] heads its body (the
+ * DOM's dialog title, 22 on 30, semibold, 16 above the content), and names it when it has no [label]. [padding] is its body's,
+ * [maxWidth] its card's width at most; [scrollable], [maxHeightRatio] and [dismissOnBackdrop] are the sheet's.
+ */
+@Composable
+fun BloomDialog(
+  presented: Binding<Boolean>,
+  label: String? = null,
+  title: String? = null,
+  dismissOnBackdrop: Boolean = true,
+  scrollable: Boolean = false,
+  padding: Dp = SheetGeometry.bodyPadding,
+  maxWidth: Dp = SheetGeometry.maxWidth,
+  maxHeightRatio: Float? = null,
+  content: @Composable () -> Unit,
+) {
+  BloomSheet(
+    open = presented.value,
+    onOpenChange = { presented.set(it) },
+    label = label ?: title,
+    bodyPadding = PaddingValues(padding),
+    maxWidth = maxWidth,
+    dismissOnBackdrop = dismissOnBackdrop,
+    scrollable = scrollable,
+    maxHeightRatio = maxHeightRatio,
+  ) {
+    if (title != null) {
+      Text(title, font = fontOfSize(22.0), leading = leadingOf(30.0), weight = Weight.semibold, modifier = Modifier.padding(bottom = 16.dp))
+    }
+    content()
   }
 }
 

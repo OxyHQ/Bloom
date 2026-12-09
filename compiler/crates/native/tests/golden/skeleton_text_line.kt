@@ -13,7 +13,7 @@ import so.oxy.bloom.std.*
 inline fun Placeholder(modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     Skeleton("text", font = Font.md)
-    Skeleton("text", font = Font.md, leading = Leading._20px)
+    Skeleton("text", font = Font.md, leading = leadingOf(20.0))
   }
 }
 

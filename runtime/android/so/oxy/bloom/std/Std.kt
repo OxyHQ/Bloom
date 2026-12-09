@@ -314,6 +314,23 @@ class BloomLazy<T>(private val initial: () -> T) {
   }
 }
 
+/**
+ * An `@Observable` class's `var` with no value of its own, which its `init` writes (`var collapsed: Bool`,
+ * `self.collapsed = collapsed`): snapshot state from that first write on. The checker holds every `init` to
+ * write it before any read, as Swift does.
+ */
+class BloomInitState<T> {
+  private var state: androidx.compose.runtime.MutableState<T>? = null
+
+  operator fun getValue(owner: Any?, property: kotlin.reflect.KProperty<*>): T =
+    checkNotNull(state) { "${property.name} is read before its init writes it" }.value
+
+  operator fun setValue(owner: Any?, property: kotlin.reflect.KProperty<*>, newValue: T) {
+    val kept = state
+    if (kept == null) state = androidx.compose.runtime.mutableStateOf(newValue) else kept.value = newValue
+  }
+}
+
 /** TS's `Partial<T>` (`T.patch(field: v)`): some of `T`'s fields, by name. */
 data class Partial<T>(val fields: Map<String, Any?> = emptyMap())
 

@@ -807,6 +807,24 @@ class VirtualListRow<T>(val item: T, val index: Long)
  * the face's ascent and descent plus its padding), unless `.leading()` sets it. A set line
  * height is every line's whole height, as React Native draws it.
  */
+/** A text's face, the spec's `fontFamily` (`.font(.display)`): its size stays the `.font` it is written with. */
+enum class TextFace { display, mono, systemMono }
+
+/** The style in [face]: the family marker [BloomFonts.of] draws. */
+fun androidx.compose.ui.text.TextStyle.inFace(face: TextFace): androidx.compose.ui.text.TextStyle = copy(
+  fontFamily = when (face) {
+    TextFace.display -> BloomFonts.displayFace
+    TextFace.mono, TextFace.systemMono -> androidx.compose.ui.text.font.FontFamily.Monospace
+  },
+)
+
+/** `.font("48")`: a size of the spec's scale written as its number, in points. */
+fun fontOfSize(points: Double): androidx.compose.ui.text.TextStyle =
+  androidx.compose.ui.text.TextStyle(fontSize = points.sp)
+
+/** `.leading("48px")`: a line height of the spec's scale written as its number, in points. */
+fun leadingOf(points: Double): androidx.compose.ui.unit.TextUnit = points.sp
+
 @Composable
 internal fun textStyleOf(
   font: androidx.compose.ui.text.TextStyle,
@@ -1162,10 +1180,13 @@ object BloomFonts {
     return load(context).also { loaded = it }
   }
 
-  /** The face [style] is drawn in: Bloom's display face for a display step, Inter for the rest. */
+  /** The face [style] is drawn in: Bloom's display face for a display step, the monospace one it names, Inter for the rest. */
   @Composable
-  fun of(style: androidx.compose.ui.text.TextStyle): androidx.compose.ui.text.font.FontFamily =
-    if (style.fontFamily == displayFace) display() else sans()
+  fun of(style: androidx.compose.ui.text.TextStyle): androidx.compose.ui.text.font.FontFamily = when (style.fontFamily) {
+    displayFace -> display()
+    androidx.compose.ui.text.font.FontFamily.Monospace -> androidx.compose.ui.text.font.FontFamily.Monospace
+    else -> sans()
+  }
 
   /**
    * BlomusModernus, its Regular (400) and Bold (700) cuts as one family, so a weight picks the cut

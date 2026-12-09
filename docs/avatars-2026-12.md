@@ -304,4 +304,7 @@ as the kit's `VectorCharacterAvatar` drew it:
   which the idle carries on where it is. Reduced motion, `.portrait()`, `.paused()`: the settled still, no shake.
 
 Not done: the procedural gaze and blinks of a reference face (the bot forms), whose motion never repeats, are not drawn
-(the authored idle is); the pointer's gaze; the 0.28 s blend between clips; Kotlin still draws only the presets.
+(the authored idle is); the pointer's gaze; the 0.28 s blend between clips. Kotlin draws only the presets: `AgentAvatar` there
+takes the parts and the mood, and a look that is a preset's own (`AgentAvatarPresets.looks`, which `bake.ts` writes) draws that
+preset's frames; another look, eyes spaced their own way and a mood wait for the engine on Kotlin (the box stays empty, the
+character is drawn without its mood).
