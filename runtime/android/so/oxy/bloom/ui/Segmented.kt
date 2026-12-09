@@ -29,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -70,9 +72,18 @@ fun <T> Segmented(
   }
 }
 
-/** One choice of the control it is in: its [label], chosen while the selection holds [value]. */
+/**
+ * One choice of the control it is in: its [label], chosen while the selection holds [value]. [leadingView] is drawn before the label
+ * (the kit's item takes any children: a glyph); [iconOnly] draws it alone, the label then the segment's name for TalkBack.
+ */
 @Composable
-fun <T> Option(value: T, label: String, modifier: Modifier = Modifier) {
+fun <T> Option(
+  value: T,
+  label: String,
+  modifier: Modifier = Modifier,
+  leadingView: (@Composable () -> Unit)? = null,
+  iconOnly: Boolean = false,
+) {
   val scope = LocalSegmented.current ?: return
   val chosen = scope.selection.get() == value
   val fill by animateColorAsState(if (chosen && !scope.plain) Colors.card else Color.Transparent, tween(200), label = "segment")
@@ -82,18 +93,27 @@ fun <T> Option(value: T, label: String, modifier: Modifier = Modifier) {
       .clip(CircleShape)
       .background(fill)
       .selectable(selected = chosen, role = Role.RadioButton) { scope.selection.set(value) }
+      .then(if (iconOnly && leadingView != null) Modifier.semantics { contentDescription = label } else Modifier)
       .padding(horizontal = scope.rung.padding.dp),
     contentAlignment = Alignment.Center,
   ) {
-    BasicText(
-      label,
-      maxLines = 1,
-      style = TextStyle(
-        color = if (chosen) Colors.foreground else Colors.muted,
-        fontSize = scope.rung.font.sp,
-        lineHeight = scope.rung.line.sp,
-        fontWeight = if (chosen) FontWeight.Medium else FontWeight.Normal,
-      ),
-    )
+    val color = if (chosen) Colors.foreground else Colors.muted
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      if (leadingView != null) {
+        CompositionLocalProvider(LocalForeground provides color) { leadingView() }
+      }
+      if (!(iconOnly && leadingView != null)) {
+        BasicText(
+          label,
+          maxLines = 1,
+          style = TextStyle(
+            color = color,
+            fontSize = scope.rung.font.sp,
+            lineHeight = scope.rung.line.sp,
+            fontWeight = if (chosen) FontWeight.Medium else FontWeight.Normal,
+          ),
+        )
+      }
+    }
   }
 }

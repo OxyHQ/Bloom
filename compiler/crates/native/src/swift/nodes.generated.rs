@@ -284,7 +284,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("NoteEditorToolbar", &["size", "disabled"]),
     ("Notification", &["description", "timestamp", "status", "icon", "avatar", "buttons", "dismissible", "onDismiss", "autoDismiss", "introDelay", "liveRole", "labels"]),
     ("OfferingBadge", &["size", "style"]),
-    ("Option", &["description", "disabled", "testID", "leadingView", "tint", "foreground", "id"]),
+    ("Option", &["description", "disabled", "testID", "leadingView", "iconOnly", "tint", "foreground", "id"]),
     ("OptionGroup", &["id"]),
     ("OrderStatusBar", &["style", "tint"]),
     ("OrderStatusTimeline", &["axis", "density"]),

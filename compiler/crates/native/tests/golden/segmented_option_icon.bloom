@@ -1,0 +1,15 @@
+// `Option(value, label).leadingView(Icon(…))`: a segment draws its glyph before its label; `.iconOnly()` draws the glyph alone, the label
+// its name (a file browser's type filter: a folder, a picture, a film).
+
+public struct FileTypeFilter: View {
+  @State private var mode = "all"
+
+  var body: some View {
+    Segmented(
+      $mode,
+      Option("all", "All").leadingView(Icon(.folder)).iconOnly(),
+      Option("photos", "Photos").leadingView(Icon(.image)),
+    )
+    .size(.sm)
+  }
+}

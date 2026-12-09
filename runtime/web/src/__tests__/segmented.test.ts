@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { mount } from '../core';
-import { m$size, m$style, m$tabs } from '../modifiers';
+import { m$iconOnly, m$leadingView, m$size, m$style, m$tabs } from '../modifiers';
 import { $signal } from '../reactive';
 import { Option, Segmented } from '../segmented';
 
@@ -59,4 +59,36 @@ test('the rungs are the kit GEOMETRY: 28 tall with 10 at the sides by default, 4
   expect(css).toContain(
     '.bl-segmented-sm { --bl-seg-h: 24px; --bl-seg-pad: 8px; --bl-seg-font: 13px; --bl-seg-lh: 18px; }',
   );
+});
+
+test('an option draws its leading view before its label, and alone with .iconOnly(), the label then its name', () => {
+  const [mode, setMode] = $signal('all');
+  const app = document.body.appendChild(document.createElement('div'));
+  const glyph = (name: string) => {
+    const g = document.createElement('span');
+    g.className = `glyph-${name}`;
+    return g;
+  };
+  const dispose = mount(
+    () =>
+      Segmented(
+        [mode, setMode] as const,
+        m$iconOnly(m$leadingView(Option('all', 'All'), glyph('folder'))),
+        m$leadingView(Option('photos', 'Photos'), glyph('image')),
+      ),
+    app,
+  );
+  try {
+    const [all, photos] = app.querySelectorAll<HTMLButtonElement>('.bl-segment');
+    expect(all!.querySelector('.bl-segment-leading .glyph-folder')).not.toBeNull();
+    expect(all!.querySelector<HTMLElement>('.bl-segment-label')!.hidden).toBe(true);
+    expect(all!.getAttribute('aria-label')).toBe('All');
+    expect(photos!.querySelector('.bl-segment-leading .glyph-image')).not.toBeNull();
+    expect(photos!.querySelector<HTMLElement>('.bl-segment-label')!.hidden).toBe(false);
+    expect(photos!.textContent).toBe('Photos');
+    expect(photos!.hasAttribute('aria-label')).toBe(false);
+  } finally {
+    dispose();
+    app.remove();
+  }
 });

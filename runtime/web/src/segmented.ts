@@ -10,21 +10,34 @@
 //   text       caption-1  body-2   body     body
 //   control h  24         32       36       44
 
-import { bind, type Child, el } from './core';
+import { bind, type Child, el, insert } from './core';
 import { type BloomElement, own } from './nodes';
 import { $v, onCleanup, type Value } from './reactive';
 
 interface OptionBody {
   value: Value<unknown>;
   label: Value<string>;
+  /** `.leadingView(…)`: what the segment draws before its label (the kit's item takes any children: a glyph). */
+  leading?: Child[];
+  /** `.iconOnly()`: the segment draws its leading view alone, the label its name (an item with a glyph and an `accessibilityLabel`). */
+  iconOnly?: Value<boolean>;
 }
 const options = new WeakMap<BloomElement, OptionBody>();
 
 /** `Option(value, label)`: one choice of a segmented control. Outside one its template paints nothing. */
 export function Option(value: Value<unknown>, label: Value<string>): BloomElement {
   const node: BloomElement = el('template');
-  options.set(node, { value, label });
-  node.$own = { description: () => {} };
+  const body: OptionBody = { value, label };
+  options.set(node, body);
+  node.$own = {
+    description: () => {},
+    leadingView: (...views: Child[]) => {
+      body.leading = views;
+    },
+    iconOnly: (v: Value<boolean> = true) => {
+      body.iconOnly = v;
+    },
+  };
   return node;
 }
 
@@ -56,9 +69,24 @@ export function Segmented<V>(
     const segment = el('button', 'bl-segment') as HTMLButtonElement;
     segment.type = 'button';
     segment.setAttribute('role', 'radio');
+    if (option.leading) {
+      const leading = el('span', 'bl-segment-leading');
+      leading.setAttribute('aria-hidden', 'true');
+      insert(leading, option.leading);
+      segment.appendChild(leading);
+    }
+    const text = el('span', 'bl-segment-label');
+    segment.appendChild(text);
     bind(option.label, (label) => {
-      segment.textContent = label ?? '';
+      text.textContent = label ?? '';
     });
+    if (option.iconOnly !== undefined) {
+      bind(option.iconOnly, (only) => {
+        text.hidden = !!only;
+        if (only) bind(option.label, (label) => segment.setAttribute('aria-label', label ?? ''));
+        else segment.removeAttribute('aria-label');
+      });
+    }
     segment.addEventListener('click', () => {
       if (!segment.disabled) void selection[1]($v(option.value) as V);
     });

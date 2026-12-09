@@ -8293,6 +8293,13 @@ button.bl-heatmap-cell:focus-visible {
   cursor: pointer;
   transition: color 200ms ease;
 }
+.bl-segment-leading {
+  display: inline-flex;
+  align-items: center;
+}
+.bl-segment-label[hidden] {
+  display: none;
+}
 .bl-segment:hover:not(:disabled),
 .bl-segment:is([aria-checked="true"], [aria-selected="true"]) {
   color: var(--foreground);
