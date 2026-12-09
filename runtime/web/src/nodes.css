@@ -2578,9 +2578,17 @@ html.bl-root-chat > body {
   white-space: nowrap;
   max-width: 100%;
   min-width: 0;
-  background: var(--muted);
+  /* The fill its variant and state say: on the pill itself, or as the material's body when it has one (below). */
+  --bl-chip-fill: var(--muted);
+  background: var(--bl-chip-fill);
   color: var(--foreground);
   outline: none;
+}
+/* A filled pill paints through Bloom's material, as the kit's does (`SurfacePaint composite` under every fill that is not clear): the fill is the
+   material's body (`--bl-fill`) and the material draws its rim over it. An outlined, inverted or plain pill has none (`Chip` gives the class). */
+.bl-chip.bl-material {
+  --bl-fill: var(--bl-chip-fill);
+  background: transparent;
 }
 .bl-chip[role="checkbox"] {
   cursor: pointer;
@@ -2632,30 +2640,30 @@ html.bl-root-chat > body {
   --bl-t-text: var(--info-text);
 }
 .bl-chip-subtle.bl-chip-tinted {
-  background: color-mix(in srgb, var(--bl-t) 16%, transparent);
+  --bl-chip-fill: color-mix(in srgb, var(--bl-t) 16%, transparent);
   color: var(--bl-t-text);
 }
 .bl-chip-solid {
-  background: var(--foreground);
+  --bl-chip-fill: var(--foreground);
   color: var(--background);
 }
 .bl-chip-solid.bl-chip-tinted {
-  background: var(--bl-t);
+  --bl-chip-fill: var(--bl-t);
   color: var(--bl-t-on);
 }
 /* `inverted` (`resolveChipPaint`): a hairline on the page at rest, the page's own reading pair turned over once on. */
 .bl-chip-inverted {
-  background: transparent;
+  --bl-chip-fill: transparent;
   border-width: 1px;
   border-color: var(--border);
 }
 .bl-chip.bl-chip-inverted.bl-chip-on {
-  background: var(--foreground);
+  --bl-chip-fill: var(--foreground);
   color: var(--background);
   border-color: var(--foreground);
 }
 .bl-chip-outline {
-  background: transparent;
+  --bl-chip-fill: transparent;
   border-width: 1px;
   border-color: var(--border);
 }
@@ -2664,13 +2672,13 @@ html.bl-root-chat > body {
   color: var(--bl-t-text);
 }
 .bl-chip-plain {
-  background: transparent;
+  --bl-chip-fill: transparent;
 }
 .bl-chip-plain.bl-chip-tinted {
   color: var(--bl-t-text);
 }
 .bl-chip.bl-chip-on {
-  background: var(--bl-t);
+  --bl-chip-fill: var(--bl-t);
   color: var(--bl-t-on);
   border-color: transparent;
 }
@@ -2680,7 +2688,7 @@ html.bl-root-chat > body {
   color: var(--muted-foreground);
 }
 .bl-chip.bl-chip-subtle.bl-chip-on {
-  background: color-mix(in srgb, var(--primary) 16%, transparent);
+  --bl-chip-fill: color-mix(in srgb, var(--primary) 16%, transparent);
   color: var(--primary-text);
 }
 .bl-chip.bl-disabled {

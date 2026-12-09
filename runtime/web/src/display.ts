@@ -118,11 +118,16 @@ export function Badge(content?: Value<unknown>): BloomElement {
  * `.onClose` adds a remove button.
  */
 export function Chip(...children: Child[]): BloomElement {
-  const e: BloomElement = el('div', 'bl-chip');
+  // A filled pill (subtle, the default, or solid) paints through Bloom's material, as the kit's `SurfacePaint composite`; a clear one has none.
+  const e: BloomElement = el('div', 'bl-chip bl-material');
   const label = el('span', 'bl-chip-label');
   insert(label, children);
   e.appendChild(label);
-  const setStyle = variant(e, 'bl-chip-', 'subtle');
+  const setVariant = variant(e, 'bl-chip-', 'subtle');
+  const setStyle = (v: Value<string | null | undefined>) => {
+    setVariant(v);
+    bind(v, (style) => e.classList.toggle('bl-material', style == null || style === 'subtle' || style === 'solid'));
+  };
   const setSize = variant(e, 'bl-chip-', 'md');
   let on = false;
   let toggle: readonly [Value<boolean>, (on: boolean) => unknown] | null = null;
