@@ -18,7 +18,7 @@
 import { bind, el } from './core';
 import { type BloomElement, own } from './nodes';
 import * as tokens from './tokens.generated';
-import { $v, type Value } from './reactive';
+import { $v, type Value, callback } from './reactive';
 
 /** A day of the graph. */
 export interface ActivityHeatmapDay {
@@ -262,7 +262,7 @@ export function ActivityHeatmap(
         redraw();
       }),
     onPressDay: (v: (day: ActivityHeatmapDay) => unknown) => {
-      press = v;
+      press = callback(v);
       redraw();
     },
     colorScale: (v: Value<readonly string[]>) =>

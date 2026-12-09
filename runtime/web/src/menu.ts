@@ -26,7 +26,7 @@ import { bind, type Child, doc, el, insert } from './core';
 import { checkMark, type Floating, openFloating } from './floating';
 import { RiArrowLeftSLine, RiArrowRightSLine } from './glyphs.generated';
 import { Icon, type BloomElement } from './nodes';
-import { $v, onCleanup, type Value } from './reactive';
+import { $v, onCleanup, type Value, callback } from './reactive';
 import { colors } from './tokens.generated';
 
 /** A menu row: what choosing it does, and whether the menu stays open. */
@@ -137,7 +137,7 @@ export function Item(title: Value<string>): BloomElement {
       row.$tag = $v(v);
     },
     onPress: (action: (() => unknown) | null | undefined) => {
-      row.$run = action ?? undefined;
+      row.$run = callback(action);
     },
   });
 }

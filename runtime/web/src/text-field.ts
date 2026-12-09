@@ -24,7 +24,7 @@ import { $env, environmentValues, taker } from './environment';
 import { m$glass } from './modifiers';
 import { RiCloseLine, RiEyeLine, RiEyeOffLine, RiSearchLine } from './glyphs.generated';
 import type { BloomElement } from './nodes';
-import { $signal, $v, effect, type Value } from './reactive';
+import { $signal, $v, callback, effect, type Value } from './reactive';
 import { TEXT_FIELD_WORDS } from './text-field.generated';
 
 /** A text binding `[get, set]`. */
@@ -479,7 +479,7 @@ function field(
     textContentType: () => {},
     submitLabel: (v: Value<string>) => effect(() => input.setAttribute('enterkeyhint', $v(v))),
     onSubmit: (action: (() => unknown) | null | undefined) => {
-      onSubmit = action;
+      onSubmit = callback(action);
     },
     maxLength: (v: Value<number>) =>
       effect(() => {
@@ -556,7 +556,7 @@ function field(
       setActionGlyph(searchToggle, open ? RiCloseLine : RiSearchLine);
     });
     handlers.onClearText = (action: (() => unknown) | null | undefined) => {
-      onClear = action;
+      onClear = callback(action);
     };
   } else {
     Object.assign(handlers, {

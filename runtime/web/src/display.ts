@@ -10,7 +10,7 @@ import { AVATAR_SIZES } from './agent-avatar';
 import { RiCloseLine, RiVerifiedBadgeFill } from './glyphs.generated';
 import { Icon, type BloomElement } from './nodes';
 import { color } from './modifiers';
-import { $v, type Value } from './reactive';
+import { $v, type Value, callback } from './reactive';
 import { applyShapeMask, SHAPE_VIEW_BOX, shapeOutline } from './shapes';
 import * as tokens from './tokens.generated';
 
@@ -165,7 +165,8 @@ export function Chip(...children: Child[]): BloomElement {
         }
       });
     },
-    onClose: (action: () => unknown) => {
+    onClose: (given: () => unknown) => {
+      const action = callback(given) ?? (() => undefined);
       const close = el('button', 'bl-chip-close');
       close.type = 'button';
       close.setAttribute('aria-label', 'Remove');
@@ -620,10 +621,12 @@ export function Image(source: Value<string>, alt?: Value<string | null | undefin
     tint: (v: Value<string>) =>
       bind(v, (t) => e.style.setProperty('--bl-image-tint', t ? `var(--${t})` : '')),
     onLoad: (action: typeof loaded) => {
-      loaded = action;
+      loaded = callback(action);
     },
-    onError: (action: (message: string) => unknown) =>
-      img.addEventListener('error', () => void action('The image could not be loaded.')),
+    onError: (given: (message: string) => unknown) => {
+      const action = callback(given);
+      img.addEventListener('error', () => void action?.('The image could not be loaded.'));
+    },
   });
 }
 

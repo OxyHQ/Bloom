@@ -18,7 +18,7 @@ import {
   openLayer,
   restoreFocus,
 } from './overlay';
-import { $v, context, onCleanup, type Value } from './reactive';
+import { $v, context, onCleanup, type Value, callback } from './reactive';
 
 /** An element a node built, with its own modifiers. */
 export interface BloomElement extends HTMLElement {
@@ -1310,13 +1310,20 @@ export function dialogSurface(
           panel.style.setProperty('--bl-dialog-max-height', `${Math.min(r, 1) * 100}dvh`);
         else panel.style.removeProperty('--bl-dialog-max-height');
       }),
+    // `.scrollable()`: content taller than the dialog scrolls in its body (the body's own `overflow-y: auto`, which a dialog has unless it says
+    // `.scrollable(false)`: then what does not fit is cut at the dialog's edge).
+    scrollable: (v: Value<boolean> = true) =>
+      bind(v, (on) => {
+        if (on === false) body.style.overflowY = 'hidden';
+        else body.style.removeProperty('overflow-y');
+      }),
     dismissOnBackdrop: (v: Value<boolean> = true) =>
       bind(v, (d) => {
         dismissOnBackdrop = d !== false;
         (backdrop as HTMLButtonElement).disabled = !dismissOnBackdrop;
       }),
     onDismissed: (fn: () => unknown) => {
-      onDismissed = fn;
+      onDismissed = callback(fn) ?? null;
     },
     // `DialogContent`'s declarative chrome: the title and the message over the content, the
     // action row under it.

@@ -39,6 +39,7 @@ import {
   root,
   untrack,
   type Value,
+  callback,
 } from './reactive';
 
 /** What a fallback is given: the error, `retry`, and how many retries there were. */
@@ -199,7 +200,7 @@ export function ErrorBoundary(build: () => readonly Child[]): BloomElement {
       fallback = value;
     },
     onError: (handler: ErrorHandler | undefined) => {
-      report = handler;
+      report = callback(handler);
     },
     // A change of the key retries a failed boundary and starts its count over; a healthy one stays as it is.
     resetKey: (key: Value<unknown>) => {

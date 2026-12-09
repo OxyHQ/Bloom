@@ -4,7 +4,7 @@ import { bind, type Child, el, insert, mount, type Node } from './core';
 import { sheetGlassMotion, type GlassIdentity } from './glass-presentation';
 import { $provide, environmentValues, ownCall } from './environment';
 import { type BloomElement, dialogSurface } from './nodes';
-import { $r, $v, context, onCleanup, type Value } from './reactive';
+import { $r, $v, context, onCleanup, type Value, callback } from './reactive';
 
 interface SheetOptions {
   readonly title?: string;
@@ -80,7 +80,7 @@ export function BottomSheet(...children: Child[]): BloomElement {
       body.label = value;
     },
     onDismissAttempt: (allow: () => boolean) => {
-      body.onDismissAttempt = allow;
+      body.onDismissAttempt = callback(allow);
     },
   };
   return node;
@@ -150,9 +150,7 @@ export function m$sheet(
         else root.style.setProperty('--bl-sheet-max-width', `${value}px`);
       });
       // `.bleed()`: the content runs to the panel's edges (and under the safe area), as a camera or a map does.
-      bind(descriptor.bleed ?? false, (value) =>
-        root.classList.toggle('bl-sheet-bleed', !!value),
-      );
+      bind(descriptor.bleed ?? false, (value) => root.classList.toggle('bl-sheet-bleed', !!value));
       bind(descriptor.scrollable ?? true, (value) =>
         root.classList.toggle('bl-sheet-own-scroll', !value),
       );

@@ -30,7 +30,7 @@
 import { bind, type Child, el, insert } from './core';
 import { RiSearchLine } from './glyphs.generated';
 import { dialogSurface, Icon, type BloomElement } from './nodes';
-import { $v, onCleanup, type Value } from './reactive';
+import { $v, onCleanup, type Value, callback } from './reactive';
 
 /** What the palette says that is its own (`COMMAND_MESSAGES`): the English words, which a catalog by language replaces. */
 const WORDS = {
@@ -122,7 +122,7 @@ export function CommandItem(label: Value<string>): BloomElement {
         element.classList.toggle('bl-command-disabled', !!d);
       }),
     onPress: (action: (() => unknown) | null | undefined) => {
-      item.action = action ?? undefined;
+      item.action = callback(action);
     },
     didAddPress: () => {},
   } as BloomElement['$own'];

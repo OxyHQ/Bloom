@@ -180,6 +180,19 @@ export function isGetter<T>(value: Value<T>): value is Getter<T> {
   return typeof value === 'function' && (value as { $r?: true }).$r === true;
 }
 
+/**
+ * A callback a node keeps (`.onEndReached`, `.onSubmit`, `.onDismissed`…): the compiler hands a handler that reads state as a getter of it
+ * (`$r(() => props.onEnd)`), so the function called is the one the getter gives when it is called, never the getter itself (which would only
+ * return the function). A plain function, or `none`, is kept as it is.
+ */
+export function callback<F extends (...args: never[]) => unknown>(
+  fn: F | null | undefined,
+): F | undefined {
+  if (fn == null || !isGetter(fn)) return fn ?? undefined;
+  const get = fn as unknown as () => F | null | undefined;
+  return ((...args: Parameters<F>) => untrack(get)?.(...args)) as F;
+}
+
 /** `value` now: a getter's value (read in the computation around it), or the value itself. */
 export function $v<T>(value: Value<T>): T {
   return isGetter(value) ? value() : value;

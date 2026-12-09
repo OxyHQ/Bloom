@@ -16,6 +16,7 @@ import {
   onCleanup,
   untrack,
   type Value,
+  callback,
 } from './reactive';
 
 /** What a row closure is given: its item and its place in the list. */
@@ -196,9 +197,9 @@ export function VirtualList<T>(
       key = k;
     },
     estimatedItemSize: (v: Value<number>) => e.style.setProperty('--bl-vlist-item', `${$v(v)}px`),
-    onEndReached: (action: () => unknown) => {
+    onEndReached: (action: (() => unknown) | null | undefined) => {
       const first = reached === undefined;
-      reached = action;
+      reached = callback(action);
       if (first) watchEnd();
     },
     contentMargins: (v: Value<string | number>) => {

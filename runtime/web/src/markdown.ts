@@ -19,7 +19,7 @@ import {
 } from './markdown-parser.generated.js';
 import type { BloomElement } from './nodes';
 import { Icon } from './nodes';
-import { $v, type Value } from './reactive';
+import { $v, type Value, callback } from './reactive';
 import { COMMON_WORDS } from './text-field.generated';
 
 const BULLETS = ['•', '◦', '▪'];
@@ -247,7 +247,8 @@ export function InlineMarkdown(source: Value<string>): BloomElement {
         render();
       }),
     onLinkPress: (action: (url: string) => unknown) => {
-      open = (url) => void action(url);
+      const run = callback(action);
+      open = (url) => void run?.(url);
       render();
     },
   };
@@ -298,7 +299,8 @@ export function Markdown(source: Value<string>): BloomElement {
         render();
       }),
     onLinkPress: (action: (url: string) => unknown) => {
-      open = (url) => void action(url);
+      const run = callback(action);
+      open = (url) => void run?.(url);
       drawn = [];
       render();
     },

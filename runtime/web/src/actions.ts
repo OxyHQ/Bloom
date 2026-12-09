@@ -8,7 +8,7 @@
 import { bind, type Child, el, insert } from './core';
 import { Icon, type BloomElement } from './nodes';
 import { spinnerGlyph } from './spinner';
-import { $r, $signal, $v, effect, type Value } from './reactive';
+import { $r, $signal, $v, effect, type Value, callback } from './reactive';
 
 function own(e: BloomElement, handlers: Record<string, (...args: never[]) => void>): BloomElement {
   e.$own = { ...e.$own, ...handlers };
@@ -145,7 +145,14 @@ export function Action(
     const text = shown ? (bar?.$format ?? String)(n!) : null;
     countText.hidden = !shown;
     const pressed = press;
-    if (pressed !== null && rolls && text !== null && pressed.label !== null && pressed.label !== text && !reducedMotion()) {
+    if (
+      pressed !== null &&
+      rolls &&
+      text !== null &&
+      pressed.label !== null &&
+      pressed.label !== text &&
+      !reducedMotion()
+    ) {
       press = null;
       roll(pressed.label, text, (n ?? 0) > (pressed.count ?? 0));
     } else if (text !== drawn) {
@@ -199,8 +206,8 @@ export function Action(
         for (const c of [...e.classList]) if (c.startsWith('bl-tone-')) e.classList.remove(c);
         e.classList.add(`bl-tone-${tone}`);
       }),
-    onPress: (action: Value<(() => unknown) | null | undefined>) => {
-      handler = $v(action);
+    onPress: (action: (() => unknown) | null | undefined) => {
+      handler = callback(action);
     },
   });
 }

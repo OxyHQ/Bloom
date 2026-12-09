@@ -5,7 +5,7 @@
 
 import { bind, type Child, el, insert } from './core';
 import type { BloomElement } from './nodes';
-import type { Value } from './reactive';
+import { callback, type Value } from './reactive';
 
 /** Pointer travel (px) before a press becomes a drag, so a click still reaches the chip. */
 export const SORTABLE_DRAG_THRESHOLD = 6;
@@ -215,10 +215,10 @@ export function SortableChipRow(...chips: Child[]): BloomElement {
 
   return own(e, {
     onReorder: (action: (keys: string[]) => unknown) => {
-      onReorder = action;
+      onReorder = callback(action) ?? null;
     },
     onDragChange: (action: (dragging: boolean) => unknown) => {
-      onDragChange = action;
+      onDragChange = callback(action) ?? null;
     },
     trailing: (...children: Child[]) => {
       end.replaceChildren();

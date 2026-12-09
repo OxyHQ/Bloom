@@ -7,7 +7,7 @@ import { bind, doc, el } from './core';
 import { AVATAR_SIZES, Face } from './agent-avatar';
 import { RiCheckLine } from './glyphs.generated';
 import type { BloomElement } from './nodes';
-import type { Value } from './reactive';
+import { callback, type Value } from './reactive';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const VIEWBOX = '52 70 216 216';
@@ -126,7 +126,7 @@ export function AgentAvatarSelection(
         draw();
       }),
     onToggle: (fn: ((selected: boolean) => void) | undefined) => {
-      toggle = fn;
+      toggle = callback(fn);
     },
   };
   face.setSize(36);

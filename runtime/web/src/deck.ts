@@ -14,7 +14,7 @@
 import { bind, el, type Child, insert } from './core';
 import { Card } from './display';
 import type { BloomElement } from './nodes';
-import { $r, $v, onCleanup, type Value } from './reactive';
+import { $r, $v, onCleanup, type Value, callback } from './reactive';
 
 const prefersReducedMotion = (): boolean =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -356,7 +356,7 @@ export function DeckSeparator(): BloomElement {
         },
       ),
     onResize: (handler: (width: number) => void) => {
-      commit = handler;
+      commit = callback(handler) ?? commit;
     },
     label: (v: Value<string | null | undefined>) =>
       bind(v, (l) =>
@@ -571,7 +571,7 @@ export function DeckHandle(): BloomElement {
         e.title = `Reorder ${name}`;
       }),
     onMove: (handler: (index: number) => void) => {
-      move = handler;
+      move = callback(handler) ?? move;
     },
   };
   return e;
@@ -765,7 +765,7 @@ export function DeckPartSeparator(): BloomElement {
   e.$own = {
     ...e.$own,
     onResizePair: (handler: (before: number, after: number) => void) => {
-      commit = handler;
+      commit = callback(handler) ?? commit;
     },
     label: (v: Value<string | null | undefined>) =>
       bind(v, (l) =>

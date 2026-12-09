@@ -4,7 +4,7 @@ import { bind, el, insert, presence, type Child, type Node, type Presence } from
 import { $env, environmentValues, ownCall } from './environment';
 import { RiArrowLeftLine, RiCloseLine } from './glyphs.generated';
 import { Button, Icon, type BloomElement } from './nodes';
-import { $v, context, isGetter, onCleanup, untrack, type Value } from './reactive';
+import { $v, context, isGetter, onCleanup, untrack, type Value, callback } from './reactive';
 
 // Chrome is outside the scroller. Its size is published only where CSS cannot know it: a bottom toolbar (a composer grows with its text, a banner with its lines) and a
 // toolbar that is the app's own view (`presentation(.content)`). A top toolbar's row is exactly one row (`nodes.css`: `--bl-reading-top` is the token), so nothing is measured.
@@ -256,7 +256,8 @@ export function TopToolbar(title?: Child): BloomElement {
         backLabel = value ?? 'Back';
         back?.setAttribute('aria-label', backLabel);
       }),
-    onBack: (action: (() => void) | undefined) => {
+    onBack: (given: (() => void) | undefined) => {
+      const action = callback(given);
       back?.remove();
       back = undefined;
       if (!action) return;
