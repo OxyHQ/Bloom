@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! bloom new <name> [--template app|module|package-app|package-module]
-//! bloom check [--tsc] [--project <dir>] [--allow-ts-imports] [--jobs N] [paths…]
+//! bloom check [--platform web,android,ios] [--tsc] [--project <dir>] [--allow-ts-imports] [--jobs N] [paths…]
 //! bloom fmt [--check] [--fix | --fix-only] [--jobs N] [paths…]
 //! bloom build web|android|ios [--release] [--store] [--generate]
 //! bloom run web|android|ios [--release] [--device <serial>]
@@ -48,6 +48,7 @@ mod migrate;
 mod navigation;
 mod parallel;
 mod platform;
+mod platforms;
 mod project;
 mod qr;
 mod routes;
@@ -67,7 +68,7 @@ use std::process::ExitCode;
 
 const USAGE: &str = "usage:
   bloom new <name> [--template app|module|package-app|package-module]
-  bloom check [--tsc] [--project <dir>] [--allow-ts-imports] [--jobs N] [paths…]
+  bloom check [--platform web,android,ios] [--tsc] [--project <dir>] [--allow-ts-imports] [--jobs N] [paths…]
   bloom fmt [--check] [--fix | --fix-only] [--jobs N] [paths…]
   bloom build web|android|ios [--release] [--store] [--generate] [--view Module/View] [--base /path/]
   bloom run web|android|ios [--release] [--device <serial>]
@@ -103,6 +104,9 @@ struct Args {
     dev: bool,
     /// `bloomc build <dir> --platform web`: what `#if os(…)` tests.
     platform: Option<bloom_lang::Platform>,
+    /// `check --platform web,android`: the platforms the package is held to (every `--platform`
+    /// given, each a list); none, the manifest's.
+    platforms: Vec<&'static str>,
     /// `build web --view Module/View`: the view the page mounts.
     view: Option<String>,
     /// `build web --base /path/`: where the page is served from.
@@ -181,11 +185,16 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
                 };
             }
             "--platform" => {
-                let name = value(&mut raw, "--platform", "web, android or ios")?;
-                args.platform = Some(
-                    bloom_lang::Platform::from_host(&name)
-                        .ok_or(format!("--platform {name}: not web, android or ios"))?,
-                );
+                let names = value(&mut raw, "--platform", "web, android or ios")?;
+                for name in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+                    let platform = bloom_lang::Platform::from_host(name)
+                        .ok_or(format!("--platform {name}: not web, android or ios"))?;
+                    args.platform = Some(platform);
+                    let host = ["web", "android", "ios"].into_iter().find(|h| *h == name).expect("a host");
+                    if !args.platforms.contains(&host) {
+                        args.platforms.push(host);
+                    }
+                }
             }
             // The DOM is the web's one renderer and the standalone application the native platforms'
             // one build: `--renderer dom` and `--target native` name them, for scripts that still do.
@@ -360,8 +369,12 @@ fn run_package(platform: &str, args: &Args, check: &project::CheckOptions) -> Re
 }
 
 fn run(args: &Args, jobs: usize) -> Result<bool, String> {
-    let check_options =
-        project::CheckOptions { jobs, tsc: args.tsc, allow_ts_imports: args.allow_ts_imports };
+    let check_options = project::CheckOptions {
+        jobs,
+        tsc: args.tsc,
+        allow_ts_imports: args.allow_ts_imports,
+        platforms: args.platforms.clone(),
+    };
     match args.command.as_str() {
         "new" => scaffold::new(&one(args, "a package name")?, args.template.as_deref().unwrap_or("app")),
         "check" => match project::find(&args.paths)? {

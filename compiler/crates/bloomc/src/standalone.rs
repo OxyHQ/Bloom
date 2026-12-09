@@ -14,15 +14,24 @@ fn io(error: std::io::Error) -> String {
     error.to_string()
 }
 
-fn diagnostics(problems: Vec<Problem>) -> String {
-    problems
-        .into_iter()
-        .map(|p| p.render(fs::read_to_string(&p.file).ok().as_deref()))
-        .collect::<Vec<_>>()
-        .join("\n")
+fn diagnostics(problems: Vec<Problem>) -> Vec<String> {
+    problems.into_iter().map(|p| p.render(fs::read_to_string(&p.file).ok().as_deref())).collect()
 }
 
-fn emit(package: &Package, platform: &str, output: &Path, dev: bool) -> Result<(), String> {
+/// The package's `.app` targets, by name.
+pub(crate) fn app_targets(package: &Package) -> Vec<String> {
+    package.manifest.targets.iter().filter(|t| t.kind == TargetKind::App).map(|t| t.name.clone()).collect()
+}
+
+/// A native build's program and its sources: what `platform` (`android`, `ios`) emits for the
+/// modules `only` names and those they import (every module of the package when `None`). An
+/// error is each construct the backend does not draw (or each check error), rendered: what
+/// `bloom build android|ios` stops on and `bloom check` reports.
+pub(crate) fn native_sources(
+    package: &Package,
+    platform: &str,
+    only: Option<&[String]>,
+) -> Result<(bloom_native::Program, Target, u32, Vec<bloom_native::Emitted>), Vec<String>> {
     let (target, minimum) = package
         .manifest
         .platforms
@@ -32,14 +41,19 @@ fn emit(package: &Package, platform: &str, output: &Path, dev: bool) -> Result<(
             ("ios", Platform::Ios(minimum)) => Some((Target::SwiftUI, *minimum)),
             _ => None,
         })
-        .ok_or_else(|| format!("Package.bloom does not list {platform} in platforms:"))?;
-    let apps = package
-        .manifest
-        .targets
-        .iter()
-        .filter(|t| t.kind == TargetKind::App)
-        .map(|t| t.name.clone())
-        .collect::<Vec<_>>();
+        .ok_or_else(|| vec![format!("the manifest does not list {platform} in its platforms")])?;
+    // The Compose runtime bridges JSONValue, URL and Duration through the
+    // compiled standard library. SwiftUI supplies these in its Swift package.
+    let std_modules: &[&str] = if target == Target::KotlinCompose { &["JSON"] } else { &[] };
+    let mut program = bloom_native::load_modules_for_target(&package.root, std_modules, only, target)
+        .map_err(diagnostics)?;
+    program.islands.clear();
+    let files = bloom_native::emit(&program, target).map_err(diagnostics)?;
+    Ok((program, target, minimum, files))
+}
+
+fn emit(package: &Package, platform: &str, output: &Path, dev: bool) -> Result<(), String> {
+    let apps = app_targets(package);
     if apps.len() != 1 {
         return Err(format!(
             "building an application requires one .app target; Package.bloom declares {}",
@@ -47,13 +61,8 @@ fn emit(package: &Package, platform: &str, output: &Path, dev: bool) -> Result<(
         ));
     }
     crate::platform::entry(package)?;
-    // The Compose runtime bridges JSONValue, URL and Duration through the
-    // compiled standard library. SwiftUI supplies these in its Swift package.
-    let std_modules: &[&str] = if target == Target::KotlinCompose { &["JSON"] } else { &[] };
-    let mut program = bloom_native::load_modules_for_target(&package.root, std_modules, Some(&apps), target)
-        .map_err(diagnostics)?;
-    program.islands.clear();
-    let files = bloom_native::emit(&program, target).map_err(diagnostics)?;
+    let (program, target, minimum, files) =
+        native_sources(package, platform, Some(&apps)).map_err(|problems| problems.join("\n"))?;
     let id = application_id(package);
     match target {
         Target::SwiftUI => {

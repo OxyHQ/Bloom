@@ -34,6 +34,9 @@ pub struct CheckOptions {
     pub jobs: usize,
     pub tsc: bool,
     pub allow_ts_imports: bool,
+    /// The platforms `bloom check` holds the package to (`--platform`: `web`, `android`, `ios`):
+    /// what each one's renderer or backend draws. Empty: every platform the manifest lists.
+    pub platforms: Vec<&'static str>,
 }
 
 impl Package {
@@ -234,13 +237,23 @@ pub struct Checked {
     pub ok: bool,
     /// Target index → (file, emitted TS) for the files compiled this run.
     pub emitted: BTreeMap<usize, Vec<(PathBuf, String)>>,
+    /// Each file's key (its text, its module's interfaces, its dependencies'): the platform
+    /// checks key their own results on it.
+    pub keys: BTreeMap<PathBuf, u128>,
 }
 
-/// Checks every module of the package; false when one has an error.
+/// Checks every module of the package, then holds it to each platform it builds for (what the
+/// DOM renderer, the Compose backend and the SwiftUI backend draw); false when one has an error.
 pub fn check(package: &Package, options: &CheckOptions) -> Result<bool, String> {
     let checked = check_modules(package, options, false)?;
-    if !checked.ok || !options.tsc {
-        return Ok(checked.ok);
+    if !checked.ok {
+        return Ok(false);
+    }
+    if !crate::platforms::check(package, options, &checked.keys)? {
+        return Ok(false);
+    }
+    if !options.tsc {
+        return Ok(true);
     }
     crate::bind::check_tsc(package, options)
 }
@@ -390,7 +403,8 @@ pub fn check_modules(package: &Package, options: &CheckOptions, force: bool) -> 
         plural(warnings, "warning"),
         started.elapsed().as_millis()
     );
-    Ok(Checked { ok: errors == 0, emitted })
+    let keys = entries.iter().map(|(path, entry)| (path.clone(), entry.key)).collect();
+    Ok(Checked { ok: errors == 0, emitted, keys })
 }
 
 #[cfg(test)]
@@ -422,7 +436,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         copy(&example, &root);
         let package = Package::load(&root).unwrap();
-        let options = CheckOptions { jobs: 2, tsc: false, allow_ts_imports: false };
+        let options = CheckOptions { jobs: 2, tsc: false, allow_ts_imports: false, platforms: Vec::new() };
         let first = check_modules(&package, &options, false).unwrap();
         assert!(first.ok);
         assert_eq!(first.emitted.len(), package.manifest.targets.len());
@@ -439,7 +453,7 @@ mod tests {
 
     /// The files `check_modules` rechecked, by name (the check must be clean).
     fn rechecked(package: &Package) -> Vec<String> {
-        let options = CheckOptions { jobs: 2, tsc: false, allow_ts_imports: false };
+        let options = CheckOptions { jobs: 2, tsc: false, allow_ts_imports: false, platforms: Vec::new() };
         let checked = check_modules(package, &options, false).unwrap();
         assert!(checked.ok);
         let mut names: Vec<String> = checked

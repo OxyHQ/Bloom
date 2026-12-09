@@ -152,6 +152,26 @@ its `public` ones for other modules. So an edit inside a function body, a commen
 a private item rechecks that file only; a changed `internal` signature also rechecks
 its module's other files, and a changed `public` one the importing modules' files too.
 
+### Each platform's check
+
+A file that type-checks may still use what a platform cannot draw. Once the modules check,
+`bloom check` holds the package to every platform its manifest lists (an app's `platforms`, a
+library's, all three when it lists none), or to those `--platform web,android,ios` names (a
+platform the manifest does not list is an error):
+
+- **web**: every file as the DOM build compiles it (its `.web.bloom` alternative where it has one)
+  under the web's conditions, so B0960 (what the DOM renderer does not draw yet) and B0961 (what
+  needs React) come out here, not first in `bloom test`, `bloom build web` or `bloom dev web`.
+  Each file's result is cached under its check key; a failed file is compiled again each time.
+- **android**, **ios**: the program `bloom build android|ios` emits (the `.app` target's modules, a
+  library's every module) through the Compose or SwiftUI backend, without Gradle or Xcode; each
+  construct the backend does not cover is reported. The result is cached under the compiler and
+  the text of every `.bloom` file and manifest of the package and its `path:` dependencies.
+
+The platforms run at the same time and report in the order web, android, ios, each with a line
+(`bloom: web: compiled 3 of 120 files for the DOM renderer (117 unchanged since the last check) (0
+errors) in 412 ms`, `bloom: android: the Compose backend draws the package in 15210 ms`).
+
 ## Package.bloom
 
 The manifest is a declarative subset of Bloom: literals, arrays and calls of
@@ -344,7 +364,7 @@ so build a library of view-free modules.
 |---|---|
 | `bloom new <Name> [--template app\|module]` | a package with `bloom.json`, `app/`, `lib/` (a test beside its module) and a `.gitignore` |
 | `bloom init --adopt` | an existing Expo app becomes a package: `Package.bloom` and its native config's override layer (below) |
-| `bloom check [--tsc] [--allow-ts-imports] [paths…]` | the manifest and every module; with `--tsc`, also runs `tsc` over the binding modules' emitted TS |
+| `bloom check [--platform web,android,ios] [--tsc] [--allow-ts-imports] [paths…]` | the manifest and every module, then what each platform it builds for draws ([each platform's check](#each-platforms-check)); with `--tsc`, also runs `tsc` over the binding modules' emitted TS |
 | `bloom fmt [--check] [paths…]` | formats the package's files |
 | `bloom lsp` | the language server, module-aware: diagnostics with their fix-its as quick fixes, hover types, go to definition (in Bloom and TS files), references and rename in the file (an exported item is renamed where its importers can be read: not yet), completion, signature help (a call's parameters, labels and all), formatting |
 | `bloom build web\|android\|ios` | Compiles a standalone app for that platform. Use `--generate` for the native project and `--release` for a release build. |
