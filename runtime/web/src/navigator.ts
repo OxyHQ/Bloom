@@ -1238,6 +1238,35 @@ export function navigationTabContent<R>(route: R, content: (route: R) => Node): 
   };
 
   /** The tab leaving is out of sight now: the one asked for is shown, at its place, and comes in. */
+  /**
+   * How each kept tab had the views every tab shares (their attributes: a list pins its strip with one, `data-sticky`), to give them back as they were: the
+   * list of a tab shown since may have changed them, or taken them back as its rows went.
+   */
+  const looks = new WeakMap<Kept, Map<Element, (readonly [string, string])[]>>();
+  /** The largest of the shared views in `box`. */
+  const sharedIn = (box: Element): Element[] =>
+    [...box.querySelectorAll('*')].filter(
+      (part) => isShared(part) && !(part.parentElement && isShared(part.parentElement)),
+    );
+  const remember = (page: Kept, parts: readonly Element[]) => {
+    const held = new Map<Element, (readonly [string, string])[]>();
+    for (const part of parts)
+      held.set(
+        part,
+        [...part.attributes].map((a) => [a.name, a.value] as const),
+      );
+    looks.set(page, held);
+  };
+  const giveBack = (page: Kept) => {
+    for (const [part, attributes] of looks.get(page) ?? []) {
+      if (!page.box.contains(part)) continue;
+      for (const { name } of [...part.attributes])
+        if (!attributes.some(([held]) => held === name)) part.removeAttribute(name);
+      for (const [name, value] of attributes)
+        if (part.getAttribute(name) !== value) part.setAttribute(name, value);
+    }
+  };
+
   const swap = (side: number) => {
     const next = wanted;
     const leaving = current;
@@ -1249,6 +1278,7 @@ export function navigationTabContent<R>(route: R, content: (route: R) => Node): 
     const docked = dock !== undefined && top >= dock - 1;
     tops.set(leaving.path, top);
     const before = new WeakSet<Element>(leaving.page.box.querySelectorAll('*'));
+    if (shared) remember(leaving.page, sharedIn(leaving.page.box));
     leaving.page.cover();
     const page = drawn(next.path, next.tab);
     current = { path: next.path, page };
@@ -1259,7 +1289,12 @@ export function navigationTabContent<R>(route: R, content: (route: R) => Node): 
         taken.add(part);
         for (const inner of part.querySelectorAll('*')) taken.add(inner);
       }
+    const learned = shared === undefined;
     shared = taken;
+    // The first move shows which views are shared: the tab before had them as they are now.
+    if (learned) remember(leaving.page, sharedIn(page.box));
+    // A kept tab has the shared views back as it had them.
+    giveBack(page);
     // Under a pinned strip the tab opens at the strip, or where it was left below it; with the head in sight nothing moves.
     if (docked) {
       const at = dockAt(page.box, scroller) ?? dock;

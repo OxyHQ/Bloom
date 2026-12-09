@@ -178,7 +178,8 @@ export function VirtualList<T>(
       const unmark = watchDock(slot);
       onCleanup(() => {
         unmark();
-        content?.removeAttribute('data-sticky');
+        // A content another list holds now (a strip a screen hands to each of its kept tabs) is that list's to pin: it keeps its mark.
+        if (content?.parentElement === slot) content.removeAttribute('data-sticky');
         slot.removeAttribute('data-pinned');
       });
     });
