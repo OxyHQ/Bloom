@@ -1081,7 +1081,7 @@ fun TopToolbar(
         }
       }
       val trailingControls: @Composable () -> Unit = {
-        Row(horizontalArrangement = Arrangement.spacedBy(m.topToolbarGap), verticalAlignment = Alignment.CenterVertically) {
+        TrailingToolbarItems(m.topToolbarGap) {
           if (!searching) toolbar?.invoke()
           if (search != null) CompositionLocalProvider(LocalTopToolbarSearch provides expanded) { search() }
           // A toolbar drawn in a sheet is the sheet's chrome: it ends with the sheet's close (`LocalSheetDismiss`, `Sheets.kt`).
@@ -1119,6 +1119,39 @@ fun TopToolbar(
           ) { titleBlock() }
           if (hasTrailing) trailingControls()
         }
+      }
+    }
+  }
+}
+
+/**
+ * The trailing controls in a row that never runs past its room (the DOM's `onToolbarRoom`): measured from the trailing edge, the last
+ * first, each given what the ones after it leave, so the controls at the edge (a bell, a close) keep their size and one before them that
+ * grows (Ask Alia reading a suggestion) takes at most the room left and narrows inside it, never over the title or the leading side.
+ */
+@Composable
+private fun TrailingToolbarItems(gap: Dp, content: @Composable () -> Unit) {
+  Layout(content) { measurables, constraints ->
+    val space = gap.roundToPx()
+    val bounded = constraints.maxWidth != androidx.compose.ui.unit.Constraints.Infinity
+    var room = constraints.maxWidth
+    val placeables = arrayOfNulls<androidx.compose.ui.layout.Placeable>(measurables.size)
+    for (i in measurables.indices.reversed()) {
+      val max = if (bounded) room.coerceAtLeast(0) else androidx.compose.ui.unit.Constraints.Infinity
+      val placeable = measurables[i].measure(constraints.copy(minWidth = 0, maxWidth = max))
+      placeables[i] = placeable
+      if (bounded) room -= placeable.width + if (i > 0) space else 0
+    }
+    val shown = placeables.filterNotNull()
+    val width = (shown.sumOf { it.width } + space * (shown.size - 1).coerceAtLeast(0))
+      .let { if (bounded) it.coerceAtMost(constraints.maxWidth) else it }
+      .coerceAtLeast(constraints.minWidth)
+    val height = (shown.maxOfOrNull { it.height } ?: 0).coerceIn(constraints.minHeight, constraints.maxHeight)
+    layout(width, height) {
+      var x = 0
+      for (p in shown) {
+        p.placeRelative(x, (height - p.height) / 2)
+        x += p.width + space
       }
     }
   }

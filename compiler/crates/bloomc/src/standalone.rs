@@ -204,7 +204,14 @@ fn android(package: &Package, dir: &Path, dist: &Path, mode: &Mode) -> Result<Pa
         });
     }
     let variant = if release { "release" } else { "debug" };
-    invoke(&[if release { ":app:assembleRelease" } else { ":app:assembleDebug" }])?;
+    if release {
+        invoke(&[":app:assembleRelease"])?;
+    } else if mode.dev {
+        invoke(&[":app:assembleDebug"])?;
+    } else {
+        // A development build to try (`bloom build android`, `bloom run android`): not debuggable, so it runs at the speed it will ship at.
+        invoke(&[":app:assembleDebug", "-PbloomDebuggable=false"])?;
+    }
     let from = dir.join(format!("app/build/outputs/apk/{variant}/app-{variant}.apk"));
     let to = dist.join(format!("{}.apk", package.manifest.name));
     fs::copy(&from, &to).map_err(|e| format!("{}: {e}", from.display()))?;

@@ -6724,8 +6724,17 @@ impl<'a> Emitter<'a> {
             ));
         }
         if chain.name == "BottomSheet" && !self.decls.views.contains_key(chain.name) {
-            // A BottomSheet describes content for its presenting view's .sheet modifier.
-            return Some(String::new());
+            // A BottomSheet describes content for its presenting view's `.sheet`, which reads it there. One a helper builds
+            // (`func accountSheet(_ content: View) -> View { BottomSheet { content }.bleed() }`, given to `.sheet` as
+            // `{ accountSheet(…) }`) is reached here, inside the sheet the `.sheet` already presents: its content is drawn.
+            let mut out = String::new();
+            for a in chain.call.args.iter().filter(|a| a.label.is_none()) {
+                out.push_str(&self.view_stmt(&a.value, indent, outer));
+            }
+            if let Some(content) = &chain.call.trailing {
+                out.push_str(&self.view_block(&content.body, indent, outer));
+            }
+            return Some(out);
         }
         for call in &chain.variants {
             self.untyped_variant(call, false);
@@ -13400,7 +13409,15 @@ impl<'a> Emitter<'a> {
                 // `min`, `max`, `abs`, `round`, `floor`, `ceil`: JavaScript's `Math`, which rounds
                 // half toward +infinity; an `Int` result is a `Long`.
                 if let Some(bloom_lang::backend::CallRes::Math(name)) = self.file.checked.calls.get(&_e.id) {
-                    let args = self.args_by(None, call);
+                    let mut args = self.args_by(None, call);
+                    // `max(0, position)` of a `Double`: Kotlin's `maxOf` takes no `Long` beside a `Double`, so an `Int` argument is widened.
+                    if matches!(*name, "min" | "max") && matches!(self.ty_of(_e), Some(Ty::Float)) {
+                        for (text, arg) in args.iter_mut().zip(&call.args) {
+                            if matches!(self.ty_of(&arg.value), Some(Ty::Int)) {
+                                *text = format!("({text}).toDouble()");
+                            }
+                        }
+                    }
                     let a = args.join(", ");
                     let int = matches!(self.ty_of(_e), Some(Ty::Int));
                     let text = match *name {

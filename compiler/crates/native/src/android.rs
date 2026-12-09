@@ -1168,6 +1168,9 @@ val bloomSplitApks = providers.gradleProperty("bloomAbiSplits").orNull == "true"
     // so both install on one device and a development build never replaces the store's.
     debug {{
       applicationIdSuffix = ".dev"
+      // `bloom build android` and `bloom run android` hand an app to try at full speed (`-PbloomDebuggable=false`: ART compiles it as
+      // it would the store's, Compose runs without the debugger's checks); `bloom dev android` keeps it debuggable (`run-as`).
+      isDebuggable = (findProperty("bloomDebuggable") as String?)?.toBoolean() ?: true
     }}
     release {{
       isMinifyEnabled = true
