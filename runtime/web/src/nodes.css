@@ -57,7 +57,7 @@
    its padding and border); a part inside it rounds by the difference, so nested shapes keep one curve. ONE rule for every component's inner part (a
    segmented control's tab, a switch's thumb, a menu's item) and for a view's own `.corner(.concentric)`, which takes the same shapes (`concentric.ts`). */
 .bl-concentric,
-.bl-tabs-filled > .bl-tabs-scroll > .bl-tabitem,
+.bl-tabs-filled > .bl-tabs-scroll > .bl-tabs-row > .bl-tabitem,
 .bl-switch-thumb,
 .bl-menu-item {
   border-radius: max(0px, calc(var(--bl-shape-radius, 0px) - var(--bl-shape-inset, 0px)));
@@ -4483,7 +4483,7 @@ html.bl-root-chat > body {
 }
 
 /*needs:bl-tabs*/
-/* Tabs (`Tabs.kt`): a row of tabs, the chosen one marked by an underline, a pill or a fill. A row wider than its room scrolls along itself, with no bar
+/* Tabs (`Tabs.kt`): a row of tabs, the chosen one marked by an indicator, a pill or a fill. A row wider than its room scrolls along itself, with no bar
    and the ends faded where there is more to see (a scroll-driven animation: the fade is the scroll's own, nothing is measured); the chosen tab is
    brought into view when it changes (`app-nodes.ts`). */
 @property --bl-tabs-fade-start {
@@ -4524,11 +4524,14 @@ html.bl-root-chat > body {
   max-width: 100%;
   box-sizing: border-box;
 }
+/* The box that scrolls holds one cell: the row of tabs and, over its foot, the indicator (`app-nodes.ts`), so both scroll with the tabs and neither takes
+   room from the other. The cell is the strip's width, or the tabs' when they need more (then the box scrolls), and the strip's height. */
 .bl-tabs-scroll {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: minmax(100%, max-content);
+  grid-template-rows: minmax(0, 1fr);
   min-width: 0;
+  position: relative;
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
@@ -4553,8 +4556,34 @@ html.bl-root-chat > body {
 .bl-tabs-scroll::-webkit-scrollbar {
   display: none;
 }
-.bl-tabs-full > .bl-tabs-scroll > .bl-tabitem {
+.bl-tabs-row,
+.bl-tabs-indicator {
+  grid-area: 1 / 1;
+}
+.bl-tabs-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.bl-tabs-full > .bl-tabs-scroll > .bl-tabs-row > .bl-tabitem {
   flex: 1 1 0;
+}
+/* The underline style's indicator: 3 high on the strip's baseline, its top corners rounded and its foot flat, as wide as the strip says (half the chosen
+   tab's label) and moved under that tab by a transform, from the row's left edge (`app-nodes.ts` measures the tab and slides it there). */
+.bl-tabs-indicator {
+  display: none;
+}
+.bl-tabs-underline > .bl-tabs-scroll > .bl-tabs-indicator {
+  display: block;
+  align-self: end;
+  justify-self: left;
+  width: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--primary);
+  transform-origin: 0 0;
+  pointer-events: none;
 }
 .bl-tabitem {
   display: inline-flex;
@@ -4611,10 +4640,10 @@ html.bl-root-chat > body {
 }
 /* The kit's `underline` Tabs (src/tabs/Tabs.tsx, variant colours): an idle label is `text`, the selected label and its mark are the accent
    (`primarySubtleForeground` for the label, `primary` for the line). */
-.bl-tabs-underline > .bl-tabs-scroll {
+.bl-tabs-underline > .bl-tabs-scroll > .bl-tabs-row {
   gap: 4px;
 }
-.bl-tabs-underline > .bl-tabs-scroll > .bl-tabitem {
+.bl-tabs-underline > .bl-tabs-scroll > .bl-tabs-row > .bl-tabitem {
   color: var(--foreground);
   /* GEOMETRY.underline: 10 across, 8 above and below, the label's own height between; a strip that wants another height sets it. */
   min-height: 0;
@@ -4622,23 +4651,15 @@ html.bl-root-chat > body {
   /* An idle label is `body-regular` (14/20, 400), the selected one `body-medium` (500). */
   font-weight: 400;
 }
-.bl-tabs-underline > .bl-tabs-scroll > .bl-tabitem[aria-selected="true"] {
+.bl-tabs-underline > .bl-tabs-scroll > .bl-tabs-row > .bl-tabitem[aria-selected="true"] {
   color: var(--primary-text);
   font-weight: 500;
 }
-/* The 2px line spans the whole tab, its padding too (the kit's indicator takes the trigger's measured width), square. */
-.bl-tabs-underline > .bl-tabs-scroll > .bl-tabitem[aria-selected="true"]::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  height: 2px;
-  background: var(--primary);
-}
-.bl-tabs-pill > .bl-tabs-scroll > .bl-tabitem {
+.bl-tabs-pill > .bl-tabs-scroll > .bl-tabs-row > .bl-tabitem {
   border-radius: 9999px;
 }
-.bl-tabs-pill > .bl-tabs-scroll > .bl-tabitem[aria-selected="true"],
-.bl-tabs-filled > .bl-tabs-scroll > .bl-tabitem[aria-selected="true"] {
+.bl-tabs-pill > .bl-tabs-scroll > .bl-tabs-row > .bl-tabitem[aria-selected="true"],
+.bl-tabs-filled > .bl-tabs-scroll > .bl-tabs-row > .bl-tabitem[aria-selected="true"] {
   background: var(--muted);
 }
 .bl-tabs-filled {
@@ -4648,13 +4669,13 @@ html.bl-root-chat > body {
   border-radius: var(--bl-shape-radius);
   padding: var(--bl-shape-inset);
 }
-.bl-tabs-filled > .bl-tabs-scroll {
+.bl-tabs-filled > .bl-tabs-scroll > .bl-tabs-row {
   gap: 2px;
 }
-.bl-tabs-filled > .bl-tabs-scroll > .bl-tabitem {
+.bl-tabs-filled > .bl-tabs-scroll > .bl-tabs-row > .bl-tabitem {
   min-height: 34px;
 }
-.bl-tabs-filled > .bl-tabs-scroll > .bl-tabitem[aria-selected="true"] {
+.bl-tabs-filled > .bl-tabs-scroll > .bl-tabs-row > .bl-tabitem[aria-selected="true"] {
   background: var(--background);
   box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
 }

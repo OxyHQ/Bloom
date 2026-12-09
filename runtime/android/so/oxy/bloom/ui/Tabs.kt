@@ -22,9 +22,13 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.ParentDataModifier
@@ -77,8 +81,11 @@ internal fun hairlineOn(parent: Color, text: Color, dark: Boolean): Color {
 
 /**
  * Bloom's `Tabs` (`src/tabs/Tabs.tsx`), its underline style: the tabs in a row 4 dp apart, a 1 dp
- * baseline across the strip in the hairline of the surface it sits on, and the chosen tab's 2 dp
- * underline in the primary colour over it, sliding to a new tab in 200 ms. A tab's press sets
+ * baseline across the strip in the hairline of the surface it sits on, and over it the chosen tab's
+ * indicator in the primary colour: 3 dp high with its top corners rounded and its foot flat, half the
+ * width of the tab's label (the tab less its padding), centred under it, sliding to the tab chosen
+ * next and taking its width there, its leading edge a little ahead of its trailing one, as Material 3's
+ * does (at once with the system's animations off), as the DOM's (`app-nodes.ts`). A tab's press sets
  * `selection` (a press on the open tab as `pressOpenTab` says). `fullWidth` shares the strip's
  * width among the tabs; otherwise a strip wider than its room scrolls sideways (Tabs.tsx's
  * horizontal `ScrollArea`), the chosen tab brought into view, centred where it can be.
@@ -97,19 +104,32 @@ fun <V> Tabs(
   val baseline = hairlineOn(LocalBacking.current ?: Colors.page, Colors.foreground, dark)
   val underline = Colors.primary
   val chosen = selection.value
-  val indicatorX = remember { Animatable(Float.NaN) }
-  val indicatorW = remember { Animatable(Float.NaN) }
+  // The indicator's two edges: each glides on its own, the one on the side it travels to a little ahead (Material 3's stretch).
+  val indicatorL = remember { Animatable(Float.NaN) }
+  val indicatorR = remember { Animatable(Float.NaN) }
+  val density = androidx.compose.ui.platform.LocalDensity.current.density
+  // The chosen tab's place in the row and its width (the strip's sideways scroll follows it), and where the indicator stands under it.
   var target by remember { mutableStateOf<Pair<Float, Float>?>(null) }
-  LaunchedEffect(target) {
-    val (x, w) = target ?: return@LaunchedEffect
-    if (indicatorX.value.isNaN()) {
-      indicatorX.snapTo(x)
-      indicatorW.snapTo(w)
+  var mark by remember { mutableStateOf<Pair<Float, Float>?>(null) }
+  val still = rememberAnimationsOff()
+  LaunchedEffect(mark) {
+    val (x, w) = mark ?: return@LaunchedEffect
+    if (indicatorL.value.isNaN() || still) {
+      indicatorL.snapTo(x)
+      indicatorR.snapTo(x + w)
       return@LaunchedEffect
     }
-    val spec = tween<Float>(200, easing = SLIDE)
-    launch { indicatorX.animateTo(x, spec) }
-    launch { indicatorW.animateTo(w, spec) }
+    // From where it is drawn (mid-glide too: an Animatable retargets from its value), longer the farther it goes.
+    val from = (indicatorL.value + indicatorR.value) / 2f
+    val distance = kotlin.math.abs(x + w / 2f - from) / density
+    val total = minOf(INDICATOR_LONG_MS, INDICATOR_MS + (distance / 10f).toInt())
+    val edge = (total * (1f - INDICATOR_LEAD)).toInt()
+    val lag = total - edge
+    val ahead = tween<Float>(edge, easing = EMPHASIZED)
+    val behind = tween<Float>(edge, delayMillis = lag, easing = EMPHASIZED)
+    val right = x + w / 2f >= from
+    launch { indicatorL.animateTo(x, if (right) behind else ahead) }
+    launch { indicatorR.animateTo(x + w, if (right) ahead else behind) }
   }
   val underlined = style == TabsStyle.underline
   // The strip's room, and its sideways scroll when its tabs need more (not with `fullWidth`).
@@ -139,11 +159,14 @@ fun <V> Tabs(
         if (!underlined) return@drawBehind
         val line = 1.dp.toPx()
         drawRect(baseline, Offset(0f, size.height - line), Size(size.width, line))
-        val x = indicatorX.value
-        val w = indicatorW.value
-        if (!x.isNaN() && !w.isNaN()) {
-          val bar = 2.dp.toPx()
-          drawRect(underline, Offset(x, size.height - bar), Size(w, bar))
+        val x = indicatorL.value
+        val w = indicatorR.value - indicatorL.value
+        if (!x.isNaN() && !w.isNaN() && w > 0f) {
+          // On the baseline, its top corners rounded and its foot flat.
+          val bar = INDICATOR_HEIGHT.toPx()
+          val corner = CornerRadius(bar, bar)
+          val shape = RoundRect(x, size.height - bar, x + w, size.height, corner, corner, CornerRadius.Zero, CornerRadius.Zero)
+          drawPath(Path().apply { addRoundRect(shape) }, underline)
         }
       },
     ) { measurables, constraints ->
@@ -171,6 +194,13 @@ fun <V> Tabs(
         x += placeables[i].width + gap
       }
       if (chosenPlace != target) target = chosenPlace
+      // The indicator: half the chosen label (the tab less its padding at each side), centred under it.
+      val pad = UNDERLINE_TRIGGER.paddingX.toPx()
+      val under = chosenPlace?.let { (at, w) ->
+        val label = (w - pad * 2f).coerceAtLeast(0f)
+        (at + pad + label / 4f) to label / 2f
+      }
+      if (under != mark) mark = under
       layout(width, height) {
         // Centred in the box above the baseline (`alignItems: center` inside the border).
         val inner = height - line
@@ -275,8 +305,30 @@ private fun TabCount(count: Long, chosen: Boolean) {
   }
 }
 
-/** Bloom's `MOTION.slide`: `ease`. */
-private val SLIDE = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
+/**
+ * The indicator's glide (the DOM's `indicatorGlide`): the emphasised curve, 250 ms for a neighbouring tab and a millisecond more for every 10 dp it goes,
+ * 400 ms at most; the trailing edge starts a fifth of it after the leading one.
+ */
+private const val INDICATOR_MS = 250
+private const val INDICATOR_LONG_MS = 400
+private const val INDICATOR_LEAD = 0.2f
+private val EMPHASIZED = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+/** The indicator's height: 3 dp. */
+private val INDICATOR_HEIGHT = 3.dp
+
+/** Whether the person turned the system's animations off (the animator duration scale at 0): Android's reduced motion. */
+@Composable
+private fun rememberAnimationsOff(): Boolean {
+  val context = LocalContext.current
+  return remember(context) {
+    android.provider.Settings.Global.getFloat(
+      context.contentResolver,
+      android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+      1f,
+    ) == 0f
+  }
+}
 
 /**
  * A strip's room for its sideways scroll: a parent that gives it unbounded width (a horizontal

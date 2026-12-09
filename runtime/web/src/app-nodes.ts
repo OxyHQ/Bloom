@@ -255,14 +255,107 @@ export function TabItem(id: Value<string>, label: Value<string>): BloomElement {
   });
 }
 
-/** `Tabs($selected) { TabItem(…) … }.style(.underline | .pill | .filled)`: a row of tabs, the chosen one the binding's. */
+/**
+ * The indicator's glide (Material 3's tabs): the emphasised curve, 250ms for a neighbouring tab and longer the farther it goes (a millisecond for every 10
+ * pixels, 400ms at most), its leading edge a little ahead and its trailing edge a little behind, so it stretches as it leaves and settles as it lands.
+ */
+const INDICATOR_SHORT = 250;
+const INDICATOR_LONG = 400;
+/** How much of the glide the leading edge is ahead of the trailing one, as a share of it. */
+const INDICATOR_LEAD = 0.2;
+/** Keyframes a glide is sampled at: the two edges move on curves of their own, so the transform between them is written out. */
+const INDICATOR_FRAMES = 24;
+
+/** `cubic-bezier(x1, y1, x2, y2)` at progress `t`: the curve's y where its x is `t` (Newton's steps, then halving). */
+export function cubicBezier(x1: number, y1: number, x2: number, y2: number): (t: number) => number {
+  const at = (a: number, b: number, u: number) =>
+    3 * a * u * (1 - u) ** 2 + 3 * b * u * u * (1 - u) + u ** 3;
+  const slope = (a: number, b: number, u: number) =>
+    3 * a * (1 - u) ** 2 + 6 * (b - a) * u * (1 - u) + 3 * (1 - b) * u * u;
+  return (t: number) => {
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    let u = t;
+    for (let i = 0; i < 6; i++) {
+      const d = slope(x1, x2, u);
+      if (Math.abs(d) < 1e-6) break;
+      u -= (at(x1, x2, u) - t) / d;
+    }
+    if (u < 0 || u > 1 || Math.abs(at(x1, x2, u) - t) > 1e-4) {
+      let low = 0;
+      let high = 1;
+      u = t;
+      for (let i = 0; i < 30; i++) {
+        if (at(x1, x2, u) < t) low = u;
+        else high = u;
+        u = (low + high) / 2;
+      }
+    }
+    return at(y1, y2, u);
+  };
+}
+
+/** Material's emphasised curve. */
+const EMPHASIZED = cubicBezier(0.2, 0, 0, 1);
+
+/** Where an indicator is: its left edge in the row and its width. */
+interface Stand {
+  readonly x: number;
+  readonly width: number;
+}
+
+/**
+ * The keyframes of a glide from `from` to `to` (`width` is the indicator's own, which a frame's `scaleX` is a share of): the edge on the side it travels
+ * to moves on the curve's first part, the other on its last, so it stretches and settles; and its length.
+ */
+export function indicatorGlide(from: Stand, to: Stand): { frames: Keyframe[]; duration: number } {
+  const distance = Math.abs(to.x + to.width / 2 - (from.x + from.width / 2));
+  const duration = Math.min(INDICATOR_LONG, INDICATOR_SHORT + distance / 10);
+  const right = to.x + to.width >= from.x + from.width;
+  const lead = (t: number) => EMPHASIZED(Math.min(1, t / (1 - INDICATOR_LEAD)));
+  const trail = (t: number) => EMPHASIZED(Math.max(0, (t - INDICATOR_LEAD) / (1 - INDICATOR_LEAD)));
+  const frames: Keyframe[] = [];
+  for (let i = 0; i <= INDICATOR_FRAMES; i++) {
+    const t = i / INDICATOR_FRAMES;
+    const l = from.x + (to.x - from.x) * (right ? trail(t) : lead(t));
+    const r =
+      from.x + from.width + (to.x + to.width - from.x - from.width) * (right ? lead(t) : trail(t));
+    const scale = to.width > 0 ? Math.max(0, r - l) / to.width : 1;
+    frames.push({
+      transform: `translateX(${+l.toFixed(2)}px) scaleX(${+scale.toFixed(4)})`,
+      offset: t,
+    });
+  }
+  return { frames, duration };
+}
+
+/** Where the indicator stands under a tab: half the width of its label's area (the tab less its padding), centred under it, from the row's start. */
+function indicatorUnder(tab: HTMLElement): { readonly x: number; readonly width: number } {
+  const style = getComputedStyle(tab);
+  const start = Number.parseFloat(style.paddingLeft) || 0;
+  const end = Number.parseFloat(style.paddingRight) || 0;
+  const label = Math.max(0, tab.offsetWidth - start - end);
+  return { x: tab.offsetLeft + start + label / 4, width: label / 2 };
+}
+
+/**
+ * `Tabs($selected) { TabItem(…) … }.style(.underline | .pill | .filled)`: a row of tabs, the chosen one the binding's. The underline style marks it with
+ * an indicator half as wide as the tab's label, centred under it on the strip's baseline, its top corners rounded, which slides to the tab chosen next
+ * and takes its width there (a transform on the compositor; at once under reduced motion). The tab is measured here, by the strip (a `ResizeObserver`
+ * puts the indicator back under it when the tab or the row changes size): an app never measures it.
+ */
 export function Tabs(selection: Selection, ...items: Child[]): BloomElement {
-  // The strip (its fill and its baseline) and the row of tabs in it, which scrolls and fades at its ends (`nodes.css`).
+  // The strip (its fill and its baseline), the box that scrolls the tabs and fades at its ends (`nodes.css`), and in it, in one cell, the row of tabs and
+  // the indicator over its foot: both scroll with the tabs, and neither takes room from the other.
   const e: BloomElement = el('div', 'bl-tabs');
-  const row = el('div', 'bl-tabs-scroll');
+  const scroller = el('div', 'bl-tabs-scroll');
+  const row = el('div', 'bl-tabs-row');
   row.setAttribute('role', 'tablist');
   insert(row, items);
-  e.appendChild(row);
+  const indicator = el('div', 'bl-tabs-indicator');
+  indicator.setAttribute('aria-hidden', 'true');
+  scroller.append(row, indicator);
+  e.appendChild(scroller);
   const setStyle = variant(e, 'bl-tabs-', 'underline');
   let shown: string | undefined;
   // Frames a detached strip waits to be put on the page before it gives up showing its tab.
@@ -270,35 +363,86 @@ export function Tabs(selection: Selection, ...items: Child[]): BloomElement {
   // The place of the tab chosen last: a choice of another says which side it is on, for the tab content that slides in from it (`TabContent`).
   let place: number | undefined;
   let placed: string | undefined;
+  // The tab the indicator is under, and where it stands (none before the first time it is placed).
+  let chosenTab: HTMLElement | undefined;
+  let standing: { readonly x: number; readonly width: number } | undefined;
+  // The tab the indicator stands under (its id): a choice of another, once that tab is laid out, glides there.
+  let standingUnder: string | undefined;
+  // The glide running, if one is: a choice made while it runs starts the next glide from where the indicator is drawn.
+  let gliding: Animation | undefined;
+  /** Where the indicator is drawn now: its place mid-glide (its transform's translation and scale of its width), else where it stands. */
+  const drawnAt = (): Stand | undefined => {
+    if (!standing) return undefined;
+    if (!gliding || gliding.playState !== 'running') return standing;
+    const matrix = getComputedStyle(indicator).transform;
+    const parts = /matrix\(([^)]+)\)/.exec(matrix)?.[1]?.split(',').map(Number);
+    if (!parts || parts.length < 6 || parts.some(Number.isNaN)) return standing;
+    return { x: parts[4]!, width: parts[0]! * standing.width };
+  };
+  /** Puts the indicator under the chosen tab: gliding there when the choice changed since it last stood, at once otherwise. */
+  const stand = () => {
+    const tab = chosenTab;
+    // A tab not laid out yet (a strip drawn before it is on the page) is stood under once it is: the observer says when.
+    if (!tab?.isConnected || tab.offsetWidth === 0 || !e.classList.contains('bl-tabs-underline'))
+      return;
+    const slide = standingUnder !== undefined && standingUnder !== tab.dataset.tabId;
+    standingUnder = tab.dataset.tabId;
+    const to = indicatorUnder(tab);
+    if (standing && to.x === standing.x && to.width === standing.width) return;
+    // A tab that changes size mid-glide (its label turning medium as it is chosen) retargets the glide from where it is, never a jump.
+    const from = slide || gliding?.playState === 'running' ? drawnAt() : undefined;
+    gliding?.cancel();
+    gliding = undefined;
+    standing = to;
+    indicator.style.width = `${to.width}px`;
+    indicator.style.transform = `translateX(${to.x}px)`;
+    const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!from || still || from.width <= 0 || to.width <= 0) return;
+    if (typeof indicator.animate !== 'function') return;
+    // From where it is drawn (the tab before, or mid-way to it), its edges gliding to this tab's, on the compositor.
+    const { frames, duration } = indicatorGlide(from, to);
+    gliding = indicator.animate(frames, { duration, easing: 'linear' });
+  };
+  // The tab, or the row, changes size (its label is read again, a face loads, the strip is laid out anew): the indicator goes under it at once.
+  const sized =
+    typeof ResizeObserver === 'function' ? new ResizeObserver(() => stand()) : undefined;
+  sized?.observe(row);
+  onCleanup(() => sized?.disconnect());
   const mark = () => {
     const chosen = String($v(selection[0]));
-    let chosenTab: HTMLElement | undefined;
+    let found: HTMLElement | undefined;
     let at: number | undefined;
-    for (const [index, tab] of [...e.querySelectorAll<HTMLElement>('[data-tab-id]')].entries()) {
+    for (const [index, tab] of [...row.querySelectorAll<HTMLElement>('[data-tab-id]')].entries()) {
       const on = tab.dataset.tabId === chosen;
       tab.setAttribute('aria-selected', String(on));
       tab.tabIndex = on ? 0 : -1;
       if (on) {
-        chosenTab = tab;
+        found = tab;
         at = index;
       }
     }
+    if (found !== chosenTab) {
+      if (chosenTab) sized?.unobserve(chosenTab);
+      if (found) sized?.observe(found);
+    }
+    chosenTab = found;
     // Only a choice moves: a tab drawn in before the chosen one (a lane spliced in) changes its place, not the choice.
     if (at !== undefined) {
       if (place !== undefined && placed !== chosen && at !== place) noteTabMove(at - place);
       place = at;
       placed = chosen;
     }
+    stand();
     // A row that scrolls shows the tab that was chosen: centred where it can be, along the row only (the page does not move). A strip built
     // before it is on the page (a route opened on its third tab) shows it once it is: a detached tab has nowhere to scroll to.
-    if (chosenTab && shown !== chosen) {
-      if (!chosenTab.isConnected) {
+    if (found && shown !== chosen) {
+      if (!found.isConnected) {
         if (typeof requestAnimationFrame !== 'undefined' && waits++ < 60)
           requestAnimationFrame(mark);
         return;
       }
       shown = chosen;
-      chosenTab.scrollIntoView?.({ block: 'nearest', inline: 'center' });
+      found.scrollIntoView?.({ block: 'nearest', inline: 'center' });
     }
   };
   bind(selection[0], mark);
@@ -310,7 +454,11 @@ export function Tabs(selection: Selection, ...items: Child[]): BloomElement {
     if (tab && !(tab as HTMLButtonElement).disabled) void selection[1](tab.dataset.tabId ?? '');
   });
   return own(e, {
-    style: setStyle,
+    style: (v: Value<string>) => {
+      setStyle(v);
+      // A strip that becomes `underline` puts its indicator under its tab.
+      queueMicrotask(stand);
+    },
     fullWidth: (v: Value<boolean> = true) =>
       bind(v, (full) => e.classList.toggle('bl-tabs-full', !!full)),
     onReorder: () => {},
