@@ -43,6 +43,12 @@ was left, instantly.
   focus when it was covered). While it is covered, a node another child of `parent` takes (a view built once outside both and handed to each, a profile's summary) is noted
   with a `MutationObserver` and put back where it was on `uncover()`. The stack keeps each screen with it; a tabs screen's `TabContent` keeps each tab's page with it (the
   caller decides what to keep and when to let go). On Android, `TabContent` keeps each tab composed (`Navigation.kt`).
+- **Another address of the same route** (`/watch/1` to `/watch/2`, a suggestion or an autoplay's next video) is a push, as on a native stack: a new screen over
+  the one before, which is kept (Back returns to the video before as it was left). Nothing outside the stack is built again: the shell, the sidebar and the rails are
+  views around the stack, and a push changes only the stack's screens. What an app draws around the stack from the address (`@Environment(\.pathname)`) must be a
+  branch on the kind of page (an `if` in a view's body, which Bloom draws again only when the branch changes), not an expression read where it is drawn (a view
+  argument such as `context: onWatch() ? Rail() : none`, which is built again at every address). A screen that publishes something to the views around it does it
+  in `.onScreenFocus` (and takes it back in `.onScreenBlur`), not in `.onAppear`, since a kept screen comes in front again without appearing again.
 - **Data.** A kept screen reads nothing again, so an app's `.task(id:)` loads and its stores need no cache to survive Back. `@Query` and `@PagedQuery` (Bloom Data's
   `QueryCache`) show a cached value at once and read again quietly only when it is stale, for a screen that is drawn again.
 
