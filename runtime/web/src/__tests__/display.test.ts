@@ -58,7 +58,10 @@ function drawn(build: () => unknown): string {
 
 describe('Skeleton', () => {
   it('draws its shape, decorative, inside a group announced once', () => {
+    // The pulse's phase is read from the clock: held at 0 so the drawing is the same on every run.
+    const now = jest.spyOn(performance, 'now').mockReturnValue(0);
     expect(drawn(() => SkeletonGroup(Skeleton('circle'), Skeleton('text')))).toMatchSnapshot();
+    now.mockRestore();
   });
 });
 

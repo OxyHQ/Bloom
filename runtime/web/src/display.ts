@@ -36,7 +36,7 @@ const SHIMMER = 1500;
 
 /**
  * `Skeleton("circle")`: the shape of what is loading (`text`, `circle`, `pill` or `box`), sized by its
- * frame (a `text` line by its font's line: `.font(…)` names it, `.leading(…)` the line itself).
+ * frame (a `text` line by its font's line: `.font(…)` names it, `.leading(…)` the line itself; its bar is 70% of that line).
  * Decorative: a `SkeletonGroup` announces what loads. Every skeleton starts its pulse at the same
  * point of the clock, so the shapes of a group pulse together.
  */
@@ -44,6 +44,13 @@ export function Skeleton(shape: Value<string>): BloomElement {
   const e: BloomElement = el('div', 'bl-skeleton');
   e.setAttribute('aria-hidden', 'true');
   bindClass(e, 'bl-skeleton-', shape);
+  // A `text` line is the old kit's `Skeleton.Text`: the box is the line, the bar in it 70% of the line (15% above and below), 8 round.
+  bind(shape, (s) => {
+    const line = s === 'text';
+    e.style.paddingBlock = line ? '0.15lh' : '';
+    e.style.backgroundClip = line ? 'content-box' : '';
+    e.style.borderRadius = line ? '8px' : '';
+  });
   e.style.animationDelay = `-${Math.round(performance.now() % SHIMMER)}ms`;
   return e;
 }

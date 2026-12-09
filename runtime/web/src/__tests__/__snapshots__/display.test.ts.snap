@@ -18,4 +18,4 @@ exports[`MessageBubble and TypingBubble draws a text with its web address a link
 
 exports[`MessageBubble and TypingBubble draws three dots, announced as typing 1`] = `"<div class="bl-typing" role="status" aria-label="Escribiendo"><span class="bl-typing-pill"><span class="bl-typing-dot"></span><span class="bl-typing-dot"></span><span class="bl-typing-dot"></span></span></div>"`;
 
-exports[`Skeleton draws its shape, decorative, inside a group announced once 1`] = `"<div class="bl-skeleton-group" role="status" aria-busy="true" aria-label="Loading"><div class="bl-skeleton bl-skeleton-circle" aria-hidden="true"></div><div class="bl-skeleton bl-skeleton-text" aria-hidden="true"></div></div>"`;
+exports[`Skeleton draws its shape, decorative, inside a group announced once 1`] = `"<div class="bl-skeleton-group" role="status" aria-busy="true" aria-label="Loading"><div class="bl-skeleton bl-skeleton-circle" aria-hidden="true"></div><div class="bl-skeleton bl-skeleton-text" aria-hidden="true" style="padding-block: 0.15lh; background-clip: content-box; border-radius: 8px; animation-delay: -0ms;"></div></div>"`;
