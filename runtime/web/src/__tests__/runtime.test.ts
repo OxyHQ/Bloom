@@ -71,7 +71,6 @@ import {
   m$textAlign,
   m$monospacedDigit,
   m$dismissOnBackdrop,
-  m$topToolbar,
   m$label,
   m$accessibilityHidden,
   m$onDismissed,
@@ -92,13 +91,11 @@ import {
   Observable,
   $onChange,
   openURLAction,
-  $provide,
   $r,
   safeAreaInsets,
   screenInsets,
   SettingsSelect,
   $signal,
-  $switch,
   $task,
   Text,
   Toggle,
@@ -1222,7 +1219,7 @@ describe('Dialog: presented by its binding, modal over the page', () => {
     }
   });
 
-  test('a sheet hosts a screen as it is drawn anywhere: its body scrolls the screen and the screen\'s toolbar ends with the sheet\'s close', async () => {
+  test("a sheet hosts a screen as it is drawn anywhere: its body scrolls the screen and the screen's toolbar ends with the sheet's close", async () => {
     const [open, setOpen] = $signal(false);
     const app = host();
     const dispose = mount(
@@ -1233,7 +1230,10 @@ describe('Dialog: presented by its binding, modal over the page', () => {
           () =>
             m$sizing(
               BottomSheet(
-                m$topToolbar(VStack(Text('Alia')), m$toolbar(TopToolbar('Alia'), Button(Text('Recent')))),
+                m$topToolbar(
+                  VStack(Text('Alia')),
+                  m$toolbar(TopToolbar('Alia'), Button(Text('Recent'))),
+                ),
               ),
               'fill',
             ),
@@ -1318,7 +1318,13 @@ describe('Dialog: presented by its binding, modal over the page', () => {
               BottomSheet(
                 $switch(
                   () => 0,
-                  [() => m$topToolbar(VStack(Text('Alia')), m$toolbar(TopToolbar('Alia'), Button(Text('Recent'))))],
+                  [
+                    () =>
+                      m$topToolbar(
+                        VStack(Text('Alia')),
+                        m$toolbar(TopToolbar('Alia'), Button(Text('Recent'))),
+                      ),
+                  ],
                 ),
               ),
             $r(() => ({ onDismiss: () => setOpen(false) })),
