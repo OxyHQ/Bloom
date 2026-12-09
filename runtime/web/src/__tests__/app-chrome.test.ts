@@ -26,6 +26,8 @@ import {
 import { navigationPush, navigationRoot } from '../navigator';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+/** The app has a press once the control's mark of it is painted (`choice.ts`): a frame, or the wait a page without frames gets. */
+const painted = () => new Promise<void>((resolve) => setTimeout(resolve, 120));
 const tabs = [
   { route: { kind: 'home' }, title: 'Home', icon: 'home' },
   { route: { kind: 'chat' }, title: 'Chat', icon: 'chat' },
@@ -117,10 +119,10 @@ describe('the tab bar', () => {
     const bar = document.querySelector('.bl-bottom-bar') as HTMLElement;
     expect(bar.hidden).toBe(false);
     document.querySelectorAll<HTMLElement>('.bl-bottom-tab')[1]?.click();
-    await settle();
+    await painted();
     expect(bar.hidden).toBe(true);
     document.querySelectorAll<HTMLElement>('.bl-bottom-tab')[0]?.click();
-    await settle();
+    await painted();
     expect(bar.hidden).toBe(false);
     dispose();
   });

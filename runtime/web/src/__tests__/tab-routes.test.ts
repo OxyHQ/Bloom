@@ -121,6 +121,40 @@ describe('tabs of one screen', () => {
     }
   });
 
+  it('keeps its tabs when the screen draws it again with the route in front (a route handed to the screen live)', async () => {
+    // The screen reads the route it was given where it draws `TabContent`, as a generated screen reads its live route: each move draws it again.
+    const [live, setLive] = $signal<Route>({ kind: 'posts', username: 'ada' });
+    const liveScreen = (route: Route) => {
+      if (route.kind === 'posts' || route.kind === 'media' || route.kind === 'replies')
+        return VStack(
+          Text('chrome'),
+          $r(() => navigationTabContent(live(), tab)),
+        );
+      return VStack(Text(route.kind));
+    };
+    const dispose = mount(() => navigationRoot([], [], undefined, liveScreen), document.body);
+    try {
+      await settle();
+      navigationAddress('/@ada');
+      await settle();
+      const posts = document.querySelector('.bl-tab-page');
+      navigationAddress('/@ada/media');
+      setLive({ kind: 'media', username: 'ada' });
+      await settle();
+      expect(shown()).toContain('tab:media');
+      navigationAddress('/@ada');
+      setLive({ kind: 'posts', username: 'ada' });
+      await settle();
+      expect(shown()).toContain('tab:posts');
+      expect(document.querySelector('.bl-tab-page')).toBe(posts);
+      expect(document.querySelectorAll('.bl-tab-content')).toHaveLength(1);
+      expect(built.posts).toBe(1);
+      expect(built.media).toBe(1);
+    } finally {
+      dispose();
+    }
+  });
+
   it("draws the screen again for another account's tabs, and for a screen that is no tab", async () => {
     const dispose = mount(() => navigationRoot([], [], undefined, screen), document.body);
     try {
@@ -200,7 +234,7 @@ describe('the width of a tab', () => {
 });
 
 describe('what moves', () => {
-  it('leaves still the views every tab shares, fades the tab before out and the next one in, and gives the shared views back to a kept tab', async () => {
+  it('leaves still the views every tab shares, switches at once and fades the next tab in, and gives the shared views back to a kept tab', async () => {
     const moved: Element[] = [];
     const animate = jest.fn(function (this: Element) {
       moved.push(this);
@@ -242,12 +276,14 @@ describe('what moves', () => {
       expect(moved).not.toContain(head());
       expect(head()?.contains(summary as HTMLElement)).toBe(true);
 
-      // Back to the tab kept: the tab leaving fades out (its rows, not the summary), then the kept one comes in, the summary back in its head.
+      // Back to the tab kept: it is in place at once (the tab leaving is covered, no motion first), and comes in, the summary back in its head.
       moved.length = 0;
       const leaving = rows();
       navigationBack();
-      await settle(150);
-      expect(moved).toContain(leaving);
+      // The browser's Back comes back as its `popstate`.
+      await settle(20);
+      expect(moved).not.toContain(leaving);
+      expect(leaving?.closest('.bl-tab-page')?.hasAttribute('hidden')).toBe(true);
       expect(rows()?.textContent).toBe('rows:posts');
       expect(head()?.firstElementChild).toBe(summary);
       expect(moved).toContain(rows());

@@ -3,7 +3,8 @@ import { bind, el, insert, type Child } from './core';
 import { Avatar, Skeleton } from './display';
 import { ownCall } from './environment';
 import { Button, Icon, type BloomElement } from './nodes';
-import { $r, $signal, $v, effect, type Value } from './reactive';
+import { choice } from './choice';
+import { $r, $signal, $v, effect, untrack, type Value } from './reactive';
 
 /** The bar folds once the page has scrolled past this (`TOP_ZONE` of the kit's minimize context, in px): above it the bar is always open. */
 const TOP_ZONE = 24;
@@ -193,6 +194,19 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
   const [selection, bindSelection] = $signal<Selection | undefined>(undefined);
   const [local, select] = $signal('');
   const [appearance, setAppearance] = $signal<keyof typeof GLYPH>('glass');
+  // The tab in front: the app's binding once it gives one, the bar's own until then. A press marks its tab in the frame after it, and the app has
+  // it once that is painted (`choice.ts`): building the tab's page, or writing its address, never holds the mark back.
+  const pick = choice<string>([
+    $r(() => {
+      const external = selection();
+      return $v(external ? external[0] : local());
+    }),
+    (route: string) => {
+      const external = untrack(selection);
+      if (external) external[1](route);
+      else select(route);
+    },
+  ]);
   const buttons = tabs.map((tab, i) => {
     const button = el('button', 'bl-bottom-tab');
     button.type = 'button';
@@ -201,10 +215,7 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     bind(tab.title, (name) =>
       button.setAttribute('aria-label', badge ? `${name}, ${badgeAnnouncement(badge)}` : name),
     );
-    const current = () => {
-      const external = selection();
-      return $v(external ? external[0] : local()) === $v(tab.route);
-    };
+    const current = () => pick.shown() === $v(tab.route);
     // A person's picture in the glyph's place (`.avatar(…)`; the name `"avatar"` alone: Bloom's empty one), as big as the glyph: the skeleton disc
     // while the person loads. Selected it stays as it is: the capsule's pill (the bare bar's plate) says so.
     if (tab.avatar !== undefined || tab.glyph === AVATAR_TAB) {
@@ -247,15 +258,9 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     effect(() => {
       const selected = current();
       button.setAttribute('aria-selected', String(selected));
-      const external = selection();
-      button.tabIndex = selected || (i === 0 && !$v(external ? external[0] : local())) ? 0 : -1;
+      button.tabIndex = selected || (i === 0 && !pick.shown()) ? 0 : -1;
     });
-    const choose = () => {
-      const route = $v(tab.route);
-      const external = selection();
-      if (external) external[1](route);
-      else select(route);
-    };
+    const choose = () => pick.choose($v(tab.route));
     button.addEventListener('click', choose);
     button.addEventListener('keydown', (event) => {
       const rtl = getComputedStyle(rail).direction === 'rtl';

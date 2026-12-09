@@ -50,6 +50,8 @@ const screen = (route: { kind: string; [label: string]: unknown }) =>
   m$title(VStack(Text($r(() => `${route.kind}:${String(route.id ?? route.n ?? '')}`))), route.kind);
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+/** The app has a press once the control's mark of it is painted (`choice.ts`): a frame, or the wait a page without frames gets. */
+const painted = () => new Promise<void>((resolve) => setTimeout(resolve, 120));
 const shown = () => inSight(document.querySelector('.bl-navigation-stack'));
 
 beforeEach(() => {
@@ -324,7 +326,7 @@ describe('the tab bar', () => {
       expect(tabButtons().map((b) => b.getAttribute('aria-selected'))).toEqual(['true', 'false']);
       expect(shown()).toContain('home:');
       tabButtons()[1]!.click();
-      await settle();
+      await painted();
       expect(location.pathname).toBe('/search');
       expect(shown()).toContain('search:');
       expect(tabButtons().map((b) => b.getAttribute('aria-selected'))).toEqual(['false', 'true']);

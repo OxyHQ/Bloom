@@ -6,6 +6,7 @@ import { bind, type Child, el, insert, variant } from './core';
 import { marksAncestors, pageFlag } from './marks';
 import type { BloomElement } from './nodes';
 import { Menu } from './menu';
+import { choice } from './choice';
 import { noteTabMove } from './navigator';
 import { colors } from './tokens.generated';
 import type { Value } from './reactive';
@@ -342,7 +343,8 @@ function indicatorUnder(tab: HTMLElement): { readonly x: number; readonly width:
  * `Tabs($selected) { TabItem(…) … }.style(.underline | .pill | .filled)`: a row of tabs, the chosen one the binding's. The underline style marks it with
  * an indicator half as wide as the tab's label, centred under it on the strip's baseline, its top corners rounded, which slides to the tab chosen next
  * and takes its width there (a transform on the compositor; at once under reduced motion). The tab is measured here, by the strip (a `ResizeObserver`
- * puts the indicator back under it when the tab or the row changes size): an app never measures it.
+ * puts the indicator back under it when the tab or the row changes size): an app never measures it. A press marks its tab and starts the glide in the
+ * frame after it, and the app is given the choice once that is painted (`choice.ts`): what the app does with it never holds the mark back.
  */
 export function Tabs(selection: Selection, ...items: Child[]): BloomElement {
   // The strip (its fill and its baseline), the box that scrolls the tabs and fades at its ends (`nodes.css`), and in it, in one cell, the row of tabs and
@@ -357,6 +359,8 @@ export function Tabs(selection: Selection, ...items: Child[]): BloomElement {
   scroller.append(row, indicator);
   e.appendChild(scroller);
   const setStyle = variant(e, 'bl-tabs-', 'underline');
+  // A press marks its tab (and moves the indicator) in the frame after it; the app has the choice once that is painted (`choice.ts`).
+  const pick = choice(selection);
   let shown: string | undefined;
   // Frames a detached strip waits to be put on the page before it gives up showing its tab.
   let waits = 0;
@@ -409,7 +413,7 @@ export function Tabs(selection: Selection, ...items: Child[]): BloomElement {
   sized?.observe(row);
   onCleanup(() => sized?.disconnect());
   const mark = () => {
-    const chosen = String($v(selection[0]));
+    const chosen = String(pick.shown());
     let found: HTMLElement | undefined;
     let at: number | undefined;
     for (const [index, tab] of [...row.querySelectorAll<HTMLElement>('[data-tab-id]')].entries()) {
@@ -445,13 +449,13 @@ export function Tabs(selection: Selection, ...items: Child[]): BloomElement {
       found.scrollIntoView?.({ block: 'nearest', inline: 'center' });
     }
   };
-  bind(selection[0], mark);
+  bind(pick.shown, mark);
   // Tabs drawn later (a `for`, a branch) are marked as they arrive.
   if (typeof MutationObserver !== 'undefined')
     new MutationObserver(mark).observe(row, { childList: true, subtree: true });
   e.addEventListener('click', (event) => {
     const tab = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-tab-id]');
-    if (tab && !(tab as HTMLButtonElement).disabled) void selection[1](tab.dataset.tabId ?? '');
+    if (tab && !(tab as HTMLButtonElement).disabled) pick.choose(tab.dataset.tabId ?? '');
   });
   return own(e, {
     style: (v: Value<string>) => {

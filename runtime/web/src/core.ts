@@ -243,6 +243,15 @@ function dynamic(parent: globalThis.Node, before: globalThis.Node | null, build:
   parent.insertBefore(end, before);
   effect(() => {
     const children = build();
+    // The same node again (a view that keeps what it drew, `TabContent(of: value)`): it stays where it is, not taken out and put back, which would
+    // lay all of it out again and lose the place the page was scrolled to.
+    if (
+      children instanceof globalThis.Node &&
+      children.parentNode === end.parentNode &&
+      start.nextSibling === children &&
+      children.nextSibling === end
+    )
+      return;
     clear(start, end);
     const at = end.parentNode;
     if (at) untrack(() => insert(at, children, end));

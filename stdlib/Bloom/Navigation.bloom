@@ -233,12 +233,15 @@ public func NavigationLink<R>(_ route: R, newPanel: Bool = false, _ content: () 
 
 /// The tab in front of a tabs view: `content` drawn for the stack's route in front, when the stack moves to another tab of the same view (cases
 /// with one `@tab` address, as file routes' `_tabs.bloom` writes them). The view around it stays: the stack keeps the screen while it moves between its
-/// tabs (each tab is still an entry of the history and an address, so Back returns to the tab before and a link opens the tab it names). Each tab is kept
-/// once it is drawn: another tab chosen covers it, and choosing it again (its strip, Back) shows it as it was left, its state and data, where it was
-/// scrolled to, nothing drawn or read again, no `.task` run again; `.onScreenFocus` in it runs each time it is the tab shown (say which tab is shown
-/// there, not in a `.task`). A view the screen built once and hands to each tab (a profile's summary and strip) goes with the tab shown and never moves.
-/// The move is Material's shared axis X: the tab leaving fades out, the next fades in from the side it is on, on the compositor (a fade under reduced
-/// motion; on Android the next fades in over the one before). `route` is the route the screen was drawn with: `content` is given the one in front.
+/// tabs (each tab is still an entry of the history and an address, so Back returns to the tab before and a link opens the tab it names). With a value
+/// that is no route (`TabContent(of: feed) { key in … }`, the key a screen's own strip chooses), the tabs are that view's own: drawn again with another
+/// value, it draws `content` for it. Each tab is kept once it is drawn: another tab chosen covers it, and choosing it again (its strip, Back) shows it as
+/// it was left, its state and data, where it was scrolled to, nothing drawn or read again, no `.task` run again; `.onScreenFocus` in it runs each time it
+/// is the tab shown (say which tab is shown there, not in a `.task`). A view the screen built once and hands to each tab (a profile's summary and strip)
+/// goes with the tab shown and never moves. The switch is at once: the tab chosen is in place in the frame the choice reaches it (a tab drawn the first
+/// time shows its own skeleton there, never the tab before), then it fades in from the side it is on (Material's shared axis X, on the compositor; a
+/// fade under reduced motion; on Android it fades in over the one before). `route` is the route the screen was drawn with: `content` is given the one in
+/// front.
 ///
 /// ```swift
 /// case .profilePosts, .profileMedia:

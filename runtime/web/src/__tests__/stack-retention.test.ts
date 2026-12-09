@@ -26,6 +26,8 @@ const tabs = [
 ];
 
 const settle = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+/** The app has a press once the control's mark of it is painted (`choice.ts`): a frame, or the wait a page without frames gets. */
+const painted = () => new Promise<void>((resolve) => setTimeout(resolve, 120));
 /** How many times each screen was built, its `.task` ran and its `.onScreenFocus` came and went, by its route. */
 let built: Record<string, number>;
 let tasks: Record<string, number>;
@@ -183,11 +185,11 @@ describe('the pages of a tab bar', () => {
       await settle();
       const home = front();
       tab(1).click();
-      await settle();
+      await painted();
       expect(front()?.dataset.name).toBe('search:');
       expect(home?.isConnected).toBe(true);
       tab(0).click();
-      await settle();
+      await painted();
       expect(front()).toBe(home);
       expect(built['home:']).toBe(1);
       expect(tasks['home:']).toBe(1);

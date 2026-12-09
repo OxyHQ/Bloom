@@ -13,6 +13,9 @@ import {
   Text,
 } from '../index';
 
+/** The app has a press once the control's mark of it is painted (`choice.ts`): a frame, or the wait a page without frames gets. */
+const painted = () => new Promise<void>((resolve) => setTimeout(resolve, 120));
+
 test('the selected destination supplies a single action; arrow keys switch tabs and only the current action fires', async () => {
   const [route, select] = $signal('home');
   const create = jest.fn();
@@ -47,12 +50,17 @@ test('the selected destination supplies a single action; arrow keys switch tabs 
   action()!.click();
   home?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
   await Promise.resolve();
+  // The tab pressed is marked before the app has it; the action is the app's, once it does.
+  expect(alerts?.getAttribute('aria-selected')).toBe('true');
+  expect(route()).toBe('home');
+  await painted();
+  expect(route()).toBe('alerts');
   expect(bar.querySelector('[role="tab"]')).toBe(home);
   expect(document.activeElement).toBe(alerts);
   expect(action()?.getAttribute('aria-label')).toBe('Mark read');
   action()!.click();
   read?.click();
-  await Promise.resolve();
+  await painted();
   expect(action()).toBeNull();
   expect(create).toHaveBeenCalledTimes(1);
   expect(mark).toHaveBeenCalledTimes(1);

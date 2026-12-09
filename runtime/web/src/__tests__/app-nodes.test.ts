@@ -36,6 +36,8 @@ const host = () => {
   return e;
 };
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+/** The app has a press once the control's mark of it is painted (`choice.ts`): a frame, or the wait a page without frames gets. */
+const painted = () => new Promise<void>((resolve) => setTimeout(resolve, 120));
 
 describe('ScrollArea', () => {
   it('is the scroll region, a row across and without its bar when asked', () => {
@@ -95,6 +97,11 @@ describe('Tabs', () => {
     expect(h.querySelector('.bl-tabs')?.classList.contains('bl-tabs-pill')).toBe(true);
     tabs[1]?.click();
     await settle();
+    // The tab pressed is marked before the app has it, and the app has it once that is painted.
+    expect(tabs[1]?.getAttribute('aria-selected')).toBe('true');
+    expect(tabs[0]?.getAttribute('aria-selected')).toBe('false');
+    expect(chosen()).toBe('a');
+    await painted();
     expect(chosen()).toBe('b');
     expect(tabs[1]?.getAttribute('aria-selected')).toBe('true');
   });

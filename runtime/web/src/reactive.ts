@@ -166,6 +166,14 @@ export function context(): Context | null {
   return owner?.context ?? null;
 }
 
+/**
+ * The computation running now, as a token: the same one each time it runs again. A view that keeps what it drew while the computation around it
+ * draws it again with new values (`TabContent(of: value)`) knows itself by its place in it, as SwiftUI knows a view by its place in the body.
+ */
+export function currentOwner(): object | null {
+  return owner;
+}
+
 /** The catcher the current computation was made under (an `ErrorBoundary`'s, or none). */
 export function catcherAround(): Catcher | null {
   return owner?.catcher ?? null;

@@ -8,6 +8,8 @@ import { navigationBack, navigationPush, navigationRoot } from '../navigator';
 import { MOVED, resetScrollPlaces, scrollPlaces } from '../scroll-restoration';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+/** The app has a press once the control's mark of it is painted (`choice.ts`): a frame, or the wait a page without frames gets. */
+const painted = () => new Promise<void>((resolve) => setTimeout(resolve, 120));
 const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
 const frames = async (count: number) => {
   for (let i = 0; i < count; i++) await frame();
@@ -620,12 +622,12 @@ describe('Back and Forward of a stack', () => {
     const home = box();
     scrolls(home, limit).scrollTop = 420;
     tab(1).click();
-    await settle();
+    await painted();
     expect(box().textContent).toBe('detail');
     // Covered, the box loses its offset as a browser's does.
     home.scrollTop = 0;
     tab(0).click();
-    await settle();
+    await painted();
     expect(box()).toBe(home);
     await frames(2);
     expect(home.scrollTop).toBe(420);

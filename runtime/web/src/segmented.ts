@@ -10,6 +10,7 @@
 //   text       caption-1  body-2   body     body
 //   control h  24         32       36       44
 
+import { choice } from './choice';
 import { bind, type Child, el, insert } from './core';
 import { type BloomElement, own } from './nodes';
 import { $v, onCleanup, type Value } from './reactive';
@@ -65,6 +66,8 @@ export function Segmented<V>(
   thumb.setAttribute('aria-hidden', 'true');
   root.appendChild(thumb);
   const items = optionsOf(children);
+  // A press (or an arrow) moves the thumb in the frame after it; the app has the choice once that is painted (`choice.ts`).
+  const pick = choice(selection);
   const segments = items.map((option) => {
     const segment = el('button', 'bl-segment') as HTMLButtonElement;
     segment.type = 'button';
@@ -88,13 +91,12 @@ export function Segmented<V>(
       });
     }
     segment.addEventListener('click', () => {
-      if (!segment.disabled) void selection[1]($v(option.value) as V);
+      if (!segment.disabled) pick.choose($v(option.value) as V);
     });
     root.appendChild(segment);
     return segment;
   });
-  const chosenIndex = () =>
-    items.findIndex((option) => Object.is($v(option.value), $v(selection[0])));
+  const chosenIndex = () => items.findIndex((option) => Object.is($v(option.value), pick.shown()));
   // The thumb sits under the chosen segment: its offset and width, measured once the row is laid out and again when it resizes.
   const place = () => {
     const chosen = segments[chosenIndex()];
@@ -113,7 +115,7 @@ export function Segmented<V>(
     });
     place();
   };
-  bind(selection[0], mark);
+  bind(pick.shown, mark);
   root.addEventListener('keydown', (event) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
     if (!step || segments.length === 0) return;
@@ -123,7 +125,7 @@ export function Segmented<V>(
       (event.key === 'ArrowRight' || event.key === 'ArrowLeft');
     const from = Math.max(chosenIndex(), 0);
     const next = (from + (rtl ? -step : step) + segments.length) % segments.length;
-    void selection[1]($v(items[next]!.value) as V);
+    pick.choose($v(items[next]!.value) as V);
     segments[next]!.focus();
   });
   if (typeof ResizeObserver === 'function') {

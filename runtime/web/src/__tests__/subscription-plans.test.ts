@@ -10,6 +10,8 @@ import { $r, $signal, root, Segmented, Option, SubscriptionPlans, Text } from '.
 const flush = async () => {
   await Promise.resolve();
 };
+/** The app has a press once the control's mark of it is painted (`choice.ts`): a frame, or the wait a page without frames gets. */
+const painted = () => new Promise<void>((resolve) => setTimeout(resolve, 120));
 const q = (e: HTMLElement, selector: string) => e.querySelector<HTMLElement>(selector);
 const texts = (e: HTMLElement, selector: string) =>
   Array.from(e.querySelectorAll<HTMLElement>(selector)).map((n) => n.textContent);
@@ -94,7 +96,7 @@ test('a worded price is the secondary text, and a press on a segment chooses its
   });
   document.body.append(view);
   (view.querySelectorAll<HTMLButtonElement>('.bl-segment')[0] as HTMLButtonElement).click();
-  await flush();
+  await painted();
   expect(plan()).toBe('Free');
   expect(q(view, '.bl-plans-title')?.textContent).toBe('Oxy One Free');
   expect(q(view, '.bl-plans-price-text')?.textContent).toBe('Free');
@@ -146,7 +148,7 @@ test('the plans follow the state they read, and the app’s controls are the sam
       '.bl-plans-controls .bl-segment',
     )[1] as HTMLButtonElement
   ).click();
-  await flush();
+  await painted();
   expect(annual()).toBe(true);
   expect(texts(view, '.bl-plans-amount-value')).toEqual(['$24.00', '/month']);
   expect(q(view, '.bl-plans-price-note')?.textContent).toBe('$287.90 billed annually');

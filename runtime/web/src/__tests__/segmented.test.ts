@@ -11,6 +11,8 @@ import { Option, Segmented } from '../segmented';
 
 const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8').replace(/\s+/g, ' ');
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+/** The app has a press once the control's mark of it is painted (`choice.ts`): a frame, or the wait a page without frames gets. */
+const painted = () => new Promise<void>((resolve) => setTimeout(resolve, 120));
 
 test('a segmented control checks the chosen option and writes a press and the arrow keys', async () => {
   const [annual, setAnnual] = $signal(false);
@@ -29,10 +31,14 @@ test('a segmented control checks the chosen option and writes a press and the ar
     expect([monthly!.tabIndex, yearly!.tabIndex]).toEqual([0, -1]);
     yearly!.click();
     await flush();
+    // The press is checked before the app has it.
+    expect(yearly!.getAttribute('aria-checked')).toBe('true');
+    expect(annual()).toBe(false);
+    await painted();
     expect(annual()).toBe(true);
     expect(yearly!.getAttribute('aria-checked')).toBe('true');
     root.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-    await flush();
+    await painted();
     expect(annual()).toBe(false);
   } finally {
     dispose();

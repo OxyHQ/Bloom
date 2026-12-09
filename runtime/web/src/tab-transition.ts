@@ -1,19 +1,17 @@
-// How `TabContent` (`navigator.ts`) moves from one kept tab to another on the DOM: Material's shared axis X, as a fade through in the flow. The tab
-// that leaves fades out moving a little toward the side it is left for, then the tab that comes fades in from the other side, so only one tab is ever in
-// the layout (nothing overlaps, nothing is laid out twice, nothing shifts). The views the screen built once and hands to every tab (a profile's summary
-// and strip at the head of each tab's list) are the same nodes in both and never move: only the parts of a tab beside them do, and never a box that holds
-// one (a transform on it would move it, and break a sticky one). Transforms and opacity only, on the compositor; a new choice stops what runs and goes on
-// from there; under reduced motion it is a short fade, no movement.
+// How `TabContent` (`navigator.ts`) moves from one kept tab to another on the DOM: the switch is at once (the tab leaving is out of the layout and the
+// one chosen in its place in the same frame, so a press never waits on a motion), and the tab that comes then fades in from the side it is on (Material's
+// shared axis X, its incoming half), so only one tab is ever in the layout (nothing overlaps, nothing is laid out twice, nothing shifts). The views the
+// screen built once and hands to every tab (a profile's summary and strip at the head of each tab's list) are the same nodes in both and never move: only
+// the parts of a tab beside them do, and never a box that holds one (a transform on it would move it, and break a sticky one). Transforms and opacity
+// only, on the compositor; a new choice draws what runs at rest and goes on from there; under reduced motion it is a short fade, no movement.
 //
 // Where a tab is scrolled to: while the screen's head is in sight the page stays where it is for every tab (the head never jumps); under a pinned strip
 // each tab opens with its content at the strip, and a tab shown again comes back where it was left, never above the strip.
 
-/** Material's shared axis: how far a tab travels, and the two halves of the fade through (out, then in), in px and ms. */
+/** Material's shared axis: how far the coming tab travels, and how long it takes, in px and ms. */
 const TRAVEL = 30;
-const OUT = 90;
 const IN = 210;
-/** Material 3's emphasized curves: accelerating out, decelerating in. */
-const ACCELERATE = 'cubic-bezier(0.3, 0, 0.8, 0.15)';
+/** Material 3's emphasized decelerate curve. */
 const DECELERATE = 'cubic-bezier(0.05, 0.7, 0.1, 1)';
 
 const still = (): boolean =>
@@ -42,45 +40,10 @@ export function movingParts(page: Element, shared: (part: Element) => boolean): 
   return moving;
 }
 
-/** A tab's motion running: what a new choice stops before it goes on. */
+/** The coming tab's motion running: what a new choice stops before it goes on. */
 export interface TabMotion {
   /** Stops it where it is drawn: what it moved is drawn at rest. */
   stop(): void;
-}
-
-/** The tab leaving fades out moving toward `side` (1: the next tab is on the trailing side), and `done` runs once it has (at once under reduced motion). */
-export function leaveTab(parts: readonly HTMLElement[], side: number, done: () => void): TabMotion {
-  if (still() || parts.length === 0) {
-    done();
-    return { stop: () => {} };
-  }
-  const shift = -TRAVEL * 0.3 * side * rtl();
-  const motions = parts.map((part) =>
-    part.animate(
-      [
-        { transform: 'none', opacity: 1 },
-        { transform: `translateX(${shift}px)`, opacity: 0 },
-      ],
-      { duration: OUT, easing: ACCELERATE, fill: 'forwards' },
-    ),
-  );
-  let over = false;
-  const finish = () => {
-    if (over) return;
-    over = true;
-    for (const motion of motions) motion.cancel();
-    done();
-  };
-  const last = motions[0];
-  if (last?.finished) last.finished.then(finish, () => {});
-  else setTimeout(finish, OUT);
-  return {
-    stop: () => {
-      // Stopped before it is over: the tab it was leaving is left at rest, and what it was to do next is not done.
-      over = true;
-      for (const motion of motions) motion.cancel();
-    },
-  };
 }
 
 /** The tab coming fades in from `side` (1: from the trailing side) to its place. */
