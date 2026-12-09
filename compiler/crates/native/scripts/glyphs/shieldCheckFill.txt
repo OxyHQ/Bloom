@@ -1,1 +1,0 @@
-The selected form of shieldCheck (a tab's fill).

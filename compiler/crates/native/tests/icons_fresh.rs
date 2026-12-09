@@ -3,7 +3,7 @@
 use std::path::Path;
 
 /// Icons.kt and the SwiftUI runtime's `Glyphs.generated.swift` are what `scripts/icons.py` writes from Bloom's glyph set
-/// (`runtime/web/src/glyphs.generated.ts`): a glyph added to the set or to `scripts/glyphs` and not regenerated, or a hand edit, fails here.
+/// (`runtime/web/src/glyphs.generated.ts`): a glyph added to the set and not regenerated, or a hand edit, fails here.
 #[test]
 fn the_native_glyphs_are_what_icons_py_writes() {
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/icons.py");
@@ -250,4 +250,44 @@ fn the_settings_lists_glyphs_are_in_the_set() {
             .unwrap_or_else(|| panic!("{name} is not in Icons.kt"));
         assert!(!line.contains("listOf()"), "{name} has no path in Icons.kt");
     }
+}
+
+/// Every glyph of the set (`glyphs.generated.ts`, what the web and SwiftUI draw) is on Android under every name the language
+/// gives it: its stem and its full name for a Remix glyph (`playList`, `playListLine`, `skipBackFill`), its own name for one of
+/// Bloom's. Android's set was a curated list once, and each glyph an app named that the list lacked was an `Unresolved reference`
+/// in the generated Kotlin (Watch's `playList`, `shuffle`, `skipBackFill`, …): it cannot drift from the set again.
+#[test]
+fn every_glyph_of_the_set_is_on_android_by_every_name() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let icons = std::fs::read_to_string(root.join("../../../runtime/android/so/oxy/bloom/ui/Icons.kt")).expect("Icons.kt");
+    let glyphs = std::fs::read_to_string(root.join("../../../runtime/web/src/glyphs.generated.ts"))
+        .expect("glyphs.generated.ts");
+    let lower_first = |s: &str| {
+        let mut c = s.chars();
+        c.next().map(|f| f.to_ascii_lowercase().to_string() + c.as_str()).unwrap_or_default()
+    };
+    let mut missing = Vec::new();
+    let mut count = 0;
+    for line in glyphs.lines() {
+        let Some(rest) = line.strip_prefix("export const ") else { continue };
+        let Some((component, _)) = rest.split_once(" = ") else { continue };
+        let names: Vec<String> = if let Some(body) = component.strip_prefix("Ri") {
+            match body.strip_suffix("Line") {
+                Some(stem) => vec![lower_first(stem), lower_first(body)],
+                None => vec![lower_first(body)],
+            }
+        } else if let Some(own) = component.strip_suffix("Icon") {
+            vec![lower_first(own)]
+        } else {
+            continue;
+        };
+        for name in names {
+            count += 1;
+            if !icons.contains(&format!("\n  val {name} ")) && !icons.contains(&format!("\n  val {name}: ")) {
+                missing.push(name);
+            }
+        }
+    }
+    assert!(count > 500, "the set was not read: {count} names");
+    assert!(missing.is_empty(), "glyphs of the set missing on Android (run scripts/icons.py): {missing:?}");
 }

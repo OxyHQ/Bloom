@@ -1,1 +1,0 @@
-The microphone toggle on the voice call stage.

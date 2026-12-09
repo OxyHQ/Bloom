@@ -1,1 +1,0 @@
-Gemies: the camera panel's torch (RiFlashlightLine).

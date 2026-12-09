@@ -1,1 +1,0 @@
-A trend's falling arrow (TrendItemRow).

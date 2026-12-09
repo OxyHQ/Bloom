@@ -1,1 +1,0 @@
-An import action that downloads a public skill repository.

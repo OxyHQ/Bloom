@@ -1,1 +1,0 @@
-Notifications: the action badges (notificationDescriptors).

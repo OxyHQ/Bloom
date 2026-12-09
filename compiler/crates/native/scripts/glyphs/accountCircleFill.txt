@@ -1,1 +1,0 @@
-The selected form of .accountCircle (a tab's fill when it is in front).

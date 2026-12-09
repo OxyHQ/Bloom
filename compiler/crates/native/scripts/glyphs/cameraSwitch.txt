@@ -1,1 +1,0 @@
-Gemies: the camera panel's flip button, the front/back camera switch (RiCameraSwitchLine).

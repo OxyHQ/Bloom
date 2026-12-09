@@ -1,1 +1,0 @@
-The create floating action in a destination bar.
