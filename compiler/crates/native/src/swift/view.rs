@@ -631,6 +631,24 @@ impl Emitter<'_> {
         if name.name == "sheet" && call.args.first().is_some_and(|arg| arg.label.is_none()) {
             return self.sheet_presentation(call, span, indent);
         }
+        // `.labels({ play: "Reproducir", … })`: a node's own wording, its fields as the node's labelled arguments
+        // (`.labels(play: "Reproducir")`; a word left out keeps the node's own).
+        if name.name == "labels"
+            && own
+            && let [arg] = call.args.as_slice()
+            && let ExprKind::Record(entries) = &arg.value.kind
+        {
+            let mut fields = Vec::new();
+            for entry in entries {
+                match entry {
+                    RecordEntry::Field { key, value } => {
+                        fields.push(format!("{}: {}", key.name, self.expr(value)))
+                    }
+                    RecordEntry::Spread(value) => return self.unsupported(value.span, "a spread `.labels`"),
+                }
+            }
+            return format!("\n{}.labels({})", pad(indent), fields.join(", "));
+        }
         let args: Vec<String> = call
             .args
             .iter()
