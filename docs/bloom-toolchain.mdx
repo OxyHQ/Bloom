@@ -359,8 +359,9 @@ struct ProfileMedia: View {
   as `RouterTabs` pushed), but the screen in front stays: the view around the tabs is neither drawn again nor read again (its state, its
   fetches, its scroll), and only `content` changes. On the web no transformation of the toolbars runs (the screen is the same one); the tab
   that comes in slides 24px from the side of the strip's move (from the end for a push, the start for Back when no strip moved) and fades in,
-  240ms on the compositor, a fade alone under reduced motion. On Android the entry's route changes in place and the tab slides in the same way;
-  Back (and its gesture) returns to the tab before without taking the screen away.
+  240ms on the compositor, a fade alone under reduced motion; a view the screen hands to every tab (a summary, a strip at the head of each tab's
+  list: the same node, moved) stays still, and so does what holds it. On Android the entry's route changes in place and the tab fades in over the
+  one before (a header both draw alike does not move); Back (and its gesture) returns to the tab before without taking the screen away.
 - **The strip is the app's**: `Tabs` with a binding read from `@Environment(\.pathname)` and a press that pushes the tab's address, as the
   original's layouts did. The strip is part of the kept view, so its indicator moves from the tab before.
 - A tabs view's other values have defaults; a folder has a `_layout.bloom` or a `_tabs.bloom`, not both; tabs do not nest (B0853). A

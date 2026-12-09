@@ -3,7 +3,9 @@
 // A screen's tabs as routes (`@tab`, file routes' `_tabs.bloom`): the stack moving between two tabs of one screen keeps the screen drawn and draws only
 // its `TabContent` again, while the address, the history and Back are each tab's.
 
+import { $env, $provide } from '../environment';
 import { installRoutes, mount, Text, VStack } from '../index';
+import { $r, $signal } from '../reactive';
 import {
   navigationAddress,
   navigationBack,
@@ -139,6 +141,93 @@ describe('tabs of one screen', () => {
       expect(shown()).toContain('chrome:ada');
       expect(shown()).toContain('tab:replies');
       expect(built.chrome).toBe(1);
+    } finally {
+      dispose();
+    }
+  });
+});
+
+describe('what slides in', () => {
+  it('leaves still the views the tab before shared with this one, and slides the rest', async () => {
+    const moved: Element[] = [];
+    const animate = jest.fn(function (this: Element) {
+      moved.push(this);
+      return {} as Animation;
+    });
+    (HTMLElement.prototype as unknown as { animate: unknown }).animate = animate;
+    // The screen's summary, built once and handed to each tab, which draws it at the head of its own list.
+    let summary: HTMLElement | undefined;
+    const shared = (route: Route) => {
+      if (route.kind === 'posts' || route.kind === 'media') {
+        summary = summary ?? Text(`summary:${route.username}`);
+        return VStack(
+          navigationTabContent(route, (tab: Route) => {
+            const head = VStack(summary as HTMLElement);
+            head.classList.add('head');
+            const rows = Text(`rows:${tab.kind}`);
+            rows.classList.add('rows');
+            return VStack(head, rows);
+          }),
+        );
+      }
+      return VStack(Text(route.kind));
+    };
+    const dispose = mount(() => navigationRoot([], [], undefined, shared), document.body);
+    try {
+      await settle();
+      navigationAddress('/@ada');
+      await settle();
+      const first = summary;
+      navigationAddress('/@ada/media');
+      await settle(5);
+      expect(summary).toBe(first);
+      expect(document.querySelector('.rows')?.textContent).toBe('rows:media');
+      // The rows slid in; the summary, and the head that holds it, did not.
+      expect(moved).toContain(document.querySelector('.rows'));
+      expect(moved).not.toContain(summary);
+      expect(moved).not.toContain(document.querySelector('.head'));
+    } finally {
+      dispose();
+      delete (HTMLElement.prototype as unknown as { animate?: unknown }).animate;
+    }
+  });
+});
+
+describe('a value the environment holds', () => {
+  it('is computed once for every reader, and again when what it reads changes', async () => {
+    const key = { name: 'chrome', defaultValue: undefined } as never;
+    const [name, setName] = $signal('ada');
+    let built = 0;
+    const reads: unknown[] = [];
+    const dispose = mount(
+      () =>
+        VStack(
+          ...$provide(
+            [
+              [
+                key,
+                $r(() => {
+                  built += 1;
+                  return { head: Text(`head:${name()}`) };
+                }),
+              ],
+            ],
+            () => {
+              const chrome = $env(key) as () => { head: HTMLElement };
+              reads.push(chrome().head, chrome().head);
+              return [Text('x')] as const;
+            },
+          ),
+        ),
+      document.body,
+    );
+    try {
+      await settle();
+      expect(reads[0]).toBe(reads[1]);
+      expect(built).toBe(1);
+      setName('bob');
+      await settle();
+      expect(built).toBe(2);
     } finally {
       dispose();
     }

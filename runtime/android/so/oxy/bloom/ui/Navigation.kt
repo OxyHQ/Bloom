@@ -228,7 +228,6 @@ class Navigator internal constructor(
   /** Whether `route` is another tab of the screen in front (`@tab`): it is shown in that screen, which stays. */
   private fun showTab(route: Any): Boolean {
     val screen = tabScreenOf(route) ?: return false
-    tabMovedBack = false
     val top = top()
     if (top != null) {
       if (top.sheet || tabScreenOf(top.route) != screen) return false
@@ -247,12 +246,8 @@ class Navigator internal constructor(
     return true
   }
 
-  /** Whether the last change of tab in a screen was Back to a tab before (the tab that comes in slides from the start then). */
-  internal var tabMovedBack = false
-
   /** Back to the tab the screen in front showed before, when it showed one. */
   private fun tabBack(): Boolean {
-    tabMovedBack = true
     val top = top()
     if (top != null) {
       val before = top.tabsBefore.removeLastOrNull() ?: return false
@@ -864,22 +859,19 @@ fun <T : Any> NavigationStack(
 
 /**
  * `TabContent(of: route) { tab in … }`: the tab in front of a tabs screen (`@tab`). The stack keeps the screen while it moves between its tabs (the
- * entry's route, or the foot's tab, changes in place), so this is composed again with the route in front, and draws [content] for it: the tab that comes
- * in slides from the end (from the start for Back to a tab before), a few dp, and fades in over 240ms while the one it replaces fades out.
+ * entry's route, or the foot's tab, changes in place), so this is composed again with the route in front, and draws [content] for it. The tab that
+ * comes in fades in over the one it replaces (240ms), which stays until it is covered: a view both tabs draw alike (a profile's summary and strip at
+ * the head of each tab's list, as Android's lists hold their header) does not move or dim; only what differs changes.
  */
 @Composable
 fun <T : Any> TabContent(of: T, content: @Composable (T) -> Unit) {
   val screen = tabScreenOf(of)
-  val nav = LocalStackNavigator.current
   androidx.compose.animation.AnimatedContent(
     targetState = of,
     contentKey = { tabKey(it) },
     transitionSpec = {
-      val side = if (nav?.tabMovedBack == true) -1 else 1
-      val shift = { full: Int -> (full * 0.06f).toInt().coerceAtMost(72) * side }
-      (androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(240)) { shift(it) } +
-        androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(240))) togetherWith
-        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(90))
+      androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(240)) togetherWith
+        androidx.compose.animation.ExitTransition.KeepUntilTransitionsFinished
     },
     label = "TabContent",
   ) { tab ->

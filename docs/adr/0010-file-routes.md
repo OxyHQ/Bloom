@@ -124,7 +124,8 @@ front) and may take its folder's address values (`let username: String` in `@[us
   route in place (`routeTabOf`), Back returning to the tab before first.
 - The generated `RouteScreen` draws the tabs' cases in one arm (the view must not be a different branch per tab, or Compose would compose it
   again), the tabs view's values read from whichever tab the route is, and the tab in front by a view of its own.
-- The tab that comes in slides from the side of the strip's move on the web (`Tabs` notes it), from the end or the start (Back) on Android.
+- The tab that comes in slides from the side of the strip's move on the web (`Tabs` notes it), the views it shares with the tab before (moved, not
+  drawn again) staying still; on Android it fades in over the one before, whose list header (drawn alike by both) does not move.
 - Swipe between tabs is not part of it: the original's routed strips had none (the profile's turned it off: its strip scrolls sideways).
 
 ### Catch-all

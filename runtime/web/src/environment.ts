@@ -10,7 +10,17 @@
 
 import { bind, insert, type Region } from './core';
 import type { BloomElement } from './nodes';
-import { $r, $v, type Context, context, type Getter, isGetter, root, type Value } from './reactive';
+import {
+  $derive,
+  $r,
+  $v,
+  type Context,
+  context,
+  type Getter,
+  isGetter,
+  root,
+  type Value,
+} from './reactive';
 import { takers } from './tokens.generated';
 
 /**
@@ -65,6 +75,11 @@ export type Environment = ReadonlyMap<string, Value<unknown>>;
 /**
  * `build()` under `entries` set over the environment around it, in order (a later one wins, as a
  * later modifier of a chain does). What it builds keeps that environment for its life.
+ *
+ * A value the chain computes (`$r(() => …)`) is computed once for everything under it, and again only when what it reads changes:
+ * every reader reads the same value, as SwiftUI's environment holds one. That matters for a value that holds views (a screen handing
+ * the head of its list and its strip to the tab in front): read twice, a getter called each time would build them twice, and each tab
+ * would draw new ones.
  */
 export function $provide<T>(
   entries: readonly (readonly [EnvironmentKey<unknown>, Value<unknown>])[],
@@ -72,7 +87,7 @@ export function $provide<T>(
 ): T {
   const parent = context();
   const env = new Map(parent?.env);
-  for (const [key, value] of entries) env.set(key.name, value);
+  for (const [key, value] of entries) env.set(key.name, isGetter(value) ? $derive(value) : value);
   const given: Context = { ...parent, env };
   return under(
     root(() => build(), false, given),

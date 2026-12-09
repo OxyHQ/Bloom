@@ -952,6 +952,8 @@ function arrived(host: HTMLElement, announcer: HTMLElement, screens: HTMLElement
  * draws `content` for the route in front, again each time the tab changes (its address), the tab that comes in sliding from the side of the one it
  * replaces: the side the screen's strip moved to (`noteTabMove`), else forward for an entry pushed and back for Back. On the compositor (a transform and
  * an opacity, a fade alone under reduced motion), and in the flow: the box has none of its own (`display: contents`), so nothing around it moves.
+ * What the tab shares with the one before stays where it is: a view the screen around the tabs built once and hands to each tab (a profile's summary
+ * and strip at the head of each tab's list) is the same node in both, moved, and neither it nor what holds it slides; everything else of the tab does.
  */
 export function navigationTabContent<R>(route: R, content: (route: R) => Node): Node {
   const navigator = viewNavigator();
@@ -976,6 +978,9 @@ export function navigationTabContent<R>(route: R, content: (route: R) => Node): 
     $r(() => {
       front();
       return untrack(() => {
+        // The tab before's views, to tell the ones the new tab takes over (moved, not drawn again) from its own.
+        const before = new WeakSet<Element>();
+        if (!first) for (const old of box.querySelectorAll('*')) before.add(old);
         const node = content((plainRoutes() ? shown.kind : shown) as R);
         const index = navigator?.history().index ?? 0;
         const pushed = index >= place ? 1 : -1;
@@ -989,7 +994,7 @@ export function navigationTabContent<R>(route: R, content: (route: R) => Node): 
         queueMicrotask(() => {
           const move = tabMove && started - tabMove.at < 100 ? tabMove.side : 0;
           tabMove = undefined;
-          slideIn(box, move || pushed);
+          slideIn(box, move || pushed, before);
         });
         return node;
       });
@@ -998,11 +1003,28 @@ export function navigationTabContent<R>(route: R, content: (route: R) => Node): 
   return box;
 }
 
-/** The tab that came in, from `side` (1: from the trailing edge): 24px and transparent to its place, 240ms on the platform's emphasised curve. */
-function slideIn(box: HTMLElement, side: number): void {
+/**
+ * The tab that came in, from `side` (1: from the trailing edge): 24px and transparent to its place, 240ms on the platform's emphasised curve. A view the
+ * tab before had too (`before`) stays, and so does every box that holds one (moving it would move the view, and a transform breaks a sticky one inside
+ * it): the parts beside them slide.
+ */
+function slideIn(box: HTMLElement, side: number, before: WeakSet<Element>): void {
   const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const rtl = globalThis.document?.documentElement.dir === 'rtl' ? -1 : 1;
-  for (const child of box.children) {
+  const moving: Element[] = [];
+  const visit = (part: Element) => {
+    if (before.has(part)) return;
+    let holds = false;
+    for (const inner of part.querySelectorAll('*'))
+      if (before.has(inner)) {
+        holds = true;
+        break;
+      }
+    if (!holds) moving.push(part);
+    else for (const child of part.children) visit(child);
+  };
+  for (const child of box.children) visit(child);
+  for (const child of moving) {
     if (typeof (child as HTMLElement).animate !== 'function') continue;
     (child as HTMLElement).animate(
       still
