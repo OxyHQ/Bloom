@@ -26,6 +26,10 @@ pub(crate) struct Presentation<'a> {
     pub background: Option<&'a Expr>,
     /// `.sizing(.fill)`: the card is as tall as its room (a conversation's screen), not as its content.
     pub fill: bool,
+    /// `.scrollable(false)`: the body owns its scroll (a list with its composer at the foot). An omitted argument means true.
+    pub scrollable: Option<Option<&'a Expr>>,
+    /// `.maxHeightRatio(0.7)`: the card's ceiling, a share of the window's height.
+    pub max_height_ratio: Option<&'a Expr>,
 }
 
 impl<'a> Presentation<'a> {
@@ -82,6 +86,8 @@ impl<'a> Presentation<'a> {
             glass_transition: None,
             background: None,
             fill: false,
+            scrollable: None,
+            max_height_ratio: None,
         };
         match options {
             [] => {}
@@ -138,6 +144,8 @@ impl<'a> Presentation<'a> {
                     Some("content") => sheet.fill = false,
                     _ => return Err("a native sheet sizing other than fill or content".into()),
                 },
+                "scrollable" => sheet.scrollable = Some(first),
+                "maxHeightRatio" => sheet.max_height_ratio = first,
                 other => return Err(format!("BottomSheet.{other} on a native target")),
             }
         }

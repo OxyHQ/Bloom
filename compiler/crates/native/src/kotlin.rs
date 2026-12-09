@@ -7527,6 +7527,14 @@ impl<'a> Emitter<'a> {
         if sheet.fill {
             args.push("fill = true".to_string());
         }
+        match sheet.scrollable {
+            None => {}
+            Some(None) => args.push("scrollable = true".to_string()),
+            Some(Some(value)) => args.push(format!("scrollable = {}", self.expr(value))),
+        }
+        if let Some(ratio) = sheet.max_height_ratio {
+            args.push(format!("maxHeightRatio = ({}).toFloat()", self.expr(ratio)));
+        }
         if let Some(radius) = sheet.corner_radius {
             args.push(format!(
                 "cornerRadius = androidx.compose.ui.unit.Dp(({}).toFloat())",
