@@ -39,6 +39,32 @@ fn standalone_app_builds_a_dom_entry_point_without_installing_a_host() {
     fs::remove_dir_all(dir).unwrap();
 }
 
+/// A second build compiles nothing it compiled before (`.bloom/cache/dom/`) and writes the same page; an edit compiles
+/// again what reads the file.
+#[test]
+fn a_second_dom_build_compiles_only_what_changed() {
+    let dir = std::env::temp_dir().join(format!("bloom-dom-cache-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let new = bloom(&dir, &["new", "Again", "--template", "package-app"]);
+    assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
+    let app = dir.join("Again");
+    let first = bloom(&app, &["build", "web"]);
+    assert!(first.status.success(), "{}", String::from_utf8_lossy(&first.stderr));
+    let entry = fs::read_to_string(app.join(".bloom/dist/web/entry.js")).unwrap();
+    let second = bloom(&app, &["build", "web"]);
+    let said = String::from_utf8_lossy(&second.stderr).into_owned();
+    assert!(second.status.success() && said.contains("bloom: web: compiled 0 of"), "{said}");
+    assert_eq!(fs::read_to_string(app.join(".bloom/dist/web/entry.js")).unwrap(), entry);
+    let file = app.join("Sources/Again/App.bloom");
+    let text = fs::read_to_string(&file).unwrap();
+    fs::write(&file, text.replacen("public struct App", "// An edit.\npublic struct App", 1)).unwrap();
+    let third = bloom(&app, &["build", "web"]);
+    let said = String::from_utf8_lossy(&third.stderr).into_owned();
+    assert!(third.status.success() && !said.contains("compiled 0 of"), "{said}");
+    fs::remove_dir_all(dir).unwrap();
+}
+
 /// An app that keeps its settings, localizes its text and names a web alternative of a file builds for
 /// the DOM in an empty directory: no `node_modules` above it, no symlink to the language, no React.
 #[test]
@@ -277,7 +303,13 @@ fn the_dom_build_declares_the_fonts_the_app_packs() {
     let build = bloom(&app, &["build", "web", "--renderer", "dom"]);
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
     let css = fs::read_to_string(app.join(".bloom/dist/web/bloom.css")).unwrap();
-    assert!(!css.contains("@font-face"), "no face where nothing packs one and no Bloom install is near");
+    // Where nothing packs a face, the text face is Bloom's own (the compiler carries it), and the display face is not
+    // declared until a text uses it.
+    assert!(
+        css.contains("font-family:Inter;src:url(InterVariable.woff2) format('woff2')"),
+        "{}",
+        &css[..400.min(css.len())]
+    );
     let packed = plain.replacen(
         "targets:",
         "app: App(fonts: [\"Resources/Fonts/InterVariable.ttf\", \"Resources/Fonts/BlomusModernus-Regular.ttf\", \"Resources/Fonts/BlomusModernus-Bold.ttf\"]),\n  targets:",
@@ -333,7 +365,9 @@ fn the_dom_build_draws_the_display_and_chat_nodes_and_ships_only_their_rules() {
     for word in ["bl-avatar", "bl-badge", "bl-chip", "bl-empty", "bl-msg", "bl-typing", "bl-md"] {
         assert!(css.contains(word), "the page's stylesheet has no `{word}` rules");
     }
-    for word in ["bl-skeleton", "bl-vlist-body", "bl-card", "bl-agent-avatar", "bl-md-codeblock-unused"] {
+    // (A list's body, `bl-vlist-body`, and a card's frame, `bl-card`, ship with every page: they are rules of the screen's
+    // structure, `structure.generated.ts`, which no node gates.)
+    for word in ["bl-skeleton", "bl-agent-avatar", "bl-md-codeblock-unused"] {
         assert!(!css.contains(word), "the page carries `{word}` rules of a node it does not draw");
     }
     assert!(!js.contains("react-dom") && !js.contains("react/jsx"), "the bundle names React");

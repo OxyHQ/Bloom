@@ -23,6 +23,9 @@ use crate::build::report;
 use crate::project::Package;
 use crate::site::{Site, escape};
 
+mod cache;
+pub(crate) use cache::DomCache;
+
 /// What a module that reaches React gets in its place: a bundle that contains it fails the build.
 const NO_REACT: &str = "React reached the DOM build";
 
@@ -33,8 +36,15 @@ pub(crate) const NO_REACT_MODULE: &str = "const no = () => { throw new Error(\"R
 
 /// The specifiers [`NO_REACT_MODULE`] stands for: React, React DOM, React Native (and their subpaths) and the
 /// language's root.
-pub(crate) const REACT_SPECIFIERS: &[&str] =
-    &["react", "react/*", "react-dom", "react-dom/*", "react-native", "react-native/*", "@oxy.so/bloom-language"];
+pub(crate) const REACT_SPECIFIERS: &[&str] = &[
+    "react",
+    "react/*",
+    "react-dom",
+    "react-dom/*",
+    "react-native",
+    "react-native/*",
+    "@oxy.so/bloom-language",
+];
 
 /// The bundler's script (`bun bundle.ts <dist> [--dev]`): `entry.ts`, minified and tree-shaken
 /// for browsers, code-split; the runtime's specifiers (`@oxy.so/bloom-language/dom`) resolve to
@@ -301,65 +311,115 @@ pub(super) fn compile_graph(
         .chain([std_dir.clone()])
         .chain(dependencies.iter().cloned())
         .collect();
-    let mut seen = std::collections::BTreeSet::new();
-    let mut level = entries.to_vec();
-    let mut ok = true;
-    while !level.is_empty() {
-        level.retain(|f| seen.insert(f.clone()));
-        let results = crate::parallel::map(&level, jobs, |file| {
-            // A web build reads the file's `.web.bloom` alternative where it has one, as its own.
-            let read = web_alternative(file);
-            let source = std::fs::read_to_string(&read).map_err(|e| format!("{}: {e}", read.display()))?;
-            Ok::<_, String>(bloom_lang::compile(&source, &read.to_string_lossy(), &compile))
-        });
-        let mut next = Vec::new();
-        for (file, result) in level.iter().zip(results) {
-            let output = result?;
-            report(&output.warnings);
-            if !output.diagnostics.is_empty() {
-                report(&output.diagnostics);
-                ok = false;
-                continue;
-            }
-            let rel = file.strip_prefix(&base).unwrap_or(file);
-            write(&out.join(format!("{}.ts", rel.to_string_lossy())), &output.code)?;
-            // A file with platform alternatives is imported by its base name (`./Where`, which Metro resolves
-            // by platform): its module there re-exports the one built here, so Bun and the bundler find it.
-            if let Some(stem) =
-                file.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(".bloom"))
-            {
-                let alternative = ["web", "native"]
-                    .iter()
-                    .any(|p| file.with_file_name(format!("{stem}.{p}.bloom")).is_file());
-                if alternative {
-                    let shim = rel.with_file_name(format!("{stem}.ts"));
-                    write(&out.join(shim), &format!("export * from './{stem}.bloom';\n"))?;
-                }
-            }
-            for dep in output.dependencies {
-                let dep = if dep.is_absolute() {
-                    dep
-                } else {
-                    std::env::current_dir().unwrap_or_default().join(dep)
-                };
-                // A file is reached under its own name, whichever alternative the checker named.
-                let dep = base_of(&crate::files::normalize(&dep));
-                let module = dirs.iter().any(|d| dep.starts_with(d));
-                // (A package's manifest is read by the checker, never built.)
-                let manifest =
-                    dep.file_name().is_some_and(|n| bloom_lang::package::is_manifest(&n.to_string_lossy()));
-                if module
-                    && !manifest
-                    && dep.extension().is_some_and(|e| e == "bloom")
-                    && !seen.contains(&dep)
-                {
-                    next.push(dep);
-                }
+    // The `.bloom` modules a compile read that the page reaches (a package's manifest is read by the checker, never
+    // built), each under its own name, whichever alternative the checker named.
+    let reached = |dependencies: &[PathBuf],
+                   seen: &std::collections::BTreeSet<PathBuf>,
+                   next: &mut Vec<PathBuf>| {
+        for dep in dependencies {
+            let dep = if dep.is_absolute() {
+                dep.clone()
+            } else {
+                std::env::current_dir().unwrap_or_default().join(dep)
+            };
+            let dep = base_of(&crate::files::normalize(&dep));
+            let module = dirs.iter().any(|d| dep.starts_with(d));
+            let manifest =
+                dep.file_name().is_some_and(|n| bloom_lang::package::is_manifest(&n.to_string_lossy()));
+            if module && !manifest && dep.extension().is_some_and(|e| e == "bloom") && !seen.contains(&dep) {
+                next.push(dep);
             }
         }
-        next.sort();
-        next.dedup();
-        level = next;
+    };
+    // Its module at its path under `out`, and the module a file with platform alternatives is imported by (`./Where`,
+    // which Metro resolves by platform): it re-exports the one built here, so Bun and the bundler find it.
+    let emit = |file: &Path, code: &str| -> Result<(), String> {
+        let rel = file.strip_prefix(&base).unwrap_or(file);
+        write(&out.join(format!("{}.ts", rel.to_string_lossy())), code)?;
+        if let Some(stem) = file.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(".bloom")) {
+            let alternative =
+                ["web", "native"].iter().any(|p| file.with_file_name(format!("{stem}.{p}.bloom")).is_file());
+            if alternative {
+                let shim = rel.with_file_name(format!("{stem}.ts"));
+                write(&out.join(shim), &format!("export * from './{stem}.bloom';\n"))?;
+            }
+        }
+        Ok(())
+    };
+    // A module whose text is the one the cache holds is reached through the files its last compile read; once the page's
+    // every module is known, those whose keys hold are kept and the rest compiled ([`DomCache`]).
+    let cache = DomCache::load(package, dev, false)?;
+    let mut seen = std::collections::BTreeSet::new();
+    let mut level = entries.to_vec();
+    let mut pending: Vec<PathBuf> = Vec::new();
+    let mut ok = true;
+    let (mut compiled, mut reused) = (0usize, 0usize);
+    loop {
+        while !level.is_empty() {
+            level.retain(|f| seen.insert(f.clone()));
+            let mut next = Vec::new();
+            let mut stale = Vec::new();
+            for file in std::mem::take(&mut level) {
+                // A web build reads the file's `.web.bloom` alternative where it has one, as its own.
+                match cache.known(&web_alternative(&file)) {
+                    Some(dependencies) => {
+                        reached(&dependencies, &seen, &mut next);
+                        pending.push(file);
+                    }
+                    None => stale.push(file),
+                }
+            }
+            let results = crate::parallel::map(&stale, jobs, |file| {
+                let read = web_alternative(file);
+                let source =
+                    std::fs::read_to_string(&read).map_err(|e| format!("{}: {e}", read.display()))?;
+                let output = bloom_lang::compile(&source, &read.to_string_lossy(), &compile);
+                if output.diagnostics.is_empty() {
+                    cache.record(&read, &output.dependencies, &output.code);
+                }
+                Ok::<_, String>(output)
+            });
+            for (file, output) in stale.iter().zip(results) {
+                let output = output?;
+                compiled += 1;
+                report(&output.warnings);
+                if !output.diagnostics.is_empty() {
+                    report(&output.diagnostics);
+                    ok = false;
+                    continue;
+                }
+                emit(file, &output.code)?;
+                reached(&output.dependencies, &seen, &mut next);
+            }
+            next.sort();
+            next.dedup();
+            level = next;
+        }
+        // Every module the page reaches is known: the kept ones are written, the others compiled (and what they read
+        // now reached).
+        let pending = std::mem::take(&mut pending);
+        let reads: Vec<PathBuf> = pending.iter().map(|f| web_alternative(f)).collect();
+        for (file, code) in pending.into_iter().zip(cache.fresh(&reads)) {
+            match code {
+                Some(code) => {
+                    reused += 1;
+                    emit(&file, &code)?;
+                }
+                None => level.push(file),
+            }
+        }
+        if level.is_empty() {
+            break;
+        }
+        // Compiled as the stale files above are (taken out of `seen`, and out of the cache for this run).
+        for file in &level {
+            seen.remove(file);
+            cache.forget(&web_alternative(file));
+        }
+    }
+    cache.save()?;
+    if reused > 0 {
+        eprintln!("bloom: web: compiled {compiled} of {} modules ({reused} unchanged)", compiled + reused);
     }
     Ok(ok)
 }

@@ -135,11 +135,21 @@ fn web(package: &Package, options: &CheckOptions, keys: &BTreeMap<PathBuf, u128>
         platform: Some(bloom_lang::Platform::Web),
         ..package.options(options.allow_ts_imports)
     };
-    let results = crate::parallel::map(&stale, options.jobs, |(file, _)| {
+    // What compiles is kept for `bloom build web` ([`crate::dom::DomCache`]): the build after a check compiles only what
+    // the check could not keep.
+    let cache = crate::dom::DomCache::load(package, false, options.allow_ts_imports)?;
+    let results = crate::parallel::map(&stale, crate::parallel::checking(options.jobs), |(file, _)| {
         std::fs::read_to_string(file)
-            .map(|source| bloom_lang::compile(&source, &shown(file), &compile).diagnostics)
+            .map(|source| {
+                let output = bloom_lang::compile(&source, &shown(file), &compile);
+                if output.diagnostics.is_empty() {
+                    cache.record(file, &output.dependencies, &output.code);
+                }
+                output.diagnostics
+            })
             .map_err(|e| format!("{}: {e}", file.display()))
     });
+    cache.save()?;
     let mut problems = Vec::new();
     let mut failed = BTreeSet::new();
     for ((file, _), diagnostics) in stale.iter().zip(results) {
