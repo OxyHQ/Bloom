@@ -149,6 +149,16 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
         if m.std { "so.oxy.bloom.std".to_string() } else { package_of(&program.name, &m.name) }
     };
     let packages: Vec<String> = program.modules.iter().filter(|m| !m.std).map(package_for).collect();
+    // Each app type's package, by the file that declares it.
+    let type_packages: HashMap<&str, String> = program
+        .decls
+        .declared_in
+        .iter()
+        .filter_map(|(name, path)| {
+            let module = program.modules.iter().find(|m| !m.std && m.files.iter().any(|f| f.path == *path))?;
+            Some((name.as_str(), package_for(module)))
+        })
+        .collect();
     // Each package's record shapes, once (the std's modules share one package).
     let mut records_done: HashMap<String, std::collections::HashSet<String>> = HashMap::new();
     for module in &program.modules {
@@ -165,6 +175,21 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
             e.island = island;
             e.island_target = !program.islands.is_empty();
             let mut text = e.file(&package, &packages);
+            // A type an implicit member names from a module the file does not import (`.docked`, a `SidebarForm` of
+            // the module that declares the view it is passed to): imported by its name, beside the file's own imports.
+            let named: Vec<String> = e
+                .implicit_types
+                .iter()
+                .filter_map(|t| type_packages.get(t.as_str()).map(|p| (t, p)))
+                .filter(|(_, p)| **p != package && !text.contains(&format!("\nimport {p}.*\n")))
+                .map(|(t, p)| format!("import {p}.{t}\n"))
+                .collect();
+            if !named.is_empty()
+                && let Some(at) = text.find("\nimport so.oxy.bloom.std.*\n")
+            {
+                let at = at + "\nimport so.oxy.bloom.std.*\n".len();
+                text.insert_str(at, &named.concat());
+            }
             // The module's record shapes go in its first file.
             if i == 0 && !records.is_empty() {
                 text.push('\n');
@@ -249,6 +274,9 @@ struct Emitter<'a> {
     deferred: HashSet<String>,
     /// `return` inside a lambda body (an actor's `isolated { }`): `return@label`.
     return_label: Option<String>,
+    /// The types an implicit member names (`.docked` where a `SidebarForm` goes): one of a module the file does not import
+    /// is imported by name (`emit_all`).
+    implicit_types: BTreeSet<String>,
     /// The methods of the view being emitted (its composable's local functions): one named as a
     /// value (`Binding(get: v, set: go)`) is a function reference, `::go`.
     view_methods: HashSet<String>,
@@ -747,7 +775,7 @@ fn universal(name: &str) -> bool {
     // and `.rotation` (a turn in its draw layer, about the chain's `.anchor`) are the ones the
     // runtime draws on any view; `scale` and `anchor` alone are not yet.
     name == "onTapGesture"
-        || matches!(name, "disabled" | "testID" | "liveRegion")
+        || matches!(name, "disabled" | "testID" | "liveRegion" | "accessibilityState")
         || matches!(category(name), "layout" | "paint")
         || (category(name) == "motion" && matches!(name, "scrollLinked" | "rotation"))
         // SwiftUI's `.rotationEffect(_:anchor:)`, as written (the native tree's form).
@@ -946,6 +974,7 @@ impl<'a> Emitter<'a> {
             main_actor: false,
             deferred: HashSet::new(),
             return_label: None,
+            implicit_types: BTreeSet::new(),
             view_methods: HashSet::new(),
             effect_body: None,
             modifier_content: None,
@@ -2168,10 +2197,24 @@ impl<'a> Emitter<'a> {
                     }
                     // The language's colour (a role, `Color(hex:)`), unless the file names its own:
                     // Compose's `Color`, as the runtime's `Colors` are.
-                    "Color"
-                        if args.is_empty() && !self.file.checked.defs.iter().any(|d| d.name == "Color") =>
+                    // A colour role (`let tint: ColorRole`) is the role's colour, as the runtime's `Colors` hold it.
+                    name @ ("Color" | "ColorRole")
+                        if args.is_empty() && !self.file.checked.defs.iter().any(|d| d.name == name) =>
                     {
                         return "androidx.compose.ui.graphics.Color".into();
+                    }
+                    // A token type written as a value's (`let rowLabel: Font`), unless the file names its own: what the
+                    // runtime's token object holds (`Font.body2` is a `TextStyle`, `Space.lg` a `Dp`).
+                    token @ ("Font" | "Space" | "Corner" | "BorderWidth" | "Weight" | "Leading")
+                        if args.is_empty() && !self.file.checked.defs.iter().any(|d| d.name == token) =>
+                    {
+                        return match token {
+                            "Font" => "androidx.compose.ui.text.TextStyle",
+                            "Weight" => "androidx.compose.ui.text.font.FontWeight",
+                            "Leading" => "androidx.compose.ui.unit.TextUnit",
+                            _ => "androidx.compose.ui.unit.Dp",
+                        }
+                        .into();
                     }
                     other => other.to_string(),
                 };
@@ -4680,7 +4723,14 @@ impl<'a> Emitter<'a> {
                 format!("{p}var {}: {}\n", kw(&d.name.name), self.ty(&d.ty))
             }
             StmtKind::Var(v) => {
-                let ty = v.ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
+                let mut ty = v.ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
+                // A `var` that starts as one case of an enum with payloads (`var outcome = .signedOut(d)`): the enum's
+                // type, as Kotlin would infer the case's own class and take no other case after.
+                if v.ty.is_none()
+                    && let Some(k) = self.enum_case_ty(&v.value)
+                {
+                    ty = format!(": {k}");
+                }
                 if v.ty.is_none() {
                     self.annotate_closure = self.closure_param_types(&v.value);
                 }
@@ -5421,17 +5471,19 @@ impl<'a> Emitter<'a> {
                 if self.is_owned(base) {
                     return (format!("{b}[{i}]"), value);
                 }
+                // The value as the right of `to`, which binds tighter than `?:`, comparisons and the logic.
+                let entry = loose_text(&value);
                 let rebuilt = match self.ty_of(base) {
                     // A `DoubleKeyMap`'s copy is one too.
                     t if double_keyed(t) => format!("{b}.setting({i}, {value})"),
-                    Some(Ty::Map(_) | Ty::JsMap(..) | Ty::Dict(..)) => format!("{b} + ({i} to {value})"),
+                    Some(Ty::Map(_) | Ty::JsMap(..) | Ty::Dict(..)) => format!("{b} + ({i} to {entry})"),
                     _ if self.file.checked.map_writes.contains(&index.id) => {
-                        format!("{b} + ({i} to {value})")
+                        format!("{b} + ({i} to {entry})")
                     }
                     // A local whose type the checker keeps by its declaration, not this span:
                     // a string key is a dictionary's (`out[k] = v` on `[String: String]`).
                     None if matches!(self.ty_of(index), Some(Ty::Str | Ty::Strings(_))) => {
-                        format!("{b} + ({i} to {value})")
+                        format!("{b} + ({i} to {entry})")
                     }
                     _ => format!("{b}.replacing({i}, {value})"),
                 };
@@ -5934,16 +5986,33 @@ impl<'a> Emitter<'a> {
     fn modified_view_value(&mut self, e: &Expr, indent: usize, outer: Option<&str>) -> Option<String> {
         let mut mods: Vec<(&str, &Call)> = Vec::new();
         let mut at = e;
+        // A view a value's closure draws (`mode.icon(.md).frame(…)`) is the chain's base too: the call of a field that is no
+        // view itself (a view function of the file's, `row(item).id(…)`, is a chain of its own).
         while let ExprKind::Call(call) = &at.kind
             && let ExprKind::Field(object, name) = &call.callee.kind
+            && matches!(self.ty_of(object), Some(Ty::View(_)))
         {
             mods.push((name.name.as_str(), call));
             at = object;
         }
-        let ExprKind::Name(n) = &at.kind else { return None };
+        // So is a function that returns a view (`IllustrationView(mark, size: 56).frame(…)`), which takes no modifier of
+        // its own.
+        let drawn_by_call = matches!(&at.kind, ExprKind::Call(c) if match (&c.callee.kind, self.ty_of(&c.callee)) {
+            (ExprKind::Field(..), Some(Ty::Fn(_))) => true,
+            (ExprKind::Name(n), Some(Ty::Fn(f))) => matches!(f.ret, Ty::View(_))
+                && n.chars().next().is_some_and(char::is_uppercase)
+                && !self.decls.views.contains_key(n.as_str())
+                && !NODES.contains(&n.as_str()),
+            _ => false,
+        });
+        let n = match &at.kind {
+            ExprKind::Name(n) => format!("{}()", kw(n)),
+            _ if drawn_by_call => self.expr(at),
+            _ => return None,
+        };
         // A `ViewModifier`'s `content` takes its modifiers as its own (`content_expr`).
         if mods.is_empty()
-            || self.modifier_content.as_deref() == Some(kw(n).as_str())
+            || (!drawn_by_call && self.modifier_content.as_deref().map(|c| format!("{c}()")) == Some(n.clone()))
             || !matches!(self.ty_of(at), Some(Ty::View(_)))
         {
             return None;
@@ -5989,12 +6058,11 @@ impl<'a> Emitter<'a> {
         // Read outermost first, Compose's order. A value that only presents is drawn as it is.
         let base = outer.unwrap_or("Modifier");
         let drawn = if layout.is_empty() && outer.is_none() {
-            format!("{p}{}()\n", kw(n))
+            format!("{p}{n}\n")
         } else {
             format!(
-                "{p}androidx.compose.foundation.layout.Box(modifier = {base}{}) {{\n{p}  {}()\n{p}}}\n",
-                layout.concat(),
-                kw(n)
+                "{p}androidx.compose.foundation.layout.Box(modifier = {base}{}) {{\n{p}  {n}\n{p}}}\n",
+                layout.concat()
             )
         };
         Some(drawn + &presentations)
@@ -6667,7 +6735,10 @@ impl<'a> Emitter<'a> {
                         .unwrap_or_default();
                     let names = if names.len() == 2 { names.join(", ") } else { "_, _".into() };
                     let body = closure.map(|c| c.body.clone()).unwrap_or_default();
+                    // A `return` in it leaves the handler's lambda: `return@OnChange`.
+                    let saved = self.return_label.replace("OnChange".into());
                     let inner = self.block(&body, indent + 1, Mode::Unit);
+                    self.return_label = saved;
                     let _ = write!(effects, "{p}OnChange({of}) {{ {names} ->\n{inner}{p}}}\n");
                 }
                 // `.sticky(.top)`: held at its scroll's edge on the web (CSS `position: sticky`). React
@@ -8535,7 +8606,8 @@ impl<'a> Emitter<'a> {
         let mut children: Vec<&Expr> = Vec::new();
         // `Button(Icon(.link), Text(site))`: a button given more than one view lays them side by side, as its trailing
         // builder's (one content, in a `ButtonRow`), not one composable lambda each.
-        let button_views = if node == "Button" {
+        // An admonition's views (`Admonition(Text(title).weight(.medium), Text(text))`) are its content too, one under the other.
+        let button_views = if matches!(node, "Button" | "Admonition") {
             call.args
                 .iter()
                 .filter(|a| a.label.is_none() && matches!(self.ty_of(&a.value), Some(Ty::View(_))))
@@ -8561,9 +8633,8 @@ impl<'a> Emitter<'a> {
                         let name = key.name.as_str();
                         let v = match name {
                             "sidebar" | "mobileSidebar" => self.view_arg(value, indent),
-                            "sidebarWidth" | "collapsedSidebarWidth" => {
-                                self.token_or_expr("HStack", "spacing", value)
-                            }
+                            // A token's length, or points (`collapsedSidebarWidth: gemiesSidebarWidth(true)`).
+                            "sidebarWidth" | "collapsedSidebarWidth" => self.length_arg(value),
                             "sidebarCollapsed" | "navOpen" => self.expr(value),
                             "labels" => {
                                 if let ExprKind::Record(labels) = &value.kind {
@@ -8628,6 +8699,11 @@ impl<'a> Emitter<'a> {
                 // `Divider(Text("or"))`, `Admonition(Text("…"))`: a plain text is the node's own
                 // label (drawn in its type, as the TypeScript runtime's `dividerLabel` reads it);
                 // any other view is drawn as it is.
+                ("Admonition", None) if button_views > 1 && matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
+                    positional += 1;
+                    children.push(&a.value);
+                    continue;
+                }
                 ("Divider" | "Admonition", None) if positional == 0 => {
                     positional += 1;
                     let param = if node == "Divider" { "label" } else { "text" };
@@ -9684,9 +9760,36 @@ impl<'a> Emitter<'a> {
                 && matches!(*name, "action" | "secondaryAction" | "illustration" | "caption")
             {
                 if let Some(a) = arg {
-                    let view = self.view_arg(&a.value, indent);
+                    // `.action(searching ? none : Button(…))`: the view while there is one.
+                    let view = match &a.value.kind {
+                        ExprKind::Ternary(c, then, otherwise)
+                            if matches!(then.kind, ExprKind::None) || matches!(otherwise.kind, ExprKind::None) =>
+                        {
+                            let cond = self.expr(c);
+                            // A branch's view is a composable lambda, not the `if`'s block.
+                            let branch = |me: &mut Self, e: &Expr| match e.kind {
+                                ExprKind::None => "null".to_string(),
+                                _ => match me.view_arg(e, indent) {
+                                    v if v.starts_with('{') => format!("(@Composable {v})"),
+                                    v => v,
+                                },
+                            };
+                            let (a, b) = (branch(self, then), branch(self, otherwise));
+                            format!("(if ({cond}) {a} else {b})")
+                        }
+                        _ => self.view_arg(&a.value, indent),
+                    };
                     args.push(format!("{name} = {view}"));
                 }
+                continue;
+            }
+            // `.colors(background, foreground)` on a button: a brand's own fill and label, as a pair.
+            if node == "Button"
+                && *name == "colors"
+                && let [background, foreground] = m.args.as_slice()
+            {
+                let (background, foreground) = (self.expr(&background.value), self.expr(&foreground.value));
+                args.push(format!("colors = ({background} to {foreground})"));
                 continue;
             }
             // A TrustBadge's press is a button's tap: no hold or double tap of its own.
@@ -9697,6 +9800,8 @@ impl<'a> Emitter<'a> {
             let value = match (node, *name, arg) {
                 // Width describes the anchored web popover; the Android select owns its sheet width.
                 ("SettingsSelect", "width", _) => continue,
+                // A button's press is its own on Compose already: a `clickable` inside a pressable row consumes the tap.
+                ("Button", "stopPropagation", _) => continue,
                 // Without a cap an auto-growing editor measures all its lines.
                 ("TextEditor", "autoResize", None) => "Long.MAX_VALUE".to_string(),
                 ("Search", "collapsible", None) => "true".to_string(),
@@ -10427,6 +10532,12 @@ impl<'a> Emitter<'a> {
         let p = pad(indent);
         match self.view_expr(e, indent + 1, None) {
             Some(text) => format!("{{\n{text}{p}}}"),
+            // A view a closure draws (`Button(second.icon(.md))`): drawn where the node draws its content.
+            None if matches!(&e.kind, ExprKind::Call(c) if matches!(self.ty_of(&c.callee), Some(Ty::Fn(_))))
+                && matches!(self.ty_of(e), Some(Ty::View(_))) =>
+            {
+                format!("{{ {} }}", self.expr(e))
+            }
             None => self.expr(e),
         }
     }
@@ -10869,6 +10980,11 @@ impl<'a> Emitter<'a> {
     /// constructor's type arguments from the expected type, and with none it cannot type the
     /// lambdas given before the one that fixes them.
     fn generic_class_state_ty(&self, value: &Expr) -> String {
+        // A state that starts as one case of an enum with payloads (`@State var step = .opening`): the enum's type, as
+        // Kotlin would infer the case's own class and take no other case after.
+        if let Some(t) = self.enum_case_ty(value) {
+            return format!("<{t}>");
+        }
         if !matches!(value.kind, ExprKind::Call(_)) {
             return String::new();
         }
@@ -10879,6 +10995,16 @@ impl<'a> Emitter<'a> {
             }
             _ => String::new(),
         }
+    }
+
+    /// The Kotlin type of `value` when it is an enum with payloads (a sealed class, whose cases are classes of their own).
+    fn enum_case_ty(&self, value: &Expr) -> Option<String> {
+        let t @ Ty::Adt(def, _) = self.ty_of(value)? else { return None };
+        let d = self.file.checked.defs.get(*def)?;
+        if !self.decls.enums.get(&d.name).is_some_and(|e| e.has_payload()) {
+            return None;
+        }
+        self.kty(t)
     }
 
     /// A `@State` instance's callbacks given again after each composition that commits
@@ -11049,7 +11175,9 @@ impl<'a> Emitter<'a> {
         }
         let ty = self.ty_of(e).map(|t| self.bloom_name(t)).or_else(|| self.type_at(e.span).map(String::from));
         match ty.map(|t| strip_type_args(t.trim_end_matches('?'))) {
-            Some(ty) => match self.decls.enums.get(&ty) {
+            Some(ty) => match self.decls.enums.get(&ty).inspect(|_| {
+                self.implicit_types.insert(ty.clone());
+            }) {
                 Some(info) if info.has_payload() => format!("{ty}.{}", case_class(&name.name)),
                 _ => format!("{ty}.{}", kw(&name.name)),
             },
@@ -11585,7 +11713,10 @@ impl<'a> Emitter<'a> {
                 text.trim().to_string()
             }
             ExprKind::Task(block) => {
+                // A `return` in it leaves the task's lambda: `return@launch`.
+                let saved = self.return_label.replace("launch".into());
                 let body = self.block(&block.stmts, 2, Mode::Unit);
+                self.return_label = saved;
                 format!("{}.launch {{\n{body}  }}", self.task_scope())
             }
             ExprKind::Record(entries) => self.record_literal(e, entries),
@@ -12186,7 +12317,10 @@ impl<'a> Emitter<'a> {
                     && call.args.is_empty()
                     && let Some(c) = call.trailing.as_deref()
                 {
+                    // A `return` in it leaves the task's lambda: `return@launch`.
+                    let saved = self.return_label.replace("launch".into());
                     let body = self.block(&c.body, 2, Mode::Unit);
+                    self.return_label = saved;
                     return format!("{}.launch {{\n{body}  }}", self.task_scope());
                 }
                 // The stdlib's `VideoPlayer(url:)`: the runtime's media3 player, of the URL's text.
@@ -12672,6 +12806,12 @@ impl Coll {
 /// Kotlin reads `f(i < n, i > 0)` as `i` given the type arguments `<n, i>`.
 /// An operand of Kotlin's infix `to` (`k to v`): one of a looser operator (`a ?? ""` is `a ?: ""`, a comparison, `&&`) in
 /// parentheses, which `to` would otherwise take only the first part of. (A ternary is written in its own.)
+/// `text` parenthesised when an operator looser than an infix call (`to`) is in it: `?:`, a comparison, the logic, a cast.
+fn loose_text(text: &str) -> String {
+    const LOOSE: &[&str] = &[" ?: ", " && ", " || ", " == ", " != ", " < ", " > ", " <= ", " >= ", " as ", " is ", " in "];
+    if LOOSE.iter().any(|op| text.contains(op)) { format!("({text})") } else { text.to_string() }
+}
+
 fn infix_operand(e: &Expr, text: String) -> String {
     let loose = matches!(&e.kind, ExprKind::Binary(op, ..) if !matches!(
         op,
@@ -12881,7 +13021,7 @@ fn token_set_class(set: &str) -> String {
 /// A length's token: `Length`'s own (`full`, `auto`), else the space scale's (`.frame(minHeight:
 /// "44")`, `.frame(width: .lg)`), which the TypeScript checker takes for a length too.
 fn length_or_space(class: &'static str, token: &str) -> &'static str {
-    if class == "Length" && !matches!(token, "full" | "auto") { "Space" } else { class }
+    if class == "Length" && !matches!(token, "full" | "auto" | "fit") { "Space" } else { class }
 }
 
 /// A number as Kotlin writes it in a `Dp` or a `Double` (`50` is `50.0`).

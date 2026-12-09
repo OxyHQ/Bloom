@@ -2972,6 +2972,8 @@ impl Checker<'_> {
         if !d.variants().iter().any(|v| v.name == name.name)
             && let Some(ty) = self.static_call_member(call, &d.name, name)
         {
+            // The callee's type, as `Duration.milliseconds`'s written in full: a backend converts an argument by it.
+            self.out.types.insert(call.callee.id, ty.clone());
             let ret = self.value_call(expr, call, &ty);
             if let Some(want) = expected
                 && !self.coerce(&ret, want)

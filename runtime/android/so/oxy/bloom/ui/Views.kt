@@ -56,6 +56,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -223,7 +225,7 @@ fun HStack(
   val gap = horizontalSpacing ?: spacing
   val lines = verticalSpacing ?: spacing
   val across = when (alignment) {
-    VAlign.top, VAlign.start -> Alignment.Top
+    VAlign.top, VAlign.start, VAlign.stretch -> Alignment.Top
     VAlign.bottom, VAlign.end -> Alignment.Bottom
     else -> Alignment.CenterVertically
   }
@@ -236,7 +238,7 @@ fun HStack(
         itemVerticalAlignment = across,
       ) { content() }
     } else {
-      FlexRow(gap, across, modifier, justify = justify, content = content)
+      FlexRow(gap, across, modifier, justify = justify, stretch = alignment == VAlign.stretch, content = content)
     }
   }
   if (foreground == null) row() else CompositionLocalProvider(LocalForeground provides foreground) { row() }
@@ -250,7 +252,17 @@ fun HStack(
  * it is given.
  */
 @Composable
-fun ZStack(alignment: Align = Align.center, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun ZStack(
+  alignment: Align = Align.center,
+  modifier: Modifier = Modifier,
+  // `.foregroundStyle(…)` on the stack: what it holds draws in it unless it names its own, as on a row or a column.
+  foreground: Color? = null,
+  content: @Composable () -> Unit,
+) {
+  if (foreground != null) {
+    CompositionLocalProvider(LocalForeground provides foreground) { ZStack(alignment, modifier, null, content) }
+    return
+  }
   androidx.compose.ui.layout.Layout(content, modifier) { all, constraints ->
     // A pinned child (`.position`) is out of the flow: laid out over the stack once it has its size.
     val pins = all.filter { it.isPinned }
@@ -408,8 +420,24 @@ fun ScrollView(
   contentGrows: Boolean = false,
   // `.restorationKey("feed")`: the offset is kept under this key, as for [ScrollArea].
   restorationKey: String? = null,
+  // `.refreshable { await reload() }` (SwiftUI's): a pull past the top runs it ([PullToRefresh]), refreshing until it returns.
+  refreshable: (suspend () -> Unit)? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
+  if (refreshable != null) {
+    val scope = rememberCoroutineScope()
+    var refreshing by remember { mutableStateOf(false) }
+    val action by rememberUpdatedState(refreshable)
+    PullToRefresh(refreshing, {
+      scope.launch {
+        refreshing = true
+        try { action() } finally { refreshing = false }
+      }
+    }, modifier) {
+      ScrollView(Modifier, insetEdge, inset, insetSpacing, contentModifier, contentSpacing, contentAlignment, contentGrows, restorationKey, null, content)
+    }
+    return
+  }
   val across = when (contentAlignment) {
     HAlign.center -> Alignment.CenterHorizontally
     HAlign.trailing, HAlign.end -> Alignment.End
@@ -1473,11 +1501,13 @@ fun Button(
   modifier: Modifier = Modifier,
   shape: ButtonShape = ButtonShape.pill,
   decoration: (@Composable () -> Unit)? = null,
+  colors: Pair<Color, Color>? = null,
 ) {
   val (font, weight) = buttonType(size)
   Button(
     content = { BasicText(label, style = wholePx(font.copy(color = currentForeground, fontWeight = weight))) },
     onPress, size, style, tint, loading = loading, pressed = pressed, inverted = inverted, linkTone = linkTone, link = link, modifier = modifier, shape = shape, decoration = decoration,
+    colors = colors,
   )
 }
 
@@ -1541,6 +1571,9 @@ fun Button(
   modifier: Modifier = Modifier,
   shape: ButtonShape = ButtonShape.pill,
   decoration: (@Composable () -> Unit)? = null,
+  // `.colors(background, foreground)`: a brand's own fill and label over the palette's, solid, with no edge; on, the fill
+  // darkens as a press does (the DOM's `.bl-colors`: 92 % of the fill over black).
+  colors: Pair<Color, Color>? = null,
 ) {
   // A label-only button lets the menu own the hit target and its accessibility action.
   val trigger = LocalTriggerPress.current
@@ -1565,6 +1598,7 @@ fun Button(
   // (`resolveCanonicalButtonPalette`'s `neutralBase`); plain, the secondary text.
   val neutral = tint == Tone.neutral
   val (rest, restFg) = when {
+    colors != null -> colors
     inverted -> Colors.foreground to Colors.background
     linkInk == LinkTone.primary -> Colors.transparent to Colors.primary
     linkInk == LinkTone.secondary -> Colors.transparent to Colors.muted
@@ -1578,7 +1612,11 @@ fun Button(
     }
   }
   val on = pressed == true
-  val bg = if (on && linkInk == null) pressedFill(style, tint, rest) else rest
+  val bg = when {
+    colors != null -> if (on) androidx.compose.ui.graphics.lerp(rest, Color.Black, 0.08f) else rest
+    on && linkInk == null -> pressedFill(style, tint, rest)
+    else -> rest
+  }
   // A neutral plain button's label leaves the secondary text once it is on (`paint(2)`); a text
   // link's turns to it.
   val fg = when {
@@ -1612,7 +1650,7 @@ fun Button(
     shape == ButtonShape.fit -> Modifier.height(h).widthIn(min = h)
     else -> Modifier.height(h)
   }
-  val material = when (style) {
+  val material = if (colors != null) Modifier.bloomMaterial(outline, bg) else when (style) {
     // A plain button has no surface: on, its fill is the tone's wash alone.
     ButtonStyle.plain -> if (on) Modifier.background(bg, outline) else Modifier
     ButtonStyle.glass -> Modifier.bloomGlass(GlassValue.regular.interactive())

@@ -24,7 +24,12 @@ import androidx.compose.ui.unit.Dp
 object Length {
   val full: Dp = Dp.Infinity
   val auto: Dp = Dp.Unspecified
+  /** CSS's `fit-content`: as wide (or tall) as what it holds, within the room it has, never stretched to its parent's. */
+  val fit: LengthFit = LengthFit
 }
+
+/** `.frame(width: .fit)`: the length of what the view holds (`Length.fit`). */
+object LengthFit
 
 /** A length that is a fraction of the parent's (`.frame(width: "3/4")`, React's `75%`). */
 data class LengthFraction(val fraction: Float)
@@ -34,8 +39,8 @@ enum class Edge { all, horizontal, vertical, top, bottom, leading, trailing }
 /** A VStack's alignment of its children across. */
 enum class HAlign { leading, center, trailing, start, end, stretch }
 
-/** An HStack's alignment of its children across. */
-enum class VAlign { top, center, bottom, start, end, baseline }
+/** An HStack's alignment of its children across; `stretch` makes each as tall as the row (CSS's `align-items: stretch`). */
+enum class VAlign { top, center, bottom, start, end, baseline, stretch }
 
 /** Bloom's control scale: 24, 32, 36, 44 and `xl` 56 (docs/control-sizing.mdx), the circle buttons of a profile. */
 enum class ControlSize { xs, sm, md, lg, xl }

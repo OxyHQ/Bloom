@@ -39,6 +39,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -48,6 +51,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -136,6 +142,9 @@ fun Modifier.bloomFrame(
   if (h == Dp.Infinity) m = m.fillMaxHeight()
   (width as? LengthFraction)?.let { m = m.fillMaxWidth(it.fraction) }
   (height as? LengthFraction)?.let { m = m.fillMaxHeight(it.fraction) }
+  // `fit`: measured with no least length of its parent's, at its start (CSS's `fit-content`).
+  if (width === LengthFit) m = m.wrapContentWidth(Alignment.Start)
+  if (height === LengthFit) m = m.wrapContentHeight(Alignment.Top)
   fun side(d: Dp?) = if (d == null || d == Dp.Infinity) Dp.Unspecified else d
   val gw = side(w)
   val gh = side(h)
@@ -482,6 +491,32 @@ enum class AccessibilityRole {
   button, link, header, image, text, none, checkbox, radio, tab, radiogroup, tablist, list, alert,
   progressbar, imagebutton, summary, option, listbox, region,
 }
+
+/**
+ * `.accessibilityState(selected: on)`, `.accessibilityState(checked: on)`: the view's state for assistive technology, as the
+ * DOM's ARIA states (`aria-selected`, `aria-checked` with `mixed` a checked that is neither, `aria-disabled`). An absent value
+ * says nothing. `expanded` and `busy` are no state of Compose's semantics (TalkBack reads an expanded view from its expand or
+ * collapse action, which is the view's press), so they say nothing here.
+ */
+fun Modifier.bloomAccessibilityState(
+  selected: Boolean? = null,
+  checked: Any? = null,
+  expanded: Boolean? = null,
+  busy: Boolean? = null,
+  disabled: Boolean? = null,
+): Modifier =
+  if (selected == null && checked == null && disabled != true) this
+  else semantics {
+    if (selected != null) this.selected = selected
+    when (checked) {
+      true -> toggleableState = ToggleableState.On
+      false -> toggleableState = ToggleableState.Off
+      "mixed" -> toggleableState = ToggleableState.Indeterminate
+      "true" -> toggleableState = ToggleableState.On
+      "false" -> toggleableState = ToggleableState.Off
+    }
+    if (disabled == true) disabled()
+  }
 
 /** Keep decorative content visible while omitting it from the accessibility tree. */
 fun Modifier.bloomAccessibilityHidden(hidden: Boolean): Modifier =

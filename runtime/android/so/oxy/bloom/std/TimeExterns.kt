@@ -6,9 +6,11 @@ package so.oxy.bloom.std
 
 import androidx.compose.runtime.Immutable
 
-/** Bloom's built-in `Date`: an instant, in milliseconds since 1970-01-01T00:00:00Z. */
+/** Bloom's built-in `Date`: an instant, in milliseconds since 1970-01-01T00:00:00Z, ordered by time (`from <= now`). */
 @Immutable
-data class Date(val milliseconds: Double)
+data class Date(val milliseconds: Double) : Comparable<Date> {
+  override fun compareTo(other: Date): Int = milliseconds.compareTo(other.milliseconds)
+}
 
 internal fun dateNow(): Date = Date(System.currentTimeMillis().toDouble())
 

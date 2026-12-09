@@ -94,6 +94,8 @@ fun FlexRow(
   across: Alignment.Vertical,
   modifier: Modifier = Modifier,
   justify: Justify = Justify.start,
+  // `HStack(alignment: .stretch)`: every child as tall as the row, but one that aligns itself (`.alignSelf(.center)`).
+  stretch: Boolean = false,
   content: @Composable RowScope.() -> Unit,
 ) {
   val ref = remember { GridRef() }
@@ -126,7 +128,10 @@ fun FlexRow(
     // measurable is measured once a pass): until then it holds a width, its intrinsic width
     // within the room it is given.
     val pendingW = IntArray(measurables.size) { -1 }
-    val stretched = measurables.map { (it.parentData as? FlexItem)?.stretch == true }
+    val stretched = measurables.map {
+      val item = it.parentData as? FlexItem
+      item?.stretch == true || (stretch && item?.align == null)
+    }
     val measureAt = { i: Int, c: Constraints ->
       if (stretched[i]) {
         val w = if (c.minWidth == c.maxWidth) c.maxWidth else measurables[i].maxIntrinsicWidth(Constraints.Infinity).coerceIn(c.minWidth, c.maxWidth)
