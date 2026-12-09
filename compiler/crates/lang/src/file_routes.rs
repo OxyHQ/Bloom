@@ -620,8 +620,11 @@ pub fn sync(root: &Path, manifest: &Manifest) -> Vec<Problem> {
             if let Some(parent) = out.parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
-            if let Err(e) = std::fs::write(&out, &text) {
-                problems.push(problem("B0850", &out, e.to_string(), "the toolchain writes this file"));
+            match std::fs::write(&out, &text) {
+                Ok(()) => crate::ts::files_changed(),
+                Err(e) => {
+                    problems.push(problem("B0850", &out, e.to_string(), "the toolchain writes this file"))
+                }
             }
         };
         let generated = if manifest.layout {

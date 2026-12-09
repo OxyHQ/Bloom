@@ -895,6 +895,13 @@ fn url_of(shared: &Shared, site: &Site, id: &str) -> String {
 
 /// A save that came in: compile it, apply it, and tell the pages.
 fn on_change(shared: &Shared, changed: BTreeSet<PathBuf>) {
+    // The save's compiles read each file once, the save on disk already.
+    bloom_lang::freeze_files();
+    on_save(shared, changed);
+    bloom_lang::thaw_files();
+}
+
+fn on_save(shared: &Shared, changed: BTreeSet<PathBuf>) {
     let started = Instant::now();
     // A save in a routes folder writes the generated routes again (ADR 0010); the watcher then brings that file's change.
     {
@@ -1328,7 +1335,11 @@ fn listen(port: Option<u16>) -> Result<(TcpListener, u16), String> {
 pub fn serve(package: &Package, options: DevOptions) -> Result<bool, String> {
     let started = Instant::now();
     println!("bloom dev: compiling {} for the web...", package.manifest.name);
-    let site = build_site(package, &options)?;
+    // The first compile reads each file once (`bloom_lang::freeze_files`); between saves every read asks the disk.
+    bloom_lang::freeze_files();
+    let site = build_site(package, &options);
+    bloom_lang::thaw_files();
+    let site = site?;
     let (listener, port) = listen(options.port)?;
     let session = {
         let mut bytes = [0u8; 6];

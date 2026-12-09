@@ -150,8 +150,56 @@ pub struct TsFile {
 pub(crate) type Stamp = (Option<std::time::SystemTime>, u64);
 
 pub(crate) fn stamp(path: &Path) -> Option<Stamp> {
+    let Some(generation) = frozen() else { return read_stamp(path) };
+    let known =
+        STAMPS.with(|s| s.borrow().get(path).filter(|(g, _)| *g == generation).map(|(_, stamp)| *stamp));
+    if let Some(stamp) = known {
+        return stamp;
+    }
+    let stamp = read_stamp(path);
+    STAMPS.with(|s| s.borrow_mut().insert(path.to_path_buf(), (generation, stamp)));
+    stamp
+}
+
+fn read_stamp(path: &Path) -> Option<Stamp> {
     let meta = std::fs::metadata(path).ok()?;
     Some((meta.modified().ok(), meta.len()))
+}
+
+/// The files' generation while they are frozen ([`freeze_files`]), 0 while every read asks the disk.
+static FROZEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// The last generation given: each freeze and each change starts a new one, never one seen before.
+static GENERATIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn next_generation() -> u64 {
+    GENERATIONS.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1
+}
+
+/// A command that reads the files once and ends (`bloom check`, `bloom build`, `bloom test`): a file's stamp, a package's
+/// manifest and a directory's `.bloom` files are read once per generation, not once per compile. Each compile of a check
+/// stat-ed every `.bloom` file of the package again (a package laid out by folders is all its files), and every file each
+/// import summary named: Gemies' cold check spent most of its time in `stat`. What changes the files while it runs says
+/// so with [`files_changed`] (the dev server's watcher, the toolchain's own writes); the editor's server and the addon
+/// never freeze them.
+pub fn freeze_files() {
+    FROZEN.store(next_generation(), std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Every read asks the disk again (the dev server between two saves).
+pub fn thaw_files() {
+    FROZEN.store(0, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// The files may have changed: frozen reads are read again (once each).
+pub fn files_changed() {
+    use std::sync::atomic::Ordering;
+    let _ = FROZEN.try_update(Ordering::SeqCst, Ordering::SeqCst, |g| (g != 0).then(next_generation));
+}
+
+/// The files' generation, when they are frozen.
+pub(crate) fn frozen() -> Option<u64> {
+    let generation = FROZEN.load(std::sync::atomic::Ordering::Relaxed);
+    (generation != 0).then_some(generation)
 }
 
 /// A summary with the stamp it was read at and the compile that last checked it.
@@ -188,6 +236,8 @@ thread_local! {
     static TSCONFIG: ThreadCache<HashMap<PathBuf, Cached<Paths>>> = thread_cache(HashMap::default());
     /// Bumped by each compile: a cached file is checked against the disk once per compile.
     static EPOCH: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// Each file's stamp in a generation of frozen files ([`freeze_files`]).
+    static STAMPS: ThreadCache<HashMap<PathBuf, (u64, Option<Stamp>)>> = thread_cache(HashMap::default());
 }
 
 /// The current compile (see [`next_epoch`]).
@@ -209,6 +259,7 @@ pub fn invalidate(path: &Path) {
 /// Forgets every summary.
 pub fn clear_caches() {
     FILES.with(|files| files.borrow_mut().clear());
+    STAMPS.with(|s| s.borrow_mut().clear());
     TSCONFIG.with(|c| c.borrow_mut().clear());
 }
 

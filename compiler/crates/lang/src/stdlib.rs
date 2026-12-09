@@ -360,6 +360,7 @@ pub fn ensure(root: &Path) -> Vec<PathBuf> {
             ));
             if std::fs::write(&tmp, contents).is_ok() {
                 let _ = std::fs::rename(&tmp, &path);
+                crate::ts::files_changed();
             }
         }
     }

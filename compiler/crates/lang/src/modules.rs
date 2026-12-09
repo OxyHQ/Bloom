@@ -116,15 +116,18 @@ impl PackageGraph {
 /// kept while no directory of it changed (a file added, removed or renamed changes its directory's
 /// modified time): each file's compile asked for its module's files again, walking the tree.
 fn bloom_files(dir: &Path) -> Vec<PathBuf> {
-    type Walked = (Vec<(PathBuf, Option<std::time::SystemTime>)>, Vec<PathBuf>);
+    // The directories with their modified times, the files, and the generation of frozen files they were checked in.
+    type Walked = (Vec<(PathBuf, Option<std::time::SystemTime>)>, Vec<PathBuf>, std::cell::Cell<u64>);
     thread_local! {
         static WALKED: RefCell<HashMap<PathBuf, Rc<Walked>>> = RefCell::new(HashMap::new());
     }
     let modified = |d: &Path| std::fs::metadata(d).and_then(|m| m.modified()).ok();
     let kept = WALKED.with(|w| w.borrow().get(dir).cloned());
+    let generation = crate::ts::frozen();
     if let Some(walked) = kept
-        && walked.0.iter().all(|(d, at)| modified(d) == *at)
+        && (generation == Some(walked.2.get()) || walked.0.iter().all(|(d, at)| modified(d) == *at))
     {
+        walked.2.set(generation.unwrap_or(0));
         return walked.1.clone();
     }
     let mut dirs = Vec::new();
@@ -134,7 +137,7 @@ fn bloom_files(dir: &Path) -> Vec<PathBuf> {
         let at = modified(&d);
         (d, at)
     });
-    let walked = Rc::new((dirs.collect(), files.clone()));
+    let walked = Rc::new((dirs.collect(), files.clone(), std::cell::Cell::new(generation.unwrap_or(0))));
     WALKED.with(|w| w.borrow_mut().insert(dir.to_path_buf(), walked));
     files
 }
@@ -217,7 +220,8 @@ type Stamps = Vec<(PathBuf, crate::ts::Stamp)>;
 type Summaries = HashMap<(PathBuf, crate::conditions::Mode), (crate::ts::Stamp, Rc<Summary>)>;
 
 thread_local! {
-    static PACKAGES: RefCell<HashMap<PathBuf, (Stamps, Loaded)>> = RefCell::new(HashMap::new());
+    /// Each package read: what its read depends on, the read, and the generation of frozen files it was checked in.
+    static PACKAGES: RefCell<HashMap<PathBuf, (Stamps, Loaded, u64)>> = RefCell::new(HashMap::new());
     static SUMMARIES: RefCell<Summaries> = RefCell::new(HashMap::new());
     /// The Bloom modules npm packages ship (`npm_module`): each module's directory and the
     /// specifier its compiled names are imported from (`@oxy.so/core/bloom`).
@@ -450,9 +454,21 @@ pub fn load(root: &Path) -> Loaded {
             .collect()
     };
     let cached = PACKAGES.with(|p| p.borrow().get(&root).cloned());
-    if let Some((was, loaded)) = cached {
+    let generation = crate::ts::frozen();
+    if let Some((was, loaded, checked)) = cached {
+        // Frozen files: checked once in this generation.
+        if generation == Some(checked) {
+            return loaded;
+        }
         let modules_in = loaded.as_ref().as_ref().ok().and_then(|g| g.manifest.modules_in.as_ref());
         if stamps(modules_in.map(|(dir, _)| dir.as_str())) == was {
+            if let Some(generation) = generation {
+                PACKAGES.with(|p| {
+                    if let Some(entry) = p.borrow_mut().get_mut(&root) {
+                        entry.2 = generation;
+                    }
+                });
+            }
             return loaded;
         }
     }
@@ -468,7 +484,7 @@ pub fn load(root: &Path) -> Loaded {
         // File routes (ADR 0010): the generated `Route` is current for whatever reads the package (a build reports its problems).
         let _ = crate::file_routes::sync(&root, &graph.manifest);
         let now = stamps(graph.manifest.modules_in.as_ref().map(|(dir, _)| dir.as_str()));
-        PACKAGES.with(|p| p.borrow_mut().insert(root, (now, loaded.clone())));
+        PACKAGES.with(|p| p.borrow_mut().insert(root, (now, loaded.clone(), generation.unwrap_or(0))));
     }
     loaded
 }
@@ -965,11 +981,13 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
 /// protocol's (a built-in one has none). `other`: what another module's must be (its own
 /// module's are offered when not private).
 fn offer_witnesses(offered: &mut BTreeMap<String, Vec<Offer>>, other: Access) {
+    // Each file once, in the order offered (a set of its bytes: comparing paths component by component was a hot spot).
     let mut files: Vec<(PathBuf, Offer)> = Vec::new();
+    let mut seen: std::collections::HashSet<&[u8]> = std::collections::HashSet::new();
     for offers in offered.values() {
         for o in offers {
             if let Offer::Bloom { file, .. } = o
-                && !files.iter().any(|(f, _)| f == file)
+                && seen.insert(file.as_os_str().as_encoded_bytes())
             {
                 files.push((file.clone(), o.clone()));
             }
@@ -998,16 +1016,15 @@ fn protocol_members(file: &mut File, offered: &BTreeMap<String, Vec<Offer>>) {
         .filter(|i| matches!(i.kind, ItemKind::Protocol(_)))
         .map(|i| i.kind.name().name.clone())
         .collect();
-    let mut files: BTreeSet<&PathBuf> = BTreeSet::new();
+    let mut files: std::collections::HashSet<&[u8]> = std::collections::HashSet::new();
     for offers in offered.values() {
         for o in offers {
-            if let Offer::Bloom { file, .. } = o {
-                files.insert(file);
+            if let Offer::Bloom { file, .. } = o
+                && files.insert(file.as_os_str().as_encoded_bytes())
+            {
+                protocols.extend(summary(file).protocols.iter().cloned());
             }
         }
-    }
-    for path in files {
-        protocols.extend(summary(path).protocols.iter().cloned());
     }
     crate::extensions::protocol_members(file, &protocols);
 }

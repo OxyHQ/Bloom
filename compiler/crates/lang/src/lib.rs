@@ -356,6 +356,8 @@ pub fn invalidate(path: &std::path::Path) {
     check::forget(Some(path));
 }
 
+pub use ts::{files_changed, freeze_files, thaw_files};
+
 /// Forgets every TS summary this thread has read.
 pub fn clear_caches() {
     ts::clear_caches();

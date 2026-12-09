@@ -316,7 +316,7 @@ pub fn check_modules(package: &Package, options: &CheckOptions, force: bool) -> 
                 states.iter().enumerate().filter(|(_, s)| !s.known).map(move |(f, _)| (m, f))
             })
             .collect();
-        let fresh = parallel::map(&reread, options.jobs, |&(m, f)| {
+        let fresh = parallel::map(&reread, parallel::checking(options.jobs), |&(m, f)| {
             let state = &modules[m].1[f];
             let text = bloom_lang::interface(&state.source, &shown(&state.path), &compile_options);
             let public: String =
@@ -365,7 +365,7 @@ pub fn check_modules(package: &Package, options: &CheckOptions, force: bool) -> 
             }
             total_files += states.len();
         }
-        let results = parallel::map(&stale, options.jobs, |&(m, f, _)| {
+        let results = parallel::map(&stale, parallel::checking(options.jobs), |&(m, f, _)| {
             let state = &modules[m].1[f];
             bloom_lang::compile(&state.source, &shown(&state.path), &compile_options)
         });

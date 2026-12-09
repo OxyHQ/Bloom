@@ -17,6 +17,14 @@ pub fn map<T: Sync, R: Send>(items: &[T], jobs: usize, work: impl Fn(&T) -> R + 
     pool(jobs).install(|| items.par_iter().with_max_len(1).map(work).collect())
 }
 
+/// The threads a check of a package's files takes: two at most. Each thread reads the signatures of every module its
+/// files import, transitively, into caches of its own (the checker's types hold `Rc`s), and that read is most of a cold
+/// check: a third thread repeats it more than it shares the files. Mention's cold check took 11.6 s on 2 threads and
+/// 13.1 s on 6 (with twice the CPU time), 31.7 s on 18; Gemies' 5.8 s and 10.6 s.
+pub fn checking(jobs: usize) -> usize {
+    jobs.min(2)
+}
+
 /// The pool of `jobs` threads, made once for each size asked.
 fn pool(jobs: usize) -> std::sync::Arc<rayon::ThreadPool> {
     static POOLS: Mutex<Vec<(usize, std::sync::Arc<rayon::ThreadPool>)>> = Mutex::new(Vec::new());

@@ -375,6 +375,12 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
         allow_ts_imports: args.allow_ts_imports,
         platforms: args.platforms.clone(),
     };
+    // A command that reads the package once and ends reads each file's stamp once (`bloom_lang::freeze_files`); `run go`
+    // serves and watches, and `fmt` writes the sources it reads.
+    let serves = args.command == "run" && args.paths.first().is_some_and(|p| p.as_os_str() == "go");
+    if matches!(args.command.as_str(), "check" | "build" | "run" | "test") && !serves {
+        bloom_lang::freeze_files();
+    }
     match args.command.as_str() {
         "new" => scaffold::new(&one(args, "a package name")?, args.template.as_deref().unwrap_or("app")),
         "check" => match project::find(&args.paths)? {
