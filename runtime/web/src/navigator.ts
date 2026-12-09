@@ -879,14 +879,22 @@ export function navigationRoot<R>(
     // Another tab of the screen in front: the screen stays (no transformation of the toolbars, whose screen is the same), and the entry is the one in front.
     const before = latest.entries[latest.index];
     const after = next.entries[next.index];
-    const sameScreen =
-      before !== undefined && after !== undefined && screenAt(latest) === screenAt(next);
+    const left = screenAt(latest);
+    const sameScreen = before !== undefined && after !== undefined && left === screenAt(next);
     // The state is the stack's at once (what the next call reads); the screen it draws changes as a transformation of the toolbars (`morph.ts`).
     latest = next;
     // A presented screen that left the stack answers its `present` with none.
     if (presented.length > 0) settlePresented(navigator);
-    // What the history dropped (a push drops what was ahead) takes its places with it.
-    places.keep(next.entries.map((entry) => entry.key));
+    // A tab bar's page left keeps the place of the entry it was drawn for, and chosen again (drawn for a new entry) it comes back to it.
+    if (left?.startsWith('foot:') && before !== undefined) footEntry.set(left, before.key);
+    const id = screenAt(next);
+    const was = id === undefined ? undefined : footEntry.get(id);
+    if (was !== undefined && after !== undefined && was !== after.key) {
+      places.carry(was, after.key);
+      footEntry.set(id!, after.key);
+    }
+    // What the history dropped (a push drops what was ahead) takes its places with it, but for the place each tab bar's page was left at.
+    places.keep([...next.entries.map((entry) => entry.key), ...footEntry.values()]);
     const apply = () => {
       if (!controlled) setOwn(next);
       options?.onChange?.(serializeHistory(next));
@@ -920,6 +928,8 @@ export function navigationRoot<R>(
   const kept = new Map<string, Kept>();
   /** The screen in front, by `screensOf`. */
   let shown: string | undefined;
+  /** The entry each tab bar's page was last drawn for: where its place was left. */
+  const footEntry = new Map<string, string>();
   /** The front screen's box: where its place is read from and written to. */
   const frontBox = (): HTMLElement | null => (shown && kept.get(shown)?.box) || null;
   const addressOfFront = () => addressOf(latest.entries[latest.index]!);

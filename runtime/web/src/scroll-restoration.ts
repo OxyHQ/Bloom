@@ -251,6 +251,8 @@ export interface ScrollPlaces {
   persist(screen: Element | null, key: string | undefined): void;
   /** Forget the places of every entry that is not in `keys`: the entries the history still holds. */
   keep(keys: readonly string[]): void;
+  /** The place left under `from` is `to`'s too: a kept screen drawn for another entry (a tab bar's page chosen again) comes back where it was left. */
+  carry(from: string, to: string): void;
 }
 
 /** For a test: forget the places of the page. */
@@ -379,6 +381,10 @@ export function scrollPlaces(scope?: string, host?: PlaceHost): ScrollPlaces {
       } catch {
         // a history entry that cannot be written keeps the session's places only
       }
+    },
+    carry(from, to) {
+      const saved = places[from];
+      if (saved) places[to] = saved;
     },
     keep(keys) {
       const alive = new Set(keys);

@@ -592,6 +592,46 @@ describe('Back and Forward of a stack', () => {
     dispose();
   });
 
+  it("put a tab bar's page chosen again where it was left, though it is drawn for a new entry", async () => {
+    installRoutes({
+      root: 'home',
+      routes: { home: [], detail: [] },
+      tabs: [
+        { case: 'home', title: 'Home', icon: 'home' },
+        { case: 'detail', title: 'Detail', icon: 'detail' },
+      ],
+    } as never);
+    const limit = { max: 5000 };
+    const dispose = mount(
+      (() =>
+        navigationRoot(
+          [
+            { route: 'home', title: 'Home', icon: 'home' },
+            { route: 'detail', title: 'Detail', icon: 'detail' },
+          ] as never,
+          [],
+          undefined,
+          (route: string) => ScrollView(VStack(Text(route))),
+        )) as never,
+      document.body,
+    );
+    const tab = (n: number) => document.querySelectorAll<HTMLElement>('.bl-bottom-tab')[n]!;
+    await settle();
+    const home = box();
+    scrolls(home, limit).scrollTop = 420;
+    tab(1).click();
+    await settle();
+    expect(box().textContent).toBe('detail');
+    // Covered, the box loses its offset as a browser's does.
+    home.scrollTop = 0;
+    tab(0).click();
+    await settle();
+    expect(box()).toBe(home);
+    await frames(2);
+    expect(home.scrollTop).toBe(420);
+    dispose();
+  });
+
   it('drop the places of what a push dropped from ahead', async () => {
     const limit = { max: 5000 };
     const dispose = stack();
