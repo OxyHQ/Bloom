@@ -8347,6 +8347,18 @@ impl<'a> Emitter<'a> {
                     Some(v) if matches!(&v.kind, ExprKind::Bool(true)) => {}
                     Some(v) => match unwind(v) {
                         Some(h) if h.name == "TopToolbar" => {
+                            // `.tone(.onImage)`: the toolbar is over media, so the screen's first view (a cover) runs under the status bar.
+                            // A tone chosen by a condition (`.tone(banner ? .onImage : .default)`) is read as the screen composes.
+                            let tone =
+                                h.mods.iter().find(|(m, _)| *m == "tone").and_then(|(_, c)| c.args.first());
+                            if let Some(a) = tone {
+                                let v = self.token_or_expr("TopToolbar", "tone", &a.value);
+                                own.push(if v == "TopToolbarTone.onImage" {
+                                    "topToolbarOverMedia = true".to_string()
+                                } else {
+                                    format!("topToolbarOverMedia = ({v}) == TopToolbarTone.onImage")
+                                });
+                            }
                             let (bar, edge, style) = self.top_toolbar_args(&h, indent);
                             args.extend(bar);
                             edge_mode = edge.or(edge_mode);

@@ -948,10 +948,19 @@ fun TopToolbar(
   val overMedia by remember(tone, scroll) {
     androidx.compose.runtime.derivedStateOf {
       val line = rowFoot.floatValue
-      tone == TopToolbarTone.onImage && scroll != null && !line.isNaN() &&
-        scroll.media.values.any { (top, bottom) -> top < line && bottom > line }
+      when {
+        tone != TopToolbarTone.onImage || scroll == null || line.isNaN() -> false
+        // A video of the screen under the row's foot.
+        scroll.media.isNotEmpty() -> scroll.media.values.any { (top, bottom) -> top < line && bottom > line }
+        // A cover at the screen's top (a profile's banner, drawn from the window's top under an overlaid toolbar over media): under the row
+        // until the screen's sticky row docks under the toolbar, or, with none, until the page has scrolled the row's height.
+        scroll.dock != null -> scroll.docked() < 0.5f
+        else -> scroll.offsetPx() < line
+      }
     }
   }
+  // The status bar's glyphs light over the media, the theme's again once the toolbar has its own look (Android draws the window edge to edge).
+  StatusBarOverMedia(tone == TopToolbarTone.onImage && overMedia)
   val ownLook = androidx.compose.animation.core.animateFloatAsState(if (overMedia) 0f else 1f, tween(200), label = "toolbar over media")
   // The screen's first sticky row docks under the top toolbar (Bloom's `ToolbarDockProvider`): the
   // top toolbar's opaque fill follows it whatever `titleReveal` says, as `TopToolbar.tsx` draws its
@@ -1538,12 +1547,15 @@ fun ScreenChrome(
   // `.navigationBarBackButtonHidden(…)` on the screen's root: no top toolbar within the screen draws the stack's Back.
   backHidden: Boolean = false,
   modifier: Modifier = Modifier,
+  // Its top toolbar is over media (`.tone(.onImage)`): with the overlay placement, the screen's first view (a cover, a reel) runs from the
+  // window's top, under the status bar, and the toolbar over it keeps the status bar's room.
+  topToolbarOverMedia: Boolean = false,
   content: @Composable () -> Unit,
 ) {
   val hide = backHidden || LocalBackHidden.current
   val reaching: @Composable () -> Unit = { CompositionLocalProvider(LocalBackHidden provides hide, content = content) }
   if (underlay == null) {
-    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, progressiveTopToolbar = progressiveTopToolbar, modifier = modifier, content = reaching)
+    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, progressiveTopToolbar = progressiveTopToolbar, topToolbarOverMedia = topToolbarOverMedia, modifier = modifier, content = reaching)
     return
   }
   val host = LocalScreenUnderlay.current
@@ -1553,11 +1565,11 @@ fun ScreenChrome(
       host.value = { latest() }
       onDispose { host.value = null }
     }
-    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, progressiveTopToolbar = progressiveTopToolbar, modifier = modifier, content = reaching)
+    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, progressiveTopToolbar = progressiveTopToolbar, topToolbarOverMedia = topToolbarOverMedia, modifier = modifier, content = reaching)
   } else {
     Box(Modifier.fillMaxSize()) {
       ScreenUnderlay(underlay)
-      ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, progressiveTopToolbar = progressiveTopToolbar, modifier = modifier, content = reaching)
+      ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, progressiveTopToolbar = progressiveTopToolbar, topToolbarOverMedia = topToolbarOverMedia, modifier = modifier, content = reaching)
     }
   }
 }
@@ -1583,6 +1595,7 @@ private fun ScreenChromeBody(
   bottomToolbarScrollEdge: ScrollEdge = ScrollEdge.auto,
   bottomToolbarFoot: ChromeFoot = ChromeFoot.inset,
   progressiveTopToolbar: Boolean = topToolbar != null,
+  topToolbarOverMedia: Boolean = false,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
@@ -1605,7 +1618,8 @@ private fun ScreenChromeBody(
       topToolbar = topToolbar, drawsTopToolbar = !innerToolbar.value, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar,
       replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement,
       bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap,
-      bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, progressiveTopToolbar = progressiveTopToolbar, modifier = modifier, content = content,
+      bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, progressiveTopToolbar = progressiveTopToolbar, topToolbarOverMedia = topToolbarOverMedia,
+      modifier = modifier, content = content,
     )
   }
 }
@@ -1635,6 +1649,7 @@ private fun ScreenChromeLayers(
   bottomToolbarScrollEdge: ScrollEdge = ScrollEdge.auto,
   bottomToolbarFoot: ChromeFoot = ChromeFoot.inset,
   progressiveTopToolbar: Boolean = topToolbar != null,
+  topToolbarOverMedia: Boolean = false,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
@@ -1775,7 +1790,11 @@ private fun ScreenChromeLayers(
         followBottomToolbar = followsIme,
         bottom = if (overlaysBottomToolbar || showsBottomToolbar) 0.dp else outer.bottom,
         reserve = if (overlaysBottomToolbar) reserve else if (showsBottomToolbar) null else outer.reserve,
-        underlay = if (topToolbar != null && topToolbarPlacement == ChromePlacement.overlay) top - outer.top - statusTop else 0.dp,
+        // Under an overlaid top toolbar the content's first view rises under the toolbar's band; over media (a cover, a reel) under the
+        // status bar too, from the window's top, as the web's page under `viewport-fit=cover` (the toolbar keeps the status bar's room).
+        underlay = if (topToolbar != null && topToolbarPlacement == ChromePlacement.overlay) {
+          top - outer.top - (if (topToolbarOverMedia && behindStatus) 0.dp else statusTop)
+        } else 0.dp,
         status = outer.status + statusTop,
       ),
       // A screen within this one does not speak for the page's bar.
@@ -1926,5 +1945,21 @@ fun AgentGlyph(size: Dp = 20.dp, modifier: Modifier = Modifier, color: Color = C
     val dark = Color(0xFF1F1F1F)
     drawOval(dark, topLeft = Offset(c.x - w * 0.16f - eye.width / 2f, eyeY), size = eye)
     drawOval(dark, topLeft = Offset(c.x + w * 0.16f - eye.width / 2f, eyeY), size = eye)
+  }
+}
+
+/**
+ * The status bar's glyphs while a top toolbar is over media ([TopToolbarTone.onImage]): light over the picture, the theme's again once
+ * the toolbar has its own look or leaves. The window is edge to edge (`enableEdgeToEdge`), so the picture is under the glyphs.
+ */
+@Composable
+internal fun StatusBarOverMedia(over: Boolean) {
+  val view = androidx.compose.ui.platform.LocalView.current
+  val dark = LocalDark.current
+  androidx.compose.runtime.DisposableEffect(view, over, dark) {
+    val window = (view.context as? android.app.Activity)?.window
+    val controller = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
+    if (over) controller?.isAppearanceLightStatusBars = false
+    onDispose { if (over) controller?.isAppearanceLightStatusBars = !dark }
   }
 }
