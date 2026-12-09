@@ -198,7 +198,10 @@
 }
 /* In a stack that spaces its children the stack's spacing is the room between sections (the kit's callers' `menuGroup`, its compact
    form: "the page's stack sets the space between sections"), never added to it. */
-.bl-gapped > .bl-section {
+.bl-gapped > .bl-section,
+.bl-gapped > .bl-group-contents > .bl-section,
+.bl-gapped > .bl-group-contents > .bl-group-contents > .bl-section,
+.bl-gapped > .bl-group-contents > .bl-group-contents > .bl-group-contents > .bl-section {
   margin-bottom: 0;
 }
 .bl-section-title {
@@ -4129,6 +4132,22 @@ body:has(> #root > .bl-chat-shell) {
 }
 .bl-z > .bl-wide {
   justify-self: stretch;
+}
+/* ...and so through the Groups between them (`display: contents`: the stack lays out a Group's children as its own; `widen` marks the Group
+   as it passes it), three deep, as a screen's `if let` and its sections' Groups nest them. */
+.bl-v > .bl-group-contents.bl-wide > :is(.bl-wide, .bl-fill-w),
+.bl-v > .bl-group-contents.bl-wide > .bl-group-contents.bl-wide > :is(.bl-wide, .bl-fill-w),
+.bl-v
+  > .bl-group-contents.bl-wide
+  > .bl-group-contents.bl-wide
+  > .bl-group-contents.bl-wide
+  > :is(.bl-wide, .bl-fill-w) {
+  align-self: stretch;
+}
+.bl-h > .bl-group-contents.bl-wide > .bl-wide,
+.bl-h > .bl-group-contents.bl-wide > .bl-group-contents.bl-wide > .bl-wide {
+  flex-grow: 1;
+  min-width: 0;
 }
 .bl-z > .bl-fill-h {
   align-self: stretch;

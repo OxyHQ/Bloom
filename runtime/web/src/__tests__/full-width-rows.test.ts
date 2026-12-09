@@ -4,6 +4,7 @@
 // pads, and a stack that spaces its children owns the room between its sections.
 import {
   Button,
+  Group,
   GroupedSection,
   GroupedSectionItem,
   HStack,
@@ -48,5 +49,15 @@ test('a stack that spaces its children keeps no room of a section of its own', (
   const spaced = m$spacing(VStack(GroupedSection()), 'md');
   expect(spaced.classList.contains('bl-gapped')).toBe(true);
   expect(m$spacing(VStack(), 'none').classList.contains('bl-gapped')).toBe(false);
-  expect(STYLESHEET).toMatch(/\.bl-gapped>\.bl-section\{margin-bottom:0\}/);
+  expect(STYLESHEET).toMatch(/\.bl-gapped>\.bl-section,[^{]*\{margin-bottom:0\}/);
+});
+
+test("a Group passes a section's width on to the stack above it, and the stylesheet sees through it", () => {
+  const group = Group(Group(GroupedSection()));
+  expect(group.classList.contains('bl-wide')).toBe(true);
+  expect(VStack(group).classList.contains('bl-wide')).toBe(true);
+  expect(STYLESHEET).toContain(
+    '.bl-v>.bl-group-contents.bl-wide>.bl-group-contents.bl-wide>:is(.bl-wide,.bl-fill-w)',
+  );
+  expect(STYLESHEET).toContain('.bl-gapped>.bl-group-contents>.bl-section');
 });

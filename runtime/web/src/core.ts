@@ -108,6 +108,11 @@ export function widen(parent: globalThis.Node | null): void {
       p.classList.add('bl-wide');
       return;
     }
+    // A Group is its parent's layout (`display: contents`): it passes the width on, marked so the stack above it sees through it (`nodes.css`).
+    if (p.classList.contains('bl-group-contents')) {
+      p.classList.add('bl-wide');
+      continue;
+    }
     if (!STACKS.some((c) => p.classList.contains(c))) return;
     if (p.classList.contains('bl-w') || p.classList.contains('bl-wide')) return;
     p.classList.add('bl-wide');
