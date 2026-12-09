@@ -13803,7 +13803,6 @@ const VIDEO_LABEL_KEYS: &[&str] = &[
     "skipForward",
     "unavailable",
     "retry",
-];
     "settings",
     "captions",
     "captionsOff",
@@ -13814,3 +13813,4 @@ const VIDEO_LABEL_KEYS: &[&str] = &[
     "cancel",
     "replay",
     "playNext",
+];
