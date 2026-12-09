@@ -95,11 +95,14 @@ function isRegion(child: unknown): child is Region {
 // A view that takes all the width it is offered (`.frame(width: .full)`, `.frame(maxWidth: .full)`: `bl-fill-w`) makes every stack around
 // it as wide as it is offered too (`bl-wide`), as SwiftUI's and Compose's stacks are: a stack is as wide as its widest child, and that child
 // takes all there is. A stack with a width of its own (`bl-w`) stops it. Without it the web's `.leading` stack hugs its children and a full
-// child is only as wide as its siblings' text.
+// child is only as wide as its siblings' text. A list is greedy too (SwiftUI's List): it is the width it is offered, never its rows' (a feed's skeleton
+// is narrower than its posts), and so are the stacks around it.
 const STACKS = ['bl-v', 'bl-h', 'bl-z'];
 const isWide = (n: globalThis.Node): boolean =>
   n instanceof HTMLElement &&
-  (n.classList.contains('bl-fill-w') || n.classList.contains('bl-wide'));
+  (n.classList.contains('bl-fill-w') ||
+    n.classList.contains('bl-wide') ||
+    n.classList.contains('bl-vlist'));
 
 /** Marks the stacks around a view that fills the width as wide, up to one with a width of its own. */
 export function widen(parent: globalThis.Node | null): void {
@@ -130,6 +133,11 @@ const isTall = (n: globalThis.Node): boolean =>
 /** Marks the stacks around a view that fills the height as tall, up to one with a height of its own. */
 export function heighten(parent: globalThis.Node | null): void {
   for (let p = parent; p instanceof HTMLElement; p = p.parentElement) {
+    // A Group passes the height on as it does the width (`widen`).
+    if (p.classList.contains('bl-group-contents')) {
+      p.classList.add('bl-tall');
+      continue;
+    }
     if (!STACKS.some((c) => p.classList.contains(c))) return;
     if (p.classList.contains('bl-own-h') || p.classList.contains('bl-tall')) return;
     p.classList.add('bl-tall');

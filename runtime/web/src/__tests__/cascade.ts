@@ -246,6 +246,9 @@ export function resolve(
   const hit = matching(sheet, el, pseudo)
     .filter((m) => m.rule.decls.has(prop))
     .pop();
+  // `inherit` is the parent's value (a box that draws no box handing on a registered property that does not inherit by itself).
+  if (hit && hit.rule.decls.get(prop) === 'inherit')
+    return el.parentElement ? resolve(sheet, el.parentElement, prop) : undefined;
   if (hit) return hit.rule.decls.get(prop);
   const inherits = prop.startsWith('--') ? (sheet.registered.get(prop)?.inherits ?? true) : false;
   if (!inherits) return undefined;

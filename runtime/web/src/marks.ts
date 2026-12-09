@@ -29,9 +29,29 @@ const isStack = (e: Element): boolean => {
   return l.contains('bl-v') || l.contains('bl-h') || l.contains('bl-z');
 };
 
+/**
+ * A Group's box and `TabContent`'s (and each tab it keeps) draw no box (`bl-group-contents`, `display: contents`): the stack around them lays out what
+ * they hold as its own children, so its marks are read from those, however deep, and a change inside one is a change of the stack's.
+ */
+const isGroup = (e: Element): boolean => e.classList.contains('bl-group-contents');
+
+/** The children `e` lays out: its own, and those of the Groups in it. */
+function* laidOut(e: Element): Generator<Element> {
+  for (let c = e.firstElementChild; c; c = c.nextElementSibling)
+    if (isGroup(c)) yield* laidOut(c);
+    else yield c;
+}
+
 /** `parent`'s children changed (a child put in it or taken out): its marks, and the root's when it is the root or the root's child, are read again. */
 export function childrenChanged(parent: globalThis.Node | null): void {
   if (!(parent instanceof HTMLElement)) return;
+  // A Group's children are the stack's around it.
+  let stack: HTMLElement | null = parent;
+  while (stack && isGroup(stack)) stack = stack.parentElement;
+  if (stack && stack !== parent && isStack(stack)) {
+    stacks.add(stack);
+    schedule();
+  }
   if (isStack(parent)) {
     stacks.add(parent);
     schedule();
@@ -58,20 +78,14 @@ const SCREENS = ['bl-top-toolbar-screen', 'bl-bottom-toolbar-screen'];
 
 /** A stack's marks, from its children: what its own rules in `nodes.css` would have asked `:has(> …)`. */
 function settle(e: HTMLElement): void {
-  let count = 0;
-  let only: Element | null = null;
   let spacer = false;
   let grows = false;
   let fullWidth = false;
-  let screens = false;
   let scroller = false;
-  for (let c = e.firstElementChild; c; c = c.nextElementSibling) {
-    count++;
-    only = c;
+  for (const c of laidOut(e)) {
     const l = c.classList;
     if (l.contains('bl-spacer')) spacer = true;
     if (l.contains('bl-scroll') || l.contains('bl-vlist')) scroller = true;
-    if (SCREENS.some((s) => l.contains(s))) screens = true;
     // A child that grows (`.grow()`, `.flex(…)`: an inline `flex-grow`, or `data-grows`) and one that is the column's width (an inline
     // `width`, `min-width` or `max-width` of `100%`), as the inline style says it.
     if (c instanceof HTMLElement && c.hasAttribute('style')) {
@@ -80,6 +94,15 @@ function settle(e: HTMLElement): void {
       if (css.includes('width: 100%')) fullWidth = true;
     }
     if (c.hasAttribute('data-grows')) grows = true;
+  }
+  // What a ZStack gives way to is its own box's one child (a screen, a page with something under it), never a Group's.
+  let count = 0;
+  let only: Element | null = null;
+  let screens = false;
+  for (let c = e.firstElementChild; c; c = c.nextElementSibling) {
+    count++;
+    only = c;
+    if (SCREENS.some((s) => c.classList.contains(s))) screens = true;
   }
   const l = e.classList;
   if (l.contains('bl-z')) {

@@ -4208,13 +4208,7 @@ html.bl-root-chat > body {
 }
 /* A stack around a view that fills the width (`bl-wide`, `core.ts`'s `widen`) is as wide as it is offered, as in SwiftUI and Compose: across a
    column whatever its alignment, the free room of a row, the width of a ZStack. Its own children still sit where its alignment puts them. */
-.bl-v > :is(.bl-wide, .bl-fill-w),
-/* A `Group`'s views are the column's (`bl-group-contents` draws no box), so a wide one in a group is across the column too: the last grouped section of a
-   screen, whose rows are short, was as wide as its words. */
-  .bl-v
-  > .bl-group-contents
-  > :is(.bl-wide, .bl-fill-w),
-.bl-v > .bl-group-contents > .bl-group-contents > :is(.bl-wide, .bl-fill-w) {
+.bl-v > :is(.bl-wide, .bl-fill-w) {
   align-self: stretch;
 }
 .bl-h > .bl-wide {
@@ -4224,29 +4218,137 @@ html.bl-root-chat > body {
 .bl-z > .bl-wide {
   justify-self: stretch;
 }
-/* ...and so through the Groups between them (`display: contents`: the stack lays out a Group's children as its own; `widen` marks the Group
-   as it passes it), three deep, as a screen's `if let` and its sections' Groups nest them. */
-.bl-v > .bl-group-contents.bl-wide > :is(.bl-wide, .bl-fill-w),
-.bl-v > .bl-group-contents.bl-wide > .bl-group-contents.bl-wide > :is(.bl-wide, .bl-fill-w),
-.bl-v
-  > .bl-group-contents.bl-wide
-  > .bl-group-contents.bl-wide
-  > .bl-group-contents.bl-wide
-  > :is(.bl-wide, .bl-fill-w) {
-  align-self: stretch;
-}
-.bl-h > .bl-group-contents.bl-wide > .bl-wide,
-.bl-h > .bl-group-contents.bl-wide > .bl-group-contents.bl-wide > .bl-wide {
-  flex-grow: 1;
-  min-width: 0;
-}
-/* ...and the width of a ZStack through them (a tabs screen's `TabContent` is one: the tab it draws is the ZStack's child). */
-.bl-z > .bl-group-contents.bl-wide > :is(.bl-wide, .bl-fill-w),
-.bl-z > .bl-group-contents.bl-wide > .bl-group-contents.bl-wide > :is(.bl-wide, .bl-fill-w) {
-  justify-self: stretch;
-}
 .bl-z > .bl-fill-h {
   align-self: stretch;
+}
+/* A box that draws no box (`display: contents`: a Group, `TabContent` and each tab it keeps, a navigation stack, a link, a context menu, a pinned row) is
+   no layer of the layout: the stack above it lays out what it holds as its own children, at any depth. So a stack tells each child how it fills, as the
+   values of the properties that do it (`--bl-w-*` for the width, `--bl-h-*` for the height), and a box that draws no box hands its children what it was
+   told: the rules below read them, never the parent's kind, so a scroller, a full-width view or a full-height one fills the same with no box or ten
+   around it, from the first frame, with nothing set by a script. (A column: across it; a row: its free room, and its height; a ZStack: its cell.) */
+@property --bl-w-self {
+  syntax: "*";
+  inherits: false;
+}
+@property --bl-w-grow {
+  syntax: "*";
+  inherits: false;
+}
+@property --bl-h-self {
+  syntax: "*";
+  inherits: false;
+}
+@property --bl-h-grow {
+  syntax: "*";
+  inherits: false;
+}
+:is(
+    .bl-v,
+    .bl-top-toolbar-screen,
+    .bl-top-toolbar-viewport,
+    .bl-bottom-toolbar-screen,
+    .bl-bottom-toolbar-viewport
+  )
+  > * {
+  --bl-w-self: stretch;
+  --bl-h-grow: 1;
+}
+.bl-h > * {
+  --bl-w-self: auto;
+  --bl-w-grow: 1;
+  --bl-h-self: stretch;
+}
+.bl-z > * {
+  --bl-h-self: stretch;
+}
+:is(
+    .bl-group-contents,
+    .bl-navigation-stack,
+    .bl-navigation-screens,
+    .bl-context-menu,
+    .bl-link,
+    .bl-empty-content,
+    .bl-vlist-row[data-pinned]
+  )
+  > *,
+.bl-z-through:not([style]) > * {
+  --bl-w-self: inherit;
+  --bl-w-grow: inherit;
+  --bl-h-self: inherit;
+  --bl-h-grow: inherit;
+}
+:is(
+    .bl-group-contents,
+    .bl-navigation-stack,
+    .bl-navigation-screens,
+    .bl-context-menu,
+    .bl-link,
+    .bl-empty-content,
+    .bl-vlist-row[data-pinned],
+    .bl-z-through
+  )
+  > :is(.bl-wide, .bl-fill-w) {
+  align-self: var(--bl-w-self, auto);
+  justify-self: stretch;
+}
+/* A scroll region is greedy (SwiftUI's ScrollView and List): across a column and a ZStack's cell whatever holds it, and its own width in a row. */
+:is(
+    .bl-group-contents,
+    .bl-navigation-stack,
+    .bl-navigation-screens,
+    .bl-context-menu,
+    .bl-link,
+    .bl-empty-content,
+    .bl-vlist-row[data-pinned],
+    .bl-z-through
+  )
+  > :is(.bl-vlist, .bl-scroll) {
+  align-self: var(--bl-w-self, stretch);
+  justify-self: stretch;
+}
+:is(
+    .bl-group-contents,
+    .bl-navigation-stack,
+    .bl-navigation-screens,
+    .bl-context-menu,
+    .bl-link,
+    .bl-empty-content,
+    .bl-vlist-row[data-pinned],
+    .bl-z-through
+  )
+  > .bl-wide {
+  flex-grow: var(--bl-w-grow, 0);
+  min-width: 0;
+}
+:is(
+    .bl-group-contents,
+    .bl-navigation-stack,
+    .bl-navigation-screens,
+    .bl-context-menu,
+    .bl-link,
+    .bl-empty-content,
+    .bl-vlist-row[data-pinned],
+    .bl-z-through
+  )
+  > :is(.bl-fill-h, .bl-tall) {
+  align-self: var(--bl-h-self, auto);
+  flex-grow: var(--bl-h-grow, 0);
+  flex-shrink: var(--bl-h-grow, 0);
+}
+/* A view that fills both ways fills its cell whatever holds it: a column's width and room, a row's room and height. */
+:is(
+    .bl-group-contents,
+    .bl-navigation-stack,
+    .bl-navigation-screens,
+    .bl-context-menu,
+    .bl-link,
+    .bl-empty-content,
+    .bl-vlist-row[data-pinned],
+    .bl-z-through
+  )
+  > :is(.bl-wide, .bl-fill-w):is(.bl-fill-h, .bl-tall) {
+  align-self: stretch;
+  flex-grow: 1;
 }
 /* The same for the height (`bl-tall`, `core.ts`'s `heighten`): a view that fills the height (`.frame(height: .full)`, `.frame(maxHeight: .full)`: `bl-fill-h`)
    takes the room its column has left, and so does every stack around it, up to one with a height of its own (`bl-own-h`), as SwiftUI's and Compose's
@@ -5463,8 +5565,9 @@ html.bl-root-chat > body {
   min-width: 0;
 }
 
-/* A scroll region fills its column's width whatever the column aligns to, and a row with a growing child fills the column it is in. */
-.bl-v > .bl-scroll {
+/* A scroll region fills its column's width whatever the column aligns to (a list as a scroll view: a feed in a `.leading` column), and a row with a
+   growing child fills the column it is in. */
+.bl-v > :is(.bl-scroll, .bl-vlist) {
   align-self: stretch;
 }
 .bl-v > .bl-h.bl-holds-grow {

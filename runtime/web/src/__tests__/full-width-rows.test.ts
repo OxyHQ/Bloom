@@ -62,9 +62,8 @@ test("a Group passes a section's width on to the stack above it, and the stylesh
   const group = Group(Group(GroupedSection()));
   expect(group.classList.contains('bl-wide')).toBe(true);
   expect(VStack(group).classList.contains('bl-wide')).toBe(true);
-  expect(STYLESHEET).toContain(
-    '.bl-v>.bl-group-contents.bl-wide>.bl-group-contents.bl-wide>:is(.bl-wide,.bl-fill-w)',
-  );
+  // A box that draws no box hands its children what its stack told it, at any depth (`first-paint-layout.test.ts` resolves it).
+  expect(STYLESHEET).toMatch(/--bl-w-self: ?inherit/);
   expect(STYLESHEET).toContain('.bl-gapped>.bl-group-contents>.bl-section');
 });
 
