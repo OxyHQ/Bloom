@@ -190,6 +190,29 @@ export function presence(container: globalThis.Node, motion: Presence): void {
   presences.set(container, motion);
 }
 
+/** The empty texts that bound the regions (a branch, a list, a row): a region whose children follow another's end needs no start of its own. */
+const markers = new WeakSet<globalThis.Node>();
+function marker(): Text {
+  const t = doc().createTextNode('');
+  markers.add(t);
+  return t;
+}
+
+/**
+ * Where a region's children start, exclusive: the end of the region before it when that is what precedes it (it stays where it is for as long
+ * as both live, and nothing else is ever put between them), else a start of its own. A feed's branches follow one another, so most share it.
+ */
+function startOf(
+  parent: globalThis.Node,
+  before: globalThis.Node | null,
+): readonly [start: globalThis.Node, own: boolean] {
+  const previous = before ? before.previousSibling : parent.lastChild;
+  if (previous && markers.has(previous)) return [previous, false];
+  const start = marker();
+  parent.insertBefore(start, before);
+  return [start, true];
+}
+
 /** The elements between two markers. */
 function elementsBetween(start: globalThis.Node, end: globalThis.Node): Element[] {
   const out: Element[] = [];
@@ -215,9 +238,8 @@ function clear(start: globalThis.Node, end: globalThis.Node): void {
 
 /** A region `build` fills, again when its reads change (each build owns what it creates). */
 function dynamic(parent: globalThis.Node, before: globalThis.Node | null, build: () => Node): void {
-  const start = doc().createTextNode('');
-  const end = doc().createTextNode('');
-  parent.insertBefore(start, before);
+  const [start] = startOf(parent, before);
+  const end = marker();
   parent.insertBefore(end, before);
   effect(() => {
     const children = build();
@@ -238,9 +260,8 @@ export function $switch(index: number | (() => number), arms: readonly (() => Ch
   if (typeof index === 'number') return untrack(() => arms[index]?.() ?? null) as Node;
   return {
     $region(parent, before) {
-      const start = doc().createTextNode('');
-      const end = doc().createTextNode('');
-      parent.insertBefore(start, before);
+      let [start, ownStart] = startOf(parent, before);
+      const end = marker();
       parent.insertBefore(end, before);
       let current: number | undefined;
       let release: (() => void) | undefined;
@@ -253,6 +274,13 @@ export function $switch(index: number | (() => number), arms: readonly (() => Ch
           current !== undefined && end.parentNode ? presences.get(end.parentNode) : undefined;
         current = next;
         release?.();
+        // What leaves stays before the branch: before a start of the branch's own, never inside the region before it.
+        if (motion && !ownStart) {
+          const own = marker();
+          end.parentNode?.insertBefore(own, start.nextSibling);
+          start = own;
+          ownStart = true;
+        }
         const leaving = motion ? elementsBetween(start, end) : [];
         clear(start, end);
         const target = end.parentNode;
@@ -276,7 +304,8 @@ export function $switch(index: number | (() => number), arms: readonly (() => Ch
 }
 
 interface Row {
-  /** The row's markers: everything between them is the row, whatever its regions draw. */
+  /** The row's markers: everything between them is the row, whatever its regions draw. A row that is one element (a list's row in its box) is
+   * that element, both its start and its end, with no marker. */
   readonly start: globalThis.Node;
   readonly end: globalThis.Node;
   readonly dispose: () => void;
@@ -296,9 +325,13 @@ function moveRow(r: Row, parent: globalThis.Node, before: globalThis.Node): void
 
 function removeRow(r: Row): void {
   r.dispose();
-  clear(r.start, r.end);
-  r.start.parentNode?.removeChild(r.start);
-  r.end.parentNode?.removeChild(r.end);
+  const parent = r.start.parentNode;
+  if (r.start !== r.end) {
+    clear(r.start, r.end);
+    r.end.parentNode?.removeChild(r.end);
+  }
+  parent?.removeChild(r.start);
+  if (r.start === r.end) childrenChanged(parent);
 }
 
 /**
@@ -313,9 +346,8 @@ export function $each<T>(
 ): Node {
   return {
     $region(parent, before) {
-      const start = doc().createTextNode('');
-      const end = doc().createTextNode('');
-      parent.insertBefore(start, before);
+      const [start] = startOf(parent, before);
+      const end = marker();
       parent.insertBefore(end, before);
       let rows = new Map<unknown, Row>();
       onCleanup(() => {
@@ -376,11 +408,24 @@ function buildRow<T>(
     const [getItem, setItem] = $signal(item);
     const [getIndex, setIndex] = $signal(i);
     const frag = doc().createDocumentFragment();
-    const start = doc().createTextNode('');
-    const end = doc().createTextNode('');
+    const start = marker();
+    const end = marker();
     frag.appendChild(start);
     frag.appendChild(end);
     insert(frag, row(getItem, getIndex), end);
+    // A row that drew one element and no region of its own is that element: it needs no markers.
+    const only = start.nextSibling;
+    if (only && only.nextSibling === end && only.nodeType === 1) {
+      frag.removeChild(start);
+      frag.removeChild(end);
+      return {
+        start: only,
+        end: only,
+        dispose,
+        setItem: setItem as (v: unknown) => void,
+        setIndex,
+      };
+    }
     return { start, end, dispose, setItem: setItem as (v: unknown) => void, setIndex };
   }, true);
 }
