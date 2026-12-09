@@ -435,24 +435,31 @@ object Navigation {
   /** The navigator `push`, `replace` and `dismiss` act on (the host's, for a deep link or a test). */
   val navigator: Navigator? get() = target()
 
-  /** A link that came before any `NavigationStack` was drawn: the first one drawn opens it. */
+  /** A link that came before any `NavigationStack` was drawn, its path's segments and its query: the first one drawn opens it. */
   @Volatile
-  internal var pending: List<String>? = null
+  internal var pending: Pair<List<String>, Map<String, String>>? = null
 
   /**
    * Opens a deep link (the activity's `ACTION_VIEW` data): `https://mention.org/post/42` or
-   * `mention://post/42` opens the route whose path is `/post/42`. Before the app's stack is drawn
-   * (a cold start), the stack opens it as it starts. False when the stack has no such route.
+   * `mention://post/42` opens the route whose path is `/post/42`, with the link's query
+   * (`mention://videos?postId=42` gives the route its `postId`, and its redirect the post). Before
+   * the app's stack is drawn (a cold start), the stack opens it, query and all, as it starts.
+   * False when the stack has no such route.
    */
   fun open(uri: android.net.Uri): Boolean {
     val segments = segments(uri)
+    val query = query(uri)
     val nav = panels.lastOrNull { it.panel?.active?.invoke() == true } ?: current
     if (nav == null) {
-      pending = segments
+      pending = segments to query
       return true
     }
-    return nav.open(segments, uri.queryParameterNames.associateWith { uri.getQueryParameter(it).orEmpty() })
+    return nav.open(segments, query)
   }
+
+  /** A link's query, each name with its first value decoded (`?postId=42&mediaIndex=1`); none for an opaque URI (`mailto:`), which has no query. */
+  fun query(uri: android.net.Uri): Map<String, String> =
+    if (uri.isOpaque) emptyMap() else uri.queryParameterNames.associateWith { uri.getQueryParameter(it).orEmpty() }
 
   /**
    * A link's path, its segments decoded; a custom scheme's authority is its first (`mention://post/42`, `gemies://@pepe`: the authority is
@@ -655,9 +662,9 @@ fun <T : Any> NavigationStack(
     Navigator(root, tabs, sheets, host).also { created ->
       if (host == null) {
         // A cold start's deep link, opened before the first frame (no animation in).
-        Navigation.pending?.let { link ->
+        Navigation.pending?.let { (segments, query) ->
           Navigation.pending = null
-          created.open(link)
+          created.open(segments, query)
         }
       } else {
         // A panel starts from the history its host holds, else from its source, else from the root.

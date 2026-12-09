@@ -64,4 +64,77 @@ fn a_deep_link_opens_the_route_its_path_names() {
             && activity.contains("override fun onNewIntent(intent: android.content.Intent)"),
         "{activity}"
     );
+    // A cold start's link waits for the stack with its query, which the route's values (and its
+    // redirect, `mention://videos?postId=42`) come from; the Robolectric test below runs it.
+    let navigation = bloom_native::android::runtime_sources(&program)
+        .into_iter()
+        .find(|file| file.path.ends_with("Navigation.kt"))
+        .expect("Navigation.kt")
+        .text;
+    for want in [
+        "pending = segments to query",
+        "Navigation.pending?.let { (segments, query) ->",
+        "created.open(segments, query)",
+        "return nav.open(segments, query)",
+    ] {
+        assert!(navigation.contains(want), "{want}");
+    }
+}
+
+/// A link's query reaches its route (`mention://videos?postId=42`, the redirect of the old
+/// Clips address, needs its `postId`), at a cold start as well as while the app runs.
+/// Run with Gradle 9.4.1 on PATH and the Android 37 SDK installed:
+/// cargo test -p bloom_native --test native_app_links -- --ignored
+#[test]
+#[ignore = "builds a generated Android app and runs Compose on Robolectric (no emulator required)"]
+fn a_deep_link_keeps_its_query_at_a_cold_start_and_while_the_app_runs() {
+    use std::{fs, process::Command};
+    let root = std::env::temp_dir().join(format!("bloom-compose-link-query-{}", std::process::id()));
+    let source = root.join("links");
+    fs::create_dir_all(source.join("Sources/Links")).unwrap();
+    fs::write(
+        source.join("Package.bloom"),
+        "let package = Package(\n  name: \"Links\",\n  platforms: [.android(26)],\n  app: App(id: \"org.mention.linkcheck\", schemes: [\"mention\"], links: [\"mention.org\"]),\n  targets: [.app(\"Links\")]\n)\n",
+    )
+    .unwrap();
+    fs::write(
+        source.join("Sources/Links/App.bloom"),
+        "public enum Route: Routable {\n  case home\n  @route(\"/videos\")\n  case videos(postId: String?, mediaIndex: String?)\n}\n\n\
+         public struct App: View {\n  var body: some View {\n    NavigationStack(root: Route.home) { route in\n      switch route {\n      case .home:\n        Text(\"Home\")\n      case .videos(let postId, _):\n        Text(\"Videos \\(postId ?? \"none\")\")\n      }\n    }\n  }\n}\n",
+    )
+    .unwrap();
+    let project = root.join("generated");
+    let generate = Command::new(env!("CARGO_BIN_EXE_bloom-native"))
+        .args(["emit", "--target", "kotlin-compose"])
+        .arg(&source)
+        .args(["--std", "JSON,Core", "--android-project"])
+        .arg(&project)
+        .args(["--app-id", "org.mention.linkcheck"])
+        .status()
+        .expect("generate the links app");
+    assert!(generate.success());
+    let app = project.join("app");
+    let gradle_file = app.join("build.gradle.kts");
+    let mut gradle = fs::read_to_string(&gradle_file).unwrap();
+    gradle.push_str(
+        r#"
+android { testOptions.unitTests.isIncludeAndroidResources = true }
+dependencies {
+  testImplementation("junit:junit:4.13.2")
+  testImplementation("org.robolectric:robolectric:4.15.1")
+  testImplementation("androidx.compose.ui:ui-test-junit4:1.12.1")
+}
+"#,
+    );
+    fs::write(gradle_file, gradle).unwrap();
+    let tests = app.join("src/test/kotlin");
+    fs::create_dir_all(&tests).unwrap();
+    fs::write(tests.join("DeepLinkQueryTest.kt"), include_str!("android/DeepLinkQueryTest.kt")).unwrap();
+    let result = Command::new("gradle")
+        .current_dir(&project)
+        .args(["--console=plain", ":app:testDebugUnitTest"])
+        .status()
+        .expect("Gradle 9.4.1 on PATH");
+    assert!(result.success(), "generated project retained at {}", project.display());
+    fs::remove_dir_all(root).unwrap();
 }
