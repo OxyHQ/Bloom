@@ -570,6 +570,11 @@
 .bl-sheet-bleed .bl-dialog-content {
   padding: 0;
 }
+/* A bleeding sheet at the window's foot still ends its content above the device's bottom inset: the room is the scroll's last (the kit's
+   `SafeAreaSpacer` inside the scroll content), so the rows scroll under the inset and the last one rests above it. A screen in it too. */
+.bl-sheet-root.bl-sheet-bleed:not(.bl-sheet-detached) .bl-dialog-body > .bl-dialog-content {
+  padding-bottom: env(safe-area-inset-bottom);
+}
 .bl-sheet-bleed > .bl-dialog {
   border-width: 0;
 }

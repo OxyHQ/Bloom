@@ -8247,8 +8247,6 @@ button.bl-heatmap-cell:focus-visible {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
-}
-/*end*/
 
 /*needs:bl-date-picker*/
 /* `DatePicker` (`PickerShell.tsx`): the trigger is the neutral outline button held at 38; the popover is Bloom's anchored panel
