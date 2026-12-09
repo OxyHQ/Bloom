@@ -196,7 +196,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("Gallery", &["page", "style", "pageIndicator", "mediaCorner", "nativeControls", "videoOverlay", "sourceAnchors", "labels", "id"]),
     ("GifMessage", &["tint", "bubbleTint", "contentTint", "placeholderTint"]),
     ("GlassGroup", &["blend"]),
-    ("Grid", &["columns", "minCellWidth", "spacing", "flow", "stretchItems"]),
+    ("Grid", &["columns", "fixedColumns", "minCellWidth", "spacing", "flow", "stretchItems"]),
     ("Group", &["id", "testID", "title", "titleDisplay", "subtitle", "topToolbar", "toolbar", "toolbarLeading", "onBack", "navigationBarBackButtonHidden", "backLabel", "headingLevel", "bottomToolbar", "sheet", "onReselect", "screenKind", "screenScroll", "documentScroll", "documentTitle", "documentLanguage", "documentMeta", "documentLink", "documentStructuredData", "topToolbarPlacement", "scrollEdge", "underlay", "floatingAction", "contentClearance", "navigationScope", "tabBarStyle", "colorPreset", "seed", "secondarySeed", "tertiarySeed", "colorVariant", "contrast", "screenActive", "replacesBottomBar", "screenBackground", "expandedPanel", "reselectTop", "initialTopToolbarHeight", "initialBottomToolbarHeight", "colorScope", "haptics", "keyboardAvoiding", "provider", "ownScreen"]),
     ("GroupCallGrid", &["style", "columns", "spacing", "aspectRatio"]),
     ("GroupedProjectBoard", &[]),

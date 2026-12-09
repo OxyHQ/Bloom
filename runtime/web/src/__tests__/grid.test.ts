@@ -7,6 +7,7 @@ import {
   Grid,
   HStack,
   m$columns,
+  m$fixedColumns,
   m$minCellWidth,
   m$onPress,
   m$spacing,
@@ -39,6 +40,18 @@ test('columns, minCellWidth and spacing set the rule; stretchItems draws each ce
   expect(grid.style.alignItems).toBe('stretch');
   expect(m$minCellWidth(Grid(), 'xl').style.getPropertyValue('--bl-grid-min')).toBe('20px');
   expect(m$columns(Grid(), 0).style.getPropertyValue('--bl-grid-columns')).toBe('1');
+});
+
+test('fixedColumns keeps exactly that many equal tracks across the width, the ones a short grid leaves empty', () => {
+  // One cell keeps a third of the width: no auto-fit, so the empty tracks never collapse and the cell never stretches.
+  const one = m$spacing(m$fixedColumns(Grid(Text('a')), 3), 'xs');
+  expect(one.style.gridTemplateColumns).toBe('repeat(3, minmax(0, 1fr))');
+  expect(one.style.getPropertyValue('--bl-grid-gap')).toBe('4px');
+  expect(one.style.gap).toBe('var(--bl-grid-gap)');
+  // columns and minCellWidth set after it leave its tracks as they are.
+  const later = m$minCellWidth(m$columns(m$fixedColumns(Grid(Text('a'), Text('b')), 3), 2), '320');
+  expect(later.style.gridTemplateColumns).toBe('repeat(3, minmax(0, 1fr))');
+  expect(m$fixedColumns(Grid(), 0).style.gridTemplateColumns).toBe('repeat(1, minmax(0, 1fr))');
 });
 
 test("a button's stopPropagation keeps its click from the row's press", () => {

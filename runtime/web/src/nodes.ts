@@ -98,7 +98,9 @@ export function ZStack(...children: Child[]): BloomElement {
  * full-width column on a window narrower than one cell. CSS's own grid does the count: `auto-fit` tracks whose least width
  * is the wider of the minimum and an equal share of `columns`, so a wider window never gives more than `columns`, and the
  * tracks a short grid leaves empty collapse. The cells fill rows, each at its own height at the top of its row; with
- * `.stretchItems()` each is drawn at its row's height.
+ * `.stretchItems()` each is drawn at its row's height. `.fixedColumns(n)` takes exactly `n` equal tracks across the whole
+ * width instead, whatever the width and however many cells: a short row keeps each cell at its share and leaves the rest
+ * of the row empty (a sidebar's pinned tiles, a picker's three across).
  */
 export function Grid(...children: Child[]): BloomElement {
   const e: BloomElement = el('div', 'bl-grid');
@@ -119,6 +121,10 @@ export function Grid(...children: Child[]): BloomElement {
         bind(v, (n) =>
           s.setProperty('--bl-grid-columns', String(Math.max(1, Math.floor(Number(n) || 1)))),
         ),
+      fixedColumns: (v: Value<number>) =>
+        bind(v, (n) => {
+          s.gridTemplateColumns = `repeat(${Math.max(1, Math.floor(Number(n) || 1))}, minmax(0, 1fr))`;
+        }),
       minCellWidth: (v: Value<string | number>) =>
         bind(v, (w) => {
           const min = gridSpace(w);

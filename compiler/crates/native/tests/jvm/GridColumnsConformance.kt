@@ -20,6 +20,13 @@ fun main() {
     listOf(700f, 0f, 2f, 320f, 16f) to 1, // no cells: one column
     listOf(700f, 4f, 0f, 320f, 16f) to 1, // at least one column
   )
+  // `.fixedColumns(n)`: n tracks whatever the width and the cells (a sidebar's three pinned tiles).
+  val fixed = listOf(
+    listOf(244f, 1f, 2f, 320f, 4f, 3f) to 3, // one cell keeps a third
+    listOf(244f, 2f, 2f, 320f, 4f, 3f) to 3,
+    listOf(244f, 7f, 2f, 320f, 4f, 3f) to 3,
+    listOf(0f, 0f, 2f, 320f, 4f, 3f) to 3,
+  )
   var failed = 0
   for ((c, want) in cases) {
     val got = gridColumns(c[0], c[1].toInt(), c[2].toLong(), c[3], c[4])
@@ -28,6 +35,14 @@ fun main() {
       println("grid-columns-conformance: $c: got $got, ResponsiveGrid draws $want")
     }
   }
-  println("grid-columns-conformance: ${cases.size - failed} of ${cases.size} as ResponsiveGrid")
+  for ((c, want) in fixed) {
+    val got = gridColumns(c[0], c[1].toInt(), c[2].toLong(), c[3], c[4], c[5].toLong())
+    if (got != want) {
+      failed++
+      println("grid-columns-conformance: fixed $c: got $got, want $want")
+    }
+  }
+  val total = cases.size + fixed.size
+  println("grid-columns-conformance: ${total - failed} of $total as ResponsiveGrid")
   kotlin.system.exitProcess(if (failed > 0) 1 else 0)
 }

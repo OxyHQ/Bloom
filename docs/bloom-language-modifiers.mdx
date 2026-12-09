@@ -1611,6 +1611,15 @@ The most columns (Bloom's default: 2).
 - Signature: `.columns(value: number)`
 - Taken by: [grid](bloom-language-nodes.mdx#grid), [virtualList](bloom-language-nodes.mdx#virtuallist), [sortablePhotoGrid](bloom-language-nodes.mdx#sortablephotogrid), [attachmentMenu](bloom-language-nodes.mdx#attachmentmenu), [statCards](bloom-language-nodes.mdx#statcards), [sharedMediaGrid](bloom-language-nodes.mdx#sharedmediagrid), [groupCallGrid](bloom-language-nodes.mdx#groupcallgrid), [propertyTypePicker](bloom-language-nodes.mdx#propertytypepicker), [propertyTypeSelector](bloom-language-nodes.mdx#propertytypeselector)
 
+### `fixedColumns`
+
+Exactly this many equal columns across the whole width, whatever the width and however many cells: a short row keeps each cell at its share and leaves the rest empty. It takes the place of `columns` and `minCellWidth`.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.fixedColumns(value: number)`
+- Taken by: [grid](bloom-language-nodes.mdx#grid)
+
 ### `minCellWidth`
 
 A cell's narrowest width before the grid drops a column (Bloom's default: 320).

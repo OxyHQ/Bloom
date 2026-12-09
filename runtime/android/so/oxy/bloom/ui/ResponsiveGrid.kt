@@ -20,6 +20,8 @@ enum class GridFlow { rows, columns }
 /**
  * `Grid(cells…)`: Bloom's `ResponsiveGrid`. Its cells are `columns` (2) equal columns at most,
  * each at least `minCellWidth` (320) wide, `spacing` (16) apart; one column is the full width.
+ * With `fixedColumns` (`.fixedColumns(n)`) it is exactly `n` equal columns across the width,
+ * whatever the width and however many cells: a short row leaves its last tracks empty.
  *
  * - `.flow(.rows)` (the default): the cells fill rows left to right, each row as tall as its
  *   tallest cell (`alignItems: stretch`); with `.stretchItems()` and more than one column, each
@@ -32,6 +34,7 @@ enum class GridFlow { rows, columns }
 @Composable
 fun Grid(
   columns: Long = 2L,
+  fixedColumns: Long = 0L,
   minCellWidth: Dp = 320.dp,
   spacing: Dp = 16.dp,
   flow: GridFlow = GridFlow.rows,
@@ -43,7 +46,7 @@ fun Grid(
     val gap = max(0, spacing.roundToPx())
     val width = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
     val count = measurables.size
-    val cols = gridColumns(width.toFloat(), count, columns, minCellWidth.toPx(), gap.toFloat())
+    val cols = gridColumns(width.toFloat(), count, columns, minCellWidth.toPx(), gap.toFloat(), fixedColumns)
     // The cells' widths as Yoga leaves them: equal columns, the rest of a pixel to the last ones.
     val cell = if (cols == 1) width.toFloat() else (width - gap * (cols - 1)).toFloat() / cols
     val starts = IntArray(cols) { c -> Math.round(c * (cell + gap)) }

@@ -33,6 +33,9 @@ inline fun Tiles(names: List<String>, modifier: Modifier = Modifier) {
         }
       }
     })
+    Grid(fixedColumns = 3L, spacing = Space.xs, content = {
+      Text("x")
+    })
   }
 }
 

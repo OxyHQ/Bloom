@@ -1784,6 +1784,7 @@
     "cornerCurve": ["cornerCurve"],
     "lineStyle": ["dividerStyle"],
     "columns": ["value"],
+    "fixedColumns": ["value"],
     "minCellWidth": ["space"],
     "flow": ["gridFlow"],
     "stretchItems": ["value?"],
@@ -2856,7 +2857,7 @@
     },
     "grid": {
       "constructors": ["Grid"],
-      "modifiers": ["columns", "minCellWidth", "spacing", "flow", "stretchItems"]
+      "modifiers": ["columns", "fixedColumns", "minCellWidth", "spacing", "flow", "stretchItems"]
     },
     "button": {
       "constructors": ["Button"],

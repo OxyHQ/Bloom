@@ -607,7 +607,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "contentGrows",
     "itemType",
     "columns",
-    // Grid's own: its least cell width and its cells at their row's height.
+    // Grid's own: its fixed tracks, its least cell width and its cells at their row's height.
+    "fixedColumns",
     "minCellWidth",
     "stretchItems",
     "itemLayout",

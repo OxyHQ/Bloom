@@ -1933,7 +1933,8 @@ export const m$contentMargins = /* @__PURE__ */ ownModifier('contentMargins');
 export const m$contentGrows = /* @__PURE__ */ ownModifier('contentGrows');
 export const m$itemType = /* @__PURE__ */ ownModifier('itemType');
 export const m$columns = /* @__PURE__ */ ownModifier('columns');
-// Grid's own (`nodes.ts`): its least cell width and its cells drawn at their row's height.
+// Grid's own (`nodes.ts`): its fixed tracks, its least cell width and its cells drawn at their row's height.
+export const m$fixedColumns = /* @__PURE__ */ ownModifier('fixedColumns');
 export const m$minCellWidth = /* @__PURE__ */ ownModifier('minCellWidth');
 export const m$stretchItems = /* @__PURE__ */ ownModifier('stretchItems');
 export const m$itemLayout = /* @__PURE__ */ ownModifier('itemLayout');
