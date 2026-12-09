@@ -18,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -1995,14 +1996,23 @@ fun GroupedSectionItem(
   onPress: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
   disabled: Boolean = false,
+  // `.onLongPress { … }`: a hold on the row, one gesture with its press (a hold runs it and not the tap).
+  onLongPress: (() -> Unit)? = null,
 ) {
   val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
   val pressed by source.collectIsPressedAsState()
   // A disabled row fades only when it takes a press (the kit's `Pressable` branch, `DISABLED_OPACITY`); one that does nothing keeps its ink.
-  val press = if (onPress != null) {
+  val press = if (onPress != null || onLongPress != null) {
     Modifier
       .graphicsLayer { alpha = if (disabled) 0.5f else if (pressed) 0.6f else 1f }
-      .clickable(enabled = !disabled, interactionSource = source, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onPress)
+      .combinedClickable(
+        enabled = !disabled,
+        interactionSource = source,
+        indication = null,
+        role = androidx.compose.ui.semantics.Role.Button,
+        onLongClick = onLongPress,
+        onClick = { onPress?.invoke() },
+      )
   } else Modifier
   val titleStyle = textStyleOf(Font.bodyMedium.copy(fontSize = 15.sp), androidx.compose.ui.unit.TextUnit.Unspecified)
     .copy(color = if (destructive) Colors.error else Colors.foreground, fontFamily = BloomFonts.sans())

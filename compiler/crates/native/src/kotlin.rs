@@ -10581,6 +10581,18 @@ impl<'a> Emitter<'a> {
                 continue;
             }
             // `.thickness(.sm)`: the bar's height, a rung of the space scale or points.
+            // A list row's `.compactPadding(.xs)`: a rung of the space scale, points, or an app's length token, as a `Dp`.
+            if node == "ListItem" && *name == "compactPadding" {
+                if let Some(a) = arg {
+                    // An app's token (`sidebarTree.space.row`) is a `Dp` in Kotlin already.
+                    let token = matches!(&a.value.kind, ExprKind::Field(scale, _)
+                        if matches!(&scale.kind, ExprKind::Field(table, _)
+                            if matches!(&table.kind, ExprKind::Name(t) if self.is_token_table(t))));
+                    let length = if token { self.expr(&a.value) } else { self.length_arg(&a.value) };
+                    args.push(format!("compactPadding = {length}"));
+                }
+                continue;
+            }
             // A ring's `.size(.xl)` across and `.thickness(.xxs)` stroke: rungs of the space scale or points.
             if matches!(node, "MeterRing" | "ProgressRing") && matches!(*name, "size" | "thickness") {
                 if let Some(a) = arg {
