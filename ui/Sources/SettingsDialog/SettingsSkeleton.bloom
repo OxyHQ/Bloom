@@ -36,3 +36,30 @@ public struct SettingsSkeleton: View {
     }
   }
 }
+
+let FORM_SKELETON_LABEL = 14.0
+let FORM_SKELETON_FIELD = 44.0
+let FORM_SKELETON_AREA = 96.0
+
+/// A settings form's skeleton (the kit's `FormSkeleton`): `count` fields (4 by default), 20 apart, 16 in, each a label line (a third of the row, 14 tall)
+/// 8 over its field (44 tall, the second one an area 96 tall), corner 12.
+public struct FormSkeleton: View {
+  var count: Int = 4
+
+  var body: some View {
+    SkeletonGroup {
+      VStack(alignment: .leading, spacing: .xl) {
+        for index in 0..<count {
+          VStack(alignment: .leading, spacing: .sm) {
+            Skeleton("box").frame(width: "1/3", height: FORM_SKELETON_LABEL).corner("6")
+            Skeleton("box").frame(width: .full, height: index == 1 ? FORM_SKELETON_AREA : FORM_SKELETON_FIELD).corner(.md)
+          }
+          .frame(width: .full)
+          .id(index)
+        }
+      }
+      .frame(width: .full)
+      .padding(.lg)
+    }
+  }
+}
