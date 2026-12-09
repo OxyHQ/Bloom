@@ -9,7 +9,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-private val catalogs = LinkedHashMap<String, Map<String, Any?>>()
+private val catalogs = java.util.concurrent.ConcurrentHashMap<String, Map<String, Any?>>()
+
+/**
+ * The app's bundled catalogs by locale, each read the first time a lookup asks for its locale: only the reader's language and
+ * English are ever parsed (all sixteen of an app's, 4 MB of JSON, took the main thread before the first frame).
+ */
+private val bundled = java.util.concurrent.ConcurrentHashMap<String, Lazy<Map<String, Any?>?>>()
+
+/** The catalog of `locale`: one the program registered, else the bundled one, read now if it was not yet. */
+private fun catalog(locale: String): Map<String, Any?>? = catalogs[locale] ?: bundled[locale]?.value
 
 private var preferred: String? by mutableStateOf(null)
 
@@ -30,9 +39,9 @@ internal fun setPreferredLocale(locale: String) {
 internal fun preferredLocale(): String = preferred ?: deviceLocale()
 
 private fun lookup(key: String, locale: String): Any? =
-  catalogs[locale]?.get(key)
-    ?: catalogs[locale.substringBefore('-')]?.get(key)
-    ?: catalogs["en"]?.get(key)
+  catalog(locale)?.get(key)
+    ?: catalog(locale.substringBefore('-'))?.get(key)
+    ?: catalog("en")?.get(key)
 
 private fun pluralRules(locale: String): android.icu.text.PluralRules =
   android.icu.text.PluralRules.forLocale(
@@ -106,9 +115,16 @@ private const val BUNDLED_CATALOGS = "bloom/localizable"
 fun registerBundledCatalogs(assets: android.content.res.AssetManager) {
   for (name in assets.list(BUNDLED_CATALOGS).orEmpty()) {
     if (!name.endsWith(".json")) continue
-    val text = assets.open("$BUNDLED_CATALOGS/$name").bufferedReader().use { it.readText() }
-    registerCatalog(name.removeSuffix(".json"), catalogValue(org.json.JSONTokener(text).nextValue()))
+    bundled[name.removeSuffix(".json")] = lazy {
+      val text = assets.open("$BUNDLED_CATALOGS/$name").bufferedReader().use { it.readText() }
+      @Suppress("UNCHECKED_CAST")
+      catalogValue(org.json.JSONTokener(text).nextValue()) as? Map<String, Any?>
+    }
   }
+  // The reader's language and English, read off the main thread while the activity starts: the first frame's lookups find them
+  // read, or wait for the rest of that one read.
+  val device = preferredLocale()
+  Thread({ for (locale in listOf(device, device.substringBefore('-'), "en")) bundled[locale]?.value }, "bloom-catalogs").start()
 }
 
 /** A catalog's JSON as the lookup reads it: objects as maps (a key's plural forms), strings as they are. */

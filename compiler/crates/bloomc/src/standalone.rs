@@ -335,6 +335,31 @@ pub(crate) fn run(package: &Package, platform: &str, mode: &Mode) -> Result<bool
         "android" => {
             let serial = device(mode)?;
             run_in(&package.root, "adb", &["-s", &serial, "install", "-r", &artifact.to_string_lossy()])?;
+            if !mode.dev {
+                // Compiled as a store's install is: `adb install` compiles nothing (ART's `verify`, every screen
+                // interpreted and JIT-compiled as it scrolls), so the app's baseline profile (Bloom's runtime, the
+                // app's code, Compose's) is handed to ART through profileinstaller and compiled ahead of time. A
+                // device that refuses either step still runs the app, as installed.
+                let receiver = format!("{id}/androidx.profileinstaller.ProfileInstallReceiver");
+                let shell = |args: &[&str]| {
+                    let mut all = vec!["-s", serial.as_str(), "shell"];
+                    all.extend_from_slice(args);
+                    run_in(&package.root, "adb", &all)
+                };
+                let compiled = shell(&[
+                    "am",
+                    "broadcast",
+                    "-a",
+                    "androidx.profileinstaller.action.INSTALL_PROFILE",
+                    "-n",
+                    &receiver,
+                ])
+                .and_then(|()| shell(&["cmd", "package", "compile", "-f", "-m", "speed-profile", &id]))
+                .and_then(|()| shell(&["am", "force-stop", &id]));
+                if let Err(e) = compiled {
+                    eprintln!("bloom: the app is installed but not compiled ahead of time ({e})");
+                }
+            }
             let activity = bloom_native::android::namespace_of(&id);
             run_in(
                 &package.root,

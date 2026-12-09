@@ -56,6 +56,7 @@ internal suspend fun request(
     for ((name, values) in connection.headerFields) {
       if (name != null) out[name.lowercase()] = values.joinToString(", ")
     }
+    parseJSONAhead(text, out["content-type"])
     HTTPReply(status.toLong(), text, out)
   } finally {
     connection.disconnect()

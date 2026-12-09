@@ -1,9 +1,8 @@
 // The image pipeline of the kotlin-compose backend (ADR 0003): what BloomImage's Kotlin
 // does over Fresco for React Native, here with no image library: HTTP into a disk cache,
 // decoded off the main thread at the drawn size (`inSampleSize`, then scaled by the decoder to
-// cover the view exactly), into a memory cache of decoded bitmaps. The cache is the app's second
-// beside React Native's (Fresco, expo-image's Glide), so it is small (24 MB at most, about
-// Glide's own default) and gives way when the system asks (`onTrimMemory`). A production backend would take Coil (or Bloom's own pipeline); the bench
+// cover the view exactly), into a memory cache of decoded bitmaps: a fifth of the heap, as Coil's,
+// which gives way when the system asks (`onTrimMemory`). A production backend would take Coil (or Bloom's own pipeline); the bench
 // keeps the APK free of it to measure Compose itself.
 package so.oxy.bloom.ui
 
@@ -51,7 +50,9 @@ object ImagePipeline {
     Log.i("Bloom", "BLOOM_BENCH island-first-image")
   }
 
-  private val maxBytes = (Runtime.getRuntime().maxMemory() / 8).coerceAtMost(24L * 1024 * 1024).toInt()
+  // A fifth of the heap (Coil's default): a feed's pictures at a phone's width are 3-5 MB each decoded, so 24 MB held five and
+  // a scroll back up decoded every one again from disk, its picture popping in late.
+  private val maxBytes = (Runtime.getRuntime().maxMemory() / 5).coerceAtMost(192L * 1024 * 1024).toInt()
   private val memory = object : LruCache<String, ImageBitmap>(maxBytes) {
     override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
   }

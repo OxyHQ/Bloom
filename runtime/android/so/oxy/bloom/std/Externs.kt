@@ -16,7 +16,37 @@ object JSONAbsent {
   override fun toString(): String = "absent"
 }
 
-internal fun parseJSON(text: String): JSONValue = JSONParser(text).document()
+internal fun parseJSON(text: String): JSONValue {
+  // An HTTP reply's body, parsed on the IO thread as it arrived ([parseJSONAhead]): the document itself, not parsed again here
+  // (a feed's page is a few hundred KB, which a screen's coroutine read on the main thread).
+  synchronized(parsedAhead) {
+    for (i in parsedAhead.indices) {
+      val entry = parsedAhead[i] ?: continue
+      if (entry.first === text) {
+        parsedAhead[i] = null
+        return entry.second
+      }
+    }
+  }
+  return JSONParser(text).document()
+}
+
+/** The last few bodies [parseJSONAhead] parsed, by their text's identity (the reply's own string), each taken by its first read. */
+private val parsedAhead = arrayOfNulls<Pair<String, JSONValue>>(4)
+private var parsedAheadNext = 0
+
+/**
+ * Parses an HTTP reply's body where it was read (off the main thread), for the [parseJSON] of that same text that decodes it: a
+ * body that is not JSON, or too short to matter, is left to be parsed (or refused) where it is read.
+ */
+internal fun parseJSONAhead(text: String, contentType: String?) {
+  if (text.length < 2048 || contentType?.contains("json", ignoreCase = true) != true) return
+  val document = try { JSONParser(text).document() } catch (_: Throwable) { return }
+  synchronized(parsedAhead) {
+    parsedAhead[parsedAheadNext] = text to document
+    parsedAheadNext = (parsedAheadNext + 1) % parsedAhead.size
+  }
+}
 
 internal fun stringifyJSON(value: JSONValue, indent: Long): String =
   StringBuilder().also { writeJSON(it, value, indent.toInt(), 0) }.toString()

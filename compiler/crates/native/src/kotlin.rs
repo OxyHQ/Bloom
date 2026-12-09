@@ -1097,7 +1097,7 @@ impl<'a> Emitter<'a> {
             root_views: Vec::new(),
             composer_slots: std::collections::HashMap::new(),
             app_root: false,
-            cow: bloom_lang::backend::copy_on_write(&file.lowered, &file.checked),
+            cow: kotlin_copy_on_write(&file.lowered, &file.checked),
             inout_params: Default::default(),
             inout_boxes: HashMap::new(),
             boxed_target: None,
@@ -1500,6 +1500,45 @@ impl<'a> Emitter<'a> {
         self.local_of(e).is_some_and(|l| self.cow.owned.contains(&l))
     }
 
+    /// Whether the class `def`'s field `name` owns its array, dictionary or set (`bloom_lang::cow`'s
+    /// `fields`: a `private var` of a non-observable class, written in place): a `MutableList`,
+    /// `MutableMap` or `MutableSet`, so `self.grid[i] = v` is one store, not a copy of the whole list.
+    /// A `[Double: V]` (the runtime's `DoubleKeyMap`) keeps its copies.
+    fn owns_field_of(&self, def: bloom_lang::backend::DefId, name: &str) -> bool {
+        self.cow.fields.contains(&(def, name.to_string()))
+            && self.file.checked.defs[def]
+                .fields()
+                .iter()
+                .any(|f| f.name == name && !double_keyed(Some(&f.ty)))
+    }
+
+    /// Whether `place` is `object.field` of an owned class field ([`Self::owns_field_of`]).
+    fn is_owned_field(&self, place: &Expr) -> bool {
+        if self.cow.fields.is_empty() {
+            return false;
+        }
+        let ExprKind::Field(object, name) = &place.kind else { return false };
+        let ty = match (self.ty_of(object), self.file.checked.names.get(&object.id)) {
+            (Some(ty), _) => Some(ty),
+            (None, Some(bloom_lang::backend::NameRes::Local(l))) => {
+                self.file.checked.locals.get(*l).map(|l| &l.ty)
+            }
+            _ => None,
+        };
+        matches!(ty, Some(Ty::Adt(def, _)) if self.owns_field_of(*def, &name.name))
+    }
+
+    /// Whether the field `field` of this file's class `owner` is owned ([`Self::owns_field_of`]).
+    fn owned_field_named(&self, owner: &str, field: &str) -> bool {
+        !self.cow.fields.is_empty()
+            && self.file.checked.defs.iter().enumerate().any(|(def, d)| {
+                d.name == owner
+                    && d.origin == bloom_lang::backend::Origin::Local
+                    && d.class.is_some()
+                    && self.owns_field_of(def, field)
+            })
+    }
+
     /// Whether `e` names an `inout` parameter of the function being emitted (an `InOut` box).
     fn is_inout_param(&self, e: &Expr) -> bool {
         self.local_of(e)
@@ -1732,6 +1771,9 @@ impl<'a> Emitter<'a> {
         let member = format!("bloom{}", upper_first(name));
         if self.is_owned(object) {
             return format!("{}.{member}({args})", self.place_read(object));
+        }
+        if self.is_owned_field(object) {
+            return format!("{}.{member}({args})", wrap_postfix(&self.expr(object)));
         }
         self.fresh += 1;
         let n = self.fresh;
@@ -3607,6 +3649,24 @@ impl<'a> Emitter<'a> {
             });
         let vis = if statics_read { "" } else { Self::visibility(m.visibility) };
         let over = if self.decls.is_requirement(owner, &field.name) { "override " } else { "" };
+        // A field that owns its array or dictionary (`bloom_lang::cow`): mutable storage of its own,
+        // written in place (`self.dark[i] = v` is one store, never a copy of the whole list).
+        if mutable
+            && observers.is_none()
+            && !m.modifiers.is_lazy
+            && self.owned_field_named(owner, &field.name)
+        {
+            let kty = ty.map(|t| self.ty(t)).or_else(|| self.class_field_kty(owner, &field.name));
+            let annotated = kty.map(|t| format!(": {}", mutable_ty(&t))).unwrap_or_default();
+            let name = kw(&field.name);
+            return match value {
+                Some(v) => {
+                    let v = self.mutable_value(v);
+                    format!("  {over}{vis}var {name}{annotated} = {v}\n")
+                }
+                None => format!("  {over}{vis}var {name}{annotated}\n"),
+            };
+        }
         let written = ty.map(|t| self.ty(t));
         let annotated = written.as_ref().map(|t| format!(": {t}")).unwrap_or_default();
         let setter = match m.modifiers.setter {
@@ -5111,6 +5171,21 @@ impl<'a> Emitter<'a> {
                     format!("{p}{target}.addAll({value})\n")
                 }
             }
+            // An owned class field set (fresh storage of its own) or appended to (`self.items += ys`, in place).
+            StmtKind::Assign(a)
+                if self.is_owned_field(&a.target)
+                    && (a.op == AssignOp::Set
+                        || (a.op == AssignOp::Add && matches!(self.ty_of(&a.value), Some(Ty::List(_))))) =>
+            {
+                let target = self.expr(&a.target);
+                if a.op == AssignOp::Set {
+                    let value = self.mutable_value(&a.value);
+                    format!("{p}{target} = {value}\n")
+                } else {
+                    let value = self.expr(&a.value);
+                    format!("{p}{target}.addAll({value})\n")
+                }
+            }
             // `g.level = 2` through a value type's setter (a computed `set`, an observed `var`) and
             // `grid[r, c] = v` through a `subscript`'s (`AssignRes::Setter`): the lowered setter on
             // the object (`T$set$name(x, v)`), a struct's copy written back to its place; `+=` reads
@@ -5828,7 +5903,7 @@ impl<'a> Emitter<'a> {
                 let b = self.expr(base);
                 let i = self.expr(index);
                 // An owned `var`'s element: written in place (`MutableList.set`, `MutableMap.set`).
-                if self.is_owned(base) {
+                if self.is_owned(base) || self.is_owned_field(base) {
                     return (format!("{b}[{i}]"), value);
                 }
                 // The value as the right of `to`, which binds tighter than `?:`, comparisons and the logic.
@@ -12615,6 +12690,11 @@ impl<'a> Emitter<'a> {
                     "kotlinx.coroutines.awaitCancellation()".to_string()
                 }
             }
+            // An owned class field read where the read escapes (copy-on-write): a copy of its storage.
+            ExprKind::Field(base, field) if self.cow.copies.contains(&e.id) && self.is_owned_field(e) => {
+                let read = self.field(e, base, field);
+                format!("{}.{}()", wrap_postfix(&read), copy_member(self.ty_of(e), false))
+            }
             ExprKind::Field(base, field) => self.field(e, base, field),
             // `r?.count`: a built-in member (a range's `count()`) written against `r` bound non-null.
             ExprKind::OptField(base, field)
@@ -13929,6 +14009,27 @@ fn strip_type_args(ty: &str) -> String {
 
 /// Whether `text` uses the identifier `name` (not as part of a longer one).
 /// Whether `block` names `field` as a member (`session.stopLifecycle`).
+/// Copy-on-write as the Kotlin backend holds it (`bloom_lang::cow`): an owned class field is
+/// mutable storage, which every access must see as such. A field the class also names bare
+/// (`entries[id] = v` for `self.entries[id] = v`) is not one the analysis follows, so it keeps its
+/// copies.
+fn kotlin_copy_on_write(file: &File, checked: &bloom_lang::backend::CheckResult) -> bloom_lang::backend::Cow {
+    let mut cow = bloom_lang::backend::copy_on_write(file, checked);
+    if !cow.fields.is_empty() {
+        let mut bare: HashSet<&str> = HashSet::new();
+        bloom_lang::analysis::walk_file(file, &mut |node| {
+            if let bloom_lang::analysis::Node::Expr(e) = node
+                && let ExprKind::Name(n) = &e.kind
+                && !checked.names.contains_key(&e.id)
+            {
+                bare.insert(n.as_str());
+            }
+        });
+        cow.fields.retain(|(_, name)| !bare.contains(name.as_str()));
+    }
+    cow
+}
+
 fn mentions_ident(block: &Block, field: &str) -> bool {
     let mut found = false;
     for stmt in &block.stmts {

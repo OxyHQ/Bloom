@@ -94,6 +94,38 @@ fn the_android_project_is_written() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A build to try runs as the store's: shrunk by R8, profileable, and with a baseline profile of the runtime and the app's code
+/// (ART compiles them ahead of time instead of interpreting a screen while it scrolls).
+#[test]
+fn the_android_project_runs_at_shipping_speed() {
+    let program = bench();
+    let dir = std::env::temp_dir().join(format!("bloom-native-speed-{}", std::process::id()));
+    bloom_native::android::write_app_project(&dir, &program, "so.bloom.test", 26).expect("project");
+    let read = |file: &str| std::fs::read_to_string(dir.join(file)).unwrap_or_default();
+    let gradle = read("app/build.gradle.kts");
+    assert!(
+        gradle.contains(
+            "isDebuggable = !bloomTry\n      isMinifyEnabled = bloomTry\n      isShrinkResources = bloomTry\n"
+        ),
+        "{gradle}"
+    );
+    assert_eq!(gradle.matches("\"proguard-rules.pro\")").count(), 2, "{gradle}");
+    assert!(gradle.contains("androidx.profileinstaller:profileinstaller:"), "{gradle}");
+    let profile = read("app/src/main/baseline-prof.txt");
+    for rule in ["HSPLso/oxy/bloom/**->**(**)**", "HSPLbloom/**->**(**)**", "HSPLso/bloom/test/**->**(**)**"]
+    {
+        assert!(profile.lines().any(|l| l == rule), "{rule}: {profile}");
+    }
+    let rules = read("app/proguard-rules.pro");
+    assert!(rules.contains("-keepnames class * extends java.lang.Throwable\n"), "{rules}");
+    assert!(
+        rules.contains("-keep,allowshrinking,allowobfuscation class * implements so.oxy.bloom.ui.Routable\n"),
+        "{rules}"
+    );
+    assert!(read("app/src/debug/AndroidManifest.xml").contains("<profileable android:shell=\"true\" />"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A cross-language event is delivered asynchronously; it cannot produce a return value for SwiftUI.
 #[test]
 fn swift_islands_report_value_returning_event_props() {
