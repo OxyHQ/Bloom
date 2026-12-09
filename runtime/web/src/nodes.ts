@@ -568,6 +568,7 @@ export function GroupedSectionItem(title: Value<string>): BloomElement {
   let trailing: HTMLElement | null = null;
   let chevron: SVGSVGElement | null = null;
   let pressable = false;
+  let disabled = false;
   let showChevron: boolean | undefined;
   let explicitLabel: string | null | undefined;
   let spokenValue: string | null | undefined;
@@ -610,7 +611,16 @@ export function GroupedSectionItem(title: Value<string>): BloomElement {
         pressable = true;
         updateAccessibility();
         updateChevron();
+        e.classList.toggle('bl-disabled', disabled);
       },
+      // A disabled row fades only when it takes a press (the kit's `Pressable` branch); a row that does nothing (this device's
+      // session, a method already in use) is only announced as disabled, at full ink.
+      disabled: (value: Value<boolean> = true) =>
+        bind(value, (d) => {
+          disabled = !!d;
+          e.setAttribute('aria-disabled', disabled ? 'true' : 'false');
+          e.classList.toggle('bl-disabled', disabled && pressable);
+        }),
       label: (value: Value<string | null | undefined>) =>
         bind(value, (label) => {
           explicitLabel = label;

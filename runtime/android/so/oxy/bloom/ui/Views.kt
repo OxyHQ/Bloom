@@ -1964,9 +1964,10 @@ fun GroupedSectionItem(
 ) {
   val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
   val pressed by source.collectIsPressedAsState()
+  // A disabled row fades only when it takes a press (the kit's `Pressable` branch, `DISABLED_OPACITY`); one that does nothing keeps its ink.
   val press = if (onPress != null) {
     Modifier
-      .graphicsLayer { alpha = if (pressed) 0.6f else 1f }
+      .graphicsLayer { alpha = if (disabled) 0.5f else if (pressed) 0.6f else 1f }
       .clickable(enabled = !disabled, interactionSource = source, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onPress)
   } else Modifier
   val titleStyle = textStyleOf(Font.bodyMedium.copy(fontSize = 15.sp), androidx.compose.ui.unit.TextUnit.Unspecified)
