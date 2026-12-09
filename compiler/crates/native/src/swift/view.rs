@@ -801,6 +801,10 @@ impl Emitter<'_> {
         if let Some(transition) = sheet.glass_transition {
             let _ = write!(glass, ", glassTransition: .{transition}");
         }
+        // `.sizing(.fullScreen)`: the window, edge to edge (SwiftUI's full-screen cover).
+        if sheet.full_screen {
+            glass.push_str(", fullScreen: true");
+        }
         let mut body = String::new();
         for child in &sheet.views {
             let _ = writeln!(body, "{inner}{}", self.view_arg(child, indent + 1));

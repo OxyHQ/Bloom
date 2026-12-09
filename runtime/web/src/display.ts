@@ -849,8 +849,41 @@ export function Meter(value: Value<number>, total?: Value<number>): BloomElement
       draw();
     });
   else draw();
+  // `.timer(ms)`: the bar fills from empty to full over `ms` milliseconds at an even pace, a compositor animation of the fill's
+  // scale (its value is not read); `.paused(true)` holds it where it is, and `.onComplete { }` runs once it is full. A length of 0
+  // or less keeps it empty, waiting (a video whose length is not known yet). A new bar (a new `.id`) starts again from empty.
+  const fill = e.firstElementChild as HTMLElement;
+  let timed = 0;
+  let held = false;
+  let complete: (() => unknown) | undefined;
+  let timing = false;
+  const drawTimer = () => {
+    if (!timing) {
+      timing = true;
+      e.classList.add('bl-meter-timed');
+      fill.addEventListener('animationend', (event) => {
+        if (event.animationName === 'bl-meter-timer') void complete?.();
+      });
+    }
+    e.classList.toggle('bl-meter-waiting', timed <= 0);
+    fill.style.animationDuration = timed > 0 ? `${timed}ms` : '';
+    fill.style.animationPlayState = held || timed <= 0 ? 'paused' : 'running';
+  };
   return own(e, {
     ...barOwn(e),
+    timer: (v: Value<number>) =>
+      bind(v, (ms) => {
+        timed = typeof ms === 'number' && Number.isFinite(ms) ? ms : 0;
+        drawTimer();
+      }),
+    paused: (v: Value<boolean>) =>
+      bind(v, (on) => {
+        held = !!on;
+        if (timing) drawTimer();
+      }),
+    onComplete: (action: () => unknown) => {
+      complete = action;
+    },
     valueText: (v: Value<string>) =>
       bind(v, (t) => {
         reading = t;

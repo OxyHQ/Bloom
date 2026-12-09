@@ -5864,6 +5864,30 @@ html.bl-root-chat > body {
   background: var(--bl-meter-fill, var(--primary));
 }
 /*end*/
+/* A bar that fills over a time (`.timer(ms)`): the fill is the whole track, scaled from nothing to all of it at an even pace by the compositor,
+   held where it is while paused (`animation-play-state`), empty while its length is not known. */
+/*needs:bl-meter-timed*/
+.bl-meter-timed > .bl-meter-fill {
+  width: 100% !important;
+  transform-origin: left center;
+  animation: bl-meter-timer 1ms linear forwards;
+}
+.bl-meter-timed > .bl-meter-fill:dir(rtl) {
+  transform-origin: right center;
+}
+.bl-meter-timed.bl-meter-waiting > .bl-meter-fill {
+  animation: none;
+  transform: scaleX(0);
+}
+@keyframes bl-meter-timer {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+/*end*/
 /* A trend line (`Sparkline`): an inline SVG in the line's tone (`currentColor`), sized by its options. */
 /*needs:bl-sparkline*/
 .bl-sparkline {
@@ -8089,5 +8113,139 @@ button.bl-heatmap-cell:focus-visible {
   .bl-segment {
     transition: none;
   }
+}
+/*end*/
+
+/* `Pager` (`pager.ts`): a horizontal scroller that snaps one page at a time, each page as wide and as tall as the pager. A vertical drag is
+   not the pager's (a presentation's drag to dismiss keeps it). */
+/*needs:bl-pager*/
+.bl-pager {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+}
+.bl-pager::-webkit-scrollbar {
+  display: none;
+}
+.bl-pager {
+  position: relative;
+}
+.bl-pager > * {
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 0;
+}
+/* The snap points: a rail of marks a page wide each along the track (the pages turn, and a turned box is not where it rests). It takes no
+   room and no press; it is the runtime's, not the app's. */
+.bl-pager > .bl-pager-rail {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  height: 1px;
+  display: flex;
+  pointer-events: none;
+  visibility: hidden;
+}
+.bl-pager-mark {
+  flex: 1 1 0;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+/* `.pageTransition(.cube)`: each page is a face of a cube, turned about the edge it shares with its neighbour as it crosses the pager;
+   `.fade`: it fades across. Scroll-driven, so the compositor plays them; without such timelines the pages slide. */
+@supports (animation-timeline: view()) {
+  .bl-pager[data-transition="cube"] {
+    perspective: 1200px;
+  }
+  .bl-pager[data-transition="cube"] > :not(.bl-pager-rail) {
+    backface-visibility: hidden;
+    animation: bl-pager-cube linear both;
+    animation-timeline: view(inline);
+  }
+  .bl-pager[data-transition="fade"] > :not(.bl-pager-rail) {
+    animation: bl-pager-fade linear both;
+    animation-timeline: view(inline);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bl-pager[data-transition="cube"] > :not(.bl-pager-rail) {
+      animation-name: bl-pager-fade;
+    }
+  }
+}
+/* A face edge-on at either end is drawn not at all (under the perspective an edge-on face is a sliver at the pager's side). */
+@keyframes bl-pager-cube {
+  0% {
+    transform-origin: 0% 50%;
+    transform: rotateY(90deg);
+    opacity: 0;
+  }
+  4% {
+    opacity: 1;
+  }
+  49.99% {
+    transform-origin: 0% 50%;
+  }
+  50% {
+    transform-origin: 100% 50%;
+    transform: rotateY(0deg);
+  }
+  96% {
+    opacity: 1;
+  }
+  100% {
+    transform-origin: 100% 50%;
+    transform: rotateY(-90deg);
+    opacity: 0;
+  }
+}
+@keyframes bl-pager-fade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+/*end*/
+
+/* `.layerAlignment(x:y:)` (`gestures.ts`): a layer that fills its ZStack, its view at the fractions its grid's free room is split by. A view
+   that fills a direction fills the layer that way. The layer takes no press; its view does. */
+/*needs:bl-layer-at*/
+.bl-layer-at {
+  display: grid;
+  align-self: stretch;
+  justify-self: stretch;
+  min-width: 0;
+  min-height: 0;
+  pointer-events: none;
+}
+.bl-layer-at > * {
+  grid-area: 2 / 2;
+  pointer-events: auto;
+}
+.bl-layer-at:has(> :is(.bl-fill-w, .bl-wide)) {
+  grid-template-columns: 0 minmax(0, 1fr) 0 !important;
+}
+.bl-layer-at:has(> :is(.bl-fill-h, .bl-tall)) {
+  grid-template-rows: 0 minmax(0, 1fr) 0 !important;
+}
+/*end*/
+
+/* `.onPressingChanged` (`gestures.ts`): a view held under a finger selects no text and opens no callout. */
+/*needs:bl-pressing*/
+.bl-pressing {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 /*end*/

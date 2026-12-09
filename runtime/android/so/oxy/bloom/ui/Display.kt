@@ -445,7 +445,13 @@ fun Meter(
   )
 }
 
-/** `ProgressBar(value, total)`: [Meter] as a progress bar (how far a task, or a video, has got). */
+/**
+ * `ProgressBar(value, total)`: [Meter] as a progress bar (how far a task, or a video, has got).
+ *
+ * With [timer] (`.timer(ms)`) it fills from empty to full over that many milliseconds at an even pace (its value is not read): a
+ * scale of the fill drawn in its layer, so nothing recomposes while it runs. [paused] holds it where it is, and [onComplete] runs once
+ * it is full. A length of 0 or less keeps it empty, waiting (a video whose length is not known yet). A new bar starts from empty.
+ */
 @Composable
 fun ProgressBar(
   value: Double,
@@ -455,8 +461,38 @@ fun ProgressBar(
   thickness: Dp = 6.dp,
   valueText: String? = null,
   decorative: Boolean = false,
+  timer: Double? = null,
+  paused: Boolean = false,
+  onComplete: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
-) = Meter(value, total, tint, trackTint, thickness, valueText, decorative, modifier)
+) {
+  if (timer == null) {
+    Meter(value, total, tint, trackTint, thickness, valueText, decorative, modifier)
+    return
+  }
+  val fill = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+  val done = androidx.compose.runtime.rememberUpdatedState(onComplete)
+  androidx.compose.runtime.LaunchedEffect(timer, paused) {
+    if (paused || timer <= 0.0) return@LaunchedEffect
+    val left = ((1f - fill.value) * timer).toInt().coerceAtLeast(0)
+    fill.animateTo(1f, tween(left, easing = LinearEasing))
+    done.value?.invoke()
+  }
+  val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+  val shape = RoundedCornerShape(thickness / 2)
+  Box(
+    modifier.fillMaxWidth().height(thickness).clip(shape).background(trackTint ?: Colors.popover).then(
+      if (decorative) Modifier.clearAndSetSemantics {} else Modifier.semantics { progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(fill.value, 0f..1f) },
+    ),
+  ) {
+    Box(
+      Modifier.fillMaxWidth().fillMaxHeight().graphicsLayer {
+        scaleX = fill.value
+        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (rtl) 1f else 0f, 0.5f)
+      }.background(tint ?: Colors.primary),
+    )
+  }
+}
 
 private val StatLabelFont = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, lineHeight = 15.6.sp)
 private val StatFooterFont = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 14.4.sp)

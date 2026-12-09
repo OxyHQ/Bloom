@@ -30,6 +30,9 @@ pub(crate) struct Presentation<'a> {
     pub scrollable: Option<Option<&'a Expr>>,
     /// `.maxHeightRatio(0.7)`: the card's ceiling, a share of the window's height.
     pub max_height_ratio: Option<&'a Expr>,
+    /// `.sizing(.fullScreen)`: the sheet is the window, edge to edge, with no corner and no handle; its content pads the safe area
+    /// itself (SwiftUI's full-screen cover). A downward drag still closes it.
+    pub full_screen: bool,
 }
 
 impl<'a> Presentation<'a> {
@@ -88,6 +91,7 @@ impl<'a> Presentation<'a> {
             fill: false,
             scrollable: None,
             max_height_ratio: None,
+            full_screen: false,
         };
         match options {
             [] => {}
@@ -142,7 +146,8 @@ impl<'a> Presentation<'a> {
                 "sizing" => match first.and_then(token) {
                     Some("fill") => sheet.fill = true,
                     Some("content") => sheet.fill = false,
-                    _ => return Err("a native sheet sizing other than fill or content".into()),
+                    Some("fullScreen" | "full-screen") => sheet.full_screen = true,
+                    _ => return Err("a native sheet sizing other than fill, content or fullScreen".into()),
                 },
                 "scrollable" => sheet.scrollable = Some(first),
                 "maxHeightRatio" => sheet.max_height_ratio = first,

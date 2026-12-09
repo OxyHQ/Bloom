@@ -78,6 +78,8 @@ export {
 export { BottomSheet, m$sheet } from './sheet';
 export { Gallery, type GalleryLabels, type GalleryMedia, m$fullScreenCover } from './gallery';
 export { Option, Segmented } from './segmented';
+export { Pager } from './pager';
+export { m$layerAlignment, m$onPressingChanged } from './gestures';
 export { SortableChip, SortableChipRow } from './sortable-chip-row';
 export { CountryFlag, PhoneInput } from './phone-input';
 export {

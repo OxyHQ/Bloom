@@ -76,6 +76,14 @@ const RUNTIME: &[(&str, &str)] = &[
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/Segmented.kt"),
     ),
     (
+        "so/oxy/bloom/ui/Pager.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/Pager.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/LayerGestures.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/LayerGestures.kt"),
+    ),
+    (
         "so/oxy/bloom/ui/SortableChipRow.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/SortableChipRow.kt"),
     ),

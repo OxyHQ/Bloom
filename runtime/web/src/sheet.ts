@@ -131,9 +131,11 @@ export function m$sheet(
       bind(descriptor.material ?? 'surface', (value) =>
         panel.classList.toggle('bl-material', value !== 'flat'),
       );
-      bind(descriptor.sizing ?? 'content', (value) =>
-        root.classList.toggle('bl-sheet-fill', value === 'fill'),
-      );
+      bind(descriptor.sizing ?? 'content', (value) => {
+        root.classList.toggle('bl-sheet-fill', value === 'fill');
+        // `.sizing(.fullScreen)`: the window, edge to edge (SwiftUI's full-screen cover), its content padding the safe area itself.
+        root.classList.toggle('bl-sheet-full', value === 'full-screen');
+      });
       // `.presentationCornerRadius(34)`: the panel's corner (its top ones, or all four when it is detached).
       bind(descriptor.presentationCornerRadius, (value) => {
         if (value == null) root.style.removeProperty('--bl-sheet-radius');

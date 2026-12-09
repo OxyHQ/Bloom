@@ -326,6 +326,29 @@
 .bl-sheet-fill > .bl-dialog {
   height: 100%;
 }
+/* `.sizing(.fullScreen)`: the sheet is the window, edge to edge, on every width (SwiftUI's full-screen cover): no gap above it, no corner,
+   rim, shadow or grip, and its content pads the safe area itself. A downward drag still closes it (`sheet-drag.ts`), and it still unfolds from
+   its glass source. */
+.bl-sheet-root.bl-sheet-full {
+  padding: 0;
+  align-items: stretch;
+}
+.bl-sheet-root.bl-sheet-full > .bl-dialog {
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  max-height: 100%;
+  border-radius: 0;
+  border-width: 0;
+  box-shadow: none;
+  padding-bottom: 0;
+}
+.bl-sheet-root.bl-sheet-full .bl-sheet-grip {
+  display: none;
+}
+.bl-sheet-root.bl-sheet-full .bl-dialog-content {
+  padding: 0;
+}
 /* A sheet that owns its scroll (`.scrollable(false)`) gives its room to its content: the body, the content and the sheet's view are a column the panel's
    height, each able to be less than its rows, and a view that fills the height (`.frame(height: .full)`, `.grow()`) takes what is left, so a conversation's
    thread scrolls in its own scroller and its composer stays at the panel's foot. Without `.sizing(.fill)` the panel is as tall as the content and the

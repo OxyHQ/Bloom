@@ -494,11 +494,50 @@ extension View {
     material: Tokens.SheetMaterial = .surface, detached: Bool = true,
     showDragIndicator: Bool = true, label: String? = nil,
     glassIdentity: BloomSheetGlassIdentity? = nil, glassTransition: Tokens.GlassTransition? = nil,
+    fullScreen: Bool = false,
     @ViewBuilder content: @escaping () -> Content
   ) -> some View {
-    modifier(DetachedSheet(isPresented: isPresented, radius: radius, maxWidth: maxWidth, material: material == .flat ? .solid(.background) : .glass(.regular),
-      detached: detached, showDragIndicator: showDragIndicator, label: label,
-      glassIdentity: glassIdentity, glassTransition: glassTransition, sheet: content))
+    BloomSheetChoice(
+      fullScreen: fullScreen, isPresented: isPresented, label: label, content: content,
+      detached: modifier(DetachedSheet(isPresented: isPresented, radius: radius, maxWidth: maxWidth, material: material == .flat ? .solid(.background) : .glass(.regular),
+        detached: detached, showDragIndicator: showDragIndicator, label: label,
+        glassIdentity: glassIdentity, glassTransition: glassTransition, sheet: content)),
+      base: self
+    )
+  }
+}
+
+/// `.sizing(.fullScreen)`: the window, edge to edge (SwiftUI's full-screen cover, with its own drag to dismiss where the platform has
+/// one); any other sizing is Bloom's detached sheet.
+private struct BloomSheetChoice<Base: View, Detached: View, Content: View>: View {
+  let fullScreen: Bool
+  @Binding var isPresented: Bool
+  let label: String?
+  let content: () -> Content
+  let detached: Detached
+  let base: Base
+
+  init(fullScreen: Bool, isPresented: Binding<Bool>, label: String?, content: @escaping () -> Content, detached: Detached, base: Base) {
+    self.fullScreen = fullScreen
+    _isPresented = isPresented
+    self.label = label
+    self.content = content
+    self.detached = detached
+    self.base = base
+  }
+
+  var body: some View {
+    if fullScreen {
+      #if os(iOS)
+      base.fullScreenCover(isPresented: $isPresented) {
+        content().ignoresSafeArea().accessibilityLabel(label ?? "")
+      }
+      #else
+      base.sheet(isPresented: $isPresented) { content().accessibilityLabel(label ?? "") }
+      #endif
+    } else {
+      detached
+    }
   }
 }
 #endif

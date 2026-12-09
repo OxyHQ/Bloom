@@ -161,6 +161,8 @@ pub(crate) const NODES: &[&str] = &[
     // A segmented control and its options (`segmented.ts`).
     "Segmented",
     "Option",
+    // Pages side by side, swiped one at a time (`pager.ts`).
+    "Pager",
 ];
 
 /// The modifiers of the spec's variant list (`variants.modifiers`) the DOM's recorder does not record, as the DOM
@@ -597,6 +599,13 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // The environment (`$provide`, around the chain).
     "environment",
     "buttonStyle",
+    // A press held and let go, and a layer placed by a fraction of its stack (`gestures.ts`).
+    "onPressingChanged",
+    "layerAlignment",
+    // A pager's turn between its pages (`pager.ts`); a meter that fills over a time, paused in place (`display.ts`).
+    "pageTransition",
+    "timer",
+    "onComplete",
 ];
 
 /// The nodes `.link(href)` is drawn on: a stack and a text (the anchor wraps the element they are).
@@ -2959,7 +2968,7 @@ mod tests {
     }
 
     /// Every node the emitter lowers is a runtime export, and every modifier an `m$` function of
-    /// `modifiers.ts`, `sheet.ts`, `gallery.ts`, `variants.ts`, `mask.ts`, `geometry.ts`, `keyframes.ts` or `alia-voice.ts`
+    /// `modifiers.ts`, `sheet.ts`, `gallery.ts`, `variants.ts`, `mask.ts`, `geometry.ts`, `keyframes.ts`, `alia-voice.ts` or `gestures.ts`
     /// (but the ones lowered to the environment around their chain): a name in the
     /// tables with nothing behind it would be a bundle that fails to link, not B0960.
     #[test]
@@ -2980,6 +2989,7 @@ mod tests {
             "geometry.ts",
             "keyframes.ts",
             "alia-voice.ts",
+            "gestures.ts",
         ]
         .map(|file| std::fs::read_to_string(format!("{dir}/{file}")).expect(file));
         for name in super::MODIFIERS {

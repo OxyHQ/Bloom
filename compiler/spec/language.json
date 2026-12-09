@@ -998,7 +998,8 @@
     ],
     "dragIndicator": ["visible", "hidden"],
     "sheetMaterial": ["surface", "flat"],
-    "sheetSizing": ["content", "fill"],
+    "sheetSizing": ["content", "fill", "full-screen"],
+    "pageTransition": ["slide", "cube", "fade"],
     "sidebarVariant": ["panel", "rail"],
     "sidebarSurface": ["card", "plain", "docked"],
     "sidebarSize": ["sm", "md", "lg"],
@@ -1316,6 +1317,10 @@
       "tokens": "edgeDistance"
     },
     "offset": { "keys": ["x", "y"], "tokens": "padding" },
+    "layerAlignment": {
+      "$comment": "`.layerAlignment(x:y:)`: in a ZStack, the layer fills the stack and its view sits at the fraction (x, y) of it, 0 at the leading or top edge, 1 at the trailing or bottom one; the view's own point at the same fractions meets it (a bias alignment), so it never leaves the stack. Its room is the stack's, so it takes no press outside its view: what is under it does.",
+      "fields": { "x": "number", "y": "number" }
+    },
     "scrollLinked": {
       "$comment": "`.scrollLinked(over:scale:x:y:opacity:anchor:)`: the view's transform and opacity as the nearest enclosing scroll moves through `over` (a ClosedRange of its offset, `{ lowerBound, upperBound }`), each value the one at the range's end, from the identity at its start, linear and clamped; with no enclosing scroll, the identity. Drawn on the UI thread (a Reanimated worklet; Compose's graphicsLayer).",
       "fields": {
@@ -1461,7 +1466,9 @@
         "drag",
         "swipe",
         "pinch",
-        "onDoubleTap"
+        "onDoubleTap",
+        "onPressingChanged",
+        "layerAlignment"
       ]
     },
     "selectors": {
@@ -1871,6 +1878,10 @@
     "swipe": ["swipeDirection", "value"],
     "pinch": ["motionValue", "value?"],
     "onDoubleTap": ["value"],
+    "onPressingChanged": ["value"],
+    "layerAlignment": ["layerAlignment"],
+    "timer": ["value"],
+    "pageTransition": ["pageTransition"],
     "keyboardShortcut": [
       "value",
       "shortcutFlag?",
@@ -2458,6 +2469,8 @@
     "swipe",
     "pinch",
     "onDoubleTap",
+    "onPressingChanged",
+    "layerAlignment",
     "keyboardShortcut",
     "screenKind",
     "screenScroll",
@@ -2562,7 +2575,8 @@
         "basis",
         "flex",
         "margin",
-        "collapsable"
+        "collapsable",
+        "layerAlignment"
       ],
       "paint": [
         "background",
@@ -2602,6 +2616,7 @@
         "swipe",
         "pinch",
         "onDoubleTap",
+        "onPressingChanged",
         "keyboardShortcut",
         "disabled",
         "focusable"
@@ -3472,6 +3487,10 @@
       "size": "controlSize",
       "tint": "tone"
     },
+    "pager": {
+      "constructors": ["Pager"],
+      "modifiers": ["pageTransition"]
+    },
     "segmented": {
       "constructors": ["Segmented"],
       "modifiers": ["style", "size", "disabled", "tabs"],
@@ -4024,7 +4043,10 @@
         "fillDuration",
         "barCorner",
         "reveal",
-        "revealMotion"
+        "revealMotion",
+        "timer",
+        "paused",
+        "onComplete"
       ],
       "tint": "color",
       "params": { "barCorner": ["cornerRadius"] }
@@ -5725,6 +5747,7 @@
     "Checkbox": ["binding", "string?"],
     "RadioGroup": ["binding", "...children"],
     "Segmented": ["binding", "...children"],
+    "Pager": ["binding", "...children"],
     "Picker": ["value", "...children"],
     "Option": ["value", "string"],
     "Search": ["binding"],

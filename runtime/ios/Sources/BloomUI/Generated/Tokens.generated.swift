@@ -2496,6 +2496,16 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .none }
   }
 
+  /// `pageTransition`: 3 token(s).
+  public enum PageTransition: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case slide = "slide"
+    case cube = "cube"
+    case fade = "fade"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .slide }
+  }
+
   /// `panelAppearance`: 3 token(s).
   public enum PanelAppearance: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case separated = "separated"
@@ -3175,10 +3185,11 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .surface }
   }
 
-  /// `sheetSizing`: 2 token(s).
+  /// `sheetSizing`: 3 token(s).
   public enum SheetSizing: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case content = "content"
     case fill = "fill"
+    case fullScreen = "full-screen"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .content }

@@ -724,6 +724,8 @@ const NODES: &[&str] = &[
     // A segmented control and its options (`Segmented.kt`).
     "Segmented",
     "Option",
+    // Pages side by side, swiped one at a time (`Pager.kt`).
+    "Pager",
     "Icon",
     "IconCircle",
     "Avatar",
@@ -857,6 +859,8 @@ fn universal(name: &str) -> bool {
         || matches!(category(name), "layout" | "paint")
         || (category(name) == "motion" && matches!(name, "scrollLinked" | "rotation" | "scale"))
         || name == "allowsHitTesting"
+        // A press told as it goes down and comes up (`LayerGestures.kt`), on any view.
+        || name == "onPressingChanged"
         // SwiftUI's `.rotationEffect(_:anchor:)`, as written (the native tree's form).
         || name == "rotationEffect"
 }
@@ -964,6 +968,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Badge", "style") => "BadgeStyle",
         ("Chip", "style") => "ChipStyle",
         ("Segmented", "style") => "SegmentedStyle",
+        ("Pager", "pageTransition") => "PageTransition",
         ("EmptyState", "style") => "EmptyStateStyle",
         ("EmptyState", "media") => "EmptyStateMedia",
         // A meter's colours are the theme's roles, its thickness a rung of the space scale; a
@@ -7523,6 +7528,9 @@ impl<'a> Emitter<'a> {
         }
         if !sheet.show_drag_indicator {
             args.push("showDragIndicator = false".to_string());
+        }
+        if sheet.full_screen {
+            args.push("fullScreen = true".to_string());
         }
         if sheet.fill {
             args.push("fill = true".to_string());

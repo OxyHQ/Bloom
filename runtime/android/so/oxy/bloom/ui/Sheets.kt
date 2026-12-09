@@ -152,6 +152,11 @@ fun BloomSheet(
   bleed: Boolean = false,
   /** `.sizing(.fill)`: the card is as tall as its room (a conversation's screen, its composer at the card's foot), not as its content. */
   fill: Boolean = false,
+  /**
+   * `.sizing(.fullScreen)`: the sheet is the window, edge to edge (SwiftUI's full-screen cover): no gap, corner or handle, under the
+   * system bars, its content padding the safe area itself (`safeAreaInsets` reads them). A downward drag still closes it.
+   */
+  fullScreen: Boolean = false,
   bodyPadding: PaddingValues = PaddingValues(SheetGeometry.bodyPadding),
   maxWidth: Dp = SheetGeometry.maxWidth,
   // `.presentationBackground(.card)`: the sheet's own fill, in place of its material.
@@ -275,23 +280,24 @@ fun BloomSheet(
     val edgeGapPx = with(density) { SheetGeometry.edgeGap.roundToPx() }
     val bottomGapPx: Density.() -> Int = {
       val keyboard = ime.getBottom(this)
-      if (detached) maxOf(navigationBars.getBottom(this), keyboard) + edgeGapPx else keyboard
+      if (detached && !fullScreen) maxOf(navigationBars.getBottom(this), keyboard) + edgeGapPx else keyboard
     }
     val navigationPaddingPx: Density.() -> Int = {
       val keyboard = ime.getBottom(this)
       val navigation = navigationBars.getBottom(this)
-      if (!detached && !bleed && keyboard < navigation) navigation - keyboard else 0
+      if (!detached && !bleed && !fullScreen && keyboard < navigation) navigation - keyboard else 0
     }
-    val sideGap = if (detached) SheetGeometry.sideGap else 0.dp
+    val sideGap = if (detached && !fullScreen) SheetGeometry.sideGap else 0.dp
     val size = LocalWindowInfo.current.containerSize
     val screenHeight = size.height.toFloat()
     val wide = with(density) { size.width.toDp() >= 800.dp }
     val maxHeight = when {
+      fullScreen -> Dp.Infinity
       maxHeightRatio != null -> with(density) { size.height.toDp() * maxHeightRatio }
       wide -> with(density) { size.height.toDp() * 0.85f }
       else -> Dp.Infinity
     }
-    val topGap = with(density) { maxOf(WindowInsets.statusBars.getTop(this).toDp() + SheetGeometry.edgeGap, SheetGeometry.edgeGap) }
+    val topGap = if (fullScreen) 0.dp else with(density) { maxOf(WindowInsets.statusBars.getTop(this).toDp() + SheetGeometry.edgeGap, SheetGeometry.edgeGap) }
     SheetPredictiveBack(window, open,
       begin = {
         returnJob?.cancel()
@@ -328,7 +334,7 @@ fun BloomSheet(
         .bloomBackdrop(SheetGeometry.DIM, backdropProgress),
     ) {
       if (dismissOnBackdrop) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { close() } })
-      val shape = sheetShape(cornerRadius, detached)
+      val shape = if (fullScreen) androidx.compose.ui.graphics.RectangleShape else sheetShape(cornerRadius, detached)
       // Screen-space glass samples the card's resting layout. A compositor-only slide can
       // otherwise leave its cached render node clipped to the screen's last few pixels.
       var glassOrigin by remember { mutableStateOf<Offset?>(null) }
@@ -336,9 +342,9 @@ fun BloomSheet(
         .align(Alignment.BottomCenter)
         .padding(start = sideGap, end = sideGap, top = topGap)
         .footPadding(bottomGapPx)
-        .widthIn(max = if (bleed) Dp.Infinity else maxWidth)
+        .widthIn(max = if (bleed || fullScreen) Dp.Infinity else maxWidth)
         .heightIn(max = maxHeight)
-        .then(if (fill) Modifier.fillMaxHeight() else Modifier)
+        .then(if (fill || fullScreen) Modifier.fillMaxHeight() else Modifier)
         .fillMaxWidth()
         .onSizeChanged { height = it.height.toFloat() }
         .onGloballyPositioned { glassOrigin = it.localToScreen(Offset.Zero) }
@@ -356,7 +362,7 @@ fun BloomSheet(
           .clip(shape)
           .then(
             if (background != null) Modifier.background(background, shape)
-            else if (material == SheetMaterial.surface) Modifier.bloomSheetGlass(presenter, cornerRadius, detached) { glassOrigin }
+            else if (material == SheetMaterial.surface && !fullScreen) Modifier.bloomSheetGlass(presenter, cornerRadius, detached) { glassOrigin }
             else Modifier.background(Colors.background, shape)
           )
           .semantics {
@@ -369,12 +375,12 @@ fun BloomSheet(
           // is the sheet's, not the one under the sheet: what the stack and the screen below set for their chrome does not reach it.
           val hostsScreen = remember { mutableStateOf(false) }
           val padding = when {
-            bleed -> PaddingValues(0.dp)
+            bleed || fullScreen -> PaddingValues(0.dp)
             hostsScreen.value -> PaddingValues(top = if (showDragIndicator) SheetGeometry.handleTop + SheetGeometry.handleHeight + 10.dp else 0.dp)
             else -> bodyPadding
           }
           Column(
-            Modifier.fillMaxWidth().then(if (fill) Modifier.fillMaxHeight() else Modifier)
+            Modifier.fillMaxWidth().then(if (fill || fullScreen) Modifier.fillMaxHeight() else Modifier)
               .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
               .footPadding(navigationPaddingPx).padding(padding),
             verticalArrangement = Arrangement.spacedBy(gap),
@@ -394,12 +400,16 @@ fun BloomSheet(
               LocalScreenBackdrop provides null,
               LocalBarReplaced provides null,
               LocalOwnScreen provides null,
-              // The sheet sits below the status bar and above the navigation bar and the keyboard: a toolbar in it owes them nothing.
-              LocalAppConsumedInsets provides WindowInsets.statusBars.union(WindowInsets.displayCutout).union(WindowInsets.navigationBars),
+              // The sheet sits below the status bar and above the navigation bar and the keyboard: a toolbar in it owes them nothing. A
+              // full-screen sheet is under them, and its content keeps clear of them itself.
+              LocalAppConsumedInsets provides (
+                if (fullScreen) WindowInsets(0, 0, 0, 0)
+                else WindowInsets.statusBars.union(WindowInsets.displayCutout).union(WindowInsets.navigationBars)
+              ),
               content = content,
             )
           }
-          if (showDragIndicator) SheetHandle(onPress = { close() })
+          if (showDragIndicator && !fullScreen) SheetHandle(onPress = { close() })
         }
       }
       if (source == null) {

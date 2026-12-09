@@ -360,12 +360,20 @@ export function m$grow(node: Node, v: Value<number | string> = 1): BloomElement 
   return e;
 }
 
-/** Width divided by height, just as on React Native and Compose. */
+/**
+ * Width divided by height, just as on React Native and Compose. A view as tall as its room (`.frame(height: .full)` before it) takes its
+ * width from the ratio, as SwiftUI's and Compose's do: it has a width of its own, so a child that fills the width (a picture across it)
+ * does not widen it to its row (a story's 9:16 card between two arrows).
+ */
 export function m$aspectRatio(node: Node, value: Value<number>): BloomElement {
   const e = element(node);
   bindStyle(e, value, (ratio) => ({
     'aspect-ratio': Number.isFinite(ratio) && ratio > 0 ? String(ratio) : undefined,
   }));
+  if (e.classList.contains('bl-fill-h') && !e.classList.contains('bl-fill-w')) {
+    e.classList.remove('bl-wide');
+    e.classList.add('bl-w');
+  }
   return e;
 }
 
@@ -1976,6 +1984,10 @@ export const m$cornerRadius = /* @__PURE__ */ ownModifier('cornerRadius');
 export const m$motion = /* @__PURE__ */ ownModifier('motion');
 export const m$mood = /* @__PURE__ */ ownModifier('mood');
 export const m$paused = /* @__PURE__ */ ownModifier('paused');
+// A meter that fills over a time (`display.ts`): its length and what runs once it is full; a pager's turn between pages (`pager.ts`).
+export const m$timer = /* @__PURE__ */ ownModifier('timer');
+export const m$onComplete = /* @__PURE__ */ ownModifier('onComplete');
+export const m$pageTransition = /* @__PURE__ */ ownModifier('pageTransition');
 export const m$interactive = /* @__PURE__ */ ownModifier('interactive');
 export const m$portrait = /* @__PURE__ */ ownModifier('portrait');
 // An avatar group's and an agent avatar selection's own.

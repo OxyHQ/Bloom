@@ -82,7 +82,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("CalendarViewHeader", &[]),
     ("CalendarViewMonthGrid", &["density"]),
     ("CallMinimisedPill", &["style", "tint", "muted"]),
-    ("CallRow", &["subtitle", "supporting", "supportingLines", "prefix", "trailing", "content", "footnote", "attachments", "density", "compactPadding", "active", "disabled", "link", "onPrefetch", "checkable", "selecting", "selectionLabel", "rowActions", "swipeActions", "swipeEnabled", "contextMenu"]),
+    ("CallRow", &["supporting", "subtitle", "supportingLines", "prefix", "trailing", "content", "footnote", "attachments", "density", "compactPadding", "active", "disabled", "link", "onPrefetch", "checkable", "selecting", "selectionLabel", "rowActions", "swipeActions", "swipeEnabled", "contextMenu"]),
     ("CallScreen", &["style", "tint", "size", "muted", "speaker", "videoOn", "screenSharing", "localVideoCorner"]),
     ("CappedChipRow", &["spacing", "lines"]),
     ("Card", &["style", "tint", "radius", "elevation", "outline", "clipped", "pinned", "disabled", "axis", "spacing", "align", "justify"]),
@@ -144,7 +144,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("ContactMessage", &["tint", "bubbleTint", "contentTint"]),
     ("ContextMenu", &["actions", "presentedAt", "disabled"]),
     ("ContributionsCard", &["tint", "activeCell"]),
-    ("ConversationRow", &["subtitle", "supporting", "supportingLines", "prefix", "trailing", "content", "footnote", "attachments", "density", "compactPadding", "active", "disabled", "link", "onPrefetch", "checkable", "selecting", "selectionLabel", "rowActions", "swipeActions", "swipeEnabled", "contextMenu"]),
+    ("ConversationRow", &["supporting", "subtitle", "supportingLines", "prefix", "trailing", "content", "footnote", "attachments", "density", "compactPadding", "active", "disabled", "link", "onPrefetch", "checkable", "selecting", "selectionLabel", "rowActions", "swipeActions", "swipeEnabled", "contextMenu"]),
     ("ConversationSidebar", &["style", "size", "sidebarSurface", "contentAlignment", "primaryActionPlacement", "railLabels", "railSelection", "modesPresentation", "scrollbarSide", "teamPlacement", "query", "mode", "collapsed", "searchQuery", "searchOpen", "destination"]),
     ("CountFilter", &["disabled"]),
     ("DataColumn", &["label", "width", "share", "minWidth", "basis", "align", "cell", "sortable", "sortsDescendingFirst"]),
@@ -231,7 +231,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("LinearGradient", &[]),
     ("LinkPreview", &["coverFill"]),
     ("List", &["separator", "scrollable", "scrollHeight", "stickyHeaders", "sectionIndex", "headerContent", "footerContent", "emptyState", "loading", "loadingRows", "safeAreaInset", "safeAreaBar"]),
-    ("ListItem", &["subtitle", "supporting", "supportingLines", "prefix", "trailing", "content", "footnote", "attachments", "density", "compactPadding", "active", "disabled", "link", "onPrefetch", "checkable", "selecting", "selectionLabel", "rowActions", "swipeActions", "swipeEnabled", "contextMenu"]),
+    ("ListItem", &["supporting", "subtitle", "supportingLines", "prefix", "trailing", "content", "footnote", "attachments", "density", "compactPadding", "active", "disabled", "link", "onPrefetch", "checkable", "selecting", "selectionLabel", "rowActions", "swipeActions", "swipeEnabled", "contextMenu"]),
     ("ListSelectionBar", &["selecting", "onSelectAll", "onClear", "rowActions", "labels"]),
     ("ListingActionBar", &["loading", "disabled"]),
     ("ListingCard", &["style", "density", "loading", "favorite"]),
@@ -274,7 +274,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("MessageBubble", &["groupPosition", "mediaFit", "tail", "metaOverlay", "senderTint"]),
     ("MessageContextMenu", &["presented"]),
     ("MessageList", &[]),
-    ("Meter", &["valueText", "indeterminate", "decorative", "tint", "trackTint", "thickness", "fillDuration", "barCorner", "reveal", "revealMotion"]),
+    ("Meter", &["valueText", "indeterminate", "decorative", "tint", "trackTint", "thickness", "fillDuration", "barCorner", "reveal", "revealMotion", "timer", "paused", "onComplete"]),
     ("MeterRing", &["valueText", "indeterminate", "decorative", "tint", "trackTint", "thickness", "fillDuration", "size", "backdrop", "cap", "content", "onStop", "progress"]),
     ("MortgageCalculator", &["style", "price", "downPayment", "years", "annualRate"]),
     ("MultiAgentChat", &[]),
@@ -289,6 +289,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("OrderStatusBar", &["style", "tint"]),
     ("OrderStatusTimeline", &["axis", "density"]),
     ("OutlineNav", &["style"]),
+    ("Pager", &["pageTransition"]),
     ("Pagination", &[]),
     ("Panel", &["panelRole", "label", "width", "minWidth", "maxWidth", "resizable", "resizeLabel", "hidden", "keepMounted", "presented", "testID", "sticky", "hideBelow", "panelAppearance", "panelChrome", "bottomToolbar", "id"]),
     ("PatientInfoCard", &[]),
@@ -297,7 +298,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("PaymentMethodRow", &["density", "disabled"]),
     ("PaymentStatusBar", &["style"]),
     ("PaymentStatusBlock", &["style"]),
-    ("PersonRow", &["subtitle", "supporting", "supportingLines", "prefix", "trailing", "content", "footnote", "attachments", "density", "compactPadding", "active", "disabled", "link", "onPrefetch", "checkable", "selecting", "selectionLabel", "rowActions", "swipeActions", "swipeEnabled", "contextMenu"]),
+    ("PersonRow", &["supporting", "subtitle", "supportingLines", "prefix", "trailing", "content", "footnote", "attachments", "density", "compactPadding", "active", "disabled", "link", "onPrefetch", "checkable", "selecting", "selectionLabel", "rowActions", "swipeActions", "swipeEnabled", "contextMenu"]),
     ("PhoneInput", &["country", "countries", "placeholder", "description", "required", "showsInfo", "size", "invalid", "disabled", "trailingIcon", "labels"]),
     ("Picker", &["placeholder", "size", "disabled", "presented"]),
     ("PinnedMessageBar", &["dismissIcon"]),
@@ -321,7 +322,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("PriceRangeFilter", &["style", "disabled"]),
     ("PriceSummary", &["expanded"]),
     ("PriceSummaryLine", &["tint"]),
-    ("ProgressBar", &["valueText", "indeterminate", "decorative", "tint", "trackTint", "thickness", "fillDuration", "barCorner", "reveal", "revealMotion"]),
+    ("ProgressBar", &["valueText", "indeterminate", "decorative", "tint", "trackTint", "thickness", "fillDuration", "barCorner", "reveal", "revealMotion", "timer", "paused", "onComplete"]),
     ("ProgressRing", &["valueText", "indeterminate", "decorative", "tint", "trackTint", "thickness", "fillDuration", "size", "backdrop", "cap", "content", "onStop", "progress"]),
     ("ProgressiveBlur", &[]),
     ("ProjectBoard", &[]),
@@ -471,7 +472,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
 ];
 
 /// The constructors that take children (`VStack { … }`).
-pub const CHILDREN: &[&str] = &["Accordion", "AccordionContent", "AccordionItem", "ActionBar", "ActionGroup", "Admonition", "AspectRatio", "AutoHideBar", "AvatarAnchor", "BottomBar", "BottomSheet", "BottomToolbar", "Breadcrumb", "Button", "ButtonGroup", "CappedChipRow", "Card", "CardBody", "CardFooter", "CardHeader", "Carousel", "CarouselItem", "Chip", "ChipRow", "Collapsible", "Command", "CommandGroup", "ConfirmationDialog", "ContextMenu", "DataTable", "DeckAdd", "DeckPanel", "DeckPart", "DeckRow", "Dialog", "DropZone", "EmptyState", "ErrorBoundary", "FAB", "FactStrip", "Field", "Fill", "GlassGroup", "Grid", "Group", "GroupedSection", "GroupedSectionCollapse", "HStack", "InputGroup", "InputGroupAddon", "KeyboardOverlay", "MediaInsetBorder", "Menu", "Menubar", "MenubarMenu", "OptionGroup", "Picker", "Popover", "RadioGroup", "Rail", "ScrollArea", "ScrollSurface", "ScrollView", "Section", "Segmented", "SelectionCard", "SettingsGroup", "SettingsModal", "SettingsSection", "Sidebar", "SkeletonGroup", "SortableChipRow", "Stack", "StickySection", "Submenu", "TabContent", "Table", "TableBody", "TableHeader", "TableRow", "Tabs", "Toolbar", "ToolbarGroup", "TreeFolder", "TreeItem", "TreeSection", "VStack", "VideoPlayback", "VideoViewability", "VideoViewabilityScope", "ViewThatFits", "Viewport", "ZStack"];
+pub const CHILDREN: &[&str] = &["Accordion", "AccordionContent", "AccordionItem", "ActionBar", "ActionGroup", "Admonition", "AspectRatio", "AutoHideBar", "AvatarAnchor", "BottomBar", "BottomSheet", "BottomToolbar", "Breadcrumb", "Button", "ButtonGroup", "CappedChipRow", "Card", "CardBody", "CardFooter", "CardHeader", "Carousel", "CarouselItem", "Chip", "ChipRow", "Collapsible", "Command", "CommandGroup", "ConfirmationDialog", "ContextMenu", "DataTable", "DeckAdd", "DeckPanel", "DeckPart", "DeckRow", "Dialog", "DropZone", "EmptyState", "ErrorBoundary", "FAB", "FactStrip", "Field", "Fill", "GlassGroup", "Grid", "Group", "GroupedSection", "GroupedSectionCollapse", "HStack", "InputGroup", "InputGroupAddon", "KeyboardOverlay", "MediaInsetBorder", "Menu", "Menubar", "MenubarMenu", "OptionGroup", "Pager", "Picker", "Popover", "RadioGroup", "Rail", "ScrollArea", "ScrollSurface", "ScrollView", "Section", "Segmented", "SelectionCard", "SettingsGroup", "SettingsModal", "SettingsSection", "Sidebar", "SkeletonGroup", "SortableChipRow", "Stack", "StickySection", "Submenu", "TabContent", "Table", "TableBody", "TableHeader", "TableRow", "Tabs", "Toolbar", "ToolbarGroup", "TreeFolder", "TreeItem", "TreeSection", "VStack", "VideoPlayback", "VideoViewability", "VideoViewabilityScope", "ViewThatFits", "Viewport", "ZStack"];
 
 /// The modifiers every node takes.
-pub const UNIVERSAL: &[&str] = &["padding", "safeAreaPadding", "frame", "aspectRatio", "grow", "shrink", "alignSelf", "position", "sticky", "cursor", "offset", "scrollLinked", "zIndex", "hidden", "basis", "flex", "margin", "scale", "allowsHitTesting", "accessibilityOnly", "background", "overlay", "border", "borderColor", "borderStyle", "ring", "corner", "cornerCurve", "clipped", "opacity", "shadow", "aliaLight", "aliaVoice", "glass", "blur", "mask", "foreground", "font", "weight", "leading", "tracking", "onPress", "onLongPress", "onHover", "hoverGroup", "pressScale", "pressFade", "label", "hint", "role", "accessibilityState", "accessibilityValue", "liveRegion", "accessibilityHidden", "accessibilityElement", "focusable", "collapsable", "hitSlop", "testID", "ref", "onLayout", "onToolbarRoom", "badge", "id", "title", "titleDisplay", "subtitle", "topToolbar", "toolbar", "toolbarLeading", "onBack", "navigationBarBackButtonHidden", "backLabel", "headingLevel", "bottomToolbar", "sheet", "alert", "dialog", "popover", "onReselect", "when", "rotation", "animation", "animatesColors", "transition", "keyframes", "repeatForever", "delay", "anchor", "matchedGeometry", "drag", "swipe", "pinch", "onDoubleTap", "keyboardShortcut", "screenKind", "screenScroll", "documentScroll", "documentTitle", "documentLanguage", "documentMeta", "documentLink", "documentStructuredData", "topToolbarPlacement", "scrollEdge", "underlay", "floatingAction", "contentClearance", "navigationScope", "tabBarStyle", "colorPreset", "seed", "secondarySeed", "tertiarySeed", "colorVariant", "contrast", "screenActive", "replacesBottomBar", "screenBackground", "expandedPanel", "reselectTop", "initialTopToolbarHeight", "initialBottomToolbarHeight", "colorScope", "panelGap", "haptics", "keyboardAvoiding", "provider", "ownScreen", "fullScreenCover", "glassID", "glassUnion", "glassTransition", "inContent", "disabled", "environment", "controlSize", "buttonStyle", "modifier", "confirmationDialog", "phases"];
+pub const UNIVERSAL: &[&str] = &["padding", "safeAreaPadding", "frame", "aspectRatio", "grow", "shrink", "alignSelf", "position", "sticky", "cursor", "offset", "scrollLinked", "zIndex", "hidden", "basis", "flex", "margin", "scale", "allowsHitTesting", "accessibilityOnly", "background", "overlay", "border", "borderColor", "borderStyle", "ring", "corner", "cornerCurve", "clipped", "opacity", "shadow", "aliaLight", "aliaVoice", "glass", "blur", "mask", "foreground", "font", "weight", "leading", "tracking", "onPress", "onLongPress", "onHover", "hoverGroup", "pressScale", "pressFade", "label", "hint", "role", "accessibilityState", "accessibilityValue", "liveRegion", "accessibilityHidden", "accessibilityElement", "focusable", "collapsable", "hitSlop", "testID", "ref", "onLayout", "onToolbarRoom", "badge", "id", "title", "titleDisplay", "subtitle", "topToolbar", "toolbar", "toolbarLeading", "onBack", "navigationBarBackButtonHidden", "backLabel", "headingLevel", "bottomToolbar", "sheet", "alert", "dialog", "popover", "onReselect", "when", "rotation", "animation", "animatesColors", "transition", "keyframes", "repeatForever", "delay", "anchor", "matchedGeometry", "drag", "swipe", "pinch", "onDoubleTap", "onPressingChanged", "layerAlignment", "keyboardShortcut", "screenKind", "screenScroll", "documentScroll", "documentTitle", "documentLanguage", "documentMeta", "documentLink", "documentStructuredData", "topToolbarPlacement", "scrollEdge", "underlay", "floatingAction", "contentClearance", "navigationScope", "tabBarStyle", "colorPreset", "seed", "secondarySeed", "tertiarySeed", "colorVariant", "contrast", "screenActive", "replacesBottomBar", "screenBackground", "expandedPanel", "reselectTop", "initialTopToolbarHeight", "initialBottomToolbarHeight", "colorScope", "panelGap", "haptics", "keyboardAvoiding", "provider", "ownScreen", "fullScreenCover", "glassID", "glassUnion", "glassTransition", "inContent", "disabled", "environment", "controlSize", "buttonStyle", "modifier", "confirmationDialog", "phases"];

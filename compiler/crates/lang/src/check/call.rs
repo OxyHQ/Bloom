@@ -4649,6 +4649,21 @@ impl Checker<'_> {
         true
     }
 
+    /// Whether `value` is an app's own colour: `Color(hex:)`, `Color(mix:with:by:)`, `Color(light:dark:)` or any value typed as a
+    /// colour (a `Color` a view or a struct holds). A string is a token written as text, never one.
+    fn app_color(&mut self, value: &Expr) -> bool {
+        if matches!(value.kind, ExprKind::Str { .. } | ExprKind::ImplicitMember(_)) {
+            return false;
+        }
+        let color = Ty::Strings(ui::str_set("color"));
+        let found = self.expr(value, Some(&color));
+        let ok = matches!(self.resolve(&found), Ty::Strings(set) if set.name == "color");
+        if ok {
+            self.out.types.insert(value.id, found);
+        }
+        ok
+    }
+
     /// A token parameter: a literal in the set, or a value of the set's type.
     fn token_arg(&mut self, value: &Expr, set: &Rc<StrSet>, modifier: &str) {
         // `.tint(support ? .success : none)`: where TS takes `undefined`, `none` leaves the
@@ -5601,6 +5616,11 @@ impl Checker<'_> {
                     .docs(ui::token_docs(set)),
                 );
             }
+            return;
+        }
+        // An app's own colour (`Color(hex:)`, a mix, a pair, or a `Color` the view holds: a ring's palette) goes where a token
+        // does, as it does in `.background` and `.foregroundStyle`; each backend draws it as it draws that colour there.
+        if set.name == "color" && self.app_color(value) {
             return;
         }
         self.report(
