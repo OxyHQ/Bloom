@@ -807,7 +807,11 @@ export function navigationRoot<R>(
     settlePresented(navigator, true);
     navigators.splice(navigators.indexOf(navigator), 1);
     if (used === navigator) used = undefined;
-    syncPathname();
+    // With no stack left to own the address, the pathname is said once whatever is built in this one's place is (a region building the
+    // stack again disposes it first): written now, it would be `/` for a moment and back, and what reads it would build the stack again,
+    // for ever.
+    if (urlOwner()) syncPathname();
+    else queueMicrotask(syncPathname);
   });
 
   // Whether the screen in front takes the tab bar's place (`.replacesBottomBar()`): the bar steps aside while it is.
