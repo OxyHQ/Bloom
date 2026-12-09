@@ -1732,6 +1732,8 @@ export const m$fullWidth = /* @__PURE__ */ ownModifier('fullWidth');
 // A social button's verb: "Continue with", "Sign in with", "Sign up with" (`social-button.ts`).
 export const m$intent = /* @__PURE__ */ ownModifier('intent');
 export const m$onReorder = /* @__PURE__ */ ownModifier('onReorder');
+/** `.onDragChange { dragging in … }` on a `SortableChipRow`: a drag began or ended (`sortable-chip-row.ts`). */
+export const m$onDragChange = /* @__PURE__ */ ownModifier('onDragChange');
 export const m$dragTranslation = /* @__PURE__ */ ownModifier('dragTranslation');
 export const m$pressOpenTab = /* @__PURE__ */ ownModifier('pressOpenTab');
 export const m$scrollbarSide = /* @__PURE__ */ ownModifier('scrollbarSide');

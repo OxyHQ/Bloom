@@ -6100,6 +6100,15 @@ fn modifier_closure(kind: &str, modifier: &str, arity: usize, recv: &Ty) -> Opti
     if modifier == "when" {
         return (arity == 1).then(|| fn_of(vec![recv.clone()], recv.clone()));
     }
+    // `SortableChipRow(…).onReorder { keys in … }`: the chips' keys in their new order; `.onDragChange { dragging in … }`.
+    if kind == "sortableChipRow" {
+        let params = match modifier {
+            "onReorder" => vec![Ty::List(Box::new(Ty::Str))],
+            "onDragChange" => vec![Ty::Bool],
+            _ => return None,
+        };
+        return (arity <= params.len()).then(|| fn_of(params.into_iter().take(arity).collect(), Ty::Unknown));
+    }
     let value = match kind {
         "slider" => Ty::Float,
         "rangeSlider" => Ty::List(Box::new(Ty::Float)),

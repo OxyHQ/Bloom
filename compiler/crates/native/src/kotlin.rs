@@ -719,6 +719,8 @@ const NODES: &[&str] = &[
     "ProgressBar",
     "Sparkline",
     "CappedChipRow",
+    "SortableChipRow",
+    "SortableChip",
     "AmbientField",
     "AiChatUserMessage",
     "AiChatAssistantMessage",
@@ -798,6 +800,8 @@ fn node_owns(node: &str, name: &str) -> bool {
             | ("Card", "padding" | "clipped")
             // A list row dims itself and takes no press; its `.label` is its name.
             | ("ListItem", "disabled" | "label")
+            // A sortable chip row's disabled stops its drag, keys and actions; its chips keep their own presses and paint.
+            | ("SortableChipRow", "disabled")
             // A search's `.label` is its name and its placeholder (Bloom's `label` prop).
             | ("Search", "label")
     )
@@ -9117,6 +9121,16 @@ impl<'a> Emitter<'a> {
                     continue;
                 }
                 (_, Some(l)) => format!("{} = {}", kw(l), self.expr(&a.value)),
+                // A node's views spread from a list (`SortableChipRow(..links.map { link in SortableChip(…) })`): one content, each
+                // element's view drawn in a loop, as a trailing builder's `for`.
+                (_, None)
+                    if a.spread
+                        && matches!(self.ty_of(&a.value), Some(Ty::List(inner)) if matches!(**inner, Ty::View(_))) =>
+                {
+                    positional += 1;
+                    children.push(&a.value);
+                    continue;
+                }
                 // A view passed to a node (`Button(Text("Like"))`): a composable lambda.
                 (_, None) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
                     self.view_arg(&a.value, indent)

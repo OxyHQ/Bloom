@@ -90,6 +90,8 @@ pub(crate) const NODES: &[&str] = &[
     "ProgressBar",
     "Sparkline",
     "CappedChipRow",
+    "SortableChipRow",
+    "SortableChip",
     "Badge",
     "Chip",
     "EmptyState",
@@ -360,6 +362,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // A social button's verb (`social-button.ts`).
     "intent",
     "onReorder",
+    // A sortable chip row's drag began or ended (`sortable-chip-row.ts`).
+    "onDragChange",
     "dragTranslation",
     "pressOpenTab",
     "scrollbarSide",

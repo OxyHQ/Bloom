@@ -4298,6 +4298,15 @@ And every universal modifier.
 
 - `SortableChipRow(...chips: SortableChipView[])`: Bloom `SortableChipRow`: `chips` in the screen's order; `.label()` names the row.
 
+Drawn on the DOM and on Android (Compose) alike: the chips side by side, wrapped 8 apart and centred on their line, then the
+trailing views. A press that travels 6 past its start is a drag: the chip, 0.85 opaque, follows the pointer and on release takes
+the place of the chip whose centre is nearest its own; a shorter press is the chip's own. The arrow keys move a focused chip by
+one (left and up earlier, right and down later), and a screen reader's actions "Move *label* earlier / later" do the same. Only
+the order changes: `.onReorder { keys in … }` gets the keys (`[String]`) in their new order and the app draws the chips again.
+`.disabled()` stops the drag, the keys and the actions and takes the chips out of the tab order; the chips keep their own presses
+and paint. Spread from a list (`SortableChipRow(..links.map { link in SortableChip(link.id, link.title, Chip(link.title)) })`) or
+written in a trailing builder (`SortableChipRow { for link in links { … } }`).
+
 Imported from `@oxy.so/bloom-language/sortable-chip-row`.
 
 Modifiers:
@@ -4305,6 +4314,7 @@ Modifiers:
 - [`.onReorder()`](bloom-language-modifiers.mdx#onreorder) `(value: (keys: string[]) => void)`: The new order of the chips' keys, after one has been moved.
 - [`.onDragChange()`](bloom-language-modifiers.mdx#ondragchange) `(value: (dragging: boolean) => void)`: A drag began (`true`) or ended (`false`), so a parent can hold its scroll.
 - [`.trailing()`](bloom-language-modifiers.mdx#trailing) `(...value: Child[])`: Drawn after the chips (an add control), not part of the order.
+- [`.disabled()`](bloom-language-modifiers.mdx#disabled) `(value?: boolean)`: No drag, no keys, no actions.
 
 And every universal modifier.
 

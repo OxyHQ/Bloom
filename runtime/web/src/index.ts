@@ -76,6 +76,7 @@ export {
   DeckSeparator,
 } from './deck';
 export { BottomSheet, m$sheet } from './sheet';
+export { SortableChip, SortableChipRow } from './sortable-chip-row';
 export {
   Admonition,
   Button,
