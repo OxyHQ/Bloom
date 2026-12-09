@@ -1324,7 +1324,7 @@ private fun GroupSegments(content: @Composable () -> Unit) {
  * 12 in from each side.
  */
 @Composable
-internal fun ChromeButton(content: @Composable () -> Unit, onPress: (() -> Unit)?, modifier: Modifier = Modifier, pressed: Boolean? = null, decoration: (@Composable () -> Unit)? = null) {
+internal fun ChromeButton(content: @Composable () -> Unit, onPress: (() -> Unit)?, modifier: Modifier = Modifier, pressed: Boolean? = null, decoration: (@Composable () -> Unit)? = null, badge: String? = null) {
   val m = ChromeMetrics
   val grouped = LocalButtonGroup.current
   // Pressed (`.pressed(on)`): the segment's selected paint, the muted fill under the group's glass
@@ -1343,7 +1343,11 @@ internal fun ChromeButton(content: @Composable () -> Unit, onPress: (() -> Unit)
         LocalIconSize provides 20.dp,
         LocalLabelType provides (Font.lg to FontWeight.Medium),
       ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { content() }
+        // `.badge("HD")`: a few words over the glyph's top trailing corner (the DOM's `.bl-button-badge`), out of the layout.
+        Box(contentAlignment = Alignment.Center) {
+          Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { content() }
+          if (!badge.isNullOrEmpty()) ChromeBadge(badge, Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-7).dp))
+        }
       }
     },
     modifier = if (onPress == null) body else body.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onPress),
@@ -1359,6 +1363,38 @@ internal fun ChromeButton(content: @Composable () -> Unit, onPress: (() -> Unit)
       inner.place((width - inner.width) / 2, (side - inner.height) / 2)
     }
   }
+}
+
+/** A badge on a toolbar control (`.badge("4K")`): the tint's capsule, 14 high, its words 9/700 (the DOM's `.bl-button-badge`). */
+@Composable
+internal fun ChromeBadge(text: String, modifier: Modifier = Modifier) {
+  Box(
+    modifier
+      .height(14.dp)
+      .widthIn(min = 14.dp)
+      .background(Colors.primary, androidx.compose.foundation.shape.CircleShape)
+      .padding(horizontal = 3.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    BasicText(
+      text,
+      style = Font.caption1.copy(fontSize = 9.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, color = Colors.onPrimary, letterSpacing = 0.18.sp),
+    )
+  }
+}
+
+/**
+ * A text in a `ButtonGroup`: a pill of words (a time, a count), 12 in from each side, the body's medium weight at 14, figures of one
+ * width (the DOM's `.bl-button-group > .bl-text`).
+ */
+@Composable
+fun GroupText(text: String, modifier: Modifier = Modifier) {
+  BasicText(
+    text,
+    modifier.padding(horizontal = 12.dp),
+    style = Font.body.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = Colors.foreground, fontFeatureSettings = "tnum"),
+    maxLines = 1,
+  )
 }
 
 /**

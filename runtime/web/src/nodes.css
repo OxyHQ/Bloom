@@ -6130,6 +6130,10 @@ a.bl-button[aria-disabled="true"] {
 .bl-group-lg {
   --bl-group-h: 44px;
 }
+/* The floating chrome's size (a toolbar over content, a player's): 36 under a fine pointer, 44 under touch. */
+.bl-group-floating {
+  --bl-group-h: var(--bl-control-floating);
+}
 .bl-group-vertical {
   flex-direction: column;
   height: auto;
@@ -6159,7 +6163,12 @@ a.bl-button[aria-disabled="true"] {
 .bl-button-group > * + * {
   position: relative;
 }
-.bl-button-group:not(.bl-group-flush, .bl-group-separated) > * + *::before {
+/* A segment that is hidden (a control the context leaves out) takes no room and no hairline: the line is drawn before a shown segment
+   that follows another shown one. */
+.bl-button-group > [hidden] {
+  display: none;
+}
+.bl-button-group:not(.bl-group-flush, .bl-group-separated) > :not([hidden]) ~ :not([hidden])::before {
   content: "";
   position: absolute;
   inset-inline-start: -1px;
@@ -6168,7 +6177,7 @@ a.bl-button[aria-disabled="true"] {
   width: 1px;
   background: color-mix(in srgb, var(--foreground) 14%, transparent);
 }
-.bl-group-vertical:not(.bl-group-flush, .bl-group-separated) > * + *::before {
+.bl-group-vertical:not(.bl-group-flush, .bl-group-separated) > :not([hidden]) ~ :not([hidden])::before {
   inset-inline-start: 20%;
   inset-inline-end: 20%;
   top: -1px;
@@ -6179,7 +6188,103 @@ a.bl-button[aria-disabled="true"] {
 .bl-group-separated {
   gap: 4px;
 }
+/* A glyph button in a group is a square of the group's height, so a group of one is a round island. */
+.bl-button-group
+  > :is(.bl-button, .bl-menu-trigger > .bl-button):is(.bl-shape-circle, .bl-button-icon-only) {
+  width: var(--bl-group-h);
+  min-width: var(--bl-group-h);
+  padding: 0;
+}
+/* A menu's button in a group is a segment like any other: the trigger's box is the segment, the button has no body of its own. */
+.bl-button-group > .bl-menu-trigger {
+  align-self: stretch;
+  justify-content: center;
+}
+.bl-button-group > .bl-menu-trigger > .bl-button {
+  --bl-fill: transparent;
+  --bl-btn-bg: transparent;
+  --bl-btn-bd: transparent;
+  --bl-btn-sh: none;
+  --bl-btn-fg: var(--foreground);
+  height: var(--bl-group-h);
+  background: transparent;
+  box-shadow: none;
+}
+.bl-button-group > .bl-menu-trigger > .bl-button::before,
+.bl-button-group > .bl-menu-trigger > .bl-button::after {
+  display: none;
+}
+/* A text in a group is a pill of words (a time, a count): 12 in from each side, the body's medium weight, figures of one width. */
+.bl-button-group > .bl-text {
+  padding-inline: 12px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* A switch in a group is a segment 10 in from each side, its track 36 by 20 and its knob 16 (a glyph in it at 12). */
+.bl-button-group > .bl-switch {
+  align-self: stretch;
+  align-items: center;
+  height: auto;
+  padding-inline: 10px;
+  --bl-shape-radius: 10px;
+}
+.bl-button-group > .bl-switch .bl-switch-track {
+  width: 36px;
+  height: 20px;
+}
+.bl-button-group > .bl-switch .bl-switch-thumb {
+  width: 16px;
+  height: 16px;
+}
+.bl-button-group > .bl-switch[aria-checked="true"] .bl-switch-thumb {
+  transform: translateX(16px);
+}
 /*end*/
+/* `.thumbIcon(.play)`: the glyph centred in the knob, in the track's ink (12 in a group's switch, 14 in a full one). */
+.bl-switch-thumb:has(> .bl-icon) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.bl-switch-thumb > .bl-icon {
+  --bl-icon: 14px;
+  color: var(--bl-switch-off);
+}
+.bl-button-group > .bl-switch .bl-switch-thumb > .bl-icon {
+  --bl-icon: 12px;
+}
+.bl-switch[aria-checked="true"] .bl-switch-thumb > .bl-icon {
+  color: var(--bl-switch-on);
+}
+/* `.badge("HD")` on a button: a layer of the button over its top trailing corner (the glyph and the badge share the button's one
+   cell), the tint's capsule of 10/700 words, 14 high. */
+.bl-button.bl-badged {
+  display: inline-grid;
+  place-items: center;
+}
+.bl-button.bl-badged > * {
+  grid-area: 1 / 1;
+}
+.bl-button-badge {
+  place-self: start end;
+  translate: 2px 2px;
+  box-sizing: border-box;
+  min-width: 14px;
+  height: 14px;
+  padding-inline: 3px;
+  border-radius: 9999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 9px;
+  line-height: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-align: center;
+  pointer-events: none;
+}
 /* `ListItem`: the row of a list (`ListItem.kt`): a prefix in a 36 box, the title and the supporting line or the caller's
    content, a trailing slot; 10 apart, 10 across and 8 down, 56 tall at least, 28 round, a press tinted with the selected
    fill (the text colour over the surface at 6%, 9% in the dark), half faded when disabled. */

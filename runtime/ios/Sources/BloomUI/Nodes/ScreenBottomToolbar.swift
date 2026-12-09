@@ -57,6 +57,48 @@ public struct ToolbarGroup<Content: View>: View {
   }
 }
 
+/// A text in a `ToolbarGroup`: a pill of words (a time, a count), 12 in from each side, the body's medium weight at 14, figures of
+/// one width (the DOM's `.bl-button-group > .bl-text`, Android's `GroupText`).
+public struct ToolbarText: View {
+  let text: String
+  @Environment(\.bloomPalette) private var palette
+  public init(_ text: String) { self.text = text }
+  public var body: some View {
+    SwiftUI.Text(text)
+      .font(.system(size: 14, weight: .medium).monospacedDigit())
+      .foregroundStyle(palette.color(.foreground))
+      .lineLimit(1)
+      .padding(.horizontal, 12)
+  }
+}
+
+/// A toolbar control's badge (`.bloomBadge("4K")`): the tint's capsule of 9/700 words, 14 high, over the control's top trailing
+/// corner, out of the layout (the DOM's `.bl-button-badge`, Android's `ChromeBadge`).
+private struct ToolbarBadge: ViewModifier {
+  let text: String?
+  @Environment(\.bloomPalette) private var palette
+  func body(content: Content) -> some View {
+    content.overlay(alignment: .topTrailing) {
+      if let text, !text.isEmpty {
+        SwiftUI.Text(text)
+          .font(.system(size: 9, weight: .bold))
+          .foregroundStyle(palette.color(.onPrimary))
+          .padding(.horizontal, 3)
+          .frame(minWidth: 14, minHeight: 14)
+          .background(palette.color(.primary), in: Capsule())
+          .offset(x: 9, y: -7)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+      }
+    }
+  }
+}
+
+extension View {
+  /// A few words on a toolbar control's top trailing corner (a glyph's quality, a count); none or empty draws nothing.
+  public func bloomBadge(_ text: String?) -> some View { modifier(ToolbarBadge(text: text)) }
+}
+
 public enum BloomBottomToolbarPlacement { case inset, overlay }
 public enum BloomBottomToolbarKeyboard { case hide, visible, follow }
 

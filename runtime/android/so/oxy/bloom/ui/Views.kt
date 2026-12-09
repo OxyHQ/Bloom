@@ -1518,16 +1518,25 @@ fun Image(
 // ---- controls ------------------------------------------------------------------------
 
 
-/** `Toggle($on)`: Bloom's switch, with the thumb and track animated. */
+/**
+ * `Toggle($on)`: Bloom's switch, with the thumb and track animated. `.thumbIcon(.play)` draws a glyph in the knob, in the track's
+ * colour. In a `ButtonGroup` it is a segment: 10 in from each side, its track 36 by 20 and its knob 16 (the DOM's `.bl-button-group >
+ * .bl-switch`).
+ */
 @Composable
-fun Toggle(isOn: Binding<Boolean>, label: String = "", tint: Tone = Tone.primary, modifier: Modifier = Modifier) {
+fun Toggle(isOn: Binding<Boolean>, label: String = "", tint: Tone = Tone.primary, modifier: Modifier = Modifier, thumbIcon: IconData? = null) {
   val on = isOn.get()
+  val grouped = LocalButtonGroup.current
   val track by animateColorAsState(if (on) tint.color else Colors.mutedFill, label = "track")
-  val thumb by animateDpAsState(if (on) 20.dp else 2.dp, label = "thumb")
+  val w = if (grouped) 36.dp else 44.dp
+  val h = if (grouped) 20.dp else 26.dp
+  val knob = h - 4.dp
+  val thumb by animateDpAsState(if (on) w - knob - 2.dp else 2.dp, label = "thumb")
   Box(
     modifier
-      .size(width = 44.dp, height = 26.dp)
-      .clip(RoundedCornerShape(13.dp))
+      .then(if (grouped) Modifier.padding(horizontal = 10.dp) else Modifier)
+      .size(width = w, height = h)
+      .clip(RoundedCornerShape(h / 2))
       .background(track)
       .toggleable(
         value = on,
@@ -1538,7 +1547,9 @@ fun Toggle(isOn: Binding<Boolean>, label: String = "", tint: Tone = Tone.primary
       )
       .semantics { contentDescription = label },
   ) {
-    Box(Modifier.offset(x = thumb, y = 2.dp).size(22.dp).clip(CircleShape).background(Colors.white))
+    Box(Modifier.offset(x = thumb, y = 2.dp).size(knob).clip(CircleShape).background(Colors.white), contentAlignment = Alignment.Center) {
+      if (thumbIcon != null) GlyphOf(thumbIcon, if (grouped) 12.dp else 14.dp, track)
+    }
   }
 }
 

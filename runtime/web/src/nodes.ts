@@ -432,6 +432,25 @@ function buttonNode(e: BloomElement, content: readonly Child[]): BloomElement {
           e.setAttribute('aria-pressed', on ? 'true' : 'false');
           e.classList.toggle('bl-pressed', !!on);
         }),
+      // `.badge("HD")`: a few words on the button's top trailing corner (a toolbar glyph's quality, a count), the tint's capsule over its
+      // glyph, a layer of the button (`nodes.css`, `.bl-button-badge`); none or empty takes it away. It is not part of the name.
+      badge: (v: Value<string | number | null | undefined>) =>
+        bind(v, (text) => {
+          let badge = e.querySelector<HTMLElement>(':scope > .bl-button-badge');
+          const shown = text != null && text !== '';
+          if (!shown) {
+            badge?.remove();
+            e.classList.remove('bl-badged');
+            return;
+          }
+          if (!badge) {
+            badge = el('span', 'bl-button-badge');
+            badge.setAttribute('aria-hidden', 'true');
+            e.appendChild(badge);
+          }
+          badge.textContent = String(text);
+          e.classList.add('bl-badged');
+        }),
     },
     'button',
   );
@@ -486,7 +505,8 @@ export function Toggle(binding: readonly [Value<boolean>, (on: boolean) => unkno
   (e as HTMLButtonElement).type = 'button';
   e.setAttribute('role', 'switch');
   const track = el('span', 'bl-switch-track bl-material');
-  track.appendChild(el('span', 'bl-switch-thumb'));
+  const thumb = el('span', 'bl-switch-thumb');
+  track.appendChild(thumb);
   e.appendChild(track);
   let on = false;
   bind(binding[0], (v) => {
@@ -503,7 +523,19 @@ export function Toggle(binding: readonly [Value<boolean>, (on: boolean) => unkno
     e.classList.add(`bl-tone-${v}`);
   };
   setTone('accent');
-  return own(e, { tint: (v: Value<string>) => bind(v, setTone) }, 'toggle');
+  return own(
+    e,
+    {
+      tint: (v: Value<string>) => bind(v, setTone),
+      // `.thumbIcon(.play)`: a glyph in the knob (a player's autoplay switch), in the track's ink.
+      thumbIcon: (glyph: Value<string | null | undefined>) =>
+        bind(glyph, (path) => {
+          thumb.replaceChildren();
+          if (path) thumb.appendChild(Icon(path));
+        }),
+    },
+    'toggle',
+  );
 }
 
 /** A titled group of rows. */

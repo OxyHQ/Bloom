@@ -111,8 +111,25 @@ and Clips (`.tone(.onImage)`) are the cases.
 
 A picture that is not a video (a thumbnail, a photo) does not count: the media is the screen's videos.
 
-## 7. What is not done
+## 7. The islands' pieces
 
+A toolbar's islands are glass buttons alone (a round island for a glyph, a capsule for words) and `ButtonGroup`s (one capsule, a hairline
+between segments). Every app's toolbars and Bloom's video player (`Video(…).controls(.automatic)`, a floating `BottomToolbar` over the
+picture) are built from the same pieces:
+
+| Piece | DOM | Kotlin | SwiftUI |
+| --- | --- | --- | --- |
+| A group at the floating size (36 under a fine pointer, 44 under touch) | `ButtonGroup(…).size(.floating)` (`bl-group-floating`) | `ButtonGroup` (44 in floating chrome) | `ToolbarGroup` |
+| A glyph segment: a square of the group's height, so a group of one is a round island | `.bl-button-group > .bl-button.bl-shape-circle` | `ChromeButton` | a 44 square in `ToolbarGroup` |
+| A menu's button as a segment (its trigger is the segment) | `.bl-button-group > .bl-menu-trigger` | `Menu(trigger = { ChromeButton(…) })` in the group | `Menu` in the group |
+| A pill of words (a time, a count) | a `Text` in a `ButtonGroup` (`.bl-button-group > .bl-text`: 12 in, 14/500, tabular figures) | `GroupText` | `ToolbarText` |
+| A switch as a segment, a glyph in its knob | `Toggle` in a `ButtonGroup` (36 by 20, knob 16), `.thumbIcon(glyph)` | `Toggle(…, thumbIcon = …)` in a group | the system switch |
+| A badge on a glyph button ("4K", a count) | `Button(…).badge(text)` (`.bl-button-badge`, a layer of the button's cell) | `ChromeButton(…, badge = …)` (`ChromeBadge`) | `.bloomBadge(text)` |
+| A segment the context leaves out | `hidden`: no room and no hairline (the line is drawn between shown segments) | an `if` | an `if` |
+
+## 8. What is not done
+
+- The islands' pieces of §7 are the runtimes' own: the language has no `.badge` on a `Button` nor `.thumbIcon` on a `Toggle` yet.
 - The sheet's close is labelled "Close" on both runtimes (the Dialog's own close is too): there is no modifier to name it in the reader's language yet.
 - Kotlin's standalone `BottomBar` (one embedded in a screen, not the stack's tab bar) does not fold, and Kotlin has no `.minimize(progress)` (§3).
 - On Kotlin an `if let`, an `if` with an `else` or an `if` inside a group of the toolbar draws its items at once (§2): what it proved would not hold

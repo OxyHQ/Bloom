@@ -33,13 +33,15 @@ export function IconCircle(glyph: Value<string>): BloomElement {
 
 // ---- ButtonGroup ------------------------------------------------------------------------------------
 
-/** The control scale's heights (`button/shared.ts`), in px. */
-const GROUP_SIZES = ['xs', 'sm', 'md', 'lg'];
+/** The control scale's heights (`button/shared.ts`), in px, and `floating`: the floating chrome's (36 under a fine pointer, 44 under touch). */
+const GROUP_SIZES = ['xs', 'sm', 'md', 'lg', 'floating'];
 
 /**
  * `ButtonGroup { … }`: Bloom's `Button.Group`, its buttons in one capsule of glass 36 high (44 in a top toolbar), each button a
  * segment of it with no body of its own, a hairline between them. `.axis(.vertical)` stacks them, `.dividers(false)` takes
- * the hairlines away, `.separated()` leaves a gap between flat segments, `.size` is the control scale's height.
+ * the hairlines away, `.separated()` leaves a gap between flat segments, `.size` is the control scale's height (`floating`: the
+ * floating chrome's, 36 or 44 under touch). A segment may be a button, a menu's button, a text (a pill of words: a time, a count)
+ * or a switch (`nodes.css`).
  */
 export function ButtonGroup(...children: Child[]): BloomElement {
   const e: BloomElement = el('div', 'bl-button-group bl-surface bl-material bl-glass');

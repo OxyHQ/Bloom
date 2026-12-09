@@ -144,7 +144,9 @@
   --bl-icon: 16px;
   color: var(--bl-menu-text2);
 }
-.bl-menu-subrows[hidden] {
+.bl-menu-subrows[hidden],
+.bl-menu-item[hidden],
+.bl-menu-section[hidden] {
   display: none;
 }
 .bl-menu-back > .bl-icon {
