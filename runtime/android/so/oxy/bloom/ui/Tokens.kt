@@ -28,6 +28,19 @@ object Length {
   val fit: LengthFit = LengthFit
 }
 
+/** `.scale(.swell)`: the spec's scale tokens, the factor the view is drawn at (`tokens.scale`). */
+object Scale {
+  const val _95 = 0.95
+  const val _99 = 0.99
+  const val _103 = 1.03
+  const val _105 = 1.05
+  const val _110 = 1.1
+  const val dip = 0.7
+  const val pressed = 0.98
+  const val full = 1.0
+  const val swell = 1.2
+}
+
 /** `.frame(width: .fit)`: the length of what the view holds (`Length.fit`). */
 object LengthFit
 

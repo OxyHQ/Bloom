@@ -120,7 +120,13 @@ const ENTRY_KEYWORDS: &[&str] = &[
 /// An enum class entry's name as declared: a hard keyword escaped as anywhere (`kw`), and a
 /// modifier or soft keyword backticked too. Uses (`Kind.external`) need neither.
 fn entry_name(name: &str) -> String {
-    if ENTRY_KEYWORDS.contains(&name) { format!("`{name}`") } else { kw(name) }
+    if ENTRY_KEYWORDS.contains(&name) { format!("`{name}`") } else { case_ident(name) }
+}
+
+/// An enum class entry's name where it is used: `name` and `ordinal` are every Kotlin enum's own members, so an entry of either
+/// name is `name_` (`OxyFilesSort.name_`); any other is the case's own name.
+fn case_ident(name: &str) -> String {
+    if matches!(name, "name" | "ordinal") { format!("{name}_") } else { kw(name) }
 }
 
 /// The Kotlin package of a Bloom module.
@@ -149,13 +155,16 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
         if m.std { "so.oxy.bloom.std".to_string() } else { package_of(&program.name, &m.name) }
     };
     let packages: Vec<String> = program.modules.iter().filter(|m| !m.std).map(package_for).collect();
+    let scoped_program =
+        program.modules.iter().any(|m| !m.std && m.files.iter().any(|f| !f.ast.imports.is_empty()));
     // Each app type's package, by the file that declares it.
     let type_packages: HashMap<&str, String> = program
         .decls
         .declared_in
         .iter()
         .filter_map(|(name, path)| {
-            let module = program.modules.iter().find(|m| !m.std && m.files.iter().any(|f| f.path == *path))?;
+            let module =
+                program.modules.iter().find(|m| !m.std && m.files.iter().any(|f| f.path == *path))?;
             Some((name.as_str(), package_for(module)))
         })
         .collect();
@@ -180,7 +189,9 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
                 .filter(|v| NODES.contains(&v.as_str()))
                 .filter(|v| {
                     let Some(path) = program.decls.views_in.get(*v) else { return false };
-                    let Some(owner) = program.modules.iter().find(|m| m.files.iter().any(|f| f.path == *path)) else {
+                    let Some(owner) =
+                        program.modules.iter().find(|m| m.files.iter().any(|f| f.path == *path))
+                    else {
                         return false;
                     };
                     owner.name != module.name && !file.ast.imports.iter().any(|i| i.source == owner.name)
@@ -198,6 +209,7 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
                 &scoped
             };
             let mut e = Emitter::new(decls, file);
+            e.scoped_program = scoped_program;
             e.island = island;
             e.island_target = !program.islands.is_empty();
             let mut text = e.file(&package, &packages);
@@ -216,8 +228,22 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
                 let at = at + "\nimport so.oxy.bloom.std.*\n".len();
                 text.insert_str(at, &named.concat());
             }
-            // The module's record shapes go in its first file.
+            // The module's record shapes go in its first file, with the types of other modules they hold
+            // (`Record_VirtualListRowPostUser(item: PostUser)`) imported by name.
             if i == 0 && !records.is_empty() {
+                let named: BTreeSet<String> = records
+                    .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                    .filter_map(|w| type_packages.get(w).map(|p| (w, p)))
+                    .filter(|(_, p)| **p != package && !text.contains(&format!("\nimport {p}.*\n")))
+                    .map(|(w, p)| format!("import {p}.{w}\n"))
+                    .filter(|line| !text.contains(line.as_str()))
+                    .collect();
+                if !named.is_empty()
+                    && let Some(at) = text.find("\nimport so.oxy.bloom.std.*\n")
+                {
+                    let at = at + "\nimport so.oxy.bloom.std.*\n".len();
+                    text.insert_str(at, &named.into_iter().collect::<String>());
+                }
                 text.push('\n');
                 text.push_str(&records);
             }
@@ -303,6 +329,12 @@ struct Emitter<'a> {
     /// The types an implicit member names (`.docked` where a `SidebarForm` goes): one of a module the file does not import
     /// is imported by name (`emit_all`).
     implicit_types: BTreeSet<String>,
+    /// The program names its modules by imports (some file imports one): a file that imports none sees only its own.
+    scoped_program: bool,
+    /// Emitting a closure whose views are a text's runs (`Text(..xs.flatMap { x in … })`): a view it holds or returns is runs, and
+    /// the names it binds to views hold runs (`run_lets`).
+    runs_mode: bool,
+    run_lets: HashSet<String>,
     /// The methods of the view being emitted (its composable's local functions): one named as a
     /// value (`Binding(get: v, set: go)`) is a function reference, `::go`.
     view_methods: HashSet<String>,
@@ -814,7 +846,8 @@ fn universal(name: &str) -> bool {
     name == "onTapGesture"
         || matches!(name, "disabled" | "testID" | "liveRegion" | "accessibilityState" | "onLayout")
         || matches!(category(name), "layout" | "paint")
-        || (category(name) == "motion" && matches!(name, "scrollLinked" | "rotation"))
+        || (category(name) == "motion" && matches!(name, "scrollLinked" | "rotation" | "scale"))
+        || name == "allowsHitTesting"
         // SwiftUI's `.rotationEffect(_:anchor:)`, as written (the native tree's form).
         || name == "rotationEffect"
 }
@@ -968,6 +1001,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "edge") => "Edge",
         ("BottomBar", "style") => "BottomBarStyle",
         ("TopToolbar" | "BottomToolbar", "presentation") => "TopToolbarPresentation",
+        (_, "scale") => "Scale",
         (_, "topToolbarPlacement") => "ChromePlacement",
         (_, "titleReveal") => "TitleReveal",
         (_, "titleLayout") => "TitleLayout",
@@ -1014,6 +1048,9 @@ impl<'a> Emitter<'a> {
             deferred: HashSet::new(),
             return_label: None,
             implicit_types: BTreeSet::new(),
+            scoped_program: false,
+            runs_mode: false,
+            run_lets: HashSet::new(),
             view_methods: HashSet::new(),
             effect_body: None,
             modifier_content: None,
@@ -1315,7 +1352,15 @@ impl<'a> Emitter<'a> {
             f.params.iter().map(|p| crate::param_info(p, true).label.unwrap_or_else(|| "_".into())).collect();
         let name = static_name(&crate::init_name(owner, labels.iter().map(|l| Some(l.as_str()))));
         let ret = if f.ret.is_some() { format!("{owner}?") } else { owner.to_string() };
-        let def = self.file.checked.defs.iter().find(|d| d.name == owner && d.class.is_none()).cloned();
+        // The owner's def: the one with its fields (a file read inside an import cycle can hold another of the same name with none).
+        let def = self
+            .file
+            .checked
+            .defs
+            .iter()
+            .filter(|d| d.name == owner && d.class.is_none())
+            .max_by_key(|d| d.fields().len())
+            .cloned();
         let fields: Vec<bloom_lang::backend::FieldDef> = def.map(|d| d.fields().to_vec()).unwrap_or_default();
         let mut whole = fields.is_empty();
         for stmt in &f.body.stmts {
@@ -1407,10 +1452,9 @@ impl<'a> Emitter<'a> {
     /// declaration. The `val` is smart cast after a null test instead.
     fn smart_casts(&self, name: &str, value: &Expr) -> bool {
         matches!(&value.kind, ExprKind::Name(m) if m == name)
-            && self
-                .local_of(value)
-                .and_then(|l| self.file.checked.locals.get(l))
-                .is_some_and(|l| matches!(l.kind, bloom_lang::backend::LocalKind::Let))
+            && self.local_of(value).and_then(|l| self.file.checked.locals.get(l)).is_some_and(|l| {
+                matches!(l.kind, bloom_lang::backend::LocalKind::Let | bloom_lang::backend::LocalKind::Param)
+            })
     }
 
     /// The local a name resolves to, by the checker.
@@ -1983,6 +2027,10 @@ impl<'a> Emitter<'a> {
             // and state), and, for a view it declares (`CameraPreview`, `QRCodeView`), its modifier and the
             // nodes it draws with.
             out.push_str("import androidx.compose.runtime.*\n");
+            // ColorPresets.bloom names the runtime's presets (`ColorPreset`, the theme's own enum).
+            if self.file.path.file_stem().is_some_and(|s| s == "ColorPresets") {
+                out.push_str("import so.oxy.bloom.ui.ColorPreset\n");
+            }
             if self.file.ast.items.iter().any(|i| matches!(i.kind, ItemKind::View(_))) {
                 out.push_str("import androidx.compose.ui.Modifier\nimport so.oxy.bloom.ui.*\n");
             }
@@ -2001,7 +2049,7 @@ impl<'a> Emitter<'a> {
             .map(|i| package_of_import(package, &i.source))
             .filter(|p| packages.contains(p))
             .collect();
-        let scoped = !imported.is_empty();
+        let scoped = !imported.is_empty() || self.scoped_program;
         for other in packages.iter().filter(|p| p.as_str() != package && package != "so.oxy.bloom.std") {
             if scoped && !imported.contains(other) {
                 continue;
@@ -2243,7 +2291,8 @@ impl<'a> Emitter<'a> {
                     }
                     // A token type written as a value's (`let rowLabel: Font`), unless the file names its own: what the
                     // runtime's token object holds (`Font.body2` is a `TextStyle`, `Space.lg` a `Dp`).
-                    token @ ("Font" | "Space" | "Corner" | "BorderWidth" | "Weight" | "Leading")
+                    token @ ("Font" | "Space" | "Corner" | "BorderWidth" | "Weight" | "Leading"
+                    | "AvatarSize")
                         if args.is_empty() && !self.file.checked.defs.iter().any(|d| d.name == token) =>
                     {
                         return match token {
@@ -2391,7 +2440,28 @@ impl<'a> Emitter<'a> {
                 format!("{vis}val {}: Any = {todo}\n", decl_name(&c.name.name))
             }
             ItemKind::Const(c) => {
-                let ty = c.ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
+                let mut ty = c.ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
+                // An `EnvironmentKey` of a function or a builder (`default: { DeckNoActions() }`, `default: noSplit`): typed by its
+                // default as the checker reads it, so the default is a composable lambda or a plain function, not what Kotlin infers.
+                if ty.is_empty()
+                    && let ExprKind::Call(call) = &c.value.kind
+                    && matches!(&call.callee.kind, ExprKind::Name(n) if n == "EnvironmentKey")
+                    && let Some(d) =
+                        call.args.iter().find(|a| a.label.as_ref().is_some_and(|l| l.name == "default"))
+                    && let Some(Ty::Fn(f)) = self.ty_of(&d.value).cloned()
+                    && let Some(params) =
+                        f.params.iter().map(|p| self.kty(&p.ty)).collect::<Option<Vec<String>>>()
+                {
+                    let params = params.join(", ");
+                    let fn_ty = match &f.ret {
+                        Ty::View(_) => Some(format!("@Composable ({params}) -> Unit")),
+                        Ty::Unit => Some(format!("({params}) -> Unit")),
+                        ret => self.kty(ret).map(|r| format!("({params}) -> {r}")),
+                    };
+                    if let Some(k) = fn_ty {
+                        ty = format!(": EnvironmentKey<{k}>");
+                    }
+                }
                 let value = self.expr(&c.value);
                 let kind = if c.mutable { "var" } else { "val" };
                 format!("{vis}{kind} {}{ty} = {value}\n", decl_name(&c.name.name))
@@ -4266,7 +4336,15 @@ impl<'a> Emitter<'a> {
                     if self.constructs_class(&s.value) {
                         self.class_states.insert(s.name.name.clone());
                     }
-                    let value = self.expr(&s.value);
+                    // A state that holds a view (`@State var kept: View = VStack { main }`): the lambda that draws it.
+                    let value = if matches!(self.ty_of(&s.value), Some(Ty::View(_)))
+                        && !matches!(s.value.kind, ExprKind::Name(_) | ExprKind::Field(..))
+                    {
+                        let drawn = self.view_stmt(&s.value, 2, None);
+                        format!("{{\n{drawn}  }}")
+                    } else {
+                        self.expr(&s.value)
+                    };
                     let ty = match s.ty.as_ref() {
                         Some(t) => format!("<{}>", self.ty(t)),
                         None => self.generic_class_state_ty(&s.value),
@@ -4566,6 +4644,25 @@ impl<'a> Emitter<'a> {
                 value = format!("mainIsolated {{ {value} }}");
             }
             return format!("{}val {} = bloomAsync {{ {value} }}\n", pad(indent), kw(&name.name));
+        }
+        // In a runs closure, a view bound to a name is its runs (`let named = rendered ? Text(a) : Text(a).underline()`).
+        if self.runs_mode
+            && let PatternKind::Bind(name) = &l.pattern.kind
+            && matches!(self.ty_of(&l.value), Some(Ty::View(_)))
+        {
+            let runs = self.element_runs(&l.value);
+            self.run_lets.insert(name.name.clone());
+            return format!("{}val {} = {runs}\n", pad(indent), kw(&name.name));
+        }
+        // `let header = VStack { … }` in a function: a view, held as the composable lambda that draws it.
+        if let PatternKind::Bind(name) = &l.pattern.kind
+            && matches!(self.ty_of(&l.value), Some(Ty::View(_)))
+            && !matches!(l.value.kind, ExprKind::Name(_) | ExprKind::Field(..))
+            && !matches!(&l.value.kind, ExprKind::Call(c) if matches!(self.ty_of(&c.callee), Some(Ty::Fn(f)) if !matches!(f.ret, Ty::View(_))))
+        {
+            let drawn = self.view_stmt(&l.value, indent + 1, None);
+            let p = pad(indent);
+            return format!("{p}val {}: @Composable () -> Unit = {{\n{drawn}{p}}}\n", kw(&name.name));
         }
         if l.ty.is_none() {
             self.annotate_closure = self.closure_param_types(&l.value);
@@ -5067,7 +5164,14 @@ impl<'a> Emitter<'a> {
                         // later `fold(first)` infer the non-null type.
                         PatternKind::Bind(n) => {
                             let v = self.expr(value);
-                            let ty = self.binding_ty(n.span).map(|t| format!(": {t}")).unwrap_or_default();
+                            let bound = self.binding_ty(n.span);
+                            // Its type is the scope's: a class's field written through it (`panel.width = w`) is the object's.
+                            if let Some(t) = &bound
+                                && let Some(scope) = self.locals.last_mut()
+                            {
+                                scope.insert(n.name.clone(), t.clone());
+                            }
+                            let ty = bound.map(|t| format!(": {t}")).unwrap_or_default();
                             format!("{p}val {}{ty} = {v} ?: run {{\n{otherwise}{p}}}\n", kw(&n.name))
                         }
                         _ => format!("{p}{}\n", self.unsupported(pat.span, "this `guard let` pattern")),
@@ -5597,6 +5701,18 @@ impl<'a> Emitter<'a> {
         if let Some(def) = self.def_of(e) {
             return def.class.is_some();
         }
+        // A binding of a class's instance (`for part in panel.parts`, `if let open = …`, `guard let a = …`): its local's type.
+        if let Some(l) = self.local_of(e)
+            && let Some(local) = self.file.checked.locals.get(l)
+        {
+            let ty = match &local.ty {
+                Ty::Option(inner) => inner.as_ref(),
+                t => t,
+            };
+            if let Ty::Adt(id, _) = ty {
+                return self.file.checked.defs.get(*id).is_some_and(|d| d.class.is_some());
+            }
+        }
         self.receiver_type(e).is_some_and(|t| self.decls.classes.contains(t.trim_end_matches('?')))
     }
 
@@ -5699,7 +5815,7 @@ impl<'a> Emitter<'a> {
                     );
                 };
                 if !info.has_payload() {
-                    return (format!("{ty}.{}", kw(&name.name)), String::new());
+                    return (format!("{ty}.{}", case_ident(&name.name)), String::new());
                 }
                 let class = case_class(&name.name);
                 let fields = info.payload(&name.name).map(|f| f.to_vec()).unwrap_or_default();
@@ -5925,6 +6041,20 @@ impl<'a> Emitter<'a> {
                         && let PatternKind::Bind(name) = &l.pattern.kind
                         && matches!(self.ty_of(&l.value), Some(Ty::View(_))) =>
                 {
+                    // Held too, for a use that is not a view of the builder (`compactShell(screen)`): a view held as a value.
+                    let held = match &l.value.kind {
+                        ExprKind::Name(_) | ExprKind::Field(..) => self.expr(&l.value),
+                        _ => {
+                            let drawn = self.view_stmt(&l.value, indent + 1, None);
+                            format!("{{\n{drawn}{}}}", pad(indent))
+                        }
+                    };
+                    let _ = writeln!(
+                        out,
+                        "{}val {}: @Composable () -> Unit = {held}",
+                        pad(indent),
+                        kw(&name.name)
+                    );
                     self.view_lets.insert(name.name.clone(), l.value.clone());
                 }
                 StmtKind::Expr(e) => out.push_str(&self.view_stmt(e, indent, modifier)),
@@ -6066,7 +6196,8 @@ impl<'a> Emitter<'a> {
         };
         // A `ViewModifier`'s `content` takes its modifiers as its own (`content_expr`).
         if mods.is_empty()
-            || (!drawn_by_call && self.modifier_content.as_deref().map(|c| format!("{c}()")) == Some(n.clone()))
+            || (!drawn_by_call
+                && self.modifier_content.as_deref().map(|c| format!("{c}()")) == Some(n.clone()))
             || !matches!(self.ty_of(at), Some(Ty::View(_)))
         {
             return None;
@@ -6085,6 +6216,8 @@ impl<'a> Emitter<'a> {
         for (name, call) in mods.iter().rev() {
             match *name {
                 "bottomToolbar" if self.island.is_none() => screen_mods.push((name, call)),
+                // Held at its scroll's edge on the web; drawn in place on Android, as a node's `.sticky` is.
+                "sticky" => {}
                 "hidden" => {
                     hidden_chain =
                         Some(call.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value)));
@@ -6122,7 +6255,8 @@ impl<'a> Emitter<'a> {
                 layout.concat()
             )
         };
-        let drawn = if screen_mods.is_empty() { drawn } else { self.screen_chrome("", &screen_mods, drawn, indent) };
+        let drawn =
+            if screen_mods.is_empty() { drawn } else { self.screen_chrome("", &screen_mods, drawn, indent) };
         Some(drawn + &presentations)
     }
 
@@ -6246,7 +6380,9 @@ impl<'a> Emitter<'a> {
                     format!("{p}{}\n", self.expr(e))
                 }
                 // A view a value holds (`slide.content`): drawn by calling it.
-                None if matches!(e.kind, ExprKind::Field(..)) && matches!(self.ty_of(e), Some(Ty::View(_))) => {
+                None if matches!(e.kind, ExprKind::Field(..))
+                    && matches!(self.ty_of(e), Some(Ty::View(_))) =>
+                {
                     format!("{p}{}()\n", self.expr(e))
                 }
                 // `header ?? VStack {}`: the view held while there is one, else the other.
@@ -6823,6 +6959,9 @@ impl<'a> Emitter<'a> {
                 // Native has no sticky position and draws the view in place (the language's
                 // `sticky`), and so does Compose; a scroll's own sticky rows are `.stickyIndices()`.
                 "sticky" => {}
+                // `.panelGap(g)`: the room the web's pinned panel frames keep inside it (`--bl-panel-gap`); Android's shell draws
+                // its own panes' room (`AiChatShell`'s `paneGap`).
+                "panelGap" => {}
                 // What a screen reader says for the view and a UI test finds it by (React Native's
                 // `accessibilityLabel` and `testID`).
                 // A node whose runtime takes its own `label` (`EmptyState`'s) keeps it as its argument.
@@ -6878,7 +7017,12 @@ impl<'a> Emitter<'a> {
                 // `.when(on) { v in v.padding(4) }`: the variant's layout while `on` holds (its paint
                 // is reported; a platform's variant is settled by `unwind`).
                 "when" => {
-                    if let Some(m) = self.bool_variant(chain.name, call, &mut hidden_chain, base_paint.then_some(&mut variant_paints)) {
+                    if let Some(m) = self.bool_variant(
+                        chain.name,
+                        call,
+                        &mut hidden_chain,
+                        base_paint.then_some(&mut variant_paints),
+                    ) {
                         layout.push(m);
                     }
                 }
@@ -7451,7 +7595,11 @@ impl<'a> Emitter<'a> {
     /// view, and its own toolbars and `.titleAlign`); `.topToolbar(false)` draws none.
     /// A `TopToolbar(…)` chain's arguments for the runtime's `TopToolbar`, and the scroll edge and presentation it asks of
     /// the screen around it.
-    fn top_toolbar_args(&mut self, h: &Chain, indent: usize) -> (Vec<String>, Option<String>, Option<String>) {
+    fn top_toolbar_args(
+        &mut self,
+        h: &Chain,
+        indent: usize,
+    ) -> (Vec<String>, Option<String>, Option<String>) {
         let mut args: Vec<String> = Vec::new();
         let mut edge_mode: Option<String> = None;
         let mut top_toolbar_style: Option<String> = None;
@@ -7491,11 +7639,7 @@ impl<'a> Emitter<'a> {
                 "onBack" => {
                     let action = match c.trailing.as_deref() {
                         Some(cl) => self.closure(cl),
-                        None => c
-                            .args
-                            .first()
-                            .map(|a| self.expr(&a.value))
-                            .unwrap_or_default(),
+                        None => c.args.first().map(|a| self.expr(&a.value)).unwrap_or_default(),
                     };
                     args.push(format!("onBack = {action}"));
                 }
@@ -7562,9 +7706,10 @@ impl<'a> Emitter<'a> {
                 }
                 // The floating Android row has an inline title. A large title
                 // needs a collapsing layout this renderer does not provide.
-                "titleDisplay" if c.args.first().is_some_and(|a|
-                    matches!(&a.value.kind, ExprKind::ImplicitMember(m) if m.name == "inline")
-                ) => {}
+                "titleDisplay"
+                    if c.args.first().is_some_and(
+                        |a| matches!(&a.value.kind, ExprKind::ImplicitMember(m) if m.name == "inline"),
+                    ) => {}
                 "presentation" => {
                     if let Some(a) = c.args.first() {
                         let v = self.token_or_expr("TopToolbar", "presentation", &a.value);
@@ -7578,7 +7723,8 @@ impl<'a> Emitter<'a> {
                 "inPage" => {}
                 // A bar drawn in the page pads by nothing on Android (the screen's chrome owns the status bar), as
                 // `.safeArea(false)` asks.
-                "safeArea" if matches!(c.args.first().map(|a| &a.value.kind), Some(ExprKind::Bool(false))) => {}
+                "safeArea"
+                    if matches!(c.args.first().map(|a| &a.value.kind), Some(ExprKind::Bool(false))) => {}
                 "testID" => bar_mods.push_str(&self.layout_modifier("TopToolbar", "testID", c)),
                 other => {
                     self.unsupported(
@@ -8113,6 +8259,17 @@ impl<'a> Emitter<'a> {
     }
 
     fn layout_modifier(&mut self, node: &str, name: &str, call: &Call) -> String {
+        // `.allowsHitTesting(false)`; `.children` is the view's presses and its children's, as `true`.
+        if name == "allowsHitTesting" {
+            let v = match call.args.first().map(|a| &a.value) {
+                None => "true".to_string(),
+                Some(Expr { kind: ExprKind::ImplicitMember(m), .. }) if m.name == "children" => {
+                    "true".to_string()
+                }
+                Some(e) => self.expr(e),
+            };
+            return format!(".bloomAllowsHitTesting({v})");
+        }
         // `.disabled(busy)`: no input, at Bloom's disabled opacity (`DISABLED_OPACITY`).
         if name == "disabled" {
             let v = call.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value));
@@ -8324,6 +8481,7 @@ impl<'a> Emitter<'a> {
                     ("padding" | "margin", _) => "spacing",
                     ("background", _) => "background",
                     ("rotation", _) => "rotation",
+                    ("scale", _) => "scale",
                     ("liveRegion", _) => "liveRegion",
                     ("alignSelf", _) => "alignSelf",
                     _ => "value",
@@ -8567,9 +8725,11 @@ impl<'a> Emitter<'a> {
             .iter()
             .filter(|(name, _)| *name == "keyframes")
             .filter_map(|(_, call)| match call.args.as_slice() {
-                [track, trigger] => {
-                    Some(format!("BloomKeyframes({}, {})", self.expr(&track.value), self.expr(&trigger.value)))
-                }
+                [track, trigger] => Some(format!(
+                    "BloomKeyframes({}, {})",
+                    self.expr(&track.value),
+                    self.expr(&trigger.value)
+                )),
                 _ => {
                     self.unsupported(call.callee.span, "a `.keyframes` that is not a track and its trigger");
                     None
@@ -8758,9 +8918,11 @@ impl<'a> Emitter<'a> {
                         let v = match name {
                             "sidebar" | "mobileSidebar" | "rail" => self.view_arg(value, indent),
                             // A token's length, or points (`collapsedSidebarWidth: gemiesSidebarWidth(true)`).
-                            "sidebarWidth" | "collapsedSidebarWidth" | "railWidth" | "pageMaxWidth" | "paneGap" => {
-                                self.length_arg(value)
-                            }
+                            "sidebarWidth"
+                            | "collapsedSidebarWidth"
+                            | "railWidth"
+                            | "pageMaxWidth"
+                            | "paneGap" => self.length_arg(value),
                             "sidebarCollapsed" | "navOpen" => self.expr(value),
                             "labels" => {
                                 if let ExprKind::Record(labels) = &value.kind {
@@ -8825,7 +8987,9 @@ impl<'a> Emitter<'a> {
                 // `Divider(Text("or"))`, `Admonition(Text("…"))`: a plain text is the node's own
                 // label (drawn in its type, as the TypeScript runtime's `dividerLabel` reads it);
                 // any other view is drawn as it is.
-                ("Admonition", None) if button_views > 1 && matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
+                ("Admonition", None)
+                    if button_views > 1 && matches!(self.ty_of(&a.value), Some(Ty::View(_))) =>
+                {
                     positional += 1;
                     children.push(&a.value);
                     continue;
@@ -9889,7 +10053,8 @@ impl<'a> Emitter<'a> {
                     // `.action(searching ? none : Button(…))`: the view while there is one.
                     let view = match &a.value.kind {
                         ExprKind::Ternary(c, then, otherwise)
-                            if matches!(then.kind, ExprKind::None) || matches!(otherwise.kind, ExprKind::None) =>
+                            if matches!(then.kind, ExprKind::None)
+                                || matches!(otherwise.kind, ExprKind::None) =>
                         {
                             let cond = self.expr(c);
                             // A branch's view is a composable lambda, not the `if`'s block.
@@ -9946,6 +10111,8 @@ impl<'a> Emitter<'a> {
                 ("SettingsSelect", "width", _) => continue,
                 // A button's press is its own on Compose already: a `clickable` inside a pressable row consumes the tap.
                 ("Button", "stopPropagation", _) => continue,
+                // A character's motion and live badge are the agent's avatar's; a picture's avatar draws the still one, as the DOM's does.
+                ("Avatar", "live" | "liveBadge", _) => continue,
                 // Without a cap an auto-growing editor measures all its lines.
                 ("TextEditor", "autoResize", None) => "Long.MAX_VALUE".to_string(),
                 ("Search", "collapsible", None) => "true".to_string(),
@@ -10177,7 +10344,7 @@ impl<'a> Emitter<'a> {
                     self.view_arg(&a.value, indent)
                 }
                 // `.onEndReached(load, 2)`: the action, and how many viewports before the end.
-                ("VirtualList", "onEndReached", _) => {
+                ("VirtualList" | "ScrollView", "onEndReached", _) => {
                     let action = match m.trailing.as_deref() {
                         Some(c) => self.closure(c),
                         None => arg.map(|a| self.expr(&a.value)).unwrap_or_default(),
@@ -10309,6 +10476,23 @@ impl<'a> Emitter<'a> {
         if let Some(m) = modifier {
             args.push(format!("modifier = {m}"));
         }
+        // An option given twice (`VStack(alignment: .center) { … }.alignment(.center)`): the later one, as a modifier set again on the DOM.
+        let named = |a: &String| {
+            let (head, _) = a.split_once(" = ")?;
+            head.chars().all(|c| c.is_alphanumeric() || c == '_').then(|| head.to_string())
+        };
+        let mut seen = HashSet::new();
+        let mut kept: Vec<String> = Vec::new();
+        for a in args.into_iter().rev() {
+            if let Some(n) = named(&a)
+                && !seen.insert(n)
+            {
+                continue;
+            }
+            kept.push(a);
+        }
+        kept.reverse();
+        let mut args = kept;
         // Children: a trailing builder, or a Button's action.
         let trailing = call.trailing.as_deref();
         match (node, trailing) {
@@ -10675,7 +10859,9 @@ impl<'a> Emitter<'a> {
     fn view_arg(&mut self, e: &Expr, indent: usize) -> String {
         let p = pad(indent);
         // `.headerContent(header ?? VStack {})`: one content that draws the view held, else the other.
-        if matches!(&e.kind, ExprKind::Binary(BinaryOp::Default, ..)) && matches!(self.ty_of(e), Some(Ty::View(_))) {
+        if matches!(&e.kind, ExprKind::Binary(BinaryOp::Default, ..))
+            && matches!(self.ty_of(e), Some(Ty::View(_)))
+        {
             let drawn = self.view_stmt(e, indent + 1, None);
             return format!("{{\n{drawn}{p}}}");
         }
@@ -10698,6 +10884,30 @@ impl<'a> Emitter<'a> {
                 format!("{{ {} }}", self.expr(e))
             }
             None => self.expr(e),
+        }
+    }
+
+    /// A view as a value (a view prop's, `(@Composable () -> Unit)?`): none, a branch of a condition each its own, a held view with
+    /// its fallback (`held ?: { … }`), a view built in place as the lambda that draws it, or a value that holds one.
+    fn view_value(&mut self, e: &Expr) -> String {
+        match &e.kind {
+            ExprKind::None => "null".to_string(),
+            ExprKind::Paren(inner) => self.view_value(inner),
+            ExprKind::Ternary(c, a, b) => {
+                let c = self.expr(c);
+                let (a, b) = (self.view_value(a), self.view_value(b));
+                format!("(if ({c}) {a} else {b})")
+            }
+            ExprKind::Binary(BinaryOp::Default, held, other) => {
+                let held = self.expr(held);
+                let other = self.view_value(other);
+                format!("({held} ?: {other})")
+            }
+            ExprKind::Name(_) | ExprKind::Field(..) => self.expr(e),
+            _ => {
+                let drawn = self.view_stmt(e, 1, None);
+                format!("(@Composable {{\n{drawn}}})")
+            }
         }
     }
 
@@ -10786,6 +10996,10 @@ impl<'a> Emitter<'a> {
     }
 
     fn call_args(&mut self, callee: &str, call: &Call) -> Vec<String> {
+        // A struct two modules declare: which one is this file's the table cannot tell, so each argument goes by its label.
+        if self.decls.shared_struct_names.contains(callee) && call.args.iter().all(|a| a.label.is_some()) {
+            return self.args_by(None, call);
+        }
         let params: Option<Vec<ParamInfo>> = self
             .decls
             .funcs
@@ -10847,7 +11061,18 @@ impl<'a> Emitter<'a> {
             let built_view = !a.spread
                 && matches!(a.value.kind, ExprKind::Call(_))
                 && matches!(self.ty_of(&a.value), Some(Ty::View(_)));
-            let value = if built_view {
+            // A view chosen by a condition or held with a fallback (`context ?? RightBar(…)`, `signedIn ? none : banner`) for a
+            // view prop: each branch the lambda that draws it, or none.
+            let chosen_view = !a.spread
+                && matches!(target, Some(Ty::View(_)))
+                    | matches!(target, Some(Ty::Option(inner)) if matches!(inner.as_ref(), Ty::View(_)))
+                && matches!(
+                    a.value.kind,
+                    ExprKind::Ternary(..) | ExprKind::Binary(BinaryOp::Default, ..) | ExprKind::Paren(_)
+                );
+            let value = if chosen_view {
+                self.view_value(&a.value)
+            } else if built_view {
                 let inner = self.view_stmt(&a.value, 1, None);
                 format!("{{\n{inner}}}")
             } else {
@@ -11003,6 +11228,62 @@ impl<'a> Emitter<'a> {
         Some(format!("{p}for ({param} in {list}) {{\n{body}{p}}}\n"))
     }
 
+    /// `InlineMarkdown(source)` as runs (`inlineMarkdownRuns`): the spans of the source, with its `.streaming` and `.onLinkPress`.
+    fn inline_markdown_runs(&mut self, e: &Expr) -> Option<String> {
+        let chain = unwind(e).filter(|c| c.name == "InlineMarkdown")?;
+        let source = chain.call.args.first()?;
+        // `Text(InlineMarkdown(reply))`: the spans of the source are the runs of this text.
+        let mut options = Vec::new();
+        for (name, call) in &chain.mods {
+            match *name {
+                "streaming" => options.push(format!(
+                    "streaming = {}",
+                    call.args.first().map_or_else(|| "true".to_string(), |x| self.expr(&x.value))
+                )),
+                "onLinkPress" => {
+                    let action = match (call.trailing.as_deref(), call.args.first().map(|x| &x.value.kind)) {
+                        (Some(c), _) => self.closure(c),
+                        (None, Some(ExprKind::Name(n))) if self.decls.funcs.contains_key(n.as_str()) => {
+                            format!("::{}", kw(n))
+                        }
+                        (None, _) => call.args.first().map(|x| self.expr(&x.value)).unwrap_or_default(),
+                    };
+                    options.push(format!("onLinkPress = {action}"));
+                }
+                other => {
+                    self.unsupported(call.callee.span, format!("InlineMarkdown's `.{other}`"));
+                }
+            }
+        }
+        let source = self.expr(&source.value);
+        let options: String = options.iter().map(|o| format!(", {o}")).collect();
+        Some(format!("inlineMarkdownRuns({source}{options})"))
+    }
+
+    /// The runs one element of a spread gives (`..runs.map { r in … }`): a condition's branch each its own, inline Markdown its
+    /// spans, a hover card's text its run (a pointer's preview, which a touch screen has not), any other one run.
+    fn element_runs(&mut self, e: &Expr) -> String {
+        match &e.kind {
+            ExprKind::Paren(inner) => self.element_runs(inner),
+            ExprKind::Ternary(c, a, b) => {
+                let c = self.expr(c);
+                let (a, b) = (self.element_runs(a), self.element_runs(b));
+                format!("(if ({c}) {a} else {b})")
+            }
+            ExprKind::Call(call)
+                if matches!(&call.callee.kind, ExprKind::Name(n) if n == "ProfileHoverCard")
+                    && let Some(c) = call.trailing.as_deref()
+                    && let [Stmt { kind: StmtKind::Expr(inner), .. }] = c.body.as_slice() =>
+            {
+                self.element_runs(inner)
+            }
+            _ => match self.inline_markdown_runs(e) {
+                Some(runs) => runs,
+                None => format!("listOf({})", self.text_run(e)),
+            },
+        }
+    }
+
     /// A `Text`'s runs as the runtime's `List<TextRun>`: each argument a run, a spread
     /// (`..xs.map { x in … }`) its runs in place.
     fn text_runs(&mut self, args: &[Arg]) -> String {
@@ -11023,46 +11304,30 @@ impl<'a> Emitter<'a> {
                 {
                     let list = self.expr(base);
                     let param = c.params.first().map_or_else(|| "it".to_string(), |p| kw(&p.name.name));
-                    let run = self.text_run(body);
-                    let _ = write!(out, " addAll({list}.map {{ {param} -> {run} }});");
+                    // One run an element, or several where an element's runs are inline Markdown (or a hover card's text).
+                    if spreads_runs(body) {
+                        let runs = self.element_runs(body);
+                        let _ = write!(out, " addAll({list}.flatMap {{ {param} -> {runs} }});");
+                    } else {
+                        let run = self.text_run(body);
+                        let _ = write!(out, " addAll({list}.map {{ {param} -> {run} }});");
+                    }
+                } else if let ExprKind::Call(call) = &a.value.kind
+                    && let ExprKind::Field(_, method) = &call.callee.kind
+                    && method.name == "flatMap"
+                {
+                    // `..xs.flatMap { x in …; return [Text(" · "), named] }`: the closure's views are runs.
+                    let outer =
+                        (std::mem::replace(&mut self.runs_mode, true), std::mem::take(&mut self.run_lets));
+                    let list = self.expr(&a.value);
+                    (self.runs_mode, self.run_lets) = outer;
+                    let _ = write!(out, " addAll({list});");
                 } else {
                     let list = self.expr(&a.value);
                     let _ = write!(out, " addAll({list});");
                 }
-            } else if let Some(chain) = unwind(&a.value).filter(|c| c.name == "InlineMarkdown")
-                && let Some(source) = chain.call.args.first()
-            {
-                // `Text(InlineMarkdown(reply))`: the spans of the source are the runs of this text.
-                let mut options = Vec::new();
-                for (name, call) in &chain.mods {
-                    match *name {
-                        "streaming" => options.push(format!(
-                            "streaming = {}",
-                            call.args.first().map_or_else(|| "true".to_string(), |x| self.expr(&x.value))
-                        )),
-                        "onLinkPress" => {
-                            let action =
-                                match (call.trailing.as_deref(), call.args.first().map(|x| &x.value.kind)) {
-                                    (Some(c), _) => self.closure(c),
-                                    (None, Some(ExprKind::Name(n)))
-                                        if self.decls.funcs.contains_key(n.as_str()) =>
-                                    {
-                                        format!("::{}", kw(n))
-                                    }
-                                    (None, _) => {
-                                        call.args.first().map(|x| self.expr(&x.value)).unwrap_or_default()
-                                    }
-                                };
-                            options.push(format!("onLinkPress = {action}"));
-                        }
-                        other => {
-                            self.unsupported(call.callee.span, format!("InlineMarkdown's `.{other}`"));
-                        }
-                    }
-                }
-                let source = self.expr(&source.value);
-                let options: String = options.iter().map(|o| format!(", {o}")).collect();
-                let _ = write!(out, " addAll(inlineMarkdownRuns({source}{options}));");
+            } else if let Some(runs) = self.inline_markdown_runs(&a.value) {
+                let _ = write!(out, " addAll({runs});");
             } else {
                 let run = self.text_run(&a.value);
                 let _ = write!(out, " add({run});");
@@ -11331,7 +11596,12 @@ impl<'a> Emitter<'a> {
             t => t,
         }) && set.token
         {
-            let class = if set.name == "colorRole" { "ColorRole".to_string() } else { token_set_class(&set.name) };
+            // An avatar's size as a value (`let size: AvatarSize`) is its diameter, as an app's own token is (`Dp`).
+            if set.name == "avatarSize" {
+                return format!("AvatarSize.{}.dp", token_name(&name.name));
+            }
+            let class =
+                if set.name == "colorRole" { "ColorRole".to_string() } else { token_set_class(&set.name) };
             return format!("{class}.{}", token_name(&name.name));
         }
         let ty = self.ty_of(e).map(|t| self.bloom_name(t)).or_else(|| self.type_at(e.span).map(String::from));
@@ -11340,6 +11610,7 @@ impl<'a> Emitter<'a> {
                 self.implicit_types.insert(ty.clone());
             }) {
                 Some(info) if info.has_payload() => format!("{ty}.{}", case_class(&name.name)),
+                Some(_) => format!("{ty}.{}", case_ident(&name.name)),
                 _ => format!("{ty}.{}", kw(&name.name)),
             },
             None => self.unsupported(e.span, format!("`.{}` (its type is unknown here)", name.name)),
@@ -11349,6 +11620,21 @@ impl<'a> Emitter<'a> {
     fn expr(&mut self, e: &Expr) -> String {
         if let Some(bound) = self.chained.get(&e.id) {
             return bound.clone();
+        }
+        // A list of a text's views in a runs closure (`[Text(" · "), named]`): their runs, one after the other.
+        if self.runs_mode
+            && let ExprKind::List(items) = &e.kind
+            && !items.is_empty()
+            && items.iter().all(|i| matches!(self.ty_of(i), Some(Ty::View(_))))
+        {
+            let parts: Vec<String> = items
+                .iter()
+                .map(|i| match &i.kind {
+                    ExprKind::Name(n) if self.run_lets.contains(n) => kw(n),
+                    _ => self.element_runs(i),
+                })
+                .collect();
+            return format!("({})", parts.join(" + "));
         }
         if !self.dropped_refs.is_empty() && self.reads_dropped_ref(e) {
             return "TODO()".into();
@@ -12973,7 +13259,8 @@ impl Coll {
 /// parentheses, which `to` would otherwise take only the first part of. (A ternary is written in its own.)
 /// `text` parenthesised when an operator looser than an infix call (`to`) is in it: `?:`, a comparison, the logic, a cast.
 fn loose_text(text: &str) -> String {
-    const LOOSE: &[&str] = &[" ?: ", " && ", " || ", " == ", " != ", " < ", " > ", " <= ", " >= ", " as ", " is ", " in "];
+    const LOOSE: &[&str] =
+        &[" ?: ", " && ", " || ", " == ", " != ", " < ", " > ", " <= ", " >= ", " as ", " is ", " in "];
     if LOOSE.iter().any(|op| text.contains(op)) { format!("({text})") } else { text.to_string() }
 }
 
@@ -13288,6 +13575,18 @@ fn capitalize(name: &str) -> String {
 
 /// A branch of an `if` expression that is a lambda (`{ go("/a") }`), in parentheses: a bare `{ … }`
 /// after `if (c)` is the branch's block, whose value is its last expression, not the function.
+/// Whether a spread element gives several runs (`InlineMarkdown(…)`, a `ProfileHoverCard`'s text, in any branch of a condition).
+fn spreads_runs(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Paren(inner) => spreads_runs(inner),
+        ExprKind::Ternary(_, a, b) => spreads_runs(a) || spreads_runs(b),
+        ExprKind::Call(call) if matches!(&call.callee.kind, ExprKind::Name(n) if n == "ProfileHoverCard") => {
+            true
+        }
+        _ => unwind(e).is_some_and(|c| c.name == "InlineMarkdown"),
+    }
+}
+
 fn lambda_value(text: String) -> String {
     if text.starts_with('{') { format!("({text})") } else { text }
 }

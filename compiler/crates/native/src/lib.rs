@@ -209,6 +209,8 @@ pub struct Decls {
     pub declared_in: BTreeMap<String, PathBuf>,
     /// The file that declares each view (`struct Search: View`): whose module a file must see to call it.
     pub views_in: BTreeMap<String, PathBuf>,
+    /// The struct names two modules both declare (Mention's `ProfileLink` and OxyCore's): a call names each argument.
+    pub shared_struct_names: BTreeSet<String>,
     /// Each type's protocols: its declaration's and its extensions'.
     pub conforms: BTreeMap<String, Vec<String>>,
     /// Each protocol's requirements' names, with its inherited protocols' (an implementation
@@ -386,6 +388,9 @@ impl Decls {
                             closure: is_closure_type(&f.ty),
                         })
                         .collect();
+                    if self.structs.contains_key(&s.name.name) {
+                        self.shared_struct_names.insert(s.name.name.clone());
+                    }
                     self.structs.insert(s.name.name.clone(), fields);
                     self.declared.insert(s.name.name.clone());
                     if let Some(surface) = &s.surface {

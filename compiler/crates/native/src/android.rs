@@ -307,6 +307,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/AnimationModifiers.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/AnimationModifiers.kt"),
     ),
+    // Navigation.bloom's `HistoryEntry` and `NavigationHistory` coders, over the runtime's types, for a program that codes JSON.
+    (
+        "JSON",
+        "so/oxy/bloom/std/NavigationCodecs.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/NavigationCodecs.kt"),
+    ),
     (
         "HTTP",
         "so/oxy/bloom/std/HttpExterns.kt",

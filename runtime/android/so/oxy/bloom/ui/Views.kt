@@ -422,6 +422,10 @@ fun ScrollView(
   restorationKey: String? = null,
   // `.refreshable { await reload() }` (SwiftUI's): a pull past the top runs it ([PullToRefresh]), refreshing until it returns.
   refreshable: (suspend () -> Unit)? = null,
+  // `.onEndReached(load, threshold)`: once the end is within `endThreshold` viewports of what shows, once for each length of the
+  // content (a list's `onEndReachedThreshold`, as [VirtualList]'s).
+  onEndReached: (() -> Unit)? = null,
+  endThreshold: Double = 0.5,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   if (refreshable != null) {
@@ -434,7 +438,7 @@ fun ScrollView(
         try { action() } finally { refreshing = false }
       }
     }, modifier) {
-      ScrollView(Modifier, insetEdge, inset, insetSpacing, contentModifier, contentSpacing, contentAlignment, contentGrows, restorationKey, null, content)
+      ScrollView(Modifier, insetEdge, inset, insetSpacing, contentModifier, contentSpacing, contentAlignment, contentGrows, restorationKey, null, onEndReached, endThreshold, content)
     }
     return
   }
@@ -447,6 +451,19 @@ fun ScrollView(
   // The screen's chrome (the floating top toolbar and bar) keeps its room at either end of the scroll.
   val chrome = LocalChromeInsets.current
   val scrolled = rememberSaveable(key = restorationKey, saver = ScrollState.Saver) { ScrollState(0) }
+  if (onEndReached != null) {
+    val reach by rememberUpdatedState(onEndReached)
+    LaunchedEffect(scrolled) {
+      var askedAt = -1
+      androidx.compose.runtime.snapshotFlow { Triple(scrolled.value, scrolled.maxValue, scrolled.viewportSize) }.collect { (at, max, viewport) ->
+        if (max == Int.MAX_VALUE || max <= 0 || viewport <= 0) return@collect
+        if (max - at <= endThreshold * viewport && askedAt != max) {
+          askedAt = max
+          reach()
+        }
+      }
+    }
+  }
   // The screen's top toolbar reads the page's scroll (its `.scrollEdge`): the first scroll claims it.
   val offset = remember(scrolled) { ScrollOffset { scrolled.value.toFloat() } }
   SpeakForScreen(offset, null)
@@ -524,7 +541,43 @@ fun ScrollView(
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun <T : Identifiable> VirtualList(
+fun <T> VirtualList(
+  items: List<T>,
+  modifier: Modifier = Modifier,
+  headerContent: (@Composable () -> Unit)? = null,
+  footerContent: (@Composable () -> Unit)? = null,
+  emptyState: (@Composable () -> Unit)? = null,
+  onEndReached: (() -> Unit)? = null,
+  endThreshold: Double = 0.5,
+  stickyIndices: List<Long>? = null,
+  refreshing: Boolean = false,
+  onRefresh: (() -> Unit)? = null,
+  paging: Boolean = false,
+  position: so.oxy.bloom.std.Binding<String?>? = null,
+  restorationKey: String? = null,
+  // `.itemKey { item, index in … }`: each row's key (FlashList's `keyExtractor`), for items that are not `Identifiable`; an
+  // `Identifiable` item's is its `id`.
+  itemKey: ((T, Long) -> String)? = null,
+  // `.itemType { item, index in … }`: the kind of each row, the rows of one kind reusing one another's composition (FlashList's
+  // `getItemType`, Compose's `contentType`).
+  itemType: ((T, Long) -> Any?)? = null,
+  row: @Composable (VirtualListRow<T>) -> Unit,
+) {
+  val keyed = remember(items, itemKey) {
+    items.mapIndexed { i, item -> KeyedRow(item, itemKey?.invoke(item, i.toLong()) ?: (item as? Identifiable)?.id ?: i.toString()) }
+  }
+  val kind: ((Int, KeyedRow<T>) -> Any?)? = itemType?.let { type -> { i, r -> type(r.value, i.toLong()) } }
+  IdentifiedVirtualList(
+    keyed, modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, refreshing, onRefresh,
+    paging, position, restorationKey, kind,
+  ) { r -> row(VirtualListRow(r.item.value, r.index)) }
+}
+
+/** A row of a [VirtualList] under its key. */
+class KeyedRow<T>(val value: T, override val id: String) : Identifiable
+
+@Composable
+private fun <T : Identifiable> IdentifiedVirtualList(
   items: List<T>,
   modifier: Modifier = Modifier,
   headerContent: (@Composable () -> Unit)? = null,
@@ -539,6 +592,7 @@ fun <T : Identifiable> VirtualList(
   position: so.oxy.bloom.std.Binding<String?>? = null,
   // `.restorationKey("rows")`: the list's first visible row and its offset are kept under this key, as for [ScrollArea].
   restorationKey: String? = null,
+  contentType: ((Int, T) -> Any?)? = null,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
   if (paging) {
@@ -547,7 +601,7 @@ fun <T : Identifiable> VirtualList(
   }
   if (onRefresh != null) {
     PullToRefresh(refreshing, onRefresh, modifier) {
-      VirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position = position, restorationKey = restorationKey, row = row)
+      IdentifiedVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position = position, restorationKey = restorationKey, contentType = contentType, row = row)
     }
     return
   }
@@ -556,7 +610,7 @@ fun <T : Identifiable> VirtualList(
   // then, drawn as a column in the page's own scroll, with the chrome's room the page keeps.
   androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
     if (constraints.hasBoundedHeight) {
-      LazyVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position, restorationKey, row)
+      LazyVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position, restorationKey, contentType, row)
     } else {
       InlineVirtualList(items, headerContent, footerContent, emptyState, onEndReached, row)
     }
@@ -601,6 +655,7 @@ private fun <T : Identifiable> LazyVirtualList(
   stickyIndices: List<Long>?,
   position: so.oxy.bloom.std.Binding<String?>?,
   restorationKey: String?,
+  contentType: ((Int, T) -> Any?)?,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
   val prepareSidebar = LocalSidebarPreparation.current
@@ -690,7 +745,7 @@ private fun <T : Identifiable> LazyVirtualList(
     for (at in sticky + items.size) {
       if (at > from) {
         val start = from
-        itemsIndexed(items.subList(from, at), key = { _, item -> item.id }, contentType = { _, _ -> 0 }) { i, item ->
+        itemsIndexed(items.subList(from, at), key = { _, item -> item.id }, contentType = { i, item -> contentType?.invoke(start + i, item) ?: 0 }) { i, item ->
           row(VirtualListRow(item, (start + i).toLong()))
         }
       }

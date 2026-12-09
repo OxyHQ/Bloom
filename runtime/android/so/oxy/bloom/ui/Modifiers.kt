@@ -547,6 +547,27 @@ fun Modifier.bloomOnLayout(handler: (LayoutChangeEvent) -> Unit): Modifier = com
   }
 }
 
+/**
+ * `.scale(.swell)`, `.scale(factor)`: the view drawn that many times its size about its centre, its layout the unscaled one's, as the
+ * DOM's CSS `scale` and SwiftUI's `scaleEffect`.
+ */
+fun Modifier.bloomScale(value: Double): Modifier = graphicsLayer {
+  scaleX = value.toFloat()
+  scaleY = value.toFloat()
+}
+
+/**
+ * `.allowsHitTesting(false)`: no press reaches the view or what it holds (the DOM's `pointer-events: none`); `true` and `.children`
+ * (the view's own presses and its children's) are Compose's default.
+ */
+fun Modifier.bloomAllowsHitTesting(value: Any? = true): Modifier =
+  if (value != false) this
+  else pointerInput(Unit) {
+    awaitPointerEventScope {
+      while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() }
+    }
+  }
+
 /** Keep decorative content visible while omitting it from the accessibility tree. */
 fun Modifier.bloomAccessibilityHidden(hidden: Boolean): Modifier =
   if (hidden) clearAndSetSemantics { hideFromAccessibility() } else this

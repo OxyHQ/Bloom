@@ -225,8 +225,9 @@ fun Loading(
 
 /** `SpinnerIcon()`: the spinner's glyph alone, [size] square (26 by default), in [tint] or the text's colour. */
 @Composable
-fun SpinnerIcon(modifier: Modifier = Modifier, size: Dp = 26.dp, tint: Color? = null) {
-  BloomSpinner(size, tint ?: LocalForeground.current ?: Colors.foreground, modifier)
+fun SpinnerIcon(modifier: Modifier = Modifier, size: Dp = 26.dp, tint: Color? = null, foreground: Color? = null) {
+  // `.foregroundStyle(c)`: the spinner's ink, as an icon's.
+  BloomSpinner(size, foreground ?: tint ?: LocalForeground.current ?: Colors.foreground, modifier)
 }
 
 /** A busy button's spinner at its size's glyph (14, 18, 20, 20 and 24 at `xl`): the DOM's `--bl-btn-spinner`. */

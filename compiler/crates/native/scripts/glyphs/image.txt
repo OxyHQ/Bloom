@@ -1,0 +1,1 @@
+Oxy's account center: a picture (ChangeAvatarScreen, FileManagementScreen, OxyFiles).

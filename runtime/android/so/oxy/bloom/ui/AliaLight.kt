@@ -244,7 +244,9 @@ internal fun edgePoint(turn: Float, width: Float, height: Float, radius: Float, 
  * default, is a pill: half the view's height). It travels while [paused] is false and the system's animations are on;
  * otherwise it rests. It is drawn over the view, round and into its edge, and takes no touch.
  */
-fun Modifier.bloomAliaLight(corner: Dp = Corner.full, paused: Boolean = false): Modifier {
+fun Modifier.bloomAliaLight(corner: Dp? = Corner.full, paused: Boolean = false): Modifier {
+  // `.aliaLight(on ? .full : none)`: a corner written as `none` draws no light, as on the DOM.
+  if (corner == null) return this
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return this
   return composed {
     val dark = LocalDark.current
