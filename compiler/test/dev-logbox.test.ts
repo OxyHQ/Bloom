@@ -81,6 +81,29 @@ test('with nothing to say it shows nothing, and nothing covers the page', () => 
   expect(panel().hidden).toBe(true);
 });
 
+test('it blocks the page only with its pill (collapsed) or its panel (open): the host and its box take no press', () => {
+  box.setCompile([problem()], []);
+  box.flush();
+  // the host's own box (the gap, the status line, any room it takes) passes presses to the page
+  expect(box.host.style.pointerEvents).toBe('none');
+  const sheet = [...root().querySelectorAll('style')].map((s) => s.textContent).join('\n');
+  expect(sheet).toMatch(/\.pill, \.panel \{ pointer-events: auto; \}/);
+  expect(sheet).toMatch(/\.status \{[^}]*pointer-events: none;/);
+  // no other part of it takes presses back
+  const rules = [
+    ...sheet
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .matchAll(/([^{}]+)\{([^}]*pointer-events:\s*auto[^}]*)\}/g),
+  ].map(([, s]) => s!.trim());
+  expect(rules).toEqual(['.pill, .panel']);
+  // collapsed: the pill is the one part shown; open: the panel
+  expect(pill().hidden).toBe(false);
+  expect(panel().hidden).toBe(true);
+  pill().click();
+  expect(pill().hidden).toBe(true);
+  expect(panel().hidden).toBe(false);
+});
+
 test('a compile error is a pill with its count and message, the list closed', () => {
   box.setCompile([problem()], [problem({ code: 'B0106', severity: 'warning', message: 'unused' })]);
   box.flush();

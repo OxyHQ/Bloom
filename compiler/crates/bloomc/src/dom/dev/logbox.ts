@@ -330,6 +330,8 @@ svg { width: 16px; height: 16px; flex: none; }
   padding: 4px 10px; border-radius: 999px; background: var(--pill); color: var(--pill-fg);
   font-size: 12px; pointer-events: none; transition: opacity 200ms;
 }
+/* The host takes no press (its inline style): the pill and the panel are the only parts the page is blocked by. */
+.pill, .panel { pointer-events: auto; }
 .pill {
   display: flex; align-items: center; gap: 10px; min-height: max(36px, var(--target)); max-width: min(420px, calc(100vw - 24px));
   padding: 6px 14px 6px 10px; border-radius: 999px; background: var(--pill); color: var(--pill-fg);
@@ -628,7 +630,9 @@ export function createLogBox(hooks: Hooks): LogBox {
     maxWidth: 'none',
     maxHeight: 'none',
     color: 'inherit',
-    pointerEvents: 'auto',
+    // The host and its box take no press: only the pill (collapsed) and the panel (open) do, so the page around them (the
+    // box's gap, the status line over the pill, the host's own box) is the page's, whatever size the host takes.
+    pointerEvents: 'none',
   } satisfies Partial<CSSStyleDeclaration>);
   const popover = typeof (host as { showPopover?: unknown }).showPopover === 'function';
   if (popover) host.setAttribute('popover', 'manual');
