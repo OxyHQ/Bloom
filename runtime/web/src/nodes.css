@@ -4136,7 +4136,13 @@ html.bl-root-chat > body {
 }
 /* A stack around a view that fills the width (`bl-wide`, `core.ts`'s `widen`) is as wide as it is offered, as in SwiftUI and Compose: across a
    column whatever its alignment, the free room of a row, the width of a ZStack. Its own children still sit where its alignment puts them. */
-.bl-v > :is(.bl-wide, .bl-fill-w) {
+.bl-v > :is(.bl-wide, .bl-fill-w),
+/* A `Group`'s views are the column's (`bl-group-contents` draws no box), so a wide one in a group is across the column too: the last grouped section of a
+   screen, whose rows are short, was as wide as its words. */
+  .bl-v
+  > .bl-group-contents
+  > :is(.bl-wide, .bl-fill-w),
+.bl-v > .bl-group-contents > .bl-group-contents > :is(.bl-wide, .bl-fill-w) {
   align-self: stretch;
 }
 .bl-h > .bl-wide {
