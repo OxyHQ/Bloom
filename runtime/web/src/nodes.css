@@ -436,9 +436,11 @@
   gap: inherit;
   padding: 0 var(--bl-btn-label-pad, 2px);
 }
-/* A label holding a view that fills the width (a row: `Button(HStack { … }.frame(width: .full))`) is the kit's content span around a
-   `trailing` view (`Button.web.tsx`: `flexGrow: 1`, `minWidth: 0`, `alignSelf: stretch`, no label padding): it takes the button's room. */
-.bl-button-label.bl-wide {
+/* A label holding a view that fills the width (a row: `Button(HStack { … }.frame(width: .full))`, marked `bl-wide` by `widen`) is the
+   kit's content span around a `trailing` view (`Button.web.tsx`: `flexGrow: 1`, `minWidth: 0`, `alignSelf: stretch`, no label padding)
+   only in a button that is itself full width or told to grow (ProfileButton's row: `.frame(width: .full)`): it takes the button's room.
+   Any other button keeps its own size and its label's padding, whatever its label holds (a Follow pill, a chip, a toolbar button). */
+.bl-button:is(.bl-fill-w, .bl-wide, [data-grows]) > .bl-button-label.bl-wide {
   flex: 1 1 auto;
   min-width: 0;
   align-self: stretch;

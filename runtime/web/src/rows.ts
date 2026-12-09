@@ -68,7 +68,10 @@ export function ButtonGroup(...children: Child[]): BloomElement {
  * `.disabled` dims it to half and takes no press. Its name is its title (or `.label`), read as a button when it has a press.
  */
 export function ListItem(title?: Value<string>): BloomElement {
-  const e: BloomElement = el('div', 'bl-list-item');
+  // As wide as it is offered (its `width: 100%`), and so the stacks around it (`bl-wide`, `core.ts`), as the kit's row and a SwiftUI list's
+  // are: a column that hugs a row of nowrap text and a trailing pill would be the row's whole length, past the column it is in (Mention's
+  // right rail, "Who to follow": 407 wide in a 350 rail).
+  const e: BloomElement = el('div', 'bl-list-item bl-wide');
   const prefix = el('span', 'bl-li-prefix');
   const body = el('div', 'bl-li-body');
   const trailing = el('span', 'bl-li-trailing');
