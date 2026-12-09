@@ -3600,8 +3600,7 @@
         "label",
         "id"
       ],
-      "params": { "material": ["sheetMaterial"],
-        "maxWidth": ["value"] }
+      "params": { "material": ["sheetMaterial"], "maxWidth": ["value"] }
     },
     "sidebar": {
       "constructors": ["Sidebar"],
