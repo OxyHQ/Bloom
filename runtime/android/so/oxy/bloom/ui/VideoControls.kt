@@ -907,7 +907,10 @@ internal fun VideoFullScreen(
   onExit: () -> Unit,
 ) {
   val activity = LocalContext.current.activity()
-  val wide = slot.ratio > 1f
+  // The next video swapped in has no shape until its first frame: the turn the one before asked for holds until then.
+  var lastWide by remember { mutableStateOf(false) }
+  if (slot.ratio > 0f) lastWide = slot.ratio > 1f
+  val wide = lastWide
   DisposableEffect(activity, wide) {
     val before = activity?.requestedOrientation
     if (wide) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -931,6 +934,7 @@ internal fun VideoFullScreen(
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
       VideoPicture(slot, Modifier.fillMaxSize())
+      if (slot.cue.isNotEmpty()) VideoCue(slot.cue, Modifier.align(Alignment.BottomCenter))
       VideoControlsLayer(
         player, slot, labels, fullscreen = true, onFullscreen = { if (!it) onExit() }, modifier = Modifier.fillMaxSize(),
         chapters = chapters, autoplayNext = autoplayNext, upNext = upNext, onAutoplayNext = onAutoplayNext,

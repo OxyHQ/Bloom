@@ -559,6 +559,12 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   let loops: boolean | undefined;
   // The reader paused it with the controls: autoplay does not start it again until they play it.
   let held = false;
+  // `.autoplay()` and whether the observer last saw the video on screen: a source swapped in place (the next video, in full screen
+  // or not) plays at once when it is, as the one before did.
+  let autoplaying = false;
+  let onScreen = false;
+  // Whether a source was drawn before (the next one is a swap in place).
+  let swapped = false;
   let failed = false;
   let waiting = false;
   let onTime: ((seconds: number) => unknown) | undefined;
@@ -780,6 +786,13 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       draw();
       showPoster();
       chrome?.sync();
+      // Another source in the same view (the next video): the view, its box and so its full screen stay; the reader's pause was the
+      // video before's, and an autoplaying video on screen plays the new one at once.
+      if (swapped) {
+        held = false;
+        if (autoplaying && onScreen) videoPlay(next);
+      }
+      swapped = true;
       onCleanup(() => {
         views.delete(draw);
         levelViews.delete(levelsChanged);
@@ -859,10 +872,12 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       bind(v, (on) => {
         observer?.disconnect();
         observer = undefined;
+        autoplaying = !!on;
         if (!on || typeof IntersectionObserver === 'undefined') return;
         observer = new IntersectionObserver(
           (entries) => {
             for (const entry of entries) {
+              onScreen = entry.isIntersecting;
               if (entry.isIntersecting) {
                 if (!held) videoPlay(model);
               } else videoPause(model);

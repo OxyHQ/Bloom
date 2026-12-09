@@ -704,7 +704,8 @@ fun Video(
   // A number of either kind (`.startAt(83)` is a whole number, a position read from a link a Double).
   val start = startAt?.toDouble()
   LaunchedEffect(player, start) { if (start != null && start > 0) player.seek(start) }
-  var fullscreen by remember(player) { mutableStateOf(false) }
+  // Full screen is the view's, not one player's: the next video swapped in (autoplay, a suggestion) stays in it.
+  var fullscreen by remember { mutableStateOf(false) }
   slot.fit = when {
     fullscreen -> ContentFit.contain
     videoGravity == VideoGravity.fill -> ContentFit.cover
@@ -817,7 +818,9 @@ fun Video(
   player.isMuted = muted
   player.loops = loops
   val view = LocalView.current
-  val shown = remember(player) { booleanArrayOf(false) }
+  // Whether it is on screen: the view's, so the next video swapped in for an autoplaying one plays at once if it is.
+  val shown = remember { booleanArrayOf(false) }
+  if (autoplay) androidx.compose.runtime.LaunchedEffect(player) { if (shown[0] && !player.held) player.play() }
   val watch = if (!autoplay) {
     Modifier
   } else {

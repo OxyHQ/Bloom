@@ -13,7 +13,14 @@ import {
   Observable,
   Video,
 } from '../index';
-import { m$captions, m$nowPlaying, m$scrollTargetBehavior, m$startAt, VirtualList } from '../index';
+import {
+  m$captions,
+  m$controls,
+  m$nowPlaying,
+  m$scrollTargetBehavior,
+  m$startAt,
+  VirtualList,
+} from '../index';
 import {
   setVideoDecoders,
   VIDEO_PAGER_DECODERS,
@@ -427,4 +434,49 @@ describe('the system media controls', () => {
     expect(fake.metadata).toBeNull();
     expect(handlers.get('play')).toBeNull();
   });
+});
+
+test('the next video swapped in place keeps the view, its box and so its full screen, and an autoplaying one plays at once', async () => {
+  const observers: ((e: { isIntersecting: boolean }[]) => void)[] = [];
+  const original = (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
+  (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
+    constructor(callback: (e: { isIntersecting: boolean }[]) => void) {
+      observers.push(callback);
+    }
+    observe() {}
+    disconnect() {}
+  };
+  const [url, setUrl] = $signal('https://x/one.mp4');
+  const { host, dispose } = mounted(() =>
+    m$autoplay(m$controls(Video($r(() => url())), 'automatic')),
+  );
+  const root = host.querySelector<HTMLElement>('.bl-video') as HTMLElement;
+  // Full screen is the player's own box, never the element of one source.
+  let full: Element | null = null;
+  Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => full });
+  root.requestFullscreen = () => {
+    full = root;
+    return Promise.resolve();
+  };
+  observers[0]?.([{ isIntersecting: true }]);
+  await Promise.resolve();
+  const first = host.querySelector('video');
+  expect(first?.getAttribute('src')).toBe('https://x/one.mp4');
+  host.querySelector<HTMLButtonElement>('.bl-video-full')?.click();
+  await Promise.resolve();
+  expect(document.fullscreenElement).toBe(root);
+  const plays = played.length;
+  setUrl('https://x/two.mp4');
+  await Promise.resolve();
+  await Promise.resolve();
+  // The same box, still in the page and in full screen; the new source plays in it.
+  expect(host.querySelector('.bl-video')).toBe(root);
+  expect(root.isConnected).toBe(true);
+  expect(document.fullscreenElement).toBe(root);
+  expect(played.length).toBe(plays + 1);
+  expect(played[played.length - 1]?.element.getAttribute('src')).toBe('https://x/two.mp4');
+  expect(root.contains(played[played.length - 1]?.element as Node)).toBe(true);
+  dispose();
+  full = null;
+  (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = original;
 });

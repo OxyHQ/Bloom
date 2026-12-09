@@ -539,7 +539,7 @@ public struct Video: View {
   }
 
   public var body: some View {
-    let player = given ?? owned ?? VideoPlayer(url: source!)
+    let player = given ?? (owned?.url.absoluteString == source?.absoluteString ? owned : nil) ?? VideoPlayer(url: source!)
     VideoSurface(
       player: player,
       poster: posterURL?.absoluteString,
@@ -567,6 +567,18 @@ public struct Video: View {
     }
     .onChange(of: isMuted) { _, on in if let on { player.isMuted = on } }
     .onChange(of: start) { _, t in if let t, t > 0 { player.seek(to: t) } }
+    // Another address (the next video): a player of its own in the same view, so its full screen and controls stay; an autoplaying
+    // video, or one that was playing, plays the new one at once.
+    .onChange(of: source?.absoluteString) { _, _ in
+      guard given == nil, let source else { return }
+      let wasPlaying = owned?.isPlaying ?? false
+      owned?.pause()
+      let next = VideoPlayer(url: source)
+      if let isMuted { next.isMuted = isMuted }
+      if let isLooping { next.loops = isLooping }
+      owned = next
+      if plays || wasPlaying { next.play() }
+    }
     #if canImport(MediaPlayer) && canImport(UIKit)
     .onChange(of: player.isPlaying) { _, on in
       if let now, on { VideoNowPlayingCenter.claim(player, now) } else if let now { VideoNowPlayingCenter.claim(player, now) }
