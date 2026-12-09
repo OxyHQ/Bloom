@@ -5969,6 +5969,7 @@ impl<'a> Emitter<'a> {
                     }
                 }
                 "sheet" => presentations.push_str(&self.sheet_presentation(call, indent)),
+                "fullScreenCover" => presentations.push_str(&self.cover_presentation(call, indent)),
                 n if universal(n) => layout.insert(0, self.layout_modifier("VStack", n, call)),
                 n => {
                     self.unsupported(call.callee.span, format!("`.{n}` on a view value"));
@@ -6469,6 +6470,7 @@ impl<'a> Emitter<'a> {
                     }
                 }
                 "sheet" => presentations.push_str(&self.sheet_presentation(call, indent)),
+                "fullScreenCover" => presentations.push_str(&self.cover_presentation(call, indent)),
                 "borderStyle"
                     if let [a] = call.args.as_slice()
                         && let ExprKind::ImplicitMember(m) = &a.value.kind =>
@@ -7030,6 +7032,63 @@ impl<'a> Emitter<'a> {
             None => drawn,
         };
         Some(format!("{on_back}{drawn}{effects}"))
+    }
+
+    /// `.fullScreenCover($open, Gallery(items).page($page).mediaCorner(.full).pageIndicator(.dots).style(.page))`: the media
+    /// viewer over the screen while the binding holds (the runtime's `GalleryCover`), drawn after the view as a sheet is.
+    fn cover_presentation(&mut self, call: &Call, indent: usize) -> String {
+        let p = pad(indent);
+        let [open, content] = call.args.as_slice() else {
+            return format!(
+                "{p}{}\n",
+                self.unsupported(call.callee.span, "`.fullScreenCover` other than a binding and a `Gallery`")
+            );
+        };
+        let Some(gallery) = unwind(&content.value).filter(|c| c.name == "Gallery") else {
+            return format!(
+                "{p}{}\n",
+                self.unsupported(content.value.span, "a `.fullScreenCover` of a view other than `Gallery`")
+            );
+        };
+        let Some(items) = gallery.call.args.first() else {
+            return format!(
+                "{p}{}\n",
+                self.unsupported(gallery.call.callee.span, "a `Gallery` without its items")
+            );
+        };
+        let mut args = vec![
+            format!("open = {}", self.expr(&open.value)),
+            format!("items = {}", self.expr(&items.value)),
+        ];
+        // A token (`.full`, `.dots`) or a string literal (`"15"`) as the runtime's name of it.
+        let token = |e: &Expr| match &e.kind {
+            ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+            ExprKind::Str { parts, .. } => match parts.as_slice() {
+                [StrPart::Text(t)] => Some(t.clone()),
+                _ => None,
+            },
+            _ => None,
+        };
+        for (name, modifier) in &gallery.mods {
+            let value = modifier.args.first().map(|a| &a.value);
+            match (*name, value) {
+                ("page", Some(v)) => args.push(format!("page = {}", self.expr(v))),
+                ("mediaCorner", Some(v)) if token(v).is_some() => {
+                    args.push(format!("corner = {:?}", token(v).unwrap_or_default()))
+                }
+                ("pageIndicator", Some(v)) if token(v).is_some() => {
+                    args.push(format!("thumbnails = {}", token(v).as_deref() == Some("thumbnails")))
+                }
+                ("style", Some(v)) if token(v).is_some() => {
+                    args.push(format!("opaque = {}", token(v).as_deref() == Some("page")))
+                }
+                ("id", _) => {}
+                (other, _) => {
+                    self.unsupported(modifier.callee.span, format!("`Gallery`'s `.{other}`"));
+                }
+            }
+        }
+        format!("{p}GalleryCover({})\n", args.join(", "))
     }
 
     fn sheet_presentation(&mut self, call: &Call, indent: usize) -> String {

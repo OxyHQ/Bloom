@@ -287,6 +287,12 @@ const RUNTIME: &[(&str, &str)] = &[
 /// The runtime's externs of a standard library module that names that module's own types
 /// (`HTTPReply`, `HTTPError`): written only for a program that compiles the module (`--std HTTP`).
 const STD_RUNTIME: &[(&str, &str, &str)] = &[
+    // Gallery.bloom's `GalleryMedia`: the media viewer `.fullScreenCover` presents (`GalleryCover`).
+    (
+        "Gallery",
+        "so/oxy/bloom/ui/Gallery.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/Gallery.kt"),
+    ),
     (
         "HTTP",
         "so/oxy/bloom/std/HttpExterns.kt",
