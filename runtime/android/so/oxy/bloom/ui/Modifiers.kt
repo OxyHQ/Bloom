@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.runtime.remember
 import androidx.compose.ui.composed
 import androidx.compose.ui.platform.LocalDensity
@@ -517,6 +518,34 @@ fun Modifier.bloomAccessibilityState(
     }
     if (disabled == true) disabled()
   }
+
+/** React Native's `LayoutChangeEvent`, as `.onLayout` hands it over: the view's frame in its parent, in points. */
+class LayoutChangeEvent(val nativeEvent: LayoutNativeEvent)
+class LayoutNativeEvent(val layout: LayoutFrame)
+data class LayoutFrame(val x: Double, val y: Double, val width: Double, val height: Double)
+
+/**
+ * `.onLayout { event in … }`: the view's frame after each layout that changes it (`event.nativeEvent.layout`: `x` and `y` in its
+ * parent, `width` and `height`), as the DOM's `ResizeObserver` hands it over (`geometry.ts`) and React Native's `onLayout`.
+ */
+fun Modifier.bloomOnLayout(handler: (LayoutChangeEvent) -> Unit): Modifier = composed {
+  val density = LocalDensity.current.density
+  val call by androidx.compose.runtime.rememberUpdatedState(handler)
+  val last = remember { arrayOfNulls<LayoutFrame>(1) }
+  onPlaced { coordinates ->
+    val at = coordinates.positionInParent()
+    val frame = LayoutFrame(
+      (at.x / density).toDouble(),
+      (at.y / density).toDouble(),
+      (coordinates.size.width / density).toDouble(),
+      (coordinates.size.height / density).toDouble(),
+    )
+    if (frame != last[0]) {
+      last[0] = frame
+      call(LayoutChangeEvent(LayoutNativeEvent(frame)))
+    }
+  }
+}
 
 /** Keep decorative content visible while omitting it from the accessibility tree. */
 fun Modifier.bloomAccessibilityHidden(hidden: Boolean): Modifier =

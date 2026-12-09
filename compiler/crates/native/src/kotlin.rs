@@ -778,7 +778,7 @@ fn universal(name: &str) -> bool {
     // and `.rotation` (a turn in its draw layer, about the chain's `.anchor`) are the ones the
     // runtime draws on any view; `scale` and `anchor` alone are not yet.
     name == "onTapGesture"
-        || matches!(name, "disabled" | "testID" | "liveRegion" | "accessibilityState")
+        || matches!(name, "disabled" | "testID" | "liveRegion" | "accessibilityState" | "onLayout")
         || matches!(category(name), "layout" | "paint")
         || (category(name) == "motion" && matches!(name, "scrollLinked" | "rotation"))
         // SwiftUI's `.rotationEffect(_:anchor:)`, as written (the native tree's form).
@@ -2201,9 +2201,8 @@ impl<'a> Emitter<'a> {
                     }
                     // The language's colour (a role, `Color(hex:)`), unless the file names its own:
                     // Compose's `Color`, as the runtime's `Colors` are.
-                    // A colour role (`let tint: ColorRole`) is the role's colour, as the runtime's `Colors` hold it.
-                    name @ ("Color" | "ColorRole")
-                        if args.is_empty() && !self.file.checked.defs.iter().any(|d| d.name == name) =>
+                    "Color"
+                        if args.is_empty() && !self.file.checked.defs.iter().any(|d| d.name == "Color") =>
                     {
                         return "androidx.compose.ui.graphics.Color".into();
                     }
@@ -8576,6 +8575,12 @@ impl<'a> Emitter<'a> {
                 let b = self.token_or_expr(node, param, b);
                 format!("(if ({cond}) {a} else {b})")
             }
+            // A colour role held as a value (`.background(tint)`, `tint: ColorRole`): its colour, read here.
+            _ if token_class(node, param) == "Colors"
+                && matches!(self.ty_of(value), Some(Ty::Strings(set)) if set.name == "colorRole") =>
+            {
+                format!("{}.color", wrap_postfix(&self.expr(value)))
+            }
             _ => self.expr(value),
         }
     }
@@ -11169,13 +11174,15 @@ impl<'a> Emitter<'a> {
                 }
             }
         }
-        // A token where the spec takes one (`.muted`, `.lg`): the runtime's token constant.
+        // A token where the spec takes one (`.muted`, `.lg`): the runtime's token constant. A colour role as a value
+        // (`LegalPolicy(tint: .success)`) is the role (`ColorRole`), its colour read where it is drawn.
         if let Some(Ty::Strings(set)) = self.ty_of(e).map(|t| match t {
             Ty::Option(inner) => inner.as_ref(),
             t => t,
         }) && set.token
         {
-            return format!("{}.{}", token_set_class(&set.name), token_name(&name.name));
+            let class = if set.name == "colorRole" { "ColorRole".to_string() } else { token_set_class(&set.name) };
+            return format!("{class}.{}", token_name(&name.name));
         }
         let ty = self.ty_of(e).map(|t| self.bloom_name(t)).or_else(|| self.type_at(e.span).map(String::from));
         match ty.map(|t| strip_type_args(t.trim_end_matches('?'))) {
