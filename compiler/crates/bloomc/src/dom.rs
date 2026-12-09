@@ -201,24 +201,40 @@ pub(crate) fn index_html_with(site: &Site, scripts: &str) -> String {
     )
 }
 
-/// The preload of the text face, from the `@font-face` rules a page's stylesheet starts with: the page's text is drawn in it from the first frame, so the
-/// browser asks for the file with the page (not once the first text is laid out) and the words are never drawn in a fallback face and then moved.
+/// The preloads of the text face and the title face, from the `@font-face` rules a page's stylesheet starts with: the page's text is drawn in
+/// Inter from the first frame, and its titles in the display face (`--bl-font-display`'s first family: a dialog's large title, a top toolbar's), so
+/// the browser asks for those files with the page (not once the first text is laid out) and the words are never drawn in a fallback face (the
+/// display face's is a serif) and then moved.
 pub(crate) fn text_face_preload(base: &str, stylesheet: &str) -> String {
     let base = normalize_base(base);
-    let Some(rule) = stylesheet
-        .lines()
-        .take_while(|l| l.starts_with("@font-face"))
-        .find(|l| l.contains("font-family:Inter;"))
-    else {
-        return String::new();
-    };
-    let Some(url) = rule.split("url(").nth(1).and_then(|r| r.split(')').next()) else { return String::new() };
-    let kind = match rule.split("format('").nth(1).and_then(|f| f.split('\'').next()) {
-        Some("woff2") => "font/woff2",
-        Some("opentype") => "font/otf",
-        _ => "font/ttf",
-    };
-    format!("<link rel=\"preload\" href=\"{base}{url}\" as=\"font\" type=\"{kind}\" crossorigin>")
+    let display = stylesheet
+        .split("--bl-font-display:")
+        .nth(1)
+        .and_then(|v| v.split([',', ';', '}']).next())
+        .map(|f| f.trim().trim_matches(['"', '\'']).to_string())
+        .filter(|f| !f.is_empty() && f != "Inter");
+    let faces = stylesheet.lines().take_while(|l| l.starts_with("@font-face"));
+    let mut out = String::new();
+    let mut text_face = false;
+    for rule in faces {
+        let inter = rule.contains("font-family:Inter;");
+        let title = display.as_deref().is_some_and(|f| rule.contains(&format!("font-family:{f};")));
+        // One file of the text face (its variable font, or its regular cut); each cut of the display face.
+        if !(inter && !text_face) && !title {
+            continue;
+        }
+        text_face |= inter;
+        let Some(url) = rule.split("url(").nth(1).and_then(|r| r.split(')').next()) else { continue };
+        let kind = match rule.split("format('").nth(1).and_then(|f| f.split('\'').next()) {
+            Some("woff2") => "font/woff2",
+            Some("opentype") => "font/otf",
+            _ => "font/ttf",
+        };
+        out.push_str(&format!(
+            "<link rel=\"preload\" href=\"{base}{url}\" as=\"font\" type=\"{kind}\" crossorigin>"
+        ));
+    }
+    out
 }
 
 /// The page's chrome stylesheet, after the runtime's.
@@ -938,6 +954,15 @@ mod tests {
             text_face_preload("app", faces),
             "<link rel=\"preload\" href=\"/app/InterVariable.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>"
         );
+        // The title face (the display family) is preloaded with it, each cut: a title never flashes in the display face's serif fallback.
+        let titled = format!(
+            "{faces}@font-face{{font-family:BlomusModernus;src:url(B-Bold.woff2) format('woff2');font-weight:700;font-display:swap}}\n:root{{--bl-font-display:BlomusModernus, Georgia, serif}}"
+        );
+        let links = text_face_preload("/", &titled);
+        assert!(links.contains("href=\"/InterVariable.woff2\""));
+        assert!(links.contains("href=\"/B.woff2\""));
+        assert!(links.contains("href=\"/B-Bold.woff2\""));
+        assert_eq!(links.matches("rel=\"preload\"").count(), 3);
         let own = "@font-face{font-family:Inter;src:url(fonts/Inter.ttf) format('truetype');font-weight:400;font-display:swap}\n";
         assert!(text_face_preload("/", own).contains("type=\"font/ttf\""));
         assert_eq!(text_face_preload("/", ".x{}"), "");
