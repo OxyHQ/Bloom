@@ -47,14 +47,7 @@ import {
   valueCount,
 } from './route-pattern';
 import { morph } from './morph';
-import {
-  dockAt,
-  enterTab,
-  movingParts,
-  scrollerOf,
-  scrollTo,
-  type TabMotion,
-} from './tab-transition';
+import { dockAt, scrollerOf, scrollTo } from './tab-transition';
 import { COVERED, coveredChanged } from './marks';
 import { navigateTo } from './navigation';
 import { openURLAction } from './open-url';
@@ -169,19 +162,6 @@ function tabScreenOf(route: Route): string | undefined {
   const pattern = table?.tabOf?.[route.kind];
   if (pattern === undefined) return undefined;
   return `tab:${pattern === '/' ? '/' : pathOf(parsePattern(pattern), route)}`;
-}
-
-/**
- * The last move of a tab strip from one tab to another (`Tabs`, `app-nodes.ts`): the side the tab chosen is on (1 after the one before it, -1 before), and
- * when. `TabContent` reads it to slide the tab in from that side; the strip marks the press a frame before the app has it (`choice.ts`), so a move older
- * than `TAB_MOVE_FRESH` is not the content's.
- */
-const TAB_MOVE_FRESH = 300;
-let tabMove: { readonly side: number; readonly at: number } | undefined;
-
-/** A strip moved from one of its tabs to another, on `side` of it (`Tabs`). */
-export function noteTabMove(side: number): void {
-  tabMove = { side: Math.sign(side), at: globalThis.performance?.now() ?? Date.now() };
 }
 
 /** The route kind of the screen an address that names none of the app's draws. */
@@ -1286,9 +1266,9 @@ function keepFor(host: object, tabs: KeptTabs): void {
  * `.task` run again, no skeleton; `.onScreenFocus` in it runs each time it is the tab shown. What the tab shares with the others stays where it is: a
  * view the screen around the tabs built once and hands to each tab (a profile's summary and strip at the head of each tab's list) is one node, which the
  * tab shown holds (a kept tab gets it back where it was). The switch is at once, in the flush that chose the tab: the tab leaving is covered and the one
- * chosen is in its place in the same frame (a tab drawn the first time shows its skeleton there), then it comes in with Material's shared axis X along
- * the side the screen's strip moved to (`noteTabMove`), else forward for an entry pushed and back for Back (`tab-transition.ts`), on the compositor.
- * While the head is in sight the page stays where it is; under a pinned strip each tab opens at the strip, and a kept tab where it was left.
+ * chosen is in its place in the same frame (a tab drawn the first time shows its skeleton there), with no motion: a fade or a slide of the tab would
+ * move the head and the strip a screen draws in each tab too, and the whole screen would flicker; only the tab's own content changes. While the head
+ * is in sight the page stays where it is; under a pinned strip each tab opens at the strip, and a kept tab where it was left (`tab-transition.ts`).
  */
 export function navigationTabContent<R>(route: R, content: (route: R) => Node): Node {
   const navigator = viewNavigator();
@@ -1322,8 +1302,6 @@ export function navigationTabContent<R>(route: R, content: (route: R) => Node): 
    */
   let shared: WeakSet<Element> | undefined;
   const isShared = (part: Element): boolean => shared?.has(part) ?? true;
-  /** The motion of the tab coming in, while it runs. */
-  let motion: TabMotion | undefined;
 
   const drawn = (path: string, tab: unknown): Kept => {
     let page = pages.get(path);
@@ -1370,15 +1348,12 @@ export function navigationTabContent<R>(route: R, content: (route: R) => Node): 
     }
   };
 
-  /** The tab at `path` in place of the one in sight, at once, at its place; then it comes in from `side`. */
-  const show = (path: string, tab: unknown, side: number) => {
+  /** The tab at `path` in place of the one in sight, at once and at its place: nothing fades or slides, so only the tab's own content changes. */
+  const show = (path: string, tab: unknown) => {
     if (!current) {
       current = { path, page: drawn(path, tab) };
       return;
     }
-    // A choice made while a tab still comes in: it is drawn at rest, and this one goes on from there.
-    motion?.stop();
-    motion = undefined;
     if (current.path === path) return;
     const leaving = current;
     const scroller = scrollerOf(box);
@@ -1409,21 +1384,13 @@ export function navigationTabContent<R>(route: R, content: (route: R) => Node): 
       const at = dockAt(page.box, scroller) ?? dock;
       scrollTo(scroller, Math.max(at, tops.get(path) ?? at));
     } else scrollTo(scroller, top);
-    motion = enterTab(movingParts(page.box, isShared), side);
     coveredChanged();
   };
 
-  /** The side the strip moved to, if it moved since `at` (a press it marked a frame before the content has it), else `fallback`. */
-  const sideOf = (at: number, fallback: number): number => {
-    const move = tabMove && at - tabMove.at < TAB_MOVE_FRESH ? tabMove.side : 0;
-    tabMove = undefined;
-    return move || fallback;
-  };
   // What follows the stack lives as long as the view, not as long as the run that drew it (a kept view outlives that run).
   let follow: (() => void) | undefined;
   const dispose = () => {
     follow?.();
-    motion?.stop();
     for (const page of pages.values()) page.dispose();
     pages.clear();
   };
@@ -1439,15 +1406,11 @@ export function navigationTabContent<R>(route: R, content: (route: R) => Node): 
     // A value's tabs: the value is the tab, its text the key. Drawn again by the computation around it with another value, this is kept (the run
     // finds it by that computation) and shows the tab for it.
     const keyOf = (value: unknown) => String(value);
-    show(keyOf(route), route, 1);
-    tabs.show = (value) => {
-      const now = globalThis.performance?.now() ?? Date.now();
-      show(keyOf(value), value, sideOf(now, 1));
-    };
+    show(keyOf(route), route);
+    tabs.show = (value) => show(keyOf(value), value);
   } else {
     // The route in front while it is a tab of this screen; the last one otherwise (the screen is leaving, and draws what it drew until it is gone).
     let shown: Route = given;
-    let place = untrack(() => navigator?.history().index ?? 0);
     follow = ownerRoot(
       (stop) => {
         const front = $derive(() => {
@@ -1460,19 +1423,7 @@ export function navigationTabContent<R>(route: R, content: (route: R) => Node): 
         });
         effect(() => {
           const path = front();
-          untrack(() => {
-            const index = navigator?.history().index ?? 0;
-            const pushed = index >= place ? 1 : -1;
-            place = index;
-            const tab = shown;
-            const now = globalThis.performance?.now() ?? Date.now();
-            if (!current) {
-              show(path, tab, pushed);
-              return;
-            }
-            // After the flush that drew it: the strip has said where it moved by then.
-            queueMicrotask(() => show(path, tab, sideOf(now, pushed)));
-          });
+          untrack(() => show(path, shown));
         });
         return stop;
       },

@@ -239,9 +239,9 @@ public func NavigationLink<R>(_ route: R, newPanel: Bool = false, _ content: () 
 /// it was left, its state and data, where it was scrolled to, nothing drawn or read again, no `.task` run again; `.onScreenFocus` in it runs each time it
 /// is the tab shown (say which tab is shown there, not in a `.task`). A view the screen built once and hands to each tab (a profile's summary and strip)
 /// goes with the tab shown and never moves. The switch is at once: the tab chosen is in place in the frame the choice reaches it (a tab drawn the first
-/// time shows its own skeleton there, never the tab before), then it fades in from the side it is on (Material's shared axis X, on the compositor; a
-/// fade under reduced motion; on Android it fades in over the one before). `route` is the route the screen was drawn with: `content` is given the one in
-/// front.
+/// time shows its own skeleton there, never the tab before), with no motion on the web, so the head and the strip a screen draws in each tab stay as
+/// they were and only the tab's content changes (on Android it fades in over the one before). `route` is the route the screen was drawn with: `content`
+/// is given the one in front.
 ///
 /// ```swift
 /// case .profilePosts, .profileMedia:

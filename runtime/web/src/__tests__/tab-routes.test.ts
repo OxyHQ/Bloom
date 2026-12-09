@@ -234,7 +234,7 @@ describe('the width of a tab', () => {
 });
 
 describe('what moves', () => {
-  it('leaves still the views every tab shares, switches at once and fades the next tab in, and gives the shared views back to a kept tab', async () => {
+  it('switches at once with nothing moving (the head every tab shares never flickers), and gives the shared views back to a kept tab', async () => {
     const moved: Element[] = [];
     const animate = jest.fn(function (this: Element) {
       moved.push(this);
@@ -266,17 +266,15 @@ describe('what moves', () => {
       navigationAddress('/@ada');
       await settle();
       const first = summary;
-      // The first move: the tab before leaves at once (which views are shared is not known yet), and the next one comes in.
+      // The first move: the tab before leaves and the next one is in its place, nothing fading or sliding (no part of the page animates).
       navigationAddress('/@ada/media');
       await settle(5);
       expect(summary).toBe(first);
       expect(rows()?.textContent).toBe('rows:media');
-      expect(moved).toContain(rows());
-      expect(moved).not.toContain(summary);
-      expect(moved).not.toContain(head());
+      expect(moved).toEqual([]);
       expect(head()?.contains(summary as HTMLElement)).toBe(true);
 
-      // Back to the tab kept: it is in place at once (the tab leaving is covered, no motion first), and comes in, the summary back in its head.
+      // Back to the tab kept: it is in place at once (the tab leaving is covered), the summary back in its head, nothing animated.
       moved.length = 0;
       const leaving = rows();
       navigationBack();
@@ -286,8 +284,7 @@ describe('what moves', () => {
       expect(leaving?.closest('.bl-tab-page')?.hasAttribute('hidden')).toBe(true);
       expect(rows()?.textContent).toBe('rows:posts');
       expect(head()?.firstElementChild).toBe(summary);
-      expect(moved).toContain(rows());
-      expect(moved).not.toContain(summary);
+      expect(moved).toEqual([]);
     } finally {
       dispose();
       delete (HTMLElement.prototype as unknown as { animate?: unknown }).animate;
