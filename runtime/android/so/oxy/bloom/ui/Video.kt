@@ -573,7 +573,9 @@ fun Video(
   val loops = player.loops
   SideEffect {
     slot.context = context.applicationContext
-    slot.hold = playing || warm
+    // A video paused in front keeps its decoder, and so its surface's paused frame (no poster over it, no source loaded again), until
+    // another player that starts takes it or the view leaves the front.
+    slot.hold = playing || warm || (inFront && slot.decoder != null)
     slot.play = playing
     slot.muted = muted
     slot.loops = loops

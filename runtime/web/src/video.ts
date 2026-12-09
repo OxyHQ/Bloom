@@ -328,11 +328,21 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   const words = () => ({ ...VIDEO_WORDS, ...(labels ?? {}) }) as Required<VideoLabels>;
   // Without controls an unavailable video still says so (no retry: nothing to press it with).
   let bare: ReturnType<typeof unavailableLayer> | null = null;
+  // Whether the element drawn now has decoded a frame: from then on the picture is the video's, playing or paused (a pause keeps its
+  // frame). The poster is only what is shown before the first frame (the load, a player with no decoder yet or one given up) and under a
+  // failure's message.
+  let framed = false;
   const showPoster = () => {
-    image.hidden = !image.getAttribute('src') || model.isPlaying;
+    image.hidden = !image.getAttribute('src') || (element !== null && framed && !failed);
+  };
+  const frame = () => {
+    if (framed || !element || element.readyState < 2) return;
+    framed = true;
+    showPoster();
   };
   const setFailed = (on: boolean) => {
     failed = on;
+    showPoster();
     if (chrome) chrome.failed(on);
     else {
       if (on && !bare) {
@@ -366,8 +376,15 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
         chrome?.sync();
       }
     },
-    playing: () => setWaiting(false),
-    canplay: () => setWaiting(false),
+    loadeddata: frame,
+    playing: () => {
+      setWaiting(false);
+      frame();
+    },
+    canplay: () => {
+      setWaiting(false);
+      frame();
+    },
     seeked: () => setWaiting(false),
     pause: () => setWaiting(false),
     ended: () => {
@@ -391,6 +408,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       for (const [name, run] of Object.entries(events)) element.removeEventListener(name, run);
     element?.remove();
     element = next;
+    framed = false;
     if (element) {
       element.className = 'bl-video-el';
       element.controls = nativeControls;
@@ -398,7 +416,9 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       e.insertBefore(element, image);
       for (const [name, run] of Object.entries(events)) element.addEventListener(name, run);
       if (element.readyState >= 1) events.loadedmetadata?.(new Event('loadedmetadata'));
+      frame();
     }
+    showPoster();
     chrome?.attach(element);
   };
   // The host the controls drive: always the player drawn now.

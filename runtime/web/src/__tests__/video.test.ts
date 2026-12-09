@@ -39,6 +39,13 @@ function mounted(build: () => unknown): { host: HTMLElement; dispose: () => void
   };
 }
 
+/** The element has decoded its first frame (jsdom decodes nothing: its ready state and the event are said by hand). */
+function decoded(video: HTMLVideoElement | null): void {
+  if (!video) return;
+  Object.defineProperty(video, 'readyState', { configurable: true, get: () => 2 });
+  video.dispatchEvent(new Event('loadeddata'));
+}
+
 /** Each `element.play()`: the element, whether it was muted then, and whether it was in the page. */
 let played: { element: HTMLVideoElement; muted: boolean; connected: boolean }[] = [];
 
@@ -88,8 +95,32 @@ test('a video draws its player, with the poster until it plays', async () => {
   expect(host.querySelector('.bl-video-el')).toBeNull();
   videoPlay(model);
   await Promise.resolve();
-  expect(host.querySelector('.bl-video-el')).not.toBeNull();
+  const video = host.querySelector<HTMLVideoElement>('.bl-video-el');
+  expect(video).not.toBeNull();
+  // The poster stays until the first frame is decoded, so a load never flashes black.
+  expect(poster?.hidden).toBe(false);
+  decoded(video);
   expect(poster?.hidden).toBe(true);
+  dispose();
+});
+
+test('a pause keeps the paused frame: no poster over it, the same element, its source kept', async () => {
+  const model = new Model('https://x/a.mp4');
+  const { host, dispose } = mounted(() => Video(model, 'https://x/p.jpg'));
+  const poster = host.querySelector<HTMLImageElement>('.bl-video-poster');
+  videoPlay(model);
+  await Promise.resolve();
+  const video = host.querySelector<HTMLVideoElement>('video.bl-video-el');
+  decoded(video);
+  const loads = jest.fn();
+  if (video) video.load = loads;
+  videoPause(model);
+  await Promise.resolve();
+  expect(model.isPlaying).toBe(false);
+  expect(poster?.hidden).toBe(true);
+  expect(host.querySelector('video.bl-video-el')).toBe(video);
+  expect(video?.getAttribute('src')).toBe('https://x/a.mp4');
+  expect(loads).not.toHaveBeenCalled();
   dispose();
 });
 
@@ -163,6 +194,7 @@ test('a player handed as a getter (`Video(player: player)` with the player in a 
   expect(video).not.toBeNull();
   expect(played).toHaveLength(1);
   expect(played[0]?.element).toBe(video);
+  decoded(video);
   expect(host.querySelector<HTMLImageElement>('.bl-video-poster')?.hidden).toBe(true);
   dispose();
 });

@@ -550,6 +550,8 @@ private struct VideoSurface: View {
   let upNext: VideoUpNext?
   let onAutoplayNext: (() -> Void)?
   @State private var fullscreen = false
+  /// Whether it has played: from then on the picture is the video's, playing or paused (a pause keeps its frame), never the poster.
+  @State private var started = false
   #if canImport(AVKit) && canImport(UIKit)
   @State private var pip: AVPictureInPictureController? = nil
   #endif
@@ -558,7 +560,7 @@ private struct VideoSurface: View {
     ZStack {
       Color.black.opacity(0)
       picture(fill: fill)
-      if let poster, !player.isPlaying && player.currentTime == 0 {
+      if let poster, !started && !player.isPlaying && player.currentTime == 0 {
         Image(poster).contentFit(fill ? .cover : .contain).allowsHitTesting(false)
       }
       if controls {
@@ -572,6 +574,7 @@ private struct VideoSurface: View {
     .onAppear { if autoplay && !player.held { player.play() } }
     .onDisappear { if autoplay { player.pause() } }
     .onChange(of: player.currentTime) { _, t in timeUpdate?(t) }
+    .onChange(of: player.isPlaying) { _, on in if on { started = true } }
     .onChange(of: player.ended) { _, _ in end?() }
     #if canImport(UIKit)
     .fullScreenCover(isPresented: $fullscreen) {
