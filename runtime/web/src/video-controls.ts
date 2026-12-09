@@ -61,6 +61,8 @@ import {
   placeChapters,
   playerItems,
   qualityBadge,
+  qualityLabel,
+  qualityRows,
   settingsExtras,
   type VideoChapter,
 } from './video-controls-model';
@@ -94,6 +96,8 @@ export interface VideoLabels {
   readonly cancel?: string;
   readonly replay?: string;
   readonly playNext?: string;
+  readonly quality?: string;
+  readonly qualityAuto?: string;
 }
 
 export const VIDEO_WORDS: Required<VideoLabels> = {
@@ -122,6 +126,8 @@ export const VIDEO_WORDS: Required<VideoLabels> = {
   cancel: 'Cancel',
   replay: 'Replay',
   playNext: 'Play now',
+  quality: 'Quality',
+  qualityAuto: 'Auto',
 };
 
 /** The next video the app offers when this one ends (`VideoUpNext(title:poster:)`). */
@@ -374,6 +380,14 @@ export interface ChromeHost {
   policyMuted(): boolean;
   /** Whether it played to its end (and has not started again). */
   ended(): boolean;
+  /** The playlist's renditions and the one playing, where the player reads them (hls.js); none elsewhere. */
+  quality?(): {
+    readonly levels: readonly { readonly height: number; readonly bitrate: number }[];
+    readonly current: number;
+    readonly auto: boolean;
+  } | null;
+  /** Plays rendition `index` from now on (-1: Auto). */
+  chooseQuality?(index: number): void;
 }
 
 /** The app's autoplay switch (`.autoplayNext($on)`): whether it is on, and turning it. */
@@ -399,6 +413,8 @@ export interface VideoChrome {
   upNext(next: VideoUpNext | null | undefined): void;
   /** What runs when the countdown to the next video ends, or its play is pressed (`.onAutoplayNext { … }`). */
   onAutoplayNext(action: (() => unknown) | null | undefined): void;
+  /** The playlist's renditions or the one playing changed: the quality menu and the badge follow. */
+  levels(): void;
   /** The player's width changed (its observer; a test calls it). */
   resize(width: number): void;
   dispose(): void;
@@ -664,7 +680,25 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     $r(() => `${words().playbackSpeed} · ${formatRate(rate())}`),
     rateRows,
   );
-  const settingsMenu = Menu(settingsButton, extras, Section(captionMenu, rateMenu));
+  // The quality: Auto, then a row per picture height of the playlist's renditions (`qualityRows`), where the player reads them.
+  const [qualityChoice, setQualityChoice] = $signal('-1');
+  const [qualityNow, setQualityNow] = $signal('');
+  const qualityRowList = Section();
+  call(qualityRowList, 'selection', [
+    qualityChoice,
+    (v: string) => {
+      setQualityChoice(v);
+      host.chooseQuality?.(Number(v));
+      schedule();
+    },
+  ] as const);
+  const qualityMenu = Submenu(
+    $r(() => `${words().quality} · ${qualityNow()}`),
+    qualityRowList,
+  );
+  qualityMenu.hidden = true;
+  let qualityKey = '';
+  const settingsMenu = Menu(settingsButton, extras, Section(captionMenu, qualityMenu, rateMenu));
   settingsMenu.classList.add('bl-video-settings-menu');
 
   const pip = glyphButton(pipGlyph, 'bl-video-pip', 'plain');
@@ -1215,7 +1249,38 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     captions.setAttribute('aria-pressed', showing >= 0 ? 'true' : 'false');
     drawItems();
   }
-  const drawQuality = () => setBadge(qualityBadge(element?.videoHeight ?? 0));
+  /** The quality menu's rows and its summary ("Auto · 720p", "1080p HD"), and the badge from the rendition playing (else the picture's height). */
+  function drawQuality() {
+    const q = host.quality?.() ?? null;
+    const rows = q ? qualityRows(q.levels) : [];
+    const key = rows.map((r) => `${r.index}:${r.height}`).join(',');
+    if (key !== qualityKey) {
+      qualityKey = key;
+      const auto = Item($r(() => words().qualityAuto));
+      call(auto, 'tag', '-1');
+      qualityRowList.replaceChildren(
+        auto,
+        ...rows.map((r) => {
+          const row = Item(r.label);
+          call(row, 'tag', String(r.index));
+          return row;
+        }),
+      );
+    }
+    qualityMenu.hidden = rows.length < 2;
+    const playing = q && q.current >= 0 ? (q.levels[q.current]?.height ?? 0) : 0;
+    const height = playing > 0 ? playing : (element?.videoHeight ?? 0);
+    setBadge(qualityBadge(height));
+    if (q) setQualityChoice(q.auto ? '-1' : String(q.current));
+    const now = playing > 0 ? `${playing}p` : '';
+    setQualityNow(
+      q && !q.auto
+        ? qualityLabel(playing)
+        : now
+          ? `${words().qualityAuto} · ${now}`
+          : words().qualityAuto,
+    );
+  }
   function capabilities(): PlayerCapabilities {
     return {
       chapters: chapters.length > 0,
@@ -1392,6 +1457,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
       goNext = action ?? null;
       drawUpNext();
     },
+    levels: drawQuality,
     resize,
     dispose() {
       clearTimeout(hideTimer);

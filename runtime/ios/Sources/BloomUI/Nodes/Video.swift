@@ -271,6 +271,8 @@ public struct VideoLabels: Sendable, Equatable {
   public var cancel = "Cancel"
   public var replay = "Replay"
   public var playNext = "Play now"
+  public var quality = "Quality"
+  public var qualityAuto = "Auto"
   public init() {}
 }
 
@@ -519,7 +521,7 @@ public struct Video: View {
     exitPictureInPicture: String? = nil, playbackSpeed: String? = nil, skipBack: String? = nil, skipForward: String? = nil,
     unavailable: String? = nil, retry: String? = nil, settings: String? = nil, captions: String? = nil, captionsOff: String? = nil,
     chapters: String? = nil, autoplay: String? = nil, cast: String? = nil, upNext: String? = nil, cancel: String? = nil,
-    replay: String? = nil, playNext: String? = nil
+    replay: String? = nil, playNext: String? = nil, quality: String? = nil, qualityAuto: String? = nil
   ) -> Video {
     var v = self
     var w = VideoLabels()
@@ -548,6 +550,8 @@ public struct Video: View {
     w.cancel = cancel ?? w.cancel
     w.replay = replay ?? w.replay
     w.playNext = playNext ?? w.playNext
+    w.quality = quality ?? w.quality
+    w.qualityAuto = qualityAuto ?? w.qualityAuto
     v.words = w
     return v
   }

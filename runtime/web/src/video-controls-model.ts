@@ -109,6 +109,31 @@ export function qualityBadge(height: number): string | null {
   return null;
 }
 
+/** A rendition's row in the quality menu, as YouTube words it: "2160p 4K", "1080p HD", "480p". */
+export function qualityLabel(height: number): string {
+  const badge = qualityBadge(height);
+  return badge ? `${height}p ${badge}` : `${height}p`;
+}
+
+/**
+ * The quality menu's rows from a playlist's renditions: one per picture height, the highest first, each the rendition of that height with
+ * the highest bitrate (its index among the renditions). Above them the menu has Auto.
+ */
+export function qualityRows(
+  levels: readonly { readonly height: number; readonly bitrate: number }[],
+): { readonly index: number; readonly height: number; readonly label: string }[] {
+  const best = new Map<number, number>();
+  levels.forEach((level, index) => {
+    if (!(level.height > 0)) return;
+    const at = best.get(level.height);
+    if (at === undefined || (levels[at]?.bitrate ?? 0) < level.bitrate)
+      best.set(level.height, index);
+  });
+  return [...best.entries()]
+    .sort((a, b) => b[0] - a[0])
+    .map(([height, index]) => ({ index, height, label: qualityLabel(height) }));
+}
+
 /** What the platform and the media offer: a control is drawn only for what is really there. */
 export interface PlayerCapabilities {
   /** The media has chapters. */

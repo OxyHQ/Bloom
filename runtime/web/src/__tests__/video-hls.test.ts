@@ -87,6 +87,8 @@ const flush = async () => {
 };
 
 beforeEach(() => {
+  // A menu opened by an earlier test stays in the page's layer: each test starts with an empty page.
+  document.body.replaceChildren();
   setVideoDecoders(1);
   FakeHls.made = [];
   FakeHls.supported = true;
@@ -245,4 +247,64 @@ test('the renditions hls.js reads are the quality, and choosing one sets the nex
   expect(videoQuality(model)?.auto).toBe(false);
   videoChooseQuality(model, -1);
   expect(hls.nextLevel).toBe(-1);
+});
+
+test('the settings menu offers Auto and a row per height of the renditions; the badge follows the one playing', async () => {
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const model = new Model('https://x/master.m3u8');
+  const stop = mount((() => m$controls(Video(model), 'automatic')) as never, host);
+  videoPlay(model);
+  await flush();
+  const hls = FakeHls.made[0] as FakeHls;
+  hls.levels = [
+    { width: 640, height: 360, bitrate: 800_000 },
+    { width: 1280, height: 720, bitrate: 2_500_000 },
+    { width: 1280, height: 720, bitrate: 3_000_000 },
+    { width: 1920, height: 1080, bitrate: 5_000_000 },
+  ];
+  hls.currentLevel = 1;
+  hls.emit(FakeHls.Events.MANIFEST_PARSED);
+  await flush();
+  expect(host.querySelector('.bl-video-settings .bl-button-badge')?.textContent).toBe('HD');
+  host.querySelector<HTMLButtonElement>('.bl-video-settings')?.click();
+  await flush();
+  const rows = () => [...document.querySelectorAll<HTMLElement>('.bl-menu-item')];
+  const text = (r: HTMLElement | undefined) => r?.querySelector('.bl-menu-text')?.textContent;
+  const quality = rows().find((r) => text(r)?.startsWith('Quality'));
+  expect(text(quality)).toBe('Quality · Auto · 720p');
+  quality?.click();
+  await flush();
+  expect(rows().map(text)).toEqual(expect.arrayContaining(['Auto', '1080p HD', '720p HD', '360p']));
+  rows()
+    .find((r) => text(r) === '1080p HD')
+    ?.click();
+  await flush();
+  expect(hls.nextLevel).toBe(3);
+  hls.currentLevel = 3;
+  hls.emit(FakeHls.Events.LEVEL_SWITCHED);
+  await flush();
+  expect(host.querySelector('.bl-video-settings .bl-button-badge')?.textContent).toBe('HD');
+  host.querySelector<HTMLButtonElement>('.bl-video-settings')?.click();
+  await flush();
+  expect(text(rows().find((r) => text(r)?.startsWith('Quality')))).toBe('Quality · 1080p HD');
+  stop();
+  host.remove();
+});
+
+test('a file the browser plays itself has no quality menu', async () => {
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const model = new Model('https://x/a.mp4');
+  const stop = mount((() => m$controls(Video(model), 'automatic')) as never, host);
+  videoPlay(model);
+  await flush();
+  host.querySelector<HTMLButtonElement>('.bl-video-settings')?.click();
+  await flush();
+  const texts = [...document.querySelectorAll<HTMLElement>('.bl-menu-item')]
+    .filter((r) => !r.closest('[hidden]'))
+    .map((r) => r.querySelector('.bl-menu-text')?.textContent);
+  expect(texts.filter((t) => t?.startsWith('Quality'))).toEqual([]);
+  stop();
+  host.remove();
 });

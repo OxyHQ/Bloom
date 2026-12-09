@@ -662,7 +662,10 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     pictureInPicture: () => pip,
     policyMuted: () => (leases.get(model)?.policyMuted ?? false) && model.isMuted,
     ended: () => ended,
+    quality: () => videoQuality(model),
+    chooseQuality: (index) => videoChooseQuality(model, index),
   };
+  const levelsChanged = () => chrome?.levels();
   bind(source, (given) =>
     untrack(() => {
       const owned = !isModel(given);
@@ -677,6 +680,8 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       setFailed(false);
       const views = leaseOf(next).views;
       views.add(draw);
+      const levelViews = leaseOf(next).levelViews;
+      levelViews.add(levelsChanged);
       // A page near a paging list's front holds the player drawn now warm, whichever it is.
       if (near) videoWarm(next, true);
       const unsubscribe = next.$subscribe(['isPlaying'], showPoster);
@@ -689,6 +694,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       chrome?.sync();
       onCleanup(() => {
         views.delete(draw);
+        levelViews.delete(levelsChanged);
         unsubscribe();
         follow();
         time();

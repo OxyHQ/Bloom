@@ -13813,4 +13813,6 @@ const VIDEO_LABEL_KEYS: &[&str] = &[
     "cancel",
     "replay",
     "playNext",
+    "quality",
+    "qualityAuto",
 ];

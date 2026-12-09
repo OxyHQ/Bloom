@@ -307,6 +307,9 @@ internal object VideoPool {
     slot.applied = null
     slot.played = false
     slot.firstFrame = false
+    // A new decoder reads its own renditions, on Auto.
+    slot.levels = emptyList()
+    slot.qualityChoice = -1
     if (player.decoder === d) player.decoder = null
     // The exact position, read where the decoder plays: it becomes `currentTime` on main.
     d.run { exo ->
@@ -355,6 +358,9 @@ internal fun mediaItem(url: String): MediaItem {
   }
 }
 
+/** A rendition of the playing source (an HLS playlist's video track): its picture's height, its bitrate, and where media3 has it. */
+internal data class VideoLevel(val height: Int, val bitrate: Int, val group: androidx.media3.common.TrackGroup, val track: Int)
+
 /** What a view last applied to its decoder: playing or not, muted, looping, the speed and the volume. */
 internal data class VideoApplied(val play: Boolean, val muted: Boolean, val loops: Boolean, val rate: Float, val volume: Float)
 
@@ -392,11 +398,43 @@ internal class VideoSlot(val player: VideoPlayer) {
   var failed by mutableStateOf(false)
   var ratio by mutableStateOf(0f)
   var ended by mutableStateOf(0)
+  /** The renditions of the source (media3's video tracks) and the one chosen in the quality menu (-1: Auto, media3's adaptive choice). */
+  var levels by mutableStateOf<List<VideoLevel>>(emptyList())
+  var qualityChoice by mutableStateOf(-1)
   var size: VideoSize = VideoSize.UNKNOWN
   var fit: ContentFit = ContentFit.cover
 
+  /** Plays rendition [index] of [levels] from now on (-1: Auto): a track override on the decoder, or none. */
+  fun chooseQuality(index: Int) {
+    qualityChoice = index
+    val level = levels.getOrNull(index)
+    decoder?.run { exo ->
+      val params = exo.trackSelectionParameters.buildUpon()
+      if (level == null) {
+        params.clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+      } else {
+        params.setOverrideForType(androidx.media3.common.TrackSelectionOverride(level.group, level.track))
+      }
+      exo.trackSelectionParameters = params.build()
+    }
+  }
+
   /** A binding's listener: it runs on the decoder's thread and is stale once unbound. */
   fun listenerFor(): Player.Listener = object : Player.Listener {
+    override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+      val me = this
+      val found = ArrayList<VideoLevel>()
+      for (group in tracks.groups) {
+        if (group.type != C.TRACK_TYPE_VIDEO) continue
+        for (i in 0 until group.length) {
+          if (!group.isTrackSupported(i)) continue
+          val format = group.getTrackFormat(i)
+          if (format.height > 0) found.add(VideoLevel(format.height, maxOf(format.bitrate, 0), group.mediaTrackGroup, i))
+        }
+      }
+      VideoPool.main.post { if (listener === me) levels = found }
+    }
+
     override fun onRenderedFirstFrame() {
       val me = this
       VideoPool.main.post { if (listener === me) firstFrame = true }

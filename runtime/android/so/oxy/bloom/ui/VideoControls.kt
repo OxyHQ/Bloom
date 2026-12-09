@@ -108,6 +108,8 @@ data class VideoLabels(
   val cancel: String? = null,
   val replay: String? = null,
   val playNext: String? = null,
+  val quality: String? = null,
+  val qualityAuto: String? = null,
 )
 
 /** The words drawn and announced: the app's, else Bloom's. */
@@ -129,6 +131,8 @@ internal class VideoWords(labels: VideoLabels?) {
   val cancel = labels?.cancel ?: "Cancel"
   val replay = labels?.replay ?: "Replay"
   val playNext = labels?.playNext ?: "Play now"
+  val quality = labels?.quality ?: "Quality"
+  val qualityAuto = labels?.qualityAuto ?: "Auto"
 }
 
 internal fun videoWords(labels: VideoLabels?) = VideoWords(labels)
@@ -225,6 +229,23 @@ internal fun qualityBadge(height: Int): String? = when {
   height >= 2160 -> "4K"
   height >= 720 -> "HD"
   else -> null
+}
+
+/** A rendition's row in the quality menu (the DOM's `qualityLabel`): "2160p 4K", "1080p HD", "480p". */
+internal fun qualityLabel(height: Int): String = qualityBadge(height)?.let { "${height}p $it" } ?: "${height}p"
+
+/** A row of the quality menu: the rendition's index among [VideoSlot.levels], its height and its words. */
+internal data class QualityRow(val index: Int, val height: Int, val label: String)
+
+/** The quality menu's rows (the DOM's `qualityRows`): one per picture height, the highest first, each its highest bitrate. */
+internal fun qualityRows(levels: List<VideoLevel>): List<QualityRow> {
+  val best = LinkedHashMap<Int, Int>()
+  levels.forEachIndexed { index, level ->
+    if (level.height <= 0) return@forEachIndexed
+    val at = best[level.height]
+    if (at == null || levels[at].bitrate < level.bitrate) best[level.height] = index
+  }
+  return best.entries.sortedByDescending { it.key }.map { QualityRow(it.value, it.key, qualityLabel(it.key)) }
 }
 
 internal enum class PlayerItem { play, mute, volume, time, chapter, autoplay, captions, settings, cast, pictureInPicture, fullscreen }
@@ -509,6 +530,22 @@ internal fun VideoControlsLayer(
                     if (PlayerItem.autoplay in extras && autoplayNext != null) {
                       Section {
                         Item(words.autoplay, checked = autoplayNext.get(), keepOpen = true, onPress = { autoplayNext.set(!autoplayNext.get()) })
+                      }
+                    }
+                    // The quality: Auto, then a row per height of the playlist's renditions (media3's video tracks), once there are two.
+                    val qualities = qualityRows(slot.levels)
+                    if (qualities.size >= 2) {
+                      val lines = slot.size.height
+                      val summary = when {
+                        slot.qualityChoice >= 0 -> qualityLabel(lines)
+                        lines > 0 -> "${words.qualityAuto} · ${lines}p"
+                        else -> words.qualityAuto
+                      }
+                      Submenu("${words.quality} · $summary") {
+                        Section(selection = MenuSelection({ slot.qualityChoice }, { next: Int -> slot.chooseQuality(next) })) {
+                          Item(words.qualityAuto, tag = -1)
+                          for (row in qualities) Item(row.label, tag = row.index)
+                        }
                       }
                     }
                     Submenu("${words.playbackSpeed} · ${formatRate(rate)}") {
