@@ -14,141 +14,128 @@
 //   element's own while it holds (a getter is followed), and the element's own again when it stops.
 // - `native`, `ios` and `android` never hold on the web.
 //
-// What a variant can change is the spec's list (`variants.modifiers`), and the DOM draws the layout and paint ones
-// a shell needs: `hidden`, `frame`, `padding`, `margin`, `spacing` (and each axis), `flex`, `grow`, `shrink`,
-// `basis`, `align`, `justify`, `alignSelf`, `wrap`, `axis`, `position`, `zIndex`, `opacity`, `corner`,
-// `foreground`, `background` and `ring`. Any other is a runtime warning, not a silent no-op.
+// What a variant can change is the spec's list (`variants.modifiers`, generated into `tokens.generated.ts` as
+// `variantModifiers`): the recorder's methods are made from that list, each from its entry in `RECORDINGS`, whose
+// type names every modifier of it, so a modifier the spec adds is a type error here until the DOM records it, never a
+// `v.font is not a function` on a page. One the DOM does not draw on a chain either (`childSpacing`, `shadow`) is
+// named as such (`notDrawn`): the compiler refuses it in a web build (B0960), and the runtime warns if it gets one.
 
 import type { BloomElement } from './nodes';
 import {
+  ALIGN,
+  BORDER_EDGES,
   color,
   distance,
   EDGES,
   FRAME,
+  type Frame,
   JUSTIFY,
-  ALIGN,
   length,
   PINNED,
   px,
   space,
-  type Frame,
 } from './modifiers';
 import { type Node, el, insert } from './core';
 import { $v, effect, onCleanup, type Value } from './reactive';
 import * as tokens from './tokens.generated';
+import { type VariantModifier, variantModifiers } from './tokens.generated';
 import { VARIANT_PROPERTIES } from './variant-properties';
 
 type Css = Record<string, string | undefined>;
 
-/** What a variant's chain (`v.hidden().frame(…)`) records: each modifier as CSS properties. */
-class Recorder {
-  readonly css: Css = {};
+/** What a variant's chain (`v.hidden().frame(…)`) records: each modifier as CSS properties, a method per modifier. */
+type Recorder = { readonly css: Css } & {
+  readonly [M in VariantModifier]: (...args: unknown[]) => Recorder;
+};
 
-  private edged(property: 'padding' | 'margin', a: unknown, b?: unknown): this {
-    const edge = b === undefined ? 'all' : String(a);
-    const value = b === undefined ? a : b;
-    const len = space(value as string | number);
-    for (const side of EDGES[edge] ?? EDGES.all!) this.css[`${property}-${side}`] = len;
-    return this;
-  }
+/** A modifier's recording: what it writes into the recorder for its arguments. */
+type Recording = (r: Recorder, ...args: never[]) => void;
 
+/** A modifier of the spec's list the DOM does not draw on a chain either: the compiler refuses it in a web build. */
+const notDrawn =
+  (name: string): Recording =>
+  () => {
+    if (globalThis.console) console.warn(`Bloom DOM: .${name}() is not drawn by the DOM renderer`);
+  };
+
+const edged = (r: Recorder, property: 'padding' | 'margin', a: unknown, b?: unknown) => {
+  const edge = b === undefined ? 'all' : String(a);
+  const value = b === undefined ? a : b;
+  const len = space(value as string | number);
+  for (const side of EDGES[edge] ?? EDGES.all!) r.css[`${property}-${side}`] = len;
+};
+
+/** A token's number, or the number a rung spells (`"48"`), or nothing. */
+const sized = (table: Readonly<Record<string, string | number>>, v: string | number) =>
+  typeof v === 'number' ? v : (table[v] ?? (/^\d+(\.\d+)?$/.test(v) ? Number(v) : undefined));
+
+/** Each modifier of the spec's list as the DOM records it, the chain's own CSS (`modifiers.ts`) as properties. */
+const RECORDINGS: { readonly [M in VariantModifier]: Recording } = {
   /**
    * `v.hidden()` hides the view while the variant holds; `v.hidden(false)` shows it, a view the chain hid
    * (`.hidden().when(.lg) { v in v.hidden(false) }`, a sidebar from `lg`): as the flex box every stack is.
    */
-  hidden(value: Value<boolean> = true): this {
-    this.css.display = $v(value) ? 'none' : 'flex';
-    return this;
-  }
-
-  frame(a: Frame | string | number, b?: string | number): this {
+  hidden: (r, value: Value<boolean> = true) => {
+    r.css.display = $v(value) ? 'none' : 'flex';
+  },
+  frame: (r, a: Frame | string | number, b?: string | number) => {
     if (typeof a !== 'object' || a === null) {
-      this.css.width = length(a);
-      if (b !== undefined) this.css.height = length(b);
-      return this;
+      r.css.width = length(a);
+      if (b !== undefined) r.css.height = length(b);
+      return;
     }
     for (const [k, v] of Object.entries(a)) {
       const prop = FRAME[k as keyof Frame];
-      if (prop) this.css[prop] = length(v);
+      if (prop) r.css[prop] = length(v);
     }
-    return this;
-  }
-
-  padding(a: unknown, b?: unknown): this {
-    return this.edged('padding', a, b);
-  }
-
-  margin(a: unknown, b?: unknown): this {
-    return this.edged('margin', a, b);
-  }
-
-  spacing(v: string | number): this {
-    this.css.gap = space(v);
-    return this;
-  }
-
-  horizontalSpacing(v: string | number): this {
-    this.css['column-gap'] = space(v);
-    return this;
-  }
-
-  verticalSpacing(v: string | number): this {
-    this.css['row-gap'] = space(v);
-    return this;
-  }
-
-  flex(v: string | number): this {
+  },
+  padding: (r, a: unknown, b?: unknown) => edged(r, 'padding', a, b),
+  margin: (r, a: unknown, b?: unknown) => edged(r, 'margin', a, b),
+  spacing: (r, v: string | number) => {
+    r.css.gap = space(v);
+  },
+  horizontalSpacing: (r, v: string | number) => {
+    r.css['column-gap'] = space(v);
+  },
+  verticalSpacing: (r, v: string | number) => {
+    r.css['row-gap'] = space(v);
+  },
+  childSpacing: notDrawn('childSpacing'),
+  flex: (r, v: string | number) => {
     const known = tokens.flex[String(v)];
     if (known) {
-      this.css['flex-grow'] = String(known[0]);
-      if (known[1] != null) this.css['flex-shrink'] = String(known[1]);
-      if (known[2] != null) this.css['flex-basis'] = known[2];
-    } else this.css.flex = String(v);
-    return this;
-  }
-
-  grow(v: number | string = 1): this {
-    this.css['flex-grow'] = String(v);
-    return this;
-  }
-
-  shrink(v: number | string = 1): this {
-    this.css['flex-shrink'] = String(tokens.shrink[String(v)] ?? v);
-    return this;
-  }
-
-  basis(v: string | number): this {
-    this.css['flex-basis'] = length(v);
-    return this;
-  }
-
-  align(v: string): this {
-    this.css['align-items'] = ALIGN[v] ?? String(tokens.alignment[v] ?? v);
-    return this;
-  }
-
-  alignSelf(v: string): this {
-    this.css['align-self'] = ALIGN[v] ?? String(tokens.alignment[v] ?? v);
-    return this;
-  }
-
-  justify(v: string): this {
-    this.css['justify-content'] = JUSTIFY[v] ?? v;
-    return this;
-  }
-
-  wrap(v: boolean = true): this {
-    this.css['flex-wrap'] = v ? 'wrap' : 'nowrap';
-    return this;
-  }
-
-  axis(v: string): this {
-    this.css['flex-direction'] = v === 'vertical' ? 'column' : 'row';
-    return this;
-  }
-
-  position(edges: Record<string, string | number>): this {
-    this.css.position = 'absolute';
+      r.css['flex-grow'] = String(known[0]);
+      if (known[1] != null) r.css['flex-shrink'] = String(known[1]);
+      if (known[2] != null) r.css['flex-basis'] = known[2];
+    } else r.css.flex = String(v);
+  },
+  grow: (r, v: number | string = 1) => {
+    r.css['flex-grow'] = String(v);
+  },
+  shrink: (r, v: number | string = 1) => {
+    r.css['flex-shrink'] = String(tokens.shrink[String(v)] ?? v);
+  },
+  basis: (r, v: string | number) => {
+    r.css['flex-basis'] = length(v);
+  },
+  align: (r, v: string) => {
+    r.css['align-items'] = ALIGN[v] ?? String(tokens.alignment[v] ?? v);
+  },
+  alignSelf: (r, v: string) => {
+    r.css['align-self'] = ALIGN[v] ?? String(tokens.alignment[v] ?? v);
+  },
+  justify: (r, v: string) => {
+    r.css['justify-content'] = JUSTIFY[v] ?? v;
+  },
+  wrap: (r, v: boolean = true) => {
+    r.css['flex-wrap'] = v ? 'wrap' : 'nowrap';
+  },
+  axis: (r, v: string) => {
+    r.css['flex-direction'] = v === 'vertical' ? 'column' : 'row';
+  },
+  position: (r, edges: Record<string, string | number>) => {
+    r.css.position = 'absolute';
+    // The axes first, so an edge written beside one is its own.
     for (const key of [
       'horizontal',
       'vertical',
@@ -161,47 +148,120 @@ class Recorder {
     ]) {
       const at = edges[key];
       if (at === undefined) continue;
-      for (const side of PINNED[key]!) this.css[side] = distance(at);
+      for (const side of PINNED[key]!) r.css[side] = distance(at);
     }
-    return this;
-  }
-
-  zIndex(v: string | number): this {
-    this.css['z-index'] = String(typeof v === 'number' ? v : (tokens.zIndex[v] ?? v));
-    return this;
-  }
-
-  opacity(v: string | number): this {
-    this.css.opacity = String(typeof v === 'number' ? v : (tokens.opacity[v] ?? v));
-    return this;
-  }
-
-  corner(r: string | number): this {
-    this.css['border-radius'] =
-      r === 'infinite'
-        ? 'calc(infinity * 1px)'
-        : px(typeof r === 'number' ? r : (tokens.corner[r] ?? r));
-    return this;
-  }
-
-  foreground(c: string): this {
-    this.css.color = color(c);
-    return this;
-  }
-
-  background(c: string): this {
-    this.css['background-color'] = color(c);
-    return this;
-  }
-
-  /** `v.ring(.primary, .thick)`: the focus ring, a box shadow with no blur (the kit's `0 0 0 2px var(--ring)`) that takes no room. */
-  ring(c: string, w: string | number = 'thick'): this {
+  },
+  zIndex: (r, v: string | number) => {
+    r.css['z-index'] = String(typeof v === 'number' ? v : (tokens.zIndex[v] ?? v));
+  },
+  opacity: (r, v: string | number) => {
+    r.css.opacity = String(typeof v === 'number' ? v : (tokens.opacity[v] ?? v));
+  },
+  corner: (r, v: string | number) => {
+    if (v === 'infinite') {
+      r.css['border-radius'] = 'calc(infinity * 1px)';
+      return;
+    }
+    const t = sized(tokens.corner, v);
+    r.css['border-radius'] = t === undefined ? String(v) : px(t);
+  },
+  foreground: (r, c: string) => {
+    r.css.color = color(c);
+  },
+  background: (r, c: string) => {
+    r.css['background-color'] = color(c);
+  },
+  /** `v.border(.border, .thin, .top)`: the chain's sides, each `width solid colour`. */
+  border: (r, c: string = 'border', w: string | number = 'thin', edge: string = 'all') => {
     const raw = typeof w === 'number' ? w : tokens.borderWidth[w];
     const width = raw === 'hairline' || raw === undefined ? '0.5px' : px(raw);
-    this.css['box-shadow'] = `0 0 0 ${width} ${color(c)}`;
+    for (const side of BORDER_EDGES[edge] ?? BORDER_EDGES.all!)
+      r.css[`border-${side}`] = `${width} solid ${color(c)}`;
+  },
+  /** `v.ring(.primary, .thick)`: the focus ring, a box shadow with no blur (the kit's `0 0 0 2px var(--ring)`) that takes no room. */
+  ring: (r, c: string, w: string | number = 'thick') => {
+    const raw = typeof w === 'number' ? w : tokens.borderWidth[w];
+    const width = raw === 'hairline' || raw === undefined ? '0.5px' : px(raw);
+    r.css['box-shadow'] = `0 0 0 ${width} ${color(c)}`;
+  },
+  shadow: notDrawn('shadow'),
+  /**
+   * `v.font("48")`, `v.font(.xl)`: the size, its own and its texts' (`--bl-text-size`, as `m$font`); a type role
+   * (`v.font(.body)`) is its regular size, line height and tracking (`fontRamp`).
+   */
+  font: (r, f: string | number) => {
+    const role = typeof f === 'string' ? tokens.fontRamp[f] : undefined;
+    const t = role ? role[0] : sized(tokens.fontSize, f);
+    if (t === undefined) return;
+    r.css['font-size'] = px(t);
+    r.css['--bl-text-size'] = px(t);
+    if (role) {
+      r.css['line-height'] = px(role[1]);
+      r.css['--bl-text-leading'] = px(role[1]);
+      r.css['letter-spacing'] = px(role[2]);
+    }
+  },
+  weight: (r, w: string) => {
+    const weight = String(tokens.weight[w] ?? w);
+    r.css['font-weight'] = weight;
+    r.css['--bl-text-weight'] = weight;
+  },
+  /** `v.leading("48px")`, `v.leading(.snug)`: its own line height and its texts' (`--bl-text-leading`). */
+  leading: (r, l: string | number) => {
+    const leading = String(typeof l === 'number' ? `${l}px` : (tokens.leading[l] ?? l));
+    r.css['line-height'] = leading;
+    r.css['--bl-text-leading'] = leading;
+  },
+  /** `v.allowsHitTesting(false)`: the pointer passes through; `true` and `.children` take it again. */
+  allowsHitTesting: (r, on: boolean | string = true) => {
+    r.css['pointer-events'] = on === false ? 'none' : 'auto';
+  },
+  scale: (r, s: string | number) => {
+    const factor = typeof s === 'number' ? s : Number(tokens.scale[s] ?? s);
+    r.css.scale = String(Number.isFinite(factor) ? factor : 1);
+  },
+  rotation: (r, a: string | number) => {
+    const degrees = typeof a === 'number' ? a : Number(tokens.rotation[a] ?? a);
+    r.css.rotate = `${Number.isFinite(degrees) ? degrees : 0}deg`;
+  },
+  offset: (r, by: { x?: string | number; y?: string | number } | null | undefined) => {
+    const x = by?.x === undefined ? '0px' : space(by.x);
+    const y = by?.y === undefined ? '0px' : space(by.y);
+    r.css.transform = `translate(${x}, ${y})`;
+  },
+  /**
+   * A variant inside a variant holds while both do. A condition known as the view renders (the app's own boolean,
+   * `web`) records its chain into this one while it holds; a live one (a breakpoint, a state) inside a variant has no
+   * rule in the stylesheet: the compiler refuses it in a web build (B0960), and the runtime warns.
+   */
+  when: (r, condition: Value<string | boolean>, build: (v: Recorder) => unknown) => {
+    const held = $v(condition);
+    if (held === true || held === 'web') build(r);
+    else if (
+      typeof held === 'string' &&
+      (BREAKPOINT(held) !== undefined || STATES.includes(held))
+    ) {
+      if (globalThis.console)
+        console.warn(
+          `Bloom DOM: .when(.${held}) inside a variant is not drawn by the DOM renderer`,
+        );
+    }
+  },
+};
+
+// The recorder's methods, one per modifier of the spec's list: each records, then hands the recorder back for the next.
+const METHODS: Record<string, (this: Recorder, ...args: unknown[]) => Recorder> = {};
+for (const name of variantModifiers) {
+  const record = RECORDINGS[name] as (r: Recorder, ...args: unknown[]) => void;
+  METHODS[name] = function (this: Recorder, ...args: unknown[]) {
+    record(this, ...args);
     return this;
-  }
+  };
 }
+
+/** A recorder with nothing recorded. */
+const newRecorder = (): Recorder =>
+  Object.assign(Object.create(METHODS) as object, { css: {} }) as Recorder;
 
 /** The windows a breakpoint is: its min-width in points (`spec.scales.breakpoint`). */
 const BREAKPOINT = (name: string): number | undefined => {
@@ -247,7 +307,7 @@ export function m$when(
   let written: string[] = [];
   effect(() => {
     const holds = media !== undefined || $v(condition) === true || $v(condition) === 'web';
-    const recorder = new Recorder();
+    const recorder = newRecorder();
     if (holds) build(recorder);
     const next = Object.entries(recorder.css).filter(([, value]) => value !== undefined) as [
       string,

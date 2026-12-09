@@ -161,6 +161,10 @@ pub(crate) const NODES: &[&str] = &[
     "Option",
 ];
 
+/// The modifiers of the spec's variant list (`variants.modifiers`) the DOM's recorder does not record, as the DOM
+/// draws neither on a chain: `notDrawn` in `runtime/web/src/variants.ts` names the same ones.
+pub(crate) const NOT_RECORDED: &[&str] = &["childSpacing", "shadow"];
+
 /// The modifiers the DOM runtime applies (`src/dom/modifiers.ts`), universal and own.
 pub(crate) const MODIFIERS: &[&str] = &[
     "navOpen",
@@ -2211,6 +2215,10 @@ impl Emitter<'_> {
             }
             CallRes::Modifier { object } => {
                 let ExprKind::Field(receiver, name) = &call.callee.kind else { return None };
+                // A modifier of a variant's chain (`v.hidden().frame(…)`): the recorder's method, which records what it can (`dom_variant_call`).
+                if self.dom_in_variant(receiver) {
+                    return Some(self.dom_variant_call(receiver, name, call));
+                }
                 if !MODIFIERS.contains(&name.name.as_str()) {
                     return Some(self.dom_unsupported(name.span, format!("`.{}`", name.name)));
                 }
@@ -2225,10 +2233,6 @@ impl Emitter<'_> {
                         out = self.dom_apply_modifier(at, call, name, object, out);
                     }
                     return Some(out);
-                }
-                // A modifier of a variant's chain (`v.hidden().frame(…)`): the recorder's method.
-                if self.dom_in_variant(receiver) {
-                    return Some(self.dom_variant_call(receiver, name, call));
                 }
                 let variant_param = (name.name == "when")
                     .then(|| {
@@ -2411,7 +2415,50 @@ impl Emitter<'_> {
 
     /// `v.frame(width: .full)` in a variant: `v.frame({ width: "full" })`, the recorder's method with its
     /// positional arguments, then its labelled ones as one record.
+    ///
+    /// The recorder has a method for each modifier of the spec's list (`variants.modifiers`, `variants.ts`), and only
+    /// those: any other (one a condition the view settles as it renders lets the chain take, `v.lines(2)`) is
+    /// refused here, as is a live condition (a breakpoint, a state) inside a variant, which the stylesheet has no rule
+    /// for, so the page never meets a method its recorder does not have.
     fn dom_variant_call(&mut self, receiver: &Expr, name: &Ident, call: &Call) -> Frag {
+        let recorded = bloom_language_compiler::spec::VARIANT_MODIFIERS.contains(&name.name.as_str())
+            && !NOT_RECORDED.contains(&name.name.as_str());
+        if !recorded {
+            return self.dom_unsupported(name.span, format!("`.{}` in a `.when(…)` variant", name.name));
+        }
+        // `v.when(.hovered) { w in … }`: a live condition inside a variant.
+        if name.name == "when"
+            && let Some(live) = live_condition(call)
+        {
+            return self.dom_unsupported(name.span, format!("`.when(.{live})` inside a `.when(…)` variant"));
+        }
+        // `v.when(on) { w in w.opacity(.half) }`: `w`'s chain is the recorder's too.
+        let inner = (name.name == "when")
+            .then(|| {
+                call.trailing
+                    .as_deref()
+                    .or_else(|| {
+                        call.args.get(1).and_then(|a| match &a.value.kind {
+                            ExprKind::Closure(c) => Some(c),
+                            _ => None,
+                        })
+                    })
+                    .and_then(|c| c.params.first())
+                    .map(|p| p.name.name.clone())
+            })
+            .flatten();
+        if let Some(param) = &inner {
+            self.dom.as_mut().expect("the view").variants.push(param.clone());
+        }
+        let out = self.dom_variant_args(receiver, name, call);
+        if inner.is_some() {
+            self.dom.as_mut().expect("the view").variants.pop();
+        }
+        out
+    }
+
+    /// The recorder's method of a variant's chain with its arguments: positional, then labelled as one record, then a trailing closure.
+    fn dom_variant_args(&mut self, receiver: &Expr, name: &Ident, call: &Call) -> Frag {
         let mut out = self.expr(receiver);
         out.s(&format!(".{}", js_name(&name.name)));
         let mut args: Vec<Frag> =
@@ -2428,6 +2475,9 @@ impl Emitter<'_> {
                 })
                 .collect();
             args.push(Frag::join(entries, ", ").wrap("{ ", " }"));
+        }
+        if let Some(trailing) = &call.trailing {
+            args.push(self.closure(trailing));
         }
         out.f(Frag::join(args, ", ").wrap("(", ")"));
         out
@@ -2940,4 +2990,20 @@ fn is_getter_call(text: &str) -> bool {
         }
     }
     false
+}
+
+/// A `.when(…)`'s condition when it is live (a breakpoint or a state: `.md`, `.hovered`), which the stylesheet holds;
+/// `None` for one the view settles as it renders (a platform, `disabled`, the app's own boolean).
+fn live_condition(call: &Call) -> Option<String> {
+    let name = match &call.args.first()?.value.kind {
+        ExprKind::ImplicitMember(m) => m.name.as_str(),
+        ExprKind::Str { parts, .. } => match parts.as_slice() {
+            [StrPart::Text(t)] => t.as_str(),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let conditions = bloom_language_compiler::spec::TOKEN_SETS.iter().find(|(set, _)| *set == "condition")?.1;
+    let settled = matches!(name, "web" | "native" | "ios" | "android" | "disabled");
+    (conditions.contains(&name) && !settled).then(|| name.to_string())
 }

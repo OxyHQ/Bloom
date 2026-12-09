@@ -427,7 +427,7 @@ export function m$corner(node: Node, v: Value<string | number>): BloomElement {
   return e;
 }
 
-const BORDER_EDGES: Record<string, readonly string[]> = {
+export const BORDER_EDGES: Record<string, readonly string[]> = {
   all: ['top', 'right', 'bottom', 'left'],
   top: ['top'],
   bottom: ['bottom'],

@@ -3,7 +3,10 @@
 // property), the app's own boolean and `web` are the element's own styles while they hold.
 
 import { $r, $signal, m$foreground, m$frame, m$when, mount, SVGIcon, Text, VStack } from '../index';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { STYLESHEET } from '../styles.generated';
+import { variantModifiers } from '../tokens.generated';
 import { VARIANT_PROPERTIES } from '../variant-properties';
 
 function mounted(build: () => unknown): { host: HTMLElement; dispose: () => void } {
@@ -165,6 +168,122 @@ describe('a state variant', () => {
     expect(mark.classList.contains('bl-v-dark-color')).toBe(true);
     expect(mark.style.getPropertyValue('--bl-v-dark-color')).toContain('tertiary');
     expect(mark.style.color).toContain('foreground');
+    dispose();
+  });
+});
+
+describe('the recorder', () => {
+  // A call of each modifier of the spec's list as the compiler writes it in a variant (`v.font("48")`).
+  const SAMPLES: Record<string, unknown[]> = {
+    padding: ['horizontal', 'lg'],
+    frame: [{ width: '260', maxHeight: '384' }],
+    background: ['popover'],
+    border: ['border', 'thin', 'top'],
+    ring: ['primary', 'thick'],
+    corner: ['lg'],
+    opacity: ['half'],
+    shadow: ['m'],
+    foreground: ['muted'],
+    font: ['48'],
+    weight: ['semibold'],
+    leading: ['48px'],
+    spacing: ['md'],
+    horizontalSpacing: ['md'],
+    verticalSpacing: ['md'],
+    childSpacing: ['horizontal', 'md'],
+    align: ['center'],
+    justify: ['between'],
+    wrap: [true],
+    axis: ['vertical'],
+    grow: [],
+    shrink: ['never'],
+    alignSelf: ['center'],
+    position: [{ top: 'md', leading: 'md' }],
+    zIndex: ['raised'],
+    hidden: [],
+    basis: ['1/2'],
+    flex: ['1'],
+    margin: ['top', 'md'],
+    allowsHitTesting: [false],
+    scale: ['swell'],
+    offset: [{ x: 'xs', y: 'xs' }],
+    rotation: ['quarter'],
+    when: [true, (w: Recorder) => w.opacity('half')],
+  };
+  // The DOM draws neither on a chain: the compiler refuses them in a web build (B0960).
+  const NOT_DRAWN = ['childSpacing', 'shadow'];
+
+  it('is made from the spec’s list', () => {
+    const spec = JSON.parse(
+      readFileSync(join(__dirname, '../../../../compiler/spec/language.json'), 'utf8'),
+    );
+    expect([...variantModifiers]).toEqual(spec.variants.modifiers);
+    expect(Object.keys(SAMPLES).sort()).toEqual([...variantModifiers].sort());
+  });
+
+  it('records every modifier of the list, each property one the stylesheet has a rule for', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const name of variantModifiers) {
+      let css: Record<string, string | undefined> = {};
+      const { dispose } = mounted(() =>
+        m$when(VStack(Text('x')), true, (v: Recorder) => {
+          const method = v[name] as (...args: unknown[]) => Recorder;
+          expect(typeof method).toBe('function');
+          const out = method.apply(v, SAMPLES[name]!);
+          expect(out).toBe(v);
+          css = v.css;
+        }),
+      );
+      dispose();
+      const written = Object.keys(css);
+      if (NOT_DRAWN.includes(name)) {
+        expect(written).toEqual([]);
+        continue;
+      }
+      expect({ name, written: written.length > 0 }).toEqual({ name, written: true });
+      for (const property of written)
+        expect({ name, property, ruled: VARIANT_PROPERTIES.includes(property) }).toEqual({
+          name,
+          property,
+          ruled: true,
+        });
+    }
+    warn.mockRestore();
+  });
+
+  it('records a size, its line height and its texts’ under a breakpoint (WelcomeHome’s headline)', () => {
+    const { host, dispose } = mounted(() =>
+      m$when(Text('Hi'), 'md', (v: Recorder) => v.font('48').leading('48px')),
+    );
+    const e = host.querySelector('.bl-when') as HTMLElement;
+    expect(e.classList.contains('bl-v-md-font-size')).toBe(true);
+    expect(e.style.getPropertyValue('--bl-v-md-font-size')).toBe('48px');
+    expect(e.style.getPropertyValue('--bl-v-md---bl-text-size')).toBe('48px');
+    expect(e.style.getPropertyValue('--bl-v-md-line-height')).toBe('48px');
+    const md = STYLESHEET.split('/*needs:bl-when,md*/')[1]!.split('/*end*/')[0]!;
+    expect(md).toContain('.bl-v-md-font-size{font-size:var(--bl-v-md-font-size)!important}');
+    expect(md).toContain(
+      '.bl-v-md---bl-text-size{--bl-text-size:var(--bl-v-md---bl-text-size)!important}',
+    );
+    dispose();
+  });
+
+  it('holds a variant inside a variant while both do, and warns for a live one it cannot draw', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const { host, dispose } = mounted(() =>
+      m$when(VStack(Text('x')), 'lg', (v: Recorder) =>
+        v
+          .when(true, (w: Recorder) => w.opacity('half'))
+          .when(false, (w: Recorder) => w.hidden())
+          .when('hovered', (w: Recorder) => w.background('popover')),
+      ),
+    );
+    const e = host.querySelector('.bl-v') as HTMLElement;
+    expect(e.style.getPropertyValue('--bl-v-lg-opacity')).toBe('0.5');
+    expect(e.style.getPropertyValue('--bl-v-lg-display')).toBe('');
+    expect(e.style.getPropertyValue('--bl-v-lg-background-color')).toBe('');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('.when(.hovered) inside a variant'));
+    warn.mockRestore();
     dispose();
   });
 });
