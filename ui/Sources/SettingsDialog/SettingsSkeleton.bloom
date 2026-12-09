@@ -1,0 +1,38 @@
+// `SettingsSkeleton` (the kit's settings placeholder, Mention's `SettingsSkeleton`): what a settings page draws while its values are read, never a spinner.
+//
+//   rows     `count` of them (5 by default), 12 apart, each a bordered card (corner 16, 16 in) holding the title line (half the row, 15 tall) over the description
+//            line (four fifths, 12 tall), 8 apart, and at its end the control's pill (40×24), 16 from the text.
+//
+// Pure flow: a column of rows, each a row of the text column (it grows) and the pill.
+
+let SETTINGS_SKELETON_TITLE = 15.0
+let SETTINGS_SKELETON_LINE = 12.0
+let SETTINGS_SKELETON_PILL_WIDTH = 40.0
+let SETTINGS_SKELETON_PILL_HEIGHT = 24.0
+
+/// A settings page's skeleton: `count` rows shaped like a titled row with a description and a toggle.
+public struct SettingsSkeleton: View {
+  var count: Int = 5
+
+  var body: some View {
+    SkeletonGroup {
+      VStack(spacing: .md) {
+        for index in 0..<count {
+          HStack(spacing: .lg) {
+            VStack(alignment: .leading, spacing: .sm) {
+              Skeleton("box").frame(width: "1/2", height: SETTINGS_SKELETON_TITLE).corner("6")
+              Skeleton("box").frame(width: "4/5", height: SETTINGS_SKELETON_LINE).corner("6")
+            }
+            .grow()
+            Skeleton("box").frame(width: SETTINGS_SKELETON_PILL_WIDTH, height: SETTINGS_SKELETON_PILL_HEIGHT).corner(.full)
+          }
+          .padding(.lg)
+          .border(.border, .thin)
+          .corner(.lg)
+          .id(index)
+        }
+      }
+      .frame(width: .full)
+    }
+  }
+}
