@@ -1064,6 +1064,8 @@ fun Text(
   // the tap in place of the opening.
   link: String? = null,
   modifier: Modifier = Modifier,
+  // `.selectable()`: the person can select and copy the text (the DOM's `user-select: text`), Compose's selection.
+  selectable: Boolean = false,
 ) {
   val color = foreground ?: if (link != null) Colors.primary else currentForeground
   var style = textStyleOf(font, leading).let { it.copy(color = color, fontFamily = BloomFonts.of(it)) }
@@ -1073,13 +1075,16 @@ fun Text(
   if (monospacedDigit) style = style.copy(fontFeatureSettings = "tnum")
   if (textAlign != null) style = style.copy(textAlign = textAlign.compose)
   if (textShadow != null) style = style.copy(shadow = textShadow.shadow(androidx.compose.ui.platform.LocalDensity.current.density))
-  BasicText(
-    textCase?.apply(text) ?: text,
-    modifier.bloomLink(link).then(TextAtOwnHeight),
-    style = wholePx(style),
-    maxLines = lines?.toInt() ?: Int.MAX_VALUE,
-    overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
-  )
+  val drawn = @Composable {
+    BasicText(
+      textCase?.apply(text) ?: text,
+      modifier.bloomLink(link).then(TextAtOwnHeight),
+      style = wholePx(style),
+      maxLines = lines?.toInt() ?: Int.MAX_VALUE,
+      overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
+    )
+  }
+  if (selectable) androidx.compose.foundation.text.selection.SelectionContainer { drawn() } else drawn()
 }
 
 /**

@@ -406,7 +406,7 @@ private fun fieldPadding(size: ControlSize): Dp = when (size) {
 private val FIELD_RADIUS = 12.dp
 
 /** The palette of `resolveTextFieldPalette`, on the surface in scope. */
-private class FieldPalette(
+internal class FieldPalette(
   val restBorder: Color,
   val background: Color,
   val backgroundInvalid: Color,
@@ -423,7 +423,7 @@ private class FieldPalette(
 )
 
 @Composable
-private fun fieldPalette(): FieldPalette {
+internal fun fieldPalette(): FieldPalette {
   val surface = Colors.surfaceFill
   val background = surfaceFillOn(surface)
   val p = BloomTheme.palette

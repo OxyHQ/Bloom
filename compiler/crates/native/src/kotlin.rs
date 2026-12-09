@@ -11345,6 +11345,10 @@ impl<'a> Emitter<'a> {
             {
                 format!("this.{}", kw(n))
             }
+            // A member named `field`: in a getter or a setter Kotlin's `field` is the property's own backing field.
+            ExprKind::Name(n) if n == "field" && self.class_fields.contains(n) && !self.is_local(e) => {
+                "this.field".to_string()
+            }
             ExprKind::Name(n) => kw(&n.replace('$', "p")),
             ExprKind::ImplicitMember(name) => self.implicit(e, name),
             ExprKind::Binding(path) if path.len() == 1 && self.binding_props.contains(&path[0].name) => {

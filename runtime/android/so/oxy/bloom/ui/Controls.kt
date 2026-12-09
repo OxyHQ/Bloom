@@ -25,6 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -406,6 +408,12 @@ fun TextEditor(
   disabled: Boolean = false,
   modifier: Modifier = Modifier,
   useDefaultBackground: Boolean = true,
+  // `.invalid(on)`: tinted as an invalid field is (the field's error fill and placeholder), as the DOM draws its one field shell.
+  invalid: Boolean = false,
+  // `.autoFocus()`: focused when it appears.
+  autoFocus: Boolean = false,
+  // `.maxLength(n)`: no more than `n` characters are taken.
+  maxLength: Long? = null,
 ) {
   val minRows = (rows ?: 1L).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
   val maxRows = (autoResize ?: rows ?: Int.MAX_VALUE.toLong())
@@ -416,19 +424,30 @@ fun TextEditor(
   )
   val value = text.get()
   val name = label.ifEmpty { placeholder.orEmpty() }
+  val isInvalid = invalid || LocalFieldControl.current?.invalid == true
+  val palette = fieldPalette()
+  val requester = remember { androidx.compose.ui.focus.FocusRequester() }
+  if (autoFocus) LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
   // Preserve the minimum of existing unconfigured editors; explicit row counts use the font's
   // actual line height at the current scale instead of assuming a dp height or counting newlines.
   val minimum = if (rows == null && autoResize == null) Modifier.heightIn(min = 88.dp) else Modifier
   BasicTextField(
     value = value,
-    onValueChange = { text.set(it) },
+    onValueChange = { next -> text.set(maxLength?.let { next.take(it.toInt()) } ?: next) },
     enabled = enabled,
     minLines = minRows,
     maxLines = maxRows,
     textStyle = wholePx(style),
     modifier = modifier.fillMaxWidth().then(minimum)
       .clip(RoundedCornerShape(Corner.md))
-      .then(if (useDefaultBackground) Modifier.background(Colors.mutedFill) else Modifier)
+      .then(
+        when {
+          isInvalid -> Modifier.background(palette.backgroundInvalid)
+          useDefaultBackground -> Modifier.background(Colors.mutedFill)
+          else -> Modifier
+        },
+      )
+      .focusRequester(requester)
       .semantics { if (name.isNotEmpty()) contentDescription = name },
     decorationBox = { input ->
       Box(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm)) {
@@ -443,7 +462,7 @@ fun TextEditor(
           }
           BasicText(
             placeholder, modifier = Modifier.clearAndSetSemantics {}.then(centred),
-            style = wholePx(style.copy(color = Colors.textTertiary)), maxLines = minRows,
+            style = wholePx(style.copy(color = if (isInvalid) palette.placeholderInvalid else Colors.textTertiary)), maxLines = minRows,
           )
         }
         input()
