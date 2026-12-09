@@ -141,6 +141,7 @@ export { AvatarGroup } from './avatar-group';
 export { ActivityHeatmap } from './activity-heatmap';
 export { HoverCard } from './hover-card';
 export { UserHoverCard } from './user-hover-card';
+export { SubscriptionPlans } from './subscription-plans';
 export { AgentAvatarSelection } from './agent-avatar-selection';
 export { ImageMessage, MessageBubble, TypingBubble } from './chat';
 export { InlineMarkdown, Markdown } from './markdown';

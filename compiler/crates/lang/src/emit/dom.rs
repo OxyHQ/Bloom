@@ -113,6 +113,8 @@ pub(crate) const NODES: &[&str] = &[
     // A card that opens while the pointer rests on its trigger (`hover-card.ts`), and the profile it presents (`user-hover-card.ts`).
     "HoverCard",
     "UserHoverCard",
+    // A product's plans, the chosen one's price and benefits, and its purchase action (`subscription-plans.ts`).
+    "SubscriptionPlans",
     // A contribution graph (`activity-heatmap.ts`).
     "ActivityHeatmap",
     "Card",

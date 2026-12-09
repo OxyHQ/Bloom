@@ -804,6 +804,8 @@ const NODES: &[&str] = &[
     "AgentAvatar",
     "AgentAvatarSelection",
     "ChatEmptyState",
+    // A product's plans and the chosen one's price, benefits and purchase action (`SubscriptionPlans.kt`).
+    "SubscriptionPlans",
     "ComposerBanner",
     "SuggestionList",
     "MessageBubble",
@@ -9513,6 +9515,105 @@ impl<'a> Emitter<'a> {
                     }
                     continue;
                 }
+                // `SubscriptionPlans($plan, { productName, plans, selectorLabel, heroBackground, controls, primaryAction, moreBenefits,
+                // terms, footer, fallback })`: the options as the runtime's parameters, the app's plans (a list of its structs, their
+                // benefits a list of its structs) as the runtime's, the views as composable lambdas, the actions as its `SubscriptionAction`.
+                ("SubscriptionPlans", None) if positional == 1 => {
+                    positional += 1;
+                    let ExprKind::Record(fields) = &a.value.kind else {
+                        self.unsupported(
+                            a.value.span,
+                            "subscription plans options that are not a record literal",
+                        );
+                        continue;
+                    };
+                    for field in fields {
+                        match field {
+                            RecordEntry::Field { key, value }
+                                if matches!(key.name.as_str(), "productName" | "selectorLabel") =>
+                            {
+                                args.push(format!("{} = {}", key.name, self.expr(value)));
+                            }
+                            RecordEntry::Field { key, value } if key.name == "heroBackgroundHeight" => {
+                                args.push(format!("heroHeight = ({}).toInt()", self.expr(value)));
+                            }
+                            RecordEntry::Field { key, value } if key.name == "plans" => {
+                                let plans = self.subscription_plans(value);
+                                args.push(format!("plans = {plans}"));
+                            }
+                            RecordEntry::Field { key, value } if key.name == "terms" => {
+                                let text = match self.ty_of(value) {
+                                    Some(Ty::Str) => true,
+                                    Some(Ty::Option(inner)) => matches!(inner.as_ref(), Ty::Str),
+                                    _ => false,
+                                };
+                                if text {
+                                    args.push(format!("terms = {}", self.expr(value)));
+                                } else {
+                                    let view = self.view_arg(value, indent);
+                                    args.push(format!("termsContent = {view}"));
+                                }
+                            }
+                            RecordEntry::Field { key, value }
+                                if matches!(
+                                    key.name.as_str(),
+                                    "heroBackground" | "controls" | "footer" | "fallback"
+                                ) =>
+                            {
+                                let view = self.view_arg(value, indent);
+                                args.push(format!("{} = {view}", key.name));
+                            }
+                            RecordEntry::Field { key, value }
+                                if matches!(key.name.as_str(), "primaryAction" | "moreBenefits") =>
+                            {
+                                let ExprKind::Record(parts) = &value.kind else {
+                                    self.unsupported(
+                                        value.span,
+                                        format!("a `{}` that is not a record literal", key.name),
+                                    );
+                                    continue;
+                                };
+                                let mut action = Vec::new();
+                                for part in parts {
+                                    match part {
+                                        RecordEntry::Field { key: k, value: v } if k.name == "onPress" => {
+                                            action.push(format!("onPress = {}", self.handler(v)));
+                                        }
+                                        RecordEntry::Field { key: k, value: v }
+                                            if matches!(
+                                                k.name.as_str(),
+                                                "label" | "disabled" | "loading"
+                                            ) =>
+                                        {
+                                            action.push(format!("{} = {}", k.name, self.expr(v)));
+                                        }
+                                        RecordEntry::Field { key: k, .. } => {
+                                            self.unsupported(
+                                                k.span,
+                                                format!("the subscription action's `{}`", k.name),
+                                            );
+                                        }
+                                        RecordEntry::Spread(v) => {
+                                            self.unsupported(v.span, "a spread subscription action");
+                                        }
+                                    }
+                                }
+                                args.push(format!(
+                                    "{} = SubscriptionAction({})",
+                                    key.name,
+                                    action.join(", ")
+                                ));
+                            }
+                            RecordEntry::Field { key, .. } => {
+                                self.unsupported(key.span, format!("the subscription plans' `{}`", key.name));
+                            }
+                            RecordEntry::Spread(value) => {
+                                self.unsupported(value.span, "a spread subscription plans option");
+                            }
+                        }
+                    }
+                    continue;
+                }
                 // `AgentAvatar({ preset: "blue_beret", color: "violet", accessory: "none" })`: the character, in its paint and
                 // accessory. (`bodyColor` is a `#rrggbb`, `color` a Bloom colour name or a hex.) A character built from parts
                 // (`shape:`, `eyes:`, `eyewear:`, `eyeSpacing:`) is the preset whose look they are (`avatarPresetOf`).
@@ -10908,6 +11009,59 @@ impl<'a> Emitter<'a> {
             .map(|f| format!("{n} = it.{k}", n = f.name, k = kw(&f.name)))
             .collect();
         format!("{list}.map {{ {class}({}) }}", named.join(", "))
+    }
+
+    /// The app's plans as the runtime's (`SubscriptionPlan`): each field of its struct that the runtime takes, its `benefits` (a list of the
+    /// app's structs) as `SubscriptionBenefit`s, an amount as a `Double` and a disabled flag as a `Boolean` whether optional or not.
+    fn subscription_plans(&mut self, e: &Expr) -> String {
+        let Some(plan) = self.list_struct_fields(self.ty_of(e)) else {
+            return self.unsupported(e.span, "subscription plans other than a list of the app's structs");
+        };
+        let list = self.expr(e);
+        let mut named = Vec::new();
+        for (name, ty) in &plan {
+            let at = format!("p__.{}", kw(name));
+            match name.as_str() {
+                "id" | "label" | "subtitle" | "price" | "currency" | "locale" | "suffix"
+                | "priceDescription" => {
+                    named.push(format!("{name} = {at}"));
+                }
+                "amount" if matches!(ty, Ty::Option(_)) => named.push(format!("amount = {at}?.toDouble()")),
+                "amount" => named.push(format!("amount = {at}.toDouble()")),
+                "disabled" => named.push(format!("disabled = {at} == true")),
+                "benefits" => {
+                    let Some(benefit) = self.list_struct_fields(Some(ty)) else {
+                        named.push(
+                            self.unsupported(e.span, "plan benefits other than a list of the app's structs"),
+                        );
+                        continue;
+                    };
+                    let parts: Vec<String> = benefit
+                        .iter()
+                        .filter(|(n, _)| matches!(n.as_str(), "id" | "title" | "description" | "icon"))
+                        .map(|(n, _)| format!("{n} = b__.{}", kw(n)))
+                        .collect();
+                    named.push(format!(
+                        "benefits = {at}.map {{ b__ -> SubscriptionBenefit({}) }}",
+                        parts.join(", ")
+                    ));
+                }
+                _ => {}
+            }
+        }
+        format!("{list}.map {{ p__ -> SubscriptionPlan({}) }}", named.join(", "))
+    }
+
+    /// The fields of the struct a list's elements are (`[Plan]`), with their types as the checker resolved them.
+    fn list_struct_fields(&self, ty: Option<&Ty>) -> Option<Vec<(String, Ty)>> {
+        let Some(Ty::List(inner)) = ty else { return None };
+        let Ty::Adt(id, _) = inner.as_ref() else { return None };
+        match &self.file.checked.defs.get(*id)?.kind {
+            bloom_lang::backend::DefKind::Struct(fields) => {
+                Some(fields.iter().map(|f| (f.name.clone(), f.ty.clone())).collect())
+            }
+            _ => None,
+        }
     }
 
     /// The arguments of a `ChatComposerStack` that a `ChatComposer`'s options ask for: `banner` (a view),

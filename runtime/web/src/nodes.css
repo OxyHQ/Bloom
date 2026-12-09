@@ -8668,3 +8668,190 @@ button.bl-heatmap-cell:focus-visible {
   opacity: 0.5;
 }
 /*end*/
+
+/* `SubscriptionPlans` (`subscription-plans.ts`, the kit's `SubscriptionPlans.tsx`): one column 640 at most, 20 at the sides, 24 above and
+   below, 28 between its parts. The artwork and the body share one grid cell, the artwork under the top of the body. */
+/*needs:bl-plans*/
+.bl-plans {
+  display: grid;
+  width: 100%;
+  max-width: 640px;
+  align-self: center;
+  justify-self: center;
+}
+.bl-plans > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.bl-plans [hidden] {
+  display: none;
+}
+.bl-plans-artwork {
+  align-self: start;
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: linear-gradient(
+    to bottom,
+    black 0%,
+    rgba(0, 0, 0, 0.62) 28%,
+    rgba(0, 0, 0, 0.14) 58%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    black 0%,
+    rgba(0, 0, 0, 0.62) 28%,
+    rgba(0, 0, 0, 0.14) 58%,
+    transparent 100%
+  );
+}
+.bl-plans-artwork > * {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.bl-plans-body {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 24px 20px;
+}
+.bl-plans-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+.bl-plans-art .bl-plans-hero {
+  padding-top: 96px;
+}
+.bl-plans-title,
+.bl-plans-subtitle,
+.bl-plans-price-note,
+.bl-plans-price-text,
+.bl-plans-benefit-title,
+.bl-plans-benefit-text {
+  margin: 0;
+}
+/* display-4-semibold in the display face, the plan's label in the primary colour. */
+.bl-plans-title {
+  font-family: var(--bloom-font-display, BlomusModernus, Georgia, "Times New Roman", serif);
+  font-size: 32px;
+  line-height: 44px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.bl-plans-title-plan {
+  color: var(--primary);
+}
+/* body-regular in the display face (the kit's `Subtitle`). */
+.bl-plans-subtitle {
+  font-family: var(--bloom-font-display, BlomusModernus, Georgia, "Times New Roman", serif);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--foreground);
+}
+/* `SubscriptionPrice`: the amount and its period (title-2-regular, 4 apart), its description 6 under it (body-2, secondary). */
+.bl-plans-price {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.bl-plans-amount {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+}
+.bl-plans-amount-value,
+.bl-plans-price-text {
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 400;
+  color: var(--foreground);
+}
+.bl-plans-price-text {
+  align-self: stretch;
+  color: var(--muted-foreground);
+}
+.bl-plans-price-note {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted-foreground);
+}
+.bl-plans-controls {
+  display: flex;
+  flex-direction: column;
+}
+/* The plan selector, centred, scrolling sideways when its plans do not fit. */
+.bl-plans-selector {
+  display: flex;
+  justify-content: safe center;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.bl-plans-selector > * {
+  flex: none;
+}
+.bl-plans-benefits {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.bl-plans-benefit {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.bl-plans-benefit-icon {
+  flex: none;
+  width: 40px;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.bl-plans-benefit-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+/* headline-semibold in the display face (the kit's `Title`), over body-regular in the secondary text. */
+.bl-plans-benefit-title {
+  font-family: var(--bloom-font-display, BlomusModernus, Georgia, "Times New Roman", serif);
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.bl-plans-benefit-text {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--muted-foreground);
+}
+.bl-plans-more {
+  align-self: flex-start;
+}
+.bl-plans-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+/* caption-1-regular, centred, in the secondary text; a view keeps its own type. */
+.bl-plans-terms {
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.15px;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+.bl-plans-action {
+  align-self: stretch;
+}
+/*end*/

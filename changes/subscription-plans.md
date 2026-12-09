@@ -1,0 +1,7 @@
+---
+package: '@oxy.so/bloom-language'
+bump: minor
+section: Added
+---
+
+- The DOM and Android draw `SubscriptionPlans($plan, { … })`, the kit's plan-selection body (a web or Android build that used it was refused): the hero (the product's name with the chosen plan's label in the primary colour, its subtitle and its price, worded or an `amount` of a `currency` with its `suffix` and `priceDescription`), the app's `controls`, the plans in Bloom's `Segmented` (md, centred, scrolling sideways when wide), the chosen plan's benefits (an icon column, a title in the display face, a line) and the plain `moreBenefits` button, or `fallback` with no plan chosen; then the `terms`, the solid `primaryAction` across the column (disabled while no enabled plan is chosen, the action says so, or it is loading) and `footer`. `heroBackground` is artwork behind the hero (`heroBackgroundHeight`, 260), faded into the surface, the hero 96 down over it. One column 640 at most, 20 at the sides, 24 above and below and 28 between its parts, in pure flow (the artwork and the body share one grid cell). The plans are a list of the app's structs (`id`, `label`, `subtitle`, `price` or `amount`/`currency`/`locale`/`suffix`/`priceDescription`, `benefits` with `id`, `title`, `description`, `icon`, and `disabled`); the options are read where they change, the app's own views kept while the plans they change are drawn again.
