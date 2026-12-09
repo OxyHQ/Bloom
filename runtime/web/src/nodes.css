@@ -517,6 +517,16 @@
   aspect-ratio: 1;
   padding: 0;
 }
+/* An icon-only button (`.iconOnly()`, or one icon as all its content) is the kit's square (`Button.tsx`'s `isSquare`): as wide as it is
+   high, with no side padding, unless it is told to fill or grow. */
+.bl-button:is(.bl-button-icon-only, :has(> .bl-button-label > .bl-icon:only-child)):not(
+  .bl-fill-w,
+  .bl-wide,
+  [data-grows]
+) {
+  aspect-ratio: 1;
+  padding: 0;
+}
 /* The glyph of an icon-only button follows its size (Bloom's `ICON_BUTTON_ICON_SIZE`, `docs/control-sizing.mdx`, and the Kotlin runtime's `iconButtonGlyph`:
    one table): 14, 16, 20, 20 and 24 at `xl`. A button is icon-only when its content is one icon (the first selector of each rule) or when it says `.iconOnly()`, which
    also reaches an icon a view of the program draws inside wrappers (the second). An icon's own `.size(…)` is inline on it and wins. */
@@ -584,7 +594,17 @@
     box-shadow: var(--bl-btn-sh, none);
   }
   .bl-button.bl-shape-circle::before,
-  .bl-button.bl-shape-circle::after {
+  .bl-button.bl-shape-circle::after,
+  .bl-button:is(.bl-button-icon-only, :has(> .bl-button-label > .bl-icon:only-child)):not(
+    .bl-fill-w,
+    .bl-wide,
+    [data-grows]
+  )::before,
+  .bl-button:is(.bl-button-icon-only, :has(> .bl-button-label > .bl-icon:only-child)):not(
+    .bl-fill-w,
+    .bl-wide,
+    [data-grows]
+  )::after {
     aspect-ratio: 1;
     margin-inline: auto;
   }
