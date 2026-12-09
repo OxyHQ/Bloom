@@ -46,6 +46,44 @@ function holdPaging(host: HTMLElement, list: HTMLElement): () => void {
     if (held.size === 0) host.removeAttribute('data-bl-paging');
   };
 }
+/** A view that gets ready before it is shown (a `Video`, `video.ts`): marked `data-bl-warm`, told by a paging list when its page is near the front. */
+type Warmable = HTMLElement & { $warm?: (near: boolean) => void };
+
+/**
+ * A paging list's pages near the front (the front page and the one on each side, as Android's pager keeps them, `Paging.kt`'s `LocalVideoWarm`):
+ * each warmable view in them is told it is near, and told it is not once its page is two away, so a swipe finds the next video ready. The front
+ * is the row the list's observer last saw cross its scroller's middle (`fronts`); before one has crossed it the first. Rows added later, or a
+ * view built later inside a row, are told too. The answer is the listener for the front, and what stops it.
+ */
+function warmNearFront(body: HTMLElement): { front: (row: HTMLElement) => void; stop: () => void } {
+  let front: Element | null = null;
+  let warm = new Set<Warmable>();
+  const pass = () => {
+    const rows = [...body.children];
+    const at = Math.max(0, front ? rows.indexOf(front) : 0);
+    const next = new Set<Warmable>();
+    for (const row of rows.slice(Math.max(0, at - 1), at + 2))
+      for (const view of row.querySelectorAll<Warmable>('[data-bl-warm]')) next.add(view);
+    for (const view of warm) if (!next.has(view)) view.$warm?.(false);
+    for (const view of next) if (!warm.has(view)) view.$warm?.(true);
+    warm = next;
+  };
+  const rows = new MutationObserver(pass);
+  rows.observe(body, { childList: true, subtree: true });
+  pass();
+  return {
+    front: (row) => {
+      front = row;
+      pass();
+    },
+    stop: () => {
+      rows.disconnect();
+      for (const view of warm) view.$warm?.(false);
+      warm = new Set();
+    },
+  };
+}
+
 /** A mark at a list's foot: it runs `watch` while it is in the page (the browser says when, `connectedCallback`), and stops it when it is taken out. */
 function endMark(doc: Document): EndMark {
   const registry = doc.defaultView?.customElements;
@@ -88,8 +126,10 @@ export function VirtualList<T>(
   let reachedAt = -1;
   // `.scrollTargetBehavior(.paging)`: a row a page of the scroller the screen is in (`nodes.css`), and `.scrollPosition(id:)` both ways.
   let paging = false;
-  // While a paging list is in the page with `.scrollPosition(id:)`: what tells it the page in front, each row as it is built.
+  // While a paging list is in the page: what tells it the page in front (the row across its scroller's middle), each row as it is built, and
+  // who hears it (`.scrollPosition(id:)`'s writer, the warm pages beside it).
   let front: IntersectionObserver | undefined;
+  const fronts: ((row: HTMLElement) => void)[] = [];
   // `.stickyIndices`: the rows held at the chrome's foot as the page scrolls (`FlashList`'s `stickyHeaderIndices`).
   let pinned: Value<readonly number[] | undefined>;
   // The rows start once the node's own chain has been applied (its `.itemKey` is read when a row is first kept), a
@@ -116,8 +156,8 @@ export function VirtualList<T>(
     if (named !== undefined && typeof named !== 'object') {
       slot.dataset.blId = String(named);
       names.set(slot, named);
-      front?.observe(slot);
     }
+    front?.observe(slot);
     // A pinned row is marked by its place, so a move of the list moves the mark with the row's index. While it is held it tells its screen's
     // toolbar when it docks (`dock.ts`); the observer lasts as long as the row is pinned, not as long as its index stays the same. A list with no
     // `.stickyIndices` (its chain has run when the rows start) gives its rows nothing to watch.
@@ -287,28 +327,12 @@ export function VirtualList<T>(
       const waiting = new MutationObserver(seek);
       waiting.observe(body, { childList: true, subtree: true });
       onCleanup(() => waiting.disconnect());
-      // The page in front is the one across the middle of the scroller the screen is in (the window, a pane, a sheet's body), as the old kit's
-      // pager rounded its offset to a page: the browser says when a row crosses that line (an observer whose root is the scroller narrowed to its
-      // middle), so nothing is read while the page scrolls.
-      whenPlaced((root) => {
-        if (!paging || typeof IntersectionObserver === 'undefined') return () => {};
-        front = new IntersectionObserver(
-          (entries) => {
-            for (const entry of entries) {
-              const row = entry.target as HTMLElement;
-              const id = row.dataset.blId;
-              if (!entry.isIntersecting || id === undefined || id === settled) continue;
-              settled = id;
-              void write(names.has(row) ? names.get(row) : id);
-            }
-          },
-          { root, rootMargin: '-50% 0px -50% 0px' },
-        );
-        for (const row of body.children) if (names.has(row as HTMLElement)) front.observe(row);
-        return () => {
-          front?.disconnect();
-          front = undefined;
-        };
+      // The page in front (`fronts`, the row across the scroller's middle) is written back.
+      fronts.push((row) => {
+        const id = row.dataset.blId;
+        if (id === undefined || id === settled) return;
+        settled = id;
+        void write(names.has(row) ? names.get(row) : id);
       });
     },
     // What the list keeps of a host's: where it restores to, whether it grows in a screen, and its edges.
@@ -333,7 +357,35 @@ export function VirtualList<T>(
         paging = mode === 'paging';
         e.toggleAttribute('data-paging', paging);
       });
-      whenPlaced((root) => (paging ? holdPaging(root ?? page(), e) : () => {}));
+      whenPlaced((root) => {
+        if (!paging) return () => {};
+        const release = holdPaging(root ?? page(), e);
+        // The videos of the pages beside the front get ready (`warmNearFront`).
+        const warm = warmNearFront(body);
+        // The page in front is the one across the middle of the scroller the screen is in (the window, a pane, a sheet's body), as the old kit's
+        // pager rounded its offset to a page: the browser says when a row crosses that line (an observer whose root is the scroller narrowed to
+        // its middle), so nothing is read while the page scrolls.
+        if (typeof IntersectionObserver !== 'undefined') {
+          front = new IntersectionObserver(
+            (entries) => {
+              for (const entry of entries) {
+                const row = entry.target as HTMLElement;
+                if (!entry.isIntersecting || row.parentElement !== body) continue;
+                warm.front(row);
+                for (const hear of fronts) hear(row);
+              }
+            },
+            { root, rootMargin: '-50% 0px -50% 0px' },
+          );
+          for (const row of body.children) front.observe(row);
+        }
+        return () => {
+          front?.disconnect();
+          front = undefined;
+          release();
+          warm.stop();
+        };
+      });
     },
     scrollDismissesKeyboard: () => {},
     keyboardTaps: () => {},

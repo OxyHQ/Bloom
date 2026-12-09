@@ -180,17 +180,82 @@ interface Lease {
   failedOver: boolean;
   /** Whether it was asked to play (and not paused since): what a fallback resumes. */
   wantsPlay: boolean;
+  /** How many views hold it warm (a paging list's page near the front, `videoWarm`): ready, buffering, paused. */
+  warm: number;
 }
 
 const leases = new WeakMap<object, Lease>();
 /** The leases that hold a decoder, the least recently played first. */
 const decoding: Lease[] = [];
 let decoders = 1;
+/**
+ * While a paging list shows videos, this many decode at once: the front page's and the one on each side, as Android's pager keeps them
+ * (`VideoPool.PAGER_MAX`), so a swipe starts a video that is already loaded.
+ */
+export const VIDEO_PAGER_DECODERS = 3;
+/** The views in a paging list (`videoWarm`): while there is one the pool decodes up to `VIDEO_PAGER_DECODERS`. */
+let pagerViews = 0;
+/** Warm leases waiting for a free decoder, first come first (a warm lease never takes one from another). */
+const waiting = new Set<Lease>();
+const limit = () => (pagerViews > 0 ? Math.max(decoders, VIDEO_PAGER_DECODERS) : decoders);
 
-/** How many players decode at once (1 by default). */
+/** The lease a player that starts takes its decoder from: one neither playing nor warm, else one not playing, else the least recently played. */
+const victim = (): Lease | undefined =>
+  decoding.find((l) => !l.wantsPlay && l.warm === 0) ??
+  decoding.find((l) => !l.wantsPlay) ??
+  decoding[0];
+
+/** Gives decoders up until the pool is within its bound (those that play last). */
+function trim(): void {
+  while (decoding.length > limit()) {
+    const lease = victim();
+    if (!lease) break;
+    detach(lease);
+  }
+}
+
+/** Lends the free decoders to the warm leases waiting for one. */
+function serve(): void {
+  for (const lease of [...waiting]) {
+    if (decoding.length >= limit()) return;
+    waiting.delete(lease);
+    if (lease.warm > 0 && !lease.player) acquire(lease, false);
+  }
+}
+
+/** How many players decode at once (1 by default; `VIDEO_PAGER_DECODERS` while a paging list shows videos). */
 export function setVideoDecoders(count: number): void {
   decoders = Math.max(1, Math.floor(count));
-  while (decoding.length > decoders) detach(decoding[0] as Lease);
+  trim();
+  serve();
+}
+
+/** A view came into a paging list (or left it): the pool's bound follows. */
+export function videoPager(on: boolean): void {
+  pagerViews = Math.max(0, pagerViews + (on ? 1 : -1));
+  trim();
+  serve();
+}
+
+/**
+ * Holds the model warm (a paging list's page near the front, `list.ts`'s `warmNearFront`) or lets it go: a warm player takes a free decoder
+ * (never another's) and loads its source paused (`preload="auto"`), so playing it starts at once; one let go while it is not playing gives
+ * its decoder up, keeping its position.
+ */
+export function videoWarm(model: VideoModel, on: boolean): void {
+  const lease = leaseOf(model);
+  lease.warm = Math.max(0, lease.warm + (on ? 1 : -1));
+  if (lease.warm > 0) {
+    if (lease.player) lease.player.element.preload = 'auto';
+    else if (decoding.length < limit()) acquire(lease, false);
+    else waiting.add(lease);
+    return;
+  }
+  waiting.delete(lease);
+  if (lease.player && !lease.wantsPlay) {
+    detach(lease);
+    serve();
+  }
 }
 
 const urlOf = (url: VideoModel['url']) => (typeof url === 'string' ? url : url.absoluteString);
@@ -210,6 +275,7 @@ export function videoAttach(model: VideoModel, url?: string): void {
     fallback: null,
     failedOver: false,
     wantsPlay: false,
+    warm: 0,
   });
 }
 
@@ -290,17 +356,29 @@ function detach(lease: Lease): void {
   const at = decoding.indexOf(lease);
   if (at >= 0) decoding.splice(at, 1);
   lease.model.$set('isPlaying', false);
+  // Still warm: it waits for a decoder that comes free.
+  if (lease.warm > 0) waiting.add(lease);
   changed(lease);
 }
 
-/** The lease's player, taking a decoder (the least recently played one's, when none is free). */
-function acquire(lease: Lease): PooledPlayer {
+/**
+ * The lease's player, taking a decoder: a free one, or, for a player that starts (`playing`), the one `victim` gives up. A warm lease takes
+ * only a free one (`videoWarm`).
+ */
+function acquire(lease: Lease, playing = true): PooledPlayer {
   if (lease.player) {
-    decoding.splice(decoding.indexOf(lease), 1);
-    decoding.push(lease);
+    if (playing) {
+      decoding.splice(decoding.indexOf(lease), 1);
+      decoding.push(lease);
+    }
     return lease.player;
   }
-  while (decoding.length >= decoders) detach(decoding[0] as Lease);
+  waiting.delete(lease);
+  while (decoding.length >= limit()) {
+    const from = victim();
+    if (!from) break;
+    detach(from);
+  }
   const { model } = lease;
   const player: PooledPlayer = domPlayer(sourceOf(lease), lease.resume, {
     fail: () => failed(lease, player),
@@ -310,6 +388,8 @@ function acquire(lease: Lease): PooledPlayer {
   });
   player.muted = model.isMuted;
   player.loop = model.loops;
+  // A player that plays or is warm loads its source; one only drawn reads its length.
+  player.element.preload = playing || lease.warm > 0 ? 'auto' : 'metadata';
   const listen = (event: string, f: (payload: Record<string, unknown>) => void) => {
     const subscription = player.addListener(event, f);
     lease.stops.push(() => subscription.remove());
@@ -378,6 +458,7 @@ export function videoRelease(model: VideoModel): void {
   if (!lease) return;
   lease.wantsPlay = false;
   detach(lease);
+  serve();
 }
 
 /** A `Video(url:)`'s own player: the Bloom `VideoPlayer`'s fields, made by the view. */
@@ -451,6 +532,8 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   let ended = false;
   let autoplayNext: AutoplayBinding | null | undefined;
   let fallback: string | null = null;
+  // Whether a paging list holds this page near its front (`$warm`).
+  let near = false;
   const words = () => ({ ...VIDEO_WORDS, ...(labels ?? {}) }) as Required<VideoLabels>;
   // Without controls an unavailable video still says so (no retry: nothing to press it with).
   let bare: ReturnType<typeof unavailableLayer> | null = null;
@@ -594,6 +677,8 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       setFailed(false);
       const views = leaseOf(next).views;
       views.add(draw);
+      // A page near a paging list's front holds the player drawn now warm, whichever it is.
+      if (near) videoWarm(next, true);
       const unsubscribe = next.$subscribe(['isPlaying'], showPoster);
       const follow = next.$subscribe(['isPlaying', 'currentTime', 'duration', 'isMuted'], () =>
         chrome?.sync(),
@@ -607,6 +692,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
         unsubscribe();
         follow();
         time();
+        if (near) videoWarm(next, false);
         if (owned) videoRelease(next);
       });
     }),
@@ -644,6 +730,23 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     }
   };
   onCleanup(() => chrome?.dispose());
+  // In a paging list (Clips' reels), the list says when this page is near its front (`list.ts`'s `warmNearFront`): the player loads, paused,
+  // so a swipe to it starts at once.
+  e.setAttribute('data-bl-warm', '');
+  let pager = false;
+  (e as BloomElement & { $warm?: (on: boolean) => void }).$warm = (on: boolean) => {
+    if (!pager) {
+      pager = true;
+      videoPager(true);
+    }
+    if (on === near) return;
+    near = on;
+    videoWarm(model, on);
+  };
+  // The player's own cleanup (the source's) lets a warm player go.
+  onCleanup(() => {
+    if (pager) videoPager(false);
+  });
   let observer: IntersectionObserver | undefined;
   e.$own = {
     muted: (v: Value<boolean> = true) =>

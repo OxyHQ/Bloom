@@ -13,7 +13,17 @@ import {
   Observable,
   Video,
 } from '../index';
-import { setVideoDecoders, videoAttach, videoPause, videoPlay, videoSeek } from '../video';
+import { m$scrollTargetBehavior, VirtualList } from '../index';
+import {
+  setVideoDecoders,
+  VIDEO_PAGER_DECODERS,
+  videoAttach,
+  videoPager,
+  videoPause,
+  videoPlay,
+  videoSeek,
+  videoWarm,
+} from '../video';
 
 class Model extends Observable {
   isMuted = false;
@@ -239,4 +249,82 @@ test('a video is positioned, so in a ZStack it paints over a blurred, scaled or 
     ) as string
   ).replace(/\/\*[\s\S]*?\*\//g, '');
   expect(sheet).toMatch(/\.bl-video \{[^}]*position: relative;/);
+});
+
+describe('a paging list keeps the videos beside the front ready', () => {
+  test('in a pager three decode: the warm ones load paused, and the one swiped to starts on its own element', () => {
+    videoPager(true);
+    const [a, b, c] = ['a', 'b', 'c'].map((n) => new Model(`https://x/${n}.mp4`)) as [
+      Model,
+      Model,
+      Model,
+    ];
+    videoWarm(a, true);
+    videoWarm(b, true);
+    videoPlay(a);
+    const warmB = document.querySelectorAll('video');
+    expect(VIDEO_PAGER_DECODERS).toBe(3);
+    // `a` plays on the element it was warmed on; `b` waits paused, loading (`preload="auto"`).
+    expect(played).toHaveLength(1);
+    const bElement = played[0]?.element === warmB[0] ? null : undefined;
+    expect(bElement).toBeUndefined();
+    videoWarm(c, true);
+    expect(a.isPlaying).toBe(true);
+    // The swipe: `b` comes to the front and plays without a new element; `a` stays warm beside it.
+    videoPause(a);
+    videoPlay(b);
+    expect(played).toHaveLength(2);
+    const bPlayer = played[1]?.element as HTMLVideoElement;
+    expect(bPlayer.preload).toBe('auto');
+    expect(bPlayer.getAttribute('src')).toBe('https://x/b.mp4');
+    expect(a.isPlaying).toBe(false);
+    // `a` two pages away is let go; `c` keeps its decoder.
+    videoWarm(a, false);
+    videoPlay(c);
+    expect(played[2]?.element.getAttribute('src')).toBe('https://x/c.mp4');
+    for (const m of [b, c]) videoWarm(m, false);
+    videoPager(false);
+  });
+
+  test('a warm player never takes another’s decoder: it waits for one to come free', () => {
+    videoPager(true);
+    const models = ['a', 'b', 'c', 'd'].map((n) => new Model(`https://x/${n}.mp4`));
+    for (const m of models.slice(0, 3)) videoWarm(m, true);
+    videoPlay(models[0] as Model);
+    videoWarm(models[3] as Model, true);
+    videoPlay(models[3] as Model);
+    // `d` plays: it takes a decoder from a warm one that is not playing, never from `a`.
+    expect(models[0]?.isPlaying).toBe(true);
+    expect(models[3]?.isPlaying).toBe(true);
+    for (const m of models) videoWarm(m, false);
+    videoPager(false);
+  });
+
+  test('the list tells the videos in the front page and the one after it (before any page has crossed the middle, the first is the front)', async () => {
+    const seen: string[] = [];
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const stop = mount(
+      (() =>
+        m$scrollTargetBehavior(
+          VirtualList(
+            ['a', 'b', 'c', 'd'].map((id) => ({ id })),
+            ({ item }) => {
+              const v = document.createElement('div');
+              v.setAttribute('data-bl-warm', '');
+              (v as HTMLElement & { $warm?: (on: boolean) => void }).$warm = (on) =>
+                seen.push(`${item.id}:${on}`);
+              return v;
+            },
+          ),
+          'paging',
+        )) as never,
+      host,
+    );
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    expect(seen.sort()).toEqual(['a:true', 'b:true']);
+    stop();
+    expect(seen).toContain('a:false');
+    host.remove();
+  });
 });
