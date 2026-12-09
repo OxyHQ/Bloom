@@ -128,7 +128,20 @@ picture) are built from the same pieces:
 | A badge on a glyph button ("4K", a count) | `Button(…).badge(text)` (`.bl-button-badge`, a layer of the button's cell) | `ChromeButton(…, badge = …)` (`ChromeBadge`) | `.bloomBadge(text)` |
 | A segment the context leaves out | `hidden`: no room and no hairline (the line is drawn between shown segments) | an `if` | an `if` |
 
-## 8. What is not done
+## 8. The content's bottom inset is the host's
+
+What scrolls under a screen's bottom toolbar ends where the toolbar starts, and the screen says nothing about it: the toolbar publishes its
+height (`--bl-reading-bottom`, `measureReadingEdge`), the screen derives its foot (`--bl-chrome-bottom`: that height and the frame's gap),
+and in tabs the composer stands the bare tab bar's room above the foot (`--bl-tab-bar`). A view that has to know where the content's foot
+is reads those, never a measure of its own:
+
+- the welcome deck (`SuggestionStack`): its snap rests run to where the last card stands the column's gap above the composer (`--deck-foot`);
+- `.underlay(view)`: its view reaches that far under the page, so at the end of the scroll it still sits on the foot of what is in sight.
+
+A host that draws no tab bar holds no room for one: a docked `AppShell` on a wide window (its bar is the compact width's) and a sheet. There
+the composer stands at the panel's foot, as the original's `PageFooter` did. Gemies' Alia tab and Ask Alia's sheet are the cases.
+
+## 9. What is not done
 
 - The islands' pieces of §7 are the runtimes' own: the language has no `.badge` on a `Button` nor `.thumbIcon` on a `Toggle` yet.
 - The sheet's close is labelled "Close" on both runtimes (the Dialog's own close is too): there is no modifier to name it in the reader's language yet.

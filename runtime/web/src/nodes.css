@@ -4143,8 +4143,10 @@ html.bl-root-chat > body {
    over it by order; the view is as tall as the window and sticks to the foot of whatever scrolls the page (the window, a sheet's body, a bounded
    pane): Alia's ambient field sits on the bottom edge of what is in sight, under the composer and the bottom bar, from the first scroll to the last,
    and a shorter host (a sheet's body) clips its top, never its foot: its top margin takes back its height, so it may rise above the page's
-   box while it sticks. The page is still at least the window's height (`::before`, the room the view used to claim). Sticky is the
-   compositor's: no script, no repaint as the page scrolls over it. */
+   box while it sticks. Its bottom margin gives it the content's bottom inset under the page (the screen's bottom toolbar, the frame's gap and the
+   room held over a tab bar: what follows the page in the flow): at the end of the scroll, where the page ends above the composer, it still reaches
+   the foot of what is in sight, with no band under it. The page is still at least the window's height (`::before`, the room the view used to
+   claim). Sticky is the compositor's: no script, no repaint as the page scrolls over it. */
 .bl-underlaid {
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
@@ -4178,6 +4180,7 @@ html.bl-root-chat > body {
   margin-top: -100vh;
   /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
   margin-top: -100dvh;
+  margin-bottom: calc(0px - var(--bl-chrome-bottom, 0px) - var(--bl-tab-bar, 0px));
   overflow: hidden;
   pointer-events: none;
   display: flex;
@@ -5192,7 +5195,8 @@ html.bl-root-chat > body {
      stop (where the stage's top meets the toolbar). The stage is taller than the viewport, so every position that it covers is a valid
      rest too: past the stop the cards scroll freely, and nothing rests between the ends. The browser picks the end at the start of a
      fling from where it lands and the direction it goes, in the one animation of the platform's own scrolling (no script, no second
-     animation, and it stays on the compositor). */
+     animation, and it stays on the compositor). The stage's end reaches past its last card by the column's gap and the content's bottom inset
+     (`--deck-foot`, below): the rests it covers run to where the last card stands that gap above the composer, not under it. */
   .bl-suggestion-deck[data-has-items] {
     scroll-snap-type: y mandatory;
   }
@@ -5206,7 +5210,7 @@ html.bl-root-chat > body {
   }
   .bl-suggestion-stage {
     scroll-snap-align: start;
-    scroll-margin-block: calc(var(--deck-header, 0px) + 28px) 24px;
+    scroll-margin-block: calc(var(--deck-header, 0px) + 28px) calc(24px + var(--deck-foot, 0px));
   }
   .bl-suggestion-item,
   .bl-suggestion-shell,
@@ -5453,8 +5457,12 @@ html.bl-root-chat > body {
   }
 }
 
+/* `--deck-foot`: the content's bottom inset, the height of the scroller's foot that the screen's chrome covers: its bottom toolbar (the composer,
+   `--bl-reading-bottom` in `--bl-chrome-bottom`, published by the toolbar's own observer), the frame's gap under it and, in tabs, the room it holds
+   over the tab bar (`--bl-tab-bar`). The host derives it; the deck measures nothing. */
 .bl-suggestion-deck {
   --deck-header: var(--bl-top-toolbar-height, 56px);
+  --deck-foot: calc(var(--bl-chrome-bottom, 0px) + var(--bl-tab-bar, 0px));
   --deck-muted: var(--muted-foreground);
   color: var(--foreground);
 }
@@ -5600,14 +5608,17 @@ html.bl-root-chat > body {
 .bl-navigation-tabs .bl-screen-bottom-toolbar {
   inset-block-end: calc(var(--bl-frame-bottom, 0px) + var(--bl-tab-bar, 0px));
 }
+/* The tabs say when their bare bar is shown (`bl-tabs-bare`, `bottom-bar.ts`). */
+.bl-navigation-tabs.bl-tabs-bare {
+  --bl-tab-bar: calc(86.2px + max(0px, 16px - env(safe-area-inset-bottom, 0px)));
+}
+/* Docked, the shell draws no tab bar (`.bl-chat-shell .bl-bottom-bar`, above): bare or not, it holds no room, and the composer stands at the panel's
+   foot, as the original's `PageFooter` did with no bottom edge occupied. After the bare bar's room, which it overrides. */
 @media (min-width: 768px) {
+  .bl-chat-shell .bl-navigation-tabs.bl-tabs-bare,
   .bl-chat-shell .bl-navigation-tabs {
     --bl-tab-bar: 0px;
   }
-}
-/* The tabs say when their bare bar is shown (`bl-tabs-bare`, `bottom-bar.ts`); after the wide window's 0, which it holds over. */
-.bl-navigation-tabs.bl-tabs-bare {
-  --bl-tab-bar: calc(86.2px + max(0px, 16px - env(safe-area-inset-bottom, 0px)));
 }
 /* The drawer's card carries its own shadow while it is slid over the sidebar. */
 .bl-chat-shell[data-open="true"] > .bl-chat-pane {

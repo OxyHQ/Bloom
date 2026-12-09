@@ -1262,7 +1262,9 @@ describe('Dialog: presented by its binding, modal over the page', () => {
       await flush();
       expect(open()).toBe(false);
       // The body is what scrolls the screen (a bounded host, as a Deck's part): frame gap 0, no padding of the sheet's, the screen at least the body's height.
-      expect(STYLESHEET).toContain('.bl-sheet-root{--bl-frame-top: 0px;--bl-frame-bottom: 0px}');
+      expect(STYLESHEET).toContain(
+        '.bl-sheet-root{--bl-frame-top: 0px;--bl-frame-bottom: 0px;--bl-tab-bar: 0px}',
+      );
       expect(STYLESHEET).toContain(
         '.bl-sheet-root:has(.bl-sheet-content :is(.bl-top-toolbar-screen,.bl-bottom-toolbar-screen)) .bl-dialog-body>.bl-dialog-content{flex:1 0 auto;padding:0}',
       );

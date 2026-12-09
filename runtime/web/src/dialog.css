@@ -377,10 +377,12 @@
 /* A sheet that holds a screen (a view that declares its top or bottom toolbar: Ask Alia's conversation) is that screen's host, as a Deck's part is
    (`docs/dom-web-app/screen-and-chrome.md` §2): its body is what scrolls the screen, the frame's gap is 0, the sheet pads nothing of its own (the screen
    declares its own padding, as it does in a column of the page), and the screen is at least the body's height, so its top toolbar sits under the grip and
-   its bottom toolbar at the sheet's foot, both sticky in the flow while the content scrolls between them. The screen is drawn as it is anywhere else. */
+   its bottom toolbar at the sheet's foot, both sticky in the flow while the content scrolls between them. The screen is drawn as it is anywhere else.
+   No tab bar is under a sheet's screen, so its composer holds no room over one (`--bl-tab-bar`, `nodes.css`). */
 .bl-sheet-root {
   --bl-frame-top: 0px;
   --bl-frame-bottom: 0px;
+  --bl-tab-bar: 0px;
 }
 .bl-sheet-root:has(.bl-sheet-content :is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen))
   .bl-dialog-body {

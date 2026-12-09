@@ -3,8 +3,10 @@
 // all start on the first row, so a card rides the one before it and the scroll timeline fans them open. SuggestionList once took the deck's
 // `bl-suggestion-list` for its own panel: a page with the deck kept SuggestionList's part, whose later `display: flex` and `overflow-y: auto` won
 // over the deck's grid, and Alia's welcome drew its cards one under the other, clipped, with the room of every unfolded card left under the
-// stack. The ambient field under the welcome stays on the foot of the host while the cards scroll over it. jsdom draws no CSS, so these read the
-// shipped stylesheet through the cascade resolver (`cascade.ts`).
+// stack. The ambient field under the welcome stays on the foot of the host while the cards scroll over it. The last card rests above the composer
+// at the end of the scroll, from the content's bottom inset the host derives (the composer's height, the frame's gap, the room held over a tab bar),
+// and on a wide window the docked shell holds no room for the tab bar it does not draw. jsdom draws no CSS, so these read the shipped stylesheet
+// through the cascade resolver (`cascade.ts`).
 
 import { AmbientField, SuggestionList, SuggestionStack, m$underlay, mount } from '../index';
 import { STYLESHEET } from '../styles.generated';
@@ -121,5 +123,76 @@ describe('the welcome deck stylesheet', () => {
     // The page keeps the window's height it had while the layer claimed it.
     expect(resolve(sheet, underlaid, 'height', 'before')).toBe('100dvh');
     expect(resolve(sheet, underlaid, 'grid-area', 'before')).toBe('1 / 1');
+  });
+
+  it("rests its last card above the composer at the end: the stage reaches past it by the content's bottom inset, which the host derives", () => {
+    // Gemies' first tab: the deck in a screen whose bottom toolbar is the composer, in tabs over a bare tab bar.
+    const tabs = document.createElement('div');
+    tabs.className = 'bl-navigation-tabs bl-tabs-bare';
+    const screen = document.createElement('div');
+    screen.className = 'bl-bottom-toolbar-screen';
+    tabs.appendChild(screen);
+    document.body.appendChild(tabs);
+    mount(
+      (() =>
+        SuggestionStack(CARDS, { greeting: 'Hey, night owl', onSelect: () => undefined })) as never,
+      screen,
+    );
+    const root = screen.querySelector('.bl-suggestion-deck') as HTMLElement;
+    const stage = root.querySelector('.bl-suggestion-stage') as HTMLElement;
+    const sheet = parseSheet(STYLESHEET, browser);
+    // The snap rests the stage covers end where its end, the column's gap and the inset below it meet the scroller's foot.
+    expect(resolve(sheet, stage, 'scroll-margin-block')).toBe(
+      'calc(var(--deck-header, 0px) + 28px) calc(24px + var(--deck-foot, 0px))',
+    );
+    // The inset is the host's: the screen's chrome at its foot (the composer's height its toolbar publishes, the frame's gap) and the room the
+    // composer holds over the tab bar. The deck measures nothing.
+    expect(resolve(sheet, root, '--deck-foot')).toBe(
+      'calc(var(--bl-chrome-bottom, 0px) + var(--bl-tab-bar, 0px))',
+    );
+    expect(resolve(sheet, root, '--bl-chrome-bottom')).toBe(
+      'calc(var(--bl-frame-bottom, 0px) + var(--bl-reading-bottom, 0px))',
+    );
+    expect(resolve(sheet, root, '--bl-tab-bar')).toMatch(/^calc\(86\.2px/);
+  });
+
+  it('gives the ambient field the same inset under the page, so at the end it still reaches the foot of what is in sight', () => {
+    const h = document.createElement('div');
+    document.body.appendChild(h);
+    mount(
+      (() =>
+        m$underlay(
+          SuggestionStack(CARDS, { greeting: 'Hey, night owl', onSelect: () => undefined }),
+          AmbientField({ intensity: 1 }),
+        )) as never,
+      h,
+    );
+    const sheet = parseSheet(STYLESHEET, browser);
+    const layer = h.querySelector('.bl-underlay') as HTMLElement;
+    expect(resolve(sheet, layer, 'margin-bottom')).toBe(
+      'calc(0px - var(--bl-chrome-bottom, 0px) - var(--bl-tab-bar, 0px))',
+    );
+  });
+
+  it('holds no room over a tab bar the host does not draw: a docked shell on a wide window, or a sheet', () => {
+    const shell = document.createElement('div');
+    shell.className = 'bl-chat-shell';
+    const tabs = document.createElement('div');
+    tabs.className = 'bl-navigation-tabs bl-tabs-bare';
+    shell.appendChild(tabs);
+    const loose = document.createElement('div');
+    loose.className = 'bl-navigation-tabs bl-tabs-bare';
+    const sheetRoot = document.createElement('div');
+    sheetRoot.className = 'bl-sheet-root';
+    document.body.append(shell, loose, sheetRoot);
+    const narrow = parseSheet(STYLESHEET, browser);
+    const wide = parseSheet(STYLESHEET, { ...browser, media: (q) => /min-width:\s*768px/.test(q) });
+    // A phone: the composer holds over the bare bar.
+    expect(resolve(narrow, tabs, '--bl-tab-bar')).toMatch(/^calc\(86\.2px/);
+    // Docked, the shell hides the bar: bare or not it takes no room, and the composer stands at the panel's foot.
+    expect(resolve(wide, tabs, '--bl-tab-bar')).toBe('0px');
+    // Tabs outside a docked shell keep the bar they draw.
+    expect(resolve(wide, loose, '--bl-tab-bar')).toMatch(/^calc\(86\.2px/);
+    expect(resolve(narrow, sheetRoot, '--bl-tab-bar')).toBe('0px');
   });
 });
