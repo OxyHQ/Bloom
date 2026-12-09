@@ -3,12 +3,20 @@
 // `Video(player:)`, the picture of one. The same model as the React path's pool (`controls/video-pool.ts`) and Kotlin's: a feed of videos
 // keeps `decoders` of them decoding (one by default); a player that starts takes a decoder, and when there is none free the one that played
 // least recently pauses and gives its source up (its position kept) until it plays again. The players are `<video>` elements here.
-// HLS (`.m3u8`) plays where the browser plays it itself (Safari); the others need a source it can decode.
+// HLS (`.m3u8`, Oxy's `?variant=hls_master`) plays where the browser plays it itself (Safari, Chrome on Android) and through hls.js
+// elsewhere (`video-hls.ts`, loaded only then); a playlist that fails falls back to the original file given with `.fallback(…)`.
 
 import { bind, el } from './core';
 import type { BloomElement } from './nodes';
 import { Observable } from './observable';
 import { onCleanup, untrack, type Value } from './reactive';
+import {
+  attachHls,
+  type HlsSession,
+  isHlsUrl,
+  playsHlsNatively,
+  type VideoLevel,
+} from './video-hls';
 import {
   type AutoplayBinding,
   type ChromeHost,
@@ -29,6 +37,8 @@ interface PooledPlayer {
   currentTime: number;
   readonly duration: number;
   readonly element: HTMLVideoElement;
+  /** The playlist's renditions when hls.js plays it (none where the browser plays the playlist or the file itself). */
+  readonly hls: HlsSession | null;
   play(): Promise<void> | void;
   pause(): void;
   release(): void;
@@ -37,6 +47,15 @@ interface PooledPlayer {
     listener: (payload: Record<string, unknown>) => void,
   ): { remove(): void };
 }
+
+/** What a player tells the pool: its source failed for good (the pool falls back, or says so), its renditions changed. */
+interface PlayerHooks {
+  fail(): void;
+  levels(): void;
+}
+
+/** The event a view hears when its player's source failed with nothing to fall back to (the unavailable message). */
+export const VIDEO_FAILED = 'bl-video-failed';
 
 /** The `@Observable` model a player drives: the Bloom `VideoPlayer`'s fields. */
 export interface VideoModel {
@@ -50,14 +69,37 @@ export interface VideoModel {
   $subscribe(fields: readonly string[], listener: () => void): () => void;
 }
 
-/** A `<video>` element as the pool's player: its events under the pool's names. */
-function domPlayer(url: string): PooledPlayer {
+/**
+ * A `<video>` element as the pool's player, from `start` seconds: its events under the pool's names. An HLS playlist the browser does not
+ * play itself goes through hls.js. A position set before the media's length is known is kept and applied once it is (a seek, a start at
+ * `t`), so it is never lost to the load.
+ */
+function domPlayer(url: string, start: number, hooks: PlayerHooks): PooledPlayer {
   const element = document.createElement('video');
   element.playsInline = true;
   // No cast button of the browser's own over the picture: the controls are Bloom's (or none).
   element.disableRemotePlayback = true;
   element.preload = 'metadata';
-  element.src = url;
+  let failed = false;
+  const fail = () => {
+    if (failed) return;
+    failed = true;
+    hooks.fail();
+  };
+  element.addEventListener('error', fail);
+  // Where to go once the length is known (a position set before it, or the start).
+  let pending: number | null = start > 0 ? start : null;
+  const hls =
+    isHlsUrl(url) && !playsHlsNatively(element)
+      ? attachHls(element, url, start, { fail, levels: hooks.levels })
+      : null;
+  if (!hls) element.src = url;
+  element.addEventListener('loadedmetadata', () => {
+    if (pending === null) return;
+    const to = pending;
+    pending = null;
+    if (Math.abs(element.currentTime - to) > 0.25) element.currentTime = to;
+  });
   const events: Record<string, readonly string[]> = {
     timeUpdate: ['timeupdate'],
     playingChange: ['play', 'pause', 'ended'],
@@ -81,20 +123,27 @@ function domPlayer(url: string): PooledPlayer {
       element.loop = value;
     },
     get currentTime() {
-      return element.currentTime;
+      return pending ?? element.currentTime;
     },
     set currentTime(value: number) {
-      element.currentTime = value;
+      if (element.readyState < 1) pending = value;
+      else element.currentTime = value;
     },
     get duration() {
       return Number.isFinite(element.duration) ? element.duration : 0;
     },
     element,
+    hls,
+    // hls.js gives the element its media source once it is loaded: an element with none refuses to play, so it plays after that.
     play() {
+      if (hls && !element.currentSrc && !element.getAttribute('src'))
+        return hls.attached.then(() => (failed ? undefined : element.play()));
       return element.play();
     },
     pause: () => element.pause(),
     release() {
+      element.removeEventListener('error', fail);
+      hls?.destroy();
       element.removeAttribute('src');
       element.load();
     },
@@ -123,6 +172,14 @@ interface Lease {
   policyMuted: boolean;
   /** Who draws it: a view subscribed here draws again when its player comes or goes. */
   readonly views: Set<() => void>;
+  /** Who shows its renditions: told when they or the one playing change (the quality menu). */
+  readonly levelViews: Set<() => void>;
+  /** The original file behind a playlist (`.fallback(…)`), played once the playlist fails. */
+  fallback: string | null;
+  /** Whether it plays the fallback now (its playlist failed). */
+  failedOver: boolean;
+  /** Whether it was asked to play (and not paused since): what a fallback resumes. */
+  wantsPlay: boolean;
 }
 
 const leases = new WeakMap<object, Lease>();
@@ -149,7 +206,63 @@ export function videoAttach(model: VideoModel, url?: string): void {
     stops: [],
     policyMuted: false,
     views: new Set(),
+    levelViews: new Set(),
+    fallback: null,
+    failedOver: false,
+    wantsPlay: false,
   });
+}
+
+/**
+ * `.fallback(url)`: the original file behind the model's playlist, played from where the playlist was if it fails (its manifest, its
+ * segments, a browser that can play neither it nor hls.js), as Mention's `VideoPreview.fallbackSource` does for a rendition still
+ * transcoding. Without one a failed source says so (the unavailable message).
+ */
+export function videoFallback(model: VideoModel, url: string | null | undefined): void {
+  const lease = leaseOf(model);
+  const next = url || null;
+  if (next === lease.fallback) return;
+  lease.fallback = next;
+  lease.failedOver = false;
+}
+
+/** The source the lease plays now: its URL, or its fallback once the URL failed. */
+const sourceOf = (lease: Lease): string =>
+  lease.failedOver && lease.fallback ? lease.fallback : lease.url;
+
+/** The lease's source failed for good: it plays its fallback from where it was, or its views say it is unavailable. */
+function failed(lease: Lease, player: PooledPlayer): void {
+  if (lease.player !== player) return;
+  if (lease.fallback && !lease.failedOver && lease.fallback !== lease.url) {
+    const wants = lease.wantsPlay;
+    detach(lease);
+    lease.failedOver = true;
+    acquire(lease);
+    if (wants) videoPlay(lease.model);
+    return;
+  }
+  player.element.dispatchEvent(new Event(VIDEO_FAILED));
+}
+
+/** The renditions of the model's playlist and the one playing, where hls.js plays it (null elsewhere, or before they are read). */
+export interface VideoQuality {
+  readonly levels: readonly VideoLevel[];
+  /** The rendition playing now (-1 before one is). */
+  readonly current: number;
+  /** Whether the rendition follows the bandwidth (Auto). */
+  readonly auto: boolean;
+}
+
+export function videoQuality(model: VideoModel): VideoQuality | null {
+  const hls = leases.get(model)?.player?.hls;
+  if (!hls) return null;
+  const levels = hls.levels();
+  return levels.length > 0 ? { levels, current: hls.current(), auto: hls.auto() } : null;
+}
+
+/** Plays rendition `index` of the model's playlist from now on (-1: Auto). */
+export function videoChooseQuality(model: VideoModel, index: number): void {
+  leases.get(model)?.player?.hls?.choose(index);
 }
 
 function leaseOf(model: VideoModel): Lease {
@@ -189,10 +302,14 @@ function acquire(lease: Lease): PooledPlayer {
   }
   while (decoding.length >= decoders) detach(decoding[0] as Lease);
   const { model } = lease;
-  const player = domPlayer(lease.url);
+  const player: PooledPlayer = domPlayer(sourceOf(lease), lease.resume, {
+    fail: () => failed(lease, player),
+    levels: () => {
+      for (const view of [...lease.levelViews]) view();
+    },
+  });
   player.muted = model.isMuted;
   player.loop = model.loops;
-  if (lease.resume > 0) player.currentTime = lease.resume;
   const listen = (event: string, f: (payload: Record<string, unknown>) => void) => {
     const subscription = player.addListener(event, f);
     lease.stops.push(() => subscription.remove());
@@ -219,12 +336,14 @@ function acquire(lease: Lease): PooledPlayer {
 
 export function videoPlay(model: VideoModel): void {
   const lease = leaseOf(model);
+  lease.wantsPlay = true;
   const player = acquire(lease);
-  // A browser may refuse a sound it was not asked for (its autoplay policy): it starts muted instead, and the controls offer the sound
-  // back; refused even muted, the player stays paused, and says so.
-  void Promise.resolve(player.play()).catch(() => {
+  // A browser may refuse a sound it was not asked for (its autoplay policy, a `NotAllowedError`): it starts muted instead, and the controls
+  // offer the sound back; refused even muted, the player stays paused, and says so. A source that fails is the pool's (`failed`).
+  void Promise.resolve(player.play()).catch((error: unknown) => {
     if (lease.player !== player || player.playing) return;
-    if (!player.muted) {
+    const refused = (error as { name?: string } | null)?.name === 'NotAllowedError';
+    if (refused && !player.muted) {
       player.muted = true;
       lease.policyMuted = true;
       model.$set('isMuted', true);
@@ -241,6 +360,7 @@ export function videoPlay(model: VideoModel): void {
 
 export function videoPause(model: VideoModel): void {
   const lease = leaseOf(model);
+  lease.wantsPlay = false;
   lease.player?.pause();
   model.$set('isPlaying', false);
 }
@@ -255,7 +375,9 @@ export function videoSeek(model: VideoModel, seconds: number): void {
 /** Frees the model's decoder (a `Video(url:)`'s own player, when its view goes). */
 export function videoRelease(model: VideoModel): void {
   const lease = leases.get(model);
-  if (lease) detach(lease);
+  if (!lease) return;
+  lease.wantsPlay = false;
+  detach(lease);
 }
 
 /** A `Video(url:)`'s own player: the Bloom `VideoPlayer`'s fields, made by the view. */
@@ -292,6 +414,9 @@ const FIT: Readonly<Record<string, string>> = { fill: 'cover', fit: 'contain' };
  * controls. `.onTimeUpdate { seconds in … }` follows the position and `.onEnded { … }` runs when it plays to its end (never while it loops). A video
  * that fails to load says so (with a retry under Bloom's controls).
  *
+ * An HLS playlist plays where the browser plays HLS itself and through hls.js elsewhere (`video-hls.ts`); `.fallback(url)` is the original file
+ * played if the playlist fails.
+ *
  * Its box is what its frame gives it; with no height of its own it takes the media's shape once the size is known (`.aspectRatio` wins).
  *
  * The source is a value like any node's argument: bloomc hands a `@State` player or a URL that is not a literal as a getter (`$r`), and the view
@@ -325,6 +450,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   let onNext: (() => unknown) | undefined;
   let ended = false;
   let autoplayNext: AutoplayBinding | null | undefined;
+  let fallback: string | null = null;
   const words = () => ({ ...VIDEO_WORDS, ...(labels ?? {}) }) as Required<VideoLabels>;
   // Without controls an unavailable video still says so (no retry: nothing to press it with).
   let bare: ReturnType<typeof unavailableLayer> | null = null;
@@ -363,7 +489,8 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       if (element && element.videoWidth > 0 && element.videoHeight > 0)
         e.style.setProperty('--bl-video-ratio', `${element.videoWidth} / ${element.videoHeight}`);
     },
-    error: () => {
+    // The pool's word that the source failed with nothing to fall back to (`failed`): a playlist that fails with a `.fallback` plays it instead.
+    [VIDEO_FAILED]: () => {
       setWaiting(false);
       setFailed(true);
     },
@@ -459,6 +586,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       const next: VideoModel = isModel(given) ? given : new OwnedPlayer(urlText(given) ?? '');
       model = next;
       videoAttach(next);
+      videoFallback(next, fallback);
       if (muted !== undefined && next.isMuted !== muted) next.$set('isMuted', muted);
       if (loops !== undefined && next.loops !== loops) next.$set('loops', loops);
       e.style.removeProperty('--bl-video-ratio');
@@ -564,6 +692,12 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
         chrome?.attach(element);
       }),
     poster: (v: Value<UrlLike>) => bind(v, setPoster),
+    // `.fallback(url)`: the original file behind an HLS playlist, played if the playlist fails (`videoFallback`).
+    fallback: (v: Value<UrlLike>) =>
+      bind(v, (u) => {
+        fallback = urlText(u) ?? null;
+        videoFallback(model, fallback);
+      }),
     labels: (v: Value<VideoLabels | null | undefined>) =>
       bind(v, (l) => {
         labels = l;

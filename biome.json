@@ -13,6 +13,7 @@
       "!**/target",
       "!**/*.generated.*",
       "!runtime/assets/avatar-vectors",
+      "!runtime/web/src/vendor",
       "!compiler/crates/migrate/tests/fixtures",
       "!tools/tree-sitter-bloom/src",
       "!tools/tmlanguage/bloom.tmLanguage.json",

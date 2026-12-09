@@ -46,6 +46,12 @@ public final class VideoPlayer {
   var rate: Float = 1 { didSet { engine.rate(rate, playing: isPlaying) } }
   /// Paused by the reader with the controls: autoplay leaves it paused until they play it again.
   var held = false
+  /// The original file behind an HLS playlist (`.fallback(…)`), played from where it was once the playlist fails.
+  @ObservationIgnored var fallback: String? = nil
+  /// Whether it plays `fallback` now.
+  @ObservationIgnored var failedOver = false
+  /// What it plays: its URL, or its fallback once the URL failed.
+  var source: String { failedOver ? (fallback ?? url.absoluteString) : url.absoluteString }
   @ObservationIgnored lazy var engine = VideoEngine(player: self)
   /// The player that plays now: the one before it pauses as another starts.
   private static weak var current: VideoPlayer?
@@ -97,7 +103,7 @@ final class VideoEngine {
   /// The AVPlayer, made with its item and its observers the first time it is asked for.
   func ensure() -> AVPlayer? {
     if let av { return av }
-    guard let url = URL(string: player.url.absoluteString) else { return nil }
+    guard let url = URL(string: player.source) else { return nil }
     let av = AVPlayer(url: url)
     av.isMuted = player.isMuted
     self.av = av
@@ -124,8 +130,14 @@ final class VideoEngine {
         MainActor.assumeIsolated {
           guard let self else { return }
           if failed {
-            self.player.failed = true
             self.player.waiting = false
+            // A playlist that fails plays its fallback (the original file) from where it was, as the DOM and Android do.
+            if let back = self.player.fallback, !self.player.failedOver, back != self.player.url.absoluteString {
+              self.player.failedOver = true
+              self.reload()
+            } else {
+              self.player.failed = true
+            }
           }
           if size.width > 0 && size.height > 0 { self.player.ratio = Double(size.width / size.height) }
         }
@@ -180,7 +192,7 @@ final class VideoEngine {
   func rate(_ rate: Float, playing: Bool) { if playing { av?.rate = rate } }
 
   func reload() {
-    guard let av, let url = URL(string: player.url.absoluteString) else { return }
+    guard let av, let url = URL(string: player.source) else { return }
     let at = player.currentTime
     let item = AVPlayerItem(url: url)
     av.replaceCurrentItem(with: item)
@@ -434,6 +446,7 @@ public struct Video: View {
   var autoplaySwitch: Binding<Bool>? = nil
   var nextVideo: VideoUpNext? = nil
   var goNext: (() -> Void)? = nil
+  var fallbackURL: String? = nil
 
   public init(player: VideoPlayer) {
     given = player
@@ -467,12 +480,18 @@ public struct Video: View {
       if given == nil && owned == nil { owned = player }
       if let isMuted { player.isMuted = isMuted }
       if let isLooping { player.loops = isLooping }
+      if player.fallback != fallbackURL {
+        player.fallback = fallbackURL
+        player.failedOver = false
+      }
     }
     .onChange(of: isMuted) { _, on in if let on { player.isMuted = on } }
     .onDisappear { if given == nil { player.pause() } }
   }
 
   public func poster(_ url: BloomURL?) -> Video { var v = self; v.posterURL = url; return v }
+  /// The original file behind an HLS playlist, played from where it was if the playlist fails.
+  public func fallback(_ url: String?) -> Video { var v = self; v.fallbackURL = url; return v }
   public func contentFit(_ fit: Tokens.ContentFit) -> Video { var v = self; v.fit = fit; return v }
   public func videoGravity(_ gravity: Tokens.VideoGravity) -> Video { var v = self; v.gravity = gravity; return v }
   public func controls(_ mode: Tokens.VideoControls) -> Video { var v = self; v.controlsMode = mode; return v }

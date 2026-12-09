@@ -4415,7 +4415,8 @@
         "chapters",
         "autoplayNext",
         "upNext",
-        "onAutoplayNext"
+        "onAutoplayNext",
+        "fallback"
       ],
       "params": { "autoplay": ["value?"] }
     },

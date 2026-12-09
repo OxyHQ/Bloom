@@ -76,6 +76,15 @@ class VideoPlayer(val url: String) {
   /** Where a decoder that takes it up starts, in ms: written where it was let go or sought. */
   @Volatile internal var resumeMs = 0L
 
+  /** The original file behind an HLS playlist (`.fallback(…)`), played once the playlist fails. */
+  internal var fallback: String? = null
+
+  /** Whether it plays [fallback] now (its playlist failed). */
+  internal var failedOver = false
+
+  /** What a decoder that takes it up plays: its URL, or its fallback once the URL failed. */
+  internal val source: String get() = fallback?.takeIf { failedOver } ?: url
+
   fun play() {
     isPlaying = true
   }
@@ -281,7 +290,7 @@ internal object VideoPool {
     slot.listener = listener
     val surface = slot.surface
     if (surface != null) slot.surfaceUsers.add(d)
-    val url = player.url
+    val url = player.source
     d.run { exo ->
       exo.addListener(listener)
       if (surface != null) exo.setVideoSurface(surface)
@@ -419,7 +428,15 @@ internal class VideoSlot(val player: VideoPlayer) {
       VideoPool.main.post {
         if (listener === me) {
           waiting = false
-          failed = true
+          // A playlist that fails plays its fallback (the original file) from where it was, as the DOM does; with none it says so.
+          val p = player
+          val back = p.fallback
+          if (back != null && !p.failedOver && back != p.url) {
+            p.failedOver = true
+            VideoPool.reload(this@VideoSlot)
+          } else {
+            failed = true
+          }
         }
       }
     }
@@ -555,9 +572,15 @@ fun Video(
   autoplayNext: so.oxy.bloom.std.Binding<Boolean>? = null,
   upNext: VideoUpNext? = null,
   onAutoplayNext: (() -> Unit)? = null,
+  fallback: String? = null,
 ) {
   val context = LocalContext.current
   val slot = remember(player) { VideoSlot(player) }
+  // `.fallback(url)`: the original file behind the playlist; a new one is tried afresh.
+  if (player.fallback != fallback) {
+    player.fallback = fallback
+    player.failedOver = false
+  }
   var fullscreen by remember(player) { mutableStateOf(false) }
   slot.fit = when {
     fullscreen -> ContentFit.contain
@@ -660,6 +683,7 @@ fun Video(
   autoplayNext: so.oxy.bloom.std.Binding<Boolean>? = null,
   upNext: VideoUpNext? = null,
   onAutoplayNext: (() -> Unit)? = null,
+  fallback: String? = null,
 ) {
   val player = remember(url) { VideoPlayer(url) }
   player.isMuted = muted
@@ -690,5 +714,5 @@ fun Video(
   // Covered by another screen or tab: paused (it plays again as it comes on screen).
   val inFront = LocalRouteInFront.current
   androidx.compose.runtime.LaunchedEffect(inFront) { if (!inFront) player.pause() }
-  Video(player, poster, contentFit, videoGravity, controls, nativeControls, allowsPictureInPicture, labels, onTimeUpdate, onEnded, modifier.then(watch), chapters, autoplayNext, upNext, onAutoplayNext)
+  Video(player, poster, contentFit, videoGravity, controls, nativeControls, allowsPictureInPicture, labels, onTimeUpdate, onEnded, modifier.then(watch), chapters, autoplayNext, upNext, onAutoplayNext, fallback)
 }

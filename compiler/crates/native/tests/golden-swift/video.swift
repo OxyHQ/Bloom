@@ -95,6 +95,7 @@ struct Watch: View {
     .onAutoplayNext {
       opened = opened + 1
     }
+    .fallback("https://example.com/a.mp4")
     .bloomAspectRatio(16.0 / 9.0)
   }
 
