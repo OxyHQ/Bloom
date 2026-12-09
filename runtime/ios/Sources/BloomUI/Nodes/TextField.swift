@@ -8,6 +8,7 @@ public struct TextField: View {
   let placeholder: String
   private var capitalization: Tokens.Autocapitalize?
   private var correction: Bool?
+  private var fieldShape: Tokens.FieldShape = .rounded
   @Environment(\.bloomPalette) private var palette
 
   public init(_ text: Binding<String>, _ placeholder: String = "") {
@@ -21,7 +22,11 @@ public struct TextField: View {
       .foregroundStyle(palette.color(.foreground))
       .padding(.horizontal, 12)
       .frame(minHeight: 36)
-      .background(palette.color(.input), in: RoundedRectangle(cornerRadius: 12, style: .circular))
+      .background(
+        palette.color(.input),
+        // `.shape(.pill)`: a capsule (the kit's `radius={999}`), else the field's 12.
+        in: fieldShape == .pill ? AnyShape(Capsule()) : AnyShape(RoundedRectangle(cornerRadius: 12, style: .circular))
+      )
     #if os(iOS)
     switch capitalization {
     case .some(.none): corrected(field.textInputAutocapitalization(.never))
@@ -42,6 +47,12 @@ public struct TextField: View {
   public func autocapitalize(_ value: Tokens.Autocapitalize) -> Self {
     var field = self
     field.capitalization = value
+    return field
+  }
+
+  public func shape(_ value: Tokens.FieldShape) -> Self {
+    var field = self
+    field.fieldShape = value
     return field
   }
 

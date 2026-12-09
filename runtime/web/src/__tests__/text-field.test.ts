@@ -25,6 +25,7 @@ import {
   m$padding,
   m$placeholder,
   m$revealable,
+  m$shape,
   m$size,
   m$submitLabel,
   m$testID,
@@ -326,6 +327,15 @@ describe("Search: Bloom's Search on the DOM", () => {
   test("its own size reaches only its input on React: it stays at the container's", () => {
     expect(m$size(Search(text()), 'lg').className).toBe('bl-tf bl-tf-pill bl-tf-md');
   });
+});
+
+test("a text field's .shape(.pill) rounds its shell to half its height, and .rounded gives back the field's own corners", async () => {
+  const [shape, setShape] = $signal('pill');
+  const field = m$shape(SecureField(text(), 'Password'), shape);
+  expect(field.style.getPropertyValue('--bl-tf-radius')).toBe('9999px');
+  setShape('rounded');
+  await flush();
+  expect(field.style.getPropertyValue('--bl-tf-radius')).toBe('');
 });
 
 describe("what is generated from Bloom's sources", () => {

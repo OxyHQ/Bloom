@@ -1575,6 +1575,15 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .chips }
   }
 
+  /// `fieldShape`: 2 token(s).
+  public enum FieldShape: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case rounded = "rounded"
+    case pill = "pill"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .rounded }
+  }
+
   /// `fileMessageStyle`: 2 token(s).
   public enum FileMessageStyle: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case bubble = "bubble"

@@ -982,6 +982,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("SocialButton", "style") => "SocialButtonStyle",
         ("SocialButton", "intent") => "SocialIntent",
         ("Button", "shape") => "ButtonShape",
+        ("TextField" | "SecureField", "shape") => "FieldShape",
         ("Tabs", "style") => "TabsStyle",
         ("Tabs", "pressOpenTab") => "PressOpenTab",
         ("Card", "style") => "CardStyle",

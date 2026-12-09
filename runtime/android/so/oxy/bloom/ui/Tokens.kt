@@ -61,6 +61,8 @@ enum class ControlSize { xs, sm, md, lg, xl }
 /** A follow button's sizes (the spec's `followButtonSize`), each a control size's rung. */
 enum class FollowButtonSize(val control: ControlSize) { sm(ControlSize.sm), md(ControlSize.md), lg(ControlSize.lg) }
 enum class ButtonShape { circle, pill, fit }
+/** `TextField(…).shape(…)`: the field's 12 corners, or a pill's (the kit's `radius={999}`). */
+enum class FieldShape { rounded, pill }
 
 enum class ButtonStyle { solid, subtle, outline, plain, glass, glassProminent }
 

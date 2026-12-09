@@ -560,6 +560,13 @@ function field(
     };
   } else {
     Object.assign(handlers, {
+      // `.shape(.pill)`: the shell's corners are half its height (the kit's `radius={999}`), as a search's always are; `.rounded`
+      // is the field's own 12.
+      shape: (v: Value<string>) =>
+        effect(() => {
+          if ($v(v) === 'pill') e.style.setProperty('--bl-tf-radius', '9999px');
+          else e.style.removeProperty('--bl-tf-radius');
+        }),
       multiline: (v: Value<boolean> = true) => effect(() => setMultiline(!!$v(v))),
       invalid: (v: Value<boolean> = true) =>
         effect(() => {

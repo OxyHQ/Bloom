@@ -22,7 +22,7 @@ fun SignIn(modifier: Modifier = Modifier) {
     Field("Email or username", description = hint, error = err) {
       TextField(Binding({ identifier }, { identifier = it }), "you@example.com", contentType = ContentType.username, keyboard = Keyboard.emailAddress, autocapitalize = Autocapitalize.none, autocorrect = false, submitLabel = SubmitLabel.go, onSubmit = { print("go") }, autoFocus = true, maxLength = 254L, invalid = err != null, disabled = blocked)
     }
-    SecureField(Binding({ password }, { password = it }), "Password", contentType = ContentType.currentPassword, revealable = true, maxLength = 256L)
+    SecureField(Binding({ password }, { password = it }), "Password", contentType = ContentType.currentPassword, revealable = true, maxLength = 256L, shape = FieldShape.pill)
     TextField(Binding({ identifier }, { identifier = it }), "Email", contentType = ContentType.email, keyboard = Keyboard.emailAddress, placeholder = "name@x.com")
     InputOtp(Binding({ code }, { code = it }), length = 6L, characters = OtpCharacters.numeric, onComplete = { c -> print(c) }, invalid = err != null, disabled = blocked, autoFocus = true)
     InputOtp(Binding({ code }, { code = it }), length = 10L, characters = OtpCharacters.alphanumeric, groupSize = 5L)

@@ -520,6 +520,7 @@
     ],
     "buttonShape": ["circle", "pill", "fit"],
     "fabShape": ["circle", "rounded", "squircle"],
+    "fieldShape": ["rounded", "pill"],
     "linkTone": ["primary", "secondary", "text"],
     "bottomBarStyle": ["glass", "bare"],
     "appearance": ["solid", "subtle", "outline", "plain"],
@@ -3410,9 +3411,11 @@
         "completion",
         "focused",
         "multiline",
-        "editable"
+        "editable",
+        "shape"
       ],
-      "size": "controlSize"
+      "size": "controlSize",
+      "shape": "fieldShape"
     },
     "textEditor": {
       "constructors": ["TextEditor"],

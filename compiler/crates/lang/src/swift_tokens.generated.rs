@@ -101,6 +101,7 @@ pub const SWIFT_TOKENS: &[(&str, &[(&str, &str)])] = &[
     ("expandableTextStyle", &[("below", "below"), ("inline", "inline")]),
     ("fabShape", &[("circle", "circle"), ("rounded", "rounded"), ("squircle", "squircle")]),
     ("featureFilterStyle", &[("chips", "chips"), ("checkboxes", "checkboxes")]),
+    ("fieldShape", &[("rounded", "rounded"), ("pill", "pill")]),
     ("fileMessageStyle", &[("bubble", "bubble"), ("compact", "compact")]),
     ("filterTriggerSize", &[("sm", "sm"), ("md", "md"), ("lg", "lg")]),
     ("flex", &[("auto", "auto"), ("initial", "initial"), ("none", "none"), ("grow", "grow"), ("one", "1")]),

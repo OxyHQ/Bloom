@@ -495,7 +495,7 @@ private fun ContentType.autofill(): androidx.compose.ui.autofill.ContentType? = 
 
 /**
  * `TextField($text, label)`: Bloom's `TextFieldInput` in its `TextField` shell (src/text-field):
- * the filled shell on the surface in scope (36 tall at `md`, 12 round), its 1 px resting outline
+ * the filled shell on the surface in scope (36 tall at `md`, 12 round, or a pill with `.shape(.pill)`), its 1 px resting outline
  * and the 2 px ring in the primary colour while it has focus; an invalid field is tinted with the
  * error's subtle fill. `label` names it and is its placeholder unless `.placeholder()` says
  * otherwise (`.placeholder(nil)`: none).
@@ -528,12 +528,14 @@ fun TextField(
   editable: Boolean = true,
   revealable: Boolean = false,
   secure: Boolean = false,
+  shape: FieldShape = FieldShape.rounded,
   modifier: Modifier = Modifier,
   bare: Boolean = false,
 ) = FieldInput(
   text, label, placeholder, size, disabled, invalid, icon, trailingIcon, keyboard, inputMode,
   autocapitalize, autocorrect, contentType, submitLabel, onSubmit, autoFocus, maxLength, focused,
-  editable, revealable, secure, modifier = modifier, bare = bare,
+  editable, revealable, secure, shape = if (shape == FieldShape.pill) CircleShape else RoundedCornerShape(FIELD_RADIUS),
+  modifier = modifier, bare = bare,
 )
 
 /**
@@ -801,11 +803,12 @@ fun SecureField(
   focused: Binding<Boolean>? = null,
   editable: Boolean = true,
   revealable: Boolean = false,
+  shape: FieldShape = FieldShape.rounded,
   modifier: Modifier = Modifier,
 ) = TextField(
   text, label, placeholder, size, disabled, invalid, icon, trailingIcon, keyboard, inputMode,
   autocapitalize, autocorrect, contentType, textContentType, submitLabel, onSubmit, autoFocus,
-  maxLength, focused, editable, revealable, secure = true, modifier = modifier,
+  maxLength, focused, editable, revealable, secure = true, shape = shape, modifier = modifier,
 )
 
 /**
