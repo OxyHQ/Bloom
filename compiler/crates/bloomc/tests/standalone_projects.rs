@@ -319,3 +319,47 @@ fn an_app_that_uses_task_links_concurrency() {
     assert!(!std.join("Concurrency.kt").exists());
     let _ = fs::remove_dir_all(&dir);
 }
+
+/// The generated Android project asks Gradle to hash its inputs as each build starts (`org.gradle.vfs.watch=false`): Bloom writes the
+/// sources just before it runs Gradle, and the watcher of a daemon kept from the build before missed those writes, so a changed program
+/// built as "up to date" and handed back the previous APK.
+#[test]
+fn the_android_project_never_trusts_a_file_watcher_for_the_sources_bloom_writes() {
+    let dir = std::env::temp_dir().join(format!("bloom-android-vfs-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    command(&dir, &["new", "Travel", "--template", "package-app"]);
+    let app = dir.join("Travel");
+    command(&app, &["build", "android", "--generate"]);
+    let properties = fs::read_to_string(app.join(".bloom/native/android/gradle.properties")).unwrap();
+    assert!(properties.lines().any(|line| line == "org.gradle.vfs.watch=false"), "{properties}");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+/// A change to the program is in the next APK: two builds in a row with the Kotlin it generates changed in between give two different
+/// APKs (the second was the first once, as Gradle's watcher reported the changed sources up to date), and each shrunk build keeps its R8
+/// mapping beside the APK and under its map id, for retracing a crash of whichever build is installed.
+#[test]
+#[ignore = "requires the Android SDK, Gradle 9.4.1 and JDK 17+"]
+fn a_changed_program_builds_a_new_apk_and_keeps_each_mapping() {
+    let dir = std::env::temp_dir().join(format!("bloom-android-rebuild-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    command(&dir, &["new", "Travel", "--template", "package-app"]);
+    let app = dir.join("Travel");
+    // The first screen's words: drawn, so R8 keeps them (a function nothing calls would be shrunk away whatever it says).
+    let screen = app.join("Sources/Travel/app/index.bloom");
+    let original = fs::read_to_string(&screen).unwrap();
+    let words = "Open Sources/Travel/app/index.bloom to start working on your app.";
+    assert!(original.contains(words));
+    let dist = app.join(".bloom/dist/android");
+    let build = |now: &str| {
+        fs::write(&screen, original.replace(words, now)).unwrap();
+        command(&app, &["build", "android"]);
+        fs::read(dist.join("Travel.apk")).unwrap()
+    };
+    let first = build("first build");
+    let second = build("second build");
+    assert_ne!(first, second, "the second build handed back the first APK");
+    let kept: Vec<_> = fs::read_dir(dist.join("mappings")).unwrap().flatten().collect();
+    assert!(!kept.is_empty() && dist.join("Travel.mapping.txt").is_file(), "no R8 mapping kept");
+    fs::remove_dir_all(dir).unwrap();
+}

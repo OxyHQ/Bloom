@@ -1138,7 +1138,7 @@ val bloomSplitApks = providers.gradleProperty("bloomAbiSplits").orNull == "true"
     )?;
     write(
         &dir.join("gradle.properties"),
-        "org.gradle.jvmargs=-Xmx3072m\nandroid.useAndroidX=true\nandroid.builtInKotlin=false\nandroid.newDsl=false\nkotlin.code.style=official\n",
+        "org.gradle.jvmargs=-Xmx3072m\nandroid.useAndroidX=true\nandroid.builtInKotlin=false\nandroid.newDsl=false\nkotlin.code.style=official\n# Bloom writes the sources just before each build: Gradle hashes them as it starts rather than trusting its file-system watcher,\n# which missed those writes and reported a changed program up to date (the APK of the build before).\norg.gradle.vfs.watch=false\n",
     )?;
     write(
         &dir.join("gradle/wrapper/gradle-wrapper.properties"),

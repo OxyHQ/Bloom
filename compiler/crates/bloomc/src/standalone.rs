@@ -215,7 +215,53 @@ fn android(package: &Package, dir: &Path, dist: &Path, mode: &Mode) -> Result<Pa
     let from = dir.join(format!("app/build/outputs/apk/{variant}/app-{variant}.apk"));
     let to = dist.join(format!("{}.apk", package.manifest.name));
     fs::copy(&from, &to).map_err(|e| format!("{}: {e}", from.display()))?;
+    keep_mapping(dir, dist, variant, &package.manifest.name)?;
     Ok(to)
+}
+
+/// The R8 mapping of the build just made, kept beside its APK (`<Name>.mapping.txt`) and under its map id
+/// (`mappings/<id>.txt`, the id a crash's frames carry: `r8-map-id-<id>`), so every installed build's crashes can be
+/// retraced after the next build has replaced the project's own. None for a build R8 did not shrink.
+fn keep_mapping(dir: &Path, dist: &Path, variant: &str, name: &str) -> Result<Option<PathBuf>, String> {
+    let from = dir.join(format!("app/build/outputs/mapping/{variant}/mapping.txt"));
+    let Ok(text) = fs::read_to_string(&from) else { return Ok(None) };
+    let id = text
+        .lines()
+        .take(20)
+        .find_map(|line| line.strip_prefix("# pg_map_id: "))
+        .map(str::trim)
+        .filter(|id| !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric()));
+    fs::write(dist.join(format!("{name}.mapping.txt")), &text).map_err(io)?;
+    let Some(id) = id else { return Ok(None) };
+    let kept = dist.join("mappings");
+    fs::create_dir_all(&kept).map_err(io)?;
+    let to = kept.join(format!("{id}.txt"));
+    fs::write(&to, &text).map_err(io)?;
+    Ok(Some(to))
+}
+
+#[cfg(test)]
+mod mapping_tests {
+    use super::keep_mapping;
+    use std::fs;
+
+    #[test]
+    fn a_shrunk_builds_mapping_is_kept_beside_its_apk_and_under_its_map_id() {
+        let root = std::env::temp_dir().join(format!("bloom-mapping-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let (dir, dist) = (root.join("android"), root.join("dist"));
+        fs::create_dir_all(dir.join("app/build/outputs/mapping/debug")).unwrap();
+        fs::create_dir_all(&dist).unwrap();
+        // A build R8 did not shrink has no mapping: nothing is kept.
+        assert_eq!(keep_mapping(&dir, &dist, "debug", "Shop").unwrap(), None);
+        let text = "# compiler: R8\n# pg_map_id: 4769f69abd\n# pg_map_hash: SHA-256 4769f69abd\na.B -> c:\n";
+        fs::write(dir.join("app/build/outputs/mapping/debug/mapping.txt"), text).unwrap();
+        let kept = keep_mapping(&dir, &dist, "debug", "Shop").unwrap().expect("kept under its id");
+        assert_eq!(kept, dist.join("mappings/4769f69abd.txt"));
+        assert_eq!(fs::read_to_string(&kept).unwrap(), text);
+        assert_eq!(fs::read_to_string(dist.join("Shop.mapping.txt")).unwrap(), text);
+        let _ = fs::remove_dir_all(&root);
+    }
 }
 
 fn ios(package: &Package, dir: &Path, dist: &Path, mode: &Mode, run: bool) -> Result<PathBuf, String> {
