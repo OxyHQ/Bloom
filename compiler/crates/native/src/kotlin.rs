@@ -6386,6 +6386,11 @@ impl<'a> Emitter<'a> {
                         yes.name, no.name
                     ));
                 }
+                // `.headingLevel(2)` on a view (a top toolbar's and a screen's is its title's): a heading for TalkBack and nothing drawn,
+                // as the web's `role="heading"`. Compose has no level: `semantics { heading() }`.
+                "headingLevel" if !matches!(chain.name, "TopToolbar" | "Group") => {
+                    layout.push(".bloomRole(AccessibilityRole.header)".to_string());
+                }
                 // Read with the chain's `.rotation` above.
                 "anchor" if rotates => {}
                 "accessibilityHidden" if let [a] = call.args.as_slice() => {

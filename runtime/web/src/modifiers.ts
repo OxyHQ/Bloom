@@ -1673,11 +1673,46 @@ function ownModifier(name: string) {
     const e = element(node);
     const control = e.$control ?? e;
     stopInherited(control, name);
-    if (!ownCall(control, name, args) && globalThis.console) {
-      console.warn(`Bloom DOM: .${name}() does nothing on this node`);
-    }
+    if (!ownCall(control, name, args)) warnUnused(name, control);
     return e;
   };
+}
+
+/** The (modifier, node kind) pairs already warned about: a view built again and again warns once, never once a build. */
+const warnedUnused = new Set<string>();
+
+/** Warns, once for each modifier and kind of node, that a node took a modifier that does nothing on it. */
+function warnUnused(name: string, e: BloomElement): void {
+  const kind = e.$kind ?? e.classList[0] ?? e.localName;
+  const key = `${name}\u0000${kind}`;
+  if (warnedUnused.has(key) || !globalThis.console) return;
+  warnedUnused.add(key);
+  console.warn(`Bloom DOM: .${name}() does nothing on this node (${kind})`);
+}
+
+/**
+ * `.headingLevel(2)`: what level of heading the view is for assistive technology, and nothing it draws (Compose's
+ * `semantics { heading() }`, SwiftUI's `.accessibilityHeading(.h2)`). A node with a heading of its own takes it (a top
+ * toolbar's title), a screen gives it to its top toolbar, and any other view is the heading (`role="heading"`,
+ * `aria-level`); `none` takes it off.
+ */
+export function m$headingLevel(node: Node, level: Value<number | null | undefined>): BloomElement {
+  const e = element(node);
+  if (ownCall(e.$control ?? e, 'headingLevel', [level])) return e;
+  const topToolbar = e.classList.contains('bl-top-toolbar-screen')
+    ? e.querySelector<HTMLElement>(':scope > .bl-top-toolbar')
+    : null;
+  if (topToolbar && ownCall(topToolbar, 'headingLevel', [level])) return e;
+  bind(level, (n) => {
+    if (n == null) {
+      e.removeAttribute('aria-level');
+      if (e.getAttribute('role') === 'heading') e.removeAttribute('role');
+      return;
+    }
+    e.setAttribute('role', 'heading');
+    e.setAttribute('aria-level', String(n));
+  });
+  return e;
 }
 
 // The app's own nodes' (`app-nodes.ts`: tabs, a scroll area, the AI chat's turns, a context menu).
@@ -1802,7 +1837,6 @@ export const m$presentation = /* @__PURE__ */ ownModifier('presentation');
 export const m$titleDisplay = /* @__PURE__ */ ownModifier('titleDisplay');
 export const m$inPage = /* @__PURE__ */ ownModifier('inPage');
 export const m$titleAlign = /* @__PURE__ */ ownModifier('titleAlign');
-export const m$headingLevel = /* @__PURE__ */ ownModifier('headingLevel');
 export const m$safeArea = /* @__PURE__ */ ownModifier('safeArea');
 export const m$dismissOnBackdrop = /* @__PURE__ */ ownModifier('dismissOnBackdrop');
 export const m$onDismissed = /* @__PURE__ */ ownModifier('onDismissed');

@@ -108,6 +108,22 @@ extension View {
   /// `.label("Likes")`: what VoiceOver reads.
   public func bloomLabel(_ text: String) -> some View { accessibilityLabel(text) }
 
+  /// `.headingLevel(2)`: a heading of that level for VoiceOver and nothing drawn, as the web's `role="heading"` with its
+  /// `aria-level` (Compose has no level: `semantics { heading() }`).
+  public func bloomHeadingLevel(_ level: Int) -> some View {
+    let heading: AccessibilityHeadingLevel =
+      switch level {
+      case 1: .h1
+      case 2: .h2
+      case 3: .h3
+      case 4: .h4
+      case 5: .h5
+      case 6: .h6
+      default: .unspecified
+      }
+    return accessibilityAddTraits(.isHeader).accessibilityHeading(heading)
+  }
+
   /// `.controlSize(.sm)`: the size the subtree's controls take.
   public func bloomControlSize(_ size: Tokens.ControlSize) -> some View {
     environment(\.bloomControlSize, size)
