@@ -73,7 +73,7 @@
 // no address bar, so the case is an ordinary one there, drawn with its own screen.
 //
 // `@tab("/@:handle")` above a case makes it a tab of the screen at that address (its values the case's): the stack moving between two cases whose tab
-// addresses are the same once their values are filled in (`/@pepe` and `/@pepe/media`) keeps the screen drawn and draws only its `TabContent` again, so a
+// addresses are the same once their values are filled in (`/@pepe` and `/@pepe/media`) keeps the screen drawn and changes only its `TabContent`, so a
 // view around the tabs (a profile's banner, its summary, its strip) is neither rebuilt nor read again. Each tab is still an entry and an address: Back
 // returns to the tab before, a reload and a link open the tab they name. The screen is drawn by the arm of its first case, so the cases of one screen share
 // an arm (`case .profilePosts, .profileMedia:`). The DOM and Android read it.
@@ -225,11 +225,14 @@ public func NavigationLink<R>(_ route: R, newPanel: Bool = false, _ content: () 
   navigationLink(route, content(), newPanel)
 }
 
-/// The tab in front of a tabs view: `content` drawn for the stack's route in front, and drawn again when the stack moves to another tab of the same
-/// view (cases with one `@tab` address, as file routes' `_tabs.bloom` writes them). The view around it stays: the stack keeps the screen while it moves
-/// between its tabs (each tab is still an entry of the history and an address, so Back returns to the tab before and a link opens the tab it names).
-/// The tab that comes in slides from the side of the tab it replaces, on the compositor (a fade under reduced motion). `route` is the route the screen was
-/// drawn with: `content` is given the one in front.
+/// The tab in front of a tabs view: `content` drawn for the stack's route in front, when the stack moves to another tab of the same view (cases
+/// with one `@tab` address, as file routes' `_tabs.bloom` writes them). The view around it stays: the stack keeps the screen while it moves between its
+/// tabs (each tab is still an entry of the history and an address, so Back returns to the tab before and a link opens the tab it names). Each tab is kept
+/// once it is drawn: another tab chosen covers it, and choosing it again (its strip, Back) shows it as it was left, its state and data, where it was
+/// scrolled to, nothing drawn or read again, no `.task` run again; `.onScreenFocus` in it runs each time it is the tab shown (say which tab is shown
+/// there, not in a `.task`). A view the screen built once and hands to each tab (a profile's summary and strip) goes with the tab shown and never moves.
+/// The move is Material's shared axis X: the tab leaving fades out, the next fades in from the side it is on, on the compositor (a fade under reduced
+/// motion; on Android the next fades in over the one before). `route` is the route the screen was drawn with: `content` is given the one in front.
 ///
 /// ```swift
 /// case .profilePosts, .profileMedia:
