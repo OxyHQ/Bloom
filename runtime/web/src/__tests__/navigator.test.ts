@@ -174,6 +174,29 @@ describe('the stack', () => {
     }
   });
 
+  it('draws no Back on the root pushed again over another screen (a sidebar Home pressed from a post)', async () => {
+    const dispose = mount(() => navigationRoot([], [], undefined, screen), document.body);
+    try {
+      await settle();
+      navigationPush({ kind: 'c', id: '42' });
+      await settle();
+      expect(
+        document.querySelector('.bl-navigation-screen:not([hidden]) .bl-top-toolbar-back'),
+      ).not.toBeNull();
+      navigationPush({ kind: 'home' });
+      await settle();
+      expect(location.pathname).toBe('/');
+      expect(shown()).toContain('home:');
+      // The browser's Back still goes to the post; the root's toolbar has none of its own.
+      expect(navigationCanGoBack()).toBe(true);
+      expect(
+        document.querySelector('.bl-navigation-screen:not([hidden]) .bl-top-toolbar-back'),
+      ).toBeNull();
+    } finally {
+      dispose();
+    }
+  });
+
   it('opens the screen a link names, with the root under it', async () => {
     history.replaceState(null, '', '/c/7');
     const dispose = mount(() => navigationRoot([], [], undefined, screen), document.body);

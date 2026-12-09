@@ -831,11 +831,13 @@ export function navigationRoot<R>(
   // The stack's root: the panel's source, else the app's root. A screen at the foot that is neither it nor a tab's page (nor a redirect, which is replaced
   // as soon as it appears) is away from the root: it has Back, which puts the root in its place, as the original's Back did on a page opened by its address.
   const rootPath = () => options?.source ?? entryPath({ kind: root });
+  /** The stack's root or a tab's page: a place Back leads to, never one with a Back of its own, however many entries are under it. */
+  const isTop = (entry: HistoryEntry): boolean =>
+    entry.path === rootPath() || !!table?.tabs.some((tab) => tab.case === routeOfEntry(entry).kind);
   const awayFromRoot = ({ entries, index }: NavigationState): boolean => {
     const entry = entries[index];
-    if (index > 0 || !entry || entry.path === rootPath()) return false;
-    const route = routeOfEntry(entry);
-    return !table?.tabs.some((tab) => tab.case === route.kind) && !redirectOf(route);
+    if (index > 0 || !entry || isTop(entry)) return false;
+    return !redirectOf(routeOfEntry(entry));
   };
 
   let counter = 0;
@@ -1118,7 +1120,8 @@ export function navigationRoot<R>(
     const given: (readonly [EnvironmentKey<unknown>, Value<unknown>])[] = [
       [navigatorKey as EnvironmentKey<unknown>, navigator],
     ];
-    if (index > 0 || awayFromRoot({ entries, index }))
+    // The root and a tab's page take none, even pushed again over other screens (a sidebar's Home pressed from a post): the browser's own Back still goes there.
+    if ((index > 0 && !isTop(entries[index]!)) || awayFromRoot({ entries, index }))
       given.push([environmentValues.navigationBack, () => navigator.back()]);
     // The screen's own box is a `bl-navigation-screens` too: what the stack's rules say of the screen in the screens' box holds for it in its own. It is its
     // own root, not the stack's computation's: it lives as long as it is in the stack, whatever is drawn over it.
