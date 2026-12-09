@@ -11,7 +11,9 @@
 // compositor animation the runtime pauses in place: nothing runs per frame.
 //
 // The viewer holds where it is and nothing else: the app's data comes in as `[StoryUser]`, and each item shown, reply, reaction,
-// menu action and the close go back through the callbacks.
+// menu action and the close go back through the callbacks. The heart answers at once: the viewer keeps what was pressed
+// (`storyLiked`), so its people need not change while it is open (the tray and the ring button hand it the people as they were when
+// it opened).
 
 /// The quick reactions over the reply field.
 public let STORY_REACTIONS = ["😂", "😮", "😍", "😢", "👏", "🔥"]
@@ -77,6 +79,8 @@ public struct StoryViewer: View {
   @State private var reacting: Bool = false
   /// Starts the item in front again (previous on the very first item).
   @State private var restart: Int = 0
+  /// The hearts pressed while open, by item id (over each item's own `liked`).
+  @State private var hearts: [String: Bool] = [:]
 
   /// The item in front of the person at `index`: where they were left, else where they open.
   func itemOf(_ index: Int) -> Int {
@@ -118,6 +122,11 @@ public struct StoryViewer: View {
     typing = false
   }
 
+  func like(_ user: StoryUser, _ item: StoryItem) {
+    hearts = hearts.setting(item.id, !storyLiked(item, hearts))
+    onLike?.(user.id, item.id)
+  }
+
   func react(_ user: StoryUser, _ item: StoryItem, _ emoji: String) {
     onReact?.(user.id, item.id, emoji)
     reacting = false
@@ -133,6 +142,7 @@ public struct StoryViewer: View {
       paused: !active || paused(),
       bare: active && bare,
       muted: muted,
+      liked: storyLiked(user.items[itemOf(index)], hearts),
       wide: viewport.wide,
       restart: restart,
       menu: user.isOwn ? ownMenu : menu,
@@ -150,7 +160,7 @@ public struct StoryViewer: View {
       onSend: { send(user, user.items[itemOf(index)]) },
       onReacting: { reacting = !reacting },
       onReact: { emoji in react(user, user.items[itemOf(index)], emoji) },
-      onLike: { onLike?.(user.id, user.items[itemOf(index)].id) },
+      onLike: { like(user, user.items[itemOf(index)]) },
       onShare: { onShare?.(user.id, user.items[itemOf(index)].id) },
       onMenu: { action in onMenu?.(user.id, user.items[itemOf(index)].id, action) },
       onViewers: { onViewers?.(user.id, user.items[itemOf(index)].id) },
@@ -203,6 +213,8 @@ struct StoryPage: View {
   let paused: Bool
   let bare: Bool
   let muted: Bool
+  /// The item in front is liked (its own mark, or the heart pressed here).
+  let liked: Bool
   let wide: Bool
   let restart: Int
   let menu: [StoryMenuAction]
@@ -236,7 +248,7 @@ struct StoryPage: View {
     StoryBottomBar(
       own: user.isOwn,
       viewers: storyViewerCount(user, current()),
-      liked: current().liked,
+      liked: liked,
       reactions: reactions,
       reacting: reacting,
       draft: $draft,
@@ -564,6 +576,8 @@ struct StoryBottomBar: View {
           .border(.white.opacity(0.6), .thin)
           .corner(.full)
           .grow()
+          // The field takes what the buttons leave, never pushing them out of the row.
+          .shrink(.normal)
           Button(Icon(.chatSmile2).foregroundStyle(.white))
           .iconOnly()
           .style(.plain)

@@ -214,6 +214,11 @@ public func storyPrevious(_ users: [StoryUser], _ at: StoryPosition) -> StoryPos
   return at
 }
 
+/// Whether `item` is liked in the viewer: the heart pressed there (`hearts`, by item id) over the item's own mark.
+public func storyLiked(_ item: StoryItem, _ hearts: [String: Bool]) -> Bool {
+  hearts[item.id] ?? item.liked
+}
+
 /// How full the segment `index` of the progress row is while `current` shows: a past one full, the rest empty (the current one
 /// fills over its own time).
 public func storySegmentFill(index: Int, current: Int) -> Double { index < current ? 1.0 : 0.0 }

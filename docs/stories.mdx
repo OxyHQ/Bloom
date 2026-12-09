@@ -49,7 +49,7 @@ The component reads nothing from the network: the app hands it its people and he
 | `onSeen(user, item)` | each item shown |
 | `onReply(user, item, words)` | a reply sent from the field |
 | `onReact(user, item, emoji)` | a quick reaction |
-| `onLike(user, item)`, `onShare(user, item)` | the heart (filled while the item is `liked`; the app flips it) and send beside the field |
+| `onLike(user, item)`, `onShare(user, item)` | the heart (filled while the item is `liked`, and at once when pressed: the viewer keeps the press) and send beside the field |
 | `onMenu(user, item, action)` | an action of the "…" menu |
 | `onViewers(user, item)` | "Seen by" on the reader's own story |
 | `onOverlay(user, item, overlay)` | a link or a mention pressed |
@@ -94,6 +94,12 @@ on the reader's own story, "Seen by" and its count.
 
 The person in front and their neighbours are drawn, so a turn shows the next person's current item at once; the next item of the
 person in front loads under the current one. Each item shown is reported once through `onSeen`.
+
+The viewer shows the people as they were when it opened (`StoriesTray` and `StoryRingButton` hand it a copy taken at the press): the
+app's seen marks and hearts while it is open change the tray's rings, never the story in front, whose bar keeps its place and whose
+hold is kept. Keep the tray itself in place while the data changes: an app that draws it inside a branch on a value it reads anew
+each time (`if let me = reader { tray(me) }`, with the reader built at each read) draws a new tray, and the viewer it holds open goes
+with it; branch on a yes or no and hand the values in as the tray's arguments.
 
 **Accessibility.** The tap zones are buttons ("Previous story", "Next story"), the progress row reads "Story 2 of 5", every control
 is named, the pager answers the screen reader's page actions. Under reduced motion the cube fades.

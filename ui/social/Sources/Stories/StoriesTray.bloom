@@ -1,6 +1,10 @@
 // The tray: a row of avatars in their story rings, the reader's own "Your story" first, that scrolls sideways. A press opens the
 // viewer full screen, unfolding from the avatar pressed (the presentation's matched geometry), and closing folds it back into the
 // avatar of the person it closed on. While the people load the tray is its skeleton: rings and names as grey shapes.
+//
+// The viewer shows the people as they were when it opened: the app's seen marks, hearts and reads while it is open change `users`,
+// and a viewer drawn from them would draw its story again with each (its bar starting over, a held story let go). The heart it
+// keeps itself (`StoryViewer`); the tray's rings follow `users` at once.
 
 /// A tile's width: the ring and its name under it, 74.
 public let STORY_TILE = 74.0
@@ -43,6 +47,8 @@ public struct StoriesTray: View {
   @State private var open: Bool = false
   /// The person the viewer shows (where it unfolds from and folds back into).
   @State private var front: String = ""
+  /// The people the viewer turns through, as they were when it opened.
+  @State private var shown: [StoryUser] = []
 
   /// Everyone the viewer turns through: the reader's own first when they have stories.
   func everyone() -> [StoryUser] {
@@ -53,6 +59,7 @@ public struct StoriesTray: View {
   }
 
   func show(_ id: String) {
+    shown = everyone()
     front = id
     open = true
   }
@@ -137,7 +144,7 @@ public struct StoriesTray: View {
       {
         BottomSheet(
           StoryViewer(
-            users: everyone(),
+            users: shown,
             start: front,
             menu: menu,
             ownMenu: ownMenu,

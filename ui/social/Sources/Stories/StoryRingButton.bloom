@@ -1,6 +1,7 @@
 // One person's avatar in their story ring, as a button that opens their stories: the avatar a profile's header shows while the
 // person has stories up. A press opens the viewer full screen, unfolding from the avatar, and closing folds it back into it (the
-// tray's same presentation, for one person). With no stories it is the avatar alone and takes no press.
+// tray's same presentation, for one person). With no stories it is the avatar alone and takes no press. The viewer shows the person
+// as they were when it opened, as the tray's does.
 
 /// A person's avatar that opens their stories.
 ///
@@ -26,6 +27,8 @@ public struct StoryRingButton: View {
 
   @Namespace private var scope
   @State private var open: Bool = false
+  /// The person as they were when the viewer opened.
+  @State private var shown: [StoryUser] = []
 
   func close() {
     open = false
@@ -59,13 +62,16 @@ public struct StoryRingButton: View {
         defaultValue: "{name}'s story",
       ),
     )
-    .onPress { open = true }
+    .onPress {
+      shown = [user]
+      open = true
+    }
     .sheet(
       open,
       {
         BottomSheet(
           StoryViewer(
-            users: [user],
+            users: shown,
             start: user.id,
             menu: menu,
             ownMenu: ownMenu,

@@ -90,3 +90,12 @@ test("\"Seen by\" counts the item's own viewers, else the person's") {
   #expect(storyViewerCount(user, user.items[0]) == 9)
   #expect(storyViewerCount(user, user.items[1]) == 3)
 }
+
+test("the viewer's heart is the one pressed there, else the item's own") {
+  let liked = StoryItem(id: "l", url: "x", liked: true)
+  let plain = item("p")
+  #expect(storyLiked(liked, [:]))
+  #expect(!storyLiked(plain, [:]))
+  #expect(storyLiked(plain, ["p": true]))
+  #expect(!storyLiked(liked, ["l": false]))
+}
