@@ -168,3 +168,73 @@ fn token(expr: &Expr) -> Option<&str> {
         _ => None,
     }
 }
+
+/// `.popover($open, Popover { … }.side(.top, .start).sideOffset(.xs))`: what a view presents against itself (the web's `popover.ts`,
+/// Compose's `BloomPopover`).
+pub(crate) struct PopoverPresentation<'a> {
+    /// The binding that presents it, and that a press outside writes false.
+    pub presented: &'a Expr,
+    /// The popover's children: its arguments, then its trailing block.
+    pub views: Vec<&'a Expr>,
+    pub block: Option<&'a [Stmt]>,
+    /// `top` or `bottom` (the default).
+    pub side: Option<&'a str>,
+    /// `start` (the default), `center` or `end`.
+    pub align: Option<&'a str>,
+    pub side_offset: Option<&'a Expr>,
+    pub align_offset: Option<&'a Expr>,
+    pub label: Option<&'a Expr>,
+    /// `.frame(width: 320)` or `.frame(320)`: a width of its own, not the view's.
+    pub width: Option<&'a Expr>,
+}
+
+impl<'a> PopoverPresentation<'a> {
+    pub fn parse(call: &'a Call) -> Result<Self, String> {
+        let [presented, popover] = call.args.as_slice() else {
+            return Err("a popover needs the binding that presents it and its `Popover`".into());
+        };
+        let chain = unwind(&popover.value);
+        let ExprKind::Call(body) = &chain.base.kind else {
+            return Err("a popover's content that is not a `Popover`".into());
+        };
+        if constructor(chain.base) != Some("Popover") {
+            return Err("a popover's content that is not a `Popover`".into());
+        }
+        let mut out = Self {
+            presented: &presented.value,
+            views: body.args.iter().map(|a| &a.value).collect(),
+            block: body.trailing.as_deref().map(|c| c.body.as_slice()),
+            side: None,
+            align: None,
+            side_offset: None,
+            align_offset: None,
+            label: None,
+            width: None,
+        };
+        for (name, modifier, _) in chain.mods {
+            let first = modifier.args.first().map(|a| &a.value);
+            match name.name.as_str() {
+                "side" => {
+                    out.side = first.and_then(token);
+                    out.align = modifier.args.get(1).and_then(|a| token(&a.value));
+                }
+                "sideOffset" => out.side_offset = first,
+                "alignOffset" => out.align_offset = first,
+                "label" => out.label = first,
+                // A test's handle: Compose's popup has no test tag of its own to give it.
+                "testID" | "id" => {}
+                "frame" => {
+                    out.width = match modifier.args.as_slice() {
+                        [a] if a.label.is_none() => Some(&a.value),
+                        args => args
+                            .iter()
+                            .find(|a| a.label.as_ref().is_some_and(|l| l.name == "width"))
+                            .map(|a| &a.value),
+                    };
+                }
+                other => return Err(format!("Popover.{other} on a native target")),
+            }
+        }
+        Ok(out)
+    }
+}

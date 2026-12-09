@@ -6279,6 +6279,8 @@ impl<'a> Emitter<'a> {
         let mut hidden_chain: Option<String> = None;
         // `content.sheet(open, { … })`: the sheet the value presents, drawn after it as a node's is.
         let mut presentations = String::new();
+        // A popover's anchor, declared before the view that records it (`rememberBloomPopoverAnchor()`).
+        let mut popover_decls = String::new();
         let outer_states = std::mem::take(&mut self.view_states);
         let outer_node_variants = std::mem::take(&mut self.node_variants);
         // `main.bottomToolbar(footer, { placement: "overlay" })`: the screen's bar at the foot of the view, as a node's.
@@ -6299,6 +6301,13 @@ impl<'a> Emitter<'a> {
                 }
                 "sheet" => presentations.push_str(&self.sheet_presentation(call, indent)),
                 "fullScreenCover" => presentations.push_str(&self.cover_presentation(call, indent)),
+                // `.popover($open, Popover { … })`: the view records where it is, the popover is drawn after it against that.
+                "popover" => {
+                    let (decl, anchor, popover) = self.popover_presentation(call, indent);
+                    popover_decls.push_str(&decl);
+                    layout.insert(0, anchor);
+                    presentations.push_str(&popover);
+                }
                 n if universal(n) => layout.insert(0, self.layout_modifier("VStack", n, call)),
                 n => {
                     self.unsupported(call.callee.span, format!("`.{n}` on a view value"));
@@ -6327,7 +6336,7 @@ impl<'a> Emitter<'a> {
         };
         let drawn =
             if screen_mods.is_empty() { drawn } else { self.screen_chrome("", &screen_mods, drawn, indent) };
-        Some(drawn + &presentations)
+        Some(popover_decls + &drawn + &presentations)
     }
 
     fn view_stmt(&mut self, e: &Expr, indent: usize, modifier: Option<&str>) -> String {
@@ -6711,6 +6720,8 @@ impl<'a> Emitter<'a> {
         // Effects ride on the view: emitted beside it, in the same composable.
         let mut effects = String::new();
         let mut presentations = String::new();
+        // A popover's anchor, declared before the view that records it (`rememberBloomPopoverAnchor()`).
+        let mut popover_decls = String::new();
         let mut glass_source = None;
         let mut identity: Option<String> = None;
         let mut node_mods: Vec<(&str, &Call)> = Vec::new();
@@ -6833,6 +6844,13 @@ impl<'a> Emitter<'a> {
                 }
                 "sheet" => presentations.push_str(&self.sheet_presentation(call, indent)),
                 "fullScreenCover" => presentations.push_str(&self.cover_presentation(call, indent)),
+                // `.popover($open, Popover { … })`: the view records where it is, the popover is drawn after it against that.
+                "popover" => {
+                    let (decl, anchor, popover) = self.popover_presentation(call, indent);
+                    popover_decls.push_str(&decl);
+                    layout.push(anchor);
+                    presentations.push_str(&popover);
+                }
                 "borderStyle"
                     if let [a] = call.args.as_slice()
                         && let ExprKind::ImplicitMember(m) = &a.value.kind =>
@@ -7391,7 +7409,7 @@ impl<'a> Emitter<'a> {
             }
             None => drawn,
         };
-        let drawn = drawn + &presentations;
+        let drawn = popover_decls + &drawn + &presentations;
         let drawn = if theme.is_empty() {
             drawn
         } else {
@@ -7430,6 +7448,70 @@ impl<'a> Emitter<'a> {
 
     /// `.fullScreenCover($open, Gallery(items).page($page).mediaCorner(.full).pageIndicator(.dots).style(.page))`: the media
     /// viewer over the screen while the binding holds (the runtime's `GalleryCover`), drawn after the view as a sheet is.
+    /// `.popover($open, Popover { … })` (`Popover.kt`): the anchor's declaration, the modifier that makes the view record it, and the
+    /// popover drawn after the view against it.
+    fn popover_presentation(&mut self, call: &Call, indent: usize) -> (String, String, String) {
+        let p = pad(indent);
+        let popover = match crate::sheet::PopoverPresentation::parse(call) {
+            Ok(popover) => popover,
+            Err(what) => {
+                return (
+                    String::new(),
+                    String::new(),
+                    format!("{p}{}\n", self.unsupported(call.callee.span, what)),
+                );
+            }
+        };
+        let anchor = format!("bloomPopover{}", call.callee.span.start);
+        let mut args =
+            vec![format!("anchor = {anchor}"), format!("presented = {}", self.expr(popover.presented))];
+        if let Some(side) = popover.side {
+            args.push(format!("side = \"{side}\""));
+        }
+        if let Some(align) = popover.align {
+            args.push(format!("align = \"{align}\""));
+        }
+        if let Some(offset) = popover.side_offset {
+            args.push(format!(
+                "sideOffset = bloomPopoverDp({})",
+                self.token_or_expr("VStack", "spacing", offset)
+            ));
+        }
+        if let Some(offset) = popover.align_offset {
+            args.push(format!(
+                "alignOffset = bloomPopoverDp({})",
+                self.token_or_expr("VStack", "spacing", offset)
+            ));
+        }
+        if let Some(width) = popover.width {
+            // `"280"`: points written as a length token; any other token is the length scale's.
+            let points = match &width.kind {
+                ExprKind::Str { parts, .. } => match parts.as_slice() {
+                    [StrPart::Text(t)] => t.parse::<f64>().ok().map(|n| format!("{n:?}")),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let width = points.unwrap_or_else(|| self.token_or_expr("VStack", "length", width));
+            args.push(format!("width = bloomPopoverDp({width})"));
+        }
+        if let Some(label) = popover.label {
+            args.push(format!("label = {}", self.expr(label)));
+        }
+        let mut body = String::new();
+        for view in &popover.views {
+            body.push_str(&self.view_stmt(view, indent + 1, None));
+        }
+        if let Some(block) = popover.block {
+            body.push_str(&self.view_block(block, indent + 1, None));
+        }
+        (
+            format!("{p}val {anchor} = rememberBloomPopoverAnchor()\n"),
+            format!(".bloomPopoverAnchor({anchor})"),
+            format!("{p}BloomPopover({}) {{\n{body}{p}}}\n", args.join(", ")),
+        )
+    }
+
     fn cover_presentation(&mut self, call: &Call, indent: usize) -> String {
         let p = pad(indent);
         let [open, content] = call.args.as_slice() else {

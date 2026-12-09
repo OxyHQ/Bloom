@@ -63,6 +63,19 @@ export interface FloatingOptions {
    * no morph.
    */
   readonly hover?: HoverPlacement;
+  /**
+   * A popover's presentation (`popover.ts`, `.popover($open, Popover { … })`): a panel against `side` of its anchor, flipped when it does not
+   * fit, clamped inside the viewport, as wide as the anchor unless `matchWidth` is false, placed again once a frame while anything scrolls
+   * or the viewport changes, as a menu is. It never takes focus from where it is (a text field keeps typing under it): Tab goes where it
+   * goes, a press outside closes it and goes on to what it was aimed at, a press on the anchor leaves it open, and there is no morph.
+   */
+  readonly anchored?: AnchoredPlacement;
+}
+
+/** Where a popover goes against its anchor. */
+export interface AnchoredPlacement extends HoverPlacement {
+  /** The panel is as wide as its anchor (the default). */
+  readonly matchWidth: boolean;
 }
 
 /** Where a card goes against its anchor. */
@@ -233,6 +246,7 @@ export function openFloating(o: FloatingOptions): Floating {
   const rank = modal ? undefined : acquireRank();
   const z = String(rank === undefined ? 2 : rankZ(rank));
   const card = o.hover;
+  const anchored = o.anchored;
   let releasePalette: (() => void) | undefined;
   panel.style.zIndex = z;
   if (modal) modal.append(panel);
@@ -250,6 +264,16 @@ export function openFloating(o: FloatingOptions): Floating {
       // A card is as wide as its content, whatever its anchor is.
       panel.style.minWidth = `${o.minWidth}px`;
       const at = placeCard(a, panel.offsetWidth, panel.offsetHeight, vw, vh, card);
+      panel.style.left = `${at.left}px`;
+      panel.style.top = at.top === undefined ? '' : `${at.top}px`;
+      panel.style.bottom = at.bottom === undefined ? '' : `${at.bottom}px`;
+      panel.style.transformOrigin = `${at.originX}px ${at.side === 'bottom' ? 'top' : 'bottom'}`;
+      return;
+    }
+    if (anchored) {
+      if (anchored.matchWidth) panel.style.width = `${a.width}px`;
+      panel.style.minWidth = `${o.minWidth}px`;
+      const at = placeCard(a, panel.offsetWidth, panel.offsetHeight, vw, vh, anchored);
       panel.style.left = `${at.left}px`;
       panel.style.top = at.top === undefined ? '' : `${at.top}px`;
       panel.style.bottom = at.bottom === undefined ? '' : `${at.bottom}px`;
@@ -280,6 +304,7 @@ export function openFloating(o: FloatingOptions): Floating {
   const morphs =
     o.morph !== false &&
     !card &&
+    !anchored &&
     typeof panel.animate === 'function' &&
     !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const triggerBox = anchor.getBoundingClientRect();
@@ -356,7 +381,7 @@ export function openFloating(o: FloatingOptions): Floating {
   // on the trigger.
   const onKey = (event: KeyboardEvent) => {
     if (event.defaultPrevented || open[open.length - 1] !== panel) return;
-    if (event.key === 'Tab' && !card) {
+    if (event.key === 'Tab' && !card && !anchored) {
       event.preventDefault();
       o.dismiss();
       o.trigger.focus({ preventScroll: true });
@@ -374,7 +399,9 @@ export function openFloating(o: FloatingOptions): Floating {
   // behind it); a card's does: the avatar a card opened from is pressed, and goes where it goes.
   const onPressOutside = (event: Event) => {
     if (open[open.length - 1] !== panel || panel.contains(event.target as Node | null)) return;
-    if (!card) swallowClickOf();
+    // A popover's anchor is where its owner works (the text a suggestion list hangs from): a press there leaves it open.
+    if (anchored && anchor.contains(event.target as Node | null)) return;
+    if (!card && !anchored) swallowClickOf();
     o.dismiss();
   };
   doc().addEventListener('pointerdown', onPressOutside, true);

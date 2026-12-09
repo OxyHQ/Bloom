@@ -64,6 +64,8 @@ pub(crate) const NODES: &[&str] = &[
     "Icon",
     "Dialog",
     "BottomSheet",
+    // What `.popover($open, Popover { … })` presents against its view (`popover.ts`).
+    "Popover",
     // Bloom's `EdgeScrim`: a colour fading from one edge (an SVG gradient, as Bloom's web draws it).
     "EdgeScrim",
     // A vector mark (a brand): its path in a view box, filled with the foreground.
@@ -330,6 +332,10 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // A dialog's own (`Dialog`): what DeckAddPanel presents, and its declarative chrome.
     "presented",
     "sheet",
+    // A popover against the view (`popover.ts`), and its offsets from it.
+    "popover",
+    "sideOffset",
+    "alignOffset",
     "fullScreenCover",
     "glassID",
     "glassTransition",
@@ -2985,6 +2991,7 @@ mod tests {
         let modifiers = [
             "modifiers.ts",
             "sheet.ts",
+            "popover.ts",
             "gallery.ts",
             "variants.ts",
             "mask.ts",

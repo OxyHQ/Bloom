@@ -76,6 +76,7 @@ export {
   DeckSeparator,
 } from './deck';
 export { BottomSheet, m$sheet } from './sheet';
+export { m$alignOffset, m$popover, m$sideOffset, Popover } from './popover';
 export { Gallery, type GalleryLabels, type GalleryMedia, m$fullScreenCover } from './gallery';
 export { Option, Segmented } from './segmented';
 export { Pager } from './pager';

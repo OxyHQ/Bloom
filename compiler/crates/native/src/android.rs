@@ -281,6 +281,7 @@ const RUNTIME: &[(&str, &str)] = &[
         "so/oxy/bloom/ui/AnchoredMenu.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/AnchoredMenu.kt"),
     ),
+    ("so/oxy/bloom/ui/Popover.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Popover.kt")),
     (
         "so/oxy/bloom/ui/GlassMenu.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/GlassMenu.kt"),

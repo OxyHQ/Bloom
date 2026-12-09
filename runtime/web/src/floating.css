@@ -58,3 +58,14 @@
     animation-duration: 0s;
   }
 }
+/* A popover (`popover.ts`, `.popover($open, Popover { … })`): its content in a column, which scrolls inside the panel when it is
+   taller than the room the viewport leaves it. */
+.bl-floating.bl-popover.bl-material {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.bl-popover-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
