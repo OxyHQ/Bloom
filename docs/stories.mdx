@@ -67,7 +67,8 @@ A row of avatars that scrolls sideways (the platform's own momentum), each a 56 
 page's colour between, a 66 square, the name under it in a 74 tile. Something unseen is the warm gradient (yellow, orange, magenta,
 violet from the bottom-leading corner), something unseen shared with close friends the green one, everything seen a thin grey ring;
 "LIVE" sits on the ring's foot. The colours are the tray's (`colors`, `closeFriendsColors`, four each). While it loads the tray is its
-skeleton. `StoryAvatar` is the ring alone; `StoryRingButton` is the ring that opens the viewer, for a profile's header.
+skeleton. `StoryAvatar` is the ring alone; `StoryRingButton` is the ring that opens the viewer, for a profile's header; `StoryPreview(item:)` is
+one story's card as the viewer draws it, for an app's editor (a press on a link or a mention is `onOverlay`).
 
 The ring is three layers of one square stack in flow: the gradient filling it, the page's colour as the gap, the picture; each the
 one before padded inward. Nothing is measured or offset.
