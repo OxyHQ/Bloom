@@ -588,16 +588,27 @@ fun <T> VirtualList(
   // `.itemType { item, index in … }`: the kind of each row, the rows of one kind reusing one another's composition (FlashList's
   // `getItemType`, Compose's `contentType`).
   itemType: ((T, Long) -> Any?)? = null,
+  // `.contentMaxWidth(664)`: every row's widest, centred in the list (a chat's reading column); without it a row is the list's width.
+  contentMaxWidth: Number? = null,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
   val keyed = remember(items, itemKey) {
     items.mapIndexed { i, item -> KeyedRow(item, itemKey?.invoke(item, i.toLong()) ?: (item as? Identifiable)?.id ?: i.toString()) }
   }
   val kind: ((Int, KeyedRow<T>) -> Any?)? = itemType?.let { type -> { i, r -> type(r.value, i.toLong()) } }
+  val column = contentMaxWidth?.toFloat()?.dp
   IdentifiedVirtualList(
     keyed, modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, refreshing, onRefresh,
     paging, position, restorationKey, kind,
-  ) { r -> row(VirtualListRow(r.item.value, r.index)) }
+  ) { r ->
+    if (column == null) {
+      row(VirtualListRow(r.item.value, r.index))
+    } else {
+      Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.widthIn(max = column).fillMaxWidth()) { row(VirtualListRow(r.item.value, r.index)) }
+      }
+    }
+  }
 }
 
 /** A row of a [VirtualList] under its key. */

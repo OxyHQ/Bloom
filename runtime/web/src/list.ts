@@ -8,6 +8,7 @@ import { $each, bind, type Child, el, insert, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { watchDock } from './dock';
 import { marksAncestors } from './marks';
+import { length } from './modifiers';
 import {
   $derive,
   $signal,
@@ -280,6 +281,14 @@ export function VirtualList<T>(
       const px = $v(v);
       e.style.padding = typeof px === 'number' ? `${px}px` : `var(--space-${px}, ${px})`;
     },
+    // `.contentMaxWidth(664)`: the rows' widest, each centred in the list (a chat's reading column). Without it a row is as wide as the
+    // list, the column the screen gives it: a grid of media spans a wide page.
+    contentMaxWidth: (v: Value<string | number>) =>
+      bind(v, (width) => {
+        const css = width === 'none' ? undefined : length(width);
+        if (css === undefined) e.style.removeProperty('--bl-vlist-column');
+        else e.style.setProperty('--bl-vlist-column', css);
+      }),
     // `.scrollPosition(id: $current)`: the row whose id is written there scrolls to the top, then `none` is written back, so
     // writing the same id again scrolls again; an id no row has yet waits for the rows. A paging list's binding goes both ways, as
     // SwiftUI's and Android's pager's do: the page the list settles on is written there, and an id written that is not that page is

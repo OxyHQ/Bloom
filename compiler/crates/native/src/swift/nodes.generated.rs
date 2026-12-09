@@ -461,7 +461,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("VideoViewabilityScope", &["id"]),
     ("ViewThatFits", &[]),
     ("Viewport", &["root", "id"]),
-    ("VirtualList", &["contentMargins", "contentGrows", "spacing", "itemKey", "itemType", "estimatedItemSize", "columns", "itemLayout", "onEndReached", "refreshable", "stickyIndices", "restorationKey", "headerContent", "headerFitsContent", "footerContent", "emptyState", "tuning", "screen", "scrollbar", "scrollTargetBehavior", "scrollPosition", "scrollDismissesKeyboard", "keyboardTaps", "safeAreaInset", "safeAreaBar"]),
+    ("VirtualList", &["contentMargins", "contentMaxWidth", "contentGrows", "spacing", "itemKey", "itemType", "estimatedItemSize", "columns", "itemLayout", "onEndReached", "refreshable", "stickyIndices", "restorationKey", "headerContent", "headerFitsContent", "footerContent", "emptyState", "tuning", "screen", "scrollbar", "scrollTargetBehavior", "scrollPosition", "scrollDismissesKeyboard", "keyboardTaps", "safeAreaInset", "safeAreaBar"]),
     ("VoiceControls", &["size", "disabled", "muted", "paused"]),
     ("VoiceMessage", &["tint", "bubbleTint", "contentTint", "rate", "transcriptOpen"]),
     ("VoiceRecorder", &[]),

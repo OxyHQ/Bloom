@@ -4093,11 +4093,12 @@ html.bl-root-chat > body {
   flex: none;
   min-width: 0;
 }
+/* A row is as wide as the list (the column the screen gives it); `.contentMaxWidth(n)` caps every row at `n`, centred (`--bl-vlist-column`). */
 .bl-vlist-body > *,
 .bl-vlist-body > .bl-vlist-row > *,
 .bl-vlist-body > .bl-vlist-row > .bl-context-menu > * {
   width: 100%;
-  max-width: var(--bl-vlist-column, 664px);
+  max-width: var(--bl-vlist-column, none);
   margin-inline: auto;
   box-sizing: border-box;
 }

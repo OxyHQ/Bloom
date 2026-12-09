@@ -3747,12 +3747,12 @@ The width from which the navigation is in flow, a sidebar or a rail (Bloom `AppS
 
 ### `contentMaxWidth`
 
-The content column's widest (Bloom `AppShell`'s `contentMaxWidth`); `'none'` is no cap, the window's width.
+The content column's widest (Bloom `AppShell`'s `contentMaxWidth`); `'none'` is no cap, the window's width. On a `VirtualList` it is a number, every row's widest, centred in the list (`.contentMaxWidth(664)`, a chat's reading column); without it a row is as wide as the list.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [space](bloom-language-tokens.mdx#space)
 - Signature: `.contentMaxWidth(value: SpaceToken)`
-- Taken by: [appLayout](bloom-language-nodes.mdx#applayout)
+- Taken by: [appLayout](bloom-language-nodes.mdx#applayout), [virtualList](bloom-language-nodes.mdx#virtuallist)
 - `space` tokens: 61, listed under [space](bloom-language-tokens.mdx#space)
 
 ### `reserveBottomBarSpace`

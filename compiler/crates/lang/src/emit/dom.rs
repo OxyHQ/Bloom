@@ -606,6 +606,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "estimatedItemSize",
     "onEndReached",
     "contentMargins",
+    "contentMaxWidth",
     "contentGrows",
     "itemType",
     "columns",

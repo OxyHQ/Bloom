@@ -3142,6 +3142,7 @@ Imported from `@oxy.so/bloom-language/list`.
 Modifiers:
 
 - [`.contentMargins()`](bloom-language-modifiers.mdx#contentmargins) `(value: SpaceToken)` or `(edge: Edge, value: SpaceToken)`: Room around the rows inside the scroll: `contentContainerStyle`'s padding, on every edge or one (a later margin of an edge replaces the earlier).
+- [`.contentMaxWidth()`](bloom-language-modifiers.mdx#contentmaxwidth) `(value: number)`: Every row's widest, centred in the list (`.contentMaxWidth(664)`, a chat's reading column). Without it a row is as wide as the list, the column the screen gives it.
 - [`.contentGrows()`](bloom-language-modifiers.mdx#contentgrows) `(on?: boolean)`: The content container grows to fill the list (`flexGrow: 1`): an empty state centres in it.
 - [`.spacing()`](bloom-language-modifiers.mdx#spacing) `(value: SpaceToken)`: The gap between the rows: `contentContainerStyle`'s `gap`.
 - [`.itemKey()`](bloom-language-modifiers.mdx#itemkey) `(value: (item: T, index: number) => string)`: Each item's key (its index by default).

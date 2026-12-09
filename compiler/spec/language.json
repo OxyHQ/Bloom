@@ -4188,6 +4188,7 @@
       "constructors": ["VirtualList"],
       "modifiers": [
         "contentMargins",
+        "contentMaxWidth",
         "contentGrows",
         "spacing",
         "itemKey",
@@ -4213,7 +4214,7 @@
         "safeAreaInset",
         "safeAreaBar"
       ],
-      "params": { "refreshable": ["value"] }
+      "params": { "refreshable": ["value"], "contentMaxWidth": ["value"] }
     },
     "listSelectionBar": {
       "constructors": ["ListSelectionBar"],

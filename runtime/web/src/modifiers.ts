@@ -1933,6 +1933,7 @@ export const m$itemKey = /* @__PURE__ */ ownModifier('itemKey');
 export const m$estimatedItemSize = /* @__PURE__ */ ownModifier('estimatedItemSize');
 export const m$onEndReached = /* @__PURE__ */ ownModifier('onEndReached');
 export const m$contentMargins = /* @__PURE__ */ ownModifier('contentMargins');
+export const m$contentMaxWidth = /* @__PURE__ */ ownModifier('contentMaxWidth');
 export const m$contentGrows = /* @__PURE__ */ ownModifier('contentGrows');
 export const m$itemType = /* @__PURE__ */ ownModifier('itemType');
 export const m$columns = /* @__PURE__ */ ownModifier('columns');
