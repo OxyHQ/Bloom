@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
@@ -600,8 +601,16 @@ fun Video(
     LaunchedEffect(player) { snapshotFlow { player.currentTime }.collect { time?.invoke(it) } }
   }
   val drawn = controls == VideoControls.automatic || nativeControls
+  // Where it is in its screen's window, for a top toolbar over media (`TopToolbarTone.onImage`): it reads whether a video is under its row.
+  val screen = LocalScreenScroll.current
+  val placed = if (screen == null) Modifier else Modifier.onGloballyPositioned { c ->
+    val top = c.positionInWindow().y
+    val span = top to top + c.size.height
+    if (screen.media[slot] != span) screen.media[slot] = span
+  }
+  if (screen != null) DisposableEffect(screen, slot) { onDispose { screen.media.remove(slot) } }
   // Clipped: a covering picture is scaled past the box (the TextureView's transform).
-  Box(modifier.videoShape(slot.ratio).clipToBounds()) {
+  Box(modifier.videoShape(slot.ratio).clipToBounds().then(placed)) {
     if (!fullscreen) VideoPicture(slot, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize().background(Color.Black))
     if (poster != null && !slot.firstFrame) {
       BloomImage(poster, slot.fit, Modifier.fillMaxSize(), benchMark = false)

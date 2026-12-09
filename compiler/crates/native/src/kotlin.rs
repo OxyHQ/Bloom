@@ -1013,6 +1013,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "scale") => "Scale",
         (_, "topToolbarPlacement") => "ChromePlacement",
         (_, "titleReveal") => "TitleReveal",
+        ("TopToolbar", "tone") => "TopToolbarTone",
         (_, "titleLayout") => "TitleLayout",
         (_, "titleAppearance") => "TitleAppearance",
         (_, "scrollEdge") => "ScrollEdge",
@@ -7745,6 +7746,13 @@ impl<'a> Emitter<'a> {
                     if let Some(a) = c.args.first() {
                         let v = self.token_or_expr("TopToolbar", m, &a.value);
                         args.push(format!("{m} = {v}"));
+                    }
+                }
+                // `.tone(.onImage)`: the toolbar floats over a picture (`Chrome.kt`'s `TopToolbarTone`).
+                "tone" => {
+                    if let Some(a) = c.args.first() {
+                        let v = self.token_or_expr("TopToolbar", "tone", &a.value);
+                        args.push(format!("tone = {v}"));
                     }
                 }
                 "titleReveal" | "scrollEdge" => {

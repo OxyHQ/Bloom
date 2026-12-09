@@ -343,6 +343,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "navigationBarBackButtonHidden",
     "offset",
     "titleReveal",
+    // A top toolbar over a picture (`top-toolbar.ts`'s `tone`).
+    "tone",
     "count",
     "iconOnly",
     "stopPropagation",

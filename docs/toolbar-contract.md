@@ -93,9 +93,29 @@ never takes a flag to know it is in a sheet, and draws no chrome of its own for 
 
 Gemies' Ask Alia sheet is the case: `BottomSheet(AliaChat(…))`, the same conversation screen the Gemies app's first tab draws.
 
-## 6. What is not done
+## 6. A toolbar over media
+
+A screen whose first view is a picture that runs under its toolbar (a video's page, its player across the column from the window's top; a reel)
+lays the toolbar over it (`.topToolbarPlacement(.overlay)`) and says so: `TopToolbar(…).tone(.onImage)`, the original kit's `PageHeader
+tone="onImage"`. While a video of the screen is under the toolbar's row (it covers the line of the row's foot), the toolbar is only its glyphs,
+white over the picture: its controls lose their glass, the edge effect (the blur, the veil) and a docked fill are gone, and a title that waits
+for the scroll (`.titleReveal(.onScroll)`) is not there. Once no video is under it (the player has scrolled away), it is the toolbar it always
+is: the glass, the edge, the title. A reel, whose pages are all videos, keeps it light. Mention's watch page (`.tone(.onImage).titleReveal(.onScroll)`)
+and Clips (`.tone(.onImage)`) are the cases.
+
+| | DOM | Kotlin |
+| --- | --- | --- |
+| Who knows | `watchMedia` (`top-toolbar.ts`): an IntersectionObserver whose root is the line of the toolbar's foot watches the screen's `<video>`s (found again as the content changes) and sets `data-over-media`; nothing runs as the page scrolls | each `Video` of the screen puts its top and bottom in the window in `ScreenScroll.media`; `TopToolbar` reads whether one covers its row's foot (`derivedStateOf`, so it recomposes only when that changes) |
+| The look | `design-tokens/toolbar-media.ts`: white glyphs, the controls' glass layers and the edge at opacity 0, the title at opacity 0; the opacity changes over 200 ms (none under reduced motion) | `LocalToolbarOverMedia`: the controls draw no glass and a white glyph; the edge and an `onScroll` title follow one alpha, animated over 200 ms |
+| `.titleReveal(.onScroll)` not over media | the title arrives with the scroll, over its first 20 px, on a scroll-driven animation (none without scroll timelines: the title is there) | the title's alpha follows the scroll over its first 20 |
+
+A picture that is not a video (a thumbnail, a photo) does not count: the media is the screen's videos.
+
+## 7. What is not done
 
 - The sheet's close is labelled "Close" on both runtimes (the Dialog's own close is too): there is no modifier to name it in the reader's language yet.
 - Kotlin's standalone `BottomBar` (one embedded in a screen, not the stack's tab bar) does not fold, and Kotlin has no `.minimize(progress)` (§3).
 - On Kotlin an `if let`, an `if` with an `else` or an `if` inside a group of the toolbar draws its items at once (§2): what it proved would not hold
   while the leaving item plays out. Neither runtime eases the room an item gives or takes: the row takes its new layout at once.
+- Over media (§6), Kotlin takes the controls' glass away and gives it back at once (the edge and the title fade); the DOM fades the glass's layers too.
+  Neither runtime counts a picture that is not a video, and Kotlin's has been compiled, not yet seen on a phone.

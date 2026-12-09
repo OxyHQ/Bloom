@@ -1804,6 +1804,8 @@ export const m$selectable = /* @__PURE__ */ ownModifier('selectable');
 export const m$presentedAt = /* @__PURE__ */ ownModifier('presentedAt');
 export const m$actions = /* @__PURE__ */ ownModifier('actions');
 export const m$titleReveal = /* @__PURE__ */ ownModifier('titleReveal');
+/** `TopToolbar(…).tone(.onImage)`: the toolbar floats over a picture (`top-toolbar.ts`). */
+export const m$tone = /* @__PURE__ */ ownModifier('tone');
 export const m$titleLayout = /* @__PURE__ */ ownModifier('titleLayout');
 export const m$titleAppearance = /* @__PURE__ */ ownModifier('titleAppearance');
 export const m$titleVisual = /* @__PURE__ */ ownModifier('titleVisual');

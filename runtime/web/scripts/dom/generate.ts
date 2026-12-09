@@ -30,6 +30,7 @@ import {
   progressiveTopEdgeMask,
 } from '../../design-tokens/progressive-edge';
 import { toolbarDockRules } from '../../design-tokens/toolbar-dock';
+import { toolbarMediaRules } from '../../design-tokens/toolbar-media';
 import { topInsetRules } from '../../design-tokens/top-edge-inset';
 import { topEdgeScrollRules } from '../../design-tokens/top-edge-scroll';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -328,6 +329,8 @@ const componentRules = (structureOnly = false) =>
     minify(topEdgeScrollRules()),
     // A top toolbar docks with the row pinned under it (its fill and its edge effect), a page that pins a row (the runtime's `bl-dock-mark`).
     `/*needs:bl-dock-mark*/${minify(toolbarDockRules())}/*end*/`,
+    // A top toolbar over media (`.tone(.onImage)`): only its glyphs, light, while a video is under its row; a title that waits for the scroll.
+    `/*needs:bl-top-toolbar*/${minify(toolbarMediaRules())}/*end*/`,
     // Bloom's one web material: a surface's tint over its backdrop, frosted, with its edge light.
     minify(inputs.material),
     // Baked in the flow, as Bloom bakes it: the body is the tint over the backdrop filtered, and

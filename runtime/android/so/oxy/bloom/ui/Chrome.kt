@@ -92,6 +92,8 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -182,6 +184,17 @@ enum class TopToolbarPresentation { floating, bar, navigation, content }
 enum class TitleReveal { auto, always, onScroll, onDock }
 
 /**
+ * `TopToolbar(…).tone(…)`. `onImage`: the toolbar floats over a picture (a video's page whose player runs under it, a reel), the original
+ * kit's `PageHeader tone="onImage"`. While a video of its screen is under its row ([ScreenScroll.media] covers the line of its foot) it is
+ * only its glyphs, white over the picture: its controls lose their glass, the edge effect is gone, and a `.titleReveal(.onScroll)` title is
+ * not there; once no video is under it, it is the toolbar it always is, over 200 ms. The DOM's is the same (`toolbar-media.ts`).
+ */
+enum class TopToolbarTone { default, onImage }
+
+/** A floating top toolbar's controls while it is over media ([TopToolbarTone.onImage]): their glyphs alone, white. */
+internal val LocalToolbarOverMedia = androidx.compose.runtime.compositionLocalOf { false }
+
+/**
  * `.scrollEdge(…)`: the floating top toolbar's scrim over the content scrolled under it, the page's
  * colour solid over the status bar and fading across the top toolbar's row (Bloom's `EdgeScrim`), and no further: the effect is
  * the band from the window's top to the row's foot, its ramp the last `min(48, band)` of it (the blur of `auto` and the scrim of `always` alike).
@@ -261,6 +274,9 @@ class ScreenScroll {
 
   /** The first sticky row's docking, 0 (below the top toolbar) to 1 (pinned under it). */
   fun docked(): Float = dock?.invoke() ?: 0f
+
+  /** The screen's videos, by their player: each one's top and bottom in the window, in px (`Video`). A toolbar over media reads whether one is under its row. */
+  internal val media = androidx.compose.runtime.mutableStateMapOf<Any, Pair<Float, Float>>()
 }
 
 /** The screen's [ScreenScroll], provided by [ScreenChrome] to its content and its top toolbar. */
@@ -859,6 +875,7 @@ fun TopToolbar(
   presentation: TopToolbarPresentation = TopToolbarPresentation.floating,
   modifier: Modifier = Modifier,
   search: (@Composable () -> Unit)? = null,
+  tone: TopToolbarTone = TopToolbarTone.default,
 ) {
   val m = ChromeMetrics
   RecomposeProbe.hit("TopToolbar")
@@ -873,6 +890,16 @@ fun TopToolbar(
   val lift = if (pushed) m.pushedLift else 0.dp
   val foot = if (pushed) m.pushedFoot else 0.dp
   val scroll = LocalScreenScroll.current
+  // Over media (`.tone(.onImage)`): whether a video of the screen covers the line of the row's foot, and the toolbar's own look (1) or the glyphs alone (0).
+  val rowFoot = remember { androidx.compose.runtime.mutableFloatStateOf(Float.NaN) }
+  val overMedia by remember(tone, scroll) {
+    androidx.compose.runtime.derivedStateOf {
+      val line = rowFoot.floatValue
+      tone == TopToolbarTone.onImage && scroll != null && !line.isNaN() &&
+        scroll.media.values.any { (top, bottom) -> top < line && bottom > line }
+    }
+  }
+  val ownLook = androidx.compose.animation.core.animateFloatAsState(if (overMedia) 0f else 1f, tween(200), label = "toolbar over media")
   // The screen's first sticky row docks under the top toolbar (Bloom's `ToolbarDockProvider`): the
   // top toolbar's opaque fill follows it whatever `titleReveal` says, as `TopToolbar.tsx` draws its
   // dock fill; `titleReveal` drives the title alone.
@@ -910,7 +937,7 @@ fun TopToolbar(
     // The container is as tall as the tallest thing drawn in it: the edge, or the opaque fill of a bar or a docked row.
     val fillBox = if (!floating || docking) status + lift + m.topToolbarBand + foot else 0.dp
     Box(
-      Modifier.fillMaxWidth().layout { measurable, constraints ->
+      Modifier.fillMaxWidth().graphicsLayer { alpha = ownLook.value }.layout { measurable, constraints ->
         val up = status.roundToPx()
         val tall = maxOf(edgeBox.roundToPx(), fillBox.roundToPx())
         val placeable = measurable.measure(constraints.copy(minHeight = tall, maxHeight = tall))
@@ -951,12 +978,14 @@ fun TopToolbar(
     }
   }
   FloatingRegion {
-    CompositionLocalProvider(LocalTopToolbarControls provides true) {
+    CompositionLocalProvider(LocalTopToolbarControls provides true, LocalToolbarOverMedia provides overMedia) {
       // A centred title is the middle slot of three: the sides weigh the same and the title takes its own size (at most the width less what the
       // sides keep), so it is at the centre of the row whatever the sides hold. Nothing is measured and handed back: the row only distributes.
       val symmetric = titleAlign == TextAlignment.center && !searching
       val reveal = when {
         titleReveal == TitleReveal.onDock && scroll != null -> Modifier.graphicsLayer { alpha = scroll.docked() }
+        // Over media: the title comes as the video leaves the row.
+        titleReveal == TitleReveal.onScroll && tone == TopToolbarTone.onImage -> Modifier.graphicsLayer { alpha = ownLook.value }
         titleReveal == TitleReveal.onScroll && scroll != null ->
           Modifier.graphicsLayer { alpha = (scroll.offsetPx() / SCRIM_THRESHOLD).coerceIn(0f, 1f) }
         else -> Modifier
@@ -996,6 +1025,9 @@ fun TopToolbar(
         modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally).then(modifier).fillMaxWidth().padding(top = lift + m.topToolbarTop).height(m.control).then(
           // The insets belong to the sides' slots when the title is symmetric: the slots then cover the whole width and weigh the same.
           if (symmetric) Modifier else Modifier.padding(start = m.topToolbarStart, end = m.topToolbarEnd),
+        ).then(
+          // The line a video over media is read against: the row's foot, in the window.
+          if (tone == TopToolbarTone.onImage) Modifier.onGloballyPositioned { rowFoot.floatValue = it.positionInWindow().y + it.size.height } else Modifier,
         ),
         verticalAlignment = Alignment.CenterVertically,
       ) {
@@ -1201,10 +1233,11 @@ fun TopToolbarIconButton(icon: IconData, label: String, onPress: () -> Unit) =
 @Composable
 internal fun TopToolbarIconButton(icon: IconData, label: String, enabled: Boolean, onPress: () -> Unit) {
   val m = ChromeMetrics
+  val bare = LocalToolbarOverMedia.current
   Box(
     Modifier
       .size(if (LocalBottomToolbarSearchControls.current) Space._36 else m.control)
-      .then(if (LocalButtonGroup.current) Modifier else Modifier.bloomGlass(GlassValue.regular.interactive()))
+      .then(if (LocalButtonGroup.current || bare) Modifier else Modifier.bloomGlass(GlassValue.regular.interactive()))
       .clickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onPress)
       .semantics {
         contentDescription = label
@@ -1212,7 +1245,7 @@ internal fun TopToolbarIconButton(icon: IconData, label: String, enabled: Boolea
       },
     contentAlignment = Alignment.Center,
   ) {
-    GlyphOf(icon, 22.dp, Colors.foreground)
+    GlyphOf(icon, 22.dp, if (bare) Color.White else Colors.foreground)
   }
 }
 
@@ -1299,12 +1332,14 @@ internal fun ChromeButton(content: @Composable () -> Unit, onPress: (() -> Unit)
   val on = pressed == true
   val state = if (pressed != null) Modifier.semantics { this.toggleableState = androidx.compose.ui.state.ToggleableState(on) } else Modifier
   val fill = if (on) Modifier.background(Colors.mutedFill, androidx.compose.foundation.shape.CircleShape) else Modifier
-  val body = (if (grouped) modifier else modifier.bloomGlass(GlassValue.regular.interactive())).then(fill).then(state)
+  // Over media (`TopToolbarTone.onImage`): the glyph alone, white, with no island.
+  val bare = LocalToolbarOverMedia.current
+  val body = (if (grouped || bare) modifier else modifier.bloomGlass(GlassValue.regular.interactive())).then(fill).then(state)
   Layout(
     content = {
       if (decoration != null) ButtonDecoration(Modifier, decoration)
       CompositionLocalProvider(
-        LocalForeground provides Colors.foreground,
+        LocalForeground provides if (bare) Color.White else Colors.foreground,
         LocalIconSize provides 20.dp,
         LocalLabelType provides (Font.lg to FontWeight.Medium),
       ) {

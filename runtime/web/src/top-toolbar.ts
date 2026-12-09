@@ -60,6 +60,97 @@ const itemPresence: Presence = {
   },
 };
 
+/**
+ * Whether a video of the toolbar's screen is under the toolbar's row (`.tone(.onImage)`): `data-over-media` on the toolbar while one covers the line of its foot. The
+ * browser says so (an IntersectionObserver whose root is that line: the viewport less what is above the foot and below it), so nothing runs as the page scrolls; the
+ * look it switches is opacity and colour (`design-tokens/toolbar-media.ts`). The videos are the screen's own (`<video>`, whatever drew them: a player, a reel's
+ * pages), found again as the screen's content changes; a picture that is not a video (a thumbnail) is not one. Kotlin's `TopToolbar` reads the same line from the
+ * videos of its screen (`ScreenScroll.media`).
+ */
+export function watchMedia(toolbar: HTMLElement): () => void {
+  const win = toolbar.ownerDocument.defaultView;
+  if (!win || typeof win.IntersectionObserver === 'undefined') return () => {};
+  const covering = new Set<Element>();
+  const watched = new Set<Element>();
+  let io: IntersectionObserver | undefined;
+  let mutations: MutationObserver | undefined;
+  let sizes: ResizeObserver | undefined;
+  let frame = 0;
+  let stopped = false;
+  const show = () => toolbar.toggleAttribute('data-over-media', covering.size > 0);
+  const viewport = () =>
+    toolbar.parentElement?.querySelector(':scope > .bl-top-toolbar-viewport') ?? null;
+  const scan = () => {
+    frame = 0;
+    const content = viewport();
+    if (!io || !content) return;
+    for (const media of [...watched]) {
+      if (media.isConnected && content.contains(media)) continue;
+      io.unobserve(media);
+      watched.delete(media);
+      covering.delete(media);
+    }
+    for (const media of content.querySelectorAll('video')) {
+      if (watched.has(media)) continue;
+      watched.add(media);
+      io.observe(media);
+    }
+    show();
+  };
+  const later = () => {
+    if (!frame && !stopped) frame = win.requestAnimationFrame(scan);
+  };
+  // The root is the line of the toolbar's foot, in the window's coordinates (a panel's toolbar too: the observer clips by every scroller the video is in).
+  const observe = () => {
+    io?.disconnect();
+    watched.clear();
+    covering.clear();
+    const foot = Math.round(toolbar.getBoundingClientRect().bottom);
+    const below = Math.max(0, win.innerHeight - foot);
+    io = new win.IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) covering.add(entry.target);
+          else covering.delete(entry.target);
+        }
+        show();
+      },
+      { rootMargin: `${-Math.max(0, foot - 1)}px 0px ${-below}px 0px` },
+    );
+    scan();
+  };
+  // The toolbar is built before it is placed in its screen: start once it is.
+  const start = () => {
+    if (stopped) return;
+    if (!toolbar.isConnected || !viewport()) {
+      frame = win.requestAnimationFrame(start);
+      return;
+    }
+    frame = 0;
+    observe();
+    const content = viewport();
+    if (content && typeof MutationObserver !== 'undefined') {
+      mutations = new MutationObserver(later);
+      mutations.observe(content, { childList: true, subtree: true });
+    }
+    if (typeof ResizeObserver !== 'undefined') {
+      sizes = new ResizeObserver(observe);
+      sizes.observe(toolbar);
+    }
+    win.addEventListener('resize', observe, { passive: true });
+  };
+  start();
+  return () => {
+    stopped = true;
+    if (frame) win.cancelAnimationFrame(frame);
+    io?.disconnect();
+    mutations?.disconnect();
+    sizes?.disconnect();
+    win.removeEventListener('resize', observe);
+    toolbar.removeAttribute('data-over-media');
+  };
+}
+
 export function TopToolbar(title?: Child): BloomElement {
   const topToolbar: BloomElement = el('header', 'bl-top-toolbar');
   const row = el('div', 'bl-top-toolbar-row');
@@ -113,6 +204,8 @@ export function TopToolbar(title?: Child): BloomElement {
   };
   let stopReveal: (() => void) | undefined;
   onCleanup(() => stopReveal?.());
+  let stopMedia: (() => void) | undefined;
+  onCleanup(() => stopMedia?.());
   // The items an `if` brings and takes appear and leave (`itemPresence`), in the row and in a button group of it.
   presence(leading, itemPresence);
   presence(trailing, itemPresence);
@@ -212,6 +305,15 @@ export function TopToolbar(title?: Child): BloomElement {
     // The title's own parts (`.titleVisual { … }` over or beside its text, `.titleLayout`, `.titleAppearance`): data the rules of
     // `nodes.css` draw (a capsule is the title and its visual on one pill).
     titleReveal: (v: Value<string>) => bind(v, (value) => (topToolbar.dataset.titleReveal = value)),
+    // `.tone(.onImage)`: the toolbar floats over a picture (a video's page, a reel). While a video of its screen is under its row it is only its glyphs, light;
+    // once none is, it is the toolbar it always is (`watchMedia`, `design-tokens/toolbar-media.ts`).
+    tone: (v: Value<string>) =>
+      bind(v, (value) => {
+        topToolbar.dataset.tone = value;
+        stopMedia?.();
+        stopMedia = value === 'onImage' ? watchMedia(topToolbar) : undefined;
+        if (!stopMedia) topToolbar.removeAttribute('data-over-media');
+      }),
     titleLayout: (v: Value<string>) => bind(v, (value) => (topToolbar.dataset.titleLayout = value)),
     titleAppearance: (v: Value<string>) =>
       bind(v, (value) => (topToolbar.dataset.titleAppearance = value)),
