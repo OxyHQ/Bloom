@@ -192,6 +192,7 @@ test('the speed menu sets the rate of the picture, and its trigger says it', asy
     (r) => r.textContent === '1.5×',
   );
   expect(row).toBeDefined();
+  expect(document.querySelector('.bl-menu-label')?.textContent).toBe('Playback speed');
   row?.click();
   await Promise.resolve();
   expect(p.q<HTMLVideoElement>('video').playbackRate).toBe(1.5);

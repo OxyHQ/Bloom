@@ -4377,7 +4377,7 @@ Wording of your own for its buttons and month chevrons (Bloom speaks them in `lo
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.labels(value: DatePickerLabels)`
-- Taken by: [datePicker](bloom-language-nodes.mdx#datepicker), [dateRangePicker](bloom-language-nodes.mdx#daterangepicker), [calendar](bloom-language-nodes.mdx#calendar), [rangeCalendar](bloom-language-nodes.mdx#rangecalendar), [rating](bloom-language-nodes.mdx#rating), [ratingSummary](bloom-language-nodes.mdx#ratingsummary), [listSelectionBar](bloom-language-nodes.mdx#listselectionbar), [carousel](bloom-language-nodes.mdx#carousel), [carouselDots](bloom-language-nodes.mdx#carouseldots), [rangeSlider](bloom-language-nodes.mdx#rangeslider), [codeBlock](bloom-language-nodes.mdx#codeblock), [stepper](bloom-language-nodes.mdx#stepper), [stepperRow](bloom-language-nodes.mdx#stepperrow), [breadcrumb](bloom-language-nodes.mdx#breadcrumb), [activityHeatmap](bloom-language-nodes.mdx#activityheatmap), [tagField](bloom-language-nodes.mdx#tagfield), [fileUpload](bloom-language-nodes.mdx#fileupload), [colorSwatchPicker](bloom-language-nodes.mdx#colorswatchpicker), [sortablePhotoGrid](bloom-language-nodes.mdx#sortablephotogrid), [expandableText](bloom-language-nodes.mdx#expandabletext), [categoryBar](bloom-language-nodes.mdx#categorybar), [phoneInput](bloom-language-nodes.mdx#phoneinput), [notification](bloom-language-nodes.mdx#notification), [gallery](bloom-language-nodes.mdx#gallery), [meetingScheduler](bloom-language-nodes.mdx#meetingscheduler), [dataTable](bloom-language-nodes.mdx#datatable)
+- Taken by: [datePicker](bloom-language-nodes.mdx#datepicker), [dateRangePicker](bloom-language-nodes.mdx#daterangepicker), [calendar](bloom-language-nodes.mdx#calendar), [rangeCalendar](bloom-language-nodes.mdx#rangecalendar), [rating](bloom-language-nodes.mdx#rating), [ratingSummary](bloom-language-nodes.mdx#ratingsummary), [listSelectionBar](bloom-language-nodes.mdx#listselectionbar), [carousel](bloom-language-nodes.mdx#carousel), [carouselDots](bloom-language-nodes.mdx#carouseldots), [rangeSlider](bloom-language-nodes.mdx#rangeslider), [codeBlock](bloom-language-nodes.mdx#codeblock), [stepper](bloom-language-nodes.mdx#stepper), [stepperRow](bloom-language-nodes.mdx#stepperrow), [breadcrumb](bloom-language-nodes.mdx#breadcrumb), [activityHeatmap](bloom-language-nodes.mdx#activityheatmap), [tagField](bloom-language-nodes.mdx#tagfield), [fileUpload](bloom-language-nodes.mdx#fileupload), [colorSwatchPicker](bloom-language-nodes.mdx#colorswatchpicker), [sortablePhotoGrid](bloom-language-nodes.mdx#sortablephotogrid), [expandableText](bloom-language-nodes.mdx#expandabletext), [categoryBar](bloom-language-nodes.mdx#categorybar), [phoneInput](bloom-language-nodes.mdx#phoneinput), [notification](bloom-language-nodes.mdx#notification), [gallery](bloom-language-nodes.mdx#gallery), [meetingScheduler](bloom-language-nodes.mdx#meetingscheduler), [dataTable](bloom-language-nodes.mdx#datatable), [video](bloom-language-nodes.mdx#video)
 
 ### `quickSelect`
 
@@ -5350,6 +5350,24 @@ The platform's playback controls over it.
 - Signature: `.nativeControls(value: boolean)`
 - Taken by: [video](bloom-language-nodes.mdx#video), [mediaFlightHost](bloom-language-nodes.mdx#mediaflighthost), [mediaSurface](bloom-language-nodes.mdx#mediasurface), [gallery](bloom-language-nodes.mdx#gallery)
 
+### `onTimeUpdate`
+
+Runs with a video's position, in seconds, as it changes while it plays.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.onTimeUpdate(action: (seconds: number) => void)`
+- Taken by: [video](bloom-language-nodes.mdx#video)
+
+### `onEnded`
+
+Runs when a video plays to its end (it pauses there; never while it loops).
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.onEnded(action: () => void)`
+- Taken by: [video](bloom-language-nodes.mdx#video)
+
 ### `poster`
 
 The image drawn until the video's first frame (Bloom's `VideoPlayer` and `Video(url)`).
@@ -5371,7 +5389,7 @@ AVKit's gravity: `fill` covers the box (cropped), `fit` shows the whole picture.
 
 ### `controls`
 
-The platform's playback controls: `automatic` shows them, `hidden` does not.
+Bloom's player over a video (the same on the web, Android and iOS): `automatic` draws it, `hidden` does not.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [videoControls](bloom-language-tokens.mdx#videocontrols)
