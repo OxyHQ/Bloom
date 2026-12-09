@@ -121,6 +121,36 @@ fn a_good_tree_writes_the_file_and_a_bad_one_says_why() {
             "give this one a default",
         ),
         ("layout", vec![("_layout.bloom", screen("Frame", ""))], "B0853", "let content: View"),
+        (
+            "tabs-content",
+            vec![("u/_tabs.bloom", screen("Tabs", ""))],
+            "B0853",
+            "takes no `let content: View`",
+        ),
+        (
+            "tabs-value",
+            vec![("u/[name]/_tabs.bloom", screen("Tabs", "  let id: String\n  let content: View\n"))],
+            "B0853",
+            "takes `id`, which its folder's address does not hold",
+        ),
+        (
+            "tabs-and-layout",
+            vec![
+                ("u/_tabs.bloom", screen("Tabs", "  let content: View\n")),
+                ("u/_layout.bloom", screen("Frame", "  let content: View\n")),
+            ],
+            "B0853",
+            "a `_layout.bloom` and a `_tabs.bloom`",
+        ),
+        (
+            "tabs-in-tabs",
+            vec![
+                ("u/_tabs.bloom", screen("Tabs", "  let content: View\n")),
+                ("u/v/_tabs.bloom", screen("Inner", "  let content: View\n")),
+            ],
+            "B0853",
+            "inside the folder of another",
+        ),
         ("special", vec![("+html.bloom", screen("Html", ""))], "B0850", "`+html` is no route file"),
         (
             "two-views",
@@ -160,6 +190,56 @@ fn a_good_tree_writes_the_file_and_a_bad_one_says_why() {
     let (root, problems) =
         routes("root-values", &[("index.bloom", &screen("HomeScreen", "  let id: String\n"))]);
     assert_eq!(codes(&problems), ["B0852"], "{problems:?}");
+    let _ = fs::remove_dir_all(root);
+}
+
+/// `_tabs.bloom`: its folder's screens are its tabs. Each case carries its folder's address as `@tab`; the cases share one arm, which draws the
+/// tabs view (its values read from whichever tab the route is) around `TabContent`; the tab in front is drawn by a view of its own, inside the
+/// layouts under the tabs folder, and the layouts above it are around the tabs view.
+#[test]
+fn a_tabs_folder_is_one_screen_and_its_tabs() {
+    let screen = |name: &str, props: &str| {
+        format!("struct {name}: View {{\n{props}  var body: some View {{ Text(\"x\") }}\n}}\n")
+    };
+    let files = [
+        HOME,
+        ("_layout.bloom", &*screen("RootLayout", "  let content: View\n")),
+        (
+            "@[username]/(tabs)/_tabs.bloom",
+            &*screen("ProfileTabs", "  let username: String\n  let content: View\n"),
+        ),
+        ("@[username]/(tabs)/index.bloom", &*screen("ProfilePosts", "  let username: String\n")),
+        ("@[username]/(tabs)/media.bloom", &*screen("ProfileMedia", "  let username: String\n")),
+        ("@[username]/(tabs)/lane/_layout.bloom", &*screen("LaneFrame", "  let content: View\n")),
+        (
+            "@[username]/(tabs)/lane/[laneId].bloom",
+            &*screen("Lane", "  let username: String\n  let laneId: String\n"),
+        ),
+        ("@[username]/followers.bloom", &*screen("Followers", "  let username: String\n")),
+    ];
+    let (root, problems) = routes("tabs", &files);
+    assert!(problems.is_empty(), "{problems:?}");
+    let text = fs::read_to_string(root.join("Sources/App/Routes.generated.bloom")).unwrap();
+    for part in [
+        "  @route(\"/@:username\")\n  @tab(\"/@:username\")\n  case profilePosts(username: String)\n",
+        "  @route(\"/@:username/media\")\n  @tab(\"/@:username\")\n  case profileMedia(username: String)\n",
+        "  @route(\"/@:username/lane/:laneId\")\n  @tab(\"/@:username\")\n  case lane(username: String, laneId: String)\n",
+        // One arm for the tabs: the root layout around the tabs view around the tab in front.
+        "    case .profilePosts, .profileMedia, .lane:\n      RootLayout { ProfileTabs(username: tabsOfProfileTabsUsername(route)!) { TabContent(of: route) { tab in TabsOfProfileTabs(route: tab) } } }\n",
+        // A screen beside the tabs folder is no tab.
+        "    case let .followers(username):\n      RootLayout { Followers(username: username) }\n",
+        // The tab in front, inside the layouts under the tabs folder.
+        "private struct TabsOfProfileTabs: View {",
+        "    case let .lane(username, laneId):\n      LaneFrame { Lane(username: username, laneId: laneId) }\n",
+        "    case let .profileMedia(username):\n      ProfileMedia(username: username)\n",
+        "    default:\n      EmptyView()\n",
+        // The tabs view's value, from whichever tab.
+        "private func tabsOfProfileTabsUsername(_ route: Route) -> String? {",
+        "  case let .lane(username, _): return username\n",
+    ] {
+        assert!(text.contains(part), "no {part:?} in\n{text}");
+    }
+    assert!(!text.contains("@tab(\"/@:username\")\n  case followers"), "{text}");
     let _ = fs::remove_dir_all(root);
 }
 

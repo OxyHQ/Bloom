@@ -2483,13 +2483,20 @@ case is left in the stack or the browser's history. A page opened at it starts w
 browser's Back leaves the app as at any first page. The case has no values and the path is a route's (`/` the root, a query allowed). The DOM reads it; Android has
 no address bar, so the case is an ordinary one there, drawn with its own screen.
 
+`@tab("/@:handle")` above a case makes it a tab of the screen at that address (its values the case's): the stack moving between two cases whose tab
+addresses are the same once their values are filled in (`/@pepe` and `/@pepe/media`) keeps the screen drawn and draws only its `TabContent` again, so a
+view around the tabs (a profile's banner, its summary, its strip) is neither rebuilt nor read again. Each tab is still an entry and an address: Back
+returns to the tab before, a reload and a link open the tab they name. The screen is drawn by the arm of its first case, so the cases of one screen share
+an arm (`case .profilePosts, .profileMedia:`). The DOM and Android read it.
+
 A last segment `*rest` is a catch-all: the rest of the path, one segment or more, as a `[String]` value (`@route("/docs/*rest")` over
 `case docs(rest: [String])` is `/docs/guides/start`). It is tried after the other routes of its rank, and one at the top (`/*path`) after every other.
 
 File routes (ADR 0010): with `routes: "app"` on its target in `Package.bloom`, the files of the target's `app/` folder are the routes. The toolchain
 writes this enum (each file's address as its `@route`, a screen that only draws `Redirect(to:)` as `@redirect`) and `RouteScreen(route:)` from them
 into `Routes.generated.bloom`: `index.bloom` is `/`, `p/[id].bloom` is `/p/:id`, `@[handle].bloom` is `/@:handle`, `docs/[...rest].bloom` is
-`/docs/*rest`, a group `(shop)/` adds no segment, `_layout.bloom` is the view around its folder's screens (`let content: View`) and `+not-found.bloom`
+`/docs/*rest`, a group `(shop)/` adds no segment, `_layout.bloom` is the view around its folder's screens (`let content: View`), `_tabs.bloom` the
+same view kept while the stack moves between its folder's screens (its tabs: each case gets `@tab`, and `content` is `TabContent`), and `+not-found.bloom`
 any other address. A file's one non-`private` view is its screen, which names the case (`PostScreen` is `Route.post`); its stored properties
 without a default are the case's values. The app draws `NavigationStack(root: Route.home) { route in RouteScreen(route: route) }`.
 
@@ -2564,6 +2571,10 @@ The address of `route` (`"/post/42"`): what a deep link or a web URL to it reads
 ### `func NavigationLink<R>(_ route: R, newPanel: Bool = false, _ content: () -> View) -> View`
 
 A link to `route`: `content`, which goes to the route's screen when it is pressed (a push, as `push(route)`). On the web it is an `<a>` whose `href` is the route's address (`href(route)`: `/post/42`, `/@pepe` for a case with `@route("/@:handle")`), so the keyboard reaches it (Tab, Enter), ⌘/Ctrl-click and a middle click open it in a new tab, and a plain click goes there without a reload; focus, hover and a press show as a button's do. On Android it is a pressable of the same look as a toolbar button's (a small scale and dimming while it is held), read to a screen reader as a button, that pushes the route. `route` is any route (`Route.post(id: "42")`, or a `Routable` a library view was given): that view needs not know the app's enum.
+
+### `func TabContent<R>(of route: R, content: (R) -> View) -> View`
+
+The tab in front of a tabs view: `content` drawn for the stack's route in front, and drawn again when the stack moves to another tab of the same view (cases with one `@tab` address, as file routes' `_tabs.bloom` writes them). The view around it stays: the stack keeps the screen while it moves between its tabs (each tab is still an entry of the history and an address, so Back returns to the tab before and a link opens the tab it names). The tab that comes in slides from the side of the tab it replaces, on the compositor (a fade under reduced motion). `route` is the route the screen was drawn with: `content` is given the one in front.  ```swift case .profilePosts, .profileMedia: ProfileTabs(username: username) { TabContent(of: route) { tab in ProfileTab(route: tab) } } ```
 
 ### `struct HistoryEntry: Codable, Equatable`
 

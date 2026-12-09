@@ -1,6 +1,7 @@
 //! The Kotlin runtime's navigator: `Environment.pathname` and `Environment.navigator` (what bloomc
 //! emits for `@Environment(\.pathname)` and `Redirect(to:)`) read one `LocalNavigator`, which is a
-//! no-op navigator at `/` outside any host, so a preview or a test host never throws.
+//! no-op navigator at `/` outside any host, so a preview or a test host never throws; inside a
+//! `NavigationStack` the pathname is the stack's route in front.
 
 use std::path::Path;
 
@@ -20,7 +21,8 @@ fn the_navigator_ships_with_the_runtime() {
 #[test]
 fn environment_reads_the_local_navigator() {
     let m = runtime("Modifiers.kt");
-    assert!(m.contains("val pathname: String\n    @androidx.compose.runtime.Composable get() = LocalNavigator.current.pathname"));
+    // In a `NavigationStack`, its route in front (another tab of a screen included); else the host's navigator's.
+    assert!(m.contains("val pathname: String\n    @androidx.compose.runtime.Composable get() =\n      LocalStackNavigator.current?.let { pathnameOf(it.frontPath()) } ?: LocalNavigator.current.pathname"));
     assert!(m.contains("val navigator: BloomNavigator\n    @androidx.compose.runtime.Composable get() = LocalNavigator.current"));
 }
 

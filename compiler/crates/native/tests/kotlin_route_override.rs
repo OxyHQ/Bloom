@@ -19,6 +19,13 @@ fn a_case_is_served_at_its_own_address() {
     let text = emit("tests/route-override");
     assert!(text.contains("data class Gemie(val handle: String) : Route { override val routeSegments: List<String> get() = listOf(\"@${handle}\") }"), "{text}");
     assert!(text.contains("listOf(\"@${handle}\", \"details\")"), "{text}");
+    // `@tab("/@:handle")`: the address of the screen whose tab the case is, its value filled in.
+    assert!(
+        text.contains(
+            "listOf(\"@${handle}\", \"details\"); override val routeTabOf: String? get() = \"/@${handle}\" }"
+        ),
+        "{text}"
+    );
     assert!(text.contains("data object AgentNew : Route { override val routeSegments: List<String> get() = listOf(\"agents\", \"new\") }"), "{text}");
     assert!(text.contains("listOf(\"agents\", \"${id}\")"), "{text}");
     // A raw-valued enum is its raw value in the path; an Optional last value is left off when it is none.

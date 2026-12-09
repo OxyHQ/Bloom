@@ -19,6 +19,7 @@ package so.oxy.bloom.ui
 
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -57,6 +58,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -91,7 +93,16 @@ interface Routable {
 
   /** Its enum's table, the way back from a path to a route (a deep link). */
   val routeTable: RouteTable? get() = null
+
+  /**
+   * `@tab("/@:handle")`: the address of the screen whose tab the case is, its values filled in (`/@pepe`); null for a case that is no tab. The stack
+   * moving between two routes with the same one keeps the screen and changes its tab ([TabContent]).
+   */
+  val routeTabOf: String? get() = null
 }
+
+/** The screen [route] is a tab of (`@tab`), or null. */
+internal fun tabScreenOf(route: Any?): String? = (route as? Routable)?.routeTabOf
 
 /** A case's path segment: its name in kebab-case (`trendGraph` is `trend-graph`). */
 fun routeSegment(name: String): String =
@@ -128,7 +139,13 @@ class Tab<out T>(val route: T, val title: String, val icon: String, val marker: 
 
 /** A screen on the stack: its route, the key its saved state is held by, and how far it is out. */
 @Stable
-internal class RouteEntry(val route: Any, val key: Long, val sheet: Boolean, shown: Boolean, val historyKey: String? = null) {
+internal class RouteEntry(route: Any, val key: Long, val sheet: Boolean, shown: Boolean, val historyKey: String? = null) {
+  /** The route it draws: another tab of its screen (`@tab`) takes its place, the screen staying. */
+  var route by mutableStateOf(route)
+
+  /** The tabs it showed before the one in front, the latest last: Back returns to them before it takes the screen away. */
+  val tabsBefore = mutableStateListOf<Any>()
+
   /** 0: in front, at rest. 1: out (to the right for a pushed screen, below for a sheet). */
   val out = Animatable(if (shown) 0f else 1f)
 
@@ -195,6 +212,60 @@ class Navigator internal constructor(
 
   /** The screen at the foot of the stack: the root, or (a panel that starts from a `source`) the route that path names. */
   internal var base by mutableStateOf<Any>(root)
+
+  /** A screen at the foot (the base, a tab's page) showing another of its tabs (`@tab`): the tab it shows, by the route it is drawn for. */
+  internal val footTabs = mutableStateMapOf<Any, Any>()
+
+  /** The tabs the screen at the foot showed before the one in front, the latest last: what Back returns to there. */
+  internal val footTabsBefore = mutableStateListOf<Any>()
+
+  /** The foot's route: the base, or the tab bar's page in front. */
+  private val foot: Any get() = if (tabs.isEmpty()) base else selected
+
+  /** The route the screen at [route]'s place shows: another of its tabs, or itself. */
+  internal fun shown(route: Any): Any = footTabs[route] ?: route
+
+  /** Whether `route` is another tab of the screen in front (`@tab`): it is shown in that screen, which stays. */
+  private fun showTab(route: Any): Boolean {
+    val screen = tabScreenOf(route) ?: return false
+    tabMovedBack = false
+    val top = top()
+    if (top != null) {
+      if (top.sheet || tabScreenOf(top.route) != screen) return false
+      if (top.route != route) {
+        top.tabsBefore.add(top.route)
+        top.route = route
+      }
+      return true
+    }
+    val now = shown(foot)
+    if (tabScreenOf(now) != screen) return false
+    if (now != route) {
+      footTabsBefore.add(now)
+      if (route == foot) footTabs.remove(foot) else footTabs[foot] = route
+    }
+    return true
+  }
+
+  /** Whether the last change of tab in a screen was Back to a tab before (the tab that comes in slides from the start then). */
+  internal var tabMovedBack = false
+
+  /** Back to the tab the screen in front showed before, when it showed one. */
+  private fun tabBack(): Boolean {
+    tabMovedBack = true
+    val top = top()
+    if (top != null) {
+      val before = top.tabsBefore.removeLastOrNull() ?: return false
+      top.route = before
+      return true
+    }
+    val before = footTabsBefore.removeLastOrNull() ?: return false
+    if (before == foot) footTabs.remove(foot) else footTabs[foot] = before
+    return true
+  }
+
+  /** Whether Back goes to a tab before in the screen in front, rather than taking a screen away. */
+  internal val backIsTab: Boolean get() = top()?.tabsBefore?.isNotEmpty() ?: footTabsBefore.isNotEmpty()
   internal val entries = mutableStateListOf<RouteEntry>()
   internal val ahead = mutableStateListOf<Ahead>()
   internal var scope: CoroutineScope? = null
@@ -215,7 +286,7 @@ class Navigator internal constructor(
   val canGoForward: Boolean get() = ahead.isNotEmpty()
 
   /** The address of the screen in front. */
-  fun frontPath(): String = href(top()?.route ?: (if (tabs.isEmpty()) base else selected))
+  fun frontPath(): String = href(top()?.route ?: shown(if (tabs.isEmpty()) base else selected))
 
   /** The history as it stands: the base screen, those pushed over it, and those Back left ahead; the place is the front one. */
   fun snapshot(): NavigationHistory {
@@ -277,7 +348,7 @@ class Navigator internal constructor(
 
   /** Whether Back has somewhere to go in this stack: a screen pushed, or a tab other than the first. */
   val canGoBack: Boolean
-    get() = top() != null || (tabs.isNotEmpty() && selected != tabs.first().route)
+    get() = top() != null || footTabsBefore.isNotEmpty() || (tabs.isNotEmpty() && selected != tabs.first().route)
 
   /** A `sheets:` route: one of the listed values, or a case of one listed (`.compose(replyTo:)`). */
   private fun isSheet(route: Any): Boolean =
@@ -285,6 +356,11 @@ class Navigator internal constructor(
 
   fun push(route: Any) {
     ahead.clear()
+    // Another tab of the screen in front: shown there, the screen staying (a history step Back returns from).
+    if (showTab(route)) {
+      changed()
+      return
+    }
     if (tabs.any { it.route == route }) {
       selected = route
       popAll()
@@ -357,12 +433,17 @@ class Navigator internal constructor(
     changed()
   }
 
-  /** Back: the screen in front away, or the first tab. False when there is nowhere to go. */
+  /** Back: the tab before of the screen in front, else the screen in front away, or the first tab. False when there is nowhere to go. */
   fun back(): Boolean {
+    if (tabBack()) {
+      changed()
+      return true
+    }
     val top = top()
     if (top == null) {
       if (tabs.isNotEmpty() && selected != tabs.first().route) {
         selected = tabs.first().route!!
+        footTabsBefore.clear()
         return true
       }
       return false
@@ -705,7 +786,8 @@ fun <T : Any> NavigationStack(
   // leaves; cancelled, it slides back in.
   PredictiveBackHandler(enabled = nav.canGoBack && nav.ownsBack()) { progress ->
     val top = nav.top()
-    if (top == null) {
+    // Back to a tab before of the screen in front: the screen stays, its tab changes once the gesture is let go.
+    if (top == null || nav.backIsTab) {
       progress.collect {}
       nav.back()
       return@PredictiveBackHandler
@@ -752,7 +834,7 @@ fun <T : Any> NavigationStack(
         LocalLayerVisible provides baseVisible,
       ) {
         if (tabs.isEmpty()) {
-          holder.SaveableStateProvider("root") { Screen { draw(nav.base) } }
+          holder.SaveableStateProvider("root") { Screen { draw(nav.shown(nav.base)) } }
         } else {
           TabPages(nav, tabs, action, tabBarStyle, holder::SaveableStateProvider, draw)
         }
@@ -779,6 +861,34 @@ fun <T : Any> NavigationStack(
   }
   }
 }
+
+/**
+ * `TabContent(of: route) { tab in … }`: the tab in front of a tabs screen (`@tab`). The stack keeps the screen while it moves between its tabs (the
+ * entry's route, or the foot's tab, changes in place), so this is composed again with the route in front, and draws [content] for it: the tab that comes
+ * in slides from the end (from the start for Back to a tab before), a few dp, and fades in over 240ms while the one it replaces fades out.
+ */
+@Composable
+fun <T : Any> TabContent(of: T, content: @Composable (T) -> Unit) {
+  val screen = tabScreenOf(of)
+  val nav = LocalStackNavigator.current
+  androidx.compose.animation.AnimatedContent(
+    targetState = of,
+    contentKey = { tabKey(it) },
+    transitionSpec = {
+      val side = if (nav?.tabMovedBack == true) -1 else 1
+      val shift = { full: Int -> (full * 0.06f).toInt().coerceAtMost(72) * side }
+      (androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(240)) { shift(it) } +
+        androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(240))) togetherWith
+        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(90))
+    },
+    label = "TabContent",
+  ) { tab ->
+    if (tabScreenOf(tab) == screen) content(tab)
+  }
+}
+
+/** What makes a tab another: its case and its values. */
+private fun tabKey(route: Any): Any = (route as? Routable)?.routeSegments ?: route
 
 /**
  * The screen of a stack a view is drawn in, for its `.onBack`: the gesture moves this screen as the
@@ -957,7 +1067,7 @@ private fun <T : Any> TabPages(
             LocalLayerVisible provides visible,
             LocalBarReplaced provides own,
           ) {
-            saved("tab:$route") { Screen { draw(route) } }
+            saved("tab:$route") { Screen { draw(nav.shown(route)) } }
           }
         }
       }

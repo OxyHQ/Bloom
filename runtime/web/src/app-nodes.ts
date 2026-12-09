@@ -6,6 +6,7 @@ import { bind, type Child, el, insert, variant } from './core';
 import { marksAncestors, pageFlag } from './marks';
 import type { BloomElement } from './nodes';
 import { Menu } from './menu';
+import { noteTabMove } from './navigator';
 import { colors } from './tokens.generated';
 import type { Value } from './reactive';
 import { $v, onCleanup } from './reactive';
@@ -266,14 +267,27 @@ export function Tabs(selection: Selection, ...items: Child[]): BloomElement {
   let shown: string | undefined;
   // Frames a detached strip waits to be put on the page before it gives up showing its tab.
   let waits = 0;
+  // The place of the tab chosen last: a choice of another says which side it is on, for the tab content that slides in from it (`TabContent`).
+  let place: number | undefined;
+  let placed: string | undefined;
   const mark = () => {
     const chosen = String($v(selection[0]));
     let chosenTab: HTMLElement | undefined;
-    for (const tab of e.querySelectorAll<HTMLElement>('[data-tab-id]')) {
+    let at: number | undefined;
+    for (const [index, tab] of [...e.querySelectorAll<HTMLElement>('[data-tab-id]')].entries()) {
       const on = tab.dataset.tabId === chosen;
       tab.setAttribute('aria-selected', String(on));
       tab.tabIndex = on ? 0 : -1;
-      if (on) chosenTab = tab;
+      if (on) {
+        chosenTab = tab;
+        at = index;
+      }
+    }
+    // Only a choice moves: a tab drawn in before the chosen one (a lane spliced in) changes its place, not the choice.
+    if (at !== undefined) {
+      if (place !== undefined && placed !== chosen && at !== place) noteTabMove(at - place);
+      place = at;
+      placed = chosen;
     }
     // A row that scrolls shows the tab that was chosen: centred where it can be, along the row only (the page does not move). A strip built
     // before it is on the page (a route opened on its third tab) shows it once it is: a detached tab has nowhere to scroll to.

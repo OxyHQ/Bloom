@@ -40,6 +40,7 @@ generated code is ordinary Bloom, so every backend reads it as it reads the hand
 | `docs/[...rest].bloom` | `/docs/*rest` (the rest of the path, one or more segments) | `rest: [String]` |
 | `(tabs)/home.bloom` | `/home`: a group adds no segment | |
 | `_layout.bloom` | none: the view around every screen of its folder | |
+| `_tabs.bloom` | none: the same view, kept while the stack moves between its folder's screens (its tabs) | each tab's case gets `@tab` |
 | `+not-found.bloom` | any address no other route names (`/*path` under its folder, tried last) | |
 | `p/[id].web.bloom` | the same route on one platform (`.web`, `.native`, `.android`, `.ios`) | |
 
@@ -110,6 +111,22 @@ with `routes:` is B0807.
 (`app/_layout.bloom` around `app/(shop)/_layout.bloom` around the screen), and a group is how a set of routes shares one without a path segment. A layout
 is drawn inside the stack, around each screen, as Expo's layout with `<Slot/>` is; the navigator itself (stack, tabs, sheets) stays `NavigationStack`.
 
+### Tabs (`_tabs.bloom`, 2026-12-09)
+
+A screen whose tabs are addresses (a profile's `/@ada` and `/@ada/media`, as Expo's nested layout with top tabs) declares them with a folder: its
+`_tabs.bloom` is the view around them, its screens (and those of the folders under it) the tabs. The view takes `let content: View` (the tab in
+front) and may take its folder's address values (`let username: String` in `@[username]/`).
+
+- Each tab's case gets `@tab("/@:username")`: the address of the screen whose tab it is. Two routes whose tab addresses are the same once their
+  values are filled in are tabs of one screen, and the stack moving between them keeps that screen: each tab is still an entry (the address,
+  Back, a link and a reload are each tab's), but the view around them stays, and `TabContent(of: route) { tab in … }` draws the tab in front again.
+  The DOM keys the screen by its tab address (and skips the toolbars' transformation, its screen being the same); Android changes the entry's
+  route in place (`routeTabOf`), Back returning to the tab before first.
+- The generated `RouteScreen` draws the tabs' cases in one arm (the view must not be a different branch per tab, or Compose would compose it
+  again), the tabs view's values read from whichever tab the route is, and the tab in front by a view of its own.
+- The tab that comes in slides from the side of the strip's move on the web (`Tabs` notes it), from the end or the start (Back) on Android.
+- Swipe between tabs is not part of it: the original's routed strips had none (the profile's turned it off: its strip scrolls sideways).
+
 ### Catch-all
 
 `@route` gains `*name`, a whole last segment holding the rest of the path (`[String]`, at least one segment). A pattern ending in one is tried after the
@@ -122,7 +139,7 @@ patterns of its rank, and one that starts with one (`/*path`, a top-level `+not-
 | B0850 | a file of the routes folder that is not a route (an unknown `_`/`+` name, a bad segment, no screen or more than one, alternatives with different screens), or the folder is missing |
 | B0851 | two files at one address (`p/[id].bloom` and `p/[slug].bloom`), or two screens naming one case (`Post` and `PostScreen`) |
 | B0852 | a path value the screen does not take, a catch-all that is not `[String]`, a value at `/`, or a prop no address can carry (a closure) |
-| B0853 | a `_layout.bloom` without `let content: View` |
+| B0853 | a `_layout.bloom` without `let content: View`; a `_tabs.bloom` without it, with a value its folder's address does not hold, beside a `_layout.bloom` or inside another tabs folder |
 | B0854 | no route at `/` |
 
 Each names the file and says what to write.
@@ -135,5 +152,5 @@ Each names the file and says what to write.
 - The DOM draws `Redirect(to:)` (it had no implementation): a redirect file is the same everywhere.
 - The Kotlin build compiles one file of a set of platform alternatives (`.android`, else `.native`, else the default), as the checker reads them; it
   compiled them all before, which declared a name twice.
-- Pending: SwiftUI's addresses (above); tabs and sheets declared by a group's layout (today they are `NavigationStack`'s arguments); a `+not-found` per folder is accepted but
-  only the top one is tried last.
+- Pending: SwiftUI's addresses (above); sheets declared by a group's layout (today they are `NavigationStack`'s arguments; tabs that are routes are
+  `_tabs.bloom`); a `+not-found` per folder is accepted but only the top one is tried last.

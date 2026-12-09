@@ -2979,6 +2979,20 @@ impl<'a> Emitter<'a> {
                         written.concat()
                     ));
                 }
+                // `@tab("/settings")`: the address of the screen whose tab the case is (no values to fill in here).
+                let tabs: Vec<String> = e
+                    .variants
+                    .iter()
+                    .filter_map(|v| {
+                        Some(format!("      {} -> {:?}\n", entry_name(&v.name.name), self.tab_text(v)?))
+                    })
+                    .collect();
+                if !tabs.is_empty() {
+                    body.push_str(&format!(
+                        "  override val routeTabOf: String? get() = when (this) {{\n{}      else -> null\n    }}\n",
+                        tabs.concat()
+                    ));
+                }
                 // The way back, for a deep link: the case whose path is the link's.
                 body.push_str("  override val routeTable: RouteTable? get() = Companion\n\n");
                 body.push_str("  companion object : RouteTable {\n    override fun route(segments: List<String>): Any? =\n      entries.firstOrNull { it.routeSegments == segments }\n  }\n");
@@ -3052,7 +3066,29 @@ impl<'a> Emitter<'a> {
                 // A catch-all alone (`/[...path]`) leaves Kotlin no element to infer the list's type from.
                 let typed = if segments.is_empty() { "<String>" } else { "" };
                 let list = format!("listOf{typed}({}){tail}", segments.join(", "));
-                format!(" {{ override val routeSegments: List<String> get() = {list} }}")
+                // `@tab("/@:handle")`: the address of the screen whose tab the case is, its values filled in (`/@pepe`): the navigator keeps the screen
+                // while the stack moves between two cases whose tab addresses are the same.
+                let tab = me.tab_text(v).map_or(String::new(), |text| {
+                    let pattern = bloom_lang::route::parse(&text).ok();
+                    let mut address = String::new();
+                    for seg in pattern.iter().flat_map(|p| p.segments.iter()) {
+                        address.push('/');
+                        address.push_str(&seg.prefix.replace('$', "\\$").replace('"', "\\\""));
+                        if let Some(param) = &seg.param
+                            && let Some(at) = labels.iter().position(|l| l == param)
+                        {
+                            address.push_str(&format!(
+                                "${{{}}}",
+                                me.segment_text(&fields[at], &v.payload[at].ty)
+                            ));
+                        }
+                    }
+                    if address.is_empty() {
+                        address.push('/');
+                    }
+                    format!("; override val routeTabOf: String? get() = \"{address}\"")
+                });
+                format!(" {{ override val routeSegments: List<String> get() = {list}{tab} }}")
             };
             let routable = self.routable(name);
             if v.payload.is_empty() {
@@ -3097,6 +3133,16 @@ impl<'a> Emitter<'a> {
         }
         out.push_str("}\n");
         out
+    }
+
+    /// A case's `@tab("…")` text, when it has one (a plain string literal).
+    fn tab_text(&self, v: &Variant) -> Option<String> {
+        match &v.tab.as_ref()?.kind {
+            ExprKind::Str { parts, .. } if parts.iter().all(|p| matches!(p, StrPart::Text(_))) => {
+                Some(parts.iter().map(|p| if let StrPart::Text(t) = p { t.as_str() } else { "" }).collect())
+            }
+            _ => None,
+        }
     }
 
     /// A case's `@route("…")` text, when it has one (a plain string literal).

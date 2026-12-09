@@ -6,6 +6,9 @@
 //!   `@[handle].bloom` is `/@:handle`, `[...rest].bloom` is `/*rest`, a group `(tabs)/` adds no segment.
 //! - `_layout.bloom` is the view around every screen of its folder (its `let content: View`); `+not-found.bloom` is any address no other
 //!   route names (`/*path`, tried last). `X.web.bloom` and its siblings are the same route on one platform.
+//! - `_tabs.bloom` is a layout that stays: its folder's screens are its tabs (each case gets `@tab` with the folder's address), drawn in one
+//!   arm of `RouteScreen` around `TabContent`, so the stack moving between two of them keeps the view and changes only the tab. It may take
+//!   its folder's address values (`let username: String` in `@[username]/`).
 //! - A route file declares one non-`private` view, its screen. The case is the screen's name without `Screen`, first letter lowercased; its
 //!   values are the screen's stored properties without a default, in order. A screen that only draws `Redirect(to: "/")` is a redirect.
 
@@ -217,9 +220,23 @@ struct Route {
     segments: Vec<Seg>,
     screen: Declared,
     case: String,
-    /// The layouts around it, outermost first.
+    /// The layouts around it, outermost first: inside its tabs view when it is a tab.
     layouts: Vec<String>,
     not_found: bool,
+    /// The `_tabs.bloom` whose tab it is (its place in [`Walk::tabs`]).
+    tabs: Option<usize>,
+}
+
+/// A `_tabs.bloom`: the view around its folder's screens that stays while the stack moves between them, its `content` the tab in front.
+struct Tabs {
+    file: PathBuf,
+    name: String,
+    /// Its values, each one of its folder's address values: (label, type as written).
+    values: Vec<(String, String)>,
+    /// Its folder's address (`/@:username`): its tabs' `@tab`.
+    pattern: String,
+    /// The layouts around it, outermost first.
+    layouts: Vec<String>,
 }
 
 /// A file's alternatives in a folder, by its base stem: the default first, then `native`, `android`, `ios`, `web`.
@@ -282,18 +299,23 @@ struct Walk {
     app_root: bool,
     /// That root view: a top `_layout.bloom` that takes no `content`, which draws the stack itself.
     root_view: Option<String>,
+    /// The `_tabs.bloom` files, in the order they were found.
+    tabs: Vec<Tabs>,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn walk(
     dir: &Path,
     segments: &[Seg],
     layouts: &[String],
+    tabs: Option<usize>,
     out: &mut Vec<Route>,
     problems: &mut Vec<Problem>,
     state: &mut Walk,
 ) {
     let (files, folders) = alternatives(dir);
     let mut layouts = layouts.to_vec();
+    let mut tabs = tabs;
     let top = segments.is_empty() && layouts.is_empty() && state.root_view.is_none();
     if let Some(paths) = files.get("_layout") {
         match declared_all(paths) {
@@ -310,9 +332,59 @@ fn walk(
             Err(p) => problems.push(p),
         }
     }
+    if let Some(paths) = files.get("_tabs") {
+        let address: Vec<&str> = segments
+            .iter()
+            .filter_map(|s| match s {
+                Seg::Value { name, .. } => Some(name.as_str()),
+                _ => None,
+            })
+            .collect();
+        match declared_all(paths) {
+            _ if tabs.is_some() => problems.push(problem(
+                "B0853",
+                &paths[0],
+                "this `_tabs.bloom` is inside the folder of another, whose tabs its screens already are",
+                "keep one `_tabs.bloom` on the way to a screen: its folder's screens, and those of the folders under it, are its tabs",
+            )),
+            _ if files.contains_key("_layout") => problems.push(problem(
+                "B0853",
+                &paths[0],
+                "this folder has a `_layout.bloom` and a `_tabs.bloom`",
+                "a folder's screens have one view around them: draw the layout's part in the `_tabs.bloom`, or move one of them a folder up",
+            )),
+            Ok(view) if !view.content => problems.push(problem(
+                "B0853",
+                &paths[0],
+                format!("the tabs view `{}` takes no `let content: View`", view.name),
+                "write `let content: View` and draw `content` where the tab in front goes",
+            )),
+            Ok(view) => {
+                if let Some((label, _)) = view.values.iter().find(|(label, _)| !address.contains(&label.as_str())) {
+                    problems.push(problem(
+                        "B0853",
+                        &paths[0],
+                        format!("the tabs view `{}` takes `{label}`, which its folder's address does not hold", view.name),
+                        "a tabs view takes `content` and its folder's address values (`let username: String` in `@[username]/`); give the others a default",
+                    ));
+                } else {
+                    let pattern: Vec<String> = segments.iter().map(Seg::pattern).collect();
+                    state.tabs.push(Tabs {
+                        file: paths[0].clone(),
+                        name: view.name,
+                        values: view.values,
+                        pattern: format!("/{}", pattern.join("/")),
+                        layouts: std::mem::take(&mut layouts),
+                    });
+                    tabs = Some(state.tabs.len() - 1);
+                }
+            }
+            Err(p) => problems.push(p),
+        }
+    }
     for (stem, paths) in &files {
         let file = &paths[0];
-        if stem == "_layout" {
+        if stem == "_layout" || stem == "_tabs" {
             continue;
         }
         let not_found = stem == "+not-found";
@@ -324,7 +396,7 @@ fn walk(
                 "B0850",
                 file,
                 format!("`{stem}` is no route file"),
-                "a routes folder holds routes, `_layout.bloom` and `+not-found.bloom`; move this file out of it",
+                "a routes folder holds routes, `_layout.bloom`, `_tabs.bloom` and `+not-found.bloom`; move this file out of it",
             ));
             continue;
         } else if stem != "index" {
@@ -358,6 +430,8 @@ fn walk(
             }
         };
         let case = case_name(&screen.name);
+        // A redirect and `+not-found` are no tabs: neither is a screen of the tabs view.
+        let tab = tabs.filter(|_| !not_found && screen.redirect.is_none());
         out.push(Route {
             file: file.clone(),
             segments: here,
@@ -365,6 +439,7 @@ fn walk(
             case,
             layouts: layouts.clone(),
             not_found,
+            tabs: tab,
         });
     }
     for folder in folders {
@@ -373,7 +448,7 @@ fn walk(
             Ok(seg) => {
                 let mut here = segments.to_vec();
                 here.extend(seg);
-                walk(&folder, &here, &layouts, out, problems, state);
+                walk(&folder, &here, &layouts, tabs, out, problems, state);
             }
             Err(why) => problems.push(problem(
                 "B0850",
@@ -416,8 +491,8 @@ pub struct Parts {
 pub fn generate_parts(dir: &Path, shown: &str, app_root: bool) -> Result<Parts, Vec<Problem>> {
     let mut routes = Vec::new();
     let mut problems = Vec::new();
-    let mut state = Walk { app_root, root_view: None };
-    walk(dir, &[], &[], &mut routes, &mut problems, &mut state);
+    let mut state = Walk { app_root, root_view: None, tabs: Vec::new() };
+    walk(dir, &[], &[], None, &mut routes, &mut problems, &mut state);
     // Each address once, each case once.
     for (i, route) in routes.iter().enumerate() {
         let key: Vec<String> = route.segments.iter().map(Seg::key).collect();
@@ -516,13 +591,13 @@ pub fn generate_parts(dir: &Path, shown: &str, app_root: bool) -> Result<Parts, 
     let mut order: Vec<&Route> = vec![&routes[root]];
     order.extend(routes.iter().enumerate().filter(|(i, r)| *i != root && !r.not_found).map(|(_, r)| r));
     order.extend(routes.iter().filter(|r| r.not_found));
-    let (enum_text, screen) = emit(&order, dir, shown, app_root);
+    let (enum_text, screen) = emit(&order, &state.tabs, dir, shown, app_root);
     Ok(Parts { routes: enum_text, screen, root_view: state.root_view, root_case: order[0].case.clone() })
 }
 
 const BUILTIN_VALUES: &[&str] = &["String", "Int", "Double", "Float", "Bool", "[String]"];
 
-fn emit(routes: &[&Route], dir: &Path, shown: &str, app_root: bool) -> (String, String) {
+fn emit(routes: &[&Route], tabs: &[Tabs], dir: &Path, shown: &str, app_root: bool) -> (String, String) {
     // A value's type that is not the language's own is a module's: the enum imports the modules its route file imports.
     let mut imports: Vec<String> = Vec::new();
     if app_root {
@@ -561,21 +636,77 @@ fn emit(routes: &[&Route], dir: &Path, shown: &str, app_root: bool) -> (String, 
         if let Some(to) = &route.screen.redirect {
             cases.push_str(&format!("  @redirect(\"{to}\")\n"));
         }
+        if let Some(at) = route.tabs {
+            cases.push_str(&format!("  @tab(\"{}\")\n", tabs[at].pattern));
+        }
         let labels: Vec<String> = values.iter().map(|(l, t)| format!("{l}: {t}")).collect();
         let payload = if labels.is_empty() { String::new() } else { format!("({})", labels.join(", ")) };
         cases.push_str(&format!("  case {}{payload}\n", route.case));
-        let args: Vec<String> = route.screen.values.iter().map(|(l, _)| format!("{l}: {l}")).collect();
-        let mut view = format!("{}({})", route.screen.name, args.join(", "));
-        for layout in route.layouts.iter().rev() {
-            view = format!("{layout} {{ {view} }}");
+        let (pattern, view) = arm(route);
+        match route.tabs {
+            // The tabs view's cases are one arm, the first time one of them comes: the view stays while the case changes, and draws the tab in front.
+            Some(at) if routes[..i].iter().any(|r| r.tabs == Some(at)) => {}
+            Some(at) => {
+                let group = &tabs[at];
+                let names: Vec<String> =
+                    routes.iter().filter(|r| r.tabs == Some(at)).map(|r| format!(".{}", r.case)).collect();
+                let args: Vec<String> = group
+                    .values
+                    .iter()
+                    .map(|(label, _)| format!("{label}: {}(route)!", tabs_value_fn(group, label)))
+                    .collect();
+                let mut view = format!(
+                    "{}({}) {{ TabContent(of: route) {{ tab in {}(route: tab) }} }}",
+                    group.name,
+                    args.join(", "),
+                    tabs_page(group)
+                );
+                for layout in group.layouts.iter().rev() {
+                    view = format!("{layout} {{ {view} }}");
+                }
+                arms.push_str(&format!("    case {}:\n      {view}\n", names.join(", ")));
+            }
+            None => arms.push_str(&format!("    case {pattern}:\n      {view}\n")),
         }
-        let pattern = if route.screen.values.is_empty() {
-            format!(".{}", route.case)
-        } else {
-            let names: Vec<&str> = route.screen.values.iter().map(|(l, _)| l.as_str()).collect();
-            format!("let .{}({})", route.case, names.join(", "))
-        };
-        arms.push_str(&format!("    case {pattern}:\n      {view}\n"));
+    }
+    // Each tabs view's tab in front, and its values read from whichever of its cases the route is.
+    let mut helpers = String::new();
+    for (at, group) in tabs.iter().enumerate() {
+        let members: Vec<&&Route> = routes.iter().filter(|r| r.tabs == Some(at)).collect();
+        if members.is_empty() {
+            continue;
+        }
+        let relative =
+            group.file.strip_prefix(dir).unwrap_or(&group.file).to_string_lossy().replace('\\', "/");
+        let mut pages = String::new();
+        for route in &members {
+            let (pattern, view) = arm(route);
+            pages.push_str(&format!("    case {pattern}:\n      {view}\n"));
+        }
+        helpers.push_str(&format!(
+            "\n/// The tab of `{shown}/{relative}` in front.\nprivate struct {}: View {{\n  let route: Route\n\n  var body: some View {{\n    switch route {{\n{pages}    default:\n      EmptyView()\n    }}\n  }}\n}}\n",
+            tabs_page(group)
+        ));
+        for (label, ty) in &group.values {
+            let mut reads = String::new();
+            for route in &members {
+                let names: Vec<&str> = route
+                    .screen
+                    .values
+                    .iter()
+                    .map(|(l, _)| if l == label { l.as_str() } else { "_" })
+                    .collect();
+                reads.push_str(&format!(
+                    "  case let .{}({}): return {label}\n",
+                    route.case,
+                    names.join(", ")
+                ));
+            }
+            helpers.push_str(&format!(
+                "\n/// `{label}` of `{shown}/{relative}`, from whichever of its tabs the route is.\nprivate func {}(_ route: Route) -> {ty}? {{\n  switch route {{\n{reads}  default: return none\n  }}\n}}\n",
+                tabs_value_fn(group, label)
+            ));
+        }
     }
     let header = format!(
         "// Generated by bloom from {shown}/ (file routes, ADR 0010): written on every check and build, never edited.\n\n"
@@ -588,9 +719,38 @@ fn emit(routes: &[&Route], dir: &Path, shown: &str, app_root: bool) -> (String, 
         ),
         format!(
             "/// A route's screen, inside the layouts of its folders.\n\
-             public struct RouteScreen: View {{\n  public let route: Route\n\n  public var body: some View {{\n    switch route {{\n{arms}    }}\n  }}\n}}\n"
+             public struct RouteScreen: View {{\n  public let route: Route\n\n  public var body: some View {{\n    switch route {{\n{arms}    }}\n  }}\n}}\n{helpers}"
         ),
     )
+}
+
+/// A route's arm of a switch: its pattern (`let .post(id)`) and its screen inside its layouts.
+fn arm(route: &Route) -> (String, String) {
+    let args: Vec<String> = route.screen.values.iter().map(|(l, _)| format!("{l}: {l}")).collect();
+    let mut view = format!("{}({})", route.screen.name, args.join(", "));
+    for layout in route.layouts.iter().rev() {
+        view = format!("{layout} {{ {view} }}");
+    }
+    let pattern = if route.screen.values.is_empty() {
+        format!(".{}", route.case)
+    } else {
+        let names: Vec<&str> = route.screen.values.iter().map(|(l, _)| l.as_str()).collect();
+        format!("let .{}({})", route.case, names.join(", "))
+    };
+    (pattern, view)
+}
+
+/// The generated view that draws a tabs view's tab in front (`TabsOfProfileTabs`).
+fn tabs_page(group: &Tabs) -> String {
+    format!("TabsOf{}", group.name)
+}
+
+/// The generated function that reads one of a tabs view's values from its route (`tabsOfProfileTabsUsername`).
+fn tabs_value_fn(group: &Tabs, label: &str) -> String {
+    let mut chars = label.chars();
+    let upper =
+        chars.next().map_or_else(String::new, |c| c.to_ascii_uppercase().to_string() + chars.as_str());
+    format!("tabsOf{}{upper}", group.name)
 }
 
 /// Writes the generated file of every target of the package at `root` that has `routes:`, when it changed. What is wrong is returned and nothing is

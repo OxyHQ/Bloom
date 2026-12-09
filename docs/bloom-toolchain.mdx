@@ -304,6 +304,10 @@ Sources/Shop/
     search/[[query]].bloom   /search/:query  SearchScreen    Route.search(query: String?), /search too
     (shop)/_layout.bloom     around the group's screens, inside the root layout
     (shop)/cart.bloom        /cart (a group adds no segment)
+    @[username]/(tabs)/_tabs.bloom    the profile around its tabs, kept while the tab changes
+    @[username]/(tabs)/index.bloom    /@:username         a tab: Route.profilePosts(username:)
+    @[username]/(tabs)/media.bloom    /@:username/media   another tab of the same screen
+    @[username]/followers.bloom       /@:username/followers   beside the tabs: a screen of its own
     search.web.bloom         the web's `search`: one route, a file per platform
     +not-found.bloom         any other address
 ```
@@ -316,6 +320,54 @@ Sources/Shop/
   build, the language server), only when it changed. It is ordinary Bloom: `push(Route.p(id: "1"))`, `href`, deep links and the DOM's and
   Kotlin's route tables are the hand-written enum's. `bloom new` git-ignores it.
 - The navigator stays the app's: tabs, sheets and the action are `NavigationStack`'s arguments, its destination `RouteScreen(route:)`.
+
+### Tabs that are routes: `_tabs.bloom`
+
+A screen whose tabs are addresses (a profile's `/@ada`, `/@ada/media`, `/@ada/replies`; Explore's `/explore/trending`) puts its tabs in a
+folder with a `_tabs.bloom`: the view around them, which stays while the tab changes. It is a layout (`let content: View`, drawn where the tab
+in front goes) that may also take its folder's address values:
+
+```swift
+// app/@[username]/(tabs)/_tabs.bloom: a person's profile around its tabs
+struct ProfileTabs: View {
+  let username: String      // the folder's [username]
+  let content: View         // the tab in front
+  @Environment(\.pathname) private var pathname
+
+  var body: some View {
+    VStack {
+      ProfileSummary(username: username)
+      Tabs(Binding(get: tabOf(pathname), set: { tab in push(href: "/@\(username)/\(tab)") })) {
+        TabItem("posts", "Posts")
+        TabItem("media", "Media")
+      }
+      content
+    }
+  }
+}
+
+// app/@[username]/(tabs)/media.bloom: one tab, an ordinary screen
+struct ProfileMedia: View {
+  let username: String
+  var body: some View { MediaGrid(username: username) }
+}
+```
+
+- **Every screen of the folder (and of the folders under it) is a tab.** Each is a route of its own: its case gets `@tab("/@:username")`, the
+  folder's address. A link, a reload and a deep link to `/@ada/media` open the profile on Media.
+- **Moving between two tabs keeps the screen.** The stack still pushes an entry per tab (the address changes, Back returns to the tab before,
+  as `RouterTabs` pushed), but the screen in front stays: the view around the tabs is neither drawn again nor read again (its state, its
+  fetches, its scroll), and only `content` changes. On the web no transformation of the toolbars runs (the screen is the same one); the tab
+  that comes in slides 24px from the side of the strip's move (from the end for a push, the start for Back when no strip moved) and fades in,
+  240ms on the compositor, a fade alone under reduced motion. On Android the entry's route changes in place and the tab slides in the same way;
+  Back (and its gesture) returns to the tab before without taking the screen away.
+- **The strip is the app's**: `Tabs` with a binding read from `@Environment(\.pathname)` and a press that pushes the tab's address, as the
+  original's layouts did. The strip is part of the kept view, so its indicator moves from the tab before.
+- A tabs view's other values have defaults; a folder has a `_layout.bloom` or a `_tabs.bloom`, not both; tabs do not nest (B0853). A
+  `+not-found` or a redirect in the folder is no tab.
+- The generated `RouteScreen` draws the tabs' cases in one arm: the layouts above the folder around the tabs view around `TabContent(of:
+  route) { tab in … }`, which draws the tab in front (the layouts under the folder are inside it). By hand, write the same: `@tab` on each
+  case, one arm for them, and `TabContent` where the tab goes.
 - Declaring `Route` or `RouteScreen` by hand in the same target is B0807: a project uses one form.
 
 ## Package.resolved
@@ -866,5 +918,5 @@ target is an error (B0823).
 | B0850 | a file of a routes folder that is no route (an unknown `_`/`+` name, a bad segment, no screen or two, platform files with different screens), or a missing folder |
 | B0851 | two route files at one address, or two screens that name one case |
 | B0852 | a path value the screen does not take, a catch-all that is not `[String]`, a `[[name]]` value that is not Optional, values at `/`, or a prop no address carries |
-| B0853 | a `_layout.bloom` without `let content: View` |
+| B0853 | a `_layout.bloom` without `let content: View`; a `_tabs.bloom` without it, taking a value its folder's address does not hold, beside a `_layout.bloom` or inside another's folder |
 | B0854 | no route at `/` |

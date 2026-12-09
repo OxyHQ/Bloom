@@ -1933,11 +1933,13 @@ impl<'s, 'i> Parser<'s, 'i> {
                     continue;
                 }
                 let start = self.span();
-                // `@route("/@:handle")`: the path of the case that follows (a `Routable` enum's); `@redirect("/")`: where it sends.
+                // `@route("/@:handle")`: the path of the case that follows (a `Routable` enum's); `@redirect("/")`: where it sends;
+                // `@tab("/@:handle")`: the screen whose tab it is.
                 let mut route = None;
                 let mut redirect = None;
+                let mut tab = None;
                 while matches!(self.tok(), Tok::P(P::At))
-                    && matches!(self.nth(1), Tok::Ident(n) if n == "route" || n == "redirect")
+                    && matches!(self.nth(1), Tok::Ident(n) if n == "route" || n == "redirect" || n == "tab")
                     && matches!(self.nth(2), Tok::P(P::LParen))
                 {
                     self.bump();
@@ -1948,6 +1950,8 @@ impl<'s, 'i> Parser<'s, 'i> {
                     let value = args.into_iter().next().map(|a| a.value);
                     if attribute.name == "redirect" {
                         redirect = value;
+                    } else if attribute.name == "tab" {
+                        tab = value;
                     } else {
                         route = value;
                     }
@@ -2003,6 +2007,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                     raw,
                     route,
                     redirect,
+                    tab,
                     span: start.to(Span::new(self.prev_end(), self.prev_end())),
                 });
                 if !self.eat(P::Comma) {

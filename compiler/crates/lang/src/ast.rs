@@ -394,6 +394,10 @@ pub struct Variant {
     /// `@redirect("/")` before a case of a `Routable` enum: the case is an address, not a screen of its own. Once its screen has
     /// appeared the stack replaces its entry with the route the path names (a string literal; see `route.rs`).
     pub redirect: Option<Expr>,
+    /// `@tab("/@:handle")` before a case of a `Routable` enum: the case is a tab of the screen at that address (its pattern, whose values are
+    /// the case's). Two cases whose tab addresses are the same once their values are filled in are tabs of one screen: the stack moving from one
+    /// to the other keeps that screen and changes its tab (`TabContent`), as file routes' `_tabs.bloom` writes it (ADR 0010).
+    pub tab: Option<Expr>,
     pub span: Span,
 }
 

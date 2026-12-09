@@ -30,6 +30,9 @@ pub struct Case {
     /// Where the case sends, when it has `@redirect("/")`: the case is an address, not a screen of its own, and the DOM's navigator replaces its entry with the route this path names
     /// once its screen has appeared. Kotlin reads none (no address bar: a deep link opens the case's own screen).
     pub redirect: Option<String>,
+    /// The address of the screen whose tab the case is, when it has `@tab("/@:handle")`: the DOM's navigator keeps that screen while the stack moves
+    /// between two cases whose tab addresses are the same once their values are filled in (Kotlin reads its own, `routeTabOf`).
+    pub tab: Option<String>,
     /// The values an enum parameter (an enum with raw values) can take, as the text a path holds (its raw values): (label, values).
     pub one_of: Vec<(String, Vec<String>)>,
 }
@@ -172,6 +175,11 @@ fn case_route(v: &Variant) -> Option<String> {
     literal(v.route.as_ref()?)
 }
 
+/// The address a case's `@tab("/@:handle")` names (its string literal), when it has one.
+fn case_tab(v: &Variant) -> Option<String> {
+    literal(v.tab.as_ref()?)
+}
+
 /// The path a case's `@redirect("/")` sends to (its string literal), when it has one.
 fn case_redirect(v: &Variant) -> Option<String> {
     literal(v.redirect.as_ref()?)
@@ -264,6 +272,7 @@ fn enums(package: &Package) -> BTreeMap<String, Vec<Case>> {
                         .collect(),
                     path: case_route(v),
                     redirect: case_redirect(v),
+                    tab: case_tab(v),
                     name: v.name.name.clone(),
                     params: v
                         .payload
@@ -449,6 +458,11 @@ pub fn dom_table(table: &Table) -> String {
     if !redirects.is_empty() {
         fields.push(("redirects", Value::Object(redirects.into_iter().collect())));
     }
+    let tab_of: Vec<(String, Value)> =
+        table.cases.iter().filter_map(|c| c.tab.as_ref().map(|t| (c.name.clone(), text(t)))).collect();
+    if !tab_of.is_empty() {
+        fields.push(("tabOf", Value::Object(tab_of.into_iter().collect())));
+    }
     crate::json::write(&Value::Object(fields.into_iter().map(|(k, v)| (k.to_string(), v)).collect()))
 }
 
@@ -525,6 +539,20 @@ public struct App: View {
         assert!(why.contains("`Route.deck` has a `@redirect`"), "{why}");
         let plain = dom_table(&super::read(&self::package("plain-redirect", APP), true).unwrap().unwrap());
         assert!(!plain.contains("redirects"), "{plain}");
+    }
+
+    /// `@tab("/@:username")` above the cases of one screen's tabs: the DOM's route table carries each case's tab address (`tabOf`), and an app with
+    /// none has no `tabOf`.
+    #[test]
+    fn a_case_can_be_a_tab_of_a_screen() {
+        let app = APP.replace(
+            "  case compose\n}",
+            "  @route(\"/@:username\")\n  @tab(\"/@:username\")\n  case posts(username: String)\n  @route(\"/@:username/media\")\n  @tab(\"/@:username\")\n  case media(username: String)\n  case compose\n}",
+        );
+        let json = dom_table(&routes(&package("tabs", &app)).unwrap().unwrap());
+        assert!(json.contains("\"tabOf\":{\"media\":\"/@:username\",\"posts\":\"/@:username\"}"), "{json}");
+        let plain = dom_table(&routes(&self::package("plain-tabs", APP)).unwrap().unwrap());
+        assert!(!plain.contains("tabOf"), "{plain}");
     }
 
     /// An enum with raw values as a case's value is its raw type in the table, and the values it can be travel with it (`oneOf`).

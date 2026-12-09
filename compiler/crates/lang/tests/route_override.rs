@@ -92,3 +92,25 @@ fn a_redirect_is_a_path_over_a_case_with_no_values() {
     let source = "public enum Tab {\n  @redirect(\"/\")\n  case a\n}\n";
     assert!(codes(source).iter().any(|(_, m)| m.contains("`Routable` enum")), "{source}");
 }
+
+#[test]
+fn a_tab_names_its_screen_by_an_address_of_its_values() {
+    for case in [
+        "@route(\"/@:handle/media\")\n  @tab(\"/@:handle\")\n  case media(handle: String)",
+        "@tab(\"/settings\")\n  case general",
+        "@tab(\"/\")\n  case general",
+    ] {
+        assert_eq!(codes(&enum_with(case)), vec![], "{case}");
+    }
+    let cases = [
+        ("@tab(\"/@:id\")\n  case media(handle: String)", "names `id`, which `media` does not hold"),
+        ("@tab(\"/docs/*rest\")\n  case doc(rest: [String])", "ends in a catch-all"),
+        ("@tab(\"x\")\n  case a", "starts with `/`"),
+    ];
+    for (case, why) in cases {
+        let found = codes(&enum_with(case));
+        assert!(found.iter().any(|(_, m)| m.contains(why)), "{case}: {found:?}");
+    }
+    let source = "public enum Tab {\n  @tab(\"/\")\n  case a\n}\n";
+    assert!(codes(source).iter().any(|(_, m)| m.contains("`Routable` enum")), "{source}");
+}

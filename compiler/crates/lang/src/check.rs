@@ -3111,6 +3111,9 @@ impl<'o> Checker<'o> {
             if let Some(written) = &variant.redirect {
                 self.check_redirect(e, routable, variant, written);
             }
+            if let Some(written) = &variant.tab {
+                self.check_tab(e, routable, variant, written);
+            }
             let Some(written) = &variant.route else { continue };
             let report = |me: &mut Self, message: String, label: &str| {
                 me.report(
@@ -3206,6 +3209,71 @@ impl<'o> Checker<'o> {
                     self,
                     format!("the route `{text}` of `{}`: {why}", variant.name.name),
                     "the path and the case's values differ",
+                );
+            }
+        }
+    }
+
+    /// `@tab("/@:handle")` on a case of a `Routable` enum: the address of the screen whose tab the case is, a path of literal and `:label`
+    /// segments whose values are the case's own (no catch-all: a screen has one address once its values are filled in).
+    fn check_tab(&mut self, e: &EnumDecl, routable: bool, variant: &Variant, written: &Expr) {
+        let report = |me: &mut Self, message: String, label: &str| {
+            me.report(
+                Diagnostic::error("B0106", written.span, message)
+                    .label(label.to_string())
+                    .help("write it as `@tab(\"/@:handle\")`: the address of the screen whose tab the case is, its values the case's")
+                    .spec("45-enums-option-and-result"),
+            );
+        };
+        if !routable {
+            report(
+                self,
+                format!("`@tab` is for a case of a `Routable` enum, and `{}` is not", e.name.name),
+                "this enum is not `Routable`",
+            );
+            return;
+        }
+        let text = match &written.kind {
+            ExprKind::Str { parts, .. } if parts.iter().all(|p| matches!(p, StrPart::Text(_))) => {
+                plain_text(parts)
+            }
+            _ => {
+                report(self, "a tab's screen is a string literal".to_string(), "not a plain string");
+                return;
+            }
+        };
+        if text == "/" {
+            return;
+        }
+        let pattern = match crate::route::parse(&text) {
+            Ok(pattern) => pattern,
+            Err(why) => {
+                report(
+                    self,
+                    format!("the tab address `{text}` of `{}`: {why}", variant.name.name),
+                    "not a path",
+                );
+                return;
+            }
+        };
+        if pattern.rest().is_some() {
+            report(
+                self,
+                format!("the tab address `{text}` of `{}` ends in a catch-all", variant.name.name),
+                "a screen's address is literal segments and values",
+            );
+        }
+        let labels: Vec<&str> =
+            variant.payload.iter().filter_map(|p| p.name.as_ref().map(|n| n.name.as_str())).collect();
+        for param in pattern.params() {
+            if !labels.contains(&param) {
+                report(
+                    self,
+                    format!(
+                        "the tab address `{text}` names `{param}`, which `{}` does not hold",
+                        variant.name.name
+                    ),
+                    "a value the case does not have",
                 );
             }
         }

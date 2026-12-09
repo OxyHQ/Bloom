@@ -77,6 +77,11 @@ export interface RouteTable {
    * its entry with the route the path names, and an address that names one opens the stack at that entry alone (nothing under it, no tape to seed in the browser).
    */
   readonly redirects?: Readonly<Record<string, string>>;
+  /**
+   * Cases that are tabs of a screen (`@tab("/@:handle")`): the address of that screen, its `:label`s the case's values. Two entries whose cases name the same
+   * address once their values are filled in are tabs of one screen: the stack moving from one to the other keeps the screen and draws its `TabContent` again.
+   */
+  readonly tabOf?: Readonly<Record<string, string>>;
   readonly routes: Readonly<Record<string, Params>>;
   readonly tabs: readonly {
     readonly case: string;
@@ -131,6 +136,24 @@ function withoutBase(path: string): string {
   if (base === '/') return path;
   if (path === base.slice(0, -1)) return '/';
   return path.startsWith(base) ? `/${path.slice(base.length)}` : path;
+}
+
+/** The screen a route is a tab of (`@tab`): `tab:` and that screen's address with the route's values in it (`tab:/@pepe`); none for a route that is no tab. */
+function tabScreenOf(route: Route): string | undefined {
+  const pattern = table?.tabOf?.[route.kind];
+  if (pattern === undefined) return undefined;
+  return `tab:${pattern === '/' ? '/' : pathOf(parsePattern(pattern), route)}`;
+}
+
+/**
+ * The last move of a tab strip from one tab to another (`Tabs`, `app-nodes.ts`): the side the tab chosen is on (1 after the one before it, -1 before), and
+ * when. `TabContent` reads it to slide the tab in from that side; the strip and the content change in the same flush, so a move older than a frame is not theirs.
+ */
+let tabMove: { readonly side: number; readonly at: number } | undefined;
+
+/** A strip moved from one of its tabs to another, on `side` of it (`Tabs`). */
+export function noteTabMove(side: number): void {
+  tabMove = { side: Math.sign(side), at: globalThis.performance?.now() ?? Date.now() };
 }
 
 /** The route kind of the screen an address that names none of the app's draws. */
@@ -683,18 +706,30 @@ export function navigationRoot<R>(
   effect(() => {
     latest = state();
   });
+  /** What draws an entry: the screen it is a tab of (`@tab`), else the entry itself. Two entries with one screen are drawn by one screen. */
+  const screenOf = (entry: HistoryEntry): string =>
+    tabScreenOf(routeOfEntry(entry)) ?? `entry:${entry.key}`;
   const commit = (next: NavigationState) => {
+    // Another tab of the screen in front: the screen stays (no transformation of the toolbars, whose screen is the same), and the entry is the one in front.
+    const before = latest.entries[latest.index];
+    const after = next.entries[next.index];
+    const sameScreen =
+      before !== undefined && after !== undefined && screenOf(before) === screenOf(after);
     // The state is the stack's at once (what the next call reads); the screen it draws changes as a transformation of the toolbars (`morph.ts`).
     latest = next;
     // A presented screen that left the stack answers its `present` with none.
     if (presented.length > 0) settlePresented(navigator);
     // What the history dropped (a push drops what was ahead) takes its places with it.
     places.keep(next.entries.map((entry) => entry.key));
-    morph(() => {
+    const apply = () => {
       if (!controlled) setOwn(next);
       options?.onChange?.(serializeHistory(next));
       syncPathname();
-    });
+    };
+    if (sameScreen) {
+      drawn = after.key;
+      apply();
+    } else morph(apply);
   };
 
   const screens = el('div', 'bl-navigation-screens');
@@ -820,20 +855,21 @@ export function navigationRoot<R>(
     setBarReplaced(
       screen instanceof HTMLElement && screen.hasAttribute('data-replaces-bottom-bar'),
     );
-  // What changes the screen: the entry in front.
+  // What changes the screen: the entry in front, or the screen it is a tab of (`@tab`: another tab of the screen in front keeps it).
   const key = $derive(() => {
     const { entries, index } = state();
-    return entries[index]!.key;
+    return screenOf(entries[index]!);
   });
   let placeBefore = untrack(() => state().index);
   let first = true;
   insert(
     screens,
     $r(() => {
-      const here = key();
+      key();
       return untrack(() => {
-        drawn = here;
         const { entries, index } = state();
+        const here = entries[index]!.key;
+        drawn = here;
         const front = routeOfEntry(entries[index]!);
         // How the screen came: forward (a push, a forward), back, or in its place; the screens fade in (`nodes.css`), and on the first one nothing moves.
         const direction = first
@@ -909,6 +945,75 @@ function arrived(host: HTMLElement, announcer: HTMLElement, screens: HTMLElement
     if (!screen.hasAttribute('tabindex')) screen.setAttribute('tabindex', '-1');
     screen.focus({ preventScroll: true });
   });
+}
+
+/**
+ * `TabContent(of: route) { tab in … }`: the tab in front of a tabs screen (`@tab`). The stack keeps that screen while it moves between its tabs, and this
+ * draws `content` for the route in front, again each time the tab changes (its address), the tab that comes in sliding from the side of the one it
+ * replaces: the side the screen's strip moved to (`noteTabMove`), else forward for an entry pushed and back for Back. On the compositor (a transform and
+ * an opacity, a fade alone under reduced motion), and in the flow: the box has none of its own (`display: contents`), so nothing around it moves.
+ */
+export function navigationTabContent<R>(route: R, content: (route: R) => Node): Node {
+  const navigator = viewNavigator();
+  const given = asRoute(route);
+  const screen = tabScreenOf(given);
+  const box = el('div', 'bl-tab-content') as BloomElement;
+  box.style.display = 'contents';
+  // The route in front while it is a tab of this screen; the last one otherwise (the screen is leaving, and draws what it drew until it is gone).
+  let shown: Route = given;
+  let place = untrack(() => navigator?.history().index ?? 0);
+  const front = $derive(() => {
+    if (!navigator) return entryPath(given);
+    const { entries, index } = navigator.history();
+    const entry = entries[index];
+    const at = entry && routeOfEntry(entry);
+    if (at && screen !== undefined && tabScreenOf(at) === screen) shown = at;
+    return entryPath(shown);
+  });
+  let first = true;
+  insert(
+    box,
+    $r(() => {
+      front();
+      return untrack(() => {
+        const node = content((plainRoutes() ? shown.kind : shown) as R);
+        const index = navigator?.history().index ?? 0;
+        const pushed = index >= place ? 1 : -1;
+        place = index;
+        if (first) {
+          first = false;
+          return node;
+        }
+        const started = globalThis.performance?.now() ?? Date.now();
+        // After the flush that drew it: the strip has said where it moved by then.
+        queueMicrotask(() => {
+          const move = tabMove && started - tabMove.at < 100 ? tabMove.side : 0;
+          tabMove = undefined;
+          slideIn(box, move || pushed);
+        });
+        return node;
+      });
+    }),
+  );
+  return box;
+}
+
+/** The tab that came in, from `side` (1: from the trailing edge): 24px and transparent to its place, 240ms on the platform's emphasised curve. */
+function slideIn(box: HTMLElement, side: number): void {
+  const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const rtl = globalThis.document?.documentElement.dir === 'rtl' ? -1 : 1;
+  for (const child of box.children) {
+    if (typeof (child as HTMLElement).animate !== 'function') continue;
+    (child as HTMLElement).animate(
+      still
+        ? [{ opacity: 0 }, { opacity: 1 }]
+        : [
+            { transform: `translateX(${24 * side * rtl}px)`, opacity: 0 },
+            { transform: 'none', opacity: 1 },
+          ],
+      { duration: still ? 120 : 240, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
+    );
+  }
 }
 
 /**

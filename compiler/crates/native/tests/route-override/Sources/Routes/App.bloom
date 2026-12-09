@@ -17,6 +17,7 @@ public enum Route: Routable {
   @route("/@:handle")
   case gemie(handle: String)
   @route("/@:handle/details")
+  @tab("/@:handle")
   case gemieDetails(handle: String)
   @route("/plans/:tier")
   case plan(tier: Tier)

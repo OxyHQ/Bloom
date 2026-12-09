@@ -721,10 +721,10 @@ impl<'a> Formatter<'a> {
             &entries,
             |(span, _)| *span,
             |this, (_, entry)| match entry {
-                // `@route("/@:handle")` and `@redirect("/")` each on its own line above the case, as written.
+                // `@route("/@:handle")`, `@redirect("/")` and `@tab("/@:handle")` each on its own line above the case, as written.
                 Ok(v) => {
                     let mut parts = Vec::new();
-                    for (name, written) in [("route", &v.route), ("redirect", &v.redirect)] {
+                    for (name, written) in [("route", &v.route), ("redirect", &v.redirect), ("tab", &v.tab)] {
                         if let Some(value) = written {
                             parts.extend([
                                 text(format!("@{name}(")),

@@ -800,9 +800,13 @@ object Environment {
       androidx.compose.ui.platform.LocalLayoutDirection.current,
     )
 
-  /** `@Environment(\.pathname)`: the path of the route in front (`/`, `/post/42`); `/` outside a navigator. */
+  /**
+   * `@Environment(\.pathname)`: the path of the route in front (`/`, `/post/42`); `/` outside a navigator. In a `NavigationStack`, its route in front
+   * (another tab of a screen, `@tab`, included), else the host's navigator's.
+   */
   val pathname: String
-    @androidx.compose.runtime.Composable get() = LocalNavigator.current.pathname
+    @androidx.compose.runtime.Composable get() =
+      LocalStackNavigator.current?.let { pathnameOf(it.frontPath()) } ?: LocalNavigator.current.pathname
 
   /** `@Environment(\.isInButtonGroup)`: whether the view is drawn inside a `ButtonGroup` (one capsule, each button its segment). */
   val isInButtonGroup: Boolean
