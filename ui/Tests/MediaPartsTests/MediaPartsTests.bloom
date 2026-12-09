@@ -1,0 +1,16 @@
+import MediaParts
+
+test("a length under an hour is m:ss") {
+  #expect(mediaDuration(0.0) == "0:00")
+  #expect(mediaDuration(65.4) == "1:05")
+  #expect(mediaDuration(599.0) == "9:59")
+}
+
+test("a length from an hour is h:mm:ss") {
+  #expect(mediaDuration(3600.0) == "1:00:00")
+  #expect(mediaDuration(3725.0) == "1:02:05")
+}
+
+test("a negative length is 0") {
+  #expect(mediaDuration(-3.0) == "0:00")
+}
