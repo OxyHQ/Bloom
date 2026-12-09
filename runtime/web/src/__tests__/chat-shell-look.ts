@@ -112,12 +112,28 @@ export const partsOf = (b: Built): Part[] => {
 /** Every property a matching rule sets on `part`, resolved as the cascade leaves it (custom properties are resolved where they are declared). */
 export function lookOf(sheet: Sheet, part: Part): Map<string, string> {
   const out = new Map<string, string>();
+  // The rules that match each element (and pseudo-element), matched once: the tree does not change while its look is
+  // read, and matching every rule again for each property and each `var()` took the suite a minute.
+  const matched = new Map<Element, Map<Pseudo, ReturnType<typeof matching>>>();
+  const rulesOf = (element: Element, pseudo: Pseudo) => {
+    let byPseudo = matched.get(element);
+    if (!byPseudo) {
+      byPseudo = new Map();
+      matched.set(element, byPseudo);
+    }
+    let found = byPseudo.get(pseudo);
+    if (!found) {
+      found = matching(sheet, element, pseudo);
+      byPseudo.set(pseudo, found);
+    }
+    return found;
+  };
   const winner = (element: Element, pseudo: Pseudo, prop: string): string | undefined => {
     if (!pseudo && prop.startsWith('--')) {
       const inline = (element as HTMLElement).style?.getPropertyValue(prop);
       if (inline) return inline;
     }
-    const hit = matching(sheet, element, pseudo)
+    const hit = rulesOf(element, pseudo)
       .filter((m) => m.rule.decls.has(prop))
       .pop();
     return hit?.rule.decls.get(prop);
@@ -145,7 +161,7 @@ export function lookOf(sheet: Sheet, part: Part): Map<string, string> {
     return text;
   };
   const names = new Set<string>();
-  for (const m of matching(sheet, part.element, part.pseudo))
+  for (const m of rulesOf(part.element, part.pseudo))
     for (const k of m.rule.decls.keys()) names.add(k);
   if (!part.pseudo) {
     const style = (part.element as HTMLElement).style;
