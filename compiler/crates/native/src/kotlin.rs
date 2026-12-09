@@ -4670,9 +4670,24 @@ impl<'a> Emitter<'a> {
                 let inner_mode = if mode == Mode::Unit { Mode::Unit } else { Mode::Lambda };
                 let rest = self.block(&stmts[i..], indent + 1, inner_mode);
                 self.async_scope = false;
-                self.return_label = saved_label;
+                self.return_label = saved_label.clone();
                 let p = pad(indent);
                 let returns = rest.contains(&format!("return@{label}"));
+                // In a nested block of a function that returns nothing, a `return` leaves the function, not only the scope:
+                // the scope says whether it returned, and the block returns after it.
+                if returns && !fn_body && mode == Mode::Unit {
+                    let rest = rest.replace(&format!("return@{label}\n"), &format!("return@{label} true\n"));
+                    let leave = match &saved_label {
+                        Some(outer) => format!("return@{outer}"),
+                        None => "return".to_string(),
+                    };
+                    let q = pad(indent + 1);
+                    let _ = write!(
+                        out,
+                        "{p}if (kotlinx.coroutines.coroutineScope {label}@{{\n{rest}{q}false\n{p}}}) {leave}\n"
+                    );
+                    return out;
+                }
                 if returns && !fn_body {
                     let _ = writeln!(
                         out,
@@ -6056,8 +6071,11 @@ impl<'a> Emitter<'a> {
         let mut presentations = String::new();
         let outer_states = std::mem::take(&mut self.view_states);
         let outer_node_variants = std::mem::take(&mut self.node_variants);
+        // `main.bottomToolbar(footer, { placement: "overlay" })`: the screen's bar at the foot of the view, as a node's.
+        let mut screen_mods: Vec<(&str, &Call)> = Vec::new();
         for (name, call) in mods.iter().rev() {
             match *name {
+                "bottomToolbar" if self.island.is_none() => screen_mods.push((name, call)),
                 "hidden" => {
                     hidden_chain =
                         Some(call.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value)));
@@ -6095,6 +6113,7 @@ impl<'a> Emitter<'a> {
                 layout.concat()
             )
         };
+        let drawn = if screen_mods.is_empty() { drawn } else { self.screen_chrome("", &screen_mods, drawn, indent) };
         Some(drawn + &presentations)
     }
 
@@ -6191,10 +6210,16 @@ impl<'a> Emitter<'a> {
                     && !NODES.contains(n)
                     && !self.decls.views.contains_key(*n) =>
                 {
-                    let what = if *n == "TopToolbar" {
-                        "`TopToolbar` (the screen's chrome) outside an island, until the native host (ADR 0004)"
-                            .to_string()
-                    } else if *n == "AppLayout" {
+                    // A top toolbar drawn where it is written (`.inPage()`, a sheet's own bar, a function that returns the
+                    // screen's): the runtime's `TopToolbar`, in place.
+                    if *n == "TopToolbar"
+                        && let Some(h) = unwind(e)
+                        && h.name == "TopToolbar"
+                    {
+                        let (args, _, _) = self.top_toolbar_args(&h, indent);
+                        return format!("{p}TopToolbar({})\n", args.join(", "));
+                    }
+                    let what = if *n == "AppLayout" {
                         "`AppLayout` (the app's shell) outside an island, until the native host (ADR 0004)"
                             .to_string()
                     } else {
@@ -7415,12 +7440,158 @@ impl<'a> Emitter<'a> {
     /// `ScreenChrome` with Bloom's floating `TopToolbar`, from the screen's `.title`, `.toolbar`,
     /// `.toolbarLeading` and `.onBack`, or from `.topToolbar(TopToolbar(…))` (its title, a text or a
     /// view, and its own toolbars and `.titleAlign`); `.topToolbar(false)` draws none.
+    /// A `TopToolbar(…)` chain's arguments for the runtime's `TopToolbar`, and the scroll edge and presentation it asks of
+    /// the screen around it.
+    fn top_toolbar_args(&mut self, h: &Chain, indent: usize) -> (Vec<String>, Option<String>, Option<String>) {
+        let mut args: Vec<String> = Vec::new();
+        let mut edge_mode: Option<String> = None;
+        let mut top_toolbar_style: Option<String> = None;
+        // The bar's own modifiers (`.frame(maxWidth:)`, `.testID`), in one chain.
+        let mut bar_mods = String::new();
+        if let Some(t) = h.call.args.first() {
+            if matches!(self.ty_of(&t.value), Some(Ty::View(_))) {
+                let view = self.view_arg(&t.value, indent + 2);
+                args.push(format!("titleView = {view}"));
+            } else {
+                let v = self.expr(&t.value);
+                args.push(format!("title = {v}"));
+            }
+        }
+        for (m, c) in &h.mods {
+            match *m {
+                "toolbar" | "toolbarLeading" => {
+                    let slot = if *m == "toolbar" { "toolbar" } else { "leading" };
+                    let views = self.toolbar_views(c, indent + 2);
+                    args.push(format!("{slot} = {views}"));
+                }
+                "search" => {
+                    let view = self.chrome_views(c, indent + 2);
+                    args.push(format!("search = {view}"));
+                }
+                // `.frame(maxWidth: W)`: the bar is as wide as the column under it and sits in the middle of the screen, so its title is
+                // centred on the column, not on the window.
+                "frame" => {
+                    bar_mods.push_str(&self.layout_modifier("TopToolbar", "frame", c));
+                }
+                "titleAlign" => {
+                    if let Some(a) = c.args.first() {
+                        let v = self.token_or_expr("TopToolbar", "textAlign", &a.value);
+                        args.push(format!("titleAlign = {v}"));
+                    }
+                }
+                "onBack" => {
+                    let action = match c.trailing.as_deref() {
+                        Some(cl) => self.closure(cl),
+                        None => c
+                            .args
+                            .first()
+                            .map(|a| self.expr(&a.value))
+                            .unwrap_or_default(),
+                    };
+                    args.push(format!("onBack = {action}"));
+                }
+                // `.titleAction("label") { … }`: the whole title (visual, capsule and label) is one button.
+                "titleAction" => {
+                    let action = match c.trailing.as_deref() {
+                        Some(cl) => self.closure(cl),
+                        None => c.args.last().map(|a| self.expr(&a.value)).unwrap_or_default(),
+                    };
+                    if c.trailing.is_some()
+                        && let Some(a) = c.args.first()
+                    {
+                        args.push(format!("titleLabel = {}", self.expr(&a.value)));
+                    }
+                    args.push(format!("onTitle = {action}"));
+                }
+                // When the title shows (`.onDock`: as the first sticky row
+                // docks under the top toolbar, which turns opaque), and the scrim.
+                // The title's visual (an avatar, a cluster of them), drawn with the label:
+                // beside it, or above it when the layout is stacked; the label in a glass capsule.
+                "titleVisual" => {
+                    let views = self.chrome_views(c, indent + 2);
+                    args.push(format!("titleVisual = {views}"));
+                }
+                // `.subtitle(…)`: the line under the name, in the title's capsule. A text is passed as a lambda that
+                // the line reads itself, so a status that changes ("Thinking…") recomposes the line and not the bar; a
+                // view takes the line's place as it is.
+                "subtitle" => {
+                    if let Some(a) = c.args.first() {
+                        if matches!(self.ty_of(&a.value), Some(Ty::View(_))) {
+                            let view = self.view_arg(&a.value, indent + 2);
+                            args.push(format!("subtitleView = {view}"));
+                        } else {
+                            let v = self.expr(&a.value);
+                            args.push(format!("subtitle = {{ {v} }}"));
+                        }
+                    }
+                }
+                "titleLayout" | "titleAppearance" => {
+                    if let Some(a) = c.args.first() {
+                        let v = self.token_or_expr("TopToolbar", m, &a.value);
+                        args.push(format!("{m} = {v}"));
+                    }
+                }
+                "titleReveal" | "scrollEdge" => {
+                    if let Some(a) = c.args.first() {
+                        let v = self.token_or_expr("TopToolbar", m, &a.value);
+                        if *m == "scrollEdge" {
+                            edge_mode = Some(v.clone());
+                        }
+                        args.push(format!("{m} = {v}"));
+                    }
+                }
+                "backLabel" => {
+                    if let Some(a) = c.args.first() {
+                        let v = self.expr(&a.value);
+                        args.push(format!("backLabel = {v}"));
+                    }
+                }
+                // `TopToolbar(…).navigationBarBackButtonHidden()`: this toolbar draws no Back of the stack's.
+                "navigationBarBackButtonHidden" => {
+                    let v = c.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value));
+                    args.push(format!("backHidden = {v}"));
+                }
+                // The floating Android row has an inline title. A large title
+                // needs a collapsing layout this renderer does not provide.
+                "titleDisplay" if c.args.first().is_some_and(|a|
+                    matches!(&a.value.kind, ExprKind::ImplicitMember(m) if m.name == "inline")
+                ) => {}
+                "presentation" => {
+                    if let Some(a) = c.args.first() {
+                        let v = self.token_or_expr("TopToolbar", "presentation", &a.value);
+                        if v != "TopToolbarPresentation.floating" {
+                            args.push(format!("presentation = {v}"));
+                            top_toolbar_style = Some(v);
+                        }
+                    }
+                }
+                // Android draws the top toolbar inside its screen.
+                "inPage" => {}
+                // A bar drawn in the page pads by nothing on Android (the screen's chrome owns the status bar), as
+                // `.safeArea(false)` asks.
+                "safeArea" if matches!(c.args.first().map(|a| &a.value.kind), Some(ExprKind::Bool(false))) => {}
+                "testID" => bar_mods.push_str(&self.layout_modifier("TopToolbar", "testID", c)),
+                other => {
+                    self.unsupported(
+                        c.callee.span,
+                        format!("the top toolbar's `.{other}` on the native host"),
+                    );
+                }
+            }
+        }
+        if !bar_mods.is_empty() {
+            args.push(format!("modifier = Modifier{bar_mods}"));
+        }
+        (args, edge_mode, top_toolbar_style)
+    }
+
     fn screen_chrome(&mut self, root: &str, mods: &[(&str, &Call)], drawn: String, indent: usize) -> String {
         let p = pad(indent);
         let mut args: Vec<String> = Vec::new();
         let mut none = false;
         let mut edge_mode = None;
         let mut top_toolbar_style = None;
+        let mut toolbar_view: Option<String> = None;
         // `.screenScroll(…)`: who scrolls the screen. `auto` (the default) is the screen's own
         // viewport: a stack at its root scrolls in a `ScrollView`, which keeps the chrome's room at
         // either end (a list at the root scrolls itself). `content` and `none` leave it as it is.
@@ -7468,6 +7639,8 @@ impl<'a> Emitter<'a> {
                                         ),
                                         // `foot: "bleed"`: the bar runs under the system's bottom bar and pads its own foot.
                                         "foot" => ("bottomToolbarFoot", "ChromeFoot", &["inset", "bleed"]),
+                                        // `scope: "panel"`: at the foot of the view's panel, which on a phone is its screen.
+                                        "scope" => continue,
                                         "keyboard" => (
                                             "bottomToolbarKeyboard",
                                             "BottomToolbarKeyboard",
@@ -7605,136 +7778,15 @@ impl<'a> Emitter<'a> {
                     Some(v) if matches!(&v.kind, ExprKind::Bool(true)) => {}
                     Some(v) => match unwind(v) {
                         Some(h) if h.name == "TopToolbar" => {
-                            if let Some(t) = h.call.args.first() {
-                                if matches!(self.ty_of(&t.value), Some(Ty::View(_))) {
-                                    let view = self.view_arg(&t.value, indent + 2);
-                                    args.push(format!("titleView = {view}"));
-                                } else {
-                                    let v = self.expr(&t.value);
-                                    args.push(format!("title = {v}"));
-                                }
-                            }
-                            for (m, c) in &h.mods {
-                                match *m {
-                                    "toolbar" | "toolbarLeading" => {
-                                        let slot = if *m == "toolbar" { "toolbar" } else { "leading" };
-                                        let views = self.toolbar_views(c, indent + 2);
-                                        args.push(format!("{slot} = {views}"));
-                                    }
-                                    "search" => {
-                                        let view = self.chrome_views(c, indent + 2);
-                                        args.push(format!("search = {view}"));
-                                    }
-                                    // `.frame(maxWidth: W)`: the bar is as wide as the column under it and sits in the middle of the screen, so its title is
-                                    // centred on the column, not on the window.
-                                    "frame" => {
-                                        let frame = self.layout_modifier("TopToolbar", "frame", c);
-                                        if !frame.is_empty() {
-                                            args.push(format!("modifier = Modifier{frame}"));
-                                        }
-                                    }
-                                    "titleAlign" => {
-                                        if let Some(a) = c.args.first() {
-                                            let v = self.token_or_expr("TopToolbar", "textAlign", &a.value);
-                                            args.push(format!("titleAlign = {v}"));
-                                        }
-                                    }
-                                    "onBack" => {
-                                        let action = match c.trailing.as_deref() {
-                                            Some(cl) => self.closure(cl),
-                                            None => c
-                                                .args
-                                                .first()
-                                                .map(|a| self.expr(&a.value))
-                                                .unwrap_or_default(),
-                                        };
-                                        args.push(format!("onBack = {action}"));
-                                    }
-                                    // `.titleAction("label") { … }`: the whole title (visual, capsule and label) is one button.
-                                    "titleAction" => {
-                                        let action = match c.trailing.as_deref() {
-                                            Some(cl) => self.closure(cl),
-                                            None => c.args.last().map(|a| self.expr(&a.value)).unwrap_or_default(),
-                                        };
-                                        if c.trailing.is_some()
-                                            && let Some(a) = c.args.first()
-                                        {
-                                            args.push(format!("titleLabel = {}", self.expr(&a.value)));
-                                        }
-                                        args.push(format!("onTitle = {action}"));
-                                    }
-                                    // When the title shows (`.onDock`: as the first sticky row
-                                    // docks under the top toolbar, which turns opaque), and the scrim.
-                                    // The title's visual (an avatar, a cluster of them), drawn with the label:
-                                    // beside it, or above it when the layout is stacked; the label in a glass capsule.
-                                    "titleVisual" => {
-                                        let views = self.chrome_views(c, indent + 2);
-                                        args.push(format!("titleVisual = {views}"));
-                                    }
-                                    // `.subtitle(…)`: the line under the name, in the title's capsule. A text is passed as a lambda that
-                                    // the line reads itself, so a status that changes ("Thinking…") recomposes the line and not the bar; a
-                                    // view takes the line's place as it is.
-                                    "subtitle" => {
-                                        if let Some(a) = c.args.first() {
-                                            if matches!(self.ty_of(&a.value), Some(Ty::View(_))) {
-                                                let view = self.view_arg(&a.value, indent + 2);
-                                                args.push(format!("subtitleView = {view}"));
-                                            } else {
-                                                let v = self.expr(&a.value);
-                                                args.push(format!("subtitle = {{ {v} }}"));
-                                            }
-                                        }
-                                    }
-                                    "titleLayout" | "titleAppearance" => {
-                                        if let Some(a) = c.args.first() {
-                                            let v = self.token_or_expr("TopToolbar", m, &a.value);
-                                            args.push(format!("{m} = {v}"));
-                                        }
-                                    }
-                                    "titleReveal" | "scrollEdge" => {
-                                        if let Some(a) = c.args.first() {
-                                            let v = self.token_or_expr("TopToolbar", m, &a.value);
-                                            if *m == "scrollEdge" {
-                                                edge_mode = Some(v.clone());
-                                            }
-                                            args.push(format!("{m} = {v}"));
-                                        }
-                                    }
-                                    "backLabel" => {
-                                        if let Some(a) = c.args.first() {
-                                            let v = self.expr(&a.value);
-                                            args.push(format!("backLabel = {v}"));
-                                        }
-                                    }
-                                    // `TopToolbar(…).navigationBarBackButtonHidden()`: this toolbar draws no Back of the stack's.
-                                    "navigationBarBackButtonHidden" => {
-                                        let v = c.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value));
-                                        args.push(format!("backHidden = {v}"));
-                                    }
-                                    // The floating Android row has an inline title. A large title
-                                    // needs a collapsing layout this renderer does not provide.
-                                    "titleDisplay" if c.args.first().is_some_and(|a|
-                                        matches!(&a.value.kind, ExprKind::ImplicitMember(m) if m.name == "inline")
-                                    ) => {}
-                                    "presentation" => {
-                                        if let Some(a) = c.args.first() {
-                                            let v = self.token_or_expr("TopToolbar", "presentation", &a.value);
-                                            if v != "TopToolbarPresentation.floating" {
-                                                args.push(format!("presentation = {v}"));
-                                                top_toolbar_style = Some(v);
-                                            }
-                                        }
-                                    }
-                                    // Android draws the top toolbar inside its screen.
-                                    "inPage" => {}
-                                    other => {
-                                        self.unsupported(
-                                            c.callee.span,
-                                            format!("the top toolbar's `.{other}` on the native host"),
-                                        );
-                                    }
-                                }
-                            }
+                            let (bar, edge, style) = self.top_toolbar_args(&h, indent);
+                            args.extend(bar);
+                            edge_mode = edge.or(edge_mode);
+                            top_toolbar_style = style.or(top_toolbar_style);
+                        }
+                        // A view that is the screen's top toolbar (`.topToolbar(toolbar())`, a function that returns one): drawn in
+                        // the toolbar's place.
+                        _ if matches!(self.ty_of(v), Some(Ty::View(_))) => {
+                            toolbar_view = Some(self.view_arg(v, indent + 1));
                         }
                         _ => {
                             self.unsupported(
@@ -7799,6 +7851,8 @@ impl<'a> Emitter<'a> {
         }
         let top_toolbar = if none || !chromed {
             "null".to_string()
+        } else if let Some(view) = toolbar_view {
+            view
         } else {
             format!(
                 "{{
@@ -7838,13 +7892,8 @@ impl<'a> Emitter<'a> {
             inner.push_str(&self.view_block(&c.body, indent + 1, None));
             self.scopes.pop();
         } else if let Some(a) = call.args.first() {
-            match self.view_expr(&a.value, indent + 1, None) {
-                Some(text) => inner.push_str(&text),
-                None => {
-                    let what = self.unsupported(a.value.span, "this bottom toolbar");
-                    inner.push_str(&format!("{}{what}\n", pad(indent + 1)));
-                }
-            }
+            // A view, or one the program holds (`main.bottomToolbar(footer, …)`), drawn as a view statement draws it.
+            inner.push_str(&self.view_stmt(&a.value, indent + 1, None));
         }
         format!("{{\n{inner}{p}}}")
     }
@@ -8698,9 +8747,11 @@ impl<'a> Emitter<'a> {
                         };
                         let name = key.name.as_str();
                         let v = match name {
-                            "sidebar" | "mobileSidebar" => self.view_arg(value, indent),
+                            "sidebar" | "mobileSidebar" | "rail" => self.view_arg(value, indent),
                             // A token's length, or points (`collapsedSidebarWidth: gemiesSidebarWidth(true)`).
-                            "sidebarWidth" | "collapsedSidebarWidth" => self.length_arg(value),
+                            "sidebarWidth" | "collapsedSidebarWidth" | "railWidth" | "pageMaxWidth" | "paneGap" => {
+                                self.length_arg(value)
+                            }
                             "sidebarCollapsed" | "navOpen" => self.expr(value),
                             "labels" => {
                                 if let ExprKind::Record(labels) = &value.kind {
@@ -9917,15 +9968,15 @@ impl<'a> Emitter<'a> {
                 // `.pinned()`: a panel's frame behind a page that scrolls as a document: the web's. A card is its box here.
                 ("Card", "pinned", _) => continue,
                 ("AvatarGroup", "initials", _) => "true".to_string(),
-                // The cluster layouts, a press on a member, its hover card and its rendition are
-                // not drawn on Kotlin yet.
+                // A press on a member, its hover card and its rendition are not drawn on Kotlin yet.
                 ("AvatarGroup", "onPressItem" | "hoverCard" | "itemAction" | "shape", _) => {
                     self.unsupported(m.callee.span, format!("AvatarGroup's `.{name}`"));
                     continue;
                 }
-                ("AvatarGroup", "layout", Some(a)) if !matches!(&a.value.kind, ExprKind::ImplicitMember(l) if matches!(l.name.as_str(), "stack" | "row" | "conversation")) =>
+                // The runtime draws every layout (`AvatarGroupLayout`), the cluster's magnetic bubbles too.
+                ("AvatarGroup", "layout", Some(a)) if !matches!(&a.value.kind, ExprKind::ImplicitMember(l) if matches!(l.name.as_str(), "stack" | "row" | "conversation" | "cluster")) =>
                 {
-                    self.unsupported(a.value.span, "AvatarGroup's cluster layout");
+                    self.unsupported(a.value.span, "an AvatarGroup layout that is not one of its own");
                     continue;
                 }
                 // A list row's leading slot: a view drawn in it (`.trailing` is every node's).

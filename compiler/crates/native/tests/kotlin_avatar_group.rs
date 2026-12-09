@@ -18,9 +18,8 @@ fn problems_of(source: &str) -> Vec<String> {
     problems.into_iter().map(|p| p.message).collect()
 }
 
-/// An avatar group's cluster layout, a press on a member and its hover card are not drawn on Kotlin yet, nor
-/// members that are not one of the app's structs: each is a problem naming it. The conversation layout and `.motion`
-/// are drawn.
+/// A press on a member and its hover card are not drawn on Kotlin yet, nor members that are not one of the app's
+/// structs: each is a problem naming it. The cluster and conversation layouts and `.motion` are drawn.
 #[test]
 fn an_avatar_group_reports_what_it_does_not_draw() {
     let messages = problems_of(
@@ -29,7 +28,6 @@ fn an_avatar_group_reports_what_it_does_not_draw() {
     assert_eq!(
         messages,
         [
-            "kotlin-compose: AvatarGroup's cluster layout is not supported by this backend yet",
             "kotlin-compose: AvatarGroup's `.onPressItem` is not supported by this backend yet",
             "kotlin-compose: AvatarGroup's members other than a list of the app's structs is not supported by this backend yet",
         ],

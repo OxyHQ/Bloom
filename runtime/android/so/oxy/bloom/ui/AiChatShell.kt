@@ -59,6 +59,15 @@ fun AiChatShell(
   sidebarCollapsed: Boolean = false,
   closeLabel: String? = null,
   modifier: Modifier = Modifier,
+  // What the docked sidebar shows instead of `sidebar`: its narrow form (a rail), in a column `railWidth` wide. The drawer shows
+  // `mobileSidebar`, else `sidebar` (the DOM's `chat-shell.ts`).
+  rail: (@Composable () -> Unit)? = null,
+  railWidth: Dp? = null,
+  // The room the docked page keeps from the window's edge and from the column (Gemies' 12, Mention's 8): its top, end and
+  // bottom, and its start too when the sidebar is folded; the column's top and foot line up with it.
+  paneGap: Dp = 0.dp,
+  // The docked page is at most this wide, the column and the page centred together (Mention's 620).
+  pageMaxWidth: Dp? = null,
 ) {
   var internal by rememberSaveable { mutableStateOf(false) }
   val open = navOpen?.get?.invoke() ?: internal
@@ -83,8 +92,18 @@ fun AiChatShell(
   val outerVisible = LocalLayerVisible.current
   BoxWithConstraints(modifier.fillMaxSize().clipToBounds().background(background)) {
     val wide = maxWidth >= 1024.dp
-    val width = (if (wide && sidebarCollapsed) collapsedSidebarWidth else sidebarWidth)
+    val docked = when {
+      sidebarCollapsed -> collapsedSidebarWidth
+      rail != null -> railWidth ?: sidebarWidth
+      else -> sidebarWidth
+    }
+    val width = (if (wide) docked else sidebarWidth)
       .coerceIn(0.dp, if (wide) maxWidth else (maxWidth - 56.dp).coerceAtLeast(0.dp))
+    // Docked, the column and the page are centred together, the page at most `pageMaxWidth` wide (CSS's
+    // `minmax(0, var(--bl-chat-page-max, 1fr))` beside the column, `justify-content: center`).
+    val pageRoom = (maxWidth - width).coerceAtLeast(0.dp)
+    val page = if (wide && pageMaxWidth != null) minOf(pageRoom, pageMaxWidth) else pageRoom
+    val lead = if (wide) (maxWidth - width - page).coerceAtLeast(0.dp) / 2 else 0.dp
     val travel = with(density) { (width + REVEAL_INSET).toPx() }
     var prepared by remember { mutableStateOf(false) }
     // Give the conversation its first frame before measuring the navigation viewport. The
@@ -164,9 +183,9 @@ fun AiChatShell(
           else Modifier.clearAndSetSemantics {}
         // The drawer's room is the shell's, never the sidebar's (the kit's reveal host, AppShellEngine.tsx): 12 from the window's top and bottom and the
         // device's bars, and 6 across, so the sidebar sits in the 272 the page slides by. Docked, the column is the sidebar's own.
-        val room = if (wide) Modifier else Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Vertical))
+        val room = if (wide) Modifier.padding(vertical = paneGap) else Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Vertical))
           .padding(horizontal = REVEAL_INSET / 2, vertical = REVEAL_INSET)
-        Box(Modifier.width(if (wide) width else width + REVEAL_INSET).fillMaxHeight().then(if (wide) Modifier.background(dock) else Modifier).then(room)
+        Box(Modifier.padding(start = lead).width(if (wide) width else width + REVEAL_INSET).fillMaxHeight().then(if (wide) Modifier.background(dock) else Modifier).then(room)
           .graphicsLayer { alpha = if (wide || motion.progress > 0f) 1f else 0f }
           .then(accessibility).focusProperties { onEnter = { if (!available) cancelFocusChange() } }
           .focusRequester(sidebarFocus).focusGroup()) {
@@ -175,12 +194,18 @@ fun AiChatShell(
             LocalLayerVisible provides sidebarVisible,
             LocalSidebarPreparation provides firstViewport,
           ) {
-            if (!wide && mobileSidebar != null) mobileSidebar() else sidebar()
+            when {
+              !wide && mobileSidebar != null -> mobileSidebar()
+              wide && rail != null -> rail()
+              else -> sidebar()
+            }
           }
         }
       }
       val pageSemantics = if (!wide && open) Modifier.clearAndSetSemantics {} else Modifier
-      Box(Modifier.fillMaxSize().padding(start = if (wide) width else 0.dp)
+      val gap = if (wide) paneGap else 0.dp
+      Box(Modifier.fillMaxSize().padding(start = if (wide) lead + width + (if (sidebarCollapsed) gap else 0.dp) else 0.dp)
+        .then(if (wide) Modifier.width(page).padding(top = gap, end = gap, bottom = gap) else Modifier)
         .graphicsLayer {
           val fraction = if (wide) 0f else motion.progress
           translationX = sign * travel * fraction
