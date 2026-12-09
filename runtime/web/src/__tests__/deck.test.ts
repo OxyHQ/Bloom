@@ -25,6 +25,14 @@ import {
 } from '../navigator';
 import { resetScrollPlaces } from '../scroll-restoration';
 
+/** The text of what is in sight: a screen the stack keeps covered, or a tab kept out of sight (`hidden`), is not. */
+const inSight = (node: Element | null | undefined): string => {
+  if (!node) return '';
+  const copy = node.cloneNode(true) as Element;
+  for (const covered of copy.querySelectorAll('[hidden]')) covered.remove();
+  return copy.textContent ?? '';
+};
+
 const table = {
   root: 'home',
   routes: { home: [], c: [{ label: 'id', type: 'String' }] },
@@ -50,9 +58,7 @@ const panel = (o: PanelOptions, content: () => never) =>
 
 const stacks = () => [...document.querySelectorAll<HTMLElement>('.bl-navigation-stack')];
 const front = (stack: number) =>
-  /^([^|]*)\|/.exec(
-    stacks()[stack]!.querySelector('.bl-navigation-screens')?.textContent ?? '',
-  )?.[1];
+  /^([^|]*)\|/.exec(inSight(stacks()[stack]!.querySelector('.bl-navigation-screens')))?.[1];
 const touch = (target: Element) =>
   target.dispatchEvent(new Event('pointerdown', { bubbles: true }));
 

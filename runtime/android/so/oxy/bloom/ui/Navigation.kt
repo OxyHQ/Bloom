@@ -73,6 +73,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
@@ -285,14 +286,16 @@ class Navigator internal constructor(
 
   /** The history as it stands: the base screen, those pushed over it, and those Back left ahead; the place is the front one. */
   fun snapshot(): NavigationHistory {
-    val shown = entries.filter { !it.leaving }
+    val live = entries.filter { !it.leaving }
     val first = if (tabs.isEmpty()) base else selected
+    // The foot's route as it shows now (another of its tabs, `@tab`), read before the list is built: inside `buildList`, `this` is the list.
+    val footShown = shown(first)
     val all = buildList {
-      add(HistoryEntry("$scopeId-0", href(this.shown(first))))
-      shown.forEach { add(HistoryEntry(keyOf(it), href(it.route))) }
+      add(HistoryEntry("$scopeId-0", href(footShown)))
+      live.forEach { add(HistoryEntry(keyOf(it), href(it.route))) }
       ahead.forEach { add(HistoryEntry(it.historyKey, href(it.route))) }
     }
-    return NavigationHistory(all, shown.size.toLong())
+    return NavigationHistory(all, live.size.toLong())
   }
 
   private fun changed() {
@@ -859,23 +862,53 @@ fun <T : Any> NavigationStack(
 
 /**
  * `TabContent(of: route) { tab in … }`: the tab in front of a tabs screen (`@tab`). The stack keeps the screen while it moves between its tabs (the
- * entry's route, or the foot's tab, changes in place), so this is composed again with the route in front, and draws [content] for it. The tab that
- * comes in fades in over the one it replaces (240ms), which stays until it is covered: a view both tabs draw alike (a profile's summary and strip at
- * the head of each tab's list, as Android's lists hold their header) does not move or dim; only what differs changes.
+ * entry's route, or the foot's tab, changes in place), so this is composed again with the route in front, and draws [content] for it. Each tab drawn
+ * stays composed, as a tab navigator keeps its tabs: another tab chosen takes it out of the layout (neither measured nor drawn, out of focus for
+ * `.onScreenFocus`), and choosing it again (its strip, Back) shows it as it was left: its state, what it read, its lists' scroll, nothing run again.
+ * The tab that comes in fades in (240ms).
  */
 @Composable
 fun <T : Any> TabContent(of: T, content: @Composable (T) -> Unit) {
   val screen = tabScreenOf(of)
-  androidx.compose.animation.AnimatedContent(
-    targetState = of,
-    contentKey = { tabKey(it) },
-    transitionSpec = {
-      androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(240)) togetherWith
-        androidx.compose.animation.ExitTransition.KeepUntilTransitionsFinished
-    },
-    label = "TabContent",
-  ) { tab ->
-    if (tabScreenOf(tab) == screen) content(tab)
+  val front = tabKey(of)
+  // The tabs drawn so far, in the order they were first shown: each keeps its place in the composition (its key).
+  val visited = remember(screen) { mutableStateListOf<T>() }
+  val at = visited.indexOfFirst { tabKey(it) == front }
+  if (at < 0) visited.add(of) else if (visited[at] != of) visited[at] = of
+  val inFront = LocalBackInFront.current
+  val routeInFront = LocalRouteInFront.current
+  val layerVisible = LocalLayerVisible.current
+  val frontNow = androidx.compose.runtime.rememberUpdatedState(front)
+  Box {
+    for (tab in visited) {
+      val key = tabKey(tab)
+      key(key) {
+        val shown = key == front
+        val fade = remember { Animatable(if (visited.size == 1) 1f else 0f) }
+        LaunchedEffect(shown) { if (shown) fade.animateTo(1f, androidx.compose.animation.core.tween(240)) else fade.snapTo(0f) }
+        val visible = remember(layerVisible) { { layerVisible() && key == frontNow.value } }
+        Box(
+          Modifier
+            .layout { measurable, constraints ->
+              // A tab out of sight takes no room and is not placed: it is kept, not drawn.
+              if (!shown) layout(0, 0) {}
+              else {
+                val placeable = measurable.measure(constraints)
+                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+              }
+            }
+            .graphicsLayer { alpha = fade.value },
+        ) {
+          CompositionLocalProvider(
+            LocalBackInFront provides (inFront && shown),
+            LocalRouteInFront provides (routeInFront && shown),
+            LocalLayerVisible provides visible,
+          ) {
+            if (tabScreenOf(tab) == screen) content(tab)
+          }
+        }
+      }
+    }
   }
 }
 

@@ -14,6 +14,14 @@ import {
   navigationTabContent,
 } from '../navigator';
 
+/** The text of what is in sight: a screen the stack keeps covered (`hidden`) is not. */
+const inSight = (node: Element | null | undefined): string => {
+  if (!node) return '';
+  const copy = node.cloneNode(true) as Element;
+  for (const covered of copy.querySelectorAll('[hidden]')) covered.remove();
+  return copy.textContent ?? '';
+};
+
 const table = {
   root: 'home',
   paths: {
@@ -57,7 +65,7 @@ const screen = (route: Route) => {
 };
 
 const settle = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
-const shown = () => document.querySelector('.bl-navigation-stack')?.textContent ?? '';
+const shown = () => inSight(document.querySelector('.bl-navigation-stack'));
 
 beforeEach(() => {
   installRoutes(table as never, {});
@@ -114,8 +122,9 @@ describe('tabs of one screen', () => {
       const ada = document.querySelector('.chrome');
       navigationAddress('/@bob');
       await settle();
-      expect(document.querySelector('.chrome')?.textContent).toBe('chrome:bob');
-      expect(document.querySelector('.chrome')).not.toBe(ada);
+      const bob = document.querySelector('.bl-navigation-screen:not([hidden]) .chrome');
+      expect(bob?.textContent).toBe('chrome:bob');
+      expect(bob).not.toBe(ada);
       expect(built.chrome).toBe(2);
 
       navigationAddress('/p/1');
@@ -123,11 +132,12 @@ describe('tabs of one screen', () => {
       expect(shown()).toContain('post:1');
       navigationBack();
       await settle(30);
-      // Back from a post: the profile is drawn again, on the tab it was left on.
+      // Back from a post: the profile the stack kept under it, on the tab it was left on, not drawn again.
       expect(location.pathname).toBe('/@bob');
       expect(shown()).toContain('chrome:bob');
       expect(shown()).toContain('tab:posts');
-      expect(built.chrome).toBe(3);
+      expect(document.querySelector('.bl-navigation-screen:not([hidden]) .chrome')).toBe(bob);
+      expect(built.chrome).toBe(2);
     } finally {
       dispose();
     }

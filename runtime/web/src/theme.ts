@@ -9,6 +9,7 @@
 // names none carries none of it. A theme on the app's root view is the page's too (its background and what
 // shows past the view), as the root's is on Android.
 import { onCleanup } from './reactive';
+import { isCovered, onCoveredChange } from './marks';
 import { markPageSettled, PAGE_THEME_KEY } from './theme-prepaint';
 import * as engine from './paint-engine.generated';
 import { domStyleParts, modeRules, scopedModes } from './paint';
@@ -398,7 +399,8 @@ function screenHost(view: HTMLElement): HTMLElement | null {
 function claimTargets(view: HTMLElement): HTMLElement[] {
   const doc = globalThis.document;
   const host = doc && screenHost(view);
-  if (!host) return [];
+  // A screen a stack keeps covered claims nothing: the colour is the screen's in front.
+  if (!host || isCovered(host)) return [];
   const panel = host.closest<HTMLElement>('.bl-deck-panel, .bl-card-panel');
   const targets = panel ? [panel] : [];
   if (!host.closest('.bl-deck-panel')) {
@@ -462,6 +464,10 @@ function watch(): void {
     for (const { view, claim } of live) retarget(view, claim);
   });
   watcher.observe(globalThis.document.documentElement, { childList: true, subtree: true });
+  // A screen covered or in front again changes no structure: its claim leaves the page, or comes back to it.
+  onCoveredChange(() => {
+    for (const { view, claim } of live) retarget(view, claim);
+  });
 }
 
 /**

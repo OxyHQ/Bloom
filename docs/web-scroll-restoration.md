@@ -15,6 +15,10 @@ The key names the scroller within its screen (two scrollers of one screen take t
 
 ## The web
 
+A stack keeps the screens under the one in front (`docs/panel-navigation.md`, "Screens kept under the one in front"): a screen shown again by Back is the same nodes,
+and its places (the document's offset and each box's, read when it was left) are written back synchronously, before the page is painted. A screen that is drawn again
+(Forward, a reload) waits for its content as below. The rest of this section is the per-scroller `restorationKey` design that came before.
+
 The document's own scroll is the browser's: `history.scrollRestoration` stays `auto`, which puts the window back on Back, Forward and reload. (The main panel's move to document scroll, in another branch, therefore needs nothing from this.) What the browser cannot know is a scroller inside the page, which is drawn again with its screen. `src/dom/scroll-restoration.ts` keeps those, by key, with the history entry the screen is drawn under:
 
 | When | What |

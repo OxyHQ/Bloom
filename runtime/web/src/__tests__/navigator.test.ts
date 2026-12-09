@@ -14,6 +14,14 @@ import {
   routePath,
 } from '../navigator';
 
+/** The text of what is in sight: a screen the stack keeps covered, or a tab kept out of sight (`hidden`), is not. */
+const inSight = (node: Element | null | undefined): string => {
+  if (!node) return '';
+  const copy = node.cloneNode(true) as Element;
+  for (const covered of copy.querySelectorAll('[hidden]')) covered.remove();
+  return copy.textContent ?? '';
+};
+
 const table = {
   root: 'home',
   routes: {
@@ -41,7 +49,7 @@ const screen = (route: { kind: string; [label: string]: unknown }) =>
   m$title(VStack(Text(`${route.kind}:${String(route.id ?? route.n ?? '')}`)), route.kind);
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-const shown = () => document.querySelector('.bl-navigation-stack')?.textContent ?? '';
+const shown = () => inSight(document.querySelector('.bl-navigation-stack'));
 
 beforeEach(() => {
   installRoutes(table, glyphs);
@@ -111,7 +119,9 @@ describe('the stack', () => {
       expect(shown()).not.toContain('home:');
       expect(navigationCanGoBack()).toBe(true);
       // A pushed screen with a title draws Back in its top toolbar, which goes back.
-      const back = document.querySelector<HTMLElement>('.bl-top-toolbar-back');
+      const back = document.querySelector<HTMLElement>(
+        '.bl-navigation-screen:not([hidden]) .bl-top-toolbar-back',
+      );
       expect(back).not.toBeNull();
       navigationReplace({ kind: 'c', id: '43' });
       await settle();
@@ -121,7 +131,9 @@ describe('the stack', () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(location.pathname).toBe('/');
       expect(shown()).toContain('home:');
-      expect(document.querySelector('.bl-top-toolbar-back')).toBeNull();
+      expect(
+        document.querySelector('.bl-navigation-screen:not([hidden]) .bl-top-toolbar-back'),
+      ).toBeNull();
     } finally {
       dispose();
     }
@@ -360,13 +372,17 @@ describe('a page opened on a deep address', () => {
       await settle();
       expect(shown()).toContain('search:');
       expect(navigationCanGoBack()).toBe(false);
-      expect(document.querySelector('.bl-top-toolbar-back')).toBeNull();
+      expect(
+        document.querySelector('.bl-navigation-screen:not([hidden]) .bl-top-toolbar-back'),
+      ).toBeNull();
       // Another screen in its place (a link that replaces): it is not the stack's root, so it has Back, though nothing is under it.
       navigationReplace({ kind: 'c', id: '9' });
       await settle();
       expect(location.pathname).toBe('/c/9');
       expect(navigationCanGoBack()).toBe(true);
-      const back = document.querySelector<HTMLElement>('.bl-top-toolbar-back');
+      const back = document.querySelector<HTMLElement>(
+        '.bl-navigation-screen:not([hidden]) .bl-top-toolbar-back',
+      );
       expect(back).not.toBeNull();
       const before = history.length;
       back!.click();
@@ -376,7 +392,9 @@ describe('a page opened on a deep address', () => {
       expect(history.length).toBe(before);
       expect(shown()).toContain('home:');
       expect(navigationCanGoBack()).toBe(false);
-      expect(document.querySelector('.bl-top-toolbar-back')).toBeNull();
+      expect(
+        document.querySelector('.bl-navigation-screen:not([hidden]) .bl-top-toolbar-back'),
+      ).toBeNull();
     } finally {
       dispose();
     }

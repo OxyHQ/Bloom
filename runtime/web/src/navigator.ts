@@ -47,6 +47,7 @@ import {
   valueCount,
 } from './route-pattern';
 import { morph } from './morph';
+import { COVERED, coveredChanged } from './marks';
 import { navigateTo } from './navigation';
 import { openURLAction } from './open-url';
 import { barTab, bareTabBar, BottomBar, FAB, type TabBadgeValue } from './bottom-bar';
@@ -56,10 +57,12 @@ import {
   $r,
   $signal,
   $v,
+  type Context,
   context,
   effect,
   type Getter,
   onCleanup,
+  root as ownerRoot,
   untrack,
   type Value,
 } from './reactive';
@@ -279,6 +282,127 @@ const navigatorKey = Object.freeze({
   defaultValue: undefined,
 }) as EnvironmentKey<Navigator | undefined>;
 
+/**
+ * `.onScreenFocus`'s question: whether the screen a view is drawn in is the one in front (a getter). A stack's screens read it from their environment, and a tab kept
+ * by `TabContent` reads its own: its screen in front and the tab shown. Outside any stack there is none, and a view is in front.
+ */
+export const screenActiveKey = Object.freeze({
+  name: 'screenActive',
+  defaultValue: undefined,
+}) as EnvironmentKey<Getter<boolean> | undefined>;
+
+/**
+ * A subtree kept alive while it is out of sight: Bloom's one retention, for a stack's screens (`navigationRoot`) and for any view that keeps a child while
+ * another is shown (a tabs screen's pages: `keepAlive`).
+ */
+export interface Kept {
+  /** Its own box (`display: contents`): out of the page's layout while it is covered. */
+  readonly box: HTMLElement;
+  /** What it drew (the node `.replacesBottomBar()` marks on a screen). */
+  readonly node: Node;
+  /** Whether it is in sight: what `.onScreenFocus` in it reads (`screenActive`). */
+  readonly active: Getter<boolean>;
+  /** What had the focus in it when it was covered: where the focus goes back to. */
+  readonly focus: Element | null;
+  /** Covers it: out of the layout, the accessibility tree and the focus order, its sound and videos paused, claiming nothing of the page; kept as it is. */
+  cover(): void;
+  /** In sight again as it was left; what was taken from it while covered (a view another child took over) goes back where it was. */
+  uncover(): void;
+  /** Ends it: every computation it made, its tasks, its observers; its box leaves the page. */
+  dispose(): void;
+}
+
+/**
+ * `keepAlive(parent, className, made, build, inside)`: keeps what `build` draws alive in a box of its own appended to `parent` (with `className`), as its own
+ * reactive root under `made` (the context its environment is read from: `context()` where the keeper is built), in sight until it is covered. Its views read
+ * `screenActive` (`.onScreenFocus`): `inside` (a getter: the screen around it is in front, when it is in one) and whether it is covered. While it is covered, a node
+ * another child of `parent` takes (a view the screen built once and hands to each tab) is noted, and given back where it was when it is uncovered. Nothing it drew
+ * is drawn again, and no `.task` in it runs again, until it is disposed. The caller decides what it keeps and when it lets go (`dispose`).
+ */
+export function keepAlive(
+  parent: HTMLElement,
+  className: string,
+  made: Context | null,
+  build: () => Node,
+  inside?: Value<boolean | undefined>,
+): Kept {
+  const box = el('div', className);
+  parent.appendChild(box);
+  const [own, setOwn] = $signal(true);
+  const active = $r(() => $v(inside) !== false && own());
+  let node: Node = null;
+  const end = ownerRoot(
+    (dispose) => {
+      node = $provide([[screenActiveKey as EnvironmentKey<unknown>, active]], build);
+      insert(box, node);
+      return dispose;
+    },
+    true,
+    made,
+  );
+  let watch: MutationObserver | undefined;
+  let taken: MutationRecord[] = [];
+  let focus: Element | null = null;
+  return {
+    box,
+    get node() {
+      return node;
+    },
+    active,
+    get focus() {
+      return focus;
+    },
+    cover() {
+      if (box.hidden) return;
+      const focused = globalThis.document?.activeElement ?? null;
+      focus = focused && box.contains(focused) ? focused : null;
+      for (const media of box.querySelectorAll<HTMLMediaElement>('video, audio'))
+        if (!media.paused) media.pause();
+      // Its fade-in is its arrival's: shown again it does not play it again.
+      box.removeAttribute('data-direction');
+      box.hidden = true;
+      box.style.display = 'none';
+      box.setAttribute('inert', '');
+      box.setAttribute(COVERED, '');
+      taken = [];
+      if (typeof MutationObserver === 'function') {
+        watch = new MutationObserver((records) => taken.push(...records));
+        watch.observe(box, { childList: true, subtree: true });
+      }
+      setOwn(false);
+      coveredChanged();
+    },
+    uncover() {
+      if (watch) {
+        taken.push(...watch.takeRecords());
+        watch.disconnect();
+        watch = undefined;
+      }
+      // What the children shown since took from it goes back where it was, the latest move first.
+      for (let at = taken.length - 1; at >= 0; at--) {
+        const { target, removedNodes, nextSibling } = taken[at]!;
+        if (!box.contains(target)) continue;
+        const next = nextSibling?.parentNode === target ? nextSibling : null;
+        for (const moved of removedNodes)
+          if (moved.isConnected && parent.contains(moved) && !box.contains(moved))
+            target.insertBefore(moved, next);
+      }
+      taken = [];
+      box.hidden = false;
+      box.style.display = '';
+      box.removeAttribute('inert');
+      box.removeAttribute(COVERED);
+      setOwn(true);
+      coveredChanged();
+    },
+    dispose() {
+      watch?.disconnect();
+      end();
+      box.remove();
+    },
+  };
+}
+
 interface Navigator extends UrlClient {
   /** The history, read where a view draws it: it draws again when the history changes. */
   readonly history: Getter<NavigationState>;
@@ -300,6 +424,8 @@ interface Navigator extends UrlClient {
   reset(route: Route): void;
   /** The screen in front is about to be left: keep where it was scrolled to (`scroll-restoration.ts`). */
   leave(): void;
+  /** A kept part of the screen in front is in sight again (a tab of it `TabContent` kept): the screen goes back to where its entry was left, at once. */
+  settle(): void;
   /** Opens `path` in a new panel when the host has a way to; false when it has none. */
   openPanel(path: string): boolean;
 }
@@ -706,15 +832,37 @@ export function navigationRoot<R>(
   effect(() => {
     latest = state();
   });
-  /** What draws an entry: the screen it is a tab of (`@tab`), else the entry itself. Two entries with one screen are drawn by one screen. */
-  const screenOf = (entry: HistoryEntry): string =>
-    tabScreenOf(routeOfEntry(entry)) ?? `entry:${entry.key}`;
+  /**
+   * The screen that draws each entry up to the one in front, in order: an entry's own; one for a run of entries that are tabs of one screen (`@tab`), kept while
+   * the stack moves between them (a replace in the run keeps it too: the run is named by where it starts); and at the foot of a stack with a tab bar, the
+   * page of that tab, one for each tab, as a tab navigator keeps each of its tabs.
+   */
+  const screensOf = ({ entries, index }: NavigationState): string[] => {
+    const ids: string[] = [];
+    let before: string | undefined;
+    for (let at = 0; at <= index && at < entries.length; at++) {
+      const route = routeOfEntry(entries[at]!);
+      const screen = tabScreenOf(route);
+      ids.push(
+        at === 0 && tabs.some((tab) => tab.route.kind === route.kind)
+          ? `foot:${route.kind}`
+          : screen === undefined
+            ? `entry:${entries[at]!.key}`
+            : screen === before
+              ? ids[at - 1]!
+              : `${screen}#${at}`,
+      );
+      before = screen;
+    }
+    return ids;
+  };
+  const screenAt = (state: NavigationState): string | undefined => screensOf(state)[state.index];
   const commit = (next: NavigationState) => {
     // Another tab of the screen in front: the screen stays (no transformation of the toolbars, whose screen is the same), and the entry is the one in front.
     const before = latest.entries[latest.index];
     const after = next.entries[next.index];
     const sameScreen =
-      before !== undefined && after !== undefined && screenOf(before) === screenOf(after);
+      before !== undefined && after !== undefined && screenAt(latest) === screenAt(next);
     // The state is the stack's at once (what the next call reads); the screen it draws changes as a transformation of the toolbars (`morph.ts`).
     latest = next;
     // A presented screen that left the stack answers its `present` with none.
@@ -745,7 +893,17 @@ export function navigationRoot<R>(
     places: options?.scroll,
     changed: options?.onScroll,
   });
+  /** The entry in front: the one whose place is kept when it is left. */
   let drawn: string | undefined;
+  /**
+   * The screens the stack holds, by `screensOf`: the one in front and each one under it, kept as they were (the same nodes, their state, what they read and where they
+   * were scrolled) and out of sight while they are covered, as a native stack keeps them; with a tab bar, each tab's page once it has been shown.
+   */
+  const kept = new Map<string, Kept>();
+  /** The screen in front, by `screensOf`. */
+  let shown: string | undefined;
+  /** The front screen's box: where its place is read from and written to. */
+  const frontBox = (): HTMLElement | null => (shown && kept.get(shown)?.box) || null;
   const addressOfFront = () => addressOf(latest.entries[latest.index]!);
 
   const navigator: Navigator = {
@@ -760,7 +918,11 @@ export function navigationRoot<R>(
       const { entries, index } = state();
       return entries.slice(0, index + 1).map(routeOfEntry);
     },
-    leave: () => places.leave(screens, drawn),
+    leave: () => places.leave(frontBox(), drawn),
+    settle: () => {
+      const box = frontBox();
+      if (box && drawn !== undefined) places.enter(box, drawn, true);
+    },
     push(route) {
       navigator.leave();
       commit(pushed(latest, entryOf(route, latest.entries)));
@@ -828,7 +990,7 @@ export function navigationRoot<R>(
     // The owner of the address may have changed (a panel became the active one): `pathname` is its screen's.
     untrack(syncPathname);
   });
-  const hide = () => places.persist(screens, drawn);
+  const hide = () => places.persist(frontBox(), drawn);
   // The page is going away (a reload, a closed tab) or hidden (a phone's browser may never say `pagehide`): the place of the screen in front is written once.
   const hidden = () => {
     if (globalThis.document?.visibilityState === 'hidden') hide();
@@ -847,6 +1009,8 @@ export function navigationRoot<R>(
     // for ever.
     if (urlOwner()) syncPathname();
     else queueMicrotask(syncPathname);
+    for (const screen of kept.values()) screen.dispose();
+    kept.clear();
   });
 
   // Whether the screen in front takes the tab bar's place (`.replacesBottomBar()`): the bar steps aside while it is.
@@ -855,60 +1019,86 @@ export function navigationRoot<R>(
     setBarReplaced(
       screen instanceof HTMLElement && screen.hasAttribute('data-replaces-bottom-bar'),
     );
-  // What changes the screen: the entry in front, or the screen it is a tab of (`@tab`: another tab of the screen in front keeps it).
-  const key = $derive(() => {
-    const { entries, index } = state();
-    return screenOf(entries[index]!);
-  });
+  const made = context();
   let placeBefore = untrack(() => state().index);
   let first = true;
-  insert(
-    screens,
-    $r(() => {
-      key();
-      return untrack(() => {
-        const { entries, index } = state();
-        const here = entries[index]!.key;
-        drawn = here;
-        const front = routeOfEntry(entries[index]!);
-        // How the screen came: forward (a push, a forward), back, or in its place; the screens fade in (`nodes.css`), and on the first one nothing moves.
-        const direction = first
-          ? 'none'
-          : index > placeBefore
-            ? 'forward'
-            : index < placeBefore
-              ? 'back'
-              : 'replace';
-        placeBefore = index;
-        screens.setAttribute('data-direction', direction);
-        const draw = () =>
-          front.kind === NOT_FOUND
-            ? notFoundScreen(String(front.path ?? ''))
-            : destination((plainRoutes() ? front.kind : front) as R);
-        // A screen with a screen under it gets Back, and so does one at the foot that is not the stack's root (`awayFromRoot`): every top toolbar drawn
-        // in it takes it, so the one that is drawn has it, whichever level of the screen's own view declared that toolbar. Every view in it reads its
-        // stack from the environment (`NavigationLink`).
-        const given: (readonly [EnvironmentKey<unknown>, Value<unknown>])[] = [
-          [navigatorKey as EnvironmentKey<unknown>, navigator],
-        ];
-        if (index > 0 || awayFromRoot({ entries, index }))
-          given.push([environmentValues.navigationBack, () => navigator.back()]);
-        const screen = $provide(given, draw);
-        replacing(screen);
-        // A redirecting case has had its screen drawn (the app's effect on it runs); now its entry is replaced, as expo-router's `Redirect` does: no new entry anywhere.
-        const sent = redirectOf(front);
-        if (sent)
-          queueMicrotask(() => {
-            if (latest.entries[latest.index]?.key === here) navigator.replace(sent);
-          });
-        // The box holds the screen in front alone: its place is read from, and written to, what it holds (the screen may only be a region until it is inserted).
-        places.enter(screens, here);
-        if (!first) arrived(host, announcer, screens);
-        first = false;
-        return screen;
+  /** Builds the screen of the entry in front, in a box of its own at the end of the stack's (the front screen is the last one built). */
+  const build = (entries: readonly HistoryEntry[], index: number, direction: string): Kept => {
+    const here = entries[index]!.key;
+    const front = routeOfEntry(entries[index]!);
+    const draw = () =>
+      front.kind === NOT_FOUND
+        ? notFoundScreen(String(front.path ?? ''))
+        : destination((plainRoutes() ? front.kind : front) as R);
+    // A screen with a screen under it gets Back, and so does one at the foot that is not the stack's root (`awayFromRoot`): every top toolbar drawn
+    // in it takes it, so the one that is drawn has it, whichever level of the screen's own view declared that toolbar. Every view in it reads its
+    // stack from the environment (`NavigationLink`), and whether its screen is the one in front (`.onScreenFocus`, `keepAlive`).
+    const given: (readonly [EnvironmentKey<unknown>, Value<unknown>])[] = [
+      [navigatorKey as EnvironmentKey<unknown>, navigator],
+    ];
+    if (index > 0 || awayFromRoot({ entries, index }))
+      given.push([environmentValues.navigationBack, () => navigator.back()]);
+    // The screen's own box is a `bl-navigation-screens` too: what the stack's rules say of the screen in the screens' box holds for it in its own. It is its
+    // own root, not the stack's computation's: it lives as long as it is in the stack, whatever is drawn over it.
+    const screen = keepAlive(screens, 'bl-navigation-screens bl-navigation-screen', made, () =>
+      $provide(given, draw),
+    );
+    // How the screen came: forward (a push, a forward), back, or in its place; it fades in (`nodes.css`), and on the first one nothing moves.
+    if (direction !== 'none') screen.box.setAttribute('data-direction', direction);
+    // A redirecting case has had its screen drawn (the app's effect on it runs); now its entry is replaced, as expo-router's `Redirect` does: no new entry anywhere.
+    const sent = redirectOf(front);
+    if (sent)
+      queueMicrotask(() => {
+        if (latest.entries[latest.index]?.key === here) navigator.replace(sent);
       });
-    }),
-  );
+    return screen;
+  };
+  /** The screens of the stack as it is now: the one in front shown (built, or uncovered as it was left), the ones under it covered, the ones that left it gone. */
+  const show = (now: NavigationState): void => {
+    const { entries, index } = now;
+    const ids = screensOf(now);
+    const id = ids[index]!;
+    drawn = entries[index]!.key;
+    // What left the stack (Back, a replace, a reset) goes with everything it drew; a tab's page stays, as the tab does.
+    const stays = new Set(ids);
+    for (const [held, screen] of kept)
+      if (!stays.has(held) && !held.startsWith('foot:')) {
+        kept.delete(held);
+        if (shown === held) shown = undefined;
+        screen.dispose();
+      }
+    // Another tab of the screen in front: the screen stays as it is (`TabContent` draws the tab).
+    if (id === shown) return;
+    const direction = first
+      ? 'none'
+      : index > placeBefore
+        ? 'forward'
+        : index < placeBefore
+          ? 'back'
+          : 'replace';
+    placeBefore = index;
+    const leaving = shown === undefined ? undefined : kept.get(shown);
+    if (leaving) leaving.cover();
+    shown = id;
+    let screen = kept.get(id);
+    if (screen) {
+      // A screen kept under the one that left is in sight again as it was left: the same nodes, nothing drawn or read again, no motion, and where it was scrolled to before
+      // the page is painted.
+      screen.uncover();
+      places.enter(screen.box, drawn, true);
+    } else {
+      screen = build(entries, index, direction);
+      kept.set(id, screen);
+      places.enter(screen.box, drawn);
+    }
+    replacing(screen.node);
+    if (!first) arrived(host, announcer, screen.box, screen.focus);
+    first = false;
+  };
+  effect(() => {
+    const now = state();
+    untrack(() => show(now));
+  });
   host.appendChild(announcer);
   host.appendChild(screens);
   // The shell may move this stack between layouts: it comes back where it was scrolled to.
@@ -931,9 +1121,14 @@ export function navigationRoot<R>(
  * control at all: the link they pressed is gone), so the next Tab starts from the new screen, not from a place that was drawn away. Focus in another panel, or in
  * a field outside the stack, stays where it is.
  */
-function arrived(host: HTMLElement, announcer: HTMLElement, screens: HTMLElement): void {
+function arrived(
+  host: HTMLElement,
+  announcer: HTMLElement,
+  box: HTMLElement,
+  left: Element | null,
+): void {
   queueMicrotask(() => {
-    const screen = screens.firstElementChild as HTMLElement | null;
+    const screen = box.firstElementChild as HTMLElement | null;
     if (!screen) return;
     const title =
       screen
@@ -942,6 +1137,11 @@ function arrived(host: HTMLElement, announcer: HTMLElement, screens: HTMLElement
     announcer.textContent = title;
     const focused = document.activeElement;
     if (focused && focused !== document.body && !host.contains(focused)) return;
+    // A kept screen gets the focus back where it was when it was covered (the link that opened the screen that left), as a native stack's does.
+    if (left instanceof HTMLElement && left.isConnected && box.contains(left)) {
+      left.focus({ preventScroll: true });
+      return;
+    }
     if (!screen.hasAttribute('tabindex')) screen.setAttribute('tabindex', '-1');
     screen.focus({ preventScroll: true });
   });

@@ -429,10 +429,13 @@ export function $effect(fn: () => (() => void) | undefined, deps?: () => readonl
 
 /**
  * `.onScreenFocus { }` and `.onScreenBlur { }`: `fn` runs each time the screen comes into focus and what it returns runs each time the screen
- * loses it (and when the screen goes). On the DOM the stack draws only its front screen, so a screen is in focus from the moment it is drawn until it is
- * replaced or covered, and while the page is visible: a hidden tab is a screen that lost focus, and coming back to it brings the focus back.
+ * loses it (and when the screen goes). A screen is in focus while it is the one in front of its stack (the stack keeps the screens under it: one covered by a
+ * push, or a tab's page while another tab is chosen, lost it, and is in focus again once it is in front), and while the page is visible: a hidden browser
+ * tab is a screen that lost focus, and coming back to it brings the focus back. The stack says whether a screen is in front (`screenActive`, `navigator.ts`).
  */
 export function $screenFocus(fn: () => (() => void) | undefined): void {
+  const given = context()?.env?.get('screenActive') as Value<boolean | undefined> | undefined;
+  const inFront = () => $v(given) !== false;
   $effect(
     () => {
       let stop: (() => void) | undefined;
@@ -450,9 +453,15 @@ export function $screenFocus(fn: () => (() => void) | undefined): void {
         cleanup?.();
       };
       const visible = () => globalThis.document?.visibilityState !== 'hidden';
-      const change = () => (visible() ? enter() : leave());
+      const change = () => (visible() && untrack(inFront) ? enter() : leave());
       globalThis.document?.addEventListener('visibilitychange', change);
-      if (visible()) enter();
+      // The screen covered, or in front again (read here: this effect runs once, and what it makes lives as long as it).
+      if (isGetter(given))
+        effect(() => {
+          given();
+          untrack(change);
+        });
+      else change();
       return () => {
         globalThis.document?.removeEventListener('visibilitychange', change);
         leave();

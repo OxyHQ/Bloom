@@ -22,6 +22,14 @@ import type { NavigationState } from '../navigation-history';
 import { $signal } from '../reactive';
 import { resetScrollPlaces } from '../scroll-restoration';
 
+/** The text of what is in sight: a screen the stack keeps covered, or a tab kept out of sight (`hidden`), is not. */
+const inSight = (node: Element | null | undefined): string => {
+  if (!node) return '';
+  const copy = node.cloneNode(true) as Element;
+  for (const covered of copy.querySelectorAll('[hidden]')) covered.remove();
+  return copy.textContent ?? '';
+};
+
 const table = {
   root: 'home',
   routes: {
@@ -62,8 +70,7 @@ const panel = (o: PanelOptions, content: () => never) =>
   );
 
 const stacks = () => [...document.querySelectorAll<HTMLElement>('.bl-navigation-stack')];
-const text = (panel: number) =>
-  stacks()[panel]!.querySelector('.bl-navigation-screens')?.textContent ?? '';
+const text = (panel: number) => inSight(stacks()[panel]!.querySelector('.bl-navigation-screens'));
 const front = (panel: number) => /^([^|]*)\|/.exec(text(panel))?.[1];
 /** The person presses inside a panel: the navigator a bare `push(…)` of a handler reaches is that panel's. */
 const touch = (panel: number) =>
@@ -201,7 +208,9 @@ describe('two panels navigate apart', () => {
       touch(1);
       navigationPush({ kind: 'c', id: '2' });
       await settle();
-      const backs = stacks().map((s) => s.querySelector<HTMLElement>('.bl-top-toolbar-back'));
+      const backs = stacks().map((s) =>
+        s.querySelector<HTMLElement>('.bl-navigation-screen:not([hidden]) .bl-top-toolbar-back'),
+      );
       expect(backs.every(Boolean)).toBe(true);
       backs[1]!.click();
       await settle();
@@ -279,9 +288,9 @@ describe('a link goes where it is drawn', () => {
       navigationPush({ kind: 'c', id: 'link' });
       await settle();
       const current = (panel: number) =>
-        [...stacks()[panel]!.querySelectorAll('a.bl-nav-link')].map((a) =>
-          a.getAttribute('aria-current'),
-        );
+        [
+          ...stacks()[panel]!.querySelectorAll('.bl-navigation-screen:not([hidden]) a.bl-nav-link'),
+        ].map((a) => a.getAttribute('aria-current'));
       expect(current(0)).toEqual(['page', null]);
       expect(current(1)).toEqual([null, null]);
     } finally {
@@ -477,7 +486,9 @@ describe('the scroll of a panel is its own', () => {
     try {
       await settle();
       const scroller = (panel: number) =>
-        stacks()[panel]!.querySelector<HTMLElement>('.bl-scroll')!;
+        stacks()[panel]!.querySelector<HTMLElement>(
+          '.bl-navigation-screen:not([hidden]) .bl-scroll',
+        )!;
       scroller(0).scrollTop = 120;
       scroller(1).scrollTop = 40;
       touch(0);
@@ -515,7 +526,8 @@ describe('a host that keeps the places of a panel (`scroll:`, `onScroll:`)', () 
     document.head.appendChild(style);
   });
   afterEach(() => style.remove());
-  const scroller = (panel: number) => stacks()[panel]!.querySelector<HTMLElement>('.bl-scroll')!;
+  const scroller = (panel: number) =>
+    stacks()[panel]!.querySelector<HTMLElement>('.bl-navigation-screen:not([hidden]) .bl-scroll')!;
 
   it('is told the place of a screen when it is left, with the others the host holds, and it is the host that is restored from', async () => {
     const told: Record<string, readonly number[]>[] = [];
@@ -612,9 +624,12 @@ describe('a screen coming in', () => {
       const live = stacks()[0]!.querySelector('[role="status"]');
       expect(live?.getAttribute('aria-live')).toBe('polite');
       expect(live?.textContent).toBe('c');
-      const screens = stacks()[0]!.querySelector('.bl-navigation-screens') as HTMLElement;
-      expect(screens.getAttribute('data-direction')).toBe('forward');
-      expect(document.activeElement).toBe(screens.firstElementChild);
+      // The screen pushed is in a box of its own, the one in sight, and it came forward.
+      const screen = stacks()[0]!.querySelector(
+        '.bl-navigation-screen:not([hidden])',
+      ) as HTMLElement;
+      expect(screen.getAttribute('data-direction')).toBe('forward');
+      expect(document.activeElement).toBe(screen.firstElementChild);
       expect(stacks()[1]!.querySelector('[role="status"]')?.textContent).toBe('');
     } finally {
       w.dispose();

@@ -19,6 +19,36 @@ Code: `navigator.ts`, `navigation-history.ts`, `navigation-url.ts` and `scroll-r
   environment, no matter which panel the person touched last). A bare `push(route)`, `replace`, `dismiss()`, `goForward()`, `go(_:)` of a handler belongs to the panel the
   person last touched or typed in, else the active panel, else the page's stack.
 
+## Screens kept under the one in front
+
+Every navigator is a native stack (Expo Router's, React Navigation's, SwiftUI's `NavigationStack`): going back returns to the screen under the one in front exactly as it
+was left, instantly.
+
+- **What is kept.** The screens of the stack up to the one in front: each is drawn once, in a box of its own (`.bl-navigation-screen`, `display: contents`, a
+  `.bl-navigation-screens` too so the stack's rules hold for it), as its own reactive root. A covered screen is `hidden`, `display: none` and `inert` (out of the layout, the
+  accessibility tree and the focus order), its videos and sounds are paused, and it claims nothing of the page around it (`data-bl-covered`: a screen's colour, a page flag such
+  as the deck's snap). Its views, `@State`, models and what it read stay; its `.task`s do not run again; its observers see it off screen (a video that plays by itself waits, a
+  list's end reads nothing more). With a tab bar, each tab's page is kept once shown, as a tab navigator keeps its tabs. On Android the stack keeps covered screens composed
+  and each tab page composed (`Navigation.kt`, `SaveableStateHolder` per entry).
+- **What goes.** A screen that leaves the stack goes with everything it drew: Back takes the front one away, a replace does not keep the screen it replaces, a reset (a tab
+  chosen) starts its tab alone. Forward to a screen Back took away draws it again (a native stack keeps no popped screen). The browser's Back and Forward (`popstate`) are the
+  same moves.
+- **Back.** The screen shown again is the same nodes; it is put where it was scrolled to (each scroller's place, by its entry, read when it was left) synchronously, before
+  the page is painted, so nothing jumps; the focus goes back to what had it (the link that opened the screen that left); no fade plays (the fade is a new screen's arrival).
+  `.onScreenFocus` runs again (it ran its blur when the screen was covered). A restoration still waiting for a screen's content ends when a newer one starts or the screen is left.
+- **The primitive: `keepAlive` (`navigator.ts`).** One retention for everything that keeps a child alive while another is shown: `keepAlive(parent, className, made,
+  build, inside?)` draws `build` once in a box of its own appended to `parent` (`display: contents`), as its own reactive root under `made` (the `context()` the keeper was
+  built in), and returns a `Kept`: `cover()` (out of the layout, the accessibility tree and the focus order, media paused, `data-bl-covered` so it claims nothing of the page),
+  `uncover()` (in sight as it was), `dispose()` (ends it and removes its box), `active` (what `.onScreenFocus` in it reads: `inside` and not covered), `focus` (what had the
+  focus when it was covered). While it is covered, a node another child of `parent` takes (a view built once outside both and handed to each, a profile's summary) is noted
+  with a `MutationObserver` and put back where it was on `uncover()`. The stack keeps each screen with it; a tabs screen's `TabContent` keeps each tab's page with it (the
+  caller decides what to keep and when to let go). On Android, `TabContent` keeps each tab composed (`Navigation.kt`).
+- **Data.** A kept screen reads nothing again, so an app's `.task(id:)` loads and its stores need no cache to survive Back. `@Query` and `@PagedQuery` (Bloom Data's
+  `QueryCache`) show a cached value at once and read again quietly only when it is stale, for a screen that is drawn again.
+
+Checks: `__tests__/stack-retention.test.ts` (node identity, no task run again, focus, a replace, media paused, page flags, tab bar pages, `keepAlive` giving back a
+shared node), `__tests__/tab-routes.test.ts`, `__tests__/scroll-restoration.test.ts`.
+
 ## The API (`.bloom`)
 
 ```swift
@@ -93,7 +123,7 @@ no address bar: the system's Back goes to the active panel's stack (the page's, 
 
 ## Pending
 
-- Exit transition of the screen that leaves (the new screen fades in; the old one is gone at once on the DOM). Android slides both.
+- Exit transition of the screen that leaves (a new screen fades in; the old one is covered at once on the DOM, and a kept screen shown again does not fade). Android slides both.
 - `dismissTo`, `setParams`, `Redirect` and a per-panel `useFocusEffect` on the DOM. SwiftUI (not started, as `NavigationLink`).
 - Android: no live announcement of the new screen's title; a modified click does not exist there.
 - `@Environment(\.pathname)` (on `claude/mention-gaps`) reads the page's path; with panels it should read the owner's: `setPathname(owner.path())` where the owner moves.
@@ -108,6 +138,8 @@ it as JSON: keys and paths, `normalizeNavigation` rules map one to one); delete 
 
 ## Resumen
 
-Cada panel tiene su propio navegador: pila, atrás, adelante, `go(n)` e historial serializable (`NavigationHistory`). Se declara con `NavigationPanel` y `NavigationStack` dentro; los
+Cada panel tiene su propio navegador: pila, atrás, adelante, `go(n)` e historial serializable (`NavigationHistory`). Es una pila nativa: las pantallas de debajo se conservan
+tapadas (los mismos nodos, sin volver a leer ni a ejecutar `.task`), y atrás las muestra tal cual, en su sitio de scroll, antes de pintar; cada pestaña de la barra también se
+conserva. La primitiva común es `keepAlive` (pantallas de la pila y páginas de `TabContent`). Se declara con `NavigationPanel` y `NavigationStack` dentro; los
 enlaces y el atrás de cada pantalla van a su panel. La URL es solo la del panel activo, que recibe el atrás y adelante del navegador (en Android, el atrás del sistema). Una app de un
 solo panel no cambia.

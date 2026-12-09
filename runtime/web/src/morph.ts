@@ -52,8 +52,8 @@ function nameToolbars(): void {
   };
   for (const bar of doc.querySelectorAll<HTMLElement>(BARS.join(','))) {
     const scope = bar.closest<HTMLElement>('.bl-navigation-stack')?.dataset.navigation;
-    // A bar outside a stack has no screen to turn into.
-    if (!scope) continue;
+    // A bar outside a stack has no screen to turn into, and one of a screen the stack keeps out of sight (covered, a tab kept) is not the bar that turns.
+    if (!scope || bar.closest('[hidden]')) continue;
     for (const control of bar.querySelectorAll<HTMLElement>(CONTROL)) {
       const key = identity(control);
       if (key) give(control, `${scope}:${key}`);

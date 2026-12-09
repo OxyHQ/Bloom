@@ -529,7 +529,9 @@ describe('Back and Forward of a stack', () => {
         )) as never,
       document.body,
     );
-  const box = () => document.querySelector('.bl-scroll') as HTMLElement;
+  // The screen in sight's: the one the stack keeps under it is out of sight (`hidden`).
+  const box = () =>
+    document.querySelector('.bl-navigation-screen:not([hidden]) .bl-scroll') as HTMLElement;
 
   it('write the screen back where it was left, in its own scroller, and the screen pushed starts at the top', async () => {
     const limit = { max: 5000 };

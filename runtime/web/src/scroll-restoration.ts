@@ -1,7 +1,9 @@
 /**
- * Scroll restoration of the stacks: Back and Forward put every scroller of a screen where the person left it. A stack draws the screen of its front entry and draws it again when the
- * entry comes back (it keeps no other screen mounted), so what a screen scrolled to is kept apart, by the entry that drew it (`key`, one entry of the history), and written back when
- * the entry is drawn again. Every kind of scroller is one place of the same list:
+ * Scroll restoration of the stacks: Back and Forward put every scroller of a screen where the person left it. A stack keeps the screens under the one in front (`navigator.ts`),
+ * out of the page's layout while they are covered, which loses where their scrollers were (the document is shared by every screen, and a box out of the layout keeps no
+ * offset), so what a screen scrolled to is kept apart, by the entry that drew it (`key`, one entry of the history), and written back the moment the screen is in sight again,
+ * before the page is painted; a screen drawn again (Forward to a screen Back took away, a reload) gets it once its content can hold it. Every kind of scroller is one place of
+ * the same list:
  *
  * - the **document** (single column: the page scrolls, `docs/dom-web-app/README.md`), always the first;
  * - each **box** that scrolls by itself (a panel's `ScrollView`, a `VirtualList` in a bounded panel or a sheet), in the order they are in the screen.
@@ -60,6 +62,8 @@ function boxesOf(screen: Element): HTMLElement[] {
     (e) =>
       !e.closest('.bl-vlist-row') &&
       !e.classList.contains('bl-scroll-area-horizontal') &&
+      // a box out of the page's layout (a tab kept out of sight, `TabContent`) is no place of the screen in sight
+      !e.closest('[hidden]') &&
       scrolls(e),
   );
 }
@@ -152,12 +156,17 @@ function write(scroller: Scroller, row: number, offset: number): boolean {
  * that are laid out), until it holds, the person takes the scroll, the screen goes, or `RESTORE_WAIT` has passed. With `steady` it is kept after it held, until the layout has been still
  * for `SETTLE`: a list reached by its row has the rows around it laid out as they come into sight, which move it.
  */
+/** The restoration each screen is following, by its screen: a newer one (a kept screen shown again) or the screen being left ends it, so two never fight. */
+const following = new WeakMap<Element, () => void>();
+
 function follow(
   screen: Element,
   attempt: () => boolean,
   steady: boolean,
   taking: EventTarget = screen,
 ): void {
+  following.get(screen)?.();
+  following.delete(screen);
   if (attempt() && !steady) return;
   let frame = 0;
   let quiet: ReturnType<typeof setTimeout> | undefined;
@@ -171,7 +180,9 @@ function follow(
   };
   const mutated = new MutationObserver(() => changed());
   const timer = setTimeout(() => stop(), RESTORE_WAIT);
+  following.set(screen, stop);
   function stop(): void {
+    if (following.get(screen) === stop) following.delete(screen);
     mutated.disconnect();
     sized?.disconnect();
     clearTimeout(timer);
@@ -231,8 +242,11 @@ function restore(screen: Element, saved: readonly number[]): void {
 export interface ScrollPlaces {
   /** Remember where what the box holds (the screen in front) was left, under `key`. */
   leave(screen: Element | null, key: string | undefined): void;
-  /** Put a screen back where it was left, once it is drawn: the rows it holds are laid out over the next frames. */
-  enter(screen: Element, key: string): void;
+  /**
+   * Put a screen back where it was left, once it is drawn: the rows it holds are laid out over the next frames. A screen that is `drawn` already (a kept screen in sight
+   * again, its rows where they were) is put back at once, before the page is painted.
+   */
+  enter(screen: Element, key: string, drawn?: boolean): void;
   /** Write the places into the history entry (the page is being hidden or reloaded). */
   persist(screen: Element | null, key: string | undefined): void;
   /** Forget the places of every entry that is not in `keys`: the entries the history still holds. */
@@ -325,6 +339,8 @@ export function scrollPlaces(scope?: string, host?: PlaceHost): ScrollPlaces {
   }
   // A screen's place is written here and told to the host: which, when it holds the places, adds it to the ones it holds (not to what another workspace left in this session).
   const save = (screen: Element, key: string) => {
+    // The person is leaving the screen: a restoration still waiting for its content is over.
+    following.get(screen)?.();
     const saved = scrollersOf(screen).flatMap((scroller) => [...read(scroller)]);
     places[key] = saved;
     host?.changed?.(host.places ? { ...(host.places() ?? {}), [key]: saved } : { ...places });
@@ -333,10 +349,19 @@ export function scrollPlaces(scope?: string, host?: PlaceHost): ScrollPlaces {
     leave(screen, key) {
       if (screen && key !== undefined) save(screen, key);
     },
-    enter(screen, key) {
+    enter(screen, key, drawn = false) {
       // The host's places, when it keeps them, are the only ones: they are what its workspace holds, whatever this session left.
       const saved = (host?.places ? (host.places() ?? {}) : places)[key];
-      requestAnimationFrame(() => restore(screen, saved ?? TOP));
+      if (drawn) restore(screen, saved ?? TOP);
+      else {
+        // Waiting for the frame is a restoration of the screen too: one that comes first (the screen shown again, or left) ends it.
+        const frame = requestAnimationFrame(() => {
+          following.delete(screen);
+          restore(screen, saved ?? TOP);
+        });
+        following.get(screen)?.();
+        following.set(screen, () => cancelAnimationFrame(frame));
+      }
     },
     persist(screen, key) {
       if (screen && key !== undefined) save(screen, key);

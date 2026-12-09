@@ -188,14 +188,40 @@ function settleRoot(): void {
   page.classList.toggle('bl-bounded', fills || bounded > 0);
 }
 
-/** A class on the page (`<html>`) while any of the elements that ask for it is there (an open drawer, a deck on the page's scroll). */
+/** The attribute of a screen a stack keeps under the one in front (`navigator.ts`): it is out of sight, and claims nothing of the page around it. */
+export const COVERED = 'data-bl-covered';
+/** Whether `e` is in a covered screen. */
+export const isCovered = (e: Element): boolean => e.closest(`[${COVERED}]`) !== null;
+
+/** What reads the page again when a screen is covered or uncovered (a screen's colour, `theme.ts`). */
+const coverListeners = new Set<() => void>();
+export function onCoveredChange(listener: () => void): void {
+  coverListeners.add(listener);
+}
+
+/** A class on the page (`<html>`) while any of the elements that ask for it is there and in sight (an open drawer, a deck on the page's scroll); one in a covered screen asks nothing. */
 const pageFlags = new Map<string, Set<Element>>();
+function settleFlag(name: string, holders: ReadonlySet<Element>): void {
+  let on = false;
+  for (const holder of holders)
+    if (!isCovered(holder)) {
+      on = true;
+      break;
+    }
+  html()?.classList.toggle(name, on);
+}
 export function pageFlag(name: string, e: Element, on: boolean): void {
   let holders = pageFlags.get(name);
   if (!holders) pageFlags.set(name, (holders = new Set()));
   if (on) holders.add(e);
   else holders.delete(e);
-  html()?.classList.toggle(name, holders.size > 0);
+  settleFlag(name, holders);
+}
+
+/** A screen was covered or is in front again: the page's flags and what else reads the page say only what the screens in sight ask. */
+export function coveredChanged(): void {
+  for (const [name, holders] of pageFlags) settleFlag(name, holders);
+  for (const listener of coverListeners) listener();
 }
 
 function flush(): void {
