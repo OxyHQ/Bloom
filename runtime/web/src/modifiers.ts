@@ -2165,6 +2165,10 @@ export const m$onSubmit = /* @__PURE__ */ ownModifier('onSubmit');
 export const m$autoFocus = /* @__PURE__ */ ownModifier('autoFocus');
 export const m$maxLength = /* @__PURE__ */ ownModifier('maxLength');
 export const m$focused = /* @__PURE__ */ ownModifier('focused');
+/** `.caret($at)`: the caret's UTF-16 offset in a text field or editor, both ways. */
+export const m$caret = /* @__PURE__ */ ownModifier('caret');
+/** `.onKeyCommand { key in … }`: ArrowUp, ArrowDown, Enter, Tab and Escape before their default; `true` takes the key. */
+export const m$onKeyCommand = /* @__PURE__ */ ownModifier('onKeyCommand');
 export const m$editable = /* @__PURE__ */ ownModifier('editable');
 export const m$onClearText = /* @__PURE__ */ ownModifier('onClearText');
 

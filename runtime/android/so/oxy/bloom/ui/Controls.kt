@@ -414,6 +414,10 @@ fun TextEditor(
   autoFocus: Boolean = false,
   // `.maxLength(n)`: no more than `n` characters are taken.
   maxLength: Long? = null,
+  // `.caret($at)`: the caret's UTF-16 offset, both ways.
+  caret: Binding<Long>? = null,
+  // `.onKeyCommand { key in … }`: a hardware ArrowUp, ArrowDown, Enter, Tab or Escape before the editor; `true` takes it.
+  onKeyCommand: ((String) -> Boolean)? = null,
 ) {
   val minRows = (rows ?: 1L).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
   val maxRows = (autoResize ?: rows ?: Int.MAX_VALUE.toLong())
@@ -434,9 +438,28 @@ fun TextEditor(
   // A background of its own (`.background(…)`, `useDefaultBackground = false`) draws no field chrome, and outside a composer's pill
   // (`LocalPlaceholderRest`) no field insets either: the bare text of a composer's body, as the DOM draws it (`data-bl-painted`).
   val bare = !useDefaultBackground && !isInvalid && LocalPlaceholderRest.current == null
+  // The text and its caret (Compose's `TextFieldValue`), the binding's text kept: an outside change of the text puts the caret at
+  // its end unless `.caret` says where.
+  var state by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(value, androidx.compose.ui.text.TextRange(value.length))) }
+  val shown = withCaret(
+    if (state.text == value) state else state.copy(text = value, selection = androidx.compose.ui.text.TextRange(value.length)),
+    caret,
+  )
+  androidx.compose.runtime.SideEffect { if (state != shown) state = shown }
   BasicTextField(
-    value = value,
-    onValueChange = { next -> text.set(maxLength?.let { next.take(it.toInt()) } ?: next) },
+    value = shown,
+    onValueChange = { next ->
+      val limit = maxLength?.toInt()
+      val capped = if (limit != null && next.text.length > limit) {
+        next.copy(
+          text = next.text.take(limit),
+          selection = androidx.compose.ui.text.TextRange(minOf(next.selection.start, limit), minOf(next.selection.end, limit)),
+        )
+      } else next
+      state = capped
+      if (capped.text != value) text.set(capped.text)
+      if (caret != null && caret.get() != capped.selection.end.toLong()) caret.set(capped.selection.end.toLong())
+    },
     enabled = enabled,
     minLines = minRows,
     maxLines = maxRows,
@@ -451,6 +474,7 @@ fun TextEditor(
         },
       )
       .focusRequester(requester)
+      .keyCommands(onKeyCommand)
       .semantics { if (name.isNotEmpty()) contentDescription = name },
     decorationBox = { input ->
       Box(if (bare) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm)) {

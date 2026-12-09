@@ -21,3 +21,13 @@ fn a_date_picker_and_a_time_field_are_the_runtimes_nodes_with_their_own_options(
         assert!(out.code.contains(expected), "{expected}\n{}", out.code);
     }
 }
+
+#[test]
+fn a_fields_caret_and_key_commands_are_the_runtimes_modifiers() {
+    let source = "public struct Box: View {\n  @State private var text = \"\"\n  @State private var at = 0\n  public var body: some View {\n    TextEditor($text, \"Post\").caret($at).onKeyCommand { key in key == \"Enter\" }\n  }\n}\n";
+    let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let out = compile(source, "Box.bloom", &options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$onKeyCommand(m$caret(TextEditor("), "{}", out.code);
+    assert!(out.code.contains("[at, setAt] as const)"), "{}", out.code);
+}

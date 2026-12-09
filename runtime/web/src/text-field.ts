@@ -24,7 +24,7 @@ import { $env, environmentValues, taker } from './environment';
 import { m$glass } from './modifiers';
 import { RiCloseLine, RiEyeLine, RiEyeOffLine, RiSearchLine } from './glyphs.generated';
 import type { BloomElement } from './nodes';
-import { $signal, $v, callback, effect, type Value } from './reactive';
+import { $signal, $v, callback, effect, onCleanup, type Value } from './reactive';
 import { TEXT_FIELD_WORDS } from './text-field.generated';
 
 /** A text binding `[get, set]`. */
@@ -32,6 +32,12 @@ export type TextBinding = readonly [Value<string | null | undefined>, (value: st
 
 /** A focus binding `[get, set]` (`.focused($isFocused)`). */
 type FocusBinding = readonly [Value<boolean>, (focused: boolean) => unknown];
+
+/** A caret binding `[get, set]` (`.caret($at)`): the caret's UTF-16 offset. */
+type CaretBinding = readonly [Value<number | null | undefined>, (at: number) => unknown];
+
+/** The keys `.onKeyCommand` is asked about before their default, without a modifier key held. */
+const KEY_COMMANDS = new Set(['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'Escape']);
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -490,6 +496,55 @@ function field(
     autoFocus: () => {
       input.autofocus = true;
       whenConnected(e, () => input.focus());
+    },
+    // `.caret($at)`: the caret's UTF-16 offset (a selection's end), written as the person types or moves it; a value set from code
+    // moves it there, after the text the same change wrote.
+    caret: (b: CaretBinding) => {
+      let last = -1;
+      const report = () => {
+        if (doc().activeElement !== input) return;
+        const at = input.selectionEnd ?? input.value.length;
+        if (at === last) return;
+        last = at;
+        void b[1](at);
+      };
+      const later = () => queueMicrotask(report);
+      for (const type of ['input', 'keyup', 'click', 'select', 'focus'])
+        e.addEventListener(type, later, true);
+      doc().addEventListener('selectionchange', report);
+      onCleanup(() => doc().removeEventListener('selectionchange', report));
+      effect(() => {
+        const want = $v(b[0]);
+        if (typeof want !== 'number' || !Number.isFinite(want)) return;
+        // After the value: the binding's text is written in this flush too.
+        queueMicrotask(() => {
+          const at = Math.min(Math.max(0, Math.round(want)), input.value.length);
+          last = at;
+          if (input.selectionStart === at && input.selectionEnd === at) return;
+          try {
+            input.setSelectionRange(at, at);
+          } catch {
+            // An input type without a selection (an email field): nothing to move.
+          }
+        });
+      });
+    },
+    // `.onKeyCommand { key in … }`: ArrowUp, ArrowDown, Enter, Tab and Escape, before their default (a list open over the field
+    // moves and chooses with them); `true` keeps the key from the field and from what is around it.
+    onKeyCommand: (handler: ((key: string) => boolean) | null | undefined) => {
+      const run = callback(handler);
+      e.addEventListener(
+        'keydown',
+        (event) => {
+          if (!run || event.target !== input || !KEY_COMMANDS.has(event.key)) return;
+          if (composing || event.isComposing || event.keyCode === 229) return;
+          if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+          if (run(event.key) !== true) return;
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        },
+        true,
+      );
     },
     focused: (b: FocusBinding) => {
       focusBinding = b;

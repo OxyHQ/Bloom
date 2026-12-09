@@ -81,6 +81,15 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
@@ -531,12 +540,46 @@ fun TextField(
   shape: FieldShape = FieldShape.rounded,
   modifier: Modifier = Modifier,
   bare: Boolean = false,
+  // `.caret($at)`: the caret's UTF-16 offset, both ways.
+  caret: Binding<Long>? = null,
+  // `.onKeyCommand { key in … }`: a hardware ArrowUp, ArrowDown, Enter, Tab or Escape before the field; `true` takes it.
+  onKeyCommand: ((String) -> Boolean)? = null,
 ) = FieldInput(
   text, label, placeholder, size, disabled, invalid, icon, trailingIcon, keyboard, inputMode,
   autocapitalize, autocorrect, contentType, submitLabel, onSubmit, autoFocus, maxLength, focused,
   editable, revealable, secure, shape = if (shape == FieldShape.pill) CircleShape else RoundedCornerShape(FIELD_RADIUS),
-  modifier = modifier, bare = bare,
+  modifier = modifier, bare = bare, caret = caret, onKeyCommand = onKeyCommand,
 )
+
+/** The keys `.onKeyCommand` is asked about, by the name the DOM gives them (`KeyboardEvent.key`); none for the rest. */
+internal fun keyCommandName(key: Key): String? = when (key) {
+  Key.DirectionUp -> "ArrowUp"
+  Key.DirectionDown -> "ArrowDown"
+  Key.Enter, Key.NumPadEnter -> "Enter"
+  Key.Tab -> "Tab"
+  Key.Escape -> "Escape"
+  else -> null
+}
+
+/** `.onKeyCommand`: a hardware list key, without a modifier key held, offered to [handler] before the field; `true` takes it. */
+internal fun Modifier.keyCommands(handler: ((String) -> Boolean)?): Modifier =
+  if (handler == null) this else onPreviewKeyEvent { event ->
+    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+    if (event.isShiftPressed || event.isAltPressed || event.isCtrlPressed || event.isMetaPressed) return@onPreviewKeyEvent false
+    val name = keyCommandName(event.key) ?: return@onPreviewKeyEvent false
+    handler(name)
+  }
+
+/**
+ * `.caret($at)`: [base] with its caret where the binding says (a selection's end is the caret), clamped to the text; [base] as it
+ * is without a binding or when it is there already.
+ */
+internal fun withCaret(base: TextFieldValue, caret: Binding<Long>?): TextFieldValue {
+  val want = caret?.get()?.toInt() ?: return base
+  if (base.selection.end == want) return base
+  val at = want.coerceIn(0, base.text.length)
+  return if (base.selection.end == at) base else base.copy(selection = TextRange(at))
+}
 
 /**
  * The text field Bloom's `TextField` shell draws, for [TextField], [SecureField] and [Search]: a
@@ -576,6 +619,8 @@ internal fun FieldInput(
   // A control inside the field before its input (`TextField`'s `leadingAddon`: a phone number's country), 2 before it, the
   // shell 4 in from its start.
   leadingAddon: (@Composable () -> Unit)? = null,
+  caret: Binding<Long>? = null,
+  onKeyCommand: ((String) -> Boolean)? = null,
 ) {
   val field = LocalFieldControl.current
   val isInvalid = invalid || field?.invalid == true
@@ -590,7 +635,10 @@ internal fun FieldInput(
   // The text and its selection, the binding's text kept (Compose's `String` field's own state).
   val value = text.get()
   var state by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
-  val shown = if (state.text == value) state else state.copy(text = value, selection = TextRange(value.length))
+  val shown = withCaret(
+    if (state.text == value) state else state.copy(text = value, selection = TextRange(value.length)),
+    caret,
+  )
   SideEffect { if (state != shown) state = shown }
   // Search's select-on-press: a press that focuses it selects its text once, after the press has
   // put the caret; a focus from code (`.autoFocus`, the ✕) selects nothing.
@@ -682,6 +730,7 @@ internal fun FieldInput(
             } else next
             state = capped
             if (capped.text != value) text.set(capped.text)
+            if (caret != null && caret.get() != capped.selection.end.toLong()) caret.set(capped.selection.end.toLong())
           },
           enabled = !isDisabled,
           readOnly = !editable,
@@ -703,6 +752,7 @@ internal fun FieldInput(
           modifier = Modifier
             .fillMaxWidth()
             .focusRequester(requester)
+            .keyCommands(onKeyCommand)
             .then(
               if (search) {
                 Modifier.pointerInput(Unit) {

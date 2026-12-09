@@ -468,6 +468,9 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "autoFocus",
     "maxLength",
     "focused",
+    // The caret's offset, both ways, and the keys an autocomplete takes first (`text-field.ts`).
+    "caret",
+    "onKeyCommand",
     "editable",
     "onClearText",
     // The display and chat nodes' own.

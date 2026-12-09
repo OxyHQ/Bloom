@@ -1931,6 +1931,8 @@
     "trailingIcon": ["value"],
     "completion": ["value"],
     "focused": ["value"],
+    "caret": ["value"],
+    "onKeyCommand": ["value"],
     "trigger": ["value"],
     "page": ["value?"],
     "sideOffset": ["space"],
@@ -3429,6 +3431,8 @@
         "trailingIcon",
         "completion",
         "focused",
+        "caret",
+        "onKeyCommand",
         "multiline",
         "editable",
         "shape"
@@ -3457,7 +3461,9 @@
         "autocapitalize",
         "autocorrect",
         "autoFocus",
-        "focused"
+        "focused",
+        "caret",
+        "onKeyCommand"
       ],
       "size": "controlSize"
     },
