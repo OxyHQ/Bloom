@@ -539,6 +539,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "onAutoplayNext",
     // Its caption tracks (`.captions([VideoCaption(url:lang:label:)])`).
     "captions",
+    // Where it starts, in seconds (`.startAt(83)`: a link to 1:23).
+    "startAt",
     // A gallery's own.
     "page",
     "pageIndicator",

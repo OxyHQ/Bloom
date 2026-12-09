@@ -657,6 +657,7 @@ fun Video(
   onAutoplayNext: (() -> Unit)? = null,
   fallback: String? = null,
   captions: List<VideoCaption>? = null,
+  startAt: Number? = null,
 ) {
   val context = LocalContext.current
   val slot = remember(player) { VideoSlot(player) }
@@ -667,6 +668,10 @@ fun Video(
   }
   // `.captions([…])`: given to the next source loaded.
   player.captions = captions.orEmpty()
+  // `.startAt(seconds)`: where it starts; another value (another timestamp opened) moves it there.
+  // A number of either kind (`.startAt(83)` is a whole number, a position read from a link a Double).
+  val start = startAt?.toDouble()
+  LaunchedEffect(player, start) { if (start != null && start > 0) player.seek(start) }
   var fullscreen by remember(player) { mutableStateOf(false) }
   slot.fit = when {
     fullscreen -> ContentFit.contain
@@ -773,6 +778,7 @@ fun Video(
   onAutoplayNext: (() -> Unit)? = null,
   fallback: String? = null,
   captions: List<VideoCaption>? = null,
+  startAt: Number? = null,
 ) {
   val player = remember(url) { VideoPlayer(url) }
   player.isMuted = muted
@@ -803,5 +809,5 @@ fun Video(
   // Covered by another screen or tab: paused (it plays again as it comes on screen).
   val inFront = LocalRouteInFront.current
   androidx.compose.runtime.LaunchedEffect(inFront) { if (!inFront) player.pause() }
-  Video(player, poster, contentFit, videoGravity, controls, nativeControls, allowsPictureInPicture, labels, onTimeUpdate, onEnded, modifier.then(watch), chapters, autoplayNext, upNext, onAutoplayNext, fallback, captions)
+  Video(player, poster, contentFit, videoGravity, controls, nativeControls, allowsPictureInPicture, labels, onTimeUpdate, onEnded, modifier.then(watch), chapters, autoplayNext, upNext, onAutoplayNext, fallback, captions, startAt)
 }

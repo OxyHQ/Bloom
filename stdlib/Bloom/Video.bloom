@@ -98,7 +98,7 @@ public final class VideoPlayer {
   /// Pauses, keeping the position.
   public func pause() { videoPause(self) }
 
-  /// Moves to `seconds` from the start.
+  /// Moves to `seconds` from the start, playing or not; before it has loaded (no decoder yet, no length), it starts there.
   public func seek(to seconds: Double) { videoSeek(self, seconds) }
 }
 

@@ -5414,6 +5414,15 @@ A video's caption tracks (`VideoCaption(url:lang:label:)`, WebVTT): offered by t
 - Signature: `.captions(value: [VideoCaption])`
 - Taken by: [video](bloom-language-nodes.mdx#video)
 
+### `startAt`
+
+Where a video starts, in seconds (`Video(url: u).startAt(83)`: a link to 1:23): applied before it loads, on the web, Android and iOS; a new value moves it there, playing or not.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.startAt(value: number)`
+- Taken by: [video](bloom-language-nodes.mdx#video)
+
 ### `poster`
 
 The image drawn until the video's first frame (Bloom's `VideoPlayer` and `Video(url)`).

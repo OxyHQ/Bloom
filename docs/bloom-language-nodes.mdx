@@ -1264,6 +1264,7 @@ Modifiers:
 - [`.paused()`](bloom-language-modifiers.mdx#paused) `(value: boolean)`
 - [`.fallback()`](bloom-language-modifiers.mdx#fallback) `(value: Child)`: What draws in its place where it cannot play (reduced motion, no player).
 - [`.captions()`](bloom-language-modifiers.mdx#captions) `(value: [VideoCaption])`: The caption tracks (`VideoCaption(url:lang:label:)`, WebVTT): the controls' captions button turns them on and off and the settings' Captions menu picks one; none shows until the reader turns one on. A `<track>` on the web (another origin's file read once as a blob), side-loaded subtitles drawn over the picture on Android; iOS keeps them (AVPlayer draws a playlist's own).
+- [`.startAt()`](bloom-language-modifiers.mdx#startat) `(value: number)`: Where it starts, in seconds (a link to 1:23, a timestamp in a description), applied before it loads; a new value moves it there, playing or not. A `VideoPlayer`'s `seek(to:)` is kept the same way when the player has no decoder or no length yet.
 - [`.decorative()`](bloom-language-modifiers.mdx#decorative) `()`: Hidden from assistive technology: its container already names it (a sticker message's press).
 
 And every universal modifier.

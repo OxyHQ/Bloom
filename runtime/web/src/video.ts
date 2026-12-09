@@ -565,6 +565,8 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   let fallback: string | null = null;
   // Whether a paging list holds this page near its front (`$warm`).
   let near = false;
+  // Where the video starts (`.startAt`), given to each player drawn that has not played yet.
+  let startAt = 0;
   // The caption tracks (`.captions`), given to each element drawn.
   let captions: readonly VideoCaption[] = [];
   /** `video`'s `<track>`s are the captions given now (none shown until the reader turns one on; the one showing kept when they stay). */
@@ -729,6 +731,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       model = next;
       videoAttach(next);
       videoFallback(next, fallback);
+      if (startAt > 0 && next.currentTime === 0 && !next.isPlaying) videoSeek(next, startAt);
       if (muted !== undefined && next.isMuted !== muted) next.$set('isMuted', muted);
       if (loops !== undefined && next.loops !== loops) next.$set('loops', loops);
       e.style.removeProperty('--bl-video-ratio');
@@ -857,6 +860,14 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
         chrome?.attach(element);
       }),
     poster: (v: Value<UrlLike>) => bind(v, setPoster),
+    // `.startAt(seconds)`: where it starts; a new value (another timestamp opened) moves it there, playing or not.
+    startAt: (v: Value<number | null | undefined>) =>
+      bind(v, (t) => {
+        const next = typeof t === 'number' && Number.isFinite(t) && t > 0 ? t : 0;
+        if (next === startAt) return;
+        startAt = next;
+        if (next > 0) videoSeek(model, next);
+      }),
     // `.captions([VideoCaption(url:lang:label:)])`: the caption tracks each element drawn is given (`giveCaptions`).
     captions: (v: Value<readonly VideoCaption[] | null | undefined>) =>
       bind(v, (list) => {

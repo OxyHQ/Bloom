@@ -463,6 +463,7 @@ public struct Video: View {
   var goNext: (() -> Void)? = nil
   var fallbackURL: String? = nil
   var captionList: [VideoCaption] = []
+  var start: Double? = nil
 
   public init(player: VideoPlayer) {
     given = player
@@ -496,12 +497,14 @@ public struct Video: View {
       if given == nil && owned == nil { owned = player }
       if let isMuted { player.isMuted = isMuted }
       if let isLooping { player.loops = isLooping }
+      if let start, start > 0, player.currentTime == 0, !player.isPlaying { player.seek(to: start) }
       if player.fallback != fallbackURL {
         player.fallback = fallbackURL
         player.failedOver = false
       }
     }
     .onChange(of: isMuted) { _, on in if let on { player.isMuted = on } }
+    .onChange(of: start) { _, t in if let t, t > 0 { player.seek(to: t) } }
     .onDisappear { if given == nil { player.pause() } }
   }
 
@@ -510,6 +513,8 @@ public struct Video: View {
   public func fallback(_ url: String?) -> Video { var v = self; v.fallbackURL = url; return v }
   /// Its side-loaded caption tracks (the DOM and Android draw them; iOS keeps them, see `VideoCaption`).
   public func captions(_ captions: [VideoCaption]) -> Video { var v = self; v.captionList = captions; return v }
+  /// Where it starts, in seconds (a link to 1:23); a new value moves it there.
+  public func startAt(_ seconds: Double?) -> Video { var v = self; v.start = seconds; return v }
   public func contentFit(_ fit: Tokens.ContentFit) -> Video { var v = self; v.fit = fit; return v }
   public func videoGravity(_ gravity: Tokens.VideoGravity) -> Video { var v = self; v.gravity = gravity; return v }
   public func controls(_ mode: Tokens.VideoControls) -> Video { var v = self; v.controlsMode = mode; return v }

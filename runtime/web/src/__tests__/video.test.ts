@@ -13,7 +13,7 @@ import {
   Observable,
   Video,
 } from '../index';
-import { m$captions, m$scrollTargetBehavior, VirtualList } from '../index';
+import { m$captions, m$scrollTargetBehavior, m$startAt, VirtualList } from '../index';
 import {
   setVideoDecoders,
   VIDEO_PAGER_DECODERS,
@@ -349,4 +349,29 @@ test('`.captions` gives each element drawn a `<track>` per caption: its language
   expect(tracks[0]?.getAttribute('src')).toBe('/subs/en.vtt');
   expect(tracks.some((t) => t.default)).toBe(false);
   dispose();
+});
+
+test('`.startAt` starts the player there before it loads, and a new value moves it (a link to 1:23, another timestamp)', async () => {
+  const [at, setAt] = $signal(83);
+  const model = new Model('https://x/a.mp4');
+  const { dispose } = mounted(() => m$startAt(Video(model), at));
+  expect(model.currentTime).toBe(83);
+  videoPlay(model);
+  await Promise.resolve();
+  // The element has no length yet: the position waits for it, and is what the player says it is.
+  expect(model.currentTime).toBe(83);
+  setAt(120);
+  await Promise.resolve();
+  expect(model.currentTime).toBe(120);
+  dispose();
+});
+
+test('`seek(to:)` before the player has a decoder or a length is kept, and is where it starts', () => {
+  const model = new Model('https://x/a.mp4');
+  videoAttach(model);
+  videoSeek(model, 42);
+  videoPlay(model);
+  expect(model.currentTime).toBe(42);
+  videoSeek(model, 7);
+  expect(model.currentTime).toBe(7);
 });
