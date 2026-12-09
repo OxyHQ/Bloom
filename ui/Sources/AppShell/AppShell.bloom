@@ -182,6 +182,21 @@ public struct AppShell: View {
       Card { view.grow() }.pinned(false).clipped().elevation(.none).frame(width: contextWidth).hidden().when(.lg) { v in v.hidden(false) }
     } else if presentation == .framed && contextFramed {
       Card { view }.pinned().elevation(.none).frame(width: contextWidth).sticky().alignSelf(.top).hidden().when(.lg) { v in v.hidden(false) }
+    } else if !bounded() {
+      // In the document the context column is a column of the page's flow, never a scroller of its own: as tall as what it holds, held at the
+      // window's top as the page scrolls (sticky), and, taller than the window, carried by the page until its foot shows and held there (the
+      // runtime's sticky lifts it by what it overflows; the old kit's aside: `top: min(gutter, viewportHeight - asideHeight - gutter)`).
+      // Beside framed panels it keeps the gutter above and below, as they do. The wheel over it scrolls the page.
+      VStack(spacing: .none) {
+        VStack(spacing: .none) { view }.padding(.vertical, presentation == .framed ? gutter : .none)
+      }
+        .frame(width: contextWidth)
+        .shrink(.never)
+        .sticky()
+        .alignSelf(.top)
+        .id("app-shell-context-column")
+        .hidden()
+        .when(.lg) { v in v.hidden(false) }
     } else {
       column(view, contextWidth)
     }
@@ -233,12 +248,15 @@ public struct AppShell: View {
     } else if sidebar == none && context == none {
       VStack(spacing: .none) { screen.grow() }.frame(width: .full).grow()
     } else if style == .centered {
+      // Framed, the row keeps the gutter after its last column, from the window's end (the old kit's `outerEnd`): the sidebar, the panels and
+      // that gutter are the centred group.
       HStack(spacing: gap) {
         if viewport.wide, let sidebar { column(sidebar, navWidth) }
         panel(screen)
         if let context { aside(context) }
       }
-      .frame(maxWidth: navWidth + mainWidth + contextWidth + 16.0)
+      .padding(.trailing, presentation == .framed ? gutter : .none)
+      .frame(maxWidth: navWidth + mainWidth + contextWidth + (presentation == .framed ? compactGutter : 16.0))
       .alignSelf(.center)
       .grow()
     } else {

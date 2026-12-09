@@ -638,9 +638,46 @@ export function m$sticky(node: Node, edge: Value<string | null | undefined> = 't
     const value = $v(edge) ?? 'top';
     if (value === 'top' || value === 'bottom') e.setAttribute('data-sticky', value);
     else e.removeAttribute('data-sticky');
+    if (value === 'top') onCleanup(holdTallFoot(e));
     onCleanup(() => e.removeAttribute('data-sticky'));
   });
   return e;
+}
+
+/** The scroller a sticky view is held in: its nearest ancestor that scrolls vertically, else the window. */
+function stickyRoom(e: HTMLElement): number {
+  for (let p = e.parentElement; p; p = p.parentElement) {
+    const overflow = getComputedStyle(p).overflowY;
+    if ((overflow === 'auto' || overflow === 'scroll' || overflow === 'overlay') && p !== document.body)
+      return p.clientHeight;
+  }
+  return globalThis.innerHeight ?? 0;
+}
+
+/**
+ * A view held at the top that is taller than the room under its edge (a shell's side column longer than the window) would hide
+ * its foot for good. It is held so its foot shows instead: its top at the edge, lifted by what it overflows (the old kit's sticky
+ * aside: `top: min(gutter, viewportHeight - asideHeight - gutter)`), followed as it and the window change size. A view that fits
+ * keeps the stylesheet's edge. Answers the cleanup.
+ */
+function holdTallFoot(e: HTMLElement): () => void {
+  if (typeof ResizeObserver === 'undefined') return () => {};
+  const place = () => {
+    const style = getComputedStyle(e);
+    const edgeTop =
+      parseFloat(style.getPropertyValue('--bl-chrome-top') || style.getPropertyValue('--bl-frame-top') || '0') || 0;
+    const lift = Math.min(0, stickyRoom(e) - edgeTop - e.offsetHeight);
+    if (lift < 0) e.style.top = `calc(var(--bl-chrome-top, var(--bl-frame-top, 0px)) + ${lift}px)`;
+    else e.style.removeProperty('top');
+  };
+  const observer = new ResizeObserver(place);
+  observer.observe(e);
+  globalThis.addEventListener?.('resize', place);
+  return () => {
+    observer.disconnect();
+    globalThis.removeEventListener?.('resize', place);
+    e.style.removeProperty('top');
+  };
 }
 
 /**
@@ -1985,6 +2022,9 @@ export const m$controls = /* @__PURE__ */ ownModifier('controls');
 export const m$nativeControls = /* @__PURE__ */ ownModifier('nativeControls');
 export const m$allowsPictureInPicture = /* @__PURE__ */ ownModifier('allowsPictureInPicture');
 export const m$poster = /* @__PURE__ */ ownModifier('poster');
+/** `.onTimeUpdate { seconds in … }`: the video's position as it plays; `.onEnded { … }`: it played to its end. */
+export const m$onTimeUpdate = /* @__PURE__ */ ownModifier('onTimeUpdate');
+export const m$onEnded = /* @__PURE__ */ ownModifier('onEnded');
 // A gallery's own (`gallery.ts`): the page it shows, its indicator and its pictures' corner.
 export const m$page = /* @__PURE__ */ ownModifier('page');
 export const m$pageIndicator = /* @__PURE__ */ ownModifier('pageIndicator');
