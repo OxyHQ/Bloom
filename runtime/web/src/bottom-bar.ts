@@ -18,12 +18,39 @@ const ROW_PAD = 4;
 function foldOnScroll(fold: (on: boolean) => void): () => void {
   if (typeof document === 'undefined') return () => {};
   const last = new WeakMap<object, number>();
+  // A scroller's height, as the browser last laid it out: read once when it first scrolls, then kept by an observer (after a layout, when reading it costs
+  // nothing), never during a scroll, when the style may be stale and a read would lay the page out again. A scroller taken out of the page is let go.
+  const heights = new WeakMap<Element, number>();
+  const sized =
+    typeof ResizeObserver === 'function'
+      ? new ResizeObserver((entries) => {
+          for (const entry of entries) {
+            const box = entry.target as HTMLElement;
+            if (box.isConnected) heights.set(box, box.clientHeight);
+            else {
+              heights.delete(box);
+              sized?.unobserve(box);
+            }
+          }
+        })
+      : undefined;
+  const heightOf = (box: HTMLElement): number => {
+    let height = heights.get(box);
+    if (height === undefined) {
+      height = box.clientHeight;
+      if (sized) {
+        heights.set(box, height);
+        sized.observe(box);
+      }
+    }
+    return height;
+  };
   const onScroll = (event: Event) => {
     const target = event.target;
     const scroller =
       target === document || target === document.documentElement || target === document.body
         ? (document.scrollingElement ?? document.documentElement)
-        : target instanceof HTMLElement && target.clientHeight >= innerHeight * 0.5
+        : target instanceof HTMLElement && heightOf(target) >= innerHeight * 0.5
           ? target
           : null;
     if (!scroller) return;
@@ -35,7 +62,10 @@ function foldOnScroll(fold: (on: boolean) => void): () => void {
     else if (before - y > DIRECTION_THRESHOLD) fold(false);
   };
   document.addEventListener('scroll', onScroll, { capture: true, passive: true });
-  return () => document.removeEventListener('scroll', onScroll, { capture: true });
+  return () => {
+    document.removeEventListener('scroll', onScroll, { capture: true });
+    sized?.disconnect();
+  };
 }
 
 /** The tabs a bare bar is shown in hold their room for it (`nodes.css`'s `--bl-tab-bar`): the bar says so to them, as it changes. */
