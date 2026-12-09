@@ -288,7 +288,7 @@ class Navigator internal constructor(
     val shown = entries.filter { !it.leaving }
     val first = if (tabs.isEmpty()) base else selected
     val all = buildList {
-      add(HistoryEntry("$scopeId-0", href(first)))
+      add(HistoryEntry("$scopeId-0", href(this.shown(first))))
       shown.forEach { add(HistoryEntry(keyOf(it), href(it.route))) }
       ahead.forEach { add(HistoryEntry(it.historyKey, href(it.route))) }
     }
