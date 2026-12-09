@@ -221,7 +221,11 @@
   overflow: clip;
   overflow-clip-margin: 1px;
 }
-.bl-grouped > .bl-item + .bl-item {
+/* Every row after the first, whatever view it is (`renderRows`: the 2 of the parent's fill before each row but the first, a custom view's
+   as an item's); a Group's rows are the section's own rows. */
+.bl-grouped > :not(.bl-group-contents):not(:first-child),
+.bl-grouped > .bl-group-contents:not(:first-child) > :first-child,
+.bl-grouped > .bl-group-contents > * + * {
   --bl-item-separator: var(--bl-grouped-gap);
   border-top: var(--bl-item-separator) solid var(--bl-under);
 }
@@ -5927,6 +5931,12 @@ html.bl-root-chat > body {
   --bl-btn-h: transparent;
   --bl-btn-a: transparent;
   text-underline-offset: 3px;
+}
+/* Under a finger a link keeps the 44 target every button has (`touchTargetStyle`: `minHeight` 44), its label centred in it. */
+@media (pointer: coarse) {
+  :root .bl-button.bl-button.bl-button-link {
+    min-height: 44px;
+  }
 }
 :root .bl-button.bl-button-link:hover:not(:disabled, [aria-disabled="true"]) {
   text-decoration: underline;
