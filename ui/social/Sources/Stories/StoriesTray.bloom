@@ -1,0 +1,176 @@
+// The tray: a row of avatars in their story rings, the reader's own "Your story" first, that scrolls sideways. A press opens the
+// viewer full screen, unfolding from the avatar pressed (the presentation's matched geometry), and closing folds it back into the
+// avatar of the person it closed on. While the people load the tray is its skeleton: rings and names as grey shapes.
+
+/// A tile's width: the ring and its name under it, 74.
+public let STORY_TILE = 74.0
+/// The skeleton's name bar: 48 by 10.
+let STORY_SKELETON_NAME_WIDTH = 48.0
+let STORY_SKELETON_NAME_HEIGHT = 10.0
+/// The tiles the skeleton draws.
+let STORY_SKELETON_TILES = 6
+
+/// The tray, with the viewer it opens.
+///
+///     StoriesTray(users: following, own: me, onAdd: { compose() }, onSeen: { user, item in markSeen(user, item) })
+public struct StoriesTray: View {
+  public let users: [StoryUser]
+  /// The reader's own: first, as "Your story". Its press opens their stories when they have some; on Android and iOS it carries the
+  /// "+" and, with none, asks for one (`onAdd`). The web never makes a story (`STORY_CREATION`): no "+", and a press with none does
+  /// nothing.
+  public var own: StoryUser? = none
+  /// While the people load: the skeleton.
+  public var loading: Bool = false
+  public var colors: StoryRingColors = STORY_RING_WARM
+  public var closeFriendsColors: StoryRingColors = STORY_RING_CLOSE_FRIENDS
+  public var menu: [StoryMenuAction] = []
+  public var reactions: [String] = STORY_REACTIONS
+  /// Make a story (Android and iOS only, `STORY_CREATION`): the reader's own tile pressed with no story yet. Never called on the web.
+  public var onAdd: (() -> Void)? = none
+  public var onSeen: ((String, String) -> Void)? = none
+  public var onReply: ((String, String, String) -> Void)? = none
+  public var onReact: ((String, String, String) -> Void)? = none
+  public var onLike: ((String, String) -> Void)? = none
+  public var onShare: ((String, String) -> Void)? = none
+  public var onMenu: ((String, String, String) -> Void)? = none
+  public var onViewers: ((String, String) -> Void)? = none
+  public var onOverlay: ((String, String, String) -> Void)? = none
+  public var onClose: (() -> Void)? = none
+
+  @Namespace private var scope
+  @State private var open: Bool = false
+  /// The person the viewer shows (where it unfolds from and folds back into).
+  @State private var front: String = ""
+
+  /// Everyone the viewer turns through: the reader's own first when they have stories.
+  func everyone() -> [StoryUser] {
+    var all: [StoryUser] = []
+    if let mine = own, !mine.items.isEmpty { all.append(mine) }
+    for user in users { if !user.items.isEmpty { all.append(user) } }
+    return all
+  }
+
+  func show(_ id: String) {
+    front = id
+    open = true
+  }
+
+  func close() {
+    open = false
+    onClose?.()
+  }
+
+  /// A press of a person's tile: the reader's own with no story adds one, anyone else's opens the viewer at them.
+  func press(_ user: StoryUser) {
+    if (user.isOwn || user.id == own?.id) && user.items.isEmpty {
+      if STORY_CREATION { onAdd?.() }
+    } else {
+      show(user.id)
+    }
+  }
+
+  /// One person in the tray: their ring (the viewer's glass source) and their name under it, muted once all is seen.
+  func tile(_ user: StoryUser, name: String, adds: Bool) -> View {
+    let ring = storyRing(user)
+    VStack(alignment: .center, spacing: .xs) {
+      StoryAvatar(
+        name: user.name,
+        image: user.avatar,
+        ring: ring,
+        live: user.live,
+        adds: adds,
+        colors: colors,
+        closeFriendsColors: closeFriendsColors,
+      )
+      .glassID(user.id, scope)
+      Text(name)
+      .font(.xs)
+      .foregroundStyle(ring == .seen ? .muted : .foreground)
+      .lineLimit(1)
+      .textAlign(.center)
+      .frame(width: STORY_TILE)
+    }
+    .frame(width: STORY_TILE)
+    .role(.button)
+    .label(
+      user.isOwn ? name : ring == .unseen || ring == .closeFriends ? String(
+        localized: "stories.unseenLabel",
+        args: ["name": name],
+        defaultValue: "{name}'s story, not seen",
+      ) : String(
+        localized: "stories.tileLabel",
+        args: ["name": name],
+        defaultValue: "{name}'s story",
+      ),
+    )
+    .onPress { press(user) }
+  }
+
+  public var body: some View {
+    ScrollArea {
+      HStack(alignment: .top, spacing: .sm) {
+        if loading {
+          for index in 0..<STORY_SKELETON_TILES { StoryTileSkeleton().id("skeleton-\(index)") }
+        } else {
+          if let mine = own {
+            tile(
+              mine,
+              name: String(localized: "stories.yours", defaultValue: "Your story"),
+              adds: STORY_CREATION,
+            )
+            .id(mine.id)
+          }
+          for user in users { tile(user, name: user.name, adds: false).id(user.id) }
+        }
+      }
+      .padding(.horizontal, .md)
+      .padding(.vertical, .sm)
+    }
+    .axis(.horizontal)
+    .scrollbar(.never)
+    .alignSelf(.stretch)
+    .label(String(localized: "stories.tray", defaultValue: "Stories"))
+    .sheet(
+      open,
+      {
+        BottomSheet(
+          StoryViewer(
+            users: everyone(),
+            start: front,
+            menu: menu,
+            reactions: reactions,
+            onClose: { close() },
+            onSeen: onSeen,
+            onReply: onReply,
+            onReact: onReact,
+            onLike: onLike,
+            onShare: onShare,
+            onMenu: onMenu,
+            onViewers: onViewers,
+            onOverlay: onOverlay,
+            onUserChange: { id in front = id },
+          ),
+        )
+        .sizing(.fullScreen)
+        .scrollable(false)
+        .glassID(front, scope)
+        .glassTransition(.matchedGeometry)
+        .label(String(localized: "stories.viewer", defaultValue: "Stories"))
+      },
+      { onDismiss: { close() } },
+    )
+  }
+}
+
+/// A tile while the tray loads: a grey ring and a grey name.
+struct StoryTileSkeleton: View {
+  var body: some View {
+    let box = storyRingBox(STORY_AVATAR)
+    VStack(alignment: .center, spacing: .xs) {
+      Skeleton("circle").frame(width: box, height: box)
+      Skeleton("box").frame(width: STORY_SKELETON_NAME_WIDTH, height: STORY_SKELETON_NAME_HEIGHT)
+    }
+    .frame(width: STORY_TILE)
+    .accessibilityHidden(true)
+  }
+}

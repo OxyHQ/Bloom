@@ -1,0 +1,5 @@
+// The web views stories, replies and reacts, and never makes one: the reader's own tile has no "+" and, with no story, its press does
+// nothing (`StoryCreation.bloom` is the native hosts', where a story is made in the app's camera and editor).
+
+/// The reader's own tile offers to make a story (its "+", and `onAdd` on a press with none): never on the web.
+public let STORY_CREATION = false

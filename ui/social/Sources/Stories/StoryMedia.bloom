@@ -1,0 +1,178 @@
+// An item's picture, video or words, filling the card, and its overlays. A picture or a video that is not the card's shape is
+// drawn whole over a blurred copy of itself (`fit: .contain`), or fills the card cropped (`.cover`). The next item is drawn under
+// the current one, unseen, so it has loaded when its turn comes.
+
+/// The blur of the copy behind a picture drawn whole: 40.
+let STORY_BACKDROP_BLUR = 40.0
+
+/// The item in front, with the next one loading under it.
+struct StoryMedia: View {
+  let item: StoryItem
+  /// The person's next item, loaded under this one; none on their last.
+  let next: StoryItem?
+  /// The card is in front and not paused: a video plays.
+  let playing: Bool
+  let muted: Bool
+  /// A video played to its end.
+  let onEnded: () -> Void
+  /// A video's length in milliseconds once known, and whether it is playing.
+  let onVideo: (Double, Bool) -> Void
+
+  var body: some View {
+    ZStack {
+      if let after = next, after.kind == .image {
+        Image(after.url)
+        .contentFit(.cover)
+        .frame(width: .full, height: .full)
+        .opacity(.transparent)
+        .accessibilityHidden(true)
+      }
+      if item.kind == .text {
+        StoryText(item: item)
+      } else if item.kind == .video {
+        if let url = URL.parse(item.url) {
+          StoryVideo(
+            url: url,
+            item: item,
+            playing: playing,
+            muted: muted,
+            onEnded: onEnded,
+            onVideo: onVideo,
+          )
+        }
+      } else {
+        StoryPhoto(item: item)
+      }
+    }
+    .frame(width: .full, height: .full)
+    .clipped()
+  }
+}
+
+/// A picture: filling the card, or whole over its blurred copy.
+struct StoryPhoto: View {
+  let item: StoryItem
+
+  var body: some View {
+    let label = item.alt ?? ""
+    ZStack {
+      if item.fit == .contain {
+        Image(item.url)
+        .contentFit(.cover)
+        .frame(width: .full, height: .full)
+        .blur(STORY_BACKDROP_BLUR)
+        .scale(.swell)
+        .opacity("60")
+        .accessibilityHidden(true)
+        Image(item.url).contentFit(.contain).frame(width: .full, height: .full).label(label)
+      } else {
+        Image(item.url).contentFit(.cover).frame(width: .full, height: .full).label(label)
+      }
+    }
+    .frame(width: .full, height: .full)
+  }
+}
+
+/// Words on a colour, centred.
+struct StoryText: View {
+  let item: StoryItem
+
+  var body: some View {
+    ZStack {
+      Text(item.text ?? "")
+      .font("28")
+      .weight(.bold)
+      .foregroundStyle(.white)
+      .textAlign(.center)
+      .padding(.all, .xxl)
+    }
+    .frame(width: .full, height: .full)
+    .background(item.background ?? .vivid)
+  }
+}
+
+/// A video, without controls, playing while the card is in front and not paused; its end steps on.
+struct StoryVideo: View {
+  let url: URL
+  let item: StoryItem
+  let playing: Bool
+  let muted: Bool
+  let onEnded: () -> Void
+  let onVideo: (Double, Bool) -> Void
+
+  @State private var player = VideoPlayer(url: url)
+
+  func sync(_ on: Bool) { if on { player.play() } else { player.pause() } }
+
+  var body: some View {
+    Video(player: player)
+    .poster(item.poster.flatMap { URL.parse($0) })
+    .videoGravity(item.fit == .contain ? .fit : .fill)
+    .frame(width: .full, height: .full)
+    .label(item.alt ?? "")
+    .onEnded { onEnded() }
+    .onChange(of: playing) { _, on in sync(on) }
+    .onChange(of: muted) { _, quiet in player.isMuted = quiet }
+    .onChange(of: player.duration) { _, seconds in onVideo(seconds * 1000.0, player.isPlaying) }
+    .onChange(of: player.isPlaying) { _, now in onVideo(player.duration * 1000.0, now) }
+    .onAppear {
+      player.isMuted = muted
+      player.loops = false
+      sync(playing)
+    }
+    .onDisappear { player.pause() }
+  }
+}
+
+/// An overlay: words, a sticker, or a link or a mention (which take a press).
+struct StoryOverlayView: View {
+  let overlay: StoryOverlay
+  let onPress: () -> Void
+
+  var body: some View {
+    let words = overlay.text ?? ""
+    if overlay.kind == .link {
+      HStack(alignment: .center, spacing: .xs) {
+        Icon(.link).size(.md).foregroundStyle(.info)
+        Text(words).font(.sm).weight(.semibold).foregroundStyle(.info).lineLimit(1)
+      }
+      .padding(.horizontal, .md)
+      .padding(.vertical, .sm)
+      .background(.white)
+      .corner(.md)
+      .rotation(overlay.rotation)
+      .label(overlay.label ?? words)
+      .role(.link)
+      .onPress { onPress() }
+    } else if overlay.kind == .mention {
+      Text(words)
+      .font(.md)
+      .weight(.bold)
+      .foregroundStyle(.white)
+      .padding(.horizontal, .sm)
+      .padding(.vertical, .xs)
+      .background(.black.opacity(0.45))
+      .corner(.sm)
+      .rotation(overlay.rotation)
+      .label(overlay.label ?? words)
+      .role(.link)
+      .onPress { onPress() }
+    } else if overlay.kind == .sticker {
+      Image(overlay.image ?? "")
+      .contentFit(.contain)
+      .frame(width: STORY_STICKER, height: STORY_STICKER)
+      .rotation(overlay.rotation)
+      .label(overlay.label ?? "")
+      .allowsHitTesting(false)
+    } else {
+      Text(words)
+      .font("24")
+      .weight(.bold)
+      .foregroundStyle(.white)
+      .textShadow("0 1px 3px rgb(0 0 0 / 0.8)")
+      .textAlign(.center)
+      .rotation(overlay.rotation)
+      .allowsHitTesting(false)
+    }
+  }
+}

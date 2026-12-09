@@ -1,0 +1,221 @@
+// Stories' data, as an app hands it over, and the rules the tray and the viewer follow, as plain functions (tested on their own).
+//
+// The component reads nothing from the network: the app passes `[StoryUser]`, each with its items, and hears back through the
+// viewer's callbacks (an item seen, a reply, a reaction, a menu action, the viewer closed). Times are the item's own (`createdAt`),
+// read against the clock when drawn.
+
+/// What an item shows.
+public enum StoryKind: String {
+  /// A picture, five seconds unless it says otherwise.
+  case image
+  /// A video, as long as it plays.
+  case video
+  /// Words on a colour.
+  case text
+}
+
+/// How a picture or a video meets the story's 9:16 frame.
+public enum StoryFit: String {
+  /// It fills the frame, cropped.
+  case cover
+  /// It is drawn whole, over a blurred copy of itself that fills the frame.
+  case contain
+}
+
+/// What an overlay is: words, a picture (a sticker), a link or a person named on the story.
+public enum StoryOverlayKind: String {
+  case text
+  case sticker
+  case link
+  case mention
+}
+
+/// A layer over an item (a sticker, a link, a mention, words), placed by a fraction of the story's frame: `x` 0 at the leading
+/// edge to 1 at the trailing, `y` 0 at the top to 1 at the bottom; the layer's own point at the same fractions meets it, so a
+/// layer never leaves the frame.
+public struct StoryOverlay: Identifiable, Equatable {
+  public let id: String
+  public var kind: StoryOverlayKind = .text
+  public var x: Double = 0.5
+  public var y: Double = 0.5
+  /// The words drawn (a text, a link's or a mention's label).
+  public var text: String? = none
+  /// A sticker's picture.
+  public var image: String? = none
+  /// Where a link or a mention leads: pressing it calls the viewer's `onOverlay`.
+  public var url: String? = none
+  /// Its turn, in degrees.
+  public var rotation: Double = 0.0
+  /// What a screen reader says for it (the words, when none).
+  public var label: String? = none
+}
+
+/// One story of a person: a picture, a video or words on a colour, with its overlays.
+public struct StoryItem: Identifiable, Equatable {
+  public let id: String
+  public var kind: StoryKind = .image
+  /// The picture's or the video's address (none for words).
+  public var url: String = ""
+  /// A video's still, shown until it plays.
+  public var poster: String? = none
+  /// How long it shows, in seconds: a picture's or a text's five unless it says, a video's own length unless it says.
+  public var duration: Double? = none
+  /// When it was posted, in seconds since 1970: "2h" in the author's row.
+  public var createdAt: Double? = none
+  /// Whether the reader has seen it (the app's record; the viewer reports each one it shows through `onSeen`).
+  public var seen: Bool = false
+  public var overlays: [StoryOverlay] = []
+  /// A text story's words.
+  public var text: String? = none
+  /// A text story's colour, behind its words (the theme's vivid colour when none).
+  public var background: Color? = none
+  /// How a picture or a video meets the frame.
+  public var fit: StoryFit = .cover
+  /// What a screen reader says for the picture or the video.
+  public var alt: String? = none
+}
+
+/// A person and their stories, in the order they posted them.
+public struct StoryUser: Identifiable, Equatable {
+  public let id: String
+  public let name: String
+  public var avatar: String? = none
+  public var items: [StoryItem] = []
+  /// Shared with the reader's close friends: the green ring.
+  public var closeFriends: Bool = false
+  /// Live now: the "LIVE" badge under the ring.
+  public var live: Bool = false
+  /// The reader's own: "Your story" in the tray with its "+", and "Seen by" in the viewer in place of the reply field.
+  public var isOwn: Bool = false
+  /// How many people have seen the reader's own story.
+  public var viewers: Int = 0
+}
+
+/// An action of the viewer's "…" menu: the app's (Report, Mute, Delete…), heard back through `onMenu`.
+public struct StoryMenuAction: Identifiable, Equatable {
+  public let id: String
+  public let label: String
+  public var destructive: Bool = false
+}
+
+/// Where the viewer is: a person (by their place in the list) and one of their items.
+public struct StoryPosition: Equatable {
+  public let user: Int
+  public let item: Int
+}
+
+/// The ring round a person's avatar.
+public enum StoryRing {
+  /// No stories: the avatar alone.
+  case bare
+  /// Something unseen: the colourful gradient.
+  case unseen
+  /// Everything seen: a thin grey ring.
+  case seen
+  /// Something unseen shared with close friends: the green gradient.
+  case closeFriends
+}
+
+/// A picture's or a text's time on screen when it names none: 5 s.
+public let STORY_DEFAULT_SECONDS = 5.0
+
+/// How long `item` shows, in milliseconds; 0 for a video that names none, whose length is the video's own once it is known.
+public func storyDurationMS(_ item: StoryItem) -> Double {
+  if let seconds = item.duration, seconds > 0.0 { return seconds * 1000.0 }
+  return item.kind == .video ? 0.0 : STORY_DEFAULT_SECONDS * 1000.0
+}
+
+/// Whether every one of `user`'s items has been seen.
+public func storyAllSeen(_ user: StoryUser) -> Bool {
+  for item in user.items { if !item.seen { return false } }
+  return true
+}
+
+/// The first item of `user` not seen yet, else the first: where their stories open.
+public func storyFirstUnseen(_ user: StoryUser) -> Int {
+  var index = 0
+  for item in user.items {
+    if !item.seen { return index }
+    index += 1
+  }
+  return 0
+}
+
+/// The ring `user`'s avatar takes in the tray.
+public func storyRing(_ user: StoryUser) -> StoryRing {
+  if user.items.isEmpty { return .bare }
+  if storyAllSeen(user) { return .seen }
+  return user.closeFriends ? .closeFriends : .unseen
+}
+
+/// Where the viewer opens for the person `userID` (their first unseen item); the first person when `userID` names none.
+public func storyStart(_ users: [StoryUser], userID: String?) -> StoryPosition {
+  var index = 0
+  for user in users {
+    if user.id == userID { return StoryPosition(user: index, item: storyFirstUnseen(user)) }
+    index += 1
+  }
+  return StoryPosition(user: 0, item: users.isEmpty ? 0 : storyFirstUnseen(users[0]))
+}
+
+/// The person after `at`'s with stories, at their first unseen item; none past the last (the viewer closes).
+public func storyNextUser(_ users: [StoryUser], _ at: StoryPosition) -> StoryPosition? {
+  var index = at.user + 1
+  while index < users.count {
+    if !users[index].items.isEmpty {
+      return StoryPosition(user: index, item: storyFirstUnseen(users[index]))
+    }
+    index += 1
+  }
+  return none
+}
+
+/// The person before `at`'s with stories, at their first unseen item; none before the first.
+public func storyPreviousUser(_ users: [StoryUser], _ at: StoryPosition) -> StoryPosition? {
+  var index = at.user - 1
+  while index >= 0 {
+    if !users[index].items.isEmpty {
+      return StoryPosition(user: index, item: storyFirstUnseen(users[index]))
+    }
+    index -= 1
+  }
+  return none
+}
+
+/// A tap on the trailing side, or an item's end: the person's next item, else the next person's first unseen; none past the
+/// last item of the last person (the viewer closes).
+public func storyNext(_ users: [StoryUser], _ at: StoryPosition) -> StoryPosition? {
+  if at.user < 0 || at.user >= users.count { return none }
+  if at.item + 1 < users[at.user].items.count {
+    return StoryPosition(user: at.user, item: at.item + 1)
+  }
+  return storyNextUser(users, at)
+}
+
+/// A tap on the leading side: the person's previous item, else the previous person's last; the first item of the first person
+/// stays where it is (it starts again).
+public func storyPrevious(_ users: [StoryUser], _ at: StoryPosition) -> StoryPosition {
+  if at.item > 0 { return StoryPosition(user: at.user, item: at.item - 1) }
+  var index = at.user - 1
+  while index >= 0 {
+    let count = users[index].items.count
+    if count > 0 { return StoryPosition(user: index, item: count - 1) }
+    index -= 1
+  }
+  return at
+}
+
+/// How full the segment `index` of the progress row is while `current` shows: a past one full, the rest empty (the current one
+/// fills over its own time).
+public func storySegmentFill(index: Int, current: Int) -> Double { index < current ? 1.0 : 0.0 }
+
+/// An item's age in the author's row, `seconds` after it was posted: `now` (the word, in the reader's language) under a minute,
+/// then minutes, hours, days and weeks ("5m", "2h", "3d", "1w").
+public func storyAge(_ seconds: Double, now: String = "now") -> String {
+  let s = max(0.0, seconds)
+  if s < 60.0 { return now }
+  if s < 3600.0 { return "\(Int(s / 60.0))m" }
+  if s < 86400.0 { return "\(Int(s / 3600.0))h" }
+  if s < 604800.0 { return "\(Int(s / 86400.0))d" }
+  return "\(Int(s / 604800.0))w"
+}

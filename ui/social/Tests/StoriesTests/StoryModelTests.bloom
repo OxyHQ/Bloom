@@ -1,0 +1,80 @@
+import Stories
+
+func item(_ id: String, seen: Bool = false) -> StoryItem {
+  StoryItem(id: id, url: "https://example.com/\(id).jpg", seen: seen)
+}
+
+func people() -> [StoryUser] {
+  [
+    StoryUser(id: "ana", name: "Ana", items: [item("a1", seen: true), item("a2"), item("a3")]),
+    StoryUser(id: "bo", name: "Bo", items: []),
+    StoryUser(id: "cy", name: "Cy", items: [item("c1", seen: true), item("c2", seen: true)]),
+  ]
+}
+
+test("a person's stories open at their first unseen item, else the first") {
+  let users = people()
+  #expect(storyFirstUnseen(users[0]) == 1)
+  #expect(storyFirstUnseen(users[2]) == 0)
+  #expect(storyStart(users, userID: "ana") == StoryPosition(user: 0, item: 1))
+  #expect(storyStart(users, userID: "cy") == StoryPosition(user: 2, item: 0))
+  #expect(storyStart(users, userID: none) == StoryPosition(user: 0, item: 1))
+}
+
+test("the ring is the gradient while something is unseen, grey once all is seen, green for close friends") {
+  var users = people()
+  #expect(storyRing(users[0]) == StoryRing.unseen)
+  #expect(storyRing(users[1]) == StoryRing.bare)
+  #expect(storyRing(users[2]) == StoryRing.seen)
+  users[0].closeFriends = true
+  #expect(storyRing(users[0]) == StoryRing.closeFriends)
+}
+
+test("next goes through a person's items, then to the next person with stories, and ends past the last") {
+  let users = people()
+  #expect(storyNext(users, StoryPosition(user: 0, item: 1)) == StoryPosition(user: 0, item: 2))
+  // Bo has no stories: Cy comes next, at their first unseen (all seen: the first).
+  #expect(storyNext(users, StoryPosition(user: 0, item: 2)) == StoryPosition(user: 2, item: 0))
+  #expect(storyNext(users, StoryPosition(user: 2, item: 1)) == none)
+}
+
+test("previous goes back through the items, then to the previous person's last, and the very first starts again") {
+  let users = people()
+  #expect(storyPrevious(users, StoryPosition(user: 0, item: 2)) == StoryPosition(user: 0, item: 1))
+  #expect(storyPrevious(users, StoryPosition(user: 2, item: 0)) == StoryPosition(user: 0, item: 2))
+  #expect(storyPrevious(users, StoryPosition(user: 0, item: 0)) == StoryPosition(user: 0, item: 0))
+}
+
+test("a swipe moves a whole person, skipping those with no stories") {
+  let users = people()
+  #expect(storyNextUser(users, StoryPosition(user: 0, item: 2)) == StoryPosition(user: 2, item: 0))
+  #expect(
+    storyPreviousUser(users, StoryPosition(user: 2, item: 1)) == StoryPosition(user: 0, item: 1),
+  )
+  #expect(storyPreviousUser(users, StoryPosition(user: 0, item: 1)) == none)
+  #expect(storyNextUser(users, StoryPosition(user: 2, item: 0)) == none)
+}
+
+test("a picture shows five seconds unless it says, a video its own length") {
+  #expect(storyDurationMS(item("a")) == 5000.0)
+  #expect(storyDurationMS(StoryItem(id: "v", kind: .video, url: "v.mp4")) == 0.0)
+  #expect(
+    storyDurationMS(StoryItem(id: "v", kind: .video, url: "v.mp4", duration: 12.5)) == 12500.0,
+  )
+  #expect(storyDurationMS(StoryItem(id: "t", kind: .text, text: "Hi", duration: 3.0)) == 3000.0)
+}
+
+test("past segments are full and the rest empty") {
+  #expect(storySegmentFill(index: 0, current: 2) == 1.0)
+  #expect(storySegmentFill(index: 2, current: 2) == 0.0)
+  #expect(storySegmentFill(index: 3, current: 2) == 0.0)
+}
+
+test("an item's age reads now, minutes, hours, days, weeks") {
+  #expect(storyAge(12.0) == "now")
+  #expect(storyAge(300.0) == "5m")
+  #expect(storyAge(7300.0) == "2h")
+  #expect(storyAge(3.0 * 86400.0) == "3d")
+  #expect(storyAge(8.0 * 86400.0) == "1w")
+  #expect(storyAge(-5.0) == "now")
+}

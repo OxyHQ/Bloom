@@ -1,0 +1,127 @@
+---
+title: Stories
+description: BloomSocial's stories, in Bloom's language — a tray of avatars in their rings and the full-screen viewer it opens, on the web, Android and iOS from one source, with the generic pieces they are built on.
+order: 99
+---
+
+# Stories
+
+`Stories` is the first module of **BloomSocial** (`ui/social`), an optional package of social pieces written in Bloom on BloomUI's
+bases. An app that shows stories adds it by path and imports the module; an app that does not never builds it.
+
+```jsonc
+// bloom.json
+"dependencies": { "BloomSocial": { "path": "../../Bloom/ui/social" } }
+```
+
+```swift
+import Stories
+
+StoriesTray(
+  users: following,                 // [StoryUser]
+  own: me,                          // the reader's own: "Your story", first
+  loading: feed.loading,            // the skeleton while it loads
+  menu: [StoryMenuAction(id: "mute", label: "Mute"), StoryMenuAction(id: "report", label: "Report", destructive: true)],
+  onAdd: { openCamera() },          // Android and iOS only (see "Making a story")
+  onSeen: { user, item in markSeen(user, item) },
+  onReply: { user, item, words in reply(user, item, words) },
+  onReact: { user, item, emoji in react(user, item, emoji) },
+)
+```
+
+The tray presents the viewer itself. A screen that opens stories from elsewhere (a profile's avatar) draws `StoryViewer` in its own
+presentation: `BottomSheet(StoryViewer(users:start:onClose:…)).sizing(.fullScreen)`, with `.glassID(…)` on the source and the sheet
+to unfold from it.
+
+## The data
+
+The component reads nothing from the network: the app hands it its people and hears back through callbacks.
+
+| Type | Fields |
+| --- | --- |
+| `StoryUser` | `id`, `name`, `avatar?`, `items`, `closeFriends` (the green ring), `live` ("LIVE"), `isOwn`, `viewers` ("Seen by") |
+| `StoryItem` | `id`, `kind` (`.image`, `.video`, `.text`), `url`, `poster?`, `duration?` (seconds), `createdAt?` (seconds since 1970), `seen`, `overlays`, `text?`, `background?` (a text story's colour), `fit` (`.cover`, `.contain`), `alt?` |
+| `StoryOverlay` | `id`, `kind` (`.text`, `.sticker`, `.link`, `.mention`), `x`, `y` (fractions of the frame), `text?`, `image?`, `url?`, `rotation`, `label?` |
+| `StoryMenuAction` | `id`, `label`, `destructive` |
+
+| Callback | Told |
+| --- | --- |
+| `onSeen(user, item)` | each item shown |
+| `onReply(user, item, words)` | a reply sent from the field |
+| `onReact(user, item, emoji)` | a quick reaction |
+| `onLike(user, item)`, `onShare(user, item)` | the heart and send beside the field |
+| `onMenu(user, item, action)` | an action of the "…" menu |
+| `onViewers(user, item)` | "Seen by" on the reader's own story |
+| `onOverlay(user, item, overlay)` | a link or a mention pressed |
+| `onClose()` | the viewer closed |
+| `onAdd()` | make a story (native only) |
+
+The rules the viewer follows are plain functions, tested on their own: `storyStart` (a person opens at their first unseen item),
+`storyNext` / `storyPrevious` (through the items, then to the next or previous person with stories; past the last it closes),
+`storyNextUser` / `storyPreviousUser` (a swipe), `storyRing`, `storyDurationMS` (5 s for a picture or a text, a video's own length),
+`storyAge` ("now", "5m", "2h", "3d", "1w").
+
+## The tray
+
+A row of avatars that scrolls sideways (the platform's own momentum), each a 56 picture in its ring: 2.5 of stroke and 2.5 of the
+page's colour between, a 66 square, the name under it in a 74 tile. Something unseen is the warm gradient (yellow, orange, magenta,
+violet from the bottom-leading corner), something unseen shared with close friends the green one, everything seen a thin grey ring;
+"LIVE" sits on the ring's foot. The colours are the tray's (`colors`, `closeFriendsColors`, four each). While it loads the tray is its
+skeleton. `StoryAvatar` is the ring alone, for a profile's header.
+
+The ring is three layers of one square stack in flow: the gradient filling it, the page's colour as the gap, the picture; each the
+one before padded inward. Nothing is measured or offset.
+
+## The viewer
+
+**Phone.** The story fills the screen as a rounded card, the reply field under it. A tap on the trailing two thirds steps on, on the
+leading third back; a press held pauses (held long, the chrome fades away) until it is let go; a downward drag closes it (the
+presentation's own); a swipe sideways, or the end of a person's items, turns to the next or the previous person as the faces of a
+cube.
+
+**Wide window.** A 9:16 card as tall as the window less its margins, centred on the dark backdrop with an arrow at each side, the
+reply field inside the card's foot. The people slide. ← and → step, Space pauses, Escape closes.
+
+The top of the card is the segmented progress row (one segment per item, the current one filling over its time, past ones full),
+then the author's picture, name and the item's age, the sound of a video, the "…" menu (the app's actions) and close. Pictures fill
+the card or, with `fit: .contain`, are drawn whole over a blurred copy of themselves; a video plays without controls, its length
+the segment's (it waits while the video buffers); words sit on their colour. Overlays are layers of the card at their fractions;
+a link or a mention takes a press.
+
+Under the card: the reply field ("Send message", which pauses the story while it is used), the quick reactions, the heart and send;
+on the reader's own story, "Seen by" and its count.
+
+The person in front and their neighbours are drawn, so a turn shows the next person's current item at once; the next item of the
+person in front loads under the current one. Each item shown is reported once through `onSeen`.
+
+**Accessibility.** The tap zones are buttons ("Previous story", "Next story"), the progress row reads "Story 2 of 5", every control
+is named, the pager answers the screen reader's page actions. Under reduced motion the cube fades.
+
+## Making a story
+
+Making a story happens in the app's camera and editor, on Android and iOS only. `STORY_CREATION` is a platform constant
+(`StoryCreation.bloom`, `StoryCreation.web.bloom`): natively the reader's own tile carries the "+" and, with no story yet, its press
+calls `onAdd`; on the web there is no "+", a press with no story does nothing, and `onAdd` is never called. Viewing, replying and
+reacting are on every platform.
+
+## The generic pieces
+
+The package is ordinary Bloom; what it needed that Bloom had not, it added to Bloom's core as generic pieces any app may use:
+
+| Piece | What it is | DOM | Compose | SwiftUI |
+| --- | --- | --- | --- | --- |
+| `Pager($page) { … }.pageTransition(.cube / .fade / .slide)` | pages side by side, one in front, swiped one at a time | a snapping scroller (snap marks of its own, since a turned page is not where it rests), the turn a scroll-driven animation | a `Layout` placing each page in its own layer from the position; a drag and a spring | a variadic track of pages with `rotation3DEffect` |
+| `.onPressingChanged { pressing in }` | a press told as it goes down and up | pointer down, then up or cancel anywhere | the pointer read in the initial pass, nothing consumed | a simultaneous zero-distance drag |
+| `.layerAlignment(x:y:)` | a layer of a `ZStack` at a fraction of it | a grid whose free room the fractions split (`x fr auto (1 − x) fr`) | `fillMaxSize().wrapContentSize(BiasAlignment)` | a `Layout` |
+| `ProgressBar(…).timer(ms).paused(p).onComplete { }` | a bar that fills over a time, paused in place | a CSS animation of the fill's scale, `animation-play-state` | an `Animatable` drawn in the fill's layer | a linear animation resumed from the time played |
+| `BottomSheet(…).sizing(.fullScreen)` | a sheet that is the window | edge to edge, no grip, its drag kept | `BloomSheet(fullScreen:)` | `fullScreenCover` |
+| `LinearGradient(colors: [Color(hex: …), …])` | a gradient of an app's own colours | | | |
+| `.frame(height: .full).aspectRatio(r)` | a view as tall as its room, as wide as its ratio (the 9:16 card) | its width of its own, not widened by a child across it | Compose's own | SwiftUI's own |
+
+Why `.layerAlignment` is flow: a sticker's place is data (fractions of the story's frame), and alignment by a fraction is what a
+stack's own alignment is, at any point instead of nine. The layer fills its stack and its view meets the fraction with its own
+point, so it never leaves the frame; there is no offset, no absolute box and nothing measured.
+
+Not yet: snapping the tray to its tiles (it scrolls with the platform's momentum), pausing when a screen reader focuses the story,
+the hardware keyboard on SwiftUI (`.keyboardShortcut` is not drawn there yet), and SwiftUI's matched zoom from the avatar (the
+full-screen cover presents with the platform's own transition).

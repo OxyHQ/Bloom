@@ -1,0 +1,186 @@
+// A person's avatar inside their story ring: the warm gradient while something is unseen, the green one for close friends, a
+// thin grey ring once all is seen, the avatar alone with no stories. "LIVE" sits on the ring's foot while they are live, and the
+// reader's own avatar carries the blue "+" that adds a story.
+//
+// The ring is three layers of one square stack, in flow: the gradient filling the square, the page's colour as the gap, and the
+// picture inside it; each is the one before padded inward, so nothing is measured, offset or drawn over by number.
+
+/// The picture's diameter in the tray: 56.
+public let STORY_AVATAR = 56.0
+/// The ring's stroke: 2.5.
+public let STORY_RING_WIDTH = 2.5
+/// The gap between the ring and the picture, in the page's colour: 2.5.
+public let STORY_RING_GAP = 2.5
+/// The "+" badge's diameter on the reader's own avatar: 20, with its 2 of page colour round it.
+public let STORY_ADD_BADGE = 20.0
+
+/// The four colours of a ring's gradient, from its bottom-leading corner to its top-trailing one.
+public struct StoryRingColors: Equatable {
+  public let a: Color
+  public let b: Color
+  public let c: Color
+  public let d: Color
+}
+
+/// The ring of something unseen: yellow, orange, magenta, violet.
+public let STORY_RING_WARM = StoryRingColors(
+  a: Color(hex: "#feda75"),
+  b: Color(hex: "#fa7e1e"),
+  c: Color(hex: "#d62976"),
+  d: Color(hex: "#962fbf"),
+)
+
+/// The ring of something unseen shared with close friends: greens.
+public let STORY_RING_CLOSE_FRIENDS = StoryRingColors(
+  a: Color(hex: "#9be15d"),
+  b: Color(hex: "#3cc063"),
+  c: Color(hex: "#1ca64c"),
+  d: Color(hex: "#128c3c"),
+)
+
+/// A name's initials for a person with no picture: the first letter of its first two words.
+public func storyInitials(_ name: String) -> String {
+  var out = ""
+  for word in name.components(separatedBy: " ") {
+    if out.characters.count >= 2 { break }
+    if let first = word.characters.first { out += first.uppercased() }
+  }
+  return out
+}
+
+/// The square a ring of `size` takes: the picture, its gap and the stroke on both sides.
+public func storyRingBox(_ size: Double) -> Double {
+  size + (STORY_RING_GAP + STORY_RING_WIDTH) * 2.0
+}
+
+/// A person's avatar in their story ring.
+///
+///     StoryAvatar(name: user.name, image: user.avatar, ring: storyRing(user), live: user.live)
+public struct StoryAvatar: View {
+  public let name: String
+  public var image: String? = none
+  public var ring: StoryRing = .bare
+  /// "LIVE" on the ring's foot.
+  public var live: Bool = false
+  /// The blue "+" at the bottom-trailing corner (the reader's own, which adds a story).
+  public var adds: Bool = false
+  /// The picture's diameter; the ring adds its gap and stroke round it.
+  public var size: Double = STORY_AVATAR
+  /// The gradient of something unseen.
+  public var colors: StoryRingColors = STORY_RING_WARM
+  /// The gradient of something unseen shared with close friends.
+  public var closeFriendsColors: StoryRingColors = STORY_RING_CLOSE_FRIENDS
+
+  public var body: some View {
+    let box = storyRingBox(size)
+    ZStack {
+      StoryRingFace(
+        name: name,
+        image: image,
+        ring: ring,
+        size: size,
+        colors: colors,
+        closeFriendsColors: closeFriendsColors,
+      )
+      if live {
+        Text(String(localized: "stories.live", defaultValue: "LIVE"))
+        .font("9")
+        .weight(.bold)
+        .tracking(.wide)
+        .foregroundStyle(.white)
+        .padding(.horizontal, .xs)
+        .padding(.vertical, "1")
+        .background(.error)
+        .border(.background, .thick)
+        .corner(.xs)
+      }
+      if adds && !live {
+        // A row the ring's width whose last child is the badge: the badge sits at the bottom-trailing corner by flow.
+        ZStack { Icon(.add).size("14").foregroundStyle(.white) }
+        .frame(width: STORY_ADD_BADGE, height: STORY_ADD_BADGE)
+        .background(.info)
+        .corner(.full)
+        .border(.background, .thick)
+        .layerAlignment(x: 1.0, y: 1.0)
+      }
+    }
+    .alignment(.bottom)
+    .frame(width: box, height: box)
+  }
+}
+
+/// The ring and the picture: the gradient (or the grey ring) filling the square, then the gap in the page's colour, then the
+/// picture or the person's initials.
+struct StoryRingFace: View {
+  let name: String
+  let image: String?
+  let ring: StoryRing
+  let size: Double
+  let colors: StoryRingColors
+  let closeFriendsColors: StoryRingColors
+
+  var body: some View {
+    let box = storyRingBox(size)
+    ZStack {
+      if ring == .unseen {
+        LinearGradient(
+          colors: [colors.a, colors.b, colors.c, colors.d],
+          startPoint: .bottomLeading,
+          endPoint: .topTrailing,
+        )
+        .frame(width: box, height: box)
+        .corner(.full)
+      } else if ring == .closeFriends {
+        LinearGradient(
+          colors: [
+            closeFriendsColors.a,
+            closeFriendsColors.b,
+            closeFriendsColors.c,
+            closeFriendsColors.d,
+          ],
+          startPoint: .bottomLeading,
+          endPoint: .topTrailing,
+        )
+        .frame(width: box, height: box)
+        .corner(.full)
+      } else if ring == .seen {
+        ZStack {}.frame(width: box, height: box).border(.border, .thin).corner(.full)
+      }
+      StoryPicture(name: name, image: image, size: size)
+      .padding(.all, STORY_RING_GAP)
+      .background(.background)
+      .corner(.full)
+    }
+    .alignment(.center)
+    .frame(width: box, height: box)
+  }
+}
+
+/// The picture, cropped to its circle, or the initials disc without one.
+struct StoryPicture: View {
+  let name: String
+  let image: String?
+  let size: Double
+
+  var body: some View {
+    if let uri = image {
+      Image(uri)
+      .contentFit(.cover)
+      .frame(width: size, height: size)
+      .background(.mutedFill)
+      .corner(.full)
+      .accessibilityHidden(true)
+    } else {
+      ZStack {
+        Text(storyInitials(name))
+        .font(size > 40.0 ? .lg : .xs)
+        .weight(.semibold)
+        .foregroundStyle(.muted)
+      }
+      .frame(width: size, height: size)
+      .background(.mutedFill)
+      .corner(.full)
+      .accessibilityHidden(true)
+    }
+  }
+}

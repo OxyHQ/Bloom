@@ -1,0 +1,6 @@
+// Whether this platform makes stories: on Android and iOS the reader's own tile carries the "+" and, with no story yet, its press
+// asks the app to make one (`StoriesTray`'s `onAdd`, the app's camera and editor). `StoryCreation.web.bloom` is the web's: it views,
+// replies and reacts, and never makes one.
+
+/// The reader's own tile offers to make a story (its "+", and `onAdd` on a press with none).
+public let STORY_CREATION = true
