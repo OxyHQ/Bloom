@@ -688,6 +688,10 @@
   align-items: flex-end;
   padding: 0 12px;
 }
+/* A section with no title nor description draws no head: its `display: flex` would outrank `hidden` and leave the section's 8 gap above its rows. */
+.bl-ss-head[hidden] {
+  display: none;
+}
 .bl-ss-text {
   display: flex;
   flex-direction: column;
