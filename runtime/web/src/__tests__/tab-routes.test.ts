@@ -4,7 +4,7 @@
 // its `TabContent` again, while the address, the history and Back are each tab's.
 
 import { $env, $provide } from '../environment';
-import { installRoutes, mount, Text, VStack } from '../index';
+import { installRoutes, mount, Text, VStack, ZStack } from '../index';
 import { $r, $signal } from '../reactive';
 import {
   navigationAddress,
@@ -141,6 +141,40 @@ describe('tabs of one screen', () => {
       expect(shown()).toContain('chrome:ada');
       expect(shown()).toContain('tab:replies');
       expect(built.chrome).toBe(1);
+    } finally {
+      dispose();
+    }
+  });
+});
+
+describe('the width of a tab', () => {
+  it('is the screen column: a tab that fills the width widens the stacks around its box', async () => {
+    // A profile's tab while the account loads: a skeleton as wide as it is offered, in the ZStack the screen draws its tabs in.
+    const wide = (route: Route) => {
+      if (route.kind === 'posts' || route.kind === 'media') {
+        return ZStack(
+          navigationTabContent(route, () => {
+            const page = ZStack(VStack(Text('skeleton')));
+            const skeleton = page.firstElementChild as HTMLElement;
+            skeleton.classList.add('bl-fill-w');
+            page.classList.add('bl-wide', 'page');
+            return page;
+          }),
+        );
+      }
+      return VStack(Text(route.kind));
+    };
+    const dispose = mount(() => navigationRoot([], [], undefined, wide), document.body);
+    try {
+      await settle();
+      navigationAddress('/@ada');
+      await settle();
+      const box = document.querySelector<HTMLElement>('.bl-tab-content');
+      // The box is a Group's (`display: contents`), which the width passes through to the ZStack around it.
+      expect(box?.classList.contains('bl-group-contents')).toBe(true);
+      expect(box?.classList.contains('bl-wide')).toBe(true);
+      expect(box?.parentElement?.classList.contains('bl-wide')).toBe(true);
+      expect(box?.querySelector('.page')).not.toBeNull();
     } finally {
       dispose();
     }

@@ -959,8 +959,9 @@ export function navigationTabContent<R>(route: R, content: (route: R) => Node): 
   const navigator = viewNavigator();
   const given = asRoute(route);
   const screen = tabScreenOf(given);
-  const box = el('div', 'bl-tab-content') as BloomElement;
-  box.style.display = 'contents';
+  // A Group's box (`bl-group-contents`, `display: contents`): the stack around it lays the tab out as its own child, and a tab that fills the width
+  // makes the stacks around the box as wide as they are offered (`widen`), so a tab is drawn across the screen's column whatever it holds.
+  const box = el('div', 'bl-tab-content bl-group-contents') as BloomElement;
   // The route in front while it is a tab of this screen; the last one otherwise (the screen is leaving, and draws what it drew until it is gone).
   let shown: Route = given;
   let place = untrack(() => navigator?.history().index ?? 0);

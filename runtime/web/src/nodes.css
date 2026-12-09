@@ -4162,6 +4162,11 @@ html.bl-root-chat > body {
   flex-grow: 1;
   min-width: 0;
 }
+/* ...and the width of a ZStack through them (a tabs screen's `TabContent` is one: the tab it draws is the ZStack's child). */
+.bl-z > .bl-group-contents.bl-wide > :is(.bl-wide, .bl-fill-w),
+.bl-z > .bl-group-contents.bl-wide > .bl-group-contents.bl-wide > :is(.bl-wide, .bl-fill-w) {
+  justify-self: stretch;
+}
 .bl-z > .bl-fill-h {
   align-self: stretch;
 }
