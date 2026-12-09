@@ -167,15 +167,26 @@ internal class GridFrameNode(
     val sx = g.cx
     val sy = g.cy
     fun px(d: Dp) = if (d == Dp.Unspecified) Float.NaN else d.toPx()
-    val fw = px(width)
-    val fh = px(height)
+    // A fixed side of `Length.full` is the parent's to fill (`fillMaxWidth`/`fillMaxHeight` beside this node), not a size of its own.
+    val fw = px(width).let { if (it.isInfinite()) Float.NaN else it }
+    val fh = px(height).let { if (it.isInfinite()) Float.NaN else it }
     // A fractional bound is of the room the parent gives (nothing when it gives an unbounded one).
     fun room(fraction: Float, offered: Int) =
       if (fraction.isNaN() || offered == Constraints.Infinity) Float.NaN else offered * fraction
-    val minW = px(minWidth).let { if (it.isNaN()) room(minWidthFraction, constraints.maxWidth) else it }
-    val maxW = px(maxWidth).let { if (it.isNaN()) room(maxWidthFraction, constraints.maxWidth) else it }
-    val minH = px(minHeight).let { if (it.isNaN()) room(minHeightFraction, constraints.maxHeight) else it }
-    val maxH = px(maxHeight).let { if (it.isNaN()) room(maxHeightFraction, constraints.maxHeight) else it }
+    // A bound of `Length.full` (an infinite length: `.frame(minHeight: .full)`, CSS's `min-height: 100%`) is the whole room the parent
+    // gives, and nothing where that room is unbounded (a scroll's content): never a side of `Int.MAX_VALUE`, which Compose cannot hold
+    // as a least size (`Can't represent a width of … and height of 2147483647`).
+    fun bound(d: Dp, fraction: Float, offered: Int) = px(d).let {
+      when {
+        it.isNaN() -> room(fraction, offered)
+        it.isInfinite() -> room(1f, offered)
+        else -> it
+      }
+    }
+    val minW = bound(minWidth, minWidthFraction, constraints.maxWidth)
+    val maxW = bound(maxWidth, maxWidthFraction, constraints.maxWidth)
+    val minH = bound(minHeight, minHeightFraction, constraints.maxHeight)
+    val maxH = bound(maxHeight, maxHeightFraction, constraints.maxHeight)
     // Rounded sizes from the carry: what a fixed or bounding side takes on the grid.
     fun onGrid(carry: Float, size: Float) = gridRound(carry + size).toInt()
     var c = constraints
