@@ -1,4 +1,4 @@
-import { $derive, $r, $switch, Text, VStack } from "@oxy.so/bloom-language/dom";
+import { $derive, $r, $switch, $unwrapped, Text, VStack } from "@oxy.so/bloom-language/dom";
 import type { Node } from "@oxy.so/bloom-language/dom";
 import { fetchCount, ping } from "@/api";
 type $Result<T, E> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E };
@@ -99,8 +99,9 @@ export interface CounterProps {
 }
 export function Counter(props: CounterProps): Node {
 const $t9 = $derive(() => props.label);
+const $t9$ = $unwrapped($t9);
 const $view = VStack($switch(() => (($t9() != null)) ? 0 : 1, [() => {
-const shown = $derive(() => $t9()!.toUpperCase());
+const shown = $derive(() => $t9$().toUpperCase());
 return Text($r(() => shown()));
 }]), $switch(() => (props.load.kind === "idle") ? 0 : (props.load.kind === "ready") ? 1 : 2, [() => Text("Idle"), () => {
 const line = `${(props.load as Extract<Load, { kind: "ready" }>).count} items`;

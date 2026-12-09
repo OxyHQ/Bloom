@@ -1,4 +1,4 @@
-import { $derive, $each, $r, $switch, HStack, Text, VStack } from "@oxy.so/bloom-language/dom";
+import { $derive, $each, $r, $switch, $unwrapped, HStack, Text, VStack } from "@oxy.so/bloom-language/dom";
 import type { Node } from "@oxy.so/bloom-language/dom";
 
 export interface CardProps {
@@ -7,7 +7,8 @@ export interface CardProps {
 }
 export function Card(props: CardProps): Node {
 const $t0 = $derive(() => props.children);
-const $view = VStack(Text($r(() => props.title)), $switch(() => (($t0() != null)) ? 0 : 1, [() => $r(() => $t0()!)]));
+const $t0$ = $unwrapped($t0);
+const $view = VStack(Text($r(() => props.title)), $switch(() => (($t0() != null)) ? 0 : 1, [() => $r(() => $t0$())]));
 return $view;
 }
 

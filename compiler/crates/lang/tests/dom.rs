@@ -86,7 +86,7 @@ fn an_optional_control_tracks_updates_while_the_same_branch_is_visible() {
     }"#;
     let out = compile(source, "Preferences.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    assert!(out.code.contains("$r(() => $t0()!)"), "{}", out.code);
+    assert!(out.code.contains("$r(() => $t0$())"), "{}", out.code);
 }
 
 #[test]
@@ -929,7 +929,8 @@ fn a_menu_draws_its_rows() {
 
 /// `if let` in a body (the bench's Unwrapped screen): each unwrapped value a computation made
 /// before the branch, a later clause's read only once the clauses before it hold, the name read
-/// `$t()!` where the arm uses it; the arm is chosen by the tests alone.
+/// `$t$()` where the arm uses it (`$unwrapped($t)`, its last value once it is none); the arm is
+/// chosen by the tests alone.
 #[test]
 fn if_let_unwraps_into_a_getter_the_arm_reads() {
     let source = include_str!("../../../bench/noreact/app/Sources/Settings/Unwrapped.bloom");
@@ -939,9 +940,10 @@ fn if_let_unwraps_into_a_getter_the_arm_reads() {
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     let js = out.code;
     assert!(js.contains("const $t0 = $derive(() => names());"), "{js}");
-    assert!(js.contains("$switch(() => (($t0() != null) && ($t0()!.length > 0)) ? 0 : "), "{js}");
-    assert!(js.contains("Text($r(() => `${$t0()!.length} names`))"), "{js}");
-    assert!(js.contains("$each(() => $t0()!,"), "{js}");
+    assert!(js.contains("const $t0$ = $unwrapped($t0);"), "{js}");
+    assert!(js.contains("$switch(() => (($t0() != null) && ($t0$().length > 0)) ? 0 : "), "{js}");
+    assert!(js.contains("Text($r(() => `${$t0$().length} names`))"), "{js}");
+    assert!(js.contains("$each(() => $t0$(),"), "{js}");
     // `if let note`: the shorthand, its own computation.
     assert!(js.contains("$derive(() => note())"), "{js}");
     assert!(!js.contains("\"react"), "{js}");

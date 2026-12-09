@@ -79,7 +79,7 @@ fn a_model_bound_by_if_let_is_observed() {
     );
     let out = build("if-let", &source);
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    assert!(out.code.contains("$observed(() => $t0(), [\"label\"])"), "{}", out.code);
+    assert!(out.code.contains("$observed(() => $t0$(), [\"label\"])"), "{}", out.code);
     assert!(out.code.contains("$t1()!.label"), "{}", out.code);
 }
 

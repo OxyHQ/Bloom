@@ -1,5 +1,5 @@
 import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
-import { $derive, $each, $r, $signal, $switch, $task, $toast, Button, HStack, Spacer, Text, TextField, Toggle, VStack, m$disabled, m$foreground, m$label, m$onPress, m$padding, m$spacing } from "@oxy.so/bloom-language/dom";
+import { $derive, $each, $r, $signal, $switch, $task, $toast, $unwrapped, Button, HStack, Spacer, Text, TextField, Toggle, VStack, m$disabled, m$foreground, m$label, m$onPress, m$padding, m$spacing } from "@oxy.so/bloom-language/dom";
 import type { Node } from "@oxy.so/bloom-language/dom";
 type $Result<T, E> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E };
 function $sorted<T>(items: readonly T[], before: (a: T, b: T) => boolean): readonly T[] {
@@ -90,9 +90,10 @@ setSending(false);
 }
 };
 const $t3 = $derive(() => first(draft().tags));
+const $t3$ = $unwrapped($t3);
 const $view = m$padding(m$spacing(VStack(TextField([$r(() => draft().text), (value: any) => setDraft({ ...draft(), text: value })] as const, "What is new?"), m$spacing(HStack(m$label(Toggle([$r(() => draft().sensitive), (value: any) => setDraft({ ...draft(), sensitive: value })] as const), "Sensitive"), Spacer(), m$foreground(Text($r(() => `${left()}`)), $r(() => (left() < 0) ? "error" : "muted")), m$onPress(m$disabled(Button(Text("Send")), $r(() => !canSend())), () => void (async () => {
 await (send());
-})())), "sm"), $switch(() => (($t3() != null)) ? 0 : 1, [() => m$foreground(Text($r(() => $t3()!)), "muted")]), $each(() => draft().tags, (tag, $index) => Text($r(() => tag()))), Text($r(() => `${loudness(tone())}`))), "md"), "lg");
+})())), "sm"), $switch(() => (($t3() != null)) ? 0 : 1, [() => m$foreground(Text($r(() => $t3$())), "muted")]), $each(() => draft().tags, (tag, $index) => Text($r(() => tag()))), Text($r(() => `${loudness(tone())}`))), "md"), "lg");
 $task(async ($signal: AbortSignal) => {
 if (sent() > 0) {
 await (new Promise<void>((resolve) => setTimeout(resolve, 1000)));

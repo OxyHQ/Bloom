@@ -145,6 +145,7 @@ export {
   $signal,
   $task,
   $uniqueId,
+  $unwrapped,
   $v,
   type Getter,
   type Observation,

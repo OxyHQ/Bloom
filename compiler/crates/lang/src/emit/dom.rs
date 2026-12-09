@@ -1769,8 +1769,9 @@ impl Emitter<'_> {
     /// `if let x = v` (with Swift's condition list, `if let x = v, x.count > 0`): each unwrapped
     /// value is a computation made before the branch (`const $t = $derive(() => v)`; a later
     /// clause's only once the clauses before it hold), its test `$t() != null`, and `x` reads
-    /// `$t()!`: a getter, so what the arm draws from `x` follows `v` while the arm stays drawn,
-    /// and the arm is drawn again only when the test changes.
+    /// `$t$()` (`const $t$ = $unwrapped($t)`): a getter, so what the arm draws from `x` follows `v`
+    /// while the arm stays drawn, and the arm is drawn again only when the test changes. Once `v`
+    /// is none `x` keeps its last value: what still runs in the leaving arm never reads `undefined`.
     fn dom_condition(&mut self, cond: &Cond) -> Option<(Frag, bool)> {
         let clauses: Vec<&Cond> = match cond {
             Cond::List(clauses) => clauses.iter().collect(),
@@ -1823,13 +1824,18 @@ impl Emitter<'_> {
                     line.f(Self::dom_thunk(prelude, read)).s(");");
                     self.push_stmt(line);
                     if let Some(local) = self.ck.pattern_locals.get(&name.span).copied() {
-                        self.aliases.insert(local, format!("{temp}()!"));
+                        // The name reads `$unwrapped($t)`: the value while there is one, and the last one once it is none, so an
+                        // arm being torn down (a cleanup, a task's cancellation, a closure called after) never reads `undefined`.
+                        let unwrapped = self.dom_import("$unwrapped");
+                        let bound = format!("{temp}$");
+                        self.push_stmt(Frag::of(format!("const {bound} = {unwrapped}({temp});")));
+                        self.aliases.insert(local, format!("{bound}()"));
                         if value_reactive {
                             self.dom.as_mut().expect("the view").getters.insert(local);
                         }
                         // A model it binds is observed: its reads go through the subscription.
                         if let Some((observation, line)) =
-                            self.dom_observe_bound(local, None, Some(format!("{temp}()")))
+                            self.dom_observe_bound(local, None, Some(format!("{bound}()")))
                         {
                             self.push_stmt(Frag::of(line));
                             self.aliases.insert(local, format!("{observation}()!"));
