@@ -73,7 +73,9 @@ describe('TextEditor with a background', () => {
     expect(host.querySelector('.bl-tf.bl-editor')?.hasAttribute('data-bl-painted')).toBe(true);
     dispose();
     const plain = mounted(() => TextEditor([text, setText] as never, 'Body'));
-    expect(plain.host.querySelector('.bl-tf.bl-editor')?.hasAttribute('data-bl-painted')).toBe(false);
+    expect(plain.host.querySelector('.bl-tf.bl-editor')?.hasAttribute('data-bl-painted')).toBe(
+      false,
+    );
     plain.dispose();
   });
 });

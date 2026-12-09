@@ -924,7 +924,13 @@ export function MeterRing(value: Value<number>, total?: Value<number>): BloomEle
     arc.setAttribute('stroke-dashoffset', String(circumference * (1 - fraction)));
     const percent = Math.round(fraction * 100);
     if (silent) {
-      for (const name of ['role', 'aria-valuemin', 'aria-valuemax', 'aria-valuenow', 'aria-valuetext'])
+      for (const name of [
+        'role',
+        'aria-valuemin',
+        'aria-valuemax',
+        'aria-valuenow',
+        'aria-valuetext',
+      ])
         e.removeAttribute(name);
       e.setAttribute('aria-hidden', 'true');
       return;
@@ -958,7 +964,8 @@ export function MeterRing(value: Value<number>, total?: Value<number>): BloomEle
         stroke = measure(t, 5);
         draw();
       }),
-    tint: (v: Value<string>) => bind(v, (t) => e.style.setProperty('--bl-meter-fill', paint(t) ?? '')),
+    tint: (v: Value<string>) =>
+      bind(v, (t) => e.style.setProperty('--bl-meter-fill', paint(t) ?? '')),
     trackTint: (v: Value<string>) =>
       bind(v, (t) => e.style.setProperty('--bl-meter-track', paint(t) ?? '')),
     backdrop: (v: Value<string>) =>
@@ -966,7 +973,8 @@ export function MeterRing(value: Value<number>, total?: Value<number>): BloomEle
         e.style.backgroundColor = paint(t) ?? '';
         e.style.borderRadius = t ? '50%' : '';
       }),
-    cap: (v: Value<string>) => bind(v, (t) => arc.setAttribute('stroke-linecap', t === 'butt' ? 'butt' : 'round')),
+    cap: (v: Value<string>) =>
+      bind(v, (t) => arc.setAttribute('stroke-linecap', t === 'butt' ? 'butt' : 'round')),
     valueText: (v: Value<string>) =>
       bind(v, (t) => {
         reading = t;
