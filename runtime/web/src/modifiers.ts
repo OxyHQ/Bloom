@@ -396,6 +396,8 @@ export const m$foregroundStyle = m$foreground;
 export function m$background(node: Node, v: Value<string>): BloomElement {
   const e = element(node);
   e.$painted = true;
+  // A text editor with a background of its own draws no field chrome (`nodes.css`).
+  if (e.classList.contains('bl-editor')) e.setAttribute('data-bl-painted', '');
   bindStyle(e, v, (c) => ({ 'background-color': color(c) }));
   return e;
 }

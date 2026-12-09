@@ -880,6 +880,116 @@ export function Meter(value: Value<number>, total?: Value<number>): BloomElement
 
 export const ProgressBar = Meter;
 
+/**
+ * `MeterRing(value, max)`, `ProgressRing(value, max)`: Bloom's `MeterRing`, the share as an arc of a circle (`stat-bar/MeterRing.tsx`):
+ * `.size` across (56 by default), `.thickness` its stroke (5), the accent's arc from the top, clockwise, round capped (`.cap(.butt)`
+ * square), over the neutral ring (`.tint`, `.trackTint`), on `.backdrop` when it has one. A progressbar a screen reader reads as a share
+ * (`.valueText` says it otherwise, `.label` names it); `.decorative()` takes the role away.
+ */
+export function MeterRing(value: Value<number>, total?: Value<number>): BloomElement {
+  const e: BloomElement = el('div', 'bl-meter-ring');
+  e.setAttribute('role', 'progressbar');
+  e.setAttribute('aria-valuemin', '0');
+  e.setAttribute('aria-valuemax', '100');
+  const svg = doc().createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('aria-hidden', 'true');
+  const track = doc().createElementNS(SVG_NS, 'circle');
+  track.setAttribute('class', 'bl-meter-ring-track');
+  const arc = doc().createElementNS(SVG_NS, 'circle');
+  arc.setAttribute('class', 'bl-meter-ring-arc');
+  svg.append(track, arc);
+  e.appendChild(svg);
+  let now = 0;
+  let top = 1;
+  let size = 56;
+  let stroke = 5;
+  let reading: string | undefined;
+  let silent = false;
+  const draw = () => {
+    const radius = Math.max(0, (size - stroke) / 2);
+    const circumference = 2 * Math.PI * radius;
+    const fraction = meterFraction(now, top);
+    e.style.width = `${size}px`;
+    e.style.height = `${size}px`;
+    svg.setAttribute('width', String(size));
+    svg.setAttribute('height', String(size));
+    svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+    for (const c of [track, arc]) {
+      c.setAttribute('cx', String(size / 2));
+      c.setAttribute('cy', String(size / 2));
+      c.setAttribute('r', String(radius));
+      c.setAttribute('stroke-width', String(stroke));
+    }
+    arc.setAttribute('stroke-dasharray', `${circumference} ${circumference}`);
+    arc.setAttribute('stroke-dashoffset', String(circumference * (1 - fraction)));
+    const percent = Math.round(fraction * 100);
+    if (silent) {
+      for (const name of ['role', 'aria-valuemin', 'aria-valuemax', 'aria-valuenow', 'aria-valuetext'])
+        e.removeAttribute(name);
+      e.setAttribute('aria-hidden', 'true');
+      return;
+    }
+    e.setAttribute('aria-valuenow', String(percent));
+    e.setAttribute('aria-valuetext', reading ?? `${percent}%`);
+  };
+  const measure = (v: string | number | null | undefined, fallback: number): number => {
+    const css = length(v);
+    const n = css === undefined ? NaN : Number.parseFloat(css);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  bind(value, (v) => {
+    now = v;
+    draw();
+  });
+  if (total !== undefined)
+    bind(total, (t) => {
+      top = t ?? 1;
+      draw();
+    });
+  else draw();
+  return own(e, {
+    size: (v: Value<string | number>) =>
+      bind(v, (t) => {
+        size = measure(t, 56);
+        draw();
+      }),
+    thickness: (v: Value<string | number>) =>
+      bind(v, (t) => {
+        stroke = measure(t, 5);
+        draw();
+      }),
+    tint: (v: Value<string>) => bind(v, (t) => e.style.setProperty('--bl-meter-fill', paint(t) ?? '')),
+    trackTint: (v: Value<string>) =>
+      bind(v, (t) => e.style.setProperty('--bl-meter-track', paint(t) ?? '')),
+    backdrop: (v: Value<string>) =>
+      bind(v, (t) => {
+        e.style.backgroundColor = paint(t) ?? '';
+        e.style.borderRadius = t ? '50%' : '';
+      }),
+    cap: (v: Value<string>) => bind(v, (t) => arc.setAttribute('stroke-linecap', t === 'butt' ? 'butt' : 'round')),
+    valueText: (v: Value<string>) =>
+      bind(v, (t) => {
+        reading = t;
+        draw();
+      }),
+    decorative: () => {
+      silent = true;
+      draw();
+    },
+    fillDuration: (v: Value<string>) =>
+      bind(v, (name) => {
+        const ms = name ? tokens.duration[name] : undefined;
+        arc.style.transition = ms === undefined ? '' : `stroke-dashoffset ${ms}ms linear`;
+      }),
+    indeterminate: () => {},
+    progress: () => {},
+    onStop: () => {},
+    content: () => {},
+  });
+}
+
+export const ProgressRing = MeterRing;
+
 // ---- Sparkline ------------------------------------------------------------------------------------
 
 type Pt = { x: number; y: number };

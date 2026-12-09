@@ -5356,9 +5356,18 @@ html.bl-root-chat > body {
   pointer-events: auto;
 }
 
-/* The composer's editor sits bare in the pill: the field's fill, resting outline and focus ring are the pill's, not the editor's. */
-.bl-composer .bl-tf > :is(.bl-tf-paint, .bl-tf-rest, .bl-tf-ring) {
+/* The composer's editor sits bare in the pill: the field's fill, resting outline and focus ring are the pill's, not the editor's. An editor
+   given a background of its own (`TextEditor(…).background(.transparent)`: a post composer's text) draws none either, as on Android, where a
+   declared background replaces the field's fill and the editor has no outline. */
+.bl-composer .bl-tf > :is(.bl-tf-paint, .bl-tf-rest, .bl-tf-ring),
+.bl-tf.bl-editor[data-bl-painted] > :is(.bl-tf-paint, .bl-tf-rest, .bl-tf-ring) {
   display: none;
+}
+/* Outside a composer's pill such an editor is the text itself (a post composer's body): no field insets around it. */
+.bl-tf.bl-editor[data-bl-painted]:not(.bl-composer *),
+.bl-tf.bl-editor[data-bl-painted]:not(.bl-composer *) > textarea.bl-tf-input,
+.bl-editor-auto[data-bl-painted]:not(.bl-composer *)::after {
+  padding: 0;
 }
 
 /*needs:bl-chat-turn*/
@@ -5814,6 +5823,32 @@ html.bl-root-chat > body {
 }
 /*end*/
 /* The bar itself (`Meter`, `ProgressBar`, and `StatBar`'s and `SplitBar`'s track). */
+/*needs:bl-meter-ring*/
+/* `MeterRing`: the neutral ring and the accent's arc over it, from the top clockwise (the SVG turned a quarter back). */
+.bl-meter-ring {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+.bl-meter-ring > svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+  overflow: visible;
+}
+.bl-meter-ring-track {
+  fill: none;
+  stroke: var(--bl-meter-track, var(--popover));
+}
+.bl-meter-ring-arc {
+  fill: none;
+  stroke: var(--bl-meter-fill, var(--primary));
+  stroke-linecap: round;
+}
+/*end*/
+
 /*needs:bl-meter*/
 .bl-meter {
   align-self: stretch;

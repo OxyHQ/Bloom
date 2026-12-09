@@ -88,6 +88,8 @@ pub(crate) const NODES: &[&str] = &[
     "SplitBar",
     "Meter",
     "ProgressBar",
+    "MeterRing",
+    "ProgressRing",
     "Sparkline",
     "CappedChipRow",
     "SortableChipRow",
