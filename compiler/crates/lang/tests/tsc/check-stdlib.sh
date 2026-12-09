@@ -13,7 +13,7 @@ if [ ! -f "$std/Core.ts" ]; then
 fi
 out="$here/out-stdlib"
 rm -rf "$out" && mkdir -p "$out"
-# The runtime files (runtime.ts, routing.ts, router.ts, …) as written, the emitted files beside them.
+# The runtime files (runtime.ts, routing.ts, …) as written, the emitted files beside them.
 cp "$repo"/stdlib/Bloom/*.ts "$out/"
 # The data layer `models.ts` stands on (`data/`), as the compiler writes it beside it.
 cp -R "$repo"/stdlib/Bloom/data "$out/data"
@@ -67,35 +67,8 @@ declare module '@oxy.so/bloom-language/video-view' {
   export function videoSeek(model: object, seconds: number): void;
 }
 TS
-# What the Bloom router (router.ts) draws with beyond React and React Native, as far as it
-# names it.
-cat > "$out/router-deps.d.ts" <<'TS'
-declare module 'react-native-pager-view' {
-  import { Component } from 'react';
-  export default class PagerView extends Component<Record<string, unknown>> {
-    setPage(index: number): void;
-  }
-}
-declare module 'react-native-reanimated' {
-  export function useSharedValue<T>(initial: T): { value: T };
-}
-declare module 'react-native-screens' {
-  import type { ComponentType } from 'react';
-  export const ScreenStack: ComponentType<Record<string, unknown>>;
-  export const ScreenStackItem: ComponentType<Record<string, unknown>>;
-}
-declare module '@oxy.so/bloom/bottom-bar' {
-  import type { ComponentType } from 'react';
-  export const BottomBar: ComponentType<Record<string, unknown>>;
-}
-declare module '@oxy.so/bloom-language/screen-host' {
-  import type { ReactNode } from 'react';
-  import type { Child } from '@oxy.so/bloom-language';
-  export function drawScreen(
-    root: Child,
-    options?: { readonly back?: () => void; readonly throughViews?: boolean },
-  ): ReactNode;
-}
+# What the standard library's TypeScript names beyond the language's runtime, as far as it names it.
+cat > "$out/stdlib-deps.d.ts" <<'TS'
 declare module '@oxy.so/bloom/color-presets' {
   // The preset registry's names (colors.ts, `ColorPresets.bloom`'s lists).
   export const APP_COLOR_NAMES: readonly string[];
@@ -103,7 +76,6 @@ declare module '@oxy.so/bloom/color-presets' {
   export const PREMIUM_COLOR_NAMES: readonly string[];
 }
 declare module '@oxy.so/bloom/theme' {
-  export function useThemeColor(key: string): string;
   // What an illustration (illustration-canvas.ts) paints with.
   export function useTheme(): {
     colors: { primaryLight: string; tint: string; secondary: string; vivid?: string };

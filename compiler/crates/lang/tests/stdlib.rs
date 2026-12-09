@@ -894,23 +894,67 @@ fn an_optional_chains_js_conversion_is_mapped_over_it() {
 }
 
 #[test]
-fn the_native_store_modules_are_a_platform_file_of_their_own() {
+fn the_native_store_modules_are_a_file_of_their_own_that_requires_nothing() {
     // lang-runtime-split-1: `runtime.ts` required expo-sqlite, expo-secure-store and
-    // expo-file-system itself, so a web bundle carried them (71 KB). They are
-    // `native-storage.ts`'s, and the web's `native-storage.web.ts` requires none.
+    // expo-file-system itself, so a web bundle carried them (71 KB). They were `native-storage.ts`'s;
+    // with the React Native build gone it requires none (the web keeps values in `localStorage`, Android
+    // in the Kotlin runtime), and no platform fork is left for a build to pick.
     let root = package("native-storage", &[]);
     stdlib::ensure(&root);
     let dir = root.join(".bloom/std/Bloom");
     let native = std::fs::read_to_string(dir.join("native-storage.ts")).unwrap();
-    let web = std::fs::read_to_string(dir.join("native-storage.web.ts")).unwrap();
     let runtime = std::fs::read_to_string(dir.join("runtime.ts")).unwrap();
     let storage = std::fs::read_to_string(dir.join("stores.ts")).unwrap();
-    assert!(native.contains("require('expo-sqlite')"), "{native}");
-    assert!(!web.contains("require("), "{web}");
-    // The stores' file reaches them, and the pure runtime does not (no store, no native module).
+    assert!(!native.contains("require("), "{native}");
+    assert!(!dir.join("native-storage.web.ts").exists());
+    // The stores' file reaches it, and the pure runtime does not (no store, no native module).
     assert!(storage.contains("from './native-storage'"), "{storage}");
     assert!(!runtime.contains("native-storage"), "{runtime}");
     assert!(!runtime.contains("require('expo-"), "{runtime}");
+}
+
+/// The standard library's TypeScript on the DOM's path (what `bloom build web` and `bloom test` copy: a file's `.web.ts` fork in its
+/// place) imports no React, React DOM, React Native, React Native package or Expo module. Only `routing.ts` names React, behind a
+/// `require` the DOM never reaches (every DOM build resolves `./routing` to its navigator) and `bloom test` answers with its stand-in;
+/// `illustration-canvas.ts` is the native fork the web's `illustration-canvas.web.ts` replaces, kept as the reference the Kotlin
+/// runtime's colours are checked against.
+#[test]
+fn the_standard_librarys_web_path_imports_no_react() {
+    let root = package("no-react", &[]);
+    stdlib::ensure(&root);
+    let dir = root.join(".bloom/std/Bloom");
+    let forbidden = [
+        "from 'react",
+        "from \"react",
+        "require('react",
+        "require(\"react",
+        "from 'expo",
+        "from \"expo",
+        "require('expo",
+        "require(\"expo",
+    ];
+    let mut seen = 0;
+    for (name, text) in stdlib::SOURCES {
+        if !name.ends_with(".ts") || name.ends_with(".d.ts") {
+            continue;
+        }
+        // A native fork the web build replaces with its `.web.ts`.
+        let (stem, ext) = name.rsplit_once('.').unwrap();
+        if !stem.ends_with(".web")
+            && stdlib::SOURCES.iter().any(|(other, _)| *other == format!("{stem}.web.{ext}"))
+        {
+            continue;
+        }
+        if *name == "routing.ts" {
+            continue;
+        }
+        seen += 1;
+        for needle in &forbidden {
+            assert!(!text.contains(needle), "{name} imports {needle}…");
+        }
+    }
+    assert!(seen > 20, "{seen} files read");
+    assert!(dir.join("locale-hook.ts").exists());
 }
 
 #[test]

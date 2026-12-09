@@ -1,14 +1,7 @@
-// The standard library's navigation primitives (`Navigation.bloom`): the app's route table and
-// the navigator that draws it. `bloom build` writes the table from the app's `Routable` enum
-// and installs one of two navigators with it:
-//
-// - a Bloom build (`bloom build android`): the Bloom router (`router.ts`), Bloom's own stack,
-//   tabs, sheets and deep links over react-native-screens, with no Expo underneath;
-// - the Expo path (the web, `--with-expo`): expo-router's file routes (`routing-expo.ts`),
-//   which `bloom` writes under `.bloom/build/app/`.
-//
-// This file names neither: Metro bundles every `require` it sees, so the navigator a build
-// does not use never reaches its bundle.
+// The standard library's navigation primitives (`Navigation.bloom`) for a renderer with no navigator of its own. The DOM
+// (`bloom build web`, `bloom dev web`) draws them with its navigator (`navigator.ts`, which every build resolves
+// `./routing` to), and Android with the Kotlin runtime's stack; what is left here is the route table's paths and a React
+// root that a test of a module reaches only through the stand-in React module (`bloom test`).
 
 // An ES import, not `require`: a `require` resolves a package's CommonJS build, and
 // Bloom's must load as the rest of the app loads it.

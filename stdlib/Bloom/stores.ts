@@ -3,7 +3,7 @@
 // Apart from `runtime.ts`, so a library that keeps no store never reaches them. Not
 // `storage.ts`: a case-blind file system (macOS, Windows) reads that as `Storage.ts`.
 
-// The native store modules, by platform (`native-storage.web.ts` requires none).
+// The native store modules: none on the web (`native-storage.ts`), where the values live in `localStorage`.
 import { nativeStorageModule } from './native-storage';
 
 // ---- storage ------------------------------------------------------------------

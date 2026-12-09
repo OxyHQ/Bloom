@@ -79,7 +79,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("audio-recorder.ts", include_str!("../../../../stdlib/Bloom/audio-recorder.ts")),
     // `ImageManipulator` on the web: `createImageBitmap` and a canvas (`OffscreenCanvas` or `<canvas>`), no React.
     ("image-manipulator.ts", include_str!("../../../../stdlib/Bloom/image-manipulator.ts")),
-    // What reaches React or the native modules, each its own file, imported by the one
+    // A view's read of the preferred locale and the stores, each its own file, imported by the one
     // standard library file that needs it.
     ("locale-hook.ts", include_str!("../../../../stdlib/Bloom/locale-hook.ts")),
     ("stores.ts", include_str!("../../../../stdlib/Bloom/stores.ts")),
@@ -88,9 +88,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     // `AppLifecycle`'s page visibility, and `Browser`'s `window.open` and popup messages (no React).
     ("app-lifecycle.ts", include_str!("../../../../stdlib/Bloom/app-lifecycle.ts")),
     ("browser-window.ts", include_str!("../../../../stdlib/Bloom/browser-window.ts")),
-    // Its native store modules, a file of their own so that the web's (`.web.ts`) requires none.
+    // Its native store modules: none on the web (the stores keep their values in `localStorage`), and Android's are the Kotlin runtime's.
     ("native-storage.ts", include_str!("../../../../stdlib/Bloom/native-storage.ts")),
-    ("native-storage.web.ts", include_str!("../../../../stdlib/Bloom/native-storage.web.ts")),
     // The pasteboard's (not `pasteboard.ts`, which a case-blind file system reads as
     // `Pasteboard.ts`): Bloom's `BloomPasteboard` (or the app's, during a port), `navigator.clipboard`
     // on the web.
@@ -111,8 +110,6 @@ pub const SOURCES: &[(&str, &str)] = &[
     // The DOM's: an inline `<svg>` painted with the theme's variables, no React (a web bundler reads it as
     // `illustration-canvas.ts`).
     ("illustration-canvas.web.ts", include_str!("../../../../stdlib/Bloom/illustration-canvas.web.ts")),
-    ("routing-expo.ts", include_str!("../../../../stdlib/Bloom/routing-expo.ts")),
-    ("router.ts", include_str!("../../../../stdlib/Bloom/router.ts")),
     ("models.ts", include_str!("../../../../stdlib/Bloom/models.ts")),
     // Its data layer (`models.ts`'s): records by key, lists, sources, optimistic actions, realtime and
     // keyed queries, plain TypeScript with no renderer (Android's is the Kotlin runtime's).

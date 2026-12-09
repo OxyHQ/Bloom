@@ -142,3 +142,61 @@ fn the_sign_in_primitives_of_the_standard_library_run_in_bloom_test() {
     assert!(tested.status.success() && report.contains(" 0 fail"), "{report}");
     fs::remove_dir_all(&root).unwrap();
 }
+
+/// No test loads an installed React or React Native: a module whose TypeScript imports a package from `node_modules` that imports
+/// them (a theme that names React Native's `Platform`) gets the page's stand-in, past the build's own aliases. Here the installed
+/// packages throw as they load, so a run that reached one fails before its first test (Mention's did, through `@oxy.so/bloom/theme`).
+#[test]
+fn a_test_never_loads_an_installed_react_or_react_native() {
+    if Command::new("bun").arg("--version").output().is_err() {
+        eprintln!("Bun is unavailable; skipping the standalone runner integration");
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("bloom-standalone-no-react-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let files: &[(&str, &str)] = &[
+        (
+            "Package.bloom",
+            "let package = Package(\n  name: \"Guard\",\n  platforms: [.web],\n  targets: [\n    .bindings(\"Theme\", npm: \"theme-package@1.0.0\"),\n    .module(\"Guard\", dependencies: [\"Theme\"]),\n    .tests(\"GuardTests\", dependencies: [\"Guard\"]),\n  ]\n)\n",
+        ),
+        (
+            "Bindings/Theme/Theme.bloom",
+            "extern module \"theme-package\" {\n  public func platformName() -> String\n}\n",
+        ),
+        (
+            "Sources/Guard/Guard.bloom",
+            "import Theme\n\npublic func platform() -> String { platformName() }\n",
+        ),
+        (
+            "Tests/GuardTests/GuardTests.bloom",
+            "import Guard\n\ntest(\"the stand-in answers\") {\n  #expect(platform() == \"web\")\n}\n",
+        ),
+        (
+            "node_modules/theme-package/package.json",
+            "{ \"name\": \"theme-package\", \"version\": \"1.0.0\", \"type\": \"module\", \"main\": \"index.js\" }\n",
+        ),
+        (
+            "node_modules/theme-package/index.js",
+            "import { Platform } from 'react-native';\nimport { useState } from 'react';\nimport { jsx } from 'react/jsx-runtime';\nexport function platformName() {\n  return typeof useState === 'function' && typeof jsx === 'function' ? Platform.OS : 'missing';\n}\n",
+        ),
+    ];
+    for (file, text) in files {
+        let to = root.join(file);
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        fs::write(&to, text).unwrap();
+    }
+    for name in ["react", "react-native"] {
+        let dir = root.join("node_modules").join(name);
+        fs::create_dir_all(dir.join("jsx-runtime")).unwrap();
+        let throws = format!("throw new Error('an installed {name} was loaded');\n");
+        fs::write(dir.join("package.json"), format!("{{ \"name\": \"{name}\", \"main\": \"index.js\" }}\n"))
+            .unwrap();
+        fs::write(dir.join("index.js"), &throws).unwrap();
+        fs::write(dir.join("jsx-runtime.js"), &throws).unwrap();
+    }
+    let tested = bloom(&root, &["test"]);
+    let report = log(&tested);
+    assert!(tested.status.success() && report.contains("1 pass"), "{report}");
+    assert!(!report.contains("was loaded"), "{report}");
+    fs::remove_dir_all(&root).unwrap();
+}

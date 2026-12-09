@@ -32,7 +32,7 @@ const NO_REACT: &str = "React reached the DOM build";
 /// The module React's packages and the language's React root (`Embed`, a native view's host) are on the DOM: each
 /// of their names a function that throws [`NO_REACT`] when it is called. The bundle loads it in their place, and so
 /// does `bloom test` (a module the standard library generates for a native module imports them and never calls them).
-pub(crate) const NO_REACT_MODULE: &str = "const no = () => { throw new Error(\"React reached the DOM build\"); };\nexport const useSyncExternalStore = no, useState = no, useEffect = no, useLayoutEffect = no, useRef = no, createElement = no, Embed = no, codegenNativeComponent = no, TurboModuleRegistry = { get: no, getEnforcing: no }, NativeModules = {}, requireNativeComponent = no, Platform = { OS: \"web\" };\nexport default {};\n";
+pub(crate) const NO_REACT_MODULE: &str = "const no = () => { throw new Error(\"React reached the DOM build\"); };\nexport const useSyncExternalStore = no, useState = no, useEffect = no, useLayoutEffect = no, useRef = no, createElement = no, jsx = no, jsxs = no, jsxDEV = no, Fragment = no, Embed = no, codegenNativeComponent = no, TurboModuleRegistry = { get: no, getEnforcing: no }, NativeModules = {}, requireNativeComponent = no, Platform = { OS: \"web\" };\nexport default {};\n";
 
 /// The specifiers [`NO_REACT_MODULE`] stands for: React, React DOM, React Native (and their subpaths) and the
 /// language's root.
