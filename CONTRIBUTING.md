@@ -10,7 +10,8 @@ repository and the boundaries. This file is the short version for a pull request
    `scripts/git-hooks` blocks commits there (`git config core.hooksPath "$PWD/scripts/git-hooks"`).
 2. Run the checks of what you touched:
    - the compiler: `cargo test --workspace` at the root (the full gate is `bun run test` in `compiler/`;
-     Rust lint is `bun run lint:rust` there);
+     Rust lint is `bun run lint:rust` there). The dev profile is optimized (`Cargo.toml`), so the `bloom` of
+     `cargo build -p bloomc --bin bloom` is the one to run apps with;
    - the web runtime: `cd runtime/web && bun run test`, and `bun run generate:dom --check` when you touch
      the DOM renderer or tokens;
    - everything: `bun run lint` at the root.
