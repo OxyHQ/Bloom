@@ -23,6 +23,8 @@ import {
   m$startAt,
   VirtualList,
 } from '../index';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { effect, root } from '../reactive';
 import {
   setVideoDecoders,
@@ -545,6 +547,34 @@ describe('a video under a ceiling takes its own width (`.frame(maxHeight:)`, Men
     const shapedBox = shaped.host.querySelector<HTMLElement>('.bl-video') as HTMLElement;
     expect(drawn(shapedBox, 388)).toEqual({ width: 378, height: 420 });
     shaped.dispose();
+  });
+
+  test('every shape stays inside both limits, the column and the ceiling, on a phone and a desktop column (21:9 to 9:21, and unknown)', () => {
+    for (const column of [388, 336, 596]) {
+      for (const ratio of [21 / 9, 16 / 9, 1, 9 / 16, 9 / 21, undefined]) {
+        const { host, dispose } = capped(ratio);
+        const box = host.querySelector<HTMLElement>('.bl-video') as HTMLElement;
+        const { width, height } = drawn(box, column);
+        expect(width).toBeLessThanOrEqual(column);
+        expect(height).toBeLessThanOrEqual(420);
+        // As wide as the ceiling allows, or the column: one of the two limits is met.
+        expect(Math.abs(width - column) < 0.1 || Math.abs(height - 420) < 0.1).toBe(true);
+        dispose();
+      }
+    }
+  });
+
+  test('the box that hugs it is never wider than its own parent, and a ZStack’s track is that width, not the video’s (`video.css`)', () => {
+    const css = readFileSync(join(__dirname, '..', 'video.css'), 'utf8').replace(/\s+/g, ' ');
+    expect(css).toContain(
+      '.bl-video[data-bl-capped] { width: calc(var(--bl-video-cap) * var(--bl-video-k)); max-width: var(--bl-video-most, 100%);',
+    );
+    expect(css).toContain(
+      ':is(.bl-z, .bl-v, .bl-h):has(> .bl-video[data-bl-capped]) { max-width: 100%; }',
+    );
+    expect(css).toContain(
+      '.bl-z:has(> .bl-video[data-bl-capped]) { grid-template-columns: minmax(0, 1fr); }',
+    );
   });
 
   test('a width of its own, or a height, is no ceiling: the frame draws it as any view’s', () => {

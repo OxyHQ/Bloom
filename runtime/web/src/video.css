@@ -26,6 +26,15 @@
   max-width: var(--bl-video-most, 100%);
   aspect-ratio: var(--bl-video-k);
 }
+/* The stack that holds it (a box that hugs it: Mention's media box, `.frame(width: .fit)`) is never wider than its own parent, and a ZStack's
+   one track is that width, not the video's: a wide video, or one whose shape is not known yet, narrows to the column instead of widening
+   the box past it. */
+:is(.bl-z, .bl-v, .bl-h):has(> .bl-video[data-bl-capped]) {
+  max-width: 100%;
+}
+.bl-z:has(> .bl-video[data-bl-capped]) {
+  grid-template-columns: minmax(0, 1fr);
+}
 .bl-video > * {
   grid-area: 1 / 1;
   min-width: 0;
