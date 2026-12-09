@@ -2058,6 +2058,8 @@ export const m$onAutoplayNext = /* @__PURE__ */ ownModifier('onAutoplayNext');
 export const m$captions = /* @__PURE__ */ ownModifier('captions');
 /** `.startAt(seconds)`: where the video starts (a link to 1:23, a timestamp in a description); a new value moves it there. */
 export const m$startAt = /* @__PURE__ */ ownModifier('startAt');
+/** `.nowPlaying(VideoNowPlaying(title:artist:artwork:))`: what the system's media controls say plays while the video does. */
+export const m$nowPlaying = /* @__PURE__ */ ownModifier('nowPlaying');
 // A gallery's own (`gallery.ts`): the page it shows, its indicator and its pictures' corner.
 export const m$page = /* @__PURE__ */ ownModifier('page');
 export const m$pageIndicator = /* @__PURE__ */ ownModifier('pageIndicator');

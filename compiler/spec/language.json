@@ -2223,6 +2223,7 @@
     "onAutoplayNext": ["value"],
     "captions": ["value"],
     "startAt": ["value"],
+    "nowPlaying": ["value"],
     "characters": ["otpCharacters"],
     "onComplete": ["value"],
     "presentedAt": ["value"],
@@ -4443,7 +4444,8 @@
         "onAutoplayNext",
         "fallback",
         "captions",
-        "startAt"
+        "startAt",
+        "nowPlaying"
       ],
       "params": { "autoplay": ["value?"] }
     },

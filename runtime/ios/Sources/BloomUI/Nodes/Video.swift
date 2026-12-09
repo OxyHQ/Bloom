@@ -19,6 +19,9 @@ import Bloom
 #if canImport(AVFoundation)
 import AVFoundation
 #endif
+#if canImport(MediaPlayer) && canImport(UIKit)
+import MediaPlayer
+#endif
 #if canImport(AVKit) && canImport(UIKit)
 import AVKit
 import UIKit
@@ -321,6 +324,64 @@ public struct VideoCaption: Sendable, Equatable {
   }
 }
 
+/// What a video says is playing to the system's media controls (`VideoNowPlaying(title:artist:artwork:)`, `.nowPlaying(…)`): the lock
+/// screen and Control Center show it while the video plays, and their play, pause and seek drive it.
+public struct VideoNowPlaying: Sendable, Equatable {
+  public let title: String
+  public let artist: String?
+  public let artwork: String?
+  public init(title: String, artist: String? = nil, artwork: String? = nil) {
+    self.title = title
+    self.artist = artist
+    self.artwork = artwork
+  }
+}
+
+#if canImport(MediaPlayer) && canImport(UIKit)
+/// The system's media controls for the video playing with `.nowPlaying`: one at a time, the last that started.
+@MainActor
+enum VideoNowPlayingCenter {
+  private static weak var holder: VideoPlayer?
+  private static var targets: [Any] = []
+
+  static func claim(_ player: VideoPlayer, _ now: VideoNowPlaying) {
+    let center = MPRemoteCommandCenter.shared()
+    if holder !== player {
+      release()
+      holder = player
+      targets = [
+        center.playCommand.addTarget { _ in player.play(); return .success },
+        center.pauseCommand.addTarget { _ in player.pause(); return .success },
+        center.changePlaybackPositionCommand.addTarget { event in
+          guard let e = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+          player.seek(to: e.positionTime)
+          return .success
+        },
+      ]
+    }
+    var info: [String: Any] = [MPMediaItemPropertyTitle: now.title]
+    if let artist = now.artist { info[MPMediaItemPropertyArtist] = artist }
+    info[MPMediaItemPropertyPlaybackDuration] = player.duration
+    info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = player.currentTime
+    info[MPNowPlayingInfoPropertyPlaybackRate] = player.isPlaying ? Double(player.rate) : 0
+    MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+  }
+
+  static func release(_ player: VideoPlayer? = nil) {
+    if let player, holder !== player { return }
+    let center = MPRemoteCommandCenter.shared()
+    for t in targets {
+      center.playCommand.removeTarget(t)
+      center.pauseCommand.removeTarget(t)
+      center.changePlaybackPositionCommand.removeTarget(t)
+    }
+    targets = []
+    holder = nil
+    MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+  }
+}
+#endif
+
 public struct VideoUpNext: Sendable, Equatable {
   public let title: String
   public let poster: String?
@@ -464,6 +525,7 @@ public struct Video: View {
   var fallbackURL: String? = nil
   var captionList: [VideoCaption] = []
   var start: Double? = nil
+  var now: VideoNowPlaying? = nil
 
   public init(player: VideoPlayer) {
     given = player
@@ -505,6 +567,12 @@ public struct Video: View {
     }
     .onChange(of: isMuted) { _, on in if let on { player.isMuted = on } }
     .onChange(of: start) { _, t in if let t, t > 0 { player.seek(to: t) } }
+    #if canImport(MediaPlayer) && canImport(UIKit)
+    .onChange(of: player.isPlaying) { _, on in
+      if let now, on { VideoNowPlayingCenter.claim(player, now) } else if let now { VideoNowPlayingCenter.claim(player, now) }
+    }
+    .onDisappear { VideoNowPlayingCenter.release(player) }
+    #endif
     .onDisappear { if given == nil { player.pause() } }
   }
 
@@ -515,6 +583,8 @@ public struct Video: View {
   public func captions(_ captions: [VideoCaption]) -> Video { var v = self; v.captionList = captions; return v }
   /// Where it starts, in seconds (a link to 1:23); a new value moves it there.
   public func startAt(_ seconds: Double?) -> Video { var v = self; v.start = seconds; return v }
+  /// What the system's media controls say plays while this video does.
+  public func nowPlaying(_ now: VideoNowPlaying?) -> Video { var v = self; v.now = now; return v }
   public func contentFit(_ fit: Tokens.ContentFit) -> Video { var v = self; v.fit = fit; return v }
   public func videoGravity(_ gravity: Tokens.VideoGravity) -> Video { var v = self; v.gravity = gravity; return v }
   public func controls(_ mode: Tokens.VideoControls) -> Video { var v = self; v.controlsMode = mode; return v }

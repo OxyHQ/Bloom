@@ -1476,6 +1476,14 @@ A caption track of a video (`Video(…).captions([…])`): its WebVTT file's add
 - `let lang: String`
 - `var label: String?`
 
+### `struct VideoNowPlaying: Equatable`
+
+What a video says is playing to the system's media controls (`Video(…).nowPlaying(…)`): its title, its artist (the author, the channel) and its artwork's address. While the video plays, the lock screen, the notification shade and the media keys show it and play, pause, seek and go to the next video (`.onAutoplayNext`, when `.upNext` offers one).  Video(url: clip.url).nowPlaying(VideoNowPlaying(title: clip.title, artist: clip.author, artwork: clip.poster))
+
+- `let title: String`
+- `var artist: String?`
+- `var artwork: String?`
+
 Bloom (UI): a picture of the media viewer.
 
 ```swift

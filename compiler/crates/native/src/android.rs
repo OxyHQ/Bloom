@@ -1182,6 +1182,7 @@ dependencies {{
   implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:{COROUTINES}")
   implementation("androidx.media3:media3-exoplayer:{MEDIA3}")
   implementation("androidx.media3:media3-exoplayer-hls:{MEDIA3}")
+  implementation("androidx.media3:media3-session:{MEDIA3}")
 {std_dependencies}}}
 "#
         ),

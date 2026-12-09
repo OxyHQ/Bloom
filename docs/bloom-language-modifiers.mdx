@@ -5423,6 +5423,15 @@ Where a video starts, in seconds (`Video(url: u).startAt(83)`: a link to 1:23): 
 - Signature: `.startAt(value: number)`
 - Taken by: [video](bloom-language-nodes.mdx#video)
 
+### `nowPlaying`
+
+What the system's media controls say plays while a video does (`VideoNowPlaying(title:artist:artwork:)`): the lock screen, the notification shade and the media keys show it and play, pause, seek and go to the next video.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.nowPlaying(value: VideoNowPlaying?)`
+- Taken by: [video](bloom-language-nodes.mdx#video)
+
 ### `poster`
 
 The image drawn until the video's first frame (Bloom's `VideoPlayer` and `Video(url)`).

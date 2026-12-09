@@ -98,6 +98,7 @@ struct Watch: View {
     .fallback("https://example.com/a.mp4")
     .captions([VideoCaption(url: "https://example.com/en.vtt", lang: "en", label: "English")])
     .startAt(83)
+    .nowPlaying(VideoNowPlaying(title: "The build", artist: "Nate", artwork: "https://example.com/a.jpg"))
     .bloomAspectRatio(16.0 / 9.0)
   }
 

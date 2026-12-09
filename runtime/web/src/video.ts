@@ -11,6 +11,14 @@ import type { BloomElement } from './nodes';
 import { Observable } from './observable';
 import { onCleanup, untrack, type Value } from './reactive';
 import {
+  claimSession,
+  holdsSession,
+  releaseSession,
+  type SessionHost,
+  syncSession,
+  type VideoNowPlaying,
+} from './video-session';
+import {
   attachHls,
   type HlsSession,
   isHlsUrl,
@@ -724,6 +732,23 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     chooseQuality: (index) => videoChooseQuality(model, index),
   };
   const levelsChanged = () => chrome?.levels();
+  // The system's media controls (`.nowPlaying`, `video-session.ts`): held while this video plays, driving the player drawn now.
+  let nowPlaying: VideoNowPlaying | null = null;
+  const sessionHost: SessionHost = {
+    play: () => host.play(),
+    pause: () => host.pause(),
+    seek: (seconds) => videoSeek(model, seconds),
+    currentTime: () => model.currentTime,
+    duration: () => model.duration,
+    rate: () => element?.playbackRate ?? 1,
+    next: () => (upNext && onNext ? () => void onNext?.() : null),
+  };
+  const followSession = () => {
+    if (nowPlaying && model.isPlaying && !holdsSession(sessionHost))
+      claimSession(sessionHost, nowPlaying);
+    syncSession(sessionHost, true, model.isPlaying);
+  };
+  onCleanup(() => releaseSession(sessionHost));
   bind(source, (given) =>
     untrack(() => {
       const owned = !isModel(given);
@@ -747,7 +772,11 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       const follow = next.$subscribe(['isPlaying', 'currentTime', 'duration', 'isMuted'], () =>
         chrome?.sync(),
       );
-      const time = next.$subscribe(['currentTime'], () => void onTime?.(next.currentTime));
+      const time = next.$subscribe(['currentTime'], () => {
+        void onTime?.(next.currentTime);
+        syncSession(sessionHost);
+      });
+      const media = next.$subscribe(['isPlaying', 'duration'], followSession);
       draw();
       showPoster();
       chrome?.sync();
@@ -757,6 +786,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
         unsubscribe();
         follow();
         time();
+        media();
         if (near) videoWarm(next, false);
         if (owned) videoRelease(next);
       });
@@ -860,6 +890,14 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
         chrome?.attach(element);
       }),
     poster: (v: Value<UrlLike>) => bind(v, setPoster),
+    // `.nowPlaying(VideoNowPlaying(title:artist:artwork:))`: what the system's media controls say plays while this video does.
+    nowPlaying: (v: Value<VideoNowPlaying | null | undefined>) =>
+      bind(v, (now) => {
+        nowPlaying = now ?? null;
+        if (!nowPlaying) releaseSession(sessionHost);
+        else if (holdsSession(sessionHost) || model.isPlaying)
+          claimSession(sessionHost, nowPlaying);
+      }),
     // `.startAt(seconds)`: where it starts; a new value (another timestamp opened) moves it there, playing or not.
     startAt: (v: Value<number | null | undefined>) =>
       bind(v, (t) => {

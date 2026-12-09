@@ -189,6 +189,9 @@ internal fun VideoCue(text: String, modifier: Modifier = Modifier) {
   )
 }
 
+/** What a video says is playing to the system's media controls (`VideoNowPlaying(title:artist:artwork:)`, `.nowPlaying(…)`). */
+data class VideoNowPlaying(val title: String, val artist: String? = null, val artwork: String? = null)
+
 /** The next video an app offers when this one ends (`VideoUpNext(title:poster:)`, `.upNext(…)`). */
 data class VideoUpNext(val title: String, val poster: String? = null)
 

@@ -82,6 +82,9 @@ class VideoPlayer(val url: String) {
   /** Whether it plays [fallback] now (its playlist failed). */
   internal var failedOver = false
 
+  /** What it says is playing to the system's media controls (`.nowPlaying(…)`): a media session while a decoder plays it. */
+  internal var nowPlaying: VideoNowPlaying? = null
+
   /** Its caption tracks (`.captions([…])`), given to the source as side-loaded subtitles. */
   internal var captions: List<VideoCaption> = emptyList()
 
@@ -127,6 +130,9 @@ internal class VideoDecoder(context: Context, id: Int) {
   var dead = false
     private set
 
+  /** The media session over it while it plays a video that says what it is (`.nowPlaying`), on its thread. */
+  var session: androidx.media3.session.MediaSession? = null
+
   /** The position the last poll read, in ms (the decoder's thread writes it). */
   @Volatile var positionMs = 0L
 
@@ -158,7 +164,11 @@ internal class VideoDecoder(context: Context, id: Int) {
   }
 
   fun destroy() {
-    run { it.release() }
+    run {
+      session?.release()
+      session = null
+      it.release()
+    }
     dead = true
     thread.quitSafely()
   }
@@ -297,7 +307,16 @@ internal object VideoPool {
     d.run { exo ->
       exo.addListener(listener)
       if (surface != null) exo.setVideoSurface(surface)
-      exo.setMediaItem(mediaItem(url, player.captions), player.resumeMs)
+      exo.setMediaItem(mediaItem(url, player.captions, player.nowPlaying), player.resumeMs)
+      // The system's media controls (headset and Bluetooth buttons, the Assistant, the media panel): a session over this decoder, made
+      // on its thread (media3 asks the player's own looper), named by the decoder.
+      val now = player.nowPlaying
+      val context = slot.context
+      if (now != null && context != null) {
+        d.session = runCatching {
+          androidx.media3.session.MediaSession.Builder(context, exo).setId("bloom-video-${System.identityHashCode(d)}").build()
+        }.getOrNull()
+      }
       exo.trackSelectionParameters = captionParameters(exo.trackSelectionParameters, player.captions, slot.captionChoice)
       exo.prepare()
     }
@@ -318,6 +337,8 @@ internal object VideoPool {
     if (player.decoder === d) player.decoder = null
     // The exact position, read where the decoder plays: it becomes `currentTime` on main.
     d.run { exo ->
+      d.session?.release()
+      d.session = null
       val pos = exo.currentPosition
       player.resumeMs = pos
       d.positionMs = 0
@@ -350,13 +371,22 @@ internal val LocalVideoWarm = compositionLocalOf { false }
  * A source as media3 plays it: an HLS playlist named as one, since HLS is not found by
  * extractor sniffing (Mention's `utils/hlsSource.ts` rule); else as it comes.
  */
-internal fun mediaItem(url: String, captions: List<VideoCaption> = emptyList()): MediaItem {
+internal fun mediaItem(url: String, captions: List<VideoCaption> = emptyList(), now: VideoNowPlaying? = null): MediaItem {
   val uri = android.net.Uri.parse(url)
   fun playlist(u: android.net.Uri): Boolean =
     u.path.orEmpty().trimEnd('/').lowercase().endsWith(".m3u8") || u.getQueryParameter("variant") == "hls_master"
   // Oxy's ladder (`?variant=hls_master`, no extension), a `.m3u8` path, or one proxied (`?url=`).
   val hls = playlist(uri) || uri.getQueryParameter("url")?.let { playlist(android.net.Uri.parse(it)) } == true
   val builder = MediaItem.Builder().setUri(url)
+  if (now != null) {
+    builder.setMediaMetadata(
+      androidx.media3.common.MediaMetadata.Builder()
+        .setTitle(now.title)
+        .setArtist(now.artist)
+        .setArtworkUri(now.artwork?.let { android.net.Uri.parse(it) })
+        .build(),
+    )
+  }
   if (hls) builder.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
   // The caption tracks, side-loaded WebVTT: none is selected until the reader turns one on (`captionParameters`).
   if (captions.isNotEmpty()) {
@@ -658,6 +688,7 @@ fun Video(
   fallback: String? = null,
   captions: List<VideoCaption>? = null,
   startAt: Number? = null,
+  nowPlaying: VideoNowPlaying? = null,
 ) {
   val context = LocalContext.current
   val slot = remember(player) { VideoSlot(player) }
@@ -666,8 +697,9 @@ fun Video(
     player.fallback = fallback
     player.failedOver = false
   }
-  // `.captions([…])`: given to the next source loaded.
+  // `.captions([…])` and `.nowPlaying(…)`: given to the next source loaded.
   player.captions = captions.orEmpty()
+  player.nowPlaying = nowPlaying
   // `.startAt(seconds)`: where it starts; another value (another timestamp opened) moves it there.
   // A number of either kind (`.startAt(83)` is a whole number, a position read from a link a Double).
   val start = startAt?.toDouble()
@@ -779,6 +811,7 @@ fun Video(
   fallback: String? = null,
   captions: List<VideoCaption>? = null,
   startAt: Number? = null,
+  nowPlaying: VideoNowPlaying? = null,
 ) {
   val player = remember(url) { VideoPlayer(url) }
   player.isMuted = muted
@@ -809,5 +842,5 @@ fun Video(
   // Covered by another screen or tab: paused (it plays again as it comes on screen).
   val inFront = LocalRouteInFront.current
   androidx.compose.runtime.LaunchedEffect(inFront) { if (!inFront) player.pause() }
-  Video(player, poster, contentFit, videoGravity, controls, nativeControls, allowsPictureInPicture, labels, onTimeUpdate, onEnded, modifier.then(watch), chapters, autoplayNext, upNext, onAutoplayNext, fallback, captions, startAt)
+  Video(player, poster, contentFit, videoGravity, controls, nativeControls, allowsPictureInPicture, labels, onTimeUpdate, onEnded, modifier.then(watch), chapters, autoplayNext, upNext, onAutoplayNext, fallback, captions, startAt, nowPlaying)
 }

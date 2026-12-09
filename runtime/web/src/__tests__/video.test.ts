@@ -13,7 +13,7 @@ import {
   Observable,
   Video,
 } from '../index';
-import { m$captions, m$scrollTargetBehavior, m$startAt, VirtualList } from '../index';
+import { m$captions, m$nowPlaying, m$scrollTargetBehavior, m$startAt, VirtualList } from '../index';
 import {
   setVideoDecoders,
   VIDEO_PAGER_DECODERS,
@@ -374,4 +374,57 @@ test('`seek(to:)` before the player has a decoder or a length is kept, and is wh
   expect(model.currentTime).toBe(42);
   videoSeek(model, 7);
   expect(model.currentTime).toBe(7);
+});
+
+describe('the system media controls', () => {
+  const handlers = new Map<string, ((d: Record<string, unknown>) => void) | null>();
+  const fake = {
+    metadata: null as unknown,
+    playbackState: 'none',
+    positions: [] as unknown[],
+    setActionHandler(action: string, h: ((d: Record<string, unknown>) => void) | null) {
+      handlers.set(action, h);
+    },
+    setPositionState(state: unknown) {
+      this.positions.push(state);
+    },
+  };
+  beforeAll(() => {
+    Object.defineProperty(navigator, 'mediaSession', { configurable: true, value: fake });
+    (globalThis as { MediaMetadata?: unknown }).MediaMetadata = class {
+      constructor(readonly init: Record<string, unknown>) {}
+    };
+  });
+
+  test('a video with `.nowPlaying` holds them while it plays: its title, artist and artwork, and the actions drive its player', async () => {
+    const model = new Model('https://x/a.mp4');
+    const { dispose } = mounted(() =>
+      m$nowPlaying(Video(model), {
+        title: 'The build',
+        artist: 'Nate',
+        artwork: 'https://x/p.jpg',
+      }),
+    );
+    expect(fake.metadata).toBeNull();
+    videoPlay(model);
+    await Promise.resolve();
+    expect((fake.metadata as { init: unknown }).init).toEqual({
+      title: 'The build',
+      artist: 'Nate',
+      artwork: [{ src: 'https://x/p.jpg' }],
+    });
+    expect(fake.playbackState).toBe('playing');
+    handlers.get('pause')?.({});
+    expect(model.isPlaying).toBe(false);
+    expect(fake.playbackState).toBe('paused');
+    handlers.get('seekto')?.({ seekTime: 30 });
+    expect(model.currentTime).toBe(30);
+    handlers.get('play')?.({});
+    expect(model.isPlaying).toBe(true);
+    // No next video offered: no next action.
+    expect(handlers.get('nexttrack')).toBeNull();
+    dispose();
+    expect(fake.metadata).toBeNull();
+    expect(handlers.get('play')).toBeNull();
+  });
 });
