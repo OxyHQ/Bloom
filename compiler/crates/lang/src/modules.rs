@@ -178,6 +178,32 @@ pub fn absolute(path: &Path) -> PathBuf {
     out
 }
 
+/// `path` with its symlinks followed (its real path), as Node and Cargo read a package's
+/// directory; `absolute` where it does not exist.
+pub fn real(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).map(|real| plain(&real)).unwrap_or_else(|_| absolute(path))
+}
+
+/// Windows' canonical path without its verbatim prefix (`\\?\C:\…` read as `C:\…`), so it
+/// compares with paths written by hand.
+fn plain(path: &Path) -> PathBuf {
+    #[cfg(windows)]
+    if let Some(rest) = path.to_str().and_then(|p| p.strip_prefix(r"\\?\"))
+        && !rest.starts_with("UNC")
+    {
+        return PathBuf::from(rest);
+    }
+    path.to_path_buf()
+}
+
+/// The directory a `path:` dependency names from the package at `root`: resolved from that
+/// package's real directory (a package reached through a symlink resolves its own relative
+/// dependencies from where it is, not from where the link is), and itself real, so the same
+/// package reached two ways is one package.
+pub fn dependency_dir(root: &Path, path: &str) -> PathBuf {
+    real(&real(root).join(path))
+}
+
 /// The package root above `path`: the nearest directory with a `Package.bloom`.
 pub fn find_root(path: &Path) -> Option<PathBuf> {
     let path = absolute(path);
@@ -238,10 +264,11 @@ struct PathModule {
     files: Vec<PathBuf>,
 }
 
-/// The directory a `.package(name, path:)` dependency names: relative to the package that declares it.
+/// The directory a `.package(name, path:)` dependency names: relative to the package that
+/// declares it, real (`dependency_dir`).
 fn dependency_root(graph: &PackageGraph, dependency: &package::PackageDependency) -> Option<PathBuf> {
     match &dependency.requirement {
-        package::Requirement::Path(path) => Some(absolute(&graph.root.join(path))),
+        package::Requirement::Path(path) => Some(dependency_dir(&graph.root, path)),
         _ => None,
     }
 }
@@ -316,12 +343,13 @@ pub struct DependencyPackage {
     pub platforms: Vec<package::Platform>,
 }
 
-/// The packages `graph` depends on by `path:`, transitively and each once (the first path that
-/// reaches a package names it), in the order they are reached. A package that does not evaluate is an error.
+/// The packages `graph` depends on by `path:`, transitively and each once by its real directory
+/// (the first path that reaches a package names it), in the order they are reached. A package
+/// that does not evaluate is an error.
 pub fn dependency_packages(graph: &PackageGraph) -> Result<Vec<DependencyPackage>, String> {
     let mut out: Vec<DependencyPackage> = Vec::new();
     let mut seen = BTreeSet::new();
-    seen.insert(absolute(&graph.root));
+    seen.insert(real(&graph.root));
     collect_dependency_packages(graph, &mut seen, &mut out)?;
     Ok(out)
 }

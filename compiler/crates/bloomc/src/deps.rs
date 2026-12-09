@@ -257,7 +257,9 @@ pub fn package_json(package: &Package) -> Result<String, String> {
         let version = match &dep.requirement {
             Requirement::From(v) => format!("^{v}"),
             Requirement::Exact(v) => v.to_string(),
-            Requirement::Path(p) => format!("file:{}", package.root.join(p).display()),
+            Requirement::Path(p) => {
+                format!("file:{}", bloom_lang::modules::dependency_dir(&package.root, p).display())
+            }
         };
         // A locked version within the requirement is the one installed.
         let version = match resolved.bloom.get(&dep.name) {

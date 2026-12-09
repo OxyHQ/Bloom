@@ -465,3 +465,57 @@ fn a_build_registers_its_dependencies_catalogs_under_its_own() {
     let alone = shop("catalogs_alone", &[("locales/en.json", r#"{ "a": "A" }"#)]);
     assert_eq!(bloom_lang::i18n::build_catalog_files(&alone), bloom_lang::i18n::catalog_files(&alone));
 }
+
+/// A `path:` dependency is resolved from the real directory of the package that names it, as Node
+/// and Cargo resolve one: a package reached through a symlink (`links/lib -> real/Lib`) finds its
+/// own `../Kit` beside where it is, not beside the link, and the same package reached two ways (the
+/// app's own `../real/Kit` and the library's `../Kit`) is one package.
+#[cfg(unix)]
+#[test]
+fn a_dependency_through_a_symlink_resolves_its_own_from_where_it_is() {
+    let tree = Path::new(env!("CARGO_TARGET_TMPDIR")).join("bloom_json").join("symlinked");
+    let _ = std::fs::remove_dir_all(&tree);
+    let write = |path: &str, text: &str| {
+        let path = tree.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write("real/Kit/bloom.json", "{ \"name\": \"Kit\", \"dependencies\": { \"Bloom\": \"24.5.0\" } }\n");
+    write("real/Kit/lib/KitCore/KitCore.bloom", "public func kitName() -> String { \"kit\" }\n");
+    write(
+        "real/Lib/bloom.json",
+        "{ \"name\": \"Lib\", \"dependencies\": { \"Bloom\": \"24.5.0\", \"Kit\": { \"path\": \"../Kit\" } } }\n",
+    );
+    write(
+        "real/Lib/lib/LibCore/LibCore.bloom",
+        "import KitCore\n\npublic func libName() -> String { kitName() }\n",
+    );
+    std::fs::create_dir_all(tree.join("links")).unwrap();
+    std::os::unix::fs::symlink(tree.join("real/Lib"), tree.join("links/lib")).unwrap();
+    let manifest = MANIFEST.replace(
+        "\"dependencies\": { \"Bloom\": \"24.5.0\" }",
+        "\"dependencies\": { \"Bloom\": \"24.5.0\", \"Lib\": { \"path\": \"../links/lib\" }, \"Kit\": { \"path\": \"../real/Kit\" } }",
+    );
+    write("app/bloom.json", &manifest);
+    write(
+        "app/app/index.bloom",
+        "import LibCore\n\nstruct HomeScreen: View {\n  var body: some View { Text(libName()) }\n}\n",
+    );
+    let root = tree.join("app");
+    // Read lexically, `links/lib/../Kit` would be `links/Kit`, which is not there.
+    assert!(!tree.join("links/Kit").exists());
+    let loaded = bloom_lang::modules::load(&root);
+    let graph: &PackageGraph = loaded.as_ref().as_ref().unwrap_or_else(|e| panic!("{e:?}"));
+    let packages = bloom_lang::modules::dependency_packages(graph).unwrap();
+    let real = |p: &str| tree.join(p).canonicalize().unwrap();
+    let found: Vec<(&str, PathBuf)> = packages.iter().map(|p| (p.name.as_str(), p.root.clone())).collect();
+    assert_eq!(found, [("Lib", real("real/Lib")), ("Kit", real("real/Kit"))]);
+    // The library's file checks against its own package, `KitCore` found beside it.
+    let lib = real("real/Lib/lib/LibCore/LibCore.bloom");
+    let out = compile(&std::fs::read_to_string(&lib).unwrap(), &lib.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics.iter().map(|d| &d.rendered).collect::<Vec<_>>());
+    // And the app's screen reaches the library through the link.
+    let home = root.join("app/index.bloom");
+    let out = compile(&std::fs::read_to_string(&home).unwrap(), &home.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics.iter().map(|d| &d.rendered).collect::<Vec<_>>());
+}

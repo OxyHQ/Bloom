@@ -65,7 +65,7 @@ validation and completion.
 | `name` | the package's name (required), which its app target takes |
 | `platforms` | the platforms the package builds for, as `app.platforms` takes them (all three when unsaid): a library says them here and stays a library (`"platforms": ["android", "web"]`); an app says them here or in `app`, not both. `bloom build <platform>` refuses a platform a `path:` dependency does not list, and `--lib` one the library does not |
 | `app` | every field of `App(…)` below (id, version, build, displayName, schemes, links, icon, adaptiveIcon, splash, permissions, queries…) and `platforms` (`{ "android": 26, "ios": 17, "web": true }` or `["android", "web"]`) |
-| `dependencies` | Bloom packages by name: a version (`from:`), or `{ "from" \| "exact" \| "path", "npm" }` |
+| `dependencies` | Bloom packages by name: a version (`from:`), or `{ "from" \| "exact" \| "path", "npm" }`; a `path` is relative to the package's real directory (symlinks followed), as Node and Cargo read it |
 | `bindings` | binding modules by name, `"pkg@x.y.z"`, their files in `bindings/<Name>/` |
 | `modules` | what a folder cannot say of its module, by name: `{ "FeedIsland": { "native": "island" } }` is `Package.bloom`'s `native: .island` (also compiled to the platform's own UI, hosted as a native island); a name no folder gives is B0816 |
 
@@ -221,7 +221,11 @@ native build does not read it yet.
 
 A package on disk is a dependency the same way: `.package("OxyCore", path: "../core/bloom")` makes
 every `.module` of that package importable by the targets that list `"OxyCore"` in their
-`dependencies:` (`import OxyCore`, `import OxyDeviceSession`). The dependency's own manifest is read
+`dependencies:` (`import OxyCore`, `import OxyDeviceSession`). A `path:` is resolved as Node and
+Cargo resolve one: from the real directory of the package that names it (its symlinks followed), so
+a package reached through a symlink (`.worktrees/oxy -> ~/OxyHQ/oxy`) resolves its own relative
+dependencies from where it really is, and the same package reached two ways (directly and through
+another package, or through two links) is one package. The dependency's own manifest is read
 for its modules, each file is checked against its own package, and its `public` names are the
 module's exports. The native build (`bloom-native`, `bloom build android`) compiles the modules
 the app imports, and the ones they import in turn, into the app's program under the app's Kotlin
