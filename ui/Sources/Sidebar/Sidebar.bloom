@@ -90,7 +90,7 @@ public struct Sidebar: View {
         state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, modes: modes, mode: mode,
         modesPresentation: modesPresentation, modesLabel: modesLabel, modesFromLg: modesFromLg, onModeChange: onModeChange, primaryAction: primaryAction, footer: footer,
         onClose: onClose, messages: messages, contentPadding: contentPadding, contextualTopToolbar: contextualTopToolbar, toolbar: toolbar, content: content,
-          mobile: false, collapsed: true,
+          mobile: false, collapsed: true, held: true,
       )
     }
   }
@@ -127,6 +127,8 @@ struct SidebarPanel: View {
   public var content: (() -> View)? = none
   public let mobile: Bool
   public let collapsed: Bool
+  /// Folded by the shell, not by the person (the rail: a window without room for the expanded panel, the kit's `collapseDisabled`): the collapse control is held.
+  public var held: Bool = false
 
   /// What pressing a row does: its own action, else navigation to its key (`sidebarItemAction`).
   func press(_ item: SidebarNavItem) {
@@ -151,7 +153,7 @@ struct SidebarPanel: View {
           contextual()
         } else {
           SidebarHeader(
-            state: state, size: size, mobile: mobile, collapsed: collapsed, onClose: onClose, logo: grouped ? none : logo, hasLogo: logo != none, grouped: grouped, inlineModes: inlineModes,
+            state: state, size: size, mobile: mobile, collapsed: collapsed, held: held, onClose: onClose, logo: grouped ? none : logo, hasLogo: logo != none, grouped: grouped, inlineModes: inlineModes,
             modes: modes, mode: mode, modesLabel: modesLabel ?? messages.mode, modesFromLg: modesFromLg, onModeChange: onModeChange, geometry: geometry, messages: messages,
           )
         }
@@ -246,6 +248,7 @@ struct SidebarHeader: View {
   public let size: SidebarSize
   public let mobile: Bool
   public let collapsed: Bool
+  public let held: Bool
   public let onClose: () -> Unit
   public let logo: SidebarLogo?
   public let hasLogo: Bool
@@ -269,14 +272,14 @@ struct SidebarHeader: View {
         if inlineModes {
           SidebarModeToggle(modes: modes, value: mode, label: modesLabel, onChange: onModeChange, fromLg: modesFromLg, messages: messages)
         }
-        SidebarCollapseControl(state: state, collapsed: false, mobile: true, onClose: onClose, geometry: geometry, messages: messages)
+        SidebarCollapseControl(state: state, collapsed: false, mobile: true, held: false, onClose: onClose, geometry: geometry, messages: messages)
       }
         .frame(width: .full, height: expandedHeight)
     } else if collapsed {
       VStack(alignment: .leading, spacing: .none) {
         if let logo { SidebarLogoView(logo: logo, collapsed: true, geometry: geometry) }
         Spacer()
-        SidebarCollapseControl(state: state, collapsed: true, mobile: false, onClose: onClose, geometry: geometry, messages: messages)
+        SidebarCollapseControl(state: state, collapsed: true, mobile: false, held: held, onClose: onClose, geometry: geometry, messages: messages)
       }
         .frame(width: .full, height: collapsedHeight)
     } else {
@@ -287,7 +290,7 @@ struct SidebarHeader: View {
         if inlineModes {
           SidebarModeToggle(modes: modes, value: mode, label: modesLabel, onChange: onModeChange, fromLg: modesFromLg, messages: messages)
         }
-        SidebarCollapseControl(state: state, collapsed: false, mobile: false, onClose: onClose, geometry: geometry, messages: messages)
+        SidebarCollapseControl(state: state, collapsed: false, mobile: false, held: held, onClose: onClose, geometry: geometry, messages: messages)
       }
         .frame(width: .full, height: expandedHeight)
     }
@@ -295,11 +298,12 @@ struct SidebarHeader: View {
 }
 
 /// The collapse control (`sidebar-collapse`): the side-bar glyph, 20 in a 20 box with radius 6 expanded (turned about, as the kit scales it by -1), 40 wide collapsed (the lane); in the
-/// drawer (`mobile`) the close control (`sidebar-close`), the same box with the close glyph.
+/// drawer (`mobile`) the close control (`sidebar-close`), the same box with the close glyph. Held (`held`, the rail the shell folded) it is announced disabled and does nothing.
 struct SidebarCollapseControl: View {
   public let state: SidebarState
   public let collapsed: Bool
   public let mobile: Bool
+  public let held: Bool
   public let onClose: () -> Unit
   public let geometry: SidebarGeometry
   public let messages: SidebarMessages
@@ -324,10 +328,10 @@ struct SidebarCollapseControl: View {
         .corner("6")
         .when(.focused) { v in v.ring(.primary, .thick) }
         .role(.button)
-        .accessibilityState(expanded: !collapsed, disabled: state.disabled)
+        .accessibilityState(expanded: !collapsed, disabled: state.disabled || held)
         .label(collapsed ? messages.expand : messages.collapse)
         .id("sidebar-collapse")
-        .onPress { state.toggle() }
+        .onPress { if !held { state.toggle() } }
     }
   }
 }

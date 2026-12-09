@@ -20,6 +20,10 @@
 //   panel (`main`, `context`, each panel of a Deck) as a CARD: the page's fill, 24 round, 12 from the window's edge, the sidebar
 //   outside the cards. In the document the card's frame stays put behind the content while the page scrolls over it (`Card.pinned()`);
 //   bounded, each card is a clipped box that holds its screen's scroller. The same card Gemies' shell draws (`--bl-panel-*`).
+// - **Capacity** (the old kit's `capacityCollapsed`, `shell-layout-css.ts`): from `lg`, a window narrower than the expanded sidebar, the main panel, the context panel and
+//   the gutter at each edge (`expandedNavWidth + mainWidth + contextWidth + 2 × compactGutter`: Mention's 260 + 620 + 350 + 16 = 1246) folds the sidebar to its `rail`
+//   (`railWidth`, its collapse control held), and the main and context panels share what is missing by their widths (`flex-shrink` on a `width` basis: 608.5 and 343.5 at
+//   1024). The threshold is each shell's own sum, one media query (`Viewport.fits`), nothing measured. A shell without a `rail` never folds.
 // - **Slots** (the extension point, no fork): `sidebar`, `main`, `context` (`none` for none) and `bar` (`none` for none); each a
 //   screen, or a stack of screens.
 // - **Deck** (`deck`: a builder of BloomUI's `Deck`, docs/adr/0009-deck.md): several different panels side by side. From `lg` (`Viewport.shared.wide`) the shell is bounded
@@ -120,8 +124,10 @@ public struct AppShell: View {
   public var compactGutter: Double = 12.0
   /// Whether the compact drawer is open (the sidebar over the screen, or the page slid aside).
   @Binding var drawerOpen: Bool
-  /// The sidebar's width, in points.
+  /// The sidebar's column, in points: what the sidebar is now (the expanded panel, or its collapsed one when the person folded it).
   public var navWidth: Double = 260.0
+  /// The expanded sidebar's width (the kit's `metrics.expanded`): what a window from `lg` must fit beside the panels for the sidebar to open; narrower, it folds to `rail`.
+  public var expandedNavWidth: Double = 260.0
   /// The main panel's widest in a centered shell, in points.
   public var mainWidth: Double = 620.0
   /// The context panel's width, in points.
@@ -145,6 +151,18 @@ public struct AppShell: View {
   /// Whether the compact window draws the sidebar as a reveal drawer: asked for, and narrower than `lg`.
   func revealed() -> Bool { drawer == .reveal && !viewport.wide }
 
+  /// The context column's room in the row: its width when there is one.
+  func contextRoom() -> Double { context != none ? contextWidth : 0.0 }
+
+  /// Whether a window from `lg` holds the sidebar folded to its rail for want of room (the kit's `capacityCollapsed`): narrower than the expanded sidebar, the main panel
+  /// (its width), the context panel and a gutter at each edge. Only a shell that has a rail folds.
+  func folded() -> Bool {
+    rail != none && viewport.wide && !viewport.fits(expandedNavWidth + mainWidth + contextRoom() + compactGutter * 2.0)
+  }
+
+  /// The sidebar column's width from `lg`: the rail's while folded, else `navWidth`.
+  func sideWidth() -> Double { folded() ? railWidth : navWidth }
+
   /// Whether the panels are bounded viewports: when asked for (a split) and with a Deck (from `lg`). The compact window's reveal drawer is not: its page is the document,
   /// as Gemies' is (the chat shell's own document mode), so the browser scrolls it and its address bar folds away.
   func bounded() -> Bool {
@@ -164,6 +182,8 @@ public struct AppShell: View {
     } else {
       VStack(spacing: .none) { view }
         .frame(width: width)
+        // Its own width whatever the row gives up: the panels beside it are what shrink (the kit's `--bloom-nav-width`, `flex-shrink: 0`).
+        .shrink(.never)
         .sticky()
         .alignSelf(.top)
         .id("app-shell-sticky-column")
@@ -191,7 +211,8 @@ public struct AppShell: View {
         VStack(spacing: .none) { view }.padding(.vertical, presentation == .framed ? gutter : .none)
       }
         .frame(width: contextWidth)
-        .shrink(.never)
+        // It gives up room with the main panel, by its width (343.5 beside 608.5 in a 1024 window), as the kit's panels do.
+        .shrink(.normal)
         .sticky()
         .alignSelf(.top)
         .id("app-shell-context-column")
@@ -202,18 +223,19 @@ public struct AppShell: View {
     }
   }
 
-  /// The main panel: the room that is left, up to its width in a centered shell with side columns, and `footer` at its foot.
+  /// The main panel: the room that is left; in a centered shell its width, which it gives up with the context column, each by its width, when the row is narrower (the kit's
+  /// panels: `flex: 0 1 <width>`); and `footer` at its foot.
   func panel(_ screen: View) -> View {
     if presentation == .framed && bounded() && style == .centered {
-      Card { ShellMain(main: screen, footer: footer) }.pinned(false).clipped().elevation(.none).frame(maxWidth: mainWidth).grow()
+      Card { ShellMain(main: screen, footer: footer) }.pinned(false).clipped().elevation(.none).frame(width: mainWidth).shrink(.normal)
     } else if presentation == .framed && bounded() {
       Card { ShellMain(main: screen, footer: footer) }.pinned(false).clipped().elevation(.none).grow()
     } else if presentation == .framed && style == .centered {
-      Card { ShellMain(main: screen, footer: footer) }.pinned().elevation(.none).frame(maxWidth: mainWidth).grow()
+      Card { ShellMain(main: screen, footer: footer) }.pinned().elevation(.none).frame(width: mainWidth).shrink(.normal)
     } else if presentation == .framed {
       Card { ShellMain(main: screen, footer: footer) }.pinned().elevation(.none).grow()
     } else if style == .centered {
-      VStack(spacing: .none) { ShellMain(main: screen, footer: footer) }.frame(maxWidth: mainWidth).grow().shrink(.normal)
+      VStack(spacing: .none) { ShellMain(main: screen, footer: footer) }.frame(width: mainWidth).shrink(.normal)
     } else {
       VStack(spacing: .none) { ShellMain(main: screen, footer: footer) }.grow().shrink(.normal)
     }
@@ -236,6 +258,7 @@ public struct AppShell: View {
   func columns(_ screen: View) -> View {
     if let build = deck, viewport.wide {
       // From `lg`: the sidebar and the Deck, whose first panel is `main`. Below it this branch is not drawn (the Deck is never made), and `main` is `panel()`'s.
+      // The sidebar keeps its width beside a Deck (the kit's capacity reads the Deck's content width, which leaves the expanded sidebar room from `lg`).
       HStack(spacing: .none) {
         if viewport.wide, let sidebar { column(sidebar, navWidth) }
         deckColumn(build, screen)
@@ -251,17 +274,22 @@ public struct AppShell: View {
       // Framed, the row keeps the gutter after its last column, from the window's end (the old kit's `outerEnd`): the sidebar, the panels and
       // that gutter are the centred group.
       HStack(spacing: gap) {
-        if viewport.wide, let sidebar { column(sidebar, navWidth) }
+        if viewport.wide, let sidebar {
+          if let rail, folded() { column(rail, railWidth) } else { column(sidebar, navWidth) }
+        }
         panel(screen)
         if let context { aside(context) }
       }
       .padding(.trailing, presentation == .framed ? gutter : .none)
-      .frame(maxWidth: navWidth + mainWidth + contextWidth + (presentation == .framed ? compactGutter : 16.0))
+      // As wide as the column the sidebar has now (its rail's while folded), so the group stays centred (the kit's alignment reads `--bloom-nav-width`).
+      .frame(maxWidth: sideWidth() + mainWidth + contextRoom() + (presentation == .framed ? compactGutter : 16.0))
       .alignSelf(.center)
       .grow()
     } else {
       HStack(spacing: .none) {
-        if viewport.wide, let sidebar { column(sidebar, navWidth) }
+        if viewport.wide, let sidebar {
+          if let rail, folded() { column(rail, railWidth) } else { column(sidebar, navWidth) }
+        }
         panel(screen)
         if let context { aside(context) }
       }

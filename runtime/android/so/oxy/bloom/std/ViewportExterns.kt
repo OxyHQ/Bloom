@@ -10,5 +10,9 @@ internal fun viewportRegular(): Boolean =
 internal fun viewportWide(): Boolean =
   BloomPlatform.context.resources.configuration.screenWidthDp >= 1024
 
+// A window at least `width` dp wide: the web's `min-width` query for a layout's own threshold (AppShell's capacity collapse).
+internal fun viewportFits(width: Double): Boolean =
+  BloomPlatform.context.resources.configuration.screenWidthDp >= width
+
 @Suppress("UNUSED_PARAMETER")
 internal fun observeViewport(onChange: () -> Unit) {}

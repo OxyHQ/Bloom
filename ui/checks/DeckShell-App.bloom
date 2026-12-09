@@ -55,20 +55,24 @@ struct Page: View {
   }
 }
 
-/// A sidebar of plain rows, shorter than a window of 800 and taller than one of 500, as Mention's is. A press on its button is a press outside every panel: it goes to the main panel.
+/// A sidebar of plain rows, shorter than a window of 800 and taller than one of 500, as Mention's is, in a room of its own that scrolls them (BloomUI's `Sidebar`, the kit's
+/// `SidebarScrollArea`): the shell's column never scrolls. A press on its button is a press outside every panel: it goes to the main panel.
 struct Rows: View {
   @Environment(\.pathname) private var pathname
   private let model = ShellState.shared
 
   public var body: some View {
-    VStack(alignment: .leading, spacing: .none) {
-      Text("path:\(pathname)")
-      Button("Sidebar list").onPress { push(Route.list) }
-      Button("Toggle Deck").onPress { model.deckOn = !model.deckOn }
-      for i in 0..<9 {
-        Text("Row \(i)").frame(width: .full, height: "5xl").shrink(.never)
+    ScrollView {
+      VStack(alignment: .leading, spacing: .none) {
+        Text("path:\(pathname)")
+        Button("Sidebar list").onPress { push(Route.list) }
+        Button("Toggle Deck").onPress { model.deckOn = !model.deckOn }
+        for i in 0..<9 {
+          Text("Row \(i)").frame(width: .full, height: "5xl").shrink(.never)
+        }
       }
     }
+    .frame(height: .full)
   }
 }
 

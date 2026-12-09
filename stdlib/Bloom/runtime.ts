@@ -1118,10 +1118,29 @@ export function viewportWide(): boolean {
   return match ? match(WIDE).matches : false;
 }
 
+/** The window's own listener (`Viewport.update`), which each threshold a view asks `viewportFits` about also tells. */
+let viewportChanged: (() => void) | undefined;
+/** One media query for each threshold asked, kept for the window's life. */
+const fitQueries = new Map<number, MediaQueryList>();
+
 export function observeViewport(onChange: () => void): void {
   const match = (globalThis as { matchMedia?: Media }).matchMedia;
+  viewportChanged = onChange;
   match?.(REGULAR).addEventListener('change', onChange);
   match?.(WIDE).addEventListener('change', onChange);
+}
+
+/** A window at least `width` CSS pixels wide. Without media queries (a test's document) everything fits. */
+export function viewportFits(width: number): boolean {
+  const match = (globalThis as { matchMedia?: Media }).matchMedia;
+  if (!match) return true;
+  let query = fitQueries.get(width);
+  if (!query) {
+    query = match(`(min-width: ${width}px)`);
+    query.addEventListener('change', () => viewportChanged?.());
+    fitQueries.set(width, query);
+  }
+  return query.matches;
 }
 
 export function isDevelopment(): boolean {

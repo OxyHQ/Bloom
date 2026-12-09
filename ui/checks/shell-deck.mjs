@@ -986,18 +986,19 @@ for (const [w, h] of [
   );
   const side = await p.evaluate(() => {
     const c = document.querySelector('[data-bl-id="app-shell-column"]');
+    const room = c.querySelector('.bl-scroll');
     return {
-      scroll: c.scrollHeight,
-      client: c.clientHeight,
+      scroll: room ? room.scrollHeight : null,
+      client: room ? room.clientHeight : null,
       overflow: getComputedStyle(c).overflowY,
       h: Math.round(c.getBoundingClientRect().height),
     };
   });
   check(
-    `${tag}: the sidebar ${h < 640 ? 'scrolls inside itself (taller than the window)' : 'fits, the column as tall as the window'}`,
-    h < 640
-      ? side.scroll > side.client && side.overflow === 'auto' && side.h === h
-      : side.scroll <= side.client + 1 && side.h === h,
+    `${tag}: the column is never a scroller; the sidebar ${h < 640 ? 'scrolls in its own room (taller than the window)' : 'fits'}, the column as tall as the window`,
+    side.overflow === 'visible' &&
+      side.h === h &&
+      (h < 640 ? side.scroll > side.client : side.scroll <= side.client + 1),
     JSON.stringify(side),
   );
   await ctx.close();

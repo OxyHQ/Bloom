@@ -3208,6 +3208,14 @@ html.bl-root-chat > body {
 .bl-card-panel + .bl-card-panel {
   margin-inline-start: 0;
 }
+/* Beside a column that is not a card (AppShell's sidebar, Mention's plain right rail) the card keeps no room of its own: the row's gap is what parts them
+   (the kit's framed panels: `panelLayout.gap`, Mention's 0), and the gutter is the card's only toward the window's edge. */
+:not(.bl-card-panel) + .bl-card-panel {
+  margin-inline-start: 0;
+}
+.bl-card-panel:has(+ :not(.bl-card-panel)) {
+  margin-inline-end: 0;
+}
 /*end*/
 /*needs:bl-card-pinned*/
 .bl-card-pinned {
@@ -3294,15 +3302,10 @@ html.bl-root-chat > body {
 }
 /*end*/
 /*needs:app-shell-column*/
-/* A side column of the shell is never taller than the window: a view taller than that (a sidebar of many rows in a short window) scrolls inside the column, which
-   stays where it is (sticky in the page, a cell of the bounded shell). */
+/* A side column of the bounded shell is a cell as tall as the row, never a scroller of its own: what it holds scrolls in its own scroller (a screen's list, the sidebar's
+   room of destinations, as the kit's `SidebarScrollArea`), and the wheel over the column reaches it. `min-height: 0` lets the cell be shorter than what it holds. */
 [data-bl-id="app-shell-column"] {
-  max-height: 100vh;
-  /* biome-ignore lint/suspicious/noDuplicateProperties: 100vh is the fallback where dvh is unknown */
-  max-height: 100dvh;
-  overflow-x: hidden;
-  overflow-y: auto;
-  scrollbar-width: thin;
+  min-height: 0;
 }
 /*end*/
 /*needs:app-shell-deck*/
@@ -3354,15 +3357,13 @@ html.bl-root-chat > body {
 }
 /*end*/
 /*needs:app-shell-sticky-column*/
-/* A side column in the page's flow is the height of the window, held at its top as the page scrolls (sticky): the sidebar's rows are distributed over that height (its footer
-   at the window's foot, its destinations between), whatever the page under it holds. Taller content scrolls inside it. */
+/* A side column in the page's flow is the height of the window, held at its top as the page scrolls (sticky, the kit's `stickyRail`): the sidebar's rows are distributed over
+   that height (its footer at the window's foot, its destinations between), whatever the page under it holds. It is never a scroller: the sidebar's own room scrolls its
+   destinations (`SidebarScrollArea`), and the wheel anywhere else over the column scrolls the page. */
 [data-bl-id="app-shell-sticky-column"] {
   height: 100vh;
   /* biome-ignore lint/suspicious/noDuplicateProperties: 100vh is the fallback where dvh is unknown */
   height: 100dvh;
-  overflow-x: hidden;
-  overflow-y: auto;
-  scrollbar-width: thin;
 }
 /*end*/
 /*needs:bl-deck-row*/
