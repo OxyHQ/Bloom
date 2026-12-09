@@ -9454,6 +9454,27 @@ impl<'a> Emitter<'a> {
                             {
                                 args.push(format!("activeIndex = {}", self.expr(value)));
                             }
+                            // Searching and nothing found, their words, the list's name and its tallest (the DOM's options).
+                            RecordEntry::Field { key, value }
+                                if node == "SuggestionList"
+                                    && matches!(
+                                        key.name.as_str(),
+                                        "loading" | "showEmpty" | "loadingLabel" | "emptyLabel" | "label"
+                                    ) =>
+                            {
+                                args.push(format!("{} = {}", key.name, self.expr(value)));
+                            }
+                            RecordEntry::Field { key, value }
+                                if node == "SuggestionList" && key.name == "maxHeight" =>
+                            {
+                                args.push(format!("maxHeight = ({}).toDouble()", self.expr(value)));
+                            }
+                            // The arrows' highlighted row: a hardware keyboard's, which a touch list has none of to report.
+                            RecordEntry::Field { key, value }
+                                if node == "SuggestionList" && key.name == "onActiveIndexChange" =>
+                            {
+                                args.push(format!("onActiveIndexChange = {}", self.handler(value)));
+                            }
                             RecordEntry::Field { key, .. } => {
                                 self.unsupported(key.span, format!("{node}'s option `{}`", key.name));
                             }
@@ -9482,7 +9503,7 @@ impl<'a> Emitter<'a> {
                     let rows = self.struct_list(
                         &a.value,
                         "ComposerSuggestion",
-                        &["id", "label", "handle", "description", "emoji", "group", "disabled"],
+                        &["id", "label", "handle", "description", "emoji", "group", "disabled", "avatar"],
                         "a suggestion list",
                     );
                     args.push(format!("suggestions = {rows}"));
@@ -11110,7 +11131,7 @@ impl<'a> Emitter<'a> {
             let list = self.struct_list(
                 rows,
                 "ComposerSuggestion",
-                &["id", "label", "handle", "description", "emoji", "group", "disabled"],
+                &["id", "label", "handle", "description", "emoji", "group", "disabled", "avatar"],
                 "suggestions",
             );
             let items = self.expr(rows);

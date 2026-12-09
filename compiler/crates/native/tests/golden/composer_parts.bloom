@@ -4,6 +4,7 @@ public struct Person: Identifiable {
   public let id: String
   public let label: String
   public let handle: String?
+  public let avatar: String?
 }
 public struct Upload: Identifiable {
   public let id: String
@@ -13,7 +14,7 @@ public struct Upload: Identifiable {
 
 public struct Conversation: View {
   @State private var draft = ""
-  let people = [Person(id: "a", label: "Ada", handle: "@ada")]
+  let people = [Person(id: "a", label: "Ada", handle: "@ada", avatar: "https://example.com/ada.png")]
   let files = [Upload(id: "f", name: "notes.pdf", caption: "2 MB")]
   func send(_ text: String) { draft = "" }
   func pick(_ person: Person, _ index: Int) { draft = person.label }
@@ -22,6 +23,20 @@ public struct Conversation: View {
     VStack {
       ComposerBanner("reply", "Ada", { preview: "see you", onClose: { } })
       SuggestionList("mention", people, { onSelectSuggestion: pick }).activeIndex(0)
+      // Searching and nothing found, in the app's words, named and capped as on the DOM.
+      SuggestionList(
+        "mention",
+        people,
+        {
+          onSelectSuggestion: pick,
+          loading: true,
+          showEmpty: true,
+          loadingLabel: "Searching…",
+          emptyLabel: "No results",
+          maxHeight: 232,
+          label: "People",
+        },
+      )
       ChatComposer($draft, {
         onSend: send,
         banner: ComposerBanner("edit", "Editing"),

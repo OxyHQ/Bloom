@@ -29,8 +29,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -58,6 +60,8 @@ class ComposerSuggestion(
   val emoji: String? = null,
   val group: String? = null,
   val disabled: Boolean = false,
+  // A mention's picture (a URL or an Oxy file id): drawn in its mark, the initial on a muted disc without one.
+  val avatar: String? = null,
 )
 
 /**
@@ -143,13 +147,34 @@ fun SuggestionList(
   suggestions: List<ComposerSuggestion>,
   onSelect: ((String) -> Unit)? = null,
   activeIndex: Long = -1,
+  // With no rows: "Searching…" while [loading], "No results" once done when [showEmpty] ([loadingLabel] and [emptyLabel] name them
+  // in the app's language); otherwise a list with no rows draws nothing, as the DOM's.
+  loading: Boolean = false,
+  showEmpty: Boolean = false,
+  loadingLabel: String? = null,
+  emptyLabel: String? = null,
+  // The list at its tallest, in points (the DOM's 232 by default); past it the rows scroll.
+  maxHeight: Double = 232.0,
+  // What the list is named to assistive technology (the DOM's listbox `aria-label`).
+  label: String? = null,
+  // The arrows' highlighted row: a hardware keyboard's; a touch list has none to report, so it is taken and never called.
+  @Suppress("UNUSED_PARAMETER") onActiveIndexChange: ((Long) -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
-  if (suggestions.isEmpty()) return
+  val status = when {
+    suggestions.isNotEmpty() -> null
+    loading -> loadingLabel ?: "Searching…"
+    showEmpty -> emptyLabel ?: "No results"
+    else -> return
+  }
   Column(
-    modifier.fillMaxWidth().heightIn(max = 232.dp).clip(RoundedCornerShape(16.dp)).background(Colors.card)
+    modifier.fillMaxWidth().heightIn(max = maxHeight.dp).clip(RoundedCornerShape(16.dp)).background(Colors.card)
+      .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
       .verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
   ) {
+    if (status != null) {
+      Text(status, font = Font.body, foreground = Colors.muted, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 12.dp, vertical = 8.dp))
+    }
     var section: String? = null
     suggestions.forEachIndexed { index, item ->
       if (item.group != null && item.group != section) {
@@ -170,8 +195,12 @@ fun SuggestionList(
           SuggestionKind.command -> Box(Modifier.size(28.dp).clip(CircleShape).background(Colors.mutedFill), contentAlignment = Alignment.Center) {
             Text("/", font = Font.caption1Semibold, foreground = Colors.muted)
           }
-          SuggestionKind.mention -> Box(Modifier.size(28.dp).clip(CircleShape).background(Colors.mutedFill), contentAlignment = Alignment.Center) {
-            Text(item.label.take(1).uppercase(), font = Font.caption1Semibold, foreground = Colors.muted)
+          SuggestionKind.mention -> if (!item.avatar.isNullOrEmpty()) {
+            Avatar(item.avatar, 28.dp, name = item.label)
+          } else {
+            Box(Modifier.size(28.dp).clip(CircleShape).background(Colors.mutedFill), contentAlignment = Alignment.Center) {
+              Text(item.label.take(1).uppercase(), font = Font.caption1Semibold, foreground = Colors.muted)
+            }
           }
         }
         Column(Modifier.weight(1f)) {

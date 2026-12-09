@@ -14,6 +14,7 @@ data class Person(
   override val id: String,
   val label: String,
   val handle: String?,
+  val avatar: String?,
 ) : Identifiable
 
 @Immutable
@@ -26,7 +27,7 @@ data class Upload(
 @Composable
 fun Conversation(modifier: Modifier = Modifier) {
   var draft by remember { mutableStateOf("") }
-  val people = listOf(Person("a", "Ada", "@ada"))
+  val people = listOf(Person("a", "Ada", "@ada", "https://example.com/ada.png"))
   val files = listOf(Upload("f", "notes.pdf", "2 MB"))
   fun send(text: String) {
     draft = ""
@@ -39,10 +40,11 @@ fun Conversation(modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     ComposerBanner(kind = BannerKind.reply, title = "Ada", preview = "see you", onClose = { 
 })
-    SuggestionList(kind = SuggestionKind.mention, suggestions = people.map { ComposerSuggestion(id = it.id, label = it.label, handle = it.handle) }, onSelect = { id -> val at = people.indexOfFirst { it.id == id }; if (at >= 0) (::pick)(people[at], at.toLong()) }, activeIndex = 0L)
+    SuggestionList(kind = SuggestionKind.mention, suggestions = people.map { ComposerSuggestion(id = it.id, label = it.label, handle = it.handle, avatar = it.avatar) }, onSelect = { id -> val at = people.indexOfFirst { it.id == id }; if (at >= 0) (::pick)(people[at], at.toLong()) }, activeIndex = 0L)
+    SuggestionList(kind = SuggestionKind.mention, suggestions = people.map { ComposerSuggestion(id = it.id, label = it.label, handle = it.handle, avatar = it.avatar) }, onSelect = { id -> val at = people.indexOfFirst { it.id == id }; if (at >= 0) (::pick)(people[at], at.toLong()) }, loading = true, showEmpty = true, loadingLabel = "Searching…", emptyLabel = "No results", maxHeight = (232L).toDouble(), label = "People")
     ChatComposerStack(banner = {
       ComposerBanner(kind = BannerKind.edit, title = "Editing")
-    }, attachments = { ComposerAttachments(files.map { ComposerAttachment(id = it.id, name = it.name, caption = it.caption) }, onRemove = ::drop) }, suggestions = { SuggestionList(SuggestionKind.mention, people.map { ComposerSuggestion(id = it.id, label = it.label, handle = it.handle) }, onSelect = { id -> val at = people.indexOfFirst { it.id == id }; if (at >= 0) (::pick)(people[at], at.toLong()) }) }) {
+    }, attachments = { ComposerAttachments(files.map { ComposerAttachment(id = it.id, name = it.name, caption = it.caption) }, onRemove = ::drop) }, suggestions = { SuggestionList(SuggestionKind.mention, people.map { ComposerSuggestion(id = it.id, label = it.label, handle = it.handle, avatar = it.avatar) }, onSelect = { id -> val at = people.indexOfFirst { it.id == id }; if (at >= 0) (::pick)(people[at], at.toLong()) }) }) {
       PortableComposer(draft = Binding({ draft }, { draft = it }), layout = "chat", autoGrow = true, expandOnFocus = false, maxLines = 8L, placeholder = "Message", sendLabel = "Send message", stopLabel = "Stop generating", disabled = false, busy = false, onSubmit = ::send, onStop = null, accessoryLabel = "", onAccessory = null, microphoneLabel = "Voice message", onMicrophone = null, leading = null, modeControl = null, compactModeControl = null, trailing = null, emptyAction = null, above = null, outside = null, recordingRow = null, hasAttachments = files.isNotEmpty())
     }
   }
@@ -60,6 +62,18 @@ data class Record_preview_onClose_a00d4a(
 @Immutable
 data class Record_onSelectSuggestion_IntUnit_b6ba4e(
   val onSelectSuggestion: Any?,
+)
+
+/** `{ onSelectSuggestion: (Person, Int) -> Unit, loading: Bool, showEmpty: Bool, loadingLabel: String, emptyLabel: String, maxHeight: Int, label: String }` */
+@Immutable
+data class Record_onSelectSuggestion_IntUnit_loading_showEmpty_ee8c36(
+  val onSelectSuggestion: Any?,
+  val loading: Boolean,
+  val showEmpty: Boolean,
+  val loadingLabel: String,
+  val emptyLabel: String,
+  val maxHeight: Long,
+  val label: String,
 )
 
 /** `{ onSend: (String) -> Unit, banner: View, attachments: [_], onRemoveAttachment: (String) -> Unit, suggestions: [_], suggestionKind: String, onSelectSuggestion: (Person, Int) -> Unit }` */
