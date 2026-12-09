@@ -171,7 +171,33 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
             records.push_str(&e.record_classes(done));
         }
         for (i, file) in module.files.iter().enumerate() {
-            let mut e = Emitter::new(&program.decls, file);
+            // A view of a module this file cannot see under a node's name (a route's own `Search` beside BloomUI's): the
+            // file's `Search(…)` is the node, as the checker reads it.
+            let hidden: Vec<&String> = program
+                .decls
+                .views
+                .keys()
+                .filter(|v| NODES.contains(&v.as_str()))
+                .filter(|v| {
+                    let Some(path) = program.decls.views_in.get(*v) else { return false };
+                    let Some(owner) = program.modules.iter().find(|m| m.files.iter().any(|f| f.path == *path)) else {
+                        return false;
+                    };
+                    owner.name != module.name && !file.ast.imports.iter().any(|i| i.source == owner.name)
+                })
+                .collect();
+            let scoped;
+            let decls = if hidden.is_empty() {
+                &program.decls
+            } else {
+                let mut d = program.decls.clone();
+                for v in hidden {
+                    d.views.remove(v);
+                }
+                scoped = d;
+                &scoped
+            };
+            let mut e = Emitter::new(decls, file);
             e.island = island;
             e.island_target = !program.islands.is_empty();
             let mut text = e.file(&package, &packages);
@@ -5938,7 +5964,8 @@ impl<'a> Emitter<'a> {
                 let decl = match (scale.name.as_str(), number, text) {
                     // An app length that is a percentage of the parent (`"48%"`): its fraction, which
                     // `bloomFrame` fills (`fillMaxWidth(0.48f)`).
-                    ("length", None, Some(t)) => percent_fraction(t)
+                    // A space token is a length too where it is a frame's (`space: { name: "55%" }`), as CSS reads it.
+                    ("length" | "space", None, Some(t)) => percent_fraction(t)
                         .map(|f| format!("LengthFraction = LengthFraction({}f)", kotlin_number(f))),
                     ("space" | "iconSize" | "avatarSize" | "length" | "corner", Some(n), _) => Some(format!(
                         "androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp({}f)",
@@ -6184,6 +6211,20 @@ impl<'a> Emitter<'a> {
                 None if matches!(e.kind, ExprKind::Call(_)) && matches!(self.ty_of(e), Some(Ty::View(_))) => {
                     format!("{p}{}\n", self.expr(e))
                 }
+                // A view a value holds (`slide.content`): drawn by calling it.
+                None if matches!(e.kind, ExprKind::Field(..)) && matches!(self.ty_of(e), Some(Ty::View(_))) => {
+                    format!("{p}{}()\n", self.expr(e))
+                }
+                // `header ?? VStack {}`: the view held while there is one, else the other.
+                None if let ExprKind::Binary(BinaryOp::Default, held, otherwise) = &e.kind => {
+                    let held = self.expr(held);
+                    let otherwise = self.view_stmt(otherwise, indent + 2, None);
+                    let q = pad(indent + 1);
+                    format!(
+                        "{p}run {{\n{q}val held = {held}\n{q}if (held != null) held() else {{\n{otherwise}{q}}}\n{p}}}\n"
+                    )
+                }
+                None if let ExprKind::Paren(inner) = &e.kind => self.view_stmt(inner, indent, modifier),
                 None => format!("{p}{}\n", self.unsupported(e.span, "this expression as a view")),
             },
         }
@@ -7049,13 +7090,22 @@ impl<'a> Emitter<'a> {
             for (_, name, call) in &node_variants {
                 self.unsupported(call.callee.span, format!("`.{name}` in a `.when(…)` variant"));
             }
+            // `.foregroundStyle(.primary)` on a view of the app: what it draws takes the colour unless it names its own (CSS's
+            // inherited `color`), the foreground the runtime's nodes read.
+            let mut ink: Option<String> = None;
             for (name, call) in &node_mods {
+                if *name == "foregroundStyle"
+                    && let [a] = call.args.as_slice()
+                {
+                    ink = Some(self.token_or_expr("Text", "foreground", &a.value));
+                    continue;
+                }
                 let span = call.callee.span;
                 self.unsupported(span, format!("`.{name}` on a view of the app"));
             }
             let mut args = self.call_args(chain.name, chain.call);
             let view = self.decls.view_aliases.get(chain.name).map_or(chain.name, String::as_str);
-            match modifier {
+            let drawn = match modifier {
                 // A view's own `func pick(…) -> some View` takes no modifier: its view is drawn in a
                 // box that has it, as SwiftUI's modifiers apply to the view the function returns.
                 Some(m) if !self.decls.views.contains_key(chain.name) => {
@@ -7069,6 +7119,13 @@ impl<'a> Emitter<'a> {
                     format!("{p}{view}({})\n", args.join(", "))
                 }
                 None => format!("{p}{view}({})\n", args.join(", ")),
+            };
+            match ink {
+                Some(ink) => {
+                    let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
+                    format!("{p}CompositionLocalProvider(LocalForeground provides {ink}) {{\n{inner}{p}}}\n")
+                }
+                None => drawn,
             }
         } else {
             return None;
@@ -9315,14 +9372,14 @@ impl<'a> Emitter<'a> {
                             }
                             _ => None,
                         };
+                        // A choice's `value` is what the binding holds (a string, an enum's case), its `label` the text shown.
                         if !fields.is_some_and(|fields| {
-                            ["value", "label"].iter().all(|name| {
-                                fields.iter().any(|field| field.name == *name && field.ty == Ty::Str)
-                            })
+                            fields.iter().any(|field| field.name == "value")
+                                && fields.iter().any(|field| field.name == "label" && field.ty == Ty::Str)
                         }) {
                             self.unsupported(
                                 a.value.span,
-                                "SettingsSelect choices without string value and label fields",
+                                "SettingsSelect choices without value and string label fields",
                             );
                         }
                         args.push(format!("items = {}", self.expr(&a.value)));
@@ -10539,6 +10596,21 @@ impl<'a> Emitter<'a> {
 
     fn view_arg(&mut self, e: &Expr, indent: usize) -> String {
         let p = pad(indent);
+        // `.headerContent(header ?? VStack {})`: one content that draws the view held, else the other.
+        if matches!(&e.kind, ExprKind::Binary(BinaryOp::Default, ..)) && matches!(self.ty_of(e), Some(Ty::View(_))) {
+            let drawn = self.view_stmt(e, indent + 1, None);
+            return format!("{{\n{drawn}{p}}}");
+        }
+        // `Button(open ? Icon(.close) : Icon(.menu))`: each branch's view, drawn in one content.
+        if let ExprKind::Ternary(cond, then, otherwise) = &e.kind
+            && [then, otherwise].iter().all(|b| matches!(self.ty_of(b), Some(Ty::View(_))))
+        {
+            let c = self.expr(cond);
+            let q = pad(indent + 1);
+            let a = self.view_stmt(then, indent + 2, None);
+            let b = self.view_stmt(otherwise, indent + 2, None);
+            return format!("{{\n{q}if ({c}) {{\n{a}{q}}} else {{\n{b}{q}}}\n{p}}}");
+        }
         match self.view_expr(e, indent + 1, None) {
             Some(text) => format!("{{\n{text}{p}}}"),
             // A view a closure draws (`Button(second.icon(.md))`): drawn where the node draws its content.

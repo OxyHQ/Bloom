@@ -109,11 +109,12 @@ fun SettingsSection(
  * the current choice, or the single-choice sheet for a long list or `.menuStyle(.sheet)`.
  */
 @Composable
-fun <T> SettingsSelect(
+fun <T, V> SettingsSelect(
   label: String,
-  selection: Binding<String>,
+  selection: Binding<V>,
   items: List<T>,
-  itemValue: (T) -> String,
+  // A choice's value: a string, or any value the binding holds (`ThreadSort`, a record's `value`), told apart by equality.
+  itemValue: (T) -> V,
   itemLabel: (T) -> String,
   compact: Boolean = true,
   size: ControlSize = ControlSize.md,
@@ -123,7 +124,7 @@ fun <T> SettingsSelect(
 ) {
   val value = selection.get()
   val display by remember(items, value, itemValue, itemLabel) {
-    derivedStateOf { items.firstOrNull { itemValue(it) == value }?.let(itemLabel) ?: value }
+    derivedStateOf { items.firstOrNull { itemValue(it) == value }?.let(itemLabel) ?: value.toString() }
   }
   val enabled = !disabled && LocalFieldControl.current?.disabled != true
   var open by rememberSaveable(enabled) { mutableStateOf(false) }
@@ -196,7 +197,7 @@ fun <T> SettingsSelect(
         modifier = Modifier.selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(MenuGeometry.rowGap),
       ) {
-        items(items, key = itemValue) { item ->
+        items(items, key = { itemValue(it).toString() }) { item ->
           SelectRow(item, itemValue, itemLabel, value, geometry.font, enabled) {
             open = false
             selection.set(it)
@@ -210,14 +211,14 @@ fun <T> SettingsSelect(
 
 /** One choice of a select: its label, a check when it is the current one. */
 @Composable
-private fun <T> SelectRow(
+private fun <T, V> SelectRow(
   item: T,
-  itemValue: (T) -> String,
+  itemValue: (T) -> V,
   itemLabel: (T) -> String,
-  value: String,
+  value: V,
   font: TextStyle,
   enabled: Boolean,
-  choose: (String) -> Unit,
+  choose: (V) -> Unit,
 ) {
   val option = itemValue(item)
   val chosen = option == value

@@ -207,6 +207,8 @@ pub struct Decls {
     pub extensions: BTreeMap<String, Vec<(PathBuf, TypeBody)>>,
     /// The file that declares each struct, enum and class.
     pub declared_in: BTreeMap<String, PathBuf>,
+    /// The file that declares each view (`struct Search: View`): whose module a file must see to call it.
+    pub views_in: BTreeMap<String, PathBuf>,
     /// Each type's protocols: its declaration's and its extensions'.
     pub conforms: BTreeMap<String, Vec<String>>,
     /// Each protocol's requirements' names, with its inherited protocols' (an implementation
@@ -366,6 +368,9 @@ impl Decls {
             | ItemKind::Class(ClassDecl { name, .. }) = &item.kind
             {
                 self.declared_in.insert(name.name.clone(), path.to_path_buf());
+            }
+            if let ItemKind::View(v) = &item.kind {
+                self.views_in.insert(v.name.name.clone(), path.to_path_buf());
             }
         }
         for item in all.iter().copied() {
