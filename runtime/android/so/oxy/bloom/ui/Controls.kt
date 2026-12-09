@@ -431,6 +431,9 @@ fun TextEditor(
   // Preserve the minimum of existing unconfigured editors; explicit row counts use the font's
   // actual line height at the current scale instead of assuming a dp height or counting newlines.
   val minimum = if (rows == null && autoResize == null) Modifier.heightIn(min = 88.dp) else Modifier
+  // A background of its own (`.background(…)`, `useDefaultBackground = false`) draws no field chrome, and outside a composer's pill
+  // (`LocalPlaceholderRest`) no field insets either: the bare text of a composer's body, as the DOM draws it (`data-bl-painted`).
+  val bare = !useDefaultBackground && !isInvalid && LocalPlaceholderRest.current == null
   BasicTextField(
     value = value,
     onValueChange = { next -> text.set(maxLength?.let { next.take(it.toInt()) } ?: next) },
@@ -439,7 +442,7 @@ fun TextEditor(
     maxLines = maxRows,
     textStyle = wholePx(style),
     modifier = modifier.fillMaxWidth().then(minimum)
-      .clip(RoundedCornerShape(Corner.md))
+      .then(if (bare) Modifier else Modifier.clip(RoundedCornerShape(Corner.md)))
       .then(
         when {
           isInvalid -> Modifier.background(palette.backgroundInvalid)
@@ -450,7 +453,7 @@ fun TextEditor(
       .focusRequester(requester)
       .semantics { if (name.isNotEmpty()) contentDescription = name },
     decorationBox = { input ->
-      Box(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm)) {
+      Box(if (bare) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm)) {
         if (value.isEmpty() && !placeholder.isNullOrEmpty()) {
           // A composer at rest (`LocalPlaceholderRest`, 1 folded to 0 focused) draws its placeholder centred in the field.
           val rest = LocalPlaceholderRest.current
