@@ -668,7 +668,7 @@ fn publish_files(site: &Site) -> Result<BTreeMap<String, PathBuf>, String> {
     // The whole stylesheet: a build prunes what its bundle does not name; a page in development
     // may draw any node next.
     let css = bloom_lang::dom_runtime::stylesheet();
-    let faces = dom::font_faces(&package.root, &app.fonts, css, &dir)?;
+    let faces = dom::font_faces(&package.root, &app.fonts, css, &dir, None)?;
     if !app.resources.is_empty() {
         std::fs::create_dir_all(dir.join("resources")).map_err(|e| e.to_string())?;
     }

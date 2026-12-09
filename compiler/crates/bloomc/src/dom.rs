@@ -655,7 +655,7 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
         }
     }
     let css = &prune_stylesheet(bloom_lang::dom_runtime::stylesheet(), &bundle);
-    let faces = font_faces(root, &app.fonts, css, &dist)?;
+    let faces = font_faces(root, &app.fonts, css, &dist, Some(&package.dot().join("cache/fonts")))?;
     if !app.resources.is_empty() {
         std::fs::create_dir_all(dist.join("resources")).map_err(|e| e.to_string())?;
     }
@@ -758,11 +758,17 @@ const FACES: &[Face] = &[
 ];
 
 /// The `@font-face` rules of a page, and the font files they name copied into `dist`. The app's own fonts
-/// (`App(fonts:)`, relative to `root`) come first, each copied to `fonts/<file name>` as it is (a `.ttf` or `.otf`);
-/// where it packs none for a face, Bloom's own (`.woff2`, carried by the compiler) is used. Each is
-/// declared and loaded by the browser only when a text uses it (the display face, a dialog's title); the text face is
-/// always declared.
-pub(crate) fn font_faces(root: &Path, packed: &[String], css: &str, dist: &Path) -> Result<String, String> {
+/// (`App(fonts:)`, relative to `root`) come first, each copied to `fonts/<file name>` (a `.ttf` or `.otf` as it is, or,
+/// with `woff2`, the cache directory of a build, as WOFF2: [`woff2`]); where it packs none for a face, Bloom's own
+/// (`.woff2`, carried by the compiler) is used. Each is declared and loaded by the browser only when a text uses it (the
+/// display face, a dialog's title); the text face is always declared.
+pub(crate) fn font_faces(
+    root: &Path,
+    packed: &[String],
+    css: &str,
+    dist: &Path,
+    woff2: Option<&Path>,
+) -> Result<String, String> {
     let mut faces = String::new();
     for face in FACES {
         // The text face always; another only where the page's stylesheet names it.
@@ -775,11 +781,27 @@ pub(crate) fn font_faces(root: &Path, packed: &[String], css: &str, dist: &Path)
         });
         if let Some(file) = own {
             let from = root.join(file);
-            let name = from.file_name().unwrap_or_default().to_string_lossy().into_owned();
-            let format = if name.to_ascii_lowercase().ends_with(".otf") { "opentype" } else { "truetype" };
             let to = dist.join("fonts");
             std::fs::create_dir_all(&to).map_err(|e| format!("{}: {e}", to.display()))?;
-            std::fs::copy(&from, to.join(&name)).map_err(|e| format!("`App(fonts:)` names {file}: {e}"))?;
+            let compressed = match woff2 {
+                Some(cache) => self::woff2(&from, cache)?,
+                None => None,
+            };
+            let (name, format) = match compressed {
+                Some(bytes) => {
+                    let stem = from.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+                    let name = format!("{stem}.woff2");
+                    std::fs::write(to.join(&name), bytes).map_err(|e| format!("{}: {e}", to.display()))?;
+                    (name, "woff2")
+                }
+                None => {
+                    let name = from.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                    std::fs::copy(&from, to.join(&name))
+                        .map_err(|e| format!("`App(fonts:)` names {file}: {e}"))?;
+                    let otf = name.to_ascii_lowercase().ends_with(".otf");
+                    (name, if otf { "opentype" } else { "truetype" })
+                }
+            };
             faces.push_str(&format!(
                 "@font-face{{font-family:{};src:url(fonts/{name}) format('{format}');font-weight:{};font-display:swap}}\n",
                 face.family, face.weight
@@ -794,6 +816,34 @@ pub(crate) fn font_faces(root: &Path, packed: &[String], css: &str, dist: &Path)
         std::fs::write(&to, face.bytes).map_err(|e| format!("{}: {e}", to.display()))?;
     }
     Ok(faces)
+}
+
+/// The encoder [`woff2`] runs with bun (the build's bundler): `bun woff2.js <font> <out>`.
+const WOFF2: &str = include_str!("dom/woff2.js");
+
+/// An app's TrueType or OpenType face as WOFF2 (its tables as they are, in one Brotli stream: Gemies' Inter is 366 KB of
+/// its 880), kept in `cache` by the face's hash so a build encodes each face once. `None` where the encoder refuses the file
+/// (a collection) or bun is not there: the build serves it as it is.
+fn woff2(font: &Path, cache: &Path) -> Result<Option<Vec<u8>>, String> {
+    let bytes = std::fs::read(font).map_err(|e| format!("`App(fonts:)` names {}: {e}", font.display()))?;
+    let lower = font.to_string_lossy().to_ascii_lowercase();
+    if !(lower.ends_with(".ttf") || lower.ends_with(".otf")) {
+        return Ok(None);
+    }
+    let kept = cache.join(format!("{:032x}.woff2", crate::build::hash(&[&bytes, WOFF2.as_bytes()])));
+    if let Ok(found) = std::fs::read(&kept) {
+        return Ok(Some(found));
+    }
+    std::fs::create_dir_all(cache).map_err(|e| format!("{}: {e}", cache.display()))?;
+    let script = cache.join("woff2.js");
+    write(&script, WOFF2)?;
+    let encoded = Command::new(std::env::var("BLOOM_BUN").unwrap_or_else(|_| "bun".into()))
+        .arg(&script)
+        .arg(font)
+        .arg(&kept)
+        .status()
+        .is_ok_and(|s| s.success());
+    Ok(if encoded { std::fs::read(&kept).ok() } else { None })
 }
 
 /// The stylesheet with each `/*needs:a,b*/ … /*end*/` part kept only when the bundle names all it
@@ -1062,7 +1112,7 @@ mod tests {
         let dist = root.join("dist");
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&dist).unwrap();
-        let faces = font_faces(&root, &[], ".x{font-family:BlomusModernus}", &dist).unwrap();
+        let faces = font_faces(&root, &[], ".x{font-family:BlomusModernus}", &dist, None).unwrap();
         assert!(
             faces.contains(
                 "font-family:Inter;src:url(InterVariable.woff2) format('woff2');font-weight:100 900"
@@ -1081,7 +1131,7 @@ mod tests {
         // Only the text face where no stylesheet names the display face.
         let _ = std::fs::remove_dir_all(&dist);
         std::fs::create_dir_all(&dist).unwrap();
-        let text_only = font_faces(&root, &[], ".x{}", &dist).unwrap();
+        let text_only = font_faces(&root, &[], ".x{}", &dist, None).unwrap();
         assert!(text_only.contains("Inter") && !text_only.contains("BlomusModernus"), "{text_only}");
         assert!(!dist.join("BlomusModernus-Bold.woff2").exists());
         let _ = std::fs::remove_dir_all(&root);
@@ -1104,7 +1154,7 @@ mod tests {
                 .iter()
                 .map(|f| format!("Resources/Fonts/{f}"))
                 .collect();
-        let faces = font_faces(&root, &packed, ".x{font-family:BlomusModernus}", &dist).unwrap();
+        let faces = font_faces(&root, &packed, ".x{font-family:BlomusModernus}", &dist, None).unwrap();
         assert!(
             faces.contains(
                 "font-family:Inter;src:url(fonts/InterVariable.ttf) format('truetype');font-weight:100 900"
@@ -1123,12 +1173,42 @@ mod tests {
         assert!(!dist.join("fonts/Other.ttf").exists());
         // No stylesheet names the display face: only the text face is declared.
         let _ = std::fs::remove_dir_all(dist.join("fonts"));
-        let text_only = font_faces(&root, &packed, ".x{}", &dist).unwrap();
+        let text_only = font_faces(&root, &packed, ".x{}", &dist, None).unwrap();
         assert!(text_only.contains("Inter") && !text_only.contains("BlomusModernus"), "{text_only}");
         // A file the package names that is not there stops the build by its path.
-        let missing =
-            font_faces(&root, &["Resources/Fonts/Gone/Inter.ttf".to_string()], ".x{}", &dist).unwrap_err();
+        let missing = font_faces(&root, &["Resources/Fonts/Gone/Inter.ttf".to_string()], ".x{}", &dist, None)
+            .unwrap_err();
         assert!(missing.contains("Resources/Fonts/Gone/Inter.ttf"), "{missing}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A build serves an app's TrueType face as WOFF2 (encoded once into the cache), and a file the encoder refuses as it is.
+    #[test]
+    fn a_build_serves_the_apps_faces_as_woff2() {
+        let root = std::env::temp_dir().join(format!("bloom-woff2-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (dist, cache) = (root.join("dist"), root.join("cache"));
+        std::fs::create_dir_all(root.join("fonts")).unwrap();
+        let face = include_bytes!("../../../../runtime/assets/fonts/BlomusModernus-Regular.ttf");
+        std::fs::write(root.join("fonts/BlomusModernus-Regular.ttf"), face).unwrap();
+        std::fs::write(root.join("fonts/InterVariable.ttf"), "not a font").unwrap();
+        let packed = ["fonts/BlomusModernus-Regular.ttf".to_string(), "fonts/InterVariable.ttf".to_string()];
+        let faces =
+            font_faces(&root, &packed, ".x{font-family:BlomusModernus}", &dist, Some(&cache)).unwrap();
+        assert!(
+            faces.contains("url(fonts/BlomusModernus-Regular.woff2) format('woff2');font-weight:400"),
+            "{faces}"
+        );
+        let woff2 = std::fs::read(dist.join("fonts/BlomusModernus-Regular.woff2")).unwrap();
+        assert_eq!(&woff2[..4], b"wOF2");
+        assert!(woff2.len() * 2 < face.len(), "{} of {}", woff2.len(), face.len());
+        assert!(faces.contains("url(fonts/InterVariable.ttf) format('truetype')"), "{faces}");
+        assert!(
+            std::fs::read_dir(&cache)
+                .unwrap()
+                .flatten()
+                .any(|e| e.path().extension().is_some_and(|x| x == "woff2"))
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 

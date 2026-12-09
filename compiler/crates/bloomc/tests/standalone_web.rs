@@ -331,19 +331,22 @@ fn the_dom_build_declares_the_fonts_the_app_packs() {
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
     let dist = app.join(".bloom/dist/web");
     let css = fs::read_to_string(dist.join("bloom.css")).unwrap();
+    // The packed faces are served as WOFF2.
     assert!(
         css.contains(
-            "font-family:Inter;src:url(fonts/InterVariable.ttf) format('truetype');font-weight:100 900"
+            "font-family:Inter;src:url(fonts/InterVariable.woff2) format('woff2');font-weight:100 900"
         ),
         "{}",
         &css[..400.min(css.len())]
     );
     assert!(
-        css.contains("font-family:BlomusModernus;src:url(fonts/BlomusModernus-Regular.ttf)"),
+        css.contains("font-family:BlomusModernus;src:url(fonts/BlomusModernus-Regular.woff2)"),
         "the display face is declared where the page names it"
     );
-    for file in ["InterVariable.ttf", "BlomusModernus-Regular.ttf", "BlomusModernus-Bold.ttf"] {
-        assert!(dist.join("fonts").join(file).is_file(), "{file} is in the build");
+    for file in ["InterVariable", "BlomusModernus-Regular", "BlomusModernus-Bold"] {
+        let woff2 = fs::read(dist.join("fonts").join(format!("{file}.woff2"))).unwrap();
+        let ttf = fs::read(faces.join(format!("{file}.ttf"))).unwrap();
+        assert!(woff2.starts_with(b"wOF2") && woff2.len() < ttf.len(), "{file} is in the build as WOFF2");
     }
     fs::remove_dir_all(dir).unwrap();
 }
