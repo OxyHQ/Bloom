@@ -1451,6 +1451,28 @@ library expo-video ships, without Expo's module core.
 
 A player of one video, AVPlayer's shape: the app makes it, holds it in a `@State`, hands it to `Video(player:)` and drives it.
 
+## Gallery
+
+Bloom (UI): a picture of the media viewer.
+
+```swift
+.fullScreenCover($open, Gallery([GalleryMedia(uri: full, previewUri: thumb, alt: alt)]).page($page))
+
+```
+
+`Gallery` is Bloom's `ZoomableMediaGallery`: the pictures in a pager over the page, swiped sideways, dragged or tapped away,
+zoomed with two fingers, the "2 / 5" pill and the dots under them and the active picture's alt text above.
+
+### `struct GalleryMedia: Equatable`
+
+A picture of the media viewer (the kit's `GalleryImage`).
+
+- `let uri: String`: The picture shown full screen.
+- `var previewUri: String?`: A smaller copy already on screen (a feed's thumbnail), shown until `uri` has loaded.
+- `var alt: String?`: The author's description: the caption over the indicator, and the picture's name for assistive technology.
+- `var aspectRatio: Double?`: Width over height, when known before the picture loads.
+- `var shareUrl: String?`: What Share hands the share sheet: a link to what holds the picture (a post's); none shares `uri`.
+
 ## Illustration
 
 Bloom (UI): vector art as a value, painted in the app's theme.
@@ -1993,6 +2015,105 @@ A recording, as a file the app owns.
 ### `final class AudioRecorder`
 
 The microphone: `start` it, `stop` it for the clip.
+
+## ImageManipulator
+
+Bloom (media): an image changed and written again, as expo-image-manipulator's `manipulateAsync` does it, on every platform.
+
+```swift
+let picked = try await DocumentPicker.pick([.image])
+if let photo = picked.first {
+  let size = try await ImageManipulator.size(of: photo.url)
+  let side = Double(min(size.width, size.height))
+  let avatar = try await ImageManipulator.manipulate(
+    photo.url,
+    [.crop(x: 0, y: 0, width: side, height: side), .resize(width: 512, height: 512)],
+    format: .jpeg,
+    quality: 0.85,
+  )
+  try await client.upload("/assets", file: avatar.url, name: avatar.name, mimeType: avatar.mimeType)
+  avatar.release()
+}
+
+```
+
+The image is read from a URL (a picker's `content:`, `file:` or `blob:` URL, a camera's, an `https:` one or a `data:` one), turned
+upright by its EXIF orientation, changed by each action in order (each measured in the pixels the one before it left) and written as
+a JPEG, a PNG or a WebP at `quality` into a file the app owns, which `HTTPClient.upload(file:)` sends as it sends a picked document.
+Android decodes it into a `Bitmap` and draws it through a `Matrix` (`Bitmap.compress`), iOS through ImageIO and Core Graphics, and
+the web into a canvas (`createImageBitmap`, `OffscreenCanvas` or `<canvas>`, `toBlob`). A JPEG has no transparency: what is clear
+(a PNG's background, a rotation's corners) is white in one. Where WebP cannot be written (a browser or an ImageIO without its
+encoder) the image is a JPEG at the same quality, and `mimeType` says so.
+
+### `enum FlipDirection`
+
+Which way `ImageAction.flip` mirrors an image.
+
+- `case horizontal`: Left and right swap.
+- `case vertical`: Top and bottom swap.
+
+### `enum ImageFormat`
+
+What an image is written as.
+
+- `case jpeg`
+- `case png`
+- `case webp`
+
+### `extension ImageFormat`
+
+- `var mimeType: String`: Its MIME type (`image/jpeg`).
+- `case .jpeg: return "image/jpeg"`
+- `case .png: return "image/png"`
+- `case .webp: return "image/webp"`
+
+### `struct ImageAction: Equatable`
+
+One change to an image (expo-image-manipulator's `Action`), in the pixels the change before it left.
+
+
+### `extension ImageAction`
+
+- `static func crop(x: Double, y: Double, width: Double, height: Double) -> ImageAction`: The rectangle at `x`, `y` (from the top left), `width` by `height`: what of it is outside the image is left out, and one wholly outside it throws.
+- `static func resize(width: Double? = none, height: Double? = none) -> ImageAction`: Scaled to `width` by `height`; given one, the other keeps the image's aspect ratio (neither leaves it as it is).
+- `static func fit(maxSide: Double) -> ImageAction`: Scaled down, its aspect ratio kept, so that its longer side is at most `maxSide`; one already within it is left as it is.
+- `static func rotate(degrees: Double) -> ImageAction`: Turned `degrees` clockwise. A quarter turn swaps the sides; any other angle grows the image to the turned one's bounds.
+- `static func flip(_ direction: FlipDirection) -> ImageAction`: Mirrored `direction`.
+
+### `struct ImageSize: Equatable`
+
+The pixel size of an image, upright.
+
+- `let width: Int`
+- `let height: Int`
+
+### `struct ManipulatedImage: Equatable`
+
+An image `ImageManipulator.manipulate` wrote: a file the app owns.
+
+- `let url: URL`: Where it is read from: a `file:` URL in the app's cache on Android and iOS, a `blob:` URL on the web. An upload sends it as a file part.
+- `let name: String`: Its file name (`image-….jpg`).
+- `let width: Int`: Its size in pixels.
+- `let height: Int`
+- `let size: Int?`: Its size in bytes.
+- `let mimeType: String`: Its MIME type (`image/jpeg`, `image/png`, `image/webp`).
+
+### `extension ManipulatedImage`
+
+- `func release()`: Lets go of the file once the app is done with it (it was uploaded, shown or discarded): the web's `blob:` URL, the file in the app's cache elsewhere. Call it only after every read of `url` has ended.
+
+### `enum ImageManipulator`
+
+Changes images and writes them again.
+
+- `static func manipulate(_ url: URL, _ actions: [ImageAction] = [], format: ImageFormat = .jpeg, quality: Double = 0.9) async throws -> ManipulatedImage`: The image at `url` (upright), changed by `actions` in order and written as `format` at `quality` (0 to 1; a PNG is lossless and leaves it unread). It throws when the image cannot be read or written, and on a crop wholly outside the image.
+- `static func size(of url: URL) async throws -> ImageSize`: The pixel size of the image at `url`, upright (as `manipulate` reads it). It throws when the image cannot be read.
+
+### `struct ImageManipulatorError: Error, Equatable`
+
+What `ImageManipulator` throws when it has no image to give.
+
+- `let message: String`
 
 ## Regex
 

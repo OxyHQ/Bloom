@@ -51,6 +51,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Media.bloom", include_str!("../../../../stdlib/Bloom/Media.bloom")),
     ("Camera.bloom", include_str!("../../../../stdlib/Bloom/Camera.bloom")),
     ("Audio.bloom", include_str!("../../../../stdlib/Bloom/Audio.bloom")),
+    // An image cropped, scaled, turned or mirrored and written again (`ImageManipulator`).
+    ("ImageManipulator.bloom", include_str!("../../../../stdlib/Bloom/ImageManipulator.bloom")),
     ("Regex.bloom", include_str!("../../../../stdlib/Bloom/Regex.bloom")),
     ("Validation.bloom", include_str!("../../../../stdlib/Bloom/Validation.bloom")),
     ("Logger.bloom", include_str!("../../../../stdlib/Bloom/Logger.bloom")),
@@ -75,6 +77,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("camera-surface.ts", include_str!("../../../../stdlib/Bloom/camera-surface.ts")),
     // `AudioRecorder` on the web: `getUserMedia`, `MediaRecorder` and an analyser for the level (no React).
     ("audio-recorder.ts", include_str!("../../../../stdlib/Bloom/audio-recorder.ts")),
+    // `ImageManipulator` on the web: `createImageBitmap` and a canvas (`OffscreenCanvas` or `<canvas>`), no React.
+    ("image-manipulator.ts", include_str!("../../../../stdlib/Bloom/image-manipulator.ts")),
     // What reaches React or the native modules, each its own file, imported by the one
     // standard library file that needs it.
     ("locale-hook.ts", include_str!("../../../../stdlib/Bloom/locale-hook.ts")),

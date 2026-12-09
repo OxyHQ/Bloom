@@ -67,6 +67,7 @@ const CAMERA: &str = "public struct App: View {\n  @State private var camera = C
 const SOCKET: &str = "public struct App: View {\n  public var body: some View {\n    Text(\"x\").task {\n      let socket = WebSocket.connect(\"wss://example.com\", onOpen: {}, onMessage: { text in }, onBinary: { bytes in }, onClose: { code, reason in }, onError: { message in })\n      let _ = socket.send(\"hi\")\n    }\n  }\n}\n";
 const PERMISSIONS: &str = "public struct App: View {\n  public var body: some View {\n    Text(\"x\").task {\n      let answer = await Permissions.request(.notifications)\n      await Permissions.openSettings()\n    }\n  }\n}\n";
 const AUDIO: &str = "public struct App: View {\n  @State private var level = 0.0\n  public var body: some View {\n    Text(\"x\").task {\n      let recorder = AudioRecorder(onLevel: { l in level = l })\n      let started = await recorder.start()\n      let clip = await recorder.stop()\n    }\n  }\n}\n";
+const IMAGES: &str = "public struct App: View {\n  @State private var side = 0\n  public var body: some View {\n    Text(\"x\").task {\n      if let url = URL.parse(\"file:///photo.jpg\") {\n        let size = try? await ImageManipulator.size(of: url)\n        let image = try? await ImageManipulator.manipulate(url, [.crop(x: 0, y: 0, width: 10, height: 10), .resize(width: 512), .fit(maxSide: 256), .rotate(degrees: 90), .flip(.horizontal)], format: .webp, quality: 0.8)\n        side = image?.width ?? size?.width ?? 0\n        image?.release()\n      }\n    }\n  }\n}\n";
 const PLAIN: &str = "public struct App: View {\n  public var body: some View { Text(\"x\") }\n}\n";
 
 #[test]
@@ -168,4 +169,23 @@ fn an_app_that_validates_links_the_validation_module_and_what_it_reads() {
     }
     // No camera, socket or sockets library for a check of strings.
     assert!(!p.gradle.contains("okhttp") && !p.gradle.contains("androidx.camera"), "{}", p.gradle);
+}
+
+#[test]
+fn an_app_that_changes_images_links_the_image_manipulator_only_then() {
+    let p = project("images", IMAGES, &["ImageManipulator"]);
+    for file in ["std/ImageManipulatorExterns.kt", "std/ImageGeometry.kt"] {
+        assert!(p.files.iter().any(|f| f.ends_with(file)), "{file} in {:?}", p.files);
+    }
+    // The Bloom side flattens the actions for the externs it calls.
+    for call in ["imageManipulate(", "imageSize(", "imageRelease("] {
+        assert!(p.std.contains(call), "{call}");
+    }
+    // It asks for nothing: no permission, no results registered, no dependency.
+    assert!(!p.activity.contains("BloomResults"), "{}", p.activity);
+    for permission in ["CAMERA", "RECORD_AUDIO", "READ_MEDIA_IMAGES", "READ_EXTERNAL_STORAGE"] {
+        assert!(!p.manifest.contains(permission), "{permission}\n{}", p.manifest);
+    }
+    let plain = project("no-images", PLAIN, &[]);
+    assert!(!plain.files.iter().any(|f| f.ends_with("std/ImageManipulatorExterns.kt")), "{:?}", plain.files);
 }

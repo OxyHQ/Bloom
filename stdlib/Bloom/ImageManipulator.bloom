@@ -1,0 +1,168 @@
+// Bloom (media): an image changed and written again, as expo-image-manipulator's `manipulateAsync` does it, on every platform.
+//
+//     let picked = try await DocumentPicker.pick([.image])
+//     if let photo = picked.first {
+//       let size = try await ImageManipulator.size(of: photo.url)
+//       let side = Double(min(size.width, size.height))
+//       let avatar = try await ImageManipulator.manipulate(
+//         photo.url,
+//         [.crop(x: 0, y: 0, width: side, height: side), .resize(width: 512, height: 512)],
+//         format: .jpeg,
+//         quality: 0.85,
+//       )
+//       try await client.upload("/assets", file: avatar.url, name: avatar.name, mimeType: avatar.mimeType)
+//       avatar.release()
+//     }
+//
+// The image is read from a URL (a picker's `content:`, `file:` or `blob:` URL, a camera's, an `https:` one or a `data:` one), turned
+// upright by its EXIF orientation, changed by each action in order (each measured in the pixels the one before it left) and written as
+// a JPEG, a PNG or a WebP at `quality` into a file the app owns, which `HTTPClient.upload(file:)` sends as it sends a picked document.
+// Android decodes it into a `Bitmap` and draws it through a `Matrix` (`Bitmap.compress`), iOS through ImageIO and Core Graphics, and
+// the web into a canvas (`createImageBitmap`, `OffscreenCanvas` or `<canvas>`, `toBlob`). A JPEG has no transparency: what is clear
+// (a PNG's background, a rotation's corners) is white in one. Where WebP cannot be written (a browser or an ImageIO without its
+// encoder) the image is a JPEG at the same quality, and `mimeType` says so.
+
+extern module "./image-manipulator" {
+  private func imageManipulate(_ url: String, _ actions: [Double], _ format: String, _ quality: Double) async throws -> [String]
+  private func imageSize(_ url: String) async throws -> [Double]
+  private func imageRelease(_ url: String)
+}
+
+/// Which way `ImageAction.flip` mirrors an image.
+public enum FlipDirection {
+  /// Left and right swap.
+  case horizontal
+  /// Top and bottom swap.
+  case vertical
+}
+
+/// What an image is written as.
+public enum ImageFormat {
+  case jpeg
+  case png
+  case webp
+}
+
+extension ImageFormat {
+  /// Its MIME type (`image/jpeg`).
+  public var mimeType: String {
+    switch self {
+    case .jpeg: return "image/jpeg"
+    case .png: return "image/png"
+    case .webp: return "image/webp"
+    }
+  }
+}
+
+/// One change to an image (expo-image-manipulator's `Action`), in the pixels the change before it left.
+public struct ImageAction: Equatable {
+  /// 1 crop, 2 resize, 3 fit, 4 rotate, 5 flip.
+  let kind: Int
+  /// The action's four numbers, -1 where one is not given.
+  let values: [Double]
+}
+
+extension ImageAction {
+  /// The rectangle at `x`, `y` (from the top left), `width` by `height`: what of it is outside the image is left out, and one wholly
+  /// outside it throws.
+  public static func crop(x: Double, y: Double, width: Double, height: Double) -> ImageAction {
+    ImageAction(kind: 1, values: [x, y, width, height])
+  }
+
+  /// Scaled to `width` by `height`; given one, the other keeps the image's aspect ratio (neither leaves it as it is).
+  public static func resize(width: Double? = none, height: Double? = none) -> ImageAction {
+    ImageAction(kind: 2, values: [width ?? -1.0, height ?? -1.0, -1.0, -1.0])
+  }
+
+  /// Scaled down, its aspect ratio kept, so that its longer side is at most `maxSide`; one already within it is left as it is.
+  public static func fit(maxSide: Double) -> ImageAction {
+    ImageAction(kind: 3, values: [maxSide, -1.0, -1.0, -1.0])
+  }
+
+  /// Turned `degrees` clockwise. A quarter turn swaps the sides; any other angle grows the image to the turned one's bounds.
+  public static func rotate(degrees: Double) -> ImageAction {
+    ImageAction(kind: 4, values: [degrees, -1.0, -1.0, -1.0])
+  }
+
+  /// Mirrored `direction`.
+  public static func flip(_ direction: FlipDirection) -> ImageAction {
+    ImageAction(kind: 5, values: [direction == .horizontal ? 1.0 : 2.0, -1.0, -1.0, -1.0])
+  }
+}
+
+/// The pixel size of an image, upright.
+public struct ImageSize: Equatable {
+  public let width: Int
+  public let height: Int
+}
+
+/// An image `ImageManipulator.manipulate` wrote: a file the app owns.
+public struct ManipulatedImage: Equatable {
+  /// Where it is read from: a `file:` URL in the app's cache on Android and iOS, a `blob:` URL on the web. An upload sends it as a file part.
+  public let url: URL
+  /// Its file name (`image-….jpg`).
+  public let name: String
+  /// Its size in pixels.
+  public let width: Int
+  public let height: Int
+  /// Its size in bytes.
+  public let size: Int?
+  /// Its MIME type (`image/jpeg`, `image/png`, `image/webp`).
+  public let mimeType: String
+}
+
+extension ManipulatedImage {
+  /// Lets go of the file once the app is done with it (it was uploaded, shown or discarded): the web's `blob:` URL, the file in the
+  /// app's cache elsewhere. Call it only after every read of `url` has ended.
+  public func release() { imageRelease(self.url.absoluteString) }
+}
+
+/// Changes images and writes them again.
+public enum ImageManipulator {
+  /// The image at `url` (upright), changed by `actions` in order and written as `format` at `quality` (0 to 1; a PNG is lossless and
+  /// leaves it unread). It throws when the image cannot be read or written, and on a crop wholly outside the image.
+  public static func manipulate(
+    _ url: URL,
+    _ actions: [ImageAction] = [],
+    format: ImageFormat = .jpeg,
+    quality: Double = 0.9,
+  ) async throws -> ManipulatedImage {
+    var flat: [Double] = []
+    for action in actions {
+      flat.append(Double(action.kind))
+      for value in action.values { flat.append(value) }
+    }
+    let written = try await imageManipulate(url.absoluteString, flat, formatName(format), min(1.0, max(0.0, quality)))
+    guard written.count >= 6, let out = URL.parse(written[0]) else {
+      throw ImageManipulatorError(message: "the image was not written")
+    }
+    return ManipulatedImage(
+      url: out,
+      name: written[1],
+      width: Int(written[2]) ?? 0,
+      height: Int(written[3]) ?? 0,
+      size: written[4].isEmpty ? none : Int(written[4]),
+      mimeType: written[5],
+    )
+  }
+
+  /// The pixel size of the image at `url`, upright (as `manipulate` reads it). It throws when the image cannot be read.
+  public static func size(of url: URL) async throws -> ImageSize {
+    let size = try await imageSize(url.absoluteString)
+    if size.count < 2 { throw ImageManipulatorError(message: "the image could not be read") }
+    return ImageSize(width: Int(size[0]), height: Int(size[1]))
+  }
+}
+
+/// What `ImageManipulator` throws when it has no image to give.
+public struct ImageManipulatorError: Error, Equatable {
+  public let message: String
+}
+
+private func formatName(_ format: ImageFormat) -> String {
+  switch format {
+  case .jpeg: return "jpeg"
+  case .png: return "png"
+  case .webp: return "webp"
+  }
+}

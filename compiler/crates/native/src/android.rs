@@ -363,6 +363,17 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/AudioExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/AudioExterns.kt"),
     ),
+    // ImageManipulator.bloom: a Bitmap drawn through a Matrix and written with `compress`, its geometry Android-free.
+    (
+        "ImageManipulator",
+        "so/oxy/bloom/std/ImageGeometry.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/ImageGeometry.kt"),
+    ),
+    (
+        "ImageManipulator",
+        "so/oxy/bloom/std/ImageManipulatorExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/ImageManipulatorExterns.kt"),
+    ),
     // Dialogs.bloom's: the host's dialogs (`bloomDialogs`), which the app's host installs.
     (
         "Dialogs",
