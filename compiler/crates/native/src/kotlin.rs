@@ -6460,8 +6460,15 @@ impl<'a> Emitter<'a> {
         // drawn inside it has its own.
         let outer_states = std::mem::take(&mut self.view_states);
         let outer_node_variants = std::mem::take(&mut self.node_variants);
+        let motion = self.motion_modifier(&chain.mods);
         for (name, call) in &chain.mods {
             match *name {
+                // A view's tracks, timing and opacity: one motion, where the last of them is written.
+                "keyframes" | "animation" | "opacity" if let Some((at, motion)) = &motion => {
+                    if std::ptr::eq(*call, *at) {
+                        layout.push(motion.clone());
+                    }
+                }
                 "glassID" => {
                     if let [id, namespace] = call.args.as_slice() {
                         glass_source = Some((self.expr(&id.value), self.expr(&namespace.value)));
@@ -8299,6 +8306,63 @@ impl<'a> Emitter<'a> {
     }
 
     /// An opacity token's fraction as a Kotlin Double, through a ternary's branches.
+    /// `.keyframes(track, trigger)` and `.animation(timing, value)` on a view, with the view's `.opacity`, as one
+    /// `bloomMotion` (the standard library's `AnimationModifiers.kt`). On the DOM they are one element's properties: a
+    /// track plays over the element's own opacity (never under it), a timing transitions it, and a change of the
+    /// timing's value that resizes the element plays its size. Compose draws them in one layer, where the last of them is
+    /// written, so the opacity is the motion's and not a layer of its own. `None` without a track or a timing; else the
+    /// last of them (its call) and the modifier it stands for.
+    fn motion_modifier(&mut self, mods: &[(&str, &Call)]) -> Option<(*const Call, String)> {
+        let last = mods.iter().rev().find(|(name, _)| matches!(*name, "keyframes" | "animation"))?.1;
+        let mut args = Vec::new();
+        if let Some((_, call)) = mods.iter().rev().find(|(name, _)| *name == "opacity")
+            && let [a] = call.args.as_slice()
+            && let Some(value) = self.opacity_value(&a.value)
+        {
+            args.push(format!("opacity = {value}"));
+        }
+        // The last timing written is the view's (CSS's custom properties, set again).
+        if let Some((_, call)) = mods.iter().rev().find(|(name, _)| *name == "animation") {
+            match call.args.as_slice() {
+                [timing] if timing.label.is_none() => {
+                    args.push(format!("animation = {}", self.expr(&timing.value)));
+                }
+                [timing, value] if timing.label.is_none() && value.label.is_none() => {
+                    args.push(format!("animation = {}", self.expr(&timing.value)));
+                    args.push(format!("key = {}", self.expr(&value.value)));
+                }
+                _ => {
+                    self.unsupported(call.callee.span, "an `.animation` that is not a timing and its value");
+                }
+            }
+            for (name, call) in mods {
+                if matches!(*name, "offset" | "rotation" | "rotationEffect" | "scale") {
+                    self.unsupported(
+                        call.callee.span,
+                        format!("`.{name}` under an `.animation` (Compose plays the opacity and the size of a timing)"),
+                    );
+                }
+            }
+        }
+        let tracks: Vec<String> = mods
+            .iter()
+            .filter(|(name, _)| *name == "keyframes")
+            .filter_map(|(_, call)| match call.args.as_slice() {
+                [track, trigger] => {
+                    Some(format!("BloomKeyframes({}, {})", self.expr(&track.value), self.expr(&trigger.value)))
+                }
+                _ => {
+                    self.unsupported(call.callee.span, "a `.keyframes` that is not a track and its trigger");
+                    None
+                }
+            })
+            .collect();
+        if !tracks.is_empty() {
+            args.push(format!("keyframes = listOf({})", tracks.join(", ")));
+        }
+        Some((last as *const Call, format!(".bloomMotion({})", args.join(", "))))
+    }
+
     fn opacity_value(&mut self, e: &Expr) -> Option<String> {
         let token = self.file.checked.swift_tokens.get(&e.id).cloned().or(match &e.kind {
             ExprKind::Str { parts, .. } => match parts.as_slice() {

@@ -1,0 +1,251 @@
+// What `.keyframes(track, trigger)` and `.animation(timing, value)` play on Android, over Animation.bloom's `Animation`,
+// `Keyframe` and `KeyframeTrack`, as the DOM plays them (`keyframes.ts`, `timing.ts`, `nodes.css`'s `.bl-animated`):
+//
+// - a track plays its property from `from` through each keyframe, each over its own duration and cubic-bezier, every time
+//   the trigger changes to a truthy value; the view's own value holds after, and a track that is playing is the view's
+//   opacity (it plays over it, as a Web Animation over the element's style), its translation, scale and turn are added
+//   to the view's own (CSS's `translate`, `scale` and `rotate` beside its `transform`);
+// - a timing transitions the view's opacity, and with a value only a change of that value opens it, for the timing's
+//   length, its wait and 50 ms; a change of the value that resizes the view plays its size from the one it had (the one it
+//   shows, mid-resize), over the same timing, its content laid out in the size it shows.
+//
+// None plays while the system's animations are off (Android's reduced motion, the web's `prefers-reduced-motion`).
+// The emitter writes one `bloomMotion` per view, with the view's `.opacity`, where the last of them is written.
+package so.oxy.bloom.std
+
+import android.animation.ValueAnimator
+import android.os.SystemClock
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/** A track and what plays it (`.keyframes(track, trigger)`). */
+class BloomKeyframes(val track: KeyframeTrack, val trigger: Any?)
+
+/** A `.animation(timing)` with no value: every change it covers plays. */
+object BloomMotionAlways
+
+private fun easing(curve: List<Double>): CubicBezierEasing =
+  CubicBezierEasing(
+    curve.getOrElse(0) { 0.0 }.toFloat(),
+    curve.getOrElse(1) { 0.0 }.toFloat(),
+    curve.getOrElse(2) { 1.0 }.toFloat(),
+    curve.getOrElse(3) { 1.0 }.toFloat(),
+  )
+
+private fun <T> spec(animation: Animation) =
+  tween<T>(
+    durationMillis = max(0.0, animation.duration).roundToInt(),
+    delayMillis = max(0.0, animation.wait).roundToInt(),
+    easing = easing(animation.curve),
+  )
+
+/** What fires a track: the DOM's truthiness (`false`, `0`, `""` and none do not). */
+private fun fires(trigger: Any?): Boolean =
+  when (trigger) {
+    null -> false
+    is Boolean -> trigger
+    is Number -> trigger.toDouble() != 0.0 && !trigger.toDouble().isNaN()
+    is String -> trigger.isNotEmpty()
+    else -> true
+  }
+
+private fun reduced(): Boolean = !ValueAnimator.areAnimatorsEnabled()
+
+/** One track's play: its value while it plays, none otherwise. */
+private class TrackPlay {
+  val value = Animatable(0f)
+  var playing by mutableStateOf(false)
+  var job: Job? = null
+}
+
+/** A resize that plays: from one size to another, `progress` 0 to 1. */
+private class Resize {
+  /** The size last laid out, the one a change resizes from, and the resize playing. */
+  var size: IntSize? = null
+  var from: IntSize? = null
+  var flight by mutableStateOf<Pair<IntSize, IntSize>?>(null)
+  val progress = Animatable(0f)
+  var job: Job? = null
+  /** The value the gate last saw, and until when it is open (uptime ms). */
+  var key: Any? = Unset
+  var openUntil = 0L
+  /** The frame a resize starts on: its content is laid out in the size it changed to, shown in the one it had. */
+  var clip = false
+
+  /** The size the view shows: mid-resize, where the running resize has reached. */
+  fun shown(): IntSize? {
+    val (start, end) = flight ?: return size
+    val t = progress.value
+    return IntSize(
+      start.width + ((end.width - start.width) * t).roundToInt(),
+      start.height + ((end.height - start.height) * t).roundToInt(),
+    )
+  }
+
+  object Unset
+}
+
+@Composable
+fun Modifier.bloomMotion(
+  opacity: Double? = null,
+  animation: Animation? = null,
+  key: Any? = BloomMotionAlways,
+  keyframes: List<BloomKeyframes> = emptyList(),
+): Modifier {
+  val scope = rememberCoroutineScope()
+  val resize = remember { Resize() }
+  val timing by rememberUpdatedState(animation)
+  // The gate: a change of the value opens it for the timing's length, its wait and 50 ms, and a resize after it plays.
+  if (animation != null && key !== BloomMotionAlways) {
+    SideEffect {
+      if (resize.key !== Resize.Unset && resize.key != key) {
+        val playing = resize.flight != null
+        resize.from = resize.shown()
+        if (playing) {
+          resize.job?.cancel()
+          resize.flight = null
+        }
+        resize.openUntil = SystemClock.uptimeMillis() + (animation.duration + animation.wait).roundToInt() + 50
+      }
+      resize.key = key
+    }
+  }
+  fun open(): Boolean =
+    timing != null && (key === BloomMotionAlways || SystemClock.uptimeMillis() <= resize.openUntil)
+  // The view's own opacity, transitioned while the gate is open.
+  val faded = remember { Animatable((opacity ?: 1.0).toFloat()) }
+  LaunchedEffect(opacity) {
+    val target = (opacity ?: 1.0).toFloat()
+    val t = timing
+    if (t != null && open() && !reduced()) faded.animateTo(target, spec(t)) else faded.snapTo(target)
+  }
+  // Each track: played from `from` through its keyframes each time its trigger fires, read as it is then.
+  val plays = remember(keyframes.size) { List(keyframes.size) { TrackPlay() } }
+  keyframes.forEachIndexed { i, k ->
+    val play = plays[i]
+    val track by rememberUpdatedState(k.track)
+    LaunchedEffect(k.trigger) {
+      if (!fires(k.trigger) || reduced()) return@LaunchedEffect
+      val now = track
+      if (now.keyframes.sumOf { max(0.0, it.duration) } <= 0.0) return@LaunchedEffect
+      play.job?.cancel()
+      play.job = scope.launch {
+        try {
+          play.value.snapTo(now.from.toFloat())
+          play.playing = true
+          for (frame in now.keyframes) {
+            play.value.animateTo(
+              frame.value.toFloat(),
+              tween(durationMillis = max(0.0, frame.duration).roundToInt(), easing = easing(frame.curve)),
+            )
+          }
+        } finally {
+          play.playing = false
+        }
+      }
+    }
+  }
+  val sized =
+    if (animation == null || key === BloomMotionAlways) this
+    else this.drawWithContent {
+      if (resize.clip) clipRect { this@drawWithContent.drawContent() } else drawContent()
+    }.layout { measurable, constraints ->
+      resize.clip = false
+      val flight = resize.flight
+      if (flight != null) {
+        // Mid-resize: laid out in the size it shows, as the DOM's element is in the width and height the resize sets.
+        val shown = resize.shown()!!
+        val (start, end) = flight
+        val wide = start.width != end.width
+        val tall = start.height != end.height
+        val w = shown.width.coerceIn(constraints.minWidth, constraints.maxWidth)
+        val h = shown.height.coerceIn(constraints.minHeight, constraints.maxHeight)
+        val placeable = measurable.measure(
+          Constraints(
+            minWidth = if (wide) w else constraints.minWidth,
+            maxWidth = if (wide) w else constraints.maxWidth,
+            minHeight = if (tall) h else constraints.minHeight,
+            maxHeight = if (tall) h else constraints.maxHeight,
+          ),
+        )
+        return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+      }
+      val placeable = measurable.measure(constraints)
+      val next = IntSize(placeable.width, placeable.height)
+      var shown = next
+      if (resize.size != next) {
+        val start = resize.from
+        resize.from = null
+        resize.size = next
+        val t = timing
+        if (start != null && t != null && t.duration > 0 && SystemClock.uptimeMillis() <= resize.openUntil && !reduced()) {
+          val wide = abs(start.width - next.width) >= 1
+          val tall = abs(start.height - next.height) >= 1
+          if (wide || tall) {
+            val from = IntSize(if (wide) start.width else next.width, if (tall) start.height else next.height)
+            shown = from
+            resize.clip = true
+            resize.flight = from to next
+            resize.job = scope.launch {
+              try {
+                resize.progress.snapTo(0f)
+                resize.progress.animateTo(1f, spec(t))
+              } finally {
+                if (resize.flight?.second == next) resize.flight = null
+              }
+            }
+          }
+        }
+      }
+      val w = shown.width.coerceIn(constraints.minWidth, constraints.maxWidth)
+      val h = shown.height.coerceIn(constraints.minHeight, constraints.maxHeight)
+      layout(w, h) { placeable.place(0, 0) }
+    }
+  return sized.graphicsLayer {
+    var a = faded.value
+    var x = 0f
+    var y = 0f
+    var s = 1f
+    var r = 0f
+    keyframes.forEachIndexed { i, k ->
+      val play = plays.getOrNull(i) ?: return@forEachIndexed
+      if (!play.playing) return@forEachIndexed
+      val v = play.value.value
+      when (k.track.property) {
+        "opacity" -> a = v
+        "x" -> x += v
+        "y" -> y += v
+        "scale" -> s *= v
+        "rotation" -> r += v
+      }
+    }
+    alpha = a.coerceIn(0f, 1f)
+    translationX = x * density
+    translationY = y * density
+    scaleX = s
+    scaleY = s
+    rotationZ = r
+  }
+}

@@ -293,6 +293,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/ui/Gallery.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/Gallery.kt"),
     ),
+    // Animation.bloom's timings and keyframe tracks, as `.animation` and `.keyframes` play them (`bloomMotion`).
+    (
+        "Animation",
+        "so/oxy/bloom/std/AnimationModifiers.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/AnimationModifiers.kt"),
+    ),
     (
         "HTTP",
         "so/oxy/bloom/std/HttpExterns.kt",
