@@ -9,6 +9,7 @@
 // One video plays at a time: a player that starts pauses the one that played before (the DOM's and Android's pool of one
 // decoder). The engine is AVFoundation where there is one; elsewhere (the Linux type-check) the API stands with no engine.
 #if canImport(SwiftUI)
+import Foundation
 import SwiftUI
 import Observation
 import Bloom
@@ -426,6 +427,9 @@ private struct VideoSurface: View {
   }
 }
 
+private let playPoints: [CGFloat] = [8, 4.43, 13.8, 8.215, 13.8, 15.785, 8, 19.57, 13.8, 8.215, 19.6, 12, 19.6, 12, 13.8, 15.785]
+private let pausePoints: [CGFloat] = [6, 4, 9, 4, 9, 20, 6, 20, 15, 4, 18, 4, 18, 20, 15, 20]
+
 /// The play glyph turned `progress` of the way into the pause glyph (two four-point shapes each, as on the DOM and Android).
 struct PlayPauseShape: Shape {
   var progress: Double
@@ -434,9 +438,6 @@ struct PlayPauseShape: Shape {
     set { progress = newValue }
   }
 
-  static let play: [CGFloat] = [8, 4.43, 13.8, 8.215, 13.8, 15.785, 8, 19.57, 13.8, 8.215, 19.6, 12, 19.6, 12, 13.8, 15.785]
-  static let pause: [CGFloat] = [6, 4, 9, 4, 9, 20, 6, 20, 15, 4, 18, 4, 18, 20, 15, 20]
-
   nonisolated func path(in rect: CGRect) -> Path {
     let s = rect.width / 24
     let t = CGFloat(progress)
@@ -444,8 +445,8 @@ struct PlayPauseShape: Shape {
     for shape in 0..<2 {
       for point in 0..<4 {
         let i = (shape * 4 + point) * 2
-        let x = Self.play[i] + (Self.pause[i] - Self.play[i]) * t
-        let y = Self.play[i + 1] + (Self.pause[i + 1] - Self.play[i + 1]) * t
+        let x = playPoints[i] + (pausePoints[i] - playPoints[i]) * t
+        let y = playPoints[i + 1] + (pausePoints[i + 1] - playPoints[i + 1]) * t
         let p = CGPoint(x: rect.minX + x * s, y: rect.minY + y * s)
         if point == 0 { path.move(to: p) } else { path.addLine(to: p) }
       }
@@ -464,6 +465,7 @@ private struct VideoControlsLayer: View {
   @State private var shown = true
   @State private var touched = 0
   @State private var scrub: Double? = nil
+  @State private var hideToken = 0
   @Environment(\.bloomPalette) private var palette
 
   private static let skipFill = Color(red: 15 / 255, green: 18 / 255, blue: 24 / 255).opacity(0.68)
@@ -488,12 +490,25 @@ private struct VideoControlsLayer: View {
       }
     }
     .animation(.easeOut(duration: 0.15), value: shown)
-    .task(id: "\(shown) \(player.isPlaying) \(touched) \(scrub != nil)") {
-      guard shown, player.isPlaying, scrub == nil else { return }
-      try? await Task.sleep(nanoseconds: 3_000_000_000)
-      if !Task.isCancelled { shown = false }
+    .onAppear { scheduleHide() }
+    .onChange(of: shown) { scheduleHide() }
+    .onChange(of: touched) { scheduleHide() }
+    .onChange(of: scrub) { scheduleHide() }
+    .onChange(of: player.isPlaying) { _, playing in
+      if !playing { shown = true }
+      scheduleHide()
     }
-    .onChange(of: player.isPlaying) { _, playing in if !playing { shown = true } }
+  }
+
+  /// Hides the controls 3 s from now while it plays (a later touch, a scrub or a pause starts the count again or stops it).
+  private func scheduleHide() {
+    hideToken += 1
+    let token = hideToken
+    guard shown, player.isPlaying, scrub == nil else { return }
+    Task { @MainActor in
+      try? await Task.sleep(nanoseconds: 3_000_000_000)
+      if token == hideToken, player.isPlaying, scrub == nil { shown = false }
+    }
   }
 
   private var chrome: some View {
