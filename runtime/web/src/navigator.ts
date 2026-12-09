@@ -47,6 +47,15 @@ import {
   valueCount,
 } from './route-pattern';
 import { morph } from './morph';
+import {
+  dockAt,
+  enterTab,
+  leaveTab,
+  movingParts,
+  scrollerOf,
+  scrollTo,
+  type TabMotion,
+} from './tab-transition';
 import { COVERED, coveredChanged } from './marks';
 import { navigateTo } from './navigation';
 import { openURLAction } from './open-url';
@@ -1158,19 +1167,25 @@ function arrived(
 
 /**
  * `TabContent(of: route) { tab in … }`: the tab in front of a tabs screen (`@tab`). The stack keeps that screen while it moves between its tabs, and this
- * draws `content` for the route in front, again each time the tab changes (its address), the tab that comes in sliding from the side of the one it
- * replaces: the side the screen's strip moved to (`noteTabMove`), else forward for an entry pushed and back for Back. On the compositor (a transform and
- * an opacity, a fade alone under reduced motion), and in the flow: the box has none of its own (`display: contents`), so nothing around it moves.
- * What the tab shares with the one before stays where it is: a view the screen around the tabs built once and hands to each tab (a profile's summary
- * and strip at the head of each tab's list) is the same node in both, moved, and neither it nor what holds it slides; everything else of the tab does.
+ * draws `content` for the route in front. Each tab's page is kept once it has been drawn (`keepAlive`), as a tab navigator keeps its tabs: another tab
+ * chosen covers it (out of the layout and of the accessibility tree, its videos paused, its views and what they read as they were), and choosing it again
+ * (its strip, Back, Forward) shows it as it was left: nothing drawn or read again, no `.task` run again, no skeleton; `.onScreenFocus` in it runs each time
+ * it is the tab shown. What the tab shares with the others stays where it is: a view the screen around the tabs built once and hands to each tab (a
+ * profile's summary and strip at the head of each tab's list) is one node, which the tab shown holds (a kept tab gets it back where it was). The move is
+ * Material's shared axis X along the side the screen's strip moved to (`noteTabMove`), else forward for an entry pushed and back for Back
+ * (`tab-transition.ts`): the tab leaving fades out, the tab coming fades in from that side, one tab in the layout at a time, on the compositor. While the head
+ * is in sight the page stays where it is; under a pinned strip each tab opens at the strip, and a kept tab where it was left.
  */
 export function navigationTabContent<R>(route: R, content: (route: R) => Node): Node {
   const navigator = viewNavigator();
   const given = asRoute(route);
   const screen = tabScreenOf(given);
   // A Group's box (`bl-group-contents`, `display: contents`): the stack around it lays the tab out as its own child, and a tab that fills the width
-  // makes the stacks around the box as wide as they are offered (`widen`), so a tab is drawn across the screen's column whatever it holds.
+  // makes the stacks around the box as wide as they are offered (`widen`), so a tab is drawn across the screen's column whatever it holds. Each page's
+  // box is one too.
   const box = el('div', 'bl-tab-content bl-group-contents') as BloomElement;
+  const made = context();
+  const inside = made?.env?.get(screenActiveKey.name) as Value<boolean | undefined> | undefined;
   // The route in front while it is a tab of this screen; the last one otherwise (the screen is leaving, and draws what it drew until it is gone).
   let shown: Route = given;
   let place = untrack(() => navigator?.history().index ?? 0);
@@ -1182,70 +1197,116 @@ export function navigationTabContent<R>(route: R, content: (route: R) => Node): 
     if (at && screen !== undefined && tabScreenOf(at) === screen) shown = at;
     return entryPath(shown);
   });
-  let first = true;
-  insert(
-    box,
-    $r(() => {
-      front();
-      return untrack(() => {
-        // The tab before's views, to tell the ones the new tab takes over (moved, not drawn again) from its own.
-        const before = new WeakSet<Element>();
-        if (!first) for (const old of box.querySelectorAll('*')) before.add(old);
-        const node = content((plainRoutes() ? shown.kind : shown) as R);
-        const index = navigator?.history().index ?? 0;
-        const pushed = index >= place ? 1 : -1;
-        place = index;
-        if (first) {
-          first = false;
-          return node;
-        }
-        const started = globalThis.performance?.now() ?? Date.now();
-        // After the flush that drew it: the strip has said where it moved by then.
-        queueMicrotask(() => {
-          const move = tabMove && started - tabMove.at < 100 ? tabMove.side : 0;
-          tabMove = undefined;
-          slideIn(box, move || pushed, before);
-        });
-        return node;
-      });
-    }),
-  );
-  return box;
-}
+  /** The tabs drawn so far, by their address; where each was left; the tab in sight. */
+  const pages = new Map<string, Kept>();
+  const tops = new Map<string, number>();
+  let current: { readonly path: string; readonly page: Kept } | undefined;
+  /**
+   * The views every tab shares, learned from a tab taking them from the one before: they never move. Until the first move has shown which they are, a tab
+   * leaves at once (only the coming one moves), so a shared view never fades.
+   */
+  let shared: WeakSet<Element> | undefined;
+  const isShared = (part: Element): boolean => shared?.has(part) ?? true;
+  /** The motion running (the tab leaving, or the one coming), and the tab asked for while the one leaving still fades. */
+  let motion: TabMotion | undefined;
+  let wanted: { path: string; tab: Route; side: number } | undefined;
 
-/**
- * The tab that came in, from `side` (1: from the trailing edge): 24px and transparent to its place, 240ms on the platform's emphasised curve. A view the
- * tab before had too (`before`) stays, and so does every box that holds one (moving it would move the view, and a transform breaks a sticky one inside
- * it): the parts beside them slide.
- */
-function slideIn(box: HTMLElement, side: number, before: WeakSet<Element>): void {
-  const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const rtl = globalThis.document?.documentElement.dir === 'rtl' ? -1 : 1;
-  const moving: Element[] = [];
-  const visit = (part: Element) => {
-    if (before.has(part)) return;
-    let holds = false;
-    for (const inner of part.querySelectorAll('*'))
-      if (before.has(inner)) {
-        holds = true;
-        break;
-      }
-    if (!holds) moving.push(part);
-    else for (const child of part.children) visit(child);
+  const drawn = (path: string, tab: Route): Kept => {
+    let page = pages.get(path);
+    if (page) page.uncover();
+    else {
+      page = keepAlive(
+        box,
+        'bl-group-contents bl-tab-page',
+        made,
+        () => content((plainRoutes() ? tab.kind : tab) as R),
+        inside,
+      );
+      pages.set(path, page);
+    }
+    return page;
   };
-  for (const child of box.children) visit(child);
-  for (const child of moving) {
-    if (typeof (child as HTMLElement).animate !== 'function') continue;
-    (child as HTMLElement).animate(
-      still
-        ? [{ opacity: 0 }, { opacity: 1 }]
-        : [
-            { transform: `translateX(${24 * side * rtl}px)`, opacity: 0 },
-            { transform: 'none', opacity: 1 },
-          ],
-      { duration: still ? 120 : 240, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
-    );
-  }
+
+  /** The tab leaving is out of sight now: the one asked for is shown, at its place, and comes in. */
+  const swap = (side: number) => {
+    const next = wanted;
+    const leaving = current;
+    wanted = undefined;
+    if (!next || !leaving) return;
+    const scroller = scrollerOf(box);
+    const top = scroller.scrollTop;
+    const dock = dockAt(leaving.page.box, scroller);
+    const docked = dock !== undefined && top >= dock - 1;
+    tops.set(leaving.path, top);
+    const before = new WeakSet<Element>(leaving.page.box.querySelectorAll('*'));
+    leaving.page.cover();
+    const page = drawn(next.path, next.tab);
+    current = { path: next.path, page };
+    // What the coming tab took from the one before is what every tab shares: the largest of those views, and all that is in them.
+    const taken = new WeakSet<Element>();
+    for (const part of page.box.querySelectorAll('*'))
+      if (before.has(part)) {
+        taken.add(part);
+        for (const inner of part.querySelectorAll('*')) taken.add(inner);
+      }
+    shared = taken;
+    // Under a pinned strip the tab opens at the strip, or where it was left below it; with the head in sight nothing moves.
+    if (docked) {
+      const at = dockAt(page.box, scroller) ?? dock;
+      scrollTo(scroller, Math.max(at, tops.get(next.path) ?? at));
+    } else scrollTo(scroller, top);
+    motion = enterTab(movingParts(page.box, isShared), side);
+    coveredChanged();
+  };
+
+  const show = (path: string, tab: Route, side: number) => {
+    if (!current) {
+      current = { path, page: drawn(path, tab) };
+      return;
+    }
+    // A choice made while a tab still moves: what moves is stopped where it is, and this one goes on from there (a tab still leaving is gone at once).
+    const leaving = wanted !== undefined;
+    motion?.stop();
+    motion = undefined;
+    if (current.path === path) {
+      wanted = undefined;
+      return;
+    }
+    wanted = { path, tab, side };
+    if (leaving || !shared) {
+      swap(side);
+      return;
+    }
+    // The tab leaving fades out first (its own parts: what every tab shares stays), then the one asked for comes in.
+    motion = leaveTab(movingParts(current.page.box, isShared), side, () => swap(side));
+  };
+
+  effect(() => {
+    const path = front();
+    untrack(() => {
+      const index = navigator?.history().index ?? 0;
+      const pushed = index >= place ? 1 : -1;
+      place = index;
+      const tab = shown;
+      const now = globalThis.performance?.now() ?? Date.now();
+      if (!current) {
+        show(path, tab, pushed);
+        return;
+      }
+      // After the flush that drew it: the strip has said where it moved by then.
+      queueMicrotask(() => {
+        const move = tabMove && now - tabMove.at < 100 ? tabMove.side : 0;
+        tabMove = undefined;
+        show(path, tab, move || pushed);
+      });
+    });
+  });
+  onCleanup(() => {
+    motion?.stop();
+    for (const page of pages.values()) page.dispose();
+    pages.clear();
+  });
+  return box;
 }
 
 /**

@@ -95,19 +95,27 @@ describe('tabs of one screen', () => {
       expect(document.querySelector('.chrome')).toBe(chrome);
       expect(built.chrome).toBe(1);
 
+      const media = [...document.querySelectorAll('.bl-tab-page')].find((page) =>
+        page.textContent?.includes('tab:media'),
+      );
       navigationPush({ kind: 'replies', username: 'ada' });
       await settle();
       expect(location.pathname).toBe('/@ada/replies');
       expect(document.querySelector('.chrome')).toBe(chrome);
+      // The tab left is kept out of sight, not drawn away.
+      expect(media?.isConnected).toBe(true);
+      expect(media?.hasAttribute('hidden')).toBe(true);
 
-      // Back is the tab before, on the same screen.
+      // Back is the tab before, on the same screen: the page that tab drew, as it was left, not drawn again.
       navigationBack();
       await settle(30);
       expect(location.pathname).toBe('/@ada/media');
       expect(shown()).toContain('tab:media');
+      expect(shown()).not.toContain('tab:replies');
       expect(document.querySelector('.chrome')).toBe(chrome);
+      expect(media?.hasAttribute('hidden')).toBe(false);
       expect(built.chrome).toBe(1);
-      expect(built.media).toBe(2);
+      expect(built.media).toBe(1);
     } finally {
       dispose();
     }
@@ -191,12 +199,12 @@ describe('the width of a tab', () => {
   });
 });
 
-describe('what slides in', () => {
-  it('leaves still the views the tab before shared with this one, and slides the rest', async () => {
+describe('what moves', () => {
+  it('leaves still the views every tab shares, fades the tab before out and the next one in, and gives the shared views back to a kept tab', async () => {
     const moved: Element[] = [];
     const animate = jest.fn(function (this: Element) {
       moved.push(this);
-      return {} as Animation;
+      return { cancel() {}, finish() {} } as unknown as Animation;
     });
     (HTMLElement.prototype as unknown as { animate: unknown }).animate = animate;
     // The screen's summary, built once and handed to each tab, which draws it at the head of its own list.
@@ -217,19 +225,33 @@ describe('what slides in', () => {
       return VStack(Text(route.kind));
     };
     const dispose = mount(() => navigationRoot([], [], undefined, shared), document.body);
+    const rows = () => document.querySelector('.bl-tab-page:not([hidden]) .rows');
+    const head = () => document.querySelector('.bl-tab-page:not([hidden]) .head');
     try {
       await settle();
       navigationAddress('/@ada');
       await settle();
       const first = summary;
+      // The first move: the tab before leaves at once (which views are shared is not known yet), and the next one comes in.
       navigationAddress('/@ada/media');
       await settle(5);
       expect(summary).toBe(first);
-      expect(document.querySelector('.rows')?.textContent).toBe('rows:media');
-      // The rows slid in; the summary, and the head that holds it, did not.
-      expect(moved).toContain(document.querySelector('.rows'));
+      expect(rows()?.textContent).toBe('rows:media');
+      expect(moved).toContain(rows());
       expect(moved).not.toContain(summary);
-      expect(moved).not.toContain(document.querySelector('.head'));
+      expect(moved).not.toContain(head());
+      expect(head()?.contains(summary as HTMLElement)).toBe(true);
+
+      // Back to the tab kept: the tab leaving fades out (its rows, not the summary), then the kept one comes in, the summary back in its head.
+      moved.length = 0;
+      const leaving = rows();
+      navigationBack();
+      await settle(150);
+      expect(moved).toContain(leaving);
+      expect(rows()?.textContent).toBe('rows:posts');
+      expect(head()?.firstElementChild).toBe(summary);
+      expect(moved).toContain(rows());
+      expect(moved).not.toContain(summary);
     } finally {
       dispose();
       delete (HTMLElement.prototype as unknown as { animate?: unknown }).animate;

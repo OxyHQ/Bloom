@@ -76,6 +76,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.stateDescription
@@ -893,7 +894,8 @@ fun <T : Any> NavigationStack(
  * entry's route, or the foot's tab, changes in place), so this is composed again with the route in front, and draws [content] for it. Each tab drawn
  * stays composed, as a tab navigator keeps its tabs: another tab chosen takes it out of the layout (neither measured nor drawn, out of focus for
  * `.onScreenFocus`), and choosing it again (its strip, Back) shows it as it was left: its state, what it read, its lists' scroll, nothing run again.
- * The tab that comes in fades in (240ms).
+ * The tab that comes fades in (Material's fade through, 300ms on the emphasized curve) over the one it replaces, which stays drawn under it until it
+ * is covered: a view both tabs draw alike (a profile's summary and strip at the head of each tab's list) does not move or dim.
  */
 @Composable
 fun <T : Any> TabContent(of: T, content: @Composable (T) -> Unit) {
@@ -903,6 +905,20 @@ fun <T : Any> TabContent(of: T, content: @Composable (T) -> Unit) {
   val visited = remember(screen) { mutableStateListOf<T>() }
   val at = visited.indexOfFirst { tabKey(it) == front }
   if (at < 0) visited.add(of) else if (visited[at] != of) visited[at] = of
+  // The tab before the one in front, drawn under it while it fades in; the fade of the one in front.
+  val last = remember(screen) { mutableStateOf(front) }
+  val under = remember(screen) { mutableStateOf<Any?>(null) }
+  if (last.value != front) {
+    under.value = last.value
+    last.value = front
+  }
+  val fade = remember(screen) { Animatable(1f) }
+  LaunchedEffect(front) {
+    if (under.value == null) return@LaunchedEffect
+    fade.snapTo(0f)
+    fade.animateTo(1f, androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)))
+    under.value = null
+  }
   val inFront = LocalBackInFront.current
   val routeInFront = LocalRouteInFront.current
   val layerVisible = LocalLayerVisible.current
@@ -912,20 +928,20 @@ fun <T : Any> TabContent(of: T, content: @Composable (T) -> Unit) {
       val key = tabKey(tab)
       key(key) {
         val shown = key == front
-        val fade = remember { Animatable(if (visited.size == 1) 1f else 0f) }
-        LaunchedEffect(shown) { if (shown) fade.animateTo(1f, androidx.compose.animation.core.tween(240)) else fade.snapTo(0f) }
+        val placed = shown || key == under.value
         val visible = remember(layerVisible) { { layerVisible() && key == frontNow.value } }
         Box(
           Modifier
             .layout { measurable, constraints ->
-              // A tab out of sight takes no room and is not placed: it is kept, not drawn.
-              if (!shown) layout(0, 0) {}
+              // A tab out of sight takes no room and is not placed: it is kept, not drawn. The one fading out stays under the one coming.
+              if (!placed) layout(0, 0) {}
               else {
                 val placeable = measurable.measure(constraints)
-                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                layout(if (shown) placeable.width else 0, if (shown) placeable.height else 0) { placeable.place(0, 0) }
               }
             }
-            .graphicsLayer { alpha = fade.value },
+            .graphicsLayer { alpha = if (shown) fade.value else 1f }
+            .zIndex(if (shown) 1f else 0f),
         ) {
           CompositionLocalProvider(
             LocalBackInFront provides (inFront && shown),
