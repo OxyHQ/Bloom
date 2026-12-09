@@ -785,6 +785,14 @@ const NODES: &[&str] = &[
     "SocialButton",
     // A phone number and its country's calling code (`PhoneInput.kt`).
     "PhoneInput",
+    // BloomUI's Deck: its row, panels, cards, separators, grip and add slot (`Deck.kt`).
+    "DeckRow",
+    "DeckPanel",
+    "DeckPart",
+    "DeckSeparator",
+    "DeckPartSeparator",
+    "DeckHandle",
+    "DeckAdd",
 ];
 
 /// A modifier's category, from the spec (`modifierCategories`): `node` when it is an option
@@ -833,6 +841,7 @@ fn owns_label(node: &str, name: &str) -> bool {
                 | "TypingBubble"
                 | "AgentAvatar"
                 | "AgentAvatarSelection"
+                | "DeckHandle"
         )
 }
 
@@ -9898,6 +9907,24 @@ impl<'a> Emitter<'a> {
                     };
                     args.push(format!("{name} = {view}"));
                 }
+                continue;
+            }
+            // A Deck panel's or separator's `.resizeRange(min, max)`, and the row's `.revealPanel(id, key)`: their two values.
+            if matches!(node, "DeckPanel" | "DeckSeparator")
+                && *name == "resizeRange"
+                && let [min, max] = m.args.as_slice()
+            {
+                let (min, max) = (self.expr(&min.value), self.expr(&max.value));
+                args.push(format!("resizeMin = ({min}).toDouble()"));
+                args.push(format!("resizeMax = ({max}).toDouble()"));
+                continue;
+            }
+            if node == "DeckRow"
+                && *name == "revealPanel"
+                && let [id, key] = m.args.as_slice()
+            {
+                let (id, key) = (self.expr(&id.value), self.expr(&key.value));
+                args.push(format!("revealPanel = ({id} to {key})"));
                 continue;
             }
             // `.colors(background, foreground)` on a button: a brand's own fill and label, as a pair.
