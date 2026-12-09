@@ -159,8 +159,10 @@ fun <V> Tabs(
         if (!underlined) return@drawBehind
         val line = 1.dp.toPx()
         drawRect(baseline, Offset(0f, size.height - line), Size(size.width, line))
-        val x = indicatorL.value
-        val w = indicatorR.value - indicatorL.value
+        // Before its first glide it stands where this layout pass put it (`mark`), so the strip's first frame has it under the chosen tab.
+        val first = if (indicatorL.value.isNaN()) mark else null
+        val x = first?.first ?: indicatorL.value
+        val w = first?.second ?: (indicatorR.value - indicatorL.value)
         if (!x.isNaN() && !w.isNaN() && w > 0f) {
           // On the baseline, its top corners rounded and its foot flat.
           val bar = INDICATOR_HEIGHT.toPx()

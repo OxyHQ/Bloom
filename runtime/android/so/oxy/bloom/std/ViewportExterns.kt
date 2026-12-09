@@ -1,18 +1,15 @@
 // `stdlib/Bloom/Viewport.bloom`'s externs for the kotlin-compose backend: a window 600 dp wide or more is regular (Material's
-// medium width class and up), read from the app's configuration. A touch screen is the Android's only pointer, so it is the width
-// that decides. The size class is read when it is asked for; a rotation is seen the next time a view reads it.
+// medium width class and up). A touch screen is the Android's only pointer, so it is the width that decides. The width is the
+// window's ([BloomWindow], the activity's configuration as the app's root composes with it), so the first frame is right for the
+// window the app is in, and a rotation, split screen or a resized window crosses a threshold in the frame it arrives.
 package so.oxy.bloom.std
 
-internal fun viewportRegular(): Boolean =
-  BloomPlatform.context.resources.configuration.screenWidthDp >= 600
+internal fun viewportRegular(): Boolean = BloomWindow.widthDp >= 600
 
 // Wide is the web's `lg` (1024): 1024 dp, which a tablet in landscape reaches.
-internal fun viewportWide(): Boolean =
-  BloomPlatform.context.resources.configuration.screenWidthDp >= 1024
+internal fun viewportWide(): Boolean = BloomWindow.widthDp >= 1024
 
 // A window at least `width` dp wide: the web's `min-width` query for a layout's own threshold (AppShell's capacity collapse).
-internal fun viewportFits(width: Double): Boolean =
-  BloomPlatform.context.resources.configuration.screenWidthDp >= width
+internal fun viewportFits(width: Double): Boolean = BloomWindow.widthDp >= width
 
-@Suppress("UNUSED_PARAMETER")
-internal fun observeViewport(onChange: () -> Unit) {}
+internal fun observeViewport(onChange: () -> Unit) = BloomWindow.observe(onChange)

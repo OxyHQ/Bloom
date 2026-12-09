@@ -35,6 +35,33 @@ object BloomPlatform {
   }
 }
 
+/**
+ * The width of the window the app is drawn in, in dp, for `Viewport` (`ViewportExterns.kt`): the window's own (the activity's configuration, which
+ * split screen, a freeform window or a rotation changes), not the display's. The app's root ([so.oxy.bloom.ui.BloomThemeProvider]) gives it as
+ * it composes, before any view below it reads it, so the first frame is laid out for the window it is in and a resize redraws in the frame it
+ * arrives (nothing is measured). Until a root has composed it is the application's configuration.
+ */
+object BloomWindow {
+  @Volatile private var given = -1
+  private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+
+  /** The window's width in dp. */
+  val widthDp: Int
+    get() = given.takeIf { it >= 0 } ?: BloomPlatform.context.resources.configuration.screenWidthDp
+
+  /** The root composing with the window's configuration: a new width is said at once to what follows it. */
+  fun follow(widthDp: Int) {
+    if (widthDp == given) return
+    given = widthDp
+    for (listener in listeners) listener()
+  }
+
+  /** [onChange] runs whenever the width changes. */
+  fun observe(onChange: () -> Unit) {
+    listeners += onChange
+  }
+}
+
 /** Sets [BloomPlatform.context] as the app starts (a provider's `onCreate` runs before the `Application`'s). */
 class BloomPlatformInit : ContentProvider() {
   override fun onCreate(): Boolean {

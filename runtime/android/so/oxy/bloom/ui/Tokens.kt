@@ -183,6 +183,9 @@ fun BloomThemeProvider(
   contrast: Double? = null,
   content: @Composable () -> Unit,
 ) {
+  // The window's width for `Viewport`, given before anything below reads it: the first frame is laid out for this window, and a resize is
+  // seen in the composition it causes (a colour scope nested inside gives the same width again, which changes nothing).
+  so.oxy.bloom.std.BloomWindow.follow(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp)
   val preset0 = BloomPresets.palette(preset, dark) ?: BloomTheme.defaultPalette(dark)
   // A seed's theme (a colour the person picked, an ambient accent), resolved on the device by
   // Bloom's colour engine, the one the TypeScript engine's goldens hold. A preset that is only

@@ -12,7 +12,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.background
@@ -488,7 +487,9 @@ fun ScrollView(
   val insetSpacingPx = with(density) { insetSpacing.roundToPx() }
   val room: () -> Int = { if (inset == null) 0 else insetHeight.intValue + insetSpacingPx }
   androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset) {
-    Box(modifier.fillMaxSize()) {
+    // A Box's layout that measures the pinned view first: its height is written as it is measured, so the content's ends keep clear of it in the
+    // same pass, from the first frame (a height told after layout reached them a frame late).
+    androidx.compose.ui.layout.Layout(content = {
       Column(Modifier.fillMaxSize().then(followEnd).verticalScroll(scrolled)) {
         androidx.compose.foundation.layout.Spacer(
           Modifier.heightFrom { (chrome.top - chrome.underlay).roundToPx() + if (insetEdge == InsetEdge.top) room() else 0 },
@@ -509,20 +510,39 @@ fun ScrollView(
       if (inset != null) {
         // Above the screen's chrome at the same edge: the bar the screen keeps there stays in front.
         Box(
-          Modifier.align(if (insetEdge == InsetEdge.top) Alignment.TopCenter else Alignment.BottomCenter)
+          Modifier.layoutId(ScrollInsetSlot)
             .fillMaxWidth()
             .insetPadding(
               top = { if (insetEdge == InsetEdge.top) (chrome.top - chrome.underlay).roundToPx() else 0 },
               bottom = { if (insetEdge == InsetEdge.bottom) chrome.footPx(this) else 0 },
             )
-            .onSizeChanged { insetHeight.intValue = it.height },
+            .layout { measurable, constraints ->
+              val placeable = measurable.measure(constraints)
+              if (insetHeight.intValue != placeable.height) insetHeight.intValue = placeable.height
+              layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+            },
         ) {
           inset()
+        }
+      }
+    }, modifier = modifier.fillMaxSize()) { measurables, constraints ->
+      val loose = constraints.copy(minWidth = 0, minHeight = 0)
+      val pinned = measurables.firstOrNull { it.layoutId == ScrollInsetSlot }?.measure(loose)
+      val placeables = measurables.map { if (it.layoutId == ScrollInsetSlot) pinned!! else it.measure(loose) }
+      val width = maxOf(constraints.minWidth, placeables.maxOfOrNull { it.width } ?: 0)
+      val height = maxOf(constraints.minHeight, placeables.maxOfOrNull { it.height } ?: 0)
+      layout(width, height) {
+        for (p in placeables) {
+          if (p !== pinned) p.placeRelative(0, 0)
+          else p.place((width - p.width) / 2, if (insetEdge == InsetEdge.top) 0 else height - p.height)
         }
       }
     }
   }
 }
+
+/** The layout id of a [ScrollView]'s pinned view (`.safeAreaInset`): measured before the content that keeps clear of it. */
+private object ScrollInsetSlot
 
 /**
  * `VirtualList(items, row)`: a lazy list keyed by the items' ids (recycled rows).

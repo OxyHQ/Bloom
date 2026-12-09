@@ -91,6 +91,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -1728,7 +1729,9 @@ private fun ScreenChromeLayers(
     else -> null
   }
   val edgeMask = Modifier.softEdges(maskFrom, maskTo, maskBottom, if (bottomSoftToolbar) (bottomToolbarRoomDp - bottomRamp).coerceAtLeast(0.dp) else 0.dp)
-  Box(screen.fillMaxSize()) {
+  // The screen's box, a Box's layout with one difference: the bottom toolbar is measured first and its room written before the content is
+  // measured, in the same pass, so the content keeps clear of it from the first frame (a room told after layout reached the content a frame late).
+  Layout(content = {
     CompositionLocalProvider(
       LocalSoftEdge provides softEdge,
       LocalTopToolbarPlacement provides topToolbarPlacement,
@@ -1765,12 +1768,7 @@ private fun ScreenChromeLayers(
       // At the foot of the room in scope: above the app's bar, or in its place.
       // Above the navigation bar where nothing below has kept it clear (a tab page; a pushed screen's
       // layer already has): React Native's main panel ends above it, and the banner pads its own foot.
-      Box(
-        Modifier
-          .align(Alignment.BottomCenter)
-          .fillMaxWidth()
-          .onSizeChanged { bottomToolbarRoom.intValue = it.height },
-      ) {
+      Box(Modifier.layoutId(BottomToolbarSlot).fillMaxWidth()) {
         if (opticalBottomToolbar && backdrop != null) {
           Box(Modifier.matchParentSize().then(if (followsIme) Modifier.windowInsetsPadding(ime) else Modifier)) {
             // The bottom system inset remains part of the optical band only while
@@ -1808,8 +1806,22 @@ private fun ScreenChromeLayers(
         }
       }
     }
+  }, modifier = screen.fillMaxSize()) { measurables, constraints ->
+    val loose = constraints.copy(minWidth = 0, minHeight = 0)
+    val bar = measurables.firstOrNull { it.layoutId == BottomToolbarSlot }?.measure(loose)
+    if (bar != null && bottomToolbarRoom.intValue != bar.height) bottomToolbarRoom.intValue = bar.height
+    val placeables = measurables.map { if (it.layoutId == BottomToolbarSlot) bar!! else it.measure(loose) }
+    val width = maxOf(constraints.minWidth, placeables.maxOfOrNull { it.width } ?: 0)
+    val height = maxOf(constraints.minHeight, placeables.maxOfOrNull { it.height } ?: 0)
+    layout(width, height) {
+      // In the order written (the content, the top toolbar, the bottom toolbar over both); the bottom toolbar at the foot, in the middle.
+      for (p in placeables) if (p === bar) p.place((width - p.width) / 2, height - p.height) else p.placeRelative(0, 0)
+    }
   }
 }
+
+/** The layout id of a screen's bottom toolbar in its box ([ScreenChromeLayers]): measured before the content it keeps clear. */
+private object BottomToolbarSlot
 
 /**
  * `.underlay(…)`: a layer behind the whole screen, its toolbars included, that is read as a picture (a wallpaper): it is in no
