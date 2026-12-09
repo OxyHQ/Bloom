@@ -145,6 +145,15 @@ pub struct ParamInfo {
     pub closure: bool,
 }
 
+/// Whether `ty` is `View`, or an optional one (`View?`).
+fn is_view_type(ty: &TypeExpr) -> bool {
+    match &ty.kind {
+        TypeKind::Named { name, args, .. } => name.name == "View" && args.is_empty(),
+        TypeKind::Optional(inner) => is_view_type(inner),
+        _ => false,
+    }
+}
+
 /// Whether `ty` is a function type, or an optional one (`(() -> Void)?`).
 fn is_closure_type(ty: &TypeExpr) -> bool {
     match &ty.kind {
@@ -447,7 +456,16 @@ impl Decls {
                     self.env_keys.entry(c.name.name.clone()).or_default();
                 }
                 ItemKind::View(v) => {
-                    let props = v.params.iter().flatten().map(|p| param_info(p, false)).collect();
+                    // A `View` prop is a composable lambda in Kotlin: a trailing closure fills it as it fills a function's.
+                    let props = v
+                        .params
+                        .iter()
+                        .flatten()
+                        .map(|p| ParamInfo {
+                            closure: is_closure_type(&p.ty) || is_view_type(&p.ty),
+                            ..param_info(p, false)
+                        })
+                        .collect();
                     self.views.insert(v.name.name.clone(), props);
                     if root_grows(&v.body) {
                         self.grows.insert(v.name.name.clone());

@@ -13,7 +13,7 @@ import so.oxy.bloom.std.*
 inline fun AuthorRow(name: String, following: Boolean, noinline onFollow: (Boolean) -> Unit, modifier: Modifier = Modifier) {
   HStack(modifier = modifier) {
     Text(name)
-    FollowButton(Binding({ following }, { next -> onFollow(next) }), label = "Follow", followingLabel = "Following", accessibilityLabel = "Follow ${name}", size = ControlSize.sm, style = ButtonStyle.subtle, tint = Tone.support, loading = false)
+    FollowButton(Binding({ following }, { next -> onFollow(next) }), label = "Follow", followingLabel = "Following", accessibilityLabel = "Follow ${name}", size = FollowButtonSize.sm, style = ButtonStyle.subtle, tint = Tone.support, loading = false)
   }
 }
 

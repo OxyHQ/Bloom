@@ -39,6 +39,9 @@ enum class VAlign { top, center, bottom, start, end, baseline }
 
 /** Bloom's control scale: 24, 32, 36, 44 and `xl` 56 (docs/control-sizing.mdx), the circle buttons of a profile. */
 enum class ControlSize { xs, sm, md, lg, xl }
+
+/** A follow button's sizes (the spec's `followButtonSize`), each a control size's rung. */
+enum class FollowButtonSize(val control: ControlSize) { sm(ControlSize.sm), md(ControlSize.md), lg(ControlSize.lg) }
 enum class ButtonShape { circle, pill, fit }
 
 enum class ButtonStyle { solid, subtle, outline, plain, glass, glassProminent }

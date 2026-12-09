@@ -347,6 +347,11 @@ struct Emitter<'a> {
     /// where the checker resolves the name to an imported function (`settled[key] = v` beside
     /// another module's `settled(_:)`).
     class_fields: HashSet<String>,
+    /// The labels of the function being emitted that are not its parameters' names (`collections filed:`): Kotlin's
+    /// parameter takes the label, so a field of that name is written `this.collections` there.
+    shadowing_labels: HashSet<String>,
+    /// In a class's `init`, which assigns its `let` fields: Kotlin sees an assignment only outside a lambda.
+    in_class_init: bool,
     /// The closure about to be emitted is a binding's value (`let add = { tag in … }`): its
     /// parameters' Kotlin types, which Kotlin cannot infer there.
     annotate_closure: Option<Vec<String>>,
@@ -853,6 +858,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("SpinnerIcon", "tint") | ("Shape", "fill" | "stroke") => "Colors",
         ("SpinnerIcon", "size") => "IconSize",
         ("Shape", "size") => "Space",
+        ("FollowButton", "size") => "FollowButtonSize",
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
         ("Button", "linkTone") => "LinkTone",
@@ -967,6 +973,8 @@ impl<'a> Emitter<'a> {
             assoc_scope: Vec::new(),
             observed_stores: HashMap::new(),
             class_fields: HashSet::new(),
+            shadowing_labels: HashSet::new(),
+            in_class_init: false,
             annotate_closure: None,
             closure_arity: None,
             ext_where: Vec::new(),
@@ -1391,8 +1399,7 @@ impl<'a> Emitter<'a> {
             }
             // A `[Double: V]` is the runtime's `DoubleKeyMap` (Swift's `Double` key).
             ExprKind::Map(entries) if double_keyed(self.ty_of(value)) => {
-                let items: Vec<String> =
-                    entries.iter().map(|(k, v)| format!("{} to {}", self.expr(k), self.expr(v))).collect();
+                let items: Vec<String> = entries.iter().map(|(k, v)| self.pair(k, v)).collect();
                 if items.is_empty() {
                     let ty = self.ty_of(value).cloned().unwrap_or(Ty::Unknown);
                     self.empty_of(&ty, true)
@@ -1407,10 +1414,7 @@ impl<'a> Emitter<'a> {
                         _ => "mutableMapOf()".into(),
                     }
                 } else {
-                    let items: Vec<String> = entries
-                        .iter()
-                        .map(|(k, v)| format!("{} to {}", self.expr(k), self.expr(v)))
-                        .collect();
+                    let items: Vec<String> = entries.iter().map(|(k, v)| self.pair(k, v)).collect();
                     format!("mutableMapOf({})", items.join(", "))
                 }
             }
@@ -1900,7 +1904,8 @@ impl<'a> Emitter<'a> {
         let _ = writeln!(out, "package {package}\n");
         if package == "so.oxy.bloom.std" {
             // The standard library draws next to nothing: Compose's runtime (its stability annotations
-            // and state), and the modifier of a view it declares (`CameraPreview`).
+            // and state), and, for a view it declares (`CameraPreview`, `QRCodeView`), its modifier and the
+            // nodes it draws with.
             out.push_str("import androidx.compose.runtime.*\n");
             if self.file.ast.items.iter().any(|i| matches!(i.kind, ItemKind::View(_))) {
                 out.push_str("import androidx.compose.ui.Modifier\nimport so.oxy.bloom.ui.*\n");
@@ -2876,7 +2881,9 @@ impl<'a> Emitter<'a> {
                         }
                     }
                 }
-                let list = format!("listOf({}){tail}", segments.join(", "));
+                // A catch-all alone (`/[...path]`) leaves Kotlin no element to infer the list's type from.
+                let typed = if segments.is_empty() { "<String>" } else { "" };
+                let list = format!("listOf{typed}({}){tail}", segments.join(", "));
                 format!(" {{ override val routeSegments: List<String> get() = {list} }}")
             };
             let routable = self.routable(name);
@@ -3248,7 +3255,9 @@ impl<'a> Emitter<'a> {
         if let Some(f) = &init {
             self.locals.push(HashMap::new());
             let mut inner = self.rebinds(&f.params, f.func, 2);
+            let saved_init = std::mem::replace(&mut self.in_class_init, true);
             inner.push_str(&self.block(&f.body.stmts, 2, Mode::Unit));
+            self.in_class_init = saved_init;
             self.locals.pop();
             let _ = write!(body, "\n  init {{\n{inner}  }}\n");
         }
@@ -3938,6 +3947,12 @@ impl<'a> Emitter<'a> {
             f.params.iter().filter(|p| p.inout).map(|p| p.name.span).collect(),
         );
         let mut body = self.rebinds(&f.params, f.func, indent + 1);
+        let shadowing = f
+            .params
+            .iter()
+            .filter_map(|p| crate::param_info(p, f.func).label.filter(|l| *l != p.name.name))
+            .collect();
+        let saved_shadowing = std::mem::replace(&mut self.shadowing_labels, shadowing);
         self.fn_body = true;
         let saved_view_fn = std::mem::replace(&mut self.view_fn, returns_view);
         let saved_label = self.return_label.take();
@@ -3945,6 +3960,7 @@ impl<'a> Emitter<'a> {
         self.return_label = saved_label;
         self.view_fn = saved_view_fn;
         self.fn_body = false;
+        self.shadowing_labels = saved_shadowing;
         self.inout_params = saved_inouts;
         self.locals.pop();
         self.codecs = saved_codecs;
@@ -5066,6 +5082,23 @@ impl<'a> Emitter<'a> {
             };
             let v = self.expr(value);
             let name = kw(&n.name);
+            // In a class's `init` (`if let given = transport { self.registry = given } else { … }`): a `when` on the
+            // value, whose branches assign the `let` fields as Kotlin's definite assignment reads them (not a lambda).
+            if self.in_class_init && mode == Mode::Unit {
+                let then = self.block(&i.then.stmts, indent + 2, mode);
+                let otherwise = match i.otherwise.as_deref() {
+                    Some(Else::Block(b)) => self.block(&b.stmts, indent + 2, mode),
+                    Some(Else::If(e)) => match &e.kind {
+                        ExprKind::If(nested) => self.if_stmt(nested, indent + 2, mode, modifier),
+                        _ => String::new(),
+                    },
+                    None => String::new(),
+                };
+                let q = pad(indent + 1);
+                return format!(
+                    "{p}when (val {name} = {v}) {{\n{q}null -> {{\n{otherwise}{q}}}\n{q}else -> {{\n{then}{q}}}\n{p}}}\n"
+                );
+            }
             let inner =
                 self.if_branches(format!("{name} != null"), String::new(), i, indent + 1, mode, modifier);
             return format!("{p}run {{\n{p}  val {name} = {v}\n{inner}{p}}}\n");
@@ -10364,6 +10397,10 @@ impl<'a> Emitter<'a> {
                 Some(target) if self.file.checked.widened.contains(&a.value.id) => {
                     self.widened(value, target)
                 }
+                // An `Int` where a `Double` is taken (`.milliseconds(WELCOME_EXIT_MS)`): Kotlin converts none itself.
+                Some(Ty::Float) if !a.spread && matches!(self.ty_of(&a.value), Some(Ty::Int)) => {
+                    format!("({value}).toDouble()")
+                }
                 _ => value,
             };
             match params {
@@ -10659,6 +10696,12 @@ impl<'a> Emitter<'a> {
         out
     }
 
+    /// A dictionary entry, `k to v`.
+    fn pair(&mut self, k: &Expr, v: &Expr) -> String {
+        let (key, value) = (self.expr(k), self.expr(v));
+        format!("{} to {}", infix_operand(k, key), infix_operand(v, value))
+    }
+
     fn closure(&mut self, c: &Closure) -> String {
         let annotate = std::mem::take(&mut self.annotate_closure);
         self.closure_with(c, annotate)
@@ -10668,8 +10711,10 @@ impl<'a> Emitter<'a> {
     /// infer them for), from the checker's function type.
     fn closure_with(&mut self, c: &Closure, annotate: Option<Vec<String>>) -> String {
         let arity = self.closure_arity.take();
-        // A builder (`{ Text("a"); Text("b") }` where a `() -> View` goes): its lines are drawn.
-        if self.file.checked.closures.get(&c.span).is_some_and(|i| i.builder) {
+        // A builder (`{ Text("a"); Text("b") }` where a `() -> View` goes), or a closure that returns a view
+        // (`RichCard(title:) { VStack { … } }` for a `content: () -> View`): a composable lambda that draws its lines.
+        if self.file.checked.closures.get(&c.span).is_some_and(|i| i.builder || matches!(i.ret, Ty::View(_)))
+        {
             return self.view_closure(c, 1);
         }
         let shorthand = !c.has_in && c.params.len() == 1 && c.params[0].name.name == "$0";
@@ -10957,6 +11002,14 @@ impl<'a> Emitter<'a> {
             // A `@State` optional the checker narrowed here (`if selected != nil { f(selected) }`):
             // Kotlin cannot smart-cast a delegated property, so the read asserts what was tested.
             ExprKind::Name(n) if self.narrowed_state(e) => format!("{}!!", kw(&n.replace('$', "p"))),
+            // A field a parameter's label shadows (`collections filed:`, `collections = kept`).
+            ExprKind::Name(n)
+                if self.shadowing_labels.contains(n)
+                    && self.class_fields.contains(n)
+                    && !self.is_local(e) =>
+            {
+                format!("this.{}", kw(n))
+            }
             ExprKind::Name(n) => kw(&n.replace('$', "p")),
             ExprKind::ImplicitMember(name) => self.implicit(e, name),
             ExprKind::Binding(path) if path.len() == 1 && self.binding_props.contains(&path[0].name) => {
@@ -11049,8 +11102,7 @@ impl<'a> Emitter<'a> {
                 _ => "listOf()".into(),
             },
             ExprKind::Map(entries) if double_keyed(self.ty_of(e)) => {
-                let items: Vec<String> =
-                    entries.iter().map(|(k, v)| format!("{} to {}", self.expr(k), self.expr(v))).collect();
+                let items: Vec<String> = entries.iter().map(|(k, v)| self.pair(k, v)).collect();
                 if items.is_empty() {
                     let ty = self.ty_of(e).cloned().unwrap_or(Ty::Unknown);
                     self.empty_of(&ty, false)
@@ -11067,8 +11119,7 @@ impl<'a> Emitter<'a> {
                 format!("listOf({})", items.join(", "))
             }
             ExprKind::Map(entries) => {
-                let items: Vec<String> =
-                    entries.iter().map(|(k, v)| format!("{} to {}", self.expr(k), self.expr(v))).collect();
+                let items: Vec<String> = entries.iter().map(|(k, v)| self.pair(k, v)).collect();
                 format!("mapOf({})", items.join(", "))
             }
             ExprKind::Unary(_, inner)
@@ -12412,6 +12463,16 @@ impl Coll {
 /// a call or already parenthesized.
 /// An argument or list element that compares with `<` or `>` at its top level, in parentheses:
 /// Kotlin reads `f(i < n, i > 0)` as `i` given the type arguments `<n, i>`.
+/// An operand of Kotlin's infix `to` (`k to v`): one of a looser operator (`a ?? ""` is `a ?: ""`, a comparison, `&&`) in
+/// parentheses, which `to` would otherwise take only the first part of. (A ternary is written in its own.)
+fn infix_operand(e: &Expr, text: String) -> String {
+    let loose = matches!(&e.kind, ExprKind::Binary(op, ..) if !matches!(
+        op,
+        BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem | BinaryOp::Add | BinaryOp::Sub | BinaryOp::HalfOpen | BinaryOp::Closed
+    ));
+    if loose { format!("({text})") } else { text }
+}
+
 fn comparison_apart(e: &Expr, text: String) -> String {
     fn bare(e: &Expr) -> bool {
         match &e.kind {

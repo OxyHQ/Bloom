@@ -1,0 +1,1 @@
+BloomUI's Sidebar (its collapse toggle).

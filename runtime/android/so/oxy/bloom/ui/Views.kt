@@ -2366,7 +2366,7 @@ fun FollowButton(
   disabled: Boolean = false,
   style: ButtonStyle = ButtonStyle.subtle,
   tint: Tone = Tone.support,
-  size: ControlSize = ControlSize.sm,
+  size: FollowButtonSize = FollowButtonSize.sm,
   loading: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
@@ -2386,7 +2386,7 @@ fun FollowButton(
     tween(180),
     label = "follow",
   )
-  val (h, padX) = when (size) {
+  val (h, padX) = when (size.control) {
     ControlSize.xs -> 24.dp to 10.dp
     ControlSize.sm -> 32.dp to 10.dp
     ControlSize.md -> 36.dp to 12.dp
@@ -2394,7 +2394,7 @@ fun FollowButton(
     ControlSize.xl -> 56.dp to 20.dp
   }
   val shape = RoundedCornerShape(h / 2)
-  val (font, weight) = buttonType(size)
+  val (font, weight) = buttonType(size.control)
   val text = font.copy(color = fg, fontWeight = weight)
   val inert = disabled || loading
   val describe = accessibilityLabel ?: label

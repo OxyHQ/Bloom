@@ -17,7 +17,9 @@ data class Person(
 
 @Composable
 fun People(people: List<Person>, modifier: Modifier = Modifier) {
-  val renderItem: @Composable (Person) -> Unit = { item: Person -> Text(item.name) }
+  val renderItem: @Composable (Person) -> Unit = { item ->
+    Text(item.name)
+  }
   VirtualList(people, row = { row__ -> renderItem(row__.item) }, modifier = modifier)
 }
 
