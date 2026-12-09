@@ -166,7 +166,11 @@ export function m$padding(node: Node, a: Value<unknown> = 'md', b?: Value<unknow
   if (b === undefined && ownCall(e, 'padding', [a])) return e;
   // A padding after a paint is outside it: the painted element is wrapped.
   if (e.$painted) {
-    const outer: BloomElement = el('div', 'bl-v');
+    // ...as wide as the view it pads when that one fills the width (`bl-wide`, `core.ts`).
+    const outer: BloomElement = el(
+      'div',
+      e.classList.contains('bl-fill-w') || e.classList.contains('bl-wide') ? 'bl-v bl-wide' : 'bl-v',
+    );
     outer.appendChild(e);
     outer.$control = e.$control ?? e;
     e = outer;
@@ -186,6 +190,11 @@ export function m$spacing(node: Node, v: Value<string | number>): BloomElement {
   // An avatar group's own: the gap of its row layout, not the CSS gap.
   if (ownCall(e.$control ?? e, 'spacing', [v])) return e;
   bindStyle(e, v, (s) => ({ gap: space(s) }));
+  // A stack that spaces its children owns the room between them: a grouped section in it keeps no room of its own (`nodes.css`).
+  bind(v, (s) => {
+    const gap = space(s);
+    e.classList.toggle('bl-gapped', gap != null && parseFloat(gap) > 0);
+  });
   return e;
 }
 

@@ -196,6 +196,11 @@
   flex-direction: column;
   margin-bottom: 16px;
 }
+/* In a stack that spaces its children the stack's spacing is the room between sections (the kit's callers' `menuGroup`, its compact
+   form: "the page's stack sets the space between sections"), never added to it. */
+.bl-gapped > .bl-section {
+  margin-bottom: 0;
+}
 .bl-section-title {
   margin: 0;
   padding: 4px 20px 6px;
@@ -428,6 +433,14 @@
   align-items: center;
   gap: inherit;
   padding: 0 var(--bl-btn-label-pad, 2px);
+}
+/* A label holding a view that fills the width (a row: `Button(HStack { … }.frame(width: .full))`) is the kit's content span around a
+   `trailing` view (`Button.web.tsx`: `flexGrow: 1`, `minWidth: 0`, `alignSelf: stretch`, no label padding): it takes the button's room. */
+.bl-button-label.bl-wide {
+  flex: 1 1 auto;
+  min-width: 0;
+  align-self: stretch;
+  padding: 0;
 }
 .bl-button-label > .bl-text {
   font: inherit;

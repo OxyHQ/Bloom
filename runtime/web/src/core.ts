@@ -103,6 +103,11 @@ const isWide = (n: globalThis.Node): boolean =>
 /** Marks the stacks around a view that fills the width as wide, up to one with a width of its own. */
 export function widen(parent: globalThis.Node | null): void {
   for (let p = parent; p instanceof HTMLElement; p = p.parentElement) {
+    // A button's label around it takes the button's free room (the kit's content span, `flexGrow: 1`); the button keeps its own size.
+    if (p.classList.contains('bl-button-label')) {
+      p.classList.add('bl-wide');
+      return;
+    }
     if (!STACKS.some((c) => p.classList.contains(c))) return;
     if (p.classList.contains('bl-w') || p.classList.contains('bl-wide')) return;
     p.classList.add('bl-wide');

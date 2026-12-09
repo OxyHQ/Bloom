@@ -503,7 +503,8 @@ export function Toggle(binding: readonly [Value<boolean>, (on: boolean) => unkno
 
 /** A titled group of rows. */
 export function GroupedSection(...children: Child[]): BloomElement {
-  const e: BloomElement = el('section', 'bl-section');
+  // As wide as it is offered, as the kit's section (a column's child, stretched) and a SwiftUI form's section are (`bl-wide`, `core.ts`).
+  const e: BloomElement = el('section', 'bl-section bl-wide');
   // The rows' card: a surface one step up, in the material (`Card`, radius-28).
   const group = el('div', 'bl-grouped bl-surface bl-material');
   insert(group, children);
