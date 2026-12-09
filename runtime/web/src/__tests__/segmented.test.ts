@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { mount } from '../core';
 import { m$iconOnly, m$leadingView, m$size, m$style, m$tabs } from '../modifiers';
-import { $signal } from '../reactive';
+import { $r, $signal } from '../reactive';
 import { Option, Segmented } from '../segmented';
 
 const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8').replace(/\s+/g, ' ');
@@ -93,6 +93,28 @@ test('an option draws its leading view before its label, and alone with .iconOnl
     expect(photos!.querySelector<HTMLElement>('.bl-segment-label')!.hidden).toBe(false);
     expect(photos!.textContent).toBe('Photos');
     expect(photos!.hasAttribute('aria-label')).toBe(false);
+  } finally {
+    dispose();
+    app.remove();
+  }
+});
+
+test('an option a function builds (a getter) is one of the segments', () => {
+  const [mode, setMode] = $signal('all');
+  const app = document.body.appendChild(document.createElement('div'));
+  const option = (value: string, label: string) => Option(value, label);
+  const dispose = mount(
+    () =>
+      Segmented(
+        [mode, setMode] as const,
+        $r(() => option('all', 'All')),
+        $r(() => option('photos', 'Photos')),
+      ),
+    app,
+  );
+  try {
+    const segments = app.querySelectorAll<HTMLButtonElement>('.bl-segment');
+    expect([...segments].map((segment) => segment.textContent)).toEqual(['All', 'Photos']);
   } finally {
     dispose();
     app.remove();

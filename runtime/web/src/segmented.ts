@@ -13,7 +13,7 @@
 import { choice } from './choice';
 import { bind, type Child, el, insert } from './core';
 import { type BloomElement, own } from './nodes';
-import { $v, onCleanup, type Value } from './reactive';
+import { $v, isGetter, onCleanup, untrack, type Value } from './reactive';
 
 interface OptionBody {
   value: Value<unknown>;
@@ -46,6 +46,8 @@ function optionsOf(children: readonly Child[]): OptionBody[] {
   const out: OptionBody[] = [];
   const walk = (child: Child) => {
     if (Array.isArray(child)) child.forEach(walk);
+    // An option a function of the program builds (`modeOption(.all, …)`) comes as a getter: the option it gives, read once.
+    else if (isGetter(child as Value<Node>)) walk(untrack(child as () => Node));
     else if (child instanceof HTMLElement) {
       const body = options.get(child as BloomElement);
       if (body) out.push(body);
