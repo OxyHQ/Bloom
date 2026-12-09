@@ -3955,9 +3955,12 @@ And every universal modifier.
 
 ### `phoneInput`
 
-- `PhoneInput(number: Binding<string>, title?: string)`: Bloom `PhoneInput`: the binding holds the number; `title` is its visible label (and name).
-
-Imported from `@oxy.so/bloom-language/phone-input`.
+- `PhoneInput(number: Binding<string>, title?: string)`: Bloom `PhoneInput`: the binding holds the number as typed, without the
+  calling code; `title` is its visible label (and name). Drawn on the DOM and on Android: the number in Bloom's text field (the
+  phone keyboard and autofill) with the country-code select in its leading slot, the country's 3:2 flag and `+dial`; its list
+  (the select's on the web, Bloom's sheet on Android) is each country's flag, name and calling code. The countries and flags are
+  one table the two platforms share (the DOM runtime's `country-data.ts`, packed into an Android app's assets only when it draws
+  one).
 
 Token sets:
 
@@ -3974,7 +3977,10 @@ Modifiers:
 - [`.size()`](bloom-language-modifiers.mdx#size) `(value: BloomSize)`
 - [`.invalid()`](bloom-language-modifiers.mdx#invalid) `(value?: boolean)`
 - [`.trailingIcon()`](bloom-language-modifiers.mdx#trailingicon) `(value: IconComponent)`: A 20px icon after the input.
-- [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: PhoneInputLabels)`
+- [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: PhoneInputLabels)`: `{ phoneNumber?, countryCode?, required? }`, the
+  number's name without a title, the select's name and the asterisk's (`Phone number`, `Country code`, `required`).
+
+A `Country` is `{ iso2: "US", name: "United States", dial: "1" }`.
 
 And every universal modifier.
 

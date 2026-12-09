@@ -158,6 +158,7 @@ function field(
   const ring = el('div', 'bl-tf-ring');
 
   // The adornments, each in its place in the row (`arrange`).
+  let addon: Element | null = null;
   let icon: Element | null = null;
   let prefix: Element | null = null;
   let suffix: Element | null = null;
@@ -168,6 +169,7 @@ function field(
   const arrange = () =>
     e.replaceChildren(
       ...[
+        addon,
         searchToggle,
         icon,
         prefix,
@@ -566,6 +568,15 @@ function field(
         }),
       icon: (path: Value<unknown>) => {
         icon = adornGlyph(path, false);
+        arrange();
+      },
+      // A control inside the field before its input (`TextField`'s `leadingAddon`: a phone number's country), 2 before it, the
+      // shell 4 in from its start. Its click is its own: the shell's would take the focus to the input.
+      leadingAddon: (node: Element) => {
+        addon = el('div', 'bl-tf-addon-slot');
+        addon.appendChild(node);
+        addon.addEventListener('click', (event) => event.stopPropagation());
+        e.classList.add('bl-tf-addon');
         arrange();
       },
       trailingIcon: (path: Value<unknown>) => {

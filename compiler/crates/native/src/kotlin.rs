@@ -726,6 +726,8 @@ const NODES: &[&str] = &[
     "AiChatAssistantMessage",
     "AiChatMessageLine",
     "SocialButton",
+    // A phone number and its country's calling code (`PhoneInput.kt`).
+    "PhoneInput",
 ];
 
 /// A modifier's category, from the spec (`modifierCategories`): `node` when it is an option
@@ -804,6 +806,8 @@ fn node_owns(node: &str, name: &str) -> bool {
             | ("SortableChipRow", "disabled")
             // A search's `.label` is its name and its placeholder (Bloom's `label` prop).
             | ("Search", "label")
+            // A phone number's disabled reaches both its halves, the number and the country.
+            | ("PhoneInput", "disabled")
     )
 }
 
@@ -893,7 +897,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("ActionBar", "tint") => "EngagementBarTone",
         ("Divider", "tint") => "Colors",
         (_, "tint") => "Tone",
-        (_, "icon") => "Icons",
+        (_, "icon" | "trailingIcon") => "Icons",
         (_, "edge") => "Edge",
         ("BottomBar", "style") => "BottomBarStyle",
         ("TopToolbar" | "BottomToolbar", "presentation") => "TopToolbarPresentation",
@@ -9743,6 +9747,20 @@ impl<'a> Emitter<'a> {
                     format!("{{\n{inner}{p}}}")
                 }
                 // `.countFormat(compact)`: a function of the program, passed by reference.
+                // A phone number's wording and its choosable countries: the runtime's own types, from record literals.
+                ("PhoneInput", "labels", Some(a)) => {
+                    self.record_as("PhoneInputLabels", &a.value, &["phoneNumber", "countryCode", "required"])
+                }
+                ("PhoneInput", "countries", Some(a)) => match &a.value.kind {
+                    ExprKind::List(items) => {
+                        let items: Vec<String> = items
+                            .iter()
+                            .map(|item| self.record_as("PhoneCountry", item, &["iso2", "name", "dial"]))
+                            .collect();
+                        format!("listOf({})", items.join(", "))
+                    }
+                    _ => self.unsupported(a.value.span, "countries that are not a list literal"),
+                },
                 (_, "countFormat", Some(a)) => match &a.value.kind {
                     ExprKind::Name(n) if self.decls.funcs.contains_key(n.as_str()) => format!("::{}", kw(n)),
                     _ => self.expr(&a.value),
@@ -10230,6 +10248,28 @@ impl<'a> Emitter<'a> {
     }
 
     /// A view value as an argument: `{ Text("Like") }`.
+    /// A record literal (`{ iso2: "US", name: "United States", dial: "1" }`) as the runtime's type `ty`, its fields among `keys`.
+    fn record_as(&mut self, ty: &str, value: &Expr, keys: &[&str]) -> String {
+        let ExprKind::Record(entries) = &value.kind else {
+            return self.unsupported(value.span, format!("a `{ty}` that is not a record literal"));
+        };
+        let mut fields = Vec::new();
+        for entry in entries {
+            match entry {
+                RecordEntry::Field { key, value } if keys.contains(&key.name.as_str()) => {
+                    fields.push(format!("{} = {}", key.name, self.expr(value)));
+                }
+                RecordEntry::Field { key, .. } => {
+                    self.unsupported(key.span, format!("the `{ty}` field `{}`", key.name));
+                }
+                RecordEntry::Spread(value) => {
+                    self.unsupported(value.span, format!("a spread `{ty}`"));
+                }
+            }
+        }
+        format!("{ty}({})", fields.join(", "))
+    }
+
     fn view_arg(&mut self, e: &Expr, indent: usize) -> String {
         let p = pad(indent);
         match self.view_expr(e, indent + 1, None) {

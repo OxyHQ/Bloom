@@ -2042,6 +2042,11 @@ export const m$revealable = /* @__PURE__ */ ownModifier('revealable');
 export const m$prefix = /* @__PURE__ */ ownModifier('prefix');
 export const m$suffix = /* @__PURE__ */ ownModifier('suffix');
 export const m$trailingIcon = /* @__PURE__ */ ownModifier('trailingIcon');
+// A phone number's own (`PhoneInput`): its country binding, the choosable countries, the title's asterisk and info glyph.
+export const m$country = /* @__PURE__ */ ownModifier('country');
+export const m$countries = /* @__PURE__ */ ownModifier('countries');
+export const m$required = /* @__PURE__ */ ownModifier('required');
+export const m$showsInfo = /* @__PURE__ */ ownModifier('showsInfo');
 export const m$keyboard = /* @__PURE__ */ ownModifier('keyboard');
 export const m$inputMode = /* @__PURE__ */ ownModifier('inputMode');
 export const m$autocapitalize = /* @__PURE__ */ ownModifier('autocapitalize');

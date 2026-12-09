@@ -443,6 +443,10 @@ inside a view every expression is too.
   B0960 for now. BloomUI's sidebar uses it: `SidebarNavItem(href:)` and
   `SidebarLogo(href:)` draw the row or the mark as an anchor (docked, drawer and rail), the row's
   press still the app's own navigation.
+- **A phone number** (`PhoneInput($number, title)`) is the text field with the country-code select in its leading slot
+  (`.country($iso)`, `US` until one is chosen; `.countries([…])`, every country Bloom carries by default): the select's
+  list is 220 wide, each row the country's flag, name and calling code; the flags are SVG drawn from one table the Android
+  runtime shares.
 - **An error boundary** (`ErrorBoundary { content }`, `.fallback`, `.onError`, `.resetKey`, `.title`,
   `.message`, `.retryLabel`) draws the content, or a fallback in its place when the content throws
   while it is drawn or when a part of it is drawn again (a branch, a binding, an effect; React's

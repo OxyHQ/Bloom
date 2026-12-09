@@ -92,6 +92,8 @@ pub(crate) const NODES: &[&str] = &[
     "CappedChipRow",
     "SortableChipRow",
     "SortableChip",
+    // A phone number and its country's calling code (`phone-input.ts`).
+    "PhoneInput",
     "Badge",
     "Chip",
     "EmptyState",
@@ -426,6 +428,11 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "buttons",
     // A text field's and a search's own (`TextField`, `SecureField`, `Search`).
     "placeholder",
+    // A phone number's own (`PhoneInput`).
+    "country",
+    "countries",
+    "required",
+    "showsInfo",
     "invalid",
     "revealable",
     "prefix",

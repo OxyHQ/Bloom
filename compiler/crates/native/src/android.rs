@@ -156,6 +156,10 @@ const RUNTIME: &[(&str, &str)] = &[
     ("so/oxy/bloom/ui/ListItem.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/ListItem.kt")),
     ("so/oxy/bloom/ui/Inputs.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Inputs.kt")),
     (
+        "so/oxy/bloom/ui/PhoneInput.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/PhoneInput.kt"),
+    ),
+    (
         "so/oxy/bloom/ui/DatePicker.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/DatePicker.kt"),
     ),
@@ -821,6 +825,24 @@ const AVATAR_FRAMES: &[(&str, &[u8])] = &[
 ];
 
 /// Whether the app's own sources draw a character (`AgentAvatar`, a gemie in an `AvatarGroup`, `AgentAvatarSelection`).
+/// The countries and flags `PhoneInput` offers: the DOM runtime's own tables (`country-data.ts`, one JSON text each), the same
+/// artwork on both platforms.
+const COUNTRY_DATA: &str = include_str!("../../../../runtime/web/src/country-data.ts");
+
+/// The JSON text of the `String.raw` constant `name` of [`COUNTRY_DATA`].
+fn country_table(name: &str) -> &'static str {
+    let start =
+        COUNTRY_DATA.find(&format!("export const {name}: string = String.raw`")).expect("the country table");
+    let text = &COUNTRY_DATA[start..];
+    let text = &text[text.find('`').expect("its opening quote") + 1..];
+    &text[..text.find('`').expect("its closing quote")]
+}
+
+/// Whether a module of the app draws a phone number (`PhoneInput`): only then does it pack the country tables.
+fn uses_phone_input(program: &Program) -> bool {
+    program.modules.iter().filter(|m| !m.std).flat_map(|m| &m.files).any(|f| f.source.contains("PhoneInput"))
+}
+
 fn uses_avatars(program: &Program) -> bool {
     program
         .modules
@@ -1230,6 +1252,14 @@ dependencies {{
             std::fs::write(avatars_dir.join(name), bytes)
                 .map_err(|e| format!("{}: {e}", avatars_dir.display()))?;
         }
+    }
+    // The countries `PhoneInput` offers and their flags (`bloom/phone/{countries,flags}.json`, about 150 KB), packed only into
+    // an app that draws one.
+    let phone_dir = dir.join("app/src/main/assets/bloom/phone");
+    let _ = std::fs::remove_dir_all(&phone_dir);
+    if uses_phone_input(program) {
+        write(&phone_dir.join("countries.json"), country_table("COUNTRIES_JSON"))?;
+        write(&phone_dir.join("flags.json"), country_table("COUNTRY_FLAGS_JSON"))?;
     }
     // The files the app packs (`App(fonts:, resources:)`), in its assets: the runtime reads Bloom's faces from
     // `fonts/` by file name, and an `Image("name")` finds `resources/name.<ext>`.

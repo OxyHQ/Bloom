@@ -571,6 +571,9 @@ internal fun FieldInput(
   onClearText: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
   bare: Boolean = false,
+  // A control inside the field before its input (`TextField`'s `leadingAddon`: a phone number's country), 2 before it, the
+  // shell 4 in from its start.
+  leadingAddon: (@Composable () -> Unit)? = null,
 ) {
   val field = LocalFieldControl.current
   val isInvalid = invalid || field?.invalid == true
@@ -648,9 +651,12 @@ internal fun FieldInput(
     shell = shell.border(2.dp, ring, shape)
   }
   Row(
-    shell.padding(horizontal = fieldPadding(size)),
+    shell.padding(start = if (leadingAddon != null) 4.dp else fieldPadding(size), end = fieldPadding(size)),
     verticalAlignment = Alignment.CenterVertically,
   ) {
+    if (leadingAddon != null) {
+      Box(Modifier.padding(end = 2.dp)) { leadingAddon() }
+    }
     if (icon != null) {
       Icon(icon, IconSize.md, iconColor, Modifier.padding(end = 2.dp))
     }

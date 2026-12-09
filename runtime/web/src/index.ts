@@ -77,6 +77,7 @@ export {
 } from './deck';
 export { BottomSheet, m$sheet } from './sheet';
 export { SortableChip, SortableChipRow } from './sortable-chip-row';
+export { CountryFlag, PhoneInput } from './phone-input';
 export {
   Admonition,
   Button,

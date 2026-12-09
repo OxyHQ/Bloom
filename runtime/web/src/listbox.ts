@@ -17,6 +17,10 @@ import { checkMark, openFloating } from './floating';
 export interface ListboxOption {
   readonly value: string;
   readonly label: string;
+  /** What leads the row (a country's flag), built for it. */
+  readonly leading?: () => Element;
+  /** A quieter text that ends the row (a country's calling code). */
+  readonly detail?: string;
 }
 
 /** What opening a list needs. */
@@ -32,6 +36,12 @@ export interface ListboxOptions {
   readonly choose: (value: string) => void;
   /** Asks the owner to close the list (it calls `close` on what this returns). */
   readonly dismiss: () => void;
+  /** The list's own width (the country list's 220), in place of the menu's floor. */
+  readonly width?: number;
+  /** A class of the panel's own, for a list drawn its own way. */
+  readonly className?: string;
+  /** `false`: no check on the chosen row (its highlight marks it), and no gutter for one. */
+  readonly checks?: boolean;
 }
 
 /** An open list. */
@@ -55,6 +65,9 @@ function isSpace(key: string): boolean {
 /** Opens a select's list under `o.anchor`. */
 export function openListbox(o: ListboxOptions): Listbox {
   const panel = el('div', 'bl-floating bl-listbox bl-material bl-live bl-surface');
+  if (o.className) panel.classList.add(o.className);
+  if (o.width !== undefined) panel.style.width = `${o.width}px`;
+  const checks = o.checks !== false;
   panel.setAttribute('role', 'listbox');
   panel.setAttribute('aria-label', o.label);
   panel.id = `bl-listbox-${((ids += 1)).toString(36)}`;
@@ -62,16 +75,22 @@ export function openListbox(o: ListboxOptions): Listbox {
   panel.appendChild(list);
   const rows: HTMLElement[] = [];
   for (const option of o.options) {
-    const row = el('div', 'bl-option');
+    const row = el('div', checks ? 'bl-option' : 'bl-option bl-option-plain');
     row.setAttribute('role', 'option');
     row.setAttribute('aria-label', option.label);
     const chosen = option.value === o.selected;
     row.setAttribute('aria-selected', chosen ? 'true' : 'false');
     row.tabIndex = -1;
+    if (option.leading) row.appendChild(option.leading());
     const text = el('span', 'bl-option-text');
     text.textContent = option.label;
     row.appendChild(text);
-    if (chosen) {
+    if (option.detail !== undefined) {
+      const detail = el('span', 'bl-option-detail');
+      detail.textContent = option.detail;
+      row.appendChild(detail);
+    }
+    if (chosen && checks) {
       const mark = el('span', 'bl-option-check');
       mark.appendChild(checkMark());
       row.appendChild(mark);
@@ -88,7 +107,7 @@ export function openListbox(o: ListboxOptions): Listbox {
     anchor: o.anchor,
     trigger: o.anchor,
     panel,
-    minWidth: MIN_WIDTH,
+    minWidth: o.width ?? MIN_WIDTH,
     dismiss: o.dismiss,
   });
   // The chosen option in view, as react-aria's listbox does on open.

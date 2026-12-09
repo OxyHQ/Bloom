@@ -7342,3 +7342,114 @@ button.bl-heatmap-cell:focus-visible {
   outline-offset: 1px;
 }
 /*end*/
+/* `PhoneInput` (`phone-input.ts`): the title, 4 above the field; the field with the country select in its leading slot (the
+   shell 4 in from its start, the select 2 before the input); the caption 4 under it, 1 down. The select is the select
+   trigger's chrome at an 8 corner and 6 by 4 in, the flag and `+dial` 8 apart and 6 before its 18 chevron; while it holds
+   the keyboard's focus the field draws its focus ring. Its list is 220 wide, each row the 18 by 12 flag, the name and the
+   calling code in the quieter text, with no check and no gutter for one (8 in from each side). */
+/*needs:bl-phone-input*/
+.bl-phone-input {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+.bl-phone-title {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+}
+.bl-phone-title[hidden],
+.bl-phone-required[hidden],
+.bl-phone-info[hidden],
+.bl-phone-hint[hidden] {
+  display: none;
+}
+.bl-phone-title-text,
+.bl-phone-required {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--bl-tf-text);
+}
+.bl-phone-required {
+  color: var(--error);
+}
+.bl-phone-info {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--bl-tf-icon);
+}
+.bl-phone-hint {
+  padding-top: 1px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.15px;
+  color: var(--bl-tf-hint);
+}
+.bl-phone-hint.bl-phone-hint-invalid {
+  color: var(--error);
+}
+.bl-tf.bl-tf-addon {
+  padding-inline-start: 4px;
+}
+.bl-tf-addon-slot {
+  display: flex;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 20;
+  padding-inline-end: 2px;
+}
+.bl-tf-addon-focused > .bl-tf-ring {
+  border-color: var(--bl-tf-ring-focus);
+}
+.bl-tf-invalid.bl-tf-addon-focused > .bl-tf-ring,
+.bl-tf-disabled.bl-tf-addon-focused > .bl-tf-ring {
+  border-color: transparent;
+}
+.bl-phone-country > .bl-select-field {
+  gap: 6px;
+  min-height: 0;
+  padding: 4px 6px;
+  border-radius: 8px;
+  --bloom-surface-corner-y: 8px;
+}
+.bl-phone-country > .bl-select-field > svg {
+  color: var(--bl-select-chevron);
+}
+.bl-phone-country-value {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.bl-phone-country-value > .bl-select-value {
+  color: var(--muted-foreground);
+}
+.bl-phone-country-flag {
+  display: flex;
+}
+.bl-country-flag {
+  display: flex;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 2px;
+}
+.bl-country-flag > svg {
+  display: block;
+}
+.bl-option.bl-option-plain {
+  padding-inline-end: 8px;
+}
+.bl-option-detail {
+  flex-shrink: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--bl-menu-text2, var(--muted-foreground));
+}
+/*end*/
