@@ -184,6 +184,13 @@ enum class TopToolbarPresentation { floating, bar, navigation, content }
 enum class TitleReveal { auto, always, onScroll, onDock }
 
 /**
+ * `TopToolbar(…).titleDisplay(…)`. `large`: the title (and its second line) is the screen's first row, under the bar, 32 on 38 in the
+ * display face (iOS's large title, the old kit's `DialogLargeTitle`), and the bar's own title fades in as the large one scrolls under the bar
+ * ([LargeTitle]). `inline`: the title in the bar.
+ */
+enum class TitleDisplay { large, inline }
+
+/**
  * `TopToolbar(…).tone(…)`. `onImage`: the toolbar floats over a picture (a video's page whose player runs under it, a reel), the original
  * kit's `PageHeader tone="onImage"`. While a video of its screen is under its row ([ScreenScroll.media] covers the line of its foot) it is
  * only its glyphs, white over the picture: its controls lose their glass, the edge effect is gone, and a `.titleReveal(.onScroll)` title is
@@ -277,6 +284,49 @@ class ScreenScroll {
 
   /** The screen's videos, by their player: each one's top and bottom in the window, in px (`Video`). A toolbar over media reads whether one is under its row. */
   internal val media = androidx.compose.runtime.mutableStateMapOf<Any, Pair<Float, Float>>()
+
+  /** A `.titleDisplay(.large)` toolbar's large title, which the scroll that speaks for the screen draws as its first row ([LargeTitleRow]). */
+  internal var largeTitle: (@Composable () -> Unit)? by mutableStateOf(null)
+
+  /** The large title's own line, in px (its text, not its second line): the bar's title fades in over it. */
+  internal var largeTitleHeight by androidx.compose.runtime.mutableFloatStateOf(0f)
+}
+
+/**
+ * The large title as the screen's first row (`.titleDisplay(.large)`): what the screen's speaking scroll ([ScrollView], [VirtualList]) draws
+ * before its content, when its top toolbar gave one. Nothing for any other scroll.
+ */
+@Composable
+internal fun LargeTitleRow(speaking: Boolean) {
+  if (!speaking) return
+  LocalScreenScroll.current?.largeTitle?.invoke()
+}
+
+/**
+ * The large title (the DOM's `.bl-top-toolbar-large`): 20 in from the sides and the bar, 4 above what follows; the title 32 on 38, bold, in the
+ * display face, -0.5 tracking, the screen's heading; its second line 16 on 22 in the muted ink, 4 under it.
+ */
+@Composable
+private fun LargeTitle(title: String, subtitle: String?, scroll: ScreenScroll) {
+  Column(
+    Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp),
+    verticalArrangement = Arrangement.spacedBy(4.dp),
+  ) {
+    BasicText(
+      title,
+      style = androidx.compose.ui.text.TextStyle(
+        color = Colors.foreground, fontFamily = BloomFonts.display(), fontSize = 32.sp, lineHeight = 38.sp,
+        fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp,
+      ),
+      modifier = Modifier.semantics { heading() }.onSizeChanged { scroll.largeTitleHeight = it.height.toFloat() },
+    )
+    if (!subtitle.isNullOrEmpty()) {
+      BasicText(
+        subtitle,
+        style = androidx.compose.ui.text.TextStyle(color = Colors.muted, fontFamily = BloomFonts.display(), fontSize = 16.sp, lineHeight = 22.sp),
+      )
+    }
+  }
 }
 
 /** The screen's [ScreenScroll], provided by [ScreenChrome] to its content and its top toolbar. */
@@ -871,6 +921,7 @@ fun TopToolbar(
   backHidden: Boolean = false,
   backLabel: String = "Back",
   titleReveal: TitleReveal = TitleReveal.always,
+  titleDisplay: TitleDisplay = TitleDisplay.inline,
   scrollEdge: ScrollEdge? = null,
   presentation: TopToolbarPresentation = TopToolbarPresentation.floating,
   modifier: Modifier = Modifier,
@@ -928,6 +979,16 @@ fun TopToolbar(
     return
   }
   val progressive = floating && edge == ScrollEdge.auto
+  // `.titleDisplay(.large)`: the screen's speaking scroll draws the large title as its first row; the bar's title waits for it to pass.
+  val large = titleDisplay == TitleDisplay.large && title != null && scroll != null
+  val largeSubtitle = if (large) subtitle?.invoke() else null
+  val largeRow: (@Composable () -> Unit)? = if (large && scroll != null && title != null) {
+    remember(scroll, title, largeSubtitle) { { LargeTitle(title, largeSubtitle, scroll) } }
+  } else null
+  androidx.compose.runtime.DisposableEffect(scroll, largeRow) {
+    if (scroll != null && largeRow != null) scroll.largeTitle = largeRow
+    onDispose { if (scroll != null && largeRow != null && scroll.largeTitle === largeRow) scroll.largeTitle = null }
+  }
   if (scroll != null && (docking || !floating || (edge != ScrollEdge.none && edge != ScrollEdge.soft && edge != ScrollEdge.softToolbar))) {
     val status = WindowInsets.statusBars.union(WindowInsets.displayCutout).exclude(LocalAppConsumedInsets.current).asPaddingValues().calculateTopPadding()
     val fill = Colors.surfaceFill
@@ -983,6 +1044,11 @@ fun TopToolbar(
       // sides keep), so it is at the centre of the row whatever the sides hold. Nothing is measured and handed back: the row only distributes.
       val symmetric = titleAlign == TextAlignment.center && !searching
       val reveal = when {
+        // From 35 % of the large title's line scrolled under the bar, over the next 55 % (the DOM's `revealTitle`).
+        large && scroll != null -> Modifier.graphicsLayer {
+          val line = scroll.largeTitleHeight.takeIf { it > 0f } ?: 44.dp.toPx()
+          alpha = ((scroll.offsetPx() - line * 0.35f) / (line * 0.55f)).coerceIn(0f, 1f)
+        }
         titleReveal == TitleReveal.onDock && scroll != null -> Modifier.graphicsLayer { alpha = scroll.docked() }
         // Over media: the title comes as the video leaves the row.
         titleReveal == TitleReveal.onScroll && tone == TopToolbarTone.onImage -> Modifier.graphicsLayer { alpha = ownLook.value }
@@ -997,8 +1063,10 @@ fun TopToolbar(
           titleView != null -> CompositionLocalProvider(LocalIconSize provides 28.dp) { titleView() }
           // React Native's TopToolbar title: a heading, `headline-medium` (16/22, 500) in
           // Bloom's display face, as React Native's `Text` draws a heading on a phone.
+          // Under a large title the bar's title is the second level and its second line is the large title's.
           title != null || titleVisual != null -> ToolbarIdentity(
-            title, titleVisual, titleLayout, titleAppearance, titleAlign == TextAlignment.center, subtitle, subtitleView,
+            title, titleVisual, titleLayout, titleAppearance, titleAlign == TextAlignment.center, if (large) null else subtitle,
+            if (large) null else subtitleView,
           )
         }
       }

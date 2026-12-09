@@ -493,6 +493,8 @@ fun ScrollView(
         androidx.compose.foundation.layout.Spacer(
           Modifier.heightFrom { (chrome.top - chrome.underlay).roundToPx() + if (insetEdge == InsetEdge.top) room() else 0 },
         )
+        // The screen's large title (`.titleDisplay(.large)`), its first row, when this scroll speaks for the screen.
+        LargeTitleRow(LocalScreenScroll.current?.offset === offset)
         // The box's height is the floor of the content's: the constraint says it, nothing is measured after the fact.
         Column(
           Modifier.fillMaxWidth().then(if (contentGrows) Modifier.weight(1f, fill = true) else Modifier).then(contentModifier),
@@ -675,6 +677,8 @@ private fun <T : Identifiable> LazyVirtualList(
   val sticky = remember(stickyIndices, items.size) {
     stickyIndices.orEmpty().map { it.toInt() }.filter { it in items.indices }.distinct().sorted()
   }
+  // Whether the list's first item is the screen's large title (below), for the rows' indices.
+  val titled = remember { booleanArrayOf(false) }
   if (position != null) {
     val target = position.value
     val latest by rememberUpdatedState(items)
@@ -684,7 +688,7 @@ private fun <T : Identifiable> LazyVirtualList(
       if (target == null) return@LaunchedEffect
       val at = latest.indexOfFirst { it.id == target }
       if (at < 0) return@LaunchedEffect
-      state.animateScrollToItem(at + if (headed) 1 else 0)
+      state.animateScrollToItem(at + (if (headed) 1 else 0) + (if (titled[0]) 1 else 0))
       write.set(null)
     }
   }
@@ -705,6 +709,10 @@ private fun <T : Identifiable> LazyVirtualList(
     }
   }
   SpeakForScreen(offset, dock)
+  // The screen's large title (`.titleDisplay(.large)`) is the list's first item while the list speaks for the screen.
+  val screenScroll = LocalScreenScroll.current
+  val largeTitle = if (screenScroll?.offset === offset) screenScroll.largeTitle else null
+  titled[0] = largeTitle != null
   androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset) {
   // The chrome floating over the list (a top toolbar, the bar): its first and last rows rest clear of it.
   val chrome = LocalChromeInsets.current
@@ -723,6 +731,7 @@ private fun <T : Identifiable> LazyVirtualList(
     // row pins, stays below the whole top toolbar; without a header item, the padding is the rest.
     contentPadding = chromePadding,
   ) {
+    if (largeTitle != null) item(key = LIST_LARGE_TITLE, contentType = LIST_LARGE_TITLE) { largeTitle() }
     if (headerContent != null) {
       item(key = LIST_HEADER, contentType = LIST_HEADER) {
         val rise = chrome.underlay
@@ -874,6 +883,7 @@ private fun <T : Identifiable> SizedPagingList(
 
 // A list's slot items' keys: no row's id (a `String` or a number) is one of them.
 private const val LIST_HEADER = "\u0000bloom:header"
+private const val LIST_LARGE_TITLE = "\u0000bloom:largeTitle"
 private const val LIST_FOOTER = "\u0000bloom:footer"
 private const val LIST_EMPTY = "\u0000bloom:empty"
 private const val LIST_STICKY = "\u0000bloom:sticky"

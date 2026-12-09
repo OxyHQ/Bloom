@@ -1023,6 +1023,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "titleReveal") => "TitleReveal",
         ("TopToolbar", "tone") => "TopToolbarTone",
         (_, "titleLayout") => "TitleLayout",
+        ("TopToolbar", "titleDisplay") => "TitleDisplay",
         (_, "titleAppearance") => "TitleAppearance",
         (_, "scrollEdge") => "ScrollEdge",
         (_, "length") => "Length",
@@ -7909,10 +7910,16 @@ impl<'a> Emitter<'a> {
                     let v = c.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value));
                     args.push(format!("backHidden = {v}"));
                 }
-                // The floating Android row has an inline title: a large one (`.large`, the DOM's and SwiftUI's collapsing large title) is
-                // drawn inline there until the screen's chrome lays a large title out in its content, so either token, written or computed
-                // (`.titleDisplay(large ? .large : .inline)`), draws the same row.
-                "titleDisplay" => {}
+                // `.titleDisplay(.large)`: the large title is the screen's first row and the bar's title fades in as it scrolls under the bar
+                // (`Chrome.kt`'s `TitleDisplay`), as the DOM and SwiftUI draw it; a token written or computed (`large ? .large : .inline`).
+                "titleDisplay" => {
+                    if let Some(a) = c.args.first() {
+                        let v = self.token_or_expr("TopToolbar", "titleDisplay", &a.value);
+                        if v != "TitleDisplay.inline" {
+                            args.push(format!("titleDisplay = {v}"));
+                        }
+                    }
+                }
                 "presentation" => {
                     if let Some(a) = c.args.first() {
                         let v = self.token_or_expr("TopToolbar", "presentation", &a.value);

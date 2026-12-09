@@ -1,0 +1,28 @@
+// A dialog screen's large title, as oxy's account screens draw it (`DialogScreen`): the title is the screen's first row under the bar and
+// the bar's own title fades in as it scrolls away (`TitleDisplay.large`); a computed token passes through, the inline one draws the bar's title.
+
+public struct PreferencesScreen: View {
+  let large: Bool
+
+  var body: some View {
+    VStack {
+      Text("Theme")
+    }
+    .topToolbar(
+      TopToolbar("Preferences")
+        .titleDisplay(large ? .large : .inline),
+    )
+  }
+}
+
+public struct HelpScreen: View {
+  var body: some View {
+    VStack {
+      Text("FAQ")
+    }
+    .topToolbar(
+      TopToolbar("Help")
+        .titleDisplay(.large),
+    )
+  }
+}
