@@ -1,0 +1,30 @@
+//! BloomUI's `CoverHeader` on the Kotlin backend, from its one source: the band and the content column are two layers of one
+//! `ZStack` from its top, the column padded down to where the band's 45 of overlap begins (125 of the band's 170).
+
+#[test]
+fn the_cover_header_emits_for_android() {
+    let source = include_str!("../../../../ui/Sources/CoverHeader/CoverHeader.bloom");
+    let root = std::env::temp_dir().join(format!("bloom-native-cover-header-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let module = root.join("Sources/CoverHeader");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Cover\",\n  platforms: [.android(26)],\n  targets: [.module(\"CoverHeader\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(module.join("CoverHeader.bloom"), source).expect("source");
+    let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&program);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|f| f.text.as_str()).collect();
+    assert!(text.contains("val COVER_HEADER_HEIGHT: Double = 170.0"), "{text}");
+    assert!(text.contains("val COVER_HEADER_OVERLAP: Double = 45.0"), "{text}");
+    assert!(text.contains("return height - minOf(maxOf(overlap, 0.0), height)"), "{text}");
+    assert!(text.contains("ZStack(alignment = Align.topLeading"), "{text}");
+    assert!(text.contains(".bloomPadding(Edge.top, coverHeaderInset(height, overlap))"), "{text}");
+    assert!(text.contains("ZStack(alignment = Align.bottomTrailing"), "{text}");
+    assert!(text.contains("Image(image, contentFit = ContentFit.cover"), "{text}");
+    assert!(text.contains(".bloomBackground(Colors.popover)"), "{text}");
+}

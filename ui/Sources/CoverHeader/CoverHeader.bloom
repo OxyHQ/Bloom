@@ -1,0 +1,77 @@
+// CoverHeader: a profile's cover band across the top (a photo, a view of the app's, or the popover fill) with the content
+// rising over its lower edge: the avatar row first, then whatever follows it (the name, the handle, the bio).
+//
+// The geometry is the kit's: the band is 170 high and the content rises 45 into it (half a 90 avatar), the rise clamped to
+// the band, so the content starts 125 from the top. The band and the content are two layers of one `ZStack`, both from its
+// top: the band at its own height, and the content column starting where the band's overlap begins (the kit's own top
+// padding of the column), so the header is as tall as the taller of the two: no offset, margin, layer order or absolute box. The actions (a "Change cover", a "Remove") sit at the band's bottom-trailing corner, 12 in, 4 apart, over the photo.
+// A photo fills the band and is cropped to it, centred.
+
+/// The cover band's height: 170.
+public let COVER_HEADER_HEIGHT: Double = 170.0
+
+/// How far the content rises into the band: 45, half a 90 avatar.
+public let COVER_HEADER_OVERLAP: Double = 45.0
+
+/// Where the content starts below the header's top: the band less the overlap, the overlap clamped to `0…height`.
+public func coverHeaderInset(height: Double, overlap: Double) -> Double {
+  height - min(max(overlap, 0.0), height)
+}
+
+/// A profile's header: `content` over the lower edge of a cover band.
+///
+///     CoverHeader(image: user.coverURL) {
+///       HStack(alignment: .bottom) { Avatar(…).size(96); Spacer(); Button("Edit profile") {} }
+///       Text(user.name).font(.title2)
+///     }
+public struct CoverHeader: View {
+  /// The photo across the band, filling it, cropped and centred; `none` is the popover fill.
+  public var image: String? = none
+  /// A view drawn in the band in place of the photo (a gradient, an editor); it fills the band.
+  public var cover: View? = none
+  /// The controls at the band's bottom-trailing corner (choosing or removing a cover); `none` for none.
+  public var actions: View? = none
+  /// The band's height.
+  public var height: Double = COVER_HEADER_HEIGHT
+  /// How far the content rises into the band (clamped to `0…height`).
+  public var overlap: Double = COVER_HEADER_OVERLAP
+  /// The content: the avatar row first, then whatever follows it.
+  public let content: View
+
+  public var body: some View {
+    // Two layers in one stack, both from its top: the band at its height, and the content column, which starts where the
+    // band's overlap begins. The column is the header's height (the taller layer), so what follows the header flows after it.
+    ZStack {
+      CoverBand(image: image, cover: cover, actions: actions).frame(width: .full, height: height)
+      VStack(alignment: .leading, spacing: .none) { content }
+        .padding(.top, coverHeaderInset(height: height, overlap: overlap))
+        .frame(width: .full)
+    }
+    .alignment(.topLeading)
+    .frame(width: .full)
+  }
+}
+
+/// The band: the photo or the app's view over the popover fill, its actions at the bottom-trailing corner.
+struct CoverBand: View {
+  let image: String?
+  let cover: View?
+  let actions: View?
+
+  var body: some View {
+    ZStack {
+      if let cover {
+        cover.frame(width: .full, height: .full)
+      } else if let image {
+        Image(image).contentFit(.cover).frame(width: .full, height: .full).accessibilityHidden(true)
+      }
+      if let actions {
+        HStack(alignment: .center, spacing: .xs) { actions }.wrap().padding(.md)
+      }
+    }
+    .alignment(.bottomTrailing)
+    .frame(width: .full, height: .full)
+    .background(.popover)
+    .clipped()
+  }
+}

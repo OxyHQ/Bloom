@@ -1,0 +1,37 @@
+---
+title: CoverHeader
+description: BloomUI's profile header, in Bloom's language — a cover band across the top and the content over its lower edge, on the web, Android and iOS from one source.
+order: 98
+---
+
+# CoverHeader
+
+`CoverHeader` is a profile's header as one BloomUI component (`ui/Sources/CoverHeader`, `import CoverHeader`): a cover band across the top (a photo, a view of the app's, or the popover fill) and the content rising over its lower edge, the avatar row first, then whatever follows it. It is the port of the kit's cover header, and it is ordinary Bloom, so the DOM, Compose and SwiftUI draw the same source.
+
+```swift
+import CoverHeader
+
+CoverHeader(image: profile.coverURL, actions: Button("Change cover") { pickCover() }.style(.subtle)) {
+  HStack(alignment: .bottom, spacing: .md) {
+    Avatar(profile.name).size(.xl)
+    Spacer()
+    Button("Edit profile") { edit() }.style(.subtle).size(.sm)
+  }
+  Text(profile.name).font(.title2)
+}
+```
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `image` | `none` | The photo across the band, filling it, cropped and centred; `none` is the popover fill. |
+| `cover` | `none` | A view drawn in the band in place of the photo (a gradient, an editor); it fills the band. |
+| `actions` | `none` | Controls at the band's bottom-trailing corner, 12 in and 4 apart, over the photo. |
+| `height` | 170 (`COVER_HEADER_HEIGHT`) | The band's height. |
+| `overlap` | 45 (`COVER_HEADER_OVERLAP`, half a 90 avatar) | How far the content rises into the band, clamped to `0…height`. |
+| `content` | | The trailing builder: the avatar row first, then the rest. |
+
+## The geometry
+
+The band and the content are two layers of one `ZStack`, both from its top: the band at its own height, and the content column starting where the band's overlap begins (`coverHeaderInset(height:overlap:)`, 125 of 170 by default). The header is as tall as the taller of the two, so what follows it flows after it. There is no offset, margin, layer order or absolute box: the avatar overlaps the band because both layers start at the header's top.
+
+Not ported yet: the kit's reposition editor (dragging the photo's crop and saving it) and the photo's crop position, which needs an image position the language's `Image` does not take yet.
