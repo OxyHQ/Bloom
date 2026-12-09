@@ -423,14 +423,19 @@ fun TextEditor(
   onKeyCommand: ((String) -> Boolean)? = null,
   // `.floatingLabel()`: the text field's shell, the label in it floating up as a caption while it has focus or text, as `TextField`'s.
   floatingLabel: Boolean = false,
+  // `.focused($on)`: whether it has the focus, both ways, as `TextField`'s.
+  focused: Binding<Boolean>? = null,
+  // `.font(.lg)`, `.weight(.semibold)`: the text's type (a community post's title), the body's by default.
+  font: androidx.compose.ui.text.TextStyle = Font.body,
+  weight: androidx.compose.ui.text.font.FontWeight? = null,
 ) {
   val minRows = (rows ?: 1L).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
   val maxRows = (autoResize ?: rows ?: Int.MAX_VALUE.toLong())
     .coerceIn(minRows.toLong(), Int.MAX_VALUE.toLong()).toInt()
   val enabled = !disabled && LocalFieldControl.current?.disabled != true
-  val style = textStyleOf(Font.body, TextUnit.Unspecified).copy(
+  val style = textStyleOf(font, TextUnit.Unspecified).copy(
     color = if (enabled) currentForeground else Colors.textTertiary, fontFamily = BloomFonts.sans(),
-  )
+  ).let { if (weight != null) it.copy(fontWeight = weight) else it }
   val value = text.get()
   val name = label.ifEmpty { placeholder.orEmpty() }
   val isInvalid = invalid || LocalFieldControl.current?.invalid == true
@@ -438,6 +443,12 @@ fun TextEditor(
   val requester = remember { androidx.compose.ui.focus.FocusRequester() }
   if (autoFocus) LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
   var hasFocus by remember { mutableStateOf(false) }
+  val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+  val wanted = focused?.get()
+  LaunchedEffect(wanted) {
+    if (wanted == true && !hasFocus) runCatching { requester.requestFocus() }
+    if (wanted == false && hasFocus) focusManager.clearFocus()
+  }
   val floats = floatingLabel && useDefaultBackground
   // Preserve the minimum of existing unconfigured editors; explicit row counts use the font's
   // actual line height at the current scale instead of assuming a dp height or counting newlines.
@@ -488,7 +499,10 @@ fun TextEditor(
         },
       )
       .focusRequester(requester)
-      .onFocusChanged { hasFocus = it.isFocused }
+      .onFocusChanged {
+        hasFocus = it.isFocused
+        if (focused != null && focused.get() != it.isFocused) focused.set(it.isFocused)
+      }
       .keyCommands(onKeyCommand)
       .semantics { if (name.isNotEmpty()) contentDescription = name },
     decorationBox = { input ->

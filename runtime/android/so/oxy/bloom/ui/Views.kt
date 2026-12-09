@@ -330,6 +330,10 @@ fun RowScope.Spacer(modifier: Modifier = Modifier) = androidx.compose.foundation
 @Composable
 fun ColumnScope.Spacer(modifier: Modifier = Modifier) = androidx.compose.foundation.layout.Spacer(modifier.weight(1f))
 
+/** `Spacer()` outside a stack (a ZStack's layer, AppShell's scrim): an empty view as large as its frame. In a stack the scoped ones above win. */
+@Composable
+fun Spacer(modifier: Modifier = Modifier) = androidx.compose.foundation.layout.Spacer(modifier)
+
 /**
  * `EmptyView()`: draws nothing and emits no layout node, so it takes no room and a stack gives it
  * no spacing. A view that only runs effects has it as its body; its `.task`, `.onChange`,

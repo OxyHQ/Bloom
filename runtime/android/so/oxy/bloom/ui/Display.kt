@@ -584,6 +584,70 @@ fun ProgressBar(
   }
 }
 
+/**
+ * `MeterRing(value, total)`, `ProgressRing(value, total)`: the share as an arc of a circle, the DOM's `bl-meter-ring`: [size] across
+ * (56 by default), [thickness] its stroke (5), the accent's arc from the top, clockwise, round capped, over the neutral ring ([tint],
+ * [trackTint]), on [backdrop] when it has one. A progress bar to the semantics, read as a share unless [valueText] says it otherwise;
+ * [decorative] takes it out of them.
+ */
+@Composable
+fun MeterRing(
+  value: Double,
+  total: Double = 1.0,
+  tint: Color? = null,
+  trackTint: Color? = null,
+  backdrop: Color? = null,
+  size: Dp = 56.dp,
+  thickness: Dp = 5.dp,
+  valueText: String? = null,
+  decorative: Boolean = false,
+  modifier: Modifier = Modifier,
+) {
+  val fraction = meterFraction(value, total)
+  val fill = tint ?: Colors.primary
+  val rail = trackTint ?: Colors.popover
+  val ring = modifier
+    .size(size)
+    .then(if (backdrop != null) Modifier.background(backdrop, CircleShape) else Modifier)
+    .then(
+      if (decorative) {
+        Modifier.clearAndSetSemantics {}
+      } else {
+        Modifier.semantics {
+          progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(fraction, 0f..1f)
+          stateDescription = valueText ?: "${Math.round(fraction * 100)}%"
+        }
+      },
+    )
+    .drawWithCache {
+      val stroke = thickness.toPx()
+      val diameter = (this.size.minDimension - stroke).coerceAtLeast(0f)
+      val topLeft = androidx.compose.ui.geometry.Offset((this.size.width - diameter) / 2f, (this.size.height - diameter) / 2f)
+      val arcSize = androidx.compose.ui.geometry.Size(diameter, diameter)
+      val style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+      onDrawBehind {
+        drawArc(rail, 0f, 360f, false, topLeft, arcSize, style = style)
+        if (fraction > 0f) drawArc(fill, -90f, 360f * fraction, false, topLeft, arcSize, style = style)
+      }
+    }
+  Box(ring)
+}
+
+/** `ProgressRing(value, total)`: [MeterRing] as a task's progress. */
+@Composable
+fun ProgressRing(
+  value: Double,
+  total: Double = 1.0,
+  tint: Color? = null,
+  trackTint: Color? = null,
+  backdrop: Color? = null,
+  size: Dp = 56.dp,
+  thickness: Dp = 5.dp,
+  valueText: String? = null,
+  decorative: Boolean = false,
+  modifier: Modifier = Modifier,
+) = MeterRing(value, total, tint, trackTint, backdrop, size, thickness, valueText, decorative, modifier)
+
 private val StatLabelFont = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, lineHeight = 15.6.sp)
 private val StatFooterFont = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 14.4.sp)
 private val StatPercentFont = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, lineHeight = 16.8.sp)

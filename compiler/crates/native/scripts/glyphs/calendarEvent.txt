@@ -1,0 +1,1 @@
+Mention's composer: an event attached to a post.

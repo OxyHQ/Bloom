@@ -1,0 +1,1 @@
+Mention's composer: the poll button and a poll's card.

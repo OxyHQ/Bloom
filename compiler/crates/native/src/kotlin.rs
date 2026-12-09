@@ -365,6 +365,8 @@ struct Emitter<'a> {
     /// A view's `@State` holding an instance of a class (`@State var player = VideoPlayer(…)`):
     /// a reference, so a write to its field is the field's (`player.isMuted = m`), not a copy.
     class_states: std::collections::HashSet<String>,
+    /// A view's `@State` holding a struct (`@State var draft = StoryDraft()`): a value, so `$draft.text` writes a copy back.
+    value_states: std::collections::HashSet<String>,
     /// The view's `@State var x = ViewRef<V>()` handles, reported uncovered (the Kotlin `BloomRef`
     /// is to come): every expression reading one (`x?.clear()`) is a `TODO()`, so it compiles.
     dropped_refs: std::collections::HashSet<String>,
@@ -821,6 +823,9 @@ const NODES: &[&str] = &[
     "SplitBar",
     "Meter",
     "ProgressBar",
+    // The share as an arc of a circle (`Display.kt`'s `MeterRing`).
+    "MeterRing",
+    "ProgressRing",
     "Sparkline",
     "CappedChipRow",
     "SortableChipRow",
@@ -979,6 +984,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         // sparkline's tone and curve are the runtime's own enums.
         ("StatBar" | "SplitBar" | "Meter" | "ProgressBar", "tint" | "trackTint") => "Colors",
         ("StatBar" | "SplitBar" | "Meter" | "ProgressBar", "thickness") => "Space",
+        ("MeterRing" | "ProgressRing", "tint" | "trackTint" | "backdrop") => "Colors",
+        ("MeterRing" | "ProgressRing", "thickness" | "size") => "Space",
         ("Sparkline", "tint") => "SparklineTone",
         ("Sparkline", "shape") => "ChartShape",
         ("SpinnerIcon", "tint") | ("Shape", "fill" | "stroke") => "Colors",
@@ -1078,6 +1085,7 @@ impl<'a> Emitter<'a> {
             owner_generics: Vec::new(),
             binding_props: Default::default(),
             class_states: Default::default(),
+            value_states: Default::default(),
             dropped_refs: Default::default(),
             package: String::new(),
             private_names: Vec::new(),
@@ -2076,6 +2084,19 @@ impl<'a> Emitter<'a> {
                 continue;
             }
             let _ = writeln!(out, "import {other}.*");
+            // BloomUI's ChatComposer, which the runtime also ships as it is generated (`PortableComposer.generated.kt`,
+            // `ComposerBar.generated.kt`): its names from the module the file imports, not two star imports' same name.
+            if other.ends_with(".chatcomposer") {
+                for name in [
+                    "PortableComposer",
+                    "PortableMessageAction",
+                    "ComposerAction",
+                    "composerAction",
+                    "composerLineLimit",
+                ] {
+                    let _ = writeln!(out, "import {other}.{name}");
+                }
+            }
         }
         out.push('\n');
         let items = self.file.ast.items.clone();
@@ -2946,7 +2967,14 @@ impl<'a> Emitter<'a> {
                     })
                 }
                 _ => None,
-            };
+            }
+            // `enum WatchFilter: String { case all … }`: raw values all left to the cases' names.
+            .or_else(|| {
+                e.conformances
+                    .iter()
+                    .any(|c| matches!(&c.kind, TypeKind::Named { name, args, .. } if name.name == "String" && args.is_empty()))
+                    .then_some("String")
+            });
             let cases: Vec<String> = e
                 .variants
                 .iter()
@@ -3570,7 +3598,14 @@ impl<'a> Emitter<'a> {
         value: Option<&Expr>,
         observers: Option<&Observers>,
     ) -> String {
-        let vis = Self::visibility(m.visibility);
+        // A class's static functions are emitted beside it, outside the Kotlin class: a private field one of them names
+        // (`session.stopLifecycle = …` in `static func start`) is the module's, not the class's alone.
+        let statics_read = m.visibility == Visibility::Private
+            && c.body.members.iter().any(|other| {
+                other.modifiers.is_static
+                    && matches!(&other.kind, TypeMemberKind::Func(f) if mentions_ident(&f.body, &field.name))
+            });
+        let vis = if statics_read { "" } else { Self::visibility(m.visibility) };
         let over = if self.decls.is_requirement(owner, &field.name) { "override " } else { "" };
         let written = ty.map(|t| self.ty(t));
         let annotated = written.as_ref().map(|t| format!(": {t}")).unwrap_or_default();
@@ -4385,6 +4420,8 @@ impl<'a> Emitter<'a> {
         self.needs_scope = false;
         let mut props = Vec::new();
         let mut scope = HashMap::new();
+        // The `Space` props a frame alone reads (`.frame(width: width)`), which may be a fraction of the parent (`"55%"`).
+        let mut frame_spaces: Vec<String> = Vec::new();
         for p in v.params.iter().flatten() {
             // `@Spread let avatar: AvatarSpec` (`..Props`): a struct's fields as the view's props.
             // Not drawn here yet: refused, never a parameter named after the type.
@@ -4398,6 +4435,11 @@ impl<'a> Emitter<'a> {
                 None => String::new(),
             };
             props.push(format!("{}: {ty}{default}", kw(&p.name.name)));
+            if p.default.is_none()
+                && matches!(&p.ty.kind, TypeKind::Named { name, args, .. } if name.name == "Space" && args.is_empty())
+            {
+                frame_spaces.push(kw(&p.name.name));
+            }
             if let TypeKind::Named { name, .. } = &p.ty.kind {
                 scope.insert(p.name.name.clone(), name.name.clone());
                 // `@Binding var isOn: Bool`: read through `.value`, written through `.set`.
@@ -4418,6 +4460,7 @@ impl<'a> Emitter<'a> {
         self.locals.push(scope);
         let mut body = String::new();
         self.class_states.clear();
+        self.value_states.clear();
         self.dropped_refs = v
             .members
             .iter()
@@ -4435,6 +4478,10 @@ impl<'a> Emitter<'a> {
                 Member::State(s) if s.attr == StateAttr::State => {
                     if self.constructs_class(&s.value) {
                         self.class_states.insert(s.name.name.clone());
+                    } else if let Some(Ty::Adt(id, _)) = self.ty_of(&s.value)
+                        && self.file.checked.defs.get(*id).is_some_and(|d| d.class.is_none())
+                    {
+                        self.value_states.insert(s.name.name.clone());
                     }
                     // A state that holds a view (`@State var kept: View = VStack { main }`): the lambda that draws it.
                     let value = if matches!(self.ty_of(&s.value), Some(Ty::View(_)))
@@ -4563,6 +4610,41 @@ impl<'a> Emitter<'a> {
         let outer_roots = std::mem::replace(&mut self.root_views, roots);
         let outer_app = std::mem::replace(&mut self.app_root, v.name.name == "App");
         let drawn = self.view_block(&v.body.stmts, 1, Some("modifier"));
+        // A `Space` prop only a frame reads is the frame's length (`bloomFrame` takes a `Dp` or a `LengthFraction`), not a `Dp`.
+        for name in &frame_spaces {
+            let framed = [
+                " width = ",
+                " height = ",
+                "(width = ",
+                "(height = ",
+                " minWidth = ",
+                " maxWidth = ",
+                " minHeight = ",
+                " maxHeight = ",
+            ];
+            let uses = drawn.match_indices(name.as_str()).filter(|(at, _)| {
+                let ident = |c: char| c.is_alphanumeric() || c == '_';
+                !drawn[..*at].chars().next_back().is_some_and(ident)
+                    && !drawn[at + name.len()..].chars().next().is_some_and(ident)
+                    // A named argument's label (`bloomFrame(width = …)`) is not the prop.
+                    && !drawn[at + name.len()..].starts_with(" = ")
+            });
+            let mut any = false;
+            let only_frames = uses
+                .map(|(at, _)| {
+                    any = true;
+                    framed.iter().any(|f| drawn[..at].ends_with(f))
+                })
+                .collect::<Vec<_>>()
+                .into_iter()
+                .all(|b| b);
+            if any && only_frames && !mentions(&body, name) {
+                let typed = format!("{name}: androidx.compose.ui.unit.Dp");
+                if let Some(p) = props.iter_mut().find(|p| **p == typed) {
+                    *p = format!("{name}: Any");
+                }
+            }
+        }
         self.app_root = outer_app;
         self.root_views = outer_roots;
         self.modifier_content = outer_content;
@@ -4753,6 +4835,27 @@ impl<'a> Emitter<'a> {
             let runs = self.element_runs(&l.value);
             self.run_lets.insert(name.name.clone());
             return format!("{}val {} = {runs}\n", pad(indent), kw(&name.name));
+        }
+        // `let parts = runs.map { r in r.kind == "" ? Text(r.text) : Text(r.text).onPress { … } }`, spread into a `Text(..parts)`:
+        // texts made one per element are that text's runs, as a spread of the `map` itself is.
+        if let PatternKind::Bind(name) = &l.pattern.kind
+            && matches!(self.ty_of(&l.value), Some(Ty::List(t)) if matches!(**t, Ty::View(_)))
+            && let ExprKind::Call(call) = &l.value.kind
+            && let ExprKind::Field(base, method) = &call.callee.kind
+            && method.name == "map"
+            && let Some(c) = call.trailing.as_deref().or_else(|| {
+                call.args.first().and_then(|x| match &x.value.kind {
+                    ExprKind::Closure(c) => Some(c),
+                    _ => None,
+                })
+            })
+            && let [Stmt { kind: StmtKind::Expr(body), .. }] = c.body.as_slice()
+            && only_texts(body)
+        {
+            let list = self.expr(base);
+            let param = c.params.first().map_or_else(|| "it".to_string(), |p| kw(&p.name.name));
+            let run = self.text_run(body);
+            return format!("{}val {} = {list}.map {{ {param} -> {run} }}\n", pad(indent), kw(&name.name));
         }
         // `let header = VStack { … }` in a function: a view, held as the composable lambda that draws it.
         if let PatternKind::Bind(name) = &l.pattern.kind
@@ -8001,6 +8104,14 @@ impl<'a> Emitter<'a> {
                             for entry in entries {
                                 if let RecordEntry::Field { key, value } = entry {
                                     let (field, ty, choices): (_, _, &[&str]) = match key.name.as_str() {
+                                        // `inline`: in the flow under the content, which on a phone's screen is what `inset` is (the DOM's too).
+                                        "placement" if matches!(&value.kind, ExprKind::Str { parts, .. } if matches!(parts.as_slice(), [StrPart::Text(s)] if s == "inline")) =>
+                                        {
+                                            own.push(
+                                                "bottomToolbarPlacement = ChromePlacement.inset".to_string(),
+                                            );
+                                            continue;
+                                        }
                                         "placement" => (
                                             "bottomToolbarPlacement",
                                             "ChromePlacement",
@@ -9069,6 +9180,16 @@ impl<'a> Emitter<'a> {
                 let b = self.token_or_expr(node, param, b);
                 format!("(if ({cond}) {a} else {b})")
             }
+            // An app's leading token (`.leading(sizes.leading.titleLine)`): its points, held as a `Double`, as the line height.
+            ExprKind::Field(scale, _)
+                if param == "leading"
+                    && let ExprKind::Field(table, scale) = &scale.kind
+                    && scale.name == "leading"
+                    && let ExprKind::Name(table) = &table.kind
+                    && self.is_token_table(table) =>
+            {
+                format!("leadingOf({})", self.expr(value))
+            }
             // A colour role held as a value (`.background(tint)`, `tint: ColorRole`): its colour, read here.
             _ if token_class(node, param) == "Colors"
                 && matches!(self.ty_of(value), Some(Ty::Strings(set)) if set.name == "colorRole") =>
@@ -9447,7 +9568,7 @@ impl<'a> Emitter<'a> {
                                 // The app's handler takes its own suggestion (its struct) and the row's index.
                                 let f = self.handler(value);
                                 let items = list.map(|l| self.expr(l)).unwrap_or_default();
-                                args.push(format!("onSelect = {{ id -> val at = {items}.indexOfFirst {{ it.id == id }}; if (at >= 0) ({f})({items}[at], at.toLong()) }}"));
+                                args.push(format!("onSelect = {{ id -> val at = {items}.indexOfFirst {{ it.id == id }}; if (at >= 0) {items}[at].selectedAt(at.toLong(), {f}) }}"));
                             }
                             RecordEntry::Field { key, value }
                                 if node == "SuggestionList" && key.name == "activeIndex" =>
@@ -10357,6 +10478,10 @@ impl<'a> Emitter<'a> {
                         "Meter" | "ProgressBar",
                         "indeterminate" | "barCorner" | "fillDuration" | "reveal" | "revealMotion"
                     )
+                    | (
+                        "MeterRing" | "ProgressRing",
+                        "indeterminate" | "fillDuration" | "cap" | "content" | "onStop" | "progress"
+                    )
             ) {
                 self.unsupported(m.callee.span, format!("{node}'s `.{name}`"));
                 continue;
@@ -10372,6 +10497,14 @@ impl<'a> Emitter<'a> {
                 continue;
             }
             // `.thickness(.sm)`: the bar's height, a rung of the space scale or points.
+            // A ring's `.size(.xl)` across and `.thickness(.xxs)` stroke: rungs of the space scale or points.
+            if matches!(node, "MeterRing" | "ProgressRing") && matches!(*name, "size" | "thickness") {
+                if let Some(a) = arg {
+                    let length = self.length_arg(&a.value);
+                    args.push(format!("{name} = {length}"));
+                }
+                continue;
+            }
             if matches!(node, "StatBar" | "SplitBar" | "Meter" | "ProgressBar") && *name == "thickness" {
                 if let Some(a) = arg {
                     let length = self.length_arg(&a.value);
@@ -10455,6 +10588,8 @@ impl<'a> Emitter<'a> {
             let value = match (node, *name, arg) {
                 // Width describes the anchored web popover; the Android select owns its sheet width.
                 ("SettingsSelect", "width", _) => continue,
+                // `.keyboardTaps(.handled)`: a tap reaches the row while the keyboard is up, which on Compose it always does.
+                ("ScrollArea" | "ScrollView", "keyboardTaps", _) => continue,
                 // A button's press is its own on Compose already: a `clickable` inside a pressable row consumes the tap.
                 ("Button", "stopPropagation", _) => continue,
                 // A character's motion and live badge are the agent's avatar's; a picture's avatar draws the still one, as the DOM's does.
@@ -11137,7 +11272,7 @@ impl<'a> Emitter<'a> {
             let items = self.expr(rows);
             let select = find("onSelectSuggestion").map(|f| {
                 let f = self.handler(f);
-                format!(", onSelect = {{ id -> val at = {items}.indexOfFirst {{ it.id == id }}; if (at >= 0) ({f})({items}[at], at.toLong()) }}")
+                format!(", onSelect = {{ id -> val at = {items}.indexOfFirst {{ it.id == id }}; if (at >= 0) {items}[at].selectedAt(at.toLong(), {f}) }}")
             });
             let active =
                 find("activeIndex").map(|a| format!(", activeIndex = {}", self.expr(a))).unwrap_or_default();
@@ -11459,9 +11594,13 @@ impl<'a> Emitter<'a> {
             let target = callee_params.get(found.unwrap_or(k));
             // A view built in place (`Header(followButton: Text("Follow"))`) for a view prop, which
             // Kotlin holds as a composable lambda: `{ Text("Follow") }`.
+            // A function's optional view (`storyAvatar: storyRing()`, a `-> View?`) for a view prop is the lambda that calls it,
+            // which draws nothing where the function has none.
             let built_view = !a.spread
                 && matches!(a.value.kind, ExprKind::Call(_))
-                && matches!(self.ty_of(&a.value), Some(Ty::View(_)));
+                && (matches!(self.ty_of(&a.value), Some(Ty::View(_)))
+                    || matches!(self.ty_of(&a.value), Some(Ty::Option(inner)) if matches!(inner.as_ref(), Ty::View(_)))
+                        && matches!(target, Some(Ty::Option(inner)) if matches!(inner.as_ref(), Ty::View(_))));
             // A view chosen by a condition or held with a fallback (`context ?? RightBar(…)`, `signedIn ? none : banner`) for a
             // view prop: each branch the lambda that draws it, or none.
             let chosen_view = !a.spread
@@ -11503,6 +11642,20 @@ impl<'a> Emitter<'a> {
                 // An `Int` where a `Double` is taken (`.milliseconds(WELCOME_EXIT_MS)`): Kotlin converts none itself.
                 Some(Ty::Float) if !a.spread && matches!(self.ty_of(&a.value), Some(Ty::Int)) => {
                     format!("({value}).toDouble()")
+                }
+                // An app's length token where a `Double` is taken (`OxyMark(size: sizes.space.logo)`): Kotlin holds the token as a `Dp`.
+                Some(Ty::Float)
+                    if !a.spread
+                        && let ExprKind::Field(scale, _) = &a.value.kind
+                        && let ExprKind::Field(table, scale) = &scale.kind
+                        && let ExprKind::Name(table) = &table.kind
+                        && matches!(
+                            scale.name.as_str(),
+                            "space" | "iconSize" | "avatarSize" | "length" | "corner"
+                        )
+                        && self.is_token_table(table) =>
+                {
+                    format!("({value}).value.toDouble()")
                 }
                 _ => value,
             };
@@ -12201,6 +12354,11 @@ impl<'a> Emitter<'a> {
             ExprKind::ImplicitMember(name) => self.implicit(e, name),
             ExprKind::Binding(path) if path.len() == 1 && self.binding_props.contains(&path[0].name) => {
                 kw(&path[0].name)
+            }
+            // `$draft.text` of a struct's state: its field read, and written as the state's copy with it changed.
+            ExprKind::Binding(path) if path.len() == 2 && self.value_states.contains(&path[0].name) => {
+                let (root, field) = (kw(&path[0].name), kw(&path[1].name));
+                format!("Binding({{ {root}.{field} }}, {{ {root} = {root}.copy({field} = it) }})")
             }
             ExprKind::Binding(path) => {
                 let place: Vec<String> = path.iter().map(|i| kw(&i.name)).collect();
@@ -13753,6 +13911,22 @@ fn strip_type_args(ty: &str) -> String {
 }
 
 /// Whether `text` uses the identifier `name` (not as part of a longer one).
+/// Whether `block` names `field` as a member (`session.stopLifecycle`).
+fn mentions_ident(block: &Block, field: &str) -> bool {
+    let mut found = false;
+    for stmt in &block.stmts {
+        bloom_lang::analysis::walk_stmt(stmt, &mut |node| {
+            if let bloom_lang::analysis::Node::Expr(e) = node
+                && let ExprKind::Field(_, member) = &e.kind
+                && member.name == field
+            {
+                found = true;
+            }
+        });
+    }
+    found
+}
+
 fn mentions(text: &str, name: &str) -> bool {
     let ident = |c: char| c.is_alphanumeric() || c == '_';
     text.match_indices(name).any(|(at, _)| {
@@ -13977,6 +14151,15 @@ fn capitalize(name: &str) -> String {
 /// A branch of an `if` expression that is a lambda (`{ go("/a") }`), in parentheses: a bare `{ … }`
 /// after `if (c)` is the branch's block, whose value is its last expression, not the function.
 /// Whether a spread element gives several runs (`InlineMarkdown(…)`, a `ProfileHoverCard`'s text, in any branch of a condition).
+/// Whether every view `e` can be is a `Text` (`a ? Text(x) : Text(x).weight(.semibold)`): a text's run each.
+fn only_texts(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Paren(inner) => only_texts(inner),
+        ExprKind::Ternary(_, a, b) => only_texts(a) && only_texts(b),
+        _ => unwind(e).is_some_and(|c| c.name == "Text"),
+    }
+}
+
 fn spreads_runs(e: &Expr) -> bool {
     match &e.kind {
         ExprKind::Paren(inner) => spreads_runs(inner),
