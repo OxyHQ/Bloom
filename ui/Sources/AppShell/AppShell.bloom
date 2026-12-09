@@ -298,30 +298,43 @@ public struct AppShell: View {
     }
   }
 
-  // No ZStack holds the columns: a stack laid over another takes no touch where it holds nothing (SwiftUI hit-tests content), which
-  // would take the wheel from a scroller. The drawer is pinned inside the column instead, out of the flow.
-  func shell(_ screen: View) -> View {
+  /// The columns and the compact bar under them.
+  func page(_ screen: View) -> View {
     VStack(spacing: .none) {
       columns(screen)
       // The compact bar is sticky at the foot in every mode: in a bounded shell (as tall as the window) it is the last row and never leaves its place, in the document it is held at the window's foot.
       if let bar { bar.frame(width: .full).sticky(.bottom).when(.lg) { v in v.hidden() } }
-      if drawer == .overlay, let sidebar, drawerOpen {
-        // The compact drawer: the sidebar over the screen, a press on the rest closes it. Never in a window from `lg`.
-        ZStack {
+    }
+    .frame(width: .full)
+    .panelGap(gutter)
+  }
+
+  // The overlay drawer is a layer of a ZStack over the page, drawn later and so over it, there only while it is open: closed, nothing lies over
+  // the columns (a layer that holds nothing would take the wheel from a scroller where it is hit). A reveal drawer's shell draws no ZStack.
+  func shell(_ screen: View) -> View {
+    if drawer == .overlay, let sidebar {
+      ZStack {
+        // A bounded shell's page is as tall as the stack (the window), as it is where no ZStack holds it; in the document it is its own height.
+        if bounded() { page(screen).frame(maxHeight: .full) } else { page(screen) }
+        if drawerOpen {
+          // The compact drawer: the sidebar over the screen, a press on the rest closes it. Never in a window from `lg`.
           Spacer()
             .frame(width: .full, height: .full)
             .background(.black.opacity(0.4))
             .onPress { drawerOpen = false }
             .label("Close menu")
-          VStack(spacing: .none) { sidebar.grow() }.frame(width: navWidth).background(.background)
+            .when(.lg) { v in v.hidden() }
+          VStack(spacing: .none) { sidebar.grow() }
+            .frame(width: navWidth, height: .full)
+            .background(.background)
+            .layerAlignment(x: 0.0, y: 0.0)
+            .when(.lg) { v in v.hidden() }
         }
-        .position({ top: "none", bottom: "none", leading: "none", trailing: "none" })
-        .zIndex(.floating)
-        .when(.lg) { v in v.hidden() }
       }
+      .frame(width: .full)
+    } else {
+      page(screen)
     }
-    .frame(width: .full)
-    .panelGap(gutter)
   }
 
   /// The compact page (a window narrower than `lg`): the screen with its footer, and the compact tab bar under it (the docked sidebar is the navigation from 768: no bar).
