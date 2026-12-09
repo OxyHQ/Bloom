@@ -1,0 +1,61 @@
+// The heart a double tap on a video likes it with (TikTok's, Instagram's, Mention's reels): it bursts in (grows past its size and
+// settles), holds a moment, then rises and fades. Each time `trigger` changes to a new count it plays again, on the compositor (one
+// keyframe track for its scale, one for its opacity, one for its rise: transforms and opacity only, no layout and no script per frame).
+// It is invisible between bursts, takes no touches and is hidden from assistive technology: the like it stands for is the caller's.
+//
+//     ZStack { Video(player: player).onDoubleTap { like(); hearts += 1 }; HeartBurst(trigger: hearts) }
+//
+// The caller places it (over the video, in its ZStack). Under reduced motion nothing plays.
+
+/// How long a burst lasts, in milliseconds: the pop, the hold and the rise.
+public let HEART_BURST_POP = 220.0
+public let HEART_BURST_HOLD = 260.0
+public let HEART_BURST_RISE = 320.0
+
+/// Its scale: from a fifth to past its size, back to it, then a little larger as it goes.
+public let HEART_BURST_SCALE = KeyframeTrack.scale(
+  from: 0.2,
+  [
+    Keyframe.timingCurve(1.2, 0.2, 0.9, 0.3, 1.0, duration: HEART_BURST_POP * 0.7),
+    Keyframe.timingCurve(1.0, 0.4, 0.0, 0.6, 1.0, duration: HEART_BURST_POP * 0.3),
+    Keyframe.linear(1.0, duration: HEART_BURST_HOLD),
+    Keyframe.timingCurve(1.15, 0.4, 0.0, 1.0, 1.0, duration: HEART_BURST_RISE),
+  ],
+)
+
+/// Its opacity: in with the pop, held, out as it rises.
+public let HEART_BURST_FADE = KeyframeTrack.opacity(
+  from: 0.0,
+  [
+    Keyframe.linear(1.0, duration: HEART_BURST_POP * 0.4),
+    Keyframe.linear(1.0, duration: HEART_BURST_POP * 0.6 + HEART_BURST_HOLD),
+    Keyframe.timingCurve(0.0, 0.4, 0.0, 1.0, 1.0, duration: HEART_BURST_RISE),
+  ],
+)
+
+/// Its rise, in points: still until the hold ends, then up.
+public let HEART_BURST_LIFT = KeyframeTrack.y(
+  from: 0.0,
+  [
+    Keyframe.linear(0.0, duration: HEART_BURST_POP + HEART_BURST_HOLD),
+    Keyframe.timingCurve(-48.0, 0.4, 0.0, 1.0, 1.0, duration: HEART_BURST_RISE),
+  ],
+)
+
+public struct HeartBurst: View {
+  /// A count the caller raises on each like (0: never played).
+  public let trigger: Int
+
+  public var body: some View {
+    // 96 points, the original's (`RiHeartFill` 96 in the error tone).
+    Icon(.likeFill)
+      .size("96")
+      .foregroundStyle(.error)
+      .opacity(.transparent)
+      .keyframes(HEART_BURST_SCALE, trigger)
+      .keyframes(HEART_BURST_FADE, trigger)
+      .keyframes(HEART_BURST_LIFT, trigger)
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
+  }
+}
