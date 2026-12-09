@@ -915,9 +915,7 @@ fn the_native_store_modules_are_a_file_of_their_own_that_requires_nothing() {
 
 /// The standard library's TypeScript on the DOM's path (what `bloom build web` and `bloom test` copy: a file's `.web.ts` fork in its
 /// place) imports no React, React DOM, React Native, React Native package or Expo module. Only `routing.ts` names React, behind a
-/// `require` the DOM never reaches (every DOM build resolves `./routing` to its navigator) and `bloom test` answers with its stand-in;
-/// `illustration-canvas.ts` is the native fork the web's `illustration-canvas.web.ts` replaces, kept as the reference the Kotlin
-/// runtime's colours are checked against.
+/// `require` the DOM never reaches (every DOM build resolves `./routing` to its navigator) and `bloom test` answers with its stand-in.
 #[test]
 fn the_standard_librarys_web_path_imports_no_react() {
     let root = package("no-react", &[]);

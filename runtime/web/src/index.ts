@@ -23,6 +23,13 @@ export { contentInsets, type EdgeInsets, safeAreaInsets, screenInsets } from './
 export { $navigate, routeHref } from './navigate';
 export { $toast, type ToastOptions, type Toaster } from './toast';
 export { TopToolbar } from './top-toolbar';
+// The colour presets by name (`ColorPresets.bloom`'s lists, through the standard library's `colors.ts`): the engine's own registry.
+export {
+  colorPresetNamed,
+  colorPresetNames,
+  handleColorPresetNames,
+  premiumColorPresetNames,
+} from './theme';
 export {
   AiChatAssistantMessage,
   AiChatMessageLine,

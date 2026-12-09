@@ -1028,12 +1028,16 @@ fn key_name(key: &PropertyKey) -> Option<String> {
 
 // ---- module resolution -----------------------------------------------------
 
-/// The file a specifier names, from the importing file: relative paths, the
-/// `paths` map, then `node_modules` (`types`, `.d.ts`, `@types`).
+/// The file a specifier names, from the importing file: relative paths, the runtime's own
+/// specifiers (the compiler's embedded copy), the `paths` map, then `node_modules` (`types`,
+/// `.d.ts`, `@types`).
 pub fn resolve(from: &Path, specifier: &str, options: &Options) -> Option<PathBuf> {
     let dir = from.parent().unwrap_or(Path::new("."));
     if specifier.starts_with("./") || specifier.starts_with("../") {
         return with_extensions(&dir.join(specifier));
+    }
+    if let Some(found) = embedded_runtime(from, specifier, options) {
+        return Some(found);
     }
     let root = options.root.clone().unwrap_or_else(|| dir.to_path_buf());
     let configured;
@@ -1072,6 +1076,31 @@ pub fn resolve(from: &Path, specifier: &str, options: &Options) -> Option<PathBu
         }
     }
     None
+}
+
+/// A specifier the DOM build resolves to the runtime embedded in the compiler (`@oxy.so/bloom-language/dom`, `/core`'s
+/// `defineTokens`, `/text`…): that copy, written beside the package's standard library (`.bloom/dom/`), so a check reads the
+/// declarations the build bundles, with nothing installed (an app's CI has no `node_modules`) and never a stale install's.
+fn embedded_runtime(from: &Path, specifier: &str, options: &Options) -> Option<PathBuf> {
+    let (_, file) = crate::dom_runtime::SPECIFIERS.iter().find(|(name, _)| *name == specifier)?;
+    let root = options
+        .package
+        .clone()
+        .or_else(|| options.root.clone())
+        .or_else(|| crate::modules::find_root(from))?;
+    let root = crate::modules::absolute(&root);
+    let dir = crate::dom_runtime::dir(&root);
+    let first = RUNTIME_WRITTEN.with(|w| w.borrow_mut().insert(dir.clone()));
+    if first && crate::dom_runtime::ensure(&root).is_err() {
+        return None;
+    }
+    let path = dir.join(file);
+    path.is_file().then_some(path)
+}
+
+thread_local! {
+    /// The packages whose copy of the runtime this process has written (once each).
+    static RUNTIME_WRITTEN: ThreadCache<std::collections::BTreeSet<PathBuf>> = thread_cache(std::collections::BTreeSet::new());
 }
 
 /// A `paths` map: each pattern with its targets.

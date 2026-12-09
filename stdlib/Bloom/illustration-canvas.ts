@@ -1,12 +1,8 @@
-// The standard library's illustrations (`Illustration.bloom`): an `Illustration` tree drawn with
-// react-native-svg in the app's theme. Its own file, imported only by the module of a view that
-// draws one (each a module of its own, `bloom gen illustrations`), so a web build loads none of
-// it, nor react-native-svg, before an illustration is drawn.
-
-import { type Child, Embed } from '@oxy.so/bloom-language';
-import { parseRgb, useTheme } from '@oxy.so/bloom/theme';
-import { createElement, type ReactElement, useId, useMemo } from 'react';
-import { ClipPath, Defs, G, LinearGradient, Path, Stop, Svg } from 'react-native-svg';
+// The standard library's illustrations (`Illustration.bloom`) on the DOM, with no React: an
+// `Illustration` tree drawn as an inline `<svg>` in the theme of the place it is drawn in. A colour with a role is the theme's
+// variable mixed in (`color-mix` in sRGB, `hex * (1 - w) + role * w` per channel, as the other renderers blend it): `surface` is
+// `--surface` (the theme's `primaryLight`), `vivid` is `--vivid`, `secondary` is `--secondary`, so a colour preset or a mode
+// change repaints it with nothing drawn again. Its own file, imported only by the module of an illustration a view draws.
 
 /** `IllustrationRole`, as the compiler emits a plain enum. */
 export type IllustrationRole = 'surface' | 'vivid' | 'secondary';
@@ -57,139 +53,119 @@ export type Illustration = {
   readonly nodes: readonly IllustrationNode[];
 };
 
-/** The theme colours an illustration's roles blend towards, as `#rrggbb` or `rgb(…)` strings. */
-export type IllustrationPalette = Readonly<Record<IllustrationRole, string>>;
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
-type Rgb = { r: number; g: number; b: number };
+/** The theme variable each role blends towards. */
+const ROLE_VARIABLE: Readonly<Record<IllustrationRole, string>> = {
+  surface: '--surface',
+  vivid: '--vivid',
+  secondary: '--secondary',
+};
+
+/** Ids of one page: two illustrations (or two of one) never share a gradient or a clip. */
+let drawn = 0;
 
 /**
- * A colour as drawn: its hex, or blended `strength` percent towards its role's theme colour per
- * RGB channel (rounded), as `rgb(r,g,b)`. A colour that does not parse is drawn as written.
+ * A colour as CSS: its hex, or `strength` percent of its role's theme variable mixed into it in sRGB. A strength outside 0 to
+ * 100 is clamped, as the blend's weight is.
  */
-export function paintColor(
-  color: IllustrationColor,
-  palette: Readonly<Record<IllustrationRole, Rgb | null>>,
-): string {
+export function paintColor(color: IllustrationColor): string {
   const role = color.role;
   if (role == null) return color.hex;
-  const base = parseRgb(color.hex);
-  const tint = palette[role];
-  if (!base || !tint) return color.hex;
-  const w = color.strength / 100;
-  const r = Math.round(base.r * (1 - w) + tint.r * w);
-  const g = Math.round(base.g * (1 - w) + tint.g * w);
-  const b = Math.round(base.b * (1 - w) + tint.b * w);
-  return `rgb(${r},${g},${b})`;
+  const w = Math.min(100, Math.max(0, color.strength));
+  return `color-mix(in srgb, ${color.hex} ${100 - w}%, var(${ROLE_VARIABLE[role]}) ${w}%)`;
 }
 
-function matrix(t: IllustrationTransform | null | undefined): string | undefined {
-  return t ? `matrix(${t.a} ${t.b} ${t.c} ${t.d} ${t.e} ${t.f})` : undefined;
+function matrix(t: IllustrationTransform | null | undefined): string | null {
+  return t ? `matrix(${t.a} ${t.b} ${t.c} ${t.d} ${t.e} ${t.f})` : null;
+}
+
+function svg<K extends keyof SVGElementTagNameMap>(
+  tag: K,
+  attributes: Record<string, string | number | null | undefined>,
+): SVGElementTagNameMap[K] {
+  const e = document.createElementNS(SVG_NS, tag);
+  for (const [name, value] of Object.entries(attributes)) {
+    if (value != null) e.setAttribute(name, String(value));
+  }
+  return e;
 }
 
 /**
- * What an illustration's `<Svg>` holds, `art` painted with `palette`: react-native-svg's
- * elements, its gradients and clips (in one `<Defs>`) named `<prefix>-g<n>` and `<prefix>-c<n>`.
+ * `art` as an `<svg>` in a `size` × `size` square, fitted whole and centred (`xMidYMid meet`), its gradients and clips (in one
+ * `<defs>`) named `<prefix>-g<n>` and `<prefix>-c<n>`. Paints go in `style`, where a `var()` resolves (an attribute's does not).
  */
-export function illustrationElements(
-  art: Illustration,
-  paint: IllustrationPalette,
-  prefix: string,
-): ReactElement[] {
-  const palette = {
-    surface: parseRgb(paint.surface),
-    vivid: parseRgb(paint.vivid),
-    secondary: parseRgb(paint.secondary),
-  };
-  const defs: ReactElement[] = [];
+export function illustrationSvg(art: Illustration, size: number, prefix: string): SVGSVGElement {
+  const root = svg('svg', {
+    width: size,
+    height: size,
+    viewBox: `0 0 ${art.width} ${art.height}`,
+    preserveAspectRatio: 'xMidYMid meet',
+    'aria-hidden': 'true',
+    focusable: 'false',
+    class: 'bl-illustration',
+  });
+  const defs = svg('defs', {});
   let gradients = 0;
   let clips = 0;
 
   function resolve(p: IllustrationPaint): string {
-    if (p.kind === 'solid') return paintColor(p._0, palette);
+    if (p.kind === 'solid') return paintColor(p._0);
     const id = `${prefix}-g${gradients++}`;
-    defs.push(
-      createElement(
-        LinearGradient,
-        { key: id, id, gradientUnits: 'userSpaceOnUse', x1: p.x1, y1: p.y1, x2: p.x2, y2: p.y2 },
-        p.stops.map((stop, i) =>
-          createElement(Stop, {
-            key: i,
-            offset: stop.offset,
-            stopColor: paintColor(stop.color, palette),
-          }),
-        ),
-      ),
-    );
+    const gradient = svg('linearGradient', {
+      id,
+      gradientUnits: 'userSpaceOnUse',
+      x1: p.x1,
+      y1: p.y1,
+      x2: p.x2,
+      y2: p.y2,
+    });
+    for (const stop of p.stops) {
+      const s = svg('stop', { offset: stop.offset });
+      s.style.setProperty('stop-color', paintColor(stop.color));
+      gradient.appendChild(s);
+    }
+    defs.appendChild(gradient);
     return `url(#${id})`;
   }
 
-  function node(n: IllustrationNode, key: number): ReactElement {
+  function node(n: IllustrationNode): SVGElement {
     if (n.kind === 'path') {
       const p = n._0;
-      return createElement(Path, {
-        key,
-        d: p.d,
-        // No fill is drawn unfilled (the generator writes SVG's default, black, as a colour).
-        fill: p.fill ? resolve(p.fill) : 'none',
-        stroke: p.stroke ? resolve(p.stroke.paint) : undefined,
-        strokeWidth: p.stroke ? p.stroke.width : undefined,
-        strokeLinejoin: p.stroke ? 'round' : undefined,
-        transform: matrix(p.transform),
-      });
+      const path = svg('path', { d: p.d, transform: matrix(p.transform) });
+      // No fill is drawn unfilled (the generator writes SVG's default, black, as a colour).
+      path.style.setProperty('fill', p.fill ? resolve(p.fill) : 'none');
+      if (p.stroke) {
+        path.style.setProperty('stroke', resolve(p.stroke.paint));
+        path.style.setProperty('stroke-width', String(p.stroke.width));
+        path.style.setProperty('stroke-linejoin', 'round');
+      }
+      return path;
     }
     const g = n._0;
-    let clipPath: string | undefined;
+    const group = svg('g', { transform: matrix(g.transform) });
     if (g.clip.length > 0) {
       const id = `${prefix}-c${clips++}`;
-      defs.push(
-        createElement(
-          ClipPath,
-          { key: id, id },
-          g.clip.map((d, i) => createElement(Path, { key: i, d })),
-        ),
-      );
-      clipPath = `url(#${id})`;
+      const clip = svg('clipPath', { id });
+      for (const d of g.clip) clip.appendChild(svg('path', { d }));
+      defs.appendChild(clip);
+      // SVG's: the clip is in the group's own coordinates (after its `transform`).
+      group.setAttribute('clip-path', `url(#${id})`);
     }
-    // SVG's: the clip is in the group's own coordinates (after its `transform`).
-    return createElement(
-      G,
-      { key, clipPath, transform: matrix(g.transform) },
-      g.children.map(node),
-    );
+    for (const child of g.children) group.appendChild(node(child));
+    return group;
   }
 
   const body = art.nodes.map(node);
-  return defs.length > 0 ? [createElement(Defs, { key: 'defs' }, defs), ...body] : body;
+  if (defs.childNodes.length > 0) root.appendChild(defs);
+  for (const part of body) root.appendChild(part);
+  return root;
 }
 
-/** The drawn illustration: the tree painted once per theme (and per art), in a square box. */
-function IllustrationCanvas({ art, size }: { art: Illustration; size: number }): ReactElement {
-  const { colors } = useTheme();
-  const surface = colors.primaryLight;
-  // Older themes name the brand role `tint` only.
-  const vivid = typeof colors.vivid === 'string' ? colors.vivid : colors.tint;
-  const secondary = colors.secondary;
-  // Unique per instance (two of one illustration on a screen must not share gradient ids); `:`
-  // is not valid in a `url(#…)` reference.
-  const prefix = `bloom-illustration-${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
-  const tree = useMemo(
-    () => illustrationElements(art, { surface, vivid, secondary }, prefix),
-    [art, surface, vivid, secondary, prefix],
-  );
-  return createElement(
-    Svg,
-    {
-      width: size,
-      height: size,
-      viewBox: `0 0 ${art.width} ${art.height}`,
-      preserveAspectRatio: 'xMidYMid meet',
-      'aria-hidden': true,
-    },
-    ...tree,
-  );
-}
-
-/** `IllustrationView(art, size:)`. */
-export function illustrationCanvas(art: Illustration, size: number): Child {
-  return Embed(createElement(IllustrationCanvas, { art, size }));
+/** `IllustrationView(art, size:)`: decoration, hidden from assistive technology; a box that never shrinks. */
+export function illustrationCanvas(art: Illustration, size: number): SVGSVGElement {
+  const root = illustrationSvg(art, size, `bloom-illustration-${drawn++}`);
+  root.style.flex = 'none';
+  root.style.display = 'block';
+  return root;
 }

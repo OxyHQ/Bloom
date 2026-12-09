@@ -1,6 +1,6 @@
 // `stdlib/Bloom/Illustration.bloom`'s extern for the kotlin-compose backend: `IllustrationView(art,
-// size:)` draws the tree on a Compose Canvas, as `illustration-canvas.ts` draws it with
-// react-native-svg. The art's paths are parsed once per illustration and painted once per theme:
+// size:)` draws the tree on a Compose Canvas, as `illustration-canvas.ts` draws it as an inline
+// `<svg>` on the web. The art's paths are parsed once per illustration and painted once per theme:
 // a role is the theme's `primaryLight` (`surface`), `vivid` (else the host's `tint`) or
 // `secondary`, each the host's colour when it hands one over, else the palette's.
 package so.oxy.bloom.std

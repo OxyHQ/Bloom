@@ -1,8 +1,8 @@
 /** @jest-environment jsdom */
-// `choose(…)` on the DOM (`stdlib/Bloom/system-dialogs.web.ts`): three buttons in order, each its answer, a dismissal is cancel, and a
+// `choose(…)` on the DOM (`stdlib/Bloom/system-dialogs.ts`): three buttons in order, each its answer, a dismissal is cancel, and a
 // destructive alternate opens on cancel so Enter never discards.
 
-import { dialogChoose, dialogConfirm } from '../../../../stdlib/Bloom/system-dialogs.web';
+import { dialogChoose, dialogConfirm } from '../../../../stdlib/Bloom/system-dialogs';
 
 const buttons = () =>
   Array.from(document.querySelectorAll<HTMLButtonElement>('.bl-system-dialog-action'));

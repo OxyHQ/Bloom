@@ -67,34 +67,6 @@ declare module '@oxy.so/bloom-language/video-view' {
   export function videoSeek(model: object, seconds: number): void;
 }
 TS
-# What the standard library's TypeScript names beyond the language's runtime, as far as it names it.
-cat > "$out/stdlib-deps.d.ts" <<'TS'
-declare module '@oxy.so/bloom/color-presets' {
-  // The preset registry's names (colors.ts, `ColorPresets.bloom`'s lists).
-  export const APP_COLOR_NAMES: readonly string[];
-  export const HANDLE_COLOR_NAMES: readonly string[];
-  export const PREMIUM_COLOR_NAMES: readonly string[];
-}
-declare module '@oxy.so/bloom/theme' {
-  // What an illustration (illustration-canvas.ts) paints with.
-  export function useTheme(): {
-    colors: { primaryLight: string; tint: string; secondary: string; vivid?: string };
-  };
-  export function parseRgb(color: string): { r: number; g: number; b: number } | null;
-}
-// What an illustration (illustration-canvas.ts) draws with, as far as it names it.
-declare module 'react-native-svg' {
-  import type { ComponentType } from 'react';
-  type Props = Record<string, unknown>;
-  export const Svg: ComponentType<Props>;
-  export const G: ComponentType<Props>;
-  export const Defs: ComponentType<Props>;
-  export const ClipPath: ComponentType<Props>;
-  export const LinearGradient: ComponentType<Props>;
-  export const Stop: ComponentType<Props>;
-  export const Path: ComponentType<Props>;
-}
-TS
 for ts in "$std"/*.ts; do
   name="$(basename "$ts")"
   [ -f "$repo/stdlib/Bloom/$name" ] && continue

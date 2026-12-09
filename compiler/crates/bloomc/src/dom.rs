@@ -94,17 +94,6 @@ const result = await Bun.build({
       },
     },
     {
-      // The standard library's colour presets (`ColorPresets.bloom`'s `./colors`, the theme's registry) are the runtime's own on the DOM: the engine it bundles (`theme.ts`).
-      name: 'bloom-colors',
-      setup(build) {
-        build.onResolve({ filter: /^\.\/colors$/ }, (args) =>
-          args.importer.includes('/.bloom/std/Bloom/')
-            ? { path: `${import.meta.dir}/.bloom/dom/theme.ts` }
-            : undefined,
-        );
-      },
-    },
-    {
       // A native module's TurboModule spec (`NativeBloomStorage`): the web has none, as `isAvailable()`
       // says (`null`), so the stores keep their values in `localStorage` and nothing reaches React.
       name: 'no-native-modules',

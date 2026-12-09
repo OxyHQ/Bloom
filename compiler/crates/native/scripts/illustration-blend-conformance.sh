@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The runtime's illustration colours (std/IllustrationBlend.kt, no Android) compiled with their JVM
-# harness and checked against illustration-canvas.ts's paintColor, case by case.
+# harness and checked against the blend Illustration.bloom specifies, case by case.
 # Uses the Kotlin compiler from the Gradle cache (GRADLE_USER_HOME_DIR, else GRADLE_USER_HOME, else ~/.gradle).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)

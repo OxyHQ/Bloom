@@ -1,5 +1,5 @@
-// The runtime's illustration colours (std/IllustrationBlend.kt) against `illustration-canvas.ts`'s
-// `paintColor`: each expected value is what that function draws for the case.
+// The runtime's illustration colours (std/IllustrationBlend.kt) against the blend `Illustration.bloom`
+// specifies (`hex * (1 - w) + role * w` per RGB channel, rounded): each expected value is that blend for the case.
 import so.oxy.bloom.std.illustrationBlend
 import so.oxy.bloom.std.illustrationRgb
 

@@ -58,7 +58,11 @@ fn confirm_and_alert_are_the_standard_librarys() {
     );
     let std = root.join(".bloom/std/Bloom");
     let sidecar = std::fs::read_to_string(std.join("system-dialogs.ts")).unwrap();
-    assert!(sidecar.contains("from '@oxy.so/bloom/surfaces'"), "{sidecar}");
+    // The DOM's own card, nothing of a React kit.
+    assert!(
+        sidecar.contains("export function dialogConfirm(") && !sidecar.contains("@oxy.so/bloom/"),
+        "{sidecar}"
+    );
     let module = compile(
         &std::fs::read_to_string(std.join("Dialogs.bloom")).unwrap(),
         &std.join("Dialogs.bloom").to_string_lossy(),
@@ -100,8 +104,7 @@ fn choose_answers_one_of_three_and_the_dom_draws_three_buttons() {
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
     assert!(out.code.contains("choose(\"Save draft?\""), "{}", out.code);
     let std = root.join(".bloom/std/Bloom");
-    let web = std::fs::read_to_string(std.join("system-dialogs.web.ts")).unwrap();
+    let web = std::fs::read_to_string(std.join("system-dialogs.ts")).unwrap();
     assert!(web.contains("export function dialogChoose("), "{web}");
-    let react = std::fs::read_to_string(std.join("system-dialogs.ts")).unwrap();
-    assert!(react.contains("export async function dialogChoose("), "{react}");
+    assert!(!std.join("system-dialogs.web.ts").exists());
 }

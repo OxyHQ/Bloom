@@ -118,7 +118,7 @@ done
 bash "$HERE/scripts/data-conformance.sh" || status=1
 # The runtime's image sources (an id through the app's resolver) against Bloom's isImageUrl.
 bash "$HERE/scripts/image-sources-conformance.sh" || status=1
-# An illustration's colours (blended towards the theme's roles) against illustration-canvas.ts's paintColor.
+# An illustration's colours (blended towards the theme's roles) against the blend Illustration.bloom specifies.
 bash "$HERE/scripts/illustration-blend-conformance.sh" || status=1
 # The Markdown parser's blocks and spans.
 bash "$HERE/scripts/markdown-conformance.sh" || status=1

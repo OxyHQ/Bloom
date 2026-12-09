@@ -1,7 +1,7 @@
 // `stdlib/Bloom/Illustration.bloom`'s colours on the kotlin-compose backend, Compose-free so the JVM
 // programs check them (tests/jvm/IllustrationBlendConformance.kt): a colour with a role is drawn
 // `hex * (1 - w) + role * w` per RGB channel, `w` its strength / 100, rounded (a tie up), as
-// `illustration-canvas.ts`'s `paintColor` draws it.
+// the web's `paintColor` (`illustration-canvas.ts`, `color-mix` in sRGB) blends it.
 package so.oxy.bloom.std
 
 /** `#rgb`, `#rrggbb` or `#rrggbbaa` as `0xRRGGBB` (alpha dropped, as `parseRgb`); null for anything else. */

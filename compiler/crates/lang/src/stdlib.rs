@@ -103,20 +103,14 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("system-clipboard.ts", include_str!("../../../../stdlib/Bloom/system-clipboard.ts")),
     ("system-clipboard.web.ts", include_str!("../../../../stdlib/Bloom/system-clipboard.web.ts")),
     ("routing.ts", include_str!("../../../../stdlib/Bloom/routing.ts")),
-    // `ColorPresets.bloom`'s: the theme's preset lists (the DOM build reads the runtime's own, `theme.ts`).
+    // `ColorPresets.bloom`'s: the paint engine's preset lists, from the runtime (`@oxy.so/bloom-language/dom`, its embedded copy).
     ("colors.ts", include_str!("../../../../stdlib/Bloom/colors.ts")),
-    // Dialogs.bloom's: Bloom's surfaces (`@oxy.so/bloom/surfaces`).
+    // Dialogs.bloom's: a card over a dimmed page, no React.
     ("system-dialogs.ts", include_str!("../../../../stdlib/Bloom/system-dialogs.ts")),
-    // The DOM's: a card over a dimmed page, no React (a web bundler reads it as `system-dialogs.ts`).
-    ("system-dialogs.web.ts", include_str!("../../../../stdlib/Bloom/system-dialogs.web.ts")),
     ("players.ts", include_str!("../../../../stdlib/Bloom/players.ts")),
-    // `Illustration.bloom`'s drawing, with react-native-svg and the theme: imported only by the
-    // module of an illustration a view draws (not `illustration.ts`, which a case-blind file
-    // system reads as `Illustration.ts`).
+    // `Illustration.bloom`'s drawing: an inline `<svg>` painted with the theme's variables, no React, imported only by the module
+    // of an illustration a view draws (not `illustration.ts`, which a case-blind file system reads as `Illustration.ts`).
     ("illustration-canvas.ts", include_str!("../../../../stdlib/Bloom/illustration-canvas.ts")),
-    // The DOM's: an inline `<svg>` painted with the theme's variables, no React (a web bundler reads it as
-    // `illustration-canvas.ts`).
-    ("illustration-canvas.web.ts", include_str!("../../../../stdlib/Bloom/illustration-canvas.web.ts")),
     ("models.ts", include_str!("../../../../stdlib/Bloom/models.ts")),
     // Its data layer (`models.ts`'s): records by key, lists, sources, optimistic actions, realtime and
     // keyed queries, plain TypeScript with no renderer (Android's is the Kotlin runtime's).
@@ -341,6 +335,10 @@ pub fn dir(root: &Path) -> PathBuf {
     root.join(".bloom").join("std").join(MODULE)
 }
 
+/// The files an older compiler wrote into the standard library that it no longer has: the web forks of the files whose React
+/// fork went with the React kit (each is now the file itself).
+const RETIRED: &[&str] = &["system-dialogs.web.ts", "illustration-canvas.web.ts"];
+
 /// Writes the standard library under `root` (when it differs from what is there) and
 /// returns its `.bloom` files.
 pub fn ensure(root: &Path) -> Vec<PathBuf> {
@@ -354,6 +352,10 @@ pub fn ensure(root: &Path) -> Vec<PathBuf> {
             .chain(NATIVE_SOURCES)
             .map(|(n, c)| (*n, *c))
             .chain(generated.iter().map(|(n, c)| (n.as_str(), c.as_str())));
+        // A file an older compiler wrote that is gone: a web fork left beside the file it was folded into would still be read in its place.
+        for name in RETIRED {
+            let _ = std::fs::remove_file(dir.join(name));
+        }
         for (name, contents) in files {
             let path = dir.join(name);
             if let Some(parent) = path.parent() {

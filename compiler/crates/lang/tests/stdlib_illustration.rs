@@ -1,5 +1,5 @@
 //! `Bloom.Illustration` (stdlib/Bloom/Illustration.bloom): SVG art as a typed tree, drawn by
-//! `illustration-canvas.ts` with react-native-svg. (Its own file, not `stdlib.rs`: tests appended
+//! `illustration-canvas.ts` as an inline `<svg>`. (Its own file, not `stdlib.rs`: tests appended
 //! to one shared file made every pair of PRs conflict.) The drawing itself is
 //! `test/illustration.test.tsx`'s; the generator is bloomc's `gen_illustrations`.
 
@@ -40,9 +40,9 @@ fn value_imports(code: &str) -> Vec<String> {
         .collect()
 }
 
-/// react-native-svg is reached only through an illustration: `illustration-canvas.ts` alone
-/// imports it, `Illustration.bloom` alone imports that, and a file that draws no illustration
-/// imports neither (a web build's boot carries none of it).
+/// The canvas is reached only through an illustration: `Illustration.bloom` alone imports
+/// `illustration-canvas.ts`, no file imports react-native-svg, and a file that draws no
+/// illustration imports neither (a web build's boot carries none of it).
 #[test]
 fn only_an_illustration_reaches_react_native_svg() {
     let app = "public struct Home: View {\n  var body: some View {\n    Text(\"\\(Date.now.timeIntervalSince1970)\")\n  }\n}\n";
@@ -60,7 +60,7 @@ fn only_an_illustration_reaches_react_native_svg() {
         };
         let imports = value_imports(&code);
         let svg = imports.iter().any(|i| i == "react-native-svg");
-        assert_eq!(svg, *name == "illustration-canvas.ts", "{name}: {imports:?}");
+        assert!(!svg, "{name}: {imports:?}");
         let canvas = imports.iter().any(|i| i == "./illustration-canvas");
         assert_eq!(canvas, *name == "Illustration.bloom", "{name}: {imports:?}");
     }
@@ -71,7 +71,7 @@ fn only_an_illustration_reaches_react_native_svg() {
 }
 
 /// The DOM renderer (the web without React) draws an illustration: the std's `IllustrationView`, whose canvas is
-/// `illustration-canvas.web.ts` there (an inline `<svg>`), with no diagnostic.
+/// `illustration-canvas.ts` (an inline `<svg>`), with no diagnostic.
 #[test]
 fn the_dom_renderer_draws_an_illustration() {
     let root = package("dom", &[("Sources/App/BadgeMarkIllustration.bloom", BADGE)]);
