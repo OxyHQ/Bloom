@@ -12,7 +12,15 @@ test('a disabled row that takes no press keeps its ink', () => {
 test('a disabled row that takes a press fades, whichever comes first', () => {
   const first = m$onPress(m$disabled(GroupedSectionItem('Email'), true), () => {});
   expect(first.classList.contains('bl-disabled')).toBe(true);
-  const after = m$disabled(m$onPress(GroupedSectionItem('Email'), () => {}), true);
+  const after = m$disabled(
+    m$onPress(GroupedSectionItem('Email'), () => {}),
+    true,
+  );
   expect(after.classList.contains('bl-disabled')).toBe(true);
-  expect(m$disabled(m$onPress(GroupedSectionItem('Email'), () => {}), false).classList.contains('bl-disabled')).toBe(false);
+  expect(
+    m$disabled(
+      m$onPress(GroupedSectionItem('Email'), () => {}),
+      false,
+    ).classList.contains('bl-disabled'),
+  ).toBe(false);
 });
