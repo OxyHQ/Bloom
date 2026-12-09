@@ -68,6 +68,7 @@ const SOCKET: &str = "public struct App: View {\n  public var body: some View {\
 const PERMISSIONS: &str = "public struct App: View {\n  public var body: some View {\n    Text(\"x\").task {\n      let answer = await Permissions.request(.notifications)\n      await Permissions.openSettings()\n    }\n  }\n}\n";
 const AUDIO: &str = "public struct App: View {\n  @State private var level = 0.0\n  public var body: some View {\n    Text(\"x\").task {\n      let recorder = AudioRecorder(onLevel: { l in level = l })\n      let started = await recorder.start()\n      let clip = await recorder.stop()\n    }\n  }\n}\n";
 const IMAGES: &str = "public struct App: View {\n  @State private var side = 0\n  public var body: some View {\n    Text(\"x\").task {\n      if let url = URL.parse(\"file:///photo.jpg\") {\n        let size = try? await ImageManipulator.size(of: url)\n        let image = try? await ImageManipulator.manipulate(url, [.crop(x: 0, y: 0, width: 10, height: 10), .resize(width: 512), .fit(maxSide: 256), .rotate(degrees: 90), .flip(.horizontal)], format: .webp, quality: 0.8)\n        side = image?.width ?? size?.width ?? 0\n        image?.release()\n      }\n    }\n  }\n}\n";
+const LOCATION: &str = "public struct App: View {\n  @State private var here = \"\"\n  public var body: some View {\n    Text(here).task {\n      do {\n        let fix = try await Geolocation.current(highAccuracy: true, timeout: 10)\n        here = \"\\(fix.latitude),\\(fix.longitude) ±\\(fix.accuracy)\"\n      } catch let failure as GeolocationError {\n        here = failure == .denied ? \"denied\" : \"none\"\n      } catch {\n        here = \"none\"\n      }\n    }\n  }\n}\n";
 const PLAIN: &str = "public struct App: View {\n  public var body: some View { Text(\"x\") }\n}\n";
 
 #[test]
@@ -122,6 +123,22 @@ fn an_app_that_records_declares_the_microphone_and_links_it_only_then() {
     // An app that does not record does not carry the permission.
     let other = project("no-audio", PERMISSIONS, &["Permissions"]);
     assert!(!other.manifest.contains("RECORD_AUDIO"), "{}", other.manifest);
+}
+
+#[test]
+fn an_app_that_reads_its_location_declares_both_location_permissions_and_links_its_externs() {
+    let p = project("location", LOCATION, &["Geolocation"]);
+    for name in ["android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION"] {
+        assert_eq!(p.manifest.matches(name).count(), 1, "{name}\n{}", p.manifest);
+    }
+    assert!(p.activity.contains("so.oxy.bloom.std.BloomResults.register(this)"), "{}", p.activity);
+    for file in ["std/GeolocationExterns.kt", "std/PermissionsExterns.kt"] {
+        assert!(p.files.iter().any(|f| f.ends_with(file)), "{file} in {:?}", p.files);
+    }
+    assert!(p.std.contains("locationCurrent("), "{}", p.std);
+    // An app that does not read it does not carry the permission.
+    let other = project("no-location", PERMISSIONS, &["Permissions"]);
+    assert!(!other.manifest.contains("LOCATION"), "{}", other.manifest);
 }
 
 #[test]

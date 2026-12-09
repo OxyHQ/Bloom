@@ -51,6 +51,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Media.bloom", include_str!("../../../../stdlib/Bloom/Media.bloom")),
     ("Camera.bloom", include_str!("../../../../stdlib/Bloom/Camera.bloom")),
     ("Audio.bloom", include_str!("../../../../stdlib/Bloom/Audio.bloom")),
+    // Where the device is now, once (`Geolocation.current`).
+    ("Geolocation.bloom", include_str!("../../../../stdlib/Bloom/Geolocation.bloom")),
     // An image cropped, scaled, turned or mirrored and written again (`ImageManipulator`).
     ("ImageManipulator.bloom", include_str!("../../../../stdlib/Bloom/ImageManipulator.bloom")),
     ("Regex.bloom", include_str!("../../../../stdlib/Bloom/Regex.bloom")),
@@ -77,6 +79,9 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("camera-surface.ts", include_str!("../../../../stdlib/Bloom/camera-surface.ts")),
     // `AudioRecorder` on the web: `getUserMedia`, `MediaRecorder` and an analyser for the level (no React).
     ("audio-recorder.ts", include_str!("../../../../stdlib/Bloom/audio-recorder.ts")),
+    // `Geolocation` on the web: `navigator.geolocation` (not `geolocation.ts`: a case-blind file system reads it as
+    // `Geolocation.ts`).
+    ("device-location.ts", include_str!("../../../../stdlib/Bloom/device-location.ts")),
     // `ImageManipulator` on the web: `createImageBitmap` and a canvas (`OffscreenCanvas` or `<canvas>`), no React.
     ("image-manipulator.ts", include_str!("../../../../stdlib/Bloom/image-manipulator.ts")),
     // A view's read of the preferred locale and the stores, each its own file, imported by the one
@@ -298,6 +303,10 @@ pub const NATIVE_SOURCES: &[(&str, &str)] = &[
     (
         "Native/BloomPasteboard/ios/BloomPasteboard.swift",
         include_str!("../../../../stdlib/Bloom/Native/BloomPasteboard/ios/BloomPasteboard.swift"),
+    ),
+    (
+        "Native/BloomGeolocation/ios/BloomGeolocation.swift",
+        include_str!("../../../../stdlib/Bloom/Native/BloomGeolocation/ios/BloomGeolocation.swift"),
     ),
     (
         "Native/BloomSplash/android/so/oxy/bloom/splash/SplashHold.kt",

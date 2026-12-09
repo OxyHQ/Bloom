@@ -387,6 +387,17 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/AudioExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/AudioExterns.kt"),
     ),
+    // Geolocation.bloom: one fix from LocationManager, its permission asked through the same activity results.
+    (
+        "Geolocation",
+        "so/oxy/bloom/std/BloomResults.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/BloomResults.kt"),
+    ),
+    (
+        "Geolocation",
+        "so/oxy/bloom/std/GeolocationExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/GeolocationExterns.kt"),
+    ),
     // ImageManipulator.bloom: a Bitmap drawn through a Matrix and written with `compress`, its geometry Android-free.
     (
         "ImageManipulator",
@@ -1226,6 +1237,12 @@ dependencies {{
     if microphone {
         base.push("android.permission.RECORD_AUDIO");
     }
+    // An app that reads the device's location declares both of its permissions: the precise one is asked with the
+    // approximate one, and a person may grant either.
+    if compiles_std(program, "Geolocation") {
+        base.push("android.permission.ACCESS_COARSE_LOCATION");
+        base.push("android.permission.ACCESS_FINE_LOCATION");
+    }
     let mut uses = bloom_lang::package::android_uses_permissions(&base, &app.permissions);
     if camera {
         uses.push_str(
@@ -1323,7 +1340,7 @@ dependencies {{
         }
     }
     // What the activity is asked for (a permission, a picker) is registered as it is created.
-    let register_results = if ["Permissions", "Media", "Camera", "Documents", "Audio"]
+    let register_results = if ["Permissions", "Media", "Camera", "Documents", "Audio", "Geolocation"]
         .iter()
         .any(|m| compiles_std(program, m))
     {

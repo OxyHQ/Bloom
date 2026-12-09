@@ -1161,8 +1161,9 @@ if Viewport.shared.regular { Menu(…) } else { Slider(…) }
 
 `wide` is the window from `lg` (1024), where panels fit side by side (AppShell's docked sidebar, a Deck): a view that is one structure there and another below it reads
 it, so the other is never drawn (hidden) beside it. `regular` is a window at least 600 points wide (768 CSS pixels on the web) that is driven by a fine pointer on the web;
-anything else (a phone, a touch screen) is compact. It is observed: a view that reads it is drawn again when the window crosses.
-Android reads the width when the app starts; the web follows the window.
+anything else (a phone, a touch screen) is compact. `fits(width)` is a window at least `width` points wide, for a layout whose threshold is its own sum of widths (AppShell's
+sidebar folds to its rail where the expanded panel and the columns beside it no longer fit). Each is observed: a view that reads it is drawn again when the window crosses.
+Android reads the width when the app starts; the web follows the window (a media query for each threshold, nothing measured).
 
 ### `final class Viewport`
 
@@ -1452,8 +1453,6 @@ library expo-video ships, without Expo's module core.
 
 A player of one video, AVPlayer's shape: the app makes it, holds it in a `@State`, hands it to `Video(player:)` and drives it.
 
-## Gallery
-
 ### `struct VideoChapter: Equatable`
 
 A chapter of a video: its title and where it starts, in seconds from the start (YouTube's chapters). Given to the view with `Video(…).chapters([…])`, the chapters split Bloom's progress bar into segments and name the one playing in the controls' chapter pill, which lists them all; each ends where the next starts. With none the bar is one segment and there is no pill.  Video(url: clip.url).controls(.automatic).chapters([ VideoChapter(title: "Intro", start: 0), VideoChapter(title: "The build", start: 42), ])
@@ -1483,6 +1482,8 @@ What a video says is playing to the system's media controls (`Video(…).nowPlay
 - `let title: String`
 - `var artist: String?`
 - `var artwork: String?`
+
+## Gallery
 
 Bloom (UI): a picture of the media viewer.
 
@@ -2047,6 +2048,54 @@ A recording, as a file the app owns.
 
 The microphone: `start` it, `stop` it for the clip.
 
+## Geolocation
+
+Bloom (device): where the device is now, once, as the platform's location service reads it.
+
+```swift
+do {
+  let here = try await Geolocation.current()
+  attach(here.latitude, here.longitude)
+} catch let failure as GeolocationError {
+  if failure == .denied { await Permissions.openSettings() }
+}
+
+```
+
+`current` asks for the location permission when the person can still be asked (`Permissions.request(.location)`) and throws
+`.denied` when it is not granted (now or for good: `Permissions.status(.location)` tells the two apart), `.unavailable` when the
+device has no fix to give (no provider on, no signal) and `.timeout` when none came within `timeout` seconds. `highAccuracy` asks
+for the precise fix (GPS) instead of the coarse one (the network's), which is slower and costs more battery; a fix of the last
+minute is reused rather than waited for.
+
+The build declares ACCESS_COARSE_LOCATION and ACCESS_FINE_LOCATION in the manifest of an Android app that uses this module, and
+asks through the activity's permission request; the position is LocationManager's (`getCurrentLocation` from Android 11, a single
+update before), with no Play services. On the web it is `navigator.geolocation.getCurrentPosition` (the browser asks the person
+itself, and only on a secure origin). On iOS it is CoreLocation's `requestLocation` behind `requestWhenInUseAuthorization`
+(`Native/BloomGeolocation/ios`), with `NSLocationWhenInUseUsageDescription` in the app's Info.plist.
+
+### `struct GeoPosition: Equatable`
+
+A position on the Earth: WGS 84 degrees, and how far from it the device may be, in metres.
+
+- `let latitude: Double`
+- `let longitude: Double`
+- `let accuracy: Double`: The radius, in metres, the device is within (68% confidence).
+
+### `enum GeolocationError: Error, Equatable`
+
+Why `Geolocation.current` gave no position.
+
+- `case denied`: The person did not allow the location (or allowed it for good: `Permissions.status(.location)` is `.blocked`).
+- `case unavailable`: The device has no fix to give: the location is off, or there is no signal.
+- `case timeout`: No fix came within the time allowed.
+
+### `enum Geolocation`
+
+The device's location service.
+
+- `static func current(highAccuracy: Bool = false, timeout: Double = 15) async throws -> GeoPosition`: Where the device is now. Asks for the location permission first when the person can still be asked; `timeout` is in seconds.
+
 ## ImageManipulator
 
 Bloom (media): an image changed and written again, as expo-image-manipulator's `manipulateAsync` does it, on every platform.
@@ -2515,7 +2564,7 @@ browser's Back leaves the app as at any first page. The case has no values and t
 no address bar, so the case is an ordinary one there, drawn with its own screen.
 
 `@tab("/@:handle")` above a case makes it a tab of the screen at that address (its values the case's): the stack moving between two cases whose tab
-addresses are the same once their values are filled in (`/@pepe` and `/@pepe/media`) keeps the screen drawn and draws only its `TabContent` again, so a
+addresses are the same once their values are filled in (`/@pepe` and `/@pepe/media`) keeps the screen drawn and changes only its `TabContent`, so a
 view around the tabs (a profile's banner, its summary, its strip) is neither rebuilt nor read again. Each tab is still an entry and an address: Back
 returns to the tab before, a reload and a link open the tab they name. The screen is drawn by the arm of its first case, so the cases of one screen share
 an arm (`case .profilePosts, .profileMedia:`). The DOM and Android read it.
@@ -2579,7 +2628,7 @@ A page of the tab bar: its route, its title and its icon (a Bloom icon name, `"h
 
 ### `func NavigationStack<R>(root: R, tabs: [Tab<R>] = [], sheets: [R] = [], action: Tab<R>? = none, destination: (R) -> View) -> View`
 
-The app's navigation: `root` first, every other route pushed over it (`sheets:` presented as sheets), each drawn by `destination`. With `tabs:`, the root is the tab bar's pages; `action:` is the bar's primary action beside it (Bloom's FAB: its title, its icon, and the route it goes to).
+The app's navigation: `root` first, every other route pushed over it (`sheets:` presented as sheets), each drawn by `destination`. With `tabs:`, the root is the tab bar's pages; `action:` is the bar's primary action beside it (Bloom's FAB: its title, its icon, and the route it goes to).  A native stack, on every platform: the screens under the one in front stay as they were while they are covered (a push, the browser's Back and Forward, a link), out of sight, of the layout and of the accessibility tree, their sound and videos paused. Back shows the screen that was covered exactly as it was left: the same views (not built again), the same state and data (no `.task` runs again, nothing is read again, no skeleton), where it was scrolled to (before the page is painted on the web) and with the focus where it was. A screen that leaves the stack (Back, a replace, a tab chosen) goes with everything it drew; Forward to a screen Back took away draws it again. Each page of the tab bar is kept once it has been shown, as a tab navigator keeps its tabs. `.onScreenFocus` runs each time a screen is in front again, and its end each time the screen is covered.
 
 ### `func push<R>(_ route: R)`
 
@@ -2615,7 +2664,7 @@ A link to `route`: `content`, which goes to the route's screen when it is presse
 
 ### `func TabContent<R>(of route: R, content: (R) -> View) -> View`
 
-The tab in front of a tabs view: `content` drawn for the stack's route in front, and drawn again when the stack moves to another tab of the same view (cases with one `@tab` address, as file routes' `_tabs.bloom` writes them). The view around it stays: the stack keeps the screen while it moves between its tabs (each tab is still an entry of the history and an address, so Back returns to the tab before and a link opens the tab it names). The tab that comes in slides from the side of the tab it replaces, on the compositor (a fade under reduced motion). `route` is the route the screen was drawn with: `content` is given the one in front.  ```swift case .profilePosts, .profileMedia: ProfileTabs(username: username) { TabContent(of: route) { tab in ProfileTab(route: tab) } } ```
+The tab in front of a tabs view: `content` drawn for the stack's route in front, when the stack moves to another tab of the same view (cases with one `@tab` address, as file routes' `_tabs.bloom` writes them). The view around it stays: the stack keeps the screen while it moves between its tabs (each tab is still an entry of the history and an address, so Back returns to the tab before and a link opens the tab it names). Each tab is kept once it is drawn: another tab chosen covers it, and choosing it again (its strip, Back) shows it as it was left, its state and data, where it was scrolled to, nothing drawn or read again, no `.task` run again; `.onScreenFocus` in it runs each time it is the tab shown (say which tab is shown there, not in a `.task`). A view the screen built once and hands to each tab (a profile's summary and strip) goes with the tab shown and never moves. The move is Material's shared axis X: the tab leaving fades out, the next fades in from the side it is on, on the compositor (a fade under reduced motion; on Android the next fades in over the one before). `route` is the route the screen was drawn with: `content` is given the one in front.  ```swift case .profilePosts, .profileMedia: ProfileTabs(username: username) { TabContent(of: route) { tab in ProfileTab(route: tab) } } ```
 
 ### `struct HistoryEntry: Codable, Equatable`
 

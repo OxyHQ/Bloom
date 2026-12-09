@@ -1,0 +1,61 @@
+// Bloom (device): where the device is now, once, as the platform's location service reads it.
+//
+//     do {
+//       let here = try await Geolocation.current()
+//       attach(here.latitude, here.longitude)
+//     } catch let failure as GeolocationError {
+//       if failure == .denied { await Permissions.openSettings() }
+//     }
+//
+// `current` asks for the location permission when the person can still be asked (`Permissions.request(.location)`) and throws
+// `.denied` when it is not granted (now or for good: `Permissions.status(.location)` tells the two apart), `.unavailable` when the
+// device has no fix to give (no provider on, no signal) and `.timeout` when none came within `timeout` seconds. `highAccuracy` asks
+// for the precise fix (GPS) instead of the coarse one (the network's), which is slower and costs more battery; a fix of the last
+// minute is reused rather than waited for.
+//
+// The build declares ACCESS_COARSE_LOCATION and ACCESS_FINE_LOCATION in the manifest of an Android app that uses this module, and
+// asks through the activity's permission request; the position is LocationManager's (`getCurrentLocation` from Android 11, a single
+// update before), with no Play services. On the web it is `navigator.geolocation.getCurrentPosition` (the browser asks the person
+// itself, and only on a secure origin). On iOS it is CoreLocation's `requestLocation` behind `requestWhenInUseAuthorization`
+// (`Native/BloomGeolocation/ios`), with `NSLocationWhenInUseUsageDescription` in the app's Info.plist.
+
+extern module "./device-location" {
+  private func locationCurrent(_ highAccuracy: Bool, _ timeoutMs: Int) async throws -> [String]
+}
+
+/// A position on the Earth: WGS 84 degrees, and how far from it the device may be, in metres.
+public struct GeoPosition: Equatable {
+  public let latitude: Double
+  public let longitude: Double
+  /// The radius, in metres, the device is within (68% confidence).
+  public let accuracy: Double
+}
+
+/// Why `Geolocation.current` gave no position.
+public enum GeolocationError: Error, Equatable {
+  /// The person did not allow the location (or allowed it for good: `Permissions.status(.location)` is `.blocked`).
+  case denied
+  /// The device has no fix to give: the location is off, or there is no signal.
+  case unavailable
+  /// No fix came within the time allowed.
+  case timeout
+}
+
+/// The device's location service.
+public enum Geolocation {
+  /// Where the device is now. Asks for the location permission first when the person can still be asked; `timeout` is in seconds.
+  public static func current(highAccuracy: Bool = false, timeout: Double = 15) async throws -> GeoPosition {
+    let answer = await Permissions.request(.location)
+    if answer != .granted { throw GeolocationError.denied }
+    let parts = (try? await locationCurrent(highAccuracy, Int(timeout * 1000.0))) ?? ["unavailable"]
+    if parts.count >= 4 && parts[0] == "ok" {
+      if let latitude = Double(parts[1]), let longitude = Double(parts[2]) {
+        return GeoPosition(latitude: latitude, longitude: longitude, accuracy: Double(parts[3]) ?? 0.0)
+      }
+    }
+    let reason = parts.first ?? ""
+    if reason == "denied" { throw GeolocationError.denied }
+    if reason == "timeout" { throw GeolocationError.timeout }
+    throw GeolocationError.unavailable
+  }
+}
