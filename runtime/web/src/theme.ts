@@ -377,7 +377,7 @@ function applyColour(target: HTMLElement): void {
 /**
  * A screen's colour (Bloom `Screen`'s `colorPreset` / `seed`) reaches past the screen: its panel, and, outside a Deck, the shell around it (the
  * page: sidebar, bars and background), restored when the screen leaves. In a Deck each panel keeps its own, so a profile opened in one panel
- * colours that panel alone. The claim is the screen's, laid over what its targets own and taken back with it.
+ * colours that panel alone; a dialog's screen colours its dialog alone. The claim is the screen's, laid over what its targets own and taken back with it.
  */
 interface Claim extends Recipe {
   targets?: HTMLElement[];
@@ -404,9 +404,10 @@ function claimTargets(view: HTMLElement): HTMLElement[] {
   const host = doc && screenHost(view);
   // A screen a stack keeps covered claims nothing: the colour is the screen's in front.
   if (!host || isCovered(host)) return [];
-  const panel = host.closest<HTMLElement>('.bl-deck-panel, .bl-card-panel');
+  // A dialog is its screens' panel and keeps their colour to itself (the kit's `DialogFrame` `colorPreset`): the page behind it keeps its own.
+  const panel = host.closest<HTMLElement>('.bl-deck-panel, .bl-card-panel, .bl-dialog');
   const targets = panel ? [panel] : [];
-  if (!host.closest('.bl-deck-panel')) {
+  if (!host.closest('.bl-deck-panel, .bl-dialog')) {
     // The shell takes it: the page, and every view around the screen that has a colour of its own (the app's root view says its own preset), which would
     // otherwise keep reading its variables under the page's and leave the sidebar, the rail and the bars in the app's colour.
     targets.push(doc.documentElement);

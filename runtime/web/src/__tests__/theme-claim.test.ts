@@ -76,6 +76,22 @@ describe("a screen's colour", () => {
     expect(scopeOf(app)).toBe(own);
   });
 
+  it('stays in its dialog: the dialog takes it, the page behind keeps the app’s colour', async () => {
+    const { app, panel, end } = shell(
+      'bl-dialog',
+      (view) => m$colorPreset(view, 'rose') as HTMLElement,
+    );
+    const own = scopeOf(app)!;
+    await settle();
+    expect(scopeOf(panel)).toMatch(/^scope-/);
+    expect(scopeOf(panel)).not.toBe(own);
+    expect(scopeOf(app)).toBe(own);
+    expect(scopeOf(document.documentElement)).toBe(own);
+    end();
+    await settle();
+    expect(scopeOf(panel)).toBeNull();
+  });
+
   it('is a seed as well as a preset', async () => {
     const { app, panel } = shell('bl-card-panel', (view) => m$seed(view, '#ff6a00') as HTMLElement);
     await settle();
