@@ -126,7 +126,9 @@ export function Chip(...children: Child[]): BloomElement {
   const setVariant = variant(e, 'bl-chip-', 'subtle');
   const setStyle = (v: Value<string | null | undefined>) => {
     setVariant(v);
-    bind(v, (style) => e.classList.toggle('bl-material', style == null || style === 'subtle' || style === 'solid'));
+    bind(v, (style) =>
+      e.classList.toggle('bl-material', style == null || style === 'subtle' || style === 'solid'),
+    );
   };
   const setSize = variant(e, 'bl-chip-', 'md');
   let on = false;

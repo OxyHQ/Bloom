@@ -648,7 +648,10 @@ export function m$sticky(node: Node, edge: Value<string | null | undefined> = 't
 function stickyRoom(e: HTMLElement): number {
   for (let p = e.parentElement; p; p = p.parentElement) {
     const overflow = getComputedStyle(p).overflowY;
-    if ((overflow === 'auto' || overflow === 'scroll' || overflow === 'overlay') && p !== document.body)
+    if (
+      (overflow === 'auto' || overflow === 'scroll' || overflow === 'overlay') &&
+      p !== document.body
+    )
       return p.clientHeight;
   }
   return globalThis.innerHeight ?? 0;
@@ -665,7 +668,11 @@ function holdTallFoot(e: HTMLElement): () => void {
   const place = () => {
     const style = getComputedStyle(e);
     const edgeTop =
-      parseFloat(style.getPropertyValue('--bl-chrome-top') || style.getPropertyValue('--bl-frame-top') || '0') || 0;
+      parseFloat(
+        style.getPropertyValue('--bl-chrome-top') ||
+          style.getPropertyValue('--bl-frame-top') ||
+          '0',
+      ) || 0;
     const lift = Math.min(0, stickyRoom(e) - edgeTop - e.offsetHeight);
     if (lift < 0) e.style.top = `calc(var(--bl-chrome-top, var(--bl-frame-top, 0px)) + ${lift}px)`;
     else e.style.removeProperty('top');
