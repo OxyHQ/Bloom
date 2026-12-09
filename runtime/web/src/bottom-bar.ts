@@ -68,6 +68,20 @@ function foldOnScroll(fold: (on: boolean) => void): () => void {
   };
 }
 
+/**
+ * The room the bar keeps at the page's foot, for what is measured against the page's height (a paging list's pages, `nodes.css`'s `--bl-bottom-bar`): an
+ * observer says it as it changes (0 while the bar is not drawn), nothing reads it; a bar taken out of the page takes it back.
+ */
+function publishRoom(bar: HTMLElement): void {
+  if (typeof ResizeObserver !== 'function') return;
+  const root = bar.ownerDocument.documentElement.style;
+  new ResizeObserver(([entry]) => {
+    if (entry && bar.isConnected)
+      root.setProperty('--bl-bottom-bar', `${entry.borderBoxSize[0]?.blockSize ?? 0}px`);
+    else root.removeProperty('--bl-bottom-bar');
+  }).observe(bar);
+}
+
 /** The tabs a bare bar is shown in hold their room for it (`nodes.css`'s `--bl-tab-bar`): the bar says so to them, as it changes. */
 export function bareTabBar(bar: HTMLElement): void {
   const tabs = bar.parentElement;
@@ -149,6 +163,7 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     if (on && action.contains(document.activeElement))
       (document.activeElement as HTMLElement | null)?.blur?.();
   };
+  publishRoom(bar);
   // The page's scroll is read for as long as the bar is on the page: a bar the page has let go of stops at the next scroll. (Not the reactive owner's
   // cleanup: a slot's view is built by a computation that may run again while the bar it built stays where it was put.)
   const stopFolding = foldOnScroll((on) => {

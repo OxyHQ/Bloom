@@ -136,7 +136,7 @@ from the kit's code.
   room (`--bl-top-toolbar-inset` is 56 plus it) and the chrome token's first value. `.safeArea(false)` opts out, `.safeArea(true)` forces the device's whole safe area (`data-safe-area="off"` / `"on"`);
   the page head has `viewport-fit=cover` (`bloomc`'s `index.html`), or the browser keeps the inset at 0. Kotlin has the same rule (`ScreenChrome`: a navigation screen's toolbar starts at the window's top, a
   sheet, which sits below the status bar, does not add it again) and ignores `.safeArea()`.
-- **JS:** `onEndReached` observes a mark with the window as root, `.scrollPosition` is `scrollIntoView` with the row's `scroll-margin`, the deck's animation timeline is the root's (`scroll-timeline: --bloom-deck` on `html`),
+- **JS:** `onEndReached` observes a mark with the window as root, `.scrollPosition` is `scrollIntoView` with the row's `scroll-margin`, a paging list (`.scrollTargetBehavior(.paging)`: Mention's Clips) is pages of the window's room under the chrome that snap the root (`[data-bl-paging]`) while it is shown, its page in front the one an observer sees cross the window's middle (a bounded pane and a sheet's body do the same with their own box, `100cqb`), the deck's animation timeline is the root's (`scroll-timeline: --bloom-deck` on `html`),
   its snap points the page's, and its wheel glide scrolls the window.
 
 ### Bounded panels (several)

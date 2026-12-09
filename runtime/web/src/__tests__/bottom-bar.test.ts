@@ -89,3 +89,28 @@ test('the glass bar labels each tab and folds as the page scrolls down, the acti
   glass.remove();
   bare.remove();
 });
+
+test('the bar says the room it keeps at the page’s foot as it changes, and takes it back when it leaves the page', () => {
+  const real = (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
+  let report: ((entries: { borderBoxSize: { blockSize: number }[] }[]) => void) | undefined;
+  (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+    constructor(private readonly callback: typeof report) {}
+    observe(target: Element) {
+      if (target.classList.contains('bl-bottom-bar')) report = this.callback;
+    }
+    unobserve() {}
+    disconnect() {}
+  };
+  const root = document.documentElement.style;
+  const bar = BottomBar(barTab('Home', 'home', 'M0 0'));
+  document.body.appendChild(bar);
+  report?.([{ borderBoxSize: [{ blockSize: 78 }] }]);
+  expect(root.getPropertyValue('--bl-bottom-bar')).toBe('78px');
+  // Hidden (a wide window's shell): no room.
+  report?.([{ borderBoxSize: [{ blockSize: 0 }] }]);
+  expect(root.getPropertyValue('--bl-bottom-bar')).toBe('0px');
+  bar.remove();
+  report?.([{ borderBoxSize: [{ blockSize: 0 }] }]);
+  expect(root.getPropertyValue('--bl-bottom-bar')).toBe('');
+  (globalThis as { ResizeObserver?: unknown }).ResizeObserver = real;
+});

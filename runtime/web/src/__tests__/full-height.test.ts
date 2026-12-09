@@ -1,8 +1,9 @@
 /** @jest-environment jsdom */
 // A view that fills the height (`.frame(height: .full)`, `.frame(maxHeight: .full)`) and a paging list (`.scrollTargetBehavior(.paging)`), on the DOM:
 // the stacks around them fill their column too, a screen whose content fills the height is its host's height and its list scrolls by itself, and a
-// paging list is a row a page with its position both ways. jsdom lays nothing out: the classes the runtime sets and the rules `nodes.css` gives them
-// are what is asserted here; where a row is placed is faked through `getBoundingClientRect`.
+// paging list is the screen's pages in the flow of its host's scroller (the document, a pane), which snaps while it is shown, with its position both
+// ways. jsdom lays nothing out: the classes and attributes the runtime sets and the rules `nodes.css` gives them are what is asserted here; which page
+// crosses the scroller's middle is said through a stand-in `IntersectionObserver`.
 
 import {
   $signal,
@@ -11,7 +12,6 @@ import {
   m$itemKey,
   m$scrollPosition,
   m$scrollTargetBehavior,
-  m$topToolbar,
   mount,
   Text,
   VirtualList,
@@ -87,69 +87,125 @@ describe('a view that fills the height', () => {
 describe('a paging list', () => {
   const reels = (ids: string[]) => ids.map((id) => ({ id }));
 
-  it('fills its box, a row a page snapped to its start, measured against the list', () => {
-    const list = m$scrollTargetBehavior(
-      VirtualList(reels(['a']), ({ item }) => Text(item.id)),
+  /** The observers the list makes: what each was given and the rows it watches, so a test can say a row crossed the scroller's middle. */
+  class FakeObserver {
+    static made: FakeObserver[] = [];
+    readonly watched = new Set<Element>();
+    constructor(
+      readonly report: (entries: Partial<IntersectionObserverEntry>[]) => void,
+      readonly options: IntersectionObserverInit = {},
+    ) {
+      FakeObserver.made.push(this);
+    }
+    observe(target: Element) {
+      this.watched.add(target);
+    }
+    unobserve(target: Element) {
+      this.watched.delete(target);
+    }
+    disconnect() {
+      this.watched.clear();
+    }
+    cross(target: Element) {
+      this.report([{ target, isIntersecting: true }]);
+    }
+  }
+  const real = (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
+  beforeEach(() => {
+    FakeObserver.made = [];
+    (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = FakeObserver;
+  });
+  afterEach(() => {
+    (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = real;
+  });
+  /** The observer whose root is narrowed to the scroller's middle: the one that says which page is in front. */
+  const middle = () => FakeObserver.made.find((o) => o.options.rootMargin === '-50% 0px -50% 0px');
+
+  const pager = <T extends { id?: string }>(
+    items: T[],
+    position?: readonly [() => unknown, (id: unknown) => unknown],
+    key?: (row: T) => unknown,
+  ) => {
+    let list = m$scrollTargetBehavior(
+      VirtualList(items, ({ item }) => Text(String(item.id ?? ''))),
       'paging',
     );
+    if (key) list = m$itemKey(list, key);
+    return position ? m$scrollPosition(list, { id: position }) : list;
+  };
+
+  it('is a column of pages in the flow of whatever scrolls the screen, each as tall as that scroller’s room under the chrome, snapped to its start', () => {
+    const list = pager(reels(['a']));
     expect(list.hasAttribute('data-paging')).toBe(true);
-    expect(list.classList.contains('bl-tall')).toBe(true);
-    // The screen's content around it is tall, so the screen is its host's height (the window, a pane).
-    const content = VStack(list);
-    expect(content.classList.contains('bl-tall')).toBe(true);
-    const screen = m$topToolbar(content, true);
-    expect(screen.classList.contains('bl-top-toolbar-screen')).toBe(true);
+    // It is not a scroller of its own: nothing around it is made as tall as its room.
+    expect(list.classList.contains('bl-tall')).toBe(false);
+    expect(VStack(list).classList.contains('bl-tall')).toBe(false);
 
     const sheet = css();
     expect(sheet).toMatch(
-      /\.bl-vlist\[data-paging\] \{\s*container-type: size;[^}]*scroll-snap-type: y mandatory;/,
+      /\.bl-vlist\[data-paging\] \{\s*overflow: visible;[^}]*--bl-page-top: var\(--bl-chrome-top, var\(--bl-frame-top, 0px\)\);\s*--bl-page: calc\(var\(--bl-page-room, 100dvh\) - var\(--bl-page-top\) - var\(--bl-chrome-bottom, var\(--bl-frame-bottom, 0px\)\) - var\(--bl-bottom-bar, 0px\)\);/,
+    );
+    // Under a toolbar that floats over the content the page starts at the frame's edge, under the toolbar.
+    expect(sheet).toMatch(
+      /\[data-top-toolbar-placement="overlay"\] \.bl-vlist\[data-paging\] \{\s*--bl-page-top: var\(--bl-frame-top, 0px\);/,
     );
     expect(sheet).toMatch(
-      /\.bl-vlist\[data-paging\] > \.bl-vlist-body > \.bl-vlist-row \{[^}]*block-size: 100cqb;\s*scroll-snap-align: start;\s*scroll-snap-stop: always;\s*scroll-margin-block: 0;/,
+      /\.bl-vlist\[data-paging\] > \.bl-vlist-body > \.bl-vlist-row \{[^}]*block-size: var\(--bl-page\);\s*scroll-snap-align: start;\s*scroll-snap-stop: always;\s*scroll-margin-block: var\(--bl-page-top\) 0;/,
     );
+    expect(sheet).toMatch(/\[data-bl-paging\] \{\s*scroll-snap-type: y mandatory;\s*\}/);
+    // A pane or a sheet's body measures its pages against its own box, and the page's bottom bar is not in it.
     expect(sheet).toMatch(
-      /\.bl-vlist\[data-paging\] > \.bl-vlist-body > \.bl-vlist-row > :is\(\.bl-fill-h, \.bl-tall\) \{\s*flex: 1 1 auto;\s*min-height: 0;/,
+      /\[data-bl-paging\]:not\(html\) \{\s*container-type: size;\s*--bl-page-room: 100cqb;\s*--bl-bottom-bar: 0px;/,
     );
+    expect(sheet).not.toMatch(/100cqb;\s*scroll-snap-align/);
   });
 
-  it('writes the page it settles on to `.scrollPosition(id:)`, and scrolls to a page the app writes', async () => {
+  it('snaps the scroller it is in while it is in the page: the document, or the pane that scrolls it, and lets it go when it leaves', async () => {
+    const root = document.documentElement;
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount((() => pager(reels(['a', 'b']))) as never, host);
+    await flush();
+    expect(root.hasAttribute('data-bl-paging')).toBe(true);
+    dispose();
+    expect(root.hasAttribute('data-bl-paging')).toBe(false);
+
+    const pane = document.createElement('div');
+    pane.style.overflowY = 'auto';
+    host.appendChild(pane);
+    const again = mount((() => pager(reels(['a', 'b']))) as never, pane);
+    await flush();
+    expect(pane.hasAttribute('data-bl-paging')).toBe(true);
+    expect(root.hasAttribute('data-bl-paging')).toBe(false);
+    again();
+    expect(pane.hasAttribute('data-bl-paging')).toBe(false);
+    host.remove();
+  });
+
+  it('writes the page across the middle of its scroller to `.scrollPosition(id:)`, and scrolls to a page the app writes', async () => {
     const [current, setCurrent] = $signal<string | null>(null);
     const writes: (string | null)[] = [];
-    const write = (id: string | null) => {
-      writes.push(id);
-      setCurrent(id);
+    const write = (id: unknown) => {
+      writes.push(id as string | null);
+      setCurrent(id as string | null);
     };
     const host = document.createElement('div');
     document.body.appendChild(host);
-    let list!: HTMLElement;
     const dispose = mount(
-      (() => {
-        list = m$scrollPosition(
-          m$itemKey(
-            m$scrollTargetBehavior(
-              VirtualList(reels(['a', 'b', 'c']), ({ item }) => Text(item.id)),
-              'paging',
-            ),
-            (row: { id: string }) => row.id,
-          ),
-          { id: [current, write] as const },
-        );
-        return list;
-      }) as never,
+      (() => pager(reels(['a', 'b', 'c']), [current, write], (row) => row.id)) as never,
       host,
     );
     await flush();
     await flush();
     const rows = [...host.querySelectorAll<HTMLElement>('.bl-vlist-row')];
     expect(rows.map((r) => r.dataset.blId)).toEqual(['a', 'b', 'c']);
-    // The list scrolled one page (each 800 tall): row b is at the list's top.
-    let scrolled = 800;
-    list.getBoundingClientRect = () => ({ top: 0 }) as DOMRect;
-    rows.forEach((row, i) => {
-      row.getBoundingClientRect = () => ({ top: i * 800 - scrolled }) as DOMRect;
-      row.scrollIntoView = jest.fn();
-    });
-    list.dispatchEvent(new Event('scrollend'));
+    for (const row of rows) row.scrollIntoView = jest.fn();
+    // The browser watches every page against the window's middle: nothing is read as the page scrolls.
+    const observer = middle();
+    expect(observer?.options.root).toBeNull();
+    expect([...(observer?.watched ?? [])]).toEqual(rows);
+    // A fling: row b crosses the middle.
+    observer?.cross(rows[1] as HTMLElement);
     await flush();
     expect(writes).toEqual(['b']);
     // The write back is the list's own: it does not scroll again, nor write `none`.
@@ -159,27 +215,27 @@ describe('a paging list', () => {
     await flush();
     expect(rows[2]?.scrollIntoView).toHaveBeenCalled();
     expect(writes).toEqual(['b']);
-    // Settled there, nothing new is written.
-    scrolled = 1600;
-    list.dispatchEvent(new Event('scrollend'));
+    // Arrived there, nothing new is written.
+    observer?.cross(rows[2] as HTMLElement);
     expect(writes).toEqual(['b']);
     dispose();
+    expect(observer?.watched.size).toBe(0);
     host.remove();
   });
 
-  it('writes back the key `.itemKey` gave, as it gave it: a reel compared with its id is in front', async () => {
+  it('watches a page added later, and writes back the key `.itemKey` gave, as it gave it: a reel compared with its id is in front', async () => {
     // A number key stays a number, so `current == row.item.id` holds for the page in front (Mention's Clips: `current.map { $0 == row.item.id }`).
+    const [items, setItems] = $signal([{ n: 10 }, { n: 20 }]);
     const [current, setCurrent] = $signal<unknown>(null);
     const writes: unknown[] = [];
     const host = document.createElement('div');
     document.body.appendChild(host);
-    let list!: HTMLElement;
     const dispose = mount(
-      (() => {
-        list = m$scrollPosition(
+      (() =>
+        m$scrollPosition(
           m$itemKey(
             m$scrollTargetBehavior(
-              VirtualList([{ n: 10 }, { n: 20 }], ({ item }) => Text(String(item.n))),
+              VirtualList(items, ({ item }) => Text(String(item.n))),
               'paging',
             ),
             (row: { n: number }) => row.n,
@@ -193,23 +249,18 @@ describe('a paging list', () => {
               },
             ] as const,
           },
-        );
-        return list;
-      }) as never,
+        )) as never,
       host,
     );
     await flush();
     await flush();
-    const rows = [...host.querySelectorAll<HTMLElement>('.bl-vlist-row')];
-    list.getBoundingClientRect = () => ({ top: 0 }) as DOMRect;
-    rows.forEach((row, i) => {
-      row.getBoundingClientRect = () => ({ top: i * 800 - 800 }) as DOMRect;
-      row.scrollIntoView = jest.fn();
-    });
-    list.dispatchEvent(new Event('scrollend'));
+    setItems([{ n: 10 }, { n: 20 }, { n: 30 }]);
     await flush();
-    expect(writes).toEqual([20]);
-    expect(rows[1]?.scrollIntoView).not.toHaveBeenCalled();
+    const rows = [...host.querySelectorAll<HTMLElement>('.bl-vlist-row')];
+    expect(middle()?.watched.has(rows[2] as HTMLElement)).toBe(true);
+    middle()?.cross(rows[2] as HTMLElement);
+    await flush();
+    expect(writes).toEqual([30]);
     dispose();
     host.remove();
   });

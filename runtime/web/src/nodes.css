@@ -1338,7 +1338,7 @@
   isolation: isolate;
 }
 /* A list or a scroll area in a screen is the screen's content, in the flow of whatever scrolls the screen, unless the app gave it a height of its own or it
-   fills the height (`bl-fill-h`, a paging list's `bl-tall`: it scrolls by itself at the height of its room, below). A row that scrolls across (`ScrollArea`
+   fills the height (`bl-fill-h`: it scrolls by itself at the height of its room, below; a paging list's pages are the host's, below too). A row that scrolls across (`ScrollArea`
    with `.axis(.horizontal)`: a post's attachments) keeps its own scroll: only the screen's vertical scroll is the host's. */
 :is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen)
   :is(.bl-vlist, .bl-scroll):not(
@@ -4165,27 +4165,47 @@ html.bl-root-chat > body {
   min-height: 0;
   align-self: stretch;
 }
-/* A paging list (`.scrollTargetBehavior(.paging)`, Android's pager) fills its box (`list.ts` marks it tall) and each row is a page the list's height, one
-   per fling: the list is the size container its rows are measured against (`100cqb`), so it has no size of its own along either axis, and it snaps to
-   the start of each row. The rows keep no scroll margin for the chrome: the page is the list's whole box. */
+/* A paging list (`.scrollTargetBehavior(.paging)`, Android's pager, the old kit's `ScreenPager`) is a screen's pages in the flow of whatever scrolls the screen, as
+   every list in a screen is: the window in the document, a bounded host's pane (the compact pane, a Deck's part), a sheet's body. Each row is a page as tall as
+   that scroller's room under the chrome (the kit's `--bloom-screen-viewport-height`): the window (`100dvh`) or the host's box (`100cqb`), less the frame's gaps,
+   the top toolbar's room unless it floats over the content (`.topToolbarPlacement(.overlay)`), the bottom toolbar's and the page's bottom bar's
+   (`--bl-bottom-bar`, `bottom-bar.ts`). While the list is in the page its scroller snaps to each page's start, one per fling (`[data-bl-paging]`, `list.ts`). */
 .bl-vlist[data-paging] {
-  container-type: size;
+  overflow: visible;
+  align-self: stretch;
   justify-self: stretch;
-  scroll-snap-type: y mandatory;
-  overscroll-behavior-y: contain;
+  --bl-page-top: var(--bl-chrome-top, var(--bl-frame-top, 0px));
+  --bl-page: calc(
+    var(--bl-page-room, 100dvh) -
+    var(--bl-page-top) -
+    var(--bl-chrome-bottom, var(--bl-frame-bottom, 0px)) -
+    var(--bl-bottom-bar, 0px)
+  );
+}
+[data-top-toolbar-placement="overlay"] .bl-vlist[data-paging] {
+  --bl-page-top: var(--bl-frame-top, 0px);
 }
 .bl-vlist[data-paging] > .bl-vlist-body > .bl-vlist-row {
   display: flex;
   flex-direction: column;
-  block-size: 100cqb;
+  block-size: var(--bl-page);
   scroll-snap-align: start;
   scroll-snap-stop: always;
-  scroll-margin-block: 0;
-  contain-intrinsic-size: auto 100cqb;
+  scroll-margin-block: var(--bl-page-top) 0;
+  contain-intrinsic-size: auto var(--bl-page);
 }
 .bl-vlist[data-paging] > .bl-vlist-body > .bl-vlist-row > :is(.bl-fill-h, .bl-tall) {
   flex: 1 1 auto;
   min-height: 0;
+}
+[data-bl-paging] {
+  scroll-snap-type: y mandatory;
+}
+/* A host that is not the window measures its pages against its own box; the page's bottom bar is outside it. */
+[data-bl-paging]:not(html) {
+  container-type: size;
+  --bl-page-room: 100cqb;
+  --bl-bottom-bar: 0px;
 }
 /*needs:bl-camera*/
 /* The live camera (`camera-surface.ts`): the video fills its box cropped, the front camera's preview mirrored. */

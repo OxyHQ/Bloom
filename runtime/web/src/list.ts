@@ -4,7 +4,7 @@
 // it is seen. `.headerContent`, `.footerContent` and `.emptyState` are views at the list's ends; `.onEndReached`
 // runs once each time the scroll reaches the end of a list that has grown since.
 
-import { $each, bind, type Child, el, heighten, insert, type Node } from './core';
+import { $each, bind, type Child, el, insert, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { watchDock } from './dock';
 import { marksAncestors } from './marks';
@@ -32,6 +32,20 @@ const END_REACH = 240;
 /** The tag of the mark at a list's foot. */
 const END_TAG = 'bl-vlist-end';
 type EndMark = HTMLElement & { watch?: () => () => void };
+
+/** The paging lists each scroller holds: while it holds one it snaps a page at a time (`nodes.css`'s `[data-bl-paging]`). */
+const pagers = new WeakMap<HTMLElement, Set<HTMLElement>>();
+/** `list` pages in `host` (the window's root, a pane, a sheet's body) until the answer is called. */
+function holdPaging(host: HTMLElement, list: HTMLElement): () => void {
+  let held = pagers.get(host);
+  if (!held) pagers.set(host, (held = new Set()));
+  held.add(list);
+  host.setAttribute('data-bl-paging', '');
+  return () => {
+    held.delete(list);
+    if (held.size === 0) host.removeAttribute('data-bl-paging');
+  };
+}
 /** A mark at a list's foot: it runs `watch` while it is in the page (the browser says when, `connectedCallback`), and stops it when it is taken out. */
 function endMark(doc: Document): EndMark {
   const registry = doc.defaultView?.customElements;
@@ -72,8 +86,10 @@ export function VirtualList<T>(
   let key: ((item: T, index: number) => unknown) | undefined;
   let reached: (() => unknown) | undefined;
   let reachedAt = -1;
-  // `.scrollTargetBehavior(.paging)`: a row a page, the list filling its box (`nodes.css`), and `.scrollPosition(id:)` both ways.
+  // `.scrollTargetBehavior(.paging)`: a row a page of the scroller the screen is in (`nodes.css`), and `.scrollPosition(id:)` both ways.
   let paging = false;
+  // While a paging list is in the page with `.scrollPosition(id:)`: what tells it the page in front, each row as it is built.
+  let front: IntersectionObserver | undefined;
   // `.stickyIndices`: the rows held at the chrome's foot as the page scrolls (`FlashList`'s `stickyHeaderIndices`).
   let pinned: Value<readonly number[] | undefined>;
   // The rows start once the node's own chain has been applied (its `.itemKey` is read when a row is first kept), a
@@ -100,6 +116,7 @@ export function VirtualList<T>(
     if (named !== undefined && typeof named !== 'object') {
       slot.dataset.blId = String(named);
       names.set(slot, named);
+      front?.observe(slot);
     }
     // A pinned row is marked by its place, so a move of the list moves the mark with the row's index. While it is held it tells its screen's
     // toolbar when it docks (`dock.ts`); the observer lasts as long as the row is pinned, not as long as its index stays the same. A list with no
@@ -142,7 +159,7 @@ export function VirtualList<T>(
   onCleanup(() => observe.disconnect());
   // `.onEndReached`: asked once for each length, when the end comes within reach. The browser says so (an observer on a mark at the foot of the list,
   // `END_REACH` early): the script reads no scroll position or size, and a scroll costs it nothing. Where there is no observer (a test's DOM) it reads them on scroll.
-  // The list is in the flow of whatever scrolls its screen (`nodes.css`): the window in the document, a bounded host's pane; or it scrolls by itself (a list the app gave a height).
+  // The list is in the flow of whatever scrolls its screen (`nodes.css`): the window in the document, a bounded host's pane, a sheet's body; or it scrolls by itself (a list the app gave a height).
   const scroller = (): HTMLElement | null => {
     const doc = e.ownerDocument;
     for (
@@ -166,12 +183,25 @@ export function VirtualList<T>(
       void reached();
     }
   };
-  // The mark at the list's foot is an element of its own (`bl-vlist-end`): the browser says when it is put in the page, and only then is the scroller the list is in known, so the
-  // observer is made then, with that scroller as its root.
-  const watchEnd = () => {
+  // The mark at the list's foot is an element of its own (`bl-vlist-end`): the browser says when it is put in the page, and only then is the scroller the list is in known, so
+  // what watches that scroller (the end's observer, a paging list's snap and page in front) starts then, given it (`null`: the window), and stops when the list is taken out.
+  const placed: ((root: HTMLElement | null, mark: EndMark) => () => void)[] = [];
+  const whenPlaced = (watch: (root: HTMLElement | null, mark: EndMark) => () => void) => {
+    placed.push(watch);
+    if (placed.length > 1) return;
     const mark = endMark(e.ownerDocument);
     mark.watch = () => {
       const root = scroller();
+      const stops = placed.map((start) => start(root, mark));
+      return () => {
+        for (const stop of stops) stop();
+      };
+    };
+    e.appendChild(mark);
+    onCleanup(() => mark.remove());
+  };
+  const watchEnd = () =>
+    whenPlaced((root, mark) => {
       if (typeof IntersectionObserver === 'undefined') {
         const target: EventTarget = root ?? e.ownerDocument;
         const onScroll = () => check();
@@ -185,10 +215,7 @@ export function VirtualList<T>(
       });
       end.observe(mark);
       return () => end.disconnect();
-    };
-    e.appendChild(mark);
-    onCleanup(() => mark.remove());
-  };
+    });
   const view = (target: HTMLElement) => (content: Child) => {
     insert(target, content);
     target.hidden = false;
@@ -260,38 +287,28 @@ export function VirtualList<T>(
       const waiting = new MutationObserver(seek);
       waiting.observe(body, { childList: true, subtree: true });
       onCleanup(() => waiting.disconnect());
-      // The page in front once a fling has settled: the row whose top is nearest the list's. The browser says when the scroll ends (`scrollend`);
-      // where it does not, a pause in the scroll events does. Nothing is read while the list scrolls.
-      let pause: ReturnType<typeof setTimeout> | undefined;
-      const report = () => {
-        clearTimeout(pause);
-        if (!paging) return;
-        const top = e.getBoundingClientRect().top;
-        let front: HTMLElement | undefined;
-        let nearest = Number.POSITIVE_INFINITY;
-        for (const row of body.children) {
-          if (!(row instanceof HTMLElement) || row.dataset.blId === undefined) continue;
-          const off = Math.abs(row.getBoundingClientRect().top - top);
-          if (off < nearest) {
-            nearest = off;
-            front = row;
-          }
-        }
-        const id = front?.dataset.blId;
-        if (front === undefined || id === undefined || id === settled) return;
-        settled = id;
-        void write(names.has(front) ? names.get(front) : id);
-      };
-      const onScroll = () => {
-        clearTimeout(pause);
-        pause = setTimeout(report, 150);
-      };
-      e.addEventListener('scroll', onScroll, { passive: true });
-      e.addEventListener('scrollend', report);
-      onCleanup(() => {
-        clearTimeout(pause);
-        e.removeEventListener('scroll', onScroll);
-        e.removeEventListener('scrollend', report);
+      // The page in front is the one across the middle of the scroller the screen is in (the window, a pane, a sheet's body), as the old kit's
+      // pager rounded its offset to a page: the browser says when a row crosses that line (an observer whose root is the scroller narrowed to its
+      // middle), so nothing is read while the page scrolls.
+      whenPlaced((root) => {
+        if (!paging || typeof IntersectionObserver === 'undefined') return () => {};
+        front = new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              const row = entry.target as HTMLElement;
+              const id = row.dataset.blId;
+              if (!entry.isIntersecting || id === undefined || id === settled) continue;
+              settled = id;
+              void write(names.has(row) ? names.get(row) : id);
+            }
+          },
+          { root, rootMargin: '-50% 0px -50% 0px' },
+        );
+        for (const row of body.children) if (names.has(row as HTMLElement)) front.observe(row);
+        return () => {
+          front?.disconnect();
+          front = undefined;
+        };
       });
     },
     // What the list keeps of a host's: where it restores to, whether it grows in a screen, and its edges.
@@ -310,13 +327,14 @@ export function VirtualList<T>(
     screen: () => {},
     scrollbar: (v: Value<string>) =>
       bind(v, (mode) => e.setAttribute('data-scrollbar', String(mode))),
-    scrollTargetBehavior: (v: Value<string>) =>
+    // A paging list is a screen's pages in the flow of whatever scrolls the screen (`nodes.css`): while it is in the page, that scroller snaps a page at a time.
+    scrollTargetBehavior: (v: Value<string>) => {
       bind(v, (mode) => {
         paging = mode === 'paging';
         e.toggleAttribute('data-paging', paging);
-        e.classList.toggle('bl-tall', paging);
-        if (paging) heighten(e.parentElement);
-      }),
+      });
+      whenPlaced((root) => (paging ? holdPaging(root ?? page(), e) : () => {}));
+    },
     scrollDismissesKeyboard: () => {},
     keyboardTaps: () => {},
   };
