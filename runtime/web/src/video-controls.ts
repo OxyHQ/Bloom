@@ -22,8 +22,9 @@
 // hides them, the pointer over it (a mouse) shows them. A double tap on the picture's left or right third skips ten seconds back
 // or forward. With focus in the player: Space and K play or pause, ← and → skip ten seconds, F is full screen, M mutes, C turns
 // the captions on or off and I is picture in picture; each button's hint names its key as the platform writes it (`chord.ts`).
-// Over the middle of the picture the kit's round play button (56, its glyph morphing between play and pause) shows and hides with
-// the controls; while it waits for data Bloom's spinner takes its place (after 400 ms, so a quick load never flashes it). The browser offers no cast here: its Remote Playback
+// In the middle of the picture nothing stays but Bloom's spinner while it waits for data (after 400 ms, so a quick load never flashes
+// it): a tap or a key pulses the glyph of what it did there for a moment (YouTube's), and once it has played to its end the kit's round
+// button is the replay. The browser offers no cast here: its Remote Playback
 // needs the element's own cast button over the picture, which Bloom keeps off. Layout is flow: the chrome is a layer of the
 // video's grid, the foot a column at its end.
 
@@ -142,6 +143,8 @@ const SEEK_SETTLE_MS = 300;
 const DOUBLE_TAP_MS = 300;
 /** How long it waits for data before Bloom's spinner shows (a quick load never flashes it). */
 export const BUSY_DELAY_MS = 400;
+/** How long the middle's play or pause glyph pulses after a tap or a key. */
+export const PULSE_MS = 450;
 /** What a skip, a double tap and an arrow key move by. */
 export const SKIP_SECONDS = 10;
 
@@ -673,7 +676,15 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   toolbar.append(play, sound, time, chapterMenu);
   call(toolbar, 'toolbar', tools);
   foot.append(progress.node, toolbar);
-  // The centre: the kit's round play button (`PlayButton`, inverse, large), shown with the controls and hiding with them.
+  // The pulse: a play or pause glyph on a dark disc in the middle, out of reach, played once by a tap or a key (`pulseOnce`).
+  const pulse = el('div', 'bl-video-pulse');
+  pulse.hidden = true;
+  pulse.setAttribute('aria-hidden', 'true');
+  const { box: pulseShape, path: pulsePath } = playGlyph();
+  pulse.appendChild(pulseShape);
+  let pulseRun: Animation | undefined;
+  let pulseTimer: ReturnType<typeof setTimeout> | undefined;
+  // The centre: the replay button once it has played to its end (the kit's round `PlayButton`, inverse, large); never at rest.
   const center = el('div', 'bl-video-center');
   const bigPlay = el('button', 'bl-video-center-play');
   bigPlay.type = 'button';
@@ -848,6 +859,28 @@ export function videoChrome(host: ChromeHost): VideoChrome {
       schedule();
     }
   };
+  // A tap on the picture or a key: the glyph of what it does now pulses in the middle and fades (YouTube's), only that moment.
+  const pulseOnce = () => {
+    const on = playing();
+    pulsePath.setAttribute('d', on ? PLAY_SHAPE : PAUSE_SHAPE);
+    pulse.hidden = false;
+    pulseRun?.cancel();
+    pulseRun = pulse.animate?.(
+      [
+        { opacity: 1, transform: 'scale(0.85)' },
+        { opacity: 0, transform: 'scale(1.25)' },
+      ],
+      { duration: PULSE_MS, easing: 'cubic-bezier(0.2, 0, 0, 1)', fill: 'forwards' },
+    );
+    clearTimeout(pulseTimer);
+    pulseTimer = setTimeout(() => {
+      pulse.hidden = true;
+    }, PULSE_MS);
+  };
+  const togglePlayPulse = () => {
+    togglePlay();
+    pulseOnce();
+  };
   const seekTo = (seconds: number) => {
     const d = host.duration();
     if (!(d > 0) || !Number.isFinite(seconds)) return;
@@ -957,7 +990,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   let pendingTap: { at: number; side: -1 | 1; timer: ReturnType<typeof setTimeout> } | null = null;
   let lastPointer = '';
   const tapPlay = () => {
-    togglePlay();
+    togglePlayPulse();
     setShown(true);
   };
   const onClick = (event: MouseEvent) => {
@@ -1020,7 +1053,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     if (target?.closest('.bl-menu, input, textarea, [contenteditable="true"]')) return;
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     // Space on a button presses it; elsewhere in the player it plays or pauses.
-    if ((key === ' ' && !(target instanceof HTMLButtonElement)) || key === 'k') togglePlay();
+    if ((key === ' ' && !(target instanceof HTMLButtonElement)) || key === 'k') togglePlayPulse();
     else if (key === 'ArrowLeft') skip(-SKIP_SECONDS);
     else if (key === 'ArrowRight') skip(SKIP_SECONDS);
     else if (key === 'f') toggleFullscreen();
@@ -1031,6 +1064,32 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     event.preventDefault();
     reveal();
   };
+  // The player's ring is the keyboard's only: drawn when Tab brings focus to it, never after a click or a key (Space plays or pauses).
+  // A control pressed with the pointer gives focus back to the player, so Space then plays or pauses instead of pressing it again;
+  // a control reached with Tab keeps its own ring (`:focus-visible`).
+  let tabbing = false;
+  const onDocumentKey = (event: KeyboardEvent) => {
+    tabbing = event.key === 'Tab';
+  };
+  const onDocumentPointer = () => {
+    tabbing = false;
+  };
+  const onFocus = (event: FocusEvent) => {
+    root.toggleAttribute('data-focus-ring', event.target === root && tabbing);
+  };
+  const onBlur = () => root.removeAttribute('data-focus-ring');
+  const onPointerUp = (event: PointerEvent) => {
+    const control = (event.target as HTMLElement | null)?.closest(
+      'button, [role="slider"], [role="switch"]',
+    );
+    if (!control || control.closest('.bl-menu-trigger')) return;
+    queueMicrotask(() => root.focus({ preventScroll: true }));
+  };
+  document.addEventListener('keydown', onDocumentKey, true);
+  document.addEventListener('pointerdown', onDocumentPointer, true);
+  root.addEventListener('focusin', onFocus);
+  root.addEventListener('focusout', onBlur);
+  root.addEventListener('pointerup', onPointerUp);
   root.tabIndex = 0;
   root.addEventListener('click', onClick);
   root.addEventListener('dblclick', onDoubleClick);
@@ -1285,7 +1344,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   sync();
 
   return {
-    layers: [spinner, chrome, upNextLayer, unavailable.layer],
+    layers: [spinner, pulse, chrome, upNextLayer, unavailable.layer],
     sync,
     attach(next) {
       if (next === element) return;
@@ -1337,6 +1396,8 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     dispose() {
       clearTimeout(hideTimer);
       clearTimeout(busyTimer);
+      clearTimeout(pulseTimer);
+      pulseRun?.cancel();
       listen(false);
       observer?.disconnect();
       root.removeEventListener('click', onClick);
@@ -1347,6 +1408,11 @@ export function videoChrome(host: ChromeHost): VideoChrome {
       root.removeEventListener('pointermove', onPointerMove);
       root.removeEventListener('pointerleave', onPointerLeave);
       root.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onDocumentKey, true);
+      document.removeEventListener('pointerdown', onDocumentPointer, true);
+      root.removeEventListener('focusin', onFocus);
+      root.removeEventListener('focusout', onBlur);
+      root.removeEventListener('pointerup', onPointerUp);
       document.removeEventListener('fullscreenchange', onFullscreen);
       document.removeEventListener('webkitfullscreenchange', onFullscreen);
     },

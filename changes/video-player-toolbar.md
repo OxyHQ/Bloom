@@ -5,8 +5,8 @@ section: Changed
 ---
 
 - Bloom's video player (`Video(…).controls(.automatic)`) is built on Bloom's toolbar and its islands of glass on the DOM, Android and
-  iOS, after YouTube's player. Over the middle of the picture the round play button (its glyph morphing between play and pause, the
-  replay at the end) shows and hides with the controls; at the foot, 12 in from the sides, the progress bar (a segment per chapter 2
+  iOS, after YouTube's player. In the middle of the picture nothing stays but Bloom's spinner while it waits for data: a tap or a key
+  pulses the glyph of what it did there (scaling up as it fades, 450 ms), and at the end the round replay button waits; at the foot, 12 in from the sides, the progress bar (a segment per chapter 2
   apart, the played part in the tint, the buffered part lighter, a 12 knob at the playhead; under a mouse a bubble with the time and the
   chapter) over a floating `BottomToolbar`: play / pause and the speaker (its volume rail under a mouse), each a round island, the time
   ("0:07 / 6:14", a group holding a text), the chapter pill (its title and a chevron, listing the chapters) and one group with the

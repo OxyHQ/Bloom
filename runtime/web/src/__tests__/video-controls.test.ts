@@ -331,18 +331,29 @@ function finishBusy(p: ReturnType<typeof player>, video: HTMLVideoElement) {
   p.dispose();
 }
 
-test('the centre play button plays and pauses with the island, its glyph the same shape, and hides with the controls', () => {
+test('nothing stays in the middle at rest or paused; a tap or a key pulses the glyph of what it did for a moment', () => {
   const model = new Model('https://x/a.mp4');
   const p = player(model);
   const big = p.q<HTMLButtonElement>('.bl-video-center-play');
-  expect(big.getAttribute('aria-label')).toBe('Play');
-  big.click();
+  const pulse = p.q('.bl-video-pulse');
+  // At rest the middle holds no button (its replay is drawn only at the end) and no pulse.
+  expect(big.hasAttribute('data-ended')).toBe(false);
+  expect(pulse.hidden).toBe(true);
+  p.root.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   expect(model.isPlaying).toBe(true);
-  expect(big.getAttribute('aria-label')).toBe('Pause');
-  expect(big.querySelector('path')?.getAttribute('d')).toBe(PAUSE_SHAPE);
-  expect(big.closest('.bl-video-chrome')).toBe(p.chrome());
-  jest.advanceTimersByTime(3100);
-  expect(p.chrome().hasAttribute('data-hidden')).toBe(true);
+  expect(pulse.hidden).toBe(false);
+  expect(pulse.querySelector('path')?.getAttribute('d')).toBe(PLAY_SHAPE);
+  jest.advanceTimersByTime(500);
+  expect(pulse.hidden).toBe(true);
+  p.root.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', bubbles: true }));
+  expect(model.isPlaying).toBe(false);
+  expect(pulse.hidden).toBe(false);
+  expect(pulse.querySelector('path')?.getAttribute('d')).toBe(PAUSE_SHAPE);
+  jest.advanceTimersByTime(500);
+  expect(pulse.hidden).toBe(true);
+  // The island plays and pauses with no pulse: it is a button of its own.
+  p.play().click();
+  expect(pulse.hidden).toBe(true);
   p.dispose();
 });
 
@@ -674,4 +685,33 @@ test("at the end with the autoplay switch on, the next video's card counts down 
   r.q<HTMLVideoElement>('video').dispatchEvent(new Event('ended'));
   expect(r.q('.bl-video-upnext').hidden).toBe(true);
   r.dispose();
+});
+
+test('the player draws its ring only when Tab brings focus to it, never after Space or a click', () => {
+  const model = new Model('https://x/a.mp4');
+  const p = player(model);
+  p.root.focus();
+  p.root.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+  expect(model.isPlaying).toBe(true);
+  expect(p.root.hasAttribute('data-focus-ring')).toBe(false);
+  // Space is the player's: the page does not scroll.
+  const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+  p.root.dispatchEvent(space);
+  expect(space.defaultPrevented).toBe(true);
+  p.root.blur();
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+  p.root.focus();
+  expect(p.root.hasAttribute('data-focus-ring')).toBe(true);
+  p.root.blur();
+  expect(p.root.hasAttribute('data-focus-ring')).toBe(false);
+  // A control pressed with the pointer gives focus back to the player.
+  document.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+  const full = p.q<HTMLButtonElement>('.bl-video-full');
+  full.focus();
+  full.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+  return Promise.resolve().then(() => {
+    expect(document.activeElement).toBe(p.root);
+    expect(p.root.hasAttribute('data-focus-ring')).toBe(false);
+    p.dispose();
+  });
 });

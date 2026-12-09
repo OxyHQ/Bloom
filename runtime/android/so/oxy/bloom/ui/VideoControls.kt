@@ -51,6 +51,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -139,6 +140,8 @@ internal const val SEEK_SETTLE_MS = 300L
 internal const val SKIP_SECONDS = 10.0
 /** How long it waits for data before Bloom's spinner shows (a quick load never flashes it). */
 internal const val BUSY_DELAY_MS = 400L
+/** How long the middle's play or pause glyph pulses after a tap. */
+internal const val PULSE_MS = 450L
 
 /** Seconds as a clock: `m:ss` under an hour, `h:mm:ss` from an hour, floored; anything not a finite positive number is `0:00`. */
 fun formatClock(seconds: Double): String {
@@ -301,8 +304,8 @@ private val SCRIM = Color(0f, 0f, 0f, 0.56f)
  * group with the autoplay switch (`.autoplayNext`), settings (the speed, and what a phone's toolbar left out; a "4K" / "HD" badge from
  * the picture's height) and full screen. A player under 600 dp (a phone) draws fewer ([playerItems]). The controls show while it is
  * paused, hide 3 s after it plays or after the last touch of them, and a tap on the picture shows or hides them; a double tap on its
- * left or right third skips ten seconds. Over the middle the kit's round play button (56, its glyph morphing) shows and hides with the
- * controls; while it waits for data Bloom's spinner takes its place, after 400 ms so a quick load never flashes it. A video that fails
+ * left or right third skips ten seconds. In the middle nothing stays but Bloom's spinner while it waits for data (after 400 ms, so a
+ * quick load never flashes it): a tap pulses the glyph of what it did for a moment, and at the end the kit's round button is the replay. A video that fails
  * says so, with a retry. The volume is the device's own buttons, as on every phone player; Android offers no captions, cast or picture
  * in picture here, so the controls draw none.
  */
@@ -380,6 +383,13 @@ internal fun VideoControlsLayer(
     set(next)
     touch()
   }
+  // A tap on the picture pulses the glyph of what it did in the middle for a moment (YouTube's): the count of pulses, and the glyph.
+  var pulses by remember { mutableIntStateOf(0) }
+  var pulsePlay by remember { mutableStateOf(true) }
+  val pulse = {
+    pulsePlay = player.isPlaying
+    pulses++
+  }
   val waitingNow = slot.waiting && playing
   var busy by remember { mutableStateOf(false) }
   LaunchedEffect(waitingNow) {
@@ -413,6 +423,7 @@ internal fun VideoControlsLayer(
         }
         if (side == 0) {
           togglePlay()
+          pulse()
           shown = true
           return@awaitEachGesture
         }
@@ -422,6 +433,7 @@ internal fun VideoControlsLayer(
           seekTo(player.currentTime + side * SKIP_SECONDS)
         } else {
           togglePlay()
+          pulse()
         }
         shown = true
       }
@@ -431,6 +443,7 @@ internal fun VideoControlsLayer(
     if (busy) {
       BloomSpinner(44.dp, Color.White, Modifier.align(Alignment.Center))
     }
+    if (pulses > 0) PulseGlyph(pulses, pulsePlay, Modifier.align(Alignment.Center))
     if (upNextShown && upNext != null) {
       UpNextLayer(upNext, words, go = { onAutoplayNext?.invoke() }, cancel = { cancelled = true }, modifier = Modifier.fillMaxSize())
       return@Box
@@ -445,7 +458,8 @@ internal fun VideoControlsLayer(
           val items = playerItems(width, caps)
           val extras = settingsExtras(items, caps)
           // The centre: the kit's round play button, shown and hidden with the controls.
-          if (!busy) {
+          // The replay, once it has played to its end; nothing stays in the middle at rest or paused.
+          if (!busy && ended) {
             PlayPauseButton(
               playing, ended, if (ended) words.replay else if (playing) words.pause else words.play, togglePlay, Modifier.align(Alignment.Center),
             )
@@ -645,6 +659,34 @@ private fun UpNextLayer(next: VideoUpNext, words: VideoWords, go: () -> Unit, ca
         Icon(Icons.playFill, IconSize.xl, Colors.foreground)
       }
       Button(words.cancel, onPress = cancel, size = ControlSize.sm, style = ButtonStyle.glass, tint = Tone.neutral)
+    }
+  }
+}
+
+/** The pulse (the DOM's `.bl-video-pulse`): a 64 disc of 48% black with the 32 glyph of what a tap did, scaling from 0.85 to 1.25 as it fades over [PULSE_MS], on the layer only. */
+@Composable
+private fun PulseGlyph(key: Int, play: Boolean, modifier: Modifier = Modifier) {
+  val t = remember { androidx.compose.animation.core.Animatable(1f) }
+  LaunchedEffect(key) {
+    t.snapTo(0f)
+    t.animateTo(1f, tween(PULSE_MS.toInt(), easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)))
+  }
+  val path = remember { Path() }
+  Box(
+    modifier
+      .size(64.dp)
+      .graphicsLayer {
+        alpha = 1f - t.value
+        val s = 0.85f + 0.4f * t.value
+        scaleX = s
+        scaleY = s
+      }
+      .background(Color(0f, 0f, 0f, 0.48f), CircleShape),
+    contentAlignment = Alignment.Center,
+  ) {
+    Canvas(Modifier.size(32.dp)) {
+      val k = size.width / 24f
+      scale(k, k, pivot = Offset.Zero) { drawPath(playPausePath(if (play) 0f else 1f, path), Color.White) }
     }
   }
 }

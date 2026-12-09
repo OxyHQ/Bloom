@@ -5,9 +5,9 @@
 // round, the time, the chapter pill when the media has chapters, and one group with the autoplay switch (`.autoplayNext`),
 // settings (the speed, and what a phone's toolbar left out; a "4K" / "HD" badge from the picture's height), AirPlay, picture in
 // picture and full screen. A player under 600 wide draws fewer (`videoPlayerItems`). The controls show while it is paused and hide
-// 3 s after it plays; a tap shows or hides them, a double tap on a side third skips ten seconds. Over the middle the kit's round play
-// button (56, its glyph morphing) shows and hides with the controls; while it waits for data Bloom's spinner takes its place (after
-// 400 ms, so a quick load never flashes it); a video that fails says so, with a retry.
+// 3 s after it plays; a tap plays or pauses, a double tap on a side third skips ten seconds. In the middle nothing stays but Bloom's
+// spinner while it waits for data (after 400 ms, so a quick load never flashes it): a tap pulses the glyph of what it did for a moment,
+// and at the end the kit's round button is the replay; a video that fails says so, with a retry.
 //
 // One video plays at a time: a player that starts pauses the one that played before (the DOM's and Android's pool of one
 // decoder). The engine is AVFoundation where there is one; elsewhere (the Linux type-check) the API stands with no engine.
@@ -651,6 +651,8 @@ private struct VideoControlsLayer: View {
   @State private var pendingSide = 0
   @State private var pendingToken = 0
   @State private var cancelled = false
+  @State private var pulses = 0
+  @State private var pulsePlay = true
   @State private var touched = 0
   @State private var scrub: Double? = nil
   @State private var hideToken = 0
@@ -672,6 +674,7 @@ private struct VideoControlsLayer: View {
             .contentShape(Rectangle())
             .onTapGesture(coordinateSpace: .local) { at in tap(at.x, width: geo.size.width) }
         }
+        if pulses > 0 { VideoPulse(key: pulses, play: pulsePlay).allowsHitTesting(false) }
         // Bloom's spinner over the middle while it waits for data, after a moment (a quick load never flashes it).
         if busy {
           BloomSpinner(diameter: 44, color: .white).allowsHitTesting(false)
@@ -723,12 +726,19 @@ private struct VideoControlsLayer: View {
     touched += 1
   }
 
+  /// A tap on the picture pulses the glyph of what it did in the middle for a moment (YouTube's).
+  private func pulse() {
+    pulsePlay = player.isPlaying
+    pulses += 1
+  }
+
   private func tap(_ x: CGFloat, width: CGFloat) {
     let side = x < width / 3 ? -1 : (x > width * 2 / 3 ? 1 : 0)
     pendingToken += 1
     if side == 0 {
       pendingSide = 0
       togglePlay()
+      pulse()
       shown = true
       return
     }
@@ -745,6 +755,7 @@ private struct VideoControlsLayer: View {
       guard token == pendingToken else { return }
       pendingSide = 0
       togglePlay()
+      pulse()
       shown = true
     }
   }
@@ -852,7 +863,8 @@ private struct VideoControlsLayer: View {
       }
       // The centre: the kit's round play button, shown and hidden with the controls; the spinner takes its place while it waits.
       .overlay {
-        if !busy { VideoCenterPlay(player: player, words: words, ended: ended) { touched += 1 } }
+        // The replay, once it has played to its end; nothing stays in the middle at rest or paused.
+        if !busy && ended { VideoCenterPlay(player: player, words: words, ended: ended) { touched += 1 } }
       }
     }
     .foregroundStyle(Color.white)
@@ -949,6 +961,28 @@ private struct VideoCenterPlay: View {
     }
     .buttonStyle(.plain)
     .accessibilityLabel(ended ? words.replay : player.isPlaying ? words.pause : words.play)
+  }
+}
+
+/// The pulse (the DOM's `.bl-video-pulse`): a 64 disc of 48% black with the 32 glyph of what a tap did, scaling from 0.85 to 1.25
+/// as it fades over 450 ms.
+private struct VideoPulse: View {
+  let key: Int
+  let play: Bool
+  @State private var t = 1.0
+
+  var body: some View {
+    SwiftUI.ZStack {
+      Circle().fill(Color.black.opacity(0.48))
+      PlayPauseShape(progress: play ? 0 : 1).fill(Color.white).frame(width: 32, height: 32)
+    }
+    .frame(width: 64, height: 64)
+    .scaleEffect(0.85 + 0.4 * t)
+    .opacity(1 - t)
+    .onChange(of: key, initial: true) {
+      t = 0
+      withAnimation(.timingCurve(0.2, 0, 0, 1, duration: 0.45)) { t = 1 }
+    }
   }
 }
 

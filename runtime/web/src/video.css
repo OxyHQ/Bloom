@@ -45,7 +45,12 @@
 .bl-video[data-idle]:fullscreen {
   cursor: none;
 }
+/* The player's ring only when Tab brought focus to it (`data-focus-ring`, `video-controls.ts`): never after a click or a key. */
+.bl-video:focus,
 .bl-video:focus-visible {
+  outline: none;
+}
+.bl-video[data-focus-ring] {
   outline: 2px solid var(--primary);
   outline-offset: -2px;
 }
@@ -76,8 +81,11 @@
   place-self: center;
   display: flex;
 }
-/* The kit's play button (`PlayButton`, inverse, large): the text colour's 56 disc, the background's 28 glyph, hover mixes 16% of the
-   background in; its glyph morphs between play and pause. While the spinner shows it gives it its place. */
+/* The replay at the end (the kit's `PlayButton`, inverse, large): the text colour's 56 disc, the background's 28 glyph, hover mixes 16%
+   of the background in. It is drawn only once it has played to its end. */
+.bl-video-center-play:not([data-ended]) {
+  display: none;
+}
 .bl-video-center-play {
   appearance: none;
   border: 0;
@@ -105,6 +113,24 @@
 }
 .bl-video-chrome:is([data-busy], [data-upnext]) .bl-video-center {
   visibility: hidden;
+}
+/* The pulse: a 64 disc of 48% black with the 32 glyph of what a tap or a key did, scaling up as it fades (opacity and transform only). */
+.bl-video-pulse {
+  place-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 9999px;
+  background: rgb(0 0 0 / 0.48);
+  color: #fff;
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity, transform;
+}
+.bl-video-pulse .bl-icon {
+  --bl-icon: 32px;
 }
 /* At the end the centre button is the replay (Bloom's refresh glyph in place of play). */
 .bl-video-replay-glyph,
