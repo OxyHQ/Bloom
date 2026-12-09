@@ -33,8 +33,10 @@ public struct StoryViewer: View {
   public let users: [StoryUser]
   /// The person it opens at; none: the first.
   public var start: String? = none
-  /// The "…" menu's actions (the app's: Report, Mute, Delete…); none: no menu.
+  /// The "…" menu's actions on other people's stories (the app's: Mute, Report…); none: no menu.
   public var menu: [StoryMenuAction] = []
+  /// The "…" menu's actions on the reader's own stories (Delete…); none: no menu there.
+  public var ownMenu: [StoryMenuAction] = []
   public var reactions: [String] = STORY_REACTIONS
   /// Close (the ✕, a swipe down, the end of the last person's items, Escape).
   public let onClose: () -> Void
@@ -133,7 +135,7 @@ public struct StoryViewer: View {
       muted: muted,
       wide: viewport.wide,
       restart: restart,
-      menu: menu,
+      menu: user.isOwn ? ownMenu : menu,
       reactions: reactions,
       reacting: active && reacting,
       draft: $draft,
@@ -233,7 +235,8 @@ struct StoryPage: View {
   func bottomBar() -> View {
     StoryBottomBar(
       own: user.isOwn,
-      viewers: user.viewers,
+      viewers: storyViewerCount(user, current()),
+      liked: current().liked,
       reactions: reactions,
       reacting: reacting,
       draft: $draft,
@@ -504,6 +507,7 @@ struct StoryChrome: View {
 struct StoryBottomBar: View {
   let own: Bool
   let viewers: Int
+  let liked: Bool
   let reactions: [String]
   let reacting: Bool
   @Binding var draft: String
@@ -568,11 +572,21 @@ struct StoryBottomBar: View {
           .label(String(localized: "stories.react", defaultValue: "React"))
           .onPress { onReacting() }
           if draft.isEmpty {
-            Button(Icon(.heart).foregroundStyle(.white))
+            Button(
+              liked ? Icon(.heartFill).foregroundStyle(.error) : Icon(.heart).foregroundStyle(
+                .white,
+              ),
+            )
             .iconOnly()
             .style(.plain)
             .tint(.neutral)
-            .label(String(localized: "stories.like", defaultValue: "Like"))
+            .pressed(liked)
+            .label(
+              liked ? String(localized: "stories.unlike", defaultValue: "Unlike") : String(
+                localized: "stories.like",
+                defaultValue: "Like",
+              ),
+            )
             .onPress { onLike() }
             Button(Icon(.sendPlane).foregroundStyle(.white))
             .iconOnly()

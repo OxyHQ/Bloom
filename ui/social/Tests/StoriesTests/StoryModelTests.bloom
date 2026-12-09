@@ -78,3 +78,15 @@ test("an item's age reads now, minutes, hours, days, weeks") {
   #expect(storyAge(8.0 * 86400.0) == "1w")
   #expect(storyAge(-5.0) == "now")
 }
+
+test("\"Seen by\" counts the item's own viewers, else the person's") {
+  let user = StoryUser(
+    id: "me",
+    name: "Me",
+    items: [item("m1"), StoryItem(id: "m2", url: "x", viewers: 3)],
+    isOwn: true,
+    viewers: 9,
+  )
+  #expect(storyViewerCount(user, user.items[0]) == 9)
+  #expect(storyViewerCount(user, user.items[1]) == 3)
+}

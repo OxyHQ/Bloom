@@ -73,6 +73,10 @@ public struct StoryItem: Identifiable, Equatable {
   public var fit: StoryFit = .cover
   /// What a screen reader says for the picture or the video.
   public var alt: String? = none
+  /// The reader's heart is on it: the heart beside the reply field is filled (the app's record; `onLike` asks to change it).
+  public var liked: Bool = false
+  /// How many people have seen this item, on the reader's own story; none: the person's `viewers`.
+  public var viewers: Int? = none
 }
 
 /// A person and their stories, in the order they posted them.
@@ -118,6 +122,11 @@ public enum StoryRing {
 
 /// A picture's or a text's time on screen when it names none: 5 s.
 public let STORY_DEFAULT_SECONDS = 5.0
+
+/// "Seen by" under the reader's own `item` of `user`: the item's own count, else the person's.
+public func storyViewerCount(_ user: StoryUser, _ item: StoryItem) -> Int {
+  item.viewers ?? user.viewers
+}
 
 /// How long `item` shows, in milliseconds; 0 for a video that names none, whose length is the video's own once it is known.
 public func storyDurationMS(_ item: StoryItem) -> Double {

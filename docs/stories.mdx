@@ -29,9 +29,9 @@ StoriesTray(
 )
 ```
 
-The tray presents the viewer itself. A screen that opens stories from elsewhere (a profile's avatar) draws `StoryViewer` in its own
-presentation: `BottomSheet(StoryViewer(users:start:onClose:…)).sizing(.fullScreen)`, with `.glassID(…)` on the source and the sheet
-to unfold from it.
+The tray presents the viewer itself. A profile's avatar is `StoryRingButton(user:size:…)`, with the same callbacks: the avatar in
+its ring, whose press opens that person's stories in the tray's same presentation, unfolding from it; with no stories it is the avatar
+alone. `menu` is the "…" menu on other people's stories and `ownMenu` the one on the reader's own (Delete…), on both.
 
 ## The data
 
@@ -40,7 +40,7 @@ The component reads nothing from the network: the app hands it its people and he
 | Type | Fields |
 | --- | --- |
 | `StoryUser` | `id`, `name`, `avatar?`, `items`, `closeFriends` (the green ring), `live` ("LIVE"), `isOwn`, `viewers` ("Seen by") |
-| `StoryItem` | `id`, `kind` (`.image`, `.video`, `.text`), `url`, `poster?`, `duration?` (seconds), `createdAt?` (seconds since 1970), `seen`, `overlays`, `text?`, `background?` (a text story's colour), `fit` (`.cover`, `.contain`), `alt?` |
+| `StoryItem` | `id`, `kind` (`.image`, `.video`, `.text`), `url`, `poster?`, `duration?` (seconds), `createdAt?` (seconds since 1970), `seen`, `overlays`, `text?`, `background?` (a text story's colour), `fit` (`.cover`, `.contain`), `alt?`, `liked` (the heart filled), `viewers?` (this item's "Seen by", else the person's) |
 | `StoryOverlay` | `id`, `kind` (`.text`, `.sticker`, `.link`, `.mention`), `x`, `y` (fractions of the frame), `text?`, `image?`, `url?`, `rotation`, `label?` |
 | `StoryMenuAction` | `id`, `label`, `destructive` |
 
@@ -49,7 +49,7 @@ The component reads nothing from the network: the app hands it its people and he
 | `onSeen(user, item)` | each item shown |
 | `onReply(user, item, words)` | a reply sent from the field |
 | `onReact(user, item, emoji)` | a quick reaction |
-| `onLike(user, item)`, `onShare(user, item)` | the heart and send beside the field |
+| `onLike(user, item)`, `onShare(user, item)` | the heart (filled while the item is `liked`; the app flips it) and send beside the field |
 | `onMenu(user, item, action)` | an action of the "…" menu |
 | `onViewers(user, item)` | "Seen by" on the reader's own story |
 | `onOverlay(user, item, overlay)` | a link or a mention pressed |
@@ -59,7 +59,7 @@ The component reads nothing from the network: the app hands it its people and he
 The rules the viewer follows are plain functions, tested on their own: `storyStart` (a person opens at their first unseen item),
 `storyNext` / `storyPrevious` (through the items, then to the next or previous person with stories; past the last it closes),
 `storyNextUser` / `storyPreviousUser` (a swipe), `storyRing`, `storyDurationMS` (5 s for a picture or a text, a video's own length),
-`storyAge` ("now", "5m", "2h", "3d", "1w").
+`storyAge` ("now", "5m", "2h", "3d", "1w"), `storyViewerCount` (an item's "Seen by", else the person's).
 
 ## The tray
 
@@ -67,7 +67,7 @@ A row of avatars that scrolls sideways (the platform's own momentum), each a 56 
 page's colour between, a 66 square, the name under it in a 74 tile. Something unseen is the warm gradient (yellow, orange, magenta,
 violet from the bottom-leading corner), something unseen shared with close friends the green one, everything seen a thin grey ring;
 "LIVE" sits on the ring's foot. The colours are the tray's (`colors`, `closeFriendsColors`, four each). While it loads the tray is its
-skeleton. `StoryAvatar` is the ring alone, for a profile's header.
+skeleton. `StoryAvatar` is the ring alone; `StoryRingButton` is the ring that opens the viewer, for a profile's header.
 
 The ring is three layers of one square stack in flow: the gradient filling it, the page's colour as the gap, the picture; each the
 one before padded inward. Nothing is measured or offset.

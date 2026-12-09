@@ -1,0 +1,93 @@
+// One person's avatar in their story ring, as a button that opens their stories: the avatar a profile's header shows while the
+// person has stories up. A press opens the viewer full screen, unfolding from the avatar, and closing folds it back into it (the
+// tray's same presentation, for one person). With no stories it is the avatar alone and takes no press.
+
+/// A person's avatar that opens their stories.
+///
+///     StoryRingButton(user: person, size: 80.0, onSeen: { user, item in markSeen(user, item) })
+public struct StoryRingButton: View {
+  public let user: StoryUser
+  /// The picture's diameter; the ring adds its gap and stroke round it (`storyRingBox`).
+  public var size: Double = STORY_AVATAR
+  public var colors: StoryRingColors = STORY_RING_WARM
+  public var closeFriendsColors: StoryRingColors = STORY_RING_CLOSE_FRIENDS
+  public var menu: [StoryMenuAction] = []
+  public var ownMenu: [StoryMenuAction] = []
+  public var reactions: [String] = STORY_REACTIONS
+  public var onSeen: ((String, String) -> Void)? = none
+  public var onReply: ((String, String, String) -> Void)? = none
+  public var onReact: ((String, String, String) -> Void)? = none
+  public var onLike: ((String, String) -> Void)? = none
+  public var onShare: ((String, String) -> Void)? = none
+  public var onMenu: ((String, String, String) -> Void)? = none
+  public var onViewers: ((String, String) -> Void)? = none
+  public var onOverlay: ((String, String, String) -> Void)? = none
+  public var onClose: (() -> Void)? = none
+
+  @Namespace private var scope
+  @State private var open: Bool = false
+
+  func close() {
+    open = false
+    onClose?.()
+  }
+
+  func avatar() -> View {
+    StoryAvatar(
+      name: user.name,
+      image: user.avatar,
+      ring: storyRing(user),
+      live: user.live,
+      size: size,
+      colors: colors,
+      closeFriendsColors: closeFriendsColors,
+    )
+  }
+
+  public var body: some View {
+    if user.items.isEmpty { avatar() } else { presenting() }
+  }
+
+  func presenting() -> View {
+    avatar()
+    .glassID(user.id, scope)
+    .role(.button)
+    .label(
+      String(
+        localized: "stories.tileLabel",
+        args: ["name": user.name],
+        defaultValue: "{name}'s story",
+      ),
+    )
+    .onPress { open = true }
+    .sheet(
+      open,
+      {
+        BottomSheet(
+          StoryViewer(
+            users: [user],
+            start: user.id,
+            menu: menu,
+            ownMenu: ownMenu,
+            reactions: reactions,
+            onClose: { close() },
+            onSeen: onSeen,
+            onReply: onReply,
+            onReact: onReact,
+            onLike: onLike,
+            onShare: onShare,
+            onMenu: onMenu,
+            onViewers: onViewers,
+            onOverlay: onOverlay,
+          ),
+        )
+        .sizing(.fullScreen)
+        .scrollable(false)
+        .glassID(user.id, scope)
+        .glassTransition(.matchedGeometry)
+        .label(String(localized: "stories.viewer", defaultValue: "Stories"))
+      },
+      { onDismiss: { close() } },
+    )
+  }
+}

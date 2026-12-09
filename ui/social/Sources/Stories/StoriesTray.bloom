@@ -24,6 +24,8 @@ public struct StoriesTray: View {
   public var colors: StoryRingColors = STORY_RING_WARM
   public var closeFriendsColors: StoryRingColors = STORY_RING_CLOSE_FRIENDS
   public var menu: [StoryMenuAction] = []
+  /// The viewer's "…" menu on the reader's own stories (Delete…).
+  public var ownMenu: [StoryMenuAction] = []
   public var reactions: [String] = STORY_REACTIONS
   /// Make a story (Android and iOS only, `STORY_CREATION`): the reader's own tile pressed with no story yet. Never called on the web.
   public var onAdd: (() -> Void)? = none
@@ -138,6 +140,7 @@ public struct StoriesTray: View {
             users: everyone(),
             start: front,
             menu: menu,
+            ownMenu: ownMenu,
             reactions: reactions,
             onClose: { close() },
             onSeen: onSeen,
