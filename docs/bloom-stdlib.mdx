@@ -1029,6 +1029,7 @@ A client for one server: its base URL, the headers every request sends, a timeou
 - `func send(_ method: HTTPMethod, _ path: String, query: [String: String] = [:], json body: JSONValue? = none, cancellation: TaskSignal? = none) async throws -> HTTPResponse`: One request; throws an `HTTPError` unless its status is 200–299.
 - `func stream(_ method: HTTPMethod, _ path: String, query: [String: String] = [:], json body: JSONValue? = none, cancellation: TaskSignal? = none, onChunk: (String) -> Void) async throws -> HTTPResponse`: One request whose body is read as it arrives: `onChunk` gets each piece of text while the request is open and the call returns the status and headers (its `text` empty) when the body ends. Throws an `HTTPError` (the body read whole) when the status is outside 200–299, and `onChunk` is then never called; a network failure, a timeout or a cancellation (`cancellation`, or the `.task` that leaves) throws the platform's error and stops the body.
 - `func upload(_ method: HTTPMethod = .post, _ path: String, file: URL, name: String = "file", field: String = "file", mimeType: String? = none, fields: [String: String] = [:], query: [String: String] = [:], cancellation: TaskSignal? = none, onProgress: ((Double) -> Void)? = none) async throws -> HTTPResponse`: A file as `multipart/form-data` (`POST` by default): `file`, a `file:`, `content:` or `blob:` URL (a picked document, a captured photo, a recording), is the part `field` (`file`) called `name`, of type `mimeType` (its own when none), and `fields` are the form's text fields (`language`); the client's headers go along (`Authorization`), and its `content-type` is the multipart's own. The file is streamed, not held whole. `onProgress` hears the share of the file sent (0 to 1); `cancellation` (or the `.task` that leaves) stops it. Throws an `HTTPError` unless the status is 200–299.
+- `static func putFileRange(_ url: URL, file: URL, start: Int, end: Int, timeout: Double = 300.0, cancellation: TaskSignal? = none, onProgress: ((Int) -> Void)? = none) async throws -> HTTPResponse`: One part of a file PUT straight to storage (a presigned multipart upload's part): bytes `start..<end` of `file` (a `file:`, `content:` or `blob:` URL a picker gave) sent to `url`, an absolute presigned URL. Nothing else rides along, no header and no credentials, as the URL signs exactly the part's length; a redirect is not followed. The bytes are streamed, not held whole, and `onProgress` hears how many were sent. The status is the caller's to read (a 403 is an expired URL to ask again for); a network failure, the `timeout` (seconds) or `cancellation` throws.  let reply = try await HTTPClient.putFileRange(partURL, file: document.url, start: 0, end: partSize) if reply.status == 403 { … ask for a fresh URL … }
 - `func streamLines(_ method: HTTPMethod, _ path: String, query: [String: String] = [:], json body: JSONValue? = none, cancellation: TaskSignal? = none, onLine: (String) -> Void) async throws -> HTTPResponse`: `stream`, read a line at a time (`\n` or `\r\n`; a line is whole when it ends): what a server-sent events or a newline-delimited JSON body is read by. A last line with no ending is delivered when the body ends.
 - `func get<T>(_ path: String, as codec: Codec<T>, query: [String: String] = [:], cancellation: TaskSignal? = none) async throws -> T`: `GET path`, its body decoded as a `T`.
 - `func post<B, T>(_ path: String, body: B, encoding: Codec<B>, as codec: Codec<T>, cancellation: TaskSignal? = none) async throws -> T`: `POST path` with `body` (encoded by `encoding`), the answer decoded as a `T`.
@@ -1915,6 +1916,25 @@ file input for images). It gives none when the person cancels; a photo is a `Pic
 The system's photo picker.
 
 - `static func pick(limit: Int = 1) async -> [PickedDocument]`: Shows the picker for up to `limit` photos (and videos the person chooses) and gives what they picked: none when they cancel.
+
+### `struct VideoMetadata: Equatable`
+
+A video file as it plays: its frame upright (a phone's rotation applied, so a portrait recording is taller than wide) and its length.
+
+- `let width: Int`: The frame's width and height in pixels, upright.
+- `let height: Int`
+- `let duration: Double`: Its length in seconds; 0 when the file does not say.
+
+### `extension VideoMetadata`
+
+- `var isPortrait: Bool`: Taller than wide: a vertical video (a clip, a reel, a short).
+- `var aspectRatio: Double`: Width over height; 1 when the frame is unknown.
+
+### `enum VideoProbe`
+
+What a video file is before it is played or uploaded: its frame and length, read from the file's own header.  if let video = await VideoProbe.metadata(of: picked.url), video.isPortrait && video.duration <= 60 { … a clip … }
+
+- `static func metadata(of url: URL, timeout: Double = 15.0) async -> VideoMetadata?`: The metadata of the video at `url` (a `PickedDocument`'s, a `file:` or `content:` URL, a `blob:` URL on the web): Android's `MediaMetadataRetriever`, the web's `<video>` reading only its metadata. None when it cannot be read within `timeout` seconds (not a video, a codec the platform cannot open).
 
 ## Camera
 
@@ -3080,6 +3100,12 @@ A file read into the text a request carries it in: the picked or captured file a
 ### `extension PickedDocument`
 
 - `func dataURL(maxSide: Int = 0, quality: Double = 0.85) async -> String?`: This document as a `data:` URL (see `FileData.dataURL`): none when it cannot be read.
+
+### `enum FileDigest`
+
+A file's content hash, read a slice at a time and never held whole: what a large upload addresses a file by before it sends it.  let sha = try await FileDigest.sha256(of: video.url) { read in progress = Double(read) / Double(size) }
+
+- `static func sha256(of url: URL, cancellation: TaskSignal? = none, onProgress: ((Int) -> Void)? = none) async throws -> String`: The SHA-256 of the file at `url` (a `PickedDocument`'s, a `CapturedPhoto`'s), as lowercase hex; `onProgress` hears how many bytes have been read. A file that cannot be read, or `cancellation`, throws.
 
 ### `enum DocumentPicker`
 

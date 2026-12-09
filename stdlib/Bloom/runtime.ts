@@ -758,6 +758,57 @@ export async function requestUpload(
   });
 }
 
+/**
+ * `HTTPClient.putFileRange`: bytes `start..<end` of the file at `fileURL` (a `blob:` URL a picker gave) PUT to `url`, an absolute presigned URL,
+ * over `XMLHttpRequest` (its upload events are the progress `fetch` has none of). Nothing else rides along: no header of the caller's, no
+ * credentials (the URL signs exactly the part's length). `onProgress` hears the bytes sent; the status is the caller's to read, and a network
+ * failure, the timeout or an aborted `signal` throws.
+ */
+export async function requestPutRange(
+  url: string,
+  fileURL: string,
+  start: number,
+  end: number,
+  signal: AbortSignal | undefined,
+  timeoutMs: number,
+  onProgress: (sent: number) => void,
+): Promise<HTTPReply> {
+  const blob = await (await fetch(fileURL)).blob();
+  const part = blob.slice(start, end);
+  return new Promise<HTTPReply>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', url);
+    xhr.withCredentials = false;
+    if (timeoutMs > 0) xhr.timeout = timeoutMs;
+    const abort = () => xhr.abort();
+    signal?.addEventListener('abort', abort);
+    const done = () => signal?.removeEventListener('abort', abort);
+    xhr.upload.onprogress = (event) => onProgress(event.loaded);
+    xhr.onload = () => {
+      done();
+      if (xhr.status >= 200 && xhr.status < 300) onProgress(part.size);
+      resolve({ status: xhr.status, text: xhr.responseText, headers: {} });
+    };
+    xhr.onerror = () => {
+      done();
+      reject(new Error('network error'));
+    };
+    xhr.ontimeout = () => {
+      done();
+      reject(new Error('timeout'));
+    };
+    xhr.onabort = () => {
+      done();
+      reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+    };
+    if (signal?.aborted) {
+      abort();
+      return;
+    }
+    xhr.send(part);
+  });
+}
+
 /** The status of an `HTTPError` (thrown by `HTTPClient`), or `undefined`. */
 /** `HTTPClient`'s refresh after a 401, one at a time per authorization (`stdlib/Bloom/HTTP.bloom`'s `singleFlight`). */
 const flights = new WeakMap<object, { generation: number; running?: Promise<boolean> }>();

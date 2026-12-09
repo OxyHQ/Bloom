@@ -22,3 +22,43 @@ public enum PhotoPicker {
     }
   }
 }
+
+extern module "./video-probe" {
+  private func videoMetadata(_ url: String, _ timeoutMs: Double) async throws -> [Double]
+}
+
+/// A video file as it plays: its frame upright (a phone's rotation applied, so a portrait recording is taller than wide) and its
+/// length.
+public struct VideoMetadata: Equatable {
+  /// The frame's width and height in pixels, upright.
+  public let width: Int
+  public let height: Int
+  /// Its length in seconds; 0 when the file does not say.
+  public let duration: Double
+}
+
+extension VideoMetadata {
+  /// Taller than wide: a vertical video (a clip, a reel, a short).
+  public var isPortrait: Bool { self.height > self.width }
+
+  /// Width over height; 1 when the frame is unknown.
+  public var aspectRatio: Double { self.height > 0 ? Double(self.width) / Double(self.height) : 1.0 }
+}
+
+/// What a video file is before it is played or uploaded: its frame and length, read from the file's own header.
+///
+///     if let video = await VideoProbe.metadata(of: picked.url), video.isPortrait && video.duration <= 60 { … a clip … }
+public enum VideoProbe {
+  /// The metadata of the video at `url` (a `PickedDocument`'s, a `file:` or `content:` URL, a `blob:` URL on the web): Android's
+  /// `MediaMetadataRetriever`, the web's `<video>` reading only its metadata. None when it cannot be read within `timeout` seconds
+  /// (not a video, a codec the platform cannot open).
+  public static func metadata(of url: URL, timeout: Double = 15.0) async -> VideoMetadata? {
+    do {
+      let values = try await videoMetadata(url.absoluteString, timeout * 1000.0)
+      if values.count < 3 || values[0] <= 0.0 || values[1] <= 0.0 { return none }
+      return VideoMetadata(width: Int(values[0]), height: Int(values[1]), duration: values[2])
+    } catch {
+      return none
+    }
+  }
+}

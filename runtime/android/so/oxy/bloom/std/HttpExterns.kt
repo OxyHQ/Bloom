@@ -223,6 +223,70 @@ internal suspend fun requestUpload(
   }
 }
 
+/**
+ * `HTTPClient.putFileRange`: bytes [start] until [end] of the file at [fileURL] PUT to [url] (an absolute presigned URL) with a fixed
+ * length and nothing else, no header of the caller's and no redirect followed, streamed with the bytes sent reported to [onProgress]; a
+ * cancelled call closes the connection and an aborted [signal] stops it between writes. The status is the caller's to read.
+ */
+internal suspend fun requestPutRange(
+  url: String,
+  fileURL: String,
+  start: Long,
+  end: Long,
+  signal: TaskSignal?,
+  timeoutMs: Double,
+  onProgress: (Long) -> Unit,
+): HTTPReply = withContext(Dispatchers.IO) {
+  BloomHttp.intercept?.invoke("PUT", url, null)?.let { return@withContext it }
+  val length = (end - start).coerceAtLeast(0L)
+  val connection = URI(url).toURL().openConnection() as HttpURLConnection
+  val closing = coroutineContext.job.invokeOnCompletion { connection.disconnect() }
+  try {
+    connection.requestMethod = "PUT"
+    connection.instanceFollowRedirects = false
+    connection.useCaches = false
+    if (timeoutMs > 0) {
+      connection.connectTimeout = timeoutMs.toInt()
+      connection.readTimeout = timeoutMs.toInt()
+    }
+    connection.doOutput = true
+    connection.setFixedLengthStreamingMode(length)
+    val input = openForUpload(fileURL) ?: throw java.io.FileNotFoundException(fileURL)
+    input.use {
+      var skipped = 0L
+      while (skipped < start) {
+        val step = it.skip(start - skipped)
+        if (step <= 0) {
+          if (it.read() < 0) throw java.io.EOFException(fileURL)
+          skipped += 1
+        } else {
+          skipped += step
+        }
+      }
+      connection.outputStream.use { out ->
+        val buffer = ByteArray(64 * 1024)
+        var sent = 0L
+        while (sent < length) {
+          coroutineContext.ensureActive()
+          if (signal?.aborted == true) throw CancellationException("cancelled")
+          val read = it.read(buffer, 0, minOf(buffer.size.toLong(), length - sent).toInt())
+          if (read < 0) throw java.io.EOFException(fileURL)
+          out.write(buffer, 0, read)
+          sent += read
+          onProgress(sent)
+        }
+      }
+    }
+    val status = connection.responseCode
+    val stream = if (status in 200..399) connection.inputStream else connection.errorStream
+    val text = stream?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
+    HTTPReply(status.toLong(), text, LinkedHashMap())
+  } finally {
+    closing.dispose()
+    connection.disconnect()
+  }
+}
+
 /** The `HTTPError` an error is (`as? HTTPError`, `catch let e as HTTPError`), or `null`. */
 internal fun httpErrorFrom(error: Throwable): HTTPError? = (error as? BloomError)?.value as? HTTPError
 

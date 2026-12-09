@@ -22,3 +22,31 @@ internal suspend fun mediaPick(limit: Long): List<String> {
   }
   return out
 }
+
+/**
+ * `VideoProbe.metadata(of:)`: the video at [url] (`content:` or `file:`) read by `MediaMetadataRetriever`, as `[width, height, duration]`
+ * with the frame upright (a rotation of 90 or 270 swaps the sides) and the length in seconds; empty when it cannot be read within [timeoutMs].
+ */
+internal suspend fun videoMetadata(url: String, timeoutMs: Double): List<Double> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+  val read: suspend () -> List<Double> = {
+    val retriever = android.media.MediaMetadataRetriever()
+    try {
+      if (url.startsWith("file:")) {
+        retriever.setDataSource(java.io.File(java.net.URI(url)).path)
+      } else {
+        retriever.setDataSource(BloomPlatform.context, android.net.Uri.parse(url))
+      }
+      val width = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toDoubleOrNull() ?: 0.0
+      val height = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toDoubleOrNull() ?: 0.0
+      val rotation = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+      val millis = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toDoubleOrNull() ?: 0.0
+      val turned = rotation == 90 || rotation == 270
+      if (width <= 0.0 || height <= 0.0) emptyList() else listOf(if (turned) height else width, if (turned) width else height, millis / 1000.0)
+    } catch (error: Exception) {
+      emptyList()
+    } finally {
+      runCatching { retriever.release() }
+    }
+  }
+  if (timeoutMs > 0) kotlinx.coroutines.withTimeoutOrNull(timeoutMs.toLong()) { read() } ?: emptyList() else read()
+}

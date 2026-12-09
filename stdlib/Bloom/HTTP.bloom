@@ -66,6 +66,17 @@ extern module "./runtime" {
     _ timeoutMs: Double,
     _ onProgress: (Double) -> Void,
   ) async throws -> HTTPReply
+  /// Bytes `start..<end` of the file at `fileURL` PUT to `url`, an absolute presigned URL, with nothing of the caller's (no header, no
+  /// credentials), streamed, not read whole. `onProgress` hears the bytes sent.
+  private func requestPutRange(
+    _ url: String,
+    _ fileURL: String,
+    _ start: Int,
+    _ end: Int,
+    _ signal: TaskSignal?,
+    _ timeoutMs: Double,
+    _ onProgress: (Int) -> Void,
+  ) async throws -> HTTPReply
   /// `request` that outlives the page (`HTTPClient.beacon`): `fetch`'s `keepalive` on the web, a request the process sends on
   /// elsewhere; nothing of its answer is read, and a failure is dropped.
   private func requestKeepalive(_ method: String, _ url: String, _ headers: [String: String], _ body: String?)
@@ -334,6 +345,28 @@ extension HTTPClient {
       )
     }
     return response
+  }
+
+  /// One part of a file PUT straight to storage (a presigned multipart upload's part): bytes `start..<end` of `file` (a `file:`,
+  /// `content:` or `blob:` URL a picker gave) sent to `url`, an absolute presigned URL. Nothing else rides along, no header and no
+  /// credentials, as the URL signs exactly the part's length; a redirect is not followed. The bytes are streamed, not held whole, and
+  /// `onProgress` hears how many were sent. The status is the caller's to read (a 403 is an expired URL to ask again for); a network
+  /// failure, the `timeout` (seconds) or `cancellation` throws.
+  ///
+  ///     let reply = try await HTTPClient.putFileRange(partURL, file: document.url, start: 0, end: partSize)
+  ///     if reply.status == 403 { … ask for a fresh URL … }
+  public static func putFileRange(
+    _ url: URL,
+    file: URL,
+    start: Int,
+    end: Int,
+    timeout: Double = 300.0,
+    cancellation: TaskSignal? = none,
+    onProgress: ((Int) -> Void)? = none,
+  ) async throws -> HTTPResponse {
+    let report = onProgress ?? { sent in }
+    let reply = try await requestPutRange(url.absoluteString, file.absoluteString, start, end, cancellation, timeout * 1000.0, report)
+    return HTTPResponse(status: reply.status, headers: reply.headers, text: reply.text)
   }
 
   /// `stream`, read a line at a time (`\n` or `\r\n`; a line is whole when it ends): what a server-sent

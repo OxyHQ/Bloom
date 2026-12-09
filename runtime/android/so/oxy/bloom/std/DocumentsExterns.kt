@@ -15,7 +15,9 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
 import java.io.ByteArrayOutputStream
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 internal suspend fun documentsPick(types: List<String>, multiple: Boolean): List<String> {
@@ -101,4 +103,28 @@ private fun downscaled(bytes: ByteArray, maxSide: Int, quality: Int): ByteArray?
   val out = ByteArrayOutputStream()
   flat.compress(Bitmap.CompressFormat.JPEG, quality, out)
   return out.toByteArray()
+}
+
+/**
+ * `FileDigest.sha256(of:)`: the SHA-256 of the file at [url] (`content:` or `file:`) as lowercase hex, read a buffer at a time and never held
+ * whole, with the bytes read so far reported to [onProgress]; a cancelled call or an aborted [signal] stops it between reads.
+ */
+internal suspend fun fileSha256(url: String, signal: TaskSignal?, onProgress: (Long) -> Unit): String = withContext(Dispatchers.IO) {
+  val digest = java.security.MessageDigest.getInstance("SHA-256")
+  val input = BloomPlatform.context.contentResolver.openInputStream(Uri.parse(url)) ?: throw java.io.FileNotFoundException(url)
+  input.use {
+    val buffer = ByteArray(1024 * 1024)
+    var read = 0L
+    onProgress(0L)
+    while (true) {
+      coroutineContext.ensureActive()
+      if (signal?.aborted == true) throw kotlinx.coroutines.CancellationException("cancelled")
+      val count = it.read(buffer)
+      if (count < 0) break
+      digest.update(buffer, 0, count)
+      read += count
+      onProgress(read)
+    }
+  }
+  digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xFF) }
 }

@@ -76,6 +76,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     // `Permissions`, `PhotoPicker` and `CameraPreview` on the web (the browser's own APIs; no React).
     ("permission-prompts.ts", include_str!("../../../../stdlib/Bloom/permission-prompts.ts")),
     ("photo-picker.ts", include_str!("../../../../stdlib/Bloom/photo-picker.ts")),
+    // `VideoProbe` on the web: a detached `<video>` reading only the file's metadata (no React).
+    ("video-probe.ts", include_str!("../../../../stdlib/Bloom/video-probe.ts")),
     ("camera-surface.ts", include_str!("../../../../stdlib/Bloom/camera-surface.ts")),
     // `AudioRecorder` on the web: `getUserMedia`, `MediaRecorder` and an analyser for the level (no React).
     ("audio-recorder.ts", include_str!("../../../../stdlib/Bloom/audio-recorder.ts")),
@@ -136,6 +138,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     // `Documents.ts`).
     ("document-picker.ts", include_str!("../../../../stdlib/Bloom/document-picker.ts")),
     ("document-picker.web.ts", include_str!("../../../../stdlib/Bloom/document-picker.web.ts")),
+    // `FileDigest`'s incremental SHA-256 over a file's slices (no React; Android's is the Kotlin runtime's `MessageDigest`).
+    ("file-digest.ts", include_str!("../../../../stdlib/Bloom/file-digest.ts")),
     // The language's string helpers, from its `/text` (the strings and their break table, nothing
     // of the UI): one copy per app, which `runtime.ts` reads as `./text`.
     (

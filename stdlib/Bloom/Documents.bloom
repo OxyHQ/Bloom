@@ -96,6 +96,22 @@ extension PickedDocument {
   }
 }
 
+extern module "./file-digest" {
+  private func fileSha256(_ url: String, _ signal: TaskSignal?, _ onProgress: (Int) -> Void) async throws -> String
+}
+
+/// A file's content hash, read a slice at a time and never held whole: what a large upload addresses a file by before it sends it.
+///
+///     let sha = try await FileDigest.sha256(of: video.url) { read in progress = Double(read) / Double(size) }
+public enum FileDigest {
+  /// The SHA-256 of the file at `url` (a `PickedDocument`'s, a `CapturedPhoto`'s), as lowercase hex; `onProgress` hears how many bytes
+  /// have been read. A file that cannot be read, or `cancellation`, throws.
+  public static func sha256(of url: URL, cancellation: TaskSignal? = none, onProgress: ((Int) -> Void)? = none) async throws -> String {
+    let report = onProgress ?? { read in }
+    return try await fileSha256(url.absoluteString, cancellation, report)
+  }
+}
+
 /// The system's document picker.
 public enum DocumentPicker {
   /// Shows the picker for `types` (one document, or several with `allowsMultiple`) and gives
