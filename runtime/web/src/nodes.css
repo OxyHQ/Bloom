@@ -8774,6 +8774,10 @@ button.bl-heatmap-cell:focus-visible {
   align-items: center;
   gap: 4px;
 }
+/* The amount's digits are as wide as each other, as the kit's rolling digits are. */
+.bl-plans-amount-value {
+  font-variant-numeric: tabular-nums;
+}
 .bl-plans-amount-value,
 .bl-plans-price-text {
   font-size: 20px;

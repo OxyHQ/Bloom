@@ -235,8 +235,8 @@ private fun PlanPrice(plan: SubscriptionPlan) {
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text(formatted, font = inter)
-        plan.suffix?.let { Text(it, font = inter) }
+        Text(formatted, font = inter, monospacedDigit = true)
+        plan.suffix?.let { Text(it, font = inter, monospacedDigit = true) }
       }
       plan.priceDescription?.let { Text(it, font = Font.body2, foreground = Colors.muted, textAlign = TextAlignment.center) }
     }
