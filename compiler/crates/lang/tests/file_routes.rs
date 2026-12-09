@@ -170,6 +170,24 @@ fn a_good_tree_writes_the_file_and_a_bad_one_says_why() {
             "B0850",
             "a catch-all is the address's last segment",
         ),
+        (
+            "optional-then-value",
+            vec![("c/[[a]]/[b].bloom", screen("CScreen", "  let a: String?\n  let b: String\n"))],
+            "B0850",
+            "has only such values after it",
+        ),
+        (
+            "optional-same-address",
+            vec![
+                ("clips/index.bloom", screen("ClipsScreen", "")),
+                (
+                    "clips/[[postId]]/[[mediaIndex]].bloom",
+                    screen("ClipScreen", "  let postId: String?\n  let mediaIndex: Int?\n"),
+                ),
+            ],
+            "B0851",
+            "both the address `/clips`",
+        ),
     ];
     for (name, files, code, says) in cases {
         let mut all: Vec<(&str, &str)> = files.iter().map(|(p, t)| (*p, t.as_str())).collect();
@@ -267,4 +285,35 @@ fn routes_is_a_folder_inside_the_target() {
     )
     .unwrap_err();
     assert!(errors.iter().any(|d| d.code == "B0811"), "{errors:?}");
+}
+
+/// `[[postId]]/[[mediaIndex]].bloom`: a folder whose value the address may leave off, with only such values under it, is one route at each of its
+/// addresses (`/clips`, `/clips/42`, `/clips/42/1`); `@reuse` on a screen is its case's.
+#[test]
+fn an_optional_folder_is_one_route_and_a_screen_can_reuse_itself() {
+    let (root, problems) = routes(
+        "optional-folder",
+        &[
+            HOME,
+            (
+                "clips/[[postId]]/[[mediaIndex]].bloom",
+                "struct ClipScreen: View {\n  let postId: String?\n  let mediaIndex: Int?\n  var body: some View { Text(\"x\") }\n}\n",
+            ),
+            (
+                "watch/[id].bloom",
+                "@reuse\nstruct WatchScreen: View {\n  let id: String\n  var body: some View { Text(id) }\n}\n",
+            ),
+        ],
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    let text = fs::read_to_string(root.join("Sources/App/Routes.generated.bloom")).unwrap();
+    assert!(
+        text.contains(
+            "@route(\"/clips/:postId/:mediaIndex\")\n  case clip(postId: String?, mediaIndex: Int?)"
+        ),
+        "{text}"
+    );
+    assert!(text.contains("@route(\"/watch/:id\")\n  @reuse\n  case watch(id: String)"), "{text}");
+    assert!(!text.contains("@reuse\n  case clip"), "{text}");
+    let _ = fs::remove_dir_all(root);
 }

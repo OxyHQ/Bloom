@@ -33,6 +33,9 @@ pub struct Case {
     /// The address of the screen whose tab the case is, when it has `@tab("/@:handle")`: the DOM's navigator keeps that screen while the stack moves
     /// between two cases whose tab addresses are the same once their values are filled in (Kotlin reads its own, `routeTabOf`).
     pub tab: Option<String>,
+    /// `@reuse`: the case's screen stays for every address of the case (a push of another one is a new entry drawn by the same screen). The DOM's
+    /// navigator reads it from the table (`reuses`), Kotlin from the case (`routeReuses`).
+    pub reuse: bool,
     /// The values an enum parameter (an enum with raw values) can take, as the text a path holds (its raw values): (label, values).
     pub one_of: Vec<(String, Vec<String>)>,
 }
@@ -273,6 +276,7 @@ fn enums(package: &Package) -> BTreeMap<String, Vec<Case>> {
                     path: case_route(v),
                     redirect: case_redirect(v),
                     tab: case_tab(v),
+                    reuse: v.reuse.is_some(),
                     name: v.name.name.clone(),
                     params: v
                         .payload
@@ -463,6 +467,10 @@ pub fn dom_table(table: &Table) -> String {
     if !tab_of.is_empty() {
         fields.push(("tabOf", Value::Object(tab_of.into_iter().collect())));
     }
+    let reuses: Vec<Value> = table.cases.iter().filter(|c| c.reuse).map(|c| text(&c.name)).collect();
+    if !reuses.is_empty() {
+        fields.push(("reuses", Value::Array(reuses)));
+    }
     crate::json::write(&Value::Object(fields.into_iter().map(|(k, v)| (k.to_string(), v)).collect()))
 }
 
@@ -553,6 +561,19 @@ public struct App: View {
         assert!(json.contains("\"tabOf\":{\"media\":\"/@:username\",\"posts\":\"/@:username\"}"), "{json}");
         let plain = dom_table(&routes(&self::package("plain-tabs", APP)).unwrap().unwrap());
         assert!(!plain.contains("tabOf"), "{plain}");
+    }
+
+    /// `@reuse` above a case: the DOM's route table lists it (`reuses`), and an app with none has no `reuses`.
+    #[test]
+    fn a_case_can_reuse_its_screen() {
+        let app = APP.replace(
+            "  case compose\n}",
+            "  @route(\"/watch/:id\")\n  @reuse\n  case watch(id: String)\n  case compose\n}",
+        );
+        let json = dom_table(&routes(&package("reuse", &app)).unwrap().unwrap());
+        assert!(json.contains("\"reuses\":[\"watch\"]"), "{json}");
+        let plain = dom_table(&routes(&self::package("plain-reuse", APP)).unwrap().unwrap());
+        assert!(!plain.contains("reuses"), "{plain}");
     }
 
     /// An enum with raw values as a case's value is its raw type in the table, and the values it can be travel with it (`oneOf`).

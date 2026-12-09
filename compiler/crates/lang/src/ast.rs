@@ -398,6 +398,10 @@ pub struct Variant {
     /// the case's). Two cases whose tab addresses are the same once their values are filled in are tabs of one screen: the stack moving from one
     /// to the other keeps that screen and changes its tab (`TabContent`), as file routes' `_tabs.bloom` writes it (ADR 0010).
     pub tab: Option<Expr>,
+    /// `@reuse` before a case of a `Routable` enum (its span): the case's screen stays for every address of the case. A push of another address of it over
+    /// the screen in front is a new history entry (Back gives the address before back) drawn by the same screen, whose values change in place, as a file
+    /// route's `@reuse struct WatchScreen: View` writes it (ADR 0010).
+    pub reuse: Option<Span>,
     pub span: Span,
 }
 

@@ -3,7 +3,8 @@
 //! as it reads the hand-written form: one router.
 //!
 //! - `index.bloom` is its folder's address (`/` at the top: the stack's root), `settings.bloom` is `/settings`, `p/[id].bloom` is `/p/:id`,
-//!   `@[handle].bloom` is `/@:handle`, `[...rest].bloom` is `/*rest`, a group `(tabs)/` adds no segment.
+//!   `@[handle].bloom` is `/@:handle`, `[...rest].bloom` is `/*rest`, a group `(tabs)/` adds no segment. `[[tab]]` is a value the address may leave
+//!   off, a file or a folder with only such values under it (`clips/[[postId]]/[[mediaIndex]].bloom` is `/clips`, `/clips/42`, `/clips/42/1`).
 //! - `_layout.bloom` is the view around every screen of its folder (its `let content: View`); `+not-found.bloom` is any address no other
 //!   route names (`/*path`, tried last). `X.web.bloom` and its siblings are the same route on one platform.
 //! - `_tabs.bloom` is a layout that stays: its folder's screens are its tabs (each case gets `@tab` with the folder's address), drawn in one
@@ -11,6 +12,8 @@
 //!   its folder's address values (`let username: String` in `@[username]/`).
 //! - A route file declares one non-`private` view, its screen. The case is the screen's name without `Screen`, first letter lowercased; its
 //!   values are the screen's stored properties without a default, in order. A screen that only draws `Redirect(to: "/")` is a redirect.
+//!   `@reuse struct WatchScreen: View` gives its case `@reuse`: the screen stays for every address of the route (another one pushed is a new
+//!   entry drawn by the same screen, whose values change in place).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -53,7 +56,8 @@ enum Seg {
     },
     /// `[...rest]`: the rest of the path.
     Rest(String),
-    /// `[[tab]]`: a value the address may leave off, its last segment (`/@:username/:tab` is `/@ada` and `/@ada/media`).
+    /// `[[tab]]`: a value the address may leave off (`/@:username/:tab` is `/@ada` and `/@ada/media`): a file, or a folder whose routes
+    /// leave off only such values after it (`clips/[[postId]]/[[mediaIndex]].bloom` is `/clips`, `/clips/42` and `/clips/42/1`).
     Optional {
         prefix: String,
         name: String,
@@ -73,8 +77,8 @@ impl Seg {
     fn key(&self) -> String {
         match self {
             Seg::Literal(text) => text.clone(),
-            Seg::Value { prefix, .. } => format!("{prefix}:"),
-            Seg::Optional { prefix, .. } => format!("{prefix}:?"),
+            // A value the address may leave off is a value where it is there (`shapes`).
+            Seg::Value { prefix, .. } | Seg::Optional { prefix, .. } => format!("{prefix}:"),
             Seg::Rest(_) => "*".into(),
         }
     }
@@ -139,6 +143,8 @@ struct Declared {
     content: bool,
     /// `Redirect(to: "/")` alone: where it sends.
     redirect: Option<String>,
+    /// `@reuse struct WatchScreen: View`: its screen stays for every address of the route (the case's `@reuse`).
+    reuse: bool,
 }
 
 fn declared(file: &Path) -> Result<Declared, Problem> {
@@ -154,7 +160,7 @@ fn declared(file: &Path) -> Result<Declared, Problem> {
             _ => None,
         })
         .collect();
-    let [(_, view)] = views.as_slice() else {
+    let [(item, view)] = views.as_slice() else {
         return Err(problem(
             "B0850",
             file,
@@ -211,7 +217,8 @@ fn declared(file: &Path) -> Result<Declared, Problem> {
         },
         _ => None,
     };
-    Ok(Declared { name: view.name.name.clone(), values, content, redirect })
+    let reuse = item.modifiers.attrs.iter().any(|a| a.name.name == "reuse");
+    Ok(Declared { name: view.name.name.clone(), values, content, redirect, reuse })
 }
 
 /// One route file (with its platform alternatives).
@@ -413,12 +420,25 @@ fn walk(
                 }
             }
         }
-        if here.iter().rev().skip(1).any(|s| matches!(s, Seg::Rest(_) | Seg::Optional { .. })) {
+        if here.iter().rev().skip(1).any(|s| matches!(s, Seg::Rest(_))) {
             problems.push(problem(
                 "B0850",
                 file,
                 "a catch-all is the address's last segment",
                 "put no file or folder under a `[...rest]` folder",
+            ));
+            continue;
+        }
+        // A value the address may leave off (`[[postId]]/`) has only such values after it: the address leaves them off from its end
+        // (`/clips`, `/clips/42`, `/clips/42/1` for `clips/[[postId]]/[[mediaIndex]].bloom`).
+        if let Some(at) = here.iter().position(|s| matches!(s, Seg::Optional { .. }))
+            && here[at..].iter().any(|s| !matches!(s, Seg::Optional { .. }))
+        {
+            problems.push(problem(
+                "B0850",
+                file,
+                "a value the address may leave off has only such values after it",
+                "under a `[[name]]` folder put `index.bloom` or `[[other]].bloom`, never a literal or a `[name]`",
             ));
             continue;
         }
@@ -460,6 +480,14 @@ fn walk(
     }
 }
 
+/// The addresses a route's segments name, as keys (the values' names aside): one, and one more for each value at its end that the address may leave
+/// off (`clips/[[postId]]` is `/clips` and `/clips/:`).
+fn shapes(segments: &[Seg]) -> Vec<Vec<String>> {
+    let full: Vec<String> = segments.iter().map(Seg::key).collect();
+    let optional = segments.iter().rev().take_while(|s| matches!(s, Seg::Optional { .. })).count();
+    (0..=optional).map(|left| full[..full.len() - left].to_vec()).collect()
+}
+
 /// `PostScreen` is `post`, `P` is `p`.
 fn case_name(screen: &str) -> String {
     let base = screen.strip_suffix("Screen").filter(|b| !b.is_empty()).unwrap_or(screen);
@@ -493,11 +521,12 @@ pub fn generate_parts(dir: &Path, shown: &str, app_root: bool) -> Result<Parts, 
     let mut problems = Vec::new();
     let mut state = Walk { app_root, root_view: None, tabs: Vec::new() };
     walk(dir, &[], &[], None, &mut routes, &mut problems, &mut state);
-    // Each address once, each case once.
+    // Each address once (a route with values it may leave off is each of its addresses), each case once.
     for (i, route) in routes.iter().enumerate() {
-        let key: Vec<String> = route.segments.iter().map(Seg::key).collect();
-        if let Some(other) =
-            routes[..i].iter().find(|o| o.segments.iter().map(Seg::key).collect::<Vec<_>>() == key)
+        let mine = shapes(&route.segments);
+        if let Some((other, key)) = routes[..i]
+            .iter()
+            .find_map(|o| shapes(&o.segments).into_iter().find(|k| mine.contains(k)).map(|k| (o, k)))
         {
             problems.push(problem(
                 "B0851",
@@ -641,6 +670,9 @@ fn emit(routes: &[&Route], tabs: &[Tabs], dir: &Path, shown: &str, app_root: boo
         }
         let labels: Vec<String> = values.iter().map(|(l, t)| format!("{l}: {t}")).collect();
         let payload = if labels.is_empty() { String::new() } else { format!("({})", labels.join(", ")) };
+        if route.screen.reuse {
+            cases.push_str("  @reuse\n");
+        }
         cases.push_str(&format!("  case {}{payload}\n", route.case));
         let (pattern, view) = arm(route);
         match route.tabs {

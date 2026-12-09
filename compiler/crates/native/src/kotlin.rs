@@ -3034,8 +3034,7 @@ impl<'a> Emitter<'a> {
             let class = case_class(&v.name.name);
             // `Routable`: the case's path, its name then its values (`/post/42`), as the router's
             // table writes it (`navigation.rs`), or its `@route` pattern (`/@:handle`: a literal prefix and a value).
-            // An Optional last value that is `none` is left off the path (`/search`).
-            let optional_last = v.payload.last().is_some_and(|p| matches!(p.ty.kind, TypeKind::Optional(_)));
+            // The Optional values at the end that are `none` are left off the path (`/search`, `/clips` for `/clips/:postId/:mediaIndex`).
             let route = |me: &mut Self, fields: &[String]| {
                 let (pattern, _) = me.route_pattern(v);
                 let labels: Vec<String> = v
@@ -3043,8 +3042,21 @@ impl<'a> Emitter<'a> {
                     .iter()
                     .map(|p| p.name.as_ref().map(|n| n.name.clone()).unwrap_or_default())
                     .collect();
+                let optional_at = |seg: &bloom_lang::route::Segment| {
+                    !seg.rest
+                        && seg.param.as_ref().is_some_and(|param| {
+                            labels
+                                .iter()
+                                .position(|l| l == param)
+                                .is_some_and(|at| matches!(v.payload[at].ty.kind, TypeKind::Optional(_)))
+                        })
+                };
+                let tail_start = pattern.segments.len()
+                    - pattern.segments.iter().rev().take_while(|s| optional_at(s)).count();
                 let mut segments = Vec::new();
                 let mut tail = String::new();
+                // Two Optional values or more at the end: each written while it or one after it holds a value.
+                let mut absent = Vec::new();
                 for (i, seg) in pattern.segments.iter().enumerate() {
                     match &seg.param {
                         None => segments.push(format!("{:?}", seg.prefix)),
@@ -3053,16 +3065,20 @@ impl<'a> Emitter<'a> {
                             let field = &fields[at];
                             let payload = &v.payload[at];
                             let prefix = seg.prefix.replace('$', "\\$");
-                            let optional =
-                                optional_last && at + 1 == fields.len() && i + 1 == pattern.segments.len();
+                            let optional = i >= tail_start;
                             if seg.rest {
                                 // A catch-all: the rest of the path is the list's segments.
                                 tail = format!(" + {field}");
-                            } else if optional {
+                            } else if optional && tail_start + 1 == pattern.segments.len() {
                                 tail = format!(
                                     " + listOfNotNull({field}?.let {{ \"{prefix}${{{}}}\" }})",
                                     me.segment_text("it", &payload.ty)
                                 );
+                            } else if optional {
+                                absent.push(format!(
+                                    "{field}?.let {{ \"{prefix}${{{}}}\" }}",
+                                    me.segment_text("it", &payload.ty)
+                                ));
                             } else {
                                 segments.push(format!(
                                     "\"{prefix}${{{}}}\"",
@@ -3071,6 +3087,12 @@ impl<'a> Emitter<'a> {
                             }
                         }
                     }
+                }
+                if !absent.is_empty() {
+                    tail = format!(
+                        " + listOf<String?>({}).dropLastWhile {{ it == null }}.map {{ it.orEmpty() }}",
+                        absent.join(", ")
+                    );
                 }
                 // A catch-all alone (`/[...path]`) leaves Kotlin no element to infer the list's type from.
                 let typed = if segments.is_empty() { "<String>" } else { "" };
@@ -3097,7 +3119,10 @@ impl<'a> Emitter<'a> {
                     }
                     format!("; override val routeTabOf: String? get() = \"{address}\"")
                 });
-                format!(" {{ override val routeSegments: List<String> get() = {list}{tab} }}")
+                // `@reuse`: the navigator keeps the screen in front while the stack pushes another address of its case.
+                let reuse =
+                    if v.reuse.is_some() { "; override val routeReuses: Boolean get() = true" } else { "" };
+                format!(" {{ override val routeSegments: List<String> get() = {list}{tab}{reuse} }}")
             };
             let routable = self.routable(name);
             if v.payload.is_empty() {
@@ -3233,15 +3258,29 @@ impl<'a> Emitter<'a> {
                 .enumerate()
                 .map(|(i, p)| p.name.as_ref().map(|n| n.name.clone()).unwrap_or(format!("_{i}")))
                 .collect();
-            // Only the last value of the path may be absent from it, and only when it is Optional.
-            let optional_last = v.payload.last().is_some_and(|p| matches!(p.ty.kind, TypeKind::Optional(_)))
-                && labels.last().is_some_and(|l| pattern.params().contains(&l.as_str()));
+            // The Optional values at the end of the path (whole segments) may be absent from it, the last first (`/clips/:postId/:mediaIndex` is
+            // `/clips`, `/clips/42` and `/clips/42/1`): the path is at least as long as the segments before them.
+            let optional_label = |label: &str| {
+                labels
+                    .iter()
+                    .position(|l| l == label)
+                    .is_some_and(|i| matches!(v.payload[i].ty.kind, TypeKind::Optional(_)))
+            };
+            let tail = pattern
+                .segments
+                .iter()
+                .rev()
+                .take_while(|seg| {
+                    !seg.rest && seg.prefix.is_empty() && seg.param.as_deref().is_some_and(optional_label)
+                })
+                .count();
+            let tail_start = pattern.segments.len() - tail;
             // The segment each value comes from, and what makes the segment match.
             let mut conds = Vec::new();
             let mut values: Vec<Option<String>> = vec![None; n];
             let mut convertible = true;
-            let optional_at = if optional_last { Some(n - 1) } else { None };
-            let mut absent_ok = false;
+            // The values that may be absent, by the segment each comes from.
+            let mut absent: Vec<Option<usize>> = vec![None; n];
             for (i, seg) in pattern.segments.iter().enumerate() {
                 let at = format!("segments[{i}]");
                 match &seg.param {
@@ -3256,7 +3295,9 @@ impl<'a> Emitter<'a> {
                             values[index] = Some(format!("segments.drop({i})"));
                             continue;
                         }
-                        let optional = optional_at == Some(index) && i + 1 == pattern.segments.len();
+                        if i >= tail_start {
+                            absent[index] = Some(i);
+                        }
                         let prefix = seg.prefix.replace('$', "\\$");
                         let raw = if seg.prefix.is_empty() {
                             at.clone()
@@ -3264,15 +3305,10 @@ impl<'a> Emitter<'a> {
                             format!("{at}.substring({})", seg.prefix.len())
                         };
                         if !seg.prefix.is_empty() {
-                            let guard = format!(
+                            conds.push(format!(
                                 "{at}.startsWith(\"{prefix}\") && {at}.length > {}",
                                 seg.prefix.len()
-                            );
-                            if optional {
-                                absent_ok = true;
-                            } else {
-                                conds.push(guard);
-                            }
+                            ));
                         }
                         let ty = self.ty(&v.payload[index].ty);
                         let base = ty.trim_end_matches('?').to_string();
@@ -3292,9 +3328,6 @@ impl<'a> Emitter<'a> {
                         match conversion {
                             Some(c) => values[index] = Some(c),
                             None => convertible = false,
-                        }
-                        if optional {
-                            absent_ok = true;
                         }
                     }
                 }
@@ -3338,38 +3371,38 @@ impl<'a> Emitter<'a> {
             let full = pattern.segments.len();
             let size = if pattern.rest().is_some() {
                 format!("segments.size >= {full}")
-            } else if absent_ok
-                || (optional_last && pattern.segments.last().is_some_and(|s| s.prefix.is_empty()))
-            {
-                format!("(segments.size == {} || segments.size == {})", full - 1, full)
+            } else if tail_start < full {
+                let sizes: Vec<String> =
+                    (tail_start..=full).map(|n| format!("segments.size == {n}")).collect();
+                format!("({})", sizes.join(" || "))
             } else {
                 format!("segments.size == {full}")
             };
-            // With the optional segment left off, the conditions on it do not apply.
-            let optional_seg = (absent_ok || optional_last).then(|| full - 1);
+            // With an optional segment left off, the conditions on it do not apply.
             let conds: Vec<String> = conds
                 .into_iter()
-                .map(|c| match optional_seg {
-                    Some(last) if c.contains(&format!("segments[{last}]")) => {
-                        format!("(segments.size == {last} || {c})")
+                .map(|c| match (tail_start..full).find(|at| c.contains(&format!("segments[{at}]"))) {
+                    Some(at) => {
+                        let shorter: Vec<String> =
+                            (tail_start..=at).map(|n| format!("segments.size == {n}")).collect();
+                        format!("({} || {c})", shorter.join(" || "))
                     }
-                    _ => c,
+                    None => c,
                 })
                 .collect();
             let cond = std::iter::once(size).chain(conds).collect::<Vec<_>>().join(" && ");
             let _ = writeln!(out, "      run {{\n        if ({cond}) {{");
-            let optional_index = optional_at;
             for (i, value) in values.iter().enumerate() {
                 let mut value = value.clone().unwrap_or_default();
-                if optional_index == Some(i) {
+                if let Some(at) = absent[i] {
                     // Absent: `null` (the segment is not there to read).
-                    value = format!("if (segments.size < {full}) null else {value}");
+                    value = format!("if (segments.size < {}) null else {value}", at + 1);
                 }
                 let _ = writeln!(out, "          val v{i} = {value}");
             }
             // A value that did not convert (`"abc".toLongOrNull()`) is no match: the next case is tried.
             let required: Vec<String> = (0..n)
-                .filter(|i| optional_index != Some(*i) && !query_none[*i])
+                .filter(|i| absent[*i].is_none() && !query_none[*i])
                 .map(|i| format!("v{i} != null"))
                 .collect();
             let guard =

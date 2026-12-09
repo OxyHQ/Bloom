@@ -2,8 +2,9 @@
 //!
 //! Without it a case's path is its name in kebab-case then its values (`case post(id: String)` is `/post/42`). With it the path is the
 //! pattern: segments between `/`, each a literal (`details`), a parameter (`:id`) or a literal prefix and a parameter (`@:handle`, so
-//! `/@pepe` is `gemie(handle: "pepe")`). A parameter names one of the case's labels; every label is in the pattern, except an Optional last
-//! one, which a path may leave off. A parameter is a whole segment or the end of one: `:` is a parameter only after the prefix.
+//! `/@pepe` is `gemie(handle: "pepe")`). A parameter names one of the case's labels. The Optional values at the end of the pattern (whole
+//! segments) may be left off a path, the last first: `/clips/:postId/:mediaIndex` over two Optionals is `/clips`, `/clips/42` and `/clips/42/1`.
+//! A parameter is a whole segment or the end of one: `:` is a parameter only after the prefix.
 //!
 //! A label the path does not name is the address's query: `@route("/feeds/view")` over `case feedView(descriptor: String)` is
 //! `/feeds/view?descriptor=trending` (the shape Mention's Deck feeds have). An Optional one may be left off; any other is required, so the
@@ -130,16 +131,19 @@ impl Pattern {
                 return Err(format!("`:{name}` is in the path twice"));
             }
         }
-        // An Optional value left off takes its whole segment with it: a literal prefix would be left standing (`/@` for `/@:handle`).
-        if let Some(last) = self.segments.last()
-            && let Some(name) = &last.param
-            && !last.prefix.is_empty()
-            && labels.iter().any(|(l, optional)| l == name && *optional)
-        {
-            return Err(format!(
-                "`:{name}` is Optional, so a prefix before it (`{}`) would be left standing when it is none",
-                last.prefix
-            ));
+        // The Optional values at the end may be left off, the last first; one left off takes its whole segment with it: a literal prefix would be
+        // left standing (`/@` for `/@:handle`).
+        for segment in self.segments.iter().rev() {
+            let Some(name) = &segment.param else { break };
+            if segment.rest || !labels.iter().any(|(l, optional)| l == name && *optional) {
+                break;
+            }
+            if !segment.prefix.is_empty() {
+                return Err(format!(
+                    "`:{name}` is Optional, so a prefix before it (`{}`) would be left standing when it is none",
+                    segment.prefix
+                ));
+            }
         }
         Ok(())
     }
@@ -193,6 +197,15 @@ mod tests {
         // An Optional value with a prefix would leave the prefix behind.
         assert!(p.check(&[("handle".into(), true)]).is_err());
         assert!(parse("/search/:q").unwrap().check(&[("q".into(), true)]).is_ok());
+        // Several Optional values at the end are left off from the last one; each is a whole segment.
+        let clips = parse("/clips/:postId/:mediaIndex").unwrap();
+        assert!(clips.check(&[("postId".into(), true), ("mediaIndex".into(), true)]).is_ok());
+        assert!(
+            parse("/clips/p:postId/:mediaIndex")
+                .unwrap()
+                .check(&[("postId".into(), true), ("mediaIndex".into(), true)])
+                .is_err()
+        );
         assert!(parse("/feeds/view").unwrap().check(&[("descriptor".into(), false)]).is_ok());
     }
 }

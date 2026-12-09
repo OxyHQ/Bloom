@@ -721,7 +721,7 @@ impl<'a> Formatter<'a> {
             &entries,
             |(span, _)| *span,
             |this, (_, entry)| match entry {
-                // `@route("/@:handle")`, `@redirect("/")` and `@tab("/@:handle")` each on its own line above the case, as written.
+                // `@route("/@:handle")`, `@redirect("/")`, `@tab("/@:handle")` and `@reuse` each on its own line above the case, as written.
                 Ok(v) => {
                     let mut parts = Vec::new();
                     for (name, written) in [("route", &v.route), ("redirect", &v.redirect), ("tab", &v.tab)] {
@@ -733,6 +733,9 @@ impl<'a> Formatter<'a> {
                                 hardline(),
                             ]);
                         }
+                    }
+                    if v.reuse.is_some() {
+                        parts.extend([text("@reuse"), hardline()]);
                     }
                     parts.extend([text(case), this.variant(v)]);
                     concat(parts)

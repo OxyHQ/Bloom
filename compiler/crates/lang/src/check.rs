@@ -3114,6 +3114,20 @@ impl<'o> Checker<'o> {
             if let Some(written) = &variant.tab {
                 self.check_tab(e, routable, variant, written);
             }
+            if let Some(span) = variant.reuse
+                && !routable
+            {
+                self.report(
+                    Diagnostic::error(
+                        "B0106",
+                        span,
+                        format!("`@reuse` is for a case of a `Routable` enum, and `{}` is not", e.name.name),
+                    )
+                    .label("this enum is not `Routable`")
+                    .help("write `@reuse` above a case of the app's routes: its screen stays for every address of the case")
+                    .spec("45-enums-option-and-result"),
+                );
+            }
             let Some(written) = &variant.route else { continue };
             let report = |me: &mut Self, message: String, label: &str| {
                 me.report(

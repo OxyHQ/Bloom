@@ -715,7 +715,7 @@ impl<'s, 'i> Parser<'s, 'i> {
         let mut modifiers = Modifiers::default();
         loop {
             match self.tok().clone() {
-                Tok::P(P::At) if matches!(self.nth(1), Tok::Ident(n) if is_upper(n) || matches!(n.as_str(), "extern" | "jsOptions" | "jsNull" | "jsTag" | "jsClass" | "available" | "propertyWrapper" | "unknownCase" | "discriminator" | "rest")) =>
+                Tok::P(P::At) if matches!(self.nth(1), Tok::Ident(n) if is_upper(n) || matches!(n.as_str(), "extern" | "jsOptions" | "jsNull" | "jsTag" | "jsClass" | "available" | "propertyWrapper" | "unknownCase" | "discriminator" | "rest" | "reuse")) =>
                 {
                     let start = self.bump();
                     let name = self.ident("an attribute");
@@ -1934,14 +1934,27 @@ impl<'s, 'i> Parser<'s, 'i> {
                 }
                 let start = self.span();
                 // `@route("/@:handle")`: the path of the case that follows (a `Routable` enum's); `@redirect("/")`: where it sends;
-                // `@tab("/@:handle")`: the screen whose tab it is.
+                // `@tab("/@:handle")`: the screen whose tab it is; `@reuse`: its screen stays for every address of the case.
                 let mut route = None;
                 let mut redirect = None;
                 let mut tab = None;
-                while matches!(self.tok(), Tok::P(P::At))
-                    && matches!(self.nth(1), Tok::Ident(n) if n == "route" || n == "redirect" || n == "tab")
-                    && matches!(self.nth(2), Tok::P(P::LParen))
-                {
+                let mut reuse = None;
+                loop {
+                    if matches!(self.tok(), Tok::P(P::At))
+                        && matches!(self.nth(1), Tok::Ident(n) if n == "reuse")
+                    {
+                        let at = self.bump();
+                        let word = self.bump();
+                        reuse = Some(at.to(word));
+                        self.skip_newlines();
+                        continue;
+                    }
+                    if !(matches!(self.tok(), Tok::P(P::At))
+                        && matches!(self.nth(1), Tok::Ident(n) if n == "route" || n == "redirect" || n == "tab")
+                        && matches!(self.nth(2), Tok::P(P::LParen)))
+                    {
+                        break;
+                    }
                     self.bump();
                     let attribute = self.ident("an attribute");
                     self.in_attribute = true;
@@ -2008,6 +2021,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                     route,
                     redirect,
                     tab,
+                    reuse,
                     span: start.to(Span::new(self.prev_end(), self.prev_end())),
                 });
                 if !self.eat(P::Comma) {

@@ -1672,6 +1672,34 @@ impl Emitter<'_> {
         Self::dom_thunk(prelude, value)
     }
 
+    /// The arm of a reactive `switch` whose pattern binds values (`case let .watch(id, index)`): `const $t = $unwrapped(() => holds ? subject :
+    /// undefined)`, and each name it binds reads its member of `$t()`, a getter. What the arm draws from `id` follows the subject while the arm
+    /// stays drawn (the same case with other values: a screen's route at another address of its case), and the arm is drawn again only when the case
+    /// changes, as `if let` does; once the case is another, what still runs in the arm (a cleanup, a task's cancellation) reads the values it had.
+    fn dom_held_arm(&mut self, pattern: &Pattern, holds: &str, subject: &str, stmts: &[Stmt]) -> Frag {
+        self.conditional += 1;
+        self.bufs.push(Vec::new());
+        let unwrapped = self.dom_import("$unwrapped");
+        let held = self.temp();
+        self.push_stmt(Frag::of(format!(
+            "const {held} = {unwrapped}(() => ({holds}) ? {subject} : undefined);"
+        )));
+        // The names alias their members of the held value (the tests this gives are the subject's, already made).
+        let _ = self.pattern_test(pattern, &format!("{held}()"));
+        for local in self.pattern_locals(pattern) {
+            self.dom.as_mut().expect("the view").getters.insert(local);
+        }
+        let children = self.dom_children(stmts);
+        let prelude = self.bufs.pop().expect("the arm");
+        self.conditional -= 1;
+        let value = match children.len() {
+            0 => Frag::of("null"),
+            1 => children.into_iter().next().expect("one"),
+            _ => Frag::join(children, ", ").wrap("[", "]"),
+        };
+        Self::dom_thunk(prelude, value)
+    }
+
     /// One child: a node, a view, or a branch.
     pub(super) fn dom_child(&mut self, expr: &Expr) -> Frag {
         match &expr.kind {
@@ -1749,6 +1777,13 @@ impl Emitter<'_> {
                 let mut arms = Vec::new();
                 for arm in &m.arms {
                     let mut test = self.pattern_test(&arm.pattern, &subject);
+                    // A reactive subject's arm reads what its pattern binds through the subject while the arm holds (`held`).
+                    let held = (reactive && !self.pattern_locals(&arm.pattern).is_empty()).then(|| {
+                        (
+                            if test.is_empty() { "true".to_string() } else { test.join(" && ") },
+                            subject.clone(),
+                        )
+                    });
                     if let Some(guard) = &arm.guard {
                         test.push(self.operand(guard).text);
                     }
@@ -1757,12 +1792,13 @@ impl Emitter<'_> {
                     } else {
                         test.join(" && ")
                     }));
-                    let body = match &arm.body {
-                        ArmBody::Expr(e) => self.dom_branch(std::slice::from_ref(&Stmt {
-                            kind: StmtKind::Expr(e.clone()),
-                            span: e.span,
-                        })),
-                        ArmBody::Block(b) => self.dom_branch(&b.stmts),
+                    let stmts = match &arm.body {
+                        ArmBody::Expr(e) => vec![Stmt { kind: StmtKind::Expr(e.clone()), span: e.span }],
+                        ArmBody::Block(b) => b.stmts.clone(),
+                    };
+                    let body = match held {
+                        Some((holds, subject)) => self.dom_held_arm(&arm.pattern, &holds, &subject, &stmts),
+                        None => self.dom_branch(&stmts),
                     };
                     arms.push(body);
                 }

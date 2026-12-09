@@ -104,8 +104,9 @@ const $view = VStack($switch(() => (($t9() != null)) ? 0 : 1, [() => {
 const shown = $derive(() => $t9$().toUpperCase());
 return Text($r(() => shown()));
 }]), $switch(() => (props.load.kind === "idle") ? 0 : (props.load.kind === "ready") ? 1 : 2, [() => Text("Idle"), () => {
-const line = `${(props.load as Extract<Load, { kind: "ready" }>).count} items`;
-return Text(line);
+const $t10 = $unwrapped(() => (props.load.kind === "ready") ? props.load : undefined);
+const line = $derive(() => `${($t10() as Extract<Load, { kind: "ready" }>).count} items`);
+return Text($r(() => line()));
 }]));
 return $view;
 }
