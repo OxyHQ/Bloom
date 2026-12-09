@@ -2185,6 +2185,9 @@ html.bl-root-chat > body {
   min-height: 0;
   min-width: 0;
   position: relative;
+  /* The page is ONE layer, shut, open and while it slides: its chrome (the sticky toolbar, the bars, a button over the content) is ordered inside it, never
+     against the sidebar or the scrim beside it. */
+  isolation: isolate;
   background: var(--bl-chat-pane-fill);
   overflow: clip;
   transition:
@@ -6789,7 +6792,9 @@ html:not(.bl-bounded, #root.bl-bounded) .bl-chat-shell {
   overflow: visible;
   overflow-x: clip;
 }
-/* The pane is the card (`card-frame.ts`, `.bl-card-pinned`); the navigation column beside it holds the window's height while the page scrolls. */
+/* The pane is the card (`card-frame.ts`, `.bl-card-pinned`); the navigation column beside it holds the window's height while the page scrolls. Neither takes a
+   z-index: the sidebar is under the page by their order, as in a bounded window, so while the drawer opens and closes the page (its toolbar, its bars) slides
+   over the sidebar and nothing of the sidebar is drawn on the page (a sidebar raised over it put its Home pill and its New Post over the page mid-slide). */
 html:not(.bl-bounded, #root.bl-bounded) .bl-chat-shell > .bl-chat-nav {
   position: sticky;
   inset-block-start: 0;
@@ -6797,11 +6802,9 @@ html:not(.bl-bounded, #root.bl-bounded) .bl-chat-shell > .bl-chat-nav {
   block-size: 100vh;
   /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
   block-size: 100dvh;
-  z-index: 3;
 }
 html:not(.bl-bounded, #root.bl-bounded) .bl-chat-shell > .bl-chat-pane {
   position: relative;
-  z-index: 1;
   /* `clip` is not a scroller: the sticky bars stick to the window, and what spills past the panel (a glow, the composer's foot) adds no scroll. */
   overflow: clip;
 }

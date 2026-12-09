@@ -1244,6 +1244,17 @@ for (const [w, h] of [
       sliding.page.x > 0,
     JSON.stringify(sliding),
   );
+  // the page is over the sidebar while it slides: where the two overlap, what is hit (and drawn) is the page, its toolbar and its bars, never the sidebar
+  const overlap = await p.evaluate(
+    ([x, y]) =>
+      document.elementFromPoint(x, y)?.closest('.bl-chat-pane, .bl-chat-nav')?.className ?? '',
+    [sliding.page.x + 8, 400],
+  );
+  check(
+    'while it slides, the page is over the sidebar where they overlap',
+    overlap.includes('bl-chat-pane'),
+    overlap,
+  );
   await p.waitForTimeout(400);
   const shut = await geo();
   check(

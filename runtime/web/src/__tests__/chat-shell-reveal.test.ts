@@ -306,6 +306,28 @@ describe('the rules that draw the reveal (nodes.css, and the tables the compiler
     expect(shield).toContain('inset-inline-start: var(--bl-chat-nav-width);');
   });
 
+  it('keeps the page and its chrome over the sidebar in every host, shut, open and while it slides: their order decides, never a z-index', () => {
+    // The page is one layer: its sticky toolbar, its bars and its buttons are ordered inside it, never against the sidebar or the scrim.
+    expect(declared('.bl-chat-pane')).toContain('isolation: isolate;');
+    // No rule, in any host (the document, a bounded window) and at any width, raises the sidebar or the page: the sidebar comes first, so the page is
+    // over it as it slides (the document's sidebar at z-index 3 drew its Home pill and its New Post over the page mid-slide, on Mention and Gemies).
+    const subject = (selector: string, name: string) =>
+      selector.split(',').some((part) => part.trim().endsWith(name));
+    const raised = all.filter(
+      (r) =>
+        (subject(r.selector, '.bl-chat-nav') || subject(r.selector, '.bl-chat-pane')) &&
+        /(^|[;\s])z-index:/.test(r.body),
+    );
+    expect(raised.map((r) => `${r.media} ${r.selector}`)).toEqual([]);
+    // the same in the stylesheet the compiler ships
+    const shipped = [...generated.matchAll(/([^{}]*\.bl-chat-(?:nav|pane))\{([^}]*)\}/g)].filter(
+      ([, , body]) => /(^|;)z-index:/.test(body!),
+    );
+    expect(shipped.map(([, selector]) => selector)).toEqual([]);
+    // and the order that decides: the sidebar, the page over it, the scrim over the page
+    expect(chatShell).toContain('shell.append(navigation, pane, shield);');
+  });
+
   it('is a clipped box, so nothing scrolls under the scrim', () => {
     const shell = declared('.bl-chat-shell');
     expect(shell).toContain('display: grid;');
