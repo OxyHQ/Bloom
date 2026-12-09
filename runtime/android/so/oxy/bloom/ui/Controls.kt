@@ -441,7 +441,7 @@ fun TextEditor(
   val isInvalid = invalid || LocalFieldControl.current?.invalid == true
   val palette = fieldPalette()
   val requester = remember { androidx.compose.ui.focus.FocusRequester() }
-  if (autoFocus) LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
+  AutoFocusOnce(autoFocus, requester)
   var hasFocus by remember { mutableStateOf(false) }
   val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
   val wanted = focused?.get()

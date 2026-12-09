@@ -690,7 +690,7 @@ internal fun FieldInput(
   // put the caret; a focus from code (`.autoFocus`, the ✕) selects nothing.
   var pressed by remember { mutableStateOf(false) }
 
-  if (autoFocus) LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
+  AutoFocusOnce(autoFocus, requester)
   val wanted = focused?.get()
   LaunchedEffect(wanted) {
     if (wanted == true && !hasFocus) runCatching { requester.requestFocus() }
@@ -1061,7 +1061,7 @@ fun InputOtp(
   val value = cleanOtp(code.get(), characters, n)
   var hasFocus by remember { mutableStateOf(false) }
   val requester = remember { FocusRequester() }
-  if (autoFocus) LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
+  AutoFocusOnce(autoFocus, requester)
   val shape = RoundedCornerShape(FIELD_RADIUS)
   val digit = inputStyle(Font.title3Medium, if (isDisabled) p.faintForeground else if (isInvalid) p.errorText else p.foreground)
     .copy(fontFamily = BloomMonoFont.family(), fontFeatureSettings = "tnum", textAlign = TextAlign.Center)
@@ -1332,5 +1332,22 @@ object BloomMonoFont {
       androidx.compose.ui.text.font.FontFamily.Monospace
     }
     return family.also { loaded = it }
+  }
+}
+
+/**
+ * `.autoFocus()`: the field takes the focus once, when its screen first shows it. Kept with the screen's saved state, so a field that leaves the
+ * composition and comes back (a list's first row scrolled away and back, a toolbar drawn again) does not ask again and the keyboard stays as the
+ * person left it.
+ */
+@Composable
+internal fun AutoFocusOnce(autoFocus: Boolean, requester: androidx.compose.ui.focus.FocusRequester) {
+  if (!autoFocus) return
+  var done by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+  if (!done) {
+    LaunchedEffect(Unit) {
+      runCatching { requester.requestFocus() }
+      done = true
+    }
   }
 }

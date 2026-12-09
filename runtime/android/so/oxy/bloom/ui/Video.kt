@@ -642,14 +642,17 @@ internal fun VideoPicture(slot: VideoSlot, modifier: Modifier = Modifier) {
 
 /**
  * The box of a video with no height of its own (a column that scrolls, a height that is only a cap): the media's shape once
- * its size is known ([VideoSlot.ratio]). A frame that fixes the height, or `.aspectRatio`, wins.
+ * its size is known ([VideoSlot.ratio]). Under a ceiling (`.frame(maxHeight:)`) it takes the media's own width there, the ceiling
+ * times its ratio and never wider than its parent, so a tall video is narrow rather than a full-width box with black bars (the DOM's).
+ * One pass, nothing measured and handed back. A frame that fixes the height, or `.aspectRatio`, wins.
  */
 private fun Modifier.videoShape(ratio: Float): Modifier = layout { measurable, c ->
   if (c.hasFixedHeight || !c.hasBoundedWidth || ratio <= 0f) {
     val p = measurable.measure(c)
     layout(p.width, p.height) { p.place(0, 0) }
   } else {
-    val w = c.maxWidth
+    val ceiling = if (c.hasBoundedHeight) (c.maxHeight * ratio).roundToInt() else c.maxWidth
+    val w = minOf(c.maxWidth, ceiling).coerceAtLeast(c.minWidth)
     val h = (w / ratio).roundToInt().coerceIn(c.minHeight, c.maxHeight)
     val p = measurable.measure(Constraints.fixed(w, h))
     layout(w, h) { p.place(0, 0) }
