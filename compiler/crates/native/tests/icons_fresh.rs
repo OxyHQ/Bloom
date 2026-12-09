@@ -259,7 +259,8 @@ fn the_settings_lists_glyphs_are_in_the_set() {
 #[test]
 fn every_glyph_of_the_set_is_on_android_by_every_name() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let icons = std::fs::read_to_string(root.join("../../../runtime/android/so/oxy/bloom/ui/Icons.kt")).expect("Icons.kt");
+    let icons = std::fs::read_to_string(root.join("../../../runtime/android/so/oxy/bloom/ui/Icons.kt"))
+        .expect("Icons.kt");
     let glyphs = std::fs::read_to_string(root.join("../../../runtime/web/src/glyphs.generated.ts"))
         .expect("glyphs.generated.ts");
     let lower_first = |s: &str| {
