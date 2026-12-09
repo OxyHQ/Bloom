@@ -1,8 +1,8 @@
-use std::path::Path;
+mod scratch;
 
 #[test]
 fn top_toolbar_keeps_conditional_leading_content_and_a_bound_search_slot() {
-    let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/top-toolbar-search");
+    let package = scratch::fixture("top-toolbar-search");
     let app = bloom_native::load(&package).unwrap_or_else(|e| panic!("{}", e[0].message));
     let (files, problems) = bloom_native::kotlin::emit_all(&app);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
@@ -21,7 +21,7 @@ fn top_toolbar_keeps_conditional_leading_content_and_a_bound_search_slot() {
 
 #[test]
 fn a_dynamic_bar_action_uses_the_public_fab_and_receives_the_branch_callback() {
-    let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("../lang/tests/fixtures/chrome/fab");
+    let package = scratch::fixture("../../lang/tests/fixtures/chrome/fab");
     let app = bloom_native::load(&package).unwrap_or_else(|e| panic!("{}", e[0].message));
     let (files, problems) = bloom_native::kotlin::emit_all(&app);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());

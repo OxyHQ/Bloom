@@ -8,7 +8,7 @@
  * can be skipped and differs per machine. It runs only what costs seconds and
  * needs no network or database.
  *
- *   git push                         git runs it (core.hooksPath = .githooks)
+ *   git push                         git runs it (core.hooksPath = scripts/git-hooks)
  *   bun scripts/pre-push.mjs --all   by hand, against origin/<default branch>
  *   OXY_SKIP_PRE_PUSH=1 git push     skip it, once
  *

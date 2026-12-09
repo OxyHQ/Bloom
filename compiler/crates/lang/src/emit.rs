@@ -234,9 +234,6 @@ struct Emitter<'a> {
     /// The names of the file's lowered functions (`Client$send$0$to`): a `@jsClass` member's
     /// is found among them (`Self::lowered_member`).
     own_fns: HashSet<String>,
-    /// The standard library's views that only React draws (`dom::REACT_STD_VIEWS`), by the name
-    /// this file imports them as: on the DOM renderer, a call of one is B0960.
-    react_std_views: HashSet<String>,
     /// Inside a function, closure or `Task` (code that runs when called, not while a view is built):
     /// a path a DOM view reads live is bound once there (`dom_live_path`).
     handler_depth: usize,
@@ -348,7 +345,6 @@ pub fn emit(file: &File, ck: &CheckResult, source: &str, filename: &str, options
         int_checked: None,
         guarded: HashSet::default(),
         opened_receiver: None,
-        react_std_views: dom::react_std_views(file),
         handler_depth: 0,
         own_fns: file
             .items

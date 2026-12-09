@@ -2,6 +2,8 @@
 //! circle button's radius follows the box it is given (a capsule, not half of the rung's height), so a frame on it stays a circle. A menu's trigger
 //! is that same button (`tests/circle-buttons`, `circle-buttons-device.mjs`).
 
+mod scratch;
+
 fn runtime(file: &str) -> String {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../runtime/android/so/oxy/bloom/ui")
@@ -30,7 +32,7 @@ fn a_glass_circle_is_a_capsule_of_its_box() {
 
 #[test]
 fn the_programs_xl_buttons_and_menu_triggers_name_the_rung() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/circle-buttons");
+    let root = scratch::fixture("circle-buttons");
     let app = bloom_native::load(&root).unwrap_or_else(|problems| panic!("{}", problems[0].message));
     let (files, problems) = bloom_native::kotlin::emit_all(&app);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
@@ -53,7 +55,7 @@ fn an_icon_that_names_its_size_keeps_it_in_a_button() {
         "its own, else the control's, else sm"
     );
     assert!(views.contains("ControlSize.xl -> 24.dp"), "the xl glyph");
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/circle-buttons");
+    let root = scratch::fixture("circle-buttons");
     let app = bloom_native::load(&root).unwrap_or_else(|problems| panic!("{}", problems[0].message));
     let (files, problems) = bloom_native::kotlin::emit_all(&app);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
@@ -66,7 +68,7 @@ fn an_icon_that_names_its_size_keeps_it_in_a_button() {
 /// the text one. `.iconOnly()` says it for any other content, and is passed once.
 #[test]
 fn a_button_over_a_view_that_is_one_icon_is_icon_only() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/circle-buttons");
+    let root = scratch::fixture("circle-buttons");
     let app = bloom_native::load(&root).unwrap_or_else(|problems| panic!("{}", problems[0].message));
     let (files, problems) = bloom_native::kotlin::emit_all(&app);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());

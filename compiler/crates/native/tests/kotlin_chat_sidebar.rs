@@ -1,7 +1,9 @@
 //! A shell owns the two independent slots. Its input retains the binding to state in its parent.
+mod scratch;
+
 #[test]
 fn emits_mobile_chat_navigation_and_preserves_the_conversation_draft() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/chat-sidebar");
+    let root = scratch::fixture("chat-sidebar");
     let app = bloom_native::load(&root).unwrap_or_else(|problems| panic!("{}", problems[0].message));
     let (files, problems) = bloom_native::kotlin::emit_all(&app);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
@@ -20,7 +22,7 @@ fn emits_mobile_chat_navigation_and_preserves_the_conversation_draft() {
 /// as the `.navOpen` modifier.
 #[test]
 fn takes_the_open_state_as_an_option_of_the_shell() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/chat-sidebar-option");
+    let root = scratch::fixture("chat-sidebar-option");
     let app = bloom_native::load(&root).unwrap_or_else(|problems| panic!("{}", problems[0].message));
     let (files, problems) = bloom_native::kotlin::emit_all(&app);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
@@ -31,7 +33,7 @@ fn takes_the_open_state_as_an_option_of_the_shell() {
 /// `.menuStyle(.sheet)` asks for the bottom sheet by name, on a menu and on a select; without it both open anchored.
 #[test]
 fn a_menu_and_a_select_take_the_sheet_style_by_name() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/menu-style");
+    let root = scratch::fixture("menu-style");
     let app = bloom_native::load(&root).unwrap_or_else(|problems| panic!("{}", problems[0].message));
     let (files, problems) = bloom_native::kotlin::emit_all(&app);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
@@ -43,7 +45,7 @@ fn a_menu_and_a_select_take_the_sheet_style_by_name() {
 /// level one deep, and a menu that is not the glass draws them under the title.
 #[test]
 fn a_submenu_is_a_row_with_rows_of_its_own() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/menu-submenu");
+    let root = scratch::fixture("menu-submenu");
     let app = bloom_native::load(&root).unwrap_or_else(|problems| panic!("{}", problems[0].message));
     let (files, problems) = bloom_native::kotlin::emit_all(&app);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
@@ -55,7 +57,7 @@ fn a_submenu_is_a_row_with_rows_of_its_own() {
 /// `.tabBarStyle(.bare)` on a `NavigationStack(tabs:)` is the stack's own option: its bar is the bare one (no capsule, no labels).
 #[test]
 fn a_stack_takes_the_style_of_its_tab_bar() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/tab-bar-style");
+    let root = scratch::fixture("tab-bar-style");
     let app = bloom_native::load(&root).unwrap_or_else(|problems| panic!("{}", problems[0].message));
     let (files, problems) = bloom_native::kotlin::emit_all(&app);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
@@ -67,7 +69,7 @@ fn a_stack_takes_the_style_of_its_tab_bar() {
 /// tone), carried by the tab itself; a tab with none draws none.
 #[test]
 fn a_tab_carries_its_badge() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/tab-bar-style");
+    let root = scratch::fixture("tab-bar-style");
     let app = bloom_native::load(&root).unwrap_or_else(|problems| panic!("{}", problems[0].message));
     let (files, problems) = bloom_native::kotlin::emit_all(&app);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());

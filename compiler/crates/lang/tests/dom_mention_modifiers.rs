@@ -141,16 +141,13 @@ fn a_variant_under_a_width_is_drawn() {
     assert!(!out.code.contains("m$hidden(v)"), "{}", out.code);
 }
 
-/// A scheme or a state is not drawn: B0960 names it.
+/// A state is drawn too: the variant is the runtime's, under the state's name.
 #[test]
-fn a_variant_under_a_state_is_named_unsupported() {
+fn a_variant_under_a_state_is_drawn() {
     let source = view("Text(\"x\").when(.hovered) { v in v.opacity(.half) }");
     let out = build("when-state", &source);
-    assert!(
-        out.diagnostics.iter().any(|d| d.code == "B0960" && d.message.contains("hovered")),
-        "{:#?}",
-        out.diagnostics
-    );
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("\"hovered\", (v) => v.opacity(\"half\"))"), "{}", out.code);
 }
 
 /// `over: 0...120` is the record the runtime reads (`{ lowerBound, upperBound }`), and the values stay as written.

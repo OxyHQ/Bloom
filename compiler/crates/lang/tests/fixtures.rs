@@ -138,7 +138,7 @@ fn check_fixtures() {
 /// compiles one file against a real project (its `tsconfig.json` paths), printing
 /// the diagnostics, then writing the TS (`BLOOM_OUT`, default: stdout).
 #[test]
-#[ignore]
+#[ignore = "a tool: compiles the file BLOOM_FILE names against BLOOM_ROOT"]
 fn compile_one() {
     let file = std::env::var("BLOOM_FILE").expect("BLOOM_FILE");
     let root = std::env::var("BLOOM_ROOT").expect("BLOOM_ROOT");
@@ -166,7 +166,7 @@ fn compile_one() {
 /// the compile time of each emit fixture, cold (the first compile reads the TS
 /// declarations it imports) and warm (the median of 200, declarations cached).
 #[test]
-#[ignore]
+#[ignore = "a measurement: run in release with --nocapture"]
 fn timing() {
     for path in sources("emit") {
         let source = std::fs::read_to_string(&path).expect("the fixture");

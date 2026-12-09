@@ -2,6 +2,8 @@
 //! query at the same rung), and a variant's `v.hidden()` decides the one `.bloomHidden(…)` of the view, the last
 //! variant that holds deciding, as the variant overrides the chain before it.
 
+mod scratch;
+
 fn emit(source: &str) -> (String, Vec<String>) {
     // One directory per test: they run in threads of the same process.
     let name = std::thread::current().name().unwrap_or("test").replace("::", "-");
@@ -55,14 +57,20 @@ fn a_width_variant_changes_layout_too() {
 }
 
 /// BloomUI's `AppShell` (docs/adr/0008) is this one source on Android too: its sidebar and context are hidden below `lg`,
-/// its bar from it.
+/// its bar from it. It is read in its package (`ui/`, with the `Deck` and the `Sidebar` it draws), copied under `target/`.
 #[test]
 fn the_app_shell_emits_for_android() {
-    let shell = include_str!("../../../../ui/Sources/AppShell/AppShell.bloom");
-    let (text, problems) = emit(shell);
+    let ui = scratch::fixture("../../../../ui");
+    let program = bloom_native::load(&ui).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&program);
+    // The Deck's own nodes (`DeckHandle`, `DeckPanel`, `DeckRow`) are not on Android yet: nothing else may be missing.
+    let problems: Vec<String> =
+        problems.into_iter().map(|p| p.message).filter(|m| !m.contains("the `Deck")).collect();
     assert!(problems.is_empty(), "{problems:?}");
-    assert!(text.contains("Environment.windowWidthDp >= 1024"), "{text}");
-    assert!(text.contains(".bloomHidden("), "{text}");
+    let shell = files.iter().find(|f| f.text.contains("fun AppShell(")).map(|f| f.text.as_str());
+    let shell = shell.unwrap_or_else(|| panic!("no AppShell among {} files", files.len()));
+    assert!(shell.contains("Environment.windowWidthDp >= 1024"), "{shell}");
+    assert!(shell.contains(".bloomHidden("), "{shell}");
 }
 
 #[test]

@@ -1,8 +1,10 @@
 //! The nodes the Gemies native app found missing in the Kotlin backend (its `docs/native-migration.md`, gaps 63 to 67).
 //! `tests/host-nodes` is the app they are written in; scripts/host-nodes-device.mjs runs it on an emulator.
 
+mod scratch;
+
 fn emitted() -> String {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/host-nodes");
+    let root = scratch::fixture("host-nodes");
     let app = bloom_native::load(&root).unwrap_or_else(|problems| panic!("{}", problems[0].message));
     let (files, problems) = bloom_native::kotlin::emit_all(&app);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
@@ -42,7 +44,7 @@ fn a_context_menu_is_a_view_and_its_rows() {
 /// `.menuWidth(361)` is the glass panel's own width (Bloom's add menu is 361 wide), an option of `Menu`.
 #[test]
 fn a_menu_takes_the_width_of_its_panel() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/menu-composer");
+    let root = scratch::fixture("menu-composer");
     let app = bloom_native::load(&root).unwrap_or_else(|problems| panic!("{}", problems[0].message));
     let (files, problems) = bloom_native::kotlin::emit_all(&app);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());

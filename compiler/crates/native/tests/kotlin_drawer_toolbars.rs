@@ -1,8 +1,10 @@
 //! A drawer with a bar of its own at each end (`tests/drawer-toolbars`): the header is a view of the app's in a `content` top toolbar, the foot a view
 //! of the app's in `.bottomToolbar`, both fading the list behind them (`softToolbar`), and a root stack that holds a scroll of its own is the canvas.
 
+mod scratch;
+
 fn emit(root: &str) -> String {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(root);
+    let root = scratch::fixture(root.trim_start_matches("tests/"));
     let app = bloom_native::load(&root).unwrap_or_else(|problems| panic!("{}", problems[0].message));
     let (files, problems) = bloom_native::kotlin::emit_all(&app);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());

@@ -1,8 +1,8 @@
-use std::path::Path;
+mod scratch;
 
 #[test]
 fn generated_apple_app_owns_the_connection_notice_and_library_hosts_do_not() {
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/connection-app");
+    let fixture = scratch::fixture("connection-app");
     let program = bloom_native::load(&fixture).expect("load app");
     let out = bloom_native::emit(&program, bloom_native::Target::SwiftUI).expect("SwiftUI");
     let root = std::env::temp_dir().join(format!("bloom-apple-connection-{}", std::process::id()));

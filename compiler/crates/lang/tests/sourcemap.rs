@@ -30,7 +30,7 @@ fn the_map_decodes_to_the_source() {
 ///   --test sourcemap -- --ignored
 /// ```
 #[test]
-#[ignore]
+#[ignore = "undefined behaviour upstream: only AddressSanitizer catches it"]
 fn upstream_json_escape_over_read() {
     let mut builder = oxc_sourcemap::SourceMapBuilder::default();
     let id = builder.add_source_and_content("tsx/rows/Row0.tsx", "x");

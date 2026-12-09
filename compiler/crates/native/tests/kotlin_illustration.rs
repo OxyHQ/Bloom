@@ -3,6 +3,8 @@
 //! The drawing (`illustrationCanvas`, a Compose Canvas) is the runtime's.
 
 /// A generated illustration (`bloom gen illustrations`), as committed for the Jest test.
+mod scratch;
+
 const BADGE: &str =
     include_str!("../../../test/packages/illustrations/Sources/Art/BadgeMarkIllustration.bloom");
 
@@ -53,7 +55,7 @@ fn an_illustration_is_kotlin_data_and_one_top_level_value() {
 /// the runtime cannot draw fails there.
 #[test]
 fn the_test_packages_art_matches_its_goldens() {
-    let package = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test/packages/illustrations");
+    let package = scratch::fixture("../../../test/packages/illustrations");
     let app = bloom_native::load_with_std(&package, &["Illustration"])
         .unwrap_or_else(|p| panic!("{}", p[0].message));
     let (files, problems) = bloom_native::kotlin::emit_all(&app);

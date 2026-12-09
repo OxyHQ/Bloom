@@ -2,10 +2,12 @@
 //! opens). A literal first segment is tried before a prefix and a value, that before a bare value; fewer values first, then as declared. Opened on a device
 //! by `scripts/route-override-device.mjs`.
 
+mod scratch;
+
 use std::path::Path;
 
 fn emit(root: &str) -> String {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(root);
+    let root = scratch::fixture(root.trim_start_matches("tests/"));
     let app = bloom_native::load(&root).unwrap_or_else(|problems| panic!("{}", problems[0].message));
     let (files, problems) = bloom_native::kotlin::emit_all(&app);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());

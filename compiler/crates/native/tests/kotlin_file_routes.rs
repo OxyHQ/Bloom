@@ -1,10 +1,10 @@
 //! File routes (ADR 0010) on the Kotlin backend: the generated `Route` is an ordinary `Routable` enum, so its route table and `routeSegments`
 //! are the hand-written form's; a catch-all holds the rest of the path; Android compiles one file of a route's platform alternatives.
 
-use std::path::Path;
+mod scratch;
 
 fn emitted() -> Vec<(String, String)> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../lang/tests/fixtures/file-routes");
+    let root = scratch::fixture("../../lang/tests/fixtures/file-routes");
     let app = bloom_native::load(&root).unwrap_or_else(|problems| panic!("{}", problems[0].message));
     let (files, problems) = bloom_native::kotlin::emit_all(&app);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
