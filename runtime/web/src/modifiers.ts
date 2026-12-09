@@ -169,7 +169,9 @@ export function m$padding(node: Node, a: Value<unknown> = 'md', b?: Value<unknow
     // ...as wide as the view it pads when that one fills the width (`bl-wide`, `core.ts`).
     const outer: BloomElement = el(
       'div',
-      e.classList.contains('bl-fill-w') || e.classList.contains('bl-wide') ? 'bl-v bl-wide' : 'bl-v',
+      e.classList.contains('bl-fill-w') || e.classList.contains('bl-wide')
+        ? 'bl-v bl-wide'
+        : 'bl-v',
     );
     outer.appendChild(e);
     outer.$control = e.$control ?? e;

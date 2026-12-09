@@ -461,11 +461,19 @@
 }
 /* A labelled button in a floating top toolbar's groups is the bar's control size whatever its chain says (the kit's `BloomScope
    size={floatingSize}` round a floating PageHeader's actions): `md` under a fine pointer, `lg` (44, its label 16) under touch. */
-.bl-top-toolbar:not([data-presentation="bar"], [data-presentation="navigation"], [data-presentation="content"])
+.bl-top-toolbar:not(
+    [data-presentation="bar"],
+    [data-presentation="navigation"],
+    [data-presentation="content"]
+  )
   :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing)
-  > .bl-button:not(.bl-shape-circle, .bl-button-icon-only, .bl-button-glass, .bl-button-glassProminent, .bl-button-xl):not(
-    :has(> .bl-button-label > .bl-icon:only-child)
-  ) {
+  > .bl-button:not(
+    .bl-shape-circle,
+    .bl-button-icon-only,
+    .bl-button-glass,
+    .bl-button-glassProminent,
+    .bl-button-xl
+  ):not(:has(> .bl-button-label > .bl-icon:only-child)) {
   height: var(--bl-control-md);
   padding: 0 8px;
   font-size: 14px;
@@ -473,11 +481,19 @@
   --bl-btn-label-pad: 4px;
 }
 @media (pointer: coarse) {
-  .bl-top-toolbar:not([data-presentation="bar"], [data-presentation="navigation"], [data-presentation="content"])
+  .bl-top-toolbar:not(
+      [data-presentation="bar"],
+      [data-presentation="navigation"],
+      [data-presentation="content"]
+    )
     :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing)
-    > .bl-button:not(.bl-shape-circle, .bl-button-icon-only, .bl-button-glass, .bl-button-glassProminent, .bl-button-xl):not(
-    :has(> .bl-button-label > .bl-icon:only-child)
-  ) {
+    > .bl-button:not(
+      .bl-shape-circle,
+      .bl-button-icon-only,
+      .bl-button-glass,
+      .bl-button-glassProminent,
+      .bl-button-xl
+    ):not(:has(> .bl-button-label > .bl-icon:only-child)) {
     height: var(--bl-control-lg);
     padding: 0 12px;
     font-size: 16px;
@@ -4227,8 +4243,12 @@ body:has(> #root > .bl-chat-shell) {
 .bl-top-toolbar:not([data-presentation="content"]) .bl-top-toolbar-title {
   padding-inline: 4px;
 }
-.bl-top-toolbar:not([data-presentation="content"]) .bl-top-toolbar-row > .bl-top-toolbar-leading:empty,
-[data-no-back] .bl-top-toolbar-row > .bl-top-toolbar-leading:has(> .bl-top-toolbar-back:only-child) {
+.bl-top-toolbar:not([data-presentation="content"])
+  .bl-top-toolbar-row
+  > .bl-top-toolbar-leading:empty,
+[data-no-back]
+  .bl-top-toolbar-row
+  > .bl-top-toolbar-leading:has(> .bl-top-toolbar-back:only-child) {
   display: none;
 }
 .bl-top-toolbar[data-title-layout="stacked"] .bl-top-toolbar-title {
@@ -5902,7 +5922,11 @@ body:has(> #root > .bl-chat-shell) {
 :root .bl-button.bl-button.bl-link-tone-text {
   --bl-btn-fg: var(--foreground);
 }
-:root .bl-button.bl-button.bl-link-tone-text:is(:hover, :active, .bl-pressed):not(:disabled, [aria-disabled="true"]) {
+:root
+  .bl-button.bl-button.bl-link-tone-text:is(:hover, :active, .bl-pressed):not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
   --bl-btn-fg: var(--muted-foreground);
 }
 a.bl-button {
@@ -6036,7 +6060,8 @@ a.bl-button[aria-disabled="true"] {
 }
 /* A labelled segment (not a circle, not a glyph alone) is its content and 12 on each side, as the original group's segment and the Kotlin runtime's
    (`ChromeButton`) are: no label inset on top of it. */
-.bl-button-group > .bl-button:has(> .bl-button-label > .bl-text):not(.bl-shape-circle, .bl-button-icon-only) {
+.bl-button-group
+  > .bl-button:has(> .bl-button-label > .bl-text):not(.bl-shape-circle, .bl-button-icon-only) {
   padding-inline: 12px;
   --bl-btn-label-pad: 0px;
 }
@@ -6283,7 +6308,8 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
 }
 /* The deck on the document's scroll: its timeline is the root's, its snap points the page's, and the room it opens in is the window's (the card's gaps less). A deck in a sheet
    or a dialog is not the page's: the sheet's body is its scroller, its timeline and its snap (`dialog.css`). */
-html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-suggestion-deck:not(.bl-dialog-root *) {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
+  .bl-suggestion-deck:not(.bl-dialog-root *) {
   --deck-room: 100dvh;
   container-type: normal;
   scroll-timeline: none;
@@ -6296,7 +6322,8 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-suggest
     --deck-room: calc(100dvh - 2 * var(--bl-chat-pane-gap));
   }
 }
-html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-suggestion-column:not(.bl-dialog-root *) {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
+  .bl-suggestion-column:not(.bl-dialog-root *) {
   padding: clamp(16px, calc(var(--deck-room) * 0.39), calc(var(--deck-room) - 155px)) 16px 24px;
   --deck-opening: clamp(140px, calc(var(--deck-room) * 0.24), 200px);
 }
@@ -6468,7 +6495,7 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
     animation: bl-action-pop 300ms cubic-bezier(0.16, 1, 0.3, 1);
   }
   .bl-action-pop .bl-action-glyph::after {
-    content: '';
+    content: "";
     position: absolute;
     inset: 0;
     border: 2px solid currentColor;
@@ -6615,7 +6642,10 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
     transition-property: opacity, transform, translate, scale, rotate, mask-position;
     transition-duration: calc(var(--bl-motion-duration, 0ms) * var(--bl-motion-on, 1));
     transition-timing-function: var(--bl-motion-easing, ease);
-    transition-delay: calc((var(--bl-motion-delay) + var(--bl-motion-wait, 0ms)) * var(--bl-motion-on, 1));
+    transition-delay: calc(
+      (var(--bl-motion-delay) + var(--bl-motion-wait, 0ms)) *
+      var(--bl-motion-on, 1)
+    );
   }
   [data-bl-theme-switching] .bl-animated {
     transition: none !important;
@@ -6632,7 +6662,10 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
     transition-property: color, background-color, border-color, outline-color, fill, stroke;
     transition-duration: calc(var(--bl-motion-duration, 0ms) * var(--bl-motion-on, 1));
     transition-timing-function: var(--bl-motion-easing, ease);
-    transition-delay: calc((var(--bl-motion-delay) + var(--bl-motion-wait, 0ms)) * var(--bl-motion-on, 1));
+    transition-delay: calc(
+      (var(--bl-motion-delay) + var(--bl-motion-wait, 0ms)) *
+      var(--bl-motion-on, 1)
+    );
   }
   [data-bl-theme-switching] .bl-animates-colors {
     transition: none !important;
@@ -6644,8 +6677,8 @@ html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))
 @media (prefers-reduced-motion: no-preference) {
   .bl-animated.bl-animates-colors {
     transition-property:
-      opacity, transform, translate, scale, rotate, mask-position, color, background-color, border-color,
-      outline-color, fill, stroke;
+      opacity, transform, translate, scale, rotate, mask-position, color, background-color,
+      border-color, outline-color, fill, stroke;
   }
 }
 /*end*/
@@ -7669,7 +7702,8 @@ button.bl-heatmap-cell:focus-visible {
 .bl-gallery-share {
   align-self: start;
   justify-self: end;
-  padding: calc(16px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) 0 0;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) 0
+    0;
   pointer-events: none;
 }
 .bl-gallery-arrows,

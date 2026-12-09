@@ -28,9 +28,13 @@ test("a button's label around a row that fills the width takes the button's room
   const button = Button(row);
   const label = button.querySelector('.bl-button-label');
   expect(label?.classList.contains('bl-wide')).toBe(true);
-  expect(STYLESHEET).toMatch(/\.bl-button-label\.bl-wide\{flex:1 1 auto;min-width:0;align-self:stretch;padding:0\}/);
+  expect(STYLESHEET).toMatch(
+    /\.bl-button-label\.bl-wide\{flex:1 1 auto;min-width:0;align-self:stretch;padding:0\}/,
+  );
   // A label of text keeps its own size.
-  expect(Button('Sign in').querySelector('.bl-button-label')?.classList.contains('bl-wide')).toBe(false);
+  expect(Button('Sign in').querySelector('.bl-button-label')?.classList.contains('bl-wide')).toBe(
+    false,
+  );
 });
 
 test('a padding outside a paint keeps the width of the view it pads', () => {
