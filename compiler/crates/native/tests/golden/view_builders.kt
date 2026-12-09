@@ -14,7 +14,7 @@ import so.oxy.bloom.std.*
 }
 
 @Composable fun maybe(s: String?) {
-  val s: String = s ?: run {
+  if (s == null) {
     return
   }
   Text(s)

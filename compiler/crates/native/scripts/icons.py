@@ -139,8 +139,11 @@ def kotlin(out):
         lines.append(f"  /** `.{name}`: {comp}. */")
         lines.append(f"  val {name} = IconData(listOf({joined}), {w}f, {h}f, {stroke})")
         names.append(name)
-    # An action's glyph when it is on: its `Fill` form, where the set has one.
-    pairs = [(n, n + "Fill") for n in names if n + "Fill" in names]
+    # An action's glyph when it is on: its `Fill` form, where the set has one (a glyph named with `Line` is its stem's: `checkboxCircleLine`'s
+    # is `checkboxCircleFill`).
+    def twin(n):
+        return n[:-4] + "Fill" if n.endswith("Line") else n + "Fill"
+    pairs = [(n, twin(n)) for n in names if twin(n) in names]
     lines += ["", "  /** The glyph an action draws while it is on: the glyph's `Fill` form, else the glyph. */",
               "  fun active(icon: IconData): IconData = when {"]
     lines += [f"    icon === {a} -> {b}" for a, b in pairs]

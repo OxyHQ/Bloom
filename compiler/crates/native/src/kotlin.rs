@@ -157,16 +157,25 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
     let packages: Vec<String> = program.modules.iter().filter(|m| !m.std).map(package_for).collect();
     let scoped_program =
         program.modules.iter().any(|m| !m.std && m.files.iter().any(|f| !f.ast.imports.is_empty()));
-    // Each app type's package, by the file that declares it.
-    let type_packages: HashMap<&str, String> = program
-        .decls
-        .declared_in
+    // Each app type's package, by the files that declare it: a type that one module declares is imported by its name where
+    // another needs it; a name two modules declare is left to the file's own imports.
+    let mut declaring: HashMap<String, BTreeSet<String>> = HashMap::new();
+    for module in program.modules.iter().filter(|m| !m.std) {
+        for file in &module.files {
+            for item in &file.ast.items {
+                if let ItemKind::Struct(StructDecl { name, .. })
+                | ItemKind::Enum(EnumDecl { name, .. })
+                | ItemKind::Class(ClassDecl { name, .. }) = &item.kind
+                {
+                    declaring.entry(name.name.clone()).or_default().insert(package_for(module));
+                }
+            }
+        }
+    }
+    let type_packages: HashMap<&str, String> = declaring
         .iter()
-        .filter_map(|(name, path)| {
-            let module =
-                program.modules.iter().find(|m| !m.std && m.files.iter().any(|f| f.path == *path))?;
-            Some((name.as_str(), package_for(module)))
-        })
+        .filter(|(_, packages)| packages.len() == 1)
+        .filter_map(|(name, packages)| Some((name.as_str(), packages.iter().next()?.clone())))
         .collect();
     // Each package's record shapes, once (the std's modules share one package).
     let mut records_done: HashMap<String, std::collections::HashSet<String>> = HashMap::new();
@@ -6033,6 +6042,8 @@ impl<'a> Emitter<'a> {
     fn view_block(&mut self, stmts: &[Stmt], indent: usize, modifier: Option<&str>) -> String {
         let mut out = String::new();
         let outer_lets = self.view_lets.clone();
+        // The views held as values (`let screen = kept`), where they go in `out`, for a use that is not drawn in place.
+        let mut held_lets: Vec<(usize, String, String)> = Vec::new();
         for stmt in stmts {
             match &stmt.kind {
                 // `let row = HStack { … }`: a view, not a value Compose can hold; drawn at each use.
@@ -6049,12 +6060,12 @@ impl<'a> Emitter<'a> {
                             format!("{{\n{drawn}{}}}", pad(indent))
                         }
                     };
-                    let _ = writeln!(
-                        out,
-                        "{}val {}: @Composable () -> Unit = {held}",
-                        pad(indent),
-                        kw(&name.name)
-                    );
+                    // Kept only if the rest of the builder names it (a view drawn in place is the let's own expression).
+                    held_lets.push((
+                        out.len(),
+                        kw(&name.name),
+                        format!("{}val {}: @Composable () -> Unit = {held}\n", pad(indent), kw(&name.name)),
+                    ));
                     self.view_lets.insert(name.name.clone(), l.value.clone());
                 }
                 StmtKind::Expr(e) => out.push_str(&self.view_stmt(e, indent, modifier)),
@@ -6063,6 +6074,12 @@ impl<'a> Emitter<'a> {
             }
         }
         self.view_lets = outer_lets;
+        // Each held view whose name the rest of the builder reads, declared where it was bound (last first, so the places hold).
+        for (at, name, decl) in held_lets.into_iter().rev() {
+            if mentions(&out[at..], &name) {
+                out.insert_str(at, &decl);
+            }
+        }
         out
     }
 

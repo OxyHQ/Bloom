@@ -20,7 +20,7 @@ fun greet(name: String?): String {
 }
 
 fun count(items: List<String>?): Long {
-  val items: List<String> = items ?: run {
+  if (items == null) {
     return 0L
   }
   return items.count

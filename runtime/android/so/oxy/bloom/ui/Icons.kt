@@ -449,6 +449,7 @@ object Icons {
     icon === camera -> cameraFill
     icon === chat3 -> chat3Fill
     icon === checkboxCircle -> checkboxCircleFill
+    icon === checkboxCircleLine -> checkboxCircleFill
     icon === errorWarning -> errorWarningFill
     icon === gift -> giftFill
     icon === group -> groupFill
@@ -479,6 +480,7 @@ object Icons {
     icon === time -> timeFill
     icon === user -> userFill
     icon === userAdd -> userAddFill
+    icon === verifiedBadgeLine -> verifiedBadgeFill
     icon === video -> videoFill
     else -> icon
   }
@@ -519,7 +521,7 @@ object Icons {
     "check" -> check to check
     "checkboxBlankCircle" -> checkboxBlankCircle to checkboxBlankCircle
     "checkboxCircle" -> checkboxCircle to checkboxCircleFill
-    "checkboxCircleLine" -> checkboxCircleLine to checkboxCircleLine
+    "checkboxCircleLine" -> checkboxCircleLine to checkboxCircleFill
     "close" -> close to close
     "closeCircle" -> closeCircle to closeCircle
     "code" -> code to code
@@ -658,7 +660,7 @@ object Icons {
     "userCommunity" -> userCommunity to userCommunity
     "userSearch" -> userSearch to userSearch
     "verifiedBadgeFill" -> verifiedBadgeFill to verifiedBadgeFill
-    "verifiedBadgeLine" -> verifiedBadgeLine to verifiedBadgeLine
+    "verifiedBadgeLine" -> verifiedBadgeLine to verifiedBadgeFill
     "verifiedFill" -> verifiedFill to verifiedFill
     "video" -> video to videoFill
     "vipCrown" -> vipCrown to vipCrown

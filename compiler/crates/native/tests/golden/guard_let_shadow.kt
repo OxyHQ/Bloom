@@ -46,7 +46,7 @@ fun path(link: Link): String {
 }
 
 fun greeting(name: String?): String {
-  val name: String = name ?: run {
+  if (name == null) {
     return "Hello"
   }
   return "Hello, ${name}"
