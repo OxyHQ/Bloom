@@ -1,0 +1,42 @@
+// MediaParts: how far a viewer got through a video, and where it picks up again (YouTube's red line under a poster, its
+// "Resume from 3:12"). The bar sits over a picture, whatever the scheme, so its track is the picture's light, never the theme's.
+// The caller places it (a poster's `ZStack` at `.bottom`, edge to edge across its foot).
+
+/// The least a viewer has watched for the video to pick up where they stopped (YouTube's few seconds): earlier, it starts again.
+public let MEDIA_RESUME_MIN_SECONDS = 5.0
+/// How close to its end a video counts as finished: the next play starts it again, and its bar is full.
+public let MEDIA_RESUME_END_SECONDS = 10.0
+
+/// Where a video `duration` seconds long picks up when the viewer stopped at `position` (none: from the start). Too early to count,
+/// or finished (within `MEDIA_RESUME_END_SECONDS` of the end), it starts again. An unknown length (0) trusts the position.
+public func mediaResumePoint(_ position: Double, duration: Double = 0) -> Double? {
+  if position < MEDIA_RESUME_MIN_SECONDS { return none }
+  if duration > 0 && position >= duration - MEDIA_RESUME_END_SECONDS { return none }
+  return position
+}
+
+/// The share of a video `duration` seconds long a viewer has seen, stopped at `position`: 0 to 1, a finished one 1; none with no
+/// length or nothing watched to speak of.
+public func mediaWatchedShare(_ position: Double, duration: Double) -> Double? {
+  if duration <= 0 || position < MEDIA_RESUME_MIN_SECONDS { return none }
+  if position >= duration - MEDIA_RESUME_END_SECONDS { return 1.0 }
+  return min(1.0, position / duration)
+}
+
+/// The part of a video watched, along its poster's foot: the watched part in red over a light track, 4 high (`xs`), drawn only when
+/// there is something to show (`mediaWatchedShare`). Decorative: the card's own words say what it is.
+public struct ResumeBar: View {
+  public let position: Double
+  public let duration: Double
+
+  public var body: some View {
+    if let share = mediaWatchedShare(position, duration: duration) {
+      ProgressBar(share, 1.0)
+        .tint(.error)
+        .trackTint(.white.opacity(0.4))
+        .thickness(.xs)
+        .decorative()
+        .frame(width: .full)
+    }
+  }
+}

@@ -1,0 +1,43 @@
+// MediaParts: the times a text names in a video ("Skip to 3:12", "1:02:03 — the build"), as YouTube links them in a description
+// and in its comments: each one a press that moves the player there. Pure: the caller draws them (its own runs, its own link ink)
+// and seeks its player (`Video(…).startAt(seconds)`).
+
+/// One time a text names: the characters `start..<end` it takes and the seconds it stands for.
+public struct MediaTimestamp: Equatable {
+  public let start: Int
+  public let end: Int
+  public let seconds: Double
+}
+
+/// A time as a video writes it: `m:ss`, `mm:ss` or `h:mm:ss` (`3:12`, `12:40`, `1:02:03`), bounded so it is never part of a longer
+/// number (`10:30:45:00`, `v1:20`, a ratio `16:9`).
+let MEDIA_TIMESTAMP = "(?<![\\w:.])(?:(\\d{1,2}):)?(\\d{1,2}):(\\d{2})(?![\\w:])"
+
+/// The seconds `text` names when it is a time (`1:02:03` is 3723), else none. Past the first field, minutes and seconds stay
+/// under 60 (`1:75` is no time).
+public func mediaTimestampSeconds(_ text: String) -> Double? {
+  guard let pattern = try? Regex("^\\s*\(MEDIA_TIMESTAMP)\\s*$") else { return none }
+  guard let found = text.firstMatch(of: pattern) else { return none }
+  return mediaTimestampValue(found.group(1), found.group(2), found.group(3))
+}
+
+/// The seconds of a match's hours (none when it has none), minutes and seconds; none when they are no time.
+func mediaTimestampValue(_ hours: String?, _ minutes: String?, _ seconds: String?) -> Double? {
+  guard let m = Int(minutes ?? ""), let s = Int(seconds ?? "") else { return none }
+  let h = Int(hours ?? "0") ?? 0
+  if s >= 60 || (hours != none && m >= 60) { return none }
+  return Double(h * 3600 + m * 60 + s)
+}
+
+/// The times `text` names, in order, each at most `duration` seconds into a video when its length is known (a time past its end
+/// is prose).
+public func mediaTimestamps(in text: String, duration: Double = 0) -> [MediaTimestamp] {
+  guard let pattern = try? Regex.compile(MEDIA_TIMESTAMP, flags: "g") else { return [] }
+  var out: [MediaTimestamp] = []
+  for found in pattern.matches(in: text) {
+    guard let value = mediaTimestampValue(found.group(1), found.group(2), found.group(3)) else { continue }
+    if duration > 0 && value > duration { continue }
+    out.append(MediaTimestamp(start: found.start, end: found.end, seconds: value))
+  }
+  return out
+}

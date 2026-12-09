@@ -29,3 +29,37 @@ test("a heart burst's scale, fade and rise end together, invisible at both ends"
   #expect(HEART_BURST_FADE.from == 0.0)
   #expect(HEART_BURST_FADE.keyframes.last?.value == 0.0)
 }
+
+test("a video picks up where the viewer stopped, unless too early or finished") {
+  #expect(mediaResumePoint(192.0, duration: 600.0) == 192.0)
+  #expect(mediaResumePoint(3.0, duration: 600.0) == none)
+  #expect(mediaResumePoint(595.0, duration: 600.0) == none)
+  #expect(mediaResumePoint(192.0) == 192.0)
+}
+
+test("the watched share is the position over the length, a finished video whole") {
+  #expect(mediaWatchedShare(150.0, duration: 600.0) == 0.25)
+  #expect(mediaWatchedShare(592.0, duration: 600.0) == 1.0)
+  #expect(mediaWatchedShare(2.0, duration: 600.0) == none)
+  #expect(mediaWatchedShare(150.0, duration: 0.0) == none)
+}
+
+test("a time is m:ss, mm:ss or h:mm:ss") {
+  #expect(mediaTimestampSeconds("3:12") == 192.0)
+  #expect(mediaTimestampSeconds("12:40") == 760.0)
+  #expect(mediaTimestampSeconds("1:02:03") == 3723.0)
+  #expect(mediaTimestampSeconds("1:75") == none)
+  #expect(mediaTimestampSeconds("soon") == none)
+}
+
+test("a text's times are found in order, each with its span, and none past the video's end") {
+  let text = "Intro at 0:00, the build at 3:12 and questions at 1:02:03."
+  let times = mediaTimestamps(in: text)
+  #expect(times.map { $0.seconds } == [0.0, 192.0, 3723.0])
+  #expect(String(text.dropFirst(times[1].start).prefix(times[1].end - times[1].start)) == "3:12")
+  #expect(mediaTimestamps(in: text, duration: 600.0).map { $0.seconds } == [0.0, 192.0])
+}
+
+test("a ratio, a version or a longer number is no time") {
+  #expect(mediaTimestamps(in: "v1:20 and 10:30:45:00 and 3:4").isEmpty)
+}
