@@ -356,11 +356,11 @@ fn read(package: &Package, strict: bool) -> Result<Option<Table>, String> {
     }
     let mut tabs = Vec::new();
     for tab in &call.tabs {
-        // `Tab(route:title:icon:).badge(…)`: the tab is the call at the foot of the chain (the badge is the tab's own, not the table's).
+        // `Tab(route:title:icon:).badge(…)`, `.avatar(…)`: the tab is the call at the foot of the chain (the badge and the picture are the tab's own, not the table's).
         let mut tab = tab;
         while let ExprKind::Call(outer) = &tab.kind
             && let ExprKind::Field(base, field) = &outer.callee.kind
-            && field.name == "badge"
+            && matches!(field.name.as_str(), "badge" | "avatar")
         {
             tab = base;
         }

@@ -21,7 +21,7 @@ public struct SidebarItem: View {
     // The row sits in a box of its own: the caller's `.id(item.id)` (the row's identity in the list) names this box, and the row keeps the stylesheet's hook.
     let row = HStack(alignment: .center, spacing: .none) {
       HStack(alignment: .center, spacing: .sm) {
-        item.icon(selected, metrics.rowIconSize)
+        SidebarGlyph(item: item, selected: selected, side: metrics.rowIcon, avatarSize: metrics.rowAvatarSize, size: metrics.rowIconSize)
         SidebarLabel(collapsed: collapsed) {
           Text(item.label).font(metrics.rowLabel).weight(.medium).lines(1)
         }
@@ -62,5 +62,27 @@ public struct SidebarLabel: View {
       .shrink(.normal)
       .when(collapsed) { v in v.hidden() }
       .id("sidebar-slot")
+  }
+}
+
+/// A row's glyph: the item's icon at the row's size, or the person's picture in its place (`SidebarNavItem.avatar`), round and `side` across (`avatarSize` as the avatar's size); the skeleton disc while
+/// the person loads. Selected, the picture stays as it is: the row's fill says so.
+public struct SidebarGlyph: View {
+  public let item: SidebarNavItem
+  public let selected: Bool
+  public let side: Double
+  public let avatarSize: AvatarSize
+  public let size: IconSize
+
+  public var body: some View {
+    if let avatar = item.avatar {
+      if avatar.loading {
+        Skeleton("circle").frame(width: side, height: side)
+      } else {
+        Avatar(avatar.url ?? "", { name: avatar.name ?? "" }).size(avatarSize)
+      }
+    } else {
+      item.icon(selected, size)
+    }
   }
 }

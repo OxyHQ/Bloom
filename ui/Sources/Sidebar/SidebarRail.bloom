@@ -41,7 +41,7 @@ public struct SidebarRailItem: View {
     let glyphOnly = labels == .hidden
     let pill = selection == .pill
     let row = VStack(alignment: .center, spacing: "xs") {
-      ZStack { item.icon(selected, "22") }
+      ZStack { SidebarGlyph(item: item, selected: selected, side: 22.0, avatarSize: sidebarAvatarSizes.avatarSize.md, size: "22") }
         .foreground(selected ? (pill ? .onPrimary : .foreground) : .muted)
         .frame(width: RAIL_INDICATOR_WIDTH, height: RAIL_INDICATOR_HEIGHT)
         .background(selected && pill ? .primary : .transparent)

@@ -3034,7 +3034,7 @@
     "tab": {
       "constructors": ["Tab"],
       "universal": false,
-      "modifiers": ["activeIcon", "badge", "id", "testID"]
+      "modifiers": ["activeIcon", "avatar", "badge", "id", "testID"]
     },
     "action": {
       "constructors": ["Action"],

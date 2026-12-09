@@ -114,3 +114,44 @@ test('the bar says the room it keeps at the page’s foot as it changes, and tak
   expect(root.getPropertyValue('--bl-bottom-bar')).toBe('');
   (globalThis as { ResizeObserver?: unknown }).ResizeObserver = real;
 });
+
+test('a tab with a person’s picture draws it in the glyph’s place, as big as the glyph: a skeleton disc while it loads, the picture, the initial without one', async () => {
+  const [me, setMe] = $signal<{ url?: string; name?: string; loading?: boolean }>({
+    loading: true,
+  });
+  const bar = BottomBar(
+    barTab('Home', 'home', 'M0 0'),
+    barTab(
+      'Profile',
+      'you',
+      'M0 1',
+      'M0 1',
+      undefined,
+      $r(() => me()),
+    ),
+  );
+  document.body.appendChild(bar);
+  const [home, profile] = Array.from(bar.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+  expect(home?.querySelector('.bl-bottom-avatar')).toBeNull();
+  const slot = () => profile!.querySelector<HTMLElement>('.bl-bottom-avatar');
+  expect(slot()?.getAttribute('aria-hidden')).toBe('true');
+  expect(slot()?.querySelector('.bl-skeleton')).not.toBeNull();
+  expect(profile?.querySelector('svg')).toBeNull();
+  setMe({ url: 'https://cloud.example/me.jpg', name: 'Nate' });
+  await Promise.resolve();
+  const picture = slot()?.querySelector<HTMLElement>('.bl-avatar');
+  expect(picture?.querySelector('img')?.getAttribute('src')).toBe('https://cloud.example/me.jpg');
+  // The glass capsule's glyph is 20; the bare bar's 24.
+  expect(picture?.style.getPropertyValue('--bl-avatar')).toBe('20px');
+  m$style(bar, 'bare');
+  await Promise.resolve();
+  expect(
+    slot()?.querySelector<HTMLElement>('.bl-avatar')?.style.getPropertyValue('--bl-avatar'),
+  ).toBe('24px');
+  setMe({ name: 'Nate' });
+  await Promise.resolve();
+  expect(slot()?.querySelector('.bl-avatar-initials')?.textContent).toBe('N');
+  // The label stays under it, and the tab keeps its name.
+  expect(profile?.getAttribute('aria-label')).toBe('Profile');
+  bar.remove();
+});

@@ -888,6 +888,39 @@ fn bottom_tab(expr: &Expr) -> Option<(&Expr, &Expr, String, Span)> {
     crate::bloomui::icon_exists(&glyph).then_some((field("title")?, field("route")?, glyph, icon.span))
 }
 
+/// What a bar's tab adds after its call (`Tab(…).badge(…).avatar(…)`): the badge, and the picture in its glyph's place. The outermost of
+/// each is the one the tab keeps, as the struct's own methods do.
+#[derive(Default)]
+pub(crate) struct TabExtras<'e> {
+    pub(crate) badge: Option<&'e Expr>,
+    pub(crate) avatar: Option<&'e Expr>,
+}
+
+/// [`bottom_tab`] of a tab written with its `.badge(…)` and `.avatar(…)`: the tab at the foot of the chain, and what the chain adds.
+pub(crate) fn bottom_tab_chain(expr: &Expr) -> Option<((&Expr, &Expr, String, Span), TabExtras<'_>)> {
+    let mut extras = TabExtras::default();
+    let mut tab = expr;
+    while let ExprKind::Call(outer) = &tab.kind
+        && let ExprKind::Field(base, field) = &outer.callee.kind
+    {
+        match field.name.as_str() {
+            "badge" => {
+                if extras.badge.is_none() {
+                    extras.badge = outer.args.first().map(|a| &a.value);
+                }
+            }
+            "avatar" => {
+                if extras.avatar.is_none() {
+                    extras.avatar = outer.args.first().map(|a| &a.value);
+                }
+            }
+            _ => return None,
+        }
+        tab = base;
+    }
+    Some((bottom_tab(tab)?, extras))
+}
+
 fn icon_module(name: &str) -> &'static str {
     use std::sync::{Mutex, OnceLock};
     static MODULES: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();

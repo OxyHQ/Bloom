@@ -6263,17 +6263,18 @@ a.bl-button[aria-disabled="true"] {
   pointer-events: none;
 }
 /*end*/
-/* The Profile tab's avatar (`"avatar"` as a tab's icon): a disc in the glyph's place, the primary when selected. */
+/* A person's picture in a tab's glyph place (`Tab(…).avatar(…)`): its box is the glyph's (24, 20 in the glass capsule). */
+/* The avatar or the skeleton disc fills it; selected, it stays as it is: the pill says so. */
 /*needs:bl-bottom-avatar*/
 .bl-bottom-avatar {
-  display: block;
+  display: flex;
   width: 24px;
   height: 24px;
-  border-radius: 9999px;
-  background: var(--muted);
 }
-.bl-bottom-tab[aria-selected="true"] .bl-bottom-avatar {
-  background: var(--primary);
+.bl-bottom-avatar > .bl-skeleton {
+  width: 100%;
+  height: 100%;
+  border-radius: 9999px;
 }
 /*end*/
 

@@ -2126,15 +2126,30 @@ impl Emitter<'_> {
                         continue;
                     }
                     if ctor == "BottomBar"
-                        && let Some((title, route, glyph, span)) = bottom_tab(&arg.value)
+                        && let Some(((title, route, glyph, span), extras)) = bottom_tab_chain(&arg.value)
                     {
                         self.import_name(crate::dom_runtime::GLYPHS, &glyph);
                         let name = self.dom_import("barTab");
                         let mut tab = Frag::at(span, format!("{name}("));
                         tab.f(self.dom_placed(title)).s(", ").f(self.dom_placed(route)).s(", ").s(&glyph);
-                        if let Some(filled) = crate::bloomui::selected_tab_glyph(&glyph) {
-                            self.import_name(crate::dom_runtime::GLYPHS, &filled);
-                            tab.s(", ").s(&filled);
+                        let filled = crate::bloomui::selected_tab_glyph(&glyph);
+                        if let Some(filled) = &filled {
+                            self.import_name(crate::dom_runtime::GLYPHS, filled);
+                        }
+                        if filled.is_some() || extras.badge.is_some() || extras.avatar.is_some() {
+                            tab.s(", ").s(filled.as_deref().unwrap_or(&glyph));
+                        }
+                        if extras.badge.is_some() || extras.avatar.is_some() {
+                            tab.s(", ");
+                            match extras.badge {
+                                Some(badge) => tab.f(self.expr(badge)),
+                                None => tab.s("undefined"),
+                            };
+                        }
+                        // `.avatar(picture)`: read again as what it is written from changes (a session that loads the reader).
+                        if let Some(avatar) = extras.avatar {
+                            let value = self.dom_placed_value(avatar);
+                            tab.s(", ").f(value);
                         }
                         tab.s(")");
                         values.push(tab);

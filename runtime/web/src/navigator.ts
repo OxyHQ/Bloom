@@ -50,7 +50,14 @@ import { morph } from './morph';
 import { COVERED, coveredChanged } from './marks';
 import { navigateTo } from './navigation';
 import { openURLAction } from './open-url';
-import { barTab, bareTabBar, BottomBar, FAB, type TabBadgeValue } from './bottom-bar';
+import {
+  barTab,
+  bareTabBar,
+  BottomBar,
+  type DestinationAvatarValue,
+  FAB,
+  type TabBadgeValue,
+} from './bottom-bar';
 import { Icon, type BloomElement } from './nodes';
 import {
   $derive,
@@ -100,6 +107,8 @@ export interface TabValue {
   readonly icon: string;
   /** `.badge(.dot)`: a mark on the tab that something new is there. */
   readonly marker?: TabBadgeValue | null;
+  /** `.avatar(DestinationAvatar(url:name:))`: a person's picture in the glyph's place. */
+  readonly picture?: DestinationAvatarValue | null;
 }
 
 /** An icon's glyph paths by name: the outline, and the filled one a selected tab draws. */
@@ -1286,7 +1295,9 @@ function tabBar(
   const bar = BottomBar(
     ...tabs.map((tab) => {
       const [line, filled] = icon(tab.icon);
-      return barTab(tab.title, tab.route.kind, line, filled ?? line, tab.marker);
+      // `icon: "avatar"` names no glyph: Bloom's empty avatar in its place, until `.avatar(…)` gives it a picture.
+      const picture = tab.picture ?? (tab.icon === 'avatar' ? {} : undefined);
+      return barTab(tab.title, tab.route.kind, line, filled ?? line, tab.marker, picture);
     }),
   );
   (bar.$own?.selection as (binding: unknown) => void)([

@@ -1,5 +1,7 @@
 // An embedded navigation bar, using the named routes and the action the screen supplied.
 import { bind, el, insert, type Child } from './core';
+import { Avatar, Skeleton } from './display';
+import { ownCall } from './environment';
 import { Button, Icon, type BloomElement } from './nodes';
 import { $r, $signal, $v, effect, type Value } from './reactive';
 
@@ -95,8 +97,21 @@ export interface TabBadgeValue {
   readonly tone?: string;
 }
 
-/** The glyph name of a tab that is the reader's avatar, not an icon of Bloom's set. */
+/** The glyph name of a tab that is the reader's avatar, not an icon of Bloom's set: Bloom's empty avatar, until `.avatar(…)` gives it one. */
 const AVATAR_TAB = 'avatar';
+
+/**
+ * A person's picture in a tab's glyph place (`Tab(…).avatar(url, name:)`, the standard library's `DestinationAvatar`): `url`, else the initial of
+ * `name`, else Bloom's empty avatar; a skeleton disc while `loading`.
+ */
+export interface DestinationAvatarValue {
+  readonly url?: string | null;
+  readonly name?: string | null;
+  readonly loading?: boolean | null;
+}
+
+/** The glyph's side in each composition (`nodes.css`'s `.bl-bottom-tab > .bl-icon`): an avatar in its place is as big. */
+const GLYPH = { glass: 20, bare: 24 } as const;
 
 interface Destination {
   title: Value<string>;
@@ -104,6 +119,7 @@ interface Destination {
   glyph: string;
   active: string;
   badge?: TabBadgeValue | null;
+  avatar?: Value<DestinationAvatarValue | null | undefined>;
 }
 type Selection = readonly [Value<string>, (route: string) => unknown];
 
@@ -113,8 +129,9 @@ export function barTab(
   glyph: string,
   active = glyph,
   badge?: TabBadgeValue | null,
+  avatar?: Value<DestinationAvatarValue | null | undefined>,
 ): Destination {
-  return { title, route, glyph, active, badge };
+  return { title, route, glyph, active, badge, avatar };
 }
 
 /** What a screen reader says of a tab that has a badge: the tab's name, then that something is new there. */
@@ -175,6 +192,7 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
   });
   const [selection, bindSelection] = $signal<Selection | undefined>(undefined);
   const [local, select] = $signal('');
+  const [appearance, setAppearance] = $signal<keyof typeof GLYPH>('glass');
   const buttons = tabs.map((tab, i) => {
     const button = el('button', 'bl-bottom-tab');
     button.type = 'button';
@@ -187,12 +205,23 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
       const external = selection();
       return $v(external ? external[0] : local()) === $v(tab.route);
     };
-    // `"avatar"` is not a glyph: the reader's avatar in its place, a disc (Android's, until there is a picture).
-    const glyph = tab.glyph;
-    if (glyph === AVATAR_TAB) {
-      const disc = el('span', 'bl-bottom-avatar');
-      disc.setAttribute('aria-hidden', 'true');
-      button.appendChild(disc);
+    // A person's picture in the glyph's place (`.avatar(…)`; the name `"avatar"` alone: Bloom's empty one), as big as the glyph: the skeleton disc
+    // while the person loads. Selected it stays as it is: the capsule's pill (the bare bar's plate) says so.
+    if (tab.avatar !== undefined || tab.glyph === AVATAR_TAB) {
+      const slot = el('span', 'bl-bottom-avatar');
+      slot.setAttribute('aria-hidden', 'true');
+      effect(() => {
+        const given = tab.avatar === undefined ? undefined : $v(tab.avatar);
+        const side = GLYPH[appearance()];
+        if (given?.loading) {
+          slot.replaceChildren(Skeleton('circle'));
+        } else {
+          const picture = Avatar(given?.url ?? '', { name: given?.name ?? '' });
+          ownCall(picture, 'size', [side]);
+          slot.replaceChildren(picture);
+        }
+      });
+      button.appendChild(slot);
     } else {
       button.appendChild(Icon($r(() => (current() ? tab.active : tab.glyph))));
     }
@@ -261,6 +290,7 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     style: (value: Value<string>) =>
       bind(value, (style) => {
         bar.dataset.appearance = style;
+        setAppearance(style === 'bare' ? 'bare' : 'glass');
         bareTabBar(bar);
         glass(style !== 'bare');
         if (style === 'bare') fold(false);

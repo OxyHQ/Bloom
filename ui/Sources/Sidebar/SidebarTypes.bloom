@@ -6,6 +6,8 @@ public struct SidebarNavItem: Identifiable {
   public let id: String
   public let label: String
   public let icon: (Bool, IconSize) -> View
+  /// A person's picture in the glyph's place (an app's Profile: the reader's own avatar), as big as the glyph, in every form of the panel (`DestinationAvatar`).
+  public var avatar: DestinationAvatar? = none
   /// What pressing the row does; without one the sidebar's `onNavigate` gets the row's `id` (`sidebarItemAction`).
   public var onPress: (() -> Unit)? = none
   /// The row's address. The web draws the row as a link to it (the address on hover, a new tab on a middle click or a held modifier key, a copy from the menu, crawlable), the

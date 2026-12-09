@@ -2524,17 +2524,27 @@ A mark on a tab that something new is there: a dot (a reply has arrived), or a n
 - `static func count(_ count: Int) -> TabBadge`: A number (a count above 99 reads `99+`; 0 or less is no badge, a dot).
 - `func tinted(_ tone: TabBadgeTone) -> TabBadge`: The same badge in another tone.
 
+### `struct DestinationAvatar: Equatable`
+
+A person's picture in a destination's glyph place (an app's Profile: the reader's own avatar), a tab's (`Tab(…).avatar(…)`) or a sidebar row's (`SidebarNavItem(avatar:)`): Bloom's `Avatar`, round, as big as the glyph it stands for. `url` is the picture; without one, the initial of `name` on its tint; with neither, Bloom's empty avatar (nobody signed in). `loading` while the person is still being read: a skeleton disc. Selected, it stays as it is: the row's fill or the tab's pill says so, as for any glyph.
+
+- `let url: String?`
+- `var name: String?`
+- `var loading: Bool`
+
 ### `struct Tab<R>`
 
-A page of the tab bar: its route, its title and its icon (a Bloom icon name, `"home"`, `"settings"`). `.badge(.dot)` marks it with something new there (announced as "New activity"). The route may carry values (`Route.profile(handle: me)`: the reader's own page) and may change as the app draws the stack again: the tab is then that route, and it stays selected if it was. `.onSelect { }` makes a press the app's instead of the navigator's (a signed-out reader's Profile opens the sign-in in place): the tab is not selected and nothing is pushed.
+A page of the tab bar: its route, its title and its icon (a Bloom icon name, `"home"`, `"settings"`). `.badge(.dot)` marks it with something new there (announced as "New activity"). The route may carry values (`Route.profile(handle: me)`: the reader's own page) and may change as the app draws the stack again: the tab is then that route, and it stays selected if it was. `.onSelect { }` makes a press the app's instead of the navigator's (a signed-out reader's Profile opens the sign-in in place): the tab is not selected and nothing is pushed. `.avatar(DestinationAvatar(url:name:))` draws a person's picture in the glyph's place.
 
 - `let route: R`
 - `let title: String`
 - `let icon: String`
 - `var marker: TabBadge?`
 - `var action: (() -> Void)?`
+- `var picture: DestinationAvatar?`
 - `func badge(_ badge: TabBadge?) -> Tab<R>`: The tab with a badge on it (`none` takes it off).
 - `func onSelect(_ action: () -> Void) -> Tab<R>`: The tab whose press runs `action` instead of selecting it.
+- `func avatar(_ picture: DestinationAvatar?) -> Tab<R>`: The tab with a person's picture in its glyph's place (`DestinationAvatar`: its `url`, else the initial of its `name`, else Bloom's empty avatar; a skeleton disc while `loading`); `none` gives the glyph back.
 
 ### `func NavigationStack<R>(root: R, tabs: [Tab<R>] = [], sheets: [R] = [], action: Tab<R>? = none, destination: (R) -> View) -> View`
 

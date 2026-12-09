@@ -416,7 +416,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("SuggestionStack", &["restorationKey"]),
     ("SwipeRow", &["tint"]),
     ("SwitchFilterRow", &["disabled"]),
-    ("Tab", &["activeIcon", "badge", "id", "testID"]),
+    ("Tab", &["activeIcon", "avatar", "badge", "id", "testID"]),
     ("TabContent", &[]),
     ("TabItem", &["icon", "count", "disabled", "testID", "iconOnly", "reorderable", "trailing", "onLongPress", "frame", "padding", "font", "leading", "weight", "id"]),
     ("TabView", &["id"]),

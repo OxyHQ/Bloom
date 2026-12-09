@@ -134,22 +134,38 @@ public struct TabBadge: Equatable {
   public func tinted(_ tone: TabBadgeTone) -> TabBadge { TabBadge(count: count, tone: tone) }
 }
 
+/// A person's picture in a destination's glyph place (an app's Profile: the reader's own avatar), a tab's (`Tab(…).avatar(…)`) or a sidebar row's
+/// (`SidebarNavItem(avatar:)`): Bloom's `Avatar`, round, as big as the glyph it stands for. `url` is the picture; without one, the initial of `name`
+/// on its tint; with neither, Bloom's empty avatar (nobody signed in). `loading` while the person is still being read: a skeleton disc. Selected,
+/// it stays as it is: the row's fill or the tab's pill says so, as for any glyph.
+public struct DestinationAvatar: Equatable {
+  public let url: String?
+  public var name: String? = none
+  public var loading: Bool = false
+}
+
 /// A page of the tab bar: its route, its title and its icon (a Bloom icon name, `"home"`, `"settings"`). `.badge(.dot)` marks it with something new
 /// there (announced as "New activity"). The route may carry values (`Route.profile(handle: me)`: the reader's own page) and may change as the app
 /// draws the stack again: the tab is then that route, and it stays selected if it was. `.onSelect { }` makes a press the app's instead of the
-/// navigator's (a signed-out reader's Profile opens the sign-in in place): the tab is not selected and nothing is pushed.
+/// navigator's (a signed-out reader's Profile opens the sign-in in place): the tab is not selected and nothing is pushed. `.avatar(DestinationAvatar(url:name:))`
+/// draws a person's picture in the glyph's place.
 public struct Tab<R> {
   public let route: R
   public let title: String
   public let icon: String
   public var marker: TabBadge? = none
   public var action: (() -> Void)? = none
+  public var picture: DestinationAvatar? = none
 
   /// The tab with a badge on it (`none` takes it off).
-  public func badge(_ badge: TabBadge?) -> Tab<R> { Tab(route: route, title: title, icon: icon, marker: badge, action: action) }
+  public func badge(_ badge: TabBadge?) -> Tab<R> { Tab(route: route, title: title, icon: icon, marker: badge, action: action, picture: picture) }
 
   /// The tab whose press runs `action` instead of selecting it.
-  public func onSelect(_ action: () -> Void) -> Tab<R> { Tab(route: route, title: title, icon: icon, marker: marker, action: action) }
+  public func onSelect(_ action: () -> Void) -> Tab<R> { Tab(route: route, title: title, icon: icon, marker: marker, action: action, picture: picture) }
+
+  /// The tab with a person's picture in its glyph's place (`DestinationAvatar`: its `url`, else the initial of its `name`, else Bloom's empty avatar; a
+  /// skeleton disc while `loading`); `none` gives the glyph back.
+  public func avatar(_ picture: DestinationAvatar?) -> Tab<R> { Tab(route: route, title: title, icon: icon, marker: marker, action: action, picture: picture) }
 }
 
 /// The app's navigation: `root` first, every other route pushed over it (`sheets:` presented as

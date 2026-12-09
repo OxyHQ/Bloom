@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -130,12 +131,39 @@ fun interface RouteTable {
  * A tab of a `NavigationStack`: its route, title and icon name. `out T`: a tab of one case (`Route.Notifications`, a subtype of the sealed `Route` an enum
  * with associated values becomes) is a tab of the route type, so `Tab(route: Route.notifications, …).badge(.dot)` fits the stack's `[Tab<Route>]` beside the others.
  */
-class Tab<out T>(val route: T, val title: String, val icon: String, val marker: TabBadge? = null, val action: (() -> Unit)? = null) {
+class Tab<out T>(
+  val route: T,
+  val title: String,
+  val icon: String,
+  val marker: TabBadge? = null,
+  val action: (() -> Unit)? = null,
+  val picture: DestinationAvatar? = null,
+) {
   /** `Tab(...).badge(.dot)`: the tab with a badge on it (`null` takes it off). */
-  fun badge(badge: TabBadge?): Tab<T> = Tab(route, title, icon, badge, action)
+  fun badge(badge: TabBadge?): Tab<T> = Tab(route, title, icon, badge, action, picture)
 
   /** `Tab(...).onSelect { }`: a press runs [action] instead of selecting the tab (a signed-out reader's Profile opens the sign-in in place). */
-  fun onSelect(action: () -> Unit): Tab<T> = Tab(route, title, icon, marker, action)
+  fun onSelect(action: () -> Unit): Tab<T> = Tab(route, title, icon, marker, action, picture)
+
+  /** `Tab(...).avatar(DestinationAvatar(url:name:))`: a person's picture in the glyph's place (`null` gives the glyph back). */
+  fun avatar(picture: DestinationAvatar?): Tab<T> = Tab(route, title, icon, marker, action, picture)
+}
+
+/**
+ * A person's picture in a destination's glyph place (the standard library's `DestinationAvatar`: an app's Profile, the reader's own avatar), a tab's or a
+ * sidebar row's: Bloom's [Avatar], round, as big as the glyph. [url] is the picture; without one the initial of [name]; with neither Bloom's default avatar.
+ * [loading] while the person is still being read: a skeleton disc.
+ */
+data class DestinationAvatar(val url: String?, val name: String? = null, val loading: Boolean = false)
+
+/** A [DestinationAvatar] filling the glyph's box it is drawn in (a tab of the bar): the skeleton disc while it loads, else Bloom's avatar. */
+@Composable
+fun DestinationAvatarGlyph(avatar: DestinationAvatar, modifier: Modifier = Modifier) {
+  androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    val side = minOf(maxWidth, maxHeight)
+    if (avatar.loading) Skeleton("circle", modifier = Modifier.size(side))
+    else Avatar(avatar.url, side, name = avatar.name)
+  }
 }
 
 /** A screen on the stack: its route, the key its saved state is held by, and how far it is out. */
@@ -1097,7 +1125,7 @@ private fun <T : Any> TabPages(
         }
       }
     }
-    val items = remember(tabs) { tabs.map { tab -> barItem(tab.title, tab.icon, tab.marker) } }
+    val items = remember(tabs) { tabs.map { tab -> barItem(tab.title, tab.icon, tab.marker, tab.picture) } }
     val bar = remember(action) {
       action?.let { a -> BarAction(a.title, Icons.named(a.icon).first) { nav.push(a.route) } }
     }
@@ -1119,19 +1147,13 @@ private fun <T : Any> TabPages(
 }
 
 /**
- * A tab's item: its glyph by name (its filled form when selected), or `"avatar"`: the reader's
- * avatar in the glyph's place (Mention's Profile tab), Bloom's empty avatar until there is one.
+ * A tab's item: its glyph by name (its filled form when selected), or a person's picture in the glyph's place (`Tab(…).avatar(…)`:
+ * Mention's Profile, the reader's own avatar); the name `"avatar"` alone is Bloom's default avatar there.
  */
-private fun barItem(title: String, icon: String, badge: TabBadge? = null): BarItem {
-  if (icon == "avatar") {
-    return BarItem(title, null, null, badge = badge, glyph = { selected ->
-      Box(
-        Modifier
-          .fillMaxSize()
-          .clip(androidx.compose.foundation.shape.CircleShape)
-          .background(if (selected) Colors.primary else Colors.mutedFill),
-      )
-    })
+private fun barItem(title: String, icon: String, badge: TabBadge? = null, picture: DestinationAvatar? = null): BarItem {
+  val avatar = picture ?: if (icon == "avatar") DestinationAvatar(null) else null
+  if (avatar != null) {
+    return BarItem(title, null, null, badge = badge, glyph = { DestinationAvatarGlyph(avatar) })
   }
   val (line, fill) = Icons.named(icon)
   return BarItem(title, line, fill, badge = badge)
@@ -1140,7 +1162,7 @@ private fun barItem(title: String, icon: String, badge: TabBadge? = null): BarIt
 /** An embedded navigation bar sharing the capsule, gesture and tab descriptors of NavigationStack. */
 @Composable
 fun BottomBar(tabs: List<Tab<String>>, selection: so.oxy.bloom.std.Binding<String>?, appearance: BottomBarStyle, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
-  val items = remember(tabs) { tabs.map { barItem(it.title, it.icon, it.marker) } }
+  val items = remember(tabs) { tabs.map { barItem(it.title, it.icon, it.marker, it.picture) } }
   if (items.isEmpty() && action == null) return
   val selected = tabs.indexOfFirst { it.route == selection?.value }
   val bare = appearance == BottomBarStyle.bare
