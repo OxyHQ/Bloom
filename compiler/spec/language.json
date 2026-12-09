@@ -3444,6 +3444,7 @@
       "constructors": ["TextEditor"],
       "modifiers": [
         "placeholder",
+        "floatingLabel",
         "description",
         "size",
         "disabled",

@@ -24,6 +24,8 @@ fun SignIn(modifier: Modifier = Modifier) {
     }
     SecureField(Binding({ password }, { password = it }), "Password", contentType = ContentType.currentPassword, revealable = true, maxLength = 256L, shape = FieldShape.pill)
     TextField(Binding({ identifier }, { identifier = it }), "Email", contentType = ContentType.email, keyboard = Keyboard.emailAddress, placeholder = "name@x.com")
+    TextField(Binding({ identifier }, { identifier = it }), "Username", floatingLabel = true)
+    TextEditor(Binding({ identifier }, { identifier = it }), "Bio (optional)", floatingLabel = true, rows = 3L)
     InputOtp(Binding({ code }, { code = it }), length = 6L, characters = OtpCharacters.numeric, onComplete = { c -> print(c) }, invalid = err != null, disabled = blocked, autoFocus = true)
     InputOtp(Binding({ code }, { code = it }), length = 10L, characters = OtpCharacters.alphanumeric, groupSize = 5L)
     Admonition(text = "Check your email", style = AdmonitionStyle.warning)

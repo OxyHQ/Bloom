@@ -19,6 +19,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.border
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -418,6 +421,8 @@ fun TextEditor(
   caret: Binding<Long>? = null,
   // `.onKeyCommand { key in … }`: a hardware ArrowUp, ArrowDown, Enter, Tab or Escape before the editor; `true` takes it.
   onKeyCommand: ((String) -> Boolean)? = null,
+  // `.floatingLabel()`: the text field's shell, the label in it floating up as a caption while it has focus or text, as `TextField`'s.
+  floatingLabel: Boolean = false,
 ) {
   val minRows = (rows ?: 1L).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
   val maxRows = (autoResize ?: rows ?: Int.MAX_VALUE.toLong())
@@ -432,9 +437,17 @@ fun TextEditor(
   val palette = fieldPalette()
   val requester = remember { androidx.compose.ui.focus.FocusRequester() }
   if (autoFocus) LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
+  var hasFocus by remember { mutableStateOf(false) }
+  val floats = floatingLabel && useDefaultBackground
   // Preserve the minimum of existing unconfigured editors; explicit row counts use the font's
   // actual line height at the current scale instead of assuming a dp height or counting newlines.
-  val minimum = if (rows == null && autoResize == null) Modifier.heightIn(min = 88.dp) else Modifier
+  val minimum = if (rows == null && autoResize == null && !floats) Modifier.heightIn(min = 88.dp) else Modifier
+  // A floating label's editor is the text field's shell (its fill, resting outline and focus ring) with the field's 14 on 16.8.
+  val fieldShape = RoundedCornerShape(FIELD_RADIUS)
+  val shell = if (!floats) Modifier else Modifier
+    .bloomMaterial(fieldShape, if (isInvalid) palette.backgroundInvalid else palette.background)
+    .then(if (isInvalid) Modifier else Modifier.border(1.dp, palette.restBorder, fieldShape))
+    .border(2.dp, if (!isInvalid && enabled && hasFocus) palette.ringFocus else Colors.transparent, fieldShape)
   // A background of its own (`.background(…)`, `useDefaultBackground = false`) draws no field chrome, and outside a composer's pill
   // (`LocalPlaceholderRest`) no field insets either: the bare text of a composer's body, as the DOM draws it (`data-bl-painted`).
   val bare = !useDefaultBackground && !isInvalid && LocalPlaceholderRest.current == null
@@ -463,20 +476,30 @@ fun TextEditor(
     enabled = enabled,
     minLines = minRows,
     maxLines = maxRows,
-    textStyle = wholePx(style),
+    textStyle = if (floats) style.copy(fontSize = 14.sp, lineHeight = FLOAT_FIELD_LINE) else wholePx(style),
     modifier = modifier.fillMaxWidth().then(minimum)
-      .then(if (bare) Modifier else Modifier.clip(RoundedCornerShape(Corner.md)))
+      .then(if (bare || floats) Modifier else Modifier.clip(RoundedCornerShape(Corner.md)))
       .then(
         when {
+          floats -> shell
           isInvalid -> Modifier.background(palette.backgroundInvalid)
           useDefaultBackground -> Modifier.background(Colors.mutedFill)
           else -> Modifier
         },
       )
       .focusRequester(requester)
+      .onFocusChanged { hasFocus = it.isFocused }
       .keyCommands(onKeyCommand)
       .semantics { if (name.isNotEmpty()) contentDescription = name },
     decorationBox = { input ->
+      if (floats) {
+        // The text 12 in (the shell's 8 and the text's 4), 24 under the caption's room and 6 above the foot; the label 6 in.
+        Box(Modifier.fillMaxWidth()) {
+          FloatingFieldLabel(name, floated = hasFocus || value.isNotEmpty(), invalid = isInvalid, disabled = !enabled, palette = palette, start = 6.dp)
+          Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = FLOAT_FIELD_TOP, bottom = FLOAT_FIELD_BOTTOM)) { input() }
+        }
+        return@BasicTextField
+      }
       Box(if (bare) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm)) {
         if (value.isEmpty() && !placeholder.isNullOrEmpty()) {
           // A composer at rest (`LocalPlaceholderRest`, 1 folded to 0 focused) draws its placeholder centred in the field.

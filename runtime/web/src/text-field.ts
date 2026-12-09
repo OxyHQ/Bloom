@@ -172,6 +172,8 @@ function field(
   let reveal: HTMLElement | null = null;
   let clear: HTMLButtonElement | null = null;
   let searchToggle: HTMLButtonElement | null = null;
+  // `.floatingLabel()`: the label drawn in the field, over the input, in place of the placeholder (the old kit's `FloatingLabelInput`).
+  let floatingLabel: HTMLElement | null = null;
   const arrange = () =>
     e.replaceChildren(
       ...[
@@ -180,6 +182,7 @@ function field(
         icon,
         prefix,
         input,
+        floatingLabel,
         reveal,
         glass ?? paint,
         rest,
@@ -208,7 +211,12 @@ function field(
     setAttr(input, 'aria-label', text || null);
     if (searchToggle && !e.hasAttribute('data-search-open'))
       searchToggle.setAttribute('aria-label', text);
-    setAttr(input, 'placeholder', placeholder === null ? null : placeholder || text || null);
+    setAttr(
+      input,
+      'placeholder',
+      floatingLabel || placeholder === null ? null : placeholder || text || null,
+    );
+    if (floatingLabel) floatingLabel.textContent = text;
   };
   const showType = () => {
     const [type, mode] = keyboardOf(keyboard, inputMode);
@@ -233,6 +241,8 @@ function field(
   let value = '';
   const showClear = () => {
     if (clear) clear.style.display = value.length > 0 ? '' : 'none';
+    // A floating label stays up while the field holds text, focused or not.
+    e.classList.toggle('bl-tf-filled', input.value.length > 0);
   };
   let composing = false;
   let pendingMultiline: boolean | undefined;
@@ -264,6 +274,7 @@ function field(
   e.addEventListener('input', (event) => {
     if (event.target !== input) return;
     if (mirror) e.dataset.blEditorValue = input.value;
+    e.classList.toggle('bl-tf-filled', input.value.length > 0);
     void binding[1](input.value);
     if (!composing) queueMicrotask(syncValue);
   });
@@ -615,6 +626,18 @@ function field(
     };
   } else {
     Object.assign(handlers, {
+      // `.floatingLabel()`: the label sits in the field where the text starts (Bloom's 14, the placeholder's colour) and floats to the top as a 12
+      // caption (the hint's colour) while the field has focus or text, over the kit's fast duration (none with reduced motion). The field is
+      // taller to hold the caption (25 above the text, 7 under it, the text 14 on 16.8: 48.8 for a line). The label is the input's name
+      // (`aria-label`) and the floating text is hidden from assistive technology; no placeholder is drawn.
+      floatingLabel: () => {
+        if (floatingLabel) return;
+        floatingLabel = el('span', 'bl-tf-flabel');
+        floatingLabel.setAttribute('aria-hidden', 'true');
+        e.classList.add('bl-tf-float');
+        showName();
+        arrange();
+      },
       // `.shape(.pill)`: the shell's corners are half its height (the kit's `radius={999}`), as a search's always are; `.rounded`
       // is the field's own 12.
       shape: (v: Value<string>) =>

@@ -19,6 +19,8 @@ public struct SignIn: View {
       }.description(hint).error(err)
       SecureField($password, "Password").contentType(.currentPassword).revealable().maxLength(256).shape(.pill)
       TextField($identifier, "Email").contentType(.email).keyboard(.emailAddress).placeholder("name@x.com")
+      TextField($identifier, "Username").floatingLabel()
+      TextEditor($identifier, "Bio (optional)").floatingLabel().rows(3)
       InputOtp($code).length(6).characters(.numeric).onComplete { c in print(c) }.invalid(err != none).disabled(blocked).autoFocus()
       InputOtp($code).length(10).characters(.alphanumeric).groupSize(5)
       Admonition(Text("Check your email")).style(.warning)

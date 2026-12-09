@@ -449,6 +449,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "revealable",
     "prefix",
     "suffix",
+    "floatingLabel",
     "trailingIcon",
     "keyboard",
     "inputMode",

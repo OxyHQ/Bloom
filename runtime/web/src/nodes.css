@@ -999,6 +999,58 @@
 .bl-tf-invalid > .bl-tf-input::placeholder {
   color: var(--bl-tf-ph-invalid);
 }
+/* `.floatingLabel()` (the old kit's `FloatingLabelInput`): the field is taller to hold the caption (the text 14 on 16.8, 25 above it and 7 under
+   it), and the label is drawn over the input where its text starts (6 in from the shell's edge, 16 down): Bloom's 14 in the placeholder's
+   colour at rest, the hint's 12 five from the top while the field has focus or text. Every size draws the kit's one geometry. */
+.bl-tf.bl-tf-float > .bl-tf-input {
+  height: auto;
+  padding: 25px var(--bl-tf-inset) 7px;
+  font-size: 14px;
+  line-height: 16.8px;
+  font-weight: 400;
+}
+.bl-tf.bl-editor.bl-tf-float {
+  padding-block: 0;
+  font-size: 14px;
+  line-height: 16.8px;
+}
+.bl-tf.bl-editor.bl-tf-float > textarea.bl-tf-input,
+.bl-tf-float.bl-editor-auto::after {
+  padding: 25px var(--bl-tf-inset) 7px;
+}
+.bl-tf-flabel {
+  position: absolute;
+  z-index: 30;
+  top: 16px;
+  inset-inline-start: calc(var(--bl-tf-inset) + 2px);
+  max-width: calc(100% - 2 * var(--bl-tf-inset) - 4px);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: normal;
+  color: var(--bl-tf-ph);
+  transition-property: top, font-size, color;
+  transition-duration: var(--bl-tf-ms);
+}
+.bl-tf-float:is(.bl-tf-focused, .bl-tf-filled) > .bl-tf-flabel {
+  top: 5px;
+  font-size: 12px;
+  color: var(--bl-tf-hint);
+}
+.bl-tf-invalid > .bl-tf-flabel {
+  color: var(--bl-tf-ph-invalid);
+}
+.bl-tf-disabled > .bl-tf-flabel {
+  color: var(--bl-tf-text-disabled);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-tf-flabel {
+    transition: none;
+  }
+}
 .bl-tf-paint,
 .bl-tf-rest,
 .bl-tf-ring {

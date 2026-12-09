@@ -8,11 +8,13 @@
 import {
   Search,
   SecureField,
+  TextEditor,
   TextField,
   m$autocorrect,
   m$contentType,
   m$disabled,
   m$editable,
+  m$floatingLabel,
   m$focused,
   m$inputMode,
   m$invalid,
@@ -336,6 +338,61 @@ test("a text field's .shape(.pill) rounds its shell to half its height, and .rou
   setShape('rounded');
   await flush();
   expect(field.style.getPropertyValue('--bl-tf-radius')).toBe('');
+});
+
+describe("a text field's .floatingLabel(): the kit's FloatingLabelInput", () => {
+  test('the label is drawn in the field, hidden from assistive technology, naming the input, with no placeholder', () => {
+    const field = placed(m$floatingLabel(TextField(text(), 'Username')));
+    const input = inputOf(field);
+    const label = field.querySelector('.bl-tf-flabel') as HTMLElement;
+    expect(field.classList.contains('bl-tf-float')).toBe(true);
+    expect(label.textContent).toBe('Username');
+    expect(label.getAttribute('aria-hidden')).toBe('true');
+    expect(input.getAttribute('aria-label')).toBe('Username');
+    expect(input.hasAttribute('placeholder')).toBe(false);
+    // Over the input, under the paint layers' order: after the input in the shell.
+    expect(input.nextElementSibling).toBe(label);
+  });
+
+  test('it floats while the field has focus or text', async () => {
+    const [value, setValue] = $signal('');
+    const field = placed(m$floatingLabel(TextField([value, setValue], 'Display name')));
+    const input = inputOf(field);
+    const floated = () =>
+      field.classList.contains('bl-tf-focused') || field.classList.contains('bl-tf-filled');
+    expect(floated()).toBe(false);
+    input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    expect(floated()).toBe(true);
+    input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    expect(floated()).toBe(false);
+    typeInto(input, 'Nate');
+    expect(field.classList.contains('bl-tf-filled')).toBe(true);
+    setValue('');
+    await flush();
+    expect(field.classList.contains('bl-tf-filled')).toBe(false);
+    setValue('Oxy');
+    await flush();
+    expect(field.classList.contains('bl-tf-filled')).toBe(true);
+  });
+
+  test('an editor takes it too, its rows under the caption', () => {
+    const editor = placed(m$floatingLabel(TextEditor(text(), 'Bio (optional)')));
+    expect(editor.classList.contains('bl-tf-float')).toBe(true);
+    expect(editor.querySelector('textarea')?.hasAttribute('placeholder')).toBe(false);
+    expect(editor.querySelector('.bl-tf-flabel')?.textContent).toBe('Bio (optional)');
+  });
+
+  test("the stylesheet draws the kit's geometry: 25 above the 14 on 16.8 text, 7 under it, the label 16 down at rest and 5 floated", () => {
+    expect(STYLESHEET).toContain(
+      '.bl-tf.bl-tf-float>.bl-tf-input{height:auto;padding:25px var(--bl-tf-inset) 7px;font-size:14px;line-height:16.8px;font-weight:400}',
+    );
+    expect(STYLESHEET).toMatch(
+      /\.bl-tf-flabel\{position:absolute;z-index:30;top:16px;inset-inline-start:calc\(var\(--bl-tf-inset\) \+ 2px\)/,
+    );
+    expect(STYLESHEET).toContain(
+      '.bl-tf-float:is(.bl-tf-focused,.bl-tf-filled)>.bl-tf-flabel{top:5px;font-size:12px;color:var(--bl-tf-hint)}',
+    );
+  });
 });
 
 describe("what is generated from Bloom's sources", () => {

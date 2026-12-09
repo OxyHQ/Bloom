@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,6 +53,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.error
@@ -411,8 +413,49 @@ private fun fieldPadding(size: ControlSize): Dp = when (size) {
   ControlSize.lg, ControlSize.xl -> 10.dp
 }
 
+/** A floating-label field's text: Bloom's 14 on 1.2 (the kit's `FloatingLabelInput`), with its Android room above and under it. */
+internal val FLOAT_FIELD_LINE = 16.8.sp
+internal val FLOAT_FIELD_TOP = 24.dp
+internal val FLOAT_FIELD_BOTTOM = 6.dp
+
+/**
+ * `.floatingLabel()`'s label (the old kit's `FloatingLabelInput`): drawn over the input where its text starts, 6 in from the shell's edge ([start] from where it is placed),
+ * Bloom's 14 (medium) in the placeholder's colour 16 down at rest, and the hint's 12 caption 5 from the top while the field has focus or
+ * text, over the kit's fast 150 ms (the system's animation scale applies). An invalid field's label is the error's, a disabled one's the
+ * disabled text's. Not in the accessibility tree: the field is named by the label.
+ */
+@Composable
+internal fun FloatingFieldLabel(label: String, floated: Boolean, invalid: Boolean, disabled: Boolean, palette: FieldPalette, start: Dp) {
+  val motion = androidx.compose.animation.core.tween<Float>(150)
+  val progress by androidx.compose.animation.core.animateFloatAsState(if (floated) 1f else 0f, motion, label = "floating label")
+  val rest = when {
+    invalid -> palette.placeholderInvalid
+    disabled -> palette.textDisabled
+    else -> palette.placeholder
+  }
+  val up = when {
+    invalid -> palette.error
+    disabled -> palette.textDisabled
+    else -> palette.hint
+  }
+  BasicText(
+    label,
+    style = Font.caption1Medium.copy(
+      color = androidx.compose.ui.graphics.lerp(rest, up, progress),
+      fontFamily = BloomFonts.sans(),
+      fontSize = (14f - 2f * progress).sp,
+      lineHeight = TextUnit.Unspecified,
+    ),
+    maxLines = 1,
+    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+    modifier = Modifier
+      .offset(x = start, y = (16f - 11f * progress).dp)
+      .then(Modifier.clearAndSetSemantics {}),
+  )
+}
+
 /** `TEXT_FIELD_RADIUS` (`radius-12`). */
-private val FIELD_RADIUS = 12.dp
+internal val FIELD_RADIUS = 12.dp
 
 /** The palette of `resolveTextFieldPalette`, on the surface in scope. */
 internal class FieldPalette(
@@ -538,6 +581,8 @@ fun TextField(
   revealable: Boolean = false,
   secure: Boolean = false,
   shape: FieldShape = FieldShape.rounded,
+  // `.floatingLabel()`: the label in the field, floating up as a caption while it has focus or text ([FloatingFieldLabel]).
+  floatingLabel: Boolean = false,
   modifier: Modifier = Modifier,
   bare: Boolean = false,
   // `.caret($at)`: the caret's UTF-16 offset, both ways.
@@ -548,7 +593,7 @@ fun TextField(
   text, label, placeholder, size, disabled, invalid, icon, trailingIcon, keyboard, inputMode,
   autocapitalize, autocorrect, contentType, submitLabel, onSubmit, autoFocus, maxLength, focused,
   editable, revealable, secure, shape = if (shape == FieldShape.pill) CircleShape else RoundedCornerShape(FIELD_RADIUS),
-  modifier = modifier, bare = bare, caret = caret, onKeyCommand = onKeyCommand,
+  modifier = modifier, bare = bare, caret = caret, onKeyCommand = onKeyCommand, floatingLabel = floatingLabel,
 )
 
 /** The keys `.onKeyCommand` is asked about, by the name the DOM gives them (`KeyboardEvent.key`); none for the rest. */
@@ -621,6 +666,7 @@ internal fun FieldInput(
   leadingAddon: (@Composable () -> Unit)? = null,
   caret: Binding<Long>? = null,
   onKeyCommand: ((String) -> Boolean)? = null,
+  floatingLabel: Boolean = false,
 ) {
   val field = LocalFieldControl.current
   val isInvalid = invalid || field?.invalid == true
@@ -692,11 +738,14 @@ internal fun FieldInput(
   val name = field?.label ?: label
   val autofill = contentType?.autofill()
     ?: if (secure && contentType == null) androidx.compose.ui.autofill.ContentType.Password else null
+  // `.floatingLabel()`: the field is as tall as its caption and line need (the kit's Android geometry: 24 above the text, 6 under it).
+  val floats = floatingLabel && !search && !bare
+  val lineStyle = if (floats) valueStyle.copy(lineHeight = FLOAT_FIELD_LINE) else valueStyle
   var shell = modifier.fillMaxWidth()
   if (bare) {
     shell = shell.heightIn(min = h)
   } else {
-    shell = shell.height(h).bloomMaterial(shape, fill)
+    shell = (if (floats) shell.heightIn(min = h) else shell.height(h)).bloomMaterial(shape, fill)
     if (!isInvalid) shell = shell.border(1.dp, palette.restBorder, shape)
     shell = shell.border(2.dp, ring, shape)
   }
@@ -712,11 +761,14 @@ internal fun FieldInput(
     }
     val contentHeight = when {
       inPlate -> Modifier.padding(vertical = Space.sm)
-      bare -> Modifier
+      bare || floats -> Modifier
       else -> Modifier.fillMaxHeight()
     }
-    Box(Modifier.weight(1f).then(contentHeight).padding(start = 4.dp), contentAlignment = Alignment.CenterStart) {
-      if (value.isEmpty() && placeholder != null) {
+    Box(Modifier.weight(1f).then(contentHeight).padding(start = 4.dp), contentAlignment = if (floats) Alignment.TopStart else Alignment.CenterStart) {
+      if (floats) {
+        // 6 in from the shell's edge: the row's padding and the text's 4 put the text at 12.
+        FloatingFieldLabel(name, floated = hasFocus || value.isNotEmpty(), invalid = isInvalid, disabled = isDisabled, palette = palette, start = 6.dp - fieldPadding(size) - 4.dp)
+      } else if (value.isEmpty() && placeholder != null) {
         BasicText(placeholder, style = valueStyle.copy(color = placeholderColor), maxLines = 1)
       }
       NoSuggestions(!correct) {
@@ -735,7 +787,10 @@ internal fun FieldInput(
           enabled = !isDisabled,
           readOnly = !editable,
           singleLine = true,
-          textStyle = valueStyle,
+          textStyle = lineStyle,
+          decorationBox = { inner ->
+            if (floats) Box(Modifier.padding(top = FLOAT_FIELD_TOP, bottom = FLOAT_FIELD_BOTTOM)) { inner() } else inner()
+          },
           cursorBrush = SolidColor(palette.ringFocus),
           visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None,
           keyboardOptions = KeyboardOptions(
@@ -854,11 +909,12 @@ fun SecureField(
   editable: Boolean = true,
   revealable: Boolean = false,
   shape: FieldShape = FieldShape.rounded,
+  floatingLabel: Boolean = false,
   modifier: Modifier = Modifier,
 ) = TextField(
   text, label, placeholder, size, disabled, invalid, icon, trailingIcon, keyboard, inputMode,
   autocapitalize, autocorrect, contentType, textContentType, submitLabel, onSubmit, autoFocus,
-  maxLength, focused, editable, revealable, secure = true, shape = shape, modifier = modifier,
+  maxLength, focused, editable, revealable, secure = true, shape = shape, floatingLabel = floatingLabel, modifier = modifier,
 )
 
 /**

@@ -12,6 +12,8 @@ public struct TextEditor: View {
   private var minimumRows = 3
   private var maximumRows: Int?
   private var grows = false
+  private var floating = false
+  @FocusState private var focused: Bool
 
   public init(_ draft: Binding<String>, _ label: String = "") {
     self._draft = draft
@@ -43,14 +45,23 @@ public struct TextEditor: View {
     return copy
   }
 
+  /// `.floatingLabel()`: the label sits in the editor where the text starts and floats up as a caption while it has focus or text.
+  public func floatingLabel() -> Self {
+    var copy = self
+    copy.floating = true
+    return copy
+  }
+
   public var body: some View {
     let limit = grows ? maximumRows ?? Int.max : minimumRows
-    SwiftUI.TextField(label, text: $draft, prompt: hint.map { SwiftUI.Text(verbatim: $0) }, axis: .vertical)
+    SwiftUI.TextField(label, text: $draft, prompt: floating ? nil : hint.map { SwiftUI.Text(verbatim: $0) }, axis: .vertical)
       .textFieldStyle(.plain)
       .font(BloomTextStyle.step(.body).font)
       .foregroundStyle(palette.color(.foreground))
       .lineLimit(minimumRows...max(minimumRows, limit))
+      .focused($focused)
       .accessibilityLabel(label.isEmpty ? hint ?? "" : label)
+      .modifier(FloatingFieldLabel(label: label, on: floating, floated: focused || !draft.isEmpty))
       .disabled(disabled)
   }
 }
