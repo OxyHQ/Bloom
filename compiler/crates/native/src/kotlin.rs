@@ -13797,3 +13797,13 @@ const VIDEO_LABEL_KEYS: &[&str] = &[
     "unavailable",
     "retry",
 ];
+    "settings",
+    "captions",
+    "captionsOff",
+    "chapters",
+    "autoplay",
+    "cast",
+    "upNext",
+    "cancel",
+    "replay",
+    "playNext",

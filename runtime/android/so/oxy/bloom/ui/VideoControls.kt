@@ -16,9 +16,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -51,6 +54,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -62,6 +66,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -71,6 +76,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The words a video's controls say (`.labels({ … })`), each left out keeping Bloom's English: the DOM's `VideoLabels`.
@@ -91,6 +97,16 @@ data class VideoLabels(
   val skipForward: String? = null,
   val unavailable: String? = null,
   val retry: String? = null,
+  val settings: String? = null,
+  val captions: String? = null,
+  val captionsOff: String? = null,
+  val chapters: String? = null,
+  val autoplay: String? = null,
+  val cast: String? = null,
+  val upNext: String? = null,
+  val cancel: String? = null,
+  val replay: String? = null,
+  val playNext: String? = null,
 )
 
 /** The words drawn and announced: the app's, else Bloom's. */
@@ -103,10 +119,15 @@ internal class VideoWords(labels: VideoLabels?) {
   val fullscreen = labels?.fullscreen ?: "Full screen"
   val exitFullscreen = labels?.exitFullscreen ?: "Exit full screen"
   val playbackSpeed = labels?.playbackSpeed ?: "Playback speed"
-  val skipBack = labels?.skipBack ?: "Back 10 seconds"
-  val skipForward = labels?.skipForward ?: "Forward 10 seconds"
   val unavailable = labels?.unavailable ?: "Video unavailable"
   val retry = labels?.retry ?: "Retry"
+  val settings = labels?.settings ?: "Settings"
+  val chapters = labels?.chapters ?: "Chapters"
+  val autoplay = labels?.autoplay ?: "Autoplay"
+  val upNext = labels?.upNext ?: "Up next"
+  val cancel = labels?.cancel ?: "Cancel"
+  val replay = labels?.replay ?: "Replay"
+  val playNext = labels?.playNext ?: "Play now"
 }
 
 internal fun videoWords(labels: VideoLabels?) = VideoWords(labels)
@@ -116,6 +137,8 @@ internal val PLAYBACK_RATES = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.
 internal const val CONTROLS_HIDE_MS = 3000L
 internal const val SEEK_SETTLE_MS = 300L
 internal const val SKIP_SECONDS = 10.0
+/** How long it waits for data before Bloom's spinner shows (a quick load never flashes it). */
+internal const val BUSY_DELAY_MS = 400L
 
 /** Seconds as a clock: `m:ss` under an hour, `h:mm:ss` from an hour, floored; anything not a finite positive number is `0:00`. */
 fun formatClock(seconds: Double): String {
@@ -130,6 +153,114 @@ fun formatClock(seconds: Double): String {
 fun formatRate(rate: Float): String {
   val text = if (rate == rate.toLong().toFloat()) rate.toLong().toString() else rate.toString().trimEnd('0').trimEnd('.')
   return "$text×"
+}
+
+// ---- the controls' model: the DOM's `video-controls-model.ts`, rule for rule ---------------------------------------------
+
+/** A chapter of a video (`VideoChapter(title:start:)`, `.chapters([…])`): its title and where it starts, in seconds from the start. */
+data class VideoChapter(val title: String, val start: Double)
+
+/** The next video an app offers when this one ends (`VideoUpNext(title:poster:)`, `.upNext(…)`). */
+data class VideoUpNext(val title: String, val poster: String? = null)
+
+/** How long the countdown to the next video runs, in seconds. */
+internal const val UP_NEXT_SECONDS = 5f
+
+/** A chapter placed on the media: from its start to where the next one starts (the last one to the end). */
+internal data class PlacedChapter(val title: String, val start: Double, val end: Double)
+
+/** A segment of the bar: its share of it, and its played and buffered parts (0 to 1 each). */
+internal data class BarSegment(val share: Float, val played: Float, val buffered: Float)
+
+/** Below this width (dp) the player is a phone's: the compact toolbar. */
+internal const val COMPACT_WIDTH = 600f
+/** From this width the compact toolbar has room for the chapter pill. */
+internal const val CHAPTER_PILL_WIDTH = 360f
+
+/** The chapters on a media of [duration] seconds: sorted, the first at 0, each to the next one's start, the ones at or past the end dropped. */
+internal fun placeChapters(chapters: List<VideoChapter>?, duration: Double): List<PlacedChapter> {
+  if (chapters.isNullOrEmpty()) return emptyList()
+  val known = duration.isFinite() && duration > 0
+  val sorted = chapters
+    .filter { it.start.isFinite() && (!known || it.start < duration) }
+    .map { it.title to maxOf(0.0, it.start) }
+    .sortedBy { it.second }
+  val kept = mutableListOf<Pair<String, Double>>()
+  for (c in sorted) if (kept.isEmpty() || c.second > kept.last().second) kept.add(c)
+  if (kept.isNotEmpty()) kept[0] = kept[0].first to 0.0
+  return kept.mapIndexed { i, c ->
+    PlacedChapter(c.first, c.second, kept.getOrNull(i + 1)?.second ?: if (known) duration else Double.POSITIVE_INFINITY)
+  }
+}
+
+/** The index of the chapter [seconds] falls in (-1 with none). */
+internal fun chapterIndexAt(chapters: List<PlacedChapter>, seconds: Double): Int {
+  if (chapters.isEmpty()) return -1
+  var at = 0
+  for ((i, c) in chapters.withIndex()) if (c.start <= seconds) at = i else break
+  return at
+}
+
+private fun unit(v: Double): Float = if (v.isFinite()) v.coerceIn(0.0, 1.0).toFloat() else 0f
+
+/** The bar's segments: one per chapter, or one across the bar with none. */
+internal fun barSegments(chapters: List<PlacedChapter>, seconds: Double, buffered: Double, duration: Double): List<BarSegment> {
+  val length = if (duration.isFinite() && duration > 0) duration else 0.0
+  val parts = if (chapters.isNotEmpty() && length > 0) chapters else listOf(PlacedChapter("", 0.0, length))
+  return parts.map { c ->
+    val span = c.end - c.start
+    BarSegment(
+      share = if (length > 0) unit(span / length) else 1f,
+      played = if (span > 0) unit((seconds - c.start) / span) else 0f,
+      buffered = if (span > 0) unit((buffered - c.start) / span) else 0f,
+    )
+  }
+}
+
+/** The badge on the settings button for a picture [height] lines tall: `4K`, `HD` or none. */
+internal fun qualityBadge(height: Int): String? = when {
+  height >= 2160 -> "4K"
+  height >= 720 -> "HD"
+  else -> null
+}
+
+internal enum class PlayerItem { play, mute, volume, time, chapter, autoplay, captions, settings, cast, pictureInPicture, fullscreen }
+
+/** What the platform and the media offer: a control is drawn only for what is really there. */
+internal data class PlayerCapabilities(
+  val chapters: Boolean,
+  val autoplay: Boolean,
+  val captions: Boolean = false,
+  val cast: Boolean = false,
+  val pictureInPicture: Boolean = false,
+  val volumeRail: Boolean = false,
+)
+
+/** The toolbar's items for a player [width] dp wide, leading first, then the trailing group's. */
+internal fun playerItems(width: Float, caps: PlayerCapabilities): List<PlayerItem> {
+  val compact = width < COMPACT_WIDTH
+  val items = mutableListOf(PlayerItem.play, PlayerItem.mute)
+  if (!compact && caps.volumeRail) items.add(PlayerItem.volume)
+  items.add(PlayerItem.time)
+  if (caps.chapters && (!compact || width >= CHAPTER_PILL_WIDTH)) items.add(PlayerItem.chapter)
+  if (!compact) {
+    if (caps.autoplay) items.add(PlayerItem.autoplay)
+    if (caps.captions) items.add(PlayerItem.captions)
+  }
+  items.add(PlayerItem.settings)
+  if (!compact) {
+    if (caps.cast) items.add(PlayerItem.cast)
+    if (caps.pictureInPicture) items.add(PlayerItem.pictureInPicture)
+  }
+  items.add(PlayerItem.fullscreen)
+  return items
+}
+
+/** What the settings menu holds besides the speed: what the toolbar left out. */
+internal fun settingsExtras(items: List<PlayerItem>, caps: PlayerCapabilities): List<PlayerItem> = buildList {
+  if (caps.autoplay && PlayerItem.autoplay !in items) add(PlayerItem.autoplay)
+  if (caps.pictureInPicture && PlayerItem.pictureInPicture !in items) add(PlayerItem.pictureInPicture)
+  if (caps.cast && PlayerItem.cast !in items) add(PlayerItem.cast)
 }
 
 // The play glyph and the pause glyph as two four-point shapes each, so one turns into the other point by point (the DOM's
@@ -159,29 +290,21 @@ internal fun playPausePath(t: Float, path: Path = Path()): Path {
   return path
 }
 
-private val SCRIM_DARK = Color(0f, 0f, 0f, 0.82f)
-private val TINT = Color(0f, 0f, 0f, 0.12f)
-private val SKIP_FILL = Color(15 / 255f, 18 / 255f, 24 / 255f, 0.68f)
-private val SPEED_FILL = Color(15 / 255f, 18 / 255f, 24 / 255f, 0.8f)
-
-private val TIME_STYLE
-  @Composable get() = Font.body.copy(
-    fontSize = 12.sp,
-    lineHeight = 16.sp,
-    fontWeight = FontWeight.Medium,
-    color = Color.White,
-    fontFeatureSettings = "tnum",
-    textAlign = TextAlign.Center,
-  )
+/** The scrim under the foot: black at 56% fading to nothing over 160 dp (or 60% of the height when that is less). */
+private val SCRIM = Color(0f, 0f, 0f, 0.56f)
 
 /**
- * Bloom's player over a video (`.controls(.automatic)`), the DOM's `video-controls.ts`: a scrim (12% black, and black at 82%
- * fading up to nothing at 48% of the height), the speed menu at the top trailing corner, back ten seconds, the play button
- * and forward ten seconds in the middle, and at the foot the timeline over the bar (the time, the length, mute and full
- * screen). The controls show while it is paused, hide 3 s after it plays or after the last touch of them, and a tap on the
- * picture shows or hides them; a double tap on its left or right third skips ten seconds. While it waits for data the play
- * button turns to Bloom's spinner (alone over the picture while the controls are hidden). A video that fails says so, with
- * a retry. The volume is the device's own buttons, as on every phone player.
+ * Bloom's player over a video (`.controls(.automatic)`), the DOM's `video-controls.ts` on Bloom's toolbar and its islands of glass
+ * ([BottomToolbar], [ChromeButton], [ButtonGroup]): at the foot, 12 in from the sides, the progress bar (a segment per chapter, the
+ * played part in the tint, the buffered part lighter, the knob at the playhead) over a floating toolbar: play / pause and the speaker,
+ * each its own round island, the time ("0:07 / 6:14", a group holding a text), the chapter pill when the media has chapters, and one
+ * group with the autoplay switch (`.autoplayNext`), settings (the speed, and what a phone's toolbar left out; a "4K" / "HD" badge from
+ * the picture's height) and full screen. A player under 600 dp (a phone) draws fewer ([playerItems]). The controls show while it is
+ * paused, hide 3 s after it plays or after the last touch of them, and a tap on the picture shows or hides them; a double tap on its
+ * left or right third skips ten seconds. Over the middle the kit's round play button (56, its glyph morphing) shows and hides with the
+ * controls; while it waits for data Bloom's spinner takes its place, after 400 ms so a quick load never flashes it. A video that fails
+ * says so, with a retry. The volume is the device's own buttons, as on every phone player; Android offers no captions, cast or picture
+ * in picture here, so the controls draw none.
  */
 @Composable
 internal fun VideoControlsLayer(
@@ -191,17 +314,21 @@ internal fun VideoControlsLayer(
   fullscreen: Boolean,
   onFullscreen: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
+  chapters: List<VideoChapter>? = null,
+  autoplayNext: so.oxy.bloom.std.Binding<Boolean>? = null,
+  upNext: VideoUpNext? = null,
+  onAutoplayNext: (() -> Unit)? = null,
 ) {
   val words = remember(labels) { videoWords(labels) }
   var shown by remember { mutableStateOf(true) }
   var touched by remember { mutableIntStateOf(0) }
   var scrub by remember { mutableStateOf<Double?>(null) }
   var settle by remember { mutableStateOf<Double?>(null) }
-  var menuOpen by remember { mutableStateOf(false) }
+  var menus by remember { mutableIntStateOf(0) }
   var rate by remember { mutableFloatStateOf(slot.rate) }
   val playing = player.isPlaying
-  LaunchedEffect(shown, playing, touched, scrub, menuOpen) {
-    if (shown && playing && scrub == null && !menuOpen) {
+  LaunchedEffect(shown, playing, touched, scrub, menus) {
+    if (shown && playing && scrub == null && menus == 0) {
       delay(CONTROLS_HIDE_MS)
       shown = false
     }
@@ -215,6 +342,7 @@ internal fun VideoControlsLayer(
   }
   val touch: () -> Unit = { touched++ }
   val duration = player.duration
+  val placed = remember(chapters, duration) { placeChapters(chapters, duration) }
   val seekTo = { seconds: Double ->
     if (duration > 0 && seconds.isFinite()) {
       val to = seconds.coerceIn(0.0, duration)
@@ -246,103 +374,188 @@ internal fun VideoControlsLayer(
     )
     return
   }
+  // Every menu of the controls keeps them shown while it is open.
+  fun menuBinding(open: () -> Boolean, set: (Boolean) -> Unit) = so.oxy.bloom.std.Binding(open) { next ->
+    if (next != open()) menus = (menus + if (next) 1 else -1).coerceAtLeast(0)
+    set(next)
+    touch()
+  }
+  val waitingNow = slot.waiting && playing
+  var busy by remember { mutableStateOf(false) }
+  LaunchedEffect(waitingNow) {
+    if (waitingNow) {
+      delay(BUSY_DELAY_MS)
+      busy = true
+    } else {
+      busy = false
+    }
+  }
+  // The end: the centre button is the replay; with the autoplay switch on and a next video offered, its card counts down to it.
+  val ended = !playing && duration > 0 && player.currentTime >= duration - 0.25
+  var cancelled by remember { mutableStateOf(false) }
+  LaunchedEffect(ended) { if (!ended) cancelled = false }
+  val upNextShown = ended && !cancelled && upNext != null && onAutoplayNext != null && autoplayNext?.get() == true
+  var chaptersOpen by remember { mutableStateOf(false) }
+  var settingsOpen by remember { mutableStateOf(false) }
   Box(
-    modifier.pointerInput(duration) {
-      detectTapGestures(
-        onTap = { shown = !shown },
-        onDoubleTap = { at ->
-          val third = size.width / 3f
-          when {
-            at.x < third -> seekTo(player.currentTime - SKIP_SECONDS)
-            at.x > size.width - third -> seekTo(player.currentTime + SKIP_SECONDS)
-          }
+    // A tap on the picture plays or pauses it and shows the controls; a double tap on a side third skips ten seconds. A tap there waits the
+    // double tap's moment before it plays or pauses; a tap in the middle never waits (the DOM's rule).
+    modifier.pointerInput(duration, upNextShown) {
+      if (upNextShown) return@pointerInput
+      awaitEachGesture {
+        awaitFirstDown()
+        val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+        val third = size.width / 3f
+        val side = when {
+          up.position.x < third -> -1
+          up.position.x > size.width - third -> 1
+          else -> 0
+        }
+        if (side == 0) {
+          togglePlay()
           shown = true
-        },
-      )
+          return@awaitEachGesture
+        }
+        val second = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) { awaitFirstDown() }
+        if (second != null) {
+          waitForUpOrCancellation()
+          seekTo(player.currentTime + side * SKIP_SECONDS)
+        } else {
+          togglePlay()
+        }
+        shown = true
+      }
     },
   ) {
-    if (!shown && slot.waiting && playing) {
+    // Bloom's spinner over the middle while it waits for data, after a moment (a quick load never flashes it), in the centre button's place.
+    if (busy) {
       BloomSpinner(44.dp, Color.White, Modifier.align(Alignment.Center))
     }
+    if (upNextShown && upNext != null) {
+      UpNextLayer(upNext, words, go = { onAutoplayNext?.invoke() }, cancel = { cancelled = true }, modifier = Modifier.fillMaxSize())
+      return@Box
+    }
     AnimatedVisibility(shown, enter = fadeIn(tween(150)), exit = fadeOut(tween(150)), modifier = Modifier.fillMaxSize()) {
-      // White on the dark scrim whatever the app's scheme: the dark palette's text, accent and lines.
+      // White on the dark palette whatever the app's scheme: its text, tint, lines and glass.
       ColorScope(scope = ColorScopeMode.dark) {
-        Column(
-          Modifier
-            .fillMaxSize()
-            .background(TINT)
-            .background(Brush.verticalGradient(0f to Color.Transparent, 0.52f to Color.Transparent, 1f to SCRIM_DARK)),
-        ) {
-          // The speed, at the top trailing corner; the transport in the middle of the picture (the rows around it are equal).
-          Row(Modifier.fillMaxWidth().weight(1f).padding(12.dp), horizontalArrangement = Arrangement.End) {
-            Menu(
-              trigger = {
-                Box(
-                  Modifier.clip(RoundedCornerShape(16.dp)).background(SPEED_FILL).padding(horizontal = 7.dp, vertical = 6.dp),
-                ) {
-                  BasicText(
-                    formatRate(rate),
-                    Modifier.widthIn(min = 36.dp),
-                    style = TIME_STYLE.copy(color = if (rate != 1f) Colors.accent else Color.White),
-                  )
-                }
-              },
-              presented = so.oxy.bloom.std.Binding({ menuOpen }, { menuOpen = it; touch() }),
-              label = "${words.playbackSpeed}, ${formatRate(rate)}",
-            ) {
-              Section(
-                selection = MenuSelection({ rate }, { next: Float ->
-                  rate = next
-                  slot.rate = next
-                  VideoPool.sync(slot)
-                }),
-                title = words.playbackSpeed,
-              ) {
-                for (r in PLAYBACK_RATES) Item(formatRate(r), tag = r)
-              }
-            }
-          }
-          Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(17.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            SkipButton(Icons.replay10, words.skipBack) { seekTo(player.currentTime - SKIP_SECONDS) }
-            PlayPauseButton(playing, slot.waiting && playing, if (playing) words.pause else words.play, togglePlay)
-            SkipButton(Icons.forward10, words.skipForward) { seekTo(player.currentTime + SKIP_SECONDS) }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+          val width = maxWidth.value
+          val scrimTo = with(LocalDensity.current) { minOf(160.dp.toPx(), constraints.maxHeight * 0.6f) }
+          val caps = PlayerCapabilities(chapters = placed.isNotEmpty(), autoplay = autoplayNext != null)
+          val items = playerItems(width, caps)
+          val extras = settingsExtras(items, caps)
+          // The centre: the kit's round play button, shown and hidden with the controls.
+          if (!busy) {
+            PlayPauseButton(
+              playing, ended, if (ended) words.replay else if (playing) words.pause else words.play, togglePlay, Modifier.align(Alignment.Center),
+            )
           }
           Column(
-            Modifier.fillMaxWidth().weight(1f).padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.Bottom,
+            Modifier
+              .fillMaxSize()
+              .drawBehind {
+                drawRect(Brush.verticalGradient(listOf(Color.Transparent, SCRIM), startY = size.height - scrimTo, endY = size.height))
+              }
+              .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
           ) {
             val shownTime = scrub ?: settle ?: player.currentTime
-            VideoTrack(
+            ProgressBar(
               value = shownTime,
               max = duration,
               buffered = slot.buffered,
+              chapters = placed,
               label = words.seek,
               onPreview = { scrub = it },
               onCommit = {
                 scrub = null
                 seekTo(it)
               },
-              modifier = Modifier.fillMaxWidth().height(23.dp).padding(horizontal = 7.dp),
+              modifier = Modifier.fillMaxWidth().height(20.dp),
             )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-              Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                BasicText(formatClock(shownTime), Modifier.widthIn(min = 36.dp), style = TIME_STYLE)
-                BasicText("/ ${formatClock(duration)}", Modifier.widthIn(min = 36.dp), style = TIME_STYLE)
-              }
-              ToolButton(if (player.isMuted) Icons.volumeMute else Icons.volumeUp, if (player.isMuted) words.unmute else words.mute) {
-                player.isMuted = !player.isMuted
-                touch()
-              }
-              ToolButton(
-                if (fullscreen) Icons.collapseDiagonal else Icons.expandDiagonalS,
-                if (fullscreen) words.exitFullscreen else words.fullscreen,
-              ) {
-                onFullscreen(!fullscreen)
-                touch()
+            BottomToolbar(
+              presentation = TopToolbarPresentation.floating,
+              actions = {
+                ButtonGroup {
+                  if (PlayerItem.autoplay in items && autoplayNext != null) {
+                    Toggle(autoplayNext, label = words.autoplay, tint = Tone.neutral, thumbIcon = Icons.playFill)
+                  }
+                  Menu(
+                    trigger = {
+                      ChromeButton(
+                        content = { Icon(Icons.settings3, foreground = Colors.foreground) },
+                        onPress = null,
+                        modifier = Modifier.semantics { contentDescription = words.settings },
+                        badge = qualityBadge(slot.size.height),
+                      )
+                    },
+                    presented = menuBinding({ settingsOpen }) { settingsOpen = it },
+                    label = words.settings,
+                  ) {
+                    if (PlayerItem.autoplay in extras && autoplayNext != null) {
+                      Section {
+                        Item(words.autoplay, checked = autoplayNext.get(), keepOpen = true, onPress = { autoplayNext.set(!autoplayNext.get()) })
+                      }
+                    }
+                    Submenu("${words.playbackSpeed} · ${formatRate(rate)}") {
+                      Section(
+                        selection = MenuSelection({ rate }, { next: Float ->
+                          rate = next
+                          slot.rate = next
+                          VideoPool.sync(slot)
+                        }),
+                      ) {
+                        for (r in PLAYBACK_RATES) Item(formatRate(r), tag = r)
+                      }
+                    }
+                  }
+                  ChromeButton(
+                    content = { Icon(if (fullscreen) Icons.collapseDiagonal else Icons.expandDiagonalS, foreground = Colors.foreground) },
+                    onPress = {
+                      onFullscreen(!fullscreen)
+                      touch()
+                    },
+                    modifier = Modifier.semantics { contentDescription = if (fullscreen) words.exitFullscreen else words.fullscreen },
+                  )
+                }
+              },
+            ) {
+              PlayPauseIsland(playing, busy, if (playing) words.pause else words.play, togglePlay)
+              ChromeButton(
+                content = { Icon(if (player.isMuted) Icons.volumeMute else Icons.volumeUp, foreground = Colors.foreground) },
+                onPress = {
+                  player.isMuted = !player.isMuted
+                  touch()
+                },
+                modifier = Modifier.semantics { contentDescription = if (player.isMuted) words.unmute else words.mute },
+              )
+              ButtonGroup { GroupText("${formatClock(shownTime)} / ${formatClock(duration)}") }
+              val at = chapterIndexAt(placed, shownTime)
+              if (PlayerItem.chapter in items && at >= 0) {
+                Menu(
+                  trigger = {
+                    ChromeButton(
+                      content = {
+                        BasicText(
+                          placed[at].title,
+                          Modifier.widthIn(max = 180.dp),
+                          style = Font.body.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = Colors.foreground),
+                          maxLines = 1,
+                          overflow = TextOverflow.Ellipsis,
+                        )
+                        Icon(Icons.arrowRightS, foreground = Colors.foreground)
+                      },
+                      onPress = null,
+                      modifier = Modifier.semantics { contentDescription = "${words.chapters}: ${placed[at].title}" },
+                    )
+                  },
+                  presented = menuBinding({ chaptersOpen }) { chaptersOpen = it },
+                  label = words.chapters,
+                ) {
+                  Section(selection = MenuSelection({ chapterIndexAt(placed, player.currentTime) }, { i: Int -> placed.getOrNull(i)?.let { seekTo(it.start) } })) {
+                    for ((i, c) in placed.withIndex()) Item("${c.title} · ${formatClock(c.start)}", tag = i)
+                  }
+                }
               }
             }
           }
@@ -352,40 +565,13 @@ internal fun VideoControlsLayer(
   }
 }
 
+/** The round play button over the middle (`PlayButton`, inverse, large): the text colour's 56 disc, the background's 28 glyph turning between play and pause. */
 @Composable
-private fun SkipButton(icon: IconData, label: String, onPress: () -> Unit) {
-  Box(
-    Modifier
-      .clip(CircleShape)
-      .background(SKIP_FILL)
-      .clickable(role = Role.Button, onClickLabel = label, onClick = onPress)
-      .semantics { contentDescription = label }
-      .padding(10.dp),
-  ) {
-    Icon(icon, IconSize.lg, Color.White)
-  }
-}
-
-@Composable
-private fun ToolButton(icon: IconData, label: String, onPress: () -> Unit) {
-  Box(
-    Modifier
-      .clip(CircleShape)
-      .clickable(role = Role.Button, onClickLabel = label, onClick = onPress)
-      .semantics { contentDescription = label }
-      .padding(4.dp),
-  ) {
-    Icon(icon, IconSize.md, Color.White)
-  }
-}
-
-/** The round play button (`PlayButton`, inverse, large): the text colour's 56 disc, the background's 28 glyph turning between play and pause. */
-@Composable
-private fun PlayPauseButton(playing: Boolean, busy: Boolean, label: String, onPress: () -> Unit) {
-  val t by animateFloatAsState(if (playing) 1f else 0f, tween(160), label = "play-pause")
+private fun PlayPauseButton(playing: Boolean, ended: Boolean, label: String, onPress: () -> Unit, modifier: Modifier = Modifier) {
+  val t by animateFloatAsState(if (playing) 1f else 0f, tween(160), label = "play-pause-centre")
   val ink = Colors.background
   Box(
-    Modifier
+    modifier
       .size(56.dp)
       .clip(CircleShape)
       .background(Colors.foreground)
@@ -393,8 +579,8 @@ private fun PlayPauseButton(playing: Boolean, busy: Boolean, label: String, onPr
       .semantics { contentDescription = label },
     contentAlignment = Alignment.Center,
   ) {
-    if (busy) {
-      BloomSpinner(28.dp, ink)
+    if (ended) {
+      Icon(Icons.refresh, IconSize.xl, ink)
     } else {
       val path = remember { Path() }
       Canvas(Modifier.size(28.dp)) {
@@ -406,25 +592,106 @@ private fun PlayPauseButton(playing: Boolean, busy: Boolean, label: String, onPr
 }
 
 /**
- * The scrubber (`MediaTrack`): a 4 rail centred in its height, the buffered part and the fill over it (the text colour, the
- * accent while dragged), and a 12 thumb while dragged. A press moves the fill to it and a drag follows the finger; lifting
- * it seeks. A slider to assistive technology, its value "1:23 / 3:45".
+ * Up next (the DOM's `.bl-video-upnext`): over the whole picture, 64% black, a column in its middle: "Up next", the next video's card
+ * (its poster 16:9, 112 wide, rounded 8, and its title on two lines), the countdown ring round a play button (64, the tint filling it
+ * over [UP_NEXT_SECONDS]) and Cancel. At the ring's end, or a press of its play, [go] runs. It takes every tap on the picture.
  */
 @Composable
-private fun VideoTrack(
+private fun UpNextLayer(next: VideoUpNext, words: VideoWords, go: () -> Unit, cancel: () -> Unit, modifier: Modifier = Modifier) {
+  val progress = remember(next) { androidx.compose.animation.core.Animatable(0f) }
+  val goNow by androidx.compose.runtime.rememberUpdatedState(go)
+  LaunchedEffect(next) {
+    progress.animateTo(1f, tween((UP_NEXT_SECONDS * 1000).toInt(), easing = androidx.compose.animation.core.LinearEasing))
+    goNow()
+  }
+  ColorScope(scope = ColorScopeMode.dark) {
+    Column(
+      modifier
+        .background(Color(0f, 0f, 0f, 0.64f))
+        .pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume() } }
+        .padding(12.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      BasicText(words.upNext, style = Font.body.copy(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = Colors.foreground.copy(alpha = 0.72f)))
+      Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.widthIn(max = 420.dp)) {
+        if (next.poster != null) {
+          BloomImage(next.poster, ContentFit.cover, Modifier.width(112.dp).height(63.dp).clip(RoundedCornerShape(8.dp)), benchMark = false)
+        }
+        BasicText(
+          next.title,
+          style = Font.body.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Colors.foreground),
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+      val tint = Colors.primary
+      val track = Colors.foreground.copy(alpha = 0.24f)
+      Box(
+        Modifier
+          .size(64.dp)
+          .clip(CircleShape)
+          .clickable(role = Role.Button, onClickLabel = words.playNext, onClick = go)
+          .semantics { contentDescription = "${words.playNext}: ${next.title}" }
+          .drawBehind {
+            val stroke = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            val inset = 2.dp.toPx()
+            val box = Size(size.width - inset * 2, size.height - inset * 2)
+            drawArc(track, 0f, 360f, false, Offset(inset, inset), box, style = stroke)
+            drawArc(tint, -90f, 360f * progress.value, false, Offset(inset, inset), box, style = stroke)
+          },
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(Icons.playFill, IconSize.xl, Colors.foreground)
+      }
+      Button(words.cancel, onPress = cancel, size = ControlSize.sm, style = ButtonStyle.glass, tint = Tone.neutral)
+    }
+  }
+}
+
+/** Play / pause, its own round island of glass: its glyph turns between the two shapes. */
+@Composable
+private fun PlayPauseIsland(playing: Boolean, busy: Boolean, label: String, onPress: () -> Unit) {
+  val t by animateFloatAsState(if (playing) 1f else 0f, tween(160), label = "play-pause")
+  val ink = Colors.foreground
+  ChromeButton(
+    content = {
+      // Busy (`.loading`): Bloom's spinner in the glyph's place, and no press.
+      if (busy) {
+        BloomSpinner(20.dp, ink)
+      } else {
+        val path = remember { Path() }
+        Canvas(Modifier.size(20.dp)) {
+          val s = size.width / 24f
+          scale(s, s, pivot = Offset.Zero) { drawPath(playPausePath(t, path), ink) }
+        }
+      }
+    },
+    onPress = if (busy) null else onPress,
+    modifier = Modifier.semantics { contentDescription = label },
+  )
+}
+
+/**
+ * The progress bar (`MediaTrack`, segmented): a segment per chapter, 2 apart, each a 4 rail (6 while dragged) with its buffered part
+ * and its played part in the tint, and a 12 knob in the tint at the playhead. A press moves it there and a drag follows the finger;
+ * lifting it seeks. A slider to assistive technology, its value "1:23 / 3:45".
+ */
+@Composable
+private fun ProgressBar(
   value: Double,
   max: Double,
   buffered: Double,
+  chapters: List<PlacedChapter>,
   label: String,
   onPreview: (Double) -> Unit,
   onCommit: (Double) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   var dragging by remember { mutableStateOf(false) }
-  val rail = Colors.foreground.copy(alpha = 0.24f)
-  val load = Colors.foreground.copy(alpha = 0.44f)
-  val fill = if (dragging) Colors.accent else Colors.foreground
-  val thumb = Colors.foreground
+  val track = Colors.foreground.copy(alpha = 0.28f)
+  val load = Colors.foreground.copy(alpha = 0.48f)
+  val fill = Colors.primary
   val enabled = max > 0
   Canvas(
     modifier
@@ -456,15 +723,22 @@ private fun VideoTrack(
         }
       },
   ) {
-    val h = 4.dp.toPx()
+    val h = (if (dragging) 6.dp else 4.dp).toPx()
+    val gap = 2.dp.toPx()
     val top = (size.height - h) / 2f
     val r = CornerRadius(h / 2f, h / 2f)
+    val segments = barSegments(chapters, value, buffered, max)
+    val room = size.width - gap * (segments.size - 1)
+    var x = 0f
+    for (seg in segments) {
+      val w = room * seg.share
+      drawRoundRect(track, Offset(x, top), Size(w, h), r, alpha = if (enabled) 1f else 0.5f)
+      if (seg.buffered > 0f) drawRoundRect(load, Offset(x, top), Size(w * seg.buffered, h), r)
+      if (seg.played > 0f) drawRoundRect(fill, Offset(x, top), Size(w * seg.played, h), r)
+      x += w + gap
+    }
     val f = if (max > 0) (value / max).toFloat().coerceIn(0f, 1f) else 0f
-    val b = if (max > 0) (buffered / max).toFloat().coerceIn(0f, 1f) else 0f
-    drawRoundRect(rail, Offset(0f, top), Size(size.width, h), r, alpha = if (enabled) 1f else 0.5f)
-    if (b > 0f) drawRoundRect(load, Offset(0f, top), Size(size.width * b, h), r)
-    if (f > 0f) drawRoundRect(fill, Offset(0f, top), Size(size.width * f, h), r)
-    if (dragging) drawCircle(thumb, 6.dp.toPx(), Offset(size.width * f, size.height / 2f))
+    drawCircle(fill, (if (dragging) 7.dp else 6.dp).toPx(), Offset(size.width * f, size.height / 2f))
   }
 }
 
@@ -498,7 +772,16 @@ private tailrec fun Context.activity(): Activity? = when (this) {
  * wide video turning the phone on its side; Back or the button leaves it, and the orientation the app had comes back.
  */
 @Composable
-internal fun VideoFullScreen(player: VideoPlayer, slot: VideoSlot, labels: VideoLabels?, onExit: () -> Unit) {
+internal fun VideoFullScreen(
+  player: VideoPlayer,
+  slot: VideoSlot,
+  labels: VideoLabels?,
+  chapters: List<VideoChapter>? = null,
+  autoplayNext: so.oxy.bloom.std.Binding<Boolean>? = null,
+  upNext: VideoUpNext? = null,
+  onAutoplayNext: (() -> Unit)? = null,
+  onExit: () -> Unit,
+) {
   val activity = LocalContext.current.activity()
   val wide = slot.ratio > 1f
   DisposableEffect(activity, wide) {
@@ -524,7 +807,10 @@ internal fun VideoFullScreen(player: VideoPlayer, slot: VideoSlot, labels: Video
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
       VideoPicture(slot, Modifier.fillMaxSize())
-      VideoControlsLayer(player, slot, labels, fullscreen = true, onFullscreen = { if (!it) onExit() }, modifier = Modifier.fillMaxSize())
+      VideoControlsLayer(
+        player, slot, labels, fullscreen = true, onFullscreen = { if (!it) onExit() }, modifier = Modifier.fillMaxSize(),
+        chapters = chapters, autoplayNext = autoplayNext, upNext = upNext, onAutoplayNext = onAutoplayNext,
+      )
     }
   }
 }

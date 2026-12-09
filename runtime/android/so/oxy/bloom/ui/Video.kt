@@ -532,8 +532,9 @@ private fun Modifier.videoShape(ratio: Float): Modifier = layout { measurable, c
  * (or `contentFit`). It holds a pool decoder while its player plays, or while it is warm (a
  * paging list's front page or one beside it), prepared and paused until it plays.
  *
- * `.controls(.automatic)` draws Bloom's player over it ([VideoControlsLayer], the DOM's and SwiftUI's): the play button, the
- * timeline, the times, the sound, the speed and full screen, which turns the phone on its side for a wide video. Android has
+ * `.controls(.automatic)` draws Bloom's player over it ([VideoControlsLayer], the DOM's and SwiftUI's): the progress bar over a
+ * floating toolbar of glass islands (play, the sound, the time, the chapter, autoplay, settings with the speed, and full screen, which
+ * turns the phone on its side for a wide video). `.chapters([…])` segments the bar, `.autoplayNext($on)` adds the autoplay switch. Android has
  * no player controls of its own, so `.nativeControls(true)` draws Bloom's too. `.onTimeUpdate` follows the position, `.onEnded`
  * runs when it plays to its end (it pauses there; never while it loops), and a video that fails says so.
  */
@@ -550,6 +551,10 @@ fun Video(
   onTimeUpdate: ((Double) -> Unit)? = null,
   onEnded: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
+  chapters: List<VideoChapter>? = null,
+  autoplayNext: so.oxy.bloom.std.Binding<Boolean>? = null,
+  upNext: VideoUpNext? = null,
+  onAutoplayNext: (() -> Unit)? = null,
 ) {
   val context = LocalContext.current
   val slot = remember(player) { VideoSlot(player) }
@@ -616,12 +621,15 @@ fun Video(
       BloomImage(poster, slot.fit, Modifier.fillMaxSize(), benchMark = false)
     }
     if (drawn && !fullscreen) {
-      VideoControlsLayer(player, slot, labels, fullscreen = false, onFullscreen = { fullscreen = it }, modifier = Modifier.fillMaxSize())
+      VideoControlsLayer(
+        player, slot, labels, fullscreen = false, onFullscreen = { fullscreen = it }, modifier = Modifier.fillMaxSize(),
+        chapters = chapters, autoplayNext = autoplayNext, upNext = upNext, onAutoplayNext = onAutoplayNext,
+      )
     } else if (!drawn && slot.failed) {
       VideoUnavailable(videoWords(labels), retry = null, modifier = Modifier.fillMaxSize())
     }
   }
-  if (fullscreen) VideoFullScreen(player, slot, labels) { fullscreen = false }
+  if (fullscreen) VideoFullScreen(player, slot, labels, chapters, autoplayNext, upNext, onAutoplayNext) { fullscreen = false }
 }
 
 /**
@@ -646,6 +654,10 @@ fun Video(
   onTimeUpdate: ((Double) -> Unit)? = null,
   onEnded: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
+  chapters: List<VideoChapter>? = null,
+  autoplayNext: so.oxy.bloom.std.Binding<Boolean>? = null,
+  upNext: VideoUpNext? = null,
+  onAutoplayNext: (() -> Unit)? = null,
 ) {
   val player = remember(url) { VideoPlayer(url) }
   player.isMuted = muted
@@ -676,5 +688,5 @@ fun Video(
   // Covered by another screen or tab: paused (it plays again as it comes on screen).
   val inFront = LocalRouteInFront.current
   androidx.compose.runtime.LaunchedEffect(inFront) { if (!inFront) player.pause() }
-  Video(player, poster, contentFit, videoGravity, controls, nativeControls, allowsPictureInPicture, labels, onTimeUpdate, onEnded, modifier.then(watch))
+  Video(player, poster, contentFit, videoGravity, controls, nativeControls, allowsPictureInPicture, labels, onTimeUpdate, onEnded, modifier.then(watch), chapters, autoplayNext, upNext, onAutoplayNext)
 }

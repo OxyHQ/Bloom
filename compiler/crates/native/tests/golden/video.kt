@@ -57,10 +57,15 @@ fun Driven(modifier: Modifier = Modifier) {
 fun Watch(url: URL, modifier: Modifier = Modifier) {
   var seconds by remember { mutableStateOf<Double>(0.0) }
   var ends by remember { mutableStateOf<Long>(0L) }
+  var next by remember { mutableStateOf<Boolean>(true) }
+  var opened by remember { mutableStateOf<Long>(0L) }
+  val chapters: List<VideoChapter> = listOf(VideoChapter(title = "Intro", start = 0.0), VideoChapter(title = "The build", start = 42.5))
   Video(url = url.absoluteString, poster = URL__parse("https://example.com/a.jpg")?.absoluteString, contentFit = ContentFit.contain, controls = VideoControls.automatic, autoplay = true, labels = VideoLabels(play = "Reproducir", pause = "Pausa", fullscreen = "Pantalla completa"), onTimeUpdate = { t -> 
     seconds = t
 }, onEnded = { 
     ends = Math.addExact(ends, 1L)
+}, chapters = chapters, autoplayNext = Binding({ next }, { next = it }), upNext = VideoUpNext(title = "The next one", poster = "https://example.com/n.jpg"), onAutoplayNext = { 
+    opened = Math.addExact(opened, 1L)
 }, modifier = modifier.bloomAspectRatio(16.0 / 9.0))
 }
 
