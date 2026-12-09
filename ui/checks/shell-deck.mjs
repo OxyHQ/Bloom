@@ -1255,6 +1255,15 @@ for (const [w, h] of [
     overlap.includes('bl-chat-pane'),
     overlap,
   );
+  // the frame's gap and curve ease with the slide (typed lengths the pane transitions): mid-way they are between the card's and none, not flipped at once
+  check(
+    `while it slides, the frame's gap and curve are on their way (gap ${sliding.frameGap}, curve ${sliding.frameRadius})`,
+    parseFloat(sliding.frameGap) > 0 &&
+      parseFloat(sliding.frameGap) < 12 &&
+      parseFloat(sliding.frameRadius) > 0 &&
+      parseFloat(sliding.frameRadius) < 24,
+    JSON.stringify(sliding),
+  );
   await p.waitForTimeout(400);
   const shut = await geo();
   check(

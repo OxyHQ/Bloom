@@ -2197,7 +2197,9 @@ html.bl-root-chat > body {
   transition:
     transform 200ms ease-out,
     border-radius 200ms ease-out,
-    margin 200ms ease-out;
+    margin 200ms ease-out,
+    --bl-chat-frame-gap 200ms ease-out,
+    --bl-chat-frame-radius 200ms ease-out;
 }
 .bl-chat-shield {
   display: none;
@@ -2214,19 +2216,34 @@ html.bl-root-chat > body {
 /* The pane's frame (`card-frame.ts`: the card's `::before` and its veil, read from `--bl-panel-gap`, `--bl-card-radius` and `--bl-panel-body`) is the shell's STATE, one rule set for every
    host (the document: Gemies; a bounded window: Mention's compact page, `app-shell-bounded`): a narrow window's page fills the window while the drawer is shut, so the frame has no gap and no
    curve; it is the card slid aside, with its gap and radius, while the drawer is open (the same card in every app: Gemies', Mention's); from 768 the page is the card beside the docked
-   sidebar. Left to the page's defaults (12 and no radius) a bounded page shows a band of the window's colour above and below its toolbar and its tab bar, and a square card beside the rail. */
+   sidebar. Left to the page's defaults (12 and no radius) a bounded page shows a band of the window's colour above and below its toolbar and its tab bar, and a square card beside the rail.
+   The state is two typed lengths (`--bl-chat-frame-gap`, `--bl-chat-frame-radius`) that the pane eases with the slide (200 ms, ease-out, as its transform, margin and radius): the frame's gap
+   and curve, and the sticky toolbar held at that gap (`--bl-frame-top`), arrive with the card as it slides instead of at once, so the toolbar of a scrolled page does not jump 12 when the
+   drawer opens or closes. Nothing is measured: the browser interpolates the lengths. */
+@property --bl-chat-frame-gap {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --bl-chat-frame-radius {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 .bl-chat-shell > .bl-chat-pane {
-  --bl-panel-gap: 0px;
-  --bl-card-radius: 0px;
+  --bl-chat-frame-gap: 0px;
+  --bl-chat-frame-radius: 0px;
+  --bl-panel-gap: var(--bl-chat-frame-gap);
+  --bl-card-radius: var(--bl-chat-frame-radius);
 }
 .bl-chat-shell[data-open="true"] > .bl-chat-pane {
-  --bl-panel-gap: var(--bl-chat-reveal-inset);
-  --bl-card-radius: var(--bl-chat-pane-radius);
+  --bl-chat-frame-gap: var(--bl-chat-reveal-inset);
+  --bl-chat-frame-radius: var(--bl-chat-pane-radius);
 }
 @media (min-width: 768px) {
   .bl-chat-shell > .bl-chat-pane {
-    --bl-panel-gap: var(--bl-chat-pane-gap);
-    --bl-card-radius: var(--bl-chat-pane-radius);
+    --bl-chat-frame-gap: var(--bl-chat-pane-gap);
+    --bl-chat-frame-radius: var(--bl-chat-pane-radius);
   }
 }
 .bl-chat-shell:dir(rtl)[data-open="true"] > .bl-chat-pane {

@@ -384,14 +384,50 @@ describe('the rules that draw the reveal (nodes.css, and the tables the compiler
 
 describe("the pane's frame is the shell's state in every host (the document and a bounded window)", () => {
   it("has the frame's gap and radius at 0 for a narrow window with the drawer shut, the card's while it is open, and the card's from 768", () => {
-    expect(declared('.bl-chat-shell > .bl-chat-pane')).toMatch(
-      /--bl-panel-gap: 0px;\s*--bl-card-radius: 0px;/,
-    );
+    // the frame reads the state's two typed lengths
+    const shut = declared('.bl-chat-shell > .bl-chat-pane');
+    expect(shut).toMatch(/--bl-chat-frame-gap: 0px;\s*--bl-chat-frame-radius: 0px;/);
+    expect(shut).toContain('--bl-panel-gap: var(--bl-chat-frame-gap);');
+    expect(shut).toContain('--bl-card-radius: var(--bl-chat-frame-radius);');
     const open = declared('.bl-chat-shell[data-open="true"] > .bl-chat-pane');
-    expect(open).toContain('--bl-panel-gap: var(--bl-chat-reveal-inset);');
-    expect(open).toContain('--bl-card-radius: var(--bl-chat-pane-radius);');
+    expect(open).toContain('--bl-chat-frame-gap: var(--bl-chat-reveal-inset);');
+    expect(open).toContain('--bl-chat-frame-radius: var(--bl-chat-pane-radius);');
     expect(declared('.bl-chat-shell > .bl-chat-pane', DOCKED)).toMatch(
-      /--bl-panel-gap: var\(--bl-chat-pane-gap\);\s*--bl-card-radius: var\(--bl-chat-pane-radius\);/,
+      /--bl-chat-frame-gap: var\(--bl-chat-pane-gap\);\s*--bl-chat-frame-radius: var\(--bl-chat-pane-radius\);/,
+    );
+  });
+
+  it("eases the frame's gap and curve with the slide, so the toolbar held at the gap arrives with the card instead of jumping 12", () => {
+    // typed lengths, so the browser interpolates them (an untyped custom property flips at once)
+    for (const name of ['--bl-chat-frame-gap', '--bl-chat-frame-radius']) {
+      const registered = declared(`@property ${name}`);
+      expect(registered).toContain('syntax: "<length>";');
+      expect(registered).toContain('initial-value: 0px;');
+    }
+    // with the slide's own timing: the pane's transform, margin and radius, 200 ms ease-out
+    const pane = declared('.bl-chat-pane');
+    for (const what of [
+      'transform',
+      'margin',
+      'border-radius',
+      '--bl-chat-frame-gap',
+      '--bl-chat-frame-radius',
+    ])
+      expect(pane).toMatch(new RegExp(`${what} 200ms ease-out[,;]`));
+    // the toolbar's sticky top is the frame's gap, so it eases with it
+    expect(declared('.bl-card-pinned')).toContain('--bl-frame-top: var(--bl-panel-gap);');
+    // no rule sets the frame's variables of the pane at once around the typed state
+    for (const rule of all.filter((r) =>
+      /\.bl-chat-shell(\[[^\]]*\])? > \.bl-chat-pane$/.test(r.selector),
+    )) {
+      expect(rule.body).not.toMatch(/--bl-panel-gap: (?!var\(--bl-chat-frame-gap\))/);
+      expect(rule.body).not.toMatch(/--bl-card-radius: (?!var\(--bl-chat-frame-radius\))/);
+    }
+    expect(generated).toContain(
+      '@property --bl-chat-frame-gap{syntax: "<length>"; inherits: false; initial-value: 0px;}',
+    );
+    expect(generated).toContain(
+      'margin 200ms ease-out,--bl-chat-frame-gap 200ms ease-out,--bl-chat-frame-radius 200ms ease-out}',
     );
   });
 
@@ -411,9 +447,9 @@ describe("the pane's frame is the shell's state in every host (the document and 
 
   it('is in the generated tables the compiler ships, as it is in the source', () => {
     for (const piece of [
-      '.bl-chat-shell>.bl-chat-pane{--bl-panel-gap: 0px;--bl-card-radius: 0px}',
-      '.bl-chat-shell[data-open=true]>.bl-chat-pane{--bl-panel-gap: var(--bl-chat-reveal-inset);--bl-card-radius: var(--bl-chat-pane-radius)}',
-      '@media(min-width:768px){.bl-chat-shell>.bl-chat-pane{--bl-panel-gap: var(--bl-chat-pane-gap);--bl-card-radius: var(--bl-chat-pane-radius)}}',
+      '.bl-chat-shell>.bl-chat-pane{--bl-chat-frame-gap: 0px;--bl-chat-frame-radius: 0px;--bl-panel-gap: var(--bl-chat-frame-gap);--bl-card-radius: var(--bl-chat-frame-radius)}',
+      '.bl-chat-shell[data-open=true]>.bl-chat-pane{--bl-chat-frame-gap: var(--bl-chat-reveal-inset);--bl-chat-frame-radius: var(--bl-chat-pane-radius)}',
+      '@media(min-width:768px){.bl-chat-shell>.bl-chat-pane{--bl-chat-frame-gap: var(--bl-chat-pane-gap);--bl-chat-frame-radius: var(--bl-chat-pane-radius)}}',
       '.bl-chat-shell[data-open=true]>.bl-chat-pane{transform:translateX(var(--bl-chat-nav-width))',
       '.bl-chat-shell[data-open=true]>.bl-chat-shield{display:block;position:absolute;inset:0;inset-inline-start:var(--bl-chat-nav-width)}',
       '.bl-chat-shell:dir(rtl)[data-open=true]>.bl-chat-pane{transform:translateX(calc(-1 * var(--bl-chat-nav-width)))}',
