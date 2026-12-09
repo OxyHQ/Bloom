@@ -1468,6 +1468,14 @@ The next video an app offers when this one ends (`Video(…).upNext(…)`): its 
 - `let title: String`
 - `var poster: String?`
 
+### `struct VideoCaption: Equatable`
+
+A caption track of a video (`Video(…).captions([…])`): its WebVTT file's address, its language (a BCP 47 tag, "en", "es-419") and the name the captions menu gives it (the language when there is none). The controls' captions button turns the first on and off (C on the web), and the settings' Captions menu picks one; none is shown until the reader turns it on.  Video(url: clip.url).controls(.automatic).captions([ VideoCaption(url: clip.captions.en, lang: "en", label: "English"), VideoCaption(url: clip.captions.es, lang: "es", label: "Español"), ])
+
+- `let url: String`
+- `let lang: String`
+- `var label: String?`
+
 Bloom (UI): a picture of the media viewer.
 
 ```swift

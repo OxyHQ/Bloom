@@ -2042,6 +2042,8 @@ export const m$autoplayNext = /* @__PURE__ */ ownModifier('autoplayNext');
 /** `.upNext(VideoUpNext(title:poster:))`: the next video offered at the end; `.onAutoplayNext { … }`: its countdown ended (go there). */
 export const m$upNext = /* @__PURE__ */ ownModifier('upNext');
 export const m$onAutoplayNext = /* @__PURE__ */ ownModifier('onAutoplayNext');
+/** `.captions([VideoCaption(url:lang:label:)])`: a video's caption tracks (WebVTT), offered by the controls' captions button and menu. */
+export const m$captions = /* @__PURE__ */ ownModifier('captions');
 // A gallery's own (`gallery.ts`): the page it shows, its indicator and its pictures' corner.
 export const m$page = /* @__PURE__ */ ownModifier('page');
 export const m$pageIndicator = /* @__PURE__ */ ownModifier('pageIndicator');

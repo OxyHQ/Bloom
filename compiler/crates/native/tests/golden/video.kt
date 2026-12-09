@@ -66,7 +66,7 @@ fun Watch(url: URL, modifier: Modifier = Modifier) {
     ends = Math.addExact(ends, 1L)
 }, chapters = chapters, autoplayNext = Binding({ next }, { next = it }), upNext = VideoUpNext(title = "The next one", poster = "https://example.com/n.jpg"), onAutoplayNext = { 
     opened = Math.addExact(opened, 1L)
-}, fallback = "https://example.com/a.mp4", modifier = modifier.bloomAspectRatio(16.0 / 9.0))
+}, fallback = "https://example.com/a.mp4", captions = listOf(VideoCaption(url = "https://example.com/en.vtt", lang = "en", label = "English")), modifier = modifier.bloomAspectRatio(16.0 / 9.0))
 }
 
 

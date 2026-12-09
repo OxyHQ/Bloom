@@ -308,6 +308,19 @@ public struct VideoChapter: Sendable, Equatable {
 }
 
 /// The next video an app offers when this one ends (`VideoUpNext(title:poster:)`, `.upNext(…)`).
+/// A caption track of a video (`VideoCaption(url:lang:label:)`, `.captions([…])`): its WebVTT file, its language and its name. iOS
+/// keeps them for the player; AVPlayer draws the captions an HLS playlist carries itself, and side-loaded WebVTT is not drawn yet.
+public struct VideoCaption: Sendable, Equatable {
+  public let url: String
+  public let lang: String
+  public let label: String?
+  public init(url: String, lang: String, label: String? = nil) {
+    self.url = url
+    self.lang = lang
+    self.label = label
+  }
+}
+
 public struct VideoUpNext: Sendable, Equatable {
   public let title: String
   public let poster: String?
@@ -449,6 +462,7 @@ public struct Video: View {
   var nextVideo: VideoUpNext? = nil
   var goNext: (() -> Void)? = nil
   var fallbackURL: String? = nil
+  var captionList: [VideoCaption] = []
 
   public init(player: VideoPlayer) {
     given = player
@@ -494,6 +508,8 @@ public struct Video: View {
   public func poster(_ url: BloomURL?) -> Video { var v = self; v.posterURL = url; return v }
   /// The original file behind an HLS playlist, played from where it was if the playlist fails.
   public func fallback(_ url: String?) -> Video { var v = self; v.fallbackURL = url; return v }
+  /// Its side-loaded caption tracks (the DOM and Android draw them; iOS keeps them, see `VideoCaption`).
+  public func captions(_ captions: [VideoCaption]) -> Video { var v = self; v.captionList = captions; return v }
   public func contentFit(_ fit: Tokens.ContentFit) -> Video { var v = self; v.fit = fit; return v }
   public func videoGravity(_ gravity: Tokens.VideoGravity) -> Video { var v = self; v.gravity = gravity; return v }
   public func controls(_ mode: Tokens.VideoControls) -> Video { var v = self; v.controlsMode = mode; return v }

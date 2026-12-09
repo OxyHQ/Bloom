@@ -54,6 +54,37 @@ interface PlayerHooks {
   levels(): void;
 }
 
+/** A caption track of a video (`VideoCaption(url:lang:label:)`, `.captions([…])`): its WebVTT file, its language and its name. */
+export interface VideoCaption {
+  readonly url: string;
+  readonly lang: string;
+  readonly label?: string | null;
+}
+
+const captionSources = new Map<string, Promise<string>>();
+/**
+ * Where a `<track>` reads a caption file: a same-origin address as it is; another origin's fetched once and handed over as a blob, since a
+ * track from another origin needs the video itself to be fetched with CORS (`crossorigin`), which a video's own host may not allow.
+ */
+function captionSource(url: string): Promise<string> {
+  let source = captionSources.get(url);
+  if (!source) {
+    let same = true;
+    try {
+      same = new URL(url, location.href).origin === location.origin;
+    } catch {}
+    source =
+      same || typeof fetch !== 'function' || typeof URL.createObjectURL !== 'function'
+        ? Promise.resolve(url)
+        : fetch(url)
+            .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+            .then((blob) => URL.createObjectURL(new Blob([blob], { type: 'text/vtt' })))
+            .catch(() => url);
+    captionSources.set(url, source);
+  }
+  return source;
+}
+
 /** The event a view hears when its player's source failed with nothing to fall back to (the unavailable message). */
 export const VIDEO_FAILED = 'bl-video-failed';
 
@@ -534,6 +565,30 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   let fallback: string | null = null;
   // Whether a paging list holds this page near its front (`$warm`).
   let near = false;
+  // The caption tracks (`.captions`), given to each element drawn.
+  let captions: readonly VideoCaption[] = [];
+  /** `video`'s `<track>`s are the captions given now (none shown until the reader turns one on; the one showing kept when they stay). */
+  const giveCaptions = (video: HTMLVideoElement) => {
+    const have = [...video.querySelectorAll<HTMLTrackElement>('track[data-bl-caption]')];
+    const key = (c: VideoCaption) => `${c.url}|${c.lang}|${c.label ?? ''}`;
+    if (
+      have.length === captions.length &&
+      have.every((t, i) => t.dataset.blCaption === key(captions[i] as VideoCaption))
+    )
+      return;
+    for (const t of have) t.remove();
+    for (const c of captions) {
+      const track = document.createElement('track');
+      track.kind = 'subtitles';
+      track.srclang = c.lang;
+      track.label = c.label || c.lang;
+      track.dataset.blCaption = key(c);
+      video.appendChild(track);
+      void captionSource(c.url).then((src) => {
+        if (track.isConnected || track.parentElement === video) track.src = src;
+      });
+    }
+  };
   const words = () => ({ ...VIDEO_WORDS, ...(labels ?? {}) }) as Required<VideoLabels>;
   // Without controls an unavailable video still says so (no retry: nothing to press it with).
   let bare: ReturnType<typeof unavailableLayer> | null = null;
@@ -624,6 +679,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       element.controls = nativeControls;
       element.disablePictureInPicture = !pip;
       e.insertBefore(element, image);
+      giveCaptions(element);
       for (const [name, run] of Object.entries(events)) element.addEventListener(name, run);
       if (element.readyState >= 1) events.loadedmetadata?.(new Event('loadedmetadata'));
       frame();
@@ -801,6 +857,12 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
         chrome?.attach(element);
       }),
     poster: (v: Value<UrlLike>) => bind(v, setPoster),
+    // `.captions([VideoCaption(url:lang:label:)])`: the caption tracks each element drawn is given (`giveCaptions`).
+    captions: (v: Value<readonly VideoCaption[] | null | undefined>) =>
+      bind(v, (list) => {
+        captions = list ?? [];
+        if (element) giveCaptions(element);
+      }),
     // `.fallback(url)`: the original file behind an HLS playlist, played if the playlist fails (`videoFallback`).
     fallback: (v: Value<UrlLike>) =>
       bind(v, (u) => {

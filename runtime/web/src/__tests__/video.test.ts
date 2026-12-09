@@ -13,7 +13,7 @@ import {
   Observable,
   Video,
 } from '../index';
-import { m$scrollTargetBehavior, VirtualList } from '../index';
+import { m$captions, m$scrollTargetBehavior, VirtualList } from '../index';
 import {
   setVideoDecoders,
   VIDEO_PAGER_DECODERS,
@@ -327,4 +327,26 @@ describe('a paging list keeps the videos beside the front ready', () => {
     expect(seen).toContain('a:false');
     host.remove();
   });
+});
+
+test('`.captions` gives each element drawn a `<track>` per caption: its language, its name (else the language), none showing', async () => {
+  const model = new Model('https://x/a.mp4');
+  const { host, dispose } = mounted(() =>
+    m$captions(Video(model), [
+      { url: '/subs/en.vtt', lang: 'en', label: 'English' },
+      { url: '/subs/es.vtt', lang: 'es' },
+    ]),
+  );
+  videoPlay(model);
+  await Promise.resolve();
+  await Promise.resolve();
+  const tracks = [...host.querySelectorAll<HTMLTrackElement>('video track')];
+  expect(tracks.map((t) => [t.kind, t.srclang, t.label])).toEqual([
+    ['subtitles', 'en', 'English'],
+    ['subtitles', 'es', 'es'],
+  ]);
+  // A file of the page's own origin is read where it is.
+  expect(tracks[0]?.getAttribute('src')).toBe('/subs/en.vtt');
+  expect(tracks.some((t) => t.default)).toBe(false);
+  dispose();
 });

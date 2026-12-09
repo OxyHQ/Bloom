@@ -537,6 +537,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // The next video the app offers at the end, and going there (`.upNext(…)`, `.onAutoplayNext { … }`).
     "upNext",
     "onAutoplayNext",
+    // Its caption tracks (`.captions([VideoCaption(url:lang:label:)])`).
+    "captions",
     // A gallery's own.
     "page",
     "pageIndicator",

@@ -96,6 +96,7 @@ struct Watch: View {
       opened = opened + 1
     }
     .fallback("https://example.com/a.mp4")
+    .captions([VideoCaption(url: "https://example.com/en.vtt", lang: "en", label: "English")])
     .bloomAspectRatio(16.0 / 9.0)
   }
 

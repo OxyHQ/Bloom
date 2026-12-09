@@ -82,6 +82,9 @@ class VideoPlayer(val url: String) {
   /** Whether it plays [fallback] now (its playlist failed). */
   internal var failedOver = false
 
+  /** Its caption tracks (`.captions([…])`), given to the source as side-loaded subtitles. */
+  internal var captions: List<VideoCaption> = emptyList()
+
   /** What a decoder that takes it up plays: its URL, or its fallback once the URL failed. */
   internal val source: String get() = fallback?.takeIf { failedOver } ?: url
 
@@ -294,7 +297,8 @@ internal object VideoPool {
     d.run { exo ->
       exo.addListener(listener)
       if (surface != null) exo.setVideoSurface(surface)
-      exo.setMediaItem(mediaItem(url), player.resumeMs)
+      exo.setMediaItem(mediaItem(url, player.captions), player.resumeMs)
+      exo.trackSelectionParameters = captionParameters(exo.trackSelectionParameters, player.captions, slot.captionChoice)
       exo.prepare()
     }
   }
@@ -310,6 +314,7 @@ internal object VideoPool {
     // A new decoder reads its own renditions, on Auto.
     slot.levels = emptyList()
     slot.qualityChoice = -1
+    slot.cue = ""
     if (player.decoder === d) player.decoder = null
     // The exact position, read where the decoder plays: it becomes `currentTime` on main.
     d.run { exo ->
@@ -345,17 +350,40 @@ internal val LocalVideoWarm = compositionLocalOf { false }
  * A source as media3 plays it: an HLS playlist named as one, since HLS is not found by
  * extractor sniffing (Mention's `utils/hlsSource.ts` rule); else as it comes.
  */
-internal fun mediaItem(url: String): MediaItem {
+internal fun mediaItem(url: String, captions: List<VideoCaption> = emptyList()): MediaItem {
   val uri = android.net.Uri.parse(url)
   fun playlist(u: android.net.Uri): Boolean =
     u.path.orEmpty().trimEnd('/').lowercase().endsWith(".m3u8") || u.getQueryParameter("variant") == "hls_master"
   // Oxy's ladder (`?variant=hls_master`, no extension), a `.m3u8` path, or one proxied (`?url=`).
   val hls = playlist(uri) || uri.getQueryParameter("url")?.let { playlist(android.net.Uri.parse(it)) } == true
-  return if (hls) {
-    MediaItem.Builder().setUri(url).setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8).build()
-  } else {
-    MediaItem.fromUri(url)
+  val builder = MediaItem.Builder().setUri(url)
+  if (hls) builder.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+  // The caption tracks, side-loaded WebVTT: none is selected until the reader turns one on (`captionParameters`).
+  if (captions.isNotEmpty()) {
+    builder.setSubtitleConfigurations(
+      captions.map { c ->
+        MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(c.url))
+          .setMimeType(androidx.media3.common.MimeTypes.TEXT_VTT)
+          .setLanguage(c.lang)
+          .setLabel(c.label ?: c.lang)
+          .setId(c.url)
+          .build()
+      },
+    )
   }
+  return builder.build()
+}
+
+/** The text tracks of [captions] as chosen ([choice] among them, -1 for none): off, or the chosen language preferred and on. */
+internal fun captionParameters(
+  params: androidx.media3.common.TrackSelectionParameters,
+  captions: List<VideoCaption>,
+  choice: Int,
+): androidx.media3.common.TrackSelectionParameters {
+  val chosen = captions.getOrNull(choice)
+  val b = params.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, chosen == null)
+  if (chosen != null) b.setPreferredTextLanguage(chosen.lang).setSelectUndeterminedTextLanguage(true)
+  return b.build()
 }
 
 /** A rendition of the playing source (an HLS playlist's video track): its picture's height, its bitrate, and where media3 has it. */
@@ -401,8 +429,19 @@ internal class VideoSlot(val player: VideoPlayer) {
   /** The renditions of the source (media3's video tracks) and the one chosen in the quality menu (-1: Auto, media3's adaptive choice). */
   var levels by mutableStateOf<List<VideoLevel>>(emptyList())
   var qualityChoice by mutableStateOf(-1)
+  /** The caption chosen (-1: off) and the cue showing now, drawn over the picture. */
+  var captionChoice by mutableStateOf(-1)
+  var cue by mutableStateOf("")
   var size: VideoSize = VideoSize.UNKNOWN
   var fit: ContentFit = ContentFit.cover
+
+  /** Shows caption [index] of the player's captions from now on (-1: off). */
+  fun chooseCaption(index: Int) {
+    captionChoice = index
+    if (index < 0) cue = ""
+    val captions = player.captions
+    decoder?.run { exo -> exo.trackSelectionParameters = captionParameters(exo.trackSelectionParameters, captions, index) }
+  }
 
   /** Plays rendition [index] of [levels] from now on (-1: Auto): a track override on the decoder, or none. */
   fun chooseQuality(index: Int) {
@@ -421,6 +460,12 @@ internal class VideoSlot(val player: VideoPlayer) {
 
   /** A binding's listener: it runs on the decoder's thread and is stale once unbound. */
   fun listenerFor(): Player.Listener = object : Player.Listener {
+    override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
+      val me = this
+      val text = cueGroup.cues.mapNotNull { it.text?.toString() }.joinToString("\n")
+      VideoPool.main.post { if (listener === me) cue = text }
+    }
+
     override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
       val me = this
       val found = ArrayList<VideoLevel>()
@@ -611,6 +656,7 @@ fun Video(
   upNext: VideoUpNext? = null,
   onAutoplayNext: (() -> Unit)? = null,
   fallback: String? = null,
+  captions: List<VideoCaption>? = null,
 ) {
   val context = LocalContext.current
   val slot = remember(player) { VideoSlot(player) }
@@ -619,6 +665,8 @@ fun Video(
     player.fallback = fallback
     player.failedOver = false
   }
+  // `.captions([…])`: given to the next source loaded.
+  player.captions = captions.orEmpty()
   var fullscreen by remember(player) { mutableStateOf(false) }
   slot.fit = when {
     fullscreen -> ContentFit.contain
@@ -683,6 +731,8 @@ fun Video(
     if (poster != null && !slot.firstFrame) {
       BloomImage(poster, slot.fit, Modifier.fillMaxSize(), benchMark = false)
     }
+    // The caption showing, over the foot of the picture (above the controls' toolbar).
+    if (slot.cue.isNotEmpty()) VideoCue(slot.cue, Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
     if (drawn && !fullscreen) {
       VideoControlsLayer(
         player, slot, labels, fullscreen = false, onFullscreen = { fullscreen = it }, modifier = Modifier.fillMaxSize(),
@@ -722,6 +772,7 @@ fun Video(
   upNext: VideoUpNext? = null,
   onAutoplayNext: (() -> Unit)? = null,
   fallback: String? = null,
+  captions: List<VideoCaption>? = null,
 ) {
   val player = remember(url) { VideoPlayer(url) }
   player.isMuted = muted
@@ -752,5 +803,5 @@ fun Video(
   // Covered by another screen or tab: paused (it plays again as it comes on screen).
   val inFront = LocalRouteInFront.current
   androidx.compose.runtime.LaunchedEffect(inFront) { if (!inFront) player.pause() }
-  Video(player, poster, contentFit, videoGravity, controls, nativeControls, allowsPictureInPicture, labels, onTimeUpdate, onEnded, modifier.then(watch), chapters, autoplayNext, upNext, onAutoplayNext, fallback)
+  Video(player, poster, contentFit, videoGravity, controls, nativeControls, allowsPictureInPicture, labels, onTimeUpdate, onEnded, modifier.then(watch), chapters, autoplayNext, upNext, onAutoplayNext, fallback, captions)
 }

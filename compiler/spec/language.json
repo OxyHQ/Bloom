@@ -2210,6 +2210,7 @@
     "autoplayNext": ["value"],
     "upNext": ["value"],
     "onAutoplayNext": ["value"],
+    "captions": ["value"],
     "characters": ["otpCharacters"],
     "onComplete": ["value"],
     "presentedAt": ["value"],
@@ -4416,7 +4417,8 @@
         "autoplayNext",
         "upNext",
         "onAutoplayNext",
-        "fallback"
+        "fallback",
+        "captions"
       ],
       "params": { "autoplay": ["value?"] }
     },
