@@ -30,7 +30,7 @@ fn emit(tag: &str, body: &str) -> String {
 }
 
 /// SidebarItem's row: the chain is drawn in `bloomViewStates`, outside its press, and each variant holds while its state does,
-/// in its place in the chain.
+/// in its place in the chain; a variant's background in the view's own's.
 #[test]
 fn a_state_variant_holds_while_the_view_is_in_it() {
     let text = emit(
@@ -41,7 +41,11 @@ fn a_state_variant_holds_while_the_view_is_in_it() {
         text.contains("modifier.bloomViewStates(hovered = true, focused = true) { bloomViewState -> Modifier.bloomOnPress("),
         "{text}"
     );
-    assert!(text.contains(".then(if (bloomViewState.hovered) Modifier.bloomBackground(Colors.popover, corner = Corner.full) else Modifier)"), "{text}");
+    // The hover's background is drawn over the view's own (the DOM's one background), inside its corner.
+    assert!(
+        text.contains(".bloomCorner(Corner.full).bloomBackground(Colors.transparent).then(if (bloomViewState.hovered) Modifier.bloomBackground(Colors.popover) else Modifier)"),
+        "{text}"
+    );
     assert!(text.contains(".then(if (bloomViewState.focused) Modifier.bloomRing("), "{text}");
 }
 

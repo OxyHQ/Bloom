@@ -5964,7 +5964,7 @@ impl<'a> Emitter<'a> {
                         Some(call.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value)));
                 }
                 "when" => {
-                    if let Some(m) = self.bool_variant("VStack", call, &mut hidden_chain) {
+                    if let Some(m) = self.bool_variant("VStack", call, &mut hidden_chain, None) {
                         layout.insert(0, m);
                     }
                 }
@@ -6461,6 +6461,9 @@ impl<'a> Emitter<'a> {
         let outer_states = std::mem::take(&mut self.view_states);
         let outer_node_variants = std::mem::take(&mut self.node_variants);
         let motion = self.motion_modifier(&chain.mods);
+        // A variant's background over the view's own (`.background(a).when(.hovered) { v in v.background(b) }`).
+        let base_paint = chain.mods.iter().any(|(name, _)| *name == "background");
+        let mut variant_paints: Vec<String> = Vec::new();
         for (name, call) in &chain.mods {
             match *name {
                 // A view's tracks, timing and opacity: one motion, where the last of them is written.
@@ -6726,7 +6729,7 @@ impl<'a> Emitter<'a> {
                 // `.when(on) { v in v.padding(4) }`: the variant's layout while `on` holds (its paint
                 // is reported; a platform's variant is settled by `unwind`).
                 "when" => {
-                    if let Some(m) = self.bool_variant(chain.name, call, &mut hidden_chain) {
+                    if let Some(m) = self.bool_variant(chain.name, call, &mut hidden_chain, base_paint.then_some(&mut variant_paints)) {
                         layout.push(m);
                     }
                 }
@@ -6870,6 +6873,11 @@ impl<'a> Emitter<'a> {
             }
         }
         self.rotation_anchor = outer_anchor;
+        // The variants' backgrounds inside the view's own (drawn over it, the last variant on top), within its corner.
+        let at = layout.iter().position(|m| m.starts_with(".bloomBackground(")).unwrap_or(layout.len());
+        for paint in variant_paints {
+            layout.insert(at, paint);
+        }
         // A border on a rounded view follows its corner (`.border(…).corner(.lg)`), and the
         // corners it rounds (`.corner(.sm, .bottomLeading)`).
         if let Some(corner) = layout.iter().find_map(|m| {
@@ -7812,7 +7820,17 @@ impl<'a> Emitter<'a> {
     /// and `.light` the scheme it is drawn in, and `.hovered` and `.focused` the view's state
     /// (`bloomViewStates`); another condition the view settles as it renders (`.pressed`) is
     /// reported until the runtime has it.
-    fn bool_variant(&mut self, node: &str, call: &Call, hidden_chain: &mut Option<String>) -> Option<String> {
+    ///
+    /// With `paints`, the variant's background is drawn over the view's own (the DOM's: one element, one background, the
+    /// variant's in its place): it is pushed there as a variant of its own, for the chain to draw inside the view's own
+    /// background, and the rest is returned.
+    fn bool_variant(
+        &mut self,
+        node: &str,
+        call: &Call,
+        hidden_chain: &mut Option<String>,
+        mut paints: Option<&mut Vec<String>>,
+    ) -> Option<String> {
         // A breakpoint (`.lg`: the window is at least that wide, the web's min-width media query at the same
         // rung) is the window's width in dp; the schemes and states are reported until the runtime has them.
         let mut settled = None;
@@ -7850,6 +7868,7 @@ impl<'a> Emitter<'a> {
             None => self.expr(&call.args.first()?.value),
         };
         let mut layout = Vec::new();
+        let mut paint = Vec::new();
         for (name, inner) in mods {
             if self.untyped_variant(inner, true) {
                 continue;
@@ -7862,12 +7881,23 @@ impl<'a> Emitter<'a> {
                 // The checker leaves the variant's `v` untyped: a token written as text
                 // (`v.background("background/80")`, `.zIndex("floating")`) is the parameter's token.
                 self.text_tokens = true;
-                layout.push(self.layout_modifier(node, name, inner));
+                let modifier = self.layout_modifier(node, name, inner);
                 self.text_tokens = false;
+                if name == "background" && paints.is_some() {
+                    paint.push(modifier);
+                } else {
+                    layout.push(modifier);
+                }
             } else {
                 // The node's own (`v.font("48")`): its argument while `on` holds (`node`).
                 self.node_variants.push((on.clone(), name.to_string(), inner.clone()));
             }
+        }
+        if let Some(paints) = paints.as_deref_mut()
+            && !paint.is_empty()
+        {
+            paint.reverse();
+            paints.push(format!(".then(if ({on}) Modifier{} else Modifier)", paint.concat()));
         }
         if layout.iter().all(String::is_empty) {
             return None;
