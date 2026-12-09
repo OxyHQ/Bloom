@@ -109,3 +109,71 @@ test('Escape closes a gallery, and the binding turning false closes it too', asy
     app.remove();
   }
 });
+
+test('a picture opening the viewer leaves the page where it was: only the root is held still, focus never scrolls, nothing writes the offset', async () => {
+  // Mention's page: a body as tall as the window (`height: 100%`) that the feed overflows. Hidden, that body clipped the page to the
+  // window and the document's offset fell to 0: the feed jumped to its top under the viewer and stayed there once it closed.
+  document.body.style.height = '100%';
+  const [open, setOpen] = $signal(false);
+  const app = host();
+  const opener = document.createElement('button');
+  app.appendChild(opener);
+  opener.focus();
+  const focus = jest.spyOn(HTMLElement.prototype, 'focus');
+  const scrollTo = jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  const intoView = jest.fn();
+  const scrollIntoView = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = intoView;
+  const dispose = mount(
+    () => m$fullScreenCover(Button(Text('Open')), [open, setOpen] as const, Gallery(ITEMS)),
+    app,
+  );
+  try {
+    setOpen(true);
+    await flush();
+    expect(document.querySelector('.bl-gallery')).not.toBeNull();
+    expect(document.documentElement.style.overflow).toBe('hidden');
+    expect(document.body.style.overflow).toBe('');
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    await flush();
+    expect(document.querySelector('.bl-gallery')).toBeNull();
+    expect(document.documentElement.style.overflow).toBe('');
+    expect(document.body.style.overflow).toBe('');
+    // Focus went into the viewer and back to the picture, each time without scrolling to it.
+    expect(focus.mock.calls.length).toBeGreaterThanOrEqual(2);
+    for (const [options] of focus.mock.calls)
+      expect(options).toMatchObject({ preventScroll: true });
+    expect(document.activeElement).toBe(opener);
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(intoView).not.toHaveBeenCalled();
+  } finally {
+    dispose();
+    app.remove();
+    focus.mockRestore();
+    scrollTo.mockRestore();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    document.body.style.height = '';
+  }
+});
+
+test('a body that scrolls itself is held still too, so the page under the viewer never moves', async () => {
+  document.body.style.overflow = 'auto';
+  const [open, setOpen] = $signal(true);
+  const app = host();
+  const dispose = mount(
+    () => m$fullScreenCover(Button(Text('Open')), [open, setOpen] as const, Gallery(ITEMS)),
+    app,
+  );
+  try {
+    expect(document.body.style.overflow).toBe('hidden');
+    setOpen(false);
+    await flush();
+    expect(document.body.style.overflow).toBe('auto');
+  } finally {
+    dispose();
+    app.remove();
+    document.body.style.overflow = '';
+  }
+});

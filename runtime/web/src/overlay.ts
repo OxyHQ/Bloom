@@ -10,10 +10,10 @@
 // - **Inert.** While a modal is open, everything else in the document body is `inert` (out of the
 //   tab order and the accessibility tree) and `aria-hidden`; each element gets back exactly what
 //   it had when the last modal closes.
-// - **Scroll.** The page under a modal does not scroll: the overflow of the document's root and of
-//   the body is hidden (the root is what scrolls a page on the document's flow, and a hidden body
-//   alone does not stop it once the root has an overflow of its own), with the scrollbar's width
-//   kept as padding so nothing shifts. The page's scroll offset is never written: it is where it was
+// - **Scroll.** The page under a modal does not scroll: the overflow of the document's root is
+//   hidden (the root is what scrolls a page on the document's flow), and the body's only when it
+//   has an overflow of its own (a body that is no scroller, hidden, clips the page to its box and
+//   the offset falls to 0), with the scrollbar's width kept as padding so nothing shifts. The page's scroll offset is never written: it is where it was
 //   when the modal closes (scroll restoration has nothing to undo). The modal's own scroller keeps
 //   the gesture (`overscroll-behavior: contain`, `dialog.css`), and the backdrop takes none.
 // - **Escape**, in modal-keyboard.ts's three steps: claimed in the capture phase by the top
@@ -266,13 +266,20 @@ function lockScroll(): void {
   const body = document.body;
   const gap = window.innerWidth - document.documentElement.clientWidth;
   const root = document.documentElement;
+  // The body is hidden too only when it has an overflow of its own (it scrolls itself, or would once the root is hidden). A body with
+  // none is not a scroller: hiding it clips the page to the body's box, and when the body has a height of its own (`height: 100%`) the
+  // document's scroll range shrinks to the window and the page jumps to its top (a picture opening the viewer took the feed up).
+  const bodyStyle = getComputedStyle(body);
+  const bodyScrolls = /auto|scroll|overlay|hidden/.test(
+    `${bodyStyle.overflowY} ${bodyStyle.overflow}`,
+  );
   scrollLock = {
     root: root.style.overflow,
     overflow: body.style.overflow,
     paddingRight: body.style.paddingRight,
   };
   root.style.overflow = 'hidden';
-  body.style.overflow = 'hidden';
+  if (bodyScrolls) body.style.overflow = 'hidden';
   if (gap > 0) body.style.paddingRight = `${gap}px`;
 }
 

@@ -184,25 +184,25 @@ describe('a dialog is modal', () => {
       root,
     );
     const dialog = document.querySelector<HTMLElement>('[role=dialog]')!;
-    expect(document.body.style.overflow).toBe('hidden');
+    expect(document.documentElement.style.overflow).toBe('hidden');
     expect(root.hasAttribute('inert')).toBe(true);
     dialog.querySelector<HTMLElement>('.bl-menu-trigger button')!.click();
     expect(panel()).not.toBeNull();
     expect(document.querySelector('.bl-floating-backdrop')).toBeNull();
-    expect(document.body.style.overflow).toBe('hidden');
+    expect(document.documentElement.style.overflow).toBe('hidden');
     // The dialog's own backdrop, pressed outside the menu: the menu closes, the dialog stays.
     const backdrop = document.querySelector<HTMLElement>('.bl-dialog-backdrop')!;
     press(backdrop);
     click(backdrop);
     expect(panel()).toBeNull();
     expect(shown()).toBe(true);
-    expect(document.body.style.overflow).toBe('hidden');
+    expect(document.documentElement.style.overflow).toBe('hidden');
     // Once the menu is gone the backdrop dismisses the dialog and releases the page.
     press(backdrop);
     click(backdrop);
     expect(shown()).toBe(false);
     jest.runAllTimers();
-    expect(document.body.style.overflow).not.toBe('hidden');
+    expect(document.documentElement.style.overflow).not.toBe('hidden');
     expect(root.hasAttribute('inert')).toBe(false);
     dispose();
   });

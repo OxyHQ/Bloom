@@ -1273,7 +1273,7 @@ describe('Dialog: presented by its binding, modal over the page', () => {
     }
   });
 
-  test('the page under an open sheet does not scroll: its root and body are locked, its offset kept, and both come back on close', async () => {
+  test('the page under an open sheet does not scroll: its root is locked (a body with no overflow of its own is left as it is), its offset kept, and the root comes back on close', async () => {
     const [open, setOpen] = $signal(false);
     const app = host();
     document.documentElement.style.overflow = 'clip';
@@ -1292,7 +1292,8 @@ describe('Dialog: presented by its binding, modal over the page', () => {
       await flush();
       // The document's root is what scrolls a page on the document's flow: a hidden body alone does not stop it once the root has an overflow.
       expect(document.documentElement.style.overflow).toBe('hidden');
-      expect(document.body.style.overflow).toBe('hidden');
+      // A body that is no scroller, hidden, clips the page to its box: the offset fell to 0 under a body of `height: 100%`.
+      expect(document.body.style.overflow).toBe('');
       // The backdrop takes no gesture, and the sheet's scroller keeps its own.
       expect(STYLESHEET).toContain('.bl-dialog-backdrop{touch-action:none}');
       expect(STYLESHEET).toContain('overscroll-behavior:contain');
@@ -1413,7 +1414,7 @@ describe('Dialog: presented by its binding, modal over the page', () => {
     expect(panel.closest('.bl-dialog-root')?.parentElement).toBe(document.body);
     expect(app.hasAttribute('inert')).toBe(true);
     expect(app.getAttribute('aria-hidden')).toBe('true');
-    expect(document.body.style.overflow).toBe('hidden');
+    expect(document.documentElement.style.overflow).toBe('hidden');
     // Focus is in the panel: its first control in view (jsdom lays nothing out: the close button).
     expect(panel.contains(document.activeElement)).toBe(true);
     expect(document.querySelector('.bl-dialog-backdrop')?.getAttribute('aria-label')).toBe(
