@@ -5864,6 +5864,45 @@ html.bl-root-chat > body {
   background: var(--bl-meter-fill, var(--primary));
 }
 /*end*/
+/* A bar a finger moves (`.onScrub`): its hit area reaches 14 above it and 8 below, a touch grows it two and a half times on the compositor
+   (nothing around it moves) and shows its knob at the value. */
+/*needs:bl-meter-scrub*/
+.bl-meter-scrub {
+  position: relative;
+  overflow: visible;
+  touch-action: none;
+  cursor: pointer;
+  transform-origin: center bottom;
+  transition: transform 150ms ease;
+}
+.bl-meter-scrub::before {
+  content: "";
+  position: absolute;
+  inset: -14px 0 -8px;
+}
+.bl-meter-scrub[data-scrubbing] {
+  transform: scaleY(2.5);
+}
+.bl-meter-knob {
+  position: absolute;
+  top: 50%;
+  inset-inline-start: calc(var(--bl-scrub, 0) * 100%);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--bl-meter-fill, var(--primary));
+  transform: translate(-50%, -50%) scale(0);
+  transition: transform 150ms ease;
+  pointer-events: none;
+}
+.bl-meter-scrub[data-scrubbing] > .bl-meter-knob {
+  transform: translate(-50%, -50%) scale(1, 0.4);
+}
+.bl-meter-scrub:focus-visible {
+  outline: 2px solid var(--ring, currentColor);
+  outline-offset: 4px;
+}
+/*end*/
 /* A bar that fills over a time (`.timer(ms)`): the fill is the whole track, scaled from nothing to all of it at an even pace by the compositor,
    held where it is while paused (`animation-play-state`), empty while its length is not known. */
 /*needs:bl-meter-timed*/

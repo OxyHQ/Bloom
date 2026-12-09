@@ -31,6 +31,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
@@ -417,6 +425,82 @@ private fun MeterTrack(
 }
 
 /**
+ * A bar a finger moves (`.onScrub { value in … }`, Clips' progress, TikTok's), the DOM's `bl-meter-scrub`: a touch on it (or near it, in
+ * Compose's minimum touch target) grows it two and a half times in its layer (nothing around it moves) and shows its knob, a drag
+ * moves the value under the finger, and on release [onScrub] is given the value where it came to rest. A slider to the semantics.
+ */
+@Composable
+private fun ScrubbableMeter(
+  value: Double,
+  total: Double,
+  fill: Color,
+  track: Color,
+  thickness: Dp,
+  onScrub: (Double) -> Unit,
+  modifier: Modifier,
+) {
+  var preview by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Double?>(null) }
+  val scrub by androidx.compose.runtime.rememberUpdatedState(onScrub)
+  val grow by androidx.compose.animation.core.animateFloatAsState(if (preview != null) 2.5f else 1f, label = "scrub")
+  val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+  val fraction = meterFraction(preview ?: value, total)
+  fun at(x: Float, width: Int): Double {
+    val f = if (width > 0) (x / width).coerceIn(0f, 1f) else 0f
+    return (if (rtl) 1f - f else f) * total
+  }
+  Box(
+    modifier
+      .fillMaxWidth()
+      .height(thickness)
+      .semantics {
+        progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(fraction, 0f..1f)
+        setProgress { target ->
+          scrub((target.toDouble() * total).coerceIn(0.0, total))
+          true
+        }
+      }
+      .pointerInput(total) {
+        if (total <= 0.0) return@pointerInput
+        awaitEachGesture {
+          val down = awaitFirstDown()
+          down.consume()
+          preview = at(down.position.x, size.width)
+          while (true) {
+            val event = awaitPointerEvent()
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (!change.pressed) break
+            change.consume()
+            preview = at(change.position.x, size.width)
+          }
+          preview?.let { scrub(it) }
+          preview = null
+        }
+      },
+  ) {
+    Box(
+      Modifier.fillMaxSize().graphicsLayer {
+        scaleY = grow
+        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+      }.clip(RoundedCornerShape(thickness / 2)).background(track),
+    ) {
+      Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).align(if (rtl) Alignment.CenterEnd else Alignment.CenterStart).background(fill))
+    }
+    if (preview != null) {
+      // The knob at the value, round, over the grown bar's middle.
+      androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val x = maxWidth * (if (rtl) 1f - fraction else fraction) - 6.dp
+        Box(
+          Modifier
+            .offset(x = x, y = -(thickness * (grow - 1f) / 2f) + thickness / 2 - 6.dp)
+            .size(12.dp)
+            .background(fill, androidx.compose.foundation.shape.CircleShape),
+        )
+      }
+    }
+  }
+}
+
+/**
  * `Meter(value, total)`, `ProgressBar(value, total)`: the bar alone, [value] of [total] (1 by default), as wide as its room: the accent
  * over a neutral rail by default ([tint], [trackTint]), [thickness] high. [valueText] is what a screen reader says (the share by default);
  * [decorative] takes the bar out of the semantics, for one inside a control that names itself (a video's progress).
@@ -431,7 +515,12 @@ fun Meter(
   valueText: String? = null,
   decorative: Boolean = false,
   modifier: Modifier = Modifier,
+  onScrub: ((Double) -> Unit)? = null,
 ) {
+  if (onScrub != null) {
+    ScrubbableMeter(value, total, tint ?: Colors.primary, trackTint ?: Colors.popover, thickness, onScrub, modifier)
+    return
+  }
   val fraction = meterFraction(value, total)
   MeterTrack(
     fraction,
@@ -465,9 +554,10 @@ fun ProgressBar(
   paused: Boolean = false,
   onComplete: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
+  onScrub: ((Double) -> Unit)? = null,
 ) {
   if (timer == null) {
-    Meter(value, total, tint, trackTint, thickness, valueText, decorative, modifier)
+    Meter(value, total, tint, trackTint, thickness, valueText, decorative, modifier, onScrub)
     return
   }
   val fill = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }

@@ -2897,6 +2897,8 @@ Modifiers:
 - [`.barCorner()`](bloom-language-modifiers.mdx#barcorner) `(value: Exclude<CornerName, 'concentric'>)` (here: [cornerRadius](bloom-language-tokens.mdx#cornerradius)): The track's and the fill's corner; half the thickness (a capsule) by default.
 - [`.reveal()`](bloom-language-modifiers.mdx#reveal) `(value: MeterReveal)`: The fill's entrance, which never changes the accessible measurement.
 - [`.revealMotion()`](bloom-language-modifiers.mdx#revealmotion) `(value: TimedMotionToken)`: How the fill enters: a timed motion token (Bloom's 300ms ease by default).
+- [`.onScrub()`](bloom-language-modifiers.mdx#onscrub) `(action: (value: number) => void)`: The bar is a control a finger moves (Clips' progress, TikTok's): a touch on it (its hit area reaches a little above and below) grows it on the compositor and shows its knob, a drag previews the value under the finger, and the release gives `action` the value where it came to rest; the arrow keys move it a twentieth of its length (five at most). A slider to a screen reader; a press on it never reaches what is under it.
+
 
 And every universal modifier.
 

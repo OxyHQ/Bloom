@@ -627,6 +627,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "pageTransition",
     "timer",
     "onComplete",
+    // A progress bar a finger moves (`.onScrub { value in … }`, `display.ts`).
+    "onScrub",
 ];
 
 /// The nodes `.link(href)` is drawn on: a stack and a text (the anchor wraps the element they are).

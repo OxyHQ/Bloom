@@ -19,6 +19,7 @@ public struct ProgressBar: View {
   var length: Double? = nil
   var held = false
   var done: (@MainActor () -> Void)? = nil
+  var scrub: (@MainActor (Double) -> Void)? = nil
 
   public init(_ value: Double, _ total: Double = 1) {
     self.value = value
@@ -34,8 +35,13 @@ public struct ProgressBar: View {
   public func timer(_ milliseconds: Double) -> Self { var c = self; c.length = milliseconds; return c }
   public func paused(_ paused: Bool) -> Self { var c = self; c.held = paused; return c }
   public func onComplete(_ action: @escaping @MainActor () -> Void) -> Self { var c = self; c.done = action; return c }
+  /// A bar a finger moves: a touch grows it and shows its knob, a drag moves the value, and the release gives `action` the value.
+  public func onScrub(_ action: @escaping @MainActor (Double) -> Void) -> Self { var c = self; c.scrub = action; return c }
 
   public var body: some View {
+    if let scrub {
+      return AnyView(ScrubFill(value: value, total: total, tint: tint, track: track, height: height, scrub: scrub))
+    }
     let fraction = total > 0 ? min(max(value / total, 0), 1) : 0
     let bar = Group {
       if let length {
@@ -45,9 +51,59 @@ public struct ProgressBar: View {
       }
     }
     if silent {
-      bar.accessibilityHidden(true)
+      return AnyView(bar.accessibilityHidden(true))
     } else {
-      bar.accessibilityElement().accessibilityValue(reading ?? "\(Int((fraction * 100).rounded()))%")
+      return AnyView(bar.accessibilityElement().accessibilityValue(reading ?? "\(Int((fraction * 100).rounded()))%"))
+    }
+  }
+}
+
+/// A bar a finger moves (`.onScrub`, the DOM's `bl-meter-scrub`): it grows two and a half times on touch and shows its knob; the release
+/// gives the value where it came to rest.
+private struct ScrubFill: View {
+  let value: Double
+  let total: Double
+  let tint: BloomColor
+  let track: BloomColor
+  let height: Double
+  let scrub: @MainActor (Double) -> Void
+  @State private var preview: Double? = nil
+  @Environment(\.bloomPalette) private var palette
+
+  var body: some View {
+    let fraction = total > 0 ? min(max((preview ?? value) / total, 0), 1) : 0
+    GeometryReader { box in
+      let width = box.size.width
+      ZStack(alignment: .leading) {
+        Capsule().fill(palette.color(track))
+          .overlay(alignment: .leading) {
+            Capsule().fill(palette.color(tint)).scaleEffect(x: fraction, y: 1, anchor: .leading)
+          }
+          .clipShape(Capsule())
+          .scaleEffect(x: 1, y: preview == nil ? 1 : 2.5, anchor: .bottom)
+        if preview != nil {
+          Circle().fill(palette.color(tint)).frame(width: 12, height: 12).offset(x: width * fraction - 6)
+        }
+      }
+      .frame(height: height)
+      .contentShape(Rectangle().inset(by: -14))
+      .gesture(
+        DragGesture(minimumDistance: 0)
+          .onChanged { g in preview = min(max(g.location.x / max(width, 1), 0), 1) * total }
+          .onEnded { g in
+            let to = min(max(g.location.x / max(width, 1), 0), 1) * total
+            preview = nil
+            scrub(to)
+          }
+      )
+      .animation(.easeOut(duration: 0.15), value: preview == nil)
+    }
+    .frame(height: height)
+    .accessibilityElement()
+    .accessibilityValue("\(Int((fraction * 100).rounded()))%")
+    .accessibilityAdjustableAction { direction in
+      let step = min(5, total / 20)
+      scrub(min(max(value + (direction == .increment ? step : -step), 0), total))
     }
   }
 }

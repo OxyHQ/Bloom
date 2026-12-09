@@ -65,6 +65,10 @@ struct Driven: View {
         player.isMuted = true
       }
       Text("\(player.currentTime) of \(player.duration)")
+      ProgressBar(player.currentTime, player.duration)
+      .tint(.white)
+      .thickness("3")
+      .onScrub { t in player.seek(to: t) }
     }
   }
 }

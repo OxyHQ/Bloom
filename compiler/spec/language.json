@@ -2226,6 +2226,7 @@
     "nowPlaying": ["value"],
     "characters": ["otpCharacters"],
     "onComplete": ["value"],
+    "onScrub": ["value"],
     "presentedAt": ["value"],
     "revealsOnAppear": ["value?"],
     "keepsMounted": ["value"],
@@ -4047,7 +4048,8 @@
         "revealMotion",
         "timer",
         "paused",
-        "onComplete"
+        "onComplete",
+        "onScrub"
       ],
       "tint": "color",
       "params": { "barCorner": ["cornerRadius"] }

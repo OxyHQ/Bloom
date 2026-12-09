@@ -50,6 +50,7 @@ fun Driven(modifier: Modifier = Modifier) {
     player.isMuted = true
 })
     Text("${jsNumber((player.currentTime).toDouble())} of ${jsNumber((player.duration).toDouble())}")
+    ProgressBar(player.currentTime, player.duration, tint = Colors.white, thickness = androidx.compose.ui.unit.Dp(3.0f), onScrub = { t -> player.seek(to = t) })
   }
 }
 

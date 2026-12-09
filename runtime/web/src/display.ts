@@ -823,11 +823,20 @@ export function Meter(value: Value<number>, total?: Value<number>): BloomElement
   let top = 1;
   let reading: string | undefined;
   let silent = false;
+  // `.onScrub`: the value a finger or a key previews while it moves the bar (null when none does), drawn instead of the bound one.
+  let preview: number | null = null;
+  let scrub: ((value: number) => unknown) | undefined;
   const draw = () => {
-    bar.set(meterFraction(now, top), '');
+    bar.set(meterFraction(preview ?? now, top), '');
     e.removeAttribute('aria-label');
     if (reading !== undefined) e.setAttribute('aria-valuetext', reading);
-    if (silent) {
+    if (scrub) {
+      e.setAttribute('role', 'slider');
+      e.setAttribute('aria-valuemin', '0');
+      e.setAttribute('aria-valuemax', String(top));
+      e.setAttribute('aria-valuenow', String(Math.round(preview ?? now)));
+      e.style.setProperty('--bl-scrub', String(meterFraction(preview ?? now, top)));
+    } else if (silent) {
       for (const name of [
         'role',
         'aria-valuemin',
@@ -869,8 +878,73 @@ export function Meter(value: Value<number>, total?: Value<number>): BloomElement
     fill.style.animationDuration = timed > 0 ? `${timed}ms` : '';
     fill.style.animationPlayState = held || timed <= 0 ? 'paused' : 'running';
   };
+  /**
+   * `.onScrub { value in … }`: the bar is a control (Clips' progress, TikTok's): a touch or a press anywhere on it (or a little above or
+   * below, its hit area) grows it and shows its knob, a drag moves the value under the finger, and on release `action` is given the value
+   * where it came to rest; the arrow keys move it a twentieth of its length (five units at most). It grows on the compositor, so nothing
+   * around it moves, and a press on it never reaches what is under it (the reel's tap).
+   */
+  const scrubbable = () => {
+    e.classList.add('bl-meter-scrub');
+    e.tabIndex = 0;
+    e.removeAttribute('aria-hidden');
+    const knob = el('div', 'bl-meter-knob');
+    knob.setAttribute('aria-hidden', 'true');
+    e.appendChild(knob);
+    const at = (x: number) => {
+      const r = e.getBoundingClientRect();
+      const f = r.width > 0 ? Math.min(1, Math.max(0, (x - r.left) / r.width)) : 0;
+      return (getComputedStyle(e).direction === 'rtl' ? 1 - f : f) * top;
+    };
+    const commit = (value: number) => {
+      preview = null;
+      e.removeAttribute('data-scrubbing');
+      now = value;
+      draw();
+      void scrub?.(value);
+    };
+    e.addEventListener('pointerdown', (event) => {
+      if (!(top > 0)) return;
+      event.stopPropagation();
+      event.preventDefault();
+      e.setPointerCapture?.(event.pointerId);
+      e.setAttribute('data-scrubbing', '');
+      preview = at(event.clientX);
+      draw();
+    });
+    e.addEventListener('pointermove', (event) => {
+      if (preview === null) return;
+      preview = at(event.clientX);
+      draw();
+    });
+    e.addEventListener('pointerup', (event) => {
+      if (preview === null) return;
+      event.stopPropagation();
+      commit(preview);
+    });
+    e.addEventListener('pointercancel', () => {
+      preview = null;
+      e.removeAttribute('data-scrubbing');
+      draw();
+    });
+    e.addEventListener('click', (event) => event.stopPropagation());
+    e.addEventListener('keydown', (event) => {
+      const step = Math.min(5, top / 20);
+      const forward = event.key === 'ArrowRight' || event.key === 'ArrowUp';
+      const back = event.key === 'ArrowLeft' || event.key === 'ArrowDown';
+      if ((!forward && !back) || !(top > 0)) return;
+      event.preventDefault();
+      commit(Math.min(top, Math.max(0, now + (forward ? step : -step))));
+    });
+  };
   return own(e, {
     ...barOwn(e),
+    onScrub: (action: ((value: number) => unknown) | null | undefined) => {
+      const first = !scrub && !!action;
+      scrub = action ?? undefined;
+      if (first) scrubbable();
+      draw();
+    },
     timer: (v: Value<number>) =>
       bind(v, (ms) => {
         timed = typeof ms === 'number' && Number.isFinite(ms) ? ms : 0;

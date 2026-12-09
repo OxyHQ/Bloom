@@ -1987,6 +1987,8 @@ export const m$paused = /* @__PURE__ */ ownModifier('paused');
 // A meter that fills over a time (`display.ts`): its length and what runs once it is full; a pager's turn between pages (`pager.ts`).
 export const m$timer = /* @__PURE__ */ ownModifier('timer');
 export const m$onComplete = /* @__PURE__ */ ownModifier('onComplete');
+/** `.onScrub { value in … }`: a progress bar a finger moves (grows on touch, shows its knob), given the value where it comes to rest. */
+export const m$onScrub = /* @__PURE__ */ ownModifier('onScrub');
 export const m$pageTransition = /* @__PURE__ */ ownModifier('pageTransition');
 export const m$interactive = /* @__PURE__ */ ownModifier('interactive');
 export const m$portrait = /* @__PURE__ */ ownModifier('portrait');
