@@ -101,7 +101,8 @@ tone="onImage"`. While a video of the screen is under the toolbar's row (it cove
 white over the picture: its controls lose their glass, the edge effect (the blur, the veil) and a docked fill are gone, and a title that waits
 for the scroll (`.titleReveal(.onScroll)`) is not there. Once no video is under it (the player has scrolled away), it is the toolbar it always
 is: the glass, the edge, the title. A reel, whose pages are all videos, keeps it light. Mention's watch page (`.tone(.onImage).titleReveal(.onScroll)`)
-and Clips (`.tone(.onImage)`) are the cases.
+and Clips (`.tone(.onImage)`) are the cases. While such a toolbar is over a video, in front and across the window's top, the browser's chrome (`theme-color`) is
+the video's black, and the page's colour again once the video is scrolled past (`document-head.md`, *The browser's chrome*).
 
 | | DOM | Kotlin |
 | --- | --- | --- |

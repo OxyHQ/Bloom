@@ -137,11 +137,11 @@ describe('a tag of the head', () => {
   });
 
   it('removes the attribute the head never had when the claim goes, and keeps the tag', () => {
-    document.head.insertAdjacentHTML('beforeend', '<meta name="theme-color">');
-    const dispose = draw(() => m$documentMeta(Text('x'), 'theme-color', '#fff'));
-    expect(meta('meta[name="theme-color"]')?.getAttribute('content')).toBe('#fff');
+    document.head.insertAdjacentHTML('beforeend', '<meta name="robots">');
+    const dispose = draw(() => m$documentMeta(Text('x'), 'robots', 'noindex'));
+    expect(meta('meta[name="robots"]')?.getAttribute('content')).toBe('noindex');
     dispose();
-    expect(meta('meta[name="theme-color"]')?.hasAttribute('content')).toBe(false);
+    expect(meta('meta[name="robots"]')?.hasAttribute('content')).toBe(false);
   });
 });
 

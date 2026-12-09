@@ -22,6 +22,8 @@
 // - **Focus.** On open, the first control inside the panel that is in view (else the panel); Tab
 //   wraps inside it; on close, back to what had focus before, once it is no longer inert.
 
+import { browserChromeChanged } from './browser-chrome';
+
 const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]';
 
 /** An open modal: its root (above everything) and its panel (what holds focus). */
@@ -339,6 +341,8 @@ export function openLayer(layer: Layer): void {
     window.addEventListener('keydown', onTab);
   }
   hideOthers();
+  // The backdrop dims the browser's chrome too.
+  browserChromeChanged();
 }
 
 /** Closes `layer`: the one under it (or the page) gets the inertness, the scroll and the keys back. */
@@ -351,6 +355,7 @@ export function closeLayer(layer: Layer, dismissed = true): void {
   if (rank !== undefined) releaseRank(rank);
   ranks.delete(layer);
   layer.root.removeAttribute('inert');
+  browserChromeChanged();
   if (stack.length > 0) {
     hideOthers();
     return;

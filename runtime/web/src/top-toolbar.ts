@@ -1,6 +1,7 @@
 // A screen owns the scroller; the top toolbar is its sibling, so its material can sample
 // content and its controls never inherit the scroll or the material's mask.
 import { bind, el, insert, presence, type Child, type Node, type Presence } from './core';
+import { watchBrowserChrome } from './browser-chrome';
 import { $env, environmentValues, ownCall } from './environment';
 import { RiArrowLeftLine, RiCloseLine } from './glyphs.generated';
 import { Button, Icon, type BloomElement } from './nodes';
@@ -313,6 +314,8 @@ export function TopToolbar(title?: Child): BloomElement {
         stopMedia?.();
         stopMedia = value === 'onImage' ? watchMedia(topToolbar) : undefined;
         if (!stopMedia) topToolbar.removeAttribute('data-over-media');
+        // Over a video, the browser's chrome is the video's black (`browser-chrome.ts` hears `data-over-media`).
+        else watchBrowserChrome();
       }),
     titleLayout: (v: Value<string>) => bind(v, (value) => (topToolbar.dataset.titleLayout = value)),
     titleAppearance: (v: Value<string>) =>

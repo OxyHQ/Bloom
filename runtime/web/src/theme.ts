@@ -11,6 +11,7 @@
 import { onCleanup } from './reactive';
 import { isCovered, onCoveredChange } from './marks';
 import { markPageSettled, PAGE_THEME_KEY } from './theme-prepaint';
+import { setPageChrome } from './browser-chrome';
 import * as engine from './paint-engine.generated';
 import { domStyleParts, modeRules, scopedModes } from './paint';
 import { DOM_PAINT_SPEC } from './structure.generated';
@@ -284,30 +285,30 @@ function pageTheme(html: HTMLElement): PageTheme {
   return saved;
 }
 
-/** The browser's chrome (`theme-color`): the page's background in the scheme it is drawn in, and in each of the system's when the app follows it. */
-function syncThemeColor(page: PageTheme): void {
-  const head = globalThis.document?.head;
-  if (!head) return;
-  // Its own entries from an earlier colour of the page go; with a colour of the app's own the page's (`App(themeColor:)`, the build's colour of
-  // `App(colorPreset:)`) give way to it too, as Bloom's `applyDocumentTheme` does. An app that names none keeps what its manifest said.
-  for (const stale of Array.from(head.querySelectorAll('meta[data-bloom-theme-color]')))
-    stale.remove();
-  if (!page.bg) return;
-  for (const authored of Array.from(head.querySelectorAll('meta[name="theme-color"]')))
-    authored.remove();
-  const add = (content: string, media?: string) => {
-    const meta = globalThis.document.createElement('meta');
-    meta.setAttribute('name', 'theme-color');
-    meta.setAttribute('content', content);
-    if (media) meta.setAttribute('media', media);
-    meta.setAttribute('data-bloom-theme-color', '');
-    head.appendChild(meta);
-  };
-  if (page.scheme) add(page.bg[page.scheme === 'dark' ? 1 : 0]);
-  else {
-    add(page.bg[0], '(prefers-color-scheme: light)');
-    add(page.bg[1], '(prefers-color-scheme: dark)');
+/** The page's background in each scheme, by recipe: what the browser's chrome is drawn in (`browser-chrome.ts`). */
+const backgrounds = new Map<string, readonly [string, string]>();
+
+/**
+ * The browser's chrome follows the colour the page is drawn in now: a screen's claim on it (a profile's colour), else the app's own, else the static head's,
+ * and the scheme the app chose for the page.
+ */
+function syncChrome(): void {
+  const html = globalThis.document?.documentElement;
+  if (!html) return;
+  const stack = claimsOn.get(html);
+  const recipe = effective(html, stack?.length ? stack[stack.length - 1] : ownColour.get(html));
+  let pair: readonly [string, string] | undefined;
+  if (recipe) {
+    const key = keyOf(recipe);
+    pair = backgrounds.get(key);
+    const palette = pair ? undefined : paletteOf(recipe);
+    if (palette) {
+      pair = [palette.theme('light').colors.background, palette.theme('dark').colors.background];
+      backgrounds.set(key, pair);
+    }
   }
+  const scheme = html.getAttribute('data-bloom-scheme');
+  setPageChrome(pair, scheme === 'light' || scheme === 'dark' ? scheme : undefined);
 }
 
 function recordPage(): void {
@@ -315,7 +316,7 @@ function recordPage(): void {
   if (!html) return;
   const saved = pageTheme(html);
   markPageSettled();
-  syncThemeColor(saved);
+  syncChrome();
   try {
     if (saved.bg || saved.scheme)
       globalThis.localStorage?.setItem(PAGE_THEME_KEY, JSON.stringify(saved));
@@ -369,6 +370,8 @@ function applyColour(target: HTMLElement): void {
   for (const inner of Array.from(target.querySelectorAll<HTMLElement>('[data-bloom-tunes]'))) {
     if (inner !== target) applyColour(inner);
   }
+  // A screen's claim on the page (or its end) is the browser's chrome too; the app's own colour is, with what the page remembers (`recordPage`).
+  if (isPage(target)) syncChrome();
 }
 
 /**

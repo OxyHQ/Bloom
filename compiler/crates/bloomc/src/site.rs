@@ -289,6 +289,8 @@ impl Site {
             "<meta name=\"theme-color\" content=\"{}\" media=\"(prefers-color-scheme: dark)\">",
             escape(&self.theme_dark)
         ));
+        // Both schemes from the first paint (form controls, scrollbars, the overscroll the browser draws); the runtime narrows it to the one an app chooses.
+        meta("<meta name=\"color-scheme\" content=\"light dark\">".into());
         // The manifest says `display: standalone`: an app added to a home screen opens as an app, under its own name.
         meta(format!("<meta name=\"application-name\" content=\"{}\">", escape(&self.name)));
         meta("<meta name=\"mobile-web-app-capable\" content=\"yes\">".into());
@@ -777,6 +779,7 @@ mod tests {
         let expected = r##"<meta name="description" content="Create &quot;Gemies&quot;.">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#001200" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
 <meta name="application-name" content="Gemies &lt;&amp;&gt;">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">

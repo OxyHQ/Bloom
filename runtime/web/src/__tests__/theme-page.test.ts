@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 import { m$colorPreset, m$colorScope, m$seed, mount, Text, VStack } from '../index';
 import { PAGE_THEME_KEY, PREPAINT_ID } from '../theme-prepaint';
+import { resetBrowserChrome } from '../browser-chrome';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const saved = () => JSON.parse(localStorage.getItem(PAGE_THEME_KEY) ?? 'null');
@@ -12,6 +13,7 @@ beforeEach(() => {
   document.replaceChild(html, document.documentElement);
   document.body.innerHTML = '<div id="root"></div>';
   localStorage.clear();
+  resetBrowserChrome();
 });
 
 describe("the page's own colour", () => {
@@ -38,7 +40,7 @@ describe("the page's own colour", () => {
     expect(page.scheme).toBe('dark');
   });
 
-  it('is the browser’s chrome: one theme-color per system scheme, or the one scheme the app chose', async () => {
+  it('is the browser’s chrome: one theme-color per system scheme, the one scheme the app chose in both', async () => {
     mount(() => m$colorPreset(VStack(Text('app')), 'blue'), document.getElementById('root')!);
     await settle();
     const metas = [...document.head.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')];
@@ -54,9 +56,8 @@ describe("the page's own colour", () => {
     );
     await settle();
     const forced = [...document.head.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')];
-    expect(forced).toHaveLength(1);
-    expect(forced[0]!.getAttribute('media')).toBeNull();
-    expect(forced[0]!.content).toBe(saved().bg[1]);
+    expect(forced).toHaveLength(2);
+    expect(forced.map((m) => m.content)).toEqual([saved().bg[1], saved().bg[1]]);
   });
 });
 

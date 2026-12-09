@@ -244,7 +244,9 @@ pub(crate) const APPLICATION_CSS: &str = include_str!("dom/application.css");
 /// What the page painted last time, before anything else: the page's background and text, and its scheme when the app chose one, from what the runtime saved
 /// (`dom/theme-prepaint.ts`' `PAGE_THEME_KEY`, written by `dom/theme.ts`), as a `<style id="bloom-prepaint">` that sits after the stylesheet and goes
 /// when the app's first frame is drawn (`releasePrepaint`). Nothing saved (a first visit, no storage): the app's own colour that `App(colorPreset:)` names, else nothing is written and the stylesheet's colour shows.
-const PREPAINT: &str = "(function(){try{var t;try{t=JSON.parse(localStorage.getItem('bloom.page-theme')||/*DEFAULT*/'null')}catch(e){t=JSON.parse(/*DEFAULT*/'null')}if(!t||typeof t!=='object')return;var c='';function ok(v){return typeof v==='string'&&/^[#a-z0-9(),. %\\/-]+$/i.test(v)}if(t.bg&&t.fg&&ok(t.bg[0])&&ok(t.bg[1])&&ok(t.fg[0])&&ok(t.fg[1]))c+=':root{--background:light-dark('+t.bg[0]+','+t.bg[1]+');--foreground:light-dark('+t.fg[0]+','+t.fg[1]+')}';if(t.scheme==='light'||t.scheme==='dark')c+=':root{color-scheme:'+t.scheme+'}';if(!c)return;var s=document.createElement('style');s.id='bloom-prepaint';s.textContent=c;document.head.appendChild(s)}catch(e){}})();";
+/// The browser's chrome is the saved colour from the first paint too: each `theme-color` tag of the head the page's background in its scheme (both the chosen
+/// scheme's when the app chose one) and `color-scheme` the chosen scheme, so a person's own colour (Mention's preset) never flashes the build's in the address bar.
+const PREPAINT: &str = "(function(){try{var t;try{t=JSON.parse(localStorage.getItem('bloom.page-theme')||/*DEFAULT*/'null')}catch(e){t=JSON.parse(/*DEFAULT*/'null')}if(!t||typeof t!=='object')return;var c='';function ok(v){return typeof v==='string'&&/^[#a-z0-9(),. %\\/-]+$/i.test(v)}if(t.bg&&t.fg&&ok(t.bg[0])&&ok(t.bg[1])&&ok(t.fg[0])&&ok(t.fg[1]))c+=':root{--background:light-dark('+t.bg[0]+','+t.bg[1]+');--foreground:light-dark('+t.fg[0]+','+t.fg[1]+')}';if(t.scheme==='light'||t.scheme==='dark')c+=':root{color-scheme:'+t.scheme+'}';var d=t.scheme==='light'||t.scheme==='dark'?t.scheme:'';if(t.bg&&ok(t.bg[0])&&ok(t.bg[1])){var m=document.querySelectorAll('meta[name=theme-color]');for(var i=0;i<m.length;i++){var k=d?d==='dark':/dark/.test(m[i].getAttribute('media')||'');m[i].setAttribute('content',t.bg[k?1:0])}}if(d){var n=document.querySelector('meta[name=color-scheme]');if(n)n.setAttribute('content',d)}if(!c)return;var s=document.createElement('style');s.id='bloom-prepaint';s.textContent=c;document.head.appendChild(s)}catch(e){}})();";
 
 const BOOT_GUARD: &str = "(function(){function fail(){var r=document.getElementById('root');if(r&&!r.firstChild){var m=document.createElement('p');m.setAttribute('role','alert');m.style.cssText='font:16px system-ui,sans-serif;padding:24px;text-align:center';m.textContent='The app could not start. Reload the page to try again.';r.appendChild(m);}var c=document.getElementById('bloom-connection');if(c)c.textContent='The app could not start.';}window.addEventListener('error',function(e){var t=e.target;if((t&&t.tagName==='SCRIPT')||(document.getElementById('root')&&!document.getElementById('root').firstChild))fail();},true);window.addEventListener('unhandledrejection',function(){var r=document.getElementById('root');if(r&&!r.firstChild)fail();});})();";
 
@@ -999,6 +1001,9 @@ mod tests {
         };
         assert!(PREPAINT.contains(&format!("getItem('{}')", constant("PAGE_THEME_KEY"))));
         assert!(PREPAINT.contains(&format!("s.id='{}'", constant("PREPAINT_ID"))));
+        // The address bar is the saved colour before any script: both `theme-color` tags, and `color-scheme` when the app chose one.
+        assert!(PREPAINT.contains("querySelectorAll('meta[name=theme-color]')"));
+        assert!(PREPAINT.contains("querySelector('meta[name=color-scheme]')"));
         let page =
             index_html_with(&Site::plain("Demo", "/"), "<script type=\"module\" src=\"/entry.js\"></script>");
         let (link, prepaint, entry) = (

@@ -26,6 +26,7 @@
 //   view is, and a view may make several (a person and a breadcrumb).
 // - **Where there is no document** (a server, a test with none) nothing happens.
 
+import { claimBrowserChrome } from './browser-chrome';
 import { bind } from './core';
 import { onCleanup, type Value } from './reactive';
 
@@ -153,6 +154,13 @@ export function documentLanguage(value: Value<string | null | undefined>): void 
 /** `.documentMeta(name, content)`: `<meta name="name" content>`, or `property` for Open Graph's. */
 export function documentMeta(name: string, value: Value<string | null | undefined>): void {
   if (typeof document === 'undefined') return;
+  // `theme-color` is the browser's chrome, which Bloom keeps for both schemes (`browser-chrome.ts`): the view's colour is a claim there, over the page's.
+  if (name === 'theme-color') {
+    const chrome = claimBrowserChrome();
+    bind(value, (next) => chrome.set(next ?? null));
+    onCleanup(() => chrome.release());
+    return;
+  }
   const attribute = PROPERTY.test(name) ? 'property' : 'name';
   const selector = `meta[${attribute}="${quoted(name)}"]`;
   claim(
