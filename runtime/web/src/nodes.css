@@ -7352,6 +7352,125 @@ html:not(.bl-bounded, #root.bl-bounded)
   }
 }
 /*end*/
+/* `SuggestionList(kind, rows, options)` (`suggestion-list.ts`, Android's `ComposerParts.kt`): the rows offered for what is being typed, on
+   the card's fill, 16 round, 4 above and below, scrolling past its ceiling; a row 8 by 12 with a 10 gap, the active one on the muted fill.
+   Inside a popover the panel is its surface: the list draws none of its own. */
+/*needs:bl-suggestion-list*/
+.bl-suggestion-list {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 4px 0;
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--foreground);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.bl-suggestion-list-empty,
+.bl-suggestion-list[hidden] {
+  display: none;
+}
+.bl-popover-content > .bl-suggestion-list {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+.bl-suggestion-group {
+  padding: 6px 12px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.bl-suggestion-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--bl-shape-radius, 0px);
+  cursor: pointer;
+  user-select: none;
+}
+.bl-popover-content > .bl-suggestion-list .bl-suggestion-row {
+  border-radius: 10px;
+}
+.bl-suggestion-row.bl-suggestion-active {
+  background: var(--muted);
+}
+.bl-suggestion-row[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.5;
+}
+.bl-suggestion-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  overflow: hidden;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 600;
+}
+.bl-suggestion-mark > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.bl-suggestion-emoji {
+  flex: none;
+  font-size: 22px;
+  line-height: 28px;
+}
+.bl-suggestion-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.bl-suggestion-line {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 20px;
+}
+.bl-suggestion-label {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.bl-suggestion-handle {
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 0 1000 auto;
+  min-width: 0;
+}
+.bl-suggestion-description {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bl-suggestion-status {
+  padding: 8px 12px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--muted-foreground);
+}
+/*end*/
 /* `HoverCard(trigger) { card }` (`hover-card/HoverCard.web.tsx`): the trigger's wrapper is its own box, at the start of its stack's cross axis, which
    the card is placed against (`TriggerSlot`'s, as a menu's is). */
 /*needs:bl-hover-card*/

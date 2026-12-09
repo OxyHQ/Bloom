@@ -58,3 +58,37 @@ fn a_suggestion_list_hangs_over_its_text() {
     assert!(js.contains("[suggesting, setSuggesting] as const, m$testID("), "{js}");
     assert!(!js.contains("\"react"), "{js}");
 }
+
+/// The composer's case: Bloom's `SuggestionList` (the app's structs as its rows) in the popover over the text, its options and its
+/// `.activeIndex` the runtime's own.
+#[test]
+fn a_suggestion_list_of_the_apps_people_in_the_popover() {
+    let source = r#"public struct Person: Identifiable {
+  public let id: String
+  public let label: String
+  public let handle: String?
+  public let avatar: String?
+}
+public struct Box: View {
+  @State private var text = ""
+  @State private var suggesting = false
+  @State private var active = 0
+  let people: [Person]
+  func pick(_ person: Person, _ index: Int) { text = "@\(person.label) " }
+  public var body: some View {
+    TextEditor($text, "What's new?")
+      .popover($suggesting, Popover {
+        SuggestionList("mention", people, { onSelectSuggestion: pick, onActiveIndexChange: { i in active = i }, loading: false, showEmpty: true })
+          .activeIndex(active)
+      }
+      .side(.top))
+  }
+}
+"#;
+    let out = build("suggestion-list", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    for call in ["SuggestionList(\"mention\"", "m$activeIndex(", "onSelectSuggestion:", "m$popover("] {
+        assert!(js.contains(call), "Missing {call}: {js}");
+    }
+}

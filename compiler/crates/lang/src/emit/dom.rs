@@ -66,6 +66,8 @@ pub(crate) const NODES: &[&str] = &[
     "BottomSheet",
     // What `.popover($open, Popover { … })` presents against its view (`popover.ts`).
     "Popover",
+    // The rows offered for what is being typed (`suggestion-list.ts`).
+    "SuggestionList",
     // Bloom's `EdgeScrim`: a colour fading from one edge (an SVG gradient, as Bloom's web draws it).
     "EdgeScrim",
     // A vector mark (a brand): its path in a view box, filled with the foreground.
@@ -339,6 +341,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "popover",
     "sideOffset",
     "alignOffset",
+    // A suggestion list's marked row (`suggestion-list.ts`).
+    "activeIndex",
     "fullScreenCover",
     "glassID",
     "glassTransition",
@@ -3001,6 +3005,7 @@ mod tests {
             "modifiers.ts",
             "sheet.ts",
             "popover.ts",
+            "suggestion-list.ts",
             "gallery.ts",
             "variants.ts",
             "mask.ts",

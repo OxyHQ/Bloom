@@ -77,6 +77,12 @@ export {
 } from './deck';
 export { BottomSheet, m$sheet } from './sheet';
 export { m$alignOffset, m$popover, m$sideOffset, Popover } from './popover';
+export {
+  m$activeIndex,
+  SuggestionList,
+  type SuggestionListOptions,
+  type SuggestionRow,
+} from './suggestion-list';
 export { Gallery, type GalleryLabels, type GalleryMedia, m$fullScreenCover } from './gallery';
 export { Option, Segmented } from './segmented';
 export { Pager } from './pager';
