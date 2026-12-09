@@ -1033,6 +1033,7 @@ A client for one server: its base URL, the headers every request sends, a timeou
 - `func get<T>(_ path: String, as codec: Codec<T>, query: [String: String] = [:], cancellation: TaskSignal? = none) async throws -> T`: `GET path`, its body decoded as a `T`.
 - `func post<B, T>(_ path: String, body: B, encoding: Codec<B>, as codec: Codec<T>, cancellation: TaskSignal? = none) async throws -> T`: `POST path` with `body` (encoded by `encoding`), the answer decoded as a `T`.
 - `func perform(_ method: HTTPMethod, _ path: String, json body: JSONValue? = none, cancellation: TaskSignal? = none) async throws`: `method path` with a JSON body, the answer ignored (`POST /posts/:id/like`).
+- `func beacon(_ path: String, method: HTTPMethod = .post, query: [String: String] = [:], json body: JSONValue? = none) async`: A request that outlives the page (`method`: `POST` by default): what a report flushed as the page hides or closes is sent with (an analytics batch). On the web `fetch`'s `keepalive`, so the browser still sends it while the page is torn down, with the client's headers and the authorizer's `Authorization` (which `navigator.sendBeacon` cannot carry); elsewhere an ordinary request the app's process sends on. Its answer is not read, a 401 is not refreshed and a failure is dropped: it returns once the request is handed to the platform. A browser takes at most 64 KB of keepalive bodies at a time.  AppLifecycle.onChange { front in if !front { Task { await api.beacon("telemetry", json: batch) } } }
 
 ### `final class HTTPLineSplitter`
 

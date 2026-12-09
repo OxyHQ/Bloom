@@ -14,6 +14,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -58,6 +59,20 @@ internal suspend fun request(
     HTTPReply(status.toLong(), text, out)
   } finally {
     connection.disconnect()
+  }
+}
+
+/**
+ * A request that outlives its screen (`HTTPClient.beacon`, the web's `fetch` `keepalive`): [request] on the task scope,
+ * which the process keeps running after the app leaves the front. Its answer is not read and a failure is dropped.
+ */
+internal fun requestKeepalive(method: String, url: String, headers: Map<String, String>, body: String?) {
+  bloomTasks.launch {
+    try {
+      request(method, url, headers, body, null, 30_000.0)
+    } catch (_: Throwable) {
+      // Dropped, as the web's keepalive drops it.
+    }
   }
 }
 

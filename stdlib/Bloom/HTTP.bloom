@@ -66,6 +66,9 @@ extern module "./runtime" {
     _ timeoutMs: Double,
     _ onProgress: (Double) -> Void,
   ) async throws -> HTTPReply
+  /// `request` that outlives the page (`HTTPClient.beacon`): `fetch`'s `keepalive` on the web, a request the process sends on
+  /// elsewhere; nothing of its answer is read, and a failure is dropped.
+  private func requestKeepalive(_ method: String, _ url: String, _ headers: [String: String], _ body: String?)
   private func stringifyJSON(_ value: JSONValue, _ indent: Int) -> String
   private func parseJSON(_ text: String) -> JSONValue
   private func errorStatus(_ error: Error) -> Int?
@@ -383,6 +386,19 @@ extension HTTPClient {
     cancellation: TaskSignal? = none,
   ) async throws {
     let _ = try await self.send(method, path, json: body, cancellation: cancellation)
+  }
+
+  /// A request that outlives the page (`method`: `POST` by default): what a report flushed as the page hides or closes is sent with
+  /// (an analytics batch). On the web `fetch`'s `keepalive`, so the browser still sends it while the page is torn down, with
+  /// the client's headers and the authorizer's `Authorization` (which `navigator.sendBeacon` cannot carry); elsewhere an
+  /// ordinary request the app's process sends on. Its answer is not read, a 401 is not refreshed and a failure is dropped:
+  /// it returns once the request is handed to the platform. A browser takes at most 64 KB of keepalive bodies at a time.
+  ///
+  ///     AppLifecycle.onChange { front in if !front { Task { await api.beacon("telemetry", json: batch) } } }
+  public func beacon(_ path: String, method: HTTPMethod = .post, query: [String: String] = [:], json body: JSONValue? = none) async {
+    let target = self.url(path, query: query)
+    let base = body == none ? self.headers : self.headers.setting("content-type", "application/json")
+    requestKeepalive(verb(method), target.absoluteString, await self.authorizedHeaders(verb(method), target, base), body.map { stringifyJSON($0, 0) })
   }
 }
 

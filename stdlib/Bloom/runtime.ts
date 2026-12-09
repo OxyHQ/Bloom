@@ -623,6 +623,24 @@ export async function request(
 }
 
 /**
+ * A request that outlives the page (`HTTPClient.beacon`): `fetch`'s `keepalive`, which the browser sends even while the
+ * page is torn down (a report flushed on `visibilitychange` or `pagehide`), with its headers, unlike `navigator.sendBeacon`.
+ * Nothing of the answer is read and a failure (a network error, a body past the browser's 64 KB keepalive budget) is dropped.
+ */
+export function requestKeepalive(
+  method: string,
+  url: string,
+  headers: Readonly<Record<string, string>>,
+  body: string | undefined,
+): void {
+  try {
+    fetch(url, { method, headers, body, keepalive: true }).catch(() => undefined);
+  } catch {
+    // A `fetch` that throws before it starts (no `fetch`, a refused URL) is the failure dropped.
+  }
+}
+
+/**
  * `request`, the body handed to `onChunk` as it arrives: text a chunk at a time (decoded as a stream,
  * so a character is never split), over `fetch`'s `ReadableStream`. A status outside 200–299 has its
  * body read whole into `text`, and `onChunk` is never called. A `fetch` with no stream body (React
