@@ -4447,7 +4447,7 @@ html.bl-root-chat > body {
   box-sizing: border-box;
 }
 /* A title's second line (`.subtitle`, `top-toolbar.ts`): the name's status or handle in the capsule, under the name (the
-   title's text is `.bl-top-toolbar-title-text`, below), smaller and muted. It opens and closes in height (a grid row from 0 to 1fr, with a fade) and
+   title's text is `.bl-top-toolbar-title-text`, below), the kit's body-2 (13 on 18) in the secondary text (`TopToolbarBase`'s `subtitle`). It opens and closes in height (a grid row from 0 to 1fr, with a fade) and
    keeps its last text while it closes; it is a polite live region. */
 .bl-top-toolbar-title-name {
   display: block;
@@ -4479,9 +4479,9 @@ html.bl-root-chat > body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 400;
-  line-height: 16px;
+  line-height: 18px;
   color: var(--muted-foreground);
 }
 @media (prefers-reduced-motion: reduce) {

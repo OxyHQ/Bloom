@@ -349,3 +349,14 @@ test('an item an `if` brings into the toolbar grows and fades in, one it takes s
     delete (Element.prototype as unknown as { animate?: unknown }).animate;
   }
 });
+
+test("a title's second line is the kit's body-2 in the secondary text (TopToolbarBase's subtitle: 13 on 18)", () => {
+  const css = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '../nodes.css'),
+    'utf8',
+  ) as string;
+  const line = css.match(/\.bl-top-toolbar-title-subtitle-line \{([^}]*)\}/)?.[1] ?? '';
+  expect(line).toContain('font-size: 13px');
+  expect(line).toContain('line-height: 18px');
+  expect(line).toContain('color: var(--muted-foreground)');
+});

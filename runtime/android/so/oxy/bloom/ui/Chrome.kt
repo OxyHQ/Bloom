@@ -1230,7 +1230,8 @@ private fun ToolbarIdentity(
 }
 
 /**
- * The line under a title's name (`.subtitle(…)`): the muted caption of a status ("Thinking…") or a handle, centred under the name. [text] is
+ * The line under a title's name (`.subtitle(…)`): the kit's body-2 in the secondary text (13 on 18) of a status ("Thinking…") or a handle,
+ * centred under the name. [text] is
  * read here, in the line's own scope, so only the line recomposes when it changes; none removes the line, which grows in and out in height
  * with a fade (the draw layer's alpha and the size of a node a line tall), the last text staying in place while it leaves. A view in its place
  * ([view]) is drawn as it is. The line is a polite live region: a screen reader says a change of status without taking the user's place.
@@ -1251,7 +1252,7 @@ private fun TitleSubtitle(text: (() -> String?)?, view: (@Composable () -> Unit)
   ) {
     BasicText(
       kept.value,
-      style = Font.caption1.copy(color = Colors.muted, fontFamily = BloomFonts.sans()),
+      style = Font.body2.copy(color = Colors.muted, fontFamily = BloomFonts.sans()),
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
       modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
