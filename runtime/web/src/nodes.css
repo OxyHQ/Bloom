@@ -6440,12 +6440,18 @@ a.bl-button[aria-disabled="true"] {
   height: auto;
   width: var(--bl-group-h);
 }
-.bl-button-group > .bl-button {
+/* A segment's ink and body are the group's whatever the button's own style and tone: the palette's rule (`paint.ts`:
+   `.bl-button.bl-button-solid.bl-tone-accent`) would otherwise win, and a Button with no style of its own, solid, would draw its
+   white ink on the group's glass (Watch's Share and Save faded to nothing). Hence `:root` and the class twice, as the link tones. */
+:root .bl-button-group > .bl-button.bl-button {
   --bl-fill: transparent;
   --bl-btn-bg: transparent;
   --bl-btn-bd: transparent;
+  --bl-btn-bw: 0px;
   --bl-btn-sh: none;
   --bl-btn-fg: var(--foreground);
+  --bl-btn-d: transparent;
+  --bl-btn-dfg: color-mix(in srgb, var(--foreground) 38%, transparent);
   height: var(--bl-group-h);
   background: transparent;
   box-shadow: none;
@@ -6505,12 +6511,16 @@ a.bl-button[aria-disabled="true"] {
   align-self: stretch;
   justify-content: center;
 }
-.bl-button-group > .bl-menu-trigger > .bl-button {
+/* As a button segment's, over the palette's rule. */
+:root .bl-button-group > .bl-menu-trigger > .bl-button.bl-button {
   --bl-fill: transparent;
   --bl-btn-bg: transparent;
   --bl-btn-bd: transparent;
+  --bl-btn-bw: 0px;
   --bl-btn-sh: none;
   --bl-btn-fg: var(--foreground);
+  --bl-btn-d: transparent;
+  --bl-btn-dfg: color-mix(in srgb, var(--foreground) 38%, transparent);
   height: var(--bl-group-h);
   background: transparent;
   box-shadow: none;
