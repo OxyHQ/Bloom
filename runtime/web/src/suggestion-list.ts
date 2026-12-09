@@ -58,9 +58,9 @@ export function SuggestionList(
   suggestions: Value<readonly SuggestionRow[] | null | undefined>,
   options?: Value<SuggestionListOptions | null | undefined>,
 ): BloomElement {
-  const list: BloomElement = el('div', 'bl-suggestion-list');
+  const list: BloomElement = el('div', 'bl-suggestions');
   list.setAttribute('role', 'listbox');
-  const id = `bl-suggestion-list-${++serial}`;
+  const id = `bl-suggestions-${++serial}`;
   list.id = id;
   // The text field keeps its focus: a press on the list is never a focus change.
   list.addEventListener('mousedown', (event) => event.preventDefault());
@@ -146,11 +146,11 @@ export function SuggestionList(
       if (rows.length === 0) {
         if (loading) list.appendChild(line(o.loadingLabel ?? 'Searching…'));
         else if (o.showEmpty) list.appendChild(line(o.emptyLabel ?? 'No results'));
-        list.classList.toggle('bl-suggestion-list-empty', !loading && !o.showEmpty);
+        list.classList.toggle('bl-suggestions-empty', !loading && !o.showEmpty);
         mark(-1, false);
         return;
       }
-      list.classList.remove('bl-suggestion-list-empty');
+      list.classList.remove('bl-suggestions-empty');
       let section: string | null = null;
       rows.forEach((row, index) => {
         if (row.group && row.group !== section) {

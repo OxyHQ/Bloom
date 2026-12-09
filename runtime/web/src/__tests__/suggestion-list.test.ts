@@ -105,11 +105,11 @@ test('searching, nothing found, and nothing at all', async () => {
   expect(list.textContent).toBe('No results');
   setOpts({});
   await flush();
-  expect(list.classList.contains('bl-suggestion-list-empty')).toBe(true);
+  expect(list.classList.contains('bl-suggestions-empty')).toBe(true);
   setFound(people);
   await flush();
   expect(rows(list)).toHaveLength(3);
-  expect(list.classList.contains('bl-suggestion-list-empty')).toBe(false);
+  expect(list.classList.contains('bl-suggestions-empty')).toBe(false);
   const loading = m$loading(SuggestionList('mention', []), true) as HTMLElement;
   await flush();
   expect(loading.textContent).toBe('Searching…');

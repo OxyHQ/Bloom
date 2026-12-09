@@ -4140,7 +4140,11 @@ html.bl-root-chat > body {
 }
 /*end*/
 /* `.underlay(view)`: a view behind a page that does not scroll with it. The view and the page share one grid cell, the view first, so the page is
-   over it by order; the view is sticky at the top of whatever scrolls the page and as tall as the window (a bounded pane, shorter, clips it). */
+   over it by order; the view is as tall as the window and sticks to the foot of whatever scrolls the page (the window, a sheet's body, a bounded
+   pane): Alia's ambient field sits on the bottom edge of what is in sight, under the composer and the bottom bar, from the first scroll to the last,
+   and a shorter host (a sheet's body) clips its top, never its foot: its top margin takes back its height, so it may rise above the page's
+   box while it sticks. The page is still at least the window's height (`::before`, the room the view used to claim). Sticky is the
+   compositor's: no script, no repaint as the page scrolls over it. */
 .bl-underlaid {
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
@@ -4155,13 +4159,25 @@ html.bl-root-chat > body {
   min-height: 0;
   min-width: 0;
 }
-.bl-underlay {
-  position: sticky;
-  top: 0;
-  align-self: start;
+.bl-underlaid::before {
+  content: "";
+  grid-area: 1 / 1;
   height: 100vh;
   /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
   height: 100dvh;
+  visibility: hidden;
+  pointer-events: none;
+}
+.bl-underlay {
+  position: sticky;
+  bottom: 0;
+  align-self: end;
+  height: 100vh;
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
+  height: 100dvh;
+  margin-top: -100vh;
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
+  margin-top: -100dvh;
   overflow: hidden;
   pointer-events: none;
   display: flex;
@@ -7569,8 +7585,8 @@ html:not(.bl-bounded, #root.bl-bounded)
 /* `SuggestionList(kind, rows, options)` (`suggestion-list.ts`, Android's `ComposerParts.kt`): the rows offered for what is being typed, on
    the card's fill, 16 round, 4 above and below, scrolling past its ceiling; a row 8 by 12 with a 10 gap, the active one on the muted fill.
    Inside a popover the panel is its surface: the list draws none of its own. */
-/*needs:bl-suggestion-list*/
-.bl-suggestion-list {
+/*needs:bl-suggestions*/
+.bl-suggestions {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
@@ -7582,11 +7598,11 @@ html:not(.bl-bounded, #root.bl-bounded)
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.bl-suggestion-list-empty,
-.bl-suggestion-list[hidden] {
+.bl-suggestions-empty,
+.bl-suggestions[hidden] {
   display: none;
 }
-.bl-popover-content > .bl-suggestion-list {
+.bl-popover-content > .bl-suggestions {
   padding: 0;
   border-radius: 0;
   background: none;
@@ -7607,7 +7623,7 @@ html:not(.bl-bounded, #root.bl-bounded)
   cursor: pointer;
   user-select: none;
 }
-.bl-popover-content > .bl-suggestion-list .bl-suggestion-row {
+.bl-popover-content > .bl-suggestions .bl-suggestion-row {
   border-radius: 10px;
 }
 .bl-suggestion-row.bl-suggestion-active {
