@@ -7777,11 +7777,9 @@ impl<'a> Emitter<'a> {
                     args.push(format!("backHidden = {v}"));
                 }
                 // The floating Android row has an inline title: a large one (`.large`, the DOM's and SwiftUI's collapsing large title) is
-                // drawn inline there until the screen's chrome lays a large title out in its content.
-                "titleDisplay"
-                    if c.args.first().is_some_and(
-                        |a| matches!(&a.value.kind, ExprKind::ImplicitMember(m) if m.name == "inline" || m.name == "large"),
-                    ) => {}
+                // drawn inline there until the screen's chrome lays a large title out in its content, so either token, written or computed
+                // (`.titleDisplay(large ? .large : .inline)`), draws the same row.
+                "titleDisplay" => {}
                 "presentation" => {
                     if let Some(a) = c.args.first() {
                         let v = self.token_or_expr("TopToolbar", "presentation", &a.value);
