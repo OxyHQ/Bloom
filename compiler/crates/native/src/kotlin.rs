@@ -748,6 +748,8 @@ const NODES: &[&str] = &[
     "Label",
     "InputOtp",
     "DatePicker",
+    // A typed time of day (`DatePicker.kt`'s `TimeField`).
+    "TimeField",
     "Admonition",
     "Search",
     "Button",
@@ -899,7 +901,7 @@ fn node_owns(node: &str, name: &str) -> bool {
         ("GroupedSection" | "GroupedSectionItem" | "Section", "title")
             // A form control's disabled state is its own paint (the quiet text, no dimming), and a
             // field hands it to its control; a menu row's is its own (no press, the quiet text).
-            | ("TextField" | "SecureField" | "TextEditor" | "Search" | "InputOtp" | "DatePicker" | "SettingsSelect" | "Field" | "Label" | "Item" | "Submenu" | "Checkbox", "disabled")
+            | ("TextField" | "SecureField" | "TextEditor" | "Search" | "InputOtp" | "DatePicker" | "TimeField" | "SettingsSelect" | "Field" | "Label" | "Item" | "Submenu" | "Checkbox", "disabled")
             // A list row dims itself and takes no press.
             | ("Row", "disabled" | "subtitle")
             | ("GroupedSectionItem", "disabled")
@@ -10070,6 +10072,13 @@ impl<'a> Emitter<'a> {
             // closure or a function of the program; `.labels({ … })` its own wording.
             if node == "DatePicker" && *name == "bounds" {
                 for (param, a) in ["minDate", "maxDate"].iter().zip(m.args.iter()) {
+                    args.push(format!("{param} = {}", self.expr(&a.value)));
+                }
+                continue;
+            }
+            // `TimeField`'s own `.bounds(min, max)`: its earliest and latest `"HH:mm"`.
+            if node == "TimeField" && *name == "bounds" {
+                for (param, a) in ["min", "max"].iter().zip(m.args.iter()) {
                     args.push(format!("{param} = {}", self.expr(&a.value)));
                 }
                 continue;

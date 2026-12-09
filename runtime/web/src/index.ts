@@ -83,6 +83,7 @@ export { Pager } from './pager';
 export { m$layerAlignment, m$onPressingChanged } from './gestures';
 export { SortableChip, SortableChipRow } from './sortable-chip-row';
 export { CountryFlag, PhoneInput } from './phone-input';
+export { DatePicker, TimeField } from './date-picker';
 export {
   Admonition,
   Button,

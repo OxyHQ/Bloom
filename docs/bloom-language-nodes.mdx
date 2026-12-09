@@ -2704,6 +2704,9 @@ Takes only the modifiers above (no universal modifiers).
 ### `datePicker`
 
 - `DatePicker(selection: Binding<Date | null>)`: Bloom `DatePicker`: the day the binding holds (`null` for none), set on Apply.
+  Drawn on the DOM and on Android: the neutral outline trigger (a calendar glyph and the day, `Sep 16, 2026`, or the
+  placeholder) opens one month (Bloom's anchored panel on the web, its sheet on Android) and the footer, the pending day as an
+  editable `DD/MM/YYYY` chip and Cancel / Apply. The day is pending until Apply, and is set as its local midnight.
 
 Imported from `@oxy.so/bloom-language/date-picker`.
 
@@ -2776,6 +2779,9 @@ And every universal modifier.
 ### `timeField`
 
 - `TimeField(selection: Binding<string | null>)`: Bloom `TimeField`: the `"HH:mm"` time the binding holds (`null` while empty), set when committed.
+  Drawn on the DOM and on Android: a field 104 × 38 (`sm` 96 × 32) at the date chip's border and fill, with a draft of its own
+  while typing, committed on leaving it or on Enter (`9`, `930`, `9.30`, `9pm` and `21:30` all read), reverted by Escape; the
+  arrow keys move it by `.step`, clamped to `.bounds`.
 
 Imported from `@oxy.so/bloom-language/date-picker`.
 

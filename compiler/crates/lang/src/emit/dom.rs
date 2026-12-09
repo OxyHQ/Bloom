@@ -98,6 +98,9 @@ pub(crate) const NODES: &[&str] = &[
     "SortableChip",
     // A phone number and its country's calling code (`phone-input.ts`).
     "PhoneInput",
+    // A day picked from a month, and a typed time of day (`date-picker.ts`).
+    "DatePicker",
+    "TimeField",
     "Badge",
     "Chip",
     "EmptyState",
@@ -432,6 +435,12 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "countries",
     "required",
     "showsInfo",
+    // A date picker's and a time field's own (`DatePicker`, `TimeField`).
+    "bounds",
+    "unavailable",
+    "step",
+    "hourFormat",
+    "locale",
     "invalid",
     "revealable",
     "prefix",

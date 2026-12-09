@@ -1,4 +1,4 @@
-// BloomUI's `DatePicker` for the kotlin-compose backend (ADR 0003), drawn as Bloom's React Native
+// BloomUI's `DatePicker` and `TimeField` for the kotlin-compose backend (ADR 0003), drawn as Bloom's React Native
 // `DatePicker` draws it on a phone (src/date-picker): the trigger (`PickerShell`), the popover as
 // the native bottom sheet every Bloom overlay resolves to on a phone (src/popover/Popover.tsx,
 // src/dialog/SheetShell.tsx, src/bottom-sheet), one month panel (`Calendar`, `CalendarMonth`,
@@ -45,6 +45,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -681,6 +686,201 @@ private fun DateChipInput(day: LocalDate, name: String, onCommit: (LocalDate) ->
         .semantics { contentDescription = name },
       decorationBox = { inner ->
         Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.CenterStart) { inner() }
+      },
+    )
+  }
+}
+
+// ---- TimeField (src/date-picker/TimeField.tsx, time.ts) -----------------------------------------
+
+/** `"14:30"` → 870; `null` for anything that is not a 24h `HH:mm`. */
+internal fun timeMinutes(value: String): Int? {
+  val match = Regex("""^([01]?\d|2[0-3]):([0-5]\d)$""").find(value.trim()) ?: return null
+  return match.groupValues[1].toInt() * 60 + match.groupValues[2].toInt()
+}
+
+/** 870 → `"14:30"`, wrapping within the day. */
+internal fun timeOfMinutes(minutes: Int): String {
+  val wrapped = ((minutes % 1440) + 1440) % 1440
+  return "%02d:%02d".format(java.util.Locale.ROOT, wrapped / 60, wrapped % 60)
+}
+
+/** `"14:30"` → `"14:30"` (24h) or `"2:30 PM"` (12h). */
+internal fun formatTimeOfDay(value: String, hourFormat: String): String {
+  val minutes = timeMinutes(value) ?: return value
+  if (hourFormat != "12h") return timeOfMinutes(minutes)
+  val h = minutes / 60
+  val hour12 = if (h % 12 == 0) 12 else h % 12
+  return "%d:%02d %s".format(java.util.Locale.ROOT, hour12, minutes % 60, if (h < 12) "AM" else "PM")
+}
+
+/** What somebody typed → `"HH:mm"`, or `null` (`9`, `930`, `9.30`, `9:3`, `0930`, `9 30`, `9pm`, `9:30 p.m.`, `21:30`). */
+internal fun parseTimeOfDay(text: String): String? {
+  val raw = text.trim().lowercase()
+  if (raw.isEmpty()) return null
+  val period = Regex("""(^|[^a-z])(a\.?m\.?|p\.?m\.?)\s*$""").find(raw)
+  val meridiem = period?.let { if (it.groupValues[2].startsWith("a")) "am" else "pm" }
+  val digits = (if (period != null) raw.substring(0, period.range.first + period.groupValues[1].length) else raw).trim()
+  var hour: Int
+  val minute: Int
+  val separated = Regex("""^(\d{1,2})\s*[:.\s]\s*(\d{1,2})$""").find(digits)
+  when {
+    separated != null -> {
+      hour = separated.groupValues[1].toInt()
+      minute = separated.groupValues[2].padEnd(2, '0').toInt()
+    }
+    Regex("""^\d{3,4}$""").matches(digits) -> {
+      hour = digits.dropLast(2).toInt()
+      minute = digits.takeLast(2).toInt()
+    }
+    Regex("""^\d{1,2}$""").matches(digits) -> {
+      hour = digits.toInt()
+      minute = 0
+    }
+    else -> return null
+  }
+  if (minute > 59) return null
+  if (meridiem != null) {
+    if (hour < 1 || hour > 12) return null
+    hour = if (meridiem == "pm") hour % 12 + 12 else hour % 12
+  } else if (hour > 23) {
+    return null
+  }
+  return timeOfMinutes(hour * 60 + minute)
+}
+
+/** The nearest multiple of `step` minutes from midnight, inside `min`..`max`, never past the day's end (`snapTime`). */
+internal fun snapTimeOfDay(value: String, step: Int, min: String?, max: String?, round: Int = 0): String? {
+  val minutes = timeMinutes(value) ?: return null
+  val size = maxOf(1, step)
+  val scaled = minutes.toDouble() / size
+  var snapped = when {
+    round > 0 -> kotlin.math.ceil(scaled)
+    round < 0 -> kotlin.math.floor(scaled)
+    else -> kotlin.math.round(scaled)
+  }.toInt() * size
+  val low = min?.let(::timeMinutes)
+  val high = max?.let(::timeMinutes)
+  if (low != null && high != null && low > high) return null
+  if (low != null && snapped < low) snapped = low
+  if (high != null && snapped > high) snapped = high
+  if (snapped > 1439) snapped = high ?: 1439
+  if (snapped < 0) snapped = low ?: 0
+  return timeOfMinutes(snapped)
+}
+
+/** One arrow press: `direction * step` minutes, or the first time inside the bounds when there is none; clamped (`stepTime`). */
+internal fun stepTimeOfDay(value: String?, direction: Int, step: Int, min: String?, max: String?): String? {
+  val size = maxOf(1, step)
+  val low = min?.let(::timeMinutes)
+  val high = max?.let(::timeMinutes)
+  if (low != null && high != null && low > high) return null
+  val current = value?.let(::timeMinutes)
+    ?: return snapTimeOfDay(timeOfMinutes(if (direction > 0) low ?: 0 else high ?: 1439), size, min, max, direction)
+  var next = current + direction * size
+  if (low != null && next < low) next = low
+  if (high != null && next > high) next = high
+  return timeOfMinutes(next.coerceIn(0, 1439))
+}
+
+/** `.hourFormat("12h")`: how a time is drawn (the spec's `hourFormat`); the value stays 24h. */
+@Suppress("EnumEntryName")
+enum class HourFormat { _12h, _24h }
+
+/**
+ * `TimeField($time)`: Bloom's `TimeField`, a typed hour and minute in `DateChipInput`'s chip — 104 × 38 (`sm` 96 × 32), 10 round,
+ * the panel fill, the border taking the primary while it has focus. It keeps its own draft while typing and commits on leaving the
+ * field or on the return key (a draft that is not a time goes back to the value); a hardware arrow moves it by `step`, clamped to
+ * `min` and `max`. The value is always the 24h `"HH:mm"` (`null` while empty); `hourFormat = "12h"` draws it as `2:30 PM`.
+ */
+@Composable
+fun TimeField(
+  selection: Binding<String?>,
+  min: String? = null,
+  max: String? = null,
+  step: Long = 1L,
+  hourFormat: HourFormat = HourFormat._24h,
+  size: ControlSize? = null,
+  placeholder: String? = null,
+  disabled: Boolean = false,
+  modifier: Modifier = Modifier,
+) {
+  val palette = calendarPalette()
+  val format = if (hourFormat == HourFormat._12h) "12h" else "24h"
+  val small = size == ControlSize.xs || size == ControlSize.sm
+  val value = selection.get()?.let(::timeMinutes)?.let(::timeOfMinutes)
+  val shown = value?.let { formatTimeOfDay(it, format) } ?: ""
+  var text by remember(shown) { mutableStateOf(shown) }
+  var focused by remember { mutableStateOf(false) }
+  val focusManager = LocalFocusManager.current
+  val stepMinutes = step.toInt()
+  val write: (String?) -> Unit = { next ->
+    text = next?.let { formatTimeOfDay(it, format) } ?: ""
+    if (next != value) selection.set(next)
+  }
+  val commit = {
+    if (text.isBlank()) {
+      write(null)
+    } else {
+      val next = parseTimeOfDay(text)?.let { snapTimeOfDay(it, stepMinutes, min, max) }
+      if (next == null) text = shown else write(next)
+    }
+  }
+  val shape = RoundedCornerShape(10.dp)
+  val color = if (disabled) palette.disabledText else palette.text
+  androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    BasicTextField(
+      value = text,
+      onValueChange = { text = it },
+      enabled = !disabled,
+      singleLine = true,
+      textStyle = inputStyle(if (small) Font.body2Medium else Font.bodyMedium, color),
+      cursorBrush = SolidColor(palette.chipBorderFocused),
+      keyboardOptions = KeyboardOptions(
+        keyboardType = if (format == "12h") KeyboardType.Text else KeyboardType.Number,
+        imeAction = ImeAction.Done,
+      ),
+      keyboardActions = KeyboardActions(onDone = {
+        commit()
+        focusManager.clearFocus()
+      }),
+      modifier = modifier
+        .size(width = if (small) 96.dp else 104.dp, height = if (small) 32.dp else 38.dp)
+        .bloomMaterial(shape, palette.panel)
+        .border(1.dp, if (focused) palette.chipBorderFocused else palette.chipBorder, shape)
+        .alpha(if (disabled) 0.5f else 1f)
+        .onFocusChanged {
+          if (focused && !it.isFocused) commit()
+          focused = it.isFocused
+        }
+        .onPreviewKeyEvent { event ->
+          if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+          val direction = when (event.key) {
+            Key.DirectionUp -> 1
+            Key.DirectionDown -> -1
+            else -> 0
+          }
+          if (direction == 0) {
+            if (event.key == Key.Escape) {
+              text = shown
+              true
+            } else false
+          } else {
+            stepTimeOfDay(value, direction, stepMinutes, min, max)?.let(write)
+            true
+          }
+        },
+      decorationBox = { inner ->
+        Box(Modifier.fillMaxSize().padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
+          if (text.isEmpty()) {
+            BasicText(
+              placeholder ?: if (format == "12h") "--:-- --" else "--:--",
+              style = inputStyle(if (small) Font.body2Medium else Font.bodyMedium, palette.secondaryText),
+              maxLines = 1,
+            )
+          }
+          inner()
+        }
       },
     )
   }

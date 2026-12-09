@@ -2012,6 +2012,13 @@ export const m$emptyTint = /* @__PURE__ */ ownModifier('emptyTint');
 export const m$cellSize = /* @__PURE__ */ ownModifier('cellSize');
 export const m$weekStart = /* @__PURE__ */ ownModifier('weekStart');
 export const m$labels = /* @__PURE__ */ ownModifier('labels');
+// A date picker's and a time field's own (`date-picker.ts`): the days or times that can be chosen, the arrows' step, how a time is
+// drawn and the language its months and words speak.
+export const m$bounds = /* @__PURE__ */ ownModifier('bounds');
+export const m$unavailable = /* @__PURE__ */ ownModifier('unavailable');
+export const m$step = /* @__PURE__ */ ownModifier('step');
+export const m$hourFormat = /* @__PURE__ */ ownModifier('hourFormat');
+export const m$locale = /* @__PURE__ */ ownModifier('locale');
 export const m$onPressDay = /* @__PURE__ */ ownModifier('onPressDay');
 export const m$colorScale = /* @__PURE__ */ ownModifier('colorScale');
 export const m$groupPosition = /* @__PURE__ */ ownModifier('groupPosition');

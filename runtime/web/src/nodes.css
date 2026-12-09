@@ -8247,5 +8247,212 @@ button.bl-heatmap-cell:focus-visible {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+
+/*needs:bl-date-picker*/
+/* `DatePicker` (`PickerShell.tsx`): the trigger is the neutral outline button held at 38; the popover is Bloom's anchored panel
+   at the pickers' chrome (24 round, no padding of its own, the secondary background, `shadow-dropdown`), its body 8 / 8 / 12 / 8. */
+.bl-button.bl-date-picker {
+  height: 38px;
+  min-height: 38px;
+}
+.bl-date-picker-text {
+  padding-inline: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bl-floating.bl-material.bl-date-picker-panel {
+  --bl-fill: var(--surface);
+  --bl-shape-radius: 24px;
+  --bloom-surface-corner-y: 24px;
+  padding: 8px 8px 12px;
+  border: 0;
+  color: var(--foreground);
+  box-shadow:
+    0 1px 1px 0 rgb(0 0 0 / 0.04),
+    0 4px 4px 0 rgb(0 0 0 / 0.02);
+}
+/* `CalendarMonth`: a 326 card (15 + 7 × 32 + 6 × 12 + 15), 16 round, 15 in, the header 20 above the grid. */
+.bl-date-picker-month {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 326px;
+  padding: 15px;
+  border-radius: 16px;
+  background: var(--card);
+}
+.bl-date-picker-header {
+  display: flex;
+  align-items: center;
+}
+.bl-date-picker-title {
+  flex: 1;
+  text-align: center;
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+/* `MonthNavButton`: a 16 pill with 8 of reach, the chevron in the secondary text, the tertiary while disabled. */
+.bl-date-picker-nav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: content-box;
+  width: 16px;
+  height: 16px;
+  padding: 8px;
+  margin: -8px;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.bl-date-picker-nav > svg {
+  border-radius: 9999px;
+}
+@media (hover: hover) {
+  .bl-date-picker-nav:not(:disabled):hover > svg {
+    background: var(--popover);
+  }
+}
+.bl-date-picker-nav:disabled {
+  color: var(--faint-foreground);
+  cursor: default;
+}
+.bl-date-picker-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.bl-date-picker-week {
+  display: flex;
+  gap: 12px;
+}
+.bl-date-picker-weekday {
+  width: 32px;
+  height: 24px;
+  text-align: center;
+  color: var(--muted-foreground);
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 20px;
+}
+.bl-date-picker-blank {
+  width: 32px;
+  height: 32px;
+}
+/* A day: 32 × 32, 8 round, body-medium; the chosen one on the primary's subtle pill, a day that cannot be chosen in the tertiary text. */
+.bl-date-picker-day {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 20px;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .bl-date-picker-day:not(:disabled):hover {
+    background: var(--popover);
+  }
+}
+.bl-date-picker-day[aria-selected="true"],
+.bl-date-picker-day[aria-selected="true"]:hover {
+  background: var(--primary-subtle);
+}
+.bl-date-picker-day:disabled {
+  color: var(--faint-foreground);
+  cursor: default;
+}
+.bl-date-picker-day:focus-visible,
+.bl-date-picker-nav:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 0;
+}
+/* The footer: 12 above, 16 either side, the chip at the start, Cancel and Apply 10 apart at the end. */
+.bl-date-picker-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px 0;
+}
+.bl-date-picker-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+/*end*/
+
+/*needs:bl-date-picker*/
+/* `DateChipInput`: the pending day's chip, 104 × 38, the panel fill, a 1px border taking the primary while focused, 10 round, 8 in,
+   body-medium, `shadow-xs`; the border is the focus indicator. */
+.bl-date-picker-chip {
+  box-sizing: border-box;
+  width: 104px;
+  height: 38px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 20px;
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  outline: none;
+  transition: border-color 100ms ease-out;
+}
+.bl-date-picker-chip:focus {
+  border-color: var(--primary);
+}
+/*end*/
+
+/*needs:bl-time-field*/
+/* `TimeField`: `DateChipInput`'s geometry, palette and focus, so a date and a time typed beside each other line up: `md` 104 × 38 in
+   body-medium, `sm` 96 × 32 in body-2-medium. */
+.bl-time-field {
+  box-sizing: border-box;
+  height: 38px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 20px;
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  outline: none;
+  transition: border-color 100ms ease-out;
+}
+.bl-time-field:focus {
+  border-color: var(--primary);
+}
+.bl-time-field::placeholder {
+  color: var(--muted-foreground);
+}
+.bl-time-field-md {
+  width: 104px;
+}
+.bl-time-field-sm {
+  width: 96px;
+  height: 32px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.bl-time-field:disabled {
+  color: var(--faint-foreground);
+  opacity: 0.5;
 }
 /*end*/
