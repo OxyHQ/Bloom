@@ -73,6 +73,9 @@ struct Watch: View {
   let url: BloomURL
   @State var seconds: Double = 0
   @State var ends: Int = 0
+  @State var next: Bool = true
+  @State var opened: Int = 0
+  var chapters: [VideoChapter] { [VideoChapter(title: "Intro", start: 0), VideoChapter(title: "The build", start: 42.5)] }
 
   var body: some View {
     Video(url: url, poster: BloomURL.parse("https://example.com/a.jpg"))
@@ -85,6 +88,12 @@ struct Watch: View {
     }
     .onEnded {
       ends = ends + 1
+    }
+    .chapters(chapters)
+    .autoplayNext($next)
+    .upNext(VideoUpNext(title: "The next one", poster: "https://example.com/n.jpg"))
+    .onAutoplayNext {
+      opened = opened + 1
     }
     .bloomAspectRatio(16.0 / 9.0)
   }

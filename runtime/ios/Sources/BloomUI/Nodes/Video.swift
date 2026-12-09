@@ -1,10 +1,13 @@
 // `Video` and `VideoPlayer` (the standard library's `Bloom.Video`) on SwiftUI: a player of one video, AVPlayer's shape, and the
 // picture of it, with Bloom's player over it under `.controls(.automatic)` — the one the DOM (`video-controls.ts`) and Android
-// (`VideoControls.kt`) draw: a scrim over the picture's foot, the speed menu at the top trailing corner, back ten seconds, the
-// round play button whose glyph turns between play and pause, forward ten seconds, and at the foot the timeline (the buffered
-// part, the fill, a thumb while dragged) over the time, the length, mute, picture in picture and full screen. The controls show
-// while it is paused and hide 3 s after it plays; a tap shows or hides them, a double tap on a side third skips ten seconds.
-// While it waits for data the play button is Bloom's spinner; a video that fails says so, with a retry.
+// (`VideoControls.kt`) draw, on Bloom's toolbar islands of glass: at the foot the progress bar (a segment per chapter, the played
+// part in the tint, the buffered part lighter, the knob at the playhead) over a row of islands: play / pause and the speaker, each
+// round, the time, the chapter pill when the media has chapters, and one group with the autoplay switch (`.autoplayNext`),
+// settings (the speed, and what a phone's toolbar left out; a "4K" / "HD" badge from the picture's height), AirPlay, picture in
+// picture and full screen. A player under 600 wide draws fewer (`videoPlayerItems`). The controls show while it is paused and hide
+// 3 s after it plays; a tap shows or hides them, a double tap on a side third skips ten seconds. Over the middle the kit's round play
+// button (56, its glyph morphing) shows and hides with the controls; while it waits for data Bloom's spinner takes its place (after
+// 400 ms, so a quick load never flashes it); a video that fails says so, with a retry.
 //
 // One video plays at a time: a player that starts pauses the one that played before (the DOM's and Android's pool of one
 // decoder). The engine is AVFoundation where there is one; elsewhere (the Linux type-check) the API stands with no engine.
@@ -37,6 +40,8 @@ public final class VideoPlayer {
   var waiting: Bool = false
   var failed: Bool = false
   var ratio: Double = 0
+  /// The picture's height in lines (0 before it is known): the quality badge.
+  var height: Double = 0
   var ended: Int = 0
   var rate: Float = 1 { didSet { engine.rate(rate, playing: isPlaying) } }
   /// Paused by the reader with the controls: autoplay leaves it paused until they play it again.
@@ -144,6 +149,7 @@ final class VideoEngine {
       }
       let size = item.presentationSize
       if player.ratio == 0 && size.width > 0 && size.height > 0 { player.ratio = Double(size.width / size.height) }
+      if size.height > 0 && player.height != Double(size.height) { player.height = Double(size.height) }
     }
   }
 
@@ -243,6 +249,16 @@ public struct VideoLabels: Sendable, Equatable {
   public var skipForward = "Forward 10 seconds"
   public var unavailable = "Video unavailable"
   public var retry = "Retry"
+  public var settings = "Settings"
+  public var captions = "Captions"
+  public var captionsOff = "Off"
+  public var chapters = "Chapters"
+  public var autoplay = "Autoplay"
+  public var cast = "Cast"
+  public var upNext = "Up next"
+  public var cancel = "Cancel"
+  public var replay = "Replay"
+  public var playNext = "Play now"
   public init() {}
 }
 
@@ -265,6 +281,136 @@ public func formatVideoRate(_ rate: Float) -> String {
   return "\(text)×"
 }
 
+// ---- the controls' model: the DOM's `video-controls-model.ts`, rule for rule ----------------------------------------------
+
+/// A chapter of a video (`VideoChapter(title:start:)`, `.chapters([…])`): its title and where it starts, in seconds from the start.
+public struct VideoChapter: Sendable, Equatable {
+  public let title: String
+  public let start: Double
+  public init(title: String, start: Double) {
+    self.title = title
+    self.start = start
+  }
+}
+
+/// The next video an app offers when this one ends (`VideoUpNext(title:poster:)`, `.upNext(…)`).
+public struct VideoUpNext: Sendable, Equatable {
+  public let title: String
+  public let poster: String?
+  public init(title: String, poster: String? = nil) {
+    self.title = title
+    self.poster = poster
+  }
+}
+
+/// How long the countdown to the next video runs, in seconds.
+let videoUpNextSeconds = 5.0
+
+/// A chapter placed on the media: from its start to where the next one starts (the last one to the end).
+struct PlacedVideoChapter: Equatable {
+  let title: String
+  let start: Double
+  let end: Double
+}
+
+/// A segment of the bar: its share of it, and its played and buffered parts (0 to 1 each).
+struct VideoBarSegment: Equatable {
+  let share: Double
+  let played: Double
+  let buffered: Double
+}
+
+/// Below this width (points) the player is a phone's: the compact toolbar; from the second the compact one has room for the chapter pill.
+let videoCompactWidth = 600.0
+let videoChapterPillWidth = 360.0
+
+/// The chapters on a media of `duration` seconds: sorted, the first at 0, each to the next one's start, the ones at or past the end dropped.
+func placeVideoChapters(_ chapters: [VideoChapter], duration: Double) -> [PlacedVideoChapter] {
+  let known = duration.isFinite && duration > 0
+  let sorted = chapters
+    .filter { $0.start.isFinite && (!known || $0.start < duration) }
+    .map { ($0.title, Swift.max(0, $0.start)) }
+    .sorted { $0.1 < $1.1 }
+  var kept: [(String, Double)] = []
+  for c in sorted where kept.last.map({ c.1 > $0.1 }) ?? true { kept.append(c) }
+  if !kept.isEmpty { kept[0].1 = 0 }
+  return kept.indices.map { i in
+    PlacedVideoChapter(title: kept[i].0, start: kept[i].1, end: i + 1 < kept.count ? kept[i + 1].1 : (known ? duration : .infinity))
+  }
+}
+
+/// The index of the chapter `seconds` falls in (-1 with none).
+func videoChapterIndex(_ chapters: [PlacedVideoChapter], at seconds: Double) -> Int {
+  if chapters.isEmpty { return -1 }
+  var at = 0
+  for (i, c) in chapters.enumerated() { if c.start <= seconds { at = i } else { break } }
+  return at
+}
+
+private func unitInterval(_ v: Double) -> Double { v.isFinite ? Swift.min(1, Swift.max(0, v)) : 0 }
+
+/// The bar's segments: one per chapter, or one across the bar with none.
+func videoBarSegments(_ chapters: [PlacedVideoChapter], seconds: Double, buffered: Double, duration: Double) -> [VideoBarSegment] {
+  let length = duration.isFinite && duration > 0 ? duration : 0
+  let parts = !chapters.isEmpty && length > 0 ? chapters : [PlacedVideoChapter(title: "", start: 0, end: length)]
+  return parts.map { c in
+    let span = c.end - c.start
+    return VideoBarSegment(
+      share: length > 0 ? unitInterval(span / length) : 1,
+      played: span > 0 ? unitInterval((seconds - c.start) / span) : 0,
+      buffered: span > 0 ? unitInterval((buffered - c.start) / span) : 0
+    )
+  }
+}
+
+/// The badge on the settings button for a picture `height` lines tall: `4K`, `HD` or none.
+func videoQualityBadge(_ height: Double) -> String? {
+  if height >= 2160 { return "4K" }
+  if height >= 720 { return "HD" }
+  return nil
+}
+
+enum VideoPlayerItem: Equatable { case play, mute, volume, time, chapter, autoplay, captions, settings, cast, pictureInPicture, fullscreen }
+
+/// What the platform and the media offer: a control is drawn only for what is really there.
+struct VideoPlayerCapabilities {
+  var chapters = false
+  var autoplay = false
+  var captions = false
+  var cast = false
+  var pictureInPicture = false
+  var volumeRail = false
+}
+
+/// The toolbar's items for a player `width` points wide, leading first, then the trailing group's.
+func videoPlayerItems(width: Double, caps: VideoPlayerCapabilities) -> [VideoPlayerItem] {
+  let compact = width < videoCompactWidth
+  var items: [VideoPlayerItem] = [.play, .mute]
+  if !compact && caps.volumeRail { items.append(.volume) }
+  items.append(.time)
+  if caps.chapters && (!compact || width >= videoChapterPillWidth) { items.append(.chapter) }
+  if !compact {
+    if caps.autoplay { items.append(.autoplay) }
+    if caps.captions { items.append(.captions) }
+  }
+  items.append(.settings)
+  if !compact {
+    if caps.cast { items.append(.cast) }
+    if caps.pictureInPicture { items.append(.pictureInPicture) }
+  }
+  items.append(.fullscreen)
+  return items
+}
+
+/// What the settings menu holds besides the speed: what the toolbar left out.
+func videoSettingsExtras(_ items: [VideoPlayerItem], caps: VideoPlayerCapabilities) -> [VideoPlayerItem] {
+  var extras: [VideoPlayerItem] = []
+  if caps.autoplay && !items.contains(.autoplay) { extras.append(.autoplay) }
+  if caps.pictureInPicture && !items.contains(.pictureInPicture) { extras.append(.pictureInPicture) }
+  if caps.cast && !items.contains(.cast) { extras.append(.cast) }
+  return extras
+}
+
 /// `Video(player:)`, `Video(url:poster:)`: the picture of a player, with its poster until it plays, fitted by `.videoGravity`
 /// (or `.contentFit`); with no height of its own it is the media's shape once the size is known. `.controls(.automatic)` draws
 /// Bloom's player over it; `.onTimeUpdate` follows the position and `.onEnded` runs when it plays to its end.
@@ -284,6 +430,10 @@ public struct Video: View {
   var words = VideoLabels()
   var timeUpdate: ((Double) -> Void)? = nil
   var end: (() -> Void)? = nil
+  var chapterList: [VideoChapter] = []
+  var autoplaySwitch: Binding<Bool>? = nil
+  var nextVideo: VideoUpNext? = nil
+  var goNext: (() -> Void)? = nil
 
   public init(player: VideoPlayer) {
     given = player
@@ -307,7 +457,11 @@ public struct Video: View {
       autoplay: plays,
       words: words,
       timeUpdate: timeUpdate,
-      end: end
+      end: end,
+      chapters: chapterList,
+      autoplayNext: autoplaySwitch,
+      upNext: nextVideo,
+      onAutoplayNext: goNext
     )
     .onAppear {
       if given == nil && owned == nil { owned = player }
@@ -331,12 +485,22 @@ public struct Video: View {
   public func autoplay(_ on: Bool = true) -> Video { var v = self; v.plays = on; return v }
   public func onTimeUpdate(_ action: @escaping (Double) -> Void) -> Video { var v = self; v.timeUpdate = action; return v }
   public func onEnded(_ action: @escaping () -> Void) -> Video { var v = self; v.end = action; return v }
+  /// The media's chapters: the progress bar's segments and the chapter pill.
+  public func chapters(_ chapters: [VideoChapter]) -> Video { var v = self; v.chapterList = chapters; return v }
+  /// The controls' autoplay switch, the app's to follow (its next video when this one ends).
+  public func autoplayNext(_ on: Binding<Bool>) -> Video { var v = self; v.autoplaySwitch = on; return v }
+  /// The next video offered when this one ends with the autoplay switch on: its card and a countdown ring.
+  public func upNext(_ next: VideoUpNext?) -> Video { var v = self; v.nextVideo = next; return v }
+  /// What runs when the countdown to the next video ends or its play is pressed (the app goes there).
+  public func onAutoplayNext(_ action: @escaping () -> Void) -> Video { var v = self; v.goNext = action; return v }
   /// The controls' words; a word left out keeps Bloom's.
   public func labels(
     play: String? = nil, pause: String? = nil, seek: String? = nil, mute: String? = nil, unmute: String? = nil,
     volume: String? = nil, fullscreen: String? = nil, exitFullscreen: String? = nil, pictureInPicture: String? = nil,
     exitPictureInPicture: String? = nil, playbackSpeed: String? = nil, skipBack: String? = nil, skipForward: String? = nil,
-    unavailable: String? = nil, retry: String? = nil
+    unavailable: String? = nil, retry: String? = nil, settings: String? = nil, captions: String? = nil, captionsOff: String? = nil,
+    chapters: String? = nil, autoplay: String? = nil, cast: String? = nil, upNext: String? = nil, cancel: String? = nil,
+    replay: String? = nil, playNext: String? = nil
   ) -> Video {
     var v = self
     var w = VideoLabels()
@@ -355,6 +519,16 @@ public struct Video: View {
     w.skipForward = skipForward ?? w.skipForward
     w.unavailable = unavailable ?? w.unavailable
     w.retry = retry ?? w.retry
+    w.settings = settings ?? w.settings
+    w.captions = captions ?? w.captions
+    w.captionsOff = captionsOff ?? w.captionsOff
+    w.chapters = chapters ?? w.chapters
+    w.autoplay = autoplay ?? w.autoplay
+    w.cast = cast ?? w.cast
+    w.upNext = upNext ?? w.upNext
+    w.cancel = cancel ?? w.cancel
+    w.replay = replay ?? w.replay
+    w.playNext = playNext ?? w.playNext
     v.words = w
     return v
   }
@@ -371,6 +545,10 @@ private struct VideoSurface: View {
   let words: VideoLabels
   let timeUpdate: ((Double) -> Void)?
   let end: (() -> Void)?
+  let chapters: [VideoChapter]
+  let autoplayNext: Binding<Bool>?
+  let upNext: VideoUpNext?
+  let onAutoplayNext: (() -> Void)?
   @State private var fullscreen = false
   #if canImport(AVKit) && canImport(UIKit)
   @State private var pip: AVPictureInPictureController? = nil
@@ -384,7 +562,8 @@ private struct VideoSurface: View {
         Image(poster).contentFit(fill ? .cover : .contain).allowsHitTesting(false)
       }
       if controls {
-        VideoControlsLayer(player: player, words: words, fullscreen: $fullscreen, pip: pipToggle)
+        VideoControlsLayer(player: player, words: words, fullscreen: $fullscreen, pip: pipToggle, chapters: chapters, autoplayNext: autoplayNext,
+          upNext: upNext, onAutoplayNext: onAutoplayNext)
       } else if player.failed {
         VideoUnavailable(words: words, retry: nil)
       }
@@ -399,7 +578,8 @@ private struct VideoSurface: View {
       ZStack {
         Color.black
         picture(fill: false)
-        VideoControlsLayer(player: player, words: words, fullscreen: $fullscreen, pip: pipToggle)
+        VideoControlsLayer(player: player, words: words, fullscreen: $fullscreen, pip: pipToggle, chapters: chapters, autoplayNext: autoplayNext,
+          upNext: upNext, onAutoplayNext: onAutoplayNext)
       }
       .ignoresSafeArea()
     }
@@ -456,23 +636,28 @@ struct PlayPauseShape: Shape {
   }
 }
 
-/// Bloom's player over the picture (the DOM's `video-controls.ts`, Android's `VideoControlsLayer`).
+/// Bloom's player over the picture (the DOM's `video-controls.ts`, Android's `VideoControlsLayer`), on Bloom's toolbar islands:
+/// round glass buttons and a `ToolbarGroup`.
 private struct VideoControlsLayer: View {
   let player: VideoPlayer
   let words: VideoLabels
   @Binding var fullscreen: Bool
   let pip: (() -> Void)?
+  let chapters: [VideoChapter]
+  let autoplayNext: Binding<Bool>?
+  let upNext: VideoUpNext?
+  let onAutoplayNext: (() -> Void)?
   @State private var shown = true
+  @State private var pendingSide = 0
+  @State private var pendingToken = 0
+  @State private var cancelled = false
   @State private var touched = 0
   @State private var scrub: Double? = nil
   @State private var hideToken = 0
-  @Environment(\.bloomPalette) private var palette
-
-  private static let skipFill = Color(red: 15 / 255, green: 18 / 255, blue: 24 / 255).opacity(0.68)
-  private static let speedFill = Color(red: 15 / 255, green: 18 / 255, blue: 24 / 255).opacity(0.8)
+  @State private var busy = false
 
   var body: some View {
-    ZStack {
+    SwiftUI.ZStack {
       if player.failed {
         VideoUnavailable(words: words, retry: {
           player.reload()
@@ -480,13 +665,22 @@ private struct VideoControlsLayer: View {
           player.play()
         })
       } else {
-        Color.black.opacity(0.001)
-          .onTapGesture(count: 2) { shown = true }
-          .onTapGesture { shown.toggle() }
-        if !shown && player.waiting && player.isPlaying {
+        // A tap on the picture plays or pauses it and shows the controls; a double tap on a side third skips ten seconds (a tap
+        // there waits the double tap's moment; one in the middle never waits).
+        GeometryReader { geo in
+          Color.black.opacity(0.001)
+            .contentShape(Rectangle())
+            .onTapGesture(coordinateSpace: .local) { at in tap(at.x, width: geo.size.width) }
+        }
+        // Bloom's spinner over the middle while it waits for data, after a moment (a quick load never flashes it).
+        if busy {
           BloomSpinner(diameter: 44, color: .white).allowsHitTesting(false)
         }
-        if shown { chrome.transition(.opacity) }
+        if upNextShown, let upNext {
+          VideoUpNextLayer(next: upNext, words: words, go: { onAutoplayNext?() }, cancel: { cancelled = true })
+        } else if shown {
+          chrome.transition(.opacity)
+        }
       }
     }
     .animation(.easeOut(duration: 0.15), value: shown)
@@ -497,6 +691,61 @@ private struct VideoControlsLayer: View {
     .onChange(of: player.isPlaying) { _, playing in
       if !playing { shown = true }
       scheduleHide()
+    }
+    .onChange(of: ended) { _, now in if !now { cancelled = false } }
+    .task(id: player.waiting && player.isPlaying) {
+      guard player.waiting && player.isPlaying else {
+        busy = false
+        return
+      }
+      try? await Task.sleep(nanoseconds: 400_000_000)
+      if !Task.isCancelled && player.waiting && player.isPlaying { busy = true }
+    }
+  }
+
+
+  /// It played to its end (and has not started again): the centre button is the replay.
+  private var ended: Bool { !player.isPlaying && player.duration > 0 && player.currentTime >= player.duration - 0.25 }
+
+  /// With the autoplay switch on and a next video offered, the end shows its card and its countdown.
+  private var upNextShown: Bool {
+    ended && !cancelled && upNext != nil && onAutoplayNext != nil && (autoplayNext?.wrappedValue ?? false)
+  }
+
+  private func togglePlay() {
+    if player.isPlaying {
+      player.held = true
+      player.pause()
+    } else {
+      player.held = false
+      player.play()
+    }
+    touched += 1
+  }
+
+  private func tap(_ x: CGFloat, width: CGFloat) {
+    let side = x < width / 3 ? -1 : (x > width * 2 / 3 ? 1 : 0)
+    pendingToken += 1
+    if side == 0 {
+      pendingSide = 0
+      togglePlay()
+      shown = true
+      return
+    }
+    if pendingSide == side {
+      pendingSide = 0
+      seek(player.currentTime + Double(side) * 10)
+      shown = true
+      return
+    }
+    pendingSide = side
+    let token = pendingToken
+    Task { @MainActor in
+      try? await Task.sleep(nanoseconds: 300_000_000)
+      guard token == pendingToken else { return }
+      pendingSide = 0
+      togglePlay()
+      shown = true
     }
   }
 
@@ -512,72 +761,170 @@ private struct VideoControlsLayer: View {
   }
 
   private var chrome: some View {
-    VStack(spacing: 0) {
-      speedMenu
-        .padding(12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-      HStack(spacing: 17) {
-        skipButton(.replay10, words.skipBack) { skip(-10) }
-        playButton
-        skipButton(.forward10, words.skipForward) { skip(10) }
-      }
-      VStack(spacing: 0) {
-        VideoTimeline(value: scrub ?? player.currentTime, max: player.duration, buffered: player.buffered, label: words.seek) { v in
+    GeometryReader { geo in
+      let placed = placeVideoChapters(chapters, duration: player.duration)
+      let caps = VideoPlayerCapabilities(
+        chapters: !placed.isEmpty, autoplay: autoplayNext != nil, captions: false, cast: videoCastSupported,
+        pictureInPicture: pip != nil, volumeRail: false)
+      let items = videoPlayerItems(width: Double(geo.size.width), caps: caps)
+      let extras = videoSettingsExtras(items, caps: caps)
+      let t = scrub ?? player.currentTime
+      SwiftUI.VStack(spacing: 8) {
+        VideoProgressBar(value: t, max: player.duration, buffered: player.buffered, chapters: placed, label: words.seek) { v in
           scrub = v
         } onCommit: { v in
           scrub = nil
           seek(v)
         }
-        .frame(height: 23)
-        .padding(.horizontal, 7)
-        HStack(spacing: 3) {
-          HStack(spacing: 3) {
-            time(formatVideoClock(scrub ?? player.currentTime))
-            time("/ \(formatVideoClock(player.duration))")
+        .frame(height: 20)
+        SwiftUI.HStack(spacing: 8) {
+          SwiftUI.HStack(spacing: 8) {
+          // Busy (`.loading`): Bloom's spinner in the glyph's place, and no press.
+          island(SwiftUI.ZStack {
+            if busy {
+              BloomSpinner(diameter: 20, color: .white)
+            } else {
+              PlayPauseShape(progress: player.isPlaying ? 1 : 0).fill(Color.white).frame(width: 20, height: 20)
+                .animation(.easeOut(duration: 0.16), value: player.isPlaying)
+            }
+          }, player.isPlaying ? words.pause : words.play, disabled: busy) {
+            if player.isPlaying {
+              player.held = true
+              player.pause()
+            } else {
+              player.held = false
+              player.play()
+            }
           }
+          island(Icon(player.isMuted ? .volumeMute : .volumeUp), player.isMuted ? words.unmute : words.mute) { player.isMuted.toggle() }
+          ToolbarGroup { ToolbarText("\(formatVideoClock(t)) / \(formatVideoClock(player.duration))") }
+            .frame(height: 44)
+          let at = videoChapterIndex(placed, at: t)
+          if items.contains(.chapter), at >= 0 {
+            SwiftUI.Menu {
+              ForEach(Array(placed.enumerated()), id: \.offset) { pair in
+                SwiftUI.Button {
+                  seek(pair.element.start)
+                } label: {
+                  let row = "\(pair.element.title) · \(formatVideoClock(pair.element.start))"
+                  SwiftUI.Text(pair.offset == at ? "\(row) ✓" : row)
+                }
+              }
+            } label: {
+              SwiftUI.HStack(spacing: 2) {
+                SwiftUI.Text(placed[at].title).font(.system(size: 14, weight: .medium)).lineLimit(1)
+                Icon(.arrowRightS)
+              }
+              .padding(.leading, 12)
+              .padding(.trailing, 8)
+              .frame(height: 44)
+              .bloomGlass()
+            }
+            .accessibilityLabel("\(words.chapters): \(placed[at].title)")
+          }
+          }
+          // The leading islands take the row's room and give it up first; the group keeps its own at the end.
           .frame(maxWidth: .infinity, alignment: .leading)
-          tool(player.isMuted ? .volumeMute : .volumeUp, player.isMuted ? words.unmute : words.mute) { player.isMuted.toggle() }
-          if let pip { tool(.pictureInPicture, words.pictureInPicture, action: pip) }
-          tool(fullscreen ? .collapseDiagonal : .expandDiagonalS, fullscreen ? words.exitFullscreen : words.fullscreen) {
-            fullscreen.toggle()
+          ToolbarGroup {
+            if items.contains(.autoplay), let autoplayNext {
+              SwiftUI.Toggle("", isOn: autoplayNext).labelsHidden().scaleEffect(0.8).padding(.horizontal, 6)
+                .accessibilityLabel(words.autoplay)
+            }
+            settingsMenu(extras: extras)
+            #if canImport(AVKit) && canImport(UIKit)
+            if items.contains(.cast) { VideoRoutePicker().frame(width: 44, height: 44).accessibilityLabel(words.cast) }
+            #endif
+            if items.contains(.pictureInPicture), let pip { tool(.pictureInPicture, words.pictureInPicture, action: pip) }
+            tool(fullscreen ? .collapseDiagonal : .expandDiagonalS, fullscreen ? words.exitFullscreen : words.fullscreen) {
+              fullscreen.toggle()
+            }
           }
+          .frame(height: 44)
         }
       }
       .padding(.horizontal, 12)
-      .padding(.bottom, 8)
-      .frame(maxHeight: .infinity, alignment: .bottom)
+      .padding(.bottom, 12)
+      .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
+      .background(alignment: .bottom) {
+        LinearGradient(colors: [.clear, .black.opacity(0.56)], startPoint: .top, endPoint: .bottom)
+          .frame(height: Swift.min(160, geo.size.height * 0.6))
+          .allowsHitTesting(false)
+      }
+      // The centre: the kit's round play button, shown and hidden with the controls; the spinner takes its place while it waits.
+      .overlay {
+        if !busy { VideoCenterPlay(player: player, words: words, ended: ended) { touched += 1 } }
+      }
     }
-    .background(
-      LinearGradient(
-        stops: [.init(color: .clear, location: 0), .init(color: .clear, location: 0.52), .init(color: .black.opacity(0.82), location: 1)],
-        startPoint: .top, endPoint: .bottom)
-    )
-    .background(Color.black.opacity(0.12))
     .foregroundStyle(Color.white)
     .bloomColorScope(scheme: .dark)
   }
 
-  private var speedMenu: some View {
-    Menu {
-      ForEach(videoPlaybackRates, id: \.self) { r in
-        Button {
-          player.rate = r
-          touched += 1
-        } label: {
-          Text(r == player.rate ? "\(formatVideoRate(r)) ✓" : formatVideoRate(r))
+  private func settingsMenu(extras: [VideoPlayerItem]) -> some View {
+    SwiftUI.Menu {
+      if extras.contains(.autoplay), let autoplayNext {
+        SwiftUI.Toggle(words.autoplay, isOn: autoplayNext)
+      }
+      if extras.contains(.pictureInPicture), let pip {
+        SwiftUI.Button(words.pictureInPicture, action: pip)
+      }
+      SwiftUI.Menu("\(words.playbackSpeed) · \(formatVideoRate(player.rate))") {
+        ForEach(videoPlaybackRates, id: \.self) { r in
+          SwiftUI.Button {
+            player.rate = r
+            touched += 1
+          } label: {
+            SwiftUI.Text(r == player.rate ? "\(formatVideoRate(r)) ✓" : formatVideoRate(r))
+          }
         }
       }
     } label: {
-      time(formatVideoRate(player.rate))
-        .padding(.horizontal, 7)
-        .padding(.vertical, 6)
-        .background(Self.speedFill, in: Capsule())
+      Icon(.settings3).frame(width: 44, height: 44).bloomBadge(videoQualityBadge(player.height))
     }
-    .accessibilityLabel("\(words.playbackSpeed), \(formatVideoRate(player.rate))")
+    .accessibilityLabel(words.settings)
   }
 
-  private var playButton: some View {
-    Button {
+  /// A round island of glass: one control alone.
+  private func island(_ glyph: some View, _ label: String, disabled: Bool = false, action: @escaping () -> Void) -> some View {
+    SwiftUI.Button {
+      action()
+      touched += 1
+    } label: {
+      glyph.frame(width: 44, height: 44).bloomGlass()
+    }
+    .buttonStyle(.plain)
+    .disabled(disabled)
+    .accessibilityLabel(label)
+  }
+
+  /// A segment of the trailing group: its glyph in a 44 square.
+  private func tool(_ glyph: Glyph, _ label: String, action: @escaping () -> Void) -> some View {
+    SwiftUI.Button {
+      action()
+      touched += 1
+    } label: {
+      Icon(glyph).frame(width: 44, height: 44)
+    }
+    .accessibilityLabel(label)
+  }
+
+  private func seek(_ seconds: Double) {
+    guard player.duration > 0, seconds.isFinite else { return }
+    player.seek(to: min(max(0, seconds), player.duration))
+    touched += 1
+  }
+}
+
+/// The round play button over the middle (`PlayButton`, inverse, large): the text colour's 56 disc, the background's 28 glyph
+/// turning between play and pause; it reads the controls' dark palette.
+private struct VideoCenterPlay: View {
+  let player: VideoPlayer
+  let words: VideoLabels
+  let ended: Bool
+  let touched: () -> Void
+  @Environment(\.bloomPalette) private var palette
+
+  var body: some View {
+    SwiftUI.Button {
       if player.isPlaying {
         player.held = true
         player.pause()
@@ -585,12 +932,12 @@ private struct VideoControlsLayer: View {
         player.held = false
         player.play()
       }
-      touched += 1
+      touched()
     } label: {
-      ZStack {
+      SwiftUI.ZStack {
         Circle().fill(palette.color(.foreground))
-        if player.waiting && player.isPlaying {
-          BloomSpinner(diameter: 28, color: palette.color(.background))
+        if ended {
+          Icon(.refresh).size(28).bloomForeground(.background)
         } else {
           PlayPauseShape(progress: player.isPlaying ? 1 : 0)
             .fill(palette.color(.background))
@@ -600,51 +947,88 @@ private struct VideoControlsLayer: View {
       }
       .frame(width: 56, height: 56)
     }
-    .accessibilityLabel(player.isPlaying ? words.pause : words.play)
-  }
-
-  private func skipButton(_ glyph: Glyph, _ label: String, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-      Icon(glyph).size(.lg).padding(10).background(Self.skipFill, in: Circle())
-    }
-    .accessibilityLabel(label)
-  }
-
-  private func tool(_ glyph: Glyph, _ label: String, action: @escaping () -> Void) -> some View {
-    Button {
-      action()
-      touched += 1
-    } label: {
-      Icon(glyph).size(.md).padding(4)
-    }
-    .accessibilityLabel(label)
-  }
-
-  private func time(_ text: String) -> some View {
-    Text(text)
-      .font(.system(size: 12, weight: .medium).monospacedDigit())
-      .foregroundStyle(Color.white)
-      .frame(minWidth: 36)
-  }
-
-  private func seek(_ seconds: Double) {
-    guard player.duration > 0, seconds.isFinite else { return }
-    player.seek(to: min(max(0, seconds), player.duration))
-    touched += 1
-  }
-
-  private func skip(_ by: Double) {
-    seek(player.currentTime + by)
-    shown = true
+    .buttonStyle(.plain)
+    .accessibilityLabel(ended ? words.replay : player.isPlaying ? words.pause : words.play)
   }
 }
 
-/// The scrubber: a 4 rail centred in its height, the buffered part and the fill (the text colour, the accent while dragged), a
-/// 12 thumb while dragged. A press moves it and a drag follows the finger; lifting it seeks. Adjustable to VoiceOver (ten seconds a step).
-private struct VideoTimeline: View {
+/// Up next (the DOM's `.bl-video-upnext`): over the whole picture, 64% black, a column in its middle: "Up next", the next video's card
+/// (its poster 16:9, 112 wide, rounded 8, its title on two lines), the countdown ring round a play button (64, the tint filling it over
+/// five seconds) and Cancel. At the ring's end, or a press of its play, `go` runs.
+private struct VideoUpNextLayer: View {
+  let next: VideoUpNext
+  let words: VideoLabels
+  let go: () -> Void
+  let cancel: () -> Void
+  @State private var progress = 0.0
+  @Environment(\.bloomPalette) private var palette
+
+  var body: some View {
+    SwiftUI.ZStack {
+      Color.black.opacity(0.64).contentShape(Rectangle()).onTapGesture {}
+      SwiftUI.VStack(spacing: 12) {
+        SwiftUI.Text(words.upNext).font(.system(size: 13, weight: .medium)).foregroundStyle(palette.color(.foreground).opacity(0.72))
+        SwiftUI.HStack(spacing: 12) {
+          if let poster = next.poster {
+            Image(poster).contentFit(.cover).frame(width: 112, height: 63).clipShape(RoundedRectangle(cornerRadius: 8))
+          }
+          SwiftUI.Text(next.title).font(.system(size: 15, weight: .semibold)).lineLimit(2)
+            .foregroundStyle(palette.color(.foreground))
+        }
+        .frame(maxWidth: 420)
+        SwiftUI.Button(action: go) {
+          SwiftUI.ZStack {
+            Circle().stroke(palette.color(.foreground).opacity(0.24), lineWidth: 4)
+            Circle().trim(from: 0, to: progress).stroke(palette.color(.primary), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+              .rotationEffect(.degrees(-90))
+            Icon(.playFill).size(28)
+          }
+          .frame(width: 60, height: 60)
+          .padding(2)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(words.playNext): \(next.title)")
+        SwiftUI.Button(words.cancel, action: cancel)
+          .font(.system(size: 14, weight: .medium))
+          .padding(.horizontal, 14)
+          .frame(height: 32)
+          .bloomGlass()
+      }
+      .padding(12)
+    }
+    .bloomColorScope(scheme: .dark)
+    .task(id: next) {
+      progress = 0
+      withAnimation(.linear(duration: videoUpNextSeconds)) { progress = 1 }
+      try? await Task.sleep(nanoseconds: UInt64(videoUpNextSeconds * 1_000_000_000))
+      if !Task.isCancelled { go() }
+    }
+  }
+}
+
+#if canImport(AVKit) && canImport(UIKit)
+/// AirPlay: the system's route picker, the cast of an Apple device.
+private struct VideoRoutePicker: UIViewRepresentable {
+  func makeUIView(context: Context) -> AVRoutePickerView {
+    let view = AVRoutePickerView()
+    view.tintColor = .white
+    view.prioritizesVideoDevices = true
+    return view
+  }
+  func updateUIView(_ view: AVRoutePickerView, context: Context) {}
+}
+let videoCastSupported = true
+#else
+let videoCastSupported = false
+#endif
+
+/// The progress bar: a segment per chapter, 2 apart, each a 4 rail (6 while dragged) with its buffered part and its played part in
+/// the tint, and a 12 knob in the tint at the playhead. A press moves it and a drag follows the finger; lifting it seeks.
+private struct VideoProgressBar: View {
   let value: Double
   let max: Double
   let buffered: Double
+  let chapters: [PlacedVideoChapter]
   let label: String
   let onPreview: (Double) -> Void
   let onCommit: (Double) -> Void
@@ -654,17 +1038,27 @@ private struct VideoTimeline: View {
   var body: some View {
     GeometryReader { geo in
       let w = geo.size.width
+      let h: CGFloat = dragging ? 6 : 4
+      let segments = videoBarSegments(chapters, seconds: value, buffered: buffered, duration: max)
+      let room = w - 2 * CGFloat(Swift.max(0, segments.count - 1))
       let f = max > 0 ? CGFloat(Swift.min(Swift.max(value / max, 0), 1)) : 0
-      let b = max > 0 ? CGFloat(Swift.min(Swift.max(buffered / max, 0), 1)) : 0
       let text = palette.color(.foreground)
-      ZStack(alignment: .leading) {
-        Capsule().fill(text.opacity(0.24)).frame(height: 4)
-        Capsule().fill(text.opacity(0.44)).frame(width: w * b, height: 4)
-        Capsule().fill(dragging ? palette.color(.accent) : text).frame(width: w * f, height: 4)
-        if dragging {
-          // Its lane ends 6 past the fill, so the thumb is centred on the fill's end.
-          Circle().fill(text).frame(width: 12, height: 12).frame(width: w * f + 6, alignment: .trailing)
+      let tint = palette.color(.primary)
+      SwiftUI.ZStack(alignment: .leading) {
+        SwiftUI.HStack(spacing: 2) {
+          ForEach(Array(segments.enumerated()), id: \.offset) { pair in
+            let seg = pair.element
+            let sw = room * CGFloat(seg.share)
+            SwiftUI.ZStack(alignment: .leading) {
+              Capsule().fill(text.opacity(0.28))
+              Capsule().fill(text.opacity(0.48)).frame(width: sw * CGFloat(seg.buffered))
+              Capsule().fill(tint).frame(width: sw * CGFloat(seg.played))
+            }
+            .frame(width: sw, height: h)
+          }
         }
+        // Its lane ends 6 past the playhead, so the knob is centred on it.
+        Circle().fill(tint).frame(width: 12, height: 12).frame(width: w * f + 6, alignment: .trailing)
       }
       .frame(height: geo.size.height)
       .contentShape(Rectangle())
