@@ -31,6 +31,8 @@ public struct SidebarLogo {
   public var onPress: (() -> Unit)? = none
   /// The mark's address, drawn as a link on the web as a row's is (`SidebarNavItem.href`).
   public var href: String? = none
+  /// The app's name beside the mark (`logo.wordmark`): `headline-semibold`, 8 after it, in a slot that clamps to nothing while the panel collapses.
+  public var wordmark: String? = none
 }
 
 /// The persistent primary action (`primaryAction`): a glyph and a label that collapses to the named glyph.

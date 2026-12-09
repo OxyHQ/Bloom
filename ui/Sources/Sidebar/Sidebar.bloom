@@ -38,6 +38,14 @@ public struct Sidebar: View {
   /// What the drawer's close control does (`onClose`): the shell shuts the drawer.
   public var onClose: () -> Unit = {}
   public var messages: SidebarMessages = SidebarMessages()
+  /// The panel's inset while expanded, when it is not the size's 12 (`contentPadding`): a conversation sidebar keeps 7 (`ConversationSidebar`).
+  public var contentPadding: Double? = none
+  /// What takes the header row's place while it is given (`contextualTopToolbar`: the bar of a selection, with its own cancel and options); the collapsed panel keeps its own row.
+  public var contextualTopToolbar: (() -> View)? = none
+  /// The tools under the header row (`toolbar`: a search, the app's buttons), given whether the panel is collapsed.
+  public var toolbar: ((Bool) -> View)? = none
+  /// The app's own rows after the destinations, in the room that scrolls (`content`: a conversation list, its sections and their titles); none while the panel is collapsed.
+  public var content: (() -> View)? = none
   /// Which form it draws: both, by the window (`responsive`), or the one the shell chose.
   public var form: SidebarForm = .responsive
 
@@ -50,14 +58,16 @@ public struct Sidebar: View {
         SidebarPanel(
           state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, modes: modes, mode: mode,
           modesPresentation: modesPresentation, modesLabel: modesLabel, modesFromLg: modesFromLg, onModeChange: onModeChange, primaryAction: primaryAction, footer: footer,
-          onClose: onClose, messages: messages, mobile: false, collapsed: state.collapsed,
+          onClose: onClose, messages: messages, contentPadding: contentPadding, contextualTopToolbar: contextualTopToolbar, toolbar: toolbar, content: content,
+          mobile: false, collapsed: state.collapsed,
         )
           .hidden()
           .when(.lg) { v in v.hidden(false) }
         SidebarPanel(
           state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, modes: modes, mode: mode,
           modesPresentation: modesPresentation, modesLabel: modesLabel, modesFromLg: modesFromLg, onModeChange: onModeChange, primaryAction: primaryAction, footer: footer,
-          onClose: onClose, messages: messages, mobile: true, collapsed: false,
+          onClose: onClose, messages: messages, contentPadding: contentPadding, contextualTopToolbar: contextualTopToolbar, toolbar: toolbar, content: content,
+          mobile: true, collapsed: false,
         )
           .when(.lg) { v in v.hidden() }
       }
@@ -65,19 +75,22 @@ public struct Sidebar: View {
       SidebarPanel(
         state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, modes: modes, mode: mode,
         modesPresentation: modesPresentation, modesLabel: modesLabel, modesFromLg: modesFromLg, onModeChange: onModeChange, primaryAction: primaryAction, footer: footer,
-        onClose: onClose, messages: messages, mobile: false, collapsed: state.collapsed,
+        onClose: onClose, messages: messages, contentPadding: contentPadding, contextualTopToolbar: contextualTopToolbar, toolbar: toolbar, content: content,
+          mobile: false, collapsed: state.collapsed,
       )
     case .drawer:
       SidebarPanel(
         state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, modes: modes, mode: mode,
         modesPresentation: modesPresentation, modesLabel: modesLabel, modesFromLg: modesFromLg, onModeChange: onModeChange, primaryAction: primaryAction, footer: footer,
-        onClose: onClose, messages: messages, mobile: true, collapsed: false,
+        onClose: onClose, messages: messages, contentPadding: contentPadding, contextualTopToolbar: contextualTopToolbar, toolbar: toolbar, content: content,
+          mobile: true, collapsed: false,
       )
     case .rail:
       SidebarPanel(
         state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, modes: modes, mode: mode,
         modesPresentation: modesPresentation, modesLabel: modesLabel, modesFromLg: modesFromLg, onModeChange: onModeChange, primaryAction: primaryAction, footer: footer,
-        onClose: onClose, messages: messages, mobile: false, collapsed: true,
+        onClose: onClose, messages: messages, contentPadding: contentPadding, contextualTopToolbar: contextualTopToolbar, toolbar: toolbar, content: content,
+          mobile: false, collapsed: true,
       )
     }
   }
@@ -104,6 +117,14 @@ struct SidebarPanel: View {
   public var footer: ((Bool) -> View)? = none
   public var onClose: () -> Unit = {}
   public var messages: SidebarMessages = SidebarMessages()
+  /// The panel's inset while expanded, when it is not the size's 12 (`contentPadding`): a conversation sidebar keeps 7 (`ConversationSidebar`).
+  public var contentPadding: Double? = none
+  /// What takes the header row's place while it is given (`contextualTopToolbar`: the bar of a selection, with its own cancel and options); the collapsed panel keeps its own row.
+  public var contextualTopToolbar: (() -> View)? = none
+  /// The tools under the header row (`toolbar`: a search, the app's buttons), given whether the panel is collapsed.
+  public var toolbar: ((Bool) -> View)? = none
+  /// The app's own rows after the destinations, in the room that scrolls (`content`: a conversation list, its sections and their titles); none while the panel is collapsed.
+  public var content: (() -> View)? = none
   public let mobile: Bool
   public let collapsed: Bool
 
@@ -114,9 +135,11 @@ struct SidebarPanel: View {
 
   public var body: some View {
     let metrics = sidebarMetrics(size)
-    let geometry = sidebarGeometry(metrics, hasAction: primaryAction != none)
-    // The panel's inset: 12 across expanded, 7 collapsed (`scrollInsets`).
-    let inset = collapsed ? metrics.collapsedPaddingX : metrics.padding
+    // The app's own rows are a tree to the kit (`hasTree`): the destinations then sit flush with them, with no inset of their own.
+    let geometry = sidebarGeometry(metrics, hasAction: primaryAction != none, hasTree: content != none)
+    // The panel's inset: the size's 12 (or the app's `contentPadding`) across expanded, 7 collapsed (`scrollInsets`).
+    let padding = contentPadding ?? metrics.padding
+    let inset = collapsed ? metrics.collapsedPaddingX : padding
     // The drawer's identity is its header row's (`identityGrouped = !mobile && …`): only the docked panel groups the logo with the destinations.
     let grouped = contentAlignment == .center && !mobile
     let compactModes = modesPresentation == .toggle && modes.count == 2
@@ -124,10 +147,15 @@ struct SidebarPanel: View {
     VStack(alignment: .leading, spacing: .none) {
       // The fixed top: the header row, then the modes when they are not inline.
       VStack(alignment: .leading, spacing: .md) {
-        SidebarHeader(
-          state: state, size: size, mobile: mobile, collapsed: collapsed, onClose: onClose, logo: grouped ? none : logo, hasLogo: logo != none, grouped: grouped, inlineModes: inlineModes,
-          modes: modes, mode: mode, modesLabel: modesLabel ?? messages.mode, modesFromLg: modesFromLg, onModeChange: onModeChange, geometry: geometry, messages: messages,
-        )
+        if let contextual = contextualTopToolbar, !collapsed {
+          contextual()
+        } else {
+          SidebarHeader(
+            state: state, size: size, mobile: mobile, collapsed: collapsed, onClose: onClose, logo: grouped ? none : logo, hasLogo: logo != none, grouped: grouped, inlineModes: inlineModes,
+            modes: modes, mode: mode, modesLabel: modesLabel ?? messages.mode, modesFromLg: modesFromLg, onModeChange: onModeChange, geometry: geometry, messages: messages,
+          )
+        }
+        if let toolbar { toolbar(collapsed) }
         if modes.count > 0 && !inlineModes {
           if compactModes {
             SidebarModeToggle(modes: modes, value: mode, label: modesLabel ?? messages.mode, onChange: onModeChange, fromLg: modesFromLg, messages: messages)
@@ -137,7 +165,7 @@ struct SidebarPanel: View {
           }
         }
       }
-        .padding(.top, metrics.padding)
+        .padding(.top, padding)
         .padding(.bottom, .md)
         .padding(.horizontal, inset)
         .frame(width: .full)
@@ -168,6 +196,7 @@ struct SidebarPanel: View {
             }
               .padding(.horizontal, collapsed ? 0.0 : geometry.expandedInset)
               .frame(width: .full)
+            if let content, !collapsed { content() }
           }
             .padding(.bottom, .sm)
             .padding(.horizontal, inset)
@@ -183,9 +212,20 @@ struct SidebarPanel: View {
         if let primaryAction {
           SidebarPrimaryAction(action: primaryAction, collapsed: collapsed, geometry: geometry)
         }
+        // The secondary rows (`secondaryItems`: settings, the app's links), over the app's foot.
+        if items.contains(where: { item in item.secondary }) {
+          VStack(alignment: .leading, spacing: .xs) {
+            for item in items {
+              if item.secondary {
+                SidebarItem(item: item, selected: item.id == selected, collapsed: collapsed, size: size, onPress: { press(item) }).id(item.id)
+              }
+            }
+          }
+            .frame(width: .full)
+        }
         if let footer { footer(collapsed) }
       }
-        .padding(.bottom, metrics.padding)
+        .padding(.bottom, padding)
         .padding(.horizontal, inset)
         .frame(width: .full)
         .shrink(.never)
@@ -241,7 +281,8 @@ struct SidebarHeader: View {
         .frame(width: .full, height: collapsedHeight)
     } else {
       HStack(alignment: .center, spacing: .sm) {
-        if let logo { SidebarLogoView(logo: logo, collapsed: false, geometry: geometry) }
+        // Its own width, so the controls at the row's end keep theirs (a stretched mark took the whole row from them).
+        if let logo { SidebarLogoView(logo: logo, collapsed: false, geometry: geometry, stretch: false) }
         Spacer()
         if inlineModes {
           SidebarModeToggle(modes: modes, value: mode, label: modesLabel, onChange: onModeChange, fromLg: modesFromLg, messages: messages)
