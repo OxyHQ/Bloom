@@ -96,6 +96,12 @@ declare module '@oxy.so/bloom-language/screen-host' {
     options?: { readonly back?: () => void; readonly throughViews?: boolean },
   ): ReactNode;
 }
+declare module '@oxy.so/bloom/color-presets' {
+  // The preset registry's names (colors.ts, `ColorPresets.bloom`'s lists).
+  export const APP_COLOR_NAMES: readonly string[];
+  export const HANDLE_COLOR_NAMES: readonly string[];
+  export const PREMIUM_COLOR_NAMES: readonly string[];
+}
 declare module '@oxy.so/bloom/theme' {
   export function useThemeColor(key: string): string;
   // What an illustration (illustration-canvas.ts) paints with.
