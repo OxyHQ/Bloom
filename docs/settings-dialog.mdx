@@ -60,9 +60,9 @@ Button("Privacy").onPress { settings.open("privacy") }
 
 The kit's rail, row for row:
 
-- **List**: groups 20 apart; each group 4 from its top, its heading (8 in, `body` medium, the secondary text) 6 above its rows, the rows 4 apart.
+- **List**: 10 in from the rail's edges, with no bar of its own beside a page (the narrow dialog's list has one); groups 20 apart; each group 4 from its top, its heading (8 in, `body` medium, the secondary text) 6 above its rows, the rows 4 apart.
 - **Row**: 8 all round, corner 10; the glyph (20, the secondary icon) 8 from its title (`body` medium, one line). Selected (the page beside the rail): `background/tertiary`; hovered (the web): the same at 60%. A row that goes into its page has a chevron and its title in the text colour.
-- **Bar** (the web's panes): Back (a page of the narrow dialog), the title (a heading, one line), the page's actions, the close button. The page is inset 32 (24 below `lg`, 16 in the narrow dialog).
+- **Bar** (the web's panes): the kit's toolbar row, 12 from the pane's edges: Back (a page of the narrow dialog), the title (a heading, one line), the page's actions, the close button. The page is inset 32 (24 below `lg`, 16 in the narrow dialog), its first row 12 under the bar (16 in the narrow dialog).
 - **Screens** (native): the list and each page in a column of at most 640, inset 16 (12 above, 24 below), the title and the page's actions in the top toolbar, the list's search there too when it has one.
 
 It is pure flow (stacks, their spacing, padding and frames): the dialog is the language's own `Dialog`, and the screens are the stack's own, so there is no second dialog and no second navigation.

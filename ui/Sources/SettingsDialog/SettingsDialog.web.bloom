@@ -101,24 +101,18 @@ struct SettingsDialogColumns: View {
   var body: some View {
     let shown = searchSettingsDialog(groups, state.query)
     let inset = !regular ? 16.0 : wide ? 32.0 : 24.0
-    // Compact, the bar is the kit's TopToolbar row: 12 from the window's edges (the content keeps its 16).
-    let barInset = !regular ? 12.0 : inset
+    // The bar is the kit's TopToolbar row: 12 from the pane's edges, beside the rail as in a compact window (the content keeps its own inset).
+    let barInset = 12.0
     HStack(alignment: .top, spacing: .none) {
       if regular {
         // The rail and the page side by side; beside the rail a page is always shown (the first one until another is chosen).
         let current = state.page ?? firstSettingsPage(groups)
+        // The kit's rail beside the page has no bar of its own (only the compact list has one): its groups start 10 from its top.
         VStack(alignment: .leading, spacing: .none) {
-          SettingsDialogBar(
-            title: title,
-            back: none,
-            close: none,
-            actions: none,
-            labels: labels,
-            inset: 18.0,
-          )
           if let placeholder = labels.search {
             SettingsDialogSearch(state: state, placeholder: placeholder)
             .padding(.horizontal, "10")
+            .padding(.top, "10")
             .padding(.bottom, "6")
           }
           ScrollView {
@@ -132,8 +126,7 @@ struct SettingsDialogColumns: View {
                 onSelect: { id in state.show(id) },
               )
             }
-            .padding(.horizontal, "10")
-            .padding(.bottom, "10")
+            .padding(.all, "10")
             .frame(width: .full)
           }
           .grow()
@@ -152,6 +145,7 @@ struct SettingsDialogColumns: View {
             actions: pageActions.map { make in { make(id) } },
             labels: labels,
             inset: inset,
+            barInset: barInset,
           ) { page(id) }
           .grow()
           .id(id)
@@ -165,6 +159,7 @@ struct SettingsDialogColumns: View {
           labels: labels,
           inset: inset,
           barInset: barInset,
+          topInset: inset,
         ) { page(id) }
         .grow()
         .id(id)
@@ -264,6 +259,8 @@ struct SettingsDialogPane: View {
   let inset: Double
   /// The bar's own room at the sides (compact: the toolbar row's 12), the content's `inset` when none.
   var barInset: Double? = none
+  /// The room between the bar and the page's first row (the kit's `insetTop`: 12 beside the rail, the compact inset's 16 in a narrow dialog).
+  var topInset: Double = 12.0
   let content: View
 
   var body: some View {
@@ -279,6 +276,7 @@ struct SettingsDialogPane: View {
       ScrollView {
         VStack(alignment: .leading, spacing: .lg) { content }
         .padding(.horizontal, inset)
+        .padding(.top, topInset)
         .padding(.bottom, inset)
         .frame(width: .full)
       }
