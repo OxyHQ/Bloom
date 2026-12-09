@@ -206,19 +206,43 @@ fun Badge(
 
 enum class ChipStyle { solid, subtle, outline, plain, inverted }
 
-enum class ChipSize(val height: Dp, val padding: Dp, val font: Int) {
-  xs(24.dp, 8.dp, 11),
-  sm(28.dp, 10.dp, 12),
-  md(32.dp, 12.dp, 14),
-  lg(36.dp, 14.dp, 14),
-  xl(40.dp, 16.dp, 16),
-  _2xl(48.dp, 20.dp, 16),
+/**
+ * The kit's `CHIP_GEOMETRY` (`src/chip/shared.ts`): the pill's fixed height, its sides, the gap to a glyph, the
+ * glyph's box and the label's type, `md` the default. `_2xl` is at least [minWidth] wide with its contents centred.
+ *
+ *          height  sides  gap  glyph  label
+ *   xs     20      4      3    13     11/15 semibold, 0.2 tracking
+ *   sm     24      6      4    14     12/16 medium, 0.15 tracking
+ *   md     24      6      4    16     14/20 medium
+ *   lg     28      6      4    16     14/20 medium
+ *   xl     32      12     8    16     14/20 medium
+ *   _2xl   44      16     8    18     14/20 medium
+ */
+enum class ChipSize(
+  val height: Dp,
+  val padding: Dp,
+  val gap: Dp,
+  val icon: Dp,
+  val font: Int,
+  val lineHeight: Int,
+  val tracking: Float,
+  val weight: FontWeight,
+  val minWidth: Dp = 0.dp,
+) {
+  xs(20.dp, 4.dp, 3.dp, 13.dp, 11, 15, 0.2f, FontWeight.SemiBold),
+  sm(24.dp, 6.dp, 4.dp, 14.dp, 12, 16, 0.15f, FontWeight.Medium),
+  md(24.dp, 6.dp, 4.dp, 16.dp, 14, 20, 0f, FontWeight.Medium),
+  lg(28.dp, 6.dp, 4.dp, 16.dp, 14, 20, 0f, FontWeight.Medium),
+  xl(32.dp, 12.dp, 8.dp, 16.dp, 14, 20, 0f, FontWeight.Medium),
+  _2xl(44.dp, 16.dp, 8.dp, 18.dp, 14, 20, 0f, FontWeight.Medium, 48.dp),
 }
 
 /**
  * `Chip(Text("Swift"))`, `Chip("Swift").toggle($on)`: a pill with a label and glyphs. [toggle] makes it
  * a filter chip (on or off through its binding), [selected] draws it chosen with its state elsewhere,
- * and [onClose] adds a remove button named [closeLabel].
+ * and [onClose] adds a remove button named [closeLabel]. Its paint is the kit's `resolveChipPaint`: only
+ * an outlined or an inverted pill draws a 1px stroke, and an inverted one is a hairline on the page that
+ * turns the page's reading pair over once chosen.
  */
 @Composable
 fun Chip(
@@ -237,36 +261,42 @@ fun Chip(
   val shape = RoundedCornerShape(percent = 50)
   val accent = tint ?: Tone.accent
   val (fill, ink, border) = when {
+    style == ChipStyle.inverted && chosen -> Triple(Colors.foreground, Colors.background, Colors.foreground)
+    style == ChipStyle.inverted -> Triple(Color.Transparent, Colors.foreground, Colors.border)
+    chosen && style == ChipStyle.subtle -> Triple(Tone.accent.color.copy(alpha = 0.16f), Tone.accent.text(), Color.Transparent)
     chosen -> Triple(accent.color, accent.on(), Color.Transparent)
     style == ChipStyle.solid -> Triple((tint ?: Tone.neutral).color, (tint ?: Tone.neutral).on(), Color.Transparent)
-    style == ChipStyle.inverted -> Triple(Colors.foreground, Colors.background, Color.Transparent)
     style == ChipStyle.outline -> Triple(Color.Transparent, tint?.text() ?: Colors.foreground, tint?.color ?: Colors.border)
     style == ChipStyle.plain -> Triple(Color.Transparent, tint?.text() ?: Colors.foreground, Color.Transparent)
-    else -> Triple(tint?.color?.copy(alpha = 0.16f) ?: Colors.mutedFill, tint?.text() ?: Colors.foreground, Color.Transparent)
+    else -> Triple(tint?.color?.copy(alpha = 0.16f) ?: Colors.mutedFill, tint?.text() ?: Colors.muted, Color.Transparent)
   }
+  val stroke = if (style == ChipStyle.outline || style == ChipStyle.inverted) 1.dp else 0.dp
   val press = if (toggle != null) Modifier.clickable(role = Role.Checkbox) { toggle.set(!toggle.value) } else Modifier
   Row(
     modifier
-      .heightIn(min = size.height)
+      .height(size.height)
+      .widthIn(min = size.minWidth)
       .clip(shape)
       .background(fill)
-      .border(1.dp, border, shape)
+      .then(if (stroke > 0.dp) Modifier.border(stroke, border, shape) else Modifier)
       .then(press)
       .semantics { if (toggle != null || selected) this.selected = chosen }
       .padding(horizontal = size.padding),
-    horizontalArrangement = Arrangement.spacedBy(6.dp),
+    horizontalArrangement = Arrangement.spacedBy(size.gap, if (size.minWidth > 0.dp) Alignment.CenterHorizontally else Alignment.Start),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    CompositionLocalProvider(LocalForeground provides ink, LocalLabelType provides (androidx.compose.ui.text.TextStyle(fontSize = size.font.sp, lineHeight = (size.font + 6).sp) to FontWeight.Medium)) {
+    val type = androidx.compose.ui.text.TextStyle(fontSize = size.font.sp, lineHeight = size.lineHeight.sp, letterSpacing = size.tracking.sp)
+    CompositionLocalProvider(LocalForeground provides ink, LocalIconSize provides size.icon, LocalLabelType provides (type to size.weight)) {
       if (label != null) Text(label, foreground = ink, lines = 1)
       content?.invoke()
     }
     if (onClose != null) {
+      // The remove button sits in the rung's glyph box, its cross 16 (the kit's `CLOSE_ICON`).
       Box(
-        Modifier.size(20.dp).clip(CircleShape).clickable(role = Role.Button) { onClose() }.semantics { contentDescription = closeLabel },
+        Modifier.size(size.icon).clip(CircleShape).clickable(role = Role.Button) { onClose() }.semantics { contentDescription = closeLabel },
         contentAlignment = Alignment.Center,
       ) {
-        Icon(Icons.close, IconSize.xs, ink)
+        Icon(Icons.close, IconSize.sm, ink)
       }
     }
   }
