@@ -3,17 +3,23 @@
 // then its cards in one row that scrolls sideways inside the page, never widening it. The caller gives each card its width and its
 // id; the shelf keeps `inset` at its sides (the page's own room, less what a card keeps round itself). Pure flow.
 //
-//     MediaShelf(title: "Continue watching", icon: .history, action: "View all", onAction: { open("/library") }) {
+//     MediaShelf(title: "Continue watching", icon: .history, action: MediaShelfAction(label: "View all", onPress: { open("/library") })) {
 //       for video in videos { VideoCard(video).frame(width: 240).id(video.id) }
 //     }
+
+/// The action at a shelf heading's far end: its words and what it does. A value, not a closure of the shelf's own, so the shelf's trailing
+/// builder is always its cards.
+public struct MediaShelfAction {
+  public let label: String
+  public let onPress: () -> Void
+}
 
 /// A shelf: the heading row, then the cards scrolling sideways.
 public struct MediaShelf: View {
   public let title: String
   public var icon: Glyph? = none
-  /// The action at the heading's far end, and what it does; none: no action.
-  public var action: String? = none
-  public var onAction: () -> Void = {}
+  /// The action at the heading's far end; none: no action.
+  public var action: MediaShelfAction? = none
   /// The room at the shelf's sides, for its heading and its first and last card.
   public var inset: Double = 16.0
   /// The cards' own room at the sides when they keep some round themselves (none: `inset`), so their edges line up with the heading.
@@ -31,8 +37,8 @@ public struct MediaShelf: View {
         }
         .grow()
         .shrink(.normal)
-        if let label = action {
-          Button(label).size(.sm).style(.subtle).onPress { onAction() }
+        if let act = action {
+          Button(act.label).size(.sm).style(.subtle).onPress { act.onPress() }
         }
       }
       .frame(width: .full)
