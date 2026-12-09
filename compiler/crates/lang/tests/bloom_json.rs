@@ -513,9 +513,17 @@ fn a_dependency_through_a_symlink_resolves_its_own_from_where_it_is() {
     // The library's file checks against its own package, `KitCore` found beside it.
     let lib = real("real/Lib/lib/LibCore/LibCore.bloom");
     let out = compile(&std::fs::read_to_string(&lib).unwrap(), &lib.to_string_lossy(), &Options::default());
-    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics.iter().map(|d| &d.rendered).collect::<Vec<_>>());
+    assert!(
+        out.diagnostics.is_empty(),
+        "{:?}",
+        out.diagnostics.iter().map(|d| &d.rendered).collect::<Vec<_>>()
+    );
     // And the app's screen reaches the library through the link.
     let home = root.join("app/index.bloom");
     let out = compile(&std::fs::read_to_string(&home).unwrap(), &home.to_string_lossy(), &Options::default());
-    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics.iter().map(|d| &d.rendered).collect::<Vec<_>>());
+    assert!(
+        out.diagnostics.is_empty(),
+        "{:?}",
+        out.diagnostics.iter().map(|d| &d.rendered).collect::<Vec<_>>()
+    );
 }
