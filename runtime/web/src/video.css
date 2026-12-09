@@ -6,6 +6,9 @@
 .bl-video {
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  /* Positioned, so in a ZStack it paints in its order among layers that draw on their own (a blurred, scaled or faded poster under it,
+     Mention's Clips' backdrop): a plain box would paint under them, whatever their order. */
+  position: relative;
   overflow: hidden;
   flex: none;
   box-sizing: border-box;

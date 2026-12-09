@@ -198,3 +198,13 @@ test('a getter that gives another player swaps the picture', async () => {
   expect(host.querySelector('video')?.getAttribute('src')).toBe('https://x/b.mp4');
   dispose();
 });
+
+test('a video is positioned, so in a ZStack it paints over a blurred, scaled or faded layer drawn before it', () => {
+  const sheet = (
+    require('node:fs').readFileSync(
+      require('node:path').join(__dirname, '../video.css'),
+      'utf8',
+    ) as string
+  ).replace(/\/\*[\s\S]*?\*\//g, '');
+  expect(sheet).toMatch(/\.bl-video \{[^}]*position: relative;/);
+});

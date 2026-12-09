@@ -120,7 +120,7 @@ export function widen(parent: globalThis.Node | null): void {
   }
 }
 
-// The same for the height: a view that takes all the height it is offered (`.frame(height: .full)`, `.frame(maxHeight: .full)`, a paging list:
+// The same for the height: a view that takes all the height it is offered (`.frame(height: .full)`, `.frame(maxHeight: .full)`:
 // `bl-fill-h`) makes every stack around it as tall as it is offered (`bl-tall`), up to one with a height of its own (`bl-own-h`). A screen whose
 // content fills the height is then the height its host gives it (the window, a pane) and the scroller in it scrolls by itself (`nodes.css`).
 const isTall = (n: globalThis.Node): boolean =>
