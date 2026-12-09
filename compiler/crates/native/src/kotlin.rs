@@ -8153,6 +8153,16 @@ impl<'a> Emitter<'a> {
         // The constructor's own arguments.
         let mut positional = 0;
         let mut children: Vec<&Expr> = Vec::new();
+        // `Button(Icon(.link), Text(site))`: a button given more than one view lays them side by side, as its trailing
+        // builder's (one content, in a `ButtonRow`), not one composable lambda each.
+        let button_views = if node == "Button" {
+            call.args
+                .iter()
+                .filter(|a| a.label.is_none() && matches!(self.ty_of(&a.value), Some(Ty::View(_))))
+                .count()
+        } else {
+            0
+        };
         for a in call.args.iter().filter(|_| !runs) {
             let label = a.label.as_ref().map(|l| l.name.as_str());
             let text = match (node, label) {
@@ -8663,6 +8673,11 @@ impl<'a> Emitter<'a> {
                 ("Chip" | "EmptyState" | "SkeletonGroup", None)
                     if matches!(self.ty_of(&a.value), Some(Ty::View(_))) =>
                 {
+                    positional += 1;
+                    children.push(&a.value);
+                    continue;
+                }
+                ("Button", None) if button_views > 1 && matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
                     positional += 1;
                     children.push(&a.value);
                     continue;
@@ -9574,7 +9589,11 @@ impl<'a> Emitter<'a> {
                     },
                 }
             }
-            args.push(format!("content = {{\n{inner}{p}}}"));
+            if node == "Button" {
+                args.insert(0, format!("content = {{ ButtonRow {{\n{inner}{p}}} }}"));
+            } else {
+                args.push(format!("content = {{\n{inner}{p}}}"));
+            }
         }
         if !content_margins.is_empty() {
             args.push(format!("contentModifier = Modifier{}", content_margins.concat()));

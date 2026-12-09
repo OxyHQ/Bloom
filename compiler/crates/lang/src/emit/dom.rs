@@ -282,6 +282,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "pressFade",
     "cursor",
     "inverted",
+    // A plain button drawn as a link (`Button`'s own).
+    "linkTone",
     "onHover",
     "link",
     "allowsHitTesting",
@@ -579,6 +581,9 @@ pub(crate) const MODIFIERS: &[&str] = &[
 /// The nodes `.link(href)` is drawn on: a stack and a text (the anchor wraps the element they are).
 const LINKABLE: &[&str] = &["VStack", "HStack", "ZStack", "Group", "Text", "RawText"];
 
+/// The nodes that are a link of their own with a `.link(href)`: built on an anchor (`LinkButton`), not wrapped in one.
+const OWN_LINK: &[&str] = &["Button"];
+
 /// What a linked view says of itself to assistive technology: on a link it is the link's (the anchor's), not the view inside it.
 const DESCRIBES_THE_LINK: &[&str] = &["label", "hint", "accessibilityState"];
 
@@ -672,6 +677,9 @@ pub(super) struct DomView {
     link_scanned: HashSet<ExprId>,
     /// The `.link(href)` calls the chain's outermost call applies after the rest of the chain.
     link_hoisted: HashSet<ExprId>,
+    /// The `Button` calls whose chain holds a `.link(href)`: built as `LinkButton`, the button on an anchor, which takes
+    /// the address as its own option.
+    link_buttons: HashSet<ExprId>,
 }
 
 impl DomView {
@@ -1985,7 +1993,8 @@ impl Emitter<'_> {
                 if !NODES.contains(&ctor) {
                     return Some(self.dom_unsupported(call.callee.span, format!("`{ctor}`")));
                 }
-                let name = self.dom_import(ctor);
+                let link_button = self.dom.as_ref().is_some_and(|d| d.link_buttons.contains(&expr.id));
+                let name = self.dom_import(if link_button { "LinkButton" } else { ctor });
                 let signature = crate::ui::signature(ctor);
                 let rest_at = signature.iter().position(|p| p.starts_with("..."));
                 if let Some(trailing) = &call.trailing
@@ -2626,8 +2635,9 @@ impl Emitter<'_> {
     /// the chain, whichever side of `.link` it is written, reaches the view and not the anchor. The chain's own
     /// `.link` then builds as its receiver. The exceptions are what a view says of itself to assistive technology
     /// (`.label`, `.hint`, `.accessibilityState`): on a link they describe the link, so they are applied to the
-    /// anchor after it. A node the DOM has no link for (a `Button` is a `<button>`, and an anchor does not hold
-    /// one) is B0960, once.
+    /// anchor after it. A button is the anchor itself (an anchor may not hold a `<button>`): its chain builds a
+    /// `LinkButton` and the `.link` is its own option, applied where it is written. Any other node the DOM has no
+    /// link for is B0960, once.
     fn dom_hoist_link<'e>(&mut self, outer: &'e Expr) -> Option<LinkChain<'e>> {
         if self.dom.as_ref().is_none_or(|d| d.link_scanned.contains(&outer.id)) {
             return None;
@@ -2656,13 +2666,20 @@ impl Emitter<'_> {
         let dom = self.dom.as_mut().expect("the view");
         dom.link_scanned.extend(ids);
         let link = link?;
+        // A button is the anchor itself: the address is its own option, applied where it is written.
+        if let (ExprKind::Call(_), Some(CallRes::Node(ctor))) = (&at.kind, self.ck.calls.get(&at.id))
+            && OWN_LINK.contains(ctor)
+        {
+            self.dom.as_mut().expect("the view").link_buttons.insert(at.id);
+            return None;
+        }
         if let (ExprKind::Call(_), Some(CallRes::Node(ctor))) = (&at.kind, self.ck.calls.get(&at.id))
             && !LINKABLE.contains(ctor)
         {
             let ExprKind::Call(call) = &link.kind else { return None };
             let ExprKind::Field(_, name) = &call.callee.kind else { return None };
             let (ctor, span) = (*ctor, name.span);
-            self.dom_unsupported(span, format!("`.link` on a `{ctor}` (only a stack or a text)"));
+            self.dom_unsupported(span, format!("`.link` on a `{ctor}` (only a stack, a text or a button)"));
             return None;
         }
         if link.id == outer.id && described.is_empty() {

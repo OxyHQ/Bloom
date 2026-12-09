@@ -1043,6 +1043,9 @@ function isModifiedClick(event: MouseEvent): boolean {
 
 /** The link this view is the content of (`m$link`), while it has an address. */
 function linkAround(e: HTMLElement): HTMLAnchorElement | null {
+  // A link button is its own anchor (`LinkButton`).
+  if (e instanceof HTMLAnchorElement && e.classList.contains('bl-button') && e.hasAttribute('href'))
+    return e;
   const parent = e.parentElement;
   return parent instanceof HTMLAnchorElement &&
     parent.classList.contains('bl-link') &&
@@ -1172,6 +1175,8 @@ export function m$documentStructuredData(
  */
 export function m$link(node: Node, href: Value<string | null | undefined>): BloomElement {
   const e = element(node);
+  // A node that is a link of its own (a button, `LinkButton`) takes the address itself.
+  if (ownCall(e, 'link', [href])) return e;
   const a = el('a', 'bl-link') as BloomElement;
   a.appendChild(e);
   const focus = pressFocus.get(e);
@@ -1718,6 +1723,8 @@ export function m$headingLevel(node: Node, level: Value<number | null | undefine
 // The app's own nodes' (`app-nodes.ts`: tabs, a scroll area, the AI chat's turns, a context menu).
 export const m$count = /* @__PURE__ */ ownModifier('count');
 export const m$iconOnly = /* @__PURE__ */ ownModifier('iconOnly');
+/** `.linkTone(.primary)` on a plain button: Bloom's link action, in the tone's ink (`nodes.ts`, `Button`). */
+export const m$linkTone = /* @__PURE__ */ ownModifier('linkTone');
 // A button's own (`nodes.ts`): its click reaches no pressable around it.
 export const m$stopPropagation = /* @__PURE__ */ ownModifier('stopPropagation');
 export const m$reorderable = /* @__PURE__ */ ownModifier('reorderable');

@@ -434,7 +434,13 @@ inside a view every expression is too.
   (its tab stop and role come back). What a linked view says of itself to assistive technology
   (`.label`, `.hint`, `.accessibilityState`) describes the link, so the compiler applies those to the
   anchor too, and a selected link is `aria-current="page"` (`aria-selected` is not a link's state).
-  A `Button` or a list row is B0960 for now. BloomUI's sidebar uses it: `SidebarNavItem(href:)` and
+  A `Button` is the anchor itself (an anchor may not hold a `<button>`): its chain builds `LinkButton`,
+  the same button on an `<a>`, which takes the address where `.link` is written; with `none` it is a
+  button to the keyboard and assistive technology. A plain one (`.style(.plain)`) is Bloom's link action,
+  as `.linkTone(.primary | .secondary | .text)` makes a plain button: no container (the label's own line,
+  no side padding, its views 4 apart, a 4 corner only the focus ring shows), the tone's ink, never a fill
+  under a pointer or a press, and the label underlined 3 below the text under a pointer. A list row is
+  B0960 for now. BloomUI's sidebar uses it: `SidebarNavItem(href:)` and
   `SidebarLogo(href:)` draw the row or the mark as an anchor (docked, drawer and rail), the row's
   press still the app's own navigation.
 - **An error boundary** (`ErrorBoundary { content }`, `.fallback`, `.onError`, `.resetKey`, `.title`,

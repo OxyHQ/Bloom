@@ -1571,15 +1571,27 @@ fn a_links_label_and_state_describe_the_anchor() {
     );
 }
 
-/// A `Button` is a `<button>`, which an anchor does not hold: B0960, once, naming it.
+/// A `Button` with a `.link` is the button on an anchor (`LinkButton`), which takes the address as its own option where it is
+/// written: an anchor may not hold a `<button>`, so nothing wraps it. `.linkTone` is the plain button's link ink.
 #[test]
-fn a_link_on_a_button_is_not_drawn() {
-    let source = "public struct Cta: View {\n  public var body: some View {\n    Button(\"Open\") {}.link(\"/open\").padding(.md)\n  }\n}\n";
+fn a_link_on_a_button_is_the_button_on_an_anchor() {
+    let source = "public struct Cta: View {\n  let site: String\n  public var body: some View {\n    VStack {\n      Button(\"Open\") {}.link(\"/open\").padding(.md)\n      Button(Icon(.link), Text(site)).style(.plain).linkTone(.primary).size(.sm).link(site)\n      Button(Text(site)).style(.plain).linkTone(.text)\n    }\n  }\n}\n";
     let root = package("link_button", &[("Package.bloom", MANIFEST), ("Sources/Settings/Cta.bloom", source)]);
     let out = build(&root, "Sources/Settings/Cta.bloom", &dom());
-    let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
-    assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
-    assert!(out.diagnostics[0].message.contains("`.link` on a `Button`"), "{}", out.diagnostics[0].message);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(
+        out.code
+            .contains("m$padding(m$link(m$onPress(LinkButton(Text(\"Open\")), $fn0), \"/open\"), \"md\")"),
+        "{}",
+        out.code
+    );
+    assert!(out.code.contains("m$link(m$size(m$linkTone(m$style(LinkButton("), "{}", out.code);
+    assert!(
+        out.code.contains("m$linkTone(m$style(Button("),
+        "the button without a link stays a button: {}",
+        out.code
+    );
+    assert!(!out.code.contains("m$link(m$padding("), "nothing wraps the button: {}", out.code);
 }
 
 /// `.animation(motion)`, `.animatesColors()` and `.delay()` are the runtime's transitions: a hover wash that fades in

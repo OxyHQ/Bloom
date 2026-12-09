@@ -1013,10 +1013,15 @@ fun Text(
   textShadow: TextShadowSpec? = null,
   textCase: TextCase? = null,
   tracking: Double? = null,
+  // `.link(href)`: Bloom's inline link, the primary ink (its `.foreground()` replaces it) underlined; a tap opens `href`
+  // with the platform's opener and it is announced as a link (`bloomLink`). A press of its own (the modifier's) takes
+  // the tap in place of the opening.
+  link: String? = null,
   modifier: Modifier = Modifier,
 ) {
-  val color = foreground ?: currentForeground
+  val color = foreground ?: if (link != null) Colors.primary else currentForeground
   var style = textStyleOf(font, leading).let { it.copy(color = color, fontFamily = BloomFonts.of(it)) }
+  if (link != null) style = style.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
   if (tracking != null) style = style.copy(letterSpacing = tracking.em)
   if (weight != null) style = style.copy(fontWeight = weight)
   if (monospacedDigit) style = style.copy(fontFeatureSettings = "tnum")
@@ -1024,7 +1029,7 @@ fun Text(
   if (textShadow != null) style = style.copy(shadow = textShadow.shadow(androidx.compose.ui.platform.LocalDensity.current.density))
   BasicText(
     textCase?.apply(text) ?: text,
-    modifier.then(TextAtOwnHeight),
+    modifier.bloomLink(link).then(TextAtOwnHeight),
     style = wholePx(style),
     maxLines = lines?.toInt() ?: Int.MAX_VALUE,
     overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
@@ -1080,10 +1085,15 @@ fun Text(
   textShadow: TextShadowSpec? = null,
   textCase: TextCase? = null,
   tracking: Double? = null,
+  // `.link(href)`: Bloom's inline link, the primary ink (its `.foreground()` replaces it) underlined; a tap opens `href`
+  // with the platform's opener and it is announced as a link (`bloomLink`). A press of its own (the modifier's) takes
+  // the tap in place of the opening.
+  link: String? = null,
   modifier: Modifier = Modifier,
 ) {
-  val color = foreground ?: currentForeground
+  val color = foreground ?: if (link != null) Colors.primary else currentForeground
   var style = textStyleOf(font, leading).let { it.copy(color = color, fontFamily = BloomFonts.of(it)) }
+  if (link != null) style = style.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
   if (tracking != null) style = style.copy(letterSpacing = tracking.em)
   if (weight != null) style = style.copy(fontWeight = weight)
   if (monospacedDigit) style = style.copy(fontFeatureSettings = "tnum")
@@ -1120,7 +1130,7 @@ fun Text(
   }
   BasicText(
     text,
-    modifier.then(TextAtOwnHeight),
+    modifier.bloomLink(link).then(TextAtOwnHeight),
     style = wholePx(style),
     maxLines = lines?.toInt() ?: Int.MAX_VALUE,
     overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
@@ -1437,6 +1447,8 @@ fun Button(
   inverted: Boolean = false,
   // `.linkTone(…)`: a plain button drawn as a link.
   linkTone: LinkTone? = null,
+  // `.link(href)`: the button opens `href` (its press replaces the opening).
+  link: String? = null,
   modifier: Modifier = Modifier,
   shape: ButtonShape = ButtonShape.pill,
   decoration: (@Composable () -> Unit)? = null,
@@ -1444,7 +1456,7 @@ fun Button(
   val (font, weight) = buttonType(size)
   Button(
     content = { BasicText(label, style = wholePx(font.copy(color = currentForeground, fontWeight = weight))) },
-    onPress, size, style, tint, loading = loading, pressed = pressed, inverted = inverted, linkTone = linkTone, modifier = modifier, shape = shape, decoration = decoration,
+    onPress, size, style, tint, loading = loading, pressed = pressed, inverted = inverted, linkTone = linkTone, link = link, modifier = modifier, shape = shape, decoration = decoration,
   )
 }
 
@@ -1465,8 +1477,11 @@ private fun buttonType(size: ControlSize) = when (size) {
  */
 @Composable
 fun ButtonRow(content: @Composable RowScope.() -> Unit) {
-  Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+  Row(horizontalArrangement = Arrangement.spacedBy(LocalButtonGap.current), verticalAlignment = Alignment.CenterVertically, content = content)
 }
+
+/** The gap between a button's views: 2, and a link button's 4 (`LINK_BUTTON_GAP`). */
+internal val LocalButtonGap = staticCompositionLocalOf { 2.dp }
 
 /** `Button(Text("Like")).onPress { … }`: a button whose content is a view; its text takes the button's foreground. */
 @Composable
@@ -1495,6 +1510,10 @@ fun Button(
   // underline: Bloom's link underlines on hover alone, which a phone never sends. The emitter
   // drops it beside a `.tint(…)`, which wins on React Native.
   linkTone: LinkTone? = null,
+  // `.link(href)`: a tap opens `href` with the platform's opener, and the button is announced as a
+  // link; its own press replaces the opening. A plain one is Bloom's link action (as `linkTone`):
+  // no container, the label's own line, its views 4 apart (the kit's `isLink`).
+  link: String? = null,
   // `Button(Icon(.more))`: the content is one icon. Bloom's square (`isSquare`): as wide as it is
   // high, no side padding (a circle at the pill's radius), the glyph at the icon button's size.
   iconOnly: Boolean = false,
@@ -1504,28 +1523,31 @@ fun Button(
 ) {
   // A label-only button lets the menu own the hit target and its accessibility action.
   val trigger = LocalTriggerPress.current
-  val press: (() -> Unit)? = if (onPress == null && trigger != null) null else {
+  val uri = androidx.compose.ui.platform.LocalUriHandler.current
+  val press: (() -> Unit)? = if (onPress == null && link == null && trigger != null) null else {
     {
-      if (onPress != null) onPress()
+      if (onPress != null) onPress() else if (link != null) runCatching { uri.openUri(link) }
       trigger?.invoke()
     }
   }
-  val named = if (label == null) modifier else modifier.semantics { contentDescription = label }
+  val labelled = if (label == null) modifier else modifier.semantics { contentDescription = label }
+  val named = if (link == null) labelled else labelled.bloomRole(AccessibilityRole.link)
   // In a floating top toolbar or a button group: Bloom's floating control (its island of glass, or
   // its segment of the group's).
   if (LocalTopToolbarControls.current || LocalButtonGroup.current) {
     ChromeButton(content, press, named, pressed = pressed, decoration = decoration)
     return
   }
-  val link = if (style == ButtonStyle.plain) linkTone else null
+  val isLink = style == ButtonStyle.plain && (link != null || linkTone != null)
+  val linkInk = if (style == ButtonStyle.plain) linkTone else null
   // The neutral tone on a surface (every style but plain) is the card in the text colour
   // (`resolveCanonicalButtonPalette`'s `neutralBase`); plain, the secondary text.
   val neutral = tint == Tone.neutral
   val (rest, restFg) = when {
     inverted -> Colors.foreground to Colors.background
-    link == LinkTone.primary -> Colors.transparent to Colors.primary
-    link == LinkTone.secondary -> Colors.transparent to Colors.muted
-    link == LinkTone.text -> Colors.transparent to Colors.foreground
+    linkInk == LinkTone.primary -> Colors.transparent to Colors.primary
+    linkInk == LinkTone.secondary -> Colors.transparent to Colors.muted
+    linkInk == LinkTone.text -> Colors.transparent to Colors.foreground
     neutral && style == ButtonStyle.plain -> Colors.transparent to Colors.muted
     neutral && style != ButtonStyle.glass && style != ButtonStyle.glassProminent -> Colors.card to Colors.foreground
     else -> when (style) {
@@ -1535,18 +1557,18 @@ fun Button(
     }
   }
   val on = pressed == true
-  val bg = if (on && link == null) pressedFill(style, tint, rest) else rest
+  val bg = if (on && linkInk == null) pressedFill(style, tint, rest) else rest
   // A neutral plain button's label leaves the secondary text once it is on (`paint(2)`); a text
   // link's turns to it.
   val fg = when {
-    on && link == LinkTone.text -> Colors.muted
-    on && link == null && neutral && style == ButtonStyle.plain -> Colors.foreground
+    on && linkInk == LinkTone.text -> Colors.muted
+    on && linkInk == null && neutral && style == ButtonStyle.plain -> Colors.foreground
     else -> restFg
   }
   // Bloom's control scale (docs/control-sizing.mdx): 24, 32, 36, 44 visible, each side's padding
   // plus the label's own (BUTTON_GEOMETRY). The press is Compose's `clickable`, which widens a
   // target under 48 dp to 48 without moving the layout: Android's touch area, the rule's `hitSlop`.
-  val (h, padX) = when (size) {
+  val (h, sidePad) = when (size) {
     ControlSize.xs -> 24.dp to 10.dp
     ControlSize.sm -> 32.dp to 10.dp
     ControlSize.md -> 36.dp to 12.dp
@@ -1560,8 +1582,12 @@ fun Button(
   // a 44 dp circle, or a 64, is a circle still, as `.size(.xl)` is one of 56.
   val outline = RoundedCornerShape(50)
   val square = iconOnly || shape == ButtonShape.circle
+  // A link: the label's own line box and no side padding (the kit's `isLink`); it has no fill to round.
+  val bare = isLink && !square
+  val padX = if (bare) 0.dp else sidePad
   val geometry = when {
     square -> Modifier.size(h)
+    bare -> Modifier
     shape == ButtonShape.fit -> Modifier.height(h).widthIn(min = h)
     else -> Modifier.height(h)
   }
@@ -1589,6 +1615,8 @@ fun Button(
       Box(if (loading) Modifier.alpha(0f) else Modifier, contentAlignment = Alignment.Center) {
         if (iconOnly) {
           CompositionLocalProvider(LocalForeground provides color, LocalIconSize provides iconButtonGlyph(size)) { content() }
+        } else if (bare) {
+          CompositionLocalProvider(LocalForeground provides color, LocalButtonGap provides 4.dp) { content() }
         } else {
           CompositionLocalProvider(LocalForeground provides color) { content() }
         }

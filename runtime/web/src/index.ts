@@ -90,6 +90,7 @@ export {
   GroupedSectionItem,
   HStack,
   Icon,
+  LinkButton,
   Loading,
   RawText,
   ScrollView,

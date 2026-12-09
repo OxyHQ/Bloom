@@ -5793,6 +5793,50 @@ body:has(> #root > .bl-chat-shell) {
   --bl-btn-a: color-mix(in srgb, var(--bl-btn-bg) 92%, black);
 }
 /*end*/
+/* Bloom's link action: a plain button with `.linkTone(…)`, or a plain button that is a link (`LinkButton`). No container: the
+   label's own line box (no height of the size's, no side padding), its glyph and label 4 apart, a 4 corner only the focus ring
+   shows, and the label underlined 3 below the text under a pointer. Its ink is the tone's (the accent, the secondary text or the
+   reading colour) and a pointer or a press never fills it; a text link's ink turns to the secondary text then. A disabled link
+   button (an anchor has no `:disabled`) is painted as a disabled button. */
+/*needs:bl-button-link*/
+:root .bl-button.bl-button.bl-button-link {
+  height: auto;
+  min-height: 0;
+  padding-inline: 0;
+  gap: 4px;
+  border-radius: 4px;
+  --bloom-surface-corner-y: 4px;
+  --bl-btn-label-pad: 0px;
+  --bl-btn-h: transparent;
+  --bl-btn-a: transparent;
+  text-underline-offset: 3px;
+}
+:root .bl-button.bl-button-link:hover:not(:disabled, [aria-disabled="true"]) {
+  text-decoration: underline;
+}
+:root .bl-button.bl-button.bl-link-tone-primary {
+  --bl-btn-fg: var(--primary);
+}
+:root .bl-button.bl-button.bl-link-tone-secondary {
+  --bl-btn-fg: var(--muted-foreground);
+}
+:root .bl-button.bl-button.bl-link-tone-text {
+  --bl-btn-fg: var(--foreground);
+}
+:root .bl-button.bl-button.bl-link-tone-text:is(:hover, :active, .bl-pressed):not(:disabled, [aria-disabled="true"]) {
+  --bl-btn-fg: var(--muted-foreground);
+}
+a.bl-button {
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+a.bl-button[aria-disabled="true"] {
+  --bl-fill: var(--bl-btn-d);
+  color: var(--bl-btn-dfg);
+  cursor: default;
+}
+/*end*/
 /* `SocialButton` (`social-button.ts`): a button of its size's height, 300 wide at `md` and 250 at `sm` (`--bl-social-width`), 12 or 10 in
    from each side (`--bl-social-pad`), the mark and the label 8 apart; `.fullWidth()` its container's width, `.iconOnly()` a circle. */
 /*needs:bl-social-button*/

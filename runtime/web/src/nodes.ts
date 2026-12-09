@@ -261,8 +261,29 @@ export function ScrollView(...children: Child[]): BloomElement {
  * styles are the button on glass: a surface of its own, the neutral tone unless it names one.
  */
 export function Button(...content: Child[]): BloomElement {
-  const e: BloomElement = el('button', 'bl-button bl-material');
-  (e as HTMLButtonElement).type = 'button';
+  return buttonNode(el('button', 'bl-button bl-material'), content);
+}
+
+/**
+ * A button that is a link (`Button(…).link(href)`, the kit's `Button href`): the same button drawn on a real `<a>`, so the
+ * browser shows the address on hover, opens it in a new tab on a middle click or a held key, and copies it from its menu.
+ * An address with a scheme (`https:`) opens in a tab of its own; `none` is no link, and the anchor is then a button to
+ * assistive technology and the keyboard. The compiler builds it in place of `Button` when the chain holds a `.link`.
+ */
+export function LinkButton(...content: Child[]): BloomElement {
+  return buttonNode(el('a', 'bl-button bl-material'), content);
+}
+
+function buttonNode(e: BloomElement, content: readonly Child[]): BloomElement {
+  const anchor = e instanceof HTMLAnchorElement;
+  if (!anchor) (e as HTMLButtonElement).type = 'button';
+  // A disabled or busy link button opens nothing and presses nothing, as a disabled `<button>` does.
+  else
+    e.addEventListener('click', (event) => {
+      if (e.getAttribute('aria-disabled') !== 'true' && !e.classList.contains('bl-loading')) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    });
   const label = el('span', 'bl-button-label');
   insert(label, content);
   e.appendChild(label);
@@ -288,6 +309,22 @@ export function Button(...content: Child[]): BloomElement {
   let toned = false;
   let glass = false;
   let size = 'md';
+  // `.linkTone(…)`, or a link on a plain button: Bloom's link action (`nodes.css`, `.bl-button-link`). A `.tint(…)` keeps its
+  // own ink, as the kit's tone did over the link's.
+  let linkTone: string | null = null;
+  let href: string | null = null;
+  let linkToneClass: string | null = null;
+  const setLinkTone = (tone: string | null) => {
+    if (linkToneClass) e.classList.remove(linkToneClass);
+    linkToneClass = tone == null ? null : `bl-link-tone-${tone}`;
+    if (linkToneClass) e.classList.add(linkToneClass);
+  };
+  const settleLink = () => {
+    const link = style === 'plain' && (linkTone != null || (anchor && href != null));
+    e.classList.toggle('bl-button-link', link);
+    if (link && linkTone != null && !toned) setLinkTone(linkTone);
+    else setLinkTone(null);
+  };
   const setStyle = (v: string) => {
     style = v;
     setStyleClass(v);
@@ -299,6 +336,7 @@ export function Button(...content: Child[]): BloomElement {
     setSize(glass && size !== 'lg' && size !== 'xl' ? 'md' : size);
     if (!toned) setTone(v === 'glass' ? 'neutral' : 'accent');
     else needPaint?.(style, tone);
+    settleLink();
   };
   const sized = (v: string) => {
     size = v;
@@ -337,7 +375,23 @@ export function Button(...content: Child[]): BloomElement {
       tint: (v: Value<string>) => {
         toned = true;
         bind(v, setTone);
+        settleLink();
       },
+      // `.linkTone(.primary)`: a plain button drawn as a link, its ink the accent, the secondary text or the reading colour.
+      linkTone: (v: Value<string | null | undefined>) =>
+        bind(v, (tone) => {
+          linkTone = tone ?? null;
+          settleLink();
+        }),
+      ...(anchor
+        ? {
+            link: (v: Value<string | null | undefined>) =>
+              bindHref(e, v, (address) => {
+                href = address;
+                settleLink();
+              }),
+          }
+        : {}),
       shape: (v: Value<string>) => bindClass(e, 'bl-shape-', v),
       // `.iconOnly()`: the button's glyph is its size's (`docs/control-sizing.mdx`), whatever view draws it (a view of the program that holds an icon).
       iconOnly: (v: Value<boolean> = true) =>
@@ -376,6 +430,48 @@ export function Button(...content: Child[]): BloomElement {
     },
     'button',
   );
+}
+
+/**
+ * A link button's address: `href` while there is one (a new tab of its own for an address with a scheme); with none, the anchor
+ * is a button to assistive technology and the keyboard (a tab stop, Enter and Space press it), as the `<button>` it stands for.
+ */
+function bindHref(
+  e: BloomElement,
+  v: Value<string | null | undefined>,
+  settle: (href: string | null) => void,
+): void {
+  let keys = false;
+  bind(v, (address) => {
+    const href = address == null || address === '' ? null : address;
+    if (href == null) {
+      e.removeAttribute('href');
+      e.removeAttribute('target');
+      e.removeAttribute('rel');
+      e.setAttribute('role', 'button');
+      e.tabIndex = 0;
+      if (!keys) {
+        keys = true;
+        e.addEventListener('keydown', (event) => {
+          if (e.hasAttribute('href') || (event.key !== 'Enter' && event.key !== ' ')) return;
+          event.preventDefault();
+          e.click();
+        });
+      }
+    } else {
+      e.setAttribute('href', href);
+      e.removeAttribute('role');
+      e.removeAttribute('tabindex');
+      if (/^https?:/i.test(href)) {
+        e.setAttribute('target', '_blank');
+        e.setAttribute('rel', 'noopener noreferrer');
+      } else {
+        e.removeAttribute('target');
+        e.removeAttribute('rel');
+      }
+    }
+    settle(href);
+  });
 }
 
 /** A switch over a binding `[get, set]` (`switch/Switch.tsx`): `get` is read where it is drawn. */
