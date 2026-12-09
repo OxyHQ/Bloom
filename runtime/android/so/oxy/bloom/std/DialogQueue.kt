@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 
-/** One dialog a program is waiting on: a confirm (two buttons) or an alert (one). */
+/** One dialog a program is waiting on: a confirm (two buttons), a choice (three) or an alert (one). */
 class DialogRequest internal constructor(
   val title: String,
   val message: String?,
@@ -19,8 +19,13 @@ class DialogRequest internal constructor(
   val cancelLabel: String? = null,
   /** The confirm button in the destructive colour (a confirm's only). */
   val destructive: Boolean = false,
+  /** A choice's second button (`choose`'s `alternateLabel`); null for a confirm or an alert. */
+  val alternateLabel: String? = null,
+  /** The alternate button in the destructive colour (a choice's only). */
+  val destructiveAlternate: Boolean = false,
 ) {
-  internal val answer = CompletableDeferred<Boolean>()
+  /** `confirm`, `alternate` or `cancel`. */
+  internal val answer = CompletableDeferred<String>()
 }
 
 /**
@@ -41,7 +46,26 @@ class DialogQueue : BloomDialogs {
     confirmLabel: String?,
     cancelLabel: String?,
     destructive: Boolean,
-  ): Boolean = show(DialogRequest(title, message, confirm = true, confirmLabel, cancelLabel, destructive))
+  ): Boolean = show(DialogRequest(title, message, confirm = true, confirmLabel, cancelLabel, destructive)) == CONFIRM
+
+  override suspend fun choose(
+    title: String,
+    message: String?,
+    confirmLabel: String,
+    alternateLabel: String,
+    cancelLabel: String?,
+    destructiveAlternate: Boolean,
+  ): String = show(
+    DialogRequest(
+      title,
+      message,
+      confirm = true,
+      confirmLabel = confirmLabel,
+      cancelLabel = cancelLabel,
+      alternateLabel = alternateLabel,
+      destructiveAlternate = destructiveAlternate,
+    ),
+  )
 
   override suspend fun alert(title: String, message: String?) {
     show(DialogRequest(title, message, confirm = false))
@@ -52,7 +76,16 @@ class DialogQueue : BloomDialogs {
    * answer false. An alert closes on either. A request already answered keeps its first answer.
    */
   fun answer(request: DialogRequest, confirmed: Boolean) {
-    request.answer.complete(confirmed)
+    settle(request, if (confirmed) CONFIRM else CANCEL)
+  }
+
+  /** Answers a choice's [request] with its alternate button. */
+  fun answerAlternate(request: DialogRequest) {
+    settle(request, ALTERNATE)
+  }
+
+  private fun settle(request: DialogRequest, answer: String) {
+    request.answer.complete(answer)
     // Closed in this frame, not when the caller next runs.
     requests.update { it - request }
   }
@@ -62,7 +95,7 @@ class DialogQueue : BloomDialogs {
     for (request in requests.value) answer(request, false)
   }
 
-  private suspend fun show(request: DialogRequest): Boolean {
+  private suspend fun show(request: DialogRequest): String {
     requests.update { it + request }
     try {
       return request.answer.await()
@@ -71,3 +104,7 @@ class DialogQueue : BloomDialogs {
     }
   }
 }
+
+private const val CONFIRM = "confirm"
+private const val ALTERNATE = "alternate"
+private const val CANCEL = "cancel"

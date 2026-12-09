@@ -2666,6 +2666,14 @@ if await confirm(title: "Delete post?", message: "This can't be undone.",
 }
 await alert(title: "Saved", message: "Your changes are live.")
 
+switch await choose(title: "Save draft?", message: "Would you like to save this as a draft to edit later?",
+                    confirmLabel: "Save draft", alternateLabel: "Discard", cancelLabel: "Keep editing",
+                    destructiveAlternate: true) {
+case .confirm: await drafts.save(post)
+case .alternate: dismiss()
+case .cancel: break
+}
+
 ```
 
 Each is Bloom's own dialog on every platform: Bloom's surfaces (`@oxy.so/bloom/surfaces`,
@@ -2678,6 +2686,18 @@ Asks the person to confirm: `true` when they press the confirm button, `false` w
 ### `func alert(title: String, message: String? = none) async`
 
 Tells the person something, with one button (the locale's "OK"); returns once the dialog closes, however it closes.
+
+### `enum DialogChoice`
+
+Which button of a three-way dialog (`choose`) the person pressed.
+
+- `case confirm`: The first, primary button (`confirmLabel`).
+- `case alternate`: The second button (`alternateLabel`): another way on, as "Discard" beside "Save draft".
+- `case cancel`: The cancel button, or the dialog dismissed (the backdrop, Escape, back).
+
+### `func choose(title: String, message: String? = none, confirmLabel: String, alternateLabel: String, cancelLabel: String? = none, destructiveAlternate: Bool = false) async -> DialogChoice`
+
+Asks the person to choose between two ways on, or neither: the confirm button (primary), the alternate one (in the negative colour when `destructiveAlternate`), and cancel (the locale's "Cancel" without `cancelLabel`), stacked in that order. Dismissing the dialog is `.cancel`, and it opens on cancel when the alternate is destructive, so Enter never discards.
 
 ## Data
 

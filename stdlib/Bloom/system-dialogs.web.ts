@@ -21,20 +21,20 @@ const STYLE = `
 @media (prefers-reduced-motion: reduce) { .bl-system-dialog, .bl-system-dialog-card { animation-duration: 1ms } }
 `;
 
-interface Action {
+interface Action<T> {
   readonly label: string;
-  readonly result: boolean;
+  readonly result: T;
   readonly primary?: boolean;
   readonly destructive?: boolean;
 }
 
-function ask(
+function ask<T>(
   title: string,
   message: string | null | undefined,
-  actions: readonly Action[],
-  cancelResult: boolean,
+  actions: readonly Action<T>[],
+  cancelResult: T,
   safe: number,
-): Promise<boolean> {
+): Promise<T> {
   const doc = globalThis.document;
   if (!doc.head.querySelector('style[data-bloom-system-dialog]')) {
     const style = doc.createElement('style');
@@ -85,7 +85,7 @@ function ask(
     root.append(backdrop, card);
 
     let closed = false;
-    const close = (result: boolean) => {
+    const close = (result: T) => {
       if (closed) return;
       closed = true;
       root.removeEventListener('keydown', keys);
@@ -139,4 +139,29 @@ export async function dialogAlert(
   message: string | null | undefined,
 ): Promise<void> {
   await ask(title, message, [{ label: 'OK', result: true, primary: true }], true, 0);
+}
+
+/**
+ * `choose(title:message:confirmLabel:alternateLabel:cancelLabel:destructiveAlternate:)`: `confirm`, `alternate` or `cancel`
+ * (the cancel button, Escape, the backdrop). A destructive alternate opens on cancel: Enter must not discard.
+ */
+export function dialogChoose(
+  title: string,
+  message: string | null | undefined,
+  confirmLabel: string,
+  alternateLabel: string,
+  cancelLabel: string | null | undefined,
+  destructiveAlternate: boolean,
+): Promise<string> {
+  return ask<string>(
+    title,
+    message,
+    [
+      { label: confirmLabel, result: 'confirm', primary: true },
+      { label: alternateLabel, result: 'alternate', destructive: destructiveAlternate },
+      { label: cancelLabel ?? 'Cancel', result: 'cancel' },
+    ],
+    'cancel',
+    destructiveAlternate ? 2 : 0,
+  );
 }

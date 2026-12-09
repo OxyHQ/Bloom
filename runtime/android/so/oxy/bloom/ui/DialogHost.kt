@@ -1,4 +1,4 @@
-// `Dialogs.bloom`'s confirm and alert on Android: the host's dialogs (`bloomDialogs`), drawn as
+// `Dialogs.bloom`'s confirm, choose and alert on Android: the host's dialogs (`bloomDialogs`), drawn as
 // Bloom's surfaces draw `confirm()` and `alert()` (src/surfaces/prompts.tsx) on a phone: a centred
 // card over the dimmed backdrop, the title and the message, the buttons stacked full width.
 package so.oxy.bloom.ui
@@ -62,7 +62,9 @@ fun DialogHost() {
   }
   val pending by queue.pending.collectAsState()
   val top = pending.lastOrNull() ?: return
-  key(top) { DialogCard(top) { confirmed -> queue.answer(top, confirmed) } }
+  key(top) {
+    DialogCard(top, onAlternate = { queue.answerAlternate(top) }) { confirmed -> queue.answer(top, confirmed) }
+  }
 }
 
 /** Bloom's centred card (`CenteredCard`): 20 from the window's sides, at most 480 wide, 28 round. */
@@ -78,7 +80,7 @@ private val CARD_PADDING = 20.dp
  * press on the backdrop answer false.
  */
 @Composable
-private fun DialogCard(request: DialogRequest, onAnswer: (Boolean) -> Unit) {
+private fun DialogCard(request: DialogRequest, onAlternate: () -> Unit, onAnswer: (Boolean) -> Unit) {
   val messages = dialogMessages(preferredLocale())
   Dialog(
     onDismissRequest = { onAnswer(false) },
@@ -132,6 +134,17 @@ private fun DialogCard(request: DialogRequest, onAnswer: (Boolean) -> Unit) {
               tint = if (request.destructive) Tone.danger else Tone.accent,
               modifier = wide,
             )
+            // A choice's second way on (`choose`), between confirm and cancel: danger when it destroys, else outlined.
+            request.alternateLabel?.let { alternate ->
+              Button(
+                alternate,
+                onPress = onAlternate,
+                size = ControlSize.lg,
+                style = if (request.destructiveAlternate) ButtonStyle.solid else ButtonStyle.outline,
+                tint = if (request.destructiveAlternate) Tone.danger else Tone.neutral,
+                modifier = wide,
+              )
+            }
             Button(
               request.cancelLabel ?: messages.cancel,
               onPress = { onAnswer(false) },

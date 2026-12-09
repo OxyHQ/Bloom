@@ -89,3 +89,19 @@ fn a_files_own_confirm_stays_its_own() {
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
     assert!(!out.code.contains("std/Bloom/Dialogs"), "{}", out.code);
 }
+
+#[test]
+fn choose_answers_one_of_three_and_the_dom_draws_three_buttons() {
+    let source = "public func leave() async -> String {\n  let answer = await choose(title: \"Save draft?\", message: \"Would you like to save this as a draft to edit later?\", confirmLabel: \"Save draft\", alternateLabel: \"Discard\", cancelLabel: \"Keep editing\", destructiveAlternate: true)\n  return answer == .alternate ? \"discard\" : answer == .confirm ? \"save\" : \"stay\"\n}\n";
+    let root = package("choose", &[("Package.bloom", MANIFEST), ("Sources/Posts/Leave.bloom", source)]);
+    bloom_lang::stdlib::ensure(&root);
+    let path = root.join("Sources/Posts/Leave.bloom");
+    let out = compile(source, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(out.code.contains("choose(\"Save draft?\""), "{}", out.code);
+    let std = root.join(".bloom/std/Bloom");
+    let web = std::fs::read_to_string(std.join("system-dialogs.web.ts")).unwrap();
+    assert!(web.contains("export function dialogChoose("), "{web}");
+    let react = std::fs::read_to_string(std.join("system-dialogs.ts")).unwrap();
+    assert!(react.contains("export async function dialogChoose("), "{react}");
+}

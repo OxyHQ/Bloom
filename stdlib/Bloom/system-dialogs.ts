@@ -29,3 +29,24 @@ export async function dialogAlert(
 ): Promise<void> {
   await (alert(title, message ?? undefined) as unknown as Promise<void> | undefined);
 }
+
+/**
+ * `choose(…)`: Bloom's surfaces offer a two-button confirmation, so a React app is asked the confirm or cancel half of the
+ * question (`confirm` or `cancel`); the DOM and the native hosts draw all three buttons.
+ */
+export async function dialogChoose(
+  title: string,
+  message: string | null | undefined,
+  confirmLabel: string,
+  _alternateLabel: string,
+  cancelLabel: string | null | undefined,
+  _destructiveAlternate: boolean,
+): Promise<string> {
+  const confirmed = await confirm({
+    title,
+    description: message ?? undefined,
+    confirmLabel,
+    cancelLabel: cancelLabel ?? undefined,
+  });
+  return confirmed ? 'confirm' : 'cancel';
+}

@@ -6,12 +6,21 @@
 //     }
 //     await alert(title: "Saved", message: "Your changes are live.")
 //
+//     switch await choose(title: "Save draft?", message: "Would you like to save this as a draft to edit later?",
+//                         confirmLabel: "Save draft", alternateLabel: "Discard", cancelLabel: "Keep editing",
+//                         destructiveAlternate: true) {
+//     case .confirm: await drafts.save(post)
+//     case .alternate: dismiss()
+//     case .cancel: break
+//     }
+//
 // Each is Bloom's own dialog on every platform: Bloom's surfaces (`@oxy.so/bloom/surfaces`,
 // stacked over whatever is open) on React Native and the web, the host's dialog on Kotlin.
 
 extern module "./system-dialogs" {
   private func dialogConfirm(_ title: String, _ message: String?, _ confirmLabel: String?, _ cancelLabel: String?, _ destructive: Bool) async throws -> Bool
   private func dialogAlert(_ title: String, _ message: String?) async throws
+  private func dialogChoose(_ title: String, _ message: String?, _ confirmLabel: String, _ alternateLabel: String, _ cancelLabel: String?, _ destructiveAlternate: Bool) async throws -> String
 }
 
 /// Asks the person to confirm: `true` when they press the confirm button, `false` when they
@@ -25,4 +34,30 @@ public func confirm(title: String, message: String? = none, confirmLabel: String
 /// closes, however it closes.
 public func alert(title: String, message: String? = none) async {
   try? await dialogAlert(title, message)
+}
+
+/// Which button of a three-way dialog (`choose`) the person pressed.
+public enum DialogChoice {
+  /// The first, primary button (`confirmLabel`).
+  case confirm
+  /// The second button (`alternateLabel`): another way on, as "Discard" beside "Save draft".
+  case alternate
+  /// The cancel button, or the dialog dismissed (the backdrop, Escape, back).
+  case cancel
+}
+
+/// Asks the person to choose between two ways on, or neither: the confirm button (primary), the
+/// alternate one (in the negative colour when `destructiveAlternate`), and cancel (the locale's
+/// "Cancel" without `cancelLabel`), stacked in that order. Dismissing the dialog is `.cancel`, and
+/// it opens on cancel when the alternate is destructive, so Enter never discards.
+public func choose(title: String, message: String? = none, confirmLabel: String, alternateLabel: String, cancelLabel: String? = none, destructiveAlternate: Bool = false) async -> DialogChoice {
+  let answer = (try? await dialogChoose(title, message, confirmLabel, alternateLabel, cancelLabel, destructiveAlternate)) ?? "cancel"
+  switch answer {
+  case "confirm":
+    return .confirm
+  case "alternate":
+    return .alternate
+  default:
+    return .cancel
+  }
 }
