@@ -7453,3 +7453,263 @@ button.bl-heatmap-cell:focus-visible {
   color: var(--bl-menu-text2, var(--muted-foreground));
 }
 /*end*/
+/* The media viewer (`gallery.ts`, the kit's `ZoomableMediaGallery`): a layer over the page, its parts stacked in one cell of a grid, each placed by its
+   own alignment. The backdrop is a press that closes it: the page frosted and dimmed as every Bloom overlay's (`BACKDROP_BLUR_INTENSITY`, 0.28 over
+   the blur's own wash), or the theme's background, opaque, in the `page` style. The backdrop and the chrome over it follow the flight and the drag
+   (`--bl-gallery-progress`); the chrome shows once the open has landed. Over the dim, the chrome is the scrim's white in every theme. */
+/*needs:bl-gallery*/
+.bl-gallery {
+  --bl-gallery-progress: 0;
+  --bl-gallery-scrim: rgba(0, 0, 0, 0.55);
+  --bl-gallery-ink: #fff;
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template: 100% / 100%;
+  outline: none;
+  overflow: hidden;
+  font-family: var(--bl-font, Inter, system-ui, sans-serif);
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* Each part paints in its order: the flight's transform and the backdrop's fade make those two layers of their own, which paint
+   over parts in the flow, so every part is one (`position: relative`, nothing offset). */
+.bl-gallery > * {
+  position: relative;
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+}
+.bl-gallery > [hidden] {
+  display: none;
+}
+.bl-gallery-backdrop {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  opacity: var(--bl-gallery-progress);
+  background-color: rgba(25, 25, 25, 0.624);
+  backdrop-filter: saturate(1.8) blur(16px);
+  -webkit-backdrop-filter: saturate(1.8) blur(16px);
+  box-shadow: inset 0 0 0 100vmax rgba(0, 0, 0, 0.28);
+}
+.bl-gallery-backdrop:focus-visible {
+  outline: none;
+}
+/* The pager: one page per picture, the window's size each, snapping sideways; frozen while a picture is zoomed (a drag then pans it). The press
+   and the pinch are the viewer's, the sideways swipe the browser's. */
+.bl-gallery-stage {
+  display: flex;
+  pointer-events: none;
+  transform-origin: 50% 50%;
+}
+.bl-gallery-pager {
+  flex: 1;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  pointer-events: auto;
+}
+.bl-gallery-pager::-webkit-scrollbar {
+  display: none;
+}
+.bl-gallery-zoomed .bl-gallery-pager {
+  overflow-x: hidden;
+  touch-action: none;
+}
+.bl-gallery-page {
+  flex: 0 0 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  cursor: pointer;
+}
+/* The picture fitted to 0.9 of the window at its ratio (`FIT_FRACTION`), never wider than its own width once it has loaded, at the gallery's corner;
+   the feed's copy under it until the full one paints. */
+.bl-gallery-media {
+  flex: none;
+  width: min(90vw, calc(90dvh * var(--bl-gallery-ratio)), var(--bl-gallery-intrinsic, 100000px));
+  aspect-ratio: var(--bl-gallery-ratio);
+  border-radius: var(--bl-gallery-corner);
+  overflow: hidden;
+  background: center / contain no-repeat;
+  transform-origin: 50% 50%;
+}
+.bl-gallery-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  -webkit-user-drag: none;
+}
+/* The indicator, 48 above the bottom of the safe area: the counter pill (12 by 4, 13 semibold) over the dots (7 wide, 6 apart) or the strip of 52
+   tiles (8 corners, a 2 edge), 10 apart. */
+.bl-gallery-indicator {
+  align-self: end;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+}
+.bl-gallery-counter,
+.bl-gallery-caption-text {
+  background: var(--bl-gallery-scrim);
+  color: var(--bl-gallery-ink);
+}
+.bl-gallery-counter {
+  padding: 4px 12px;
+  border-radius: 9999px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.bl-gallery-dots {
+  display: flex;
+  gap: 6px;
+}
+.bl-gallery-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.4);
+}
+.bl-gallery-dot.bl-gallery-mark-on {
+  background: #fff;
+}
+.bl-gallery-strip {
+  display: flex;
+  justify-content: safe center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 0 16px;
+  box-sizing: border-box;
+  overflow-x: auto;
+  scrollbar-width: none;
+  pointer-events: auto;
+}
+.bl-gallery-tile {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-radius: 8px;
+  overflow: hidden;
+  background: none;
+  cursor: pointer;
+}
+.bl-gallery-tile.bl-gallery-mark-on {
+  border-color: #fff;
+}
+.bl-gallery-tile > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* The active picture's alt text, over the indicator (110 above the safe area with one, 48 without), 24 in from the sides: a pill at most 600 wide,
+   14 by 8, 12 corners, 13/18, four lines at most. */
+.bl-gallery-caption {
+  align-self: end;
+  display: flex;
+  justify-content: center;
+  padding: 0 24px calc(48px + env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+}
+.bl-gallery-caption-raised {
+  padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px));
+}
+.bl-gallery-caption-text {
+  max-width: 600px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 18px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+.bl-gallery-indicator,
+.bl-gallery-caption {
+  opacity: var(--bl-gallery-progress);
+}
+/* The arrows (44 discs, 24 glyphs, 16 in from the sides, centred) and Share (a 40 disc, a 20 glyph, 16 in from the top corner of the safe area):
+   the scrim's. Shown once the viewer has settled; an arrow with no page beyond it keeps its room, unseen. */
+.bl-gallery-arrows {
+  align-self: center;
+  display: flex;
+  justify-content: space-between;
+  padding: 0 16px;
+  pointer-events: none;
+}
+.bl-gallery-share {
+  align-self: start;
+  justify-self: end;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) 0 0;
+  pointer-events: none;
+}
+.bl-gallery-arrows,
+.bl-gallery-share {
+  visibility: hidden;
+}
+.bl-gallery-settled .bl-gallery-arrows,
+.bl-gallery-settled .bl-gallery-share {
+  visibility: visible;
+}
+.bl-gallery-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--bl-gallery-scrim);
+  color: var(--bl-gallery-ink);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.bl-gallery-share-button {
+  width: 40px;
+  height: 40px;
+}
+.bl-gallery-button:focus-visible {
+  outline: 2px solid var(--bl-gallery-ink);
+  outline-offset: 2px;
+}
+/* The `page` style: the theme's background, opaque, and its chrome the theme's (`backgroundSecondary` under `text`). */
+.bl-gallery-opaque {
+  --bl-gallery-scrim: var(--muted);
+  --bl-gallery-ink: var(--foreground);
+}
+.bl-gallery-opaque .bl-gallery-backdrop {
+  background-color: var(--background);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+.bl-gallery-opaque .bl-gallery-dot {
+  background: var(--muted-foreground);
+}
+.bl-gallery-opaque .bl-gallery-dot.bl-gallery-mark-on {
+  background: var(--foreground);
+}
+.bl-gallery-opaque .bl-gallery-tile {
+  border-color: var(--border);
+}
+.bl-gallery-opaque .bl-gallery-tile.bl-gallery-mark-on {
+  border-color: var(--foreground);
+}
+/*end*/

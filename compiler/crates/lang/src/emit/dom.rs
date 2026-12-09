@@ -154,6 +154,8 @@ pub(crate) const NODES: &[&str] = &[
     "Command",
     "CommandGroup",
     "CommandItem",
+    // The full-screen media viewer `.fullScreenCover` presents (`gallery.ts`).
+    "Gallery",
 ];
 
 /// The standard library's views drawn with React alone, by their std file: a DOM view that calls one
@@ -340,6 +342,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // A dialog's own (`Dialog`): what DeckAddPanel presents, and its declarative chrome.
     "presented",
     "sheet",
+    "fullScreenCover",
     "glassID",
     "glassTransition",
     "detached",
@@ -537,6 +540,10 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "videoGravity",
     "controls",
     "nativeControls",
+    // A gallery's own.
+    "page",
+    "pageIndicator",
+    "mediaCorner",
     "allowsPictureInPicture",
     "poster",
     // A Deck's own (`deck.ts`).
@@ -2872,7 +2879,7 @@ mod tests {
     }
 
     /// Every node the emitter lowers is a runtime export, and every modifier an `m$` function of
-    /// `modifiers.ts`, `sheet.ts`, `variants.ts`, `mask.ts`, `geometry.ts`, `keyframes.ts` or `alia-voice.ts`
+    /// `modifiers.ts`, `sheet.ts`, `gallery.ts`, `variants.ts`, `mask.ts`, `geometry.ts`, `keyframes.ts` or `alia-voice.ts`
     /// (but the ones lowered to the environment around their chain): a name in the
     /// tables with nothing behind it would be a bundle that fails to link, not B0960.
     #[test]
@@ -2887,6 +2894,7 @@ mod tests {
         let modifiers = [
             "modifiers.ts",
             "sheet.ts",
+            "gallery.ts",
             "variants.ts",
             "mask.ts",
             "geometry.ts",

@@ -18,13 +18,17 @@ describe('the chip rungs', () => {
       '--bl-chip-lh: 20px;',
       'border: 0 solid transparent;',
     ]) {
-      expect(css).toMatch(new RegExp(`\\.bl-chip \\{[^}]*${declaration.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+      expect(css).toMatch(
+        new RegExp(`\\.bl-chip \\{[^}]*${declaration.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`),
+      );
     }
   });
 
   it('step to 28 at lg, 32 with 12 and 8 at xl, 44 with 16, 8 and an 18 glyph at 2xl', () => {
     expect(css).toContain('.bl-chip-lg { --bl-chip-h: 28px; }');
-    expect(css).toContain('.bl-chip-xl { --bl-chip-h: 32px; --bl-chip-pad: 12px; --bl-chip-gap: 8px; }');
+    expect(css).toContain(
+      '.bl-chip-xl { --bl-chip-h: 32px; --bl-chip-pad: 12px; --bl-chip-gap: 8px; }',
+    );
     expect(css).toContain(
       '.bl-chip-2xl { --bl-chip-h: 44px; --bl-chip-pad: 16px; --bl-chip-gap: 8px; --bl-chip-icon: 18px; min-width: 48px; justify-content: center; }',
     );

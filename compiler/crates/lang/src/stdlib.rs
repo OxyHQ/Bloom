@@ -40,6 +40,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("PasteboardNative.bloom", include_str!("../../../../stdlib/Bloom/PasteboardNative.bloom")),
     ("Image.bloom", include_str!("../../../../stdlib/Bloom/Image.bloom")),
     ("Video.bloom", include_str!("../../../../stdlib/Bloom/Video.bloom")),
+    // `GalleryMedia`: a picture of the media viewer (`Gallery`).
+    ("Gallery.bloom", include_str!("../../../../stdlib/Bloom/Gallery.bloom")),
     ("Illustration.bloom", include_str!("../../../../stdlib/Bloom/Illustration.bloom")),
     ("Splash.bloom", include_str!("../../../../stdlib/Bloom/Splash.bloom")),
     ("Island.bloom", include_str!("../../../../stdlib/Bloom/Island.bloom")),

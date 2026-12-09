@@ -1968,6 +1968,10 @@ export const m$controls = /* @__PURE__ */ ownModifier('controls');
 export const m$nativeControls = /* @__PURE__ */ ownModifier('nativeControls');
 export const m$allowsPictureInPicture = /* @__PURE__ */ ownModifier('allowsPictureInPicture');
 export const m$poster = /* @__PURE__ */ ownModifier('poster');
+// A gallery's own (`gallery.ts`): the page it shows, its indicator and its pictures' corner.
+export const m$page = /* @__PURE__ */ ownModifier('page');
+export const m$pageIndicator = /* @__PURE__ */ ownModifier('pageIndicator');
+export const m$mediaCorner = /* @__PURE__ */ ownModifier('mediaCorner');
 // A Deck's own (`deck.ts`).
 export const m$panelId = /* @__PURE__ */ ownModifier('panelId');
 export const m$panelWidth = /* @__PURE__ */ ownModifier('panelWidth');

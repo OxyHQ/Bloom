@@ -76,6 +76,7 @@ export {
   DeckSeparator,
 } from './deck';
 export { BottomSheet, m$sheet } from './sheet';
+export { Gallery, type GalleryLabels, type GalleryMedia, m$fullScreenCover } from './gallery';
 export { SortableChip, SortableChipRow } from './sortable-chip-row';
 export { CountryFlag, PhoneInput } from './phone-input';
 export {
