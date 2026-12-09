@@ -10,6 +10,8 @@
 // order they were created (a parent's before its children's, a derived value before what reads
 // it), then the view's effects (`.onChange`, `effect`), all before the next frame.
 
+import { Observable } from './observable';
+
 /** A getter the runtime binds: a signal's read, or a compiled `$r(() => …)`. */
 export type Getter<T> = (() => T) & { readonly $r: true };
 /** A value, or a getter of it (what a node's and a modifier's argument is). */
@@ -474,6 +476,30 @@ export function $observed<M extends ObservedModel | null | undefined>(
     return model();
   });
 }
+
+/** Each model's fields read through `$get`, each a signal its `$set` writes (subscribed once, for the model's life). */
+const observedFields = new WeakMap<Observable, Map<string, SignalState>>();
+
+// `model.$get(field)`: the computation reading subscribes to that field, as to a signal (`account.phase` reading `session.isAuthResolved`).
+Observable.$reader = (model, field) => {
+  if (!listener) return;
+  let fields = observedFields.get(model);
+  if (!fields) {
+    fields = new Map();
+    observedFields.set(model, fields);
+  }
+  let s = fields.get(field);
+  if (!s) {
+    const state: SignalState = { value: undefined, observers: new Set() };
+    model.$subscribe([field], () => {
+      for (const o of [...state.observers]) schedule(o);
+    });
+    fields.set(field, state);
+    s = state;
+  }
+  s.observers.add(listener);
+  listener.sources.add(s);
+};
 
 /** What `$observed` reads of a model: `Observable`'s subscription (`./observable`). */
 interface ObservedModel {

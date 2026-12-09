@@ -55,7 +55,7 @@ self.$set("isLoading", false);
 }
 
 export async function FeedModel$like(self: FeedModel, post: Post): Promise<void> {
-const $t0 = $index(self.posts.findIndex(($0: Post) => $0.id === post.id));
+const $t0 = $index(self.$get("posts").findIndex(($0: Post) => $0.id === post.id));
 if (!($t0 != null)) {
 return;
 }

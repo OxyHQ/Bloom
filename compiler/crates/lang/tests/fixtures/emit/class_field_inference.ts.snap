@@ -11,6 +11,6 @@ export class Store extends Observable {
 }
 
 export function Store$describe(self: Store): string {
-return `${self.title} ${self.items.length} ${self.count}`;
+return `${self.$get("title")} ${self.$get("items").length} ${self.$get("count")}`;
 }
 

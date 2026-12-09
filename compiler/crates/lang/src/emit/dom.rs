@@ -732,6 +732,11 @@ impl Emitter<'_> {
         out
     }
 
+    /// Whether the view being emitted reads the model `local` through its observation (`model$observed()`).
+    pub(super) fn dom_observes(&self, local: LocalId) -> bool {
+        self.dom.as_ref().is_some_and(|d| d.observed.contains_key(&local))
+    }
+
     /// A name the DOM runtime exports, imported from `.bloom/dom/`.
     pub(super) fn dom_import(&mut self, name: &str) -> String {
         self.dom_imports.insert(name.to_string());
@@ -1770,8 +1775,21 @@ impl Emitter<'_> {
         for clause in clauses {
             match clause {
                 Cond::Expr(e) => {
-                    reactive |= self.dom_reactive(e);
-                    let test = self.condition(clause);
+                    let test_reactive = self.dom_reactive(e);
+                    reactive |= test_reactive;
+                    // What the test needs (`account.phase == .resolving` holds the phase in a temp) is read in the switch's own
+                    // getter when the test is reactive: a temp before the switch would be read once, and the branch never change.
+                    let (prelude, test) = self.dom_with_prelude(|this| this.condition(clause));
+                    let test = if prelude.is_empty() {
+                        test
+                    } else if test_reactive {
+                        Self::dom_thunk(prelude, test).wrap("(", ")()")
+                    } else {
+                        for line in prelude {
+                            self.push_stmt(line);
+                        }
+                        test
+                    };
                     // One clause is the test as it is (`if a`); a list's are each parenthesized.
                     tests.push(if single { test } else { test.wrap("(", ")") });
                 }

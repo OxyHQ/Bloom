@@ -8,7 +8,8 @@
  * are plain properties, read directly, and written through `$set`, which tells the views
  * that read that field to draw again. No proxies: bloomc knows at compile time which
  * fields each view reads, and subscribes it to those only (`useObserved` on the React path,
- * `$observed` on the DOM).
+ * `$observed` on the DOM). A read it cannot see from the view (a model reached through another
+ * model's member) is `$get`, which the DOM tracks where it runs.
  *
  * ```ts
  * class FeedModel extends Observable { posts: readonly Post[] = []; }
@@ -16,9 +17,21 @@
  * ```
  */
 export class Observable {
+  /** Who is told of a `$get`: the DOM runtime (`reactive.ts`), which subscribes the computation reading. None on the React path. */
+  static $reader: ((model: Observable, field: string) => void) | null = null;
+
   /** Each field's version: it goes up on every write that changes the field. */
   private $versions: Record<string, number> = {};
   private $listeners: Map<string, Set<() => void>> = new Map();
+
+  /**
+   * Reads `field` where no view's `$observed` covers it (a member of another model reading this one: `self.session.isAuthResolved`,
+   * Swift's `@Observable` tracks it): the computation around the read draws again when the field changes.
+   */
+  $get<K extends keyof this & string>(field: K): this[K] {
+    Observable.$reader?.(this, field);
+    return this[field];
+  }
 
   /** Writes `field` and notifies its readers, unless the value is the same one. */
   $set<K extends keyof this & string>(field: K, value: this[K]): void {

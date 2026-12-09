@@ -48,11 +48,11 @@ self.$set("state", "ready");
 }
 
 export function NotificationPrefsModel$binding(self: NotificationPrefsModel, key: PrefKey): readonly [Value<boolean>, (value: boolean) => void] {
-return [$own(self.enabled, PrefKey$id(key)) ?? false, (on: boolean) => NotificationPrefsModel$save(self, key, on)] as const;
+return [$own(self.$get("enabled"), PrefKey$id(key)) ?? false, (on: boolean) => NotificationPrefsModel$save(self, key, on)] as const;
 }
 
 export function NotificationPrefsModel$save(self: NotificationPrefsModel, key: PrefKey, on: boolean): void {
-self.$set("enabled", Dictionary$merging(self.enabled, { [PrefKey$id(key)]: on }));
+self.$set("enabled", Dictionary$merging(self.$get("enabled"), { [PrefKey$id(key)]: on }));
 }
 
 export function SettingsSkeleton(props: Record<string, never> = {}): Node {

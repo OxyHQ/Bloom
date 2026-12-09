@@ -65,7 +65,7 @@ const $t2 = self.lazy$summary;
 if ($t2 != null) {
 return $t2;
 }
-const lazy$value: string = `${self.items.length} items`;
+const lazy$value: string = `${self.$get("items").length} items`;
 self.lazy$summary = lazy$value;
 return lazy$value;
 }

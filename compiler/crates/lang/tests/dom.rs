@@ -743,6 +743,42 @@ fn observable_models_are_observed_for_the_fields_a_view_reads() {
     assert!(js.contains("model$observed().$set(\"filter\", \"\");"), "{js}");
 }
 
+/// A model reached through another model's member (oxy's `account.phase`, which reads `self.session.isAuthResolved`):
+/// the view's observation of `account` cannot see `session`, so the read is `$get`, which subscribes the computation
+/// it runs in (Swift's `@Observable` tracks it). A read through the view's own observation stays a plain one.
+#[test]
+fn a_model_read_through_another_models_member_is_tracked_where_it_runs() {
+    let source = "@Observable\npublic final class Session {\n  public var resolved: Bool = false\n  public init() {}\n}\n\nfinal class Backend {\n  let session = Session()\n  init() {}\n}\n\n@Observable\npublic final class Account {\n  public var pending: Bool = false\n  let backend = Backend()\n  public init() {}\n  public var session: Session { self.backend.session }\n  public var ready: Bool { self.session.resolved && !self.pending }\n}\n\npublic struct Badge: View {\n  let account: Account\n  public var body: some View {\n    VStack {\n      if account.ready {\n        Text(\"ready\")\n      }\n      Text(account.pending ? \"busy\" : \"idle\")\n    }\n  }\n}\n";
+    let root = package(
+        "observable-nested",
+        &[("Package.bloom", MANIFEST), ("Sources/Settings/Badge.bloom", source)],
+    );
+    let out = build(&root, "Sources/Settings/Badge.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("Account$session(self).$get(\"resolved\")"), "{js}");
+    assert!(js.contains("self.$get(\"pending\")"), "{js}");
+    assert!(js.contains("account$observed().pending"), "{js}");
+    assert!(!js.contains("account$observed().$get"), "{js}");
+}
+
+/// A branch's test that needs a temp (an enum with a payload compared, oxy's `account.phase == OxyAccountPhase.resolving`) reads
+/// it inside the switch's getter: a temp before the switch was read once, so the account button kept its skeleton.
+#[test]
+fn a_reactive_test_that_needs_a_temp_reads_it_in_the_switch() {
+    let source = "public enum Phase: Equatable {\n  case resolving\n  case signedIn(String)\n}\n\n@Observable\npublic final class Account {\n  public var id: String? = none\n  public init() {}\n  public var phase: Phase {\n    if let id = self.id { return .signedIn(id) }\n    return .resolving\n  }\n}\n\npublic struct Badge: View {\n  let account: Account\n  public var body: some View {\n    if account.phase == Phase.resolving {\n      Text(\"wait\")\n    } else {\n      Text(\"ready\")\n    }\n  }\n}\n";
+    let root = package(
+        "reactive-test-temp",
+        &[("Package.bloom", MANIFEST), ("Sources/Settings/Badge.bloom", source)],
+    );
+    let out = build(&root, "Sources/Settings/Badge.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    let switch = js.find("$switch(() => ((() => {").unwrap_or_else(|| panic!("the test's own getter: {js}"));
+    let phase = js.find("Account$phase(account$observed())").unwrap_or_else(|| panic!("{js}"));
+    assert!(phase > switch, "the phase is read inside the switch: {js}");
+}
+
 /// A platform API the web runs without its native module (`DocumentPicker.pick`): compiled for the
 /// DOM, the standard library's module reaches no TurboModule bridge (the DOM bundle has no React
 /// Native, and rejects one), while a React Native build keeps it; an app view calling the picker

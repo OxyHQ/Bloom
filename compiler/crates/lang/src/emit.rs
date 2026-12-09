@@ -5435,7 +5435,42 @@ impl<'a> Emitter<'a> {
         // `a?.b.c`: `b` is optional only by the chain, and JS's `?.` already stops at `a`; a
         // guarded link does not, so the next one carries the `?.`.
         let dot = if opt || self.guarded.contains(&object.id) { "?." } else { "." };
+        if res == Some(FieldRes::Field) && self.tracked_read(object, &name.name) {
+            let mut out = if dot == "." { member(read, "$get") } else { read };
+            if dot != "." {
+                out.s("?.$get");
+            }
+            out.s(&format!("({})", string_literal(&name.name)));
+            return out;
+        }
         self.field_lowered(res, read, name, dot)
+    }
+
+    /// Whether a read of `object.field` is `object.$get(field)` (a DOM build): `object` is an `@Observable` model that no
+    /// view's `$observed` reads it through (`self.session.isAuthResolved` in a member of another model), and `field` a `var`,
+    /// so the computation it runs in subscribes to the field where it runs, as Swift's `@Observable` tracks it.
+    fn tracked_read(&self, object: &Expr, field: &str) -> bool {
+        if self.options.library {
+            return false;
+        }
+        let ty = match self.expr_ty(object) {
+            Ty::Option(inner) => *inner,
+            other => other,
+        };
+        let Ty::Adt(def, _) = ty else { return false };
+        // A `let`, an `@ObservationIgnored` field and a `lazy var`'s are never `$set`.
+        let d = &self.ck.defs[def];
+        let Some(class) = d.class.as_ref().filter(|c| c.observable) else { return false };
+        if !d.fields().iter().any(|f| f.name == field)
+            || field.starts_with("lazy$")
+            || class.constants.iter().chain(&class.unobserved).any(|f| f == field)
+        {
+            return false;
+        }
+        !matches!(
+            (&object.kind, self.ck.names.get(&object.id)),
+            (ExprKind::Name(_), Some(NameRes::Local(local))) if self.dom_observes(*local)
+        )
     }
 
     /// A member read on an object already emitted as `object`, joined with `dot`.
