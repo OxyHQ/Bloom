@@ -1,7 +1,7 @@
 // MediaParts: the parts every media page draws alike (a video's watch page, an episode's, a listing's).
 //
 // A video's length on its poster (YouTube's, Mention's `VideoPreviewCard`): `m:ss`, or `h:mm:ss` from an hour, white on a dark
-// scrim, rounded `xs`. It sits over a picture, whatever the scheme, so its ink and its scrim are the picture's, never the theme's.
+// scrim 4 by 2 round it, rounded `xs`. It sits over a picture, whatever the scheme, so its ink and its scrim are the picture's, never the theme's.
 // The caller places it (a poster's `ZStack` at `.bottomTrailing`, its room from the corner the caller's padding).
 
 /// `formatDuration`: `m:ss`, or `h:mm:ss` from an hour; a negative length is 0.
@@ -28,6 +28,7 @@ public struct DurationBadge: View {
       .weight(.semibold)
       .foregroundStyle(.white)
       .padding(.horizontal, .xs)
+      .padding(.vertical, "2xs")
       .background("black/80")
       .corner(.xs)
   }
