@@ -74,8 +74,15 @@ struct Problem {
     line: u32,
     column: u32,
     code: String,
+    /// `error` or `warning`.
+    severity: &'static str,
     message: String,
+    /// The compiler's frame: the source with the caret, the help and the docs link.
     frame: String,
+    /// The fix, as a sentence (`did you mean "md"?`), or empty.
+    help: String,
+    /// The docs link, or empty.
+    docs: String,
 }
 
 fn json_string(text: &str) -> String {
@@ -99,13 +106,16 @@ fn json_string(text: &str) -> String {
 impl Problem {
     fn json(&self) -> String {
         format!(
-            "{{\"file\":{},\"line\":{},\"column\":{},\"code\":{},\"message\":{},\"frame\":{}}}",
+            "{{\"file\":{},\"line\":{},\"column\":{},\"code\":{},\"severity\":\"{}\",\"message\":{},\"frame\":{},\"help\":{},\"docs\":{}}}",
             json_string(&self.file),
             self.line,
             self.column,
             json_string(&self.code),
+            self.severity,
             json_string(&self.message),
-            json_string(&self.frame)
+            json_string(&self.frame),
+            json_string(&self.help),
+            json_string(&self.docs)
         )
     }
 
@@ -115,8 +125,29 @@ impl Problem {
             line: 0,
             column: 0,
             code: "dev".into(),
+            severity: "error",
             message: message.into(),
             frame: String::new(),
+            help: String::new(),
+            docs: String::new(),
+        }
+    }
+
+    /// A compiler diagnostic of `file` (shown relative to the mirror).
+    fn of(d: &bloom_lang::Diagnostic, file: String) -> Problem {
+        Problem {
+            file,
+            line: d.line,
+            column: d.column,
+            code: d.code.to_string(),
+            severity: match d.severity {
+                bloom_lang::Severity::Error => "error",
+                bloom_lang::Severity::Warning => "warning",
+            },
+            message: d.message.clone(),
+            frame: d.rendered.clone(),
+            help: d.help.clone().unwrap_or_default(),
+            docs: d.docs.clone().unwrap_or_default(),
         }
     }
 }
@@ -151,6 +182,8 @@ struct Module {
     deps: BTreeSet<String>,
     /// The modules its compile read, types included: what a change of its interface recompiles.
     compile_deps: BTreeSet<String>,
+    /// What its compile warned of (a `.bloom` module's).
+    warnings: Vec<Problem>,
     /// The revision this module (or one it imports) last changed at.
     ver: u64,
 }
@@ -329,24 +362,16 @@ impl Env {
                 let source = std::fs::read_to_string(&file)
                     .map_err(|e| vec![Problem::plain(&shown, format!("{}: {e}", file.display()))])?;
                 let output = bloom_lang::compile(&source, &file.to_string_lossy(), &self.compile);
+                let shown_file =
+                    file.strip_prefix(&self.base).unwrap_or(&file).to_string_lossy().into_owned();
                 if !output.diagnostics.is_empty() {
                     return Err(output
                         .diagnostics
                         .iter()
-                        .map(|d| Problem {
-                            file: file
-                                .strip_prefix(&self.base)
-                                .unwrap_or(&file)
-                                .to_string_lossy()
-                                .into_owned(),
-                            line: d.line,
-                            column: d.column,
-                            code: d.code.to_string(),
-                            message: d.message.clone(),
-                            frame: d.rendered.clone(),
-                        })
+                        .map(|d| Problem::of(d, shown_file.clone()))
                         .collect());
                 }
+                let warnings = output.warnings.iter().map(|d| Problem::of(d, shown_file.clone())).collect();
                 let (js, deps) = self.strip(id, &output.code).map_err(|e| vec![Problem::plain(&shown, e)])?;
                 let compile_deps = output
                     .dependencies
@@ -362,7 +387,16 @@ impl Env {
                         (rel.ends_with(".bloom") && !bloom_lang::package::is_manifest(&rel)).then_some(rel)
                     })
                     .collect();
-                Ok(Module { kind: Kind::Bloom, file: Some(file), source, js, deps, compile_deps, ver: 0 })
+                Ok(Module {
+                    kind: Kind::Bloom,
+                    file: Some(file),
+                    source,
+                    js,
+                    deps,
+                    compile_deps,
+                    warnings,
+                    ver: 0,
+                })
             }
             Kind::Source => {
                 let source = std::fs::read_to_string(&file)
@@ -375,6 +409,7 @@ impl Env {
                     js,
                     deps,
                     compile_deps: BTreeSet::new(),
+                    warnings: Vec::new(),
                     ver: 0,
                 })
             }
@@ -388,6 +423,7 @@ impl Env {
                     js: format!("export default {};\n", text.trim()),
                     deps: BTreeSet::new(),
                     compile_deps: BTreeSet::new(),
+                    warnings: Vec::new(),
                     ver: 0,
                 })
             }
@@ -408,6 +444,7 @@ impl Env {
             js,
             deps,
             compile_deps: BTreeSet::new(),
+            warnings: Vec::new(),
             ver: 0,
         })
     }
@@ -427,6 +464,8 @@ fn fixed_sources() -> Vec<(String, String)> {
         ("client.ts", include_str!("dom/dev/client.ts")),
         ("inspector.ts", include_str!("dom/dev/inspector.ts")),
         ("info.ts", include_str!("dom/dev/info.ts")),
+        ("logbox.ts", include_str!("dom/dev/logbox.ts")),
+        ("keys.ts", include_str!("dom/dev/keys.ts")),
         ("place.ts", include_str!("dom/dev/place.ts")),
         ("preview.ts", include_str!("dom/dev/preview.ts")),
         ("null.js", "export default null;\n"),
@@ -544,6 +583,17 @@ impl Site {
             .chain(failed)
             .chain(self.page_files.iter().cloned())
             .collect()
+    }
+
+    /// The app's `.bloom` modules the page runs (the problems panel's build line).
+    fn files(&self) -> usize {
+        self.modules.values().filter(|m| m.kind == Kind::Bloom).count()
+    }
+
+    /// What the compiles of the modules the page runs warned of, as JSON.
+    fn warnings_json(&self) -> String {
+        let warnings: Vec<Problem> = self.modules.values().flat_map(|m| m.warnings.iter().cloned()).collect();
+        problems_json(&warnings)
     }
 
     fn restamp(&mut self) {
@@ -855,6 +905,95 @@ impl Module {
     }
 }
 
+// ---- a stack's lines, at their source --------------------------------------------------------
+
+/// The `[to line, to column, from line, from column]` whose `to` is the nearest at or before
+/// (`line`, `column`) on the same line: its `from`. A line with none is code the compiler wrote on
+/// its own (a helper such as `$unwrap`), which no source line wrote.
+fn nearest(points: &[[u32; 4]], line: u32, column: u32) -> Option<(u32, u32)> {
+    let at = points.partition_point(|p| (p[0], p[1]) <= (line, column));
+    let point = points.get(at.checked_sub(1)?).filter(|p| p[0] == line)?;
+    Some((point[2], point[3]))
+}
+
+/// What a module needs to be read back: its kind, its file and its source as compiled.
+struct Origin {
+    kind: Kind,
+    id: String,
+    file: PathBuf,
+    shown: String,
+    source: String,
+}
+
+/// Where 1-based `line`:`column` of the JavaScript the page runs for a module was written, as
+/// `{"file","line","column","frame"}`: the `.bloom` line (through the compiler's map and the type
+/// strip's), or a TypeScript file's. The module is compiled again here, never on the save's path.
+fn original(origin: &Origin, compile: &bloom_lang::Options, line: u32, column: u32) -> Option<String> {
+    let (js_line, js_column) = (line.checked_sub(1)?, column.saturating_sub(1));
+    let (text, src_line, src_column) = match origin.kind {
+        Kind::Bloom => {
+            let output = bloom_lang::compile(&origin.source, &origin.file.to_string_lossy(), compile);
+            let map = oxc_sourcemap::SourceMap::from_json_string(output.map.as_deref()?).ok()?;
+            let (_, to_ts) =
+                bloom_language_compiler::strip_types_positions(&output.code, &origin.id, &mut |_| None)
+                    .ok()?;
+            let (ts_line, ts_column) = nearest(&to_ts, js_line, js_column)?;
+            let to_bloom: Vec<[u32; 4]> = map
+                .get_tokens()
+                .filter(|t| t.get_source_id().is_some())
+                .map(|t| [t.get_dst_line(), t.get_dst_col(), t.get_src_line(), t.get_src_col()])
+                .collect();
+            let (l, c) = nearest(&to_bloom, ts_line, ts_column)?;
+            (origin.source.clone(), l, c)
+        }
+        Kind::Source => {
+            let text = std::fs::read_to_string(&origin.file).ok()?;
+            let (_, to_ts) =
+                bloom_language_compiler::strip_types_positions(&text, &origin.id, &mut |_| None).ok()?;
+            let (l, c) = nearest(&to_ts, js_line, js_column)?;
+            (text, l, c)
+        }
+        Kind::Json | Kind::Virtual => return None,
+    };
+    let at = crate::text::offset(&text, src_line, src_column) as usize;
+    let start = text[..at].rfind('\n').map_or(0, |i| i + 1);
+    let column = text[start..at].chars().count() as u32 + 1;
+    let line = src_line + 1;
+    Some(format!(
+        "{{\"file\":{},\"line\":{line},\"column\":{column},\"frame\":{}}}",
+        json_string(&origin.shown),
+        json_string(&code_frame(&text, line, column))
+    ))
+}
+
+/// The line `line` with the one before and after it, and a caret under `column` (both 1-based).
+fn code_frame(text: &str, line: u32, column: u32) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    let first = line.saturating_sub(2).max(1);
+    let last = (line + 1).min(lines.len() as u32);
+    let gutter = last.to_string().len();
+    let mut out = String::new();
+    for number in first..=last {
+        let Some(code) = lines.get(number as usize - 1) else { break };
+        let mark = if number == line { '>' } else { ' ' };
+        out.push_str(&format!("{mark} {number:>gutter$} | {code}\n"));
+        if number == line {
+            let indent: String =
+                code.chars().take(column as usize - 1).map(|c| if c == '\t' { '\t' } else { ' ' }).collect();
+            out.push_str(&format!("  {:>gutter$} | {indent}^\n", ""));
+        }
+    }
+    out.trim_end().to_string()
+}
+
+/// A query's `name=value`, decoded.
+fn query_value(query: &str, name: &str) -> Option<String> {
+    query.split('&').find_map(|pair| {
+        let (key, value) = pair.split_once('=')?;
+        (key == name).then(|| percent_decode(&value.replace('+', " ")))
+    })
+}
+
 // ---- the live channel -------------------------------------------------------------------------
 
 #[derive(Default)]
@@ -932,6 +1071,7 @@ fn on_save(shared: &Shared, changed: BTreeSet<PathBuf>) {
                     module.ver = next.rev;
                 }
                 let problems = next.problems.clone();
+                let warnings = next.warnings_json();
                 *site = next;
                 drop(site);
                 if problems.is_empty() {
@@ -941,8 +1081,9 @@ fn on_save(shared: &Shared, changed: BTreeSet<PathBuf>) {
                     ));
                 } else {
                     shared.hub.publish(format!(
-                        "{{\"type\":\"error\",\"rev\":0,\"problems\":{}}}",
-                        problems_json(&problems)
+                        "{{\"type\":\"error\",\"rev\":0,\"problems\":{},\"warnings\":{warnings},\"files\":{}}}",
+                        problems_json(&problems),
+                        shared.site.read().expect("the site").files()
                     ));
                 }
                 eprintln!("bloom dev: the package changed, rebuilt in {} ms", started.elapsed().as_millis());
@@ -975,8 +1116,10 @@ fn on_save(shared: &Shared, changed: BTreeSet<PathBuf>) {
                 eprintln!("{}", if problem.frame.is_empty() { &problem.message } else { &problem.frame });
             }
             shared.hub.publish(format!(
-                "{{\"type\":\"error\",\"rev\":{rev},\"problems\":{}}}",
-                problems_json(&site.problems)
+                "{{\"type\":\"error\",\"rev\":{rev},\"problems\":{},\"warnings\":{},\"files\":{}}}",
+                problems_json(&site.problems),
+                site.warnings_json(),
+                site.files()
             ));
         }
         Outcome::Reload(reason) => {
@@ -991,8 +1134,10 @@ fn on_save(shared: &Shared, changed: BTreeSet<PathBuf>) {
                 modules.iter().map(|id| json_string(&url_of(shared, &site, id))).collect();
             eprintln!("bloom dev: {} module(s) to update, compiled in {ms} ms", modules.len());
             shared.hub.publish(format!(
-                "{{\"type\":\"update\",\"rev\":{rev},\"ms\":{ms},\"modules\":[{}]}}",
-                urls.join(",")
+                "{{\"type\":\"update\",\"rev\":{rev},\"ms\":{ms},\"modules\":[{}],\"warnings\":{},\"files\":{}}}",
+                urls.join(","),
+                site.warnings_json(),
+                site.files()
             ));
         }
     }
@@ -1202,6 +1347,41 @@ fn handle(shared: &Shared, mut stream: TcpStream) {
             // The page's error (`dom/dev/client.ts`), printed where the compile problems are.
             eprintln!("bloom dev: page {}", percent_decode(&request.query));
             respond(&mut stream, "204 No Content", "text/plain", "no-store", b"", head_only)
+        } else if path == "/@dev/origin" {
+            // A stack line of the page's (`/@m/<id>`, line, column), at its source (`dom/dev/logbox.ts`).
+            let found = {
+                let site = shared.site.read().expect("the site");
+                let id = query_value(&request.query, "m").unwrap_or_default();
+                site.modules.get(&id).and_then(|m| {
+                    let file = m.file.clone()?;
+                    let shown =
+                        file.strip_prefix(&site.env.base).unwrap_or(&file).to_string_lossy().into_owned();
+                    Some((
+                        Origin { kind: m.kind, id: id.clone(), file, shown, source: m.source.clone() },
+                        site.env.compile.clone(),
+                    ))
+                })
+            };
+            let line = query_value(&request.query, "l").and_then(|v| v.parse().ok()).unwrap_or(0);
+            let column = query_value(&request.query, "c").and_then(|v| v.parse().ok()).unwrap_or(0);
+            // A compile recurses deep: on a thread with the save's stack.
+            let body = found.and_then(|(origin, compile)| {
+                std::thread::Builder::new()
+                    .stack_size(COMPILE_STACK)
+                    .spawn(move || original(&origin, &compile, line, column))
+                    .ok()?
+                    .join()
+                    .ok()
+                    .flatten()
+            });
+            match body {
+                Some(body) => {
+                    respond(&mut stream, "200 OK", "application/json", "no-store", body.as_bytes(), head_only)
+                }
+                None => {
+                    respond(&mut stream, "404 Not Found", "text/plain", "no-store", b"Not found", head_only)
+                }
+            }
         } else if path == "/@dev/info" {
             let site = shared.site.read().expect("the site");
             let body = format!(
@@ -1281,10 +1461,12 @@ fn events(shared: &Shared, stream: &mut TcpStream) {
     let hello = {
         let site = shared.site.read().expect("the site");
         format!(
-            "{{\"type\":\"hello\",\"session\":{},\"rev\":{},\"problems\":{}}}",
+            "{{\"type\":\"hello\",\"session\":{},\"rev\":{},\"problems\":{},\"warnings\":{},\"files\":{}}}",
             json_string(&shared.session),
             site.rev,
-            problems_json(&site.problems)
+            problems_json(&site.problems),
+            site.warnings_json(),
+            site.files()
         )
     };
     if write!(stream, "data: {hello}\n\n").and_then(|()| stream.flush()).is_err() {
@@ -1370,7 +1552,10 @@ pub fn serve(package: &Package, options: DevOptions) -> Result<bool, String> {
         .spawn(move || watch(watcher))
         .map_err(|e| format!("the watcher: {e}"))?;
     println!(
-        "bloom dev: the page is at http://localhost:{port}/  (Alt+Shift+I: inspector, Alt+click: open the source)"
+        "bloom dev: the page is at http://localhost:{port}/  ({}: inspector, {}: open the source, {}: problems)",
+        crate::text::keys("Alt+Shift+I"),
+        crate::text::keys("Alt+click"),
+        crate::text::keys("Alt+Shift+E"),
     );
     for stream in listener.incoming() {
         let Ok(stream) = stream else { continue };
@@ -1460,18 +1645,56 @@ mod tests {
     }
 
     #[test]
+    fn a_line_of_the_javascript_is_read_back_to_its_bloom_line() {
+        let source = "import Bloom\n\npublic struct App: View {\n  @State private var count = 0\n\n  public var body: some View {\n    VStack {\n      Text(\"Marker\")\n      Text(\"\\(count)\")\n    }\n  }\n}\n";
+        let options = bloom_lang::Options::default();
+        let output = bloom_lang::compile(source, "Sources/A/App.bloom", &options);
+        assert!(output.diagnostics.is_empty(), "{:?}", output.diagnostics);
+        let js = bloom_language_compiler::strip_types_mapping(&output.code, "a", &mut |_| None).unwrap();
+        let (index, text) = js.lines().enumerate().find(|(_, l)| l.contains("\"Marker\"")).expect("the text");
+        let column = text.find("\"Marker\"").unwrap() as u32 + 1;
+        let origin = Origin {
+            kind: Kind::Bloom,
+            id: "Sources/A/App.bloom".into(),
+            file: PathBuf::from("Sources/A/App.bloom"),
+            shown: "Sources/A/App.bloom".into(),
+            source: source.into(),
+        };
+        let found = original(&origin, &options, index as u32 + 1, column).expect("a source line");
+        assert!(found.starts_with("{\"file\":\"Sources/A/App.bloom\",\"line\":8,"), "{found}");
+        assert!(found.contains("> 8 |       Text(\\\"Marker\\\")"), "{found}");
+        // A line the module does not have, or one the compiler wrote on its own (a helper), is no line of the source.
+        assert!(original(&origin, &options, 100_000, 1).is_none());
+        assert!(original(&origin, &options, 0, 0).is_none());
+        let helper = js.lines().position(|l| l.contains("function $")).map(|i| i as u32 + 1);
+        if let Some(helper) = helper {
+            assert!(original(&origin, &options, helper, 1).is_none(), "line {helper} of\n{js}");
+        }
+    }
+
+    #[test]
+    fn a_code_frame_marks_its_column() {
+        assert_eq!(code_frame("a\nbcd\ne", 2, 3), "  1 | a\n> 2 | bcd\n    |   ^\n  3 | e");
+        assert_eq!(query_value("m=a%2Fb.bloom&l=3", "m").as_deref(), Some("a/b.bloom"));
+        assert_eq!(query_value("m=a&l=3", "l").as_deref(), Some("3"));
+    }
+
+    #[test]
     fn a_problem_is_json() {
         let p = Problem {
             file: "a\"b".into(),
             line: 1,
             column: 2,
             code: "B1".into(),
+            severity: "warning",
             message: "m\n".into(),
             frame: String::new(),
+            help: "h".into(),
+            docs: String::new(),
         };
         assert_eq!(
             p.json(),
-            "{\"file\":\"a\\\"b\",\"line\":1,\"column\":2,\"code\":\"B1\",\"message\":\"m\\n\",\"frame\":\"\"}"
+            "{\"file\":\"a\\\"b\",\"line\":1,\"column\":2,\"code\":\"B1\",\"severity\":\"warning\",\"message\":\"m\\n\",\"frame\":\"\",\"help\":\"h\",\"docs\":\"\"}"
         );
     }
 }

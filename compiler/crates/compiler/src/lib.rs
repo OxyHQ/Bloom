@@ -38,7 +38,7 @@ mod module;
 pub mod rules;
 /// TypeScript to JavaScript by erasing its types (`bloomc build --lib`).
 pub mod strip;
-pub use strip::{strip_types, strip_types_mapping};
+pub use strip::{strip_types, strip_types_mapping, strip_types_positions};
 /// The names chains are checked against, generated from `spec/language.json`:
 /// public so the `.bloom` compiler checks its modifiers and tokens against the
 /// same tables instead of a copy.

@@ -136,6 +136,8 @@ export function ErrorBoundary(build: () => readonly Child[]): BloomElement {
     // The content is gone already: another computation of it failing is the same failure.
     if (failure !== undefined || gone) return;
     failure = asError(error);
+    // `bloom dev web` lists it with the page's problems (`dom/dev/client.ts`); a production page sets no hook.
+    (globalThis as { __bloomDevReport?: (error: Error) => void }).__bloomDevReport?.(failure);
     clear();
     if (ready) present();
   };

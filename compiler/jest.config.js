@@ -33,5 +33,7 @@ module.exports = {
   moduleNameMapper: {
     // The DOM runtime's modules a compiled module imports, from source.
     '^@oxy.so/bloom-language/dom$': path.join(__dirname, '../runtime/web/src/index.ts'),
+    // The dev page's tools import each other as the browser loads them (`./keys.js`): their `.ts`.
+    '^\\./(keys|info|logbox)\\.js$': path.join(__dirname, 'crates/bloomc/src/dom/dev/$1.ts'),
   },
 };

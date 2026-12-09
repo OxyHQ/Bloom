@@ -1,24 +1,30 @@
-// The dev page's live channel (`bloom dev web`): the server's events, the error overlay and what
-// the person is doing across a reload. Loaded before the app, by the page.
+// The dev page's live channel (`bloom dev web`): the server's events, the problems (`logbox.ts`) and
+// what the person is doing across a reload. Loaded before the app, by the page.
 
 import { applyUpdate } from '@oxy.so/bloom-language/dom/dev';
 import { openInEditor } from './info.js';
+import { createLogBox, type Entry, type Problem, type Source, type StackLine } from './logbox.js';
 import { capture, type Place, reinstate } from './place.js';
 
-interface Problem {
-  file: string;
-  line: number;
-  column: number;
-  code: string;
-  message: string;
-  frame: string;
-}
-
 type Message =
-  | { type: 'hello'; session: string; rev: number; problems: Problem[] }
-  | { type: 'update'; rev: number; modules: string[]; ms: number }
+  | {
+      type: 'hello';
+      session: string;
+      rev: number;
+      problems: Problem[];
+      warnings?: Problem[];
+      files?: number;
+    }
+  | {
+      type: 'update';
+      rev: number;
+      modules: string[];
+      ms: number;
+      warnings?: Problem[];
+      files?: number;
+    }
   | { type: 'reload'; rev: number; reason: string }
-  | { type: 'error'; rev: number; problems: Problem[] };
+  | { type: 'error'; rev: number; problems: Problem[]; warnings?: Problem[]; files?: number };
 
 const KEY = 'bloom-dev:kept';
 
@@ -73,107 +79,70 @@ function reload(reason: string): void {
   location.reload();
 }
 
-// ---- the error overlay ---------------------------------------------------------------------------
+// ---- the problems: a pill in a corner, a list on demand (`logbox.ts`) ----------------------------
 
-let overlay: HTMLElement | null = null;
-
-const style = (e: HTMLElement, css: Record<string, string>) => Object.assign(e.style, css);
-
-function showProblems(heading: string, problems: Problem[]): void {
-  hideProblems();
-  const box = document.createElement('div');
-  box.id = 'bloom-dev-overlay';
-  box.setAttribute('role', 'alertdialog');
-  style(box, {
-    position: 'fixed',
-    inset: '0',
-    zIndex: '2147483647',
-    overflow: 'auto',
-    background: 'rgba(20, 8, 10, 0.94)',
-    color: '#ffe9e9',
-    font: '14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace',
-    padding: '32px max(16px, calc((100vw - 880px) / 2))',
-  });
-  const title = document.createElement('div');
-  title.textContent = heading;
-  style(title, { font: '600 20px system-ui, sans-serif', color: '#ff8a8a', marginBottom: '4px' });
-  const note = document.createElement('div');
-  note.textContent =
-    'The page keeps its last good build. Fix the error and save: this closes by itself.';
-  style(note, { font: '14px system-ui, sans-serif', opacity: '0.75', marginBottom: '20px' });
-  box.append(title, note);
-  for (const p of problems) {
-    const block = document.createElement('div');
-    style(block, { marginBottom: '20px' });
-    const where = document.createElement('a');
-    const origin = `${p.file}:${p.line}:${p.column}`;
-    where.textContent = `${origin}  ${p.code}`;
-    where.href = '#';
-    style(where, {
-      color: '#ffd37a',
-      textDecoration: 'underline',
-      cursor: 'pointer',
-      display: 'block',
-    });
-    where.addEventListener('click', (event) => {
-      event.preventDefault();
-      void openInEditor(origin);
-    });
-    const message = document.createElement('div');
-    message.textContent = p.message;
-    style(message, { fontWeight: '600', margin: '2px 0 6px' });
-    const frame = document.createElement('pre');
-    frame.textContent = p.frame;
-    style(frame, { margin: '0', whiteSpace: 'pre-wrap', color: '#ffc4c4', opacity: '0.9' });
-    block.append(where, message, frame);
-    box.append(block);
-  }
-  document.body.append(box);
-  overlay = box;
+/** A line of the page's stack at its source, as the server reads it back (`/@dev/origin`). */
+async function resolve(line: StackLine): Promise<Source | null> {
+  if (!line.module) return null;
+  const query = `m=${encodeURIComponent(line.module)}&l=${line.line}&c=${line.column}`;
+  const response = await fetch(`/@dev/origin?${query}`);
+  return response.ok ? ((await response.json()) as Source) : null;
 }
 
-function hideProblems(): void {
-  overlay?.remove();
-  overlay = null;
-}
+// The page's errors go to the terminal too, as Metro's do: one line each plus its stack
+// (`/@dev/log`, which the server prints); the same one again only at 10, 100, 1000… repeats.
+const toTerminal = (entry: Entry) => {
+  const count = entry.count > 1 ? ` (×${entry.count})` : '';
+  const stack = entry.stack.map(
+    (l) => `    at ${l.name ? `${l.name} ` : ''}(${l.url}:${l.line}:${l.column})`,
+  );
+  const text = [`${entry.title}${count}: ${entry.message}`, ...stack].join('\n');
+  void fetch(`/@dev/log?${encodeURIComponent(text.slice(0, 4000))}`).catch(() => {});
+};
 
-// ---- a line of status ----------------------------------------------------------------------------
+const box = createLogBox({
+  openInEditor,
+  resolve,
+  copy: async (text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const area = document.createElement('textarea');
+      area.value = text;
+      document.body.append(area);
+      area.select();
+      document.execCommand('copy');
+      area.remove();
+    }
+  },
+  onNew: (entry) => {
+    // A log stays in the browser's console; the terminal hears the problems.
+    if (entry.kind !== 'compile' && entry.level !== 'info') toTerminal(entry);
+  },
+  reload: () => reload('the problems panel asked'),
+});
 
-let toast: HTMLElement | null = null;
-let toastTimer: ReturnType<typeof setTimeout> | undefined;
+/** Whether the app drew anything: not when its first module failed (the boot guard's line is not the app). */
+const appRuns = (): boolean => {
+  const base = rootElement();
+  const first = base?.firstElementChild;
+  return !!first && !(first.tagName === 'P' && first.getAttribute('role') === 'alert');
+};
 
-function say(text: string): void {
-  if (!document.body) return;
-  if (!toast) {
-    toast = document.createElement('div');
-    toast.id = 'bloom-dev-status';
-    toast.setAttribute('role', 'status');
-    style(toast, {
-      position: 'fixed',
-      right: '12px',
-      bottom: '12px',
-      zIndex: '2147483645',
-      padding: '4px 10px',
-      borderRadius: '999px',
-      background: 'rgba(24, 24, 27, 0.86)',
-      color: '#fff',
-      font: '12px system-ui, sans-serif',
-      pointerEvents: 'none',
-      transition: 'opacity 200ms',
-    });
-    document.body.append(toast);
-  }
-  toast.textContent = text;
-  toast.style.opacity = '1';
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    if (toast) toast.style.opacity = '0';
-  }, 1800);
+/** When the app could not start at all, the list opens by itself: there is nothing else to see. */
+function openWhenBroken(): void {
+  const check = () => {
+    if (!appRuns() && box.entries().some((e) => e.level === 'error')) box.expand();
+  };
+  if (document.readyState === 'complete') setTimeout(check, 150);
+  else addEventListener('load', () => setTimeout(check, 150), { once: true });
 }
 
 // ---- the live channel ----------------------------------------------------------------------------
 
 let session: string | null = null;
+/** The dev server restarted while the build fails: the page keeps what it runs until a build compiles. */
+let stale = false;
 let queue: Promise<void> = Promise.resolve();
 
 async function update(message: Extract<Message, { type: 'update' }>): Promise<void> {
@@ -185,9 +154,18 @@ async function update(message: Extract<Message, { type: 'update' }>): Promise<vo
       reload(applied.reason);
       return;
     }
-    hideProblems();
+    // The save compiled and is applied: what the old code said goes with it.
+    box.setCompile([], message.warnings ?? []);
+    box.clearPage();
     const ms = Math.round(performance.now() - started);
-    say(
+    box.setBuild({
+      label: 'Updated',
+      time: Date.now(),
+      files: message.files,
+      ms: message.ms + ms,
+      errors: 0,
+    });
+    box.say(
       `Updated ${applied.rebuilt} view${applied.rebuilt === 1 ? '' : 's'} · ${message.ms + ms} ms`,
     );
     console.info(
@@ -195,18 +173,8 @@ async function update(message: Extract<Message, { type: 'update' }>): Promise<vo
     );
     document.documentElement.dataset.bloomRev = String(message.rev);
   } catch (error) {
-    const text = error instanceof Error ? error.message : String(error);
-    console.error('[bloom] the update could not be applied', error);
-    showProblems('The update could not be applied', [
-      {
-        file: '(page)',
-        line: 0,
-        column: 0,
-        code: 'runtime',
-        message: text,
-        frame: error instanceof Error ? (error.stack ?? '') : '',
-      },
-    ]);
+    consoleError('[bloom] the update could not be applied', error);
+    box.report('update', 'error', error, 'The update could not be applied');
   }
 }
 
@@ -214,41 +182,73 @@ function handle(message: Message): void {
   switch (message.type) {
     case 'hello':
       if (session !== null && session !== message.session) {
-        reload('the dev server restarted');
-        return;
+        if (message.problems.length === 0) {
+          reload('the dev server restarted');
+          return;
+        }
+        // A restart whose build fails: the page keeps running its last good build, under the problems.
+        stale = true;
       }
       session = message.session;
-      if (message.problems.length) showProblems('Bloom: compile errors', message.problems);
-      else hideProblems();
+      box.setCompile(message.problems, message.warnings ?? []);
+      box.setBuild({
+        label: message.problems.length ? 'Build failed' : 'Built',
+        time: Date.now(),
+        files: message.files,
+        errors: message.problems.length,
+      });
+      if (message.problems.length) openWhenBroken();
       return;
     case 'update':
+      if (stale) {
+        queue = queue.then(() => reload('the dev server restarted'));
+        return;
+      }
       queue = queue.then(() => update(message));
       return;
     case 'reload':
       queue = queue.then(() => reload(message.reason));
       return;
     case 'error':
-      showProblems('Bloom: compile errors', message.problems);
+      box.setCompile(message.problems, message.warnings ?? []);
+      box.setBuild({
+        label: 'Build failed',
+        time: Date.now(),
+        files: message.files,
+        errors: message.problems.length,
+      });
+      openWhenBroken();
       return;
   }
 }
 
-// The page's errors go to the terminal too, as Metro's do: an uncaught exception, an unhandled rejection, a `console.error`; one line
-// each plus its stack (`/@dev/log`, which the server prints).
-const toTerminal = (kind: string, value: unknown) => {
-  const text = value instanceof Error ? `${value.message}\n${value.stack ?? ''}` : String(value);
-  void fetch(`/@dev/log?${encodeURIComponent(`${kind}: ${text}`.slice(0, 4000))}`).catch(() => {});
-};
-addEventListener('error', (event) => toTerminal('error', event.error ?? event.message));
-addEventListener('unhandledrejection', (event) => toTerminal('unhandled rejection', event.reason));
+addEventListener('error', (event) => {
+  box.report('runtime', 'error', event.error ?? event.message);
+  openWhenBroken();
+});
+addEventListener('unhandledrejection', (event) => box.report('rejection', 'error', event.reason));
 const consoleError = console.error.bind(console);
+const consoleWarn = console.warn.bind(console);
 console.error = (...args: unknown[]) => {
   consoleError(...args);
-  toTerminal(
-    'console.error',
-    args.map((a) => (a instanceof Error ? (a.stack ?? a.message) : String(a))).join(' '),
-  );
+  box.report('console', 'error', args);
 };
+console.warn = (...args: unknown[]) => {
+  consoleWarn(...args);
+  box.report('console', 'warning', args);
+};
+// The page's logs, under Logs (the dev tools' own `[bloom]` lines are not the app's).
+for (const name of ['log', 'info', 'debug'] as const) {
+  const original = console[name].bind(console);
+  console[name] = (...args: unknown[]) => {
+    original(...args);
+    if (typeof args[0] === 'string' && args[0].startsWith('[bloom]')) return;
+    box.report('console', 'info', args, `console.${name}`);
+  };
+}
+// What an `ErrorBoundary` caught: the app goes on, its fallback drawn (`error-boundary.ts`).
+(globalThis as { __bloomDevReport?: (error: unknown) => void }).__bloomDevReport = (error) =>
+  box.report('boundary', 'error', error);
 
 restorePlace();
 const source = new EventSource('/@dev/events');

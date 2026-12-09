@@ -29,6 +29,19 @@ pub fn strip_types_mapping(
     print(source, filename, SourceType::ts(), true, map)
 }
 
+/// [`strip_types_mapping`] with where each piece of the JavaScript came from: `[js line, js column,
+/// ts line, ts column]` (0-based, UTF-16 columns, as source maps count), in the JavaScript's order.
+/// `bloom dev web` reads a thrown error's stack back to the source with it.
+pub fn strip_types_positions(
+    source: &str,
+    filename: &str,
+    map: &mut dyn FnMut(&str) -> Option<String>,
+) -> Result<(String, Vec<[u32; 4]>), String> {
+    let mut positions = Vec::new();
+    let code = print_with(source, filename, SourceType::ts(), true, map, Some(&mut positions))?;
+    Ok((code, positions))
+}
+
 /// TypeScript with its module specifiers mapped, its types kept (`bloomc build --lib --emit ts`).
 pub fn rewrite_typescript(
     source: &str,
@@ -54,6 +67,17 @@ fn print(
     erase: bool,
     map: &mut dyn FnMut(&str) -> Option<String>,
 ) -> Result<String, String> {
+    print_with(source, filename, source_type, erase, map, None)
+}
+
+fn print_with(
+    source: &str,
+    filename: &str,
+    source_type: SourceType,
+    erase: bool,
+    map: &mut dyn FnMut(&str) -> Option<String>,
+    positions: Option<&mut Vec<[u32; 4]>>,
+) -> Result<String, String> {
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, source, source_type).parse();
     if let Some(error) = parsed.diagnostics.errors().next() {
@@ -69,7 +93,23 @@ fn print(
     }
     let mut specifiers = Specifiers { allocator: &allocator, map };
     specifiers.visit_program(&mut program);
-    Ok(Codegen::new().with_options(CodegenOptions::default()).build(&program).code)
+    let Some(positions) = positions else {
+        return Ok(Codegen::new().with_options(CodegenOptions::default()).build(&program).code);
+    };
+    let options = CodegenOptions {
+        source_map_path: Some(std::path::PathBuf::from(filename)),
+        ..CodegenOptions::default()
+    };
+    let printed = Codegen::new().with_options(options).build(&program);
+    if let Some(source_map) = &printed.map {
+        positions.extend(
+            source_map
+                .get_tokens()
+                .filter(|t| t.get_source_id().is_some())
+                .map(|t| [t.get_dst_line(), t.get_dst_col(), t.get_src_line(), t.get_src_col()]),
+        );
+    }
+    Ok(printed.code)
 }
 
 /// Replaces each module specifier by what its map gives.

@@ -1,6 +1,48 @@
 //! Positions in a text as editors, `tsc` and source maps count them: 0-based
 //! lines and UTF-16 columns, to and from byte offsets.
 
+/// A shortcut as the host system writes it (`dom/dev/keys.ts` does the same in the page):
+/// `⌥⇧I` and `⌥-click` on a Mac, `Alt+Shift+I` and `Alt+click` elsewhere; `Mod` is ⌘ or Ctrl.
+pub fn keys(combo: &str) -> String {
+    keys_for(combo, cfg!(target_os = "macos"))
+}
+
+pub fn keys_for(combo: &str, mac: bool) -> String {
+    let mut parts: Vec<&str> = combo.split('+').collect();
+    let action = match parts.last() {
+        Some(last) if last.len() > 1 && last.chars().all(|c| c.is_ascii_lowercase()) => parts.pop(),
+        _ => None,
+    };
+    if mac {
+        let held: String = parts
+            .iter()
+            .map(|p| match *p {
+                "Alt" | "Option" => "⌥",
+                "Shift" => "⇧",
+                "Ctrl" | "Control" => "⌃",
+                "Mod" | "Cmd" | "Meta" => "⌘",
+                "Enter" => "↩",
+                other => other,
+            })
+            .collect();
+        return match action {
+            Some(a) => format!("{held}-{a}"),
+            None => held,
+        };
+    }
+    let mut held: Vec<&str> = parts
+        .iter()
+        .map(|p| match *p {
+            "Option" => "Alt",
+            "Control" | "Mod" | "Cmd" => "Ctrl",
+            "Meta" => "Win",
+            other => other,
+        })
+        .collect();
+    held.extend(action);
+    held.join("+")
+}
+
 /// The 0-based line and UTF-16 column of a byte offset.
 pub fn position(text: &str, offset: u32) -> (u32, u32) {
     let offset = (offset as usize).min(text.len());
@@ -273,6 +315,16 @@ pub fn declaration_header(text: &str, name_at: u32) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_shortcut_is_written_as_its_system_writes_it() {
+        assert_eq!(keys_for("Alt+Shift+I", true), "⌥⇧I");
+        assert_eq!(keys_for("Alt+click", true), "⌥-click");
+        assert_eq!(keys_for("Mod+K", true), "⌘K");
+        assert_eq!(keys_for("Alt+Shift+I", false), "Alt+Shift+I");
+        assert_eq!(keys_for("Alt+click", false), "Alt+click");
+        assert_eq!(keys_for("Mod+K", false), "Ctrl+K");
+    }
 
     #[test]
     fn positions_count_utf16_units() {

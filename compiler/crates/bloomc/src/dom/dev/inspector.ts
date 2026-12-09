@@ -11,6 +11,7 @@
 
 import { type Inspected, instanceOf, viewTree } from '@oxy.so/bloom-language/dom/dev';
 import { copyOrigin, openInEditor } from './info.js';
+import { keys } from './keys.js';
 
 const ORIGIN = '[data-bloom-src]';
 
@@ -197,7 +198,7 @@ function render(): void {
   });
   head.append(
     make('b', {}, 'Bloom inspector'),
-    make('span', { color: '#71717a' }, 'Alt+Shift+I closes · click opens the source'),
+    make('span', { color: '#71717a' }, `${keys('Alt+Shift+I')} closes · click opens the source`),
   );
   panel.append(head);
   if (selectedView) {
