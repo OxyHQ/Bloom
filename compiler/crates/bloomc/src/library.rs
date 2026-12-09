@@ -515,6 +515,36 @@ pub(crate) fn catalogs(dir: &Path) -> Result<String, String> {
     Ok(out)
 }
 
+/// The string catalogs a web build ships, one file per locale ([`crate::dom`] writes each under `locales/`): each locale's
+/// catalog with what its lookups fall back to folded in (`en`'s keys, then its language's, then its own), so the one file
+/// of the page's locale is all its strings.
+pub(crate) fn catalog_files(dir: &Path) -> Result<Vec<(String, String)>, String> {
+    use crate::json::Value;
+    let mut catalogs: Vec<(String, std::collections::BTreeMap<String, Value>)> = Vec::new();
+    for file in bloom_lang::i18n::build_catalog_files(dir) {
+        let catalog = crate::json::parse(&file.text).map_err(|e| format!("{}: {e}", file.path.display()))?;
+        let Value::Object(entries) = catalog else {
+            return Err(format!("{}: a catalog is an object", file.path.display()));
+        };
+        catalogs.push((file.locale, entries));
+    }
+    let find = |locale: &str| catalogs.iter().find(|(l, _)| l == locale).map(|(_, c)| c);
+    Ok(catalogs
+        .iter()
+        .map(|(locale, own)| {
+            let language = locale.split('-').next().unwrap_or(locale);
+            let mut merged = find("en").cloned().unwrap_or_default();
+            if language != locale.as_str()
+                && let Some(general) = find(language)
+            {
+                merged.extend(general.clone());
+            }
+            merged.extend(own.clone());
+            (locale.clone(), crate::json::write(&Value::Object(merged)))
+        })
+        .collect())
+}
+
 /// The declarations of a standard library runtime file: each export's signature, its body
 /// dropped (`export function f(x: T): R;`), and its types as written. The runtime's are
 /// small and fully annotated (tsc checks the crossing), so its signatures are its own.

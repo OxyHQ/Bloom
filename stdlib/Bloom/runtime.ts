@@ -1148,11 +1148,65 @@ export function subscribeLocale(listener: () => void): () => void {
 /** Registers the strings of `locale` (`bloom build` registers the package's catalogs). */
 export function registerCatalog(locale: string, catalog: unknown): void {
   catalogs.set(locale, catalog as Catalog);
+  bootCatalog ??= catalog as Catalog;
+}
+
+/**
+ * Where each locale's catalog is, relative to the page's base (`bloom build web` writes one file per locale, `en`'s and
+ * the language's strings folded into each): the page loads the one of its locale before it is drawn, and another when
+ * `Locale.prefer` names it.
+ */
+let catalogSources: Readonly<Record<string, string>> | undefined;
+/** The first catalog registered: what a key shows while the preferred locale's catalog loads. */
+let bootCatalog: Catalog | undefined;
+const catalogLoads = new Map<string, Promise<void>>();
+/** The locale the page's catalog was last chosen for, which the page's head loads first on the next visit. */
+const LOCALE_KEY = 'bloom.locale';
+
+export function registerCatalogSources(sources: Readonly<Record<string, string>>): void {
+  catalogSources = sources;
+}
+
+/** The catalog file's locale for `locale`: its own, its language's, else `en`'s. */
+function catalogFor(locale: string): string | undefined {
+  if (!catalogSources) return undefined;
+  const language = locale.split('-')[0] ?? locale;
+  return [locale, language, 'en'].find((l) => catalogSources?.[l] !== undefined);
+}
+
+/** Loads the catalog of `locale` when it is not loaded (the views reading the locale are told once it is). */
+export function loadCatalog(locale: string): Promise<void> {
+  const name = catalogFor(locale);
+  if (name === undefined || catalogs.has(name) || typeof fetch !== 'function')
+    return Promise.resolve();
+  const loading = catalogLoads.get(name);
+  if (loading) return loading;
+  const base = (globalThis as { __bloomApp?: { base?: string } }).__bloomApp?.base ?? '/';
+  const load = fetch(`${base}${catalogSources?.[name]}`)
+    .then((reply) => (reply.ok ? reply.json() : Promise.reject(new Error(`${reply.status}`))))
+    .then((catalog: unknown) => {
+      registerCatalog(name, catalog);
+      for (const listener of [...localeListeners]) listener();
+    })
+    .catch(() => {
+      // Offline or gone: the strings stay as they are, and the next preference asks again.
+      catalogLoads.delete(name);
+    });
+  catalogLoads.set(name, load);
+  return load;
 }
 
 export function setPreferredLocale(locale: string): void {
   const before = preferredLocale();
   preferred = locale || undefined;
+  if (catalogSources) {
+    try {
+      globalThis.localStorage?.setItem(LOCALE_KEY, preferredLocale());
+    } catch {
+      // No storage: the next visit starts from the device's locale.
+    }
+    void loadCatalog(preferredLocale());
+  }
   if (preferredLocale() !== before) for (const listener of [...localeListeners]) listener();
 }
 
@@ -1169,7 +1223,7 @@ function lookup(
   const language = locale.split('-')[0] ?? locale;
   const general = catalogs.get(language)?.[key];
   if (general !== undefined) return general;
-  return catalogs.get('en')?.[key];
+  return catalogs.get('en')?.[key] ?? bootCatalog?.[key];
 }
 
 /** The string for `key` in the preferred locale, its `{name}`s replaced; the key itself when missing. */

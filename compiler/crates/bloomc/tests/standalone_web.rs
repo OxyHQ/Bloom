@@ -107,8 +107,18 @@ fn a_dom_build_resolves_the_text_helpers_the_stores_the_alternatives_and_the_cat
     let build = bloom(&app, &["build", "web", "--renderer", "dom"]);
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
     let js = fs::read_to_string(app.join(".bloom/dist/web/entry.js")).unwrap();
-    // The catalog is registered, the file's web alternative is the file, and the store is `localStorage`.
-    assert!(js.contains("Hello from the catalog"), "the catalogs were not registered");
+    // The catalog is a file of its own the page loads before it draws (not in the entry), the file's web alternative is
+    // the file, and the store is `localStorage`.
+    let locales: Vec<_> = fs::read_dir(app.join(".bloom/dist/web/locales")).unwrap().flatten().collect();
+    assert_eq!(locales.len(), 1, "one catalog file per locale");
+    let catalog = fs::read_to_string(locales[0].path()).unwrap();
+    assert!(catalog.contains("Hello from the catalog"), "{catalog}");
+    let name = locales[0].file_name().to_string_lossy().into_owned();
+    assert!(name.starts_with("en.") && name.ends_with(".json"), "{name}");
+    assert!(!js.contains("Hello from the catalog"), "the catalog is in the entry");
+    assert!(js.contains(&format!("locales/{name}")), "the entry does not name the catalog");
+    let page = fs::read_to_string(app.join(".bloom/dist/web/index.html")).unwrap();
+    assert!(page.contains(&format!("locales/{name}")) && page.contains("__bloomCatalog"), "{page}");
     assert!(
         js.contains("web alternative") && !js.contains("native-only"),
         "the web alternative was not taken"
