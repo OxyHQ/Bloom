@@ -626,6 +626,8 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
       options.asset?.('floating.css') ?? '',
     ].join('\n'),
   );
+  // A video and its controls (`video.ts`, `video-controls.ts`): their rules (`video.css`), only on a page that draws one.
+  needs(['bl-video'], options.asset?.('video.css') ?? '');
   // A select's list (`SelectContent`): its rules (`listbox.css`), only on a page that opens one.
   needs(['bl-listbox'], options.asset?.('listbox.css') ?? '');
   // A menu (`DropdownMenu`): the menu palette's line and its disabled and negative inks, a radio

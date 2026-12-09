@@ -2202,6 +2202,8 @@
     "controls": ["videoControls"],
     "loops": ["value?"],
     "allowsPictureInPicture": ["value"],
+    "onTimeUpdate": ["value"],
+    "onEnded": ["value"],
     "length": ["value"],
     "characters": ["otpCharacters"],
     "onComplete": ["value"],
@@ -4400,7 +4402,10 @@
         "controls",
         "muted",
         "loops",
-        "autoplay"
+        "autoplay",
+        "labels",
+        "onTimeUpdate",
+        "onEnded"
       ],
       "params": { "autoplay": ["value?"] }
     },

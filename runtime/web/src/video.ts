@@ -9,6 +9,14 @@ import { bind, el } from './core';
 import type { BloomElement } from './nodes';
 import { Observable } from './observable';
 import { onCleanup, untrack, type Value } from './reactive';
+import {
+  type ChromeHost,
+  unavailableLayer,
+  VIDEO_WORDS,
+  type VideoChrome,
+  videoChrome,
+  type VideoLabels,
+} from './video-controls';
 
 /** The slice of a player the pool drives (expo-video's, and a `<video>` element's under the same names). */
 interface PooledPlayer {
@@ -18,7 +26,7 @@ interface PooledPlayer {
   currentTime: number;
   readonly duration: number;
   readonly element: HTMLVideoElement;
-  play(): void;
+  play(): Promise<void> | void;
   pause(): void;
   release(): void;
   addListener(
@@ -28,7 +36,7 @@ interface PooledPlayer {
 }
 
 /** The `@Observable` model a player drives: the Bloom `VideoPlayer`'s fields. */
-interface VideoModel {
+export interface VideoModel {
   readonly url: { readonly absoluteString: string } | string;
   isMuted: boolean;
   loops: boolean;
@@ -43,6 +51,8 @@ interface VideoModel {
 function domPlayer(url: string): PooledPlayer {
   const element = document.createElement('video');
   element.playsInline = true;
+  // No cast button of the browser's own over the picture: the controls are Bloom's (or none).
+  element.disableRemotePlayback = true;
   element.preload = 'metadata';
   element.src = url;
   const events: Record<string, readonly string[]> = {
@@ -78,8 +88,7 @@ function domPlayer(url: string): PooledPlayer {
     },
     element,
     play() {
-      // A browser may refuse a sound it was not asked for: the player stays paused, as it was.
-      void element.play().catch(() => {});
+      return element.play();
     },
     pause: () => element.pause(),
     release() {
@@ -203,8 +212,12 @@ function acquire(lease: Lease): PooledPlayer {
 }
 
 export function videoPlay(model: VideoModel): void {
-  const player = acquire(leaseOf(model));
-  player.play();
+  const lease = leaseOf(model);
+  const player = acquire(lease);
+  // A browser may refuse a sound it was not asked for: the player stays paused, and says so.
+  void Promise.resolve(player.play()).catch(() => {
+    if (lease.player === player && !player.playing) model.$set('isPlaying', false);
+  });
   model.$set('isPlaying', true);
 }
 
@@ -253,8 +266,14 @@ const FIT: Readonly<Record<string, string>> = { fill: 'cover', fit: 'contain' };
 /**
  * `Video(url: u, poster: p)`, `Video(player: p)`: the picture of a player, drawn from the pool's decoders, with its poster until the video plays.
  * The view builds and owns the player of a URL and frees it with the view. `.muted()` and `.loops()` are that player's, `.autoplay()` plays it while
- * it is on screen and pauses it off it (the pool keeps one decoding), `.contentFit`, `.videoGravity`, `.controls` and `.nativeControls` as the
- * kit's. It has no size of its own until its frame says: a picture of the video's own shape is `.aspectRatio`.
+ * it is on screen and pauses it off it (the pool keeps one decoding), `.contentFit` and `.videoGravity` fit the picture.
+ *
+ * `.controls(.automatic)` draws Bloom's player over it (`video-controls.ts`: the play button, the scrubber, the times, the sound, the speed,
+ * full screen and picture in picture), `.controls(.hidden)` none; `.nativeControls(true)` is the browser's own instead. `.labels({ … })` words the
+ * controls. `.onTimeUpdate { seconds in … }` follows the position and `.onEnded { … }` runs when it plays to its end (never while it loops). A video
+ * that fails to load says so (with a retry under Bloom's controls).
+ *
+ * Its box is what its frame gives it; with no height of its own it takes the media's shape once the size is known (`.aspectRatio` wins).
  *
  * The source is a value like any node's argument: bloomc hands a `@State` player or a URL that is not a literal as a getter (`$r`), and the view
  * draws the player the getter gives, following it when it gives another one.
@@ -269,26 +288,106 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   // The player drawn now: replaced when the source gives another one.
   let model: VideoModel = new OwnedPlayer('');
   let element: HTMLVideoElement | null = null;
-  let controls = false;
+  let nativeControls = false;
   let pip = true;
   // What `.muted()` and `.loops()` asked for, given to each player the view draws.
   let muted: boolean | undefined;
   let loops: boolean | undefined;
+  // The reader paused it with the controls: autoplay does not start it again until they play it.
+  let held = false;
+  let failed = false;
+  let waiting = false;
+  let onTime: ((seconds: number) => unknown) | undefined;
+  let onEnd: (() => unknown) | undefined;
+  let chrome: VideoChrome | null = null;
+  let labels: VideoLabels | null | undefined;
+  const words = () => ({ ...VIDEO_WORDS, ...(labels ?? {}) }) as Required<VideoLabels>;
+  // Without controls an unavailable video still says so (no retry: nothing to press it with).
+  let bare: ReturnType<typeof unavailableLayer> | null = null;
   const showPoster = () => {
     image.hidden = !image.getAttribute('src') || model.isPlaying;
+  };
+  const setFailed = (on: boolean) => {
+    failed = on;
+    if (chrome) chrome.failed(on);
+    else {
+      if (on && !bare) {
+        bare = unavailableLayer(words, null);
+        bare.words();
+        e.appendChild(bare.layer);
+      }
+      if (bare) bare.layer.hidden = !on;
+    }
+  };
+  const setWaiting = (on: boolean) => {
+    waiting = on;
+    chrome?.waiting(on);
+  };
+  // The element's events the view follows: its size (the box's shape), a failure, waiting for data, the end.
+  const events: Record<string, (event: Event) => void> = {
+    loadedmetadata: () => {
+      if (element && element.videoWidth > 0 && element.videoHeight > 0)
+        e.style.setProperty('--bl-video-ratio', `${element.videoWidth} / ${element.videoHeight}`);
+    },
+    error: () => {
+      setWaiting(false);
+      setFailed(true);
+    },
+    loadstart: () => setWaiting(true),
+    waiting: () => setWaiting(true),
+    seeking: () => setWaiting(true),
+    playing: () => setWaiting(false),
+    canplay: () => setWaiting(false),
+    seeked: () => setWaiting(false),
+    pause: () => setWaiting(false),
+    ended: () => {
+      setWaiting(false);
+      void onEnd?.();
+    },
   };
   const draw = () => {
     const player = leases.get(model)?.player ?? null;
     const next = player?.element ?? null;
     if (next === element) return;
+    if (element)
+      for (const [name, run] of Object.entries(events)) element.removeEventListener(name, run);
     element?.remove();
     element = next;
     if (element) {
       element.className = 'bl-video-el';
-      element.controls = controls;
+      element.controls = nativeControls;
       element.disablePictureInPicture = !pip;
       e.insertBefore(element, image);
+      for (const [name, run] of Object.entries(events)) element.addEventListener(name, run);
+      if (element.readyState >= 1) events.loadedmetadata?.(new Event('loadedmetadata'));
     }
+    chrome?.attach(element);
+  };
+  // The host the controls drive: always the player drawn now.
+  const host: ChromeHost = {
+    root: e,
+    isPlaying: () => model.isPlaying,
+    currentTime: () => model.currentTime,
+    duration: () => model.duration,
+    isMuted: () => model.isMuted,
+    setMuted: (on) => model.$set('isMuted', on),
+    element: () => element,
+    play: () => {
+      held = false;
+      videoPlay(model);
+    },
+    pause: () => {
+      held = true;
+      videoPause(model);
+    },
+    seek: (seconds) => videoSeek(model, seconds),
+    retry: () => {
+      setFailed(false);
+      videoRelease(model);
+      held = false;
+      videoPlay(model);
+    },
+    pictureInPicture: () => pip,
   };
   bind(source, (given) =>
     untrack(() => {
@@ -298,25 +397,56 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       videoAttach(next);
       if (muted !== undefined && next.isMuted !== muted) next.$set('isMuted', muted);
       if (loops !== undefined && next.loops !== loops) next.$set('loops', loops);
+      e.style.removeProperty('--bl-video-ratio');
+      setFailed(false);
       const views = leaseOf(next).views;
       views.add(draw);
       const unsubscribe = next.$subscribe(['isPlaying'], showPoster);
+      const follow = next.$subscribe(['isPlaying', 'currentTime', 'duration', 'isMuted'], () =>
+        chrome?.sync(),
+      );
+      const time = next.$subscribe(['currentTime'], () => void onTime?.(next.currentTime));
       draw();
       showPoster();
+      chrome?.sync();
       onCleanup(() => {
         views.delete(draw);
         unsubscribe();
+        follow();
+        time();
         if (owned) videoRelease(next);
       });
     }),
   );
-  if (poster !== undefined)
-    bind(poster, (p) => {
-      const text = urlText(p);
-      if (text) image.src = text;
-      else image.removeAttribute('src');
-      showPoster();
-    });
+  const setPoster = (p: UrlLike) => {
+    const text = urlText(p);
+    if (text) image.src = text;
+    else image.removeAttribute('src');
+    showPoster();
+  };
+  if (poster !== undefined) bind(poster, setPoster);
+  const setControls = (on: boolean) => {
+    e.toggleAttribute('data-controls', on);
+    if (on && !chrome) {
+      chrome = videoChrome(host);
+      chrome.labels(labels);
+      for (const layer of chrome.layers) e.appendChild(layer);
+      if (bare) {
+        bare.layer.remove();
+        bare = null;
+      }
+      chrome.attach(element);
+      chrome.failed(failed);
+      chrome.waiting(waiting);
+      chrome.sync();
+    } else if (!on && chrome) {
+      chrome.dispose();
+      for (const layer of chrome.layers) layer.remove();
+      chrome = null;
+      setFailed(failed);
+    }
+  };
+  onCleanup(() => chrome?.dispose());
   let observer: IntersectionObserver | undefined;
   e.$own = {
     muted: (v: Value<boolean> = true) =>
@@ -338,8 +468,9 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
         observer = new IntersectionObserver(
           (entries) => {
             for (const entry of entries) {
-              if (entry.isIntersecting) videoPlay(model);
-              else videoPause(model);
+              if (entry.isIntersecting) {
+                if (!held) videoPlay(model);
+              } else videoPause(model);
             }
           },
           { threshold: 0.6 },
@@ -350,28 +481,32 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     contentFit: (v: Value<string>) => bind(v, (fit) => e.style.setProperty('--bl-video-fit', fit)),
     videoGravity: (v: Value<string>) =>
       bind(v, (gravity) => e.style.setProperty('--bl-video-fit', FIT[gravity] ?? 'contain')),
-    controls: (v: Value<string>) =>
-      bind(v, (mode) => {
-        controls = mode === 'automatic';
-        if (element) element.controls = controls;
-      }),
+    controls: (v: Value<string>) => bind(v, (mode) => setControls(mode === 'automatic')),
     nativeControls: (v: Value<boolean>) =>
       bind(v, (on) => {
-        controls = !!on;
-        if (element) element.controls = controls;
+        nativeControls = !!on;
+        if (on) setControls(false);
+        if (element) element.controls = nativeControls;
       }),
     allowsPictureInPicture: (v: Value<boolean>) =>
       bind(v, (on) => {
         pip = !!on;
         if (element) element.disablePictureInPicture = !pip;
+        chrome?.attach(element);
       }),
-    poster: (v: Value<UrlLike>) =>
-      bind(v, (p) => {
-        const text = urlText(p);
-        if (text) image.src = text;
-        else image.removeAttribute('src');
-        showPoster();
+    poster: (v: Value<UrlLike>) => bind(v, setPoster),
+    labels: (v: Value<VideoLabels | null | undefined>) =>
+      bind(v, (l) => {
+        labels = l;
+        chrome?.labels(l);
+        bare?.words();
       }),
+    onTimeUpdate: (f: ((seconds: number) => unknown) | null | undefined) => {
+      onTime = f ?? undefined;
+    },
+    onEnded: (f: (() => unknown) | null | undefined) => {
+      onEnd = f ?? undefined;
+    },
   };
   return e;
 }

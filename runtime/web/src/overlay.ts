@@ -83,12 +83,14 @@ export function rankZ(rank: number): number {
 /**
  * Where an open surface's root goes: Bloom's portal root in a React app, so it stacks with React's
  * overlays by rank (the portal root takes no pointer input of its own: the root takes it back),
- * else the body.
+ * else the body. While an element is full screen the browser draws only it and what it holds: a surface opened then
+ * (a video's speed menu) goes in it.
  */
 export function mountSurface(root: HTMLElement): void {
   const portal = document.getElementById('bloom-portal-root');
-  root.style.pointerEvents = portal ? 'auto' : '';
-  const container = portal ?? document.body;
+  const full = document.fullscreenElement;
+  root.style.pointerEvents = portal && !full ? 'auto' : '';
+  const container = full ?? portal ?? document.body;
   // Reversing a dismissal reuses the same layer. Reparenting it would interrupt the browser's animation.
   if (root.parentNode !== container) container.appendChild(root);
 }

@@ -1,0 +1,287 @@
+/* A video (`video.ts`) and its controls (`video-controls.ts`), only on a page that draws one (`paint.ts`).
+   The picture (its `<video>`, and its poster until it plays) and every layer over it share the box's one grid cell, as a
+   ZStack's layers do. The box fills what its frame gives it; with no height of its own it is the media's shape
+   (`--bl-video-ratio`, once its size is known; a frame or `.aspectRatio` wins). `--bl-video-fit` is `.contentFit` /
+   `.videoGravity`. */
+.bl-video {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  overflow: hidden;
+  flex: none;
+  box-sizing: border-box;
+  background: var(--muted);
+  aspect-ratio: var(--bl-video-ratio, auto);
+  outline: none;
+}
+.bl-video > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+}
+.bl-video-el,
+.bl-video-poster {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: var(--bl-video-fit, cover);
+}
+.bl-video-poster[hidden],
+.bl-video > [hidden] {
+  display: none;
+}
+/* Under Bloom's controls the picture is on black, and a double tap is the player's (a skip), never the browser's zoom. */
+.bl-video[data-controls] {
+  background: #000;
+  touch-action: manipulation;
+}
+.bl-video:fullscreen {
+  background: #000;
+  aspect-ratio: auto;
+  --bl-video-fit: contain;
+}
+.bl-video[data-idle]:fullscreen {
+  cursor: none;
+}
+.bl-video:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* The controls: 12% black over the picture and the scrim at its foot; the speed at the top, the transport in the middle
+   (exactly: the rows around it are equal), the timeline and the bar at the foot. */
+.bl-video-chrome {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.82), transparent 48%), rgba(0, 0, 0, 0.12);
+  color: #fff;
+  transition: opacity 150ms ease-out;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.bl-video-chrome[data-hidden] {
+  opacity: 0;
+  pointer-events: none;
+}
+.bl-video-chrome button {
+  appearance: none;
+  border: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.bl-video-chrome button:focus-visible,
+.bl-video-track:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.bl-video-top {
+  align-self: start;
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px;
+}
+.bl-video-chrome .bl-video-speed {
+  min-width: 50px;
+  padding: 6px 7px;
+  border-radius: 9999px;
+  background: rgba(15, 18, 24, 0.8);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.bl-video-chrome .bl-video-speed[data-active] {
+  color: var(--accent);
+}
+.bl-video-transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 17px;
+}
+.bl-video-skip {
+  padding: 10px;
+  border-radius: 9999px;
+  background: rgba(15, 18, 24, 0.68);
+}
+/* The play button (`PlayButton`, inverse, large): the text colour's 56 disc, the background's 28 glyph, hover mixes 16% of
+   the background in. Its glyph turns between play and pause (`d` where the browser animates it). */
+.bl-video-chrome .bl-video-play {
+  width: 56px;
+  height: 56px;
+  border-radius: 9999px;
+  background: var(--foreground);
+  color: var(--background);
+  display: grid;
+}
+.bl-video-play > * {
+  grid-area: 1 / 1;
+}
+.bl-video-chrome .bl-video-play:hover {
+  background: color-mix(in srgb, var(--foreground) 84%, var(--background));
+}
+.bl-video-play-glyph path {
+  transition: d 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+.bl-video-play-busy,
+.bl-video-play[data-busy] .bl-video-play-glyph {
+  display: none;
+}
+.bl-video-play[data-busy] .bl-video-play-busy {
+  display: block;
+}
+.bl-video-bottom {
+  align-self: end;
+  display: flex;
+  flex-direction: column;
+  padding: 0 12px 8px;
+}
+.bl-video-timeline {
+  height: 23px;
+  padding: 0 7px;
+}
+.bl-video-bar {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.bl-video-times {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.bl-video-time {
+  min-width: 36px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bl-video-tools,
+.bl-video-sound {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.bl-video-tool {
+  padding: 4px;
+  border-radius: 9999px;
+  background: transparent;
+}
+.bl-video-chrome .bl-video-tool[hidden] {
+  display: none;
+}
+/* The volume rail (`VolumeControl`'s, `sliderVisibility="hover"`): its room is kept and it shows under the pointer or with
+   focus; a device with no pointer to hover has none (its own buttons set the volume). */
+.bl-video-volume {
+  width: 72px;
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+.bl-video-sound:hover .bl-video-volume,
+.bl-video-sound:focus-within .bl-video-volume {
+  opacity: 1;
+}
+@media (hover: none), (pointer: coarse) {
+  .bl-video-sound .bl-video-volume {
+    display: none;
+  }
+}
+
+/* The scrubber (`MediaTrack`): a 4 rail centred in its height, the buffered part and the fill over it, a 12 thumb at the
+   fill's end, all layers of one cell. The fill is the text colour, the accent under the pointer, dragging or focused;
+   the thumb shows in those states. */
+.bl-video-track {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  height: 16px;
+  min-width: 0;
+  box-sizing: border-box;
+  touch-action: none;
+  cursor: pointer;
+  --bl-f: 0;
+  --bl-b: 0;
+}
+.bl-video-track > * {
+  grid-area: 1 / 1;
+}
+.bl-video-track[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.5;
+}
+.bl-video-rail {
+  display: grid;
+  height: 4px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--foreground) 24%, transparent);
+  overflow: hidden;
+}
+.bl-video-rail > * {
+  grid-area: 1 / 1;
+  height: 100%;
+}
+.bl-video-buffered {
+  width: calc(var(--bl-b) * 100%);
+  background: color-mix(in srgb, var(--foreground) 44%, transparent);
+}
+.bl-video-fill {
+  width: calc(var(--bl-f) * 100%);
+  border-radius: 9999px;
+  background: var(--foreground);
+}
+.bl-video-thumb-lane {
+  display: flex;
+  justify-content: flex-end;
+  width: calc(var(--bl-f) * 100%);
+  pointer-events: none;
+}
+.bl-video-thumb {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: var(--foreground);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
+  translate: 50% 0;
+  opacity: 0;
+}
+.bl-video-track:not([aria-disabled="true"]):is(:hover, [data-dragging], :focus-visible)
+  .bl-video-fill {
+  background: var(--accent);
+}
+.bl-video-track:not([aria-disabled="true"]):is(:hover, [data-dragging], :focus-visible)
+  .bl-video-thumb {
+  opacity: 1;
+}
+
+/* Bloom's spinner while it waits with the controls hidden; the unavailable message (60% black, its words and a retry). */
+.bl-video-busy {
+  display: grid;
+  place-items: center;
+  color: #fff;
+  pointer-events: none;
+}
+.bl-video-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 12px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: center;
+}

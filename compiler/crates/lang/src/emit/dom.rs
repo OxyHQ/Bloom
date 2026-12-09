@@ -524,6 +524,9 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "videoGravity",
     "controls",
     "nativeControls",
+    // Its position as it plays and its end (`.onTimeUpdate`, `.onEnded`).
+    "onTimeUpdate",
+    "onEnded",
     // A gallery's own.
     "page",
     "pageIndicator",

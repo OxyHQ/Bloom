@@ -453,7 +453,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("UsageCard", &["expanded"]),
     ("UserHoverCard", &[]),
     ("VStack", &["spacing", "horizontalSpacing", "verticalSpacing", "childSpacing", "align", "justify", "wrap", "axis", "disabled", "hoverHighlight", "listMarker", "avoidsKeyboard", "link"]),
-    ("Video", &["contentFit", "nativeControls", "allowsPictureInPicture", "poster", "videoGravity", "controls", "muted", "loops", "autoplay"]),
+    ("Video", &["contentFit", "nativeControls", "allowsPictureInPicture", "poster", "videoGravity", "controls", "muted", "loops", "autoplay", "labels", "onTimeUpdate", "onEnded"]),
     ("VideoMessage", &["style", "tint", "bubbleTint", "contentTint", "placeholderTint"]),
     ("VideoPlayback", &["autoplay", "id"]),
     ("VideoViewability", &["id"]),
