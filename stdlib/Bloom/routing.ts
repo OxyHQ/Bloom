@@ -184,6 +184,14 @@ export function navigationOpenPanel<R>(_route: R): boolean {
   return false;
 }
 
+export function navigationPresent<R>(_route: R): Promise<unknown> {
+  return notHere('present(_:)');
+}
+
+export function navigationComplete<T>(_value: T): void {
+  notHere('complete(_:)');
+}
+
 export function navigationReplace<R>(route: R): void {
   installed().driver.replace(route as Route);
 }

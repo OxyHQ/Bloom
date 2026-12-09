@@ -432,6 +432,67 @@ export function navigationBack(): void {
   front().back();
 }
 
+/** A route opened with `present(route)`: the stack and the entry that draw it, and how its awaiter is answered. */
+interface Presented {
+  readonly navigator: Navigator;
+  readonly key: string;
+  readonly resolve: (value: unknown) => void;
+}
+
+/** The presentations not answered yet, the latest last. */
+const presented: Presented[] = [];
+
+/** Whether `key` is still in `navigator`'s stack: the entry in front or one under it (Back leaves what it left ahead, never in the stack). */
+function inStack(navigator: Navigator, key: string): boolean {
+  const { entries, index } = navigator.state();
+  return entries.slice(0, index + 1).some((entry) => entry.key === key);
+}
+
+/** Answers `none` to each presentation of `navigator` whose screen has left its stack (Back, a drag, Escape, a replace, a reset, the stack gone). */
+function settlePresented(navigator: Navigator, gone = false): void {
+  for (let i = presented.length - 1; i >= 0; i--) {
+    const p = presented[i]!;
+    if (p.navigator !== navigator || (!gone && inStack(navigator, p.key))) continue;
+    presented.splice(i, 1);
+    p.resolve(undefined);
+  }
+}
+
+/**
+ * `present(route)`: opens `route` in the stack in front (pushed, or its sheet) and answers with the value its screen completes with
+ * (`complete(value)`), or `none` once the screen leaves the stack another way. A route the stack shows without opening an entry answers `none`
+ * at once.
+ */
+export function navigationPresent<R>(route: R): Promise<unknown> {
+  if (navigators.length === 0) return Promise.resolve(undefined);
+  const navigator = front();
+  const before = navigator.state();
+  navigator.push(asRoute(route));
+  const { entries, index } = navigator.state();
+  const entry = entries[index];
+  if (!entry || entry.key === before.entries[before.index]?.key) return Promise.resolve(undefined);
+  return new Promise((resolve) => {
+    presented.push({ navigator, key: entry.key, resolve });
+  });
+}
+
+/**
+ * `complete(value)`: the latest presented screen still open answers its `present` with `value` and closes, back to the screen under it. With
+ * nothing presented it is `dismiss()`.
+ */
+export function navigationComplete<T>(value: T): void {
+  const p = presented.pop();
+  if (!p) {
+    navigationBack();
+    return;
+  }
+  p.resolve(value);
+  const { entries, index } = p.navigator.state();
+  const at = entries.findIndex((entry) => entry.key === p.key);
+  if (at > 0 && at <= index) p.navigator.go(at - 1 - index);
+  else if (at === index) p.navigator.back();
+}
+
 /** Forward to the screen Back left (a history keeps what is ahead until something is pushed). */
 export function navigationForward(): void {
   front().go(1);
@@ -625,6 +686,8 @@ export function navigationRoot<R>(
   const commit = (next: NavigationState) => {
     // The state is the stack's at once (what the next call reads); the screen it draws changes as a transformation of the toolbars (`morph.ts`).
     latest = next;
+    // A presented screen that left the stack answers its `present` with none.
+    if (presented.length > 0) settlePresented(navigator);
     // What the history dropped (a push drops what was ahead) takes its places with it.
     places.keep(next.entries.map((entry) => entry.key));
     morph(() => {
@@ -741,6 +804,7 @@ export function navigationRoot<R>(
     globalThis.removeEventListener?.('pagehide', hide);
     globalThis.document?.removeEventListener('visibilitychange', hidden);
     unregister();
+    settlePresented(navigator, true);
     navigators.splice(navigators.indexOf(navigator), 1);
     if (used === navigator) used = undefined;
     syncPathname();

@@ -1049,6 +1049,39 @@ The nodes, modifiers and tokens a view uses are listed in the generated referenc
 [nodes](bloom-language-nodes.mdx), [modifiers](bloom-language-modifiers.mdx) and
 [tokens](bloom-language-tokens.mdx).
 
+### A presented screen that returns a value
+
+A screen opened to choose something (a file picker, a crop, a place) hands its choice back to the screen that
+opened it, as SwiftUI's presented flows and Expo's awaited routes do: `present(route)` opens the route (its sheet
+when the stack lists it in `sheets:`, else pushed) and returns, once the screen closes, what it completed with;
+`complete(value)` in that screen closes it with the value. Any other way it closes (Back, a drag down, the
+backdrop, Escape, `dismiss()`, a replace) returns `none`. The value's type is the one the call is given:
+
+```bloom
+// The screen that opens the picker.
+Button("Change photo") {
+  Task {
+    let files: [FileRef]? = await present(Route.filePicker(multiple: false))
+    if let file = files?.first { await setAvatar(file) }
+  }
+}
+
+// The picker (`Route.filePicker`), listed in the stack's `sheets:`.
+struct FilePickerScreen: View {
+  let multiple: Bool
+  @State private var chosen: [FileRef] = []
+
+  var body: some View {
+    FileGrid(selection: $chosen, multiple: multiple)
+      .bottomToolbar { Button("Done") { complete(chosen) } }
+  }
+}
+```
+
+The latest presentation still open is the one `complete` answers, so a flow may present another from its own
+screen; with none open, `complete` is `dismiss()`. It is the same on the DOM and on Android (the runtime's
+`navigationPresent`, Compose's `present`).
+
 ## Server data
 
 A view reads a server value by key with `@Query`: Bloom keeps one copy per key however many views

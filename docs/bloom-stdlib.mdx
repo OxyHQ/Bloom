@@ -2398,13 +2398,15 @@ A mark on a tab that something new is there: a dot (a reply has arrived), or a n
 
 ### `struct Tab<R>`
 
-A page of the tab bar: its route (a case without associated values), its title and its icon (a Bloom icon name, `"home"`, `"settings"`). `.badge(.dot)` marks it with something new there (announced as "New activity").
+A page of the tab bar: its route, its title and its icon (a Bloom icon name, `"home"`, `"settings"`). `.badge(.dot)` marks it with something new there (announced as "New activity"). The route may carry values (`Route.profile(handle: me)`: the reader's own page) and may change as the app draws the stack again: the tab is then that route, and it stays selected if it was. `.onSelect { }` makes a press the app's instead of the navigator's (a signed-out reader's Profile opens the sign-in in place): the tab is not selected and nothing is pushed.
 
 - `let route: R`
 - `let title: String`
 - `let icon: String`
 - `var marker: TabBadge?`
+- `var action: (() -> Void)?`
 - `func badge(_ badge: TabBadge?) -> Tab<R>`: The tab with a badge on it (`none` takes it off).
+- `func onSelect(_ action: () -> Void) -> Tab<R>`: The tab whose press runs `action` instead of selecting it.
 
 ### `func NavigationStack<R>(root: R, tabs: [Tab<R>] = [], sheets: [R] = [], action: Tab<R>? = none, destination: (R) -> View) -> View`
 
@@ -2421,6 +2423,14 @@ Goes to `route` in place of the screen in front.
 ### `func dismiss()`
 
 Back to the screen under this one (or closes the sheet in front). On an expo-router app that registers no stack, expo-router's `router.back()`.
+
+### `func present<R, T>(_ route: R) async -> T?`
+
+Presents `route` (its sheet when the stack lists it in `sheets:`, else pushed over the screen in front) and returns the value its screen completes with (`complete(value)`), or `none` once the screen goes another way: Back, a drag down, the backdrop, Escape, `dismiss()`, a replace. The value's type is the one the call is given (`let files: [FileRef]? = await present(Route.filePicker)`), as SwiftUI's presented flows and Expo's awaited routes hand a result back to the screen that opened them. A route the stack shows without opening a screen over the one in front (a tab chosen) returns `none` at once.
+
+### `func complete<T>(_ value: T)`
+
+Inside a screen opened with `present(route)`: closes it, back to the screen under it, and its `present` returns `value`. With no presentation open it is `dismiss()`.
 
 ### `func canDismiss() -> Bool`
 

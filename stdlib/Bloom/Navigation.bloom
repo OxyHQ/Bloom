@@ -87,6 +87,8 @@ extern module "./routing" {
   private func navigationPush<R>(_ route: R)
   private func navigationReplace<R>(_ route: R)
   private func navigationBack()
+  private func navigationPresent<R, T>(_ route: R) async throws -> T?
+  private func navigationComplete<T>(_ value: T)
   private func navigationCanGoBack() -> Bool
   private func navigationHref<R>(_ route: R) -> String
   private func navigationLink<R>(_ route: R, _ content: View, _ newPanel: Bool) -> View
@@ -158,6 +160,22 @@ public func replace<R>(_ route: R) { navigationReplace(route) }
 /// Back to the screen under this one (or closes the sheet in front). On an expo-router app that
 /// registers no stack, expo-router's `router.back()`.
 public func dismiss() { navigationBack() }
+
+/// Presents `route` (its sheet when the stack lists it in `sheets:`, else pushed over the screen in front) and returns the value its
+/// screen completes with (`complete(value)`), or `none` once the screen goes another way: Back, a drag down, the backdrop, Escape,
+/// `dismiss()`, a replace. The value's type is the one the call is given (`let files: [FileRef]? = await present(Route.filePicker)`), as
+/// SwiftUI's presented flows and Expo's awaited routes hand a result back to the screen that opened them. A route the stack shows without opening a screen over the one in front (a tab chosen) returns `none` at once.
+public func present<R, T>(_ route: R) async -> T? {
+  do {
+    return try await navigationPresent(route)
+  } catch {
+    return none
+  }
+}
+
+/// Inside a screen opened with `present(route)`: closes it, back to the screen under it, and its `present` returns `value`. With no
+/// presentation open it is `dismiss()`.
+public func complete<T>(_ value: T) { navigationComplete(value) }
 
 /// Whether `dismiss()` has somewhere to go back to: a screen under this one, a tab other than the
 /// first, or (with no stack registered) expo-router's history.

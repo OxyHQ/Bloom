@@ -134,6 +134,9 @@ internal class RouteEntry(val route: Any, val key: Long, val sheet: Boolean, sho
 
   /** Going away: no longer the screen Back or `dismiss()` takes. */
   var leaving by mutableStateOf(false)
+
+  /** Opened with [present]: what its awaiter is answered with, `null` when it goes any way but [complete]. */
+  internal var presented: kotlinx.coroutines.CompletableDeferred<Any?>? = null
 }
 
 /**
@@ -348,6 +351,7 @@ class Navigator internal constructor(
       return
     }
     val index = entries.indexOf(top)
+    top.presented?.complete(null)
     entries[index] = RouteEntry(route, nextKey++, isSheet(route), shown = true)
     ahead.clear()
     changed()
@@ -369,6 +373,8 @@ class Navigator internal constructor(
 
   internal fun leave(entry: RouteEntry, remember: Boolean = true) {
     entry.leaving = true
+    // A presented screen that goes any way but `complete` answers its `present` with none.
+    entry.presented?.complete(null)
     if (remember) ahead.add(0, Ahead(entry.route, keyOf(entry), entry.sheet))
     changed()
     val scope = scope
@@ -502,6 +508,44 @@ fun navigationAddress(href: String, replacing: Boolean = false) {
 /** Back to the screen under this one (or closes the sheet in front). */
 fun dismiss() {
   Navigation.target()?.back()
+}
+
+/** The screens opened with [present] and not answered yet, each with its stack, the latest last. */
+private val presentedEntries = mutableListOf<Pair<Navigator, RouteEntry>>()
+
+/**
+ * `present(route)`: opens `route` as [push] does (its sheet when the stack lists it in `sheets:`) and returns the value its screen completes with ([complete]),
+ * or null once the screen goes another way (Back, a drag, the scrim, `dismiss()`, a replace). The value's type is the one the call is given
+ * (`val files: List<FileRef>? = present(Route.FilePicker)`). A route the stack shows without opening a screen over the one in front (a tab chosen, the root) returns null at once.
+ */
+suspend fun <R, T> present(route: R): T? {
+  val nav = Navigation.target() ?: return null
+  val before = nav.top()
+  nav.push(route as Any)
+  val entry = nav.top()
+  if (entry == null || entry === before) return null
+  val done = kotlinx.coroutines.CompletableDeferred<Any?>()
+  entry.presented = done
+  presentedEntries.add(nav to entry)
+  return try {
+    @Suppress("UNCHECKED_CAST")
+    (done.await() as T?)
+  } finally {
+    presentedEntries.removeAll { it.second === entry }
+  }
+}
+
+/** Inside a screen opened with [present]: closes it (and anything over it), back to the screen under it, and its `present` returns [value]. With none open, [dismiss]. */
+fun <T> complete(value: T) {
+  val (nav, entry) = presentedEntries.lastOrNull { !it.second.leaving } ?: return dismiss()
+  presentedEntries.removeAll { it.second === entry }
+  entry.presented?.complete(value)
+  entry.presented = null
+  while (true) {
+    val top = nav.top() ?: break
+    nav.leave(top)
+    if (top === entry) break
+  }
 }
 
 /** Forward to the screen Back left, in the stack this is called from; nothing when there is none. */
