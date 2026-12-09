@@ -54,8 +54,12 @@ internal fun localize(
   defaultValue: String? = null,
 ): String {
   val inLocale = locale ?: preferredLocale()
-  val text = when (val found = lookup(key, inLocale)) {
-    null -> defaultValue ?: key
+  // A package's key under its name (`OxyServices::notifications.title`, the compiler's for a package's own strings): its entry there
+  // (the package's own where an app's entry of the same key replaced it), else the key alone.
+  val at = key.indexOf("::")
+  val own = if (at < 0) key else key.substring(at + 2)
+  val text = when (val found = lookup(key, inLocale) ?: if (at < 0) null else lookup(own, inLocale)) {
+    null -> defaultValue ?: own
     is String -> found
     is Map<*, *> -> {
       // A count of exactly 0 takes a `zero` form where the catalog has one, in every language.
@@ -64,9 +68,9 @@ internal fun localize(
         count == 0.0 && found["zero"] != null -> "zero"
         else -> pluralRules(inLocale).select(count)
       }
-      (found[category] ?: found["other"]) as? String ?: key
+      (found[category] ?: found["other"]) as? String ?: own
     }
-    else -> key
+    else -> own
   }
   return placeholder.replace(text) { m ->
     val name = m.groupValues[1]

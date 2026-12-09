@@ -86,10 +86,14 @@ private func lookup(_ key: String, _ locale: String) -> JSONValue? {
 }
 
 /// The runtime's `localize`.
-func localize(_ key: String, _ args: OrderedDictionary<String, String>, _ count: Double?) -> String {
+func localize(_ given: String, _ args: OrderedDictionary<String, String>, _ count: Double?) -> String {
   let locale = preferredLocale()
+  // A package's key under its name (`OxyServices::notifications.title`, the compiler's for a package's own strings): its entry there
+  // (the package's own where an app's entry of the same key replaced it), else the key alone.
+  let table = given.range(of: "::")
+  let key = table.map { String(given[$0.upperBound...]) } ?? given
   let text: String
-  switch lookup(key, locale) {
+  switch lookup(given, locale) ?? (table == nil ? nil : lookup(key, locale)) {
   case nil:
     text = key
   case .string(let s)?:

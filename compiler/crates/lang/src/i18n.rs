@@ -37,6 +37,10 @@ const LOCALE_MEMBER: &str = "bloom$locale";
 /// Where a package's catalogs are, under its root.
 pub const DIR: &str = "Resources/Localizable";
 
+/// Between a package's name and its key (`OxyServices::notifications.title`): a package's own `String(localized:)` is looked up
+/// under its name first, so an app's entry of the same key does not replace it, and the runtime falls back to the key alone.
+pub const TABLE_SEPARATOR: &str = "::";
+
 static NEXT_ID: AtomicU32 = AtomicU32::new(3_800_000_000);
 
 /// A package's catalogs: each locale's keys.
@@ -147,18 +151,37 @@ pub fn build_catalog_paths(root: &Path) -> Vec<PathBuf> {
 /// dependency that has catalogs, the package's own as [`catalog_files`] reads them.
 pub fn build_catalog_files(root: &Path) -> Vec<CatalogFile> {
     let own = catalog_files(root);
-    let dependencies: Vec<Vec<CatalogFile>> =
-        dependency_roots(root).iter().map(|d| catalog_files(d)).filter(|f| !f.is_empty()).collect();
+    let dependencies: Vec<(Option<String>, Vec<CatalogFile>)> = dependency_named_roots(root)
+        .into_iter()
+        .map(|(name, d)| (Some(name), catalog_files(&d)))
+        .filter(|(_, f)| !f.is_empty())
+        .collect();
     if dependencies.is_empty() {
         return own;
     }
-    merge_catalogs(std::iter::once(own).chain(dependencies).collect())
+    merge_named_catalogs(std::iter::once((None, own)).chain(dependencies).collect())
+}
+
+/// The packages the package at `root` depends on by `path:`, with their names, nearest first.
+fn dependency_named_roots(root: &Path) -> Vec<(String, PathBuf)> {
+    let loaded = crate::modules::load(root);
+    let Ok(graph) = loaded.as_ref() else { return Vec::new() };
+    crate::modules::dependency_packages(graph)
+        .map(|packages| packages.into_iter().map(|p| (p.name, p.root)).collect())
+        .unwrap_or_default()
 }
 
 /// Each locale's catalog from `packages` (the first package's entries winning), its keys in the order
 /// they are first seen: the first package's locales first, then the others' as they come. A catalog
 /// that is not JSON adds nothing.
 pub fn merge_catalogs(packages: Vec<Vec<CatalogFile>>) -> Vec<CatalogFile> {
+    merge_named_catalogs(packages.into_iter().map(|files| (None, files)).collect())
+}
+
+/// [`merge_catalogs`], where a named package whose entry an earlier package's replaced (the app's `notifications.title` over the
+/// account package's) keeps its own under its name, `<Package>::<key>`: its own `String(localized:)` reads that one (`lower`). An
+/// entry the app writes under that name itself (`"OxyServices::notifications.title"`) is the app's deliberate override, and wins.
+pub fn merge_named_catalogs(packages: Vec<(Option<String>, Vec<CatalogFile>)>) -> Vec<CatalogFile> {
     /// One locale's merged catalog: the file it is reported at (the first that has it), its members
     /// as written (key and value, quoted) and the keys it has.
     struct Merged {
@@ -167,8 +190,30 @@ pub fn merge_catalogs(packages: Vec<Vec<CatalogFile>>) -> Vec<CatalogFile> {
         entries: Vec<(String, String)>,
         seen: BTreeSet<String>,
     }
+    // The named packages' keys an earlier package's entry replaces in some locale: each keeps its own under its name in every
+    // locale it has the key in, so a lookup under its name never falls through to another locale's (the app replaced `en` only).
+    let mut first: BTreeMap<(String, String), String> = BTreeMap::new();
+    let mut replaced: BTreeSet<(usize, String)> = BTreeSet::new();
+    for (index, (_, files)) in packages.iter().enumerate() {
+        for file in files {
+            let Ok(json) = crate::jsonc::parse(&file.text) else { continue };
+            let crate::jsonc::Kind::Object(members) = &json.kind else { continue };
+            for (key, _, value) in members {
+                let own = file.text[value.span.start as usize..value.span.end as usize].to_string();
+                match first.get(&(file.locale.clone(), key.clone())) {
+                    Some(earlier) if *earlier != own => {
+                        replaced.insert((index, key.clone()));
+                    }
+                    Some(_) => {}
+                    None => {
+                        first.insert((file.locale.clone(), key.clone()), own);
+                    }
+                }
+            }
+        }
+    }
     let mut locales: Vec<Merged> = Vec::new();
-    for files in &packages {
+    for (index, (name, files)) in packages.iter().enumerate() {
         for file in files {
             let Ok(json) = crate::jsonc::parse(&file.text) else { continue };
             let crate::jsonc::Kind::Object(members) = &json.kind else { continue };
@@ -186,11 +231,19 @@ pub fn merge_catalogs(packages: Vec<Vec<CatalogFile>>) -> Vec<CatalogFile> {
             };
             let merged = &mut locales[at];
             for (key, key_span, value) in members {
-                if !merged.seen.insert(key.clone()) {
-                    continue;
-                }
                 let slice = |s: crate::ast::Span| file.text[s.start as usize..s.end as usize].to_string();
-                merged.entries.push((slice(*key_span), slice(value.span)));
+                // Its own under its name where an earlier package replaces it, unless the app wrote that name itself.
+                if let Some(name) = name
+                    && replaced.contains(&(index, key.clone()))
+                {
+                    let table_key = format!("{name}{TABLE_SEPARATOR}{key}");
+                    if merged.seen.insert(table_key.clone()) {
+                        merged.entries.push((json_quote(&table_key), slice(value.span)));
+                    }
+                }
+                if merged.seen.insert(key.clone()) {
+                    merged.entries.push((slice(*key_span), slice(value.span)));
+                }
             }
         }
     }
@@ -206,6 +259,22 @@ pub fn merge_catalogs(packages: Vec<Vec<CatalogFile>>) -> Vec<CatalogFile> {
             CatalogFile { locale, path, text }
         })
         .collect()
+}
+
+/// `text` as a JSON string.
+fn json_quote(text: &str) -> String {
+    let mut q = String::from("\"");
+    for c in text.chars() {
+        match c {
+            '"' => q.push_str("\\\""),
+            '\\' => q.push_str("\\\\"),
+            '\n' => q.push_str("\\n"),
+            c if (c as u32) < 0x20 => q.push_str(&format!("\\u{:04x}", c as u32)),
+            c => q.push(c),
+        }
+    }
+    q.push('"');
+    q
 }
 
 fn converted(path: &Path, raw: &str) -> Rc<String> {
@@ -419,6 +488,8 @@ fn looks_like_key(text: &str) -> bool {
 
 struct Lowering<'c> {
     catalogs: &'c Catalogs,
+    /// The package's name when it has catalogs: its keys are looked up under it first (`Package::key`).
+    table: Option<String>,
     diagnostics: Vec<Diagnostic>,
     used: bool,
     /// In a view: its lookups read the locale through the view's hook member.
@@ -439,6 +510,25 @@ impl Lowering<'_> {
             span,
         };
         let key_span = key.span;
+        // A package's key under its name (`OxyServices::notifications.title`): the package's own entry wins over an app's of the same
+        // key, and the runtime reads the key alone where the package has no entry of its own under its name.
+        let key = match &self.table {
+            None => key,
+            Some(table) => {
+                let prefix = format!("{table}{TABLE_SEPARATOR}");
+                let parts = match &key.kind {
+                    ExprKind::Str { parts, .. } if plain(parts).is_some() => {
+                        vec![StrPart::Text(format!("{prefix}{}", plain(parts).unwrap_or_default()))]
+                    }
+                    _ => vec![StrPart::Text(prefix), StrPart::Interp(key)],
+                };
+                Expr {
+                    id: ExprId(NEXT_ID.fetch_add(1, Ordering::Relaxed)),
+                    kind: ExprKind::Str { parts, raw: false },
+                    span: key_span,
+                }
+            }
+        };
         let mut args = vec![Arg { label: None, spread: false, span: key_span, value: key }];
         args.extend(rest);
         // In a view, the locale its hook read: a switch re-draws the view (a memo dependency).
@@ -779,8 +869,15 @@ pub fn reads_locale(file: &File) -> bool {
 /// Returns the standard library's names the file now uses (the lookup, the locale hook).
 pub fn lower(file: &mut File, root: &Path, diagnostics: &mut Vec<Diagnostic>) -> Vec<&'static str> {
     let catalogs = catalogs(root);
+    let table = if catalogs.keys.is_empty() {
+        None
+    } else {
+        let loaded = crate::modules::load(root);
+        loaded.as_ref().as_ref().ok().map(|graph| graph.manifest.name.clone()).filter(|n| !n.is_empty())
+    };
     let mut lowering = Lowering {
         catalogs: &catalogs,
+        table,
         diagnostics: Vec::new(),
         used: false,
         in_view: false,

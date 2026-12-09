@@ -456,6 +456,12 @@ fn a_build_registers_its_dependencies_catalogs_under_its_own() {
     // The nearer dependency wins over the farther one, and the farther one's keys are added too.
     assert_eq!(text(&es, "account.title").as_deref(), Some("Iniciar sesión"));
     assert_eq!(text(&es, "core.retry").as_deref(), Some("Reintentar"));
+    // A package whose entry an earlier package's replaced keeps its own under its name, for its own strings to read; one nothing
+    // replaced is not repeated.
+    assert_eq!(text(&es, "Account::shop.title").as_deref(), Some("Ajeno"));
+    assert_eq!(text(&es, "Core::account.title").as_deref(), Some("Lejos"));
+    assert_eq!(text(&es, "Account::account.next"), None);
+    assert_eq!(text(&by_locale("en"), "Account::account.title"), None);
     // A locale only a dependency has is registered as it is.
     assert_eq!(text(&by_locale("fr"), "account.title").as_deref(), Some("Se connecter"));
     // The watcher sees every one of those files.

@@ -1235,10 +1235,14 @@ export function localize(
   defaultValue?: string,
 ): string {
   const locale = inLocale ?? preferredLocale();
-  const found = lookup(key, locale);
+  // A package's key under its name (`OxyServices::notifications.title`, the compiler's for a package's own strings): its entry there
+  // (the package's own where an app's entry of the same key replaced it), else the key alone.
+  const at = key.indexOf('::');
+  const own = at < 0 ? key : key.slice(at + 2);
+  const found = lookup(key, locale) ?? (at < 0 ? undefined : lookup(own, locale));
   let text: string;
   // A key no catalog has: its default (filled as a catalog's string is), else the key itself.
-  if (found === undefined) text = defaultValue ?? key;
+  if (found === undefined) text = defaultValue ?? own;
   else if (typeof found === 'string') text = found;
   else {
     // A count of exactly 0 takes a `zero` form where the catalog has one, in every language
@@ -1249,7 +1253,7 @@ export function localize(
         : count === 0 && found.zero !== undefined
           ? 'zero'
           : pluralCategory(count, locale);
-    text = found[category] ?? found.other ?? key;
+    text = found[category] ?? found.other ?? own;
   }
   return text.replace(
     /\{(\w+)\}/g,

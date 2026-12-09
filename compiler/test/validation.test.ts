@@ -26,6 +26,13 @@ const m = require('./packages/format-app/Sources/App/Validation.bloom') as {
 const runtime = require('./packages/format-app/.bloom/std/Bloom/runtime') as {
   registerCatalog: (locale: string, catalog: unknown) => void;
   setPreferredLocale: (locale: string) => void;
+  localize: (
+    key: string,
+    args: Record<string, string>,
+    count: number | undefined,
+    locale?: string,
+    defaultValue?: string,
+  ) => string;
 };
 
 const GOOD = {
@@ -162,4 +169,19 @@ it('writes the messages from the catalog when it has the key, with its placehold
   } finally {
     runtime.setPreferredLocale('en');
   }
+});
+
+it("a package's key under its name reads the package's own entry, else the key alone", () => {
+  runtime.registerCatalog('xx', {
+    'notifications.title': 'Activity',
+    'Account::notifications.title': 'Notifications',
+    'account.next': 'Next',
+  });
+  expect(runtime.localize('Account::notifications.title', {}, undefined, 'xx')).toBe(
+    'Notifications',
+  );
+  expect(runtime.localize('notifications.title', {}, undefined, 'xx')).toBe('Activity');
+  expect(runtime.localize('Account::account.next', {}, undefined, 'xx')).toBe('Next');
+  expect(runtime.localize('Account::gone', {}, undefined, 'xx')).toBe('gone');
+  expect(runtime.localize('Account::gone', {}, undefined, 'xx', 'Fallback')).toBe('Fallback');
 });
