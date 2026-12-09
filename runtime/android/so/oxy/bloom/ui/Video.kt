@@ -8,6 +8,13 @@ import android.os.HandlerThread
 import android.os.Looper
 import android.view.Surface
 import android.view.TextureView
+import androidx.compose.foundation.background
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -62,6 +69,9 @@ class VideoPlayer(val url: String) {
   /** The decoder it is bound to now, lent by [VideoPool] to its [Video] (main thread). */
   internal var decoder: VideoDecoder? = null
 
+  /** Paused by the reader with the controls: autoplay leaves it paused until they play it again. */
+  internal var held = false
+
   /** Where a decoder that takes it up starts, in ms: written where it was let go or sought. */
   @Volatile internal var resumeMs = 0L
 
@@ -85,7 +95,7 @@ class VideoPlayer(val url: String) {
 /** `.videoGravity(…)`: `fill` covers the box (cropped), `fit` shows the whole picture. */
 enum class VideoGravity { fill, fit }
 
-/** `.controls(…)`: `hidden` draws none; `automatic`'s playback controls are not drawn yet. */
+/** `.controls(…)`: `hidden` draws none; `automatic` draws Bloom's player over the picture ([VideoControlsLayer]). */
 enum class VideoControls { hidden, automatic }
 
 /**
@@ -117,16 +127,18 @@ internal class VideoDecoder(context: Context, id: Int) {
   /** Runs [block] on the decoder's thread, after everything posted before it. */
   fun run(block: (ExoPlayer) -> Unit): Boolean = !dead && handler.post { block(exo) }
 
-  /** Reads the position on the decoder's thread and writes it to [player] on main. */
-  fun readPosition(player: VideoPlayer) {
+  /** Reads the position (and the buffered position, for [slot]) on the decoder's thread and writes it to [player] on main. */
+  fun readPosition(player: VideoPlayer, slot: VideoSlot? = null) {
     run { exo ->
       val pos = exo.currentPosition
       val length = exo.duration
+      val buffered = exo.bufferedPosition
       positionMs = pos
       VideoPool.main.post {
         if (player.decoder === this) {
           player.currentTime = pos / 1000.0
           if (length != C.TIME_UNSET) player.duration = length / 1000.0
+          if (slot != null && slot.decoder === this) slot.buffered = buffered / 1000.0
         }
       }
     }
@@ -214,14 +226,14 @@ internal object VideoPool {
       lent[slot] = d
     }
     slot.played = slot.play
-    val want = Triple(slot.play, slot.muted, slot.loops)
+    val want = VideoApplied(slot.play, slot.muted, slot.loops, slot.rate, slot.volume)
     if (slot.applied != want) {
       slot.applied = want
-      val (play, muted, loops) = want
       d.run { exo ->
-        exo.volume = if (muted) 0f else 1f
-        exo.repeatMode = if (loops) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-        exo.playWhenReady = play
+        exo.volume = if (want.muted) 0f else want.volume
+        exo.repeatMode = if (want.loops) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        if (exo.playbackParameters.speed != want.rate) exo.setPlaybackSpeed(want.rate)
+        exo.playWhenReady = want.play
       }
     }
   }
@@ -299,6 +311,13 @@ internal object VideoPool {
     }
   }
 
+  /** Loads [slot]'s source again from where it was (a retry after it failed): its decoder let go and taken again. */
+  fun reload(slot: VideoSlot) {
+    slot.failed = false
+    release(slot)
+    sync(slot)
+  }
+
   /** How many decoders exist (lent or free): the pool's bound, for the bench. */
   fun decoders(): Int = lent.size + free.size
 }
@@ -326,6 +345,9 @@ internal fun mediaItem(url: String): MediaItem {
   }
 }
 
+/** What a view last applied to its decoder: playing or not, muted, looping, the speed and the volume. */
+internal data class VideoApplied(val play: Boolean, val muted: Boolean, val loops: Boolean, val rate: Float, val volume: Float)
+
 /**
  * A video view's own state (main thread): its picture's surface, what it asks of the pool, the
  * decoder it holds, and the first frame.
@@ -336,10 +358,13 @@ internal class VideoSlot(val player: VideoPlayer) {
   var play = false
   var muted = false
   var loops = false
+  /** The controls' speed and volume (1 and 1 unless they set them). */
+  var rate = 1f
+  var volume = 1f
 
   /** Whether [play] was applied as playing to the decoder held now. */
   var played = false
-  var applied: Triple<Boolean, Boolean, Boolean>? = null
+  var applied: VideoApplied? = null
   var decoder: VideoDecoder? = null
   var listener: Player.Listener? = null
 
@@ -351,6 +376,12 @@ internal class VideoSlot(val player: VideoPlayer) {
   val surfaceUsers = LinkedHashSet<VideoDecoder>()
 
   var firstFrame by mutableStateOf(false)
+  /** What the controls draw: the buffered position (seconds), waiting for data, a failure, the picture's shape (0 before), the ends reached. */
+  var buffered by mutableStateOf(0.0)
+  var waiting by mutableStateOf(false)
+  var failed by mutableStateOf(false)
+  var ratio by mutableStateOf(0f)
+  var ended by mutableStateOf(0)
   var size: VideoSize = VideoSize.UNKNOWN
   var fit: ContentFit = ContentFit.cover
 
@@ -366,7 +397,28 @@ internal class VideoSlot(val player: VideoPlayer) {
       VideoPool.main.post {
         if (listener === me) {
           size = videoSize
+          if (videoSize.width > 0 && videoSize.height > 0) ratio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
           fitTexture()
+        }
+      }
+    }
+
+    override fun onPlaybackStateChanged(state: Int) {
+      val me = this
+      VideoPool.main.post {
+        if (listener === me) {
+          waiting = state == Player.STATE_BUFFERING
+          if (state == Player.STATE_ENDED) ended++
+        }
+      }
+    }
+
+    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+      val me = this
+      VideoPool.main.post {
+        if (listener === me) {
+          waiting = false
+          failed = true
         }
       }
     }
@@ -391,6 +443,11 @@ internal class VideoSlot(val player: VideoPlayer) {
     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) = fitTexture()
 
     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+      // The picture may have moved to another view first (full screen): only that view's own surface is let go.
+      if (surfaceTexture !== st) {
+        st.release()
+        return false
+      }
       val s = surface
       surface = null
       surfaceTexture = null
@@ -437,11 +494,47 @@ internal class VideoSlot(val player: VideoPlayer) {
   }
 }
 
+/** The picture of [slot]'s player on a TextureView (it clips and scrolls with the page), fitted as the slot says. */
+@Composable
+internal fun VideoPicture(slot: VideoSlot, modifier: Modifier = Modifier) {
+  AndroidView(
+    factory = { c ->
+      TextureView(c).also { view ->
+        slot.texture = view
+        view.surfaceTextureListener = slot.surfaceListener
+        view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> slot.fitTexture() }
+      }
+    },
+    modifier = modifier,
+  )
+}
+
+/**
+ * The box of a video with no height of its own (a column that scrolls, a height that is only a cap): the media's shape once
+ * its size is known ([VideoSlot.ratio]). A frame that fixes the height, or `.aspectRatio`, wins.
+ */
+private fun Modifier.videoShape(ratio: Float): Modifier = layout { measurable, c ->
+  if (c.hasFixedHeight || !c.hasBoundedWidth || ratio <= 0f) {
+    val p = measurable.measure(c)
+    layout(p.width, p.height) { p.place(0, 0) }
+  } else {
+    val w = c.maxWidth
+    val h = (w / ratio).roundToInt().coerceIn(c.minHeight, c.maxHeight)
+    val p = measurable.measure(Constraints.fixed(w, h))
+    layout(w, h) { p.place(0, 0) }
+  }
+}
+
 /**
  * `Video(player:)`: the picture of [player], on a TextureView (it clips and scrolls with the
  * page), with its `.poster(url)` until the first frame is on screen, fitted by `.videoGravity`
  * (or `contentFit`). It holds a pool decoder while its player plays, or while it is warm (a
  * paging list's front page or one beside it), prepared and paused until it plays.
+ *
+ * `.controls(.automatic)` draws Bloom's player over it ([VideoControlsLayer], the DOM's and SwiftUI's): the play button, the
+ * timeline, the times, the sound, the speed and full screen, which turns the phone on its side for a wide video. Android has
+ * no player controls of its own, so `.nativeControls(true)` draws Bloom's too. `.onTimeUpdate` follows the position, `.onEnded`
+ * runs when it plays to its end (it pauses there; never while it loops), and a video that fails says so.
  */
 @Composable
 fun Video(
@@ -450,17 +543,24 @@ fun Video(
   contentFit: ContentFit = ContentFit.cover,
   videoGravity: VideoGravity? = null,
   controls: VideoControls = VideoControls.hidden,
+  nativeControls: Boolean = false,
+  allowsPictureInPicture: Boolean = true,
+  labels: VideoLabels? = null,
+  onTimeUpdate: ((Double) -> Unit)? = null,
+  onEnded: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
   val slot = remember(player) { VideoSlot(player) }
-  slot.fit = when (videoGravity) {
-    VideoGravity.fill -> ContentFit.cover
-    VideoGravity.fit -> ContentFit.contain
-    null -> contentFit
+  var fullscreen by remember(player) { mutableStateOf(false) }
+  slot.fit = when {
+    fullscreen -> ContentFit.contain
+    videoGravity == VideoGravity.fill -> ContentFit.cover
+    videoGravity == VideoGravity.fit -> ContentFit.contain
+    else -> contentFit
   }
   // A screen under another, or a tab not in front, keeps its composition but plays nothing.
-  val inFront = LocalRouteInFront.current
+  val inFront = LocalRouteInFront.current || fullscreen
   val playing = player.isPlaying && inFront
   val warm = LocalVideoWarm.current && inFront
   val muted = player.isMuted
@@ -479,29 +579,40 @@ fun Video(
       VideoPool.sync(slot)
     }
   }
-  // The position and the length, while it plays.
+  // The position, the length and the buffered part, while it plays.
   LaunchedEffect(player, playing) {
     while (playing) {
-      slot.decoder?.readPosition(player)
+      slot.decoder?.readPosition(player, slot)
       delay(250)
     }
   }
+  // The end: it pauses there (playing again starts it over) and the app hears it.
+  val end by rememberUpdatedState(onEnded)
+  LaunchedEffect(slot.ended) {
+    if (slot.ended > 0 && !player.loops) {
+      slot.decoder?.readPosition(player, slot)
+      player.pause()
+      end?.invoke()
+    }
+  }
+  val time by rememberUpdatedState(onTimeUpdate)
+  if (onTimeUpdate != null) {
+    LaunchedEffect(player) { snapshotFlow { player.currentTime }.collect { time?.invoke(it) } }
+  }
+  val drawn = controls == VideoControls.automatic || nativeControls
   // Clipped: a covering picture is scaled past the box (the TextureView's transform).
-  Box(modifier.clipToBounds()) {
-    AndroidView(
-      factory = { c ->
-        TextureView(c).also { view ->
-          slot.texture = view
-          view.surfaceTextureListener = slot.surfaceListener
-          view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> slot.fitTexture() }
-        }
-      },
-      modifier = Modifier.fillMaxSize(),
-    )
+  Box(modifier.videoShape(slot.ratio).clipToBounds()) {
+    if (!fullscreen) VideoPicture(slot, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize().background(Color.Black))
     if (poster != null && !slot.firstFrame) {
       BloomImage(poster, slot.fit, Modifier.fillMaxSize(), benchMark = false)
     }
+    if (drawn && !fullscreen) {
+      VideoControlsLayer(player, slot, labels, fullscreen = false, onFullscreen = { fullscreen = it }, modifier = Modifier.fillMaxSize())
+    } else if (!drawn && slot.failed) {
+      VideoUnavailable(videoWords(labels), retry = null, modifier = Modifier.fillMaxSize())
+    }
   }
+  if (fullscreen) VideoFullScreen(player, slot, labels) { fullscreen = false }
 }
 
 /**
@@ -520,6 +631,11 @@ fun Video(
   contentFit: ContentFit = ContentFit.cover,
   videoGravity: VideoGravity? = null,
   controls: VideoControls = VideoControls.hidden,
+  nativeControls: Boolean = false,
+  allowsPictureInPicture: Boolean = true,
+  labels: VideoLabels? = null,
+  onTimeUpdate: ((Double) -> Unit)? = null,
+  onEnded: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   val player = remember(url) { VideoPlayer(url) }
@@ -538,7 +654,12 @@ fun Video(
       val onScreen = area > 0f && visible / area >= 0.5f && bounds.bottom > window.top && bounds.top < window.bottom
       if (onScreen != shown[0]) {
         shown[0] = onScreen
-        if (onScreen) player.play() else player.pause()
+        // The reader paused it with the controls: coming on screen again does not start it.
+        if (onScreen) {
+          if (!player.held) player.play()
+        } else {
+          player.pause()
+        }
       }
     }
   }
@@ -546,5 +667,5 @@ fun Video(
   // Covered by another screen or tab: paused (it plays again as it comes on screen).
   val inFront = LocalRouteInFront.current
   androidx.compose.runtime.LaunchedEffect(inFront) { if (!inFront) player.pause() }
-  Video(player, poster, contentFit, videoGravity, controls, modifier.then(watch))
+  Video(player, poster, contentFit, videoGravity, controls, nativeControls, allowsPictureInPicture, labels, onTimeUpdate, onEnded, modifier.then(watch))
 }

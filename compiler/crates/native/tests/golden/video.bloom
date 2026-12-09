@@ -1,7 +1,8 @@
 // The language's `video` node (core16's Bloom.Video): `Video(url:, poster:)` owning its player,
-// muted, looping and autoplaying as a feed's video does, and `Video(player:)` driven by a
-// `VideoPlayer` the view holds, fitted and with its controls hidden. The runtime takes the URLs'
-// text.
+// muted, looping and autoplaying as a feed's video does, `Video(player:)` driven by a
+// `VideoPlayer` the view holds, fitted and with its controls hidden, and Bloom's player
+// (`.controls(.automatic)`) with its words, the position as it plays and its end. The runtime takes
+// the URLs' text.
 public struct Clip: Codable, Equatable {
   let video: String
   let poster: String
@@ -30,5 +31,21 @@ struct Driven: View {
       Button("Mute") { player.isMuted = true }
       Text("\(player.currentTime) of \(player.duration)")
     }
+  }
+}
+
+struct Watch: View {
+  let url: URL
+  @State var seconds: Double = 0
+  @State var ends: Int = 0
+  var body: some View {
+    Video(url: url, poster: URL.parse("https://example.com/a.jpg"))
+    .contentFit(.contain)
+    .controls(.automatic)
+    .autoplay()
+    .labels({ play: "Reproducir", pause: "Pausa", fullscreen: "Pantalla completa" })
+    .onTimeUpdate { t in seconds = t }
+    .onEnded { ends = ends + 1 }
+    .aspectRatio(16.0 / 9.0)
   }
 }

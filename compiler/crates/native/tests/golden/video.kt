@@ -53,3 +53,23 @@ fun Driven(modifier: Modifier = Modifier) {
   }
 }
 
+@Composable
+fun Watch(url: URL, modifier: Modifier = Modifier) {
+  var seconds by remember { mutableStateOf<Double>(0.0) }
+  var ends by remember { mutableStateOf<Long>(0L) }
+  Video(url = url.absoluteString, poster = URL__parse("https://example.com/a.jpg")?.absoluteString, contentFit = ContentFit.contain, controls = VideoControls.automatic, autoplay = true, labels = VideoLabels(play = "Reproducir", pause = "Pausa", fullscreen = "Pantalla completa"), onTimeUpdate = { t -> 
+    seconds = t
+}, onEnded = { 
+    ends = Math.addExact(ends, 1L)
+}, modifier = modifier.bloomAspectRatio(16.0 / 9.0))
+}
+
+
+/** `{ play: String, pause: String, fullscreen: String }` */
+@Immutable
+data class Record_play_pause_fullscreen_72a7e9(
+  val play: String,
+  val pause: String,
+  val fullscreen: String,
+)
+

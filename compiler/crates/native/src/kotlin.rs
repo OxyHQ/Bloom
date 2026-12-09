@@ -10383,6 +10383,8 @@ impl<'a> Emitter<'a> {
                 ("PhoneInput", "labels", Some(a)) => {
                     self.record_as("PhoneInputLabels", &a.value, &["phoneNumber", "countryCode", "required"])
                 }
+                // A video's controls' wording (`VideoLabels`, the runtime's own type), from a record literal.
+                ("Video", "labels", Some(a)) => self.record_as("VideoLabels", &a.value, VIDEO_LABEL_KEYS),
                 ("PhoneInput", "countries", Some(a)) => match &a.value.kind {
                     ExprKind::List(items) => {
                         let items: Vec<String> = items
@@ -13768,3 +13770,22 @@ fn route_segment(name: &str) -> String {
     }
     out
 }
+
+/// The words of a video's controls (`.labels({ … })` on a `Video`): the runtime's `VideoLabels`, as the DOM's and SwiftUI's.
+const VIDEO_LABEL_KEYS: &[&str] = &[
+    "play",
+    "pause",
+    "seek",
+    "mute",
+    "unmute",
+    "volume",
+    "fullscreen",
+    "exitFullscreen",
+    "pictureInPicture",
+    "exitPictureInPicture",
+    "playbackSpeed",
+    "skipBack",
+    "skipForward",
+    "unavailable",
+    "retry",
+];
