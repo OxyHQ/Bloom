@@ -1058,22 +1058,38 @@ when the stack lists it in `sheets:`, else pushed) and returns, once the screen 
 backdrop, Escape, `dismiss()`, a replace) returns `none`. The value's type is the one the call is given:
 
 ```bloom
+public struct FileRef: Equatable {
+  public let id: String
+}
+
+public enum Route: Routable {
+  case home
+  case filePicker(multiple: Bool)
+}
+
 // The screen that opens the picker.
-Button("Change photo") {
-  Task {
-    let files: [FileRef]? = await present(Route.filePicker(multiple: false))
-    if let file = files?.first { await setAvatar(file) }
+struct ProfilePhoto: View {
+  @State private var photo: String? = none
+
+  var body: some View {
+    Button("Change photo") {
+      Task {
+        let files: [FileRef]? = await present(Route.filePicker(multiple: false))
+        if let file = files?.first { photo = file.id }
+      }
+    }
   }
 }
 
 // The picker (`Route.filePicker`), listed in the stack's `sheets:`.
 struct FilePickerScreen: View {
   let multiple: Bool
-  @State private var chosen: [FileRef] = []
 
   var body: some View {
-    FileGrid(selection: $chosen, multiple: multiple)
-      .bottomToolbar { Button("Done") { complete(chosen) } }
+    VStack(spacing: .md) {
+      Button("avatar.png") { complete([FileRef(id: "avatar.png")]) }
+      Button("Cancel") { dismiss() }
+    }
   }
 }
 ```
