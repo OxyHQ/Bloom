@@ -277,6 +277,18 @@
   width: 100%;
 }
 
+/* A screen's top toolbar in a dialog or a sheet is the dialog's nav row (the old kit's `DIALOG_NAV_BAR_HEIGHT`): 56, its controls centred in it, with a title
+   or Back as without, not the floating toolbar's 68 under a finger. The selector is one class more specific than the floating rule it replaces (its Back
+   branch), which comes later. */
+.bl-dialog
+  > .bl-dialog-body
+  .bl-top-toolbar-screen:has(
+    > .bl-top-toolbar > .bl-top-toolbar-row > .bl-top-toolbar-leading > .bl-top-toolbar-back,
+    > .bl-top-toolbar
+  ) {
+  --bl-top-toolbar-row: 56px;
+}
+
 /* The screen's sheet shares the dialog material. An explicit BottomSheet stays at the
    bottom on every viewport; other sheet content centres from Bloom's md breakpoint. */
 .bl-bottom-sheet-root {

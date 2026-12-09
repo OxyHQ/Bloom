@@ -1102,6 +1102,18 @@ export function dialogSurface(
   let initial: HTMLElement | null = null;
   const dismiss = () => binding?.[1](false);
   const layer: Layer = { root, panel, dismiss, children: new Set() };
+  // A screen's top toolbar in the dialog is the dialog's chrome and ends with its close, as a sheet's does: the content is built before the dialog
+  // (`Dialog(content)`), out of reach of what the dialog could provide, so the dialog gives the close to each screen's toolbar when it opens and when a
+  // screen comes in while it is open (`hostClose`, `top-toolbar.ts`). A toolbar of a screen inside another screen's is that screen's, not the dialog's.
+  const closeToolbars = () => {
+    for (const bar of inner.querySelectorAll<BloomElement>('.bl-top-toolbar')) {
+      const outer = bar.parentElement?.closest('.bl-top-toolbar-viewport');
+      if (outer && panel.contains(outer)) continue;
+      (bar.$own?.hostClose as ((close: () => unknown) => void) | undefined)?.(dismiss);
+    }
+  };
+  const screensComing =
+    typeof MutationObserver === 'undefined' ? null : new MutationObserver(closeToolbars);
 
   const show = () => {
     generation++;
@@ -1114,12 +1126,15 @@ export function dialogSurface(
     openLayer(layer);
     transition?.(panel, true);
     body.scrollTop = 0;
+    closeToolbars();
+    screensComing?.observe(inner, { childList: true, subtree: true });
     focusOnOpen(panel, initial);
   };
   // A dismissal (the binding turned false): the layer closes, the card fades out, then
   // `onDismissed`, as Bloom's `DialogView` calls it.
   const hide = () => {
     const closing = ++generation;
+    screensComing?.disconnect();
     closeLayer(layer);
     restoreFocus(opener, panel);
     opener = null;
@@ -1152,6 +1167,7 @@ export function dialogSurface(
   // The view going away is no dismissal: the layer and its root go, the page gets its inertness,
   // scroll and keys back, and `onDismissed` is not called (its binding never turned false).
   onCleanup(() => {
+    screensComing?.disconnect();
     if (leaving !== null) clearTimeout(leaving);
     leaving = null;
     if (open) {

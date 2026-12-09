@@ -1814,9 +1814,35 @@
   height: var(--bl-control-floating);
   padding: 0;
 }
-.bl-top-toolbar[data-title-display="large"] .bl-top-toolbar-title {
-  font-size: 28px;
-  line-height: 36px;
+/* `.titleDisplay(.large)` (the old kit's `DialogLargeTitle`): the large title, 32 on 38, bold, -0.5 apart in the display face, and the second line under
+   it (16 on 22, muted, 4 below), 20 in from the sides, 20 under the bar (the bar's gradient tail) and 4 over the content; the bar's own second line is the
+   large one's. The bar's title fades in as the large one passes under it (`top-toolbar.ts`). */
+.bl-top-toolbar-large {
+  order: -1;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 20px 20px 4px;
+}
+.bl-top-toolbar-large[hidden],
+.bl-top-toolbar-large-subtitle[hidden],
+.bl-top-toolbar[data-title-display="large"] .bl-top-toolbar-title-subtitle {
+  display: none;
+}
+.bl-top-toolbar-large-title {
+  font-family: var(--bl-font-display, inherit);
+  font-size: 32px;
+  line-height: 38px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  color: var(--foreground);
+}
+.bl-top-toolbar-large-subtitle {
+  font-family: var(--bl-font-display, inherit);
+  font-size: 16px;
+  line-height: 22px;
+  color: var(--muted-foreground);
 }
 .bl-top-toolbar-title {
   flex: 1;

@@ -83,6 +83,36 @@ export function TopToolbar(title?: Child): BloomElement {
   insert(name, title);
   row.append(leading, heading, trailing);
   topToolbar.appendChild(row);
+  // `.titleDisplay(.large)`: the large title (the old kit's `DialogLargeTitle`, iOS's): the title, and the second line under it, are the screen's first
+  // row (`attachTopToolbar` puts it under the toolbar, in the flow of what scrolls the screen), and the bar's title fades in as the large one passes under the
+  // bar: from 35 % of the large title's height scrolled, over the next 55 % (`revealTitle`). The large title is the screen's heading; the bar's is the second.
+  const large = el('div', 'bl-top-toolbar-large');
+  const largeTitle = el('div', 'bl-top-toolbar-large-title');
+  largeTitle.setAttribute('role', 'heading');
+  largeTitle.setAttribute('aria-level', '1');
+  const largeSubtitle = el('div', 'bl-top-toolbar-large-subtitle');
+  large.append(largeTitle, largeSubtitle);
+  large.hidden = true;
+  (topToolbar as BloomElement & { $large?: HTMLElement }).$large = large;
+  let largeOn = false;
+  // A toolbar with no title draws no large one: the content starts under the bar.
+  const mirrorLarge = () => {
+    if (!largeOn) return;
+    const text = (name.textContent ?? '').trim();
+    largeTitle.textContent = text;
+    const line = subtitle.hasAttribute('data-open') ? (subtitleLine.textContent ?? '') : '';
+    largeSubtitle.textContent = line;
+    largeSubtitle.hidden = line === '';
+    large.hidden = text === '';
+  };
+  const revealTitle = () => {
+    if (large.hidden || !topToolbar.isConnected) return;
+    const h = largeTitle.offsetHeight || 44;
+    const passed = topToolbar.getBoundingClientRect().bottom - large.getBoundingClientRect().top;
+    heading.style.opacity = String(Math.min(1, Math.max(0, (passed - h * 0.35) / (h * 0.55))));
+  };
+  let stopReveal: (() => void) | undefined;
+  onCleanup(() => stopReveal?.());
   // The items an `if` brings and takes appear and leave (`itemPresence`), in the row and in a button group of it.
   presence(leading, itemPresence);
   presence(trailing, itemPresence);
@@ -109,6 +139,7 @@ export function TopToolbar(title?: Child): BloomElement {
         ) !== null;
       // Written only when it changes: a launcher that changes its phrase rewrites the row, and the screens read this attribute.
       const has = empty ? 'none' : own ? 'content' : 'back';
+      mirrorLarge();
       const screen = topToolbar.parentElement;
       if (screen && screen.getAttribute('data-toolbar') !== has)
         screen.setAttribute('data-toolbar', has);
@@ -128,6 +159,7 @@ export function TopToolbar(title?: Child): BloomElement {
     title: (value: Child) => {
       name.replaceChildren();
       insert(name, value);
+      mirrorLarge();
     },
     // `.subtitle(text)`: the line under the name, in the capsule. A string (or a getter of one) opens it and sets its text; none closes it, the
     // last text staying until it has left. A view is drawn there as it is.
@@ -145,6 +177,7 @@ export function TopToolbar(title?: Child): BloomElement {
         }
         subtitle.setAttribute('data-open', '');
         subtitle.removeAttribute('aria-hidden');
+        mirrorLarge();
       }),
     // `.frame(maxWidth: mainWidth)`: the bar is as wide as the column under it and sits in the middle of the scroller, so its title is centred on the
     // column (a screen whose scroller is the window's width has a centred column), not on the window. Content, toolbar and composer name the same width.
@@ -159,6 +192,22 @@ export function TopToolbar(title?: Child): BloomElement {
     titleDisplay: (v: Value<string>) =>
       bind(v, (value) => {
         topToolbar.dataset.titleDisplay = value;
+        const on = value === 'large';
+        largeOn = on;
+        large.hidden = !on;
+        heading.setAttribute('aria-level', on ? '2' : '1');
+        stopReveal?.();
+        stopReveal = undefined;
+        if (!on) {
+          heading.style.removeProperty('opacity');
+          return;
+        }
+        mirrorLarge();
+        heading.style.opacity = '0';
+        // Whatever scrolls the screen (the window, a dialog's or a sheet's body, a pane): a scroll does not bubble, so it is heard on its way down.
+        const d = topToolbar.ownerDocument;
+        d.addEventListener('scroll', revealTitle, { capture: true, passive: true });
+        stopReveal = () => d.removeEventListener('scroll', revealTitle, { capture: true });
       }),
     // The title's own parts (`.titleVisual { … }` over or beside its text, `.titleLayout`, `.titleAppearance`): data the rules of
     // `nodes.css` draw (a capsule is the title and its visual on one pill).
@@ -257,18 +306,24 @@ export function TopToolbar(title?: Child): BloomElement {
         backLabel = value ?? 'Back';
         back?.setAttribute('aria-label', backLabel);
       }),
-    onBack: (given: (() => void) | undefined) => {
-      const action = callback(given);
-      back?.remove();
-      back = undefined;
-      if (!action) return;
-      back = Button(Icon(RiArrowLeftLine));
-      ownCall(back, 'style', ['glass']);
-      ownCall(back, 'shape', ['circle']);
-      back.classList.add('bl-top-toolbar-back');
-      back.setAttribute('aria-label', backLabel);
-      back.onclick = action;
-      leading.prepend(back);
+    // `.onBack(action)`: Back runs it; `none` draws none. An action the program computes (a getter: Back only while there is a way back) shows and
+    // removes Back as it changes, not a Back that does nothing.
+    onBack: (given: Value<(() => void) | null | undefined>) => {
+      const place = (action: (() => void) | null | undefined) => {
+        back?.remove();
+        back = undefined;
+        if (!action) return;
+        back = Button(Icon(RiArrowLeftLine));
+        ownCall(back, 'style', ['glass']);
+        ownCall(back, 'shape', ['circle']);
+        back.classList.add('bl-top-toolbar-back');
+        back.setAttribute('aria-label', backLabel);
+        back.onclick = () => action();
+        leading.prepend(back);
+      };
+      if (given != null && isGetter(given))
+        bind(given, (action) => place(action ? callback(given as never) : undefined));
+      else place(given as (() => void) | undefined);
     },
   };
   // A toolbar drawn in a screen pushed over another has its Back (the navigator gives it, `navigationBack`): a later `.onBack` replaces or removes it.
@@ -283,16 +338,21 @@ export function TopToolbar(title?: Child): BloomElement {
   }
   // A toolbar drawn in a sheet is the sheet's chrome: the sheet gives what closes it (`sheetDismiss`, `sheet.ts`) and the toolbar ends with its close, as a
   // pushed screen's toolbar starts with its Back. The screen declares its title and actions the same way in every host; the host adds its own control.
-  const sheetClose = untrack($env(environmentValues.sheetDismiss));
-  if (sheetClose) {
+  // A dialog's content is built before the dialog is (`Dialog(content)`), out of reach of what it provides: the dialog gives its close to the
+  // toolbars of its screens when it opens and when a screen comes in (`hostClose`, `nodes.ts`), the same close a sheet's toolbar ends with.
+  const giveClose = (dismiss: () => unknown) => {
+    if (close) return;
     close = Button(Icon(RiCloseLine));
     ownCall(close, 'style', ['glass']);
     ownCall(close, 'shape', ['circle']);
     close.classList.add('bl-top-toolbar-close');
     close.setAttribute('aria-label', 'Close');
-    close.onclick = () => sheetClose();
+    close.onclick = () => dismiss();
     trailing.appendChild(close);
-  }
+  };
+  topToolbar.$own.hostClose = giveClose;
+  const sheetClose = untrack($env(environmentValues.sheetDismiss));
+  if (sheetClose) giveClose(sheetClose);
   return topToolbar;
 }
 
@@ -319,6 +379,9 @@ export function attachTopToolbar(node: Node, value: Child | true): BloomElement 
     host.appendChild(topToolbar);
   } else {
     insert(host, value);
+    // A large title (`.titleDisplay(.large)`) is the screen's first row, under the toolbar.
+    const large = (value as { $large?: HTMLElement } | null)?.$large;
+    if (large) host.appendChild(large);
   }
   return host;
 }
