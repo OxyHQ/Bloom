@@ -19,6 +19,13 @@
 # It never stashes (the stash stack is everyone's) and never touches a file that changed while it ran.
 set -euo pipefail
 
+# Run from a copy: the sync rewrites this file when upstream changed it, and bash reads a script as it runs.
+if [ -z "${BLOOM_SYNC_COPY:-}" ]; then
+  copy=$(mktemp "${TMPDIR:-/tmp}/sync-shared-checkout.XXXXXX")
+  cp "$0" "$copy"
+  BLOOM_SYNC_COPY=$copy exec bash "$copy" "$@"
+fi
+
 upstream=${1:-origin/bloom}
 root=$(git rev-parse --show-toplevel)
 cd "$root"
@@ -49,7 +56,7 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/bloom-sync-wt.XXXXXX")
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/bloom-sync.XXXXXX")
 cleanup() {
   git worktree remove --force "$work" >/dev/null 2>&1 || true
-  rm -rf "$work" "$scratch"
+  rm -rf "$work" "$scratch" "$BLOOM_SYNC_COPY"
 }
 trap cleanup EXIT
 git worktree add -q --detach "$work" "$upstream"
