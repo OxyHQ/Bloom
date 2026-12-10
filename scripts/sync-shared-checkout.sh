@@ -100,6 +100,7 @@ while IFS=$'\t' read -r status f; do
   else
     mkdir -p "$(dirname "$f")"
     git cat-file -p "$new:$f" >"$f"
+    if git ls-tree "$new" -- "$f" | grep -q '^100755'; then chmod +x "$f"; else chmod -x "$f"; fi
   fi
 done <<<"$changed"
 git reset -q --soft "$new"
