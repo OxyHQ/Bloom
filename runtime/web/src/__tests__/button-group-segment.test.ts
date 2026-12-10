@@ -57,6 +57,13 @@ describe('a ButtonGroup', () => {
       expect(ruleFor(`.bl-group-${size}`).get('--bl-group-h')).toBe(`var(--bl-control-${size})`);
   });
 
+  it("takes an ActionBar as a segment: no bleed past the island, the group's height", () => {
+    const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8').replace(/\s+/g, ' ');
+    expect(css).toContain(
+      '.bl-button-group > .bl-actionbar { width: auto; height: var(--bl-group-h); margin-inline: 0; }',
+    );
+  });
+
   it('adds no room of its own around its Buttons: no padding, no border, no fixed px height', () => {
     for (const r of rules) {
       // The island's own rules (the hairline is a layer of a segment, not room).

@@ -31,7 +31,7 @@ fn a_glass_circle_is_a_capsule_of_its_box() {
         "the glass takes the capsule corner, not h / 2"
     );
     assert!(
-        views.contains("h * 0.3f else Dp.Infinity"),
+        views.contains("h * (ROUNDED_PERCENT / 100f) else Dp.Infinity"),
         "a capsule's corner unless the shape is rounded or a squircle"
     );
     assert!(!views.contains("bloomGlass(GlassValue.regular.interactive(), h / 2)"));

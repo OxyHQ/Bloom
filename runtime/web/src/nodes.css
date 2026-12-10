@@ -10,6 +10,8 @@
   --bl-control-compact: 32px;
   --bl-control-regular: 36px;
   --bl-control-large: 44px;
+  --bl-control-fab: 62px;
+  --bl-btn-rounded: 0.274;
 }
 @media (pointer: coarse) {
   :where(:root) {
@@ -622,19 +624,25 @@
   aspect-ratio: 1;
   padding: 0;
 }
-/* A squircle: a superellipse whose corners reach the middle of the shorter side (CSS's own `corner-shape`), square when the button is icon-only;
-   where the browser has no `corner-shape`, a rounded box of the same proportion. A rounded button: its height's 30 % at each corner. */
+/* A rounded button: corners of `--bl-btn-rounded` of its height (17 of 62, Mention's compose button). A squircle: a superellipse whose
+   corners reach the middle of the shorter side (CSS's own `corner-shape`), square when the button is icon-only; where the browser has no
+   `corner-shape`, the rounded box. */
+.bl-button.bl-shape-rounded,
 .bl-button.bl-shape-squircle {
-  border-radius: calc(var(--bl-btn-h, 36px) * 0.3);
+  border-radius: calc(var(--bl-btn-height, 36px) * var(--bl-btn-rounded));
 }
 @supports (corner-shape: squircle) {
   .bl-button.bl-shape-squircle {
-    border-radius: calc(var(--bl-btn-h, 36px) / 2);
+    border-radius: calc(var(--bl-btn-height, 36px) / 2);
     corner-shape: squircle;
   }
 }
-.bl-button.bl-shape-rounded {
-  border-radius: calc(var(--bl-btn-h, 36px) * 0.3);
+/* The floating action (`FAB`): a Button of the floating action's size (62, the bottom bar's height), whatever its shape. */
+.bl-button.bl-fab {
+  --bl-btn-height: var(--bl-control-fab);
+  box-sizing: border-box;
+  height: var(--bl-control-fab);
+  min-width: var(--bl-control-fab);
 }
 /* The glyph of each size of the scale: 16 compact, 20 regular, 24 large (an icon's own `.size(…)` is inline on it and wins). */
 .bl-button-compact .bl-button-label .bl-icon {
@@ -1895,18 +1903,14 @@
   display: none;
 }
 .bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-action > .bl-fab {
-  --bl-btn-h: 62px;
-  box-sizing: border-box;
-  inline-size: 62px;
-  min-inline-size: 62px;
-  block-size: 62px;
+  inline-size: var(--bl-control-fab);
   padding: 0;
 }
 .bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-action > .bl-fab .bl-icon {
   --bl-icon: 26px;
 }
 .bl-bottom-bar:not([data-appearance="bare"]) > .bl-bottom-action {
-  max-inline-size: 62px;
+  max-inline-size: var(--bl-control-fab);
   transition:
     max-inline-size 250ms cubic-bezier(0.2, 0.8, 0.2, 1),
     opacity 200ms ease-out,
@@ -7111,6 +7115,17 @@ html:not(.bl-bounded, #root.bl-bounded)
   display: flex;
   align-items: center;
   min-width: 0;
+}
+/* An ActionBar in a ButtonGroup is a segment of its island (a video page's like | downvote): no bleed past the island, the group's height,
+   and its actions the room a Button's label has (`regular`'s), so the glyph and the count sit inside the island's rim. */
+.bl-button-group > .bl-actionbar {
+  width: auto;
+  height: var(--bl-group-h);
+  margin-inline: 0;
+}
+.bl-button-group > .bl-actionbar .bl-action {
+  height: var(--bl-group-h);
+  padding: 0 12px;
 }
 .bl-actionbar-trailing {
   display: flex;

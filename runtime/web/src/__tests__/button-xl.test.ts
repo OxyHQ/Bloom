@@ -38,17 +38,24 @@ test('a frame on a circle button sets its box, and the stylesheet keeps the caps
   const framed = m$frame(circle('lg'), '56', '64');
   expect(framed.style.width).not.toBe('');
   expect(framed.style.height).not.toBe('');
-  expect(STYLESHEET).toMatch(/\.bl-button-xl\{--bl-btn-h:56px;height:56px;padding:0 16px/);
+  expect(STYLESHEET).toMatch(/\.bl-button-xl\{--bl-btn-height:56px;height:56px;padding:0 16px/);
   expect(STYLESHEET).toMatch(
-    /\.bl-button-regular\{--bl-btn-h:var\(--bl-control-regular\);height:var\(--bl-control-regular\)/,
+    /\.bl-button-regular\{--bl-btn-height:var\(--bl-control-regular\);height:var\(--bl-control-regular\)/,
   );
-  expect(STYLESHEET).toMatch(/\.bl-button-compact\{--bl-btn-h:var\(--bl-control-compact\)/);
-  expect(STYLESHEET).toMatch(/\.bl-button-large\{--bl-btn-h:var\(--bl-control-large\)/);
+  expect(STYLESHEET).toMatch(/\.bl-button-compact\{--bl-btn-height:var\(--bl-control-compact\)/);
+  expect(STYLESHEET).toMatch(/\.bl-button-large\{--bl-btn-height:var\(--bl-control-large\)/);
+  // The height a shape is measured from is never a palette's variable (`--bl-btn-h` is the hover fill).
+  expect(STYLESHEET).not.toMatch(
+    /\.bl-button-(compact|regular|large|xs|sm|md|lg|xl)\{[^}]*--bl-btn-h:/,
+  );
   expect(STYLESHEET).toMatch(/\.bl-button\{[^}]*border-radius:9999px/);
   expect(STYLESHEET).toMatch(/\.bl-button\.bl-shape-circle\{aspect-ratio:1/);
-  expect(STYLESHEET).toMatch(
-    /\.bl-button\.bl-shape-squircle\{border-radius:calc\(var\(--bl-btn-h, 36px\) \* 0\.3\)/,
+  expect(STYLESHEET).toContain(
+    '.bl-button.bl-shape-rounded,.bl-button.bl-shape-squircle{border-radius:calc(var(--bl-btn-height, 36px) * var(--bl-btn-rounded))}',
   );
+  expect(STYLESHEET).toMatch(/--bl-btn-rounded: ?0\.274/);
+  // The floating action is 62 (the bottom bar's height) whatever its shape.
+  expect(STYLESHEET).toContain('.bl-button.bl-fab{--bl-btn-height: var(--bl-control-fab);');
   expect(STYLESHEET).toMatch(/corner-shape:squircle/);
 });
 

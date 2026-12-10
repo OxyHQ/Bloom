@@ -833,7 +833,7 @@ private fun BarActionButton(action: BarAction) {
 
 /**
  * The same floating action as NavigationStack, including a view supplied by BottomBar.action: Bloom's Button (ADR 0015), the accent's
- * tinted glass, a squircle of the bar's height (at least as wide), its views in a row with their glyphs at 26. It draws nothing of its own.
+ * tinted glass, rounded 17 of the bar's height 62 (at least as wide), its views in a row with their glyphs at 26. It draws nothing of its own.
  */
 @Composable
 fun FAB(
@@ -848,11 +848,11 @@ fun FAB(
   Button(
     content = { CompositionLocalProvider(LocalIconSize provides 26.dp) { ButtonRow { content() } } },
     onPress = onPress,
-    size = ButtonSize.xl,
+    size = ButtonSize.large,
     style = ButtonStyle.glassProminent,
     tint = Tone.primary,
     label = label,
-    shape = ButtonShape.squircle,
+    shape = ButtonShape.rounded,
     onLongPress = onLongPress,
     modifier = modifier.height(side).defaultMinSize(minWidth = side),
   )

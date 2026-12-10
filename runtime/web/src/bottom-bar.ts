@@ -196,11 +196,11 @@ export function badgeAnnouncement(badge: TabBadgeValue): string {
 
 /**
  * `FAB(Icon(.quillPen))`: the floating action, Bloom's Button (ADR 0015) as its configuration, nothing drawn of its own: the accent's tinted
- * glass, `xl` (56), a squircle; `.shape(.circle)` or `.size(…)` change it as on any Button. Beside a bottom bar it is the bar's height
- * (`.bl-bottom-action`, `nodes.css`).
+ * glass, `large`'s type, 62 whatever its shape (`--bl-control-fab`, the bottom bar's height), rounded 17 (Mention's compose button);
+ * `.shape(.circle | .squircle | .pill)` changes it as on any Button.
  */
 export function FAB(...content: Child[]): BloomElement {
-  const button = m$shape(m$size(m$style(Button(...content), 'glassProminent'), 'xl'), 'squircle');
+  const button = m$shape(m$size(m$style(Button(...content), 'glassProminent'), 'large'), 'rounded');
   button.classList.add('bl-fab');
   return button;
 }

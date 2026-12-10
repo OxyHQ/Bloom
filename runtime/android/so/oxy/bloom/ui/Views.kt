@@ -1818,10 +1818,10 @@ fun Button(
   val square = iconOnly || shape == ButtonShape.circle
   val outline = when {
     shape == ButtonShape.squircle && square -> BloomShapes.of("squircle")
-    shape == ButtonShape.squircle || shape == ButtonShape.rounded -> RoundedCornerShape(30)
+    shape == ButtonShape.squircle || shape == ButtonShape.rounded -> RoundedCornerShape(kotlin.math.round(ROUNDED_PERCENT).toInt())
     else -> RoundedCornerShape(50)
   }
-  val corner = if (shape == ButtonShape.squircle || shape == ButtonShape.rounded) h * 0.3f else Dp.Infinity
+  val corner = if (shape == ButtonShape.squircle || shape == ButtonShape.rounded) h * (ROUNDED_PERCENT / 100f) else Dp.Infinity
   // A link: the label's own line box and no side padding (the kit's `isLink`); it has no fill to round.
   val bare = isLink && !square
   val padX = if (bare) 0.dp else sidePad
@@ -1895,6 +1895,9 @@ private fun iconButtonGlyph(size: ButtonSize) = when (size) {
   ButtonSize.regular, ButtonSize.md, ButtonSize.lg -> 20.dp
   ButtonSize.large, ButtonSize.xl -> 24.dp
 }
+
+/** A rounded Button's corner, a share of its height: 17 of 62 (Mention's compose button), the web's `--bl-btn-rounded`. */
+private const val ROUNDED_PERCENT = 27.4f
 
 private fun glassy(style: ButtonStyle) = style == ButtonStyle.glass || style == ButtonStyle.glassProminent
 

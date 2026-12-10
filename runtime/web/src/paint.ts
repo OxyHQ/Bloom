@@ -452,7 +452,8 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
   }
   buttonRules = false;
   // Button sizes (ADR 0015): `compact` (32, its glyph 16), `regular` (36, 44 under touch: `--bl-control-regular`) and `large` (44, 52 under
-  // touch), each its rung's type and room, then the older rungs. `--bl-btn-h` is the height a shape's corners are measured from.
+  // touch), each its rung's type and room, then the older rungs. `--bl-btn-height` is the height a shape's corners are measured from
+  // (`--bl-btn-h` is the palette's hover fill).
   const BUTTON_RUNGS: Record<
     string,
     { readonly from: ButtonResolvedSize; readonly height: string }
@@ -472,7 +473,7 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
     const height = rung ? rung.height : `${g.height}px`;
     needs(
       ['bl-button', size],
-      `.bl-button-${size}{--bl-btn-h:${height};height:${height};padding:0 ${g.paddingHorizontal}px;gap:${g.gap}px;font-size:${g.fontSize}px;line-height:${g.lineHeight}px;font-weight:${g.fontWeight};letter-spacing:${g.letterSpacing ? `${g.letterSpacing}px` : 'normal'};--bl-btn-label-pad:${g.labelPaddingHorizontal}px}`,
+      `.bl-button-${size}{--bl-btn-height:${height};height:${height};padding:0 ${g.paddingHorizontal}px;gap:${g.gap}px;font-size:${g.fontSize}px;line-height:${g.lineHeight}px;font-weight:${g.fontWeight};letter-spacing:${g.letterSpacing ? `${g.letterSpacing}px` : 'normal'};--bl-btn-label-pad:${g.labelPaddingHorizontal}px}`,
     );
   }
 
