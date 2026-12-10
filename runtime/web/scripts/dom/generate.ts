@@ -72,8 +72,9 @@ const {
   paintDeclarations,
   textField,
 } = engine;
-const { domStyleParts, modeRules, scopedModes, LIGHT, DARK, ROOT, AUTO_DARK_ROOT, DARK_ROOT } =
-  await import('../../src/paint');
+const { domStyleParts, modeRules, scopedModes, LIGHT, DARK, ROOT } = await import(
+  '../../src/paint'
+);
 const inputs = JSON.parse(readFileSync(join(here, 'inputs.json'), 'utf8')) as {
   readonly motion: Record<string, { readonly duration: number; readonly easing: string }>;
   readonly material: string;
@@ -453,9 +454,13 @@ function stateRules(): string {
       'pressed',
       each('pressed', (c) => `${c}:active`),
     ),
+    // The scheme in scope, as `color-scheme` cascades: a view's own (`.colorScope`, `data-bloom-scheme`) is the root of its own `@scope`, which stops at
+    // the next view with one, so the nearest wins; the page's forced mode, else the system's, holds only where no view says otherwise.
     part(
       'dark',
-      `@media (prefers-color-scheme:dark){${each('dark', (c) => `${AUTO_DARK_ROOT} ${c}`)}}${each('dark', (c) => `${DARK_ROOT} ${c}`)}`,
+      `@media (prefers-color-scheme:dark){@scope (:root:not(${LIGHT},[data-bloom-scheme])) to ([data-bloom-scheme]){${each('dark', (c) => c)}}}` +
+        `@scope (:root:is(${DARK},.dark):not([data-bloom-scheme])) to ([data-bloom-scheme]){${each('dark', (c) => c)}}` +
+        `@scope ([data-bloom-scheme=dark]) to ([data-bloom-scheme]){${each('dark', (c) => c)}}`,
     ),
   ].join('\n');
 }

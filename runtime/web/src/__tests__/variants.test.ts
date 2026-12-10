@@ -149,10 +149,25 @@ describe('a state variant', () => {
       '.bl-v-focused-box-shadow:focus-visible{box-shadow:var(--bl-v-focused-box-shadow)!important}',
     );
     expect(part('pressed')).toContain('.bl-v-pressed-opacity:active{');
-    // The scheme: the system's preference unless a mode is forced, as the theme's paints are.
-    expect(part('dark')).toContain('@media(prefers-color-scheme:dark)');
-    expect(part('dark')).toContain('.bl-v-dark-color{color:var(--bl-v-dark-color)!important}');
-    expect(part('dark')).toContain('[data-theme=dark]');
+    // The scheme in scope, as `color-scheme` cascades: a view's own scheme (`data-bloom-scheme`) is an `@scope` that stops at the next view with one, so
+    // the nearest wins; the page's forced mode, else the system's preference, holds only where no view says otherwise.
+    const dark = part('dark');
+    expect(dark).toContain('.bl-v-dark-color{color:var(--bl-v-dark-color)!important}');
+    expect(dark).toContain(
+      '@media(prefers-color-scheme:dark){@scope(:root:not([data-theme=light],',
+    );
+    expect(dark).toContain('[data-bloom-scheme]))to ([data-bloom-scheme]){');
+    expect(dark).toMatch(
+      /@scope\(:root:is\(\[data-theme=dark\][^)]*\):not\(\[data-bloom-scheme\]\)\)to \(\[data-bloom-scheme\]\)\{/,
+    );
+    expect(dark).toContain('@scope([data-bloom-scheme=dark])to ([data-bloom-scheme]){');
+    // Every rule is inside a scope with that limit: none is keyed on the page alone, which a light-scoped view in a dark app would take.
+    expect(
+      dark.replace(
+        /@scope\([^{]*\)to \(\[data-bloom-scheme\]\)\{(\.bl-v-dark-[\w-]+\{[^}]*\})+\}/g,
+        '',
+      ),
+    ).toBe('@media(prefers-color-scheme:dark){}');
   });
 
   it('sets the scheme’s colour on an SVG mark itself, so it outranks the mark’s own colour', () => {
