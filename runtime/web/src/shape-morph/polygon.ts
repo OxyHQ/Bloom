@@ -483,27 +483,6 @@ function createCircle(numVertices = 8, radius = 1, centerX = 0, centerY = 0): Ro
   return createPolygon(numVertices, polygonRadius, centerX, centerY, cornerRounding(radius));
 }
 
-function createRectangle(
-  width = 2,
-  height = 2,
-  rounding: CornerRounding = unrounded,
-  perVertexRounding: CornerRounding[] | null = null,
-  centerX = 0,
-  centerY = 0,
-): RoundedPolygon {
-  const left = centerX - width / 2;
-  const top = centerY - height / 2;
-  const right = centerX + width / 2;
-  const bottom = centerY + height / 2;
-  return createPolygonFromVertices(
-    [right, bottom, left, bottom, left, top, right, top],
-    rounding,
-    perVertexRounding,
-    centerX,
-    centerY,
-  );
-}
-
 function starVerticesFromNumVerts(
   numVerticesPerRadius: number,
   radius: number,
@@ -553,8 +532,6 @@ export {
   cornerRounding,
   RoundedPolygon,
   createPolygonFromVertices,
-  createPolygon,
   createCircle,
-  createRectangle,
   createStar,
 };

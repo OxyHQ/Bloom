@@ -133,21 +133,6 @@ export function resolveAvatarCharacter(character: AvatarCharacter): ResolvedAvat
 }
 
 /**
- * `resolveAvatarCharacter` for a value that arrives from outside (an account payload): `undefined`
- * instead of a throw, so one bad stored character costs its own row the character and not the
- * screen that lists it.
- */
-export function tryResolveAvatarCharacter(character: unknown): ResolvedAvatarCharacter | undefined {
-  if (!character || typeof character !== 'object' || Array.isArray(character)) return undefined;
-  try {
-    // The resolver checks each consumed field before constructing its result.
-    return resolveAvatarCharacter(character as AvatarCharacter);
-  } catch {
-    return undefined;
-  }
-}
-
-/**
  * The JSON boundary: what was saved, checked before it reaches the renderer. Flat characters
  * only; anything saved in the old `AvatarConfig` shape goes through `characterFromLegacy`.
  */
@@ -163,44 +148,6 @@ export function parseAvatarCharacter(value: unknown): AvatarCharacter {
     ...rest,
     ...(bodyColor === undefined ? {} : { bodyColor: normalizeAvatarSkinColor(bodyColor) }),
   };
-}
-
-/** The character a resolved one writes down: complete, so it survives a change of preset. */
-export function avatarCharacterOf(resolved: ResolvedAvatarCharacter): AvatarCharacter {
-  const { shape, eyes, eyewear, accessory, preset, eyeSpacing, paint } = resolved;
-  return {
-    ...(preset === undefined ? {} : { preset }),
-    shape,
-    eyes,
-    eyewear,
-    accessory,
-    ...paint,
-    ...(eyeSpacing === undefined ? {} : { eyeSpacing }),
-  };
-}
-
-/**
- * The character after an edit. The edited character is written out in full, so choosing a body
- * or a part keeps the face and the rest the preset supplied (presets are defaults; an edit
- * owns the parts). Paint is one spelling at a time: a `color` replaces a `bodyColor` and the
- * other way round.
- */
-export function updateAvatarCharacter(
-  character: AvatarCharacter,
-  patch: Partial<Omit<AvatarCharacter, 'preset'>>,
-): AvatarCharacter {
-  const { color, bodyColor, ...parts } = patch;
-  const next: AvatarCharacter = {
-    ...avatarCharacterOf(resolveAvatarCharacter(character)),
-    ...parts,
-  };
-  if (color !== undefined || bodyColor !== undefined) {
-    delete next.color;
-    delete next.bodyColor;
-    if (bodyColor !== undefined) next.bodyColor = normalizeAvatarSkinColor(bodyColor);
-    else next.color = color;
-  }
-  return next;
 }
 
 /** The body paint as `#rrggbb`, whichever way it was named. */

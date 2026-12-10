@@ -105,6 +105,3 @@ export function prepareReferenceHeadProjection(
     ];
   };
 }
-export function projectReferenceHeadPoint(face: Face, point: number[], look: VectorLook): number[] {
-  return prepareReferenceHeadProjection(face, look)(point);
-}
