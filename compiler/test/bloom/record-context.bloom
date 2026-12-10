@@ -23,5 +23,5 @@ public func discard(_ onDiscard: () -> Unit) -> some View {
 }
 
 public func progress(_ percent: Float?) -> some View {
-  Text("Upload").accessibilityValue(percent == none ? { text: "waiting" } : { min: 0, max: 100, now: percent })
+  Text("Upload").accessibilityState(percent == none ? { busy: true } : { busy: false, disabled: percent >= 100 })
 }

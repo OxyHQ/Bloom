@@ -14,7 +14,7 @@ const compiler = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 test('npm/ is what `bun run generate:platforms` writes for this version, bloomc included', () => {
   const scratch = mkdtempSync(join(tmpdir(), 'bloom-language-compiler-npm-'));
   copyFileSync(join(ROOT, 'package.json'), join(scratch, 'package.json'));
-  const napi = join(ROOT, '..', '..', 'node_modules', '.bin', 'napi');
+  const napi = join(ROOT, '..', 'node_modules', '.bin', 'napi');
   execFileSync(napi, ['create-npm-dirs', '--npm-dir', 'npm'], { cwd: scratch, stdio: 'ignore' });
   const generated = readdirSync(join(scratch, 'npm')).sort();
   assert.deepEqual(

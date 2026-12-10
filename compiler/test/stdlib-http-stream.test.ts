@@ -64,7 +64,9 @@ describe('requestStream', () => {
     expect(arrivals.map((a) => a.text).join('')).toBe('data: café\n\ndata: two\ndata: three');
     expect(arrivals.some((a) => a.text.includes('�'))).toBe(false);
     expect(arrivals.length).toBeGreaterThan(1);
-    expect(arrivals[0]?.at).toBeLessThan(150);
+    // The first write is handed over alone, before the next one is sent 200 ms later (not timed against a fixed bound: the whole
+    // suite in parallel delays it), its split character held back for the rest.
+    expect(arrivals[0]?.text).toBe('data: caf');
   });
 
   it('reads the body of a failing status whole and calls no chunk', async () => {

@@ -1542,9 +1542,23 @@ const ARIA_STATES: Record<string, string> = {
  */
 export function m$accessibilityState(
   node: Node,
-  state: Record<string, Value<boolean | string | null | undefined>>,
+  state: Value<Record<string, Value<boolean | string | null | undefined>>>,
 ): BloomElement {
   const e = element(node);
+  // A state the view computes whole (`percent == none ? { busy: true } : { busy: false }`, a live view function's data): every
+  // ARIA state read again from it each time it changes, one it no longer names taken off.
+  if (isGetter(state)) {
+    bind(state, (all) => {
+      for (const key of Object.keys(ARIA_STATES)) {
+        const on = $v(all?.[key]);
+        const current = key === 'selected' && e instanceof HTMLAnchorElement;
+        const attribute = current ? 'aria-current' : (ARIA_STATES[key] as string);
+        if (on == null || (current && !on)) e.removeAttribute(attribute);
+        else e.setAttribute(attribute, current ? 'page' : String(on));
+      }
+    });
+    return e;
+  }
   for (const [key, value] of Object.entries(state)) {
     // A selected link is the page the person is on (`aria-selected` is not a link's state).
     const current = key === 'selected' && e instanceof HTMLAnchorElement;

@@ -6924,3 +6924,71 @@ The id of the selected destination or tree row (the sidebar's own rows, not a co
 - Parameters: a value
 - Signature: `.destination(value: Binding<string>)`
 - Taken by: [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar)
+
+### `onPressingChanged`
+
+Told `true` as the primary pointer goes down on the view and `false` as it is let go (SwiftUI's `onLongPressGesture(…, onPressingChanged:)`).
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.onPressingChanged(action: (pressing: boolean) => void)`
+
+### `layerAlignment`
+
+In a ZStack the layer fills the stack and its view sits at that fraction of it (`.layerAlignment(x: 0.3, y: 0.7)`), the view's own centre on the point.
+
+- Category: `layout`, places or sizes the view in its parent: padding, frame, flex, position
+- Parameters: `x` and `y`, each a fraction of the stack from 0 to 1
+- Signature: `.layerAlignment(x: number, y: number)`
+
+### `timer`
+
+A progress bar that fills from empty to full over `ms` milliseconds at an even pace, paused in place by `.paused(p)`, its end told by `.onComplete { }` (a story's segment).
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value (milliseconds)
+- Signature: `.timer(ms: number)`
+- Taken by: [meter](bloom-language-nodes.mdx#meter)
+
+### `pageTransition`
+
+How a [`Pager`](bloom-language-nodes.mdx#pager)'s pages turn while they move: `.slide` (the default), `.cube` (the faces of a cube) or `.fade`. Under reduced motion a cube fades instead.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: [pageTransition](bloom-language-tokens.mdx#pagetransition)
+- Signature: `.pageTransition(value: PageTransition)`
+- Taken by: [pager](bloom-language-nodes.mdx#pager)
+
+### `caret`
+
+The caret's UTF-16 offset in a text field or editor, both ways: a binding (`.caret($at)`).
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.caret(value: Binding<number>)`
+- Taken by: [textField](bloom-language-nodes.mdx#textfield)
+
+### `onKeyCommand`
+
+A hardware ArrowUp, ArrowDown, Enter, Tab or Escape before the field's default, without a modifier key held; returning `true` takes the key.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.onKeyCommand(action: (key: string) => boolean)`
+- Taken by: [textField](bloom-language-nodes.mdx#textfield)
+
+### `popOnActivate`
+
+An action's glyph pops when a press turns it on: it dips, swells past full size and settles while a ring of its colour bursts outward (`EngagementAction`'s like). Nothing under reduced motion.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value (optional)
+- Signature: `.popOnActivate(value?: boolean)`
+
+### `rollCount`
+
+An action's count rolls from the value it had at the press to the one the press brought, a rising count up and a falling one down. Nothing under reduced motion.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value (optional)
+- Signature: `.rollCount(value?: boolean)`

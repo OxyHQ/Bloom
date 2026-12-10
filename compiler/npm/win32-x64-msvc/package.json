@@ -9,7 +9,7 @@
     "bloom-language-compiler.win32-x64-msvc.node",
     "bloomc.win32-x64-msvc.exe"
   ],
-  "description": "The Bloom compiler and `bloom` CLI: builds .bloom applications for Android (Jetpack Compose) and the web (DOM). Its React target and adapters for existing hosts are the legacy runtime.",
+  "description": "The Bloom compiler and `bloom` CLI: builds .bloom applications for Android (Jetpack Compose) and the web (DOM).",
   "keywords": [
     "bloom",
     "bloom-language",

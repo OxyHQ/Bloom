@@ -2301,6 +2301,38 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [rowActions](blo
 
 Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [themeToggle](bloom-language-nodes.mdx#themetoggle).
 
+### `buttonSize`
+
+`'compact'`, `'regular'`, `'large'`, then the older rungs a Button still draws: `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
+
+A Button's scale (ADR 0015): `.size(.compact)`, `.regular` (the default) or `.large`.
+
+Read by these nodes' `.size()`: [button](bloom-language-nodes.mdx#button).
+
+### `buttonTint`
+
+`'neutral'`, `'accent'`, `'vivid'`, `'support'`, `'action'`, `'success'`, `'warning'`, `'danger'`, `'info'`, `'inverse'`
+
+A Button's tint: a tone, or `'inverse'` (the theme's text colour as the fill and its background as the label, in the scheme in scope).
+
+Read by these nodes' `.tint()`: [button](bloom-language-nodes.mdx#button).
+
+### `fieldShape`
+
+`'rounded'`, `'pill'`
+
+A text field's shell: rounded corners (the default) or a capsule.
+
+Read by these nodes' `.shape()`: [textField](bloom-language-nodes.mdx#textfield).
+
+### `pageTransition`
+
+`'slide'`, `'cube'`, `'fade'`
+
+How a [`Pager`](bloom-language-nodes.mdx#pager)'s pages turn while they move: they slide (the default), turn as the faces of a cube, or fade across.
+
+Taken by: [`.pageTransition()`](bloom-language-modifiers.mdx#pagetransition).
+
 ## Easing curves
 
 The curves a motion token names: `linear`, `ease`, `easeOut`, `inOutQuad`, `outQuart`, `outExpo`, `backOut`, `pulse`.

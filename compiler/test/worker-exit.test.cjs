@@ -22,7 +22,13 @@ const path = require('node:path');
 const { Worker, isMainThread } = require('node:worker_threads');
 
 const FIXTURES = path.join(__dirname, '..', 'crates', 'lang', 'tests', 'fixtures', 'emit');
-const FILES = ['records.bloom', 'catching.bloom', 'ts_components.bloom', 'rn_values.bloom'];
+// Records, `catch` patterns, a TS package's summary and another `.bloom` module imported: each fills one of the thread's caches.
+const FILES = [
+  'records.bloom',
+  'catch_patterns.bloom',
+  'ts_expected_conditional.bloom',
+  'surface_models_import.bloom',
+];
 const ROLE = process.env.BLOOM_EXIT_ROLE;
 /** `scripts/exit-stress.sh` runs the loops this many times longer. */
 const LOOPS = Math.max(1, Number(process.env.BLOOM_EXIT_LOOPS) || 1);

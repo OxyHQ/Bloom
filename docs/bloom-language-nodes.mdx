@@ -7606,3 +7606,17 @@ Modifiers:
 - [`.collapsed()`](bloom-language-modifiers.mdx#collapsed) `(value?: boolean)`: The collapsed rail's icon button (the `sidebar` variant only).
 
 And every universal modifier.
+
+### `pager`
+
+- `Pager(page: Binding<number>, ...pages: Child[])`: its pages side by side, each as wide as the pager, one in front, swiped one at a time; the binding is the page in front, both ways.
+
+Token sets:
+
+- `.pageTransition()`: [pageTransition](bloom-language-tokens.mdx#pagetransition), `'slide'`, `'cube'`, `'fade'`
+
+Modifiers:
+
+- [`.pageTransition()`](bloom-language-modifiers.mdx#pagetransition) `(value: PageTransition)`: how the pages turn while they move.
+
+And every universal modifier.
