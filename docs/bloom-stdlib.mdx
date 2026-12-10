@@ -1778,6 +1778,32 @@ What a video says is playing to the system's media controls (`Video(…).nowPlay
 - `var artist: String?`
 - `var artwork: String?`
 
+## AudioSession
+
+Bloom (media): the app's one audio session (ADR 0017). Whether media plays with sound is one choice for the whole app, kept on the
+device: unmuting any video (a feed's, a post's, Watch, Clips, a story, the dock) unmutes them all, now and at the next launch, and
+muting likewise. Every `Video` reads it; a player is silent when it says `.muted()` (a GIF, a preview) or when the session is muted.
+
+```swift
+private let audio = AudioSession.shared
+Button(Icon(audio.isMuted ? .volumeMute : .volumeUp)).onPress { audio.toggleMuted() }     // what `MuteButton` (BloomUI) is
+
+```
+
+One source holds the sound at a time: a video that starts with its sound pauses the one that had it (the shell's dock is told it was
+superseded). The platform's rules come with it:
+
+- **Web.** A page may start sound only after the person touched it (the browser's autoplay policy): a page opened fresh plays muted
+  whatever was saved (`isLocked`) and its first gesture brings the saved sound back; a sound the browser refuses locks it again until the
+  next one. The press of a mute button that unlocks the page turns the sound on. Where nothing was saved the web starts muted.
+- **Android.** The sound takes the system's audio focus only while a video sounds (a muted feed never stops the person's music): another
+  app's sound or a call pauses it for good or for a while (it resumes after a transient loss) and ducks it for a short sound; headphones
+  unplugged pause it; the phone on silent plays muted until the person unmutes. Where nothing was saved it starts with sound.
+- **iOS.** The silent switch is AVAudioSession's ambient category while muted; sound is its playback category.
+
+### `final class AudioSession`
+
+
 ## Gallery
 
 Bloom (UI): a picture of the media viewer.

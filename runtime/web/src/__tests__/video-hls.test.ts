@@ -12,6 +12,7 @@ import {
   videoPlay,
   videoQuality,
 } from '../video';
+import { audioMuted, resetAudioSession } from '../audio-session';
 import { isHlsUrl, setHlsLoader } from '../video-hls';
 
 class Model extends Observable {
@@ -87,6 +88,8 @@ const flush = async () => {
 };
 
 beforeEach(() => {
+  // A page the person touched, sound on: each test starts from the same audio session.
+  resetAudioSession({ muted: false });
   // A menu opened by an earlier test stays in the page's layer: each test starts with an empty page.
   document.body.replaceChildren();
   setVideoDecoders(1);

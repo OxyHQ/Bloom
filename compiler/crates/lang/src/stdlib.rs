@@ -46,6 +46,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("PasteboardNative.bloom", include_str!("../../../../stdlib/Bloom/PasteboardNative.bloom")),
     ("Image.bloom", include_str!("../../../../stdlib/Bloom/Image.bloom")),
     ("Video.bloom", include_str!("../../../../stdlib/Bloom/Video.bloom")),
+    // The app's one sound choice, kept on the device, that every `Video` reads (`AudioSession.shared`, ADR 0017).
+    ("AudioSession.bloom", include_str!("../../../../stdlib/Bloom/AudioSession.bloom")),
     // `GalleryMedia`: a picture of the media viewer (`Gallery`).
     ("Gallery.bloom", include_str!("../../../../stdlib/Bloom/Gallery.bloom")),
     ("Illustration.bloom", include_str!("../../../../stdlib/Bloom/Illustration.bloom")),
@@ -140,6 +142,9 @@ pub const SOURCES: &[(&str, &str)] = &[
     // Dialogs.bloom's: a card over a dimmed page, no React.
     ("system-dialogs.ts", include_str!("../../../../stdlib/Bloom/system-dialogs.ts")),
     ("players.ts", include_str!("../../../../stdlib/Bloom/players.ts")),
+    // `AudioSession` on the web: the DOM runtime's session, from the video pool's entry (not `audio.ts`, which a case-blind file system
+    // could read as `Audio.ts`).
+    ("audio-session.ts", include_str!("../../../../stdlib/Bloom/audio-session.ts")),
     // `Illustration.bloom`'s drawing: an inline `<svg>` painted with the theme's variables, no React, imported only by the module
     // of an illustration a view draws (not `illustration.ts`, which a case-blind file system reads as `Illustration.ts`).
     ("illustration-canvas.ts", include_str!("../../../../stdlib/Bloom/illustration-canvas.ts")),

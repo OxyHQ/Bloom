@@ -33,7 +33,9 @@ import UIKit
 @Observable
 public final class VideoPlayer {
   public let url: BloomURL
-  public var isMuted: Bool = false { didSet { engine.muted(isMuted) } }
+  public var isMuted: Bool = false { didSet { engine.muted(isSilent) } }
+  /// Silent when it says so or when the app's audio session is muted (`AudioSession`, ADR 0017).
+  public var isSilent: Bool { isMuted || AudioSession.shared.isMuted }
   public var loops: Bool = false
   public internal(set) var currentTime: Double = 0
   public internal(set) var duration: Double = 0
@@ -98,6 +100,7 @@ final class VideoEngine {
   private unowned let player: VideoPlayer
   private(set) var av: AVPlayer?
   private var observers: [NSObjectProtocol] = []
+  private var sessionObserver: NSObjectProtocol?
   private var timeObserver: Any?
   private var keyValue: [NSKeyValueObservation] = []
 
@@ -108,8 +111,12 @@ final class VideoEngine {
     if let av { return av }
     guard let url = URL(string: player.source) else { return nil }
     let av = AVPlayer(url: url)
-    av.isMuted = player.isMuted
+    av.isMuted = player.isSilent
     self.av = av
+    // The app's sound turned on or off by any video's button: this one follows.
+    sessionObserver = NotificationCenter.default.addObserver(forName: AudioSession.changed, object: nil, queue: .main) { [weak self] _ in
+      MainActor.assumeIsolated { self?.av?.isMuted = self?.player.isSilent ?? true }
+    }
     observe(av)
     return av
   }
@@ -956,7 +963,11 @@ private struct VideoControlsLayer: View {
               player.play()
             }
           }
-          island(Icon(player.isMuted ? .volumeMute : .volumeUp), player.isMuted ? words.unmute : words.mute) { player.isMuted.toggle() }
+          // The sound is the app's (`AudioSession`): the speaker turns it on or off for every video.
+          island(Icon(player.isSilent ? .volumeMute : .volumeUp), player.isSilent ? words.unmute : words.mute) {
+            AudioSession.shared.toggleMuted()
+            if !AudioSession.shared.isMuted { player.isMuted = false }
+          }
           ToolbarGroup { ToolbarText("\(formatVideoClock(t)) / \(formatVideoClock(player.duration))") }
             .frame(height: 44)
           let at = videoChapterIndex(placed, at: t)

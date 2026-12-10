@@ -80,7 +80,8 @@ public struct StoryViewer: View {
   @State private var bare: Bool = false
   /// Paused from the keyboard (Space).
   @State private var stopped: Bool = false
-  @State private var muted: Bool = true
+  /// The app's sound (`AudioSession`, ADR 0017): a story's sound button turns it on or off for every video of the app.
+  private let audio = AudioSession.shared
   @State private var draft: String = ""
   @State private var typing: Bool = false
   @State private var reacting: Bool = false
@@ -148,7 +149,7 @@ public struct StoryViewer: View {
       active: active,
       paused: !active || paused(),
       bare: active && bare,
-      muted: muted,
+      muted: audio.isMuted,
       liked: storyLiked(user.items[itemOf(index)], hearts),
       wide: viewport.wide,
       restart: restart,
@@ -163,7 +164,7 @@ public struct StoryViewer: View {
       onBack: { back() },
       onHold: { down in hold(down) },
       onBare: { bare = true },
-      onMute: { muted = !muted },
+      onMute: { audio.toggleMuted() },
       onClose: { onClose() },
       onSend: { send(user, user.items[itemOf(index)]) },
       onReacting: { reacting = !reacting },

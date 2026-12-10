@@ -101,9 +101,12 @@ class VideoPlayer(val url: String) {
   /** Told when another player starts with its sound while this one is kept and playing (`keepAlive`'s `onSuperseded`). */
   internal var superseded: (() -> Unit)? = null
 
+  /** Whether it plays without sound: it says so (`.muted()`, a GIF, a preview), or the app's audio session is muted ([BloomAudio]). */
+  val isSilent: Boolean get() = isMuted || BloomAudio.muted
+
   fun play() {
-    // Another video with its sound supersedes the kept ones playing (a muted loop does not).
-    if (!kept && !(isMuted && loops)) VideoPool.supersede()
+    // Another video with its sound supersedes the kept ones playing (a silent one, a feed's muted preview, does not): one source at a time.
+    if (!kept && !isSilent) VideoPool.supersede()
     isPlaying = true
   }
 
@@ -159,7 +162,10 @@ internal class VideoDecoder(context: Context, id: Int) {
   init {
     // Built on its own thread, the looper it plays on.
     handler.post {
-      exo = ExoPlayer.Builder(context).setLooper(thread.looper).setLoadControl(VideoPool.loadControl()).build()
+      // Its audio is media's; it takes the system's focus only while its video sounds ([VideoPool.sync]).
+      exo = ExoPlayer.Builder(context).setLooper(thread.looper).setLoadControl(VideoPool.loadControl())
+        .setAudioAttributes(VideoPool.audioAttributes, false)
+        .build()
     }
   }
 
@@ -275,6 +281,21 @@ internal object VideoPool {
     for (p in keptPlayers.toList()) if (p.isPlaying) p.superseded?.invoke()
   }
 
+  /** Whether a video plays now (a view's decoder asked to play): what the volume keys act on ([BloomAudio.volumeKey]). */
+  fun playing(): Boolean = lent.keys.any { it.play } || keptPlayers.any { it.isPlaying }
+
+  /** The app's sound turned on ([BloomAudio.setMuted]): a video playing now holds it, and a kept one playing beside it yields. */
+  fun soundOn() {
+    if (lent.keys.any { it.play && !it.player.kept && !it.player.isMuted }) supersede()
+  }
+
+  /** Media's audio, a movie's: what the system's focus, ducking and routing read. */
+  val audioAttributes: androidx.media3.common.AudioAttributes =
+    androidx.media3.common.AudioAttributes.Builder()
+      .setUsage(C.USAGE_MEDIA)
+      .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+      .build()
+
   /** A kept player paused while no view holds its decoder: the parked decoder pauses too. */
   fun pauseParked(player: VideoPlayer) {
     parked[player]?.run { it.playWhenReady = false }
@@ -314,8 +335,16 @@ internal object VideoPool {
     slot.played = slot.play
     val want = VideoApplied(slot.play, slot.muted, slot.loops, slot.rate, slot.volume)
     if (slot.applied != want) {
+      val before = slot.applied
       slot.applied = want
       d.run { exo ->
+        // The system's audio focus only while it sounds: another app's sound or a call pauses it (for good, or until a transient loss
+        // ends, when media3 resumes it) and ducks it for a short sound; headphones unplugged pause it. A muted video takes nothing (the
+        // person's music plays on).
+        if (before == null || before.muted != want.muted) {
+          exo.setAudioAttributes(audioAttributes, !want.muted)
+          exo.setHandleAudioBecomingNoisy(!want.muted)
+        }
         exo.volume = if (want.muted) 0f else want.volume
         exo.repeatMode = if (want.loops) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         if (exo.playbackParameters.speed != want.rate) exo.setPlaybackSpeed(want.rate)
@@ -702,6 +731,22 @@ internal class VideoSlot(val player: VideoPlayer) {
       VideoPool.main.post { if (listener === me) levels = found }
     }
 
+    // The system paused it (another app took the audio focus for good, headphones unplugged): the player says so, and stays paused (as
+    // the reader's pause: autoplay does not start it again) until it is played again.
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+      if (playWhenReady) return
+      if (reason != Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS &&
+        reason != Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY
+      ) return
+      val me = this
+      VideoPool.main.post {
+        if (listener === me && player.isPlaying) {
+          player.held = true
+          player.pause()
+        }
+      }
+    }
+
     override fun onRenderedFirstFrame() {
       val me = this
       VideoPool.main.post { if (listener === me) firstFrame = true }
@@ -969,7 +1014,8 @@ fun Video(
   val inFront = LocalRouteInFront.current || fullscreen
   val playing = player.isPlaying && inFront
   val warm = LocalVideoWarm.current && inFront
-  val muted = player.isMuted
+  // Silent when it says so or when the app's audio session is muted (read here, so a change of the session draws it again).
+  val muted = player.isSilent
   val loops = player.loops
   SideEffect {
     slot.context = context.applicationContext

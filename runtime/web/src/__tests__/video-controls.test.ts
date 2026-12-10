@@ -17,6 +17,7 @@ import {
   settingsExtras,
 } from '../video-controls-model';
 import { setVideoDecoders, videoPlay } from '../video';
+import { audioMuted, resetAudioSession } from '../audio-session';
 
 class Model extends Observable {
   isMuted = false;
@@ -58,6 +59,8 @@ function player(model: Model, extra?: (video: HTMLElement) => void) {
 }
 
 beforeEach(() => {
+  // A page the person touched, sound on: each test starts from the same audio session.
+  resetAudioSession({ muted: false });
   // The reactive flush is a microtask: only the clocks are faked.
   jest.useFakeTimers({ doNotFake: ['queueMicrotask'] });
   setVideoDecoders(1);
@@ -165,7 +168,8 @@ test('Space and K play or pause, M mutes', () => {
   p.root.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', bubbles: true }));
   expect(model.isPlaying).toBe(false);
   p.root.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true }));
-  expect(model.isMuted).toBe(true);
+  // The sound is the app's: M mutes every video.
+  expect(audioMuted()).toBe(true);
   p.dispose();
 });
 
@@ -176,13 +180,15 @@ test('the speaker mutes and unmutes, its glyph and name following; the volume ra
   const mute = p.q<HTMLButtonElement>('.bl-video-sound .bl-video-mute');
   expect(mute.getAttribute('aria-label')).toBe('Mute');
   mute.click();
-  expect(model.isMuted).toBe(true);
+  expect(audioMuted()).toBe(true);
+  expect(model.isMuted).toBe(false);
+  expect(p.q<HTMLVideoElement>('video').muted).toBe(true);
   expect(mute.getAttribute('aria-label')).toBe('Unmute');
   const volume = p.q('.bl-video-volume');
   expect(volume.getAttribute('aria-valuenow')).toBe('0');
   // Raising the volume while muted turns the sound back on.
   volume.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
-  expect(model.isMuted).toBe(false);
+  expect(audioMuted()).toBe(false);
   expect(p.q<HTMLVideoElement>('video').volume).toBe(0.05);
   volume.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
   expect(p.q<HTMLVideoElement>('video').volume).toBe(0);
@@ -697,13 +703,16 @@ test("a browser that refuses the sound starts it muted, and the speaker's island
   await Promise.resolve();
   await Promise.resolve();
   await Promise.resolve();
-  expect(model.isMuted).toBe(true);
+  // The session plays everything muted until the next gesture; the player's own choice is untouched.
+  expect(audioMuted()).toBe(true);
+  expect(model.isMuted).toBe(false);
   expect(mutedPlays).toBe(1);
   const hint = p.q('.bl-video-unmute');
   expect(hint.hidden).toBe(false);
   expect(hint.textContent).toBe('Unmute');
   hint.click();
-  expect(model.isMuted).toBe(false);
+  expect(audioMuted()).toBe(false);
+  expect(p.q<HTMLVideoElement>('video').muted).toBe(false);
   expect(hint.hidden).toBe(true);
   proto.play = before;
   p.dispose();

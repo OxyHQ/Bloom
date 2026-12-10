@@ -696,6 +696,7 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("QRCode", &["Core"]),
     ("Appearance", &["Core", "Storage"]),
     ("AppLifecycle", &["Core"]),
+    ("AudioSession", &["Core"]),
     ("Browser", &["Core", "JSON", "URL", "Concurrency"]),
     ("WebContent", &["Core", "JSON", "URL"]),
     ("BigInt", &["Core", "JSON"]),

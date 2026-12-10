@@ -40,6 +40,7 @@ import {
   videoSeek,
   videoWarm,
 } from '../video';
+import { audioMuted, resetAudioSession } from '../audio-session';
 
 class Model extends Observable {
   isMuted = false;
@@ -76,6 +77,8 @@ function decoded(video: HTMLVideoElement | null): void {
 let played: { element: HTMLVideoElement; muted: boolean; connected: boolean }[] = [];
 
 beforeEach(() => {
+  // A page the person touched, sound on: each test starts from the same audio session.
+  resetAudioSession({ muted: false });
   played = [];
   setVideoDecoders(1);
   // jsdom has no media: the element's play and pause only flip what the pool reads.
@@ -305,6 +308,8 @@ describe('a paging list keeps the videos beside the front ready', () => {
   test('a warm player never takes another’s decoder: it waits for one to come free', () => {
     videoPager(true);
     const models = ['a', 'b', 'c', 'd'].map((n) => new Model(`https://x/${n}.mp4`));
+    // Silent, so both may play at once (two with their sound would be one source too many: the audio session's test below).
+    for (const m of models) m.isMuted = true;
     for (const m of models.slice(0, 3)) videoWarm(m, true);
     videoPlay(models[0] as Model);
     videoWarm(models[3] as Model, true);

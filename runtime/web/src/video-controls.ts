@@ -403,6 +403,8 @@ export interface ChromeHost {
   duration(): number;
   isMuted(): boolean;
   setMuted(muted: boolean): void;
+  /** The speaker pressed: the sound on or off (the app's, for every video). */
+  toggleMuted(): void;
   element(): HTMLVideoElement | null;
   play(): void;
   pause(): void;
@@ -1113,9 +1115,8 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     schedule();
   }
   const toggleMute = () => {
-    const next = !host.isMuted();
-    host.setMuted(next);
-    if (!next && volume === 0) setVolume(1);
+    host.toggleMuted();
+    if (!host.isMuted() && volume === 0) setVolume(1);
     drawSound();
     schedule();
   };

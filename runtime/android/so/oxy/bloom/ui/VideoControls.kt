@@ -699,13 +699,16 @@ internal fun VideoControlsLayer(
               },
             ) {
               PlayPauseIsland(playing, busy, if (playing) words.pause else words.play, togglePlay)
+              // The sound is the app's ([BloomAudio]): the speaker turns it on or off for every video, now and at the next launch.
+              val silent = player.isSilent
               ChromeButton(
-                content = { Icon(if (player.isMuted) Icons.volumeMute else Icons.volumeUp, foreground = Colors.foreground) },
+                content = { Icon(if (silent) Icons.volumeMute else Icons.volumeUp, foreground = Colors.foreground) },
                 onPress = {
-                  player.isMuted = !player.isMuted
+                  BloomAudio.toggle()
+                  if (!BloomAudio.muted) player.isMuted = false
                   touch()
                 },
-                modifier = Modifier.semantics { contentDescription = if (player.isMuted) words.unmute else words.mute },
+                modifier = Modifier.semantics { contentDescription = if (silent) words.unmute else words.mute },
               )
               ButtonGroup { GroupText("${formatClock(shownTime)} / ${formatClock(duration)}") }
               val at = chapterIndexAt(placed, shownTime)

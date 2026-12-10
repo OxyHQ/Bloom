@@ -236,6 +236,11 @@ const RUNTIME: &[(&str, &str)] = &[
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/RefreshPlacement.kt"),
     ),
     ("so/oxy/bloom/ui/Video.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Video.kt")),
+    // The app's one sound choice every video reads (`AudioSession.bloom`'s runtime, ADR 0017).
+    (
+        "so/oxy/bloom/ui/BloomAudio.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/BloomAudio.kt"),
+    ),
     ("so/oxy/bloom/ui/Lottie.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Lottie.kt")),
     (
         "so/oxy/bloom/ui/VideoControls.kt",
@@ -546,6 +551,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "AppLifecycle",
         "so/oxy/bloom/std/AppLifecycleExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/AppLifecycleExterns.kt"),
+    ),
+    // AudioSession.bloom's: the runtime's one sound choice (`BloomAudio`), which the players read too.
+    (
+        "AudioSession",
+        "so/oxy/bloom/std/AudioSessionExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/AudioSessionExterns.kt"),
     ),
     // Browser.bloom's: a URL in a Custom Tab; no popups.
     (
@@ -1659,7 +1670,7 @@ dependencies {{
     write(
         &dir.join("app/src/main/kotlin").join(id_dir).join("MainActivity.kt"),
         &format!(
-            "{header}package {namespace}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport androidx.compose.runtime.CompositionLocalProvider\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\nimport so.oxy.bloom.ui.LocalSystemBars\nimport so.oxy.bloom.ui.bloomSystemBars\nimport so.oxy.bloom.ui.ConnectionFrame\nimport so.oxy.bloom.ui.Navigation\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    so.oxy.bloom.std.bloomDevelopment = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0\n{register_catalogs}{register_results}    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    // A deep link that started the app opens its route as the stack starts.\n    if (savedInstanceState == null) intent?.data?.let {{ Navigation.open(it) }}\n    setContent {{\n      // The app's root view may set the scheme (`.colorScope`): the system bars follow it.\n      CompositionLocalProvider(LocalSystemBars provides this@MainActivity.bloomSystemBars()) {{\n        BloomThemeProvider {{ so.oxy.bloom.ui.BloomLinkHost {{ ConnectionFrame(R.raw.bloom_connection_messages) {{ {root}; so.oxy.bloom.ui.BloomToastStack() }} }} }}\n      }}\n    }}\n  }}\n\n  // A deep link while the app runs (`singleTask`): its route, over the screen in front.\n  override fun onNewIntent(intent: android.content.Intent) {{\n    super.onNewIntent(intent)\n    intent.data?.let {{ Navigation.open(it) }}\n  }}\n\n  // A key of a physical keyboard goes to the app's `.keyboardShortcut`s first; the views get what no shortcut used.\n  override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =\n    so.oxy.bloom.ui.BloomShortcuts.dispatch(this, event) || super.dispatchKeyEvent(event)\n}}\n"
+            "{header}package {namespace}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport androidx.compose.runtime.CompositionLocalProvider\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\nimport so.oxy.bloom.ui.LocalSystemBars\nimport so.oxy.bloom.ui.bloomSystemBars\nimport so.oxy.bloom.ui.ConnectionFrame\nimport so.oxy.bloom.ui.Navigation\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    so.oxy.bloom.std.bloomDevelopment = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0\n{register_catalogs}{register_results}    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    // A deep link that started the app opens its route as the stack starts.\n    if (savedInstanceState == null) intent?.data?.let {{ Navigation.open(it) }}\n    setContent {{\n      // The app's root view may set the scheme (`.colorScope`): the system bars follow it.\n      CompositionLocalProvider(LocalSystemBars provides this@MainActivity.bloomSystemBars()) {{\n        BloomThemeProvider {{ so.oxy.bloom.ui.BloomLinkHost {{ ConnectionFrame(R.raw.bloom_connection_messages) {{ {root}; so.oxy.bloom.ui.BloomToastStack() }} }} }}\n      }}\n    }}\n  }}\n\n  // A deep link while the app runs (`singleTask`): its route, over the screen in front.\n  override fun onNewIntent(intent: android.content.Intent) {{\n    super.onNewIntent(intent)\n    intent.data?.let {{ Navigation.open(it) }}\n  }}\n\n  // A key of a physical keyboard goes to the app's `.keyboardShortcut`s first; the views get what no shortcut used. The volume keys while a\n  // video plays set the app's sound too (`BloomAudio.volumeKey`), and change the volume as always.\n  override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {{\n    so.oxy.bloom.ui.BloomAudio.volumeKey(event)\n    return so.oxy.bloom.ui.BloomShortcuts.dispatch(this, event) || super.dispatchKeyEvent(event)\n  }}\n}}\n"
         ),
     )?;
     for (path, text) in RUNTIME
