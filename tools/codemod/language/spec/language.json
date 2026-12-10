@@ -2170,7 +2170,7 @@
     "onCopy": ["value"],
     "onRemove": ["value"],
     "separatorView": ["value"],
-    "hoverMenu": ["children"],
+    "hoverMenu": ["value"],
     "days": ["value"],
     "endDate": ["value"],
     "levels": ["value"],

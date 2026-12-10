@@ -1,5 +1,4 @@
 /*! `bloom` grammar for highlight.js 11: Bloom, the language by Oxy. https://github.com/OxyHQ/Bloom (The Breathe License). Built from src/languages/bloom.js. */
-"use strict";
 var hljsGrammar = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
