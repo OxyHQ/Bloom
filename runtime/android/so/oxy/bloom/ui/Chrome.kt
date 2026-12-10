@@ -1794,7 +1794,10 @@ private fun ScreenChromeLayers(
   val bottomEdge = if (bottomToolbarScrollEdge == ScrollEdge.auto && topSoft == ScrollEdge.softToolbar) ScrollEdge.softToolbar else bottomToolbarScrollEdge
   val opticalBottomToolbar = overlaysBottomToolbar && bottomEdge != ScrollEdge.none && bottomEdge != ScrollEdge.soft && bottomEdge != ScrollEdge.softToolbar
   val followsIme = overlaysBottomToolbar && keyboardPolicy == BottomToolbarKeyboard.follow
-  val reserve = remember(clearancePx) { { bottomToolbarRoom.intValue + clearancePx } }
+  // Never less than the app's bar under the screen (`outer.bottom`, the tab bar's footprint): an overlay bottom toolbar that pads its own foot
+  // (`foot: "bleed"`, Mention's sign-in banner, empty while someone is signed in) is shorter than the bar, and the content's foot fell under it.
+  val barUnderPx = with(density) { outer.bottom.roundToPx() }
+  val reserve = remember(clearancePx, barUnderPx) { { maxOf(bottomToolbarRoom.intValue, barUnderPx) + clearancePx } }
   // The optical chrome (the islands' glass, Android 13+) samples the screen's content; the toolbars' edges are plain gradients and read nothing.
   val needsSource = api >= 33 && (drawnTopToolbar != null || showsBottomToolbar)
   val backdrop = if (needsSource) {
@@ -1850,12 +1853,11 @@ private fun ScreenChromeLayers(
       LocalScreenBackdrop provides null,
       LocalScreenScroll provides scroll,
     ) {
-      if (showsBottomToolbar || backdrop != null) {
-        val viewport = if (showsBottomToolbar && !overlaysBottomToolbar) Modifier.footPadding { reserve() } else Modifier
-        Box(Modifier.fillMaxSize().then(edgeMask).recordScreenBackdrop(backdrop).then(viewport)) { content() }
-      } else {
-        Box(Modifier.fillMaxSize().then(edgeMask)) { content() }
-      }
+      // One place for the content whatever the bottom toolbar does: it hides while the keyboard is up, and a content moved to
+      // another branch was composed anew (its fields, their `.autoFocus()` and saved state, its lists' scroll). A search whose
+      // keyboard was put away was drawn again as the banner came back, focused itself and raised the keyboard, which hid the banner.
+      val viewport = if (showsBottomToolbar && !overlaysBottomToolbar) Modifier.footPadding { reserve() } else Modifier
+      Box(Modifier.fillMaxSize().then(edgeMask).recordScreenBackdrop(backdrop).then(viewport)) { content() }
     }
     CompositionLocalProvider(LocalScreenScroll provides scroll, LocalScreenBackdrop provides backdrop, LocalSoftEdge provides softEdge, LocalTopToolbarPlacement provides topToolbarPlacement, LocalTopToolbarContentHeight provides contentBand) {
       if (drawnTopToolbar != null && behindStatus) {

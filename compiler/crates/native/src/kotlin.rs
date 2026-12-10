@@ -7190,6 +7190,13 @@ impl<'a> Emitter<'a> {
             if let Some(c) = chain.call.trailing.as_deref() {
                 out.push_str(&self.view_block(&c.body, indent, None));
             }
+            // A sheet the group presents (`Group { button; Dialog(…) }.sheet(open, …)`, Oxy's account button) needs no box: it is
+            // drawn after the group's views, as after any view's. It was dropped, and the account button of Mention's drawer opened nothing.
+            for (name, call) in &chain.mods {
+                if *name == "sheet" {
+                    out.push_str(&self.sheet_presentation(call, indent));
+                }
+            }
             return Some(out);
         }
         // `v.modifier(X(…))`: `X` wraps `v` (everything before it); what follows applies to `X`.
@@ -9328,12 +9335,24 @@ impl<'a> Emitter<'a> {
                 },
                 _ => None,
             };
+            // `.safeAreaPadding(edge, .content)`: the content's safe area, the chrome's room over the content as well as the device's.
+            let content = call.args.get(1).is_some_and(|a| match &a.value.kind {
+                ExprKind::ImplicitMember(m) => m.name == "content",
+                ExprKind::Str { parts, .. } => {
+                    matches!(parts.as_slice(), [StrPart::Text(t)] if t == "content")
+                }
+                _ => false,
+            });
             return match edge {
                 Some(e)
                     if ["all", "top", "bottom", "horizontal", "vertical", "left", "right"]
                         .contains(&e.as_str()) =>
                 {
-                    format!(".bloomSafeAreaPadding(\"{e}\")")
+                    if content {
+                        format!(".bloomSafeAreaPadding(\"{e}\", \"content\")")
+                    } else {
+                        format!(".bloomSafeAreaPadding(\"{e}\")")
+                    }
                 }
                 _ => {
                     self.unsupported(call.callee.span, "this `.safeAreaPadding` edge");

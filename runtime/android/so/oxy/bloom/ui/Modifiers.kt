@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 
 // On React Native's pixel grid (`Grid.kt`): each side where Yoga would round the content's edge.
@@ -778,6 +779,37 @@ fun Modifier.bloomSafeAreaPadding(edge: String): Modifier = composed {
     else -> WindowInsetsSides.Vertical + WindowInsetsSides.Horizontal
   }
   Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(sides))
+}
+
+/**
+ * `.safeAreaPadding(.bottom, .content)`: the content's safe area, SwiftUI's: the device's and the room the screen's chrome
+ * keeps over the content ([LocalChromeInsets]: the top toolbar's band at the top; at the foot the app's tab bar, the bottom toolbar and the
+ * content's clearance), whichever is larger. A view over full-bleed media (a reel's author, caption and actions) stays clear of the bars the
+ * media runs under. The foot is read when the view is laid out (the bottom toolbar's height is known then), never while composing.
+ */
+fun Modifier.bloomSafeAreaPadding(edge: String, source: String): Modifier = if (source != "content") bloomSafeAreaPadding(edge) else composed {
+  val chrome = LocalChromeInsets.current
+  val safe = WindowInsets.safeDrawing
+  val top = edge == "top" || edge == "vertical" || edge == "all"
+  val bottom = edge == "bottom" || edge == "vertical" || edge == "all"
+  val across = when (edge) {
+    "horizontal", "all" -> WindowInsetsSides.Horizontal
+    "left" -> WindowInsetsSides.Left
+    "right" -> WindowInsetsSides.Right
+    else -> null
+  }
+  (if (across != null) Modifier.windowInsetsPadding(safe.only(across)) else Modifier).layout { measurable, constraints ->
+    val t = if (top) maxOf(safe.getTop(this), chrome.top.roundToPx()) else 0
+    val b = if (bottom) maxOf(safe.getBottom(this), chrome.footPx(this)) else 0
+    val room = t + b
+    val placeable = measurable.measure(
+      constraints.copy(
+        minHeight = (constraints.minHeight - room).coerceAtLeast(0),
+        maxHeight = if (constraints.hasBoundedHeight) (constraints.maxHeight - room).coerceAtLeast(0) else constraints.maxHeight,
+      ),
+    )
+    layout(placeable.width, constraints.constrainHeight(placeable.height + t + b)) { placeable.placeRelative(0, t) }
+  }
 }
 
 /**
