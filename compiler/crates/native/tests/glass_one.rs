@@ -90,7 +90,7 @@ fn the_lens_shader_declares_what_the_renderer_sets() {
         .skip(1)
         .filter_map(|rest| rest.trim_start().strip_prefix('"')?.split('"').next())
         .collect();
-    assert!(set.contains(&"lensHeight") && set.contains(&"sweep"), "{set:?}");
+    assert!(set.contains(&"lensHeight") && !set.contains(&"sweep"), "{set:?}");
     for name in &set {
         assert!(declared(name), "the renderer sets `{name}`, which the material shader does not declare");
     }

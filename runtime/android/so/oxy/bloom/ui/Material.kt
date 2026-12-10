@@ -168,8 +168,8 @@ private fun solidBody(value: GlassValue): Color {
 
 /**
  * What the device and the reader ask the glass to spare (the DOM's `glassIsLite`): [solid], the opaque body and no
- * backdrop (more contrast asked for: Android's high-contrast text); [plain], no refraction and no sweep (a modest device:
- * a low-RAM one or 4 cores or fewer; battery saver on); [still], no sweep (the system's animations off).
+ * backdrop (more contrast asked for: Android's high-contrast text); [plain], no refraction (a modest device:
+ * a low-RAM one or 4 cores or fewer; battery saver on); [still], the system's animations off.
  */
 class GlassLite(val solid: Boolean, val plain: Boolean, val still: Boolean) {
   companion object {
@@ -575,8 +575,7 @@ fun FloatingRegion(content: @Composable () -> Unit) {
 private fun Modifier.windowGlass(value: GlassValue, corner: Dp, refraction: Boolean): Modifier = composed {
   val view = LocalView.current
   val density = LocalDensity.current.density
-  val still = remember(view.context) { GlassLite.of(view.context).still }
-  val surface = remember { WindowSurface(density).also { if (refraction && !still) it.sweepFrom = android.os.SystemClock.uptimeMillis() } }
+  val surface = remember { WindowSurface(density) }
   surface.dark = LocalDark.current
   surface.trigger = rememberLensTrigger(value, refraction)
   surface.corner = if (corner == Dp.Infinity) null else corner.value * density
@@ -651,9 +650,6 @@ private fun Modifier.windowGlass(value: GlassValue, corner: Dp, refraction: Bool
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private class WindowSurface(val density: Float) {
   val jelly = GlassJelly()
-  /** When its sweep started ([android.os.SystemClock.uptimeMillis]), 0 for none: a refracting island sweeps once as it
-   * appears in a bar, unless the device or the reader spares it ([GlassLite.still]). */
-  var sweepFrom = 0L
   val renderer = GlassRenderer(density, density * FIELD_STEP)
   val state = GlassSurfaceState()
   val content = RenderNode("BloomMaterial.windowContent").apply { clipToBounds = false }
@@ -774,7 +770,6 @@ private class WindowGlass private constructor(private val root: ViewGroup) : Vie
       if (rect.width() < 1f || rect.height() < 1f || !surface.visible()) continue
       val state = surface.state
       prepareLensState(state, surface.jelly, rect.left, rect.top, rect.width(), rect.height(), surface.corner, surface.dark, surface.trigger, menu, surface.density)
-      state.sweep = sweepOf(surface)
       if (sampledRegion(surface, state)) bandOf[surface] = Rect(region)
     }
     joinBands()
@@ -802,18 +797,7 @@ private class WindowGlass private constructor(private val root: ViewGroup) : Vie
     canvas.restore()
   }
 
-  /** The surface's sweep now (0 to 1), -1 once it has crossed (or never started); asks the next frame while it runs. */
-  private fun sweepOf(surface: WindowSurface): Float {
-    if (surface.sweepFrom == 0L) return -1f
-    val t = (android.os.SystemClock.uptimeMillis() - surface.sweepFrom).toFloat() / SWEEP_MS
-    if (t >= 1f) {
-      surface.sweepFrom = 0L
-      return -1f
-    }
-    postInvalidateOnAnimation()
-    // The DOM's easing, cubic-bezier(0.22, 1, 0.36, 1), close enough as an ease-out cubic.
-    return 1f - (1f - t) * (1f - t) * (1f - t)
-  }
+
 
   /**
    * The page's region the surface's glass samples (root px, in [region]): its capture bounds and
@@ -972,8 +956,6 @@ private fun prepareLensState(
 /** The most a glass blurs what is behind it at rest, in dp (Kyant's button: 2). */
 private const val LENS_BLUR = 2f
 
-/** The sweep: one pass of a strip of light across an island as it appears in a bar (the DOM's `SWEEP_MS`). */
-private const val SWEEP_MS = 650L
 
 /** `LENS_FILL_TINT`: a solid control's tint over its lens (`src/floating/lens/lens-tint.ts`). */
 private const val LENS_FILL_TINT = 0.8f

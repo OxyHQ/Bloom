@@ -258,7 +258,6 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     // a line `ceil(0.5 dp)` px wide inside the outline.
     material.setFloatUniform("rimAlpha", (RimAlpha * mix(trigger.rim, config.rim)).coerceIn(0f, 1f))
     material.setFloatUniform("rimWidth", kotlin.math.ceil(.5f * density))
-    material.setFloatUniform("sweep", state.sweep)
     material.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
     material.setFloatUniform("press", state.pressX, state.pressY, state.pressRadius, state.poolGain)
     material.setFloatUniform("pressLift", state.pressLift)
@@ -311,7 +310,7 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     for (corner in 0..3) put(state.physicalCorners?.get(corner) ?: -1f)
     put(state.radiusX); put(state.radiusY); put(state.sourceRadius); put(state.smoothing); put(state.lockedFieldStep)
     put(state.lensHeight); put(state.lensAmount); put(state.lensBand); put(state.materialProgress)
-    put(state.surfaceOpacity); put(state.refractionScale); put(state.magnify); put(state.sweep)
+    put(state.surfaceOpacity); put(state.refractionScale); put(state.magnify)
     put(if (GlassScroll.moving) 1f else 0f)
     put(state.pressX); put(state.pressY); put(state.pressRadius); put(state.poolGain); put(state.pressLift); put(state.rimLift)
     val shapes = state.members
