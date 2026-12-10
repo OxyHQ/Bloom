@@ -534,8 +534,10 @@ struct StoryPhotoSticker: View {
       ZStack {
         Image(overlay.image ?? "").contentFit(.cover).frame(width: .full).aspectRatio(1.0).background(.mutedFill)
         // Undeveloped: the picture under a milky film that clears as it develops.
+        // Square as the picture is: a film as tall as its stack (`height: .full`) made the stack, and the print, fill the story.
         ZStack {}
-        .frame(width: .full, height: .full)
+        .frame(width: .full)
+        .aspectRatio(1.0)
         .background(Color(hex: "#F4F2EC"))
         .opacity(pale ? "80" : "transparent")
         .animation(Animation.easeOut(duration: 900.0), pale)
