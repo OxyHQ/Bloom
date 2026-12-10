@@ -146,6 +146,11 @@ const presentations = new WeakMap<HTMLElement, number>();
 const ENTER_MS = 280;
 const EXIT_MS = 220;
 const CURVE = [0.2, 0, 0, 1] as const;
+/** A matched card's run, the media viewer's (`OPEN_DURATION`, `CLOSE_DURATION`, a cubic ease out and in). */
+const CARD_OPEN_MS = 300;
+const CARD_CLOSE_MS = 280;
+const CARD_OPEN_CURVE = [0.33, 1, 0.68, 1] as const;
+const CARD_CLOSE_CURVE = [0.32, 0, 0.67, 0] as const;
 
 interface Rect {
   x: number;
@@ -294,7 +299,14 @@ export function sheetGlassMotion() {
   let started: number | undefined;
   /** Where the morph is (0 the control, 1 the sheet), and the run that moves it. */
   let progress = 0;
-  let run: { from: number; to: number; duration: number } | undefined;
+  let run:
+    | {
+        from: number;
+        to: number;
+        duration: number;
+        curve: readonly [number, number, number, number];
+      }
+    | undefined;
   /** The backdrop's opacity, and the fade that moves it (in or out, `backdropOpacity`), apart from the morph. */
   let backdrop = 0;
   let fade = { from: 0, to: 0 };
@@ -542,7 +554,8 @@ export function sheetGlassMotion() {
     started ??= now;
     const elapsed = now - started;
     const t = r.duration > 0 ? clamp01(elapsed / r.duration) : 1;
-    progress = r.from + (r.to - r.from) * cubicBezier(...CURVE, t);
+    const [x1, y1, x2, y2] = r.curve;
+    progress = r.from + (r.to - r.from) * cubicBezier(x1, y1, x2, y2, t);
     if (m) draw(m, progress);
     if (c) drawCard(c, progress);
     backdrop = backdropOpacity(fade.from, fade.to, elapsed);
@@ -560,8 +573,11 @@ export function sheetGlassMotion() {
     if (!m && !c) return;
     if (frame) cancelAnimationFrame(frame);
     clock?.cancel();
-    const duration = to === 1 ? ENTER_MS : EXIT_MS;
-    run = { from: progress, to, duration };
+    // A card grows as the media viewer's picture does (`gallery.ts`: 300 ms out on a cubic ease-out, 280 ms back on a cubic
+    // ease-in), so a story and a post's picture open and close alike; a sheet unfolds on the outlined presentation's timing.
+    const duration = c ? (to === 1 ? CARD_OPEN_MS : CARD_CLOSE_MS) : to === 1 ? ENTER_MS : EXIT_MS;
+    const curve = c ? (to === 1 ? CARD_OPEN_CURVE : CARD_CLOSE_CURVE) : CURVE;
+    run = { from: progress, to, duration, curve };
     fade = { from: backdrop, to };
     // The run's clock, held and moved by `tick` (its `finished` is what the dialog waits for before it unmounts). It
     // starts on the first frame drawn after this call, as the original's timing started on the UI thread's next frame.

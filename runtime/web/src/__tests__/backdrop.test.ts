@@ -120,3 +120,27 @@ test('a dialog, a sheet and the media viewer each draw Bloom’s one backdrop, o
     app.remove();
   }
 });
+
+test('a clear sheet paints no panel over the backdrop: the theme’s background a flat sheet takes is not its', () => {
+  const style = document.head.appendChild(document.createElement('style'));
+  style.textContent = readFileSync(join(SRC, 'dialog.css'), 'utf8');
+  const root = document.body.appendChild(document.createElement('div'));
+  root.className = 'bl-dialog-root bl-sheet-root bl-bottom-sheet-root bl-sheet-full bl-sheet-clear';
+  root.style.setProperty('--background', 'rgb(22, 5, 42)');
+  const panel = root.appendChild(document.createElement('div'));
+  panel.className = 'bl-dialog bl-live';
+  const flat = document.body.appendChild(document.createElement('div'));
+  flat.className = 'bl-dialog-root bl-sheet-root';
+  flat.style.setProperty('--background', 'rgb(22, 5, 42)');
+  const flatPanel = flat.appendChild(document.createElement('div'));
+  flatPanel.className = 'bl-dialog';
+  try {
+    expect(['transparent', 'rgba(0, 0, 0, 0)']).toContain(getComputedStyle(panel).backgroundColor);
+    // The rule it outranks still paints a flat sheet that is not clear.
+    expect(getComputedStyle(flatPanel).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+  } finally {
+    style.remove();
+    root.remove();
+    flat.remove();
+  }
+});

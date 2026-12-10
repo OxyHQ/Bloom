@@ -460,7 +460,10 @@
 }
 /* `.presentationBackground(.clear)`: no panel at all, the content on Bloom's one backdrop (a story's card); matched, only the content unfolds from
    the control, never a panel or the control's fill. */
-.bl-sheet-clear > .bl-dialog {
+/* Written past `.bl-sheet-root > .bl-dialog:not(.bl-material)` (the theme's background a flat sheet takes), which a clear sheet must
+   not paint either. */
+.bl-sheet-root.bl-sheet-clear > .bl-dialog,
+.bl-sheet-root.bl-sheet-clear > .bl-dialog:not(.bl-material) {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
