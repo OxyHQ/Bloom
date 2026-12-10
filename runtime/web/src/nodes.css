@@ -2422,6 +2422,29 @@ html.bl-root-chat > body {
 .bl-bottom-toolbar-screen[data-bottom-toolbar-foot="bleed"] > .bl-screen-bottom-toolbar {
   padding-bottom: 0;
 }
+/* `role: "bar"`: the toolbar is the screen's bottom bar (the original kit's `bottomBar` slot, a band such as the sign-in invitation, `BottomPromo`). It reserves
+   its whole height as the content's bottom inset, as the original's slot does: the band, the fade above it (`BottomPromo`'s `FADE_HEIGHT`, 96) and the page's
+   clearance over that (`PAGE_CLEARANCE`, 16). Both are the toolbar's own box (its top padding), so its measured height (`--bl-reading-bottom`, in
+   `--bl-chrome-bottom`) is that inset: the content ends clear of them, and a state centred in its room is centred where the original's is. The room takes no
+   presses (what scrolls under it does) and draws only the edge, the owner's 72 (`PROGRESSIVE_BOTTOM_EDGE_LENGTH`) directly above the band. Only once the
+   band is drawn: an empty bar (a session still resolving) reserves nothing. */
+.bl-bottom-toolbar-screen[data-bottom-toolbar-role="bar"] > .bl-screen-bottom-toolbar:not(:empty) {
+  --bl-bar-reserve: 112px;
+  padding-top: var(--bl-bar-reserve);
+  pointer-events: none;
+}
+.bl-bottom-toolbar-screen[data-bottom-toolbar-role="bar"]
+  > .bl-screen-bottom-toolbar:not(:empty)
+  > * {
+  pointer-events: auto;
+}
+.bl-bottom-toolbar-screen[data-bottom-toolbar-role="bar"][data-bottom-toolbar-placement="overlay"]:not(
+    [data-bottom-toolbar-scroll-edge="none"],
+    [data-bottom-toolbar-scroll-edge="softToolbar"]
+  )
+  > .bl-screen-bottom-toolbar:not(:empty)::before {
+  inset: calc(var(--bl-bar-reserve) - var(--bl-reading-transition)) 0 0;
+}
 
 .bl-keyboard-overlay {
   --bl-keyboard-inset: 0px;

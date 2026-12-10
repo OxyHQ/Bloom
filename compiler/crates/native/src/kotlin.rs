@@ -8511,6 +8511,9 @@ impl<'a> Emitter<'a> {
                                         "foot" => ("bottomToolbarFoot", "ChromeFoot", &["inset", "bleed"]),
                                         // `scope: "panel"`: at the foot of the view's panel, which on a phone is its screen.
                                         "scope" => continue,
+                                        // `role: "bar"`: the shell's bottom bar, which on the web reserves the edge above it and the page's clearance
+                                        // (`nodes.css`). A phone's screen already keeps the room of the bar it measures; the reservation is the web shell's.
+                                        "role" => continue,
                                         "keyboard" => (
                                             "bottomToolbarKeyboard",
                                             "BottomToolbarKeyboard",

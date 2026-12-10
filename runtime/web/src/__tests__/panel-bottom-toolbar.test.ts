@@ -78,18 +78,51 @@ test("the shell draws the footer through ONE view with no bounded fork, and the 
   // the view has no layout parameter: where the toolbar is held is the page's rule, not an `if bounded`
   expect(main).not.toMatch(/\bbounded\b/);
   expect(main).not.toMatch(/\.sticky\(/);
-  expect(main.match(/\.bottomToolbar\(/g)).toHaveLength(1);
-  expect(main).toContain('{ placement: "overlay", foot: "bleed", scope: "panel" }');
-  // the footer opts out of no edge: what runs under the banner is faded by its layer like under any overlay bottom toolbar
-  expect(main).not.toContain('scrollEdge');
+  // one toolbar per shape: the footer with the screen's action, the footer alone, the action alone
+  expect(main.match(/\.bottomToolbar\(/g)).toHaveLength(3);
+  // the footer is the panel's bottom bar (the original's `bottomBar` slot) unless the app says it is a strip
+  expect(
+    main.match(
+      /\{ placement: "overlay", foot: "bleed", scope: "panel", role: footerBar \? "bar" : "toolbar" \}/g,
+    ),
+  ).toHaveLength(2);
+  // the footer opts out of no edge: what runs under the banner is faded by its layer like under any overlay bottom toolbar; only the action alone draws none
+  expect(main.match(/scrollEdge: "none"/g)).toHaveLength(1);
   // every place the shell draws the main panel goes through it: no `footer` is placed by hand
   expect(shell).not.toMatch(/footer\s*\.\s*frame\(/);
   expect(shell).not.toMatch(/ShellMain\([^)]*bounded:/);
-  expect(shell.match(/ShellMain\(main: screen, footer: footer\)/g)!.length).toBeGreaterThanOrEqual(
-    6,
-  );
+  expect(
+    shell.match(/ShellMain\(main: screen, footer: footer, footerBar: footerBar, /g)!.length,
+  ).toBeGreaterThanOrEqual(6);
   // the main screen fills what holds it, so the toolbar is at the panel's foot whatever the screen has yet
   expect(shell).toMatch(
     /@State private var kept: View = VStack\(spacing: \.none\) \{ main \}\.grow\(\)\./,
   );
+});
+
+test("the screen's bottom bar (`role: \"bar\"`) reserves what the original's slot does: the band, the 96 of fade above it and the page's 16 of clearance", () => {
+  const host = m$bottomToolbar(VStack(Text('Posts')), Text('Banner'), {
+    placement: 'overlay',
+    foot: 'bleed',
+    scope: 'panel',
+    role: 'bar',
+  });
+  expect(host.dataset.bottomToolbarRole).toBe('bar');
+  expect(
+    m$bottomToolbar(VStack(Text('Posts')), Text('Strip'), { placement: 'overlay', role: 'toolbar' })
+      .dataset.bottomToolbarRole,
+  ).toBeUndefined();
+  // the reservation is the toolbar's own box, so its measured height (`--bl-reading-bottom`) is the content's inset; an empty bar (a session resolving) reserves nothing
+  const bar = rule(
+    '.bl-bottom-toolbar-screen[data-bottom-toolbar-role="bar"] > .bl-screen-bottom-toolbar:not(:empty)',
+  );
+  expect(bar).toContain('--bl-bar-reserve: 112px;');
+  expect(bar).toContain('padding-top: var(--bl-bar-reserve);');
+  // the room takes no presses (what scrolls under it does); the band does
+  expect(bar).toContain('pointer-events: none;');
+  expect(sheet).toMatch(
+    /\.bl-screen-bottom-toolbar:not\(:empty\)\s*> \* \{\s*pointer-events: auto;/,
+  );
+  // the edge is the owner's 72, directly above the band, inside the reserved room
+  expect(sheet).toContain('inset: calc(var(--bl-bar-reserve) - var(--bl-reading-transition)) 0 0;');
 });

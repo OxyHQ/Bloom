@@ -2256,6 +2256,7 @@ export function m$bottomToolbar(
     scrollEdge?: string;
     foot?: string;
     scope?: string;
+    role?: string;
   }>,
 ): BloomElement {
   const host = el('div', 'bl-bottom-toolbar-screen');
@@ -2280,6 +2281,9 @@ export function m$bottomToolbar(
     // `scope: "panel"`: the toolbar belongs to a panel of the shell around its whole stack of screens, not to one screen: in the document it is as sticky as a screen's own.
     if (value?.scope === 'panel') host.dataset.bottomToolbarScope = 'panel';
     else delete host.dataset.bottomToolbarScope;
+    // `role: "bar"`: the screen's bottom bar (a band such as a sign-in invitation): it reserves its edge and the page's clearance as the content's inset (`nodes.css`).
+    if (value?.role === 'bar') host.dataset.bottomToolbarRole = 'bar';
+    else delete host.dataset.bottomToolbarRole;
   });
   return host;
 }
