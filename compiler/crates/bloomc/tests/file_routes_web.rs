@@ -25,6 +25,24 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
+/// The build's JavaScript: the entry, and every chunk (each route's screen is a chunk of its own).
+fn all_js(dist: &Path) -> String {
+    let mut js = String::new();
+    for entry in fs::read_dir(dist).unwrap().flatten() {
+        if entry.path().extension().is_some_and(|e| e == "js") {
+            js.push_str(&fs::read_to_string(entry.path()).unwrap());
+        }
+    }
+    js
+}
+
+/// The chunk of the build whose text holds `needle` (a screen's words).
+fn chunk_with(dist: &Path, needle: &str) -> Option<String> {
+    fs::read_dir(dist).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).find(|name| {
+        name.starts_with("chunk-") && fs::read_to_string(dist.join(name)).is_ok_and(|js| js.contains(needle))
+    })
+}
+
 #[test]
 fn a_new_app_starts_on_file_routes() {
     let dir = std::env::temp_dir().join(format!("bloom-file-routes-new-{}", std::process::id()));
@@ -45,7 +63,16 @@ fn a_new_app_starts_on_file_routes() {
     assert!(read(".bloom/routes/Routes/Route.bloom").contains("case notFound(path: [String])"));
     let js = read(".bloom/dist/web/entry.js");
     assert!(js.contains("paths:{notFound:\"/*path\"}"), "the route table has no catch-all");
-    assert!(js.contains("to start working on your app"));
+    // The welcome screen is the root route's chunk, which the page asks for with its entry.
+    let dist = app.join(".bloom/dist/web");
+    assert!(all_js(&dist).contains("to start working on your app"));
+    let welcome =
+        chunk_with(&dist, "to start working on your app").expect("the welcome screen is a chunk of its own");
+    assert!(
+        read(".bloom/dist/web/index.html")
+            .contains(&format!("<link rel=\"modulepreload\" href=\"/{welcome}\">"))
+    );
+    assert!(js.contains("import(\"./chunk-"), "the entry imports each route's screen when it is drawn");
     // A path value the screen does not take: the check says so, with its code and the fix.
     let post = app.join("app/post/[id].bloom");
     fs::create_dir_all(post.parent().unwrap()).unwrap();
@@ -74,8 +101,10 @@ fn the_dom_table_is_the_generated_enum() {
     ] {
         assert!(js.contains(part), "{part} is not in the route table");
     }
-    // The web's alternative of `search` is the one drawn, and the DOM draws `Redirect(to:)`.
-    assert!(js.contains("Search the web"), "the web alternative was not chosen");
-    assert!(js.contains("bl-redirect"));
+    // The web's alternative of `search` is the one drawn, in a chunk of its own, and the DOM draws `Redirect(to:)`.
+    let dist = dir.join(".bloom/dist/web");
+    assert!(all_js(&dist).contains("Search the web"), "the web alternative was not chosen");
+    assert!(!js.contains("Search the web"), "a screen that is not at the address is not in the entry");
+    assert!(all_js(&dist).contains("bl-redirect"));
     fs::remove_dir_all(dir).unwrap();
 }

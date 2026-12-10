@@ -244,13 +244,11 @@ pub(crate) fn text_face_preload(base: &str, stylesheet: &str) -> String {
         .and_then(|v| v.split([',', ';', '}']).next())
         .map(|f| f.trim().trim_matches(['"', '\'']).to_string())
         .filter(|f| !f.is_empty() && f != "Inter");
-    let faces: Vec<&str> = stylesheet.lines().take_while(|l| l.starts_with("@font-face")).collect();
-    // The text face's Latin subset when the app packs the whole face too (the Latin is what a page's text draws in).
-    let subset = faces.iter().any(|r| r.contains("font-family:Inter;") && r.contains("unicode-range:"));
+    let faces = stylesheet.lines().take_while(|l| l.starts_with("@font-face"));
     let mut out = String::new();
     let mut text_face = false;
     for rule in faces {
-        let inter = rule.contains("font-family:Inter;") && (!subset || rule.contains("unicode-range:"));
+        let inter = rule.contains("font-family:Inter;");
         let title = display.as_deref().is_some_and(|f| rule.contains(&format!("font-family:{f};")));
         // One file of the text face (its variable font, or its regular cut); each cut of the display face.
         if !(inter && !text_face) && !title {
@@ -800,16 +798,7 @@ struct Face {
     bytes: &'static [u8],
     packed: &'static [&'static str],
     weight: &'static str,
-    /// The SHA-256 of Bloom's TrueType file of the face (`runtime/assets/fonts/`, which the Android build packs): an app that packs
-    /// that very file is served [`Face::bytes`], already WOFF2, in place of its own copy encoded again.
-    ttf_sha256: &'static str,
-    /// What [`Face::bytes`] holds when it is a subset of the TrueType file (Inter's is its Latin, 48 KB of 880): an app that packs
-    /// the whole face has it after the subset, which the browser loads only for a letter outside this range.
-    subset: Option<&'static str>,
 }
-
-/// Inter's Latin, the range of Bloom's `InterVariable.woff2` (Google Fonts' `latin` subset).
-const LATIN: &str = "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+FEFF";
 
 /// Bloom's faces on the web (`fonts/font-face-css.web.ts`): the text face and the display face. The names a packed file
 /// may have are the ones the Android runtime reads (`InterVariable.ttf` or `Inter.ttf`, and the two display faces).
@@ -820,8 +809,6 @@ const FACES: &[Face] = &[
         bytes: include_bytes!("../../../../runtime/assets/fonts/InterVariable.woff2"),
         packed: &["InterVariable", "Inter"],
         weight: "100 900",
-        ttf_sha256: "4989b125924991b90d05b2d16e0e388c48f7d5bb8b30539bbf9c755278d0ccaf",
-        subset: Some(LATIN),
     },
     Face {
         family: "BlomusModernus",
@@ -829,8 +816,6 @@ const FACES: &[Face] = &[
         bytes: include_bytes!("../../../../runtime/assets/fonts/BlomusModernus-Regular.woff2"),
         packed: &["BlomusModernus-Regular"],
         weight: "400",
-        ttf_sha256: "771f6ff1689c0f8d93576367fd8d119ac43abdeb700553dc86e4d8880dac900a",
-        subset: None,
     },
     Face {
         family: "BlomusModernus",
@@ -838,8 +823,6 @@ const FACES: &[Face] = &[
         bytes: include_bytes!("../../../../runtime/assets/fonts/BlomusModernus-Bold.woff2"),
         packed: &["BlomusModernus-Bold"],
         weight: "700",
-        ttf_sha256: "9755e0072037e16cf08dbeeb62540875c8612360d0023aad37af9591b0ebc0cb",
-        subset: None,
     },
 ];
 
@@ -865,12 +848,6 @@ pub(crate) fn font_faces(
             let path = Path::new(file.as_str());
             path.file_stem().and_then(|s| s.to_str()).is_some_and(|stem| face.packed.contains(&stem))
         });
-        // The app packs Bloom's own file: Bloom's WOFF2 of it, and where that is a subset, the app's whole face after it.
-        let bloom_own = own.is_some_and(|file| {
-            std::fs::read(root.join(file))
-                .is_ok_and(|bytes| bloom_ir::sha256::hex_digest(&bytes) == face.ttf_sha256)
-        });
-        let own = own.filter(|_| !bloom_own || face.subset.is_some());
         if let Some(file) = own {
             let from = root.join(file);
             let to = dist.join("fonts");
@@ -898,15 +875,10 @@ pub(crate) fn font_faces(
                 "@font-face{{font-family:{};src:url(fonts/{name}) format('{format}');font-weight:{};font-display:swap}}\n",
                 face.family, face.weight
             ));
-            if !bloom_own {
-                continue;
-            }
+            continue;
         }
-        // After the whole face, so the browser takes the subset first for the letters it holds (the last rule is tried first).
-        let range =
-            face.subset.filter(|_| bloom_own).map(|r| format!(";unicode-range:{r}")).unwrap_or_default();
         faces.push_str(&format!(
-            "@font-face{{font-family:{};src:url({}) format('woff2');font-weight:{};font-display:swap{range}}}\n",
+            "@font-face{{font-family:{};src:url({}) format('woff2');font-weight:{};font-display:swap}}\n",
             face.family, face.file, face.weight
         ));
         let to = dist.join(face.file);
@@ -1305,64 +1277,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// An app that packs Bloom's own files (Gemies packs `InterVariable.ttf` and the display face for Android) is served Bloom's WOFF2
-    /// of them: the display face as it is (its WOFF2 is the whole face, 10 KB under an encoding of the app's copy), the text face as its
-    /// Latin subset (48 KB) declared after the app's whole face (366 KB), which the browser loads only for a letter outside the Latin.
-    #[test]
-    fn an_app_that_packs_blooms_own_faces_is_served_blooms_web_files() {
-        let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/assets/fonts");
-        for face in FACES {
-            let ttf = face.file.replace(".woff2", ".ttf");
-            let bytes = std::fs::read(fonts.join(&ttf)).unwrap();
-            assert_eq!(
-                bloom_ir::sha256::hex_digest(&bytes),
-                face.ttf_sha256,
-                "{ttf}: its hash is the one FACES holds"
-            );
-        }
-        let root = std::env::temp_dir().join(format!("bloom-dom-bloom-fonts-{}", std::process::id()));
-        let dist = root.join("dist");
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join("assets/fonts")).unwrap();
-        std::fs::create_dir_all(&dist).unwrap();
-        let packed: Vec<String> =
-            ["InterVariable.ttf", "BlomusModernus-Regular.ttf", "BlomusModernus-Bold.ttf"]
-                .iter()
-                .map(|f| {
-                    std::fs::copy(fonts.join(f), root.join("assets/fonts").join(f)).unwrap();
-                    format!("assets/fonts/{f}")
-                })
-                .collect();
-        let faces = font_faces(&root, &packed, ".x{font-family:BlomusModernus}", &dist, None).unwrap();
-        let lines: Vec<&str> = faces.lines().collect();
-        assert!(lines[0].contains("font-family:Inter;src:url(fonts/InterVariable.ttf)"), "{faces}");
-        assert!(
-            lines[1].starts_with("@font-face{font-family:Inter;src:url(InterVariable.woff2) format('woff2')"),
-            "{faces}"
-        );
-        assert!(lines[1].contains(";unicode-range:U+0000-00FF,"), "{faces}");
-        assert!(
-            faces.contains("font-family:BlomusModernus;src:url(BlomusModernus-Regular.woff2)"),
-            "{faces}"
-        );
-        assert!(!faces.contains("fonts/BlomusModernus"), "{faces}");
-        assert!(!dist.join("fonts/BlomusModernus-Bold.ttf").exists());
-        // The page preloads the Latin subset, never the whole face.
-        let links = text_face_preload("/", &faces);
-        assert!(
-            links.contains("href=\"/InterVariable.woff2\"") && !links.contains("fonts/InterVariable"),
-            "{links}"
-        );
-        // A file of the same name that is not Bloom's is the app's own face, served as it is.
-        std::fs::write(root.join("assets/fonts/BlomusModernus-Bold.ttf"), b"another face").unwrap();
-        let faces = font_faces(&root, &packed, ".x{font-family:BlomusModernus}", &dist, None).unwrap();
-        assert!(
-            faces.contains("url(fonts/BlomusModernus-Bold.ttf) format('truetype');font-weight:700"),
-            "{faces}"
-        );
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
     /// A build serves an app's TrueType face as WOFF2 (encoded once into the cache), and a file the encoder refuses as it is.
     #[test]
     fn a_build_serves_the_apps_faces_as_woff2() {
@@ -1370,10 +1284,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         let (dist, cache) = (root.join("dist"), root.join("cache"));
         std::fs::create_dir_all(root.join("fonts")).unwrap();
-        // A face of the app's own (Bloom's file with four bytes after its tables, so it is not Bloom's: that one is served Bloom's WOFF2).
-        let mut face = include_bytes!("../../../../runtime/assets/fonts/BlomusModernus-Regular.ttf").to_vec();
-        face.extend_from_slice(&[0; 4]);
-        std::fs::write(root.join("fonts/BlomusModernus-Regular.ttf"), &face).unwrap();
+        let face = include_bytes!("../../../../runtime/assets/fonts/BlomusModernus-Regular.ttf");
+        std::fs::write(root.join("fonts/BlomusModernus-Regular.ttf"), face).unwrap();
         std::fs::write(root.join("fonts/InterVariable.ttf"), "not a font").unwrap();
         let packed = ["fonts/BlomusModernus-Regular.ttf".to_string(), "fonts/InterVariable.ttf".to_string()];
         let faces =

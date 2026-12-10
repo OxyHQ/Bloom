@@ -28,7 +28,13 @@ fn standalone_app_builds_a_dom_entry_point_without_installing_a_host() {
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
     let dist = app.join(".bloom/dist/web");
     assert!(fs::read_to_string(dist.join("index.html")).unwrap().contains("entry.js"));
-    let js = fs::read_to_string(dist.join("entry.js")).unwrap();
+    // The app's screen, in the entry or (a route's) in a chunk of its own.
+    let js: String = fs::read_dir(&dist)
+        .unwrap()
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "js"))
+        .map(|e| fs::read_to_string(e.path()).unwrap())
+        .collect();
     assert!(js.contains("OxyStarter"));
     for path in ["node_modules", "package.json", ".bloom/build/package.json", ".bloom/build/node_modules"] {
         assert!(!app.join(path).exists(), "{path} leaked into the standalone build");
