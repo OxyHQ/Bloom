@@ -185,6 +185,20 @@ describe('AmbientField at rest', () => {
       expect(field.hasAttribute('data-awake')).toBe(true);
       jest.advanceTimersByTime(4500);
       expect(field.hasAttribute('data-awake')).toBe(false);
+      // A background's field (alone in its underlay) wakes on a touch on the view it is drawn under.
+      const view = document.createElement('div');
+      const underlay = document.createElement('div');
+      underlay.className = 'bl-underlay';
+      const content = document.createElement('button');
+      view.append(underlay, content);
+      document.body.append(view);
+      underlay.append(AmbientField({ intensity: 1 }) as unknown as Node);
+      const under = underlay.querySelector('.bl-ambient') as HTMLElement;
+      await Promise.resolve();
+      jest.advanceTimersByTime(4500);
+      expect(under.hasAttribute('data-awake')).toBe(false);
+      content.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      expect(under.hasAttribute('data-awake')).toBe(true);
     } finally {
       jest.useRealTimers();
     }

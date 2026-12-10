@@ -597,11 +597,13 @@ export function AmbientField(
   let awake = false;
   const show = () => e.toggleAttribute('data-awake', awake && visible);
   let waker: { wake: () => void; stop: () => void } | undefined;
-  // The field takes no touch: the screen it fills (its parent, once it is in the page) is what the person touches.
+  // The field takes no touch: the screen it fills is what the person touches, its parent once it is in the page, or the
+  // view it is drawn under when it is a background (`.bl-underlay` holds the field alone).
   const listen = () => {
-    if (waker || !e.parentElement) return;
+    const screen = e.parentElement?.closest<HTMLElement>(':not(.bl-underlay)');
+    if (waker || !screen) return;
     waker = wakeOnInteraction(
-      e.parentElement,
+      screen,
       () => {
         awake = true;
         show();
