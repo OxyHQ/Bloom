@@ -57,6 +57,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Media.bloom", include_str!("../../../../stdlib/Bloom/Media.bloom")),
     ("Camera.bloom", include_str!("../../../../stdlib/Bloom/Camera.bloom")),
     ("Audio.bloom", include_str!("../../../../stdlib/Bloom/Audio.bloom")),
+    // A live audio room over WebRTC on a LiveKit server (`LiveAudioRoom`).
+    ("LiveAudio.bloom", include_str!("../../../../stdlib/Bloom/LiveAudio.bloom")),
     // Where the device is now, once (`Geolocation.current`).
     ("Geolocation.bloom", include_str!("../../../../stdlib/Bloom/Geolocation.bloom")),
     // An image cropped, scaled, turned or mirrored and written again (`ImageManipulator`).
@@ -89,6 +91,9 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("camera-surface.ts", include_str!("../../../../stdlib/Bloom/camera-surface.ts")),
     // `AudioRecorder` on the web: `getUserMedia`, `MediaRecorder` and an analyser for the level (no React).
     ("audio-recorder.ts", include_str!("../../../../stdlib/Bloom/audio-recorder.ts")),
+    // `LiveAudioRoom` on the web: the DOM runtime's room, which loads livekit-client when a room is joined (not `live-audio.ts`,
+    // which a case-blind file system reads as `LiveAudio.ts`).
+    ("live-audio-room.ts", include_str!("../../../../stdlib/Bloom/live-audio-room.ts")),
     // `Geolocation` on the web: `navigator.geolocation` (not `geolocation.ts`: a case-blind file system reads it as
     // `Geolocation.ts`).
     ("device-location.ts", include_str!("../../../../stdlib/Bloom/device-location.ts")),

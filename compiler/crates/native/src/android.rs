@@ -404,6 +404,13 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/AudioExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/AudioExterns.kt"),
     ),
+    // LiveAudio.bloom's room: no LiveKit client is linked on Android yet, so a room says so and ends (`LiveAudioExterns.kt`). Its
+    // microphone's permission is `Permissions`' (a module it depends on).
+    (
+        "LiveAudio",
+        "so/oxy/bloom/std/LiveAudioExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/LiveAudioExterns.kt"),
+    ),
     // Geolocation.bloom: one fix from LocationManager, its permission asked through the same activity results.
     (
         "Geolocation",

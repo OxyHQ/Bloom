@@ -1,0 +1,118 @@
+// Bloom (media): a live audio room, people talking and listening together in real time over WebRTC, on a LiveKit server (an SFU).
+//
+//     @State private var speaking: [String] = []
+//     @State private var room: LiveAudioRoom? = none
+//     ...
+//     let grant = try await api.post("/rooms/\(id)/token")                    // the app's backend mints the participant's token
+//     room = LiveAudioRoom.join(grant.url, token: grant.token,
+//       onState: { state in connected = state == .connected },
+//       onSpeakers: { ids in speaking = ids })
+//     ...
+//     switch await room?.setMicrophone(true) {                                  // a speaker unmutes
+//     case .blocked: await Permissions.openSettings()
+//     default: break
+//     }
+//     room?.leave()
+//
+// A room plays every other participant's audio as it arrives and publishes the microphone only when the program asks
+// (`setMicrophone`), so a listener's microphone is never opened; asking for it asks for its permission first, when the person can
+// still be asked (`Permissions.request(.microphone)`). The program hears the room's state (`onState`, `.disconnected` once and last,
+// whether it left, the server ended the room or the connection was lost for good), who else is in it (`onParticipants`, their
+// identities as the token named them) and who is speaking now (`onSpeakers`, the loudest first). The closures run on the event loop
+// (the web) as `WebSocket`'s do. A room that ends is over: joining again is the program's decision (a new `join`, with a new token).
+// `cancellation: Task.signal` leaves it when the `.task` that joined it leaves.
+//
+// The web joins through livekit-client, loaded only when a room is joined. Android has no LiveKit client linked yet (its SDK,
+// `io.livekit:livekit-android`, is not among the build's dependencies): a room there reports `onError` and `.disconnected`.
+
+extern module "./live-audio-room" {
+  private func liveAudioOpen(
+    _ url: String,
+    _ token: String,
+    _ signal: TaskSignal?,
+    _ onState: (String) -> Void,
+    _ onParticipants: ([String]) -> Void,
+    _ onSpeakers: ([String]) -> Void,
+    _ onError: (String) -> Void,
+  ) -> LiveAudioHandle
+  private func liveAudioMicrophone(_ room: LiveAudioHandle, _ on: Bool) async throws -> String
+  private func liveAudioLeave(_ room: LiveAudioHandle)
+  private func liveAudioState(_ room: LiveAudioHandle) -> String
+}
+
+/// The runtime's handle of a room.
+public typealias LiveAudioHandle = Foreign<"any">
+
+/// Where a room's connection is.
+public enum LiveAudioState: String {
+  case connecting
+  case connected
+  /// The connection dropped and is being made again: the room is still the program's.
+  case reconnecting
+  /// The room is over (left, ended by the server, or lost for good). Said once, last.
+  case disconnected
+}
+
+/// How `setMicrophone` ended.
+public enum LiveAudioMicrophone: String {
+  /// The microphone is published: the room hears it.
+  case on
+  /// The microphone is closed.
+  case off
+  /// The person said no, and can be asked again.
+  case denied
+  /// The person said no for good: only the system's settings can allow it (`Permissions.openSettings()`).
+  case blocked
+  /// The room is not connected, or there is no microphone.
+  case unavailable
+}
+
+/// A live audio room the program has joined.
+public struct LiveAudioRoom {
+  public let handle: LiveAudioHandle
+}
+
+extension LiveAudioRoom {
+  /// Joins the room on the LiveKit server at `url` (`wss://…`) as the participant `token` names (a token the app's backend mints).
+  public static func join(
+    _ url: String,
+    token: String,
+    cancellation: TaskSignal? = none,
+    onState: (LiveAudioState) -> Void = { _ in },
+    onParticipants: ([String]) -> Void = { _ in },
+    onSpeakers: ([String]) -> Void = { _ in },
+    onError: (String) -> Void = { _ in },
+  ) -> LiveAudioRoom {
+    LiveAudioRoom(
+      handle: liveAudioOpen(
+        url,
+        token,
+        cancellation,
+        { state in onState(LiveAudioState(rawValue: state) ?? .disconnected) },
+        onParticipants,
+        onSpeakers,
+        onError,
+      ),
+    )
+  }
+
+  /// Publishes the microphone (`true`, asking for its permission first) or closes it (`false`).
+  public func setMicrophone(_ on: Bool) async -> LiveAudioMicrophone {
+    if on {
+      let answer = await Permissions.request(.microphone)
+      if answer == .blocked { return .blocked }
+      if answer != .granted { return .denied }
+    }
+    do {
+      return LiveAudioMicrophone(rawValue: try await liveAudioMicrophone(self.handle, on)) ?? .unavailable
+    } catch {
+      return .unavailable
+    }
+  }
+
+  /// Leaves the room: its audio stops, the microphone closes, and `onState` hears `.disconnected`.
+  public func leave() { liveAudioLeave(self.handle) }
+
+  /// Where the room's connection is now.
+  public var state: LiveAudioState { LiveAudioState(rawValue: liveAudioState(self.handle)) ?? .disconnected }
+}

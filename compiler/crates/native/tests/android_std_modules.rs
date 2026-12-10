@@ -69,6 +69,7 @@ const PERMISSIONS: &str = "public struct App: View {\n  public var body: some Vi
 const AUDIO: &str = "public struct App: View {\n  @State private var level = 0.0\n  public var body: some View {\n    Text(\"x\").task {\n      let recorder = AudioRecorder(onLevel: { l in level = l })\n      let started = await recorder.start()\n      let clip = await recorder.stop()\n    }\n  }\n}\n";
 const IMAGES: &str = "public struct App: View {\n  @State private var side = 0\n  public var body: some View {\n    Text(\"x\").task {\n      if let url = URL.parse(\"file:///photo.jpg\") {\n        let size = try? await ImageManipulator.size(of: url)\n        let image = try? await ImageManipulator.manipulate(url, [.crop(x: 0, y: 0, width: 10, height: 10), .resize(width: 512), .fit(maxSide: 256), .rotate(degrees: 90), .flip(.horizontal)], format: .webp, quality: 0.8)\n        side = image?.width ?? size?.width ?? 0\n        image?.release()\n      }\n    }\n  }\n}\n";
 const LOCATION: &str = "public struct App: View {\n  @State private var here = \"\"\n  public var body: some View {\n    Text(here).task {\n      do {\n        let fix = try await Geolocation.current(highAccuracy: true, timeout: 10)\n        here = \"\\(fix.latitude),\\(fix.longitude) ±\\(fix.accuracy)\"\n      } catch let failure as GeolocationError {\n        here = failure == .denied ? \"denied\" : \"none\"\n      } catch {\n        here = \"none\"\n      }\n    }\n  }\n}\n";
+const LIVE_AUDIO: &str = "public struct App: View {\n  @State private var speaking: [String] = []\n  public var body: some View {\n    Text(\"\\(speaking.count)\").task {\n      let room = LiveAudioRoom.join(\"wss://lk.example.com\", token: \"t\", cancellation: Task.signal, onState: { state in if state == .disconnected { speaking = [] } }, onSpeakers: { ids in speaking = ids })\n      let mic = await room.setMicrophone(true)\n      if mic == .blocked { await Permissions.openSettings() }\n      room.leave()\n    }\n  }\n}\n";
 const PLAIN: &str = "public struct App: View {\n  public var body: some View { Text(\"x\") }\n}\n";
 
 #[test]
@@ -147,6 +148,20 @@ fn an_app_that_opens_a_socket_links_okhttp_only_then() {
     assert!(p.gradle.contains("com.squareup.okhttp3:okhttp:"), "{}", p.gradle);
     assert!(p.files.iter().any(|f| f.ends_with("std/WebSocketExterns.kt")), "{:?}", p.files);
     assert!(!p.gradle.contains("androidx.camera") && !p.activity.contains("BloomResults"), "{}", p.gradle);
+}
+
+#[test]
+fn an_app_that_joins_a_live_audio_room_links_its_externs_and_permissions_only_then() {
+    let p = project("live-audio", LIVE_AUDIO, &["LiveAudio"]);
+    for file in ["std/LiveAudioExterns.kt", "std/PermissionsExterns.kt"] {
+        assert!(p.files.iter().any(|f| f.ends_with(file)), "{file} in {:?}", p.files);
+    }
+    assert!(p.activity.contains("so.oxy.bloom.std.BloomResults.register(this)"), "{}", p.activity);
+    // No LiveKit client is linked on Android yet, and the room asks for nothing it does not use.
+    assert!(!p.gradle.contains("livekit") && !p.gradle.contains("okhttp"), "{}", p.gradle);
+    assert!(p.std.contains("liveAudioOpen("), "{}", p.std);
+    let plain = project("no-live-audio", PLAIN, &[]);
+    assert!(!plain.files.iter().any(|f| f.contains("LiveAudio")), "{:?}", plain.files);
 }
 
 #[test]

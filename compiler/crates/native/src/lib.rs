@@ -642,6 +642,7 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("Media", &["Documents", "URL"]),
     ("Camera", &["URL", "Documents"]),
     ("Audio", &["URL", "Permissions"]),
+    ("LiveAudio", &["Concurrency", "Permissions"]),
     ("Geolocation", &["Permissions"]),
     ("ImageManipulator", &["URL"]),
     ("JSON", &["Core", "URL", "Time", "Logger"]),

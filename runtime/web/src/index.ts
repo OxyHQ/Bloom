@@ -66,6 +66,15 @@ export { HELP_DELAY, m$help } from './help';
 export { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from './accordion';
 export { keyframesOf, m$keyframes, type KeyframeTrackValue } from './keyframes';
 export { aquaSignal, crestGeometry, lipPath, m$aliaVoice } from './alia-voice';
+// LiveAudio.bloom's room (`stdlib/Bloom/live-audio-room.ts` hands its externs here): livekit-client, loaded when a room is joined.
+export {
+  liveAudioLeave,
+  liveAudioMicrophone,
+  liveAudioOpen,
+  liveAudioState,
+  type LiveAudioSession,
+  setLiveKitLoader,
+} from './live-audio';
 export { timingOf, type AnimationValue } from './timing';
 export { m$when } from './variants';
 export { ButtonGroup, IconCircle, ListItem } from './rows';
