@@ -142,6 +142,9 @@ fun AiChatShell(
         // the system's, and a drag there leaves the app), within a thumb's width of it.
         val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
         val strip = (if (rtl) gestures.getRight(this, direction) else gestures.getLeft(this, direction)).toFloat()
+        // A stack with a leading page (a camera before Home) takes the swipe towards the end itself: closed, the drawer is its menu
+        // button's alone, never a drag that races the pager for the same finger.
+        if (!open && LeadingPages.inUse > 0) return@awaitEachGesture
         if ((!open && (fromStart < strip + 2.dp.toPx() || fromStart > strip + 56.dp.toPx())) || (open && fromStart < width.toPx())) {
           return@awaitEachGesture
         }

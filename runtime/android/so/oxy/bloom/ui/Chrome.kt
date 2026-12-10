@@ -68,6 +68,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.roundToInt
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -603,13 +604,19 @@ internal fun TabCapsule(
   val railHeight = if (bare) m.bareRailHeight else androidx.compose.ui.unit.lerp(m.barHeight, m.foldedBarHeight, fold)
   val highlightHeight = if (bare) m.bareHighlightHeight else androidx.compose.ui.unit.lerp(m.barHeight - m.highlightInset * 2, m.foldedHighlight, fold)
   var drag by remember(items.size) { mutableStateOf<Float?>(null) }
-  val follow = drag ?: tracking?.invoke()
-  val slide by androidx.compose.animation.core.animateFloatAsState(
-    follow ?: selected.coerceAtLeast(0).toFloat(),
-    animationSpec = if (follow != null) androidx.compose.animation.core.snap()
-    else androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 520f),
-    label = "tab selection",
-  )
+  // The plate's place in tabs: on a finger dragging along the bar or on the pages moving under it (`tracking`), else gliding to the tab
+  // chosen. Followed in an effect and read only where the plate is placed, so a swipe between pages moves the plate without composing
+  // the bar again at each frame (it recomposed the capsule, its tabs and their labels 120 times a second).
+  val slide = remember { androidx.compose.animation.core.Animatable(selected.coerceAtLeast(0).toFloat()) }
+  val latestTracking = rememberUpdatedState(tracking)
+  val latestSelected = rememberUpdatedState(selected)
+  LaunchedEffect(items.size) {
+    androidx.compose.runtime.snapshotFlow { (drag ?: latestTracking.value?.invoke()) to latestSelected.value.coerceAtLeast(0) }
+      .collectLatest { (follow, chosen) ->
+        if (follow != null) slide.snapTo(follow)
+        else slide.animateTo(chosen.toFloat(), androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 520f))
+      }
+  }
   val surface = if (bare) Modifier else Modifier.bloomGlass(GlassValue.regular)
   BoxWithConstraints(modifier.height(railHeight).then(surface).pointerInput(items.size, rtl) {
     val pad = m.rowPad.toPx()
@@ -639,7 +646,12 @@ internal fun TabCapsule(
       val fill = if (bare) Colors.mutedFill else Colors.wash
       Box(
         Modifier
-          .offset(x = m.rowPad + item * slide + (item - highlightWidth) / 2, y = (railHeight - highlightHeight) / 2)
+          .offset {
+            androidx.compose.ui.unit.IntOffset(
+              (m.rowPad + item * slide.value + (item - highlightWidth) / 2).roundToPx(),
+              ((railHeight - highlightHeight) / 2).roundToPx(),
+            )
+          }
           .width(highlightWidth)
           .height(highlightHeight)
           .clip(RoundedCornerShape(50))

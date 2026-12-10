@@ -24,6 +24,8 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -468,11 +470,24 @@ class Navigator internal constructor(
     val top = top()
     if (top == null) {
       ahead.clear()
+      val tab = TabAddresses.tabOf(tabs.map { it.route }, route)
+      if (tab >= 0) {
+        // Another address of a tab's page (Clips following the reel in front, `/clips/<postId>`): that page shows it in place, the same
+        // screen drawing the new values, still a page of the pager with the bar under it; the tab in front stays the one it was. It
+        // pushed a screen of its own over the root (the reel's first swipe left the pager for a Clips with Back and no bar).
+        footTabs[tabs[tab].route!!] = route
+        changed()
+        return
+      }
       if (awayFromRoot(route)) {
         // In place of the foot: the root under it and the screen over it at once (no slide), so it has Back to the root.
         putRootAtFoot()
         entries.add(RouteEntry(route, nextKey++, isSheet(route), shown = true))
-      } else if (tabs.any { it.route == route }) selected = route else if (tabs.isEmpty()) base = route
+      } else if (tabs.any { it.route == route }) {
+        // The tab at its own address again (Clips back at `/clips`).
+        footTabs.remove(route)
+        selected = route
+      } else if (tabs.isEmpty()) base = route
       changed()
       return
     }
@@ -1188,6 +1203,13 @@ private fun <T : Any> TabPages(
   val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = pageOf(nav.selected).coerceAtLeast(0)) { paged.size + lead }
   val wantsLeading = leadingOpen?.get?.invoke() == true
   val pagerScope = rememberCoroutineScope()
+  // The values the pager's long-lived effects read as they are now: the tabs a page is (Profile becomes one once the session says who
+  // the reader is) and the leading page. Captured at their first run, a settle compared the pager with the tabs of the first frame, never
+  // matched again, and the tab chosen stayed Home whatever page the finger left in front (the bar's plate on Home over Notifications).
+  val latestPaged = rememberUpdatedState(paged)
+  val latestLead = rememberUpdatedState(lead)
+  val latestLeadingOpen = rememberUpdatedState(leadingOpen)
+  val tick = rememberUpdatedState(rememberSelectionTick())
   // A tab chosen by its press (or by the app: a route of another tab) slides there; a page the finger settles on is the tab chosen.
   LaunchedEffect(nav.selected) {
     val target = pageOf(nav.selected)
@@ -1196,6 +1218,12 @@ private fun <T : Any> TabPages(
       pager.animateScrollToPage(target)
     }
   }
+  // The pages changed under the pager (a tab became a page, the leading page came): it moves to the tab chosen at once, so the page in
+  // front is still the tab the bar says.
+  LaunchedEffect(paged.map { it.route }, lead) {
+    val target = pageOf(nav.selected)
+    if (target >= 0 && target != pager.currentPage && !pager.isScrollInProgress && !(lead > 0 && wantsLeading)) pager.scrollToPage(target)
+  }
   // The app opens or closes the leading page (`leadingOpen` set): the pager slides there, or back to the tab chosen.
   LaunchedEffect(wantsLeading, lead) {
     if (lead == 0 || pager.isScrollInProgress) return@LaunchedEffect
@@ -1203,7 +1231,19 @@ private fun <T : Any> TabPages(
     if (pager.currentPage != target || pager.currentPageOffsetFraction != 0f) pager.animateScrollToPage(target)
   }
   LaunchedEffect(pager) {
+    // Whether a finger moved the pages since they last came to rest (a settle it made is felt; one a press or the app made is not).
+    var dragged = false
+    launch {
+      pager.interactionSource.interactions.collect { if (it is androidx.compose.foundation.interaction.DragInteraction.Start) dragged = true }
+    }
+    var before = pager.settledPage
     androidx.compose.runtime.snapshotFlow { pager.settledPage }.collect { page ->
+      if (PagerSettle.ticks(before, page, dragged)) tick.value()
+      dragged = false
+      before = page
+      val paged = latestPaged.value
+      val lead = latestLead.value
+      val leadingOpen = latestLeadingOpen.value
       // Settled on the leading page: it is open (never while it is only peeked at, so a camera there starts only now).
       val open = LeadingPages.isOpen(page, lead)
       if (lead > 0 && leadingOpen?.get?.invoke() != open) leadingOpen?.set?.invoke(open)
@@ -1211,10 +1251,19 @@ private fun <T : Any> TabPages(
       if (route != nav.selected && pager.pageCount == paged.size + lead) nav.push(route)
     }
   }
+  // Resting on the leading page (read where it changes, not at each frame of a swipe): Back there returns to the first tab, and no bar is
+  // drawn over it.
+  val restingOnLead by remember(pager, lead) { derivedStateOf { lead > 0 && pager.settledPage == 0 && !pager.isScrollInProgress } }
+  // The leading page settled open: the tabs' pages are not in front under it.
+  val leadOpen by remember(pager, lead) { derivedStateOf { LeadingPages.isOpen(pager.settledPage, lead) } }
   // Back on the leading page returns to the first tab (the page the stack's own Back would not know).
-  androidx.activity.compose.BackHandler(enabled = lead > 0 && nav.top() == null && pager.settledPage == 0 && !pager.isScrollInProgress) {
+  androidx.activity.compose.BackHandler(enabled = nav.top() == null && restingOnLead) {
     leadingOpen?.set?.invoke(false)
     pagerScope.launch { pager.animateScrollToPage(pageOf(nav.selected).coerceAtLeast(lead)) }
+  }
+  DisposableEffect(lead) {
+    if (lead > 0) LeadingPages.inUse++
+    onDispose { if (lead > 0) LeadingPages.inUse-- }
   }
   // A swipe the leading page cannot take (towards the start, the pager at its first page) goes nowhere: it never reaches the shell's
   // drawer, which its menu button opens.
@@ -1226,10 +1275,28 @@ private fun <T : Any> TabPages(
         if (lead > 0) androidx.compose.ui.unit.Velocity(available.x, 0f) else androidx.compose.ui.unit.Velocity.Zero
     }
   }
+  // A horizontal swipe over a page is the page's own scroller's when that moved first (a carousel, a strip of chips): its leftover at its
+  // end and its fling never page the tabs in the middle of it ([PageGestureOwner]); a swipe no scroller of the page can take pages them.
+  val gestures = remember { PageGestureOwner() }
+  val handoff = remember(gestures) {
+    object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+      override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource) =
+        androidx.compose.ui.geometry.Offset(gestures.afterScroll(consumed.x, available.x), 0f)
+      override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity) =
+        androidx.compose.ui.unit.Velocity(gestures.afterFling(available.x), 0f)
+    }
+  }
+  // Each finger down decides again (seen before any child, never consumed: a tap still reaches what it lands on).
+  val freshGesture = Modifier.pointerInput(gestures) {
+    awaitEachGesture {
+      awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+      gestures.down()
+    }
+  }
   val composed = remember { mutableStateListOf<Any>() }
   // A screen pushed over the tabs (a post) takes the swipe: the tabs page only while one of them is in front.
   val paging = nav.top() == null
-  Box(Modifier.fillMaxSize().nestedScroll(fold).nestedScroll(stopAtLead)) {
+  Box(Modifier.fillMaxSize().nestedScroll(fold).nestedScroll(stopAtLead).then(freshGesture)) {
     androidx.compose.foundation.pager.HorizontalPager(
       state = pager,
       modifier = Modifier.fillMaxSize(),
@@ -1243,7 +1310,7 @@ private fun <T : Any> TabPages(
         // open it is the page in front: its videos (a story's, a GIF's in a sheet over it) play, which a page not in front pauses.
         val outer = LocalLayerVisible.current
         val visible = remember(outer) { { outer() && LeadingPages.isOpen(pager.settledPage, lead) } }
-        val leadingInFront = LocalRouteInFront.current && LeadingPages.isOpen(pager.settledPage, lead)
+        val leadingInFront = LocalRouteInFront.current && leadOpen
         Box(Modifier.fillMaxSize().background(Color.Black)) {
           CompositionLocalProvider(
             LocalRouteInFront provides leadingInFront,
@@ -1254,15 +1321,24 @@ private fun <T : Any> TabPages(
         return@HorizontalPager
       }
       val route = paged[page - lead].route!!
-      val near = kotlin.math.abs(page - pager.currentPage) <= 1 && (pager.isScrollInProgress || page == pager.currentPage)
+      // Derived, so a page recomposes when it comes beside the one in front or leaves, never at each frame or page of a swipe.
+      val near by remember(pager, page) {
+        derivedStateOf { kotlin.math.abs(page - pager.currentPage) <= 1 && (pager.isScrollInProgress || page == pager.currentPage) }
+      }
       val shown = route in composed || near || route == nav.selected
       if (shown && route !in composed) androidx.compose.runtime.SideEffect { if (route !in composed) composed.add(route) }
       if (shown) {
         // A page kept but out of sight (not the one in front, nor beside it while a finger moves the pages) keeps its composition and
         // state and is neither measured nor drawn: the pager would otherwise lay out and draw every kept page at each of its passes.
-        val awake = Modifier.layout { measurable, constraints ->
-          val near = kotlin.math.abs(page - (pager.currentPage + pager.currentPageOffsetFraction)) < 1.5f
-          if (near || pager.isScrollInProgress && kotlin.math.abs(page - pager.targetPage) <= 1) {
+        // Derived too: the page is measured again when it wakes or sleeps, not at each frame the pages move.
+        val awake by remember(pager, page) {
+          derivedStateOf {
+            kotlin.math.abs(page - (pager.currentPage + pager.currentPageOffsetFraction)) < 1.5f ||
+              pager.isScrollInProgress && kotlin.math.abs(page - pager.targetPage) <= 1
+          }
+        }
+        val asleep = Modifier.layout { measurable, constraints ->
+          if (awake) {
             val placeable = measurable.measure(constraints)
             layout(placeable.width, placeable.height) { placeable.place(0, 0) }
           } else {
@@ -1271,7 +1347,7 @@ private fun <T : Any> TabPages(
         }
         val outer = LocalLayerVisible.current
         // A tab is not in front while the leading page is open over it (its videos pause, as under a screen pushed over it).
-        val inFront = route == nav.selected && !(lead > 0 && LeadingPages.isOpen(pager.settledPage, lead))
+        val inFront = route == nav.selected && !leadOpen
         val visible = remember(route, outer) { { outer() && nav.selected == route } }
         val own = replaced.getOrPut(route) { mutableStateOf(false) }
         CompositionLocalProvider(
@@ -1280,7 +1356,7 @@ private fun <T : Any> TabPages(
           LocalLayerVisible provides visible,
           LocalBarReplaced provides own,
         ) {
-          Box(awake.fillMaxSize()) { saved("tab:$route") { Screen { draw(nav.shown(route)) } } }
+          Box(asleep.fillMaxSize().nestedScroll(handoff)) { saved("tab:$route") { Screen { draw(nav.shown(route)) } } }
         }
       } else {
         Box(Modifier.fillMaxSize())
@@ -1291,7 +1367,7 @@ private fun <T : Any> TabPages(
       action?.let { a -> BarAction(a.title, Icons.named(a.icon).first) { nav.push(a.route) } }
     }
     // Over the leading page no bar is drawn; while it is uncovered the bar fades with the first tab.
-    val barShown = !(lead > 0 && pager.settledPage == 0 && !pager.isScrollInProgress)
+    val barShown = !restingOnLead
     if (replaced[nav.selected]?.value != true && barShown) {
       FloatingBottomBar(
         items = items,
@@ -1310,15 +1386,7 @@ private fun <T : Any> TabPages(
         // While the pages move under a finger, the plate follows them (the bar's index of the page, and how far the next has come).
         tracking = {
           if (!pager.isScrollInProgress) null
-          else {
-            val at = (pager.currentPage + pager.currentPageOffsetFraction - lead).coerceAtLeast(0f)
-            val lower = paged.getOrNull(kotlin.math.floor(at).toInt().coerceIn(0, paged.lastIndex))?.route
-            val upper = paged.getOrNull(kotlin.math.ceil(at).toInt().coerceIn(0, paged.lastIndex))?.route
-            val a = tabs.indexOfFirst { it.route == lower }.toFloat()
-            val b = tabs.indexOfFirst { it.route == upper }.toFloat()
-            val f = at - kotlin.math.floor(at)
-            a + (b - a) * f
-          }
+          else BarPlate.at(pager.currentPage + pager.currentPageOffsetFraction, lead, paged.size) { i -> tabs.indexOfFirst { it.route == paged[i].route } }
         },
       )
     }
@@ -1366,6 +1434,9 @@ fun BottomBar(tabs: List<Tab<String>>, selection: so.oxy.bloom.std.Binding<Strin
  * then the tabs' pages in order.
  */
 internal object LeadingPages {
+  /** How many stacks drawn now have a leading page: the reveal drawer's edge drag yields to them ([AiChatShell]). */
+  var inUse by androidx.compose.runtime.mutableIntStateOf(0)
+
   /** The pager's page of the tab at `tab` (-1 for none). */
   fun pageOfTab(tab: Int, lead: Int): Int = if (tab < 0) -1 else tab + lead
 
