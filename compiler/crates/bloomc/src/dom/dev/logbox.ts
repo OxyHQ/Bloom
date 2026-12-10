@@ -1,6 +1,7 @@
 // The dev page's problems (`bloom dev web`), as a panel in a corner that never covers the app: a
-// pill with the counts (errors red, warnings yellow) and the latest message; a click, or
-// Alt+Shift+E, opens the list (a sheet on a phone, a card on a wider window); Esc puts it away.
+// small pill with the counts alone (errors red, warnings yellow; no message, no toast, and out of
+// the way while the app shows a menu, a popover, a sheet or a dialog); a click, or Alt+Shift+E,
+// opens the list (a sheet on a phone, a card on a wider window); Esc puts it away.
 //
 // What it lists: the compiler's errors and warnings (code, message, `file:line:column`, the frame
 // with its caret, the help and the docs link), the page's uncaught errors and unhandled
@@ -124,7 +125,7 @@ export interface LogBox {
   shown(): Entry[];
   /** Every entry as Markdown: what Copy all copies. */
   markdown(): string;
-  /** A line of status in the same corner (`Updated 2 views · 31 ms`), gone after a moment. */
+  /** A line of status (`Updated 2 views · 31 ms`) said to assistive technology; nothing is drawn over the page for it. */
   say(text: string): void;
   /** Draws what changed now, instead of at the next frame. */
   flush(): void;
@@ -328,22 +329,22 @@ button:focus-visible, a:focus-visible, input:focus-visible, .entry:focus-visible
 .title:focus { outline: none; }
 svg { width: 16px; height: 16px; flex: none; }
 
+/* The status line is only said (a live region of no size): nothing of the dev page is drawn over the app but the pill. */
 .status {
-  padding: 4px 10px; border-radius: 999px; background: var(--pill); color: var(--pill-fg);
-  font-size: 12px; pointer-events: none; transition: opacity 200ms;
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none;
 }
 /* The host takes no press (its inline style): the pill and the panel are the only parts the page is blocked by. */
 .pill, .panel { pointer-events: auto; }
+/* The pill is the counts alone, a small badge in the corner: the messages are in the list it opens, never over the app. */
 .pill {
-  display: flex; align-items: center; gap: 10px; min-height: max(36px, var(--target)); max-width: min(420px, calc(100vw - 24px));
-  padding: 6px 14px 6px 10px; border-radius: 999px; background: var(--pill); color: var(--pill-fg);
-  box-shadow: var(--shadow); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  display: flex; align-items: center; gap: 8px; min-height: 28px;
+  padding: 4px 10px; border-radius: 999px; background: var(--pill); color: var(--pill-fg); font-size: 13px;
 }
 .pill .counts { display: flex; align-items: center; gap: 8px; flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
 .pill .count { display: flex; align-items: center; gap: 4px; }
 .pill .count.error { color: var(--pill-error); }
 .pill .count.warning { color: var(--pill-warn); }
-.pill .latest { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.88; font-size: 13px; }
+.pill svg { width: 14px; height: 14px; }
 
 .panel {
   display: flex; flex-direction: column; width: min(clamp(380px, 38vw, 620px), calc(100vw - 24px));
@@ -657,6 +658,9 @@ export function createLogBox(hooks: Hooks): LogBox {
   let scheduled = false;
   let statusTimer: ReturnType<typeof setTimeout> | undefined;
   let liftTimer: ReturnType<typeof setInterval> | undefined;
+  let asideTimer: ReturnType<typeof setTimeout> | undefined;
+  // Whether the app has a menu, a popover, a sheet or a dialog in front (the pill stands aside for it).
+  let aside = false;
   let seq = 0;
 
   const keep = () => {
@@ -702,7 +706,26 @@ export function createLogBox(hooks: Hooks): LogBox {
     return Math.max(0, Math.min(height - top, height / 2));
   };
 
+  // ---- what the app put in front: a floating panel (a menu, a popover, a list), a sheet, a dialog ----
+
+  const LAYERS = '.bl-floating:not(.bl-floating-out), [aria-modal="true"], dialog[open]';
+  const appLayerOpen = () =>
+    [...document.querySelectorAll(LAYERS)].some((e) => e !== host && e.getClientRects().length > 0);
+  const lookAside = () => {
+    const next = appLayerOpen();
+    if (next === aside) return;
+    aside = next;
+    schedule();
+  };
+  // A press or a key opens and closes them: looked at once the frame has drawn, and again once a panel's entrance or exit is over.
+  const onInteract = () => {
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(lookAside);
+    clearTimeout(asideTimer);
+    asideTimer = setTimeout(lookAside, 350);
+  };
+
   const position = () => {
+    lookAside();
     const sheet = expanded && phone();
     host.dataset.mode = sheet ? 'sheet' : 'corner';
     if (sheet || coarse()) host.dataset.touch = '';
@@ -908,9 +931,6 @@ export function createLogBox(hooks: Hooks): LogBox {
     if (warnings)
       counts.append(h('span', { class: 'count warning' }, icon('warning'), String(warnings)));
     pill.append(counts);
-    const latest = all.find((e) => e.level !== 'info');
-    if (latest)
-      pill.append(h('span', { class: 'latest', text: latest.message.split('\n')[0] ?? '' }));
     const summary = [
       errors ? plural(errors, 'error') : '',
       warnings ? plural(warnings, 'warning') : '',
@@ -919,7 +939,8 @@ export function createLogBox(hooks: Hooks): LogBox {
       .join(' and ');
     pill.setAttribute('aria-label', `Bloom: ${summary || 'no problems'}. Show the problems`);
     pill.setAttribute('aria-expanded', String(expanded));
-    pill.hidden = expanded || problems === 0;
+    // The pill stands aside while the app shows a menu, a popover, a sheet or a dialog: it never covers what the app put in front.
+    pill.hidden = expanded || problems === 0 || aside;
     // The panel.
     panel.hidden = !expanded;
     heading.replaceChildren('Problems', h('span', { class: 'sub', text: summary || 'none' }));
@@ -1031,6 +1052,8 @@ export function createLogBox(hooks: Hooks): LogBox {
     if (expanded && !event.composedPath().includes(host)) api.collapse();
   };
   addEventListener('pointerdown', onPressOutside, true);
+  addEventListener('pointerup', onInteract, true);
+  addEventListener('keyup', onInteract, true);
 
   // ↑/↓ between entries, Enter shows the stack, c copies: on the panel, never while typing.
   panel.addEventListener('keydown', (event) => {
@@ -1276,18 +1299,15 @@ export function createLogBox(hooks: Hooks): LogBox {
       return [head, buildLine, ...all.map(entryMarkdown)].filter(Boolean).join('\n\n');
     },
     say(text) {
+      // Said, not shown: the panel's build line holds the same, and the page is left alone.
       status.textContent = text;
       status.hidden = false;
-      status.style.opacity = '1';
       ensureShown(false);
-      position();
       clearTimeout(statusTimer);
       statusTimer = setTimeout(() => {
-        status.style.opacity = '0';
-        statusTimer = setTimeout(() => {
-          status.hidden = true;
-        }, 220);
-      }, 1800);
+        status.hidden = true;
+        status.textContent = '';
+      }, 2000);
     },
     flush() {
       draw();
@@ -1295,6 +1315,9 @@ export function createLogBox(hooks: Hooks): LogBox {
     destroy() {
       removeEventListener('keydown', onKey, true);
       removeEventListener('pointerdown', onPressOutside, true);
+      removeEventListener('pointerup', onInteract, true);
+      removeEventListener('keyup', onInteract, true);
+      clearTimeout(asideTimer);
       clearTimeout(pulseTimer);
       removeEventListener('resize', onResize);
       schemeObserver?.disconnect();

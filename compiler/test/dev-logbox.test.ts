@@ -84,7 +84,7 @@ test('with nothing to say it shows nothing, and nothing covers the page', () => 
 test('it blocks the page only with its pill (collapsed) or its panel (open): the host and its box take no press', () => {
   box.setCompile([problem()], []);
   box.flush();
-  // the host's own box (the gap, the status line, any room it takes) passes presses to the page
+  // the host's own box (the gap, the said status line, any room it takes) passes presses to the page
   expect(box.host.style.pointerEvents).toBe('none');
   const sheet = [...root().querySelectorAll('style')].map((s) => s.textContent).join('\n');
   expect(sheet).toMatch(/\.pill, \.panel \{ pointer-events: auto; \}/);
@@ -143,7 +143,7 @@ test('a new error never opens the list: the pill pulses; a tap on the pill opens
   expect(box.expanded).toBe(true);
 });
 
-test('a compile error is a pill with its count and message, the list closed', () => {
+test('a compile error is a pill with its counts alone, the list closed: no message is drawn over the app', () => {
   box.setCompile([problem()], [problem({ code: 'B0106', severity: 'warning', message: 'unused' })]);
   box.flush();
   expect(box.host.isConnected).toBe(true);
@@ -151,8 +151,60 @@ test('a compile error is a pill with its count and message, the list closed', ()
   expect(panel().hidden).toBe(true);
   expect(q('.count.error', pill()).textContent).toBe('1');
   expect(q('.count.warning', pill()).textContent).toBe('1');
-  expect(q('.latest', pill()).textContent).toBe('a builder line is a view');
+  expect(pill().textContent).toBe('11');
+  expect(pill().textContent).not.toContain('a builder line is a view');
   expect(pill().getAttribute('aria-label')).toBe('Bloom: 1 error and 1 warning. Show the problems');
+});
+
+test('the pill stands aside while the app shows a menu, a popover, a sheet or a dialog, and comes back when it is gone', () => {
+  jest.useFakeTimers();
+  try {
+    box.setCompile([], [problem({ severity: 'warning', message: 'a button made by hand' })]);
+    box.flush();
+    expect(pill().hidden).toBe(false);
+    // jsdom has no layout: a shown panel is one with a box
+    const menu = document.createElement('div');
+    menu.className = 'bl-floating';
+    menu.getClientRects = () => [new DOMRect(0, 0, 200, 120)] as unknown as DOMRectList;
+    document.body.append(menu);
+    window.dispatchEvent(new Event('pointerup'));
+    jest.advanceTimersByTime(400);
+    box.flush();
+    expect(pill().hidden).toBe(true);
+    // leaving: its exit is not in front any more
+    menu.classList.add('bl-floating-out');
+    window.dispatchEvent(new Event('pointerup'));
+    jest.advanceTimersByTime(400);
+    box.flush();
+    expect(pill().hidden).toBe(false);
+    // a sheet or a dialog (aria-modal) kept built while closed has no box: it hides nothing
+    menu.remove();
+    const sheet = document.createElement('div');
+    sheet.setAttribute('aria-modal', 'true');
+    document.body.append(sheet);
+    window.dispatchEvent(new Event('keyup'));
+    jest.advanceTimersByTime(400);
+    box.flush();
+    expect(pill().hidden).toBe(false);
+    sheet.getClientRects = () => [new DOMRect(0, 0, 412, 600)] as unknown as DOMRectList;
+    window.dispatchEvent(new Event('keyup'));
+    jest.advanceTimersByTime(400);
+    box.flush();
+    expect(pill().hidden).toBe(true);
+    sheet.remove();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a status line is said, never drawn over the page', () => {
+  box.say('Updated 2 views · 31 ms');
+  const status = q('.status');
+  expect(status.getAttribute('role')).toBe('status');
+  expect(status.textContent).toBe('Updated 2 views · 31 ms');
+  const sheet = [...root().querySelectorAll('style')].map((s) => s.textContent).join('\n');
+  expect(sheet).toMatch(/\.status \{[^}]*clip-path: inset\(50%\)/);
+  expect(pill().hidden).toBe(true);
 });
 
 test('a click opens the list: code, message, where, the frame, the help and the docs', () => {

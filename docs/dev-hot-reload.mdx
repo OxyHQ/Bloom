@@ -62,7 +62,9 @@ fast as the rest. While idle the server uses 0.1% of a core and about 50 MB. `te
 
 The page's problems sit in a corner and never cover the app, as Expo's LogBox does: a **pill** at the
 bottom right (above a tab bar, a composer or a floating button at the bottom of the window, and the
-safe area) with the errors in red, the warnings in yellow and the latest message. The app stays usable.
+safe area) with the count of errors in red and of warnings in yellow, and nothing else: the messages are
+in the list it opens, never over the app. It steps aside while the app shows a menu, a popover, a sheet or
+a dialog, and a save's `Updated 2 views` line is said to a screen reader, not drawn. The app stays usable.
 
 - **A click on the pill, or `Alt+Shift+E`**, opens the list: a sheet at the bottom on a phone (under
   640 px), a card in the corner on a wider window. **`Esc`**, the minimize button or the same keys put
