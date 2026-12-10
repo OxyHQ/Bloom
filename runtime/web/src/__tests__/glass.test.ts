@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
-// The glass (`glass.ts`): its rim and its lens are drawn once for its size and kept; nothing moves on it by itself; while the page scrolls
-// the lens reads the colours once; a press shows no light.
+// The glass (`glass.ts`): a panel's rim is drawn once for its size and kept; nothing moves on the glass by itself; a press shows no light;
+// the stylesheet gives the island its own look until the renderer draws it (`glass-renderer.test.ts`), and the solid body where it is not.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -46,7 +46,9 @@ test('a press shows no light, no glare and no sweep: only the button’s own fee
   document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
   await flush();
   expect(runs).toHaveLength(0);
-  expect(document.querySelector('.bl-glass > [aria-hidden="true"]:not(.bl-icon)')).toBeNull();
+  expect(
+    document.querySelector('.bl-glass > [aria-hidden="true"]:not(.bl-icon, .bl-glass-canvas)'),
+  ).toBeNull();
 });
 
 test('a glass is given its rim once for its size, the same picture for the same corners, and lets it go when it is no glass', () => {
@@ -103,8 +105,6 @@ test('a glass is given its rim once for its size, the same picture for the same 
     expect(pictures).toBe(1);
     // Kept for the next visit: the page's storage holds it.
     expect(Object.keys(localStorage).some((k) => k.startsWith('bl-glass:1:rim:'))).toBe(true);
-    // jsdom is no Chromium: no lens, the glass frosts.
-    expect(a.hasAttribute('data-bl-lens')).toBe(false);
     glass(a, false);
     expect(a.style.getPropertyValue('--bl-rim')).toBe('');
     expect(observer.targets.has(a)).toBe(false);
@@ -116,25 +116,25 @@ test('a glass is given its rim once for its size, the same picture for the same 
   }
 });
 
-test('while the page scrolls the glass does not bend, and at rest it is the glass again', () => {
-  jest.useFakeTimers();
+test('without WebGL2 the glass that bends is the solid body and a hairline', () => {
+  const real = window.IntersectionObserver;
+  (window as unknown as { IntersectionObserver: unknown }).IntersectionObserver = class {
+    observe() {}
+    disconnect() {}
+  };
+  const proto = HTMLCanvasElement.prototype as unknown as Record<string, unknown>;
+  const getContext = proto.getContext;
+  proto.getContext = () => null;
   try {
-    document.body.append(glassButton());
-    const root = document.documentElement;
-    document.dispatchEvent(new Event('scroll'));
-    expect(root.hasAttribute('data-bl-scrolling')).toBe(true);
-    jest.advanceTimersByTime(100);
-    document.dispatchEvent(new Event('scroll'));
-    jest.advanceTimersByTime(159);
-    expect(root.hasAttribute('data-bl-scrolling')).toBe(true);
-    jest.advanceTimersByTime(1);
-    expect(root.hasAttribute('data-bl-scrolling')).toBe(false);
-    // A lite glass (less transparency asked) keeps its material while scrolling.
-    root.setAttribute('data-bloom-transparency', 'reduced');
-    document.dispatchEvent(new Event('scroll'));
-    expect(root.hasAttribute('data-bl-scrolling')).toBe(false);
+    const button = glassButton();
+    document.body.append(button);
+    expect(document.documentElement.hasAttribute('data-bl-glass-solid')).toBe(true);
+    expect(button.hasAttribute('data-bl-refract')).toBe(true);
+    expect(button.querySelector('canvas')).toBeNull();
   } finally {
-    jest.useRealTimers();
+    proto.getContext = getContext;
+    (window as unknown as { IntersectionObserver: unknown }).IntersectionObserver = real;
+    document.documentElement.removeAttribute('data-bl-glass-solid');
   }
 });
 
@@ -160,7 +160,7 @@ test('a light that wakes on interaction moves for one lap, then rests', () => {
   }
 });
 
-test('the stylesheet: the island is its own body (lens where it bends and not while scrolling, the frost elsewhere), the solid body where less transparency is asked, no shadow', () => {
+test('the stylesheet: the island is its own body until the renderer draws it, the solid body where less transparency is asked or WebGL2 is missing, no shadow', () => {
   const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8')
     .replace(/\s+/g, ' ')
     .replace(/\(\s+/g, '(')
@@ -169,12 +169,16 @@ test('the stylesheet: the island is its own body (lens where it bends and not wh
     '@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)',
   );
   expect(css).toContain(':root .bl-glass { box-shadow: none;');
-  expect(css).toContain(':root .bl-glass[data-bl-lens] {');
-  expect(css).toContain('backdrop-filter: var(--glass-lens-filter) var(--bl-lens);');
-  expect(css).toMatch(
-    /:root\[data-bl-scrolling\] \.bl-glass\[data-bl-lens\] \{ -webkit-backdrop-filter: var\(--glass-lens-filter\); backdrop-filter: var\(--glass-lens-filter\); \}/,
-  );
   expect(css).toContain('backdrop-filter: var(--glass-filter);');
+  // Drawn by the renderer: the island's own body, frost and rim give way.
+  expect(css).toMatch(
+    /:root \.bl-glass\[data-bl-glass-ready\] \{ background-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; \}/,
+  );
+  expect(css).toContain('.bl-glass[data-bl-glass-ready]::after { content: none; }');
+  expect(css).toContain(':root[data-bl-glass-solid] .bl-glass[data-bl-refract]');
+  // The SVG lens and its scrolling switch are gone.
+  expect(css).not.toContain('data-bl-lens');
+  expect(css).not.toContain('data-bl-scrolling');
   // No layer inside the island reads the backdrop: Chromium reads one only up to the island (a stacking context).
   expect(css).not.toMatch(/\.bl-glass::before \{[^}]*backdrop-filter/);
   expect(css).toContain('> :not([hidden]) ~ :not([hidden])::before');

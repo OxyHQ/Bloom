@@ -7,15 +7,16 @@ side, and the budget it keeps. The decision is [ADR 0014](adr/0014-one-glass.md)
 
 ## What it is
 
-Clear glass that bends what is behind it. One function makes every glass (`glass(e, options)`, `runtime/web/src/glass.ts`), one rule draws
-it (`.bl-glass` in `nodes.css`), its values are the theme's tokens (`--glass-*`, `paint.ts`).
+Clear glass that bends what is behind it. One function makes every glass (`glass(e, options)`, `runtime/web/src/glass.ts`). On the web the
+glass that bends is Liquid Glass UI's, drawn by its renderer (`glass-engine.ts`, their shader unchanged) into a canvas inside the island;
+panels frost (`.bl-glass` in `nodes.css`, the theme's `--glass-*` tokens).
 
 | | Web (DOM) | Android (Kotlin) | iOS (SwiftUI) |
 | --- | --- | --- | --- |
-| The material | the island's own `backdrop-filter`: `saturate(1.5) blur(1.5px)` then the lens (`--bl-lens`, an SVG displacement map per size, Chromium) under the surface's fill at 0.4; `::after` the rim (a nine-slice canvas picture, added light) | `Modifier.glass(value, corner, refraction, island, over)` (`Material.kt`): Kyant's AGSL verbatim (`GlassShaders.kt`: his SDF, `circleMap`, refraction, dispersion and highlight) over the screen's recorded backdrop, the same numbers | `MaterialPaint` (`Material.swift`): `.glassEffect(.regular…)`, the system's Liquid Glass on iOS 26+, an opaque theme colour before |
+| The material | Liquid Glass UI's WebGL2 glass (their engine and shader, their button's numbers) over a picture of the page their snapshot paints, in a canvas inside the island (`.bl-glass-canvas`); the CSS frost and Kyant's rim until its first frame | `Modifier.glass(value, corner, refraction, island, over)` (`Material.kt`): Kyant's AGSL verbatim (`GlassShaders.kt`: his SDF, `circleMap`, refraction, dispersion and highlight) over the screen's recorded backdrop, the same numbers | `MaterialPaint` (`Material.swift`): `.glassEffect(.regular…)`, the system's Liquid Glass on iOS 26+, an opaque theme colour before |
 | A group | one island: the group is the glass, its Buttons draw none | `ButtonGroup` draws `glass` once, `ChromeButton` none in a group | `ToolbarGroup`: one `glassEffect` capsule |
-| Panels (menu, sheet, dialog) | frost (`--glass-filter`) under the surface's fill, the same rim | the menu's material (`GlassRenderer`) | the system's |
-| Fallbacks | Safari, Firefox, a modest device: frost and rim; less transparency, more contrast, forced colours: the opaque body (`--glass-solid`) and a hairline | below API 33 or a software canvas: the semantic body | reduced transparency or more contrast: `.identity` glass over the solid fill |
+| Panels (menu, sheet, dialog) | frost (`--glass-filter`) under the surface's fill, Kyant's rim (a nine-slice of added light) | the menu's material (`GlassRenderer`) | the system's |
+| Fallbacks | a modest device: frost and rim; no WebGL2, less transparency, more contrast, forced colours: the opaque body (`--glass-solid`) and a hairline | below API 33 or a software canvas: the semantic body | reduced transparency or more contrast: `.identity` glass over the solid fill |
 | Shadow | none | none | none of Bloom's |
 
 ## What each reference does
@@ -86,57 +87,56 @@ sample calls no `glassEffect` at all. Imitating it in Compose with AndroidLiquid
 
 ## What Bloom draws from them
 
-| | Bloom | From |
+On the web, the glass that bends is Liquid Glass UI's, copied from its source, not re-derived:
+
+| | Bloom (web) | From |
 | --- | --- | --- |
-| Backdrop | the browser's own: `backdrop-filter` on the island itself (nothing re-captured, nothing rasterised by Bloom). Android: the screen recorded once into a shared layer, Kyant's way | Kyant (Android); the web's own compositor |
-| Order | `saturate(1.5) blur(1.5px)` then the lens | Kyant: colour filter ⇒ blur ⇒ lens; vibrancy 1.5; a 2 dp blur radius is a deviation of about 1.5 |
-| Lens | Kyant's formula, ported from AGSL to a displacement map (`lensMap`): band 12 px and bend 24 for a control, 16 and 32 for a bar (shorter side ≥ 56), never deeper than the corner; Android his AGSL itself (`refraction`, `refractionWithDispersion`), the same numbers | Kyant's button and glass bottom bar |
-| Dispersion | web: red × 1.1, blue × 0.9 of the bend (three displacement maps, one per channel). Android: Kyant's seven reads, corner-weighted | Liquid Glass UI's three reads (web); Kyant (Android) |
-| Rim | Kyant's highlight: `ceil(0.5 dp)` px inside the outline, white × `|dot(n, 45°)|` with his widened corner normal, added. Android: his `DefaultHighlightShaderString` verbatim, his stroke and mask blur drawn in the shader, at his paint's alpha 0.5. Web: a canvas picture per corner radius at the device's pixels, drawn as a nine-slice | Kyant |
-| Tint | the surface's fill at 0.4 (`--glass-clear` 55 % of a 0.72 fill); a prominent glass button its colour at 0.78 | Kyant's tabs (0.4) and tinted button (0.75) |
-| Panels | menus, sheets, dialogs frost under the same rim: their content comes first | Liquid Glass UI's frosted cards |
-| Shadow, press light, sweep | none: the owner's calls. The page sweep is a navigation's transition, not the material (`docs/sweep-transition.md`) | — |
-| Rest, caching | nothing runs at rest; maps and rims baked once and kept (memory and storage); no lens while scrolling | Liquid Glass UI (loop only while moving, no picture during a scroll) |
+| Renderer | `glass-engine.ts`: their `engine.ts`, one shared WebGL2 context, each frame copied into the island's own canvas; the fragment shader copied whole and unchanged (a diff against theirs shows it identical); the uniforms and their numbers as their `draw` sets them | Liquid Glass UI |
+| Each glass's numbers | their `GlassLayer` at rest: bevel `0.42 × 120` units, `refract` 44, `dispersion` 0.12, blur mip 0.35 / 2.2, clear glass's tint 0.6 of white or black by the page's luminance, tinted glass the button's own fill thinning 0.2 at the rim, the canvas 8 px beside the glass and 10 above and below | Liquid Glass UI's `glass-layer.tsx` |
+| What is behind | their `dom-snapshot.ts` (`glass-snapshot.ts`), with three changes: the types, a box whose content spills past it walked where its content lies (a `<body>` as tall as the window under a page that scrolls past it: their walk left the whole feed out), and what is pinned to the window painted into a picture of its own | Liquid Glass UI |
+| When the picture is taken | as theirs: when the glass first draws, moves, resizes, the theme changes, the page under it changes; never during a scroll; one a frame. Bloom's: 384 px of room above and below, read shifted while the page scrolls under fixed glass; one picture for all the glass of one toolbar | Liquid Glass UI's `slack` and SETTLE |
+| Left out | their drop shadow, the press light, the pointer's light, the cursor-leaning rim, the hover swell, the pull, cohesion: the owner's calls; nothing on the glass moves by itself. The page sweep is a navigation's transition, not the material (`docs/sweep-transition.md`) | — |
+| Panels | menus, sheets, dialogs frost (`--glass-filter`) under Kyant's rim: their content comes first | Kyant (rim) |
 | iOS | the system's glass | Kotlin's page and sample |
 
-On the web the lens is an SVG filter in `backdrop-filter`, which only Chromium draws: one `<filter>` per island size (`feImage` of the map,
-three `feDisplacementMap` + `feColorMatrix` for the channels, two `feComposite` to add them). Safari and Firefox frost under the same rim.
+On Android the glass is still Kyant's lens in AGSL (`GlassShaders.kt`), with the numbers of the earlier web lens (another piece of work).
 
 ## Side by side
 
-On the owner's Pixel 10 Pro (Chrome, 412 × 900 at 2.625), the same busy background under each (bands of colour with white numbers, a line
-of black text on white, black and white stripes, a photo from the feed), at the same size:
+On the owner's Pixel 10 Pro (Chrome, CDP), Bloom's glass was placed on Liquid Glass UI's own `/docs/button` page, beside their buttons and
+over the same background (their grid, their stage, their text), at 1440 × 900 (DPR 1) and 412 × 900 (DPR 2.625), each a clone of their
+button's box (133 × 64 Play, 84 × 48 Save, 95 × 48 Delete, the black Clear) drawn by Bloom's renderer:
 
-- **Liquid Glass UI**'s clear Play button (133 × 64, its docs page, tint 0, dark page): the middle clear, barely softened; the line of text
-  under its lower rim flipped and squeezed into the rim; the `w` and `v` near its ends bent outward; the colour boundary at its top bent
-  along the rim; a thin bright rim, brighter at the ends; a soft shadow under it.
-- **Bloom** (a 133 × 64 capsule, a 44 circle and the 316 × 62 bar, Mention's dark theme): the same middle, the same flipped and squeezed text
-  at the lower rim, the same bent letters at the ends and bent boundary at the top, a faint colour fringe where the bend is steepest, a thin
-  bright rim at the top-left and bottom-right. Over the photo the bar bends the picture's edges into its rim and shows the middle clear.
-  Mention's real bottom bar does the same over the feed (a headline under its top rim flipped into it, the middle clear).
-- **Differences**: Bloom tints with the theme's surface at 0.4 (Mention's purple), the demo with nothing; Liquid Glass UI's rim is lit from
-  the sides and mirrors the surroundings, Bloom's is Kyant's 45° light; its blur grows towards the rim, Bloom's is uniform; it casts a shadow,
-  Bloom none.
-- **The glass before this one**, on the same phone: no bend, no frost, only its tint and a hairline (its body was a layer inside the island,
-  which read nothing on Chromium).
+- **Play** (clear, their demo's tint 0, Bloom given `--glass-cover: 0`): the same glass to the eye at both sizes: the grid seen sharp
+  through the middle, its lines bent and squeezed into the rim, the dark inner ring, the bright rim light at the sides, the top reflection.
+  The one difference: their drop shadow under it, which Bloom does not draw.
+- **Clear** (clear, tint 0.6, dark page): the same black glass, the same rim and ring. Theirs shows a blue light on its right rim (its
+  neighbour Save mirrored); Bloom's mirrors its own neighbours.
+- **Save, Delete** (tinted): the same coloured glass, the same bevel shading and side rim light; theirs with its shadow.
+- **Not compared**: hover, press and pull (left out by the owner's calls; a Bloom press is its own small scale).
+
+In Mention (dark theme, 412 px): the toolbar's circles and Ask Alia are black glass (their black tint on a dark page) whose rims mirror what
+is near (the story's yellow, the feed's white cards); over a white card the card's text shows through, bent at the rim. The bottom bar shows
+the feed sharp through its middle under the tint. While the feed scrolls 250 px the glass reads its picture shifted, the same to the pixel
+as the picture taken once it rests; past 384 px it shows the page's colour under the tint until the scroll ends, then the page again.
 
 ## The budget
 
 - **At rest, nothing runs.** No glass schedules an animation frame or runs an animation once drawn, and no rule of the material animates
-  forever (`runtime/web/src/__tests__/glass-idle.test.ts`); on Mention Home no infinite animation runs once Alia's light has done its lap.
-  What else moved at rest now rests too: the Ask Alia launcher (Gemies' SDK) reads one round of suggestions when it appears, when the
-  pointer comes over it and when its sheet closes, then 0; Gemies' ambient field (`bl-ambient-blob`, `AmbientField.kt`) drifts 4.4 s after it
-  appears and after a touch on its screen, then 0.
-- **Baking.** Measured on the Pixel 10 Pro in Chrome: a lens map 8–20 ms (49 ms the very first, before the code is warm), a rim picture 7–20
-  ms. Mention Home's five islands (three sizes) bake once on a first visit; a later visit reads them from storage (0.1 ms each).
-- **Scrolling**, Mention Home at 412 px, 3 s down and up: 17.3 / 17.3 / 17.4 ms a frame on average, p95 16.8–16.9 ms, 7–8 frames over 20
-  ms, with the glass not bending while it moves. Kept bending while scrolling: 18.7 / 18.2 ms, p95 33 ms, 14–18 frames over 20 ms. Frosting
-  (24 px) instead: 17.9 / 17.7 ms, p95 25 ms. No backdrop at all: 17.9 / 17.6 ms, p95 25 / 23 ms.
-- **One backdrop per island.** A group's Buttons draw no layers; the rim reads none.
+  forever (`glass-idle.test.ts`; `glass-renderer.test.ts`: the renderer draws once, then asks for no frame; a scroll asks for one). On
+  Mention Home with the renderer: 0 animation frames asked for in 2 s at rest, no infinite animation running.
+- **Scrolling**, Mention Home at 412 px, 3000 px down in 3 s, the same session before and after: p95 25.0 / 25.0 / 25.1 ms a frame without
+  the renderer (the CSS glass), 25.0 / 25.0 / 24.9 ms with it; frames over 20 ms 10–24 before, 11 after. The renderer spends 1.6–1.9 ms a
+  frame (280–320 ms in the 3 s for Mention's five islands: reading the picture shifted, one upload and one draw each), and takes no picture.
+  Taking pictures during the scroll (one a band at most every 150 ms) cost p95 25–33 ms and 300–430 ms in pictures: not done.
+- **A picture of the page** (`drawDom`, on the Pixel): 5–15 ms for a toolbar or the bar alone, 11–32 ms with the 384 px of room, 30–75 ms
+  the first one, cold. Taken at rest, one a frame, a toolbar's glass sharing one.
+- **One WebGL2 context** for every island; each island's canvas is its box plus 8 px beside and 10 px above and below, at the device's
+  pixels up to 2×.
 
-How it is measured (the owner's Pixel, Chrome, CDP): `requestAnimationFrame` intervals over a programmatic scroll (average, p95, frames over
-20 ms); at rest the running infinite animations (`document.getAnimations()`); the bake with `performance.now()` around the map and rim
-functions.
+How it is measured (the owner's Pixel, Chrome, CDP): `requestAnimationFrame` intervals over a programmatic scroll (p95, frames over 20 ms);
+at rest the animation frames asked for in 2 s and the running infinite animations (`document.getAnimations()`); the renderer's own time
+with `performance.now()` around its frame and around each picture.
 
 **Alia's light** travels one lap (4.4 s, `GLASS_AWAKE_MS`) when it comes into view and when the person comes to it (a pointer over it, a
 press, the focus), then keeps its place and draws no frame (`wakeOnInteraction`); Android the same (`AwakeMillis`, `AliaLight.kt`).
@@ -145,6 +145,7 @@ press, the focus), then keeps its place and draws no frame (`wakeOnInteraction`)
 
 | What | Value | Cost |
 | --- | --- | --- |
-| A WebGL glass on the web (Liquid Glass UI's engine) | its rim lighting, mirrored surroundings, Safari and Firefox | Bloom would rasterise the page itself and re-take it as it changes |
+| A picture during a scroll (their engine's every 120 ms) | the glass right through a long scroll | 5–30 ms a picture on the Pixel: p95 25 → 33 ms |
+| Their hover swell, press light and pull | their buttons' motion | the owner's calls: a press only scales |
 | Measuring the backdrop's brightness (Kyant's adaptive luminance) | the tint flips over dark or light content | reading the backdrop back, which the web cannot do cheaply |
 | Shared-lens tab selection, gooey popups, droplet search | delight | per-frame while moving |

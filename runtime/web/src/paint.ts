@@ -112,17 +112,6 @@ export function modeRules(
   return rules.join('\n');
 }
 
-/**
- * Glass's tokens (ADR 0014, `docs/glass-material.md`), the theme's for each scheme. Where the glass bends (its lens, `glass.ts`): what is
- * behind it made vivid and barely blurred before the lens bends it (`--glass-lens-filter`: Kyant's vibrancy, saturation × 1.5, then a blur
- * of 1.5 px, his button's `blur(2 dp)`: a radius of 2, a deviation of 1.5), and the share of the surface's fill it keeps as its tint (`--glass-clear`: of a fill at 0.72, 0.4, Kyant's
- * bar's `#FAFAFA` at 0.4). Where it does not bend, it frosts with the engine's material filter (`--glass-filter`). No shadow.
- */
-const GLASS = {
-  lensFilter: 'saturate(1.5) blur(1.5px)',
-  clear: '55%',
-} as const;
-
 type PaintEngine = Pick<
   typeof Paint,
   | 'resolveSurfaceLayer'
@@ -344,9 +333,8 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
         // Glass's tokens are the scheme's alone, not the palette's: a scope inherits the page's (and a `.colorScope` view's own).
         ...(depth === 0 && rung.steps === ladder && !options.active?.scope
           ? {
+              // Glass's frost where the renderer does not draw it (a panel, the first frame, a modest device: `glass.ts`).
               '--glass-filter': optics.filter,
-              '--glass-lens-filter': GLASS.lensFilter,
-              '--glass-clear': GLASS.clear,
             }
           : {}),
         '--bl-fill': step.paint,

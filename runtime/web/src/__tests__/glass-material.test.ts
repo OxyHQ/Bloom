@@ -74,12 +74,9 @@ test('every glass is one class from one function, with the theme’s tokens', ()
   expect(plain.classList.contains('bl-glass')).toBe(false);
   expect(plain.classList.contains('bl-material')).toBe(true);
   const css = STYLESHEET.replace(/\s+/g, ' ');
-  for (const token of ['--glass-filter:', '--glass-lens-filter:', '--glass-clear:'])
-    expect(css).toContain(token);
+  expect(css).toContain('--glass-filter:');
   expect(css).toMatch(/:root \.bl-glass\{[^}]*backdrop-filter:var\(--glass-filter\)/);
-  expect(css).toMatch(
-    /:root \.bl-glass\[data-bl-lens\]\{[^}]*backdrop-filter:var\(--glass-lens-filter\) var\(--bl-lens\)/,
-  );
+  expect(css).toMatch(/:root \.bl-glass\[data-bl-glass-ready\]\{[^}]*backdrop-filter:none/);
   // The rim reads no backdrop: one backdrop an island.
   const rim = css.match(/\.bl-glass::after\{[^}]*\}/)?.[0] ?? '';
   expect(rim).not.toContain('backdrop-filter');
