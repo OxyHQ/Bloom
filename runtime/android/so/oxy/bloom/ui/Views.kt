@@ -1758,6 +1758,8 @@ fun Button(
   colors: Pair<Color, Color>? = null,
   // `.onLongPress { }`: a hold runs it (with the platform's haptic) and not the press, as on any other view.
   onLongPress: (() -> Unit)? = null,
+  // A height of its own in place of its rung's (the FAB's: the bar's height), its corners following it.
+  height: Dp? = null,
 ) {
   // `.selected` is `.pressed`; `.fullWidth()` the stack's width.
   @Suppress("NAME_SHADOWING")
@@ -1816,7 +1818,7 @@ fun Button(
   // Bloom's Button scale (ADR 0015): compact 32, regular 44 and large 52 on a touch screen (the web's under touch), then the older rungs
   // 24, 32, 36, 44, 56; each side's padding plus the label's own (BUTTON_GEOMETRY). The press is Compose's `clickable`, which widens a
   // target under 48 dp to 48 without moving the layout: Android's touch area, the rule's `hitSlop`.
-  val (h, sidePad) = when (size) {
+  val (rung, sidePad) = when (size) {
     ButtonSize.xs -> 24.dp to 10.dp
     ButtonSize.compact, ButtonSize.sm -> 32.dp to 10.dp
     ButtonSize.md -> 36.dp to 12.dp
@@ -1824,6 +1826,7 @@ fun Button(
     ButtonSize.large -> 52.dp to 16.dp
     ButtonSize.xl -> 56.dp to 20.dp
   }
+  val h = height ?: rung
   // Every style but plain paints through the material, as Button's SurfacePaint does: the body and the native edge; the glass styles are
   // glass (regular, or tinted by the button's tone). The radius follows the box the button is given (a capsule: half the smaller side), not
   // the rung's height: a `.frame(width: 56, height: 56)` on a 44 dp circle is a circle still. A squircle is Bloom's superellipse when the

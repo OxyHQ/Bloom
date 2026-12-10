@@ -845,7 +845,8 @@ fun FAB(
     label = label,
     shape = ButtonShape.rounded,
     onLongPress = onLongPress,
-    modifier = modifier.height(side).defaultMinSize(minWidth = side),
+    height = side,
+    modifier = modifier.defaultMinSize(minWidth = side),
   )
 }
 
