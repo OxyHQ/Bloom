@@ -141,20 +141,20 @@ jobs:
           set -euo pipefail
           dir=$(mktemp -d)
           (cd "$dir" && "$BLOOM" new Travel)
-          Bloom/scripts/ios-smoke.sh "$dir/Travel" so.bloom.travel "$RUNNER_TEMP/screenshots/travel.png" "$SIMULATOR"
+          Bloom/scripts/ios-smoke.sh "$dir/Travel" "$RUNNER_TEMP/screenshots/travel.png" "$SIMULATOR"
       - name: Bloom's Demo
         run: |
           set -euo pipefail
           dir=$(mktemp -d)
           cp -R Bloom/examples/Demo "$dir/Demo"
-          Bloom/scripts/ios-smoke.sh "$dir/Demo" so.bloom.demo "$RUNNER_TEMP/screenshots/demo.png" "$SIMULATOR"
+          Bloom/scripts/ios-smoke.sh "$dir/Demo" "$RUNNER_TEMP/screenshots/demo.png" "$SIMULATOR"
       # The native bench: lists, settings, glass on cards and an island.
       - name: Bloom's NativeBench
         run: |
           set -euo pipefail
           dir=$(mktemp -d)
           cp -R Bloom/examples/NativeBench "$dir/NativeBench"
-          Bloom/scripts/ios-smoke.sh "$dir/NativeBench" so.bloom.nativebench.rn "$RUNNER_TEMP/screenshots/nativebench.png" "$SIMULATOR"
+          Bloom/scripts/ios-smoke.sh "$dir/NativeBench" "$RUNNER_TEMP/screenshots/nativebench.png" "$SIMULATOR"
       # Reported, not required, while their sources do not emit for SwiftUI (see the step's log for what stops them).
       - name: Gemies
         continue-on-error: true
@@ -162,7 +162,7 @@ jobs:
           BLOOM_IOS_REPORT: '1'
         run: |
           set -euo pipefail
-          Bloom/scripts/ios-smoke.sh Gemies/packages/native ai.gemies.app "$RUNNER_TEMP/screenshots/gemies.png" "$SIMULATOR" 2>&1 | tee "$RUNNER_TEMP/gemies.log"
+          Bloom/scripts/ios-smoke.sh Gemies/packages/native "$RUNNER_TEMP/screenshots/gemies.png" "$SIMULATOR" 2>&1 | tee "$RUNNER_TEMP/gemies.log"
           echo "Gemies: $(grep -m1 'ios-smoke: ' "$RUNNER_TEMP/gemies.log" | sed 's/^ios-smoke: //')" >>"$GITHUB_STEP_SUMMARY"
       - name: Mention
         continue-on-error: true
@@ -170,7 +170,7 @@ jobs:
           BLOOM_IOS_REPORT: '1'
         run: |
           set -euo pipefail
-          Bloom/scripts/ios-smoke.sh Mention/.worktrees/app/packages/frontend org.mention.app "$RUNNER_TEMP/screenshots/mention.png" "$SIMULATOR" 2>&1 | tee "$RUNNER_TEMP/mention.log"
+          Bloom/scripts/ios-smoke.sh Mention/.worktrees/app/packages/frontend "$RUNNER_TEMP/screenshots/mention.png" "$SIMULATOR" 2>&1 | tee "$RUNNER_TEMP/mention.log"
           echo "Mention: $(grep -m1 'ios-smoke: ' "$RUNNER_TEMP/mention.log" | sed 's/^ios-smoke: //')" >>"$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

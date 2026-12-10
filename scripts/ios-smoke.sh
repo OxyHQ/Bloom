@@ -2,7 +2,7 @@
 # Builds a Bloom app for the iOS simulator, installs it, launches it and takes a screenshot once it has drawn: the smoke
 # test .github/workflows/ios-apps.yml runs for each app (and anyone can run on a Mac with Xcode and a booted simulator).
 #
-#   scripts/ios-smoke.sh <app dir> <bundle id> <screenshot.png> [simulator UDID, default: booted]
+#   scripts/ios-smoke.sh <app dir> <screenshot.png> [simulator UDID, default: booted]
 #
 # The app must still be running a few seconds after its launch (a crash at startup fails the smoke). `BLOOM` names the
 # compiler (default: `bloom` on PATH). With `BLOOM_IOS_REPORT=1`, an app whose sources do not emit for SwiftUI yet is
@@ -10,9 +10,8 @@
 set -euo pipefail
 
 app_dir=$1
-bundle_id=$2
-shot=$3
-device=${4:-booted}
+shot=$2
+device=${3:-booted}
 bloom=${BLOOM:-bloom}
 settle=${BLOOM_IOS_SETTLE:-8}
 
@@ -42,12 +41,15 @@ rm -f "$log"
 
 name=$(basename .bloom/dist/ios/simulator/*.app .app)
 app=".bloom/dist/ios/simulator/$name.app"
+bundle_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
 xcrun simctl install "$device" "$app"
 xcrun simctl terminate "$device" "$bundle_id" >/dev/null 2>&1 || true
 xcrun simctl launch "$device" "$bundle_id"
 sleep "$settle"
 # Still running: its process is listed under the simulator's launchd as UIKitApplication:<id>.
-if ! xcrun simctl spawn "$device" launchctl list | grep -q "UIKitApplication:$bundle_id"; then
+# (Read whole first: `grep -q` stops reading, and the SIGPIPE fails the pipe under pipefail.)
+running=$(xcrun simctl spawn "$device" launchctl list)
+if ! grep -q "UIKitApplication:$bundle_id\[" <<<"$running"; then
   say "$name exited within ${settle}s of its launch"
   exit 1
 fi

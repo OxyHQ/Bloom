@@ -384,7 +384,7 @@ public struct FAB<Leading: View, Detail: View>: View {
       }
     }
     .style(Tokens.ButtonStyle(rawValue: appearance.rawValue) ?? .solid)
-    .tint(tone)
+    .tint(Tokens.ButtonTint(rawValue: tone.rawValue) ?? .accent)
     .bloomFrame(width: extended ? nil : geometry.0, height: geometry.0)
     .bloomCorner((geometry.0 * (silhouette == .circle ? 0.5 : 0.28)).rounded())
     .bloomDisabled(disabled)

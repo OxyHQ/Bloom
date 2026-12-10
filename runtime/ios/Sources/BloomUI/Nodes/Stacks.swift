@@ -132,7 +132,7 @@ public struct Label: View {
   }
 
   public var body: some View {
-    HStack(spacing: .xs) {
+    HStack(alignment: .center, spacing: .xs) {
       Icon(icon)
       Text(text)
     }

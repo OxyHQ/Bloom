@@ -220,12 +220,13 @@ struct TabBarHost: View {
       let bottom = max(inset, 16)
       SwiftUI.ZStack(alignment: .bottom) {
         BloomProgressiveBlur(edge: .bottom, height: bottom + BloomTabBarMetrics.height + BloomTabBarMetrics.blurBleed)
+        // `bottom` from the screen's edge; the band under it reaches the edge (padding the whole stack by the inset
+        // after `ignoresSafeArea` lifted the band too, and left the home indicator's strip unpainted and sharp).
         BloomTabBar(items, selection: $selection, minimized: minimized)
-          .padding(.bottom, CGFloat(bottom - inset))
+          .padding(.bottom, CGFloat(bottom))
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
       .ignoresSafeArea(edges: .bottom)
-      .padding(.bottom, CGFloat(inset))
     }
     .onChange(of: scrollY) { y in
       guard let target = minimizer.target(scrolledTo: y), target != minimized else { return }
