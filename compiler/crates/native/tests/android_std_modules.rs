@@ -206,3 +206,24 @@ fn an_app_that_changes_images_links_the_image_manipulator_only_then() {
     let plain = project("no-images", PLAIN, &[]);
     assert!(!plain.files.iter().any(|f| f.ends_with("std/ImageManipulatorExterns.kt")), "{:?}", plain.files);
 }
+
+const CAPTURE: &str = "public struct App: View {\n  @State var name: String = \"\"\n  public var body: some View {\n    Button(\"Camera\") { Task { name = (await PhotoPicker.pick(source: .camera)).first?.name ?? \"\" } }\n  }\n}\n";
+
+#[test]
+fn an_app_that_takes_a_photo_with_the_system_camera_shares_its_cache_with_it() {
+    let p = project("capture", CAPTURE, &["Media", "Documents"]);
+    for want in [
+        "android:name=\"androidx.core.content.FileProvider\"",
+        "android:authorities=\"${applicationId}.bloom-files\"",
+        "android:grantUriPermissions=\"true\"",
+        "android:resource=\"@xml/bloom_files\"",
+    ] {
+        assert!(p.manifest.contains(want), "{want}\n{}", p.manifest);
+    }
+    assert!(p.activity.contains("BloomResults.register(this)"), "{}", p.activity);
+    assert!(p.files.iter().any(|f| f.ends_with("std/MediaExterns.kt")), "{:?}", p.files);
+    assert!(p.std.contains("mediaCapture("), "{}", p.std);
+    // An app that picks no media shares nothing.
+    let plain = project("capture-none", PLAIN, &[]);
+    assert!(!plain.manifest.contains("FileProvider"), "{}", plain.manifest);
+}

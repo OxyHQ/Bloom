@@ -1959,18 +1959,30 @@ Bloom (I/O): photos and the camera, as the platform's own pickers give them.
 ```swift
 let photos = await PhotoPicker.pick(limit: 4)
 if let photo = photos.first { attach(photo.url, name: photo.name) }
+if let shot = (await PhotoPicker.pick(source: .camera)).first { attach(shot.url, name: shot.name) }
 
 ```
 
 `PhotoPicker` is the system's photo picker (Android's `PickVisualMedia`, which needs no permission, and the web's
-file input for images). It gives none when the person cancels; a photo is a `PickedDocument` (Documents.bloom): its
-`url`, `name`, `size` and `mimeType`. The camera itself, live inside the app, is `CameraPreview` (Camera.bloom).
+file input for images), or with `source: .camera` (`.videoCamera`) the system's camera app taking a photo (recording a
+video) now: Android's `TakePicture` (`CaptureVideo`) into a file of the app's own, the web's file input with `capture`, which
+opens the camera on a phone and the file dialog where there is none. It gives none when the person cancels; a photo is a
+`PickedDocument` (Documents.bloom): its `url`, `name`, `size` and `mimeType`. The camera itself, live inside the app, is
+`CameraPreview` (Camera.bloom).
+
+### `enum MediaSource`
+
+Where `PhotoPicker.pick` takes media from.
+
+- `case library`: The person's photos and videos, in the system's photo picker.
+- `case camera`: A photo the system's camera takes now.
+- `case videoCamera`: A video the system's camera records now.
 
 ### `enum PhotoPicker`
 
-The system's photo picker.
+The system's photo picker, and the system's camera.
 
-- `static func pick(limit: Int = 1) async -> [PickedDocument]`: Shows the picker for up to `limit` photos (and videos the person chooses) and gives what they picked: none when they cancel.
+- `static func pick(limit: Int = 1, source: MediaSource = .library) async -> [PickedDocument]`: Shows the picker for up to `limit` photos (and videos the person chooses), or with `source: .camera` (`.videoCamera`) the system's camera for one photo (video), and gives what they picked or took: none when they cancel.
 
 ### `struct VideoMetadata: Equatable`
 

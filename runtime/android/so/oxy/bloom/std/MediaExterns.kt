@@ -24,6 +24,32 @@ internal suspend fun mediaPick(limit: Long): List<String> {
 }
 
 /**
+ * `PhotoPicker.pick(source: .camera)` and `.videoCamera`: the system's camera app (`TakePicture`, `CaptureVideo`) saves into a file of the
+ * app's cache, shared with it through the build's file provider (`<applicationId>.bloom-files`, `bloom_files.xml`), and the file is given as
+ * the four strings of a pick (its `file:` URL, name, size and MIME type); none when the person backs out. An app that declares the CAMERA
+ * permission must hold it for another app's camera to start, so it is asked first, and nothing is taken when it is refused.
+ */
+internal suspend fun mediaCapture(video: Boolean): List<String> {
+  val context = BloomPlatform.context
+  val camera = android.Manifest.permission.CAMERA
+  val declared = runCatching {
+    context.packageManager.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_PERMISSIONS)
+      .requestedPermissions?.contains(camera) == true
+  }.getOrDefault(false)
+  if (declared && context.checkSelfPermission(camera) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+    if (BloomResults.askPermissions(arrayOf(camera))[camera] != true) return emptyList()
+  }
+  val dir = java.io.File(context.cacheDir, "bloom-capture").apply { mkdirs() }
+  val file = java.io.File(dir, "capture-${System.currentTimeMillis()}.${if (video) "mp4" else "jpg"}")
+  val into = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.bloom-files", file)
+  if (!BloomResults.capture(into, video) || file.length() == 0L) {
+    file.delete()
+    return emptyList()
+  }
+  return listOf(android.net.Uri.fromFile(file).toString(), file.name, file.length().toString(), if (video) "video/mp4" else "image/jpeg")
+}
+
+/**
  * `VideoProbe.metadata(of:)`: the video at [url] (`content:` or `file:`) read by `MediaMetadataRetriever`, as `[width, height, duration]`
  * with the frame upright (a rotation of 90 or 270 swaps the sides) and the length in seconds; empty when it cannot be read within [timeoutMs].
  */

@@ -1,15 +1,28 @@
-// `PhotoPicker` (Media.bloom) on the web: a hidden `<input type="file" accept="image/*,video/*">` clicked from the person's
+// `PhotoPicker` (Media.bloom) on the web: a hidden `<input type="file" accept="image/*,video/*">` (with `capture` for the camera) clicked from the person's
 // gesture, each file read through a `blob:` URL (`PickedDocument.release()` lets it go); closing the dialog picks none.
 // Four strings per file, in order: URL, name, size, MIME type (as `documentsPick`'s).
 
-export async function mediaPick(limit: number): Promise<string[]> {
+export function mediaPick(limit: number): Promise<string[]> {
+  return pickFiles('image/*,video/*', limit);
+}
+
+/**
+ * `PhotoPicker.pick(source: .camera)` (`.videoCamera`): the same input asking for the camera (`capture="environment"`, the camera
+ * facing away), a photo or a video: a phone's browser opens its camera, a desktop's the file dialog.
+ */
+export function mediaCapture(video: boolean): Promise<string[]> {
+  return pickFiles(video ? 'video/*' : 'image/*', 1, 'environment');
+}
+
+function pickFiles(accept: string, limit: number, capture?: string): Promise<string[]> {
   const doc = (globalThis as { document?: Document }).document;
-  if (!doc?.body) throw new Error('Bloom: no photo picker here (no DOM)');
+  if (!doc?.body) return Promise.reject(new Error('Bloom: no photo picker here (no DOM)'));
   return new Promise<string[]>((resolve) => {
     const input = doc.createElement('input');
     input.type = 'file';
-    input.accept = 'image/*,video/*';
+    input.accept = accept;
     input.multiple = limit > 1;
+    if (capture) input.setAttribute('capture', capture);
     input.style.display = 'none';
     const done = (files: readonly File[]) => {
       input.remove();

@@ -30,6 +30,9 @@ object BloomResults {
   @Volatile private var pendingDocuments: CompletableDeferred<List<Uri>>? = null
   @Volatile private var newDocument: ActivityResultLauncher<Pair<String, String>>? = null
   @Volatile private var pendingNewDocument: CompletableDeferred<Uri?>? = null
+  @Volatile private var takePicture: ActivityResultLauncher<Uri>? = null
+  @Volatile private var captureVideo: ActivityResultLauncher<Uri>? = null
+  @Volatile private var pendingCapture: CompletableDeferred<Boolean>? = null
 
   /** Bumped when a permission request ends: what draws from a permission (a camera preview) reads it and draws again. */
   val permissionChanges = mutableIntStateOf(0)
@@ -59,6 +62,12 @@ object BloomResults {
     newDocument = host.registerForActivityResult(CreateTypedDocument()) { uri ->
       pendingNewDocument?.complete(uri)
     }
+    takePicture = host.registerForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+      pendingCapture?.complete(saved)
+    }
+    captureVideo = host.registerForActivityResult(ActivityResultContracts.CaptureVideo()) { saved ->
+      pendingCapture?.complete(saved)
+    }
   }
 
   /** Shows the system's prompt for [names] (Android permission names) and gives the person's answer for each. */
@@ -68,6 +77,18 @@ object BloomResults {
     pendingPermissions = pending
     withContext(Dispatchers.Main.immediate) { launcher.launch(names) }
     return pending.await()
+  }
+
+  /**
+   * Opens the system's camera to take a photo ([video] false, `ACTION_IMAGE_CAPTURE`) or record a video (`ACTION_VIDEO_CAPTURE`) into
+   * [into] (a `content:` URL of the app's own file provider) and gives whether it was saved (false when the person backs out).
+   */
+  internal suspend fun capture(into: Uri, video: Boolean): Boolean {
+    val launcher = (if (video) captureVideo else takePicture) ?: return false
+    val pending = CompletableDeferred<Boolean>()
+    pendingCapture = pending
+    val started = withContext(Dispatchers.Main.immediate) { runCatching { launcher.launch(into) }.isSuccess }
+    return started && pending.await()
   }
 
   /** Shows the system's photo picker and gives what the person picked (none when they cancel). */
