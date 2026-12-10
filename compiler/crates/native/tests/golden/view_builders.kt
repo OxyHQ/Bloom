@@ -13,12 +13,14 @@ import so.oxy.bloom.std.*
   Text(s, font = Font.caption1)
 }
 
-@Composable fun maybe(s: String?) {
+@Composable fun maybe(s: String?): (@Composable () -> Unit)? {
   if (s == null) {
-    return
+    return null
   }
-  Text(s)
-  return
+  return {
+    Text(s)
+  }
+  return null
 }
 
 @Composable
@@ -29,20 +31,23 @@ fun Card(title: String, note: String?, modifier: Modifier = Modifier) {
       badge("new")
     }
   }
-  @Composable fun footer() {
+  @Composable fun footer(): (@Composable () -> Unit)? {
     run {
       val note = note
       if (note != null) {
-        Text(note)
-        return
+        return {
+          Text(note)
+        }
       }
     }
-    return
+    return null
+    return null
   }
-  @Composable fun line(n: Long) {
+  @Composable fun line(n: Long): (@Composable () -> Unit)? {
     if (n > 0L) {
       Text("${n}")
     }
+    return null
   }
   @Composable fun choice(on: Boolean) {
     if (on) {
@@ -53,9 +58,9 @@ fun Card(title: String, note: String?, modifier: Modifier = Modifier) {
   }
   VStack(modifier = modifier) {
     header(title)
-    footer()
-    line(2L)
-    maybe(note)
+    footer()?.invoke()
+    line(2L)?.invoke()
+    maybe(note)?.invoke()
     choice(true)
     Button("Tap", onPress = { 
     val pressed = listOf(1L, 2L).map((f2@{ n -> 

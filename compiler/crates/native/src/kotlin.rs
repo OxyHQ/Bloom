@@ -444,6 +444,9 @@ struct Emitter<'a> {
     /// where the checker resolves the name to an imported function (`settled[key] = v` beside
     /// another module's `settled(_:)`).
     class_fields: HashSet<String>,
+    /// Emitting a `-> View?` function: it gives back the lambda that draws its view, or `null` for none, so a caller can tell the two
+    /// apart (`if let story = storyAvatar` takes its branch only when there is a view).
+    optional_view_fn: bool,
     /// Emitting a `let`'s closure value (`let reload = { await load() }`): an async function of its own, never started as a task.
     binding_closure: bool,
     /// The labels of the function being emitted that are not its parameters' names (`collections filed:`): Kotlin's
@@ -1126,6 +1129,7 @@ impl<'a> Emitter<'a> {
             assoc_scope: Vec::new(),
             observed_stores: HashMap::new(),
             class_fields: HashSet::new(),
+            optional_view_fn: false,
             binding_closure: false,
             shadowing_labels: HashSet::new(),
             in_class_init: false,
@@ -4269,7 +4273,10 @@ impl<'a> Emitter<'a> {
 
     fn func_text(&mut self, vis: &str, f: &FnDecl, receiver: Option<&str>, indent: usize) -> String {
         let returns_view = f.ret.as_ref().is_some_and(Self::is_drawn_result);
+        // `-> View?`: the lambda that draws the view, or none (`null`), never a drawing that may be empty.
+        let optional_view = matches!(f.ret.as_ref().map(|t| &t.kind), Some(TypeKind::Optional(inner)) if Self::is_view_type(inner));
         let ret = match &f.ret {
+            Some(_) if optional_view => ": (@Composable () -> Unit)?".to_string(),
             Some(t) if returns_view => {
                 let _ = t;
                 String::new()
@@ -4325,10 +4332,15 @@ impl<'a> Emitter<'a> {
         let saved_shadowing = std::mem::replace(&mut self.shadowing_labels, shadowing);
         self.fn_body = true;
         let saved_view_fn = std::mem::replace(&mut self.view_fn, returns_view);
+        let saved_optional = std::mem::replace(&mut self.optional_view_fn, optional_view);
         let saved_label = self.return_label.take();
         body.push_str(&self.block(&f.body.stmts, indent + 1, mode));
+        if optional_view {
+            let _ = writeln!(body, "{}return null", pad(indent + 1));
+        }
         self.return_label = saved_label;
         self.view_fn = saved_view_fn;
+        self.optional_view_fn = saved_optional;
         self.fn_body = false;
         self.shadowing_labels = saved_shadowing;
         self.inout_params = saved_inouts;
@@ -5327,6 +5339,21 @@ impl<'a> Emitter<'a> {
             }
             // A view builder's own `return v`: `v` drawn, then the builder returns (`return none`
             // of a `-> View?` draws nothing).
+            // A `-> View?` function's: the lambda that draws `v`, or `null` for `return none`.
+            StmtKind::Return(Some(e))
+                if self.view_fn && self.optional_view_fn && self.return_label.is_none() =>
+            {
+                if matches!(e.kind, ExprKind::None) {
+                    format!("{p}return null\n")
+                } else {
+                    format!("{p}return {{\n{}{p}}}\n", self.view_stmt(e, indent + 1, None))
+                }
+            }
+            StmtKind::Return(None)
+                if self.view_fn && self.optional_view_fn && self.return_label.is_none() =>
+            {
+                format!("{p}return null\n")
+            }
             StmtKind::Return(Some(e)) if self.view_fn && self.return_label.is_none() => {
                 format!("{}{p}return\n", self.view_stmt(e, indent, None))
             }
@@ -5570,6 +5597,15 @@ impl<'a> Emitter<'a> {
                 out
             }
             StmtKind::Expr(e) => match mode {
+                // A `-> View?` function's last view, given back as the lambda that draws it.
+                Mode::View
+                    if self.optional_view_fn
+                        && self.return_label.is_none()
+                        && matches!(self.ty_of(e), Some(Ty::View(_)))
+                        && !matches!(e.kind, ExprKind::If(_) | ExprKind::Match(_)) =>
+                {
+                    format!("{p}return {{\n{}{p}}}\n", self.view_stmt(e, indent + 1, None))
+                }
                 Mode::View => self.view_stmt(e, indent, None),
                 Mode::Value => match &e.kind {
                     ExprKind::If(_) | ExprKind::Match(_) => format!("{p}return {}\n", self.expr(e)),
@@ -6576,6 +6612,14 @@ impl<'a> Emitter<'a> {
 
     fn view_stmt(&mut self, e: &Expr, indent: usize, modifier: Option<&str>) -> String {
         let p = pad(indent);
+        // A call of a `-> View?` function of the program drawn where it stands: its view when it gives one.
+        if modifier.is_none()
+            && let ExprKind::Call(call) = &e.kind
+            && matches!(&call.callee.kind, ExprKind::Name(_))
+            && matches!(self.ty_of(&call.callee), Some(Ty::Fn(f)) if matches!(&f.ret, Ty::Option(inner) if matches!(inner.as_ref(), Ty::View(_))))
+        {
+            return format!("{p}{}?.invoke()\n", self.expr(e));
+        }
         if !self.view_lets.is_empty()
             && let Some(inlined) = self.inline_view_let(e)
         {
@@ -11738,9 +11782,7 @@ impl<'a> Emitter<'a> {
             // which draws nothing where the function has none.
             let built_view = !a.spread
                 && matches!(a.value.kind, ExprKind::Call(_))
-                && (matches!(self.ty_of(&a.value), Some(Ty::View(_)))
-                    || matches!(self.ty_of(&a.value), Some(Ty::Option(inner)) if matches!(inner.as_ref(), Ty::View(_)))
-                        && matches!(target, Some(Ty::Option(inner)) if matches!(inner.as_ref(), Ty::View(_))));
+                && matches!(self.ty_of(&a.value), Some(Ty::View(_)));
             // A view chosen by a condition or held with a fallback (`context ?? RightBar(…)`, `signedIn ? none : banner`) for a
             // view prop: each branch the lambda that draws it, or none.
             let chosen_view = !a.spread
