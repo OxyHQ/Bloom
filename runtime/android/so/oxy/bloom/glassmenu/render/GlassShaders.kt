@@ -275,14 +275,3 @@ half4 main(float2 coord) {
     return content.eval(coord + amount * field.yz * (1.0 - profile) * innerAA) * half(coverage);
 }
 """
-
-const val GlassShadowShader = """
-uniform float4 shadowParams;
-uniform float surfaceOpacity;
-""" + FieldFunctions + EdgeFunctions + """
-half4 main(float2 p) {
-    float distance = liquidFieldGradient(p - float2(0.0, shadowParams.z)).x;
-    float shadow = nativeGaussianTail(distance / shadowParams.x) * shadowParams.y * shadowParams.w * surfaceOpacity;
-    return half4(0.0, 0.0, 0.0, shadow);
-}
-"""

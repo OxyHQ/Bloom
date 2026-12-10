@@ -31,12 +31,10 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
   private val materialPaint = Paint().apply { shader = material }
   private var solidColor: Int? = null
   private var solidInput: Shader? = null
-  private val shadow = RuntimeShader(GlassShadowShader)
-  private val shadowPaint = Paint().apply { shader = shadow }
   private val shadowRect = RectF()
   private val foregroundRect = Rect()
-  // Where the last glass drew anything (its shadow's rect: the glass and its rim lie inside it, the material and the
-  // portal draw nothing outside the shape), and where its foreground was drawn, in window px.
+  // Where the last glass may have drawn (its rect with a guard: the material and the portal draw nothing outside the shape),
+  // and where its foreground was drawn, in window px.
   val shadowBounds: RectF get() = shadowRect
   val foregroundBounds: Rect get() = foregroundRect
   private val warmPaint = Paint().apply { color = Color.WHITE }
@@ -88,10 +86,7 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     texture.preallocate()
     texture.bindPrepared(material)
     texture.bindPrepared(portal)
-    texture.bindPrepared(shadow)
     material.setFloatUniform("surfaceOpacity", 0f)
-    shadow.setFloatUniform("surfaceOpacity", 0f)
-    canvas.drawRect(0f, 0f, WarmSize.toFloat(), WarmSize.toFloat(), shadowPaint)
     val clamp = RenderEffect.createBlurEffect(WarmSample, WarmSample, Shader.TileMode.CLAMP)
     val decal = RenderEffect.createBlurEffect(WarmSample, WarmSample, Shader.TileMode.DECAL)
     warm(canvas, RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(material, "content"), clamp))
@@ -123,7 +118,6 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     texture.update(if (active) field else null)
     bindField(material, state)
     bindField(portal, state)
-    bindField(shadow, state)
   }
 
   private fun bindField(shader: RuntimeShader, state: GlassSurfaceState) {
@@ -194,14 +188,10 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     val moving = GlassScroll.moving
     val blurRadius = max(base + (config.blur - base) * t * t * t, .01f) * density * (if (moving) .5f else 1f)
 
-    // Kyant's shadow at rest (24 blur, 4 down: 10 %, 28 % in the dark), the menu's as it opens.
-    val restShadow = if (state.dark) RestShadowDark else RestShadowLight
-    val shadowRadius = (12f + 12f * t) * density
-    val shadowGuard = shadowRadius * 2f + 9f * density + state.smoothing
+    // No shadow (the owner's call, ADR 0014): the glass is its body and its rim. The rect is still where the glass may draw (its rim and
+    // the menu's reach), which the menu session reads.
+    val shadowGuard = 9f * density + state.smoothing
     shadowRect.set(union.left - shadowGuard, union.top - shadowGuard, union.right + shadowGuard, union.bottom + shadowGuard)
-    shadow.setFloatUniform("shadowParams", shadowRadius, restShadow + (.6f - restShadow) * t, (4f + 4f * t) * density, .3f)
-    shadow.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
-    canvas.drawRect(shadowRect, shadowPaint)
 
     val guard = max(2f * density, max(config.blur, trigger.blur) * density * BlurReach) + 2f
     windowLimits.set(limits)
@@ -411,8 +401,6 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
       20f, 24f, 28f, 32f, 36f, 40f, 48f, 56f, 64f,
     )
     const val RimAlpha = .5f
-    const val RestShadowLight = .1f / .3f
-    const val RestShadowDark = .28f / .3f
     /** Kyant's lens: a control's bevel and a bar's (dp), the bend (dp), and the shorter side from which a glass is a bar. */
     const val ControlLensHeight = 12f
     const val BarLensHeight = 24f
