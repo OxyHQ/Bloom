@@ -343,13 +343,10 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
         '--bl-fill': step.paint,
         '--bloom-surface-solid': step.solid,
         '--bl-surface': step.surface,
-        // The material in the flow is baked (`baked-material.ts`): what is behind it is flat, so
-        // its backdrop filtered is a colour. A surface's own (its parent's body) and its
-        // children's (its own body), each through the material's filter.
+        // A flat material in the flow is baked (`baked-material.ts`): what is behind it is flat, so
+        // its backdrop filtered is a colour, its children's (its own body) through the material's
+        // filter. Glass is never baked: it frosts what is behind it (`generate.ts`).
         '--bl-backdrop': cssRgb(filterColor(step.body, looks[mode])),
-        '--bl-own-backdrop': cssRgb(
-          filterColor(rung.steps[mode][Math.max(depth - 1, 0)]!.body, looks[mode]),
-        ),
         // What the surface sits on: the gap between a grouped section's rows shows it.
         '--bl-under': depth === 0 ? step.surface : rung.steps[mode][depth - 1]!.surface,
         // The page's panel (a `Card(…).pinned()` panel, the chat shell's page): the first surface over the page, a material of the card's colour
