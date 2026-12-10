@@ -254,7 +254,9 @@ export function ComposerFocusLayout(
     if (typeof ResizeObserver !== 'undefined') {
       const size = new ResizeObserver(([entry]) => {
         if (entry)
-          root.style.setProperty('--bl-composer-start-width', entry.contentRect.width + 'px');
+          later(() =>
+            root.style.setProperty('--bl-composer-start-width', `${entry.contentRect.width}px`),
+          );
       });
       size.observe(start);
       onCleanup(() => size.disconnect());
@@ -322,11 +324,25 @@ export function ComposerFocusLayout(
   if (typeof ResizeObserver !== 'undefined') {
     const size = new ResizeObserver(([entry]) => {
       if (!entry) return;
-      root.style.setProperty('--bl-composer-action-width', entry.contentRect.width + 'px');
-      root.style.setProperty('--bl-composer-action-height', entry.contentRect.height + 'px');
+      const { width, height } = entry.contentRect;
+      later(() => {
+        root.style.setProperty('--bl-composer-action-width', `${width}px`);
+        root.style.setProperty('--bl-composer-action-height', `${height}px`);
+      });
     });
     size.observe(submit);
     onCleanup(() => size.disconnect());
   }
   return surface;
+}
+
+/**
+ * What a composer's observer writes from what it measured (the field's room beside the action and the add button), written in the next
+ * frame, never inside the observer's callback: the field's size is what Alia's light and the screen's bottom toolbar watch, and a change
+ * made inside a `ResizeObserver` callback to what another one watches is the browser's loop. The CSS says the sizes from the first frame
+ * (`nodes.css`), so a write here only confirms them.
+ */
+function later(write: () => void): void {
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(write);
+  else write();
 }
