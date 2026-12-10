@@ -1433,6 +1433,19 @@ a URL in a Custom Tab (the browser, where there is none) and has no popups: `Pop
 `none` there, as it is wherever a browser blocks it, so the caller takes another way. iOS is not
 written yet.
 
+### `enum ShareOutcome: String`
+
+What became of a `share(url:title:text:)`.
+
+- `case shared`: The system's share sheet took it (Android does not say whether the person then picked an app).
+- `case copied`: There was no share sheet, or it failed: the text and the link went to the clipboard instead. Say so ("Link copied").
+- `case dismissed`: The person closed the share sheet without sharing (the web says so; Android never does).
+- `case failed`: Neither the sheet nor the clipboard could take it.
+
+### `func share(url: String, title: String? = none, text: String? = none) async -> ShareOutcome`
+
+Hands a link to the system's share sheet (SwiftUI's `ShareLink`, React Native's `Share.share`): the web's `navigator.share`, Android's `ACTION_SEND` in the system's chooser (`text` before the link, `title` as the subject). Where there is no sheet (a desktop browser without Web Share, a refused share), `text` and the link are copied instead and the answer is `.copied`, for the caller to say so.  if await share(url: permalink, title: "\(name) on Mention", text: message) == .copied { toast(linkCopied) }
+
 ### `struct Browser`
 
 The system's browser.

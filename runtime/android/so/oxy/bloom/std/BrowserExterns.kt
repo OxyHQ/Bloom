@@ -27,6 +27,29 @@ internal fun browserOpen(url: String): Boolean {
   }
 }
 
+/**
+ * `share(url:title:text:)`: an `ACTION_SEND` of plain text in the system's chooser, [text] before the link on its own line (Android's
+ * sheet takes only text), [title] as the subject, started from the activity in front when there is one. Where nothing can take it, the
+ * text and the link go to the clipboard (`copied`). The chooser does not say whether the person then picked an app: `shared`.
+ */
+internal suspend fun shareOut(url: String, title: String, text: String): String {
+  val body = if (text.isEmpty()) url else "$text\n\n$url"
+  val send = Intent(Intent.ACTION_SEND).apply {
+    type = "text/plain"
+    putExtra(Intent.EXTRA_TEXT, body)
+    if (title.isNotEmpty()) putExtra(Intent.EXTRA_SUBJECT, title)
+  }
+  val chooser = Intent.createChooser(send, title.ifEmpty { null }).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+  val shared = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+    runCatching { BloomPlatform.context.startActivity(chooser) }.isSuccess
+  }
+  if (shared) return "shared"
+  return runCatching {
+    val clipboard = BloomPlatform.context.getSystemService(android.content.ClipboardManager::class.java) ?: error("no clipboard")
+    clipboard.setPrimaryClip(android.content.ClipData.newPlainText(null, body))
+  }.fold(onSuccess = { "copied" }, onFailure = { "failed" })
+}
+
 /** There is no page on Android: `Browser.origin` is `none`. */
 internal fun pageOrigin(): String? = null
 

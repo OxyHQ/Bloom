@@ -40,6 +40,29 @@ extern module "./browser-window" {
   private func popupIsClosed(_ id: Int) -> Bool
   /// The next event as JSON: `{"kind":"message","origin":…,"data":…}` or `{"kind":"closed"}`.
   private func popupNext(_ id: Int, _ signal: TaskSignal?) async throws -> String
+  /// The system's share sheet for a link, else the clipboard: a `ShareOutcome`'s raw value.
+  private func shareOut(_ url: String, _ title: String, _ text: String) async throws -> String
+}
+
+/// What became of a `share(url:title:text:)`.
+public enum ShareOutcome: String {
+  /// The system's share sheet took it (Android does not say whether the person then picked an app).
+  case shared
+  /// There was no share sheet, or it failed: the text and the link went to the clipboard instead. Say so ("Link copied").
+  case copied
+  /// The person closed the share sheet without sharing (the web says so; Android never does).
+  case dismissed
+  /// Neither the sheet nor the clipboard could take it.
+  case failed
+}
+
+/// Hands a link to the system's share sheet (SwiftUI's `ShareLink`, React Native's `Share.share`): the web's `navigator.share`, Android's
+/// `ACTION_SEND` in the system's chooser (`text` before the link, `title` as the subject). Where there is no sheet (a desktop browser
+/// without Web Share, a refused share), `text` and the link are copied instead and the answer is `.copied`, for the caller to say so.
+///
+///     if await share(url: permalink, title: "\(name) on Mention", text: message) == .copied { toast(linkCopied) }
+public func share(url: String, title: String? = none, text: String? = none) async -> ShareOutcome {
+  ShareOutcome(rawValue: (try? await shareOut(url, title ?? "", text ?? "")) ?? "failed") ?? .failed
 }
 
 /// The system's browser.

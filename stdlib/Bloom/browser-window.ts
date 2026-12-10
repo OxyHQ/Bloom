@@ -61,6 +61,33 @@ export function browserOpen(url: string): boolean {
 }
 
 /**
+ * `share(url:title:text:)`: the browser's share sheet (`navigator.share`) where it has one and takes the link, else `text` and the link
+ * copied (`navigator.clipboard`). `dismissed` when the person closes the sheet; a sheet that fails otherwise (no press around the call, a
+ * refused permission) falls back to the clipboard.
+ */
+export async function shareOut(url: string, title: string, text: string): Promise<string> {
+  const nav = (globalThis as { navigator?: Navigator }).navigator;
+  const data: ShareData = { url, ...(title ? { title } : {}), ...(text ? { text } : {}) };
+  if (
+    typeof nav?.share === 'function' &&
+    (typeof nav.canShare !== 'function' || nav.canShare(data))
+  ) {
+    try {
+      await nav.share(data);
+      return 'shared';
+    } catch (error) {
+      if ((error as { name?: string } | undefined)?.name === 'AbortError') return 'dismissed';
+    }
+  }
+  try {
+    await nav?.clipboard?.writeText(text ? `${text}\n\n${url}` : url);
+    return nav?.clipboard ? 'copied' : 'failed';
+  } catch {
+    return 'failed';
+  }
+}
+
+/**
  * The page's origin (`location.origin`); `undefined` off the web (no `location`) and for an opaque
  * origin, which a browser spells `"null"` (a `file:` page, a sandboxed frame).
  */
