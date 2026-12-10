@@ -176,6 +176,11 @@ pub(crate) const NODES: &[&str] = &[
     "Option",
     // Pages side by side, swiped one at a time (`pager.ts`).
     "Pager",
+    // Sections that open and close under their headings (`accordion.ts`).
+    "Accordion",
+    "AccordionItem",
+    "AccordionTrigger",
+    "AccordionContent",
 ];
 
 /// The modifiers of the spec's variant list (`variants.modifiers`) the DOM's recorder does not record, as the DOM

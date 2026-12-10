@@ -298,3 +298,13 @@ fn a_flex_weight_is_a_number_beside_the_tokens() {
         assert!(out.code.contains(call), "{call}: {}", out.code);
     }
 }
+
+#[test]
+fn an_accordion_is_drawn() {
+    let source = "public struct Sample: View {\n  @State var open: String = \"ship\"\n  public var body: some View {\n    Accordion($open) {\n      AccordionItem(\"ship\") {\n        AccordionTrigger(\"Shipping\")\n        AccordionContent { Text(\"Two days\") }\n      }\n      AccordionItem(\"pay\") {\n        AccordionTrigger(\"Payment\")\n        AccordionContent { Text(\"Cards\") }\n      }.disabled(true)\n    }\n  }\n}\n";
+    let out = build("accordion", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for call in ["Accordion(", "AccordionItem(", "AccordionTrigger(", "AccordionContent("] {
+        assert!(out.code.contains(call), "{call}: {}", out.code);
+    }
+}

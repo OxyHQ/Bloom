@@ -3325,6 +3325,8 @@ And every universal modifier.
 
 - `Accordion(open: Binding<AccordionSelection>, ...items: Child[])`: Bloom `Accordion`: the binding holds what is open.
 
+Sections that open and close under their headings, on the DOM and Android: `Accordion($open) { AccordionItem("ship") { AccordionTrigger("Shipping"); AccordionContent { … } } }`. A `String` binding is the one open item's id (opening another closes it, pressing the open one closes it, `""` is none); a `[String]` holds every open item's id, each toggling on its own. The trigger is a button in a level-3 heading (`aria-expanded`, `aria-controls`; TalkBack's expanded or collapsed), the content a region labelled by it and `inert` while closed; the arrow keys, Home and End move between the triggers on the web. The content's height opens from what it holds (the web's grid row from `0fr` to `1fr`, Compose's `expandVertically`, 200 ms) and the chevron turns; reduced motion opens it at once. `.disabled(true)` on an item takes its press away.
+
 Imported from `@oxy.so/bloom-language/accordion`.
 
 Token sets:

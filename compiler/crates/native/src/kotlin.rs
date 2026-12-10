@@ -746,6 +746,11 @@ const NODES: &[&str] = &[
     "Option",
     // Pages side by side, swiped one at a time (`Pager.kt`).
     "Pager",
+    // Sections that open and close under their headings (`Accordion.kt`).
+    "Accordion",
+    "AccordionItem",
+    "AccordionTrigger",
+    "AccordionContent",
     "Icon",
     "IconCircle",
     "Avatar",

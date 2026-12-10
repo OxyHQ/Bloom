@@ -62,6 +62,7 @@ export * from './modifiers';
 export { m$mask } from './mask';
 export { type LayoutChangeEvent, m$onLayout, m$onToolbarRoom, m$onVisible } from './geometry';
 export { HELP_DELAY, m$help } from './help';
+export { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from './accordion';
 export { keyframesOf, m$keyframes, type KeyframeTrackValue } from './keyframes';
 export { aquaSignal, crestGeometry, lipPath, m$aliaVoice } from './alia-voice';
 export { timingOf, type AnimationValue } from './timing';

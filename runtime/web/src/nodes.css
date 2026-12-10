@@ -9077,3 +9077,82 @@ button.bl-heatmap-cell:focus-visible {
   align-self: stretch;
 }
 /*end*/
+/* `Accordion` (`accordion.ts`): sections under their headings, each a hairline under it; a section opens by its grid row (0fr to 1fr),
+   so its height follows what it holds with nothing measured, and the chevron turns with it. */
+.bl-accordion {
+  display: flex;
+  flex-direction: column;
+}
+.bl-acc-item {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--border);
+}
+.bl-acc-heading {
+  display: flex;
+}
+.bl-acc-trigger {
+  appearance: none;
+  border: 0;
+  background: none;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 0;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--foreground);
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.bl-acc-trigger:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.bl-acc-trigger:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.bl-acc-label {
+  flex: 1;
+}
+.bl-acc-chevron {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--muted-foreground);
+  border-bottom: 1.5px solid var(--muted-foreground);
+  transform: rotate(45deg);
+  transition: transform 200ms ease-out;
+}
+.bl-acc-item[data-open] .bl-acc-chevron {
+  transform: rotate(225deg);
+}
+.bl-acc-content {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 200ms ease-out;
+}
+.bl-acc-item[data-open] > .bl-acc-content {
+  grid-template-rows: 1fr;
+}
+.bl-acc-clip {
+  overflow: hidden;
+  min-height: 0;
+}
+.bl-acc-body {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 14px;
+  color: var(--muted-foreground);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-acc-content,
+  .bl-acc-chevron {
+    transition: none;
+  }
+}
