@@ -55,6 +55,14 @@ describe('placeFromTrigger', () => {
     expect(at.left + 220).toBe(408);
     expect(at.top).toBe(4);
   });
+  test('the profile’s ⋯ on the Pixel (412 px): a 266 × 229 menu from the button at 352, 171', () => {
+    const t = box(352, 171, 44, 44);
+    expect(placeFromTrigger(t, 266, 229, VW, VH)).toEqual({
+      left: 396 - 266,
+      top: 171,
+      corner: 'top-right',
+    });
+  });
   test('a menu wider than the room is clamped inside the window', () => {
     const t = box(356, 12, 44, 44);
     expect(placeFromTrigger(t, 500, 300, VW, VH).left).toBe(8);
