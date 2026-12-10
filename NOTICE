@@ -48,6 +48,9 @@ derived source file names its origin in its header.
                                                      runtime/web/src/glass.ts
                                                      (the lens and the rim's
                                                      light, as SVG and canvas)
+  Liquid Glass UI               MIT                  runtime/web/src/sweep.ts
+  (incl. its port of glimm)                          (the page sweep: its band
+                                                     shader, reveal and timing)
   Inter                         SIL OFL 1.1          runtime/assets/fonts/
                                                      (full text: Inter-OFL.txt)
   JetBrains Mono                SIL OFL 1.1          runtime/assets/fonts/ (full
@@ -78,6 +81,34 @@ the License. Bloom's GlassShaders.kt carries its rounded-rect SDF and its
 refraction, dispersion and highlight shaders verbatim
 (https://github.com/Kyant0/AndroidLiquidGlass, internal/Shaders.kt), under
 its licence header, as functions of one program over Bloom's own field.
+
+----------------------------------------------------------------------------
+ Liquid Glass UI: MIT License
+----------------------------------------------------------------------------
+
+Copyright (c) 2026 Bilal Abdullah Gürşen
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Bloom's sweep.ts ports glass-sweep.ts (https://github.com/bilalgursen/liquid-glass),
+whose band, reveal and timing are themselves a port of glimm (glimm.dev, MIT,
+Noman Ijaz).
 
 ----------------------------------------------------------------------------
  Bootstrap Icons: MIT License
