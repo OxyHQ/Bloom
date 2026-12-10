@@ -213,7 +213,11 @@ const lenses = new Map<string, string>();
 let defs: SVGSVGElement | undefined;
 let sizes: ResizeObserver | undefined;
 const pending = new Set<HTMLElement>();
-let frame = 0;
+let settle: ReturnType<typeof setTimeout> | undefined;
+/** A size settles once it has not changed for this long: an island that grows (a launcher's phrase) is measured once, at its new size. */
+const LENS_SETTLE_MS = 120;
+/** Sizes are taken up to a 4 px step, so islands of near sizes share a filter and an island that changes width makes few. */
+const LENS_STEP = 4;
 
 /**
  * The displacement map of a rounded rect `w` by `h` with corners `r`: each pixel inside the bevel (within `LENS_HEIGHT` of the rim) samples
@@ -319,7 +323,7 @@ function lensFor(w: number, h: number, r: number): string | undefined {
 }
 
 function measure(): void {
-  frame = 0;
+  settle = undefined;
   for (const e of pending) {
     pending.delete(e);
     // A view that left the page is let go; a button in a group bends nothing of its own (the group's island does).
@@ -327,8 +331,9 @@ function measure(): void {
       sizes?.unobserve(e);
       continue;
     }
-    const w = Math.round(e.offsetWidth);
-    const h = Math.round(e.offsetHeight);
+    // Up to the step: the filter's region covers the whole island, its bevel at most a step past the far edge.
+    const w = Math.ceil(e.offsetWidth / LENS_STEP) * LENS_STEP;
+    const h = Math.ceil(e.offsetHeight / LENS_STEP) * LENS_STEP;
     if (w <= 0 || h <= 0 || w > 640 || h > 160) {
       e.style.removeProperty('--bl-lens');
       e.classList.remove('bl-lensed');
@@ -345,7 +350,7 @@ function measure(): void {
 
 /**
  * Gives a glass island its edge lens (a glass button, a group, the bottom bar's capsule): its size is followed by one shared ResizeObserver,
- * and its filter written in the next frame (never inside the observer's callback). Nothing on a browser without the lens or a lite glass.
+ * and its filter written once its size has settled (never inside the observer's callback, never every frame of a resize). Nothing on a browser without the lens or a lite glass.
  */
 export function lens(e: HTMLElement): void {
   const w = win();
@@ -363,7 +368,8 @@ export function lens(e: HTMLElement): void {
   }
   sizes ??= new ResizeObserver((entries) => {
     for (const entry of entries) pending.add(entry.target as HTMLElement);
-    if (!frame) frame = w.requestAnimationFrame(measure);
+    if (settle !== undefined) clearTimeout(settle);
+    settle = setTimeout(measure, LENS_SETTLE_MS);
   });
   sizes.observe(e);
 }
