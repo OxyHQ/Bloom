@@ -770,7 +770,8 @@ let STORY_SLIDER_TRACK = 28.0
 /// The average's mark on the slider: 4 wide.
 let STORY_SLIDER_MARK = 4.0
 
-/// An emoji slider: its question over a track whose emoji the reader drags; let go, it is sent, and the average shows.
+/// An emoji slider: its question over a track whose emoji the reader drags; let go, it is sent, and the average shows. On the
+/// author's own story the emoji stands at the average of what was sent.
 struct StorySliderSticker: View {
   let overlay: StoryOverlay
   let interactive: Bool
@@ -798,14 +799,17 @@ struct StorySliderSticker: View {
 
   var body: some View {
     let shown = storyStickerShown(overlay.sticker.state, live: actions.state?(overlay.id), local: local)
-    let at = shown.value ?? dragged
+    // On the author's own story the emoji stands at the average (Instagram's); a reader's where they left it.
+    let averaged: Double? = own ? shown.average : none
+    let at = shown.value ?? averaged ?? dragged
     let emoji = overlay.sticker.emoji ?? "😍"
     StoryStickerCard(
       content: VStack(alignment: .center, spacing: .sm) {
         if let question = overlay.text, !question.isEmpty { StoryStickerTitle(words: question) }
         ZStack {
           ProgressBar(at, 1.0).tint(.vivid).trackTint(.black.opacity(0.1)).decorative().frame(width: .full)
-          if let average = (own || shown.value != none) ? shown.average : none {
+          // The average's mark beside a reader's emoji, once they slid (the author's emoji is the average).
+          if let average = shown.value != none ? shown.average : none {
             ZStack {}
             .frame(width: STORY_SLIDER_MARK, height: STORY_SLIDER_TRACK)
             .background(.black.opacity(0.55))

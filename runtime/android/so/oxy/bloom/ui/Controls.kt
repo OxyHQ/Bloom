@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -430,12 +431,23 @@ fun TextEditor(
   weight: androidx.compose.ui.text.font.FontWeight? = null,
   // `.description("…")`: the hint under the editor (the DOM's field description, `caption-1-medium` 4 + 1 below it, in the hint colour).
   description: String? = null,
+  // `.foregroundStyle(…)`, `.textAlign(…)`, `.textShadow(…)`: the words typed are drawn as a text with them is (a story's text
+  // tool types into the words it makes); the caret takes the words' ink. `.font(.mono)` and a display step keep their face.
+  foreground: Color? = null,
+  textAlign: TextAlignment? = null,
+  textShadow: TextShadowSpec? = null,
+  // `.frame(width: .fit)`: as wide as its longest line (its caret's width while empty), up to its parent's width.
+  fit: Boolean = false,
+  // `.autocapitalize(.characters)`, `.autocorrect(false)`: the keyboard's capitals and corrections (the platform's own by default).
+  autocapitalize: Autocapitalize? = null,
+  autocorrect: Boolean? = null,
 ) {
   if (!description.isNullOrEmpty()) {
     androidx.compose.foundation.layout.Column(modifier) {
       TextEditor(
         text, label, placeholder, rows, autoResize, disabled, Modifier, useDefaultBackground, invalid, autoFocus, maxLength, caret,
-        onKeyCommand, floatingLabel, focused, font, weight,
+        onKeyCommand, floatingLabel, focused, font, weight, foreground = foreground, textAlign = textAlign, textShadow = textShadow,
+        fit = fit, autocapitalize = autocapitalize, autocorrect = autocorrect,
       )
       Text(
         description, font = fontOfSize(12.0), leading = leadingOf(16.0), weight = Weight.medium,
@@ -448,9 +460,13 @@ fun TextEditor(
   val maxRows = (autoResize ?: rows ?: Int.MAX_VALUE.toLong())
     .coerceIn(minRows.toLong(), Int.MAX_VALUE.toLong()).toInt()
   val enabled = !disabled && LocalFieldControl.current?.disabled != true
-  val style = textStyleOf(font, TextUnit.Unspecified).copy(
-    color = if (enabled) currentForeground else Colors.textTertiary, fontFamily = BloomFonts.sans(),
-  ).let { if (weight != null) it.copy(fontWeight = weight) else it }
+  val density = androidx.compose.ui.platform.LocalDensity.current.density
+  val style = textStyleOf(font, TextUnit.Unspecified).let {
+    it.copy(color = if (enabled) foreground ?: currentForeground else Colors.textTertiary, fontFamily = BloomFonts.of(it))
+  }
+    .let { if (weight != null) it.copy(fontWeight = weight) else it }
+    .let { if (textAlign != null) it.copy(textAlign = textAlign.compose) else it }
+    .let { if (textShadow != null) it.copy(shadow = textShadow.shadow(density)) else it }
   val value = text.get()
   val name = label.ifEmpty { placeholder.orEmpty() }
   val isInvalid = invalid || LocalFieldControl.current?.invalid == true
@@ -502,8 +518,14 @@ fun TextEditor(
     enabled = enabled,
     minLines = minRows,
     maxLines = maxRows,
+    cursorBrush = androidx.compose.ui.graphics.SolidColor(if (foreground != null) style.color else palette.ringFocus),
+    keyboardOptions = if (autocapitalize == null && autocorrect == null) androidx.compose.foundation.text.KeyboardOptions.Default else
+      androidx.compose.foundation.text.KeyboardOptions(
+        capitalization = autocapitalize?.compose() ?: androidx.compose.ui.text.input.KeyboardCapitalization.Unspecified,
+        autoCorrectEnabled = autocorrect,
+      ),
     textStyle = if (floats) style.copy(fontSize = 14.sp, lineHeight = FLOAT_FIELD_LINE) else wholePx(style),
-    modifier = modifier.fillMaxWidth().then(minimum)
+    modifier = modifier.then(if (fit) Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max) else Modifier.fillMaxWidth()).then(minimum)
       .then(if (bare || floats) Modifier else Modifier.clip(RoundedCornerShape(Corner.md)))
       .then(
         when {
@@ -529,7 +551,7 @@ fun TextEditor(
         }
         return@BasicTextField
       }
-      Box(if (bare) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm)) {
+      Box(if (bare) (if (fit) Modifier else Modifier.fillMaxWidth()) else Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm)) {
         if (value.isEmpty() && !placeholder.isNullOrEmpty()) {
           // A composer at rest (`LocalPlaceholderRest`, 1 folded to 0 focused) draws its placeholder centred in the field.
           val rest = LocalPlaceholderRest.current

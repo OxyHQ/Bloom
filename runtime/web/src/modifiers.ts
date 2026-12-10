@@ -399,7 +399,11 @@ export function m$wrap(node: Node, v: Value<boolean> = true): BloomElement {
 
 export function m$foreground(node: Node, v: Value<string>): BloomElement {
   const e = element(node);
-  bindStyle(e, v, (c) => ({ color: color(c) }));
+  // A field's ink is its words' and its caret's (`--bl-tf-text`, which its input reads), not only the shell's.
+  const field = e.classList.contains('bl-tf');
+  bindStyle(e, v, (c) =>
+    field ? { color: color(c), '--bl-tf-text': color(c) } : { color: color(c) },
+  );
   return e;
 }
 export const m$foregroundStyle = m$foreground;
@@ -870,7 +874,11 @@ export function m$leading(node: Node, v: Value<string | number>): BloomElement {
 /** Alignment is logical for start/end so it follows the writing direction. */
 export function m$textAlign(node: Node, v: Value<string>): BloomElement {
   const e = element(node);
-  bindStyle(e, v, (align) => ({ 'text-align': align }));
+  // A text editor lines up the words typed in it (`--bl-tf-align`, which its textarea reads over the form control's own start).
+  const field = e.classList.contains('bl-tf');
+  bindStyle(e, v, (align) =>
+    field ? { 'text-align': align, '--bl-tf-align': align } : { 'text-align': align },
+  );
   return e;
 }
 
@@ -946,7 +954,11 @@ export function m$italic(node: Node): BloomElement {
  */
 export function m$textShadow(node: Node, v: Value<string>): BloomElement {
   const e = element(node);
-  bindStyle(e, v, (shadow) => ({ 'text-shadow': shadow }));
+  // A text editor's words take it (`--bl-tf-shadow`): a form control draws none of its own by default.
+  const field = e.classList.contains('bl-tf');
+  bindStyle(e, v, (shadow) =>
+    field ? { 'text-shadow': shadow, '--bl-tf-shadow': shadow } : { 'text-shadow': shadow },
+  );
   return e;
 }
 

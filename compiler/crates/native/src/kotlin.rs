@@ -10881,7 +10881,8 @@ impl<'a> Emitter<'a> {
         // The node's own modifiers, as its parameters.
         for (name, m) in mods {
             let arg = m.args.first();
-            if node == "Text" && *name == "font" {
+            // A text editor's `.font`s are one style as a text's are (a size and a face: `.font("28").font(.mono)`).
+            if matches!(node, "Text" | "TextEditor") && *name == "font" {
                 if font_at.is_none() {
                     font_at = Some(args.len());
                     args.push(String::new());
@@ -11700,7 +11701,7 @@ impl<'a> Emitter<'a> {
                 ("Video", "poster", Some(a)) => self.url_text(&a.value),
                 // `.textShadow('0 1px 3px rgb(0 0 0 / 0.8)')`: the token is its CSS text-shadow
                 // (`spec.scales.textShadow`), read here into the runtime's points.
-                ("Text", "textShadow", Some(a)) => match &a.value.kind {
+                ("Text" | "TextEditor", "textShadow", Some(a)) => match &a.value.kind {
                     ExprKind::Str { parts, .. }
                         if let [StrPart::Text(css)] = parts.as_slice()
                             && let Some(spec) = text_shadow_spec(css) =>
@@ -11817,6 +11818,18 @@ impl<'a> Emitter<'a> {
         // already in the modifier chain and must remain visible, including transparent glass.
         if node == "TextEditor" && chain.mods.iter().any(|(name, _)| *name == "background") {
             args.push("useDefaultBackground = false".to_string());
+        }
+        // `.frame(width: .fit)`: the editor as wide as its words (a story's words on their plate), not its parent's width.
+        if node == "TextEditor"
+            && chain.mods.iter().any(|(name, m)| {
+                *name == "frame"
+                    && m.args.iter().any(|a| {
+                        a.label.as_ref().is_some_and(|l| l.name == "width")
+                            && matches!(&a.value.kind, ExprKind::ImplicitMember(m) if m.name == "fit")
+                    })
+            })
+        {
+            args.push("fit = true".to_string());
         }
         if let Some(m) = modifier {
             args.push(format!("modifier = {m}"));

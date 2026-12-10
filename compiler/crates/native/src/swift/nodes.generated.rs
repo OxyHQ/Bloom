@@ -431,7 +431,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("TaskList", &[]),
     ("TenancyTimeline", &["density"]),
     ("Text", &["lines", "noWrap", "truncation", "selectable", "textStyle", "link", "textAlign", "italic", "underline", "strikethrough", "textCase", "monospacedDigit", "wordBreak", "textShadow", "contentTransition"]),
-    ("TextEditor", &["placeholder", "floatingLabel", "description", "size", "disabled", "invalid", "required", "rows", "autoResize", "resize", "maxLength", "showCount", "keyboard", "inputMode", "inputRef", "onSelectionChange", "autocapitalize", "autocorrect", "autoFocus", "focused", "caret", "onKeyCommand"]),
+    ("TextEditor", &["placeholder", "floatingLabel", "description", "size", "disabled", "invalid", "required", "rows", "autoResize", "resize", "maxLength", "showCount", "keyboard", "inputMode", "inputRef", "onSelectionChange", "autocapitalize", "autocorrect", "autoFocus", "focused", "caret", "onKeyCommand", "textAlign", "textShadow"]),
     ("TextField", &["placeholder", "size", "disabled", "invalid", "floatingLabel", "revealable", "icon", "prefix", "suffix", "keyboard", "inputMode", "inputRef", "onSelectionChange", "autocapitalize", "autocorrect", "contentType", "textContentType", "submitLabel", "onSubmit", "autoFocus", "maxLength", "trailingIcon", "completion", "focused", "caret", "onKeyCommand", "multiline", "editable", "shape"]),
     ("ThemeToggle", &["style", "collapsed"]),
     ("TimeField", &["bounds", "step", "hourFormat", "size", "placeholder", "disabled"]),

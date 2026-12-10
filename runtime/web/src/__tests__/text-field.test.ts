@@ -13,6 +13,7 @@ import {
   m$autocorrect,
   m$contentType,
   m$disabled,
+  m$foreground,
   m$editable,
   m$floatingLabel,
   m$focused,
@@ -31,6 +32,8 @@ import {
   m$size,
   m$submitLabel,
   m$testID,
+  m$textAlign,
+  m$textShadow,
 } from '../index';
 import { $signal } from '../reactive';
 import { $provide, environmentValues } from '../environment';
@@ -440,4 +443,20 @@ it('cancels a floating search once and keeps the grouped field free of extra con
   const grouped = $provide([[environmentValues.inputPlate, 'group']], () => Search(query));
   expect(grouped.querySelector('.bl-search-cancel')).toBeNull();
   expect(grouped.querySelector('.bl-search-input-plate')).toBeNull();
+});
+
+// A story's text tool types into the words it makes: the editor's ink, alignment and shadow reach the textarea, which as a form
+// control would draw its own start, no shadow and the field's ink.
+test("a text editor's .foregroundStyle, .textAlign and .textShadow reach the words typed in it", () => {
+  const editor = placed(
+    m$textShadow(
+      m$textAlign(m$foreground(TextEditor(text()), 'white'), 'center'),
+      '0 1px 2px rgb(0 0 0 / 0.8)',
+    ),
+  );
+  expect(editor.style.getPropertyValue('--bl-tf-align')).toBe('center');
+  expect(editor.style.getPropertyValue('--bl-tf-text')).not.toBe('');
+  expect(editor.style.getPropertyValue('--bl-tf-shadow')).toBe('0 1px 2px rgb(0 0 0 / 0.8)');
+  expect(STYLESHEET).toContain('text-align:var(--bl-tf-align, start)');
+  expect(STYLESHEET).toContain('text-shadow:var(--bl-tf-shadow, none)');
 });

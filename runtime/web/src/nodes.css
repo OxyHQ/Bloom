@@ -1128,6 +1128,10 @@
   padding: 0 var(--bl-tf-inset);
   overflow: auto;
   font: inherit;
+  /* The words typed are drawn as a text is: the face `.font(.mono)` names, `.textAlign` and `.textShadow` (modifiers.ts). */
+  font-family: var(--bl-text-face, inherit);
+  text-align: var(--bl-tf-align, start);
+  text-shadow: var(--bl-tf-shadow, none);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

@@ -522,7 +522,7 @@ private fun SubmitLabel.compose(): ImeAction = when (this) {
   SubmitLabel.send -> ImeAction.Send
 }
 
-private fun Autocapitalize.compose(): KeyboardCapitalization = when (this) {
+internal fun Autocapitalize.compose(): KeyboardCapitalization = when (this) {
   Autocapitalize.none -> KeyboardCapitalization.None
   Autocapitalize.sentences -> KeyboardCapitalization.Sentences
   Autocapitalize.words -> KeyboardCapitalization.Words
