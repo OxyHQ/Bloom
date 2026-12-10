@@ -22,7 +22,8 @@
 //      page. "page" is the origin's own page and its status is the page's (a 404, a 410, a 503); "app" is a route of the
 //      app the origin has no page for, its status the routes'. Its head goes before `</head>` and takes the place of the
 //      build's description, robots, Open Graph, Twitter, canonical and structured data; its `<title>` replaces the build's,
-//      which it keeps as `data-bloom-static-title`. Its `Cache-Control`, `X-Robots-Tag` and `Retry-After` are the page's.
+//      which it keeps as `data-bloom-static-title`. Its `X-Robots-Tag` and `Retry-After` are the page's; the page itself is
+//      `no-cache` (`no-store` when the origin says so), its shared lifetime the edge's copy of the parts (below).
 //    - a redirect or a 304: relayed, a `Location` on the origin's host moved to the request's (a `beta.` host stays there);
 //    - HTML (an origin that does not speak this yet) or an API's JSON to a browser: the page with the routes' status;
 //    - the origin down, slow (5 s) or failing: the page, 503, `Retry-After: 30`, `noindex`, never cached;
@@ -105,7 +106,11 @@ function createWorker(config) {
     const { parts, headers } = found;
     const own = parts.document === 'page';
     const code = own ? found.status : status;
-    const served = { 'cache-control': 'no-cache', ...headers };
+    // The merged page names this release's chunks, which the next deploy removes: a browser revalidates it every time
+    // (`no-cache`), as it does the build's own page, and an origin's `no-store` stays. The origin's shared lifetime
+    // (`s-maxage`, `stale-while-revalidate`) is the edge's, kept on the document's parts (`documentOf`), never on the page.
+    const control = (headers['cache-control'] ?? '').toLowerCase();
+    const served = { ...headers, 'cache-control': /no-store/.test(control) ? 'no-store' : 'no-cache' };
     if (!own && code === 404) served['x-robots-tag'] = 'noindex';
     return htmlPage(merge(shell, parts), code, served, found.vary);
   }

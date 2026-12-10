@@ -143,7 +143,8 @@ test("a page is the build's page with the origin's head, body and noscript in it
     html,
     /<body><div id="mention-prerender">Hello<\/div><noscript>Hello world<\/noscript><div id="root">/,
   );
-  assert.equal(response.headers.get('cache-control'), 'public, max-age=60, s-maxage=300');
+  // The page names this release's chunks: the browser revalidates it; the origin's lifetime is the edge's.
+  assert.equal(response.headers.get('cache-control'), 'no-cache');
   assert.equal(response.headers.get('vary'), 'Accept-Encoding, Accept');
   assert.equal(response.headers.get('content-type'), 'text/html; charset=utf-8');
   assert.equal(response.headers.get('content-security-policy'), null);
