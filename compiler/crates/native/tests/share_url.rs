@@ -49,7 +49,7 @@ fn with_no_chooser_the_link_is_copied_and_nothing_throws() {
     assert!(share.contains("runCatching { context.startActivity(chooser) }"));
     assert!(share.contains("onFailure = { copy(context, input.copyText) }"));
     assert!(share.contains("ClipData.newPlainText(null, text)"));
-    assert!(share.contains("onSuccess = { ShareOutcome.Copied }, onFailure = { ShareOutcome.Failed }"));
+    assert!(share.contains("onSuccess = { ShareResult.Copied }, onFailure = { ShareResult.Failed }"));
     // The outcomes are Bloom's `ShareOutcome` strings.
     for (case, value) in
         [("Shared", "shared"), ("Copied", "copied"), ("Dismissed", "dismissed"), ("Failed", "failed")]
@@ -64,7 +64,7 @@ fn use_share_shares_from_its_activity_and_keeps_the_outcome() {
     assert!(share.contains("fun useShare(): BloomShare"));
     assert!(share.contains("androidx.compose.ui.platform.LocalContext.current"));
     assert!(share.contains(
-        "fun shareUrl(input: ShareUrlInput): ShareOutcome = shareUrl(input, context).also { last.value = it }"
+        "fun shareUrl(input: ShareUrlInput): ShareResult = shareUrl(input, context).also { last.value = it }"
     ));
-    assert!(share.contains("val copied: Boolean get() = last.value == ShareOutcome.Copied"));
+    assert!(share.contains("val copied: Boolean get() = last.value == ShareResult.Copied"));
 }

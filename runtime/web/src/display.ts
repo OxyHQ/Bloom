@@ -8,8 +8,8 @@ import { bind, bindClass, type Child, doc, el, insert, variant } from './core';
 import { pinFrame } from './card-frame';
 import { AVATAR_SIZES } from './agent-avatar';
 import { RiCloseLine, RiVerifiedBadgeFill } from './glyphs.generated';
-import { Icon, type BloomElement } from './nodes';
-import { color } from './modifiers';
+import { Button, Icon, type BloomElement } from './nodes';
+import { color, m$shape, m$size, m$style, m$tint } from './modifiers';
 import { $v, type Value, callback } from './reactive';
 import { applyShapeMask, SHAPE_VIEW_BOX, shapeOutline } from './shapes';
 import * as tokens from './tokens.generated';
@@ -120,71 +120,63 @@ export function Badge(content?: Value<unknown>): BloomElement {
 // ---- Chip -----------------------------------------------------------------------------------------
 
 /**
- * `Chip("Swift")`, `Chip(Text("Swift")).toggle($on)`: a pill with a label and glyphs. `.toggle` makes it a
- * filter chip (on or off through its binding), `.selected` draws it chosen with its state elsewhere,
- * `.onClose` adds a remove button.
+ * `Chip("Swift")`, `Chip(Text("Swift")).toggle($on)`: Bloom's Button as a chip (ADR 0015), a compact pill, `.subtle` unless it says; chosen
+ * (`.selected`, or on through `.toggle`'s binding) it is the solid pill of its tint. `.onClose` adds a second Button, a compact circle that
+ * removes it. The chip draws nothing of its own: its sizes, palettes and states are the Button's.
  */
 export function Chip(...children: Child[]): BloomElement {
-  // A filled pill (subtle, the default, or solid) paints through Bloom's material, as the kit's `SurfacePaint composite`; a clear one has none.
-  const e: BloomElement = el('div', 'bl-chip bl-material');
-  const label = el('span', 'bl-chip-label');
-  insert(label, children);
-  e.appendChild(label);
-  const setVariant = variant(e, 'bl-chip-', 'subtle');
-  const setStyle = (v: Value<string | null | undefined>) => {
-    setVariant(v);
-    bind(v, (style) =>
-      e.classList.toggle('bl-material', style == null || style === 'subtle' || style === 'solid'),
-    );
-  };
-  const setSize = variant(e, 'bl-chip-', 'md');
+  const e: BloomElement = el('span', 'bl-chip');
+  const main = Button(...children);
+  m$shape(m$size(main, 'compact'), 'pill');
+  e.appendChild(main);
+  let style = 'subtle';
   let on = false;
   let toggle: readonly [Value<boolean>, (on: boolean) => unknown] | null = null;
-  const mark = () => {
+  const paint = () => {
+    m$style(main, on ? 'solid' : style);
     e.classList.toggle('bl-chip-on', on);
-    if (toggle) e.setAttribute('aria-checked', on ? 'true' : 'false');
-    else if (on) e.setAttribute('aria-selected', 'true');
-    else e.removeAttribute('aria-selected');
+    if (toggle) main.setAttribute('aria-checked', on ? 'true' : 'false');
+    else if (on) main.setAttribute('aria-pressed', 'true');
+    else main.removeAttribute('aria-pressed');
   };
+  paint();
+  // The kit's rungs are the Button's: xs to xl a compact chip, 2xl a regular one.
+  const sizeOf = (size: string | null | undefined) => (size === '2xl' ? 'regular' : 'compact');
   return own(e, {
-    style: setStyle,
-    tint: (v: Value<string>) => {
-      e.classList.add('bl-chip-tinted');
-      variant(e, 'bl-tone-', 'accent')(v);
-    },
-    size: setSize,
+    style: (v: Value<string | null | undefined>) =>
+      bind(v, (value) => {
+        // `inverted` (a hairline at rest, the reading pair turned over once on) is an outlined Button.
+        style = value == null ? 'subtle' : value === 'inverted' ? 'outline' : value;
+        paint();
+      }),
+    tint: (v: Value<string>) => m$tint(main, v),
+    size: (v: Value<string | null | undefined>) => bind(v, (value) => m$size(main, sizeOf(value))),
     // A chip's own hue is a host's palette; the DOM's tones are the page's.
     hue: () => {},
     selected: (v: Value<boolean> = true) =>
       bind(v, (s) => {
         on = !!s;
-        mark();
+        paint();
       }),
     toggle: (binding: readonly [Value<boolean>, (on: boolean) => unknown]) => {
       toggle = binding;
-      e.setAttribute('role', 'checkbox');
-      e.tabIndex = 0;
+      main.setAttribute('role', 'checkbox');
       bind(binding[0], (v) => {
         on = !!v;
-        mark();
+        paint();
       });
-      const flip = () => {
-        if (e.getAttribute('aria-disabled') !== 'true') void binding[1](!on);
-      };
-      e.addEventListener('click', flip);
-      e.addEventListener('keydown', (event) => {
-        if (event.key === ' ' || event.key === 'Enter') {
-          event.preventDefault();
-          flip();
-        }
+      main.addEventListener('click', () => {
+        if (!(main as HTMLButtonElement).disabled) void binding[1](!on);
       });
     },
     onClose: (given: () => unknown) => {
       const action = callback(given) ?? (() => undefined);
-      const close = el('button', 'bl-chip-close');
-      close.type = 'button';
+      const close = m$shape(
+        m$size(m$style(Button(glyph(RiCloseLine, 'xs')), 'plain'), 'compact'),
+        'circle',
+      );
+      close.classList.add('bl-chip-close', 'bl-button-icon-only');
       close.setAttribute('aria-label', 'Remove');
-      close.appendChild(glyph(RiCloseLine, 'xs'));
       close.addEventListener('click', (event) => {
         event.stopPropagation();
         void action();
@@ -193,8 +185,8 @@ export function Chip(...children: Child[]): BloomElement {
     },
     disabled: (v: Value<boolean> = true) =>
       bind(v, (d) => {
-        e.classList.toggle('bl-disabled', !!d);
-        e.setAttribute('aria-disabled', d ? 'true' : 'false');
+        for (const b of e.querySelectorAll<HTMLButtonElement>(':scope > .bl-button'))
+          b.disabled = !!d;
       }),
   });
 }
@@ -1354,8 +1346,10 @@ function visibleChipCount(
 export function CappedChipRow(...chips: Child[]): BloomElement {
   const e: BloomElement = el('div', 'bl-capped');
   e.setAttribute('role', 'group');
-  const more = el('button', 'bl-chip bl-chip-md bl-chip-subtle bl-capped-more');
-  more.type = 'button';
+  // The "+N" pill is a compact subtle Button, as the chips are.
+  const moreText = el('span', 'bl-text');
+  const more = m$shape(m$size(m$style(Button(moreText), 'subtle'), 'compact'), 'pill');
+  more.classList.add('bl-capped-more');
   more.hidden = true;
   e.appendChild(more);
   insert(e, chips, more);
@@ -1380,7 +1374,7 @@ export function CappedChipRow(...chips: Child[]): BloomElement {
     more.hidden = true;
     if (expanded || items.length === 0 || available <= 0) return;
     const gap = Number.parseFloat(getComputedStyle(e).columnGap) || 8;
-    more.textContent = `+${items.length}`;
+    moreText.textContent = `+${items.length}`;
     more.hidden = false;
     const moreWidth = more.getBoundingClientRect().width;
     const widths = items.map((item) => item.getBoundingClientRect().width);
@@ -1390,7 +1384,7 @@ export function CappedChipRow(...chips: Child[]): BloomElement {
       item.hidden = i >= visible;
     });
     more.hidden = hidden <= 0;
-    more.textContent = `+${hidden}`;
+    moreText.textContent = `+${hidden}`;
     more.setAttribute('aria-label', `Show ${hidden} more`);
   };
   const schedule = () => {

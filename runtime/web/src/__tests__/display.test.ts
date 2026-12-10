@@ -95,7 +95,7 @@ describe('Badge', () => {
 });
 
 describe('Chip', () => {
-  it('draws its label, a close button that runs its action, and a toggle through its binding', async () => {
+  it('is Bloom’s Button, a compact pill, solid once on; its close is a second Button; a toggle through its binding', async () => {
     const [on, setOn] = $signal(false);
     const closed = jest.fn();
     const host = document.createElement('div');
@@ -105,17 +105,22 @@ describe('Chip', () => {
       host,
     );
     const chip = host.querySelector('.bl-chip') as HTMLElement;
-    expect(chip.getAttribute('role')).toBe('checkbox');
-    expect(chip.getAttribute('aria-checked')).toBe('false');
-    chip.click();
+    const button = chip.querySelector(':scope > .bl-button') as HTMLButtonElement;
+    expect(button.classList.contains('bl-button-compact')).toBe(true);
+    expect(button.classList.contains('bl-shape-pill')).toBe(true);
+    expect(button.classList.contains('bl-button-subtle')).toBe(true);
+    expect(button.getAttribute('role')).toBe('checkbox');
+    expect(button.getAttribute('aria-checked')).toBe('false');
+    button.click();
     await Promise.resolve();
     expect(on()).toBe(true);
-    expect(chip.getAttribute('aria-checked')).toBe('true');
-    expect(chip.classList.contains('bl-chip-on')).toBe(true);
-    (host.querySelector('.bl-chip-close') as HTMLElement).click();
+    expect(button.getAttribute('aria-checked')).toBe('true');
+    expect(button.classList.contains('bl-button-solid')).toBe(true);
+    const close = host.querySelector('.bl-chip-close') as HTMLElement;
+    expect(close.classList.contains('bl-button')).toBe(true);
+    close.click();
     expect(closed).toHaveBeenCalledTimes(1);
     expect(on()).toBe(true);
-    expect(host.innerHTML).toMatchSnapshot();
     dispose();
     host.remove();
   });
