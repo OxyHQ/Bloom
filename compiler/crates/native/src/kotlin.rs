@@ -743,9 +743,10 @@ const NODES: &[&str] = &[
     "Shape",
     "Toggle",
     "Checkbox",
-    // A value chosen along a track (`Slider.kt`), and a settings row's value field (`Settings.kt`).
+    // A value chosen along a track (`Slider.kt`), a settings row's value field (`Settings.kt`) and a choice's radio mark (`Checkbox.kt`).
     "Slider",
     "SettingsValue",
+    "RadioIndicator",
     "TextField",
     "Search",
     "SecureField",
@@ -912,7 +913,7 @@ fn node_owns(node: &str, name: &str) -> bool {
         ("GroupedSection" | "GroupedSectionItem" | "Section", "title")
             // A form control's disabled state is its own paint (the quiet text, no dimming), and a
             // field hands it to its control; a menu row's is its own (no press, the quiet text).
-            | ("TextField" | "SecureField" | "TextEditor" | "Search" | "InputOtp" | "DatePicker" | "TimeField" | "SettingsSelect" | "Field" | "Label" | "Item" | "Submenu" | "Checkbox" | "Slider", "disabled")
+            | ("TextField" | "SecureField" | "TextEditor" | "Search" | "InputOtp" | "DatePicker" | "TimeField" | "SettingsSelect" | "Field" | "Label" | "Item" | "Submenu" | "Checkbox" | "Slider" | "RadioIndicator", "disabled")
             // A list row dims itself and takes no press.
             | ("Row", "disabled" | "subtitle")
             | ("GroupedSectionItem", "disabled")

@@ -856,6 +856,32 @@ export function SettingsValue(text: Value<string | null | undefined>): BloomElem
   });
 }
 
+/** `.size`'s side of a radio mark (the kit's `size`: 16 for `md`, 14 for `sm`). */
+const RADIO_SIDES: Record<string, number> = { xs: 14, sm: 14, md: 16, lg: 20, xl: 20 };
+
+/**
+ * `RadioIndicator(selected)` (the kit's `radio-indicator`): the round mark of one choice among several, a picture inside the control
+ * that chooses it (no role, no press of its own). Selecting it cross-fades the surface to the accent's gradient and grows its dot
+ * (`radio-indicator.css`).
+ */
+export function RadioIndicator(selected: Value<boolean>): BloomElement {
+  const e: BloomElement = el('span', 'bl-radio');
+  e.setAttribute('aria-hidden', 'true');
+  e.append(
+    el('span', 'bl-radio-surface bl-material'),
+    el('span', 'bl-radio-marked'),
+    el('span', 'bl-radio-dot'),
+  );
+  bind(selected, (on) => e.toggleAttribute('data-selected', !!on));
+  return own(e, {
+    size: (v: Value<string>) =>
+      bind(v, (rung) =>
+        e.style.setProperty('--bl-radio-size', `${RADIO_SIDES[rung ?? 'md'] ?? 16}px`),
+      ),
+    disabled: (v: Value<boolean> = true) => bind(v, (d) => e.toggleAttribute('data-disabled', !!d)),
+  });
+}
+
 /** An admonition (`admonition/Admonition.tsx`): its type's glyph, tint and edge, then its text. */
 export function Admonition(...children: Child[]): BloomElement {
   const e: BloomElement = el('div', 'bl-admonition bl-material');

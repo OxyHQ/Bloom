@@ -333,6 +333,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("Questionnaire", &["step", "answers"]),
     ("RadarChartCard", &["style", "legend", "activeIndex", "range"]),
     ("RadioGroup", &["style", "size", "tint", "disabled"]),
+    ("RadioIndicator", &["size", "disabled"]),
     ("Rail", &["selection", "topToolbar", "bottomToolbar", "width", "testID", "id"]),
     ("RailItem", &["id", "activeIcon"]),
     ("RangeCalendar", &["bounds", "unavailable", "weekStart", "locale", "initialMonth", "months", "labels"]),

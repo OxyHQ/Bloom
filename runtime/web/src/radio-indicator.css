@@ -1,0 +1,66 @@
+/* `RadioIndicator` (`nodes.ts`, the kit's `radio-indicator/RadioIndicator.tsx`): three layers in one grid cell, the surface on the
+   material in a border hairline with its soft shadow, the accent's gradient with its inset edge and top highlight, and the dot. Select and
+   deselect cross-fade the two surfaces over 200 ms (a gradient cannot transition) and the dot scales and fades with them. */
+.bl-radio {
+  box-sizing: border-box;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--bl-radio-size, 16px);
+  height: var(--bl-radio-size, 16px);
+  border-radius: 9999px;
+}
+.bl-radio-surface,
+.bl-radio-marked,
+.bl-radio-dot {
+  grid-area: 1 / 1;
+  border-radius: inherit;
+  transition:
+    opacity 200ms ease,
+    transform 200ms ease;
+}
+.bl-radio-surface,
+.bl-radio-marked {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+}
+.bl-radio-surface {
+  border: calc(var(--bl-radio-size, 16px) / 16) solid var(--bl-rd-border);
+  box-shadow: var(--bl-rd-shadow);
+  --bl-fill: var(--bl-rd-surface);
+}
+.bl-radio[data-disabled] .bl-radio-surface {
+  background: var(--bl-rd-flat);
+}
+.bl-radio[data-disabled] .bl-radio-surface::before,
+.bl-radio[data-disabled] .bl-radio-surface::after {
+  display: none;
+}
+.bl-radio-marked {
+  background-image: var(--bl-rd-marked);
+  box-shadow:
+    inset 0 0 0 calc(var(--bl-radio-size, 16px) / 16) var(--bl-rd-edge),
+    inset 0 calc(var(--bl-radio-size, 16px) / 8) 0 0 rgba(255, 255, 255, 0.25);
+  opacity: 0;
+}
+.bl-radio-dot {
+  width: calc(var(--bl-radio-size, 16px) * 0.375);
+  height: calc(var(--bl-radio-size, 16px) * 0.375);
+  background: var(--bl-rd-mark);
+  opacity: 0;
+  transform: scale(0.5);
+}
+.bl-radio[data-selected] .bl-radio-surface {
+  opacity: 0;
+}
+.bl-radio[data-selected] .bl-radio-marked,
+.bl-radio[data-selected] .bl-radio-dot {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-radio * {
+    transition: none !important;
+  }
+}

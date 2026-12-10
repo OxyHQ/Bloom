@@ -4,4 +4,4 @@ bump: minor
 section: Added
 ---
 
-- BloomUI's `RadioIndicator(selected:)` (`import SettingsDialog`, the kit's `radio-indicator`): the 16 round mark of one choice among several, the card's fill in a border hairline, or the accent's with a 6 dot in its ink while selected, for the control that chooses it (a settings row's small subtle button). Pure flow, the same on every platform.
+- `RadioIndicator(selected)` (`@oxy.so/bloom-language/settings`, the kit's `radio-indicator`), drawn on the DOM and on Android: the round mark of one choice among several, 16 across (`.size`: 14 for `sm`, 20 for `lg`), the surface on the material in a border hairline with the button shadow, or the accent's gradient (500 to 600) with its inset edge, its white top highlight and a dot in the preset's readable ink; select and deselect cross-fade the two in 200 ms and the dot grows and fades with them. A picture inside the control that chooses it. It replaces BloomUI's pure-Bloom `RadioIndicator(selected:)` of the same release, which drew a flat disc.

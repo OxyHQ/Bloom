@@ -587,6 +587,28 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
       };
     }),
   );
+  // A radio mark (`radio-indicator/RadioIndicator.tsx`): the checkbox's recipe, round: the surface on the material in the border hairline
+  // with the button shadow, the accent's gradient (500 to 600) with its inset accent edge, the dot in the preset's readable ink; and its
+  // rules (`radio-indicator.css`), only on a page that draws one.
+  needs(
+    ['bl-radio'],
+    [
+      moded(atDepth(0), (mode) => {
+        const theme = options.theme(mode);
+        const { accent } = resolveButtonRamps(theme);
+        return {
+          '--bl-rd-surface': translucentTint(theme.colors.card),
+          '--bl-rd-flat': theme.colors.card,
+          '--bl-rd-border': theme.colors.border,
+          '--bl-rd-shadow': BUTTON_SHADOW[mode],
+          '--bl-rd-marked': `linear-gradient(180deg, ${accent[500]} 0%, ${accent[600]} 100%)`,
+          '--bl-rd-edge': accent[500]!,
+          '--bl-rd-mark': theme.colors.primaryForeground,
+        };
+      }),
+      options.asset?.('radio-indicator.css') ?? '',
+    ].join('\n'),
+  );
   // A settings row's value (`SettingsValueField`): the field on the popover's fill, its text the foreground's (muted: the muted one); 202
   // wide, 180 in the narrow layout (`valueCompact`).
   needs(

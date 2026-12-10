@@ -133,6 +133,7 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [sidebarMode](#sidebarmode) | `SidebarMode` | `@oxy.so/bloom-language` |
 | [settingsSection](#settingssection) | `SettingsSection` | `@oxy.so/bloom-language/settings` |
 | [settingsValue](#settingsvalue) | `SettingsValue` | `@oxy.so/bloom-language/settings` |
+| [radioIndicator](#radioindicator) | `RadioIndicator` | `@oxy.so/bloom-language/settings` |
 | [settingsSelect](#settingsselect) | `SettingsSelect` | `@oxy.so/bloom-language/settings` |
 | [settingsTextField](#settingstextfield) | `SettingsTextField` | `@oxy.so/bloom-language/settings` |
 | [settingsDateField](#settingsdatefield) | `SettingsDateField` | `@oxy.so/bloom-language/settings` |
@@ -2646,6 +2647,23 @@ Modifiers:
 
 - [`.icon()`](bloom-language-modifiers.mdx#icon) `(value: IconComponent)`
 - [`.muted()`](bloom-language-modifiers.mdx#muted) `(value?: boolean)`: In the secondary ink (a truncated device id).
+
+And every universal modifier.
+
+### `radioIndicator`
+
+- `RadioIndicator(selected: boolean)`: The round mark of one choice among several (Bloom's `RadioIndicator`), drawn inside the control that chooses it: the surface in a border hairline, or the accent's gradient with its inset edge, its top highlight and a dot in the accent's ink while selected, cross-fading in 200 ms. A picture only: the control around it is pressed and named.
+
+Imported from `@oxy.so/bloom-language/settings`.
+
+Token sets:
+
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
+
+Modifiers:
+
+- [`.size()`](bloom-language-modifiers.mdx#size) `(value: ControlSizeToken)`: 16 across (`md`), 14 (`sm`, `xs`), 20 (`lg`, `xl`).
+- [`.disabled()`](bloom-language-modifiers.mdx#disabled) `(value?: boolean)`: Flat, its surface without the material.
 
 And every universal modifier.
 

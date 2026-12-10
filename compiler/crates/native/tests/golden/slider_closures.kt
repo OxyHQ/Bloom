@@ -18,6 +18,7 @@ fun HalfLife(modifier: Modifier = Modifier) {
     committed = value
 }, valueFormat = { v -> "${jsNumber((v.rounded()).toDouble())} h" }, tint = Tone.success, fillTint = Colors.primary, disabled = committed > 48.0)
     SettingsValue((if (committed == 0.0) "Not set" else "${jsNumber((committed).toDouble())}"), muted = committed == 0.0, icon = Icons.user)
+    RadioIndicator(committed > 24.0, size = ControlSize.sm, disabled = committed == 0.0)
   }
 }
 

@@ -3949,6 +3949,11 @@
       "constructors": ["SettingsValue"],
       "modifiers": ["icon", "muted"]
     },
+    "radioIndicator": {
+      "constructors": ["RadioIndicator"],
+      "modifiers": ["size", "disabled"],
+      "size": "controlSize"
+    },
     "settingsSelect": {
       "constructors": ["SettingsSelect"],
       "modifiers": ["compact", "size", "disabled", "width", "menuStyle"],
@@ -5810,6 +5815,7 @@
     "SidebarMode": ["string", "icon"],
     "SettingsSection": ["value", "...children"],
     "SettingsValue": ["string"],
+    "RadioIndicator": ["boolean"],
     "SettingsSelect": ["string", "binding", "value"],
     "SettingsTextField": ["string", "binding"],
     "SettingsDateField": ["string", "binding"],

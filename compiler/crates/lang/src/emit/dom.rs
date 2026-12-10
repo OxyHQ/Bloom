@@ -167,9 +167,10 @@ pub(crate) const NODES: &[&str] = &[
     "CommandItem",
     // The full-screen media viewer `.fullScreenCover` presents (`gallery.ts`).
     "Gallery",
-    // A value chosen along a track (`slider.ts`), and a settings row's value field (`nodes.ts`).
+    // A value chosen along a track (`slider.ts`), a settings row's value field and a choice's radio mark (`nodes.ts`).
     "Slider",
     "SettingsValue",
+    "RadioIndicator",
     // A segmented control and its options (`segmented.ts`).
     "Segmented",
     "Option",

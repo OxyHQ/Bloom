@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +27,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.PathParser
@@ -163,6 +165,61 @@ private fun CheckboxBox(box: androidx.compose.ui.unit.Dp, marked: Boolean, indet
         }
       } else if (!disabled) {
         drawRect(surface)
+      }
+    }
+  }
+}
+
+/**
+ * `RadioIndicator(selected)`: the round mark of one choice among several (Bloom's `radio-indicator/RadioIndicator.tsx`), a picture inside
+ * the control that chooses it. 16 across (`md`; 14 for `sm`, 20 for `lg`): unselected the card's fill in a border hairline, selected the
+ * tone's gradient (500 to 600) with its inset edge and a white 25% line along the top, a dot of 37.5% in the accent's ink. Select and
+ * deselect cross-fade the two surfaces over 200 ms on CSS's `ease`, and the dot scales and fades with them.
+ */
+@Composable
+fun RadioIndicator(
+  selected: Boolean,
+  size: ControlSize = ControlSize.md,
+  disabled: Boolean = false,
+  modifier: Modifier = Modifier,
+) {
+  val side = when (size) {
+    ControlSize.xs, ControlSize.sm -> 14.dp
+    ControlSize.md -> 16.dp
+    ControlSize.lg, ControlSize.xl -> 20.dp
+  }
+  val progress by androidx.compose.animation.core.animateFloatAsState(
+    if (selected) 1f else 0f,
+    androidx.compose.animation.core.tween(200, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)),
+    label = "radio",
+  )
+  val accent = Tone.accent.color
+  val surface = Colors.card
+  val border = Colors.border
+  val ink = Colors.onPrimary
+  Box(modifier.size(side).clearAndSetSemantics {}) {
+    Canvas(Modifier.size(side)) {
+      val box = this.size
+      val unit = box.width / 16f
+      val radius = box.width / 2f
+      // The surface and its hairline, fading out as the accent fades in.
+      if (progress < 1f) {
+        drawCircle(surface.copy(alpha = surface.alpha * (1f - progress)), radius)
+        drawCircle(border.copy(alpha = border.alpha * (1f - progress)), radius - unit / 2f, style = Stroke(width = unit))
+      }
+      if (progress > 0f) {
+        drawCircle(
+          Brush.verticalGradient(listOf(accent, lerp(accent, Color.Black, 0.12f))),
+          radius,
+          alpha = progress,
+        )
+        drawCircle(accent, radius - unit / 2f, style = Stroke(width = unit), alpha = progress)
+        // The top highlight: a white 25% band two units deep, inside the circle.
+        clipPath(Path().apply { addOval(androidx.compose.ui.geometry.Rect(0f, 0f, box.width, box.height)) }) {
+          drawRect(Color.White.copy(alpha = 0.25f * progress), size = Size(box.width, 2f * unit))
+        }
+        val dot = box.width * 0.375f / 2f * (0.5f + 0.5f * progress)
+        drawCircle(ink, dot, alpha = progress)
       }
     }
   }

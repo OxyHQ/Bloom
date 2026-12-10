@@ -114,6 +114,7 @@ export {
   Icon,
   LinkButton,
   Loading,
+  RadioIndicator,
   RawText,
   ScrollView,
   SettingsSection,
