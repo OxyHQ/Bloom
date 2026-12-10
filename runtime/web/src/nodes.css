@@ -190,107 +190,90 @@
   background-color: var(--bl-fill);
 }
 /* Glass (ADR 0014, `glass.ts`, `docs/glass-material.md`): Bloom's one glass, every glass thing drawn by it (a glass button, a group's island,
-   the bottom bar's capsule, `.glass()`, `.blur()`, a menu, a popover, a sheet, a dialog, a search's plate). One backdrop an island:
-   - `::before`, the body: what is behind it frosted (`--glass-filter`: blur, then vibrancy) and, on Chromium, bent at its rim (`--bl-lens`),
-     under the glass's tint (`--glass-tint`, the surface's fill);
-   - `::after`, the rim: a thin specular line that follows the shape, lit from the top left and fading round it (Kyant's highlight, Apple's
-     rim), added light with no backdrop of its own;
-   - the island: a soft shadow outside it (Kyant's: 24 blur, 4 down, 10 %), nothing inside.
+   the bottom bar's capsule, `.glass()`, `.blur()`, a menu, a popover, a sheet, a dialog, a search's plate). Clear glass that bends what is
+   behind it, as the references draw it (Kyant's AndroidLiquidGlass, Liquid Glass UI, Apple's Liquid Glass). One backdrop an island:
+   - The island itself is the body: its own `backdrop-filter` and its tint. Where it bends (`data-bl-lens`, Chromium): what is behind it
+     made vivid and barely blurred (`--glass-lens-filter`), then bent at its rim by its lens (`--bl-lens`, Kyant's lens with a little
+     dispersion, `glass.ts`), under a light tint (`--glass-clear` of the surface's fill). Elsewhere (Safari, Firefox, a panel, a modest
+     device): what is behind it frosted (`--glass-filter`) under the surface's fill. The filter is on the island, not on a layer inside it:
+     Chromium reads a backdrop only up to the nearest stacking context, and the island is one (`isolation`), so a layer inside it read
+     nothing (the glass before this one never frosted there).
+   - `::after`, the rim: Kyant's highlight, a two-device-pixel line inside the shape lit by the light at 45°, added light (`--bl-rim`, a
+     nine-slice of the island's corners, `glass.ts`). No backdrop of its own.
+   - No shadow: the glass is its body and its rim.
    Every value is a token of the theme (`--glass-*`, light and dark). A group's buttons draw none of it: the group is the island. */
 .bl-glass {
   position: relative;
   isolation: isolate;
-  background-color: transparent;
 }
-/* Over a button's own shadow (`--bl-btn-sh`, none under touch): a glass button's is the glass's. */
+/* Over a button's own shadow (`--bl-btn-sh`, none under touch): glass casts none. */
 :root .bl-glass {
-  box-shadow: var(--glass-shadow);
+  box-shadow: none;
+  background-color: var(--glass-tint, var(--bl-fill));
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
 }
-.bl-glass::before,
+:root .bl-glass[data-bl-lens] {
+  background-color: color-mix(in srgb, var(--glass-tint, var(--bl-fill)) var(--glass-clear), transparent);
+  -webkit-backdrop-filter: var(--glass-lens-filter) var(--bl-lens);
+  backdrop-filter: var(--glass-lens-filter) var(--bl-lens);
+}
+/* A prominent glass button keeps more of its colour (Kyant's tinted button: the tint at 0.75). */
+:root .bl-button-glassProminent.bl-glass[data-bl-lens] {
+  background-color: color-mix(in srgb, var(--bl-fill) 78%, transparent);
+}
+/* While the page scrolls (`data-bl-scrolling`) the lens reads the colours once (no dispersion); at rest it is the glass again. */
+:root[data-bl-scrolling] .bl-glass[data-bl-lens] {
+  -webkit-backdrop-filter: var(--glass-lens-filter) var(--bl-lens-moving, var(--bl-lens));
+  backdrop-filter: var(--glass-lens-filter) var(--bl-lens-moving, var(--bl-lens));
+}
 .bl-glass::after {
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: inherit;
-  corner-shape: inherit;
+  z-index: -1;
+  box-sizing: border-box;
+  border-style: solid;
+  border-color: transparent;
+  border-width: var(--bl-rim-width, 0);
+  border-image-source: var(--bl-rim, none);
+  border-image-slice: var(--bl-rim-slice, 0) fill;
+  border-image-width: var(--bl-rim-width, 0);
+  border-image-repeat: stretch;
   pointer-events: none;
+  mix-blend-mode: plus-lighter;
   opacity: var(--glass-presence, 1);
   transition: opacity var(--glass-presence-ms, 0ms) ease-out;
 }
-.bl-glass::before {
-  z-index: -2;
-  background-color: var(--glass-tint, var(--bl-fill));
-  -webkit-backdrop-filter: var(--glass-filter) var(--bl-lens,);
-  backdrop-filter: var(--glass-filter) var(--bl-lens,);
-}
-.bl-glass::after {
-  z-index: -1;
-  box-sizing: border-box;
-  border: var(--glass-rim-width) solid rgb(255 255 255 / var(--glass-rim));
-  -webkit-mask-image: var(--glass-rim-light);
-  mask-image: var(--glass-rim-light);
-  mix-blend-mode: plus-lighter;
-}
-/* `.glass()` and `.blur()` in content: a capsule of glass. */
-.bl-capsule {
-  border-radius: 9999px;
-}
-/* While the page scrolls (`data-bl-scrolling`) the body frosts with the moving filter (half the blur, no lens); at rest it is the glass
-   again. Less transparency, more contrast, forced colours: the glass is solid (its opaque body), no backdrop, no rim light, a hairline. */
-:root[data-bl-scrolling] .bl-glass::before {
-  -webkit-backdrop-filter: var(--glass-filter-moving, var(--glass-filter));
-  backdrop-filter: var(--glass-filter-moving, var(--glass-filter));
-}
-:root:is([data-bloom-transparency="reduced"], [data-bloom-contrast="more"]) .bl-glass::before {
+/* Less transparency, more contrast, forced colours: the glass is solid (its opaque body), no backdrop, no rim light, a hairline. */
+:root:is([data-bloom-transparency="reduced"], [data-bloom-contrast="more"]) .bl-glass {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   background-color: var(--glass-solid, var(--bl-fill));
 }
 :root:is([data-bloom-transparency="reduced"], [data-bloom-contrast="more"]) .bl-glass::after {
-  -webkit-mask-image: none;
-  mask-image: none;
+  border-image: none;
+  border-radius: inherit;
   mix-blend-mode: normal;
   border: 1px solid var(--border);
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  .bl-glass::before {
+  :root .bl-glass,
+  :root .bl-glass[data-bl-lens] {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     background-color: var(--glass-solid, var(--bl-fill));
   }
   .bl-glass::after {
-    -webkit-mask-image: none;
-    mask-image: none;
+    border-image: none;
+    border-radius: inherit;
     mix-blend-mode: normal;
     border: 1px solid var(--border);
   }
 }
-/* What moves on the glass, only when something asks (`glass.ts`): a layer of the island between its body and its rim, clipped to it, made
-   when the island appears in a toolbar and gone when its motion ends: the sweep, a strip of light crossing the island once, added light
-   moved by its transform alone. A press shows no light. */
-.bl-glass > .bl-glass-light {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  overflow: hidden;
-  pointer-events: none;
-  contain: strict;
-}
-.bl-glass-sweep {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 40%;
-  background: linear-gradient(
-    105deg,
-    transparent 15%,
-    rgb(255 255 255 / 0.22) 50%,
-    transparent 85%
-  );
-  mix-blend-mode: plus-lighter;
-  transform: translateX(-100%);
+/* `.glass()` and `.blur()` in content: a capsule of glass. */
+.bl-capsule {
+  border-radius: 9999px;
 }
 /* GroupedSection (`grouped-section/GroupedSection.tsx`): its title, then its rows on one card,
    radius-28, the rows apart by 2px of what the card sits on. */
@@ -1824,7 +1807,6 @@
   padding: 0 4px;
   gap: 0;
   border-radius: 999px;
-  background: transparent;
   --bl-fill: var(--bl-b-glass-neutral, var(--surface, var(--background)));
   transition:
     block-size 250ms cubic-bezier(0.2, 0.8, 0.2, 1),
@@ -6660,8 +6642,8 @@ a.bl-button[aria-disabled="true"] {
   display: none;
 }
 .bl-button-group:not(.bl-group-flush, .bl-group-separated)
-  > :not([hidden], .bl-glass-light)
-  ~ :not([hidden], .bl-glass-light)::before {
+  > :not([hidden])
+  ~ :not([hidden])::before {
   content: "";
   position: absolute;
   inset-inline-start: -1px;
@@ -6671,8 +6653,8 @@ a.bl-button[aria-disabled="true"] {
   background: color-mix(in srgb, var(--foreground) 14%, transparent);
 }
 .bl-group-vertical:not(.bl-group-flush, .bl-group-separated)
-  > :not([hidden], .bl-glass-light)
-  ~ :not([hidden], .bl-glass-light)::before {
+  > :not([hidden])
+  ~ :not([hidden])::before {
   inset-inline-start: 20%;
   inset-inline-end: 20%;
   top: -1px;

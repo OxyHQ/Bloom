@@ -1,21 +1,26 @@
-// Bloom's glass on the web (ADR 0014, `docs/glass-material.md`): the one API every glass thing is made with, `glass(e, options)`, and what
-// moves on it. The look is the stylesheet's (`.bl-glass` in `nodes.css`, its tokens `--glass-*` from the theme, `paint.ts`); this module
-// marks a view as glass and gives it what its options ask, and nothing here runs at rest.
+// Bloom's glass on the web (ADR 0014, `docs/glass-material.md`): the one API every glass thing is made with, `glass(e, options)`. The look is
+// the stylesheet's (`.bl-glass` in `nodes.css`, its tokens `--glass-*` from the theme, `paint.ts`); this module measures each glass once and
+// gives it the two pictures its shape needs, and nothing here runs at rest.
 //
-// - `refraction`: on Chromium the island's body bends what is behind its rim (Kyant's quarter-circle bevel along the rounded rect's normal),
-//   an SVG displacement map baked once per island size (`--bl-lens`, added to the body's backdrop filter). Elsewhere, or where the reader
-//   asks for less transparency or more contrast, or on a modest device, the frost alone.
-// - The sweep: a strip of light crosses a glass island once when it appears in a toolbar (`sweepIfGlass`). A press shows no light, no glare
-//   and no sweep: its feedback is the button's own (a slight scale on glass, the pressed fill on a flat one).
-// - Cheaper while scrolling: while the page moves every glass frosts with the moving filter (half the blur, no lens) (`data-bl-scrolling`);
-//   at rest it is the glass as it always is.
-// - Alia's light (`alia-light.ts`) and the sweep share one rule for when they move: on appear and on interaction, then they rest
-//   (`wakeOnInteraction`).
+// What it draws is the references' glass, clear glass that bends what is behind it, not a frosted pane:
+// - The lens (`refraction`, Chromium): Kyant's AndroidLiquidGlass lens (Apache-2.0, © 2025 Kyant), ported from its AGSL
+//   (`RoundedRectRefractionShaderString`) to an SVG displacement map: inside a band along the rim, each pixel shows what lies further in along
+//   the rim's normal, by `circleMap(1 - depth / band) · amount` with `circleMap(x) = 1 - √(1 - x²)`. The amount is twice the band (Kyant's
+//   12/24 dp button, 16/32 dp bar), so at the very rim the glass shows what lies past the band, folded: the edge magnifies and mirrors the
+//   content, as Liquid Glass does. The colours are read apart a little along the bend (red further, blue nearer: Kyant's dispersion, Liquid
+//   Glass UI's `bent()`). Before it, the backdrop is made vivid and barely blurred (`--glass-lens-filter`: Kyant's vibrancy ⇒ blur order).
+//   The map is baked once per island size and kept (`lensFor`).
+// - The rim (every glass, every browser): Kyant's highlight, a line two device pixels wide inside the shape, lit by
+//   `|dot(normal, light)|` with the light at 45° (full at the top-leading and bottom-trailing corners, 0.7 along the sides, none at the other
+//   two corners), added light. Its normal is the rounded rect's gradient with the corner widened to 1.5× (Kyant's `gradSdRoundedRect`). The
+//   picture is a nine-slice per corner radius (`rimFor`), so one picture serves every island with those corners.
+// - Cheaper while scrolling: while the page moves the lens reads the colours once (no dispersion) (`data-bl-scrolling`).
 //
-// Every motion is one Web Animations track on a layer's transform or opacity (the compositor plays it, no script per frame), finite, and gone
-// when it ends. Reduced motion: no light, no sweep. Nothing is set up per surface but the lens's one shared ResizeObserver.
+// Where the lens is not drawn (Safari and Firefox, which draw no SVG filter in `backdrop-filter`; a modest device; less transparency or more
+// contrast asked) the glass frosts (`--glass-filter`) under the same rim. Nothing moves on the glass by itself: a press is the button's own
+// scale. Alia's light (`alia-light.ts`) moves on appear and on interaction, then rests (`wakeOnInteraction`).
 
-/** What a glass is given: its rim bends what is behind it (`refraction`). */
+/** What a glass is given: it bends what is behind it (`refraction`, the clear lens), or only frosts it (a menu, a sheet: their content first). */
 export interface GlassOptions {
   readonly refraction?: boolean;
 }
@@ -29,35 +34,56 @@ export function glass(e: HTMLElement, options: GlassOptions | false = {}): void 
   install();
   if (options === false) {
     e.classList.remove('bl-glass');
-    sizes?.unobserve(e);
-    e.style.removeProperty('--bl-lens');
+    sizes?.unobserve?.(e);
+    lensed.delete(e);
+    release(e);
+    for (const name of [
+      '--bl-lens',
+      '--bl-lens-moving',
+      '--bl-rim',
+      '--bl-rim-slice',
+      '--bl-rim-width',
+    ])
+      e.style.removeProperty(name);
+    e.removeAttribute('data-bl-lens');
     return;
   }
   // Glass is the view's material: a flat one it had (a button's) gives way.
   e.classList.remove('bl-material');
   e.classList.add('bl-glass');
-  if (options.refraction) lens(e);
+  if (options.refraction) lensed.add(e);
+  else lensed.delete(e);
+  observe(e);
 }
 
 /** How long a light that woke up moves before it rests: one lap of Alia's light. */
 export const GLASS_AWAKE_MS = 4400;
-/** The sweep: one pass across the island. */
-export const SWEEP_MS = 650;
-const SWEEP_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 /** The page is still once no scroll has come for this long. */
 const SCROLL_REST_MS = 160;
-/** The lens: its bevel (at most the corner) and how far it bends at the rim, in px. Kyant's control: 12 and 24 dp; Bloom's is softer. */
-const LENS_HEIGHT = 12;
-const LENS_AMOUNT = 10;
+
+// ---- the references' numbers -----------------------------------------------------------------------------------------------------------
+
+/** The lens's band, at most this share of the island's shorter side and at most this many px (Kyant: a button's 12 dp, a bar's 16 to 24). */
+const LENS_BAND_SHARE = 0.2;
+const LENS_BAND_MAX = 16;
+/** How far the rim reaches in, × the band (Kyant: 24 / 12 and 32 / 16). */
+const LENS_AMOUNT = 2;
+/** The colours read apart along the bend: red this much further, blue this much nearer. */
+const DISPERSION = 0.1;
+/** The light comes from 45° (Kyant's highlight angle): it lights the rim where the normal is along it, either way. */
+const LIGHT_ANGLE = (45 * Math.PI) / 180;
+/** The rim is half a point wide on each side of the outline, clipped to the inside (Kyant: `ceil(0.5 dp) · 2` device px stroked, its half in). */
+const RIM_POINTS = 0.5;
+/** The largest island that is lensed (a bar, a group, a search plate); a larger glass is a panel and frosts. */
+const LENS_MAX = { w: 1024, h: 240 };
 
 type Win = Window & typeof globalThis;
 const win = (): Win | undefined => (typeof window === 'undefined' ? undefined : window);
 const media = (query: string) => win()?.matchMedia?.(query).matches ?? false;
-const reducedMotion = () => media('(prefers-reduced-motion: reduce)');
 
 /**
  * Whether the glass keeps its plain look: the reader asks for less transparency or more contrast (the material is then solid), colours are
- * forced, or the device is modest (few cores or little memory: the lens and the moving filter are work it is spared).
+ * forced, or the device is modest (few cores or little memory: the lens is work it is spared).
  */
 export function glassIsLite(): boolean {
   const root = win()?.document.documentElement;
@@ -75,7 +101,7 @@ export function glassIsLite(): boolean {
   return false;
 }
 
-/** Chromium draws an SVG filter in `backdrop-filter`; Safari and Firefox do not (they keep the frost). */
+/** Chromium draws an SVG filter in `backdrop-filter`; Safari and Firefox do not (they frost). */
 function lensSupported(): boolean {
   const nav = win()?.navigator as
     | (Navigator & { userAgentData?: { brands?: { brand: string }[] } })
@@ -110,47 +136,6 @@ function install(): void {
   );
 }
 
-// ---- the sweep -------------------------------------------------------------------------------------------------------------------------
-
-/** The island's light layer (made on its appearance): between the frost and the rim, clipped to the island. */
-function lightLayer(host: HTMLElement): HTMLElement {
-  let layer = host.querySelector<HTMLElement>(':scope > .bl-glass-light');
-  if (!layer) {
-    layer = host.ownerDocument.createElement('span');
-    layer.className = 'bl-glass-light';
-    layer.setAttribute('aria-hidden', 'true');
-    host.prepend(layer);
-  }
-  return layer;
-}
-/** A layer goes once nothing plays on it. */
-const tidy = (layer: HTMLElement) => {
-  if (!layer.firstChild) layer.remove();
-};
-
-/** A strip of light crosses `host`'s island once (its appearance in a toolbar); nothing under reduced motion or a lite glass. */
-export function sweep(host: Element): void {
-  const island = host as HTMLElement;
-  if (typeof island.animate !== 'function' || reducedMotion() || glassIsLite()) return;
-  if (island.querySelector(':scope > .bl-glass-light > .bl-glass-sweep')) return;
-  const layer = lightLayer(island);
-  const strip = island.ownerDocument.createElement('span');
-  strip.className = 'bl-glass-sweep';
-  layer.append(strip);
-  strip
-    .animate([{ transform: 'translateX(-100%)' }, { transform: 'translateX(320%)' }], {
-      duration: SWEEP_MS,
-      easing: SWEEP_EASING,
-    })
-    .finished.then(
-      () => {
-        strip.remove();
-        tidy(layer);
-      },
-      () => {},
-    );
-}
-
 // ---- moving on interaction, resting otherwise -----------------------------------------------------------------------------------------
 
 /**
@@ -183,24 +168,65 @@ export function wakeOnInteraction(
   };
 }
 
-// ---- the edge lens -------------------------------------------------------------------------------------------------------------------
+// ---- the shape -------------------------------------------------------------------------------------------------------------------------
+
+/** Corner radii, top-left, top-right, bottom-right, bottom-left (Kyant's order). */
+type Radii = readonly [number, number, number, number];
+
+const radiusAt = (x: number, y: number, r: Radii) =>
+  x >= 0 ? (y <= 0 ? r[1] : r[2]) : y <= 0 ? r[0] : r[3];
+
+/** Kyant's `sdRoundedRect`: the signed distance to a rounded rect of half size (hx, hy) and corner `radius`, about its centre. */
+function sdRoundedRect(x: number, y: number, hx: number, hy: number, radius: number): number {
+  const cx = Math.abs(x) - (hx - radius);
+  const cy = Math.abs(y) - (hy - radius);
+  const outside = Math.hypot(Math.max(cx, 0), Math.max(cy, 0)) - radius;
+  const inside = Math.min(Math.max(cx, cy), 0);
+  return outside + inside;
+}
+
+/** Kyant's `gradSdRoundedRect`: the outward normal, the corner taken as `radius` (1.5× the real one, so the light turns smoothly). */
+function gradSdRoundedRect(
+  x: number,
+  y: number,
+  hx: number,
+  hy: number,
+  radius: number,
+): [number, number] {
+  const cx = Math.abs(x) - (hx - radius);
+  const cy = Math.abs(y) - (hy - radius);
+  const sx = x < 0 ? -1 : 1;
+  const sy = y < 0 ? -1 : 1;
+  if (cx >= 0 || cy >= 0) {
+    const mx = Math.max(cx, 0);
+    const my = Math.max(cy, 0);
+    const len = Math.hypot(mx, my) || 1;
+    return [(sx * mx) / len, (sy * my) / len];
+  }
+  return cx >= cy ? [sx, 0] : [0, sy];
+}
+
+// ---- the lens ---------------------------------------------------------------------------------------------------------------------------
 
 const SVG = 'http://www.w3.org/2000/svg';
-const lenses = new Map<string, string>();
 let defs: SVGSVGElement | undefined;
-let sizes: ResizeObserver | undefined;
-const pending = new Set<HTMLElement>();
-let settle: ReturnType<typeof setTimeout> | undefined;
-/** A size settles once it has not changed for this long: an island that grows (a launcher's phrase) is measured once, at its new size. */
-const LENS_SETTLE_MS = 120;
-/** Sizes are taken up to a 4 px step, so islands of near sizes share a filter and an island that changes width makes few. */
-const LENS_STEP = 4;
+type Lens = { value: string; moving: string; filters: SVGFilterElement[]; users: Set<HTMLElement> };
+const lenses = new Map<string, Lens>();
+const lensOf = new WeakMap<HTMLElement, Lens>();
+/** Sizes kept once nothing uses them, before the oldest unused one goes. */
+const LENS_KEEP = 24;
 
 /**
- * The displacement map of a rounded rect `w` by `h` with corners `r`: each pixel inside the bevel (within `LENS_HEIGHT` of the rim) samples
- * from further in along the rim's normal, by Kyant's quarter circle `(1 - √(1 - t²)) · amount`; R and G hold the offset around 0.5.
+ * The displacement map of a rounded rect `w` by `h` with corners `radii`: R and G hold, around 0.5, the offset (÷ `amount`) at which each
+ * pixel reads the backdrop, Kyant's lens: `-circleMap(1 - depth / band) · amount` along the normal, inside the band.
  */
-function lensMap(w: number, h: number, r: number): string | undefined {
+function lensMap(
+  w: number,
+  h: number,
+  radii: Radii,
+  band: number,
+  amount: number,
+): string | undefined {
   const canvas = defs?.ownerDocument.createElement('canvas');
   const g = canvas?.getContext('2d');
   if (!canvas || !g) return undefined;
@@ -209,40 +235,25 @@ function lensMap(w: number, h: number, r: number): string | undefined {
   const img = g.createImageData(w, h);
   const hx = w / 2;
   const hy = h / 2;
-  const bevel = Math.min(LENS_HEIGHT, r, hx, hy);
-  const amount = Math.min(LENS_AMOUNT, bevel);
+  const half = Math.min(hx, hy);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const px = x + 0.5 - hx;
       const py = y + 0.5 - hy;
-      const qx = Math.abs(px) - (hx - r);
-      const qy = Math.abs(py) - (hy - r);
-      let depth: number;
-      let nx = 0;
-      let ny = 0;
-      if (qx > 0 && qy > 0) {
-        const len = Math.hypot(qx, qy);
-        depth = r - len;
-        nx = (qx / (len || 1)) * Math.sign(px);
-        ny = (qy / (len || 1)) * Math.sign(py);
-      } else if (qx > qy) {
-        depth = hx - Math.abs(px);
-        nx = Math.sign(px);
-      } else {
-        depth = hy - Math.abs(py);
-        ny = Math.sign(py);
-      }
+      const radius = radiusAt(px, py, radii);
+      const sd = Math.min(sdRoundedRect(px, py, hx, hy, radius), 0);
       let ox = 0;
       let oy = 0;
-      if (depth >= 0 && depth < bevel) {
-        const t = 1 - depth / bevel;
-        const d = (1 - Math.sqrt(1 - t * t)) * amount;
+      if (-sd < band) {
+        const t = 1 + sd / band;
+        const d = (1 - Math.sqrt(Math.max(0, 1 - t * t))) * amount;
+        const [nx, ny] = gradSdRoundedRect(px, py, hx, hy, Math.min(radius * 1.5, half));
         ox = -nx * d;
         oy = -ny * d;
       }
       const i = (y * w + x) * 4;
-      img.data[i] = Math.round((0.5 + ox / (2 * LENS_AMOUNT)) * 255);
-      img.data[i + 1] = Math.round((0.5 + oy / (2 * LENS_AMOUNT)) * 255);
+      img.data[i] = Math.round((0.5 + ox / (2 * amount)) * 255);
+      img.data[i + 1] = Math.round((0.5 + oy / (2 * amount)) * 255);
       img.data[i + 2] = 128;
       img.data[i + 3] = 255;
     }
@@ -251,87 +262,291 @@ function lensMap(w: number, h: number, r: number): string | undefined {
   return canvas.toDataURL();
 }
 
-/** The filter of an island of this size, made the first time one is that size. */
-function lensFor(w: number, h: number, r: number): string | undefined {
-  const key = `${w}x${h}r${r}`;
+function svg<K extends keyof SVGElementTagNameMap>(
+  name: K,
+  attrs: Record<string, string | number>,
+): SVGElementTagNameMap[K] {
+  const node = (defs as SVGSVGElement).ownerDocument.createElementNS(SVG, name);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+  return node;
+}
+
+/** One channel of the bend: the backdrop displaced by `scale` (the map's full range), the other two channels dropped. */
+function channel(map: string, scale: number, keep: 0 | 1 | 2, result: string): SVGElement[] {
+  const rows = [0, 1, 2].map((c) =>
+    c === keep ? [0, 0, 0, 0, 0].map((_, k) => (k === c ? 1 : 0)) : [0, 0, 0, 0, 0],
+  );
+  return [
+    svg('feDisplacementMap', {
+      in: 'SourceGraphic',
+      in2: map,
+      scale,
+      xChannelSelector: 'R',
+      yChannelSelector: 'G',
+      result: `${result}-d`,
+    }),
+    svg('feColorMatrix', {
+      in: `${result}-d`,
+      type: 'matrix',
+      values: [...rows.flat(), 0, 0, 0, 1, 0].join(' '),
+      result,
+    }),
+  ];
+}
+
+/** The filter of an island of this size and corners, made the first time one is that size: with dispersion, and the one read while scrolling. */
+function lensFor(w: number, h: number, radii: Radii): Lens | undefined {
+  const key = `${w}x${h}r${radii.join('-')}`;
   const known = lenses.get(key);
-  if (known) return known;
+  if (known) {
+    // Taken again: the newest.
+    lenses.delete(key);
+    lenses.set(key, known);
+    return known;
+  }
   if (!defs) return undefined;
-  const map = lensMap(w, h, r);
-  if (!map) return undefined;
-  const id = `bl-lens-${key}`;
-  const filter = defs.ownerDocument.createElementNS(SVG, 'filter');
-  filter.id = id;
-  for (const [k, v] of Object.entries({
-    x: '0',
-    y: '0',
-    width: String(w),
-    height: String(h),
+  const half = Math.min(w, h) / 2;
+  const band = Math.min(LENS_BAND_SHARE * 2 * half, LENS_BAND_MAX, Math.max(...radii, 1));
+  const amount = LENS_AMOUNT * band;
+  if (band < 2) return undefined;
+  const href = lensMap(w, h, radii, band, amount);
+  if (!href) return undefined;
+  const region = {
+    x: 0,
+    y: 0,
+    width: w,
+    height: h,
     filterUnits: 'userSpaceOnUse',
     primitiveUnits: 'userSpaceOnUse',
     'color-interpolation-filters': 'sRGB',
-  }))
-    filter.setAttribute(k, v);
-  const image = defs.ownerDocument.createElementNS(SVG, 'feImage');
-  image.setAttribute('href', map);
-  for (const [k, v] of Object.entries({
-    x: '0',
-    y: '0',
-    width: String(w),
-    height: String(h),
-    result: 'map',
-  }))
-    image.setAttribute(k, v);
-  image.setAttribute('preserveAspectRatio', 'none');
-  const bend = defs.ownerDocument.createElementNS(SVG, 'feDisplacementMap');
-  for (const [k, v] of Object.entries({
-    in: 'SourceGraphic',
-    in2: 'map',
-    scale: String(2 * LENS_AMOUNT),
-    xChannelSelector: 'R',
-    yChannelSelector: 'G',
-  }))
-    bend.setAttribute(k, v);
-  filter.append(image, bend);
-  defs.append(filter);
-  const value = `url(#${id})`;
-  lenses.set(key, value);
-  return value;
+  };
+  const image = () =>
+    svg('feImage', {
+      href,
+      x: 0,
+      y: 0,
+      width: w,
+      height: h,
+      preserveAspectRatio: 'none',
+      result: 'map',
+    });
+  const id = `bl-lens-${key}`;
+  const full = svg('filter', { id, ...region });
+  full.append(
+    image(),
+    ...channel('map', 2 * amount * (1 + DISPERSION), 0, 'r'),
+    ...channel('map', 2 * amount, 1, 'g'),
+    ...channel('map', 2 * amount * (1 - DISPERSION), 2, 'b'),
+    svg('feComposite', { in: 'r', in2: 'g', operator: 'arithmetic', k2: 1, k3: 1, result: 'rg' }),
+    svg('feComposite', { in: 'rg', in2: 'b', operator: 'arithmetic', k2: 1, k3: 1 }),
+  );
+  const moving = svg('filter', { id: `${id}-m`, ...region });
+  moving.append(
+    image(),
+    svg('feDisplacementMap', {
+      in: 'SourceGraphic',
+      in2: 'map',
+      scale: 2 * amount,
+      xChannelSelector: 'R',
+      yChannelSelector: 'G',
+    }),
+  );
+  defs.append(full, moving);
+  const lens: Lens = {
+    value: `url(#${id})`,
+    moving: `url(#${id}-m)`,
+    filters: [full, moving],
+    users: new Set(),
+  };
+  lenses.set(key, lens);
+  // The oldest sizes nothing uses go once more than a few are kept.
+  let unused = 0;
+  for (const l of lenses.values()) if (l.users.size === 0) unused++;
+  for (const [k, l] of lenses) {
+    if (unused <= LENS_KEEP) break;
+    if (l.users.size > 0 || l === lens) continue;
+    for (const f of l.filters) f.remove();
+    lenses.delete(k);
+    unused--;
+  }
+  return lens;
+}
+
+function release(e: HTMLElement): void {
+  lensOf.get(e)?.users.delete(e);
+  lensOf.delete(e);
+}
+
+// ---- the rim ----------------------------------------------------------------------------------------------------------------------------
+
+type Rim = { url: string; slice: string; width: string };
+const rims = new Map<string, Rim>();
+
+/**
+ * The rim of a rounded rect with corners `radii`, as a nine-slice: its corners as drawn, its sides one pixel that stretches (along a side the
+ * normal, so the light, does not change). Drawn at the device's pixels. `w` and `h` are the island's, which bound how far a corner's light
+ * turns (Kyant's `min(radius · 1.5, half the shorter side)`) and how large the picture need be.
+ */
+function rimFor(w: number, h: number, radii: Radii, dpr: number): Rim | undefined {
+  const half = Math.min(w, h) / 2;
+  const turn = radii.map((r) => Math.min(r * 1.5, half));
+  // How far each corner's picture reaches along each side: past its arc and past where its light turns, a pixel to spare.
+  const reach = radii.map((r, i) => Math.ceil(Math.max(r, turn[i] as number)) + 1);
+  const [tl, tr, br, bl] = reach as [number, number, number, number];
+  const sides = {
+    top: Math.max(tl, tr),
+    right: Math.max(tr, br),
+    bottom: Math.max(br, bl),
+    left: Math.max(tl, bl),
+  };
+  // The picture: the island itself when its corners meet, else its corners with one stretching pixel between them.
+  const vw = Math.min(w, sides.left + sides.right + 1);
+  const vh = Math.min(h, sides.top + sides.bottom + 1);
+  // Drawn whole along an axis (its corners meet): one slice takes all of it, so no seam crosses it.
+  if (vw === w) {
+    sides.left = w;
+    sides.right = 0;
+  }
+  if (vh === h) {
+    sides.top = h;
+    sides.bottom = 0;
+  }
+  const key = `${vw}x${vh}r${radii.join('-')}t${turn.join('-')}@${dpr}`;
+  const known = rims.get(key);
+  if (known) return known;
+  const doc = win()?.document;
+  const canvas = doc?.createElement('canvas');
+  const g = canvas?.getContext('2d');
+  if (!canvas || !g) return undefined;
+  const pw = Math.max(1, Math.round(vw * dpr));
+  const ph = Math.max(1, Math.round(vh * dpr));
+  canvas.width = pw;
+  canvas.height = ph;
+  const img = g.createImageData(pw, ph);
+  const lx = Math.cos(LIGHT_ANGLE);
+  const ly = Math.sin(LIGHT_ANGLE);
+  // In device pixels: the line Kyant strokes (`ceil(0.5 dp)` inside the outline) and the half pixel its blur softens it by.
+  const line = Math.max(1, Math.ceil(RIM_POINTS * dpr));
+  const hx = vw / 2;
+  const hy = vh / 2;
+  for (let y = 0; y < ph; y++) {
+    for (let x = 0; x < pw; x++) {
+      const px = (x + 0.5) / dpr - hx;
+      const py = (y + 0.5) / dpr - hy;
+      const corner = px >= 0 ? (py <= 0 ? 1 : 2) : py <= 0 ? 0 : 3;
+      const depth = -sdRoundedRect(px, py, hx, hy, radii[corner] as number) * dpr;
+      if (depth < -0.5 || depth > line + 1) continue;
+      const inside = Math.min(1, depth + 0.5) * Math.min(1, Math.max(0, line + 0.5 - depth));
+      if (inside <= 0) continue;
+      const [nx, ny] = gradSdRoundedRect(px, py, hx, hy, turn[corner] as number);
+      const light = Math.abs(nx * lx + ny * ly);
+      const a = Math.round(Math.min(1, inside * light) * 255);
+      const o = (y * pw + x) * 4;
+      img.data[o] = 255;
+      img.data[o + 1] = 255;
+      img.data[o + 2] = 255;
+      img.data[o + 3] = a;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  // In the picture's pixels.
+  const top = vh === h ? ph : Math.round(sides.top * dpr);
+  const left = vw === w ? pw : Math.round(sides.left * dpr);
+  const bottom = vh === h ? 0 : Math.round(sides.bottom * dpr);
+  const right = vw === w ? 0 : Math.round(sides.right * dpr);
+  const rim: Rim = {
+    url: `url(${canvas.toDataURL()})`,
+    slice: [top, right, bottom, left].join(' '),
+    width: `${sides.top}px ${sides.right}px ${sides.bottom}px ${sides.left}px`,
+  };
+  rims.set(key, rim);
+  return rim;
+}
+
+// ---- measuring ----------------------------------------------------------------------------------------------------------------------------
+
+let sizes: ResizeObserver | undefined;
+/** The glass that bends (`refraction`). */
+const lensed = new WeakSet<HTMLElement>();
+/** What each glass was last drawn for, so a change that alters nothing does no work. */
+const drawnFor = new WeakMap<HTMLElement, string>();
+const pending = new Set<HTMLElement>();
+let settle: ReturnType<typeof setTimeout> | undefined;
+/** A size settles once it has not changed for this long: an island that grows (a launcher's phrase) is drawn again once, at its new size. */
+const SETTLE_MS = 120;
+
+/** Gives `e` its rim and, if it bends, its lens, for the size and corners it has now. */
+function draw(e: HTMLElement): void {
+  // A view that left the page is let go; a button in a group draws nothing of its own (the group's island does).
+  if (
+    !e.isConnected ||
+    !e.classList.contains('bl-glass') ||
+    e.parentElement?.classList.contains('bl-button-group')
+  ) {
+    sizes?.unobserve?.(e);
+    release(e);
+    return;
+  }
+  const w = e.offsetWidth;
+  const h = e.offsetHeight;
+  if (w <= 0 || h <= 0) return;
+  const style = getComputedStyle(e);
+  const cap = Math.min(w, h) / 2;
+  const radii = (
+    [
+      'borderTopLeftRadius',
+      'borderTopRightRadius',
+      'borderBottomRightRadius',
+      'borderBottomLeftRadius',
+    ] as const
+  ).map((k) => Math.round(Math.min(Number.parseFloat(style[k]) || 0, cap))) as unknown as Radii;
+  const dpr = Math.min(win()?.devicePixelRatio ?? 1, 3);
+  const bends =
+    lensed.has(e) && lensSupported() && !glassIsLite() && w <= LENS_MAX.w && h <= LENS_MAX.h;
+  const key = `${w}x${h}r${radii.join('-')}@${dpr}${bends ? 'L' : ''}`;
+  if (drawnFor.get(e) === key) return;
+  drawnFor.set(e, key);
+  const rim = rimFor(w, h, radii, dpr);
+  if (rim) {
+    e.style.setProperty('--bl-rim', rim.url);
+    e.style.setProperty('--bl-rim-slice', rim.slice);
+    e.style.setProperty('--bl-rim-width', rim.width);
+  }
+  const lens = bends ? lensFor(w, h, radii) : undefined;
+  if (lensOf.get(e) !== lens) {
+    release(e);
+    if (lens) {
+      lens.users.add(e);
+      lensOf.set(e, lens);
+    }
+  }
+  if (lens) {
+    e.style.setProperty('--bl-lens', lens.value);
+    e.style.setProperty('--bl-lens-moving', lens.moving);
+    e.setAttribute('data-bl-lens', '');
+  } else {
+    e.style.removeProperty('--bl-lens');
+    e.style.removeProperty('--bl-lens-moving');
+    e.removeAttribute('data-bl-lens');
+  }
 }
 
 function measure(): void {
   settle = undefined;
   for (const e of pending) {
     pending.delete(e);
-    // A view that left the page is let go; a button in a group bends nothing of its own (the group's island does).
-    if (!e.isConnected || e.parentElement?.classList.contains('bl-button-group')) {
-      sizes?.unobserve(e);
-      continue;
-    }
-    // Up to the step: the filter's region covers the whole island, its bevel at most a step past the far edge.
-    const w = Math.ceil(e.offsetWidth / LENS_STEP) * LENS_STEP;
-    const h = Math.ceil(e.offsetHeight / LENS_STEP) * LENS_STEP;
-    if (w <= 0 || h <= 0 || w > 640 || h > 160) {
-      e.style.removeProperty('--bl-lens');
-      continue;
-    }
-    const radius = Number.parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0;
-    const r = Math.round(Math.min(radius, w / 2, h / 2));
-    const lens = lensFor(w, h, r);
-    if (!lens) continue;
-    e.style.setProperty('--bl-lens', lens);
+    draw(e);
   }
 }
 
 /**
- * Gives a glass island its edge lens (a glass button, a group, the bottom bar's capsule): its size is followed by one shared ResizeObserver,
- * and its filter written once its size has settled (never inside the observer's callback, never every frame of a resize). Nothing on a browser without the lens or a lite glass.
+ * Follows a glass's size with one shared ResizeObserver. Its first size is drawn at once (the observer reports it before that frame is
+ * painted, so the glass is whole from its first frame); a later change once it has settled, never every frame of a resize.
  */
-function lens(e: HTMLElement): void {
+function observe(e: HTMLElement): void {
   const w = win();
-  if (!w) return;
-  if (!lensSupported() || typeof ResizeObserver !== 'function' || glassIsLite()) return;
-  if (!defs) {
+  if (!w || typeof ResizeObserver !== 'function') return;
+  if (!defs && lensSupported()) {
     defs = w.document.createElementNS(SVG, 'svg');
     defs.setAttribute('width', '0');
     defs.setAttribute('height', '0');
@@ -340,15 +555,20 @@ function lens(e: HTMLElement): void {
     w.document.body?.append(defs);
   }
   sizes ??= new ResizeObserver((entries) => {
-    for (const entry of entries) pending.add(entry.target as HTMLElement);
+    let later = false;
+    for (const entry of entries) {
+      const target = entry.target as HTMLElement;
+      if (!drawnFor.has(target)) draw(target);
+      else {
+        pending.add(target);
+        later = true;
+      }
+    }
+    if (!later) return;
     if (settle !== undefined) clearTimeout(settle);
-    settle = setTimeout(measure, LENS_SETTLE_MS);
+    settle = setTimeout(measure, SETTLE_MS);
   });
+  // Options changed on a glass already drawn (it bends now, or no more): drawn again.
+  drawnFor.delete(e);
   sizes.observe(e);
-}
-
-/** A glass island that appears in a toolbar (or holds one that does) is swept once. */
-export function sweepIfGlass(node: Element): void {
-  const island = node.matches?.('.bl-glass') ? node : node.querySelector?.('.bl-glass');
-  if (island) sweep(island);
 }

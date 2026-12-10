@@ -1309,7 +1309,7 @@ export function dialogSurface(
     // The close action (`DialogHeader`'s, through `ToolbarActions`): an icon button in a group
     // whose material is a surface one level up from the panel's.
     const group = el('div', 'bl-dialog-actions');
-    makeGlass(group);
+    makeGlass(group, { refraction: true });
     group.setAttribute('role', 'group');
     group.setAttribute('aria-label', 'More actions');
     const close = el('button', 'bl-dialog-close');

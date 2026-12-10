@@ -26,6 +26,12 @@ const OLD = [
   'edgeGlowMask',
   'edgeLightFilter',
   'glass-motion',
+  'bl-glass-sweep',
+  'bl-glass-light',
+  'sweepIfGlass',
+  '--glass-shadow',
+  '--glass-rim-light',
+  '--glass-filter-moving',
 ];
 
 /** The runtime's sources: its code, its stylesheets, its generator and its design tokens (not this test). */
@@ -68,16 +74,11 @@ test('every glass is one class from one function, with the theme’s tokens', ()
   expect(plain.classList.contains('bl-glass')).toBe(false);
   expect(plain.classList.contains('bl-material')).toBe(true);
   const css = STYLESHEET.replace(/\s+/g, ' ');
-  for (const token of [
-    '--glass-filter:',
-    '--glass-filter-moving:',
-    '--glass-rim:',
-    '--glass-rim-light:',
-    '--glass-shadow:',
-  ])
+  for (const token of ['--glass-filter:', '--glass-lens-filter:', '--glass-clear:'])
     expect(css).toContain(token);
+  expect(css).toMatch(/:root \.bl-glass\{[^}]*backdrop-filter:var\(--glass-filter\)/);
   expect(css).toMatch(
-    /\.bl-glass::before\{[^}]*backdrop-filter:var\(--glass-filter\) var\(--bl-lens,\)/,
+    /:root \.bl-glass\[data-bl-lens\]\{[^}]*backdrop-filter:var\(--glass-lens-filter\) var\(--bl-lens\)/,
   );
   // The rim reads no backdrop: one backdrop an island.
   const rim = css.match(/\.bl-glass::after\{[^}]*\}/)?.[0] ?? '';

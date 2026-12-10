@@ -113,17 +113,14 @@ export function modeRules(
 }
 
 /**
- * Glass's tokens (ADR 0014, `docs/glass-material.md`), the theme's for each scheme: its frost (`--glass-filter`, the engine's material filter:
- * a 24 px blur then vibrancy), the frost while the page scrolls (half the blur), the rim (a 1 px specular line lit from the top left, Kyant's
- * highlight: full on the lit side, 60 % on the opposite one, faint between), its strength and the island's shadow (Kyant's: 24 blur, 4 down).
+ * Glass's tokens (ADR 0014, `docs/glass-material.md`), the theme's for each scheme. Where the glass bends (its lens, `glass.ts`): what is
+ * behind it made vivid and barely blurred before the lens bends it (`--glass-lens-filter`: Kyant's vibrancy, saturation × 1.5, then a blur
+ * of 2 px, his button's `blur(2 dp)`), and the share of the surface's fill it keeps as its tint (`--glass-clear`: of a fill at 0.72, 0.4, Kyant's
+ * bar's `#FAFAFA` at 0.4). Where it does not bend, it frosts with the engine's material filter (`--glass-filter`). No shadow.
  */
 const GLASS = {
-  movingFrost: 12,
-  rimWidth: '1px',
-  rimLight:
-    'conic-gradient(from -45deg, #000 0deg, rgb(0 0 0 / 0.55) 45deg, rgb(0 0 0 / 0.08) 90deg, rgb(0 0 0 / 0.35) 150deg, rgb(0 0 0 / 0.6) 180deg, rgb(0 0 0 / 0.35) 210deg, rgb(0 0 0 / 0.08) 270deg, rgb(0 0 0 / 0.55) 315deg, #000 360deg)',
-  rim: { light: '0.55', dark: '0.4' },
-  shadow: { light: '0 4px 24px rgb(0 0 0 / 0.1)', dark: '0 4px 24px rgb(0 0 0 / 0.28)' },
+  lensFilter: 'saturate(1.5) blur(1px)',
+  clear: '55%',
 } as const;
 
 type PaintEngine = Pick<
@@ -348,12 +345,8 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
         ...(depth === 0 && rung.steps === ladder && !options.active?.scope
           ? {
               '--glass-filter': optics.filter,
-              '--glass-filter-moving': resolveSurfaceOptics(mode === 'dark', GLASS.movingFrost)
-                .filter,
-              '--glass-rim': GLASS.rim[mode],
-              '--glass-rim-width': GLASS.rimWidth,
-              '--glass-rim-light': GLASS.rimLight,
-              '--glass-shadow': GLASS.shadow[mode],
+              '--glass-lens-filter': GLASS.lensFilter,
+              '--glass-clear': GLASS.clear,
             }
           : {}),
         '--bl-fill': step.paint,

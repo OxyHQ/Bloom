@@ -751,12 +751,12 @@ export function m$aliaLight(
   return e;
 }
 
-/** `.glass()`: a capsule of Bloom's glass (`glass.ts`), a step of the paint ladder. */
+/** `.glass()`: a capsule of Bloom's glass (`glass.ts`: clear, its rim bending what is behind it), a step of the paint ladder. */
 export function m$glass(node: Node): BloomElement {
   const e = element(node);
   e.$painted = true;
   e.classList.add('bl-surface', 'bl-capsule');
-  glass(e);
+  glass(e, { refraction: true });
   return e;
 }
 
@@ -769,7 +769,7 @@ export function m$blur(node: Node, radius?: Value<number>): BloomElement {
   if (radius === undefined) {
     e.$painted = true;
     e.classList.add('bl-surface', 'bl-capsule');
-    glass(e);
+    glass(e, { refraction: true });
     return e;
   }
   bindStyle(e, radius, (r) => ({

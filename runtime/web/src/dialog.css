@@ -511,6 +511,23 @@
   box-shadow: none;
   overflow: visible;
 }
+/* While it morphs, the glass's body is a layer inset to the live outline (the panel itself draws none), faded in with the material
+   (`--glass-presence`); once the sheet is there the panel is the glass again. */
+.bl-dialog.bl-sheet-morph.bl-glass {
+  background-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.bl-dialog.bl-sheet-morph.bl-glass::before {
+  content: "";
+  position: absolute;
+  z-index: -2;
+  background-color: var(--glass-tint, var(--bl-fill));
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  opacity: var(--glass-presence, 1);
+  pointer-events: none;
+}
 .bl-dialog.bl-sheet-morph::before,
 .bl-dialog.bl-sheet-morph::after {
   inset: var(--bl-morph-inset, 0);
