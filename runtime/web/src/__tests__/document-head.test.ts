@@ -236,3 +236,37 @@ describe('a covered screen', () => {
     );
   });
 });
+
+describe('the app around its screens', () => {
+  it('says what a page says unless its screen says otherwise, whichever claimed first', async () => {
+    const page = document.createElement('div');
+    document.body.appendChild(page);
+    hosts.push(page);
+    // A stack builds its first screen (Home, which says `index,follow`) before the layout's modifier on the stack claims `noindex`.
+    const home = keepAlive(page, 'screen', null, () =>
+      m$documentMeta(
+        m$documentTitle(Text('home'), 'Mention: a social network'),
+        'robots',
+        'index,follow',
+      ),
+    );
+    disposers.push(() => home.dispose());
+    draw(() => m$documentMeta(Text('layout'), 'robots', 'noindex'));
+    expect(meta('meta[name=robots]')?.getAttribute('content')).toBe('index,follow');
+    // A screen that says no robots of its own: the app's `noindex`.
+    home.cover();
+    const lists = keepAlive(page, 'screen', null, () =>
+      m$documentTitle(Text('lists'), 'Lists - Mention'),
+    );
+    disposers.push(() => lists.dispose());
+    await settle();
+    expect(document.title).toBe('Lists - Mention');
+    expect(meta('meta[name=robots]')?.getAttribute('content')).toBe('noindex');
+    // Back to Home: its own robots again.
+    lists.dispose();
+    home.uncover();
+    await settle();
+    expect(meta('meta[name=robots]')?.getAttribute('content')).toBe('index,follow');
+    expect(document.title).toBe('Mention: a social network');
+  });
+});

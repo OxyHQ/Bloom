@@ -19,6 +19,10 @@
 // - **A covered screen claims nothing.** A stack keeps the screens under the one in front, and a tabs screen its tabs, alive and out of sight
 //   (`keepAlive`); what a view in one claims is let go while it is covered and claimed again when it is in front, so the page's head is the
 //   front screen's alone: a post pushed over a profile never shows the profile's canonical or description, nor a tab another tab's.
+// - **A screen's claim is over the app's around it.** A view outside every screen (the app's layout around its `NavigationStack`) says what
+//   every page says unless its screen says otherwise: its claims rank under every screen's, whichever was made first (a stack builds its
+//   first screen before the layout's modifiers run). `.documentMeta("robots", "noindex")` on the stack makes every page `noindex` but those
+//   whose screen claims its own robots.
 // - **The newest claim wins.** Two views that claim the same thing (a screen over another, a panel beside a panel) show the one drawn
 //   last; letting it go shows the one under it. A claim of `none` is no claim: the value under it shows.
 // - **A value may read state.** A claim that reads something reactive follows it (a profile's name as it loads).
@@ -48,6 +52,8 @@ interface Target {
 /** What a view says of one thing, as it reads now. */
 interface Claim {
   value: string | null | undefined;
+  /** Whether it is made in a screen (a stack's or a tab's): a claim of the app around the screens ranks under every screen's. */
+  readonly inScreen: boolean;
 }
 
 /** A thing of the head with claims on it: what it was before the first claim, and the claims in the order they were made. */
@@ -73,11 +79,14 @@ function settle(slot: Slot): void {
     slot.heldByServer = true;
     return;
   }
-  for (let at = slot.claims.length - 1; at >= 0; at -= 1) {
-    const value = slot.claims[at]?.value;
-    if (value != null) {
-      slot.target.set(value);
-      return;
+  // The newest screen's claim with a value, else the newest of the app's around the screens, else the head as it was.
+  for (const inScreen of [true, false]) {
+    for (let at = slot.claims.length - 1; at >= 0; at -= 1) {
+      const claim = slot.claims[at];
+      if (claim?.inScreen === inScreen && claim.value != null) {
+        slot.target.set(claim.value);
+        return;
+      }
     }
   }
   slot.target.set(slot.original);
@@ -88,9 +97,14 @@ function settle(slot: Slot): void {
  * is covered: a covered screen claims nothing. Outside any screen, `value` as it is.
  */
 function whileInSight<T>(value: Value<T | null | undefined>): Value<T | null | undefined> {
-  const active = context()?.env?.get('screenActive') as Value<boolean | undefined> | undefined;
+  const active = screenActive();
   if (active === undefined) return value;
   return $r(() => ($v(active) === false ? undefined : $v(value)));
+}
+
+/** Whether the screen around the view is in sight (a getter), or none outside every screen. */
+function screenActive(): Value<boolean | undefined> | undefined {
+  return context()?.env?.get('screenActive') as Value<boolean | undefined> | undefined;
 }
 
 /** `value` is claimed for `name` until the view around goes away. */
@@ -104,7 +118,7 @@ function claim(name: string, target: () => Target, wanted: Value<string | null |
     slots.set(name, slot);
   }
   const mine = slot;
-  const held: Claim = { value: undefined };
+  const held: Claim = { value: undefined, inScreen: screenActive() !== undefined };
   mine.claims.push(held);
   bind(value, (next) => {
     held.value = next;
