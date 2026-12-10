@@ -1086,6 +1086,7 @@
     ],
     "scrollbarVisibility": ["scroll", "hover", "always", "never"],
     "scrollTargetBehavior": ["paging"],
+    "keyboardNavigation": ["rows"],
     "scrollbarSide": ["end", "start"],
     "scrollbarSize": ["sm", "md"],
     "scrollSurfaceStyle": ["primary", "secondary", "full"],
@@ -2073,6 +2074,7 @@
     "ownScreen": ["value?"],
     "scrollbar": ["scrollbarVisibility"],
     "scrollTargetBehavior": ["scrollTargetBehavior"],
+    "keyboardNavigation": ["keyboardNavigation"],
     "scrollPosition": ["scrollPosition"],
     "scrollbarSide": ["scrollbarSide"],
     "stickyHeader": ["value"],
@@ -4234,6 +4236,7 @@
         "scrollPosition",
         "scrollDismissesKeyboard",
         "keyboardTaps",
+        "keyboardNavigation",
         "safeAreaInset",
         "safeAreaBar"
       ],

@@ -1956,6 +1956,14 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .never }
   }
 
+  /// `keyboardNavigation`: 1 token(s).
+  public enum KeyboardNavigation: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case rows = "rows"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .rows }
+  }
+
   /// `keyboardTaps`: 3 token(s).
   public enum KeyboardTaps: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case always = "always"

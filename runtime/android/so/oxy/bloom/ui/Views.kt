@@ -591,6 +591,8 @@ fun <T> VirtualList(
   itemType: ((T, Long) -> Any?)? = null,
   // `.contentMaxWidth(664)`: every row's widest, centred in the list (a chat's reading column); without it a row is the list's width.
   contentMaxWidth: Number? = null,
+  // `.keyboardNavigation(.rows)`: the rows are one focus group for a keyboard or a D-pad ([KeyboardRow]).
+  keyboardNavigation: Boolean = false,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
   val keyed = remember(items, itemKey) {
@@ -598,10 +600,9 @@ fun <T> VirtualList(
   }
   val kind: ((Int, KeyedRow<T>) -> Any?)? = itemType?.let { type -> { i, r -> type(r.value, i.toLong()) } }
   val column = contentMaxWidth?.toFloat()?.dp
-  IdentifiedVirtualList(
-    keyed, modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, refreshing, onRefresh,
-    paging, position, restorationKey, kind,
-  ) { r ->
+  val keys = if (keyboardNavigation) remember { KeyboardRows() } else null
+  keys?.count = keyed.size
+  val draw: @Composable (VirtualListRow<KeyedRow<T>>) -> Unit = { r ->
     if (column == null) {
       row(VirtualListRow(r.item.value, r.index))
     } else {
@@ -609,6 +610,12 @@ fun <T> VirtualList(
         Box(Modifier.widthIn(max = column).fillMaxWidth()) { row(VirtualListRow(r.item.value, r.index)) }
       }
     }
+  }
+  IdentifiedVirtualList(
+    keyed, modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, refreshing, onRefresh,
+    paging, position, restorationKey, kind,
+  ) { r ->
+    if (keys == null) draw(r) else KeyboardRow(keys, r.index.toInt()) { draw(r) }
   }
 }
 
@@ -750,7 +757,10 @@ private fun <T : Identifiable> LazyVirtualList(
   val screenScroll = LocalScreenScroll.current
   val largeTitle = if (screenScroll?.offset === offset) screenScroll.largeTitle else null
   titled[0] = largeTitle != null
-  androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset) {
+  // A keyboard-navigable row not composed yet is scrolled to ([KeyboardRow]): its place among the lazy list's items, after the title and the header.
+  val leading = (if (largeTitle != null) 1 else 0) + (if (headerContent != null) 1 else 0)
+  val rowScroll: suspend (Int) -> Unit = remember(state, leading) { { index -> state.scrollToItem(index + leading) } }
+  androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset, LocalRowScroll provides rowScroll) {
   // The chrome floating over the list (a top toolbar, the bar): its first and last rows rest clear of it.
   val chrome = LocalChromeInsets.current
   RecomposeProbe.hit("VirtualList")

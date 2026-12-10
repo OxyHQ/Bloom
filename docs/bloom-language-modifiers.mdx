@@ -7,7 +7,7 @@ description: Every modifier of the Bloom language: its parameters and their toke
 
 # Bloom language modifiers
 
-Every modifier the language has (733). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its TypeScript signature where the package declares it, and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
+Every modifier the language has (734). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its TypeScript signature where the package declares it, and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
 
 ## Universal modifiers
 
@@ -3050,6 +3050,16 @@ Whether a tap on a chip reaches it while the keyboard is open (`handled` by defa
 - Signature: `.keyboardTaps(value: KeyboardTaps)`
 - Taken by: [chipRow](bloom-language-nodes.mdx#chiprow), [scrollView](bloom-language-nodes.mdx#scrollview), [scrollArea](bloom-language-nodes.mdx#scrollarea), [scrollSurface](bloom-language-nodes.mdx#scrollsurface), [virtualList](bloom-language-nodes.mdx#virtuallist)
 - `keyboardTaps` tokens: `'always'`, `'never'`, `'handled'`
+
+### `keyboardNavigation`
+
+Its rows are one roving focus group (`rows`, its only token): `j` and `k` move the focus to the next and the previous row from anywhere in the page, `↓` and `↑` while the focus is in a row, and `Enter` opens the row (its view's press, or its link); only the row holding the group's place is a tab stop. On the web a row the window gave back is drawn and brought into view before it is focused; typing in a field, a key held and an open modal leave the keys alone. On Android the same keys and the D-pad step row by row, each row one stop.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: [keyboardNavigation](bloom-language-tokens.mdx#keyboardnavigation)
+- Signature: `.keyboardNavigation(value: KeyboardNavigation)`
+- Taken by: [virtualList](bloom-language-nodes.mdx#virtuallist)
+- `keyboardNavigation` tokens: `'rows'`
 
 ### `nativeID`
 

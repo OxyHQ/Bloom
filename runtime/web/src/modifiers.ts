@@ -1976,6 +1976,7 @@ export const m$scrollbar = /* @__PURE__ */ ownModifier('scrollbar');
 export const m$scrollTargetBehavior = /* @__PURE__ */ ownModifier('scrollTargetBehavior');
 export const m$scrollDismissesKeyboard = /* @__PURE__ */ ownModifier('scrollDismissesKeyboard');
 export const m$keyboardTaps = /* @__PURE__ */ ownModifier('keyboardTaps');
+export const m$keyboardNavigation = /* @__PURE__ */ ownModifier('keyboardNavigation');
 export const m$scrollPosition = /* @__PURE__ */ ownModifier('scrollPosition');
 // The display and chat nodes' own (`display.ts`, `chat.ts`, `markdown.ts`).
 export const m$dot = /* @__PURE__ */ ownModifier('dot');

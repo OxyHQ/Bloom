@@ -10720,6 +10720,12 @@ impl<'a> Emitter<'a> {
                 args.push("paging = true".to_string());
                 continue;
             }
+            // `.keyboardNavigation(.rows)`: the rows are one focus group for a keyboard or a D-pad (j/k and ↓/↑ row by
+            // row, Enter or the D-pad's centre opens the row), its only token.
+            if node == "VirtualList" && *name == "keyboardNavigation" {
+                args.push("keyboardNavigation = true".to_string());
+                continue;
+            }
             // `.screen()`: on the web the list scrolls the window (and binds the header to it); on
             // Kotlin the first scroll of a screen is the screen's already, so it draws nothing.
             if node == "VirtualList" && *name == "screen" {

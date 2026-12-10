@@ -663,6 +663,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "scrollTargetBehavior",
     "scrollDismissesKeyboard",
     "keyboardTaps",
+    "keyboardNavigation",
     "scrollPosition",
     "underlay",
     // The environment (`$provide`, around the chain).

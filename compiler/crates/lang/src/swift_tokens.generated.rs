@@ -132,6 +132,7 @@ pub const SWIFT_TOKENS: &[(&str, &[(&str, &str)])] = &[
     ("keyboard", &[("default", "default"), ("emailAddress", "email-address"), ("numeric", "numeric"), ("numberPad", "number-pad"), ("decimalPad", "decimal-pad"), ("phonePad", "phone-pad"), ("url", "url"), ("webSearch", "web-search")]),
     ("keyboardBehavior", &[("padding", "padding"), ("height", "height"), ("position", "position")]),
     ("keyboardDismiss", &[("never", "never"), ("immediately", "immediately"), ("interactively", "interactively")]),
+    ("keyboardNavigation", &[("rows", "rows")]),
     ("keyboardTaps", &[("always", "always"), ("never", "never"), ("handled", "handled")]),
     ("labelFont", &[("largeTitle", "large-title"), ("display1", "display-1"), ("display2", "display-2"), ("display3", "display-3"), ("display4", "display-4"), ("title1", "title-1"), ("title2", "title-2"), ("title3", "title-3"), ("headline", "headline"), ("body", "body"), ("body2", "body-2"), ("caption1", "caption-1"), ("caption2", "caption-2"), ("xxs", "2xs"), ("xs", "xs"), ("sm", "sm"), ("md", "md"), ("lg", "lg"), ("xl", "xl"), ("xxl", "2xl"), ("xxxl", "3xl"), ("xxxxl", "4xl"), ("xxxxxl", "5xl")]),
     ("labelSize", &[("xs", "xs"), ("sm", "sm"), ("md", "md")]),

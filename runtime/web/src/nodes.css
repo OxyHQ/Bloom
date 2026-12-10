@@ -6783,7 +6783,7 @@ a.bl-button[aria-disabled="true"] {
 .bl-bottom-toolbar-screen {
   --bl-chrome-bottom: calc(var(--bl-frame-bottom, 0px) + var(--bl-reading-bottom, 0px));
 }
-.bl-navigation-screens :is([id], [data-bl-id]) {
+.bl-navigation-screens :is([id], [data-bl-id], .bl-vlist-row) {
   scroll-margin-block: var(--bl-chrome-top, 0px) var(--bl-chrome-bottom, 0px);
 }
 /* The edge is the bar's own layer: a soft edge is a blur of what is under the bar, faded by a mask, fixed to the bar. */

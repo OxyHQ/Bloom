@@ -9,6 +9,7 @@
 import { $each, bind, type Child, el, insert, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { watchDock } from './dock';
+import { keyboardRows } from './list-keys';
 import { marksAncestors } from './marks';
 import { length } from './modifiers';
 import {
@@ -220,6 +221,8 @@ export function VirtualList<T>(
   let shown = false;
   let heights = 0;
   let measured = 0;
+  // `.keyboardNavigation(.rows)`: the rows are one roving focus group (`list-keys.ts`), told when a row draws.
+  let keys: ReturnType<typeof keyboardRows> | undefined;
   const estimate = () =>
     measured > 0
       ? heights / measured
@@ -279,6 +282,7 @@ export function VirtualList<T>(
           true,
           given,
         );
+        keys?.drawn(slot);
       },
       release: (height) => {
         if (!release || (held && untrack(held)) || slot.contains(slot.ownerDocument.activeElement))
@@ -561,6 +565,24 @@ export function VirtualList<T>(
     },
     scrollDismissesKeyboard: () => {},
     keyboardTaps: () => {},
+    // `.keyboardNavigation(.rows)`: j/k, and ↓/↑ from a row, move the focus row by row; Enter opens the row (`list-keys.ts`).
+    keyboardNavigation: (v: Value<string>) =>
+      bind(v, (mode) => {
+        keys?.stop();
+        keys = undefined;
+        if (mode !== 'rows') return;
+        const started = keyboardRows({
+          list: e,
+          body,
+          draw: (row) => rows.get(row)?.draw(),
+        });
+        keys = started;
+        for (const row of rows.keys()) started.drawn(row as HTMLElement);
+        onCleanup(() => {
+          started.stop();
+          if (keys === started) keys = undefined;
+        });
+      }),
   };
   return e;
 }

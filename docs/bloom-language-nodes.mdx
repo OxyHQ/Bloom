@@ -3182,6 +3182,7 @@ Modifiers:
 - [`.scrollPosition()`](bloom-language-modifiers.mdx#scrollposition) `(value: VirtualListScrollPosition)`: Paging, the id of the page in front, both ways (SwiftUI's `scrollPosition(id:)`). Not paging, a request: the row whose id is written scrolls to the top, then `undefined` is written back.
 - [`.scrollDismissesKeyboard()`](bloom-language-modifiers.mdx#scrolldismisseskeyboard) `(value: KeyboardDismiss)`: A drag `immediately` dismisses the keyboard, or drags it away `interactively`; `never` by default.
 - [`.keyboardTaps()`](bloom-language-modifiers.mdx#keyboardtaps) `(value: KeyboardTaps)`: Whether a tap with the keyboard up reaches the row: `handled` by a control, `always`, or `never` (default).
+- [`.keyboardNavigation()`](bloom-language-modifiers.mdx#keyboardnavigation) `(value: KeyboardNavigation)`: The rows are one roving focus group: `j`/`k` (and `↓`/`↑` from a row) move row by row, `Enter` opens the row; a D-pad on Android.
 - [`.safeAreaInset()`](bloom-language-modifiers.mdx#safeareainset) `(edge: InsetEdge, view: ViewNode, spacing?: SpaceToken)`: A view pinned at the list's top or bottom, the content padded by its height (SwiftUI's `safeAreaInset`).
 - [`.safeAreaBar()`](bloom-language-modifiers.mdx#safeareabar) `(edge: InsetEdge, view: ViewNode)`: A `safeAreaInset` that is a bar, with Bloom's scroll edge scrim under it (SwiftUI's `safeAreaBar`).
 

@@ -64,6 +64,10 @@ const RUNTIME: &[(&str, &str)] = &[
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/BloomTheme.generated.kt"),
     ),
     ("so/oxy/bloom/ui/Views.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Views.kt")),
+    (
+        "so/oxy/bloom/ui/KeyboardRows.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/KeyboardRows.kt"),
+    ),
     ("so/oxy/bloom/ui/Shapes.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Shapes.kt")),
     (
         "so/oxy/bloom/ui/ShapeTables.generated.kt",
