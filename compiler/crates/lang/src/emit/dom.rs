@@ -2364,8 +2364,12 @@ impl Emitter<'_> {
                         }
                         if extras.badge.is_some() || extras.avatar.is_some() {
                             tab.s(", ");
+                            // `.badge(…)`: read again as what it is written from changes (an unread count).
                             match extras.badge {
-                                Some(badge) => tab.f(self.expr(badge)),
+                                Some(badge) => {
+                                    let value = self.dom_placed_value(badge);
+                                    tab.f(value)
+                                }
                                 None => tab.s("undefined"),
                             };
                         }

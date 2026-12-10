@@ -119,7 +119,7 @@ interface Destination {
   route: Value<string>;
   glyph: string;
   active: string;
-  badge?: TabBadgeValue | null;
+  badge?: Value<TabBadgeValue | null | undefined>;
   avatar?: Value<DestinationAvatarValue | null | undefined>;
 }
 type Selection = readonly [Value<string>, (route: string) => unknown];
@@ -129,7 +129,7 @@ export function barTab(
   route: Value<string>,
   glyph: string,
   active = glyph,
-  badge?: TabBadgeValue | null,
+  badge?: Value<TabBadgeValue | null | undefined>,
   avatar?: Value<DestinationAvatarValue | null | undefined>,
 ): Destination {
   return { title, route, glyph, active, badge, avatar };
@@ -211,10 +211,12 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     const button = el('button', 'bl-bottom-tab');
     button.type = 'button';
     button.setAttribute('role', 'tab');
-    const badge = tab.badge;
-    bind(tab.title, (name) =>
-      button.setAttribute('aria-label', badge ? `${name}, ${badgeAnnouncement(badge)}` : name),
-    );
+    // The tab's name, and what its badge says while it has one: a badge written from state (an unread count) comes and goes with it.
+    effect(() => {
+      const name = $v(tab.title);
+      const badge = $v(tab.badge);
+      button.setAttribute('aria-label', badge ? `${name}, ${badgeAnnouncement(badge)}` : name);
+    });
     const current = () => pick.shown() === $v(tab.route);
     // A person's picture in the glyph's place (`.avatar(…)`; the name `"avatar"` alone: Bloom's empty one), as big as the glyph: the skeleton disc
     // while the person loads. Selected it stays as it is: the capsule's pill (the bare bar's plate) says so.
@@ -243,18 +245,27 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
       label.textContent = name;
     });
     button.appendChild(label);
-    if (badge) {
-      // The dot (or the number) hangs from the glyph's top end, over a cut in the glyph (a ring of the tab's own background).
-      const mark = el('span', 'bl-bottom-tab-badge');
-      mark.setAttribute('aria-hidden', 'true');
+    // The dot (or the number) hangs from the glyph's top end, over a cut in the glyph (a ring of the tab's own background); it is there while
+    // the badge is, and follows its count.
+    let mark: HTMLElement | null = null;
+    effect(() => {
+      const badge = $v(tab.badge);
+      if (!badge) {
+        mark?.remove();
+        mark = null;
+        return;
+      }
+      if (!mark) {
+        mark = el('span', 'bl-bottom-tab-badge');
+        mark.setAttribute('aria-hidden', 'true');
+        button.appendChild(mark);
+      }
       mark.dataset.tone = badge.tone || 'accent';
       const count = badge.count ?? 0;
-      if (count > 0) {
-        mark.dataset.count = 'true';
-        mark.textContent = count > 99 ? '99+' : String(count);
-      }
-      button.appendChild(mark);
-    }
+      if (count > 0) mark.dataset.count = 'true';
+      else delete mark.dataset.count;
+      mark.textContent = count > 0 ? (count > 99 ? '99+' : String(count)) : '';
+    });
     effect(() => {
       const selected = current();
       button.setAttribute('aria-selected', String(selected));

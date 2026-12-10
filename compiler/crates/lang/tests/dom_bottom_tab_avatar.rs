@@ -65,3 +65,38 @@ public struct Bar: View {
         "{js}"
     );
 }
+
+/// A badge written from state (an unread count) is handed as a getter too, so the bar shows it once the count arrives and drops it at 0;
+/// a constant badge stays a value.
+#[test]
+fn a_tab_badge_from_state_is_read_again_as_it_changes() {
+    let source = r#"@Observable
+public final class Inbox {
+  public var unread: Int = 0
+}
+
+public struct Bar: View {
+  let inbox: Inbox
+
+  var body: some View {
+    BottomBar(
+      Tab(route: "index", title: "Home", icon: "home5").badge(TabBadge.dot),
+      Tab(route: "activity", title: "Activity", icon: "notification3")
+        .badge(inbox.unread > 0 ? TabBadge.count(inbox.unread) : none),
+    )
+  }
+}
+"#;
+    let root = package("badge", &[("Package.bloom", MANIFEST), ("Sources/Shell/Bar.bloom", source)]);
+    let path = root.join("Sources/Shell/Bar.bloom");
+    let out = compile(
+        source,
+        &path.to_string_lossy(),
+        &Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() },
+    );
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    let activity = js.find("\"Activity\", \"activity\"").expect(&js);
+    let call = &js[activity..activity + js[activity..].find('\n').unwrap_or(js.len() - activity)];
+    assert!(call.contains("$r(() =>") && call.contains("inbox$observed().unread"), "{js}");
+}

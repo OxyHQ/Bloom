@@ -163,3 +163,34 @@ test('a tab with a person’s picture draws it in the glyph’s place, as big as
   expect(profile?.getAttribute('aria-label')).toBe('Profile');
   bar.remove();
 });
+
+test('a badge written from state comes, follows its count and goes with it', async () => {
+  const [unread, setUnread] = $signal(0);
+  const bar = BottomBar(
+    barTab('Home', 'home', 'M0 0'),
+    barTab(
+      'Activity',
+      'activity',
+      'M0 1',
+      'M1 1',
+      $r(() => (unread() > 0 ? { count: unread() } : null)),
+    ),
+  );
+  document.body.appendChild(bar);
+  const activity = bar.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1] as HTMLButtonElement;
+  const mark = () => activity.querySelector('.bl-bottom-tab-badge');
+  expect(mark()).toBeNull();
+  expect(activity.getAttribute('aria-label')).toBe('Activity');
+  setUnread(3);
+  await Promise.resolve();
+  expect(mark()?.textContent).toBe('3');
+  expect(activity.getAttribute('aria-label')).not.toBe('Activity');
+  setUnread(120);
+  await Promise.resolve();
+  expect(mark()?.textContent).toBe('99+');
+  setUnread(0);
+  await Promise.resolve();
+  expect(mark()).toBeNull();
+  expect(activity.getAttribute('aria-label')).toBe('Activity');
+  bar.remove();
+});
