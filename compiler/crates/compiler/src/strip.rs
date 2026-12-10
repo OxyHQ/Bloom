@@ -300,6 +300,26 @@ impl<'a> VisitMut<'a> for Eraser<'a> {
         walk_mut::walk_expression(self, expression);
     }
 
+    /// `a?.id!` (a chain narrowed present, `a?.id! === b`): the `!` closes the chain, so it is the chain's own element, never an
+    /// `Expression` the loop above sees; left there it was printed as written, and a browser stops at the `!`.
+    fn visit_chain_element(&mut self, element: &mut ChainElement<'a>) {
+        while let ChainElement::TSNonNullExpression(e) = element {
+            let inner = e.expression.take_in(&self.allocator);
+            *element = match inner {
+                Expression::CallExpression(call) => ChainElement::CallExpression(call),
+                Expression::StaticMemberExpression(m) => ChainElement::StaticMemberExpression(m),
+                Expression::ComputedMemberExpression(m) => ChainElement::ComputedMemberExpression(m),
+                Expression::PrivateFieldExpression(m) => ChainElement::PrivateFieldExpression(m),
+                Expression::TSNonNullExpression(n) => ChainElement::TSNonNullExpression(n),
+                _ => {
+                    self.errors.push("a `!` on a chain that is no member or call".into());
+                    return;
+                }
+            };
+        }
+        walk_mut::walk_chain_element(self, element);
+    }
+
     fn visit_simple_assignment_target(&mut self, target: &mut SimpleAssignmentTarget<'a>) {
         loop {
             let inner = match target {
@@ -468,6 +488,26 @@ mod tests {
         let js = strip_types(ts, "x.ts").unwrap();
         assert!(!js.contains("number[]") && !js.contains("string[]"), "{js}");
         assert!(js.contains("sum(...xs)") && js.contains("(first, ...rest)"), "{js}");
+    }
+
+    #[test]
+    fn a_bang_that_closes_an_optional_chain_is_erased() {
+        // What Bloom writes for a chain narrowed present (`if a?.id != none { … a?.id == b … }`), compared on either side,
+        // with `==` and `!=`, a chain of two links, a call and an index.
+        let ts = "export const x = (a?.id! === b) && (a?.id! !== b) && (b === a?.id!) && (b !== a?.id!) && (a?.b?.c! === b) && (a?.f()! === b) && (a?.[0]! === b) && (a?.b!.c === b);\n";
+        let js = strip_types(ts, "x.ts").unwrap();
+        assert!(!js.replace("!==", "").contains('!'), "{js}");
+        for kept in [
+            "a?.id === b",
+            "a?.id !== b",
+            "b === a?.id",
+            "b !== a?.id",
+            "a?.b?.c === b",
+            "a?.f() === b",
+            "a?.[0] === b",
+        ] {
+            assert!(js.contains(kept), "{kept} in {js}");
+        }
     }
 
     #[test]
