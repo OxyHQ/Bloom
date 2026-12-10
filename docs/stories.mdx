@@ -96,7 +96,7 @@ The person in front and their neighbours are drawn, so a turn shows the next per
 person in front loads under the current one. Each item shown is reported once through `onSeen`.
 
 **One presentation.** The tray, a profile's ring and a highlight open the viewer the same way, through one function
-(`storyPresentation(source, isPresented:front:scope:…, viewer:)`): a full-screen sheet with no panel of its own, on Bloom's one blurred
+(`StoryPresentation(source:isPresented:front:scope:…viewer:)`, a view, so its values are read where they change): a full-screen sheet with no panel of its own, on Bloom's one blurred
 backdrop, its glass the ring or cover pressed (`.glassID(front, scope)`, the surface's `@Namespace` handed on as a `Namespace`) and the
 story's card growing out of it (`StoryViewer`'s `.matchedGeometry`). No surface builds a sheet of its own.
 

@@ -50,6 +50,12 @@ public struct StoryOverlay: Identifiable, Equatable {
   public var label: String? = none
 }
 
+/// The song a story plays: "artist · title" under the author's name, after the sound's glyph.
+public struct StoryMusic: Equatable {
+  public let title: String
+  public var artist: String? = none
+}
+
 /// One story of a person: a picture, a video or words on a colour, with its overlays.
 public struct StoryItem: Identifiable, Equatable {
   public let id: String
@@ -77,6 +83,10 @@ public struct StoryItem: Identifiable, Equatable {
   public var liked: Bool = false
   /// How many people have seen this item, on the reader's own story; none: the person's `viewers`.
   public var viewers: Int? = none
+  /// The song it plays: the author row's second line.
+  public var music: StoryMusic? = none
+  /// The picture's or the video's width over its height, when known (`storyFitted`).
+  public var aspect: Double? = none
 }
 
 /// A person and their stories, in the order they posted them.
@@ -93,7 +103,22 @@ public struct StoryUser: Identifiable, Equatable {
   public var isOwn: Bool = false
   /// How many people have seen the reader's own story.
   public var viewers: Int = 0
+  /// The person takes replies: false draws no "Send message" field under their stories, only the heart and send.
+  public var replies: Bool = true
 }
+
+/// What an app draws after a person's name in the viewer's author row (its verified seal), given their id; none: nothing.
+public struct StoryNameMarks {
+  public var draw: ((String) -> View)? = none
+
+  public init() {}
+
+  public init(draw: (String) -> View) { self.draw = draw }
+}
+
+/// The app's marks after a name in the viewer (`.environment(storyNameMarks, StoryNameMarks(draw: { id in Seal(id) }))` around the
+/// tray, a profile's ring or the app).
+public let storyNameMarks = EnvironmentKey("storyNameMarks", default: StoryNameMarks())
 
 /// An action of the viewer's "…" menu: the app's (Report, Mute, Delete…), heard back through `onMenu`.
 public struct StoryMenuAction: Identifiable, Equatable {
@@ -135,6 +160,17 @@ public enum StoryRing {
 
 /// A picture's or a text's time on screen when it names none: 5 s.
 public let STORY_DEFAULT_SECONDS = 5.0
+
+/// How far an item's shape may be from the card's 9:16 and still fill it, cropped.
+public let STORY_FILL_TOLERANCE = 0.08
+
+/// How `item` meets the card: its own `fit`, but a picture or a video whose shape is far from 9:16 (a square, a landscape) is drawn
+/// whole over a blurred, darkened copy of itself filling the card, never cropped hard and never with bars.
+public func storyFitted(_ item: StoryItem) -> StoryFit {
+  if item.fit == .contain { return .contain }
+  if let shape = item.aspect, abs(shape - STORY_RATIO) > STORY_FILL_TOLERANCE { return .contain }
+  return .cover
+}
 
 /// "Seen by" under the reader's own `item` of `user`: the item's own count, else the person's.
 public func storyViewerCount(_ user: StoryUser, _ item: StoryItem) -> Int {

@@ -133,3 +133,16 @@ test("a card's day is short, the month by its name") {
   #expect(day.contains("11"))
   #expect(day.contains("Jan"))
 }
+
+test("a picture far from 9:16 is drawn whole over its blurred copy; one near it fills the card") {
+  var tall = item("t")
+  tall.aspect = 0.56
+  #expect(storyFitted(tall) == StoryFit.cover)
+  var square = item("s")
+  square.aspect = 1.0
+  #expect(storyFitted(square) == StoryFit.contain)
+  var unknown = item("u")
+  #expect(storyFitted(unknown) == StoryFit.cover)
+  unknown.fit = .contain
+  #expect(storyFitted(unknown) == StoryFit.contain)
+}

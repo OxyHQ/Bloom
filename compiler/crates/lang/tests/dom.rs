@@ -505,6 +505,37 @@ public struct Handed: View {
 }
 
 #[test]
+fn a_presentation_view_reads_whether_it_is_open_where_it_changes() {
+    // A matched sheet handed on through a view (Stories' `StoryPresentation`): its open flag, its source and its glass id stay
+    // signals of the view's props, so opening it opens the sheet in place and the card grows out of the source. A function did
+    // not: its arguments are read once, the caller's region drew the sheet anew already open, and it rose from the window's foot.
+    let src = r#"struct Presenting: View {
+  let source: View
+  let isPresented: Bool
+  let front: String
+  let scope: Namespace
+  var body: some View {
+    source.sheet(isPresented) { BottomSheet { Text("Ready") }.glassID(front, scope).glassTransition(.matchedGeometry) }
+  }
+}
+
+public struct Ring: View {
+  @Namespace private var glass
+  @State var open = false
+  var body: some View {
+    Presenting(source: Button("Ana").glassID("ana", glass).onPress { open = true }, isPresented: open, front: "ana", scope: glass)
+  }
+}"#;
+    let file = "Sources/Settings/Ring.bloom";
+    let root = package("presentation-view", &[("Package.bloom", MANIFEST), (file, src)]);
+    let out = build(&root, file, &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$sheet($r(() => props.source), $r(() => props.isPresented)"), "{}", out.code);
+    assert!(out.code.contains("$r(() => props.front), $r(() => props.scope)"), "{}", out.code);
+    assert!(out.code.contains("get isPresented() {"), "{}", out.code);
+}
+
+#[test]
 fn a_glass_sheet_closes_through_the_owners_writable_signal_only() {
     let make = |declaration: &str, condition: &str| {
         format!(

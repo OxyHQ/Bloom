@@ -4,7 +4,7 @@
 // loaded.
 //
 // The row reads nothing: the app hands it the highlights, and the stories of the one pressed once it has read them (`items`); the
-// viewer opens then, exactly as the tray's and a ring's do (`storyPresentation`: the same clear sheet, backdrop and card growing out
+// viewer opens then, exactly as the tray's and a ring's do (`StoryPresentation`: the same clear sheet, backdrop and card growing out
 // of the cover), the cover dimmed while it waits. A highlight is watched from its start, with no seen marks and no reply field
 // (`storyHighlightReel`, the viewer's `responses: false`); its "…" menu is the app's (on the reader's own: edit, remove from the
 // highlight, delete).
@@ -124,8 +124,8 @@ public struct StoryHighlights: View {
   }
 
   public var body: some View {
-    storyPresentation(
-      row(),
+    StoryPresentation(
+      source: row(),
       isPresented: ready(),
       front: open,
       scope: scope,

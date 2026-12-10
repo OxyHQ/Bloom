@@ -56,7 +56,7 @@ struct StoryPhoto: View {
   var body: some View {
     let label = item.alt ?? ""
     ZStack {
-      if item.fit == .contain {
+      if storyFitted(item) == .contain {
         Image(item.url)
         .contentFit(.cover)
         .frame(width: .full, height: .full)
@@ -105,12 +105,25 @@ struct StoryVideo: View {
   func sync(_ on: Bool) { if on { player.play() } else { player.pause() } }
 
   var body: some View {
-    Video(player: player)
-    .poster(item.poster.flatMap { URL.parse($0) })
-    .videoGravity(item.fit == .contain ? .fit : .fill)
+    ZStack {
+      // A video not the card's shape sits whole over its blurred, darkened still, as a picture does.
+      if storyFitted(item) == .contain, let still = item.poster {
+        Image(still)
+        .contentFit(.cover)
+        .frame(width: .full, height: .full)
+        .blur(STORY_BACKDROP_BLUR)
+        .scale(.swell)
+        .opacity("60")
+        .accessibilityHidden(true)
+      }
+      Video(player: player)
+      .poster(item.poster.flatMap { URL.parse($0) })
+      .videoGravity(storyFitted(item) == .contain ? .fit : .fill)
+      .frame(width: .full, height: .full)
+      .label(item.alt ?? "")
+      .onEnded { onEnded() }
+    }
     .frame(width: .full, height: .full)
-    .label(item.alt ?? "")
-    .onEnded { onEnded() }
     .onChange(of: playing) { _, on in sync(on) }
     .onChange(of: muted) { _, quiet in player.isMuted = quiet }
     .onChange(of: player.duration) { _, seconds in onVideo(seconds * 1000.0, player.isPlaying) }

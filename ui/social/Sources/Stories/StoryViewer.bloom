@@ -23,6 +23,8 @@ let STORY_AUTHOR_AVATAR = 32.0
 let STORY_STICKER = 96.0
 /// A story card's width over its height.
 public let STORY_RATIO = 0.5625
+/// A wide window's column, the card over its bar, width over height: a card near 9:16 over the bar at a window's usual heights.
+let STORY_COLUMN_RATIO = 0.52
 /// The shade under the chrome at the card's top: 120.
 let STORY_SCRIM = 120.0
 /// How long the chrome takes to fade away while a story is held, and back: 150 ms.
@@ -255,6 +257,7 @@ struct StoryPage: View {
       own: user.isOwn,
       viewers: storyViewerCount(user, current()),
       liked: liked,
+      replies: user.replies,
       reactions: reactions,
       reacting: reacting,
       draft: $draft,
@@ -301,6 +304,7 @@ struct StoryPage: View {
           restart: restart,
           menu: menu,
           muted: muted,
+          closes: wide,
           onEnd: { if shown.kind != .video { onForward() } },
           onMute: onMute,
           onClose: onClose,
@@ -327,11 +331,6 @@ struct StoryPage: View {
           .frame(height: .full)
         }
         .grow()
-        if wide && responses {
-          bottomBar()
-          .opacity(bare ? "transparent" : "opaque")
-          .animation(Animation.easeOut(duration: STORY_FADE_MS), bare)
-        }
       }
       .frame(width: .full, height: .full)
       // The item's overlays, each a layer of the card at its place; only a link or a mention takes a press.
@@ -343,22 +342,24 @@ struct StoryPage: View {
     }
   }
 
-  /// The card at its place: across the page on a phone; on a wide window as tall as the room and 9:16 wide. It is the view of the
-  /// person's id the matched sheet unfolds (`.matchedGeometry`): the card alone grows out of the ring pressed, the rest of the page
-  /// fading in around it.
+  /// The card, as wide as its column and the height the bar under it leaves. It is the view of the person's id the matched sheet
+  /// unfolds (`.matchedGeometry`): the card alone grows out of the ring pressed, the rest of the page fading in around it.
   func placedCard() -> View {
-    if wide {
-      card().frame(height: .full).aspectRatio(STORY_RATIO).background(.black).corner(.md).clipped()
-      .matchedGeometry(user.id, cards)
-    } else {
-      card().frame(width: .full, height: .full).background(.black).corner(.md).clipped()
-      .matchedGeometry(user.id, cards)
+    card().frame(width: .full).background(.black).corner(.md).clipped().matchedGeometry(user.id, cards)
+  }
+
+  /// The card with the bar under it, on the dark around it (never over the story): the page's width on a phone, under the status
+  /// bar; on a wide window a column as tall as the room, as wide as a 9:16 card over the bar is.
+  func column() -> View {
+    VStack(spacing: .none) {
+      placedCard().grow()
+      if responses { bottomBar() }
     }
   }
 
   var body: some View {
     if wide {
-      // The card at the window's height less its margins, 9:16, the arrows at its sides.
+      // The card and its bar at the window's height less its margins, the arrows at their sides.
       HStack(alignment: .center, spacing: .lg) {
         Button(Icon(.arrowLeftS))
         .iconOnly()
@@ -367,7 +368,7 @@ struct StoryPage: View {
         .tint(.neutral)
         .label(String(localized: "stories.previous", defaultValue: "Previous story"))
         .onPress { onBack() }
-        placedCard()
+        column().frame(height: .full).aspectRatio(responses ? STORY_COLUMN_RATIO : STORY_RATIO)
         Button(Icon(.arrowRightS))
         .iconOnly()
         .shape(.circle)
@@ -380,12 +381,9 @@ struct StoryPage: View {
       .padding(.vertical, .xl)
       .frame(width: .full, height: .full)
     } else {
-      VStack(spacing: .sm) {
-        placedCard().grow()
-        if responses { bottomBar() }
-      }
+      column()
       .padding(.top, insets.top)
-      .padding(.bottom, max(insets.bottom, 8.0))
+      .padding(.bottom, insets.bottom)
       .frame(width: .full, height: .full)
     }
   }
@@ -419,10 +417,14 @@ struct StoryChrome: View {
   let restart: Int
   let menu: [StoryMenuAction]
   let muted: Bool
+  /// Draws close (a wide window's; on a phone a drag down closes, as the presentation's own).
+  let closes: Bool
   let onEnd: () -> Void
   let onMute: () -> Void
   let onClose: () -> Void
   let onMenu: (String) -> Void
+
+  @Environment(\.storyNameMarks) private var marks
 
   var body: some View {
     let shown = user.items[min(item, user.items.count - 1)]
@@ -461,24 +463,42 @@ struct StoryChrome: View {
       )
       HStack(alignment: .center, spacing: .sm) {
         StoryPicture(name: user.name, image: user.avatar, size: STORY_AUTHOR_AVATAR)
-        Text(user.name)
-        .font(.sm)
-        .weight(.semibold)
-        .foregroundStyle(.white)
-        .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
-        .lineLimit(1)
-        .shrink(.normal)
-        if let posted = shown.createdAt {
-          Text(
-            storyAge(
-              Date.now.timeIntervalSince1970 - posted,
-              now: String(localized: "stories.now", defaultValue: "now"),
-            ),
-          )
-          .font(.sm)
-          .foregroundStyle(.white.opacity(0.7))
-          .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
+        // The name, the app's marks (its seal) and the item's age; under them the song it plays.
+        VStack(alignment: .leading, spacing: .none) {
+          HStack(alignment: .center, spacing: .xs) {
+            Text(user.name)
+            .font(.sm)
+            .weight(.semibold)
+            .foregroundStyle(.white)
+            .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
+            .lineLimit(1)
+            .shrink(.normal)
+            if let draw = marks.draw { draw(user.id) }
+            if let posted = shown.createdAt {
+              Text(
+                storyAge(
+                  Date.now.timeIntervalSince1970 - posted,
+                  now: String(localized: "stories.now", defaultValue: "now"),
+                ),
+              )
+              .font(.sm)
+              .foregroundStyle(.white.opacity(0.7))
+              .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
+            }
+          }
+          if let song = shown.music {
+            HStack(alignment: .center, spacing: .xxs) {
+              Icon(.music2).size(.xs).foregroundStyle(.white).accessibilityHidden(true)
+              Text(song.artist.map { "\($0) · \(song.title)" } ?? song.title)
+              .font(.xs)
+              .foregroundStyle(.white)
+              .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
+              .lineLimit(1)
+              .shrink(.normal)
+            }
+          }
         }
+        .shrink(.normal)
         Spacer()
         if shown.kind == .video {
           Button(Icon(muted ? .volumeMute : .volumeUp).foregroundStyle(.white))
@@ -495,7 +515,7 @@ struct StoryChrome: View {
         }
         if !menu.isEmpty {
           Menu(
-            Button(Icon(.moreFill).foregroundStyle(.white))
+            Button(Icon(.moreVertical).foregroundStyle(.white))
               .iconOnly()
               .style(.plain)
               .tint(.neutral)
@@ -510,12 +530,14 @@ struct StoryChrome: View {
             }
           }
         }
-        Button(Icon(.close).foregroundStyle(.white))
-        .iconOnly()
-        .style(.plain)
-        .tint(.neutral)
-        .label(String(localized: "stories.close", defaultValue: "Close"))
-        .onPress { onClose() }
+        if closes {
+          Button(Icon(.close).foregroundStyle(.white))
+          .iconOnly()
+          .style(.plain)
+          .tint(.neutral)
+          .label(String(localized: "stories.close", defaultValue: "Close"))
+          .onPress { onClose() }
+        }
       }
     }
     .padding(.horizontal, .md)
@@ -525,11 +547,13 @@ struct StoryChrome: View {
   }
 }
 
-/// The reply field with the heart and send, the quick reactions over it while they are open; "Seen by" on the reader's own.
+/// Under the card, on the dark around it: the "Send message" pill, then the heart, the reactions and send (only the heart and send
+/// when the person takes no replies), the quick reactions over them while they are open; "Seen by" on the reader's own.
 struct StoryBottomBar: View {
   let own: Bool
   let viewers: Int
   let liked: Bool
+  let replies: Bool
   let reactions: [String]
   let reacting: Bool
   @Binding var draft: String
@@ -543,7 +567,7 @@ struct StoryBottomBar: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: .md) {
-      if reacting && !own {
+      if reacting && !own && replies {
         HStack(spacing: .sm) {
           for emoji in reactions {
             Button(Text(emoji).font("28"))
@@ -578,26 +602,23 @@ struct StoryBottomBar: View {
           Spacer()
         }
       } else {
-        HStack(alignment: .center, spacing: .sm) {
-          TextField($draft, String(localized: "stories.sendMessage", defaultValue: "Send message"))
-          .focused($typing)
-          .submitLabel(.send)
-          .onSubmit { onSend() }
-          .border(.white.opacity(0.6), .thin)
-          .corner(.full)
-          .grow()
-          // The field takes what the buttons leave, never pushing them out of the row.
-          .shrink(.normal)
-          Button(Icon(.chatSmile2).foregroundStyle(.white))
-          .iconOnly()
-          .style(.plain)
-          .tint(.neutral)
-          .pressed(reacting)
-          .label(String(localized: "stories.react", defaultValue: "React"))
-          .onPress { onReacting() }
+        HStack(alignment: .center, spacing: .xs) {
+          if replies {
+            TextField($draft, String(localized: "stories.sendMessage", defaultValue: "Send message"))
+            .focused($typing)
+            .submitLabel(.send)
+            .onSubmit { onSend() }
+            .border(.white.opacity(0.4), .thin)
+            .corner(.full)
+            .grow()
+            // The field takes what the buttons leave, never pushing them out of the row.
+            .shrink(.normal)
+          } else {
+            Spacer()
+          }
           if draft.isEmpty {
             Button(
-              liked ? Icon(.heartFill).foregroundStyle(.error) : Icon(.heart).foregroundStyle(
+              liked ? Icon(.heartFill).size(.lg).foregroundStyle(.error) : Icon(.heart).size(.lg).foregroundStyle(
                 .white,
               ),
             )
@@ -612,7 +633,16 @@ struct StoryBottomBar: View {
               ),
             )
             .onPress { onLike() }
-            Button(Icon(.sendPlane).foregroundStyle(.white))
+            if replies {
+              Button(Icon(.chatSmile2).size(.lg).foregroundStyle(.white))
+              .iconOnly()
+              .style(.plain)
+              .tint(.neutral)
+              .pressed(reacting)
+              .label(String(localized: "stories.react", defaultValue: "React"))
+              .onPress { onReacting() }
+            }
+            Button(Icon(.sendPlane).size(.lg).foregroundStyle(.white))
             .iconOnly()
             .style(.plain)
             .tint(.neutral)
@@ -627,8 +657,8 @@ struct StoryBottomBar: View {
         }
       }
     }
-    .padding(.horizontal, .md)
-    .padding(.vertical, .xs)
+    .padding(.horizontal, .sm)
+    .padding(.vertical, .sm)
     .frame(width: .full)
   }
 }

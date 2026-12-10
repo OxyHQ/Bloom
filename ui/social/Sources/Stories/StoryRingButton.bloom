@@ -52,8 +52,8 @@ public struct StoryRingButton: View {
   }
 
   func presenting() -> View {
-    storyPresentation(
-      avatar()
+    StoryPresentation(
+      source: avatar()
         .glassID(user.id, scope)
         .role(.button)
         .label(
