@@ -16,6 +16,9 @@
 //   screen is replaced, its branch ends) the claim is let go and the page shows what it had before: the value of the claim under it, else
 //   the head as it was when the first claim was made (the static head `bloom build web` writes from `App(...)`: its title, description,
 //   canonical link and language). Nothing is removed by hand, and a page that never claims anything carries none of this.
+// - **A covered screen claims nothing.** A stack keeps the screens under the one in front, and a tabs screen its tabs, alive and out of sight
+//   (`keepAlive`); what a view in one claims is let go while it is covered and claimed again when it is in front, so the page's head is the
+//   front screen's alone: a post pushed over a profile never shows the profile's canonical or description, nor a tab another tab's.
 // - **The newest claim wins.** Two views that claim the same thing (a screen over another, a panel beside a panel) show the one drawn
 //   last; letting it go shows the one under it. A claim of `none` is no claim: the value under it shows.
 // - **A value may read state.** A claim that reads something reactive follows it (a profile's name as it loads).
@@ -33,7 +36,7 @@
 
 import { claimBrowserChrome } from './browser-chrome';
 import { bind } from './core';
-import { onCleanup, type Value } from './reactive';
+import { $r, $v, context, onCleanup, type Value } from './reactive';
 import { onServerHeadGone, STRUCTURED, serverSays } from './server-head';
 
 /** One thing of the head that views claim: how to read it, and how to write it (null is none). */
@@ -80,9 +83,20 @@ function settle(slot: Slot): void {
   slot.target.set(slot.original);
 }
 
+/**
+ * `value` while the screen the view is drawn in is in sight (`screenActive`, which a stack's and a tab's `keepAlive` provide), none while it
+ * is covered: a covered screen claims nothing. Outside any screen, `value` as it is.
+ */
+function whileInSight<T>(value: Value<T | null | undefined>): Value<T | null | undefined> {
+  const active = context()?.env?.get('screenActive') as Value<boolean | undefined> | undefined;
+  if (active === undefined) return value;
+  return $r(() => ($v(active) === false ? undefined : $v(value)));
+}
+
 /** `value` is claimed for `name` until the view around goes away. */
-function claim(name: string, target: () => Target, value: Value<string | null | undefined>): void {
+function claim(name: string, target: () => Target, wanted: Value<string | null | undefined>): void {
   if (typeof document === 'undefined') return;
+  const value = whileInSight(wanted);
   let slot = slots.get(name);
   if (!slot) {
     const made = target();
@@ -216,8 +230,9 @@ export function documentLink(rel: string, value: Value<string | null | undefined
 }
 
 /** `.documentStructuredData(json)`: a `<script type="application/ld+json">` that is in the head while the view is. */
-export function documentStructuredData(value: Value<string | null | undefined>): void {
+export function documentStructuredData(json: Value<string | null | undefined>): void {
   if (typeof document === 'undefined') return;
+  const value = whileInSight(json);
   const script = document.createElement('script');
   script.type = 'application/ld+json';
   script.setAttribute('data-bloom-head', '');
