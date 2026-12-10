@@ -4,7 +4,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { buildChecks, cargoManifests, pushedRefs } from './pre-push.mjs';
+import { buildChecks, cargoManifests, pushedRefs, reachesAndroid } from './pre-push.mjs';
 
 const SHA = 'a'.repeat(40);
 const OTHER = 'b'.repeat(40);
@@ -37,6 +37,24 @@ assert.deepEqual(names({}, ['scripts/check-secret-scan.mjs']), [
   'Biome (changed files)',
   'Secret scan',
 ]);
+
+// The Android apps compile (kotlinc) where the script exists, when the push reaches an Android build.
+const APPS = ['compiler/crates/native/scripts/compile-apps.sh'];
+assert.deepEqual(names({}, APPS), ['Biome (changed files)', 'Android apps compile (kotlinc)']);
+const apps = buildChecks({}, (f) => APPS.includes(f)).find((c) =>
+  c.name.startsWith('Android apps'),
+);
+assert.ok(apps.when(['compiler/crates/native/src/kotlin.rs']));
+assert.ok(apps.when(['ui/social/Sources/Stories/StoryModel.bloom']));
+assert.deepEqual(apps.command(['ui/x.bloom']), [
+  'bash',
+  ['compiler/crates/native/scripts/compile-apps.sh', '--hook'],
+]);
+assert.ok(reachesAndroid('runtime/android/so/oxy/bloom/ui/Video.kt'));
+assert.ok(reachesAndroid('stdlib/Bloom/Math.bloom'));
+assert.ok(!reachesAndroid('runtime/web/src/video.ts'));
+assert.ok(!reachesAndroid('ui/social/README.md'));
+assert.ok(!reachesAndroid('docs/bloom-toolchain.mdx'));
 
 const biome = buildChecks({})[0];
 assert.ok(biome.when(['a.ts']));

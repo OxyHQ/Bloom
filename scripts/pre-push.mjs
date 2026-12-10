@@ -63,6 +63,17 @@ export function cargoManifests(files, exists = existsSync) {
   return [...found];
 }
 
+/**
+ * Whether a changed file reaches what an Android build emits or compiles: the compiler's checker, Kotlin backend and CLI, the
+ * Android runtime, the standard library, BloomUI and BloomSocial, and the examples (not their docs).
+ */
+export function reachesAndroid(file) {
+  if (/\.mdx?$/.test(file)) return false;
+  return /^(compiler\/crates\/(lang|native|bloomc)\/|runtime\/android\/|stdlib\/|ui\/|examples\/)/.test(
+    file,
+  );
+}
+
 /** The checks, each with the changed files that make it relevant. */
 export function buildChecks(scripts, hasFile = existsSync) {
   const checks = [
@@ -102,6 +113,16 @@ export function buildChecks(scripts, hasFile = existsSync) {
       name: 'Generated files',
       when: (files) => relevantGenerators(files).length > 0,
       command: (files) => ['node', ['scripts/check-generated.mjs', ...files]],
+    });
+  }
+  if (hasFile('compiler/crates/native/scripts/compile-apps.sh')) {
+    // The example apps and an app of every BloomUI and BloomSocial module, generated and their Kotlin compiled, when the push
+    // changes what reaches an Android build: `bloom check --platform android` runs no kotlinc, and CI validates pull requests
+    // and main, not a push to `bloom`. Skipped with a warning where the Android toolchain is not installed.
+    checks.push({
+      name: 'Android apps compile (kotlinc)',
+      when: (files) => files.some(reachesAndroid),
+      command: () => ['bash', ['compiler/crates/native/scripts/compile-apps.sh', '--hook']],
     });
   }
   const only = (re) => (files) => files.filter((f) => re.test(f));

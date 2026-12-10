@@ -10,16 +10,43 @@
 # GRADLE_USER_HOME_DIR), with no daemon; extra arguments go to every Gradle run. CI runs it on the `android` job after
 # compile-goldens.sh (.github/actions/android-native-check), with that job's Gradle, SDK and dependency cache.
 #   APPS="Stories UI" compiler/crates/native/scripts/compile-apps.sh    only those (an example's folder name, or UI)
+#   compiler/crates/native/scripts/compile-apps.sh --hook                from the pre-push hook (scripts/pre-push.mjs): the toolchain
+#     is the environment's, else the owner's under <the folder holding Bloom>/.android-build (jdk, sdk, gradle); without a JDK, an
+#     Android SDK, Gradle or cargo it skips with a warning instead of failing.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 C=$(cd "$HERE/../../.." && pwd)
+hook=false
+if [ "${1:-}" = --hook ]; then
+  hook=true
+  shift
+  # A hook inherits GIT_DIR and friends.
+  while read -r var; do unset "$var"; done < <(env | sed -n 's/^\(GIT_[A-Z_]*\)=.*/\1/p')
+  main=$(cd "$(git -C "$C" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)
+  tools=${OXYHQ_ROOT:-$(dirname "$main")}/.android-build
+  [ -n "${JAVA_HOME:-}" ] || [ ! -x "$tools/jdk/Contents/Home/bin/java" ] || export JAVA_HOME="$tools/jdk/Contents/Home"
+  [ -n "${ANDROID_HOME:-}" ] || [ ! -d "$tools/sdk" ] || export ANDROID_HOME="$tools/sdk"
+  [ -n "${GRADLE_USER_HOME_DIR:-}${GRADLE_USER_HOME:-}" ] || [ ! -d "$tools/gradle" ] || export GRADLE_USER_HOME_DIR="$tools/gradle"
+  skip() {
+    echo "compile-apps: $1; skipped (CI's android job still compiles them)." >&2
+    exit 0
+  }
+  { [ -n "${JAVA_HOME:-}" ] || command -v java >/dev/null 2>&1; } || skip "no JDK (JAVA_HOME)"
+  [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME" ] || skip "no Android SDK (ANDROID_HOME)"
+  command -v cargo >/dev/null 2>&1 || skip "cargo is not on PATH"
+fi
 GRADLE_HOME_DIR=${GRADLE_USER_HOME_DIR:-${GRADLE_USER_HOME:-$HOME/.gradle}}
 export ANDROID_HOME=${ANDROID_HOME:-$HOME/Android/Sdk} ANDROID_SDK_ROOT=${ANDROID_HOME:-$HOME/Android/Sdk}
 export GRADLE_USER_HOME=$GRADLE_HOME_DIR
 TARGET=${CARGO_TARGET_DIR:-$C/target}
 cargo build -q --manifest-path "$C/Cargo.toml" -p bloomc --bin bloom
 BLOOM="$TARGET/debug/bloom"
-GRADLE=${GRADLE:-$(ls -d "$GRADLE_HOME_DIR"/wrapper/dists/gradle-*-bin/*/gradle-*/bin/gradle | head -1)}
+GRADLE=${GRADLE:-$(ls -d "$GRADLE_HOME_DIR"/wrapper/dists/gradle-*-bin/*/gradle-*/bin/gradle 2>/dev/null | head -1 || true)}
+if [ -z "$GRADLE" ]; then
+  $hook && { echo "compile-apps: no Gradle in $GRADLE_HOME_DIR; skipped (CI's android job still compiles them)." >&2; exit 0; }
+  echo "compile-apps: no Gradle (set GRADLE, or GRADLE_USER_HOME_DIR to a Gradle home with a distribution)" >&2
+  exit 1
+fi
 APPS=${APPS:-Demo LiveChat Stories UI}
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/bloom-compile-apps.XXXXXX")
