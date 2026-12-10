@@ -41,7 +41,6 @@ import {
   RiPictureInPictureLine,
   RiPlayFill,
   RiRefreshLine,
-  RiRepeat2Line,
   RiSettings3Line,
   RiVolumeDownLine,
   RiVolumeMuteLine,
@@ -699,7 +698,6 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   // Loop: the video starts again at its end (no up next then), the player's own setting.
   const [looping, setLooping] = $signal(false);
   const loopRow = Item($r(() => words().loop));
-  call(loopRow, 'icon', RiRepeat2Line);
   call(loopRow, 'checked', looping);
   call(loopRow, 'keepOpen', true);
   call(loopRow, 'onPress', () => {
