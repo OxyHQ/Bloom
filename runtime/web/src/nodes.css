@@ -4691,7 +4691,7 @@ html.bl-root-chat > body {
 .bl-tabs-full > .bl-tabs-scroll > .bl-tabs-row > .bl-tabitem {
   flex: 1 1 0;
 }
-/* The underline style's indicator: 3 high on the strip's baseline, its top corners rounded and its foot flat, as wide as the strip says (half the chosen
+/* The underline style's indicator: 3 high on the strip's baseline, its top corners rounded and its foot flat, as wide as the strip says (the chosen
    tab's label) and moved under that tab by a transform, from the row's left edge (`app-nodes.ts` measures the tab and slides it there). */
 .bl-tabs-indicator {
   display: none;

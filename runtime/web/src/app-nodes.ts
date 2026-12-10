@@ -336,12 +336,12 @@ function indicatorUnder(tab: HTMLElement): { readonly x: number; readonly width:
   const start = Number.parseFloat(style.paddingLeft) || 0;
   const end = Number.parseFloat(style.paddingRight) || 0;
   const label = Math.max(0, tab.offsetWidth - start - end);
-  return { x: tab.offsetLeft + start + label / 4, width: label / 2 };
+  return { x: tab.offsetLeft + start, width: label };
 }
 
 /**
  * `Tabs($selected) { TabItem(…) … }.style(.underline | .pill | .filled)`: a row of tabs, the chosen one the binding's. The underline style marks it with
- * an indicator half as wide as the tab's label, centred under it on the strip's baseline, its top corners rounded, which slides to the tab chosen next
+ * an indicator as wide as the tab's label, under it on the strip's baseline (the original app's underline), its top corners rounded, which slides to the tab chosen next
  * and takes its width there (a transform on the compositor; at once under reduced motion). The tab is measured here, by the strip (a `ResizeObserver`
  * puts the indicator back under it when the tab or the row changes size): an app never measures it. A press marks its tab and starts the glide in the
  * frame after it, and the app is given the choice once that is painted (`choice.ts`): what the app does with it never holds the mark back.

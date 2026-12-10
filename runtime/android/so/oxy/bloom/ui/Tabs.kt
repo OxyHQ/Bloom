@@ -82,10 +82,10 @@ internal fun hairlineOn(parent: Color, text: Color, dark: Boolean): Color {
 /**
  * Bloom's `Tabs` (`src/tabs/Tabs.tsx`), its underline style: the tabs in a row 4 dp apart, a 1 dp
  * baseline across the strip in the hairline of the surface it sits on, and over it the chosen tab's
- * indicator in the primary colour: 3 dp high with its top corners rounded and its foot flat, half the
- * width of the tab's label (the tab less its padding), centred under it, sliding to the tab chosen
- * next and taking its width there, its leading edge a little ahead of its trailing one, as Material 3's
- * does (at once with the system's animations off), as the DOM's (`app-nodes.ts`). A tab's press sets
+ * indicator in the primary colour: 3 dp high with its top corners rounded and its foot flat, the
+ * width of the tab's label (the tab less its padding), under it as the original app's underline, sliding
+ * to the tab chosen next and taking its width there, its leading edge a little ahead of its trailing one,
+ * as Material 3's motion (at once with the system's animations off), as the DOM's (`app-nodes.ts`). A tab's press sets
  * `selection` (a press on the open tab as `pressOpenTab` says). `fullWidth` shares the strip's
  * width among the tabs; otherwise a strip wider than its room scrolls sideways (Tabs.tsx's
  * horizontal `ScrollArea`), the chosen tab brought into view, centred where it can be.
@@ -196,11 +196,11 @@ fun <V> Tabs(
         x += placeables[i].width + gap
       }
       if (chosenPlace != target) target = chosenPlace
-      // The indicator: half the chosen label (the tab less its padding at each side), centred under it.
+      // The indicator: the chosen label's width (the tab less its padding at each side), under it, as the original app's underline.
       val pad = UNDERLINE_TRIGGER.paddingX.toPx()
       val under = chosenPlace?.let { (at, w) ->
         val label = (w - pad * 2f).coerceAtLeast(0f)
-        (at + pad + label / 4f) to label / 2f
+        (at + pad) to label
       }
       if (under != mark) mark = under
       layout(width, height) {

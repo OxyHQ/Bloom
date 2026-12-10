@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-// The underline Tabs' indicator: half the chosen tab's label wide, centred under it, sliding (a transform) and changing width as the choice moves,
+// The underline Tabs' indicator: the chosen tab's label wide, under it, sliding (a transform) and changing width as the choice moves,
 // at once under reduced motion. jsdom lays nothing out, so each tab says its own place and width.
 
 import { indicatorGlide } from '../app-nodes';
@@ -72,16 +72,16 @@ async function strip() {
 }
 
 describe('the underline indicator', () => {
-  it('is half the chosen label wide, centred under it, in the row that scrolls the tabs', async () => {
+  it('is the chosen label wide, under it, in the row that scrolls the tabs', async () => {
     const { host, indicator, dispose } = await strip();
     try {
       // In the box that scrolls, beside the row of tabs (one cell), not in a tab: it scrolls with them and takes no room.
       expect(indicator.parentElement?.classList.contains('bl-tabs-scroll')).toBe(true);
       expect(host.querySelector('.bl-tabs-row')?.getAttribute('role')).toBe('tablist');
       expect(indicator.getAttribute('aria-hidden')).toBe('true');
-      // Posts: its label is 57 - 20 = 37, the indicator 18.5 wide from 10 + 37/4 = 19.25.
-      expect(indicator.style.width).toBe('18.5px');
-      expect(indicator.style.transform).toBe('translateX(19.25px)');
+      // Posts: its label is 57 - 20 = 37, the indicator 37 wide from 10.
+      expect(indicator.style.width).toBe('37px');
+      expect(indicator.style.transform).toBe('translateX(10px)');
     } finally {
       dispose();
     }
@@ -92,18 +92,18 @@ describe('the underline indicator', () => {
     try {
       choose('media');
       await settle();
-      // Media starts at 57 + 4 + 70 + 4 = 135: its label (40) from 145, the indicator 20 wide from 145 + 10.
-      expect(indicator.style.width).toBe('20px');
-      expect(indicator.style.transform).toBe('translateX(155px)');
+      // Media starts at 57 + 4 + 70 + 4 = 135: its label (40) from 145, the indicator 40 wide from 145.
+      expect(indicator.style.width).toBe('40px');
+      expect(indicator.style.transform).toBe('translateX(145px)');
       const slide = animations.find((a) => a.target === indicator);
       expect(slide).toBeDefined();
       // A transform only: from under Posts, in Posts' width (a scale of this one's), to its place, sampled along the two edges' curves.
       expect(slide!.keyframes[0]).toEqual({
-        transform: 'translateX(19.25px) scaleX(0.925)',
+        transform: 'translateX(10px) scaleX(0.925)',
         offset: 0,
       });
       expect(slide!.keyframes.at(-1)).toEqual({
-        transform: 'translateX(155px) scaleX(1)',
+        transform: 'translateX(145px) scaleX(1)',
         offset: 1,
       });
       expect(
@@ -113,11 +113,11 @@ describe('the underline indicator', () => {
       ).toBe(true);
       // 250ms and a millisecond for every 10px its centre travels (28.5 to 165).
       expect(slide!.options.duration).toBeCloseTo(263.65, 1);
-      // Back to Replies (its 50 label): 25 wide from 61 + 10 + 12.5.
+      // Back to Replies (its 50 label): 50 wide from 61 + 10.
       choose('replies');
       await settle();
-      expect(indicator.style.width).toBe('25px');
-      expect(indicator.style.transform).toBe('translateX(83.5px)');
+      expect(indicator.style.width).toBe('50px');
+      expect(indicator.style.transform).toBe('translateX(71px)');
     } finally {
       dispose();
     }
@@ -142,7 +142,7 @@ describe('the underline indicator', () => {
       reduced = true;
       choose('replies');
       await settle();
-      expect(indicator.style.transform).toBe('translateX(83.5px)');
+      expect(indicator.style.transform).toBe('translateX(71px)');
       expect(animations.filter((a) => a.target === indicator)).toHaveLength(0);
     } finally {
       dispose();
