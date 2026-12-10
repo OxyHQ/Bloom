@@ -42,9 +42,11 @@ on:
 permissions:
   contents: read
 
+# On `bloom`, where pushes come minutes apart, a run is never cancelled: the next waits and only the newest waiting one
+# runs (a cancelled run left no result at all); a pull request's newer commit cancels its older run.
 concurrency:
   group: ios-apps-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   RUST_TOOLCHAIN: 1.100.1
