@@ -1,6 +1,7 @@
 // `.mask(LinearGradient(…))` on the DOM: a mask that an `.animation()` in scope plays as the browser's transitions
 // (`nodes.css`'s `.bl-animated` lists `mask-position`; the mask's size, its own frame, changes at once).
 import { bind, type Node } from './core';
+import { marksAncestors } from './marks';
 import type { BloomElement } from './nodes';
 import { $v, effect, onCleanup, type Value } from './reactive';
 
@@ -88,6 +89,8 @@ function roundedBox(width: number, height: number, corner: number): string {
 export function m$cutout(node: Node, spec: Value<Cutout>): BloomElement {
   const e = element(node);
   e.classList.add('bl-cutout');
+  // The ZStacks around it keep their layers in their written order (`.bl-holds-cutout`, `nodes.css`): a class, never a `:has()` (`marks.ts`).
+  marksAncestors(e);
   bind(spec, (s) => {
     const set = (name: string, value: string | undefined) =>
       value === undefined

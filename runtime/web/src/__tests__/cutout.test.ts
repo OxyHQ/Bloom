@@ -124,7 +124,7 @@ describe('.cutout', () => {
   it('keeps a ZStack holding a cutout in its written order: each layer a stacking context of its own', () => {
     // A mask makes a stacking context, which a browser paints after the views in flow round it: without this, a badge written
     // after a masked ring would be drawn under it.
-    expect(rule()).toContain('.bl-z:has(.bl-cutout)>*{isolation:isolate}');
+    expect(rule()).toContain('.bl-z.bl-holds-cutout>*{isolation:isolate}');
     expect(rule()).toContain('mask-composite:exclude');
   });
 

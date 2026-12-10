@@ -6343,8 +6343,9 @@ a.bl-button[aria-disabled="true"] {
     0 0;
 }
 /* A mask makes the view a stacking context, which the browser paints after the views in flow around it: a ZStack holding a cutout
-   keeps its layers in their order (what is written later is drawn over), each a stacking context of its own. */
-.bl-z:has(.bl-cutout) > * {
+   keeps its layers in their order (what is written later is drawn over), each a stacking context of its own. The cutout marks the
+   ZStacks above it (`marks.ts`), so the rule asks no `:has()`. */
+.bl-z.bl-holds-cutout > * {
   isolation: isolate;
 }
 .bl-cutout:dir(rtl) {

@@ -132,8 +132,12 @@ function climb(e: HTMLElement): boolean {
   return true;
 }
 
-/** What a climber marks: every stack above a scroller holds one; a column above a row's Spacer holds a row's Spacer, and the other way. */
+/**
+ * What a climber marks: every stack above a scroller holds one; a column above a row's Spacer holds a row's Spacer, and the other way; every
+ * ZStack above a cutout holds one.
+ */
 function climbMarks(e: HTMLElement): (readonly [string, string])[] {
+  if (e.classList.contains('bl-cutout')) return [['bl-z', 'bl-holds-cutout']];
   if (!e.classList.contains('bl-spacer'))
     return [
       ['bl-v', 'bl-holds-scroll'],
@@ -154,11 +158,13 @@ function unclimb(ancestors: HTMLElement[]): void {
       up.classList.toggle('bl-holds-column-spacer', !!up.querySelector('.bl-v > .bl-spacer'));
     if (up.classList.contains('bl-holds-row-spacer'))
       up.classList.toggle('bl-holds-row-spacer', !!up.querySelector('.bl-h > .bl-spacer'));
+    if (up.classList.contains('bl-holds-cutout'))
+      up.classList.toggle('bl-holds-cutout', !!up.querySelector('.bl-cutout'));
   }
 }
 
 /**
- * `e` (a Spacer, a scroll view, a list) marks the stacks above it once it is in the page, and they are read again when the computation
+ * `e` (a Spacer, a scroll view, a list, a cutout) marks the stacks above it once it is in the page, and they are read again when the computation
  * that made it is disposed (`e` is taken out with it).
  */
 export function marksAncestors(e: HTMLElement): void {

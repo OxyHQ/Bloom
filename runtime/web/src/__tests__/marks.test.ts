@@ -7,6 +7,7 @@ import {
   EmptyState,
   HStack,
   m$frame,
+  m$cutout,
   m$grow,
   m$id,
   mount,
@@ -134,6 +135,28 @@ test('a stack loses the mark of a Spacer taken out of it', async () => {
   await settle();
   expect(row.classList.contains('bl-spaced')).toBe(false);
   expect(outer.classList.contains('bl-holds-column-spacer')).toBe(false);
+});
+
+test('a ZStack holds the mark of a cutout below it while the cutout is there', async () => {
+  const [cut, setCut] = $signal(true);
+  let z!: HTMLElement;
+  dispose = mount(() => {
+    z = ZStack(
+      VStack(
+        $switch(
+          () => (cut() ? 0 : 1),
+          [() => m$cutout(Text('ring'), { diameter: 40 }), () => Text('none')],
+        ),
+      ),
+      Text('badge'),
+    );
+    return z;
+  }, host);
+  await settle();
+  expect(z.classList.contains('bl-holds-cutout')).toBe(true);
+  setCut(false);
+  await settle();
+  expect(z.classList.contains('bl-holds-cutout')).toBe(false);
 });
 
 test('the root says what its view is: one that fills the height bounds the page, as the shell bounded host does', async () => {
