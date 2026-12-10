@@ -1228,30 +1228,35 @@
   },
   "glass": {
     "$comment": [
-      "How each material draws on each platform. sheen, fill, tintOpacity: Bloom Surface (the web, and native where the platform glass is absent); fill is the colour role it paints from when untinted (null: Surface keeps its own fill), tintOpacity the glassOpacity a tint takes by default (null: the colour as it is).",
-      "The frost is Liquid Glass's: what is behind a glass is blurred slightly and bent at its edges; clear blurs less than regular, and glass that grows (a menu out of its trigger) frosts more. Apple publishes no radius; the values were chosen against iOS 26/27 captures and recreations (sigma about 3pt for a regular control, 1.2pt for clear, 10 to 20pt for a menu) and set on a Pixel 8a.",
-      "lensBlur: the lens engine's frost at rest (Android and OxyOS): its blur radius in dp (the engine's own is 1; sigma = 0.577 radius + 0.5 px). lensMenuBlur (regular only, a menu is regular glass): the frost of a menu's panel, the radius in dp the glass grows into as the menu opens (the engine's own is 16). Bloom's own lens controls take the same values (LENS_FROST, src/floating/lens/lens-frost.ts).",
-      "webBlur: the frost of Surface's backdrop on the web, the CSS blur in px (a standard deviation; Surface's own is 24). iosStyle: the glassEffect style (iOS 26). iosFallback: the UIBlurEffect style under the tint before iOS 26 (Dark or Light is added for the scheme)."
+      "Bloom's one glass (ADR 0014, ADR 0017), the same numbers on every platform: Android's recipe (GlassRecipe, bloomGlass), the web's --glass-* tokens (runtime/web/scripts/dom/generate.ts) and iOS's material read them. There is no clear glass: every glass is tinted and blurred.",
+      "light, dark: blur, the body's Gaussian blur radius in dp (Android's createBlurEffect radius; sigma = 0.57735 radius + 0.5 device px, about 3 CSS px for 5); saturation, the colour of what is behind kept (1 as it is); black and white, the levels its luminance is lifted to; rollOff, how much of a bright backdrop is held back (dark only); veil, the share of the theme's background laid over the body; rimAlpha, the rim light on the sides, where the light (from above and below) does not fall.",
+      "tinted: the veil of a tinted glass (glassProminent: the button's own colour) in place of the background's.",
+      "rim: the rim light, width dp inside the edge; its colour is the glass under it passed through vibrance (Android's glassVibrant: gain times saturation, plus lift). ring: the soft dark band inside the edge that gives the glass its weight (Android's ring: alpha, and the blur of its edge in dp).",
+      "menuBlur: the radius in dp a menu's glass grows into as it opens. scrim: the one backdrop behind every modal: color at alpha over the page blurred (blur, a CSS standard deviation in px) and saturated."
     ],
-    "regular": {
-      "sheen": true,
-      "fill": null,
-      "tintOpacity": null,
-      "lensBlur": 5,
-      "lensMenuBlur": 24,
-      "webBlur": 3,
-      "iosStyle": "regular",
-      "iosFallback": "solid"
+    "light": {
+      "blur": 5,
+      "saturation": 1.2,
+      "black": 0.4,
+      "white": 1.03,
+      "rollOff": 0,
+      "veil": 0.2,
+      "rimAlpha": 0.55
     },
-    "clear": {
-      "sheen": false,
-      "fill": "surface",
-      "tintOpacity": "subtle",
-      "lensBlur": 2,
-      "webBlur": 1.5,
-      "iosStyle": "clear",
-      "iosFallback": "solid"
-    }
+    "dark": {
+      "blur": 5,
+      "saturation": 1.3,
+      "black": 0.125,
+      "white": 1.125,
+      "rollOff": 0.4,
+      "veil": 0.12,
+      "rimAlpha": 1
+    },
+    "tinted": { "veil": 0.72 },
+    "rim": { "width": 1, "vibrance": { "gain": 0.9117, "saturation": 1.29, "lift": 0.1471 } },
+    "ring": { "alpha": 0.06, "blur": 6 },
+    "menuBlur": 24,
+    "scrim": { "color": "#0f0f0f", "alpha": 0.73, "blur": 16, "saturation": 1.8 }
   },
   "glassValue": {
     "$comment": "A glass value's methods (regular.tint('primary', 'subtle')): their parameter types, as in modifiers. A tint is a colour role alone, at a glassOpacity.",

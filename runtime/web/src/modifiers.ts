@@ -756,7 +756,7 @@ export function m$glass(node: Node): BloomElement {
   const e = element(node);
   e.$painted = true;
   e.classList.add('bl-surface', 'bl-capsule');
-  glass(e, { refraction: true });
+  glass(e);
   return e;
 }
 
@@ -769,7 +769,7 @@ export function m$blur(node: Node, radius?: Value<number>): BloomElement {
   if (radius === undefined) {
     e.$painted = true;
     e.classList.add('bl-surface', 'bl-capsule');
-    glass(e, { refraction: true });
+    glass(e);
     return e;
   }
   bindStyle(e, radius, (r) => ({

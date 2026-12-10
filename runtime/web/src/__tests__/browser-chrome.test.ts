@@ -18,6 +18,7 @@ import {
   TopToolbar,
   VStack,
 } from '../index';
+import { STYLESHEET } from '../styles.generated';
 import { BACKDROP_DIM, resetBrowserChrome, throughBackdrop } from '../browser-chrome';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -155,10 +156,11 @@ describe('the backdrop’s dim', () => {
   it('is Bloom’s one backdrop (`.bl-backdrop`) over the colour', () => {
     const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8');
     const rule = /\.bl-backdrop \{[^}]*\}/.exec(css)?.[0] ?? '';
-    const backdrop = /background-color: rgba\(([^)]*)\)/.exec(rule)?.[1];
-    expect(backdrop?.split(',').map(Number)).toEqual([...BACKDROP_DIM.rgb, BACKDROP_DIM.alpha]);
-    const dim = /box-shadow: inset 0 0 0 100vmax rgba\(0, 0, 0, ([\d.]+)\)/.exec(rule)?.[1];
-    expect(Number(dim)).toBe(BACKDROP_DIM.black);
+    expect(rule).toContain('background-color: var(--scrim-color);');
+    expect(rule).toContain('backdrop-filter: var(--scrim-filter);');
+    expect(STYLESHEET).toContain(
+      `--scrim-color:color-mix(in srgb, #${BACKDROP_DIM.rgb.map((c) => c.toString(16).padStart(2, '0')).join('')} ${BACKDROP_DIM.alpha * 100}%, transparent)`,
+    );
     expect(throughBackdrop('#ffffff')).toBe('#505050');
     expect(throughBackdrop('rgb(0 0 0)')).toBe('#0b0b0b');
     expect(throughBackdrop('light-dark(white, black)')).toBe('light-dark(white, black)');

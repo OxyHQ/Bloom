@@ -343,7 +343,7 @@ function buttonNode(e: BloomElement, content: readonly Child[]): BloomElement {
     setStyleClass(v);
     glass = v === 'glass' || v === 'glassProminent';
     // A glass button is Bloom's glass (`glass.ts`): its rim bends what is behind it; a press only scales it a little.
-    makeGlass(e, glass ? { refraction: true } : false);
+    makeGlass(e, glass);
     e.classList.toggle('bl-surface', glass);
     // Any other draws the flat material, but a plain one, whose glyph or label sits on what is under it.
     e.classList.toggle('bl-material', !glass && v !== 'plain');
@@ -1309,7 +1309,7 @@ export function dialogSurface(
     // The close action (`DialogHeader`'s, through `ToolbarActions`): an icon button in a group
     // whose material is a surface one level up from the panel's.
     const group = el('div', 'bl-dialog-actions');
-    makeGlass(group, { refraction: true });
+    makeGlass(group);
     group.setAttribute('role', 'group');
     group.setAttribute('aria-label', 'More actions');
     const close = el('button', 'bl-dialog-close');

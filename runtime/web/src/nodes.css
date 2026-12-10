@@ -189,98 +189,107 @@
   pointer-events: none;
   background-color: var(--bl-fill);
 }
-/* Glass (ADR 0014, `glass.ts`, `docs/glass-material.md`): Bloom's one glass, every glass thing drawn by it (a glass button, a group's island,
-   the bottom bar's capsule, `.glass()`, `.blur()`, a menu, a popover, a sheet, a dialog, a search's plate).
-   - The glass that bends (`data-bl-refract`: a glass button, a group, the bar's capsule, `.glass()`, `.blur()`) is Liquid Glass UI's glass,
-     drawn by its renderer into a canvas inside the island, under its content (`.bl-glass-canvas`, `glass-engine.ts`). Once its first frame
-     is drawn (`data-bl-glass-ready`) the island drops its own look: the canvas draws the body, the bend, the light and the rim.
-   - Until then, and wherever it is not drawn (a panel, a modest device), the island is its own body: what is behind it frosted
-     (`--glass-filter`) under the surface's fill, and `::after`, Kyant's rim (a two-device-pixel line inside the shape lit by the light at
-     45°, added light: `--bl-rim`, a nine-slice of the island's corners, `glass.ts`). The filter is on the island, not on a layer inside
-     it: Chromium reads a backdrop only up to the nearest stacking context, and the island is one (`isolation`).
-   - No shadow: the glass is its body and its rim.
-   Every value is a token of the theme (`--glass-*`, light and dark). A group's buttons draw none of it: the group is the island. */
+/* Glass (ADR 0014, ADR 0017, `glass.ts`, `docs/glass-material.md`): Bloom's one glass, every glass thing drawn by it (a glass button, a
+   group's island, the bottom bar's capsule, `.glass()`, `.blur()`, a menu, a popover, a sheet, a dialog, a search's plate), Android's recipe
+   with the theme's numbers (`--glass-*`, per scheme from `spec.glass`, `scripts/dom/generate.ts`). There is no clear glass.
+   - `::before`, the body: what is behind blurred, saturated and its levels lifted (`--glass-body`) under a veil of the theme's background
+     (`--glass-veil`; a tinted glass's own colour, `--glass-tint`), and a soft dark band inside its edge (`--glass-ring`).
+   - `::after`, the rim: a line `--glass-rim-width` wide inside the edge whose colour is the glass under it passed through the rim's vibrance
+     (`--glass-rim`, Android's `glassVibrant`); full where the light falls (above and below), `--glass-rim-alpha` on the sides.
+   - The island reads no backdrop itself: its two layers do, siblings under its content in its own stacking context, so the compositor draws
+     both from the page's pixels on every frame, a scroll's too. Nothing may make the island a backdrop root while it shows (an opacity, a
+     filter, a mask, a blend on it): a panel fades in by its layers and content, never by its own opacity. No shadow: the glass is its body
+     and its rim.
+   A group's buttons draw none of it: the group is the island. */
 .bl-glass {
   position: relative;
   isolation: isolate;
 }
-/* Over a button's own shadow (`--bl-btn-sh`, none under touch): glass casts none. */
 :root .bl-glass {
   box-shadow: none;
-  background-color: var(--glass-tint, var(--bl-fill));
-  -webkit-backdrop-filter: var(--glass-filter);
-  backdrop-filter: var(--glass-filter);
+  background-color: transparent;
 }
+.bl-glass::before,
 .bl-glass::after {
   content: "";
   position: absolute;
   inset: 0;
-  z-index: -1;
   box-sizing: border-box;
-  border-style: solid;
-  border-color: transparent;
-  border-width: var(--bl-rim-width, 0);
-  border-image-source: var(--bl-rim, none);
-  border-image-slice: var(--bl-rim-slice, 0) fill;
-  border-image-width: var(--bl-rim-width, 0);
-  border-image-repeat: stretch;
+  border-radius: inherit;
   pointer-events: none;
-  mix-blend-mode: plus-lighter;
-  opacity: var(--glass-presence, 1);
-  transition: opacity var(--glass-presence-ms, 0ms) ease-out;
 }
-/* The renderer draws it: the island's own look gives way (their `[data-glass-ready]`). */
-:root .bl-glass[data-bl-glass-ready] {
-  background-color: transparent;
+.bl-glass::before {
+  z-index: -2;
+  background-color: color-mix(
+    in srgb,
+    var(--glass-tint, var(--background)) calc(var(--glass-veil) * 100%),
+    transparent
+  );
+  box-shadow: var(--glass-ring);
+  -webkit-backdrop-filter: var(--glass-body);
+  backdrop-filter: var(--glass-body);
+}
+.bl-glass::after {
+  z-index: -1;
+  padding: var(--glass-rim-width);
+  -webkit-backdrop-filter: var(--glass-rim);
+  backdrop-filter: var(--glass-rim);
+  /* The light, less on the sides, minus what is inside the ring. */
+  mask:
+    linear-gradient(
+      #000 0%,
+      rgb(0 0 0 / var(--glass-rim-alpha)) var(--glass-rim-stop),
+      rgb(0 0 0 / var(--glass-rim-alpha)) calc(100% - var(--glass-rim-stop)),
+      #000 100%
+    )
+    padding-box,
+    linear-gradient(#000 0 0) content-box;
+  mask-composite: subtract;
+}
+/* A tinted glass (`glassProminent`) is veiled in its own colour. */
+.bl-button-glassProminent {
+  --glass-tint: var(--bl-btn-bg);
+  --glass-veil: var(--glass-tinted-veil);
+}
+/* A group's buttons draw none of it: the group's island is the glass. */
+:root :is(.bl-button-group > .bl-glass, .bl-button-group > .bl-menu-trigger > .bl-glass)::before {
+  background: none;
+  box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-.bl-glass[data-bl-glass-ready]::after {
+:root :is(.bl-button-group > .bl-glass, .bl-button-group > .bl-menu-trigger > .bl-glass)::after {
   content: none;
 }
-/* A group's buttons draw none of it: the group's island is the glass, and a backdrop read by a button would blur the island's own
-   picture under it. */
-:root :is(.bl-button-group > .bl-glass, .bl-button-group > .bl-menu-trigger > .bl-glass) {
-  background-color: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-/* Less transparency, more contrast, forced colours, or no WebGL2 for the glass that bends (`data-bl-glass-solid`): the glass is solid (its
-   opaque body), no backdrop, no rim light, a hairline. */
-:root:is([data-bloom-transparency="reduced"], [data-bloom-contrast="more"]) .bl-glass,
-:root[data-bl-glass-solid] .bl-glass[data-bl-refract] {
+/* Less transparency, more contrast or forced colours: the glass is solid (its opaque body), no backdrop, no rim light, a hairline. */
+:root:is([data-bloom-transparency="reduced"], [data-bloom-contrast="more"]) .bl-glass::before {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   background-color: var(--glass-solid, var(--bl-fill));
 }
-:root:is([data-bloom-transparency="reduced"], [data-bloom-contrast="more"]) .bl-glass::after,
-:root[data-bl-glass-solid] .bl-glass[data-bl-refract]::after {
-  content: "";
+:root:is([data-bloom-transparency="reduced"], [data-bloom-contrast="more"]) .bl-glass::after {
+  inset: 0;
+  padding: 0;
   border: 1px solid var(--border);
-  border-image: none;
   border-radius: inherit;
-  mix-blend-mode: normal;
-}
-:root:is([data-bloom-transparency="reduced"], [data-bloom-contrast="more"]) .bl-glass-canvas {
-  display: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  mask: none;
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  :root .bl-glass,
-  :root .bl-glass[data-bl-glass-ready] {
+  .bl-glass::before {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     background-color: var(--glass-solid, var(--bl-fill));
   }
-  .bl-glass::after,
-  .bl-glass[data-bl-glass-ready]::after {
-    content: "";
+  .bl-glass::after {
+    inset: 0;
+    padding: 0;
     border: 1px solid var(--border);
-    border-image: none;
     border-radius: inherit;
-    mix-blend-mode: normal;
-  }
-  .bl-glass-canvas {
-    display: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    mask: none;
   }
 }
 /* `.glass()` and `.blur()` in content: a capsule of glass. */
@@ -1588,7 +1597,6 @@
 .bl-bottom-tabs {
   border-radius: 999px;
   padding: 4px;
-  background: var(--surface, var(--background));
 }
 .bl-bottom-tab {
   display: grid;
@@ -1611,11 +1619,10 @@
 .bl-bottom-bar[data-appearance="bare"] .bl-bottom-tab {
   background: transparent;
 }
-/* The bare bar's plate behind the tab in front: opaque and neutral (ChatGPT's #1f1f1f in the dark scheme, a light grey in the light one), the glyph
-   filled (the bar swaps the outline for it) and in the foreground colour rather than the accent. The scheme is the bar's own `color-scheme`, which it
-   inherits from the nearest view that sets one (`.colorScope`, the page), never the system's: a dark-scoped screen in a light app draws the dark plate. */
+/* The bare bar's plate behind the tab in front: opaque, the theme's muted colour (in the scheme of the nearest view that sets one), the glyph
+   filled (the bar swaps the outline for it) and in the foreground colour rather than the accent. */
 .bl-bottom-bar[data-appearance="bare"] {
-  --bl-bar-plate: light-dark(#e0e0e0, #1f1f1f);
+  --bl-bar-plate: var(--muted);
 }
 .bl-bottom-bar[data-appearance="bare"] .bl-bottom-tabs {
   gap: 0;
@@ -2063,15 +2070,17 @@
 .bl-top-toolbar[data-presentation="content"]::before {
   display: none;
 }
+/* The edge is the bar's own layer: a blur of what is under the bar, faded by a mask, fixed to the bar (a soft edge, `softToolbar`, is the
+   same layer on any top toolbar but a content one's). */
 .bl-top-toolbar:not(
   [data-presentation="bar"],
   [data-presentation="navigation"],
   [data-scroll-edge="none"],
   [data-scroll-edge="softToolbar"]
 )::before,
+.bl-top-toolbar[data-scroll-edge="softToolbar"]:not([data-presentation="content"])::before,
 .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"]:not(
-    [data-bottom-toolbar-scroll-edge="none"],
-    [data-bottom-toolbar-scroll-edge="softToolbar"]
+    [data-bottom-toolbar-scroll-edge="none"]
   )
   > .bl-screen-bottom-toolbar::before {
   content: "";
@@ -2087,8 +2096,7 @@
   isolation: isolate;
 }
 .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"]:not(
-    [data-bottom-toolbar-scroll-edge="none"],
-    [data-bottom-toolbar-scroll-edge="softToolbar"]
+    [data-bottom-toolbar-scroll-edge="none"]
   )
   > .bl-screen-bottom-toolbar::before {
   inset: calc(-1 * var(--bl-reading-transition)) 0 0;
@@ -3372,15 +3380,13 @@ html.bl-root-chat > body {
   border-radius: var(--bl-card-radius);
   background: var(--card);
   color: var(--card-foreground);
-  border: 0 solid var(--border);
+  border: 0 solid var(--surface-hairline);
 }
 .bl-card-row {
   flex-direction: row;
 }
 .bl-card-solid {
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.12),
-    0 1px 3px rgb(0 0 0 / 0.08);
+  box-shadow: var(--surface-elevation-s);
 }
 .bl-card-outline {
   border-width: 1px;
@@ -3395,19 +3401,13 @@ html.bl-root-chat > body {
   box-shadow: none;
 }
 .bl-card[data-elevation="s"] {
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.12),
-    0 1px 3px rgb(0 0 0 / 0.08);
+  box-shadow: var(--surface-elevation-s);
 }
 .bl-card[data-elevation="m"] {
-  box-shadow:
-    0 4px 6px rgb(0 0 0 / 0.12),
-    0 2px 4px rgb(0 0 0 / 0.08);
+  box-shadow: var(--surface-elevation-m);
 }
 .bl-card[data-elevation="floating"] {
-  box-shadow:
-    0 8px 24px rgb(0 0 0 / 0.16),
-    0 2px 6px rgb(0 0 0 / 0.1);
+  box-shadow: var(--surface-elevation-floating);
 }
 .bl-card[data-outline="hairline"] {
   border-width: 0.5px;
@@ -6996,24 +6996,6 @@ a.bl-button[aria-disabled="true"] {
 .bl-navigation-screens :is([id], [data-bl-id], .bl-vlist-row) {
   scroll-margin-block: var(--bl-chrome-top, 0px) var(--bl-chrome-bottom, 0px);
 }
-/* The edge is the bar's own layer: a soft edge is a blur of what is under the bar, faded by a mask, fixed to the bar. */
-.bl-top-toolbar[data-scroll-edge="softToolbar"]:not([data-presentation="content"])::before,
-.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scroll-edge="softToolbar"]
-  > .bl-screen-bottom-toolbar::before {
-  content: "";
-  position: absolute;
-  pointer-events: none;
-  inset: 0 0 calc(-1 * var(--bl-reading-transition));
-  -webkit-backdrop-filter: blur(var(--bl-progressive-edge-radius));
-  backdrop-filter: blur(var(--bl-progressive-edge-radius));
-  -webkit-mask-image: var(--bl-progressive-edge-mask);
-  mask-image: var(--bl-progressive-edge-mask);
-}
-.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scroll-edge="softToolbar"]
-  > .bl-screen-bottom-toolbar::before {
-  inset: calc(-1 * var(--bl-reading-transition)) 0 0;
-  z-index: -1;
-}
 /* A bare tab bar is the column's last row too, its plate over the content that passes under it. */
 .bl-navigation-tabs > .bl-bottom-bar[data-appearance="bare"] {
   align-items: flex-end;
@@ -7708,13 +7690,11 @@ html:not(.bl-bounded, #root.bl-bounded)
   gap: 12px;
   box-sizing: border-box;
   padding: 12px 16px;
-  border: 1px solid var(--input);
+  border: 1px solid var(--surface-hairline);
   border-radius: 16px;
   background: var(--card);
   color: var(--foreground);
-  box-shadow:
-    0 1px 1px light-dark(rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0.14)),
-    0 4px 4px light-dark(rgba(0, 0, 0, 0.02), rgba(0, 0, 0, 0.1));
+  box-shadow: var(--surface-elevation-s);
   pointer-events: auto;
   touch-action: pan-y;
   transform-origin: bottom center;
@@ -8402,9 +8382,9 @@ button.bl-heatmap-cell:focus-visible {
   color: var(--bl-menu-text2, var(--muted-foreground));
 }
 /*end*/
-/* Bloom's one backdrop (`backdrop.ts`, `overlay/Backdrop`), behind every overlay (a dialog, a sheet, a story, the media viewer): the page
-   frosted (`BACKDROP_BLUR_INTENSITY`), the blur's own wash, then dimmed by 0.28; a press on it dismisses, a drag on it moves nothing (the
-   page under a modal does not scroll, `overlay.ts`). Its fade is one timing (`backdrop.ts`). */
+/* Bloom's one backdrop, the scrim (`backdrop.ts`), behind every overlay (a dialog, a sheet, a story, the media viewer): the page blurred
+   and saturated under the scrim's colour (`--scrim-filter`, `--scrim-color`: `spec.glass.scrim`, the same on Android and iOS); a press on it
+   dismisses, a drag on it moves nothing (the page under a modal does not scroll, `overlay.ts`). Its fade is one timing (`backdrop.ts`). */
 .bl-backdrop {
   margin: 0;
   padding: 0;
@@ -8412,10 +8392,9 @@ button.bl-heatmap-cell:focus-visible {
   cursor: pointer;
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
-  background-color: rgba(25, 25, 25, 0.624);
-  backdrop-filter: saturate(1.8) blur(16px);
-  -webkit-backdrop-filter: saturate(1.8) blur(16px);
-  box-shadow: inset 0 0 0 100vmax rgba(0, 0, 0, 0.28);
+  background-color: var(--scrim-color);
+  -webkit-backdrop-filter: var(--scrim-filter);
+  backdrop-filter: var(--scrim-filter);
 }
 .bl-backdrop:disabled {
   cursor: default;

@@ -1,6 +1,6 @@
 # ADR 0014: One glass, made from the references, nothing of the old one left
 
-- **Status:** accepted 2026-12-10; revised twice the same day. The first cut was a frosted pane with a faint rim, built without looking at
+- **Status:** superseded on the web by [ADR 0015](0015-one-surface-one-glass.md) (2026-12-10: one CSS glass, Android's recipe, no WebGL). Accepted 2026-12-10; revised twice the same day. The first cut was a frosted pane with a faint rim, built without looking at
   the references; the owner said it had "nothing to do" with them. The second was the references' clear lens re-derived for CSS (Kyant's
   lens as an SVG displacement map in `backdrop-filter`, Kyant's rim as a nine-slice); the owner said it was "terrible, nothing like"
   Liquid Glass UI's button and asked for its code to be copied properly. This revision does that on the web: the glass that bends is Liquid

@@ -80,11 +80,11 @@ describe('the dark forms', () => {
   });
 
   it('are in the page’s stylesheet for glass’s tokens, and in no scope’s', () => {
-    expect(STYLESHEET).toContain('[data-bloom-scheme=dark]{--glass-filter:');
+    expect(STYLESHEET).toContain('[data-bloom-scheme=dark]{--glass-body:');
     const view = m$colorPreset(VStack(Text('a')), 'plum');
     const css = document.head.querySelector(
       `style[data-bloom-scope-style="${view.getAttribute('data-bloom-scope')}"]`,
     )!.textContent!;
-    expect(css).not.toContain('--glass-filter');
+    expect(css).not.toContain('--glass-body');
   });
 });

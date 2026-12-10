@@ -323,20 +323,12 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
     const { depth } = rung;
     const rules = moded(rung.at, (mode) => {
       const step = rung.steps[mode][depth]!;
-      const optics = resolveSurfaceOptics(mode === 'dark');
       const off = resolveSwitchOffPaint({
         surface: step.surface,
         text: step.theme.colors.text,
         isDark: step.theme.isDark,
       });
       return {
-        // Glass's tokens are the scheme's alone, not the palette's: a scope inherits the page's (and a `.colorScope` view's own).
-        ...(depth === 0 && rung.steps === ladder && !options.active?.scope
-          ? {
-              // Glass's frost where the renderer does not draw it (a panel, the first frame, a modest device: `glass.ts`).
-              '--glass-filter': optics.filter,
-            }
-          : {}),
         '--bl-fill': step.paint,
         // Glass's opaque body, where the reader asks for less transparency or more contrast.
         '--glass-solid': step.solid,

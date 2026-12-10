@@ -29,3 +29,5 @@ export const fontRamp: Readonly<Record<string, readonly [number, number, number]
 /** The modifiers a variant (`.when(c) { v in v… }`) can change (`variants.modifiers`): the variant's recorder has a method for each (`variants.ts`). */
 export const variantModifiers = ["padding","frame","background","border","ring","corner","opacity","shadow","foreground","font","weight","leading","spacing","horizontalSpacing","verticalSpacing","childSpacing","align","justify","wrap","axis","grow","shrink","alignSelf","position","zIndex","hidden","basis","flex","margin","allowsHitTesting","scale","offset","rotation","when"] as const;
 export type VariantModifier = (typeof variantModifiers)[number];
+/** The one backdrop behind every modal (`spec.glass.scrim`): its colour, the share of it over the page, the page's blur and saturation. */
+export const scrim: { readonly color: string; readonly alpha: number; readonly blur: number; readonly saturation: number } = {"color":"#0f0f0f","alpha":0.73,"blur":16,"saturation":1.8};

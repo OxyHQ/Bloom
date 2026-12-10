@@ -14,6 +14,7 @@
 // (`marks.ts`), a toolbar going over or off a video. Each is one recount in the next microtask. A page that has none of these keeps the static head.
 
 import { isCovered, onCoveredChange } from './marks';
+import { scrim } from './tokens.generated';
 
 type Mode = 'light' | 'dark';
 type Pair = readonly [light: string, dark: string];
@@ -22,8 +23,11 @@ const LIGHT_MEDIA = '(prefers-color-scheme: light)';
 const DARK_MEDIA = '(prefers-color-scheme: dark)';
 /** What is behind a reel or a video's page. */
 const MEDIA_BLACK = '#000000';
-/** The backdrop of a dialog and a sheet as `dialog.css` draws it: `rgba(25, 25, 25, 0.624)`, then black at 0.28 over it (`::after`). */
-export const BACKDROP_DIM = { rgb: [25, 25, 25] as const, alpha: 0.624, black: 0.28 };
+/** The backdrop of a dialog and a sheet (`.bl-backdrop`, `spec.glass.scrim`): its colour at its share over the page. */
+export const BACKDROP_DIM = {
+  rgb: [1, 3, 5].map((i) => Number.parseInt(scrim.color.slice(i, i + 2), 16)) as readonly number[],
+  alpha: scrim.alpha,
+};
 
 /** The page's background, light then dark, once the app has a colour of its own (`theme.ts`); the static head's until then. */
 let page: Pair | undefined;
@@ -165,8 +169,8 @@ const hex = (rgb: readonly number[]) =>
 export function throughBackdrop(colour: string): string {
   const rgb = channels(colour);
   if (!rgb) return colour;
-  const { rgb: dim, alpha, black } = BACKDROP_DIM;
-  return hex(rgb.map((c, i) => (c * (1 - alpha) + dim[i]! * alpha) * (1 - black)));
+  const { rgb: dim, alpha } = BACKDROP_DIM;
+  return hex(rgb.map((c, i) => c * (1 - alpha) + dim[i]! * alpha));
 }
 
 /** The chrome's colour in `mode`. */

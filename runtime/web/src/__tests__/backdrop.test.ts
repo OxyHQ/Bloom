@@ -38,7 +38,7 @@ beforeAll(() => {
   });
 });
 
-test('the backdrop’s look is declared once, in `.bl-backdrop`', () => {
+test('the backdrop’s look is declared once, in `.bl-backdrop`, from the scrim’s tokens', () => {
   const sheets = readdirSync(SRC).filter((f) => f.endsWith('.css'));
   const blurs: string[] = [];
   const washes: string[] = [];
@@ -47,9 +47,9 @@ test('the backdrop’s look is declared once, in `.bl-backdrop`', () => {
     for (const m of css.matchAll(/([^{}]+)\{[^}]*\}/g)) {
       const rule = m[0];
       const selector = (m[1] ?? '').replace(/\/\*[\s\S]*?\*\//g, '').trim();
-      if (/(?<!-webkit-)backdrop-filter: saturate\(1\.8\) blur\(16px\)/.test(rule))
+      if (/(?<!-webkit-)backdrop-filter: var\(--scrim-filter\)/.test(rule))
         blurs.push(`${file}: ${selector}`);
-      if (rule.includes('rgba(25, 25, 25, 0.624)')) washes.push(`${file}: ${selector}`);
+      if (rule.includes('var(--scrim-color)')) washes.push(`${file}: ${selector}`);
     }
   }
   expect(blurs).toEqual(['nodes.css: .bl-backdrop']);

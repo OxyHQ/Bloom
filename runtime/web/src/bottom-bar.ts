@@ -219,7 +219,7 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
   // The capsule's comfortable width: 88 a tab and its ends; it gives way when the row is narrower (`flex-shrink`), never wider.
   rail.style.setProperty('--bl-bottom-tabs-width', `${tabs.length * MAX_TAB + ROW_PAD * 2}px`);
   // The capsule is Bloom's glass (`glass.ts`: its rim bends what is behind it); the bare bar has none.
-  const glass = (on: boolean) => makeGlass(rail, on ? { refraction: true } : false);
+  const glass = (on: boolean) => makeGlass(rail, on);
   glass(true);
   let driven = false;
   const fold = (on: boolean) => {

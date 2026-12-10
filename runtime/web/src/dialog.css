@@ -14,8 +14,13 @@
   padding: var(--bl-dialog-gutter, 20px);
   box-sizing: border-box;
   font-family: var(--bloom-font-sans);
-  /* `backwards`, never `both`: an animation held at its end keeps the root a backdrop root, and
-     the panel's material would no longer see the page under the backdrop. */
+}
+/* The fade in and out: never on the root or the panel (an opacity makes a backdrop root, and the scrim and the panel's glass would read
+   nothing of the page while it plays). The scrim fades itself; the panel scales, its glass's two layers and its content fade. */
+.bl-dialog-root > .bl-dialog-backdrop,
+.bl-dialog-root > .bl-dialog::before,
+.bl-dialog-root > .bl-dialog::after,
+.bl-dialog-root > .bl-dialog > * {
   animation: bl-dialog-fade 280ms cubic-bezier(0.33, 1, 0.68, 1) backwards;
 }
 /* The backdrop is Bloom's one (`.bl-backdrop`, `nodes.css`), over the root: it fades with it. */
@@ -23,7 +28,7 @@
   position: absolute;
   inset: 0;
 }
-/* The panel: Bloom's floating material (live: what is under it moves), its edge and shadow. */
+/* The panel: Bloom's glass (`.bl-glass`: its body and its rim are its edge; glass casts no shadow). */
 .bl-dialog {
   --bl-fill: var(--bl-dialog-fill);
   position: relative;
@@ -34,10 +39,6 @@
   max-width: min(100%, var(--bl-dialog-max-width, 480px));
   max-height: var(--bl-dialog-max-height, 90vh);
   border-radius: 28px;
-  border: 1px solid light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.1));
-  box-shadow:
-    rgba(0, 0, 0, 0.08) 0 4px 12px 0,
-    rgba(0, 0, 0, 0.12) 0 2px 6px 0;
   color: var(--foreground);
   outline: none;
   overflow: hidden;
@@ -51,8 +52,6 @@
   max-width: 100%;
   height: var(--bl-dialog-max-height, 90vh);
   border-radius: 0;
-  border-width: 0;
-  box-shadow: none;
 }
 .bl-dialog-root[data-edge] > .bl-dialog > .bl-dialog-body {
   display: flex;
@@ -62,8 +61,13 @@
   flex: 1 0 auto;
 }
 .bl-dialog-root.bl-leaving {
-  animation: bl-dialog-out 150ms ease-out both;
   pointer-events: none;
+}
+.bl-dialog-root.bl-leaving > .bl-dialog-backdrop,
+.bl-dialog-root.bl-leaving > .bl-dialog::before,
+.bl-dialog-root.bl-leaving > .bl-dialog::after,
+.bl-dialog-root.bl-leaving > .bl-dialog > * {
+  animation: bl-dialog-out 150ms ease-out both;
 }
 @keyframes bl-dialog-fade {
   from {
@@ -72,7 +76,6 @@
 }
 @keyframes bl-dialog-zoom {
   from {
-    opacity: 0;
     transform: scale(0.96);
   }
 }
@@ -84,7 +87,10 @@
 @media (prefers-reduced-motion: reduce) {
   .bl-dialog-root,
   .bl-dialog,
-  .bl-dialog-root.bl-leaving {
+  .bl-dialog-root > .bl-dialog-backdrop,
+  .bl-dialog-root > .bl-dialog::before,
+  .bl-dialog-root > .bl-dialog::after,
+  .bl-dialog-root > .bl-dialog > * {
     animation-duration: 1ms;
   }
 }
@@ -158,7 +164,6 @@
   top: 10px;
   right: 12px;
   border-radius: 9999px;
-  box-shadow: 0 1px 2px 0 light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.18));
 }
 .bl-dialog-close {
   display: flex;
@@ -312,8 +317,6 @@
   height: 100%;
   max-height: 100%;
   border-radius: 0;
-  border-width: 0;
-  box-shadow: none;
   padding-bottom: 0;
 }
 .bl-sheet-root.bl-sheet-full .bl-sheet-grip {
@@ -465,8 +468,6 @@
 .bl-sheet-root.bl-sheet-clear > .bl-dialog,
 .bl-sheet-root.bl-sheet-clear > .bl-dialog:not(.bl-material) {
   background: transparent;
-  border-color: transparent;
-  box-shadow: none;
 }
 .bl-sheet-clear > .bl-dialog::before,
 .bl-sheet-clear > .bl-dialog::after,
@@ -507,26 +508,13 @@
   animation: none;
 }
 .bl-dialog.bl-sheet-morph {
-  border-color: transparent;
-  box-shadow: none;
   overflow: visible;
 }
-/* While it morphs, the glass's body is a layer inset to the live outline (the panel itself draws none), faded in with the material
-   (`--glass-presence`); once the sheet is there the panel is the glass again. */
-.bl-dialog.bl-sheet-morph.bl-glass {
-  background-color: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-.bl-dialog.bl-sheet-morph.bl-glass::before {
-  content: "";
-  position: absolute;
-  z-index: -2;
-  background-color: var(--glass-tint, var(--bl-fill));
-  -webkit-backdrop-filter: var(--glass-filter);
-  backdrop-filter: var(--glass-filter);
+/* While it morphs, the glass (its body and rim, `.bl-glass`) is inset to the live outline and faded in with the material
+   (`--glass-presence`); once the sheet is there the panel is the glass as it is. */
+.bl-dialog.bl-sheet-morph.bl-glass::before,
+.bl-dialog.bl-sheet-morph.bl-glass::after {
   opacity: var(--glass-presence, 1);
-  pointer-events: none;
 }
 .bl-dialog.bl-sheet-morph::before,
 .bl-dialog.bl-sheet-morph::after {
@@ -581,9 +569,6 @@
    `SafeAreaSpacer` inside the scroll content), so the rows scroll under the inset and the last one rests above it. A screen in it too. */
 .bl-sheet-root.bl-sheet-bleed:not(.bl-sheet-detached) .bl-dialog-body > .bl-dialog-content {
   padding-bottom: env(safe-area-inset-bottom);
-}
-.bl-sheet-bleed > .bl-dialog {
-  border-width: 0;
 }
 
 /* The keyboard pushes a bottom sheet (`sheet.ts`, `--bl-sheet-keyboard`): its root's foot is the keyboard's top, as a page's composer is. */

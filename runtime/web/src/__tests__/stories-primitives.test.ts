@@ -178,7 +178,7 @@ test('the pager snaps to its rail, not to its turned pages, and a cube fades und
 test('a full-screen sheet is the window, edge to edge, with no grip', () => {
   expect(dialogCss).toContain('.bl-sheet-root.bl-sheet-full { padding: 0; align-items: stretch; }');
   expect(dialogCss).toContain('.bl-sheet-root.bl-sheet-full .bl-sheet-grip { display: none; }');
-  expect(dialogCss).toContain('border-radius: 0; border-width: 0; box-shadow: none;');
+  expect(dialogCss).toContain('border-radius: 0; padding-bottom: 0;');
 });
 
 test('a view as tall as its room with a ratio takes its width from it, not from a child across it', () => {

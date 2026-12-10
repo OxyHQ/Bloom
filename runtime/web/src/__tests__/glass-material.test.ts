@@ -32,6 +32,7 @@ const OLD = [
   '--glass-shadow',
   '--glass-rim-light',
   '--glass-filter-moving',
+  '--glass-filter',
 ];
 
 /** The runtime's sources: its code, its stylesheets, its generator and its design tokens (not this test). */
@@ -74,10 +75,29 @@ test('every glass is one class from one function, with the theme’s tokens', ()
   expect(plain.classList.contains('bl-glass')).toBe(false);
   expect(plain.classList.contains('bl-material')).toBe(true);
   const css = STYLESHEET.replace(/\s+/g, ' ');
-  expect(css).toContain('--glass-filter:');
-  expect(css).toMatch(/:root \.bl-glass\{[^}]*backdrop-filter:var\(--glass-filter\)/);
-  expect(css).toMatch(/:root \.bl-glass\[data-bl-glass-ready\]\{[^}]*backdrop-filter:none/);
-  // The rim reads no backdrop: one backdrop an island.
-  const rim = css.match(/\.bl-glass::after\{[^}]*\}/)?.[0] ?? '';
-  expect(rim).not.toContain('backdrop-filter');
+  expect(css).toContain('--glass-body:');
+  expect(css).toMatch(/\.bl-glass::before\{[^}]*backdrop-filter:var\(--glass-body\)/);
+  expect(css).toMatch(/\.bl-glass::after\{[^}]*backdrop-filter:var\(--glass-rim\)/);
+  // The island itself reads no backdrop: its two layers do.
+  expect(css).not.toMatch(/:root \.bl-glass\{[^}]*backdrop-filter/);
+});
+
+test('nothing of the WebGL glass is left: no renderer, no picture of the page, no clear glass', () => {
+  const found: string[] = [];
+  for (const file of [...sources(join(root, 'src')), ...sources(join(root, 'scripts'))]) {
+    const text = readFileSync(file, 'utf8');
+    for (const name of [
+      'glass-engine',
+      'glass-snapshot',
+      'getGlassEngine',
+      'data-bl-glass-ready',
+      'data-bl-refract',
+      'bl-glass-canvas',
+      '--glass-filter',
+      '--glass-cover',
+    ])
+      if (text.includes(name) && !file.includes('__tests__'))
+        found.push(`${file.slice(root.length)}: ${name}`);
+  }
+  expect(found).toEqual([]);
 });
