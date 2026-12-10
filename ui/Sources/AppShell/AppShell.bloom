@@ -26,6 +26,9 @@
 //   1024). The threshold is each shell's own sum, one media query (`Viewport.fits`), nothing measured. A shell without a `rail` never folds.
 // - **Slots** (the extension point, no fork): `sidebar`, `main`, `context` (`none` for none) and `bar` (`none` for none); each a
 //   screen, or a stack of screens.
+// - **A screen's primary action** (`ScreenPrimaryAction`, PrimaryAction.bloom; the kit's `Screen primaryAction`): one action on screen at a time. The screen in
+//   front declares it, and the shell shows it in the action slot: the bar's FAB where the app's bar is drawn (the bar asks `ShellActionSlot` for its glyph, label
+//   and press), else at the main panel's foot, floating at its trailing end. The shell's own action steps aside meanwhile; the sidebar's action row stays.
 // - **Deck** (`deck`: a builder of BloomUI's `Deck`, docs/adr/0009-deck.md): several different panels side by side. From `lg` (`Viewport.shared.wide`) the shell is bounded
 //   and the Deck takes the room beside the sidebar (which keeps its width): the page has no vertical bar, each panel is a card that holds its own screen, scroller and
 //   soft edge, and the Deck scrolls across when they do not fit. `main` is not drawn twice: it is the Deck's FIRST panel (its `footer` too), the one mount of the app's
@@ -75,13 +78,34 @@ public enum ShellScroll {
 /// The footer has the bottom edge every overlay bottom toolbar has (no `scrollEdge`: `auto`): the content that runs under the banner is masked by it, in the document, a Deck's panel and the
 /// compact pane alike. It does not opt out (`scrollEdge: "none"` made the posts show through the banner's lower part, with nothing to fade them). `foot: "bleed"` and `scope: "panel"` are the
 /// options Mention's Android draws a screen's signed-out footer with.
+///
+/// A screen's primary action (`ScreenPrimaryAction`, PrimaryAction.bloom) is at the same foot where the shell has no bar to hold it: the FAB at the trailing end, floating
+/// over the content. Alone it draws no edge (`scrollEdge: "none"`: a FAB sits over the content, never above a band, as the original's action-only footer); with the footer it
+/// stands on it. `actionFrom`: where the app's bar is drawn (below `md` in the compact page, below `lg` beside the columns) its FAB holds the action, so the row shows only past it.
 struct ShellMain: View {
   let main: View
   var footer: View? = none
+  var action: ShellAction? = none
+  var actionFrom: ShellActionReach = .always
 
   var body: some View {
-    if let footer {
+    if let footer, let action {
+      main.bottomToolbar(
+        VStack(spacing: .none) {
+          ShellActionRow(action: action, from: actionFrom)
+          footer
+        },
+        { placement: "overlay", foot: "bleed", scope: "panel" },
+      )
+      .grow()
+    } else if let footer {
       main.bottomToolbar(footer, { placement: "overlay", foot: "bleed", scope: "panel" }).grow()
+    } else if let action {
+      main.bottomToolbar(
+        ShellActionRow(action: action, from: actionFrom),
+        { placement: "overlay", foot: "bleed", scope: "panel", scrollEdge: "none" },
+      )
+      .grow()
     } else {
       VStack(spacing: .none) { main.grow() }
         // The body fills the panel, however little the screen has yet (a feed still loading), so the footer is at the panel's foot from the first frame.
@@ -138,6 +162,8 @@ public struct AppShell: View {
   public var gutter: Space = .md
 
   private let viewport = Viewport.shared
+  /// The action slot a screen's primary action claims (`ScreenPrimaryAction`): drawn at the main panel's foot where there is no bar to hold it.
+  private let slot = ShellActionSlot.shared
   /// The line to the Deck, for the main screen: it is built once, outside any layout, so what it asks of a Deck goes through this.
   private let channel = DeckChannel()
   /// The main screen, built once when the shell is made: the layouts (standard, Deck, compact) only move it, so its stack, its state and its place are never rebuilt.
@@ -227,17 +253,17 @@ public struct AppShell: View {
   /// panels: `flex: 0 1 <width>`); and `footer` at its foot.
   func panel(_ screen: View) -> View {
     if presentation == .framed && bounded() && style == .centered {
-      Card { ShellMain(main: screen, footer: footer) }.pinned(false).clipped().elevation(.none).frame(width: mainWidth).shrink(.normal)
+      Card { ShellMain(main: screen, footer: footer, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.pinned(false).clipped().elevation(.none).frame(width: mainWidth).shrink(.normal)
     } else if presentation == .framed && bounded() {
-      Card { ShellMain(main: screen, footer: footer) }.pinned(false).clipped().elevation(.none).grow()
+      Card { ShellMain(main: screen, footer: footer, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.pinned(false).clipped().elevation(.none).grow()
     } else if presentation == .framed && style == .centered {
-      Card { ShellMain(main: screen, footer: footer) }.pinned().elevation(.none).frame(width: mainWidth).shrink(.normal)
+      Card { ShellMain(main: screen, footer: footer, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.pinned().elevation(.none).frame(width: mainWidth).shrink(.normal)
     } else if presentation == .framed {
-      Card { ShellMain(main: screen, footer: footer) }.pinned().elevation(.none).grow()
+      Card { ShellMain(main: screen, footer: footer, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.pinned().elevation(.none).grow()
     } else if style == .centered {
-      VStack(spacing: .none) { ShellMain(main: screen, footer: footer) }.frame(width: mainWidth).shrink(.normal)
+      VStack(spacing: .none) { ShellMain(main: screen, footer: footer, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.frame(width: mainWidth).shrink(.normal)
     } else {
-      VStack(spacing: .none) { ShellMain(main: screen, footer: footer) }.grow().shrink(.normal)
+      VStack(spacing: .none) { ShellMain(main: screen, footer: footer, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.grow().shrink(.normal)
     }
   }
 
@@ -250,7 +276,7 @@ public struct AppShell: View {
       .id("app-shell-deck-column")
       .environment(deckLeadingOn, true)
       .environment(deckChannel, channel)
-      .environment(deckLeading, { ShellMain(main: screen, footer: footer) })
+      .environment(deckLeading, { ShellMain(main: screen, footer: footer, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) })
   }
 
   /// The columns of a window from `lg`; in a compact one only the main panel shows. A shell of the main panel alone adds
@@ -341,7 +367,8 @@ public struct AppShell: View {
   /// The bar is the column's last row, sticky at the window's foot: the page passes under it and ends above it.
   func compactPage(_ screen: View) -> View {
     VStack(spacing: .none) {
-      ShellMain(main: screen, footer: footer).grow()
+      // Below `md` the bar's FAB holds a screen's action; from `md` (the docked rail, no bar) the page's foot draws it.
+      ShellMain(main: screen, footer: footer, action: slot.current(), actionFrom: bar == none ? .always : .fromMd).grow()
       if let bar { bar.frame(width: .full).sticky(.bottom).when(.md) { v in v.hidden() } }
     }
     // The page fills the pane the chat shell gives it: the footer is at the pane's foot, and the screen's list is as tall as the pane.
