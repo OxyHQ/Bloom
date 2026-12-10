@@ -115,11 +115,11 @@ export function modeRules(
 /**
  * Glass's tokens (ADR 0014, `docs/glass-material.md`), the theme's for each scheme. Where the glass bends (its lens, `glass.ts`): what is
  * behind it made vivid and barely blurred before the lens bends it (`--glass-lens-filter`: Kyant's vibrancy, saturation × 1.5, then a blur
- * of 2 px, his button's `blur(2 dp)`), and the share of the surface's fill it keeps as its tint (`--glass-clear`: of a fill at 0.72, 0.4, Kyant's
+ * of 1.5 px, his button's `blur(2 dp)`: a radius of 2, a deviation of 1.5), and the share of the surface's fill it keeps as its tint (`--glass-clear`: of a fill at 0.72, 0.4, Kyant's
  * bar's `#FAFAFA` at 0.4). Where it does not bend, it frosts with the engine's material filter (`--glass-filter`). No shadow.
  */
 const GLASS = {
-  lensFilter: 'saturate(1.5) blur(1px)',
+  lensFilter: 'saturate(1.5) blur(1.5px)',
   clear: '55%',
 } as const;
 

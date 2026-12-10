@@ -79,6 +79,7 @@ test('a glass is given its rim once for its size, the same picture for the same 
     putImageData() {},
   });
   canvas.toDataURL = () => `data:image/png;base64,${++pictures}`;
+  localStorage.clear();
   try {
     const sized = (w: number, h: number) => {
       const e = document.body.appendChild(document.createElement('div'));
@@ -100,6 +101,8 @@ test('a glass is given its rim once for its size, the same picture for the same 
     // One picture for both: the same corners.
     expect(b.style.getPropertyValue('--bl-rim')).toBe(a.style.getPropertyValue('--bl-rim'));
     expect(pictures).toBe(1);
+    // Kept for the next visit: the page's storage holds it.
+    expect(Object.keys(localStorage).some((k) => k.startsWith('bl-glass:1:rim:'))).toBe(true);
     // jsdom is no Chromium: no lens, the glass frosts.
     expect(a.hasAttribute('data-bl-lens')).toBe(false);
     glass(a, false);
@@ -113,7 +116,7 @@ test('a glass is given its rim once for its size, the same picture for the same 
   }
 });
 
-test('while the page scrolls the lens reads the colours once, and at rest it is the glass again', () => {
+test('while the page scrolls the glass does not bend, and at rest it is the glass again', () => {
   jest.useFakeTimers();
   try {
     document.body.append(glassButton());
@@ -157,7 +160,7 @@ test('a light that wakes on interaction moves for one lap, then rests', () => {
   }
 });
 
-test('the stylesheet: the island is its own body (lens where it bends, its scrolling lens, the frost elsewhere), the solid body where less transparency is asked, no shadow', () => {
+test('the stylesheet: the island is its own body (lens where it bends and not while scrolling, the frost elsewhere), the solid body where less transparency is asked, no shadow', () => {
   const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8')
     .replace(/\s+/g, ' ')
     .replace(/\(\s+/g, '(')
@@ -168,8 +171,8 @@ test('the stylesheet: the island is its own body (lens where it bends, its scrol
   expect(css).toContain(':root .bl-glass { box-shadow: none;');
   expect(css).toContain(':root .bl-glass[data-bl-lens] {');
   expect(css).toContain('backdrop-filter: var(--glass-lens-filter) var(--bl-lens);');
-  expect(css).toContain(
-    'backdrop-filter: var(--glass-lens-filter) var(--bl-lens-moving, var(--bl-lens));',
+  expect(css).toMatch(
+    /:root\[data-bl-scrolling\] \.bl-glass\[data-bl-lens\] \{ -webkit-backdrop-filter: var\(--glass-lens-filter\); backdrop-filter: var\(--glass-lens-filter\); \}/,
   );
   expect(css).toContain('backdrop-filter: var(--glass-filter);');
   // No layer inside the island reads the backdrop: Chromium reads one only up to the island (a stacking context).

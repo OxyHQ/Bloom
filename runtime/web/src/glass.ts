@@ -14,7 +14,8 @@
 //   `|dot(normal, light)|` with the light at 45° (full at the top-leading and bottom-trailing corners, 0.7 along the sides, none at the other
 //   two corners), added light. Its normal is the rounded rect's gradient with the corner widened to 1.5× (Kyant's `gradSdRoundedRect`). The
 //   picture is a nine-slice per corner radius (`rimFor`), so one picture serves every island with those corners.
-// - Cheaper while scrolling: while the page moves the lens reads the colours once (no dispersion) (`data-bl-scrolling`).
+// - Cheaper while scrolling: while the page moves the glass does not bend (`data-bl-scrolling`): re-running the lens under every frame of a
+//   scroll cost the Pixel 10 Pro a p95 of 33 ms against 25 without it. At rest it bends again.
 //
 // Where the lens is not drawn (Safari and Firefox, which draw no SVG filter in `backdrop-filter`; a modest device; less transparency or more
 // contrast asked) the glass frosts (`--glass-filter`) under the same rim. Nothing moves on the glass by itself: a press is the button's own
@@ -37,13 +38,7 @@ export function glass(e: HTMLElement, options: GlassOptions | false = {}): void 
     sizes?.unobserve?.(e);
     lensed.delete(e);
     release(e);
-    for (const name of [
-      '--bl-lens',
-      '--bl-lens-moving',
-      '--bl-rim',
-      '--bl-rim-slice',
-      '--bl-rim-width',
-    ])
+    for (const name of ['--bl-lens', '--bl-rim', '--bl-rim-slice', '--bl-rim-width'])
       e.style.removeProperty(name);
     e.removeAttribute('data-bl-lens');
     return;
@@ -63,9 +58,13 @@ const SCROLL_REST_MS = 160;
 
 // ---- the references' numbers -----------------------------------------------------------------------------------------------------------
 
-/** The lens's band, at most this share of the island's shorter side and at most this many px (Kyant: a button's 12 dp, a bar's 16 to 24). */
-const LENS_BAND_SHARE = 0.2;
-const LENS_BAND_MAX = 16;
+/**
+ * The lens, Kyant's recipe (`lens(height, amount)` in his catalog and tutorials): a control's band 12 px bending 24, a bar's (its shorter
+ * side 56 or more) 16 bending 32, never deeper than its corner. Android's lens takes the same numbers (`GlassRenderer.kt`).
+ */
+const LENS_CONTROL = 12;
+const LENS_BAR = 16;
+const LENS_BAR_FROM = 56;
 /** How far the rim reaches in, × the band (Kyant: 24 / 12 and 32 / 16). */
 const LENS_AMOUNT = 2;
 /** The colours read apart along the bend: red this much further, blue this much nearer. */
@@ -185,14 +184,10 @@ function sdRoundedRect(x: number, y: number, hx: number, hy: number, radius: num
   return outside + inside;
 }
 
-/** Kyant's `gradSdRoundedRect`: the outward normal, the corner taken as `radius` (1.5× the real one, so the light turns smoothly). */
-function gradSdRoundedRect(
-  x: number,
-  y: number,
-  hx: number,
-  hy: number,
-  radius: number,
-): [number, number] {
+/** Kyant's `gradSdRoundedRect`: the outward normal, the corner taken as `radius` (1.5× the real one, so the light turns smoothly), written
+ * to `normal` (no allocation: it runs for every pixel of a map). */
+const normal = { x: 0, y: 0 };
+function gradSdRoundedRect(x: number, y: number, hx: number, hy: number, radius: number): void {
   const cx = Math.abs(x) - (hx - radius);
   const cy = Math.abs(y) - (hy - radius);
   const sx = x < 0 ? -1 : 1;
@@ -201,16 +196,54 @@ function gradSdRoundedRect(
     const mx = Math.max(cx, 0);
     const my = Math.max(cy, 0);
     const len = Math.hypot(mx, my) || 1;
-    return [(sx * mx) / len, (sy * my) / len];
+    normal.x = (sx * mx) / len;
+    normal.y = (sy * my) / len;
+  } else if (cx >= cy) {
+    normal.x = sx;
+    normal.y = 0;
+  } else {
+    normal.x = 0;
+    normal.y = sy;
   }
-  return cx >= cy ? [sx, 0] : [0, sy];
+}
+
+/**
+ * A picture made once per key and kept: in memory, and in the page's storage so the next visit draws its glass whole from its first frame
+ * without baking it again (a few kB each, a few dozen at most). Storage may be refused (a private window): then only memory.
+ */
+const STORE = 'bl-glass:1:';
+const STORE_MAX = 48;
+function stored(key: string, make: () => string | undefined): string | undefined {
+  let store: Storage | undefined;
+  try {
+    store = win()?.localStorage;
+    const kept = store?.getItem(STORE + key);
+    if (kept) return kept;
+  } catch {
+    store = undefined;
+  }
+  const made = make();
+  if (!made || !store) return made;
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < store.length; i++) {
+      const k = store.key(i);
+      if (k?.startsWith(STORE)) keys.push(k);
+    }
+    // The oldest go first once there are enough (keys come back in no set order; they are dropped from the front of what is listed).
+    for (const k of keys.slice(0, Math.max(0, keys.length - STORE_MAX + 1))) store.removeItem(k);
+    store.setItem(STORE + key, made);
+  } catch {
+    // Full or refused: memory only.
+  }
+  return made;
 }
 
 // ---- the lens ---------------------------------------------------------------------------------------------------------------------------
 
 const SVG = 'http://www.w3.org/2000/svg';
 let defs: SVGSVGElement | undefined;
-type Lens = { value: string; moving: string; filters: SVGFilterElement[]; users: Set<HTMLElement> };
+type Lens = { value: string; filter: SVGFilterElement; users: Set<HTMLElement> };
 const lenses = new Map<string, Lens>();
 const lensOf = new WeakMap<HTMLElement, Lens>();
 /** Sizes kept once nothing uses them, before the oldest unused one goes. */
@@ -233,29 +266,28 @@ function lensMap(
   canvas.width = w;
   canvas.height = h;
   const img = g.createImageData(w, h);
+  // Every pixel starts unbent: R and G at the middle of their range, B unused, opaque.
+  new Uint32Array(img.data.buffer).fill(0xff808080);
   const hx = w / 2;
   const hy = h / 2;
   const half = Math.min(hx, hy);
+  // A row deeper than the band from the top and bottom edges bends only near its ends: within a corner and a band of the sides.
+  const ends = Math.ceil(Math.max(...radii) + band + 1);
   for (let y = 0; y < h; y++) {
+    const py = y + 0.5 - hy;
+    const deep = hy - Math.abs(py) > band + 1;
     for (let x = 0; x < w; x++) {
+      if (deep && x === ends && w - ends > ends) x = w - ends;
       const px = x + 0.5 - hx;
-      const py = y + 0.5 - hy;
       const radius = radiusAt(px, py, radii);
       const sd = Math.min(sdRoundedRect(px, py, hx, hy, radius), 0);
-      let ox = 0;
-      let oy = 0;
-      if (-sd < band) {
-        const t = 1 + sd / band;
-        const d = (1 - Math.sqrt(Math.max(0, 1 - t * t))) * amount;
-        const [nx, ny] = gradSdRoundedRect(px, py, hx, hy, Math.min(radius * 1.5, half));
-        ox = -nx * d;
-        oy = -ny * d;
-      }
+      if (-sd >= band) continue;
+      const t = 1 + sd / band;
+      const d = (1 - Math.sqrt(Math.max(0, 1 - t * t))) * amount;
+      gradSdRoundedRect(px, py, hx, hy, Math.min(radius * 1.5, half));
       const i = (y * w + x) * 4;
-      img.data[i] = Math.round((0.5 + ox / (2 * amount)) * 255);
-      img.data[i + 1] = Math.round((0.5 + oy / (2 * amount)) * 255);
-      img.data[i + 2] = 128;
-      img.data[i + 3] = 255;
+      img.data[i] = Math.round((0.5 - (normal.x * d) / (2 * amount)) * 255);
+      img.data[i + 1] = Math.round((0.5 - (normal.y * d) / (2 * amount)) * 255);
     }
   }
   g.putImageData(img, 0, 0);
@@ -294,7 +326,7 @@ function channel(map: string, scale: number, keep: 0 | 1 | 2, result: string): S
   ];
 }
 
-/** The filter of an island of this size and corners, made the first time one is that size: with dispersion, and the one read while scrolling. */
+/** The filter of an island of this size and corners, made the first time one is that size. */
 function lensFor(w: number, h: number, radii: Radii): Lens | undefined {
   const key = `${w}x${h}r${radii.join('-')}`;
   const known = lenses.get(key);
@@ -305,11 +337,13 @@ function lensFor(w: number, h: number, radii: Radii): Lens | undefined {
     return known;
   }
   if (!defs) return undefined;
-  const half = Math.min(w, h) / 2;
-  const band = Math.min(LENS_BAND_SHARE * 2 * half, LENS_BAND_MAX, Math.max(...radii, 1));
+  const band = Math.min(
+    Math.min(w, h) >= LENS_BAR_FROM ? LENS_BAR : LENS_CONTROL,
+    Math.max(...radii, 1),
+  );
   const amount = LENS_AMOUNT * band;
   if (band < 2) return undefined;
-  const href = lensMap(w, h, radii, band, amount);
+  const href = stored(`lens:${key}:${band}:${amount}`, () => lensMap(w, h, radii, band, amount));
   if (!href) return undefined;
   const region = {
     x: 0,
@@ -340,24 +374,8 @@ function lensFor(w: number, h: number, radii: Radii): Lens | undefined {
     svg('feComposite', { in: 'r', in2: 'g', operator: 'arithmetic', k2: 1, k3: 1, result: 'rg' }),
     svg('feComposite', { in: 'rg', in2: 'b', operator: 'arithmetic', k2: 1, k3: 1 }),
   );
-  const moving = svg('filter', { id: `${id}-m`, ...region });
-  moving.append(
-    image(),
-    svg('feDisplacementMap', {
-      in: 'SourceGraphic',
-      in2: 'map',
-      scale: 2 * amount,
-      xChannelSelector: 'R',
-      yChannelSelector: 'G',
-    }),
-  );
-  defs.append(full, moving);
-  const lens: Lens = {
-    value: `url(#${id})`,
-    moving: `url(#${id}-m)`,
-    filters: [full, moving],
-    users: new Set(),
-  };
+  defs.append(full);
+  const lens: Lens = { value: `url(#${id})`, filter: full, users: new Set() };
   lenses.set(key, lens);
   // The oldest sizes nothing uses go once more than a few are kept.
   let unused = 0;
@@ -365,7 +383,7 @@ function lensFor(w: number, h: number, radii: Radii): Lens | undefined {
   for (const [k, l] of lenses) {
     if (unused <= LENS_KEEP) break;
     if (l.users.size > 0 || l === lens) continue;
-    for (const f of l.filters) f.remove();
+    l.filter.remove();
     lenses.delete(k);
     unused--;
   }
@@ -381,6 +399,56 @@ function release(e: HTMLElement): void {
 
 type Rim = { url: string; slice: string; width: string };
 const rims = new Map<string, Rim>();
+
+/** The rim's picture: Kyant's highlight drawn into a `vw` by `vh` rounded rect at the device's pixels, as a data URL. */
+function rimPicture(
+  vw: number,
+  vh: number,
+  radii: Radii,
+  turn: number[],
+  dpr: number,
+): string | undefined {
+  const doc = win()?.document;
+  const canvas = doc?.createElement('canvas');
+  const g = canvas?.getContext('2d');
+  if (!canvas || !g) return undefined;
+  const pw = Math.max(1, Math.round(vw * dpr));
+  const ph = Math.max(1, Math.round(vh * dpr));
+  canvas.width = pw;
+  canvas.height = ph;
+  const img = g.createImageData(pw, ph);
+  const lx = Math.cos(LIGHT_ANGLE);
+  const ly = Math.sin(LIGHT_ANGLE);
+  // In device pixels: the line Kyant strokes (`ceil(0.5 dp)` inside the outline) and the half pixel its blur softens it by.
+  const line = Math.max(1, Math.ceil(RIM_POINTS * dpr));
+  const hx = vw / 2;
+  const hy = vh / 2;
+  // A row away from the top and bottom edges has its line only near its ends: within a corner of the sides.
+  const ends = Math.ceil((Math.max(...radii) + 2) * dpr);
+  for (let y = 0; y < ph; y++) {
+    const py = (y + 0.5) / dpr - hy;
+    const deep = (hy - Math.abs(py)) * dpr > line + 2;
+    for (let x = 0; x < pw; x++) {
+      if (deep && x === ends && pw - ends > ends) x = pw - ends;
+      const px = (x + 0.5) / dpr - hx;
+      const corner = px >= 0 ? (py <= 0 ? 1 : 2) : py <= 0 ? 0 : 3;
+      const depth = -sdRoundedRect(px, py, hx, hy, radii[corner] as number) * dpr;
+      if (depth < -0.5 || depth > line + 1) continue;
+      const inside = Math.min(1, depth + 0.5) * Math.min(1, Math.max(0, line + 0.5 - depth));
+      if (inside <= 0) continue;
+      gradSdRoundedRect(px, py, hx, hy, turn[corner] as number);
+      const light = Math.abs(normal.x * lx + normal.y * ly);
+      const a = Math.round(Math.min(1, inside * light) * 255);
+      const o = (y * pw + x) * 4;
+      img.data[o] = 255;
+      img.data[o + 1] = 255;
+      img.data[o + 2] = 255;
+      img.data[o + 3] = a;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  return canvas.toDataURL();
+}
 
 /**
  * The rim of a rounded rect with corners `radii`, as a nine-slice: its corners as drawn, its sides one pixel that stretches (along a side the
@@ -414,48 +482,17 @@ function rimFor(w: number, h: number, radii: Radii, dpr: number): Rim | undefine
   const key = `${vw}x${vh}r${radii.join('-')}t${turn.join('-')}@${dpr}`;
   const known = rims.get(key);
   if (known) return known;
-  const doc = win()?.document;
-  const canvas = doc?.createElement('canvas');
-  const g = canvas?.getContext('2d');
-  if (!canvas || !g) return undefined;
+  const url = stored(`rim:${key}`, () => rimPicture(vw, vh, radii, turn, dpr));
+  if (!url) return undefined;
   const pw = Math.max(1, Math.round(vw * dpr));
   const ph = Math.max(1, Math.round(vh * dpr));
-  canvas.width = pw;
-  canvas.height = ph;
-  const img = g.createImageData(pw, ph);
-  const lx = Math.cos(LIGHT_ANGLE);
-  const ly = Math.sin(LIGHT_ANGLE);
-  // In device pixels: the line Kyant strokes (`ceil(0.5 dp)` inside the outline) and the half pixel its blur softens it by.
-  const line = Math.max(1, Math.ceil(RIM_POINTS * dpr));
-  const hx = vw / 2;
-  const hy = vh / 2;
-  for (let y = 0; y < ph; y++) {
-    for (let x = 0; x < pw; x++) {
-      const px = (x + 0.5) / dpr - hx;
-      const py = (y + 0.5) / dpr - hy;
-      const corner = px >= 0 ? (py <= 0 ? 1 : 2) : py <= 0 ? 0 : 3;
-      const depth = -sdRoundedRect(px, py, hx, hy, radii[corner] as number) * dpr;
-      if (depth < -0.5 || depth > line + 1) continue;
-      const inside = Math.min(1, depth + 0.5) * Math.min(1, Math.max(0, line + 0.5 - depth));
-      if (inside <= 0) continue;
-      const [nx, ny] = gradSdRoundedRect(px, py, hx, hy, turn[corner] as number);
-      const light = Math.abs(nx * lx + ny * ly);
-      const a = Math.round(Math.min(1, inside * light) * 255);
-      const o = (y * pw + x) * 4;
-      img.data[o] = 255;
-      img.data[o + 1] = 255;
-      img.data[o + 2] = 255;
-      img.data[o + 3] = a;
-    }
-  }
-  g.putImageData(img, 0, 0);
   // In the picture's pixels.
   const top = vh === h ? ph : Math.round(sides.top * dpr);
   const left = vw === w ? pw : Math.round(sides.left * dpr);
   const bottom = vh === h ? 0 : Math.round(sides.bottom * dpr);
   const right = vw === w ? 0 : Math.round(sides.right * dpr);
   const rim: Rim = {
-    url: `url(${canvas.toDataURL()})`,
+    url: `url(${url})`,
     slice: [top, right, bottom, left].join(' '),
     width: `${sides.top}px ${sides.right}px ${sides.bottom}px ${sides.left}px`,
   };
@@ -522,11 +559,9 @@ function draw(e: HTMLElement): void {
   }
   if (lens) {
     e.style.setProperty('--bl-lens', lens.value);
-    e.style.setProperty('--bl-lens-moving', lens.moving);
     e.setAttribute('data-bl-lens', '');
   } else {
     e.style.removeProperty('--bl-lens');
-    e.style.removeProperty('--bl-lens-moving');
     e.removeAttribute('data-bl-lens');
   }
 }

@@ -226,10 +226,11 @@
 :root .bl-button-glassProminent.bl-glass[data-bl-lens] {
   background-color: color-mix(in srgb, var(--bl-fill) 78%, transparent);
 }
-/* While the page scrolls (`data-bl-scrolling`) the lens reads the colours once (no dispersion); at rest it is the glass again. */
+/* While the page scrolls (`data-bl-scrolling`) the glass does not bend (the lens under every frame of a scroll is what costs); at rest it
+   bends again. */
 :root[data-bl-scrolling] .bl-glass[data-bl-lens] {
-  -webkit-backdrop-filter: var(--glass-lens-filter) var(--bl-lens-moving, var(--bl-lens));
-  backdrop-filter: var(--glass-lens-filter) var(--bl-lens-moving, var(--bl-lens));
+  -webkit-backdrop-filter: var(--glass-lens-filter);
+  backdrop-filter: var(--glass-lens-filter);
 }
 .bl-glass::after {
   content: "";
