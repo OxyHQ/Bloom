@@ -1564,25 +1564,25 @@
   border-radius: 999px;
   padding: 4px;
 }
+/* A tab is Bloom's Button (`bottom-bar.ts`, ADR 0015: plain, a pill): the bar sets its room and the colour of the one in front; the Button
+   draws its states. Its glyph sits over its name (the Button's label, a column). */
 .bl-bottom-tab {
-  display: grid;
-  place-items: center;
   flex: 1 1 0;
   min-width: 44px;
   min-height: 44px;
   padding-inline: 12px;
-  color: var(--foreground);
-  background: transparent;
-  border: 0;
-  border-radius: 999px;
-  cursor: pointer;
+}
+.bl-bottom-tab > .bl-button-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: inherit;
 }
 .bl-bottom-tab[aria-selected="true"] {
-  background: var(--muted);
-  color: var(--primary);
+  --bl-btn-fg: var(--primary);
 }
-.bl-bottom-bar[data-appearance="bare"] .bl-bottom-tabs,
-.bl-bottom-bar[data-appearance="bare"] .bl-bottom-tab {
+.bl-bottom-bar[data-appearance="bare"] .bl-bottom-tabs {
   background: transparent;
 }
 /* The bare bar's plate behind the tab in front: opaque, the theme's muted colour (in the scheme of the nearest view that sets one), the glyph
@@ -1605,14 +1605,13 @@
   padding-inline: 0;
   /* The tabs are 118.5 apart, the plate 76.5 wide. */
   margin-inline: 21px;
-  color: var(--foreground);
 }
 .bl-bottom-bar[data-appearance="bare"] .bl-bottom-tab[aria-selected="true"] {
   background: var(--bl-bar-plate);
-  color: var(--foreground);
+  --bl-btn-fg: var(--foreground);
 }
-.bl-bottom-bar[data-appearance="bare"] .bl-bottom-tab > svg,
-.bl-bottom-bar[data-appearance="bare"] .bl-bottom-tab > .bl-icon {
+.bl-bottom-bar[data-appearance="bare"] .bl-bottom-tab .bl-button-label > svg,
+.bl-bottom-bar[data-appearance="bare"] .bl-bottom-tab .bl-button-label > .bl-icon {
   width: 24px;
   height: 24px;
 }
@@ -1793,33 +1792,27 @@
     flex-basis 250ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-tab {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
   gap: 2px;
   flex: 1 1 0;
   box-sizing: border-box;
   min-width: 44px;
   block-size: 54px;
+  height: 54px;
   min-height: 0;
   padding: 0 4px;
-  border-radius: 999px;
-  color: var(--foreground);
   transition:
     block-size 250ms cubic-bezier(0.2, 0.8, 0.2, 1),
     gap 250ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-tab[aria-selected="true"] {
   background: var(--wash);
-  color: var(--primary);
 }
-.bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-tab > .bl-icon {
+.bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-tab .bl-button-label > .bl-icon {
   --bl-icon: 20px;
   width: 20px;
   height: 20px;
 }
-.bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-tab > .bl-bottom-avatar {
+.bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-tab .bl-button-label > .bl-bottom-avatar {
   width: 20px;
   height: 20px;
 }
@@ -1859,6 +1852,7 @@
 }
 .bl-bottom-bar[data-minimized]:not([data-appearance="bare"]) .bl-bottom-tab {
   block-size: 35px;
+  height: 35px;
   gap: 0;
 }
 .bl-bottom-bar[data-minimized]:not([data-appearance="bare"]) .bl-bottom-tab-label {

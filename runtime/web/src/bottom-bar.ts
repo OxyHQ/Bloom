@@ -263,18 +263,10 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     },
   ]);
   const buttons = tabs.map((tab, i) => {
-    const button = el('button', 'bl-bottom-tab');
-    button.type = 'button';
-    button.setAttribute('role', 'tab');
-    // The tab's name, and what its badge says while it has one: a badge written from state (an unread count) comes and goes with it.
-    effect(() => {
-      const name = $v(tab.title);
-      const badge = $v(tab.badge);
-      button.setAttribute('aria-label', badge ? `${name}, ${badgeAnnouncement(badge)}` : name);
-    });
     const current = () => pick.shown() === $v(tab.route);
-    // A person's picture in the glyph's place (`.avatar(…)`; the name `"avatar"` alone: Bloom's empty one), as big as the glyph: the skeleton disc
-    // while the person loads. Selected it stays as it is: the capsule's pill (the bare bar's plate) says so.
+    // Its glyph, or a person's picture in the glyph's place (`.avatar(…)`; the name `"avatar"` alone: Bloom's empty one), as big as the glyph:
+    // the skeleton disc while the person loads. Selected it stays as it is: the capsule's pill (the bare bar's plate) says so.
+    let mark: Node;
     if (tab.avatar !== undefined || tab.glyph === AVATAR_TAB) {
       const slot = el('span', 'bl-bottom-avatar');
       slot.setAttribute('aria-hidden', 'true');
@@ -289,9 +281,9 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
           slot.replaceChildren(picture);
         }
       });
-      button.appendChild(slot);
+      mark = slot;
     } else {
-      button.appendChild(Icon($r(() => (current() ? tab.active : tab.glyph))));
+      mark = Icon($r(() => (current() ? tab.active : tab.glyph)));
     }
     // The tab's name under its glyph (the glass capsule's label; the bare bar draws none). The button's own name is its `aria-label`.
     const label = el('span', 'bl-bottom-tab-label');
@@ -299,7 +291,16 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     bind(tab.title, (name) => {
       label.textContent = name;
     });
-    button.appendChild(label);
+    // The tab is Bloom's Button (ADR 0015): plain, a pill, its glyph over its name; the tab in front stands on the capsule's pill (`.wash`).
+    const button = m$shape(m$style(Button(mark, label), 'plain'), 'pill');
+    button.classList.add('bl-bottom-tab');
+    button.setAttribute('role', 'tab');
+    // The tab's name, and what its badge says while it has one: a badge written from state (an unread count) comes and goes with it.
+    effect(() => {
+      const name = $v(tab.title);
+      const badge = $v(tab.badge);
+      button.setAttribute('aria-label', badge ? `${name}, ${badgeAnnouncement(badge)}` : name);
+    });
     // The dot (or the number) hangs from the glyph's top end, over a cut in the glyph (a ring of the tab's own background); it is there while
     // the badge is, and follows its count.
     destinationMark(button, tab.badge, 'bl-bottom-tab-badge');

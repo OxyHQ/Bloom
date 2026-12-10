@@ -26,8 +26,6 @@ const OTHER_CONCEPTS: Record<string, string> = {
   'actions.ts bl-action':
     "a post's action (like, reply, repost): to become Button(Icon, count).style(.plain).size(.compact)",
   'app-nodes.ts bl-suggestion-button': "a suggestion card's action: to become a plain Button",
-  'bottom-bar.ts bl-bottom-tab':
-    "the bottom bar's tab: to become Button.style(.plain).shape(.pill).selected on the capsule",
 };
 
 test('a raw <button> is made only by buttonNode, or by a control that is another concept', () => {
