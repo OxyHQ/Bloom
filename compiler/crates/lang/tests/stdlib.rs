@@ -401,7 +401,8 @@ fn a_plural_count_is_a_double() {
     let path = root.join("Sources/Model/Label.bloom");
     let out = compile(source, &path.to_string_lossy(), &Options::default());
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    assert!(out.code.contains("String$$localized(\"feed.count\", undefined, n)"), "{}", out.code);
+    // A package's own key is looked up under its name first (`App::`, i18n::TABLE_SEPARATOR).
+    assert!(out.code.contains("String$$localized(\"App::feed.count\", undefined, n)"), "{}", out.code);
 }
 
 /// A localized string inside an interpolation (`"\(String(localized: "k")) \(name)"`, what migrate
@@ -421,7 +422,7 @@ fn a_localized_string_in_an_interpolation() {
     let fixed = source.replace("common.nope", "common.remove");
     let out = compile(&fixed, &path.to_string_lossy(), &Options::default());
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    assert!(out.code.contains("String$$localized(\"common.remove\")"), "{}", out.code);
+    assert!(out.code.contains("String$$localized(\"App::common.remove\")"), "{}", out.code);
 }
 
 /// Swift's `String(localized:defaultValue:)` (i18next's `defaultValue`): a key no catalog has
@@ -442,7 +443,7 @@ fn a_localized_string_with_a_default_value() {
     assert_eq!(warnings, ["B0843"]);
     assert!(
         out.code.contains(
-            "String$$localized(\"compose.scheduled.tab\", undefined, undefined, undefined, \"Scheduled\")"
+            "String$$localized(\"App::compose.scheduled.tab\", undefined, undefined, undefined, \"Scheduled\")"
         ),
         "{}",
         out.code

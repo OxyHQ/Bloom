@@ -5,11 +5,12 @@
 
 use std::path::Path;
 
-/// The diagnostics built without a help line, counted when this gate was written (2026-11-29).
-const WITHOUT_HELP: usize = 18;
+/// The diagnostics built without a help line: 18 when this gate was written (2026-11-29), 13 once it read each
+/// builder's whole chain (2026-12-10).
+const WITHOUT_HELP: usize = 13;
 
 /// The `Diagnostic::error(…)` / `::warning(…)` builders of `source` that never call `.help(`
-/// before the statement that builds them ends.
+/// (or `maybe_help(`) in their builder chain: the call and every `.method(…)` chained on it.
 fn without_help(source: &str) -> usize {
     let mut count = 0;
     let mut rest = source;
@@ -17,13 +18,7 @@ fn without_help(source: &str) -> usize {
         rest.find("Diagnostic::error(").into_iter().chain(rest.find("Diagnostic::warning(")).min()
     {
         let tail = &rest[at..];
-        // The builder chain: up to its statement's end (`;`) or the argument list it is in (`),`).
-        let end = [tail.find(");\n"), tail.find("),\n")].into_iter().flatten().min().unwrap_or(tail.len());
-        let mut cut = (end + 200).min(tail.len());
-        while !tail.is_char_boundary(cut) {
-            cut += 1;
-        }
-        let chain = &tail[..cut];
+        let chain = &tail[..builder_chain(tail)];
         let quoted = chain.contains("\"B0");
         if quoted && !chain.contains(".help(") && !chain.contains("maybe_help(") {
             count += 1;
@@ -31,6 +26,67 @@ fn without_help(source: &str) -> usize {
         rest = &tail[20..];
     }
     count
+}
+
+/// The length of the builder chain at the start of `code` (`Diagnostic::error(…)`): its call, then
+/// each `.method(…)` chained on it, across lines. A first argument that spans lines (`Span::new(…),`
+/// or `format!(…),`) no longer ends it early.
+fn builder_chain(code: &str) -> usize {
+    let bytes = code.as_bytes();
+    let Some(open) = code.find('(') else { return code.len() };
+    let mut end = match closing(bytes, open) {
+        Some(end) => end,
+        None => return code.len(),
+    };
+    loop {
+        let mut at = end;
+        while at < bytes.len() && bytes[at].is_ascii_whitespace() {
+            at += 1;
+        }
+        if bytes.get(at) != Some(&b'.') {
+            return end;
+        }
+        at += 1;
+        while at < bytes.len() && (bytes[at].is_ascii_alphanumeric() || bytes[at] == b'_') {
+            at += 1;
+        }
+        if bytes.get(at) != Some(&b'(') {
+            return at;
+        }
+        end = match closing(bytes, at) {
+            Some(end) => end,
+            None => return code.len(),
+        };
+    }
+}
+
+/// The index just past the `)` that closes the `(` at `open`, skipping string literals.
+fn closing(bytes: &[u8], open: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut at = open;
+    while at < bytes.len() {
+        match bytes[at] {
+            b'"' => {
+                at += 1;
+                while at < bytes.len() && bytes[at] != b'"' {
+                    if bytes[at] == b'\\' {
+                        at += 1;
+                    }
+                    at += 1;
+                }
+            }
+            b'(' => depth += 1,
+            b')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(at + 1);
+                }
+            }
+            _ => {}
+        }
+        at += 1;
+    }
+    None
 }
 
 #[test]

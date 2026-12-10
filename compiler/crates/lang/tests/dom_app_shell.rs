@@ -31,6 +31,16 @@ fn package(name: &str) -> PathBuf {
     )
     .unwrap();
     std::fs::write(root.join("Sources/Shell/AppShell.bloom"), SHELL).unwrap();
+    // The module's other files (its primary action, its media dock), as BloomUI has them beside the shell.
+    let module = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../ui/Sources/AppShell");
+    for entry in std::fs::read_dir(&module).unwrap().flatten() {
+        let file = entry.path();
+        if file.extension().is_some_and(|e| e == "bloom")
+            && file.file_name() != Some("AppShell.bloom".as_ref())
+        {
+            std::fs::copy(&file, root.join("Sources/Shell").join(file.file_name().unwrap())).unwrap();
+        }
+    }
     std::fs::write(root.join("Sources/Deck/Deck.bloom"), DECK).unwrap();
     root
 }
@@ -42,8 +52,9 @@ fn the_app_shell_draws_on_the_dom() {
     let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     let out = compiled(path, options);
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    // The side columns (bounded, sticky, and the framed context card) are hidden, and shown again from `lg`; the bar is hidden from it. The Deck is not hidden by a variant: below `lg` it is never made.
-    assert_eq!(out.code.matches("(v) => v.hidden(false))").count(), 4, "{}", out.code);
+    // The side columns (bounded, sticky, the framed context card bounded and in the document, and the document's context column) are hidden,
+    // and shown again from `lg`; the bar is hidden from it. The Deck is not hidden by a variant: below `lg` it is never made.
+    assert_eq!(out.code.matches("(v) => v.hidden(false))").count(), 5, "{}", out.code);
     assert!(out.code.contains("\"lg\", (v) => v.hidden())"), "{}", out.code);
     // One shell, two presentations: the style only changes the columns' widths and where they sit.
     assert!(out.code.contains("\"centered\""), "{}", out.code);

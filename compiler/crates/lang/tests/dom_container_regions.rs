@@ -79,7 +79,7 @@ fn a_stacks_reactive_tabs_are_a_getter_not_read_by_its_region() {
 "#,
     );
     assert!(
-        code.contains(r#"$r(() => m$tabBarStyle(NavigationStack("home", $r(() => [{ route: "home", title: "Home", icon: "home" }, Tab$badge({ route: "activity", title: "Activity", icon: "bell" }, (Inbox$$shared.$get("unread") > 0) ? TabBadge$$get$dot() : undefined)]), undefined, undefined, $fn0), "bare"))"#),
+        code.contains(r#"$r(() => m$tabBarStyle(NavigationStack("home", $r(() => [{ route: "home", title: "Home", icon: "home" }, Tab$badge({ route: "activity", title: "Activity", icon: "bell" }, (Inbox$$shared.$get("unread") > 0) ? TabBadge$$get$dot() : undefined)]), undefined, undefined, undefined, undefined, $fn0), "bare"))"#),
         "{code}"
     );
 }
