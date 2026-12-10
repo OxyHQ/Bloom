@@ -2531,6 +2531,14 @@ impl<'a> Emitter<'a> {
                         }
                         .into();
                     }
+                    // A frame's length written as a value's type (`func cardWidth(_ s: Double) -> Length`), unless the file
+                    // names its own: a `Dp` (`"44"`, `.full`), a `LengthFraction` (`"80%"`, `"3/4"`) or `LengthFit` (`.fit`),
+                    // which share no Kotlin type but `Any`, what `bloomFrame` takes (a frame's `Space` prop is the same).
+                    "Length"
+                        if args.is_empty() && !self.file.checked.defs.iter().any(|d| d.name == "Length") =>
+                    {
+                        return "Any".into();
+                    }
                     other => other.to_string(),
                 };
                 // `Page` in `Paged<T>`'s members (a nested type capturing `T`): `Page<T>`.
@@ -9838,6 +9846,108 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// BloomUI's SwiftUI forms that the web lowers before checking (`bloom_lang`'s `bloomui.rs`) and the native tree keeps as
+    /// written, drawn as that lowering draws them: `Label("12", icon: .like)` is `HStack { Icon(.like); Text("12") }.spacing(.xs)`,
+    /// `Toggle("Sync", isOn: $on)` is `HStack { Text("Sync"); Spacer(); Toggle($on).label("Sync") }` (with `description:`, its title
+    /// a `VStack` of the title and the description, muted). None for any other call.
+    fn swiftui_form(
+        &mut self,
+        node: &str,
+        call: &Call,
+        mods: &[(&str, &Call)],
+        modifier: Option<&str>,
+        indent: usize,
+    ) -> Option<String> {
+        let p = pad(indent);
+        let labelled = |name: &str| {
+            call.args.iter().find(|a| a.label.as_ref().is_some_and(|l| l.name == name)).map(|a| &a.value)
+        };
+        let unlabelled: Vec<&Expr> =
+            call.args.iter().filter(|a| a.label.is_none()).map(|a| &a.value).collect();
+        let modifier = modifier.map(|m| format!(", modifier = {m}")).unwrap_or_default();
+        let form = match node {
+            "Label" if call.trailing.is_none() => {
+                let icon = labelled("icon").or_else(|| labelled("systemImage"))?;
+                let [text] = unlabelled.as_slice() else { return None };
+                if call.args.len() != 2 {
+                    return None;
+                }
+                let glyph = self.token_or_expr("Icon", "icon", icon);
+                let text = self.expr(text);
+                format!(
+                    "{p}HStack(spacing = Space.xs{modifier}) {{
+{p}  Icon({glyph})
+{p}  Text({text})
+{p}}}
+"
+                )
+            }
+            "Toggle" => {
+                let binding = labelled("isOn")?;
+                let [title] = unlabelled.as_slice() else { return None };
+                if !matches!(self.ty_of(title), Some(Ty::Str)) {
+                    return None;
+                }
+                let written = labelled("description");
+                if call.args.len() != 2 + usize::from(written.is_some()) {
+                    return None;
+                }
+                // `.description(d)` (SwiftUI's `Toggle` has none; BloomUI's lowering takes it into the row's title).
+                let description = written.or_else(|| {
+                    mods.iter()
+                        .find(|(n, _)| *n == "description")
+                        .and_then(|(_, m)| m.args.first())
+                        .map(|a| &a.value)
+                });
+                let title = self.expr(title);
+                let on = self.expr(binding);
+                let heading = match description {
+                    Some(d) => {
+                        let d = self.expr(d);
+                        format!(
+                            "{p}  VStack(alignment = HAlign.leading) {{
+{p}    Text({title})
+{p}    Text({d}, font = Font.body2, foreground = Colors.muted)
+{p}  }}
+"
+                        )
+                    }
+                    None => format!(
+                        "{p}  Text({title})
+"
+                    ),
+                };
+                // The switch's own `.tint` is the `Toggle`'s, as the lowering moves it.
+                let mut extra = String::new();
+                for (name, m) in mods {
+                    let value = m.args.first().map(|a| self.token_or_expr("Toggle", name, &a.value));
+                    match (*name, value) {
+                        ("tint", Some(v)) => extra.push_str(&format!(", tint = {v}")),
+                        ("description", _) => {}
+                        _ => {
+                            self.unsupported(m.callee.span, format!("`.{name}` of `Toggle(_:isOn:)`"));
+                        }
+                    }
+                }
+                format!(
+                    "{p}HStack({}) {{
+{heading}{p}  Spacer()
+{p}  Toggle({on}, label = {title}{extra})
+{p}}}
+",
+                    modifier.trim_start_matches(", ")
+                )
+            }
+            _ => return None,
+        };
+        if node == "Label" {
+            for (name, m) in mods {
+                self.unsupported(m.callee.span, format!("`.{name}` of `Label(_:icon:)`"));
+            }
+        }
+        Some(form)
+    }
+
     fn node(
         &mut self,
         chain: &Chain,
@@ -9855,6 +9965,9 @@ impl<'a> Emitter<'a> {
             other => other,
         };
         let call = chain.call;
+        if let Some(text) = self.swiftui_form(node, call, mods, modifier.as_deref(), indent) {
+            return text;
+        }
         let mut args: Vec<String> = Vec::new();
         // `Text("a ", Text("b").foregroundStyle(.primary))`, `Text(..runs.map { … })`: one text
         // of runs (an `AnnotatedString`), each run a string or a styled `Text`.
@@ -11735,6 +11848,47 @@ impl<'a> Emitter<'a> {
             // `Button { Icon(.arrowUp); Text("New") }.onPress(f)`: with no label, or a press given
             // by `.onPress`, the trailing closure is the button's content (its views, in a row as
             // React Native's button lays its children), not its action.
+            // `Button(action: like) { Label("12", icon: .like) }` (SwiftUI's): the action is its press, the trailing closure its content.
+            // One `Label(_:icon:)` as its content is its icon and its text in a quiet button (`.style(.plain).size(.sm)`), as
+            // BloomUI's lowering draws it on the web.
+            ("Button", Some(c))
+                if call.args.iter().any(|a| a.label.as_ref().is_some_and(|l| l.name == "action")) =>
+            {
+                let label = match c.body.as_slice() {
+                    [Stmt { kind: StmtKind::Expr(only), .. }] => match &only.kind {
+                        ExprKind::Call(l)
+                            if matches!(&l.callee.kind, ExprKind::Name(n) if n == "Label")
+                                && l.trailing.is_none()
+                                && l.args.len() == 2 =>
+                        {
+                            let icon = l.args.iter().find(|a| {
+                                a.label.as_ref().is_some_and(|n| n.name == "icon" || n.name == "systemImage")
+                            });
+                            let text = l.args.iter().find(|a| a.label.is_none());
+                            icon.zip(text).map(|(i, t)| (&i.value, &t.value))
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let content = match label {
+                    Some((icon, text)) => {
+                        args.push("style = ButtonStyle.plain".into());
+                        args.push("size = ControlSize.sm".into());
+                        let glyph = self.token_or_expr("Icon", "icon", icon);
+                        let text = self.expr(text);
+                        format!("{{\n{p}  Icon({glyph})\n{p}  Text({text})\n{p}}}")
+                    }
+                    None => self.view_closure(c, indent),
+                };
+                for a in &mut args {
+                    if let Some(action) = a.strip_prefix("action = ") {
+                        *a = format!("onPress = {action}");
+                    }
+                }
+                args.insert(0, format!("content = {{ ButtonRow {content} }}"));
+                format!("{p}Button({})\n", args.join(", "))
+            }
             ("Button", Some(c)) if call.args.is_empty() || mods.iter().any(|(n, _)| *n == "onPress") => {
                 let content = self.view_closure(c, indent);
                 args.insert(0, format!("content = {{ ButtonRow {content} }}"));
@@ -14406,6 +14560,18 @@ impl<'a> Emitter<'a> {
                     (_, true, "replacingOccurrences") => "replacingOccurrences",
                     (_, _, other) => other,
                 };
+                // `x.squareRoot()` of an extension's computed property (`var squareRoot: Double { … }`): the checker
+                // lowers a property and a method alike (`Double$squareRoot(x)`), so the web reads both spellings,
+                // and here the property is a Kotlin `val`, read without a call.
+                if let Some(bloom_lang::backend::CallRes::Extension { func, .. }) =
+                    self.file.checked.calls.get(&_e.id)
+                    && call.args.is_empty()
+                    && call.trailing.is_none()
+                    && let Some((owner, member, false)) = bloom_lang::backend::demangle(func)
+                    && self.decls.is_computed(owner, member)
+                {
+                    return format!("{b}.{}", kw(member));
+                }
                 let name = match self.file.checked.calls.get(&_e.id) {
                     Some(bloom_lang::backend::CallRes::Extension { func, .. })
                         if func.starts_with("Optional$") =>

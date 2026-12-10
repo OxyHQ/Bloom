@@ -602,6 +602,30 @@ impl Decls {
         }
     }
 
+    /// Whether `member` of `ty` is an extension's computed property (`var squareRoot: Double { … }`): the program's, or the
+    /// standard library's (the language's `extension Double` in `Math.bloom`, which the runtime's Kotlin answers with a `val`).
+    pub fn is_computed(&self, ty: &str, member: &str) -> bool {
+        static STD: std::sync::LazyLock<BTreeSet<(String, String)>> = std::sync::LazyLock::new(|| {
+            let mut out = BTreeSet::new();
+            for (name, text) in bloom_lang::stdlib::SOURCES.iter().filter(|(n, _)| n.ends_with(".bloom")) {
+                let (ast, _, _) = bloom_lang::parse(text, name);
+                for item in &ast.items {
+                    let ItemKind::Extension(x) = &item.kind else { continue };
+                    for m in &x.body.members {
+                        if let TypeMemberKind::Computed { name, .. } = &m.kind
+                            && !m.modifiers.is_static
+                        {
+                            out.insert((x.name.name.clone(), name.name.clone()));
+                        }
+                    }
+                }
+            }
+            out
+        });
+        let key = (ty.to_string(), member.to_string());
+        self.computed.contains_key(&key) || STD.contains(&key)
+    }
+
     /// Whether `member` of `ty` implements a requirement of one of its protocols.
     pub fn is_requirement(&self, ty: &str, member: &str) -> bool {
         self.conforms.get(ty).into_iter().flatten().any(|p| {

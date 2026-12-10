@@ -70,6 +70,15 @@ fun Watch(url: URL, modifier: Modifier = Modifier) {
 }, fallback = "https://example.com/a.mp4", captions = listOf(VideoCaption(url = "https://example.com/en.vtt", lang = "en", label = "English")), startAt = 83L, nowPlaying = VideoNowPlaying(title = "The build", artist = "Nate", artwork = "https://example.com/a.jpg"), modifier = modifier.bloomAspectRatio(16.0 / 9.0))
 }
 
+@Composable
+fun Page(player: VideoPlayer, modifier: Modifier = Modifier) {
+  var at by remember { mutableStateOf<Double>(0.0) }
+  var next by remember { mutableStateOf<Boolean>(true) }
+  Video(player = player, poster = URL__parse("https://example.com/a.jpg")?.absoluteString, fallback = "https://example.com/a.mp4", contentFit = ContentFit.contain, controls = VideoControls.automatic, muted = true, loops = false, autoplay = true, autoplayNext = Binding({ next }, { next = it }), onTimeUpdate = { seconds -> 
+    at = seconds
+}, modifier = modifier.bloomFrame(width = Length.full, height = Length.full))
+}
+
 
 /** `{ play: String, pause: String, fullscreen: String }` */
 @Immutable

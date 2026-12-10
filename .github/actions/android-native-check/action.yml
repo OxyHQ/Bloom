@@ -139,6 +139,16 @@ runs:
         sh "$native/scripts/compile-goldens.sh" --max-workers=2 \
           -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
         bash "$native/scripts/jvm-programs.sh"
+    # Whole apps, not one construct each: the examples and an app of every BloomUI and BloomSocial module, generated and their
+    # Kotlin compiled (about a minute locally, warm). `bloom check --platform android` runs no kotlinc: a BloomSocial function
+    # returning a `Length` and `Video(player:)` given `.autoplay()` passed it, and the goldens, and broke Mention's APK.
+    - name: The example apps and BloomUI's modules compile on Android
+      shell: bash
+      run: |
+        export GRADLE_USER_HOME_DIR="$HOME/.gradle"
+        export GRADLE="bash $GITHUB_WORKSPACE/.github/scripts/gradle-retrying-downloads.sh"
+        bash compiler/crates/native/scripts/compile-apps.sh --max-workers=2 \
+          -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
 
     - name: Remove the temporary Kotlin artifact repository's init scripts
       if: always()

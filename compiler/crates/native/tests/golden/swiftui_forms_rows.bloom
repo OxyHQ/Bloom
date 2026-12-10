@@ -1,0 +1,18 @@
+// BloomUI's SwiftUI forms as the web's lowering draws them (`bloomui.rs`), on Android too: `Button(action:) { Label(_:icon:) }` is a
+// quiet button of the icon and the text, `Label(_:icon:)` the icon beside the text, and `Toggle(_:isOn:)` a row of its title (and
+// `.description`, muted under it) and the switch at its end, labelled with the title.
+public struct Prefs: View {
+  let likes: Int
+  let liked: Bool
+  let onLike: () -> Void
+  @State var sync: Bool = false
+  @State var alerts: Bool = true
+  var body: some View {
+    VStack {
+      Button(action: onLike) { Label("\(likes)", icon: liked ? .likeFill : .like) }
+      Label("Saved", icon: .bookmark)
+      Toggle("Sync", isOn: $sync)
+      Toggle("Alerts", isOn: $alerts).description("When someone mentions you")
+    }
+  }
+}

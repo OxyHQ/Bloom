@@ -4,7 +4,7 @@
 //! bloom new <name> [--template app|module|package-app|package-module]
 //! bloom check [--platform web,android,ios] [--tsc] [--project <dir>] [--allow-ts-imports] [--jobs N] [paths…]
 //! bloom fmt [--check] [--fix | --fix-only] [--jobs N] [paths…]
-//! bloom build web|android|ios [--release] [--store] [--generate]
+//! bloom build web|android|ios [--release] [--store] [--generate] [--check-only]
 //! bloom run web|android|ios [--release] [--device <serial>]
 //! bloom dev web [--port N] [--view Module/View] [--editor <name or URL template>]
 //! bloom dev android [--device <serial>]
@@ -71,7 +71,7 @@ const USAGE: &str = "usage:
   bloom new <name> [--template app|module|package-app|package-module]
   bloom check [--platform web,android,ios] [--tsc] [--project <dir>] [--allow-ts-imports] [--jobs N] [paths…]
   bloom fmt [--check] [--fix | --fix-only] [--jobs N] [paths…]
-  bloom build web|android|ios [--release] [--store] [--generate] [--view Module/View] [--base /path/]
+  bloom build web|android|ios [--release] [--store] [--generate] [--check-only] [--view Module/View] [--base /path/]
   bloom run web|android|ios [--release] [--device <serial>]
   bloom run go [--lan] [--port N] [--platform android|ios] [--no-interactive]
   bloom dev web [--port N] [--view Module/View] [--editor vscode|cursor|zed|idea|<URL template>]
@@ -121,6 +121,8 @@ struct Args {
     target: bool,
     /// `build android --generate`: write the Gradle project (for Android Studio) and stop.
     generate: bool,
+    /// `build android --check-only`: write the Gradle project and compile its Kotlin (`:app:compileDebugKotlin`), no APK.
+    check_only: bool,
     /// `build android --store`: a release for the stores, the app bundle (AAB) and one APK per
     /// ABI, signed and checked against `$BLOOM_ANDROID_CERT_SHA256` when it is set.
     store: bool,
@@ -217,6 +219,7 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
                 args.target = true;
             }
             "--generate" => args.generate = true,
+            "--check-only" => args.check_only = true,
             "--store" => {
                 args.store = true;
                 args.release = true;
@@ -281,6 +284,17 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
     let android_build = args.command == "build" && args.paths == [PathBuf::from("android")];
     if args.target && !matches!(args.command.as_str(), "build" | "run") {
         return Err("--target is for `build` and `run`".into());
+    }
+    if args.check_only && !android_build {
+        return Err(
+            "--check-only is for `build android`: the generated project's Kotlin compiled, no APK".into()
+        );
+    }
+    if args.check_only && (args.generate || args.store || args.release) {
+        return Err(
+            "--check-only compiles the debug variant's Kotlin: not with --generate, --store or --release"
+                .into(),
+        );
     }
     if args.store && !android_build {
         return Err("--store is for `build android`: a store release's bundle and APKs".into());
@@ -598,6 +612,18 @@ mod tests {
         for line in ["run android --store", "build web --store", "check --store"] {
             let error = args(line).unwrap_err();
             assert!(error.contains("--store is for `build android`"), "{line}: {error}");
+        }
+    }
+
+    #[test]
+    fn check_only_compiles_an_android_build() {
+        assert!(args("build android --check-only").unwrap().check_only);
+        for line in ["run android --check-only", "build web --check-only", "check --check-only"] {
+            let error = args(line).unwrap_err();
+            assert!(error.contains("--check-only is for `build android`"), "{line}: {error}");
+        }
+        for line in ["build android --check-only --generate", "build android --check-only --release"] {
+            assert!(args(line).unwrap_err().contains("not with --generate"), "{line}");
         }
     }
 

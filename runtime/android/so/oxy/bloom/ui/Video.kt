@@ -844,6 +844,9 @@ private fun Modifier.videoShape(ratio: Float): Modifier = layout { measurable, c
 fun Video(
   player: VideoPlayer,
   poster: String? = null,
+  muted: Boolean? = null,
+  loops: Boolean? = null,
+  autoplay: Boolean = false,
   contentFit: ContentFit = ContentFit.cover,
   videoGravity: VideoGravity? = null,
   controls: VideoControls = VideoControls.hidden,
@@ -864,6 +867,36 @@ fun Video(
 ) {
   val context = LocalContext.current
   val slot = remember(player) { VideoSlot(player) }
+  // `.muted()` and `.loops()`: the player's, when the view says (an app's player keeps its own otherwise).
+  if (muted != null && player.isMuted != muted) player.isMuted = muted
+  if (loops != null && player.loops != loops) player.loops = loops
+  // `.autoplay()`: it plays as it comes half on screen (in its window) and pauses as it leaves, as a feed's video does, and pauses when
+  // covered by another screen or tab. It acts on those changes only: a video another one took the decoder from stays paused until it comes
+  // on screen again, one the reader paused with the controls ([VideoPlayer.held]) stays paused, and a kept player (the shell's dock) plays on.
+  val view = LocalView.current
+  val shown = remember(player) { booleanArrayOf(false) }
+  if (autoplay) LaunchedEffect(player) { if (shown[0] && !player.held) player.play() }
+  val watch = if (!autoplay) {
+    Modifier
+  } else {
+    Modifier.onGloballyPositioned { coordinates ->
+      val bounds = coordinates.boundsInWindow()
+      val area = coordinates.size.width.toFloat() * coordinates.size.height
+      val visible = bounds.width * bounds.height
+      val window = android.graphics.Rect().also { view.getWindowVisibleDisplayFrame(it) }
+      val onScreen = area > 0f && visible / area >= 0.5f && bounds.bottom > window.top && bounds.top < window.bottom
+      if (onScreen != shown[0]) {
+        shown[0] = onScreen
+        if (onScreen) {
+          if (!player.held) player.play()
+        } else if (!player.kept) {
+          player.pause()
+        }
+      }
+    }
+  }
+  val routeInFront = LocalRouteInFront.current
+  if (autoplay) LaunchedEffect(player, routeInFront) { if (!routeInFront && !player.kept) player.pause() }
   // `.fallback(url)`: the original file behind the playlist; a new one is tried afresh.
   if (player.fallback != fallback) {
     player.fallback = fallback
@@ -936,7 +969,7 @@ fun Video(
   }
   if (screen != null) DisposableEffect(screen, slot) { onDispose { screen.media.remove(slot) } }
   // Clipped: a covering picture is scaled past the box (the TextureView's transform).
-  Box(modifier.videoShape(slot.ratio).clipToBounds().then(placed)) {
+  Box(modifier.then(watch).videoShape(slot.ratio).clipToBounds().then(placed)) {
     if (!fullscreen) VideoPicture(slot, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize().background(Color.Black))
     if (poster != null && !slot.firstFrame) {
       BloomImage(poster, slot.fit, Modifier.fillMaxSize(), benchMark = false)
@@ -987,35 +1020,12 @@ fun Video(
   nowPlaying: VideoNowPlaying? = null,
 ) {
   val player = remember(url) { VideoPlayer(url) }
-  player.isMuted = muted
-  player.loops = loops
-  val view = LocalView.current
-  // Whether it is on screen: the view's, so the next video swapped in for an autoplaying one plays at once if it is.
-  val shown = remember { booleanArrayOf(false) }
-  if (autoplay) androidx.compose.runtime.LaunchedEffect(player) { if (shown[0] && !player.held) player.play() }
-  val watch = if (!autoplay) {
-    Modifier
-  } else {
-    Modifier.onGloballyPositioned { coordinates ->
-      val bounds = coordinates.boundsInWindow()
-      val area = coordinates.size.width.toFloat() * coordinates.size.height
-      val visible = bounds.width * bounds.height
-      val window = android.graphics.Rect().also { view.getWindowVisibleDisplayFrame(it) }
-      val onScreen = area > 0f && visible / area >= 0.5f && bounds.bottom > window.top && bounds.top < window.bottom
-      if (onScreen != shown[0]) {
-        shown[0] = onScreen
-        // The reader paused it with the controls: coming on screen again does not start it.
-        if (onScreen) {
-          if (!player.held) player.play()
-        } else {
-          player.pause()
-        }
-      }
-    }
-  }
+  // Its own player: paused with the view, and while another screen or tab covers it.
   DisposableEffect(player) { onDispose { player.pause() } }
-  // Covered by another screen or tab: paused (it plays again as it comes on screen).
   val inFront = LocalRouteInFront.current
-  androidx.compose.runtime.LaunchedEffect(inFront) { if (!inFront) player.pause() }
-  Video(player, poster, contentFit, videoGravity, controls, nativeControls, allowsPictureInPicture, labels, onTimeUpdate, onEnded, modifier.then(watch), chapters, autoplayNext, upNext, onAutoplayNext, fallback, captions, startAt, nowPlaying)
+  LaunchedEffect(inFront) { if (!inFront) player.pause() }
+  Video(
+    player, poster, muted, loops, autoplay, contentFit, videoGravity, controls, nativeControls, allowsPictureInPicture, labels,
+    onTimeUpdate, onEnded, modifier, chapters, autoplayNext, upNext, onAutoplayNext, fallback, captions, startAt, nowPlaying,
+  )
 }

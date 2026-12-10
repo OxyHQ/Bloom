@@ -11,8 +11,9 @@
 #   docs      docs/, changes/, any *.md or *.mdx        -> build (Biome, the changelog check)
 #   native    the compiler, the standard library, BloomUI, the Android runtime, the examples
 #                                                        -> build, language, android (the Kotlin
-#                                                           goldens compile with kotlinc and their
-#                                                           programs run on the JVM)
+#                                                           goldens and the example apps compile
+#                                                           with kotlinc, the goldens' programs run
+#                                                           on the JVM)
 #   language  the web runtime, the editor model, the theme engine and the tools
 #                                                        -> build, language
 #   anything else (.github/, scripts/, a lockfile, …)    -> everything

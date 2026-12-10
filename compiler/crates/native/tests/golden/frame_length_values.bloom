@@ -1,0 +1,30 @@
+// A frame's length as a value (BloomSocial's story cards): a function that returns a `Length` (a percentage, a fraction, a point
+// length or `.full`) is Kotlin's `Any`, what `bloomFrame` takes, and a view frames with it. `x.squareRoot()` of the standard library's
+// computed property (`var squareRoot: Double`) reads it, as the web does.
+public func cardWidth(_ scale: Double) -> Length {
+  if scale <= 0.3 { return "30%" }
+  if scale < 0.5 { return "1/2" }
+  if scale < 0.9 { return "80%" }
+  return .full
+}
+
+public func cardLead(_ x: Double) -> Length? {
+  if x <= 0 { return none }
+  return "44"
+}
+
+public func stepLength(_ dx: Double, _ dy: Double) -> Double {
+  (dx * dx + dy * dy).squareRoot()
+}
+
+public struct Card: View {
+  let scale: Double
+  let x: Double
+  var body: some View {
+    HStack {
+      ZStack {}.frame(width: cardLead(x) ?? "0%")
+      Text("\(stepLength(3, 4))").frame(width: cardWidth(scale))
+    }
+    .frame(width: .full)
+  }
+}

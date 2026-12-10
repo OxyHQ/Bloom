@@ -180,6 +180,16 @@ fn gradle() -> String {
     })
 }
 
+/// The generated project's Kotlin compiled (`:app:compileDebugKotlin`, one ABI: no native code is built), as `android` runs Gradle.
+fn android_kotlin(dir: &Path) -> Result<(), String> {
+    let program = gradle();
+    let args = [":app:compileDebugKotlin", "-PbloomArchitectures=arm64-v8a"];
+    let status = Command::new(&program).current_dir(dir).args(args).status().map_err(|e| {
+        format!("{program}: {e}. Android builds require the Android SDK, JDK 17+ and Gradle 9.4.1 (set GRADLE_HOME or BLOOM_GRADLE).")
+    })?;
+    if status.success() { Ok(()) } else { Err(format!("{program} {} failed ({status})", args.join(" "))) }
+}
+
 fn android(package: &Package, dir: &Path, dist: &Path, mode: &Mode) -> Result<PathBuf, String> {
     let release = mode.release || mode.store;
     let key = if release { Some(crate::signing::release_key(package)?) } else { None };
@@ -372,6 +382,13 @@ fn product(package: &Package, platform: &str, mode: &Mode, run: bool) -> Result<
     fs::remove_dir_all(&staging).map_err(io)?;
     if mode.generate {
         println!("bloom: {platform} project in {}", shown_rel(package, &dir));
+        return Ok(None);
+    }
+    // `--check-only`: the Kotlin the build would compile, compiled (any error fails it), and no APK: what a CI job or a
+    // pre-push hook runs to know the app builds on Android, which `bloom check --platform android` (no kotlinc) cannot tell.
+    if mode.check_only {
+        android_kotlin(&dir)?;
+        println!("bloom: android: the Kotlin of {} compiles", shown_rel(package, &dir));
         return Ok(None);
     }
     let dist = package.dot().join("dist").join(platform);
@@ -624,6 +641,7 @@ pub(crate) fn dev(package: &Package, mode: &Mode) -> Result<bool, String> {
     let dev_mode = Mode {
         release: false,
         generate: false,
+        check_only: false,
         store: false,
         dev: true,
         device: Some(serial.clone()),

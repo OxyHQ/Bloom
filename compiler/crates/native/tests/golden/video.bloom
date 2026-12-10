@@ -4,6 +4,7 @@
 // (`.controls(.automatic)`) with its words, the position as it plays and its end, its chapters
 // (`VideoChapter`s, the progress bar's segments and the chapter pill) and the autoplay switch the app
 // follows (`.autoplayNext($next)`) with the next video it offers (`.upNext`, `.onAutoplayNext`). The runtime takes the URLs' text.
+// `Video(player:)` takes every modifier `Video(url:)` does (Mention's Watch page: an app's player, autoplaying, followed as it plays).
 public struct Clip: Codable, Equatable {
   let video: String
   let poster: String
@@ -63,5 +64,26 @@ struct Watch: View {
     .startAt(83)
     .nowPlaying(VideoNowPlaying(title: "The build", artist: "Nate", artwork: "https://example.com/a.jpg"))
     .aspectRatio(16.0 / 9.0)
+  }
+}
+
+struct Page: View {
+  let player: VideoPlayer
+  @State var at: Double = 0
+  @State var next: Bool = true
+  var body: some View {
+    Video(player: player)
+    .poster(URL.parse("https://example.com/a.jpg"))
+    .fallback("https://example.com/a.mp4")
+    .contentFit(.contain)
+    .controls(.automatic)
+    .muted()
+    .loops(false)
+    .autoplay()
+    .autoplayNext($next)
+    .onTimeUpdate { seconds in
+      at = seconds
+    }
+    .frame(width: .full, height: .full)
   }
 }

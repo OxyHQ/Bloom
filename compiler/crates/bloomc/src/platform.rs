@@ -12,6 +12,8 @@ pub struct Mode {
     pub release: bool,
     /// Write the native project and stop, without building it (`--generate`).
     pub generate: bool,
+    /// Write the Android project and compile its Kotlin, without assembling an APK (`--check-only`).
+    pub check_only: bool,
     /// A store release (`--store`): the AAB and one APK per ABI (`signing::store_release`).
     pub store: bool,
     /// `bloom dev android`: the debug build also carries the route recorder (`standalone::DEV_FILES`).
@@ -26,6 +28,7 @@ impl Mode {
         Mode {
             release: args.release,
             generate: args.generate,
+            check_only: args.check_only,
             store: args.store,
             dev: false,
             device: args.device.clone(),
