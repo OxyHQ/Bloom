@@ -956,10 +956,8 @@ export function navigationRoot<R>(
   // The history the stack starts from: the host's, else the panel's source, else (the page's stack) the one a reload saved, else what the address names.
   const startState = (): NavigationState => {
     const fallback = rootEntry(options?.source ?? entryPath({ kind: root }));
-    const held =
-      options?.history === undefined
-        ? undefined
-        : ($v(options.history) as NavigationState | undefined);
+    const read = options?.state;
+    const held = read === undefined ? undefined : untrack(read);
     if (held) return normalizeHistory(held, fallback);
     if (options || nested) return normalizeHistory({ entries: [], index: 0 }, fallback);
     const saved = savedPageTape();

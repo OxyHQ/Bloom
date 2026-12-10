@@ -148,7 +148,7 @@ export function navigationLink<R>(_route: R, _content: unknown, _newPanel?: bool
  * `TabContent(of: route) { … }`: the DOM and the native host keep each tab's screen; this renderer has no tabs of its own, so the
  * route's content is drawn as it is. The export is what lets a test reach a module whose views use `TabContent`.
  */
-export function navigationTabContent<R>(route: R, content: (route: R) => unknown): unknown {
+export function navigationTabContent<R>(route: R, content: (route: R) => Child): Child {
   return content(route);
 }
 
@@ -186,7 +186,7 @@ export function navigationOpenPanel<R>(_route: R): boolean {
   return false;
 }
 
-export function navigationPresent<R>(_route: R): Promise<unknown> {
+export function navigationPresent<R>(_route: R): Promise<never> {
   return notHere('present(_:)');
 }
 

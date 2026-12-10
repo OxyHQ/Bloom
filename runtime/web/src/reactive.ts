@@ -294,9 +294,10 @@ export function $derive<T>(fn: () => T): Getter<T> {
  * The name an `if let` binds (`x` of `if let x = v`, where `value` is `v`'s computation, the branch's test `value() != null`): `v` while it
  * holds a value, and the last value it held once it is none. The arm reads `x` through it, so what it draws follows `v` while it is drawn;
  * once `v` is none the arm is going, and whatever still runs in it (a cleanup, a task's cancellation, a closure called after) reads the
- * value it was drawn with, as Swift's bound `x`, never `undefined` through a name typed as present.
+ * value it was drawn with, as Swift's bound `x`, never `undefined` through a name typed as present. `value` is any function of it: a
+ * computation (`$t`) or the arm's own read (`() => holds ? subject : undefined`).
  */
-export function $unwrapped<T>(value: Getter<T | null | undefined>): Getter<T> {
+export function $unwrapped<T>(value: () => T | null | undefined): Getter<T> {
   let held: T | undefined;
   return $r(() => {
     const now = value();

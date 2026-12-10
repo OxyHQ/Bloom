@@ -51,7 +51,7 @@ export function contentOrigin(url: string): string | undefined {
 export function sandboxOf(
   origin: string,
   pageOrigin: string | undefined,
-  permissions: string[],
+  permissions: readonly string[],
   appPage = false,
 ): string {
   const tokens = ['allow-scripts', 'allow-forms', 'allow-popups', 'allow-popups-to-escape-sandbox'];
@@ -62,7 +62,7 @@ export function sandboxOf(
 }
 
 /** The frame's `allow`: each feature for the page's origin only. */
-export function allowOf(origin: string, permissions: string[]): string {
+export function allowOf(origin: string, permissions: readonly string[]): string {
   return permissions
     .filter((name) => FEATURES.has(name))
     .map((name) => `${name} ${origin}`)
@@ -101,8 +101,8 @@ export function webContentPost(channel: Channel, json: string): boolean {
 export function webContentSurface(
   channel: Channel,
   url: string,
-  origins: string[],
-  permissions: string[],
+  origins: readonly string[],
+  permissions: readonly string[],
   title: string,
   listens: boolean,
   appPage: boolean,

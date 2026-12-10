@@ -1568,15 +1568,17 @@ export function actorQueue<A, T>(actor: A, work: () => T | Promise<T>): Promise<
  * `.refreshable { … }`'s binding: a pull writes `true`, which sets the view's refreshing
  * state and runs the action; its end (or failure) clears the state, ending the spinner.
  */
-export function refreshRun(
-  state: readonly [boolean, (value: boolean) => void],
+export function refreshRun<V extends boolean | (() => boolean)>(
+  state: readonly [V, (value: boolean) => void],
   action: () => Promise<void> | void,
-): readonly [boolean, (value: boolean) => void] {
+): readonly [V, (value: boolean) => void] {
+  // The binding's value, or (on the DOM) a getter of it, read when the pull lands.
   const [refreshing, set] = state;
+  const now = () => (typeof refreshing === 'function' ? refreshing() : refreshing);
   return [
     refreshing,
     (next) => {
-      if (!next || refreshing) return;
+      if (!next || now()) return;
       set(true);
       Promise.resolve()
         .then(action)

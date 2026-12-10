@@ -25,6 +25,16 @@ for snap in "$here"/../fixtures/exit/*.ts.snap; do
   mkdir -p "$out/Sources/${name%%.*}"
   unbloom "$snap" "$out/Sources/${name%%.*}/${name#*.}.ts"
 done
+# The language's root types a standard library type names (`Glyph` is `import('@oxy.so/bloom-language').IconComponent`), as
+# `bloomc --lib` declares them for a library (bloomc/src/library.rs): the DOM runtime publishes no root entry.
+cat > "$out/bloom-language.d.ts" <<'TS'
+declare module '@oxy.so/bloom-language' {
+  export type Binding<T> = readonly [value: T, set: (value: T) => void];
+  export type Child = unknown;
+  export type ComposedView = unknown;
+  export type IconComponent = unknown;
+}
+TS
 tsc="${TSC:-$repo/node_modules/.bin/tsc}"
 [ -x "$tsc" ] || { echo "no tsc at $tsc (bun install first)" >&2; exit 1; }
 cat > "$out/tsconfig.json" <<JSON
@@ -48,7 +58,7 @@ cat > "$out/tsconfig.json" <<JSON
       "@oxy.so/bloom-language/text": ["$repo/runtime/web/text/text.ts"]
     }
   },
-  "include": ["Sources/**/*.ts"]
+  "include": ["Sources/**/*.ts", "bloom-language.d.ts"]
 }
 JSON
 log="$(cd "$out" && "$tsc" -p tsconfig.json 2>&1 || true)"

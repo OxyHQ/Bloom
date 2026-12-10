@@ -136,7 +136,10 @@ function hearEmbedder(): Embedder {
   return state;
 }
 
-export function embedderNext(origins: string[], signal: AbortSignal | undefined): Promise<string> {
+export function embedderNext(
+  origins: readonly string[],
+  signal: AbortSignal | undefined,
+): Promise<string> {
   if (!parentWindow()) return Promise.resolve('');
   const state = hearEmbedder();
   const allowed = new Set(

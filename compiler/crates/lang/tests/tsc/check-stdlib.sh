@@ -22,7 +22,8 @@ cp "$std/text.ts" "$out/text.ts"
 # The language's runtime, as far as the standard library names it.
 cat > "$out/bloom-language.d.ts" <<'TS'
 declare module '@oxy.so/bloom-language' {
-  export type Child = { readonly kind: string } | string | number | null | undefined | Node;
+  // What a bridge or a router hands back is one view: the DOM runtime's node, which the emitted modules type their views with.
+  export type Child = import('@oxy.so/bloom-language/dom').Node;
   export type Binding<T> = readonly [value: T, set: (value: T) => void];
   export type IconComponent = import('react').ComponentType<{ width?: number; height?: number; fill?: string }>;
   export function Embed(content: unknown): Child;
@@ -99,8 +100,18 @@ cat > "$out/tsconfig.json" <<JSON
   "include": ["*.ts"]
 }
 JSON
-if (cd "$out" && "$tsc" -p tsconfig.json); then
-  echo "tsc: the standard library's $(ls "$out"/*.ts | wc -l) files type-check"
-else
+# The DOM runtime's own sources (`@oxy.so/bloom-language/dom` resolves to `runtime/web/src`) are checked by its package, under its
+# own tsconfig, as check.sh leaves them: only the standard library's files, emitted and written, are this check's. tsc prints paths
+# relative to where it runs, so the standard library's start with no `../`.
+log="$(cd "$out" && "$tsc" -p tsconfig.json 2>&1 || true)"
+mine="$(printf '%s\n' "$log" | awk '/^[^ .][^ ]*\([0-9]+,[0-9]+\): / { keep = 1; print; next } /^ / { if (keep) print; next } { keep = 0 }')"
+if [ -n "$mine" ]; then
+  printf '%s\n' "$mine"
   exit 1
 fi
+if printf '%s\n' "$log" | grep -q 'error TS' && ! printf '%s\n' "$log" | grep -q '^\.\./'; then
+  # An error tsc reports with no file (a broken tsconfig): never a pass.
+  printf '%s\n' "$log"
+  exit 1
+fi
+echo "tsc: the standard library's $(ls "$out"/*.ts | wc -l) files type-check"

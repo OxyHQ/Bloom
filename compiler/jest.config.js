@@ -21,6 +21,11 @@ module.exports = {
   testMatch: ['<rootDir>/test/**/*.test.ts'],
   moduleFileExtensions: ['ts', 'js', 'json', 'bloom'],
   transform: {
+    // The DOM runtime's bundled engines (`*.generated.js`) are ES modules: Babel makes them CommonJS, as it does a `.bloom` module's TS.
+    '(paint-engine|markdown-parser)\\.generated\\.js$': [
+      require.resolve('babel-jest'),
+      BLOOM_BABEL,
+    ],
     '^.+\\.ts$': [
       'ts-jest',
       { tsconfig: { module: 'commonjs', esModuleInterop: true, skipLibCheck: true } },

@@ -23,11 +23,13 @@ export class Sha256 {
   ]);
   private readonly w = new Uint32Array(64);
   private readonly tail = new Uint8Array(64);
+  private readonly tailView = new DataView(this.tail.buffer);
   private tailLength = 0;
   private length = 0;
 
   update(bytes: Uint8Array): void {
     this.length += bytes.length;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     let at = 0;
     if (this.tailLength > 0) {
       const take = Math.min(64 - this.tailLength, bytes.length);
@@ -35,11 +37,11 @@ export class Sha256 {
       this.tailLength += take;
       at = take;
       if (this.tailLength < 64) return;
-      this.block(this.tail, 0);
+      this.block(this.tailView, 0);
       this.tailLength = 0;
     }
     while (at + 64 <= bytes.length) {
-      this.block(bytes, at);
+      this.block(view, at);
       at += 64;
     }
     if (at < bytes.length) {
@@ -63,31 +65,30 @@ export class Sha256 {
     return out;
   }
 
-  private block(bytes: Uint8Array, at: number): void {
+  private block(view: DataView, at: number): void {
+    // Every index here is inside its array (16 words of the block, 64 of the schedule, 8 of the state): `word` reads one as the
+    // number it is, which `noUncheckedIndexedAccess` cannot see.
     const w = this.w;
-    for (let i = 0; i < 16; i++) {
-      const j = at + i * 4;
-      w[i] = ((bytes[j] << 24) | (bytes[j + 1] << 16) | (bytes[j + 2] << 8) | bytes[j + 3]) >>> 0;
-    }
+    for (let i = 0; i < 16; i++) w[i] = view.getUint32(at + i * 4);
     for (let i = 16; i < 64; i++) {
-      const a = w[i - 15];
-      const b = w[i - 2];
+      const a = word(w, i - 15);
+      const b = word(w, i - 2);
       const s0 = ((a >>> 7) | (a << 25)) ^ ((a >>> 18) | (a << 14)) ^ (a >>> 3);
       const s1 = ((b >>> 17) | (b << 15)) ^ ((b >>> 19) | (b << 13)) ^ (b >>> 10);
-      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      w[i] = (word(w, i - 16) + s0 + word(w, i - 7) + s1) >>> 0;
     }
     const h = this.h;
-    let a = h[0];
-    let b = h[1];
-    let c = h[2];
-    let d = h[3];
-    let e = h[4];
-    let f = h[5];
-    let g = h[6];
-    let k = h[7];
+    let a = word(h, 0);
+    let b = word(h, 1);
+    let c = word(h, 2);
+    let d = word(h, 3);
+    let e = word(h, 4);
+    let f = word(h, 5);
+    let g = word(h, 6);
+    let k = word(h, 7);
     for (let i = 0; i < 64; i++) {
       const s1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
-      const t1 = (k + s1 + ((e & f) ^ (~e & g)) + K[i] + w[i]) >>> 0;
+      const t1 = (k + s1 + ((e & f) ^ (~e & g)) + word(K, i) + word(w, i)) >>> 0;
       const s0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
       const t2 = (s0 + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
       k = g;
@@ -99,15 +100,20 @@ export class Sha256 {
       b = a;
       a = (t1 + t2) >>> 0;
     }
-    h[0] = (h[0] + a) >>> 0;
-    h[1] = (h[1] + b) >>> 0;
-    h[2] = (h[2] + c) >>> 0;
-    h[3] = (h[3] + d) >>> 0;
-    h[4] = (h[4] + e) >>> 0;
-    h[5] = (h[5] + f) >>> 0;
-    h[6] = (h[6] + g) >>> 0;
-    h[7] = (h[7] + k) >>> 0;
+    h[0] = (word(h, 0) + a) >>> 0;
+    h[1] = (word(h, 1) + b) >>> 0;
+    h[2] = (word(h, 2) + c) >>> 0;
+    h[3] = (word(h, 3) + d) >>> 0;
+    h[4] = (word(h, 4) + e) >>> 0;
+    h[5] = (word(h, 5) + f) >>> 0;
+    h[6] = (word(h, 6) + g) >>> 0;
+    h[7] = (word(h, 7) + k) >>> 0;
   }
+}
+
+/** The word at `i`, an index inside `words`. */
+function word(words: Uint32Array, i: number): number {
+  return words[i] as number;
 }
 
 function aborted(): Error {
