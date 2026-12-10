@@ -16,7 +16,10 @@ import {
   mount,
   PhoneInput,
 } from '../index';
-import { countries, findCountry } from '../phone-input';
+import { countries, findCountry, loadCountryData } from '../phone-input';
+
+// The country tables load with the first field that draws them; here they are loaded first, as a field would have them.
+beforeAll(() => loadCountryData());
 import { STYLESHEET } from '../styles.generated';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));

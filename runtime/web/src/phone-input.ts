@@ -15,7 +15,6 @@
 // (`US` until one is chosen), so the app composes the full number as its backend wants it.
 
 import { bind, el } from './core';
-import { COUNTRIES_JSON, COUNTRY_FLAGS_JSON } from './country-data';
 import { type Listbox, openListbox } from './listbox';
 import { type BloomElement, own } from './nodes';
 import { $r, $signal, $v, effect, onCleanup, type Value } from './reactive';
@@ -63,9 +62,25 @@ type FlagArt = readonly [0 | string, readonly FlagShape[]];
 let countryTable: readonly Country[] | undefined;
 let flagTable: Readonly<Record<string, FlagArt>> | undefined;
 
-/** Every country Bloom carries, by name (parsed once, on the first field that needs it). */
+/** The country tables (146 KB) load with the first field or flag that draws them, never with the page: a page with no phone field never asks. */
+let tables: typeof import('./country-data') | undefined;
+let loading: Promise<void> | undefined;
+const [tablesLoaded, setTablesLoaded] = $signal(false);
+export function loadCountryData(): Promise<void> {
+  loading ??= import('./country-data').then((module) => {
+    tables = module;
+    setTablesLoaded(true);
+  });
+  return loading;
+}
+
+/** Every country Bloom carries, by name (parsed once, on the first field that needs it); none until its table has loaded, which the field's reads then follow. */
 export function countries(): readonly Country[] {
-  countryTable ??= (JSON.parse(COUNTRIES_JSON) as [string, string, string][]).map(
+  if (!tablesLoaded() || !tables) {
+    void loadCountryData();
+    return [];
+  }
+  countryTable ??= (JSON.parse(tables.COUNTRIES_JSON) as [string, string, string][]).map(
     ([iso2, name, dial]) => ({
       iso2,
       name,
@@ -100,14 +115,24 @@ const PAINT_ATTRIBUTES: Readonly<Record<string, string>> = {
  * the calling code says what it shows). An unknown code draws nothing.
  */
 export function CountryFlag(iso2: string, width = COUNTRY_FLAG_WIDTH): HTMLElement | null {
-  flagTable ??= JSON.parse(COUNTRY_FLAGS_JSON) as Record<string, FlagArt>;
-  const art = flagTable[iso2.toUpperCase()];
-  if (!art) return null;
-  const [viewBox, shapes] = art;
   const box = el('span', 'bl-country-flag');
   box.setAttribute('aria-hidden', 'true');
   box.style.width = `${width}px`;
   box.style.height = `${(width * 2) / 3}px`;
+  // Before its table has loaded the flag is its box, the size it will be, and is drawn in it once the table is there.
+  if (!tables) {
+    void loadCountryData().then(() => drawFlag(box, iso2, width));
+    return box;
+  }
+  return drawFlag(box, iso2, width) ? box : null;
+}
+
+/** Draws the flag of `iso2` in `box`; false for a code with no flag. */
+function drawFlag(box: HTMLElement, iso2: string, width: number): boolean {
+  flagTable ??= JSON.parse(tables?.COUNTRY_FLAGS_JSON ?? '{}') as Record<string, FlagArt>;
+  const art = flagTable[iso2.toUpperCase()];
+  if (!art) return false;
+  const [viewBox, shapes] = art;
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('width', String(width));
   svg.setAttribute('height', String((width * 2) / 3));
@@ -136,7 +161,7 @@ export function CountryFlag(iso2: string, width = COUNTRY_FLAG_WIDTH): HTMLEleme
     svg.appendChild(shape);
   }
   box.appendChild(svg);
-  return box;
+  return true;
 }
 
 function glyph(path: string, size: number, stroke: boolean): SVGSVGElement {
