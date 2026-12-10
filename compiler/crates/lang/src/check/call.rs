@@ -4873,6 +4873,11 @@ impl Checker<'_> {
 
     /// A parameter that takes points (a computed number) or a token.
     fn points_arg(&mut self, value: &Expr, set: &Rc<StrSet>, modifier: &str) {
+        // `.tracking(0.5)`: a letter spacing written in points (SwiftUI's `.tracking(_:)`), beside the em tokens (`.wide`).
+        if modifier == "tracking" && written_number(value).is_some_and(|n| !set.values.contains(&n)) {
+            self.expr(value, Some(&Ty::Float));
+            return;
+        }
         if written_number(value).is_some() || matches!(value.kind, ExprKind::ImplicitMember(_)) {
             self.token_arg(value, set, modifier);
             return;

@@ -423,11 +423,11 @@ A ramp step or a size rung; or a face, which keeps the size: `mono`, Bloom's mon
 
 ### `tracking`
 
-Letter spacing for this view's text, in em of its size (`tight` … `widest`): its font's, else Bloom Text's 13px.
+Letter spacing for this view's text, in em of its size (`tight` … `widest`): its font's, else Bloom Text's 13px. Or points, as SwiftUI's `.tracking(_:)` takes them: `.tracking(0.5)`, `.tracking(-1)` or a `Double` the view computes is that many px on the web and sp on Android (`trackingPoints`).
 
 - Category: `text`, a text trait, inherited by the text inside, as SwiftUI's environment text style is
-- Parameters: [tracking](bloom-language-tokens.mdx#tracking)
-- Signature: `.tracking(value: TrackingName)`
+- Parameters: [tracking](bloom-language-tokens.mdx#tracking), or a number of points
+- Signature: `.tracking(value: TrackingName | number)`
 - Taken by: every node (universal)
 - `tracking` tokens: `'tight'`, `'wide'`, `'wider'`, `'widest'`, `'-0.02em'`, `'-0.01em'`, `'0.04em'`, `'-0.5px'`, `'-0.4px'`, `'-0.2px'`, `'0.5px'`, `'1.5px'`, `'2px'`
 

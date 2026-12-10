@@ -10883,6 +10883,22 @@ impl<'a> Emitter<'a> {
                 args.push(format!("colors = ({background} to {foreground})"));
                 continue;
             }
+            // `.tracking(0.5)`, `.tracking(spread)`: a letter spacing in points (the runtime's `trackingPoints`), beside an em token (`.wide`).
+            if *name == "tracking"
+                && let Some(a) = arg
+                && !matches!(a.value.kind, ExprKind::ImplicitMember(_) | ExprKind::Str { .. })
+                && !self.file.checked.swift_tokens.contains_key(&a.value.id)
+            {
+                let points = match &a.value.kind {
+                    ExprKind::Int(n) => format!("{n}.0"),
+                    _ if matches!(self.ty_of(&a.value), Some(Ty::Int)) => {
+                        format!("({}).toDouble()", self.expr(&a.value))
+                    }
+                    _ => self.expr(&a.value),
+                };
+                args.push(format!("trackingPoints = {points}"));
+                continue;
+            }
             // A TrustBadge's press is a button's tap: no hold or double tap of its own.
             if node == "TrustBadge" && matches!(*name, "onLongPress" | "onDoubleTap") {
                 self.unsupported(m.callee.span, format!("`.{name}` on a TrustBadge"));

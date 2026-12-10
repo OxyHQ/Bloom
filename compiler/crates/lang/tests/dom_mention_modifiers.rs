@@ -273,3 +273,18 @@ fn a_views_help_is_drawn_and_is_words() {
     );
     assert!(!wrong.diagnostics.is_empty(), "help is words");
 }
+
+#[test]
+fn a_letter_spacing_is_a_token_or_points() {
+    let source = "public struct Sample: View {\n  let spread: Double\n  public var body: some View {\n    VStack {\n      Text(\"a\").tracking(.wide)\n      Text(\"b\").tracking(0.5)\n      Text(\"c\").tracking(spread)\n    }\n  }\n}\n";
+    let out = build("tracking", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for call in ["m$tracking(", "\"wide\"", "0.5"] {
+        assert!(out.code.contains(call), "{call}: {}", out.code);
+    }
+    let wrong = build(
+        "tracking-word",
+        "public struct Sample: View {\n  public var body: some View {\n    Text(\"x\").tracking(\"loose\")\n  }\n}\n",
+    );
+    assert!(!wrong.diagnostics.is_empty(), "a tracking is a token or a number");
+}

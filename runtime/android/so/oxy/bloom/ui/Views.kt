@@ -1145,6 +1145,10 @@ class TextShadowSpec(val argb: Long, val x: Float, val y: Float, val radius: Flo
   )
 }
 
+/** Points of letter spacing as Compose's text unit: an sp, which is the DOM's px at the default font scale. */
+internal fun Double.trackingSp(): androidx.compose.ui.unit.TextUnit =
+  androidx.compose.ui.unit.TextUnit(toFloat(), androidx.compose.ui.unit.TextUnitType.Sp)
+
 /**
  * `Text(…)`: Bloom's `Text` in Bloom's sans face, at its type (`textStyleOf`); then `.weight()`
  * over it, as the TypeScript runtime's `textStyle` writes them. `.tracking()` (a [Tracking], in em
@@ -1170,11 +1174,14 @@ fun Text(
   modifier: Modifier = Modifier,
   // `.selectable()`: the person can select and copy the text (the DOM's `user-select: text`), Compose's selection.
   selectable: Boolean = false,
+  // `.tracking(0.5)`: a letter spacing in points (the DOM's px), in place of an em token.
+  trackingPoints: Double? = null,
 ) {
   val color = foreground ?: if (link != null) Colors.primary else currentForeground
   var style = textStyleOf(font, leading).let { it.copy(color = color, fontFamily = BloomFonts.of(it)) }
   if (link != null) style = style.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
   if (tracking != null) style = style.copy(letterSpacing = tracking.em)
+  if (trackingPoints != null) style = style.copy(letterSpacing = trackingPoints.trackingSp())
   if (weight != null) style = style.copy(fontWeight = weight)
   if (monospacedDigit) style = style.copy(fontFeatureSettings = "tnum")
   if (textAlign != null) style = style.copy(textAlign = textAlign.compose)
@@ -1245,11 +1252,13 @@ fun Text(
   // the tap in place of the opening.
   link: String? = null,
   modifier: Modifier = Modifier,
+  trackingPoints: Double? = null,
 ) {
   val color = foreground ?: if (link != null) Colors.primary else currentForeground
   var style = textStyleOf(font, leading).let { it.copy(color = color, fontFamily = BloomFonts.of(it)) }
   if (link != null) style = style.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
   if (tracking != null) style = style.copy(letterSpacing = tracking.em)
+  if (trackingPoints != null) style = style.copy(letterSpacing = trackingPoints.trackingSp())
   if (weight != null) style = style.copy(fontWeight = weight)
   if (monospacedDigit) style = style.copy(fontFeatureSettings = "tnum")
   if (textAlign != null) style = style.copy(textAlign = textAlign.compose)

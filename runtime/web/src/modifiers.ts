@@ -806,11 +806,19 @@ export function m$font(node: Node, v: Value<string | number>): BloomElement {
 }
 
 /** Tailwind-style tracking tokens are fractions of the current font size. */
-export function m$tracking(node: Node, value: Value<string>): BloomElement {
+/** `.tracking(.wide)`: an em token of the text's size; `.tracking(0.5)`: points, in px (SwiftUI's `.tracking(_:)`). */
+export function m$tracking(node: Node, value: Value<string | number>): BloomElement {
   const e = element(node);
   bindStyle(e, value, (name) => {
-    const ratio = tokens.tracking[name];
-    const tracking = ratio === undefined ? undefined : `${ratio}em`;
+    const ratio = typeof name === 'number' ? undefined : tokens.tracking[name];
+    const tracking =
+      typeof name === 'number'
+        ? Number.isFinite(name)
+          ? `${name}px`
+          : undefined
+        : ratio === undefined
+          ? undefined
+          : `${ratio}em`;
     return { 'letter-spacing': tracking, '--bl-text-tracking': tracking };
   });
   return e;
