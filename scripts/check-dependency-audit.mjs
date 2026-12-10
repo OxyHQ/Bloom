@@ -53,12 +53,6 @@ const TOOLING =
  */
 export const ACKNOWLEDGED_PACKAGES = [
   {
-    package: '@xmldom/xmldom',
-    reachedBy:
-      'expo > @expo/cli > @expo/plist; expo > @expo/config-plugins > xcode > simple-plist > plist',
-    reason: `${TOOLING} Parses the repository's own plist and Xcode project files during Expo prebuild.`,
-  },
-  {
     package: 'brace-expansion',
     reachedBy:
       'expo > @expo/fingerprint > minimatch; babel-jest > babel-plugin-istanbul > test-exclude > glob > minimatch',
@@ -71,26 +65,10 @@ export const ACKNOWLEDGED_PACKAGES = [
     reason: `${TOOLING} Reads the repository's own browserslist targets at build time.`,
   },
   {
-    package: 'compression',
-    reachedBy: 'expo > @expo/cli',
-    reason: `${TOOLING} The local Expo dev server's response compression, never deployed.`,
-  },
-  {
-    package: 'image-size',
-    reachedBy:
-      'react-native > @react-native/community-cli-plugin > metro; @react-native/metro-config > metro-config > metro',
-    reason: `${TOOLING} Metro measures the repository's own image assets while bundling.`,
-  },
-  {
     package: 'js-yaml',
     reachedBy:
       '@napi-rs/cli (bloom-language-compiler); expo > @expo/cli > @expo/xcpretty; babel-jest > babel-plugin-istanbul',
     reason: `${TOOLING} Loads the repository's own YAML config.`,
-  },
-  {
-    package: 'node-forge',
-    reachedBy: 'expo > @expo/cli',
-    reason: `${TOOLING} The Expo CLI's local development certificates, never deployed.`,
   },
   {
     package: 'ws',
