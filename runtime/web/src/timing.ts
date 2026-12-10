@@ -74,43 +74,57 @@ export function animate(
   let size: { width: number; height: number } | undefined;
   let from: { width: number; height: number } | undefined;
   let flight: Animation | undefined;
-  // While a resize plays the observer is not watching: the frames it writes are its own, never a layout to answer (an observer that
-  // saw them would answer each one in the frame it wrote it, the browser's "ResizeObserver loop", and every observer of the view, Alia's
-  // light round it, would follow each frame). It watches again once the resize ends, and its first report is where the view rests.
+  // The size is played from a frame of its own, never from the observer's callback: starting it there sets the view back to the size it
+  // had inside the callback, a change of what the observer and every observer round it (Alia's light) watch, the browser's
+  // "ResizeObserver loop". The observer only keeps the size last laid out; a change of the value reads the size it lays out in the next
+  // animation frame (before that frame is drawn, so the first frame drawn is the resize's start), and plays from the one it had. While a
+  // resize plays the observer is not watching: its frames are its own, never a layout to answer.
   const land = (resize: Animation) => {
     if (flight !== resize) return;
     flight = undefined;
     observer?.observe(e);
+  };
+  const measure = () => {
+    const shown = getComputedStyle(e);
+    return shown.boxSizing === 'border-box' && shown.width.endsWith('px')
+      ? { width: Number.parseFloat(shown.width), height: Number.parseFloat(shown.height) }
+      : { width: e.offsetWidth, height: e.offsetHeight };
+  };
+  let frame = 0;
+  const playResize = () => {
+    frame = 0;
+    const start = from;
+    from = undefined;
+    if (!start || !e.isConnected) return;
+    const next = measure();
+    size = next;
+    if (!play || play.duration <= 0 || reducedMotion(e) || !e.animate) return;
+    const wide = Math.abs(start.width - next.width) >= 0.5;
+    const tall = Math.abs(start.height - next.height) >= 0.5;
+    if (!wide && !tall) return;
+    const box = (s: { width: number; height: number }) => ({
+      ...(wide ? { width: `${s.width}px` } : {}),
+      ...(tall ? { height: `${s.height}px` } : {}),
+    });
+    const resize = e.animate([box(start), box(next)], {
+      duration: play.duration,
+      delay: play.wait,
+      easing: play.easing,
+      fill: 'backwards',
+    });
+    flight = resize;
+    observer?.unobserve(e);
+    resize.onfinish = () => land(resize);
+    resize.oncancel = () => land(resize);
   };
   const observer =
     typeof ResizeObserver === 'undefined'
       ? undefined
       : new ResizeObserver(([entry]) => {
           const box = entry?.borderBoxSize?.[0];
-          const next = box
+          size = box
             ? { width: box.inlineSize, height: box.blockSize }
             : { width: e.offsetWidth, height: e.offsetHeight };
-          const start = from;
-          from = undefined;
-          size = next;
-          if (!start || !play || play.duration <= 0 || reducedMotion(e) || !e.animate) return;
-          const wide = Math.abs(start.width - next.width) >= 0.5;
-          const tall = Math.abs(start.height - next.height) >= 0.5;
-          if (!wide && !tall) return;
-          const frame = (s: { width: number; height: number }) => ({
-            ...(wide ? { width: `${s.width}px` } : {}),
-            ...(tall ? { height: `${s.height}px` } : {}),
-          });
-          const resize = e.animate([frame(start), frame(next)], {
-            duration: play.duration,
-            delay: play.wait,
-            easing: play.easing,
-            fill: 'backwards',
-          });
-          flight = resize;
-          observer?.unobserve(e);
-          resize.onfinish = () => land(resize);
-          resize.oncancel = () => land(resize);
         });
   observer?.observe(e);
   bind(value, () => {
@@ -129,6 +143,8 @@ export function animate(
       flight.cancel();
       land(playing);
     } else from = size;
+    if (from && typeof requestAnimationFrame === 'function')
+      frame ||= requestAnimationFrame(playResize);
     const wait =
       (Number.parseFloat(e.style.getPropertyValue('--bl-motion-delay')) || 0) + (play?.wait ?? 0);
     e.style.setProperty('--bl-motion-on', '1');
@@ -148,6 +164,7 @@ export function animate(
   });
   onCleanup(() => {
     clearTimeout(shut);
+    if (frame) cancelAnimationFrame(frame);
     observer?.disconnect();
     flight?.cancel();
   });

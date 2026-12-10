@@ -112,50 +112,65 @@ describe('.animation(Animation)', () => {
     expect(view.style.getPropertyValue('--bl-motion-on')).toBe('0');
   });
 
-  it('plays the size a change of its value lays out, from the size it had, over the same timing', async () => {
-    const [text, setText] = $signal('Ask Alia');
-    const view = draw(() =>
-      m$animation(
-        Text($r(() => text())),
-        animation(240, [0.45, 0, 0.55, 1]),
-        $r(() => text()),
-      ),
-    );
-    const played: { frames: Keyframe[]; options: KeyframeAnimationOptions }[] = [];
-    // The resize playing: what the runtime hears when it ends.
-    let running: Partial<Animation> | undefined;
-    view.animate = ((frames: Keyframe[], options: KeyframeAnimationOptions) => {
-      played.push({ frames, options });
-      const resize: Partial<Animation> = { cancel: () => resize.oncancel?.(null as never) };
-      running = resize;
-      return resize as Animation;
-    }) as never;
-    const ro = observed.find((o) => o.target === view)!;
-    ro.report(96, 36);
-    // A layout that is not a change of the value is at once.
-    ro.report(98, 36);
-    expect(played).toHaveLength(0);
-    setText('Where should I start?');
-    await Promise.resolve();
-    await Promise.resolve();
-    ro.report(171, 36);
-    expect(played).toHaveLength(1);
-    expect(played[0]!.frames).toEqual([{ width: '98px' }, { width: '171px' }]);
-    expect(played[0]!.options).toMatchObject({
-      duration: 240,
-      easing: 'cubic-bezier(0.45, 0, 0.55, 1)',
-      delay: 0,
-    });
-    // The frames that resize it as it plays are its own: the observer is not watching them (no ResizeObserver loop, nothing
-    // round the view follows each frame).
-    expect(ro.watching).toBe(false);
-    ro.report(120, 36);
-    expect(played).toHaveLength(1);
-    // Once the resize ends it watches again, and where the view rests is no change.
-    running?.onfinish?.(null as never);
-    expect(ro.watching).toBe(true);
-    ro.report(171, 36);
-    expect(played).toHaveLength(1);
+  it('plays the size a change of its value lays out, from the size it had, over the same timing, from a frame and never the observer', async () => {
+    const frames: FrameRequestCallback[] = [];
+    const raf = globalThis.requestAnimationFrame;
+    globalThis.requestAnimationFrame = ((f: FrameRequestCallback) => frames.push(f)) as never;
+    const frame = () => {
+      for (const f of frames.splice(0)) f(0);
+    };
+    try {
+      const [text, setText] = $signal('Ask Alia');
+      const view = draw(() =>
+        m$animation(
+          Text($r(() => text())),
+          animation(240, [0.45, 0, 0.55, 1]),
+          $r(() => text()),
+        ),
+      );
+      const played: { frames: Keyframe[]; options: KeyframeAnimationOptions }[] = [];
+      // The resize playing: what the runtime hears when it ends.
+      let running: Partial<Animation> | undefined;
+      view.animate = ((keyframes: Keyframe[], options: KeyframeAnimationOptions) => {
+        played.push({ frames: keyframes, options });
+        const resize: Partial<Animation> = { cancel: () => resize.oncancel?.(null as never) };
+        running = resize;
+        return resize as Animation;
+      }) as never;
+      const ro = observed.find((o) => o.target === view)!;
+      ro.report(96, 36);
+      // A layout that is not a change of the value is at once.
+      ro.report(98, 36);
+      expect(played).toHaveLength(0);
+      setText('Where should I start?');
+      await Promise.resolve();
+      await Promise.resolve();
+      // The browser lays the new phrase out; its observer tells it, and nothing is played inside the callback.
+      view.style.boxSizing = 'border-box';
+      view.style.width = '171px';
+      view.style.height = '36px';
+      ro.report(171, 36);
+      expect(played).toHaveLength(0);
+      // The next frame, before it is drawn, reads the size laid out and plays from the one it had.
+      frame();
+      expect(played).toHaveLength(1);
+      expect(played[0]!.frames).toEqual([{ width: '98px' }, { width: '171px' }]);
+      expect(played[0]!.options).toMatchObject({
+        duration: 240,
+        easing: 'cubic-bezier(0.45, 0, 0.55, 1)',
+        delay: 0,
+      });
+      // The frames that resize it as it plays are its own: the observer is not watching them.
+      expect(ro.watching).toBe(false);
+      // Once the resize ends it watches again, and where the view rests is no change.
+      running?.onfinish?.(null as never);
+      expect(ro.watching).toBe(true);
+      ro.report(171, 36);
+      frame();
+      expect(played).toHaveLength(1);
+    } finally {
+      globalThis.requestAnimationFrame = raf;
+    }
   });
 
   it('plays no size under reduced motion', async () => {
