@@ -27,6 +27,8 @@
 //   stays attached to its anchor: it is placed again, once a frame, as anything scrolls or the viewport
 //   changes (`observeViewportChanges` in Bloom's `FloatingPanel`; the original never closes on scroll). A touch
 //   that starts on the page is a press outside, which closes it, and the scroll goes on.
+// - **Submenus** (`beside`): a panel of their own, beside the row that opens them and the menu that row is in (`placeBeside`), growing out
+//   of the row as a menu grows out of its trigger, stacked over it as the innermost panel (Escape closes it alone, level by level).
 // - **Motion**: the panel is one surface that goes from its trigger's rectangle and corner to its own (`surfaceMorph`
 //   of the Compose runtime): one interpolation of the box, a critically damped feel over 340ms to open and 300ms to
 //   close, the trigger fading in place over the first third (under the surface), the rows entering over `0.45..0.85` of
@@ -79,6 +81,59 @@ export interface FloatingOptions {
    * press). Elsewhere a press outside a menu is swallowed as always.
    */
   readonly anchorPresses?: boolean;
+  /**
+   * A submenu's presentation (`menu.ts`): a panel of its own beside its row (`anchor`) and the menu it is in (`panel`), on the end side
+   * of it, on the start side when it does not fit there (`placeBeside`), growing out of the row. A press in the menu it is in closes it
+   * alone and goes on (another row is pressed); a press outside both swallows the click and closes every level (`outside`).
+   */
+  readonly beside?: BesidePlacement;
+}
+
+/** Where a submenu goes: beside its row, against the menu the row is in. */
+export interface BesidePlacement {
+  /** The panel of the menu its row is in. */
+  readonly panel: HTMLElement;
+  /** A press outside both panels: every level closes. */
+  readonly outside: () => void;
+}
+
+/** A submenu's box beside its row: its top-left, and the side of the menu it is on. */
+export interface SidePlacement {
+  readonly left: number;
+  readonly top: number;
+  readonly side: 'end' | 'start';
+}
+
+/** The room between a menu and its submenu. */
+const BESIDE_GAP = 4;
+/** A menu's padding (`floating.css`): a submenu's first row sits level with the row that opened it. */
+const PANEL_PAD = 6;
+
+/**
+ * Where a submenu `w` by `h` goes beside `row` of the menu `menu` in a `vw` by `vh` viewport: past the menu's end edge (its right, or its
+ * left in a right-to-left page), else past its start edge, `BESIDE_GAP` away, its first row level with `row` (clamped `GUTTER` inside the
+ * viewport, so it grows up when it would run off the bottom). None when it fits on neither side: the menu then shows it in place of its own
+ * rows (`menu.ts`).
+ */
+export function placeBeside(
+  row: { top: number },
+  menu: { left: number; right: number },
+  w: number,
+  h: number,
+  vw: number,
+  vh: number,
+  rtl = false,
+): SidePlacement | null {
+  const after = menu.right + BESIDE_GAP;
+  const before = menu.left - BESIDE_GAP - w;
+  const fitsAfter = after + w <= vw - GUTTER;
+  const fitsBefore = before >= GUTTER;
+  const end = rtl ? fitsBefore : fitsAfter;
+  const start = rtl ? fitsAfter : fitsBefore;
+  if (!end && !start) return null;
+  const left = end === !rtl ? after : before;
+  const top = Math.min(Math.max(row.top - PANEL_PAD, GUTTER), Math.max(GUTTER, vh - GUTTER - h));
+  return { left, top, side: end ? 'end' : 'start' };
 }
 
 /** Where a popover goes against its anchor. */
@@ -306,6 +361,7 @@ export function openFloating(o: FloatingOptions): Floating {
   const z = String(rank === undefined ? 2 : rankZ(rank));
   const card = o.hover;
   const anchored = o.anchored;
+  const beside = o.beside;
   let releasePalette: (() => void) | undefined;
   panel.style.zIndex = z;
   if (modal) modal.append(panel);
@@ -340,6 +396,18 @@ export function openFloating(o: FloatingOptions): Floating {
       panel.style.top = at.top === undefined ? '' : `${at.top}px`;
       panel.style.bottom = at.bottom === undefined ? '' : `${at.bottom}px`;
       panel.style.transformOrigin = `${at.originX}px ${at.side === 'bottom' ? 'top' : 'bottom'}`;
+      return;
+    }
+    if (beside) {
+      // Beside its row and the menu it is in, growing out of the row; in place of the menu's rows when it fits on neither side.
+      panel.style.minWidth = `${o.minWidth}px`;
+      const m = beside.panel.getBoundingClientRect();
+      const rtl = globalThis.getComputedStyle?.(beside.panel).direction === 'rtl';
+      const at = placeBeside(a, m, panel.offsetWidth, panel.offsetHeight, vw, vh, rtl);
+      const left = at?.left ?? Math.max(GUTTER, m.left);
+      panel.style.left = `${left}px`;
+      panel.style.top = `${at?.top ?? Math.max(GUTTER, a.top - PANEL_PAD)}px`;
+      panel.style.transformOrigin = `${(at?.side === 'start') !== rtl ? 'right' : 'left'} top`;
       return;
     }
     panel.style.minWidth = `${Math.max(o.minWidth, a.width)}px`;
@@ -419,6 +487,8 @@ export function openFloating(o: FloatingOptions): Floating {
       duration: opening ? MORPH_OPEN_MS : MORPH_CLOSE_MS,
       easing: 'linear',
     });
+    // A submenu's row stays in the menu it is in: only a menu's own trigger gives way to it.
+    if (beside) return;
     if (opening) {
       triggerFade = o.trigger.animate([{ opacity: 1 }, { opacity: 0 }], {
         duration: MORPH_OPEN_MS / 3,
@@ -468,6 +538,16 @@ export function openFloating(o: FloatingOptions): Floating {
   // behind it); a card's does: the avatar a card opened from is pressed, and goes where it goes.
   const onPressOutside = (event: Event) => {
     if (open[open.length - 1] !== panel || panel.contains(event.target as Node | null)) return;
+    // A submenu: a press in the menu it is in closes it alone and goes on (to another row); one outside both closes every level.
+    if (beside) {
+      if (beside.panel.contains(event.target as Node | null)) {
+        o.dismiss();
+        return;
+      }
+      swallowClickOf();
+      beside.outside();
+      return;
+    }
     // A popover's anchor is where its owner works (the text a suggestion list hangs from): a press there leaves it open.
     if (anchored && anchor.contains(event.target as Node | null)) return;
     const onAnchor = o.anchorPresses === true && anchor.contains(event.target as Node | null);

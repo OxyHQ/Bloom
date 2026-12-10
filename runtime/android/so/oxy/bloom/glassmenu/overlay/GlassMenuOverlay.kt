@@ -552,10 +552,21 @@ internal class GlassMenuOverlay private constructor(
 
   fun hapticTick() = GlassFeedback.tick(this)
 
+  // Back and Escape close the menu one level at a time (a submenu back to its menu, then the menu); the left arrow (the right one in a
+  // right-to-left layout) closes a submenu and is left to the window at the root.
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-    if (session?.expanded == true && event.keyCode == KeyEvent.KEYCODE_BACK) {
-      if (event.action == KeyEvent.ACTION_UP) requestClose()
-      return true
+    val active = session
+    if (active?.expanded != true) return super.dispatchKeyEvent(event)
+    val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+    when (event.keyCode) {
+      KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> {
+        if (event.action == KeyEvent.ACTION_UP && !active.backOneLevel()) requestClose()
+        return true
+      }
+      KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+        val backward = if (rtl) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+        if (event.keyCode == backward && event.action == KeyEvent.ACTION_UP && active.backOneLevel()) return true
+      }
     }
     return super.dispatchKeyEvent(event)
   }
@@ -564,7 +575,7 @@ internal class GlassMenuOverlay private constructor(
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || backCallback != null) return
     val dispatcher = findOnBackInvokedDispatcher() ?: return
     val callback: OnBackInvokedCallback =
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) PredictiveBack() else OnBackInvokedCallback { requestClose() }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) PredictiveBack() else OnBackInvokedCallback { if (session?.backOneLevel() != true) requestClose() }
     dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
     backCallback = callback
     backDispatcher = dispatcher

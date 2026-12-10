@@ -24,7 +24,7 @@
 
 import { glass } from './glass';
 import { bind, type Child, doc, el, insert } from './core';
-import { checkMark, type Floating, openFloating } from './floating';
+import { checkMark, type Floating, openFloating, placeBeside } from './floating';
 import { RiArrowLeftSLine, RiArrowRightSLine } from './glyphs.generated';
 import { Icon, type BloomElement } from './nodes';
 import { $v, onCleanup, type Value, callback } from './reactive';
@@ -183,9 +183,10 @@ export function Section(...rows: Child[]): BloomElement {
 }
 
 /**
- * `Submenu("Share") { Item(…) … }`: a row with a chevron whose rows replace the menu's own (one level deep, as on
- * Android's glass menu); its header, a row with the title, returns to the menu. Its rows are built once with the
- * view and kept in the row while the menu shows its own.
+ * `Submenu("Share") { Item(…) … }`: a row with a chevron that opens its rows. Under a pointer that hovers they are a panel of their own
+ * beside the menu, growing out of the row (resting on the row opens it, → and a press too); on a touch screen, or with no room beside the
+ * menu, they replace the menu's rows under a Back row with the title, as a phone's menus do. Submenus nest. Its rows are built once with
+ * the view and kept in the row while the menu shows its own.
  */
 export function Submenu(title: Value<string>, ...rows: Child[]): BloomElement {
   const row = Item(title) as Row;
@@ -199,6 +200,48 @@ export function Submenu(title: Value<string>, ...rows: Child[]): BloomElement {
   row.$submenu = sub;
   row.$title = title;
   return row;
+}
+
+/** A menu's panel, its own or a submenu's: the floating material in the menu's glass. */
+function menuSurface(): HTMLElement {
+  const panel = el('div', 'bl-floating bl-menu bl-surface');
+  glass(panel, true, 'overlay');
+  panel.setAttribute('role', 'menu');
+  return panel;
+}
+
+/** A submenu beside its menu closes back into its row over this long (ms): `floating.ts`'s morph back, with a frame to spare. */
+const SUBMENU_CLOSE_MS = 320;
+/** A pointer resting on a submenu's row opens it after this long (ms): one passing over it opens nothing. */
+export const HOVER_OPEN_MS = 120;
+/** A pointer on its way to an open submenu (the safe triangle) keeps it this long (ms) before the row it is over takes over. */
+export const AIM_MS = 300;
+
+/**
+ * Whether a pointer that moved from `from` to `to` is heading for the submenu at `box`: `to` is inside the triangle from `from` to the
+ * submenu's two corners on the side facing it (a pixel of slack), so a diagonal move across the menu's other rows keeps it open.
+ */
+export function aiming(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  box: { left: number; right: number; top: number; bottom: number },
+): boolean {
+  const edge = to.x <= box.left ? box.left : to.x >= box.right ? box.right : null;
+  if (edge === null) return to.y >= box.top && to.y <= box.bottom;
+  const a = from;
+  const b = { x: edge, y: box.top - 1 };
+  const c = { x: edge, y: box.bottom + 1 };
+  const side = (
+    p: { x: number; y: number },
+    q: { x: number; y: number },
+    r: { x: number; y: number },
+  ) => (p.x - r.x) * (q.y - r.y) - (q.x - r.x) * (p.y - r.y);
+  const d1 = side(to, a, b);
+  const d2 = side(to, b, c);
+  const d3 = side(to, c, a);
+  const negative = d1 < 0 || d2 < 0 || d3 < 0;
+  const positive = d1 > 0 || d2 > 0 || d3 > 0;
+  return !(negative && positive);
 }
 
 /** The enabled rows of `panel`, in document order. */
@@ -244,13 +287,12 @@ export interface MenuPanel {
 
 /**
  * The panel of a menu (`Menu`'s, a breadcrumb item's hover menu): its rows, placed against `anchor` (`floating.ts`), its
- * submenus one level deep, the choice of a row (its section's selection, else its own action) and the keys inside it.
+ * submenus (beside it or in place of its rows, nested), the choice of a row (its section's selection, else its own action; every level
+ * closes) and the keys inside it (→ opens a submenu, ← and Escape close it, level by level).
  */
 export function menuPanel(rows: Child[], o: MenuPanelOptions): MenuPanel {
   const { anchor } = o;
-  const panel = el('div', 'bl-floating bl-menu bl-surface');
-  glass(panel, true, 'overlay');
-  panel.setAttribute('role', 'menu');
+  const panel = menuSurface();
   panel.setAttribute('aria-label', 'Menu');
   const list = el('div', 'bl-menu-list');
   insert(list, rows);
@@ -317,24 +359,112 @@ export function menuPanel(rows: Child[], o: MenuPanelOptions): MenuPanel {
     if (pendingEdge) land(pendingEdge);
     pendingEdge = null;
   };
-  // The submenu shown in place of the menu's rows, and the row it came from.
-  let level: { readonly node: HTMLElement; readonly from: Row } | null = null;
-  const leave = () => {
-    if (!level) return;
-    const { node, from } = level;
-    level = null;
-    const rows = from.$submenu;
-    if (rows) {
-      rows.hidden = true;
-      from.appendChild(rows);
-    }
-    node.remove();
-    list.hidden = false;
-    from.focus({ preventScroll: true });
+  // Submenus, innermost last. Under a pointer that hovers, with room beside the menu, a submenu is a panel of its own beside its row
+  // (`cascade`: `floating.ts`'s `beside`); on a touch screen, or with no room on either side, its rows replace the menu's own under a
+  // Back row (`inplace`), as a phone's menus do.
+  type Level =
+    | {
+        readonly kind: 'cascade';
+        readonly from: Row;
+        readonly panel: HTMLElement;
+        floating: Floating | null;
+      }
+    | { readonly kind: 'inplace'; readonly from: Row; readonly node: HTMLElement };
+  const levels: Level[] = [];
+  /** The panel a row is shown in: the menu's own, or a submenu's. */
+  const panelOf = (row: HTMLElement): HTMLElement =>
+    (row.closest('.bl-menu') as HTMLElement | null) ?? panel;
+  /** How deep the panel `p` is: 0 the menu's own, else its submenu's level plus one. */
+  const depthOf = (p: HTMLElement): number => {
+    const at = levels.findIndex((l) => l.kind === 'cascade' && l.panel === p);
+    return at < 0 ? 0 : at + 1;
   };
-  const enter = (from: Row) => {
+  /** Closes the levels from `index` on, innermost first; focus goes back to the row the first of them came from. */
+  const closeFrom = (index: number, refocus = true) => {
+    if (index < 0) return;
+    while (levels.length > index) {
+      const level = levels.pop()!;
+      const rows = level.from.$submenu;
+      // Its rows go back to their row (hidden), once a submenu beside its menu has closed back into its row (`floating.ts` removes
+      // its panel), unless it opened again meanwhile.
+      const restore = () => {
+        if (!rows || levels.some((l) => l.from === level.from)) return;
+        rows.hidden = true;
+        level.from.appendChild(rows);
+      };
+      level.from.setAttribute('aria-expanded', 'false');
+      if (level.kind === 'cascade') {
+        level.floating?.close();
+        level.floating = null;
+        setTimeout(restore, SUBMENU_CLOSE_MS);
+      } else {
+        restore();
+        level.node.remove();
+        const shown = levels[levels.length - 1];
+        const host = shown?.kind === 'inplace' ? shown.node : list;
+        host.hidden = false;
+      }
+      if (refocus && levels.length === index) level.from.focus({ preventScroll: true });
+    }
+  };
+  /** Whether a submenu opens beside its menu: a pointer that hovers (a mouse, a trackpad). */
+  const hovers = () =>
+    globalThis.matchMedia?.('(hover: hover) and (pointer: fine)').matches === true;
+  /** Opens `from`'s submenu; `edge` lands keyboard focus in it (a key's or a press's open), none for a hover's. */
+  const open = (from: Row, edge: 'first' | null) => {
     const rows = from.$submenu;
     if (!rows) return;
+    const host = panelOf(from);
+    const depth = depthOf(host);
+    const shown = levels[depth];
+    if (shown?.from === from) {
+      if (edge) landIn(shown.kind === 'cascade' ? shown.panel : shown.node, edge);
+      return;
+    }
+    closeFrom(depth, false);
+    for (const section of rows.querySelectorAll<SectionElement>('.bl-menu-section'))
+      section.$mark?.();
+    from.setAttribute('aria-expanded', 'true');
+    // Beside the menu when a pointer hovers and it fits on one side (`placeBeside`), else in place of its rows.
+    const m = host.getBoundingClientRect();
+    const view = doc().documentElement;
+    const rtl = globalThis.getComputedStyle?.(host).direction === 'rtl';
+    const room =
+      placeBeside(
+        from.getBoundingClientRect(),
+        m,
+        Math.max(MIN_WIDTH, m.width),
+        0,
+        view.clientWidth,
+        view.clientHeight,
+        rtl,
+      ) !== null;
+    if (hovers() && room) {
+      const sub = menuSurface();
+      sub.setAttribute('aria-label', String($v(from.$title as Value<string>) ?? ''));
+      const subList = el('div', 'bl-menu-list');
+      rows.hidden = false;
+      subList.appendChild(rows);
+      sub.appendChild(subList);
+      wire(sub);
+      const level: Level = { kind: 'cascade', from, panel: sub, floating: null };
+      levels.push(level);
+      level.floating = openFloating({
+        anchor: from,
+        trigger: from,
+        panel: sub,
+        minWidth: MIN_WIDTH,
+        beside: { panel: host, outside: o.dismiss },
+        dismiss: () => closeFrom(levels.indexOf(level)),
+        closeWithOwner: (dismissed) => {
+          hide();
+          o.closedWithOwner(dismissed);
+        },
+      });
+      if (edge) landIn(sub, edge);
+      return;
+    }
+    // In place: its rows under a Back row (its title), in the menu's own panel.
     const node = el('div', 'bl-menu-list bl-menu-level');
     const back = el('div', 'bl-menu-item bl-menu-back') as Row;
     back.setAttribute('role', 'menuitem');
@@ -345,20 +475,24 @@ export function menuPanel(rows: Child[], o: MenuPanelOptions): MenuPanel {
       text.textContent = t ?? '';
     });
     back.appendChild(text);
-    back.$run = leave;
+    const level: Level = { kind: 'inplace', from, node };
+    back.$run = () => closeFrom(levels.indexOf(level));
     back.$keepOpen = true;
     rows.hidden = false;
     node.append(back, rows);
-    list.hidden = true;
+    const above = levels[levels.length - 1];
+    (above?.kind === 'inplace' ? above.node : list).hidden = true;
     panel.appendChild(node);
-    level = { node, from };
+    levels.push(level);
     node.addEventListener('click', choose);
-    for (const section of rows.querySelectorAll<SectionElement>('.bl-menu-section'))
-      section.$mark?.();
-    land('first');
+    landIn(node, 'first');
+  };
+  const landIn = (host: HTMLElement, to: 'first' | 'last') => {
+    const items = enabledRows(host);
+    (to === 'first' ? items[0] : items[items.length - 1])?.focus({ preventScroll: true });
   };
   const hide = () => {
-    leave();
+    closeFrom(0, false);
     waitingForAnchor?.disconnect();
     waitingForAnchor = undefined;
     tintObserver?.disconnect();
@@ -368,13 +502,13 @@ export function menuPanel(rows: Child[], o: MenuPanelOptions): MenuPanel {
     o.control().setAttribute('aria-expanded', 'false');
   };
 
-  // Choosing: the row's action (its section's selection, else its own), then the menu closes
-  // unless the row keeps it open.
+  // Choosing: a submenu's row opens it; any other runs its action (its section's selection, else its own), then every level closes
+  // unless the row keeps the menu open.
   const choose = (event: Event) => {
     const row = (event.target as HTMLElement | null)?.closest(ROWS) as Row | null;
     if (!row || row.getAttribute('aria-disabled') === 'true') return;
     if (row.$submenu && !row.$submenu.contains(event.target as globalThis.Node)) {
-      enter(row);
+      open(row, 'first');
       return;
     }
     const section = selectionOf(row);
@@ -382,18 +516,84 @@ export function menuPanel(rows: Child[], o: MenuPanelOptions): MenuPanel {
     else void row.$run?.();
     if (!row.$keepOpen) o.dismiss();
   };
-  list.addEventListener('click', choose);
-  // The keys inside the open menu: arrows (wrapping), Home and End, Enter and Space.
-  panel.addEventListener('keydown', (event) => {
+
+  // A pointer that hovers: resting on a submenu's row opens it after `HOVER_OPEN_MS`; moving onto another row closes it, unless the
+  // pointer is on its way to it (inside the triangle from where it was to the submenu's near edge: the safe triangle), which waits
+  // `AIM_MS` for it to arrive.
+  let hoverTimer: ReturnType<typeof setTimeout> | undefined;
+  let aimTimer: ReturnType<typeof setTimeout> | undefined;
+  let last: { x: number; y: number } | null = null;
+  const onHover = (event: PointerEvent) => {
+    if (event.pointerType !== 'mouse' || !hovers()) return;
+    const host = event.currentTarget as HTMLElement;
+    const depth = depthOf(host);
+    const row = (event.target as HTMLElement | null)?.closest(ROWS) as Row | null;
+    const point = { x: event.clientX, y: event.clientY };
+    const from = last;
+    last = point;
+    const child = levels[depth];
+    const decide = () => {
+      aimTimer = undefined;
+      const now = levels[depth];
+      if (now && now.from !== row) closeFrom(depth, false);
+      if (
+        row?.$submenu &&
+        row.getAttribute('aria-disabled') !== 'true' &&
+        levels[depth]?.from !== row
+      )
+        open(row, null);
+    };
+    clearTimeout(hoverTimer);
+    if (child && child.kind === 'cascade' && row !== child.from) {
+      if (from && aiming(from, point, child.panel.getBoundingClientRect())) {
+        clearTimeout(aimTimer);
+        aimTimer = setTimeout(decide, AIM_MS);
+        return;
+      }
+      clearTimeout(aimTimer);
+      decide();
+      return;
+    }
+    clearTimeout(aimTimer);
+    aimTimer = undefined;
+    if (row?.$submenu && child?.from !== row) hoverTimer = setTimeout(decide, HOVER_OPEN_MS);
+  };
+  // A pointer that reaches a submenu keeps it: the wait for it ends.
+  const onEnterSubmenu = () => {
+    clearTimeout(aimTimer);
+    aimTimer = undefined;
+  };
+
+  // The keys inside an open panel: arrows (wrapping), Home and End, Enter and Space; → opens a submenu (← in a right-to-left page), ←
+  // closes it, and Escape closes the submenu shown in place (one beside its menu is the innermost panel: `floating.ts` closes it).
+  const onKey = (event: KeyboardEvent) => {
     if (event.defaultPrevented) return;
+    const host = event.currentTarget as HTMLElement;
     const current = (doc().activeElement as HTMLElement | null)?.closest(ROWS) as Row | null;
+    const rtl = globalThis.getComputedStyle?.(host).direction === 'rtl';
+    const forward = rtl ? 'ArrowLeft' : 'ArrowRight';
+    const backward = rtl ? 'ArrowRight' : 'ArrowLeft';
+    const inplace = levels[levels.length - 1]?.kind === 'inplace' ? levels.length - 1 : -1;
     if (event.key === 'Enter' || isSpace(event.key)) {
       if (!current) return;
       event.preventDefault();
       current.click();
       return;
     }
-    const items = enabledRows(panel);
+    if (event.key === forward && current?.$submenu) {
+      event.preventDefault();
+      open(current, 'first');
+      return;
+    }
+    if (event.key === backward || (event.key === 'Escape' && inplace >= 0)) {
+      const depth = inplace >= 0 ? inplace : depthOf(host) - 1;
+      if (depth < 0) return;
+      event.preventDefault();
+      closeFrom(depth);
+      return;
+    }
+    const scope = inplace >= 0 ? (levels[inplace] as { node: HTMLElement }).node : host;
+    const items = enabledRows(scope);
     if (items.length === 0) return;
     const at = current ? items.indexOf(current) : -1;
     const next =
@@ -411,7 +611,18 @@ export function menuPanel(rows: Child[], o: MenuPanelOptions): MenuPanel {
     if (next === null) return;
     event.preventDefault();
     items[next]?.focus();
-  });
+  };
+  /** A panel's rows, presses, hover and keys. */
+  const wire = (p: HTMLElement) => {
+    p.addEventListener('keydown', onKey);
+    p.addEventListener('pointermove', onHover);
+    if (p !== panel) {
+      p.addEventListener('click', choose);
+      p.addEventListener('pointerenter', onEnterSubmenu);
+    }
+  };
+  list.addEventListener('click', choose);
+  wire(panel);
   // The view going away closes it (no dismissal: its owner's binding is left as it is).
   onCleanup(hide);
   return {

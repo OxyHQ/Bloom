@@ -707,6 +707,22 @@ internal class GlassMenuSession(
     overlay.requestFrame()
   }
 
+  // Back, Escape or the left arrow (a keyboard's, or a back without the predictive gesture): one level at a time, as the predictive
+  // gesture does. A submenu open (stacked, or shown in place of the root's rows) goes back to the menu it came from and true is
+  // returned; at the root nothing is done and false is returned (the caller closes the menu).
+  fun backOneLevel(): Boolean {
+    if (!expanded) return false
+    if (child != null) {
+      closeChild()
+      return true
+    }
+    if (levelItems != null) {
+      leaveLevel()
+      return true
+    }
+    return false
+  }
+
   // Touch while a stacked submenu is open: taps inside act on its rows (its header collapses it); a tap outside
   // collapses it. The root gets no touches until the submenu is closed.
   private fun onChildTouch(layer: GlassSubmenuLayer, event: MotionEvent) {

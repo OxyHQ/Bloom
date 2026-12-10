@@ -49,7 +49,12 @@
 }
 /* Hover, keyboard focus and a checked row share one highlight, a press a stronger one: layers of the menu's ink over the glass
    (`floating.css`), rounded concentric inside the panel's padding (`nodes.css`); a disabled row takes none. */
-.bl-menu-item:not([aria-disabled="true"]):is(:hover, :focus-visible, [aria-checked="true"]) {
+.bl-menu-item:not([aria-disabled="true"]):is(
+  :hover,
+  :focus-visible,
+  [aria-checked="true"],
+  .bl-menu-sub[aria-expanded="true"]
+) {
   background-color: var(--bl-menu-row);
 }
 .bl-menu-item:not([aria-disabled="true"]):active {
@@ -136,7 +141,13 @@
   background: var(--bl-menu-border);
   pointer-events: none;
 }
-/* A submenu (`Submenu`): its row's chevron at the end, and the level that replaces the menu's rows with a header that returns. */
+/* A submenu (`Submenu`): its row's chevron at the end (its row highlighted while it is open), its rows a column as the menu's (in a panel
+   of their own beside the menu, or in place of its rows under a Back row: `menu.ts`). */
+.bl-menu-subrows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
 .bl-menu-sub > .bl-icon {
   margin-inline-start: auto;
   --bl-icon: 16px;
