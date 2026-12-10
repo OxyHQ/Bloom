@@ -31,6 +31,9 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Appearance.bloom", include_str!("../../../../stdlib/Bloom/Appearance.bloom")),
     ("Pasteboard.bloom", include_str!("../../../../stdlib/Bloom/Pasteboard.bloom")),
     ("SecureRandom.bloom", include_str!("../../../../stdlib/Bloom/SecureRandom.bloom")),
+    // Bytes kept secret on the device, async, never readable at rest (`SecretVault`): IndexedDB under a non-extractable
+    // `CryptoKey` on the web, the Keystore on Android, the Keychain on iOS.
+    ("SecretVault.bloom", include_str!("../../../../stdlib/Bloom/SecretVault.bloom")),
     // A short tap of the vibration motor (`Haptics.selection()`, `Haptics.impact(.medium)`).
     ("Haptics.bloom", include_str!("../../../../stdlib/Bloom/Haptics.bloom")),
     // A QR code's modules and the view that draws them, pure Bloom (`QRCode`, `QRCodeView`).
@@ -123,6 +126,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("stores.ts", include_str!("../../../../stdlib/Bloom/stores.ts")),
     // `SecureRandom`'s generator, `crypto.getRandomValues` (no React).
     ("secure-random.ts", include_str!("../../../../stdlib/Bloom/secure-random.ts")),
+    // `SecretVault`'s store: IndexedDB and WebCrypto (memory where there is no IndexedDB, as in `bloom test`), no React.
+    ("secret-vault.ts", include_str!("../../../../stdlib/Bloom/secret-vault.ts")),
     // `Haptics`' effects on the web, `navigator.vibrate` where the browser has it.
     ("haptic-feedback.ts", include_str!("../../../../stdlib/Bloom/haptic-feedback.ts")),
     // `AppLifecycle`'s page visibility, and `Browser`'s `window.open` and popup messages (no React).

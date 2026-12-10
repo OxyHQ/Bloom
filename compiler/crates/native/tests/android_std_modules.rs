@@ -378,3 +378,21 @@ fn an_app_that_renders_media_links_media3_transformer_only_then() {
     assert!(!plain.gradle.contains("media3-transformer"), "{}", plain.gradle);
     assert!(!plain.files.iter().any(|f| f.ends_with("std/MediaRenderExterns.kt")), "{:?}", plain.files);
 }
+
+const VAULT: &str = "public struct App: View {\n  @State private var shown = \"\"\n  public var body: some View {\n    Text(shown).task {\n      let vault = SecretVault(name: \"allo.account\")\n      do {\n        try await vault.put(SecureRandom.bytes(32), for: \"instance-signing\", policy: .thisDeviceOnly)\n        let key = try await vault.get(\"instance-signing\") ?? []\n        let names = try await vault.keys()\n        try await vault.delete(\"instance-signing\")\n        try await vault.wipe()\n        shown = \"\\(key.count) \\(names.count)\"\n      } catch let failure as SecretVaultError {\n        shown = failure == SecretVaultError.unreadable ? \"unreadable\" : \"failed\"\n      } catch {\n        shown = \"failed\"\n      }\n    }\n  }\n}\n";
+
+#[test]
+fn an_app_that_keeps_secrets_links_the_keystore_vault_only_then() {
+    let p = project("secret-vault", VAULT, &["SecretVault", "SecureRandom"]);
+    assert!(p.files.iter().any(|f| f.ends_with("std/SecretVaultExterns.kt")), "{:?}", p.files);
+    for call in
+        ["secretVaultPut(", "secretVaultGet(", "secretVaultDelete(", "secretVaultWipe(", "secretVaultKeys("]
+    {
+        assert!(p.std.contains(call), "{call}\n{}", p.std);
+    }
+    // Nothing of the vault reaches the manifest or the build: the Keystore and `noBackupFilesDir` need no permission or library.
+    let plain = project("secret-vault-none", PLAIN, &[]);
+    assert_eq!(p.manifest, plain.manifest);
+    assert_eq!(p.gradle, plain.gradle);
+    assert!(!plain.files.iter().any(|f| f.ends_with("std/SecretVaultExterns.kt")), "{:?}", plain.files);
+}

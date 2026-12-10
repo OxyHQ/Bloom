@@ -588,6 +588,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/SecureRandomExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/SecureRandomExterns.kt"),
     ),
+    // SecretVault.bloom's store: an AndroidKeyStore AES-256-GCM key per vault, the sealed values in `noBackupFilesDir`.
+    (
+        "SecretVault",
+        "so/oxy/bloom/std/SecretVaultExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/SecretVaultExterns.kt"),
+    ),
     // Haptics.bloom's effects: the system's predefined vibrations.
     (
         "Haptics",

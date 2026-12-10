@@ -1330,6 +1330,73 @@ The platform's cryptographically secure random generator.
 
 `bytes` (each 0 to 255) as base64url without padding (RFC 4648 section 5).
 
+## SecretVault
+
+Bloom (I/O): `SecretVault`, bytes kept secret on the device: keys, seeds, the storage key of a local database.
+
+```swift
+let vault = SecretVault(name: "allo.\(accountId)")
+try await vault.put(SecureRandom.bytes(32), for: "instance-signing", policy: .thisDeviceOnly)
+let key = try await vault.get("instance-signing")        // [Int]? (each 0 to 255), none when absent
+try await vault.delete("instance-signing")
+try await vault.wipe()                                   // every key of the vault, and its wrapping key
+
+```
+
+Every call is asynchronous (the platforms' key stores and disks are), and a value is never kept readable at rest:
+
+- **Web**: IndexedDB (database `bloom.secret-vault`). Each vault has one AES-256-GCM `CryptoKey` made with
+  `extractable: false` and stored by structured clone, so it is never exported and its bytes never reach script or disk in
+  the clear; it seals each value with a fresh 12-byte IV and additional data binding the vault's name and the key's, so a
+  sealed value moved to another key does not open. The first `put` asks for persistent storage
+  (`navigator.storage.persist()`). Nothing goes to `localStorage` or `sessionStorage`. This stops export and reading the
+  browser's files from disk; it does not stop a malicious script running in the same origin, which can call the vault as
+  the app does, so keep secrets on an origin that runs only the app's own code. Without WebCrypto (a page served over plain
+  `http` other than `localhost`) every call throws `.unavailable`.
+- **Android**: one AndroidKeyStore AES-256-GCM key per vault (its alias derived from the vault's name; StrongBox where the
+  device has one, else the TEE), usable while the device is locked, so a push handler can open a value in the background, and
+  with no user authentication. The sealed values live in the app's `noBackupFilesDir`, which Android never backs up or
+  moves to another device (a restored copy without its Keystore key could not be opened anyway). Disk and Keystore work runs
+  off the main thread.
+- **iOS**: Keychain generic passwords, service the vault's name, account the key, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`
+  and never synchronizable (iCloud Keychain never sees them).
+- **Tests** (`bloom test`, Bun or Node with WebCrypto and no IndexedDB): the web's sealing over an in-memory store, so what
+  would reach the disk is only ever the sealed value.
+
+`SecureStore` stays what it was (synchronous strings; `localStorage` on the web): never keep a key there on the web.
+
+Later: a shared Keychain access group (a Notification Service Extension reading the vault) and a Secure Enclave key wrapping
+the iOS items; more `SecretPolicy` cases.
+
+### `enum SecretPolicy: Equatable`
+
+Where a secret may go beyond this app on this device.
+
+- `case thisDeviceOnly`: Only this device: never synchronised (iCloud Keychain) or backed up, and lost with the app. The default, and today the only policy; others (a value a backup may carry, one that needs the person's authentication) would be added beside it.
+
+### `enum SecretVaultError: Error, Equatable`
+
+Why a `SecretVault` call failed.
+
+- `case unavailable`: This platform cannot keep secrets here: no WebCrypto (a page over plain `http`), no IndexedDB the browser lets the page open, no usable key store.
+- `case unreadable`: The value is there but does not open: its wrapping key is gone (the app's data restored without its Keystore key, the site's storage partly cleared) or the stored value was altered. Delete it and make a new one.
+- `case invalidValue`: A byte outside 0 to 255 was given to `put`.
+- `case failed`: The store refused the read or the write (the disk full, the database closed under the call).
+
+### `struct SecretVault: Equatable`
+
+Bytes kept secret on the device, under one name: wrapped by a key the platform's key store holds, never readable at rest.
+
+- `let name: String`: The vault's namespace (`"allo.<accountId>"`): vaults with different names never see each other's keys.
+
+### `extension SecretVault`
+
+- `func put(_ bytes: [Int], for key: String, policy: SecretPolicy = .thisDeviceOnly) async throws`: Stores `bytes` (each 0 to 255) at `key`, replacing what was there.
+- `func get(_ key: String) async throws -> [Int]?`: The bytes at `key`, or `none` when there are none.
+- `func delete(_ key: String) async throws`: Removes `key` (nothing when it is absent).
+- `func wipe() async throws`: Removes every key of the vault, and the key that wrapped them: what was sealed under it can never be opened again.
+- `func keys() async throws -> [String]`: Every key of the vault, in order.
+
 ## Haptics
 
 Bloom (I/O): a short tap of the phone's vibration motor the program asks for, for the moments a finger meets something: a

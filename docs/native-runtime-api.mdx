@@ -273,6 +273,7 @@ the conformance suite (below):
 | JSON, `Codable` | JSON.bloom compiled; a small ordered parser and writer (`parseJSON`, `stringifyJSON`) | `JSONSerialization` with order kept | `JSON.stringify` |
 | Data (`@Model`, sources, actions, realtime) | bloom-data's model over SQLite (`bloom-lang-native-7-sqlite`'s module) | the same schema over SQLite | |
 | Storage (`KeyValueStore`, `SecureStore`, `FileStore`) | `BloomStorage`'s Kotlin, called directly (no TurboModule) | Keychain, `UserDefaults`, files | |
+| SecretVault (bytes, async, never readable at rest) | an AndroidKeyStore AES-256-GCM key per vault (StrongBox where present) sealing files in `noBackupFilesDir` | Keychain generic passwords, `AfterFirstUnlockThisDeviceOnly`, never synchronizable | the web's IndexedDB under a non-extractable `CryptoKey` |
 | Time (`formatDate`, `formatRelative`, ISO) | Time.bloom compiled; `android.icu.text` (DateFormat skeletons, RelativeDateTimeFormatter), which is what Hermes' `Intl` uses on Android | Foundation's ICU formatters | `Intl.DateTimeFormat`, `Intl.RelativeTimeFormat` |
 | Math (`formatNumber`, `formatCompact`) | `android.icu.text.NumberFormat`, `CompactDecimalFormat` | `NumberFormatter`, `.formatted(.number.notation(.compactName))` | `Intl.NumberFormat` |
 | Localization | the package's catalogs compiled to resources | the same catalogs | |

@@ -53,3 +53,9 @@ test("a QR code's finder patterns") {
   #expect(qrDark("HELLO", 20, 0))
   #expect(!qrDark("HELLO", 1, 1))
 }
+test("a secret vault keeps bytes by key, apart from other vaults, until deleted or wiped") {
+  #expect(await vaultRoundTrip() == "[0,1,254,255] none seed+signing 32 [9,9] none [7] 0 none []")
+}
+test("a secret vault refuses a byte outside 0 to 255") {
+  #expect(await vaultRefusesBadBytes() == "invalid 0")
+}

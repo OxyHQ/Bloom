@@ -89,3 +89,52 @@ public func noOrigin() -> Bool { Browser.origin == none }
 public func qrDark(_ text: String, _ row: Int, _ column: Int) -> Bool {
   QRCode.encode(text, correction: .low)?.isDark(row: row, column: column) ?? false
 }
+
+private func listed(_ bytes: [Int]?) -> String {
+  guard let bytes = bytes else { return "none" }
+  return "[" + bytes.map { "\($0)" }.joined(separator: ",") + "]"
+}
+
+/// A vault's round trip: put, get, keys, replace, delete, wipe (memory under WebCrypto in `bloom test`).
+public func vaultRoundTrip() async -> String {
+  let vault = SecretVault(name: "kit.vault")
+  let other = SecretVault(name: "kit.other")
+  do {
+    try await vault.put([0, 1, 254, 255], for: "seed")
+    try await vault.put(SecureRandom.bytes(32), for: "signing", policy: .thisDeviceOnly)
+    try await other.put([7], for: "seed")
+    var out: [String] = []
+    out.append(listed(try await vault.get("seed")))
+    out.append(listed(try await vault.get("nothing")))
+    out.append((try await vault.keys()).joined(separator: "+"))
+    out.append("\((try await vault.get("signing") ?? []).count)")
+    try await vault.put([9, 9], for: "seed")
+    out.append(listed(try await vault.get("seed")))
+    try await vault.delete("seed")
+    out.append(listed(try await vault.get("seed")))
+    try await vault.delete("seed")
+    out.append(listed(try await other.get("seed")))
+    try await vault.wipe()
+    out.append("\((try await vault.keys()).count)")
+    out.append(listed(try await vault.get("signing")))
+    try await vault.put([], for: "empty")
+    out.append(listed(try await vault.get("empty")))
+    return out.joined(separator: " ")
+  } catch {
+    return "failed"
+  }
+}
+
+/// A byte outside 0 to 255 is refused before anything is stored.
+public func vaultRefusesBadBytes() async -> String {
+  let vault = SecretVault(name: "kit.bad")
+  do {
+    try await vault.put([256], for: "k")
+    return "stored"
+  } catch let failure as SecretVaultError {
+    let kept = (try? await vault.keys()) ?? ["?"]
+    return failure == SecretVaultError.invalidValue ? "invalid \(kept.count)" : "other"
+  } catch {
+    return "other"
+  }
+}
