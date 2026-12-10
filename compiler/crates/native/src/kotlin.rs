@@ -2507,6 +2507,14 @@ impl<'a> Emitter<'a> {
                     {
                         return "androidx.compose.ui.graphics.Color".into();
                     }
+                    // `.textAlign`'s type written as a value's (`func align(_ x: Double) -> TextAlign`), unless the file names its own:
+                    // the runtime's `TextAlignment`, the enum `.textAlign(…)` takes.
+                    "TextAlign"
+                        if args.is_empty()
+                            && !self.file.checked.defs.iter().any(|d| d.name == "TextAlign") =>
+                    {
+                        return "TextAlignment".into();
+                    }
                     // A token type written as a value's (`let rowLabel: Font`), unless the file names its own: what the
                     // runtime's token object holds (`Font.body2` is a `TextStyle`, `Space.lg` a `Dp`).
                     token @ ("Font" | "Space" | "Corner" | "BorderWidth" | "Weight" | "Leading"
@@ -14832,6 +14840,8 @@ fn token_set_class(set: &str) -> String {
         "tone" => "Tone".into(),
         "controlSize" | "size" => "ControlSize".into(),
         "weight" | "fontWeight" => "Weight".into(),
+        // `.textAlign`'s tokens are the runtime's `TextAlignment`.
+        "textAlign" => "TextAlignment".into(),
         other => upper_first(other),
     }
 }
