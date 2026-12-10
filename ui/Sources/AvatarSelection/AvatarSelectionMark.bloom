@@ -1,0 +1,20 @@
+// A portrait that is chosen: a disc of the portrait's size filled with the primary and a check (React Bloom's `AvatarSelection`, circle).
+// A portrait that is not chosen stays as it is, also while others are: the caller draws `checked ? AvatarSelectionMark : Avatar`, so the
+// mark takes the portrait's place in the flow, with nothing laid over it. One base for every chosen portrait: a share's "Send to" grid,
+// a pinned row in a selection, a person picked for a group.
+
+public struct AvatarSelectionMark: View {
+  /// The portrait's side.
+  let size: Double
+  let checked: Bool
+
+  var body: some View {
+    // The check is a child of the disc: beside it (two siblings of a ZStack) the DOM paints the positioned disc over the static icon.
+    ZStack {
+      if checked { Icon(.check).size(.md).foreground(.onPrimary) } else { Text("") }
+    }
+    .frame(width: size, height: size)
+    .background(checked ? "primary" : "muted")
+    .corner(.full)
+  }
+}
