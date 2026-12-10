@@ -1,6 +1,7 @@
-//! The top toolbar's edge effect (the blur of `.scrollEdge(.auto)`, the scrim of `.always`) lives inside the
-//! toolbar's box: from the window's top, over the status bar and the cutout, to the foot of the row, with no tail
-//! past it. Its ramp is a smoothstep and its length `min(48dp, the band)`. The bottom edge keeps its own ramp.
+//! The toolbars' edges are plain gradients of the surface they sit on (ADR 0015: no blur). The top toolbar's (`.scrollEdge(.auto)`,
+//! arriving with the scroll, and `.always`) lives inside the toolbar's box: from the window's top, over the status bar and the cutout,
+//! to the foot of the row, with no tail past it. Its ramp is a smoothstep and its length `min(48dp, the band)`. The bottom edge's is 72dp
+//! above the bottom toolbar, as on the web.
 //! These read the runtime's Kotlin: nothing here draws it (no device was connected).
 
 use std::path::Path;
@@ -34,10 +35,10 @@ fn the_top_edge_has_no_tail_past_the_row() {
     let band = &band[..band.find("if (docking) {").unwrap()];
     assert!(!band.contains("lengthDp.dp)\n      },"), "{band}");
     assert!(band.contains("val tall = maxOf(edgeBox.roundToPx(), fillBox.roundToPx())"), "{band}");
-    assert!(
-        band.contains("Modifier.fillMaxWidth().height(edgeBox).graphicsLayer"),
-        "the blur's band is the box"
-    );
+    assert!(band.contains("Modifier.fillMaxWidth().height(edgeBox).graphicsLayer"), "the edge's band is the box");
+    // `auto` and `always` are the same gradient; `auto` arrives with the first 20 of the scroll.
+    assert!(band.contains("} else if (progressive || edge == ScrollEdge.always) {"), "{band}");
+    assert!(band.contains("(scroll.offsetPx() / SCRIM_THRESHOLD).coerceIn(0f, 1f)"), "{band}");
     // The scrim: solid to where the ramp starts, the ramp `min(48, box)` ending on the row's foot.
     assert!(band.contains("val ramp = minOf(ProgressiveEdgeRamp.lengthDp.dp, edgeBox)"), "{band}");
     assert!(band.contains("height(edgeBox - ramp).background(fill)"), "{band}");
@@ -45,44 +46,28 @@ fn the_top_edge_has_no_tail_past_the_row() {
 }
 
 #[test]
-fn the_blur_strip_is_min_of_the_ramp_and_the_band_and_the_bottom_edge_is_untouched() {
+fn the_edges_are_gradients_of_the_surface_and_nothing_blurs_them() {
     let edge = runtime("ProgressiveTopToolbar.kt");
-    assert!(edge.contains(".fillMaxWidth().heightIn(max = ProgressiveEdgeRamp.lengthDp.dp).fillMaxHeight()"));
-    assert!(edge.contains("val ramp = minOf(length, bounds.height())"));
-    assert!(
-        edge.contains("readingEdges.set(owner, lower, bounds, ramp, opacity)\n"),
-        "the bottom band: no profile"
-    );
-    assert!(edge.contains("ProgressiveEdgeRamp.topStops, ProgressiveEdgeRamp.topCovered"));
-    assert!(edge.contains("if (fromBottom) ProgressiveEdgeRamp.stops else ProgressiveEdgeRamp.topStops"));
-    // The bottom toolbar's band is still its room plus the ramp, read at layout (the keyboard moves it every frame).
+    for blur in ["BlurEffect", "renderEffect", "ProgressiveScreenEdge", "readingEdges"] {
+        assert!(!edge.contains(blur), "the screen's backdrop draws no edge of its own: {blur}");
+    }
+    // The bottom toolbar's band is its room plus the ramp, read at layout (the keyboard moves it every frame): the surface's gradient over the ramp,
+    // solid under the toolbar.
     let chrome = runtime("Chrome.kt");
+    assert!(!chrome.contains("ProgressiveScreenEdge"));
     assert!(chrome.contains(
-        "(bottomToolbarRoom.intValue - keyboard).coerceAtLeast(0) + ProgressiveEdgeRamp.lengthDp.dp.roundToPx()"
+        "(bottomToolbarRoom.intValue - keyboard).coerceAtLeast(0) + ProgressiveEdgeRamp.bottomLengthDp.dp.roundToPx()"
+    ));
+    assert!(chrome.contains(
+        "EdgeScrim(edge = Edge.bottom, color = edgeFill, modifier = Modifier.height(ProgressiveEdgeRamp.bottomLengthDp.dp))"
     ));
 }
 
 #[test]
-fn the_tokens_are_a_smoothstep_for_the_top_and_the_old_ramp_for_the_bottom() {
+fn the_ramps_are_the_webs() {
     let ramp = runtime("ProgressiveEdgeRamp.kt");
     assert!(ramp.contains("const val lengthDp = 48f"));
-    assert_eq!(floats(&ramp, "stops"), vec![0.0, 0.2, 0.5, 0.8, 1.0]);
-    let at = floats(&ramp, "topStops");
-    let covered = floats(&ramp, "topCovered");
-    assert_eq!(at.len(), 17);
-    assert_eq!(covered.len(), 17);
-    assert_eq!(
-        (covered[0], covered[16]),
-        (1.0, 0.0),
-        "covered at the window's top, nothing at the row's foot"
-    );
-    for (i, (t, c)) in at.iter().zip(&covered).enumerate() {
-        assert!((t - i as f32 / 16.0).abs() < 1e-6);
-        let smooth = 1.0 - t * t * (3.0 - 2.0 * t);
-        assert!((c - smooth).abs() < 1e-4, "stop {i}: {c} vs {smooth}");
-    }
-    // Flat where it starts and where it ends.
-    assert!(covered[0] - covered[1] < 0.02 && covered[15] - covered[16] < 0.02);
+    assert!(ramp.contains("const val bottomLengthDp = 72f"));
 }
 
 #[test]

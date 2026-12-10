@@ -200,9 +200,9 @@ test("`.scrollEdge(.softToolbar)` is the bar's own layer, for any pointer: the c
     require('node:path').join(__dirname, '../nodes.css'),
     'utf8',
   ) as string;
-  // A blur of what passes under the bar, faded by the edge's mask, fixed to the bar; the bottom bar's is the top's mirrored.
+  // A gradient of the surface over what passes under the bar, fixed to the bar; the bottom bar's is the top's mirrored. No blur.
   expect(css).toMatch(
-    /\.bl-top-toolbar\[data-scroll-edge="softToolbar"\]:not\(\[data-presentation="content"\]\)::before,[^{]*\{[^}]*backdrop-filter: blur\(var\(--bl-progressive-edge-radius\)\);[^}]*mask-image: var\(--bl-progressive-edge-mask\);/,
+    /\.bl-top-toolbar\[data-scroll-edge="softToolbar"\]:not\(\[data-presentation="content"\]\)::before,[^{]*\{[^}]*background-image: var\(--bl-edge-fade\);/,
   );
   // Not under a media query: a docked sidebar on a desktop has it too. No mask on the content, no room kept for the bars.
   expect(css).not.toContain('--bl-soft-from');

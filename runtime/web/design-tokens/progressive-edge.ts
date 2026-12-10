@@ -1,6 +1,8 @@
-/** Position and opacity of the backdrop mask, measured from the covered edge. */
+/**
+ * A toolbar's edge (ADR 0015): a plain gradient of the surface it sits on (`--bloom-surface`, else the page's background), whole at the
+ * covered edge and gone at the reading edge. No blur, no backdrop, no mask of a blur. Positions and coverage are measured from the covered edge.
+ */
 export const PROGRESSIVE_EDGE_LENGTH = 48;
-export const PROGRESSIVE_EDGE_RADIUS = 12;
 
 export const PROGRESSIVE_EDGE_STOPS = [
   [0, 1],
@@ -27,7 +29,14 @@ export const PROGRESSIVE_TOP_EDGE_STOPS: ReadonlyArray<readonly [number, number]
   },
 );
 
-export function progressiveEdgeMask(
+/** The surface the edge fades into: the scope's, as a pinned row paints it (`surfaceFill`), else the page's background. */
+export const EDGE_SURFACE = 'var(--bloom-surface,var(--background))';
+
+/**
+ * The edge's gradient: the surface at each stop's coverage, times `--bl-edge-fade-alpha` (a top toolbar's `auto` edge arriving with the scroll,
+ * `top-edge-scroll.ts`; 1 elsewhere).
+ */
+export function edgeFade(
   direction: 'top' | 'bottom',
   edgeStops: ReadonlyArray<readonly [number, number]> = PROGRESSIVE_EDGE_STOPS,
   length: number = PROGRESSIVE_EDGE_LENGTH,
@@ -36,7 +45,8 @@ export function progressiveEdgeMask(
     // A tall status/navigation region stays covered. Only its reading edge fades.
     const remaining = Number(((1 - position) * length).toFixed(2));
     const stop = position === 1 ? '100%' : `max(${position * 100}%, calc(100% - ${remaining}px))`;
-    return `rgba(0, 0, 0, ${opacity}) ${stop}`;
+    const share = Number((opacity * 100).toFixed(2));
+    return `color-mix(in srgb, ${EDGE_SURFACE} calc(var(--bl-edge-fade-alpha, 1) * ${share}%), transparent) ${stop}`;
   });
   return `linear-gradient(to ${direction === 'top' ? 'bottom' : 'top'}, ${stops.join(', ')})`;
 }
@@ -48,8 +58,8 @@ export function progressiveEdgeMask(
  */
 export const PROGRESSIVE_BOTTOM_EDGE_LENGTH = 72;
 
-export function progressiveBottomEdgeMask(): string {
-  return progressiveEdgeMask('bottom', PROGRESSIVE_TOP_EDGE_STOPS, PROGRESSIVE_BOTTOM_EDGE_LENGTH);
+export function bottomEdgeFade(): string {
+  return edgeFade('bottom', PROGRESSIVE_TOP_EDGE_STOPS, PROGRESSIVE_BOTTOM_EDGE_LENGTH);
 }
 
 /**
@@ -69,16 +79,16 @@ export function bottomEdgeForegroundMask(): string {
 }
 
 /**
- * The top toolbar's blur mask: its box is the toolbar's border box (status inset included), the ramp is the box's
- * last `min(48px, box)` and what is above the ramp stays covered. The ramp ends at the box's bottom edge.
+ * The top toolbar's edge: its box is the toolbar's border box (status inset included), the ramp is the box's last `min(48px, box)` and what
+ * is above the ramp stays covered. The ramp ends at the box's bottom edge.
  */
-export function progressiveTopEdgeMask(): string {
-  return progressiveEdgeMask('top', PROGRESSIVE_TOP_EDGE_STOPS);
+export function topEdgeFade(): string {
+  return edgeFade('top', PROGRESSIVE_TOP_EDGE_STOPS);
 }
 
 /**
  * The scrolling foreground under the top toolbar: clear over the toolbar's box except its last `min(48px, box)`,
- * where it comes back on the same smoothstep as the blur mask and is whole exactly at the box's foot
+ * where it comes back on the same smoothstep as the edge and is whole exactly at the box's foot
  * (`--bl-reading-top` is the toolbar's border-box height). Nothing of it reaches past the row.
  */
 export function topEdgeForegroundMask(): string {

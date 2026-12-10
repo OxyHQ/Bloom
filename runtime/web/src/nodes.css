@@ -2070,8 +2070,8 @@
 .bl-top-toolbar[data-presentation="content"]::before {
   display: none;
 }
-/* The edge is the bar's own layer: a blur of what is under the bar, faded by a mask, fixed to the bar (a soft edge, `softToolbar`, is the
-   same layer on any top toolbar but a content one's). */
+/* The edge is the bar's own layer, fixed to the bar: a plain gradient of the surface it sits on (`--bl-edge-fade`, `design-tokens/progressive-edge.ts`),
+   whole at the covered edge, gone at the reading edge. No blur. A soft edge (`softToolbar`) is the same layer on any top toolbar but a content one's. */
 .bl-top-toolbar:not(
   [data-presentation="bar"],
   [data-presentation="navigation"],
@@ -2087,10 +2087,7 @@
   position: absolute;
   pointer-events: none;
   inset: 0 0 calc(-1 * var(--bl-reading-transition));
-  -webkit-backdrop-filter: blur(var(--bl-progressive-edge-radius));
-  backdrop-filter: blur(var(--bl-progressive-edge-radius));
-  -webkit-mask-image: var(--bl-progressive-edge-mask);
-  mask-image: var(--bl-progressive-edge-mask);
+  background-image: var(--bl-edge-fade);
 }
 .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"] > .bl-screen-bottom-toolbar {
   isolation: isolate;
@@ -2101,24 +2098,6 @@
   > .bl-screen-bottom-toolbar::before {
   inset: calc(-1 * var(--bl-reading-transition)) 0 0;
   z-index: -1;
-}
-/* What runs under a bottom toolbar is faded by the bar's own layer, which carries the surface: the content fades into the bar's colour, not into a blurred band. */
-.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"]:not(
-    [data-bottom-toolbar-scroll-edge="none"],
-    [data-bottom-toolbar-scroll-edge="softToolbar"]
-  )
-  > .bl-screen-bottom-toolbar::before {
-  background-color: var(--bloom-surface, var(--background));
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .bl-top-toolbar:not([data-scroll-edge="none"])::before,
-  .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"]:not(
-      [data-bottom-toolbar-scroll-edge="none"]
-    )
-    > .bl-screen-bottom-toolbar::before {
-    content: none;
-  }
 }
 
 .bl-detent-track {

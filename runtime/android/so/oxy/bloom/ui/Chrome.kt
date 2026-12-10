@@ -1055,7 +1055,7 @@ fun TopToolbar(
   if (scroll != null && (docking || !floating || (edge != ScrollEdge.none && edge != ScrollEdge.soft && edge != ScrollEdge.softToolbar))) {
     val status = WindowInsets.statusBars.union(WindowInsets.displayCutout).exclude(LocalAppConsumedInsets.current).asPaddingValues().calculateTopPadding()
     val fill = Colors.surfaceFill
-    // The edge effect (the blur and the scrim) lives inside the toolbar's box: from the window's top, over the status
+    // The edge effect (the surface's gradient) lives inside the toolbar's box: from the window's top, over the status
     // bar and the cutout, to the foot of the toolbar's row, with no tail past it. Its ramp is `min(48, this box)`.
     val edgeBox = status + lift + m.topToolbarTop + m.control
     // The container is as tall as the tallest thing drawn in it: the edge, or the opaque fill of a bar or a docked row.
@@ -1070,19 +1070,15 @@ fun TopToolbar(
     ) {
       if (!floating) {
         Box(Modifier.fillMaxWidth().height(status + lift + m.topToolbarBand + foot).background(fill))
-      } else if (progressive) {
-        ProgressiveScreenEdge(
-          LocalScreenBackdrop.current, false,
-          Modifier.fillMaxWidth().height(edgeBox).graphicsLayer { alpha = if (docking) 1f - scroll.docked() else 1f },
-          opacity = { if (docking) 1f - scroll.docked() else 1f },
-        )
-      } else if (edge == ScrollEdge.always) {
-        // The colour is solid from the window's top to where the ramp starts and fades to nothing at the row's foot, on the
-        // same smoothstep and the same length (`min(48, the box)`) as the blur: the fade never runs past the row.
+      } else if (progressive || edge == ScrollEdge.always) {
+        // The edge is a plain gradient of the surface it sits on (ADR 0015, the web's `--bl-edge-fade`), no blur: solid from the window's
+        // top to where the ramp starts, fading to nothing at the row's foot on the smoothstep over `min(48, the box)`, never past the row.
+        // `auto` arrives with the scroll (the first `SCRIM_THRESHOLD` of it); a docked row takes it over.
         val ramp = minOf(ProgressiveEdgeRamp.lengthDp.dp, edgeBox)
         Column(
           Modifier.fillMaxWidth().height(edgeBox).graphicsLayer {
-            alpha = if (docking) 1f - scroll.docked() else 1f
+            val arrived = if (progressive) (scroll.offsetPx() / SCRIM_THRESHOLD).coerceIn(0f, 1f) else 1f
+            alpha = arrived * (if (docking) 1f - scroll.docked() else 1f)
           },
         ) {
           Box(Modifier.fillMaxWidth().height(edgeBox - ramp).background(fill))
@@ -1870,20 +1866,22 @@ private fun ScreenChromeLayers(
       // Above the navigation bar where nothing below has kept it clear (a tab page; a pushed screen's
       // layer already has): React Native's main panel ends above it, and the banner pads its own foot.
       Box(Modifier.layoutId(BottomToolbarSlot).fillMaxWidth()) {
-        if (opticalBottomToolbar && backdrop != null) {
+        if (opticalBottomToolbar) {
+          val edgeFill = Colors.surfaceFill
           Box(Modifier.matchParentSize().then(if (followsIme) Modifier.windowInsetsPadding(ime) else Modifier)) {
-            // The bottom system inset remains part of the optical band only while
-            // uncovered by the IME. The buttons use their original inset and hit boxes.
-            // The reader's transition begins above the whole measured bottom toolbar. The optical
-            // paint extends beyond its slot, without increasing the keyboard or scroll inset. Its height is
-            // read at layout: the keyboard rising changes it every frame, and nothing recomposes.
-            ProgressiveScreenEdge(backdrop, true, Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            // The bottom toolbar's edge: a plain gradient of the surface it sits on (ADR 0015, the web's `--bl-edge-fade`), no blur:
+            // solid under the whole measured bottom toolbar (the system inset too while the IME leaves it uncovered) and fading to
+            // nothing over [ProgressiveEdgeRamp.bottomLengthDp] above it, past its slot without growing the keyboard or scroll inset.
+            // Its height is read at layout: the keyboard rising changes it every frame, and nothing recomposes.
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
               .wrapContentHeight(Alignment.Bottom, unbounded = true)
               .heightFrom {
                 val keyboard = if (followsIme) ime.getBottom(this) else 0
-                (bottomToolbarRoom.intValue - keyboard).coerceAtLeast(0) + ProgressiveEdgeRamp.lengthDp.dp.roundToPx()
-              })
-
+                (bottomToolbarRoom.intValue - keyboard).coerceAtLeast(0) + ProgressiveEdgeRamp.bottomLengthDp.dp.roundToPx()
+              }) {
+              EdgeScrim(edge = Edge.bottom, color = edgeFill, modifier = Modifier.height(ProgressiveEdgeRamp.bottomLengthDp.dp))
+              Box(Modifier.fillMaxWidth().weight(1f).background(edgeFill))
+            }
           }
         }
         Box(

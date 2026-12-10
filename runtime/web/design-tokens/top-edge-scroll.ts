@@ -1,8 +1,6 @@
-import { PROGRESSIVE_EDGE_RADIUS } from './progressive-edge';
-
 /**
  * A top toolbar's `auto` edge arrives with the scroll (owner report, 2026-12-07: "I go to a profile and the header is still semi-transparent",
- * with no scroll). The edge effect (the blur of what is under the toolbar, and the soft fade of the content) is for content that scrolls under the
+ * with no scroll). The edge effect (the gradient of the surface over what is under the toolbar, and the soft fade of the content) is for content that scrolls under the
  * toolbar; a screen whose first thing under it is a hero (a profile's banner, a photo) at rest is not content under a toolbar, and the toolbar there
  * is its buttons and nothing else. The original is the React kit's `scrim="auto"` (`TopToolbarBase`: the scrim is `interpolate(scrollY, [0, threshold], [0, 1])`,
  * `scrim="always"` is the one that "keeps the gradient visible at rest", `docs/top-toolbar.mdx`), whose threshold is `scrollThreshold`, 20 (`DEFAULT_THRESHOLD`),
@@ -11,7 +9,7 @@ import { PROGRESSIVE_EDGE_RADIUS } from './progressive-edge';
  *
  * One number says how much of the effect there is, `--bl-edge-progress` (0 at rest, 1 from `TOP_EDGE_SCROLL` px of scroll on), and a scroll-driven animation moves it,
  * on the compositor's schedule, linked to the scroll with no time in it, in both directions. What reads it:
- * - the blur of the toolbar's own layer (`--bl-progressive-edge-radius`), 0 at rest, which is no blur;
+ * - the share of the surface in the toolbar's own edge layer (`--bl-edge-fade-alpha`), 0 at rest, which is no edge;
  * `always` keeps the whole effect and `none` has none: neither is linked.
  *
  * ONE rule set for every host: the toolbar is linked to the scroll of whatever scrolls its screen (`scroll(nearest)`: the window in the document, a bounded host's pane).
@@ -42,8 +40,8 @@ const SCREEN = `.bl-top-toolbar-screen:has(>.bl-top-toolbar${AUTO})`;
 export function topEdgeScrollRules(): string {
   return [
     `@property ${EDGE_PROGRESS}{syntax:"<number>";inherits:false;initial-value:1}`,
-    // The toolbar's blur is the number's share of its radius.
-    `.bl-top-toolbar${AUTO}{--bl-progressive-edge-radius:calc(${PROGRESSIVE_EDGE_RADIUS}px * var(${EDGE_PROGRESS},1))}`,
+    // The toolbar's edge is the number's share of its surface.
+    `.bl-top-toolbar${AUTO}{--bl-edge-fade-alpha:var(${EDGE_PROGRESS},1)}`,
     `@supports ${EDGE_SCROLL_LINKED}{`,
     `@keyframes bl-edge-in{from{${EDGE_PROGRESS}:0}to{${EDGE_PROGRESS}:1}}`,
     `${SCREEN}>.bl-top-toolbar{animation:bl-edge-in linear both;animation-timeline:scroll(nearest block);animation-range:0px ${TOP_EDGE_SCROLL}px}`,

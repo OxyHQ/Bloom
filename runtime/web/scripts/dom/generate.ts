@@ -23,11 +23,10 @@
 //   bun run generate:dom [--check]   (in runtime/web)
 import {
   PROGRESSIVE_BOTTOM_EDGE_LENGTH,
-  PROGRESSIVE_EDGE_RADIUS,
   PROGRESSIVE_TOP_EDGE_TAIL,
   bottomEdgeEndRules,
-  progressiveBottomEdgeMask,
-  progressiveTopEdgeMask,
+  bottomEdgeFade,
+  topEdgeFade,
 } from '../../design-tokens/progressive-edge';
 import { toolbarDockRules } from '../../design-tokens/toolbar-dock';
 import { toolbarMediaRules } from '../../design-tokens/toolbar-media';
@@ -365,7 +364,7 @@ const styleParts = (structureOnly = false) =>
 const componentRules = (structureOnly = false) =>
   [
     minify(
-      `.bl-top-toolbar,.bl-screen-bottom-toolbar{--bl-progressive-edge-radius:${PROGRESSIVE_EDGE_RADIUS}px}.bl-top-toolbar{--bl-reading-transition:${PROGRESSIVE_TOP_EDGE_TAIL}px;--bl-progressive-edge-mask:${progressiveTopEdgeMask()}}.bl-screen-bottom-toolbar{--bl-reading-transition:${PROGRESSIVE_BOTTOM_EDGE_LENGTH}px;--bl-progressive-edge-mask:${progressiveBottomEdgeMask()}}`,
+      `.bl-top-toolbar{--bl-reading-transition:${PROGRESSIVE_TOP_EDGE_TAIL}px;--bl-edge-fade:${topEdgeFade()}}.bl-screen-bottom-toolbar{--bl-reading-transition:${PROGRESSIVE_BOTTOM_EDGE_LENGTH}px;--bl-edge-fade:${bottomEdgeFade()}}`,
     ),
     // Where a top toolbar sits: the safe area it owes at the window's top, nothing in a panel that is a gap from the edge.
     minify(topInsetRules()),

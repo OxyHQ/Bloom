@@ -118,14 +118,14 @@ const toolbarOf = (screen: HTMLElement) =>
 const viewportOf = (screen: HTMLElement) =>
   screen.querySelector(':scope > .bl-top-toolbar-viewport') as HTMLElement;
 
-/** The edge's blur radius on the screen's toolbar at a scroll (`px`), as the cascade and the animation leave it. */
+/** The share of the surface in the screen's toolbar edge at a scroll (0 to 1), as the cascade and the animation leave it. */
 function radius(
   sheet: Sheet,
   screen: HTMLElement,
   scroll: { scroller: number; page: number },
 ): number {
   const bar = toolbarOf(screen);
-  const raw = resolve(sheet, bar, '--bl-progressive-edge-radius', 'before') ?? '';
+  const raw = resolve(sheet, bar, '--bl-edge-fade-alpha', 'before') ?? '1';
   const p = animatedNumber(sheet, bar, '--bl-edge-progress', scroll, () => false);
   return evaluate(raw.replace(/var\(--bl-edge-progress,\s*1\)/, String(p)));
 }
@@ -160,8 +160,8 @@ describe.each([
     const without = sheetFor(source, browser('fine', false));
     const { screen, dispose } = around('deck', profile());
     expect(resolve(without, toolbarOf(screen), 'animation')).toBeUndefined();
-    // no animation: the number is its initial value, the blur is whole, as it was before this rule
-    expect(radius(without, screen, { scroller: 0, page: 0 })).toBe(12);
+    // no animation: the number is its initial value, the edge is whole, as it was before this rule
+    expect(radius(without, screen, { scroller: 0, page: 0 })).toBe(1);
     dispose();
   });
 });
@@ -171,16 +171,16 @@ describe.each<[Host]>([['document'], ['deck'], ['compact']])(
   (host) => {
     const sheet = sheetFor(STYLESHEET);
 
-    it('has no blur at rest, all of it from 20px of scroll on, in between linked to the scroll', () => {
+    it('has no edge at rest, all of it from 20px of scroll on, in between linked to the scroll', () => {
       const { screen, dispose } = around(host, profile());
       expect(matching(sheet, toolbarOf(screen)).length).toBeGreaterThan(0);
       expect(radius(sheet, screen, { scroller: 0, page: 0 })).toBe(0);
-      expect(radius(sheet, screen, { scroller: 10, page: 10 })).toBe(6);
-      expect(radius(sheet, screen, { scroller: 20, page: 20 })).toBe(12);
-      expect(radius(sheet, screen, { scroller: 400, page: 400 })).toBe(12);
+      expect(radius(sheet, screen, { scroller: 10, page: 10 })).toBe(0.5);
+      expect(radius(sheet, screen, { scroller: 20, page: 20 })).toBe(1);
+      expect(radius(sheet, screen, { scroller: 400, page: 400 })).toBe(1);
       // the host says whose scroll it is: the page's where the document scrolls, the screen's scroller everywhere else (a Deck panel and the compact pane)
-      expect(radius(sheet, screen, { scroller: 20, page: 0 })).toBe(host === 'document' ? 0 : 12);
-      expect(radius(sheet, screen, { scroller: 0, page: 20 })).toBe(host === 'document' ? 12 : 0);
+      expect(radius(sheet, screen, { scroller: 20, page: 0 })).toBe(host === 'document' ? 0 : 1);
+      expect(radius(sheet, screen, { scroller: 0, page: 20 })).toBe(host === 'document' ? 1 : 0);
       dispose();
     });
 
@@ -218,11 +218,10 @@ describe.each<[Host]>([['document'], ['deck'], ['compact']])(
     it("keeps the fill, the veil and the blur away from a toolbar over a hero: the layer is the toolbar's own box, behind the buttons, without a fill of its own", () => {
       const { screen, dispose } = around(host, profile());
       const bar = toolbarOf(screen);
-      // the edge layer paints a blur and a mask, no colour: at radius 0 there is nothing of it
+      // the edge layer paints the surface's gradient, no fill of its own and no blur: at a share of 0 there is nothing of it
       expect(resolve(sheet, bar, 'background-color', 'before')).toBeUndefined();
-      expect(resolve(sheet, bar, 'backdrop-filter', 'before')).toBe(
-        'blur(var(--bl-progressive-edge-radius))',
-      );
+      expect(resolve(sheet, bar, 'background-image', 'before')).toBe('var(--bl-edge-fade)');
+      expect(resolve(sheet, bar, 'backdrop-filter', 'before')).toBeUndefined();
       dispose();
     });
   },
@@ -232,11 +231,11 @@ describe('the edges that do not arrive with the scroll are left as they are', ()
   const sheet = sheetFor(STYLESHEET);
 
   it.each(['always', 'none', 'soft', 'softToolbar'])(
-    '`%s` has no animation and keeps its own blur',
+    '`%s` has no animation and keeps its whole edge',
     (edge) => {
       const { screen, dispose } = around('deck', profile(edge));
       expect(resolve(sheet, toolbarOf(screen), 'animation')).toBeUndefined();
-      expect(resolve(sheet, toolbarOf(screen), '--bl-progressive-edge-radius')).toBe('12px');
+      expect(resolve(sheet, toolbarOf(screen), '--bl-edge-fade-alpha')).toBeUndefined();
       dispose();
     },
   );
@@ -282,19 +281,16 @@ describe("what runs under a bar is faded by the bar's own layer, in every host",
   };
 
   it.each<[Host]>([['document'], ['deck'], ['compact']])(
-    'the banner is an overlay bottom toolbar with the default edge in %s: its layer blurs and masks what runs under it',
+    'the banner is an overlay bottom toolbar with the default edge in %s: its layer fades the surface over what runs under it',
     (host) => {
       const { bottom, bar, dispose } = around2(host, banner);
       expect(bottom.dataset.bottomToolbarScrollEdge).toBe('auto');
       expect(bottom.dataset.bottomToolbarPlacement).toBe('overlay');
-      // the layer: a blur masked by the progressive edge, behind the banner, over the room above it (the one rule every overlay bottom toolbar has)
+      // the layer: the surface's gradient, behind the banner, over the room above it (the one rule every overlay bottom toolbar has)
       expect(matching(sheet, bar, 'before').length).toBeGreaterThan(0);
       expect(resolve(sheet, bar, 'content', 'before')).toBe('""');
-      expect(resolve(sheet, bar, 'backdrop-filter', 'before')).toBe(
-        'blur(var(--bl-progressive-edge-radius))',
-      );
-      expect(resolve(sheet, bar, 'mask-image', 'before')).toBe('var(--bl-progressive-edge-mask)');
-      expect(resolve(sheet, bar, '--bl-progressive-edge-radius')).toBe('12px');
+      expect(resolve(sheet, bar, 'background-image', 'before')).toBe('var(--bl-edge-fade)');
+      expect(resolve(sheet, bar, 'backdrop-filter', 'before')).toBeUndefined();
       expect(resolve(sheet, bar, 'z-index', 'before')).toBe('-1');
       dispose();
     },

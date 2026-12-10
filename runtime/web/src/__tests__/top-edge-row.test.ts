@@ -10,7 +10,7 @@ import {
 import { DOM_STRUCTURE } from '../structure.generated';
 import { STYLESHEET } from '../styles.generated';
 
-// The top toolbar's edge effect (the blur and the foreground fade under a floating top toolbar) lives inside the
+// The top toolbar's edge effect (a gradient of the surface under a floating top toolbar, no blur) lives inside the
 // toolbar's box: it starts at the box's top (the screen's top edge, behind the status bar and the cutout, when the
 // toolbar pads by the safe area) and ends at the row's foot, with no tail past it. Not checked in a browser.
 
@@ -28,13 +28,11 @@ describe.each([
   ['the structure table', DOM_STRUCTURE],
 ])('the top toolbar edge in %s', (_name, sheet) => {
   it('has no tail below the toolbar, and the bottom edge keeps its own', () => {
-    expect(sheet).toContain(
-      '.bl-top-toolbar{--bl-reading-transition:0px;--bl-progressive-edge-mask:',
-    );
+    expect(sheet).toContain('.bl-top-toolbar{--bl-reading-transition:0px;--bl-edge-fade:');
     // The bottom edge fades over its own, longer length (a banner's fade spread over 72, not trailing off in a faint tail).
     expect(PROGRESSIVE_BOTTOM_EDGE_LENGTH).toBe(72);
     expect(sheet).toContain(
-      `.bl-screen-bottom-toolbar{--bl-reading-transition:${PROGRESSIVE_BOTTOM_EDGE_LENGTH}px;--bl-progressive-edge-mask:`,
+      `.bl-screen-bottom-toolbar{--bl-reading-transition:${PROGRESSIVE_BOTTOM_EDGE_LENGTH}px;--bl-edge-fade:`,
     );
     expect(PROGRESSIVE_TOP_EDGE_TAIL).toBe(0);
     // Every rule that states the top toolbar's tail states none.
@@ -47,14 +45,17 @@ describe.each([
     for (const m of rules) expect(m[2]?.trim()).toBe('0px');
   });
 
-  it('masks the blur with a smoothstep that arrives at nothing exactly on the box foot', () => {
-    const block = topBlock(
-      sheet,
-      '.bl-top-toolbar{--bl-reading-transition:0px;--bl-progressive-edge-mask:',
-    );
-    const stops = [...block.matchAll(/rgba\(0, 0, 0, ([0-9.]+)\) (max\([^)]*\)\)|100%)/g)];
+  it('fades the surface on a smoothstep that arrives at nothing exactly on the box foot', () => {
+    const block = topBlock(sheet, '.bl-top-toolbar{--bl-reading-transition:0px;--bl-edge-fade:');
+    const stops = [
+      ...block.matchAll(
+        /calc\(var\(--bl-edge-fade-alpha, 1\) \* ([0-9.]+)%\), transparent\) (max\([^)]*\)\)|100%)/g,
+      ),
+    ];
     expect(stops).toHaveLength(17);
-    const alphas = stops.map((m) => Number(m[1]));
+    const alphas = stops.map((m) => Number(m[1]) / 100);
+    // The surface the edge sits on, the scope's, else the page's: no blur, no mask.
+    expect(block).toContain('var(--bloom-surface,var(--background))');
     expect(alphas[0]).toBe(1);
     expect(alphas[16]).toBe(0);
     expect(alphas[8]).toBeCloseTo(0.5, 3);
@@ -80,16 +81,15 @@ describe.each([
   });
 });
 
-it('keeps the blur and the box on the toolbar: its ::before covers the toolbar and nothing past it', () => {
+it('keeps the edge and the box on the toolbar: its ::before covers the toolbar and nothing past it, a gradient and no blur', () => {
   const css = flat(nodes);
   // The ::before is `inset: 0 0 calc(-1 * var(--bl-reading-transition))`: a top toolbar's variable is 0px, so its tail is 0.
   expect(css).toContain('inset: 0 0 calc(-1 * var(--bl-reading-transition));');
   // The toolbar's box starts at the screen's top and holds the safe-area inset it owes (`top-edge-inset.test.ts`).
   expect(css).toContain('.bl-top-toolbar { padding-top: var(--bl-top-inset, 0px); }');
-  // A reduced-transparency preference still draws neither the blur nor the fade.
-  expect(css).toMatch(
-    /prefers-reduced-transparency: reduce\) \{ \.bl-top-toolbar:not\(\[data-scroll-edge="none"\]\)::before/,
-  );
+  // The layer is the surface's gradient: nothing of it reads the backdrop or masks a blur (a reduced-transparency preference keeps it, an opaque fade).
+  expect(css).toContain('background-image: var(--bl-edge-fade);');
+  expect(css).not.toContain('--bl-progressive-edge');
 });
 
 it('the top edge is its own smoothstep and the shared (bottom) stops are not touched', () => {

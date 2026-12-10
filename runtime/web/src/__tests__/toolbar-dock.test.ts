@@ -354,10 +354,14 @@ describe('the host says where the scroller starts, the screen does the rest', ()
 
   it("the bottom toolbar's edge layer carries the surface in every host, so what runs under it fades into the bar", () => {
     const sheet = flat(nodes);
-    expect(sheet).toContain(
-      '.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"]:not([data-bottom-toolbar-scroll-edge="none"], [data-bottom-toolbar-scroll-edge="softToolbar"]) > .bl-screen-bottom-toolbar::before { background-color: var(--bloom-surface, var(--background)); }',
+    // Every overlay bottom toolbar's edge layer is the surface's gradient (`--bl-edge-fade`, the scope's surface, else the page's background).
+    expect(sheet).toMatch(
+      /\.bl-bottom-toolbar-screen\[data-bottom-toolbar-placement="overlay"\]:not\(\[data-bottom-toolbar-scroll-edge="none"\]\) > \.bl-screen-bottom-toolbar::before \{[^}]*background-image: var\(--bl-edge-fade\);/,
     );
-    // A top edge is not tinted (a profile's header floats over its banner).
+    expect(STYLESHEET).toContain(
+      '.bl-screen-bottom-toolbar{--bl-reading-transition:72px;--bl-edge-fade:linear-gradient(to top, color-mix(in srgb, var(--bloom-surface,var(--background))',
+    );
+    // A top edge has no fill of its own (a profile's header floats over its banner: its `auto` edge is 0 at rest, `top-edge-scroll.test.ts`).
     expect(sheet).not.toMatch(/\.bl-top-toolbar[^{]*::before \{[^}]*background-color/);
   });
 
