@@ -1,3 +1,5 @@
+// The lens's shaders. The material's lens, dispersion and rim adapt Kyant's Backdrop (AndroidLiquidGlass,
+// https://github.com/Kyant0/AndroidLiquidGlass, Copyright 2025 Kyant, Apache License 2.0; see NOTICE).
 package so.oxy.bloom.glassmenu.render
 
 private const val SdfFunctions = """
