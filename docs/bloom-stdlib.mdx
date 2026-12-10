@@ -1359,7 +1359,8 @@ How firm an `impact` is.
 
 The vibration motor's short effects.
 
-- `static var isEnabled: Bool`: The app's switch for every call here (its own vibration preference): false makes each a no-op.
+- `static var isEnabled: Bool`: The app's switch for every call here (its own vibration preference): false makes each a no-op. Set it with `setEnabled`.
+- `static func setEnabled(_ on: Bool)`: Turns every call here on or off (the app's vibration preference, read at launch and when the person changes it).
 - `static func selection()`: The lightest tick, for a selection changing or a snap.
 - `static func impact(_ style: HapticImpact = .light)`: A knock, for something landing (`.light`), crossing a line it acts on (`.medium`) or a heavy action (`.heavy`).
 - `case .light:`

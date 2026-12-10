@@ -24,8 +24,11 @@ public enum HapticImpact {
 
 /// The vibration motor's short effects.
 public struct Haptics {
-  /// The app's switch for every call here (its own vibration preference): false makes each a no-op.
+  /// The app's switch for every call here (its own vibration preference): false makes each a no-op. Set it with `setEnabled`.
   public static var isEnabled: Bool = true
+
+  /// Turns every call here on or off (the app's vibration preference, read at launch and when the person changes it).
+  public static func setEnabled(_ on: Bool) { Haptics.isEnabled = on }
 
   /// The lightest tick, for a selection changing or a snap.
   public static func selection() {
