@@ -26,6 +26,9 @@ import {
 import { navigationPush, navigationRoot } from '../navigator';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+/** The screen in front: the screens it covers stay in the stack, hidden (`navigator.ts`), and come first in the document. */
+const frontToolbarScreen = () =>
+  document.querySelector('.bl-navigation-screen:not([hidden]) .bl-top-toolbar-screen');
 /** The app has a press once the control's mark of it is painted (`choice.ts`): a frame, or the wait a page without frames gets. */
 const painted = () => new Promise<void>((resolve) => setTimeout(resolve, 120));
 const tabs = [
@@ -165,15 +168,11 @@ describe('a pushed screen', () => {
     navigationPush('detail');
     await settle();
     await Promise.resolve();
-    expect(document.querySelector('.bl-top-toolbar-screen')?.getAttribute('data-toolbar')).toBe(
-      'content',
-    );
+    expect(frontToolbarScreen()?.getAttribute('data-toolbar')).toBe('content');
     navigationPush('bare');
     await settle();
     await Promise.resolve();
-    expect(document.querySelector('.bl-top-toolbar-screen')?.getAttribute('data-toolbar')).toBe(
-      'back',
-    );
+    expect(frontToolbarScreen()?.getAttribute('data-toolbar')).toBe('back');
     dispose();
   });
 

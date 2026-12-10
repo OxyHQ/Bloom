@@ -39,10 +39,31 @@ function breaks(from: Element): string[] {
   return out;
 }
 
+/**
+ * The stylesheet less its `@scope` blocks (`.when(.dark)`'s, `theme.ts`): jsdom's CSS parser reads no `@scope` and drops the whole sheet over one,
+ * so nothing of it would apply. None of them touches what this test reads.
+ */
+function withoutScopes(css: string): string {
+  let out = '';
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < css.length; i++) {
+    if (css[i] === '{') depth++;
+    else if (css[i] === '}' && --depth === 0) {
+      const block = css.slice(start, i + 1);
+      if (!block.includes('@scope')) out += block;
+      start = i + 1;
+    }
+  }
+  return out;
+}
+
 beforeAll(() => {
   const style = document.createElement('style');
-  style.textContent = STYLESHEET;
+  style.textContent = withoutScopes(STYLESHEET);
   document.head.appendChild(style);
+  // The sheet applied: a box the navigation adds is `display: contents` only through it.
+  expect(style.sheet?.cssRules.length).toBeGreaterThan(0);
 });
 
 beforeEach(() => {
