@@ -3740,21 +3740,9 @@ html.bl-root-chat > body {
 }
 .bl-md-copy {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  inline-size: 24px;
-  block-size: 24px;
-  border-radius: 6px;
-  color: var(--muted-foreground);
-}
-.bl-md-copy:hover,
-.bl-md-copy:focus-visible {
-  color: var(--foreground);
 }
 .bl-md-copy[data-copied] {
-  color: var(--success-text, var(--foreground));
+  --bl-btn-fg: var(--success-text, var(--foreground));
 }
 /* A code block or a table scrolls inside its own box and takes no part in its container's width (`contain: inline-size`: its width is the room
    it is given, never the length of its longest line), so a 200-character line cannot push a reply out of the column or the screen. A block that
@@ -5732,16 +5720,6 @@ html.bl-root-chat > body {
   position: absolute;
   inset-block-start: 5px;
   inset-inline-end: 5px;
-  display: grid;
-  place-items: center;
-  width: 25px;
-  height: 25px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: rgb(0 0 0 / 62%);
-  color: #fff;
-  cursor: pointer;
 }
 /*end*/
 /*needs:bl-composer-suggestions*/
@@ -8528,33 +8506,6 @@ button.bl-heatmap-cell:focus-visible {
   line-height: 20px;
   white-space: nowrap;
 }
-/* `MonthNavButton`: a 16 pill with 8 of reach, the chevron in the secondary text, the tertiary while disabled. */
-.bl-date-picker-nav {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: content-box;
-  width: 16px;
-  height: 16px;
-  padding: 8px;
-  margin: -8px;
-  border: 0;
-  background: transparent;
-  color: var(--muted-foreground);
-  cursor: pointer;
-}
-.bl-date-picker-nav > svg {
-  border-radius: 9999px;
-}
-@media (hover: hover) {
-  .bl-date-picker-nav:not(:disabled):hover > svg {
-    background: var(--popover);
-  }
-}
-.bl-date-picker-nav:disabled {
-  color: var(--faint-foreground);
-  cursor: default;
-}
 .bl-date-picker-grid {
   display: flex;
   flex-direction: column;
@@ -8605,8 +8556,7 @@ button.bl-heatmap-cell:focus-visible {
   color: var(--faint-foreground);
   cursor: default;
 }
-.bl-date-picker-day:focus-visible,
-.bl-date-picker-nav:focus-visible {
+.bl-date-picker-day:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 0;
 }

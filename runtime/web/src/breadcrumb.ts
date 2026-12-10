@@ -20,7 +20,8 @@ import { GLYPHS } from './icons.generated';
 import { RiMoreLine } from './glyphs.generated';
 import { type Listbox, openListbox } from './listbox';
 import { type MenuPanel, menuPanel } from './menu';
-import { type BloomElement, Icon, own } from './nodes';
+import { m$iconOnly, m$size, m$style } from './modifiers';
+import { type BloomElement, Button, Icon, own } from './nodes';
 import { $v, callback, onCleanup, untrack, type Value } from './reactive';
 
 /** A hover menu's waits (the kit's `HOVER_CARD_OPEN_DELAY` and `HOVER_CARD_CLOSE_DELAY`) and its width. */
@@ -318,12 +319,12 @@ export function Breadcrumb(...items: Child[]): BloomElement {
   // The `…` of a collapsed trail: always the list's first child, unseen until something folds into it.
   const overflow = el('li', 'bl-breadcrumb-overflow');
   overflow.hidden = true;
-  const more = el('button', 'bl-breadcrumb-more');
-  more.type = 'button';
+  // Bloom's Button (ADR 0015): icon-only, plain, compact.
+  const more = m$iconOnly(m$size(m$style(Button(Icon(RiMoreLine)), 'plain'), 'compact'));
+  more.classList.add('bl-breadcrumb-more');
   more.setAttribute('aria-haspopup', 'listbox');
   more.setAttribute('aria-expanded', 'false');
   more.setAttribute('aria-label', 'Show more');
-  more.appendChild(Icon(RiMoreLine));
   overflow.appendChild(more);
   list.appendChild(overflow);
   insert(list, items);

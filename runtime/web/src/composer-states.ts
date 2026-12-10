@@ -6,7 +6,7 @@
 import { el } from './core';
 import { RiArrowUpLine, RiCloseLine, RiFileTextLine } from './glyphs.generated';
 import { Button, Icon, type BloomElement } from './nodes';
-import { m$label, m$onPress, m$shape, m$size, m$style } from './modifiers';
+import { m$iconOnly, m$label, m$onPress, m$shape, m$size, m$style } from './modifiers';
 
 /** A file waiting to be sent: its name, its kind and, for an image, its picture (a `blob:` URL from the web's own file input, or any image address). */
 export interface ComposerTile {
@@ -52,10 +52,15 @@ export function ComposerTiles(
       holder.appendChild(name);
     }
     if (onRemove) {
-      const remove = el('button', 'bl-composer-tile-remove');
-      remove.type = 'button';
+      // Bloom's Button (ADR 0015): a compact glass circle over the tile.
+      const remove = m$iconOnly(
+        m$shape(
+          m$size(m$style(Button(m$size(Icon(RiCloseLine), 'xs')), 'glass'), 'compact'),
+          'circle',
+        ),
+      );
+      remove.classList.add('bl-composer-tile-remove');
       remove.setAttribute('aria-label', `${removeLabel} ${tile.name}`);
-      remove.appendChild(m$size(Icon(RiCloseLine), 'xs'));
       remove.addEventListener('click', () => void onRemove(tile.id));
       holder.appendChild(remove);
     }

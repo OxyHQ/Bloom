@@ -18,7 +18,8 @@ import {
   parseMarkdown,
 } from './markdown-parser.generated.js';
 import type { BloomElement } from './nodes';
-import { Icon } from './nodes';
+import { m$iconOnly, m$size, m$style } from './modifiers';
+import { Button, Icon } from './nodes';
 import { $v, type Value, callback } from './reactive';
 import { COMMON_WORDS } from './text-field.generated';
 
@@ -29,10 +30,10 @@ const COPIED_MS = 1500;
 
 /** A code block's copy button: the block's code to the clipboard, then the check for a moment. */
 function copyButton(code: string): HTMLElement {
-  const button = el('button', 'bl-md-copy');
-  button.setAttribute('type', 'button');
+  // Bloom's Button (ADR 0015): icon-only, plain, compact.
+  const button = m$iconOnly(m$size(m$style(Button(Icon(RiFileCopyLine)), 'plain'), 'compact'));
+  button.classList.add('bl-md-copy');
   button.setAttribute('aria-label', COMMON_WORDS.copy);
-  button.appendChild(Icon(RiFileCopyLine));
   let timer: ReturnType<typeof setTimeout> | undefined;
   button.addEventListener('click', () => {
     void navigator.clipboard?.writeText(code).then(() => {

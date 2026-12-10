@@ -16,6 +16,7 @@ import { glass } from './glass';
 import { bind, doc, el } from './core';
 import { type Floating, openFloating } from './floating';
 import { RiCalendarLine } from './glyphs.generated';
+import { m$iconOnly, m$shape, m$size, m$style } from './modifiers';
 import { Button, Icon, type BloomElement, own } from './nodes';
 import { $v, type Value } from './reactive';
 
@@ -384,15 +385,19 @@ export function DatePicker(selection: DateBinding): BloomElement {
     panel.setAttribute('aria-label', messages[5]);
     const card = el('div', 'bl-date-picker-month');
     const header = el('div', 'bl-date-picker-header');
-    const previous = el('button', 'bl-date-picker-nav') as HTMLButtonElement;
-    const next = el('button', 'bl-date-picker-nav') as HTMLButtonElement;
-    previous.type = 'button';
-    next.type = 'button';
+    const rtl = globalThis.getComputedStyle?.(trigger).direction === 'rtl';
+    // Bloom's Buttons (ADR 0015): icon-only, plain, compact, round.
+    const nav = (path: string) => {
+      const b = m$iconOnly(
+        m$shape(m$size(m$style(Button(chevron(path)), 'plain'), 'compact'), 'circle'),
+      );
+      b.classList.add('bl-date-picker-nav');
+      return b as HTMLButtonElement;
+    };
+    const previous = nav(rtl ? CHEVRON_RIGHT : CHEVRON_LEFT);
+    const next = nav(rtl ? CHEVRON_LEFT : CHEVRON_RIGHT);
     previous.setAttribute('aria-label', labels.previousMonth ?? messages[2]);
     next.setAttribute('aria-label', labels.nextMonth ?? messages[3]);
-    const rtl = globalThis.getComputedStyle?.(trigger).direction === 'rtl';
-    previous.appendChild(chevron(rtl ? CHEVRON_RIGHT : CHEVRON_LEFT));
-    next.appendChild(chevron(rtl ? CHEVRON_LEFT : CHEVRON_RIGHT));
     const title = el('div', 'bl-date-picker-title');
     title.setAttribute('role', 'heading');
     title.setAttribute('aria-level', '2');

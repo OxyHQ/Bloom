@@ -126,8 +126,7 @@
 .bl-breadcrumb-action:hover:not([aria-disabled="true"]) {
   background: var(--bl-b-plain-neutral-h, var(--muted));
 }
-.bl-breadcrumb-action:focus-visible,
-.bl-breadcrumb-more:focus-visible {
+.bl-breadcrumb-action:focus-visible {
   box-shadow: 0 0 0 2px var(--primary);
 }
 .bl-breadcrumb-action[aria-disabled="true"] {
@@ -158,24 +157,7 @@
 .bl-breadcrumb-icon > .bl-icon {
   --bl-icon: var(--bl-bc-icon);
 }
-/* The `…` of a collapsed trail: a square plain button the item's height. */
-.bl-breadcrumb-more {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--bl-bc-h);
-  height: var(--bl-bc-h);
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--bl-b-plain-neutral-fg, var(--foreground));
-  cursor: pointer;
-  outline: none;
-}
-.bl-breadcrumb-more:hover {
-  background: var(--bl-b-plain-neutral-h, var(--muted));
-}
+/* The `…` of a collapsed trail: Bloom's Button (`breadcrumb.ts`), its glyph the trail's. */
 .bl-breadcrumb-more > .bl-icon {
   --bl-icon: var(--bl-bc-icon);
 }
