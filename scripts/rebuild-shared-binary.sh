@@ -1,0 +1,157 @@
+#!/usr/bin/env bash
+# The only sanctioned way to rebuild the shared dev binary and restart the owner's dev servers (Mention on 4350, Gemies on 4317).
+#
+# Agents restarted those servers with old binaries: one built from an outdated tree served an old `floating.ts`. This script, under
+# one machine-wide lock:
+#   1. brings the shared checkout (<root>/Bloom, the main checkout of this repository) up to origin/bloom with
+#      scripts/sync-shared-checkout.sh, then runs scripts/check-stale-worktree.mjs on it; either failing stops here;
+#   2. refuses to downgrade: when the binary's stamp names a commit the checkout's HEAD does not contain, it stops;
+#   3. builds from THAT checkout (`touch compiler/crates/lang/build.rs`, then
+#      `cargo build -p bloomc -p bloom_native --bins --locked --offline` into $BLOOM_SHARED_TARGET, by default
+#      <root>/.android-build/bloom-toolchain/dev-dots-target) and writes <target>/debug/bloom.stamp beside the binary
+#      (the Bloom commit, the files the tree changes, the time);
+#   4. stops every `bloom dev web` on 4350 and 4317 and starts exactly one of each with the standard command, from
+#      <root>/Mention/.worktrees/bloom-migration-next-line/packages/frontend and <root>/Gemies/packages/native, logging to
+#      $BLOOM_DEV_LOG_DIR/dev<port>.log, and waits for each to listen.
+#
+#   scripts/rebuild-shared-binary.sh                 sync, check, build, restart both servers
+#   scripts/rebuild-shared-binary.sh --no-restart    sync, check and build only
+#
+# The lock: $SHARED_BINARY_LOCK (default <root>/.android-build/shared-binary.lock, a mkdir directory holding its holder's pid);
+# a dead holder is reaped, and after $SHARED_BINARY_LOCK_WAIT minutes (default 30) the script fails saying who holds it.
+# cargo comes from PATH, else the owner's Bloom toolchain under <root>/.android-build/bloom-toolchain.
+set -euo pipefail
+while read -r var; do unset "$var"; done < <(env | sed -n 's/^\(GIT_[A-Z_]*\)=.*/\1/p')
+
+restart=true
+for arg in "$@"; do
+  case "$arg" in
+    --no-restart) restart=false ;;
+    *) echo "rebuild-shared-binary: unknown argument $arg" >&2; exit 2 ;;
+  esac
+done
+
+say() { echo "rebuild-shared-binary: $*" >&2; }
+here="$(cd "$(dirname "$0")/.." && pwd)"
+shared="$(cd "$(git -C "$here" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)"
+root="${OXYHQ_ROOT:-$(dirname "$shared")}"
+toolchain="$root/.android-build/bloom-toolchain"
+target="${BLOOM_SHARED_TARGET:-$toolchain/dev-dots-target}"
+bin="$target/debug/bloom"
+stamp="$target/debug/bloom.stamp"
+if [[ -z "${BLOOM_DEV_LOG_DIR:-}" ]]; then
+  BLOOM_DEV_LOG_DIR="/Users/nate/.claude/jobs/50398467/tmp"
+  [[ -d "$BLOOM_DEV_LOG_DIR" ]] || BLOOM_DEV_LOG_DIR="$root/.android-build/dev-logs"
+fi
+servers=(
+  "4350:$root/Mention/.worktrees/bloom-migration-next-line/packages/frontend"
+  "4317:$root/Gemies/packages/native"
+)
+if ! command -v cargo >/dev/null 2>&1 && [[ -x "$toolchain/cargo/bin/cargo" ]]; then
+  export CARGO_HOME="$toolchain/cargo" RUSTUP_HOME="$toolchain/rustup" PATH="$toolchain/cargo/bin:$toolchain/node24/bin:$PATH"
+fi
+command -v cargo >/dev/null 2>&1 || { say "cargo is not on PATH"; exit 1; }
+
+# The lock (the same protocol as the Android checks' .android-build/android-check.lock): a directory made with mkdir, holding the
+# pid and start time of its holder and what it does; a holder no longer running is reaped under <lock>.reap.
+started_of() { ps -o lstart= -p "$1" 2>/dev/null || true; }
+lock_stale() {
+  local pid
+  pid="$(cat "$1/pid" 2>/dev/null || true)"
+  if [[ -z "$pid" ]]; then
+    [[ -n "$(find "$1" -maxdepth 0 -mmin +30 2>/dev/null)" ]]
+  else
+    [[ "$(started_of "$pid")" != "$(cat "$1/started" 2>/dev/null || true)" ]]
+  fi
+}
+lock="${SHARED_BINARY_LOCK:-$root/.android-build/shared-binary.lock}"
+wait_min="${SHARED_BINARY_LOCK_WAIT:-30}"
+start=$SECONDS
+next=0
+mkdir -p "$(dirname "$lock")"
+until mkdir "$lock" 2>/dev/null; do
+  if lock_stale "$lock"; then
+    [[ -z "$(find "$lock.reap" -maxdepth 0 -mmin +1 2>/dev/null)" ]] || rmdir "$lock.reap" 2>/dev/null || true
+    if mkdir "$lock.reap" 2>/dev/null; then
+      if lock_stale "$lock"; then
+        say "reaping $lock, left by pid $(cat "$lock/pid" 2>/dev/null || echo '?')"
+        rm -rf "$lock"
+      fi
+      rmdir "$lock.reap" 2>/dev/null || true
+    fi
+    continue
+  fi
+  holder="pid $(cat "$lock/pid" 2>/dev/null || echo '?') ($(cat "$lock/what" 2>/dev/null || echo '?'))"
+  if (( SECONDS - start >= wait_min * 60 )); then
+    say "FAILED: $lock is still held after ${wait_min} min by $holder; nothing was rebuilt. Run it again when it is free."
+    exit 1
+  fi
+  if (( SECONDS >= next )); then
+    say "waiting for $lock: $holder holds it; $((SECONDS - start)) s so far, up to ${wait_min} min."
+    next=$((SECONDS + 60))
+  fi
+  sleep 2
+done
+echo $$ >"$lock/pid"
+started_of $$ >"$lock/started"
+echo "rebuild-shared-binary from $here" >"$lock/what"
+trap '[[ "$(cat "$lock/pid" 2>/dev/null || true)" != "$$" ]] || rm -rf "$lock"' EXIT
+
+# 1. The shared checkout up to origin/bloom, and nothing stale in it.
+cd "$shared"
+say "syncing $shared…"
+bash scripts/sync-shared-checkout.sh
+runner="$(command -v bun || command -v node)"
+"$runner" scripts/check-stale-worktree.mjs --upstream origin/bloom .
+head="$(git rev-parse HEAD)"
+
+# 2. Never a binary older than the one there.
+if [[ -f "$stamp" ]]; then
+  built="$(sed -n 's/^commit //p' "$stamp")"
+  if [[ -n "$built" && "$built" != "$head" ]] && ! git merge-base --is-ancestor "$built" "$head" 2>/dev/null; then
+    say "FAILED: the binary in $target was built from Bloom ${built:0:9}, which $shared at ${head:0:9} does not contain; rebuilding would downgrade it. Bring the checkout up to that commit first."
+    exit 1
+  fi
+fi
+
+# 3. The build, from this checkout.
+say "building Bloom ${head:0:9} from $shared into $target…"
+touch compiler/crates/lang/build.rs
+CARGO_TARGET_DIR="$target" cargo build -p bloomc -p bloom_native --bins --locked --offline
+{
+  echo "commit $head"
+  echo "subject $(git log -1 --format=%s HEAD | cut -c1-120)"
+  echo "changed $(git status --porcelain | wc -l | tr -d ' ') files in the working tree"
+  echo "built $(date '+%Y-%m-%dT%H:%M:%S%z')"
+} >"$stamp"
+say "built: $(tr '\n' ';' <"$stamp")"
+
+# 4. Exactly one dev server per port, on this binary.
+$restart || exit 0
+mkdir -p "$BLOOM_DEV_LOG_DIR"
+for server in "${servers[@]}"; do
+  port="${server%%:*}"
+  dir="${server#*:}"
+  [[ -d "$dir" ]] || { say "no $dir; the server on $port is not started."; continue; }
+  # The `bloom dev web --port <port>` processes themselves (not the shells that started them), and whatever listens there.
+  pids="$( {
+    ps -axo pid=,args= | awk -v p="$port" '($2 ~ /(^|\/)bloom$/) && $3 == "dev" && $4 == "web" && $0 ~ ("--port " p "( |$)") { print $1 }'
+    lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null || true
+  } | sort -u)"
+  if [[ -n "$pids" ]]; then
+    say "stopping what serves $port (pid $(echo $pids))…"
+    kill $pids 2>/dev/null || true
+    for _ in $(seq 1 20); do lsof -nP -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1 || break; sleep 0.5; done
+    lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null | xargs kill -9 2>/dev/null || true
+  fi
+  log="$BLOOM_DEV_LOG_DIR/dev$port.log"
+  echo "=== $(date '+%Y-%m-%dT%H:%M:%S%z') rebuild-shared-binary: Bloom ${head:0:9}" >>"$log"
+  (cd "$dir" && nohup "$bin" dev web --port "$port" >>"$log" 2>&1 </dev/null &)
+  for _ in $(seq 1 240); do lsof -nP -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1 && break; sleep 0.5; done
+  if lsof -nP -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1; then
+    say "serving $dir on $port (log $log)."
+  else
+    say "FAILED: nothing listens on $port after 120 s; see $log."
+    exit 1
+  fi
+done
