@@ -27,6 +27,7 @@ import {
 import { keyboardShortcut } from './shortcuts';
 import { drawConcentric, recordCorners, recordEdges } from './concentric';
 import { boundedHost, childrenChanged, styleChanged } from './marks';
+import { refusedLink } from './open-url';
 
 type Css = Partial<Record<string, string>>;
 
@@ -1317,7 +1318,7 @@ export function m$link(node: Node, href: Value<string | null | undefined>): Bloo
         if (focus.role && e.getAttribute('role') === 'button') e.removeAttribute('role');
       }
     }
-    if (address == null) {
+    if (address == null || refusedLink(address)) {
       a.removeAttribute('href');
       a.removeAttribute('target');
       a.removeAttribute('rel');

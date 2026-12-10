@@ -22,6 +22,7 @@ import { m$iconOnly, m$size, m$style } from './modifiers';
 import { Button, Icon } from './nodes';
 import { $v, type Value, callback } from './reactive';
 import { COMMON_WORDS } from './text-field.generated';
+import { refusedLink } from './open-url';
 
 const BULLETS = ['•', '◦', '▪'];
 
@@ -71,7 +72,8 @@ function inlines(
         break;
       case 'link': {
         const a = el('a', 'bl-md-link');
-        a.href = node.url ?? '';
+        // A refused scheme (`javascript:`, `data:`, …: `refusedLink`) leaves the words with no address.
+        if (!refusedLink(node.url)) a.href = node.url ?? '';
         if (open) {
           a.addEventListener('click', (event) => {
             event.preventDefault();
