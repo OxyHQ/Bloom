@@ -1652,6 +1652,28 @@ export function m$underlay(node: Node, view: Child): BloomElement {
 }
 
 /**
+ * `.overlay(view, alignment)`: a view over this one, as SwiftUI's: the size of this one, the view placed in it at `alignment` (centred by
+ * default: `top`, `bottom`, `leading`, `trailing` and the four corners). The node and the layer share one grid cell, the layer last, so it is
+ * over the node by order; the layer takes no press of its own, only the view's content does, so what is under it stays pressable.
+ */
+export function m$overlay(
+  node: Node,
+  view: Child,
+  alignment: Value<string> = 'center',
+): BloomElement {
+  const e = element(node);
+  const outer: BloomElement = el('div', 'bl-overlaid');
+  const layer = el('div', 'bl-overlay');
+  insert(layer, view);
+  bind(alignment, (a) => {
+    layer.dataset.align = a || 'center';
+  });
+  outer.append(e, layer);
+  outer.$control = e;
+  return outer;
+}
+
+/**
  * `.safeAreaPadding(.bottom)`: the edge keeps clear of the device's safe area (a notch, a gesture bar): its padding grows by the
  * page's `env(safe-area-inset-*)`, which is 0 where the page has none.
  */

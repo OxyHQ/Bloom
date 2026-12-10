@@ -4098,6 +4098,50 @@ html.bl-root-chat > body {
   background-color: var(--bloom-surface, var(--background));
 }
 /*end*/
+/* `.overlay(view, alignment)`: a view over this one (SwiftUI's overlay). The node and the layer share one grid cell, the layer last, so it is over
+   the node by order and as big as it; the view sits in the layer at its alignment, and only the view takes presses. The node keeps its own size:
+   the cell is the node's. */
+.bl-overlaid {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  flex: 0 0 auto;
+  min-height: 0;
+  min-width: 0;
+  box-sizing: border-box;
+}
+/* A node that takes its parent's free room (`.grow()`) keeps taking it with its overlay. */
+.bl-overlaid:has(> [data-grows]:first-child) {
+  flex: 1 1 auto;
+}
+.bl-overlaid > * {
+  grid-area: 1 / 1;
+  min-height: 0;
+  min-width: 0;
+}
+.bl-overlay {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.bl-overlay > * {
+  pointer-events: auto;
+}
+.bl-overlay[data-align^="top"] {
+  justify-content: flex-start;
+}
+.bl-overlay[data-align^="bottom"] {
+  justify-content: flex-end;
+}
+.bl-overlay:is([data-align="leading"], [data-align$="-leading"]) {
+  align-items: flex-start;
+}
+.bl-overlay:is([data-align="trailing"], [data-align$="-trailing"]) {
+  align-items: flex-end;
+}
 /* `.underlay(view)`: a view behind a page that does not scroll with it. The view and the page share one grid cell, the view first, so the page is
    over it by order; the view is as tall as the window and sticks to the foot of whatever scrolls the page (the window, a sheet's body, a bounded
    pane): Alia's ambient field sits on the bottom edge of what is in sight, under the composer and the bottom bar, from the first scroll to the last,

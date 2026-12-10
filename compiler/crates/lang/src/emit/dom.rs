@@ -683,6 +683,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "keyboardNavigation",
     "scrollPosition",
     "underlay",
+    // A view over this one (`m$overlay`, SwiftUI's overlay).
+    "overlay",
     // The environment (`$provide`, around the chain).
     "environment",
     "buttonStyle",
