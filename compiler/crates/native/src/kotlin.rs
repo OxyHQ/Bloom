@@ -9290,6 +9290,9 @@ impl<'a> Emitter<'a> {
         if name == "scrollLinked" {
             return self.scroll_linked(call);
         }
+        if name == "cutout" {
+            return self.cutout(call);
+        }
         // `.aspectRatio(1)`: the runtime's ratio is a `Double`; a whole number is one too.
         if name == "aspectRatio"
             && let [a] = call.args.as_slice()
@@ -9755,6 +9758,26 @@ impl<'a> Emitter<'a> {
             args.push(format!("{label} = {value}"));
         }
         format!(".bloomScrollLinked({})", args.join(", "))
+    }
+
+    /// `.cutout(diameter: 90, x: 61, y: 170, over: 0...120, scale: 0.45, dy: 16)`: the runtime's `bloomCutout`, which
+    /// clears the circle in the view's own offscreen layer, following the enclosing vertical scroll's offset with `over`. The
+    /// numbers are Doubles; `over` is a `ClosedRange` of the offset in points, as `.scrollLinked`'s.
+    fn cutout(&mut self, call: &Call) -> String {
+        let mut args = Vec::new();
+        for a in &call.args {
+            let Some(label) = a.label.as_ref().map(|l| l.name.as_str()) else { continue };
+            let value = match label {
+                "over" => self.expr(&a.value),
+                "diameter" | "x" | "y" | "scale" | "dx" | "dy" => format!("({}).toDouble()", self.expr(&a.value)),
+                other => {
+                    self.unsupported(a.value.span, format!("`.cutout`'s `{other}:`"));
+                    continue;
+                }
+            };
+            args.push(format!("{label} = {value}"));
+        }
+        format!(".bloomCutout({})", args.join(", "))
     }
 
     /// An argument that may be a token (`.lg`): the runtime's token constant, by where it is.

@@ -1,5 +1,6 @@
 //! BloomUI's `CoverHeader` on the Kotlin backend, from its one source: the band and the content column are two layers of one
-//! `ZStack` from its top, the column padded down to where the band's 45 of overlap begins (125 of the band's 170).
+//! `ZStack` from its top, the column padded down to where the band's 45 of overlap begins (125 of the band's 170), and the
+//! avatar's gap cut out of the band (`bloomCutout`).
 
 #[test]
 fn the_cover_header_emits_for_android() {
@@ -23,7 +24,11 @@ fn the_cover_header_emits_for_android() {
     assert!(text.contains("val COVER_HEADER_OVERLAP: Double = 45.0"), "{text}");
     assert!(text.contains("return height - minOf(maxOf(overlap, 0.0), height)"), "{text}");
     assert!(text.contains("ZStack(alignment = Align.topLeading"), "{text}");
-    assert!(text.contains(".bloomPadding(Edge.top, coverHeaderInset(height, overlap))"), "{text}");
+    assert!(text.contains("val inset = coverHeaderInset(height, overlap)"), "{text}");
+    assert!(text.contains(".bloomPadding(Edge.top, inset)"), "{text}");
+    // The avatar's gap is cut out of the band, never painted: `bloomCutout` round the band, at the declared place.
+    assert!(text.contains(".bloomCutout(diameter = "), "{text}");
+    assert!(text.contains("dy = "), "{text}");
     assert!(text.contains("ZStack(alignment = Align.bottomTrailing"), "{text}");
     assert!(text.contains("Image(image, contentFit = ContentFit.cover"), "{text}");
     assert!(text.contains(".bloomBackground(Colors.popover)"), "{text}");

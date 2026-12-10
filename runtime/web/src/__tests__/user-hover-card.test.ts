@@ -191,13 +191,13 @@ test('the verified tick follows the name', () => {
   );
 });
 
-test('a cover is the banner across the top, the avatar over its foot in a ring and the action under it; an empty one is the popover fill', () => {
+test('a cover is the banner across the top, the avatar over its foot cut out of it with a gap and the action under it; an empty one is the popover fill', () => {
   const action = Button(Text('Follow'));
   const card = UserHoverCard('Ada', { ...full, cover: 'https://example.test/banner.png', action });
   expect(card.classList.contains('bl-user-card-covered')).toBe(true);
   const head = q(card, '.bl-user-card-head')!;
   expect(Array.from(head.children).map((c) => c.className)).toEqual([
-    'bl-user-card-cover',
+    'bl-user-card-cover bl-cutout',
     'bl-user-card-avatar',
     'bl-user-card-action',
   ]);
@@ -214,4 +214,11 @@ test('a cover is the banner across the top, the avatar over its foot in a ring a
   // The band runs to the card's edges (the gutters are the head's grid columns) and its bottom padding is the sides'.
   expect(cardCss()).toMatch(/\.bl-user-card-covered \{\s*padding: 0 0 16px;/);
   expect(cardCss()).toMatch(/grid-template-columns: 16px auto minmax\(0, 1fr\) auto 16px;/);
+  // The gap round the avatar is the band's cutout (70 across, centred 16 + 35 in, on the band's 88 foot): room round the
+  // avatar, never a ring painted in the card's fill.
+  expect(cardCss()).toMatch(
+    /\.bl-user-card-cover \{[^}]*--bl-cut-d: 70px;[^}]*--bl-cut-x: 51px;[^}]*--bl-cut-y: 88px;/,
+  );
+  expect(cardCss()).toMatch(/\.bl-user-card-covered \.bl-user-card-avatar \{[^}]*padding: 3px;/);
+  expect(cardCss()).not.toMatch(/\.bl-user-card-covered \.bl-user-card-avatar \{[^}]*background/);
 });

@@ -6,6 +6,11 @@
 // top: the band at its own height, and the content column starting where the band's overlap begins (the kit's own top
 // padding of the column), so the header is as tall as the taller of the two: no offset, margin, layer order or absolute box. The actions (a "Change cover", a "Remove") sit at the band's bottom-trailing corner, 12 in, 4 apart, over the photo.
 // A photo fills the band and is cropped to it, centred.
+//
+// The avatar's gap is cut out of the band (`cutout`, `.cutout`): its box, gap included, cleared from the band at the place the
+// content's flow puts it (`leading` in, its top where the content starts), so what is under the header shows through the gap,
+// never a ring painted in a fill. The place is declared, not measured; a collapse the avatar does as the page scrolls (its
+// `.scrollLinked`) is declared too, and the hole follows it.
 
 /// The cover band's height: 170.
 public let COVER_HEADER_HEIGHT: Double = 170.0
@@ -16,6 +21,23 @@ public let COVER_HEADER_OVERLAP: Double = 45.0
 /// Where the content starts below the header's top: the band less the overlap, the overlap clamped to `0…height`.
 public func coverHeaderInset(height: Double, overlap: Double) -> Double {
   height - min(max(overlap, 0.0), height)
+}
+
+/// The avatar a `CoverHeader`'s band is cut round: its box across, gap included, and where the content's first row puts it.
+///
+///     CoverHeader(image: user.coverURL, cutout: CoverCutout(diameter: 90.0, leading: 16.0)) { … }
+public struct CoverCutout: Equatable {
+  /// The avatar's box across, its gap included (a 90 box: an 82 picture in a 4 gap).
+  public let diameter: Double
+  /// How far the box starts from the band's leading edge (the content's own leading padding).
+  public var leading: Double = 0.0
+  /// The scroll over which the avatar collapses (its `.scrollLinked(over: 0...collapse, scale:, y:)` about its centre); 0: it
+  /// does not, and the hole stays.
+  public var collapse: Double = 0.0
+  /// The avatar's size at the end of its collapse, a fraction of its own.
+  public var scale: Double = 1.0
+  /// How much lower the avatar ends its collapse.
+  public var drop: Double = 0.0
 }
 
 /// A profile's header: `content` over the lower edge of a cover band.
@@ -35,16 +57,33 @@ public struct CoverHeader: View {
   public var height: Double = COVER_HEADER_HEIGHT
   /// How far the content rises into the band (clamped to `0…height`).
   public var overlap: Double = COVER_HEADER_OVERLAP
+  /// The avatar at the start of the content's first row, cut out of the band with its gap; `none` cuts nothing.
+  public var cutout: CoverCutout? = none
   /// The content: the avatar row first, then whatever follows it.
   public let content: View
 
   public var body: some View {
     // Two layers in one stack, both from its top: the band at its height, and the content column, which starts where the
     // band's overlap begins. The column is the header's height (the taller layer), so what follows the header flows after it.
+    let inset = coverHeaderInset(height: height, overlap: overlap)
     ZStack {
-      CoverBand(image: image, cover: cover, actions: actions).frame(width: .full, height: height)
+      if let hole = cutout {
+        // The avatar's box, its top where the content starts and `leading` in, cleared from the band (past its foot too).
+        CoverBand(image: image, cover: cover, actions: actions)
+          .frame(width: .full, height: height)
+          .cutout(
+            diameter: hole.diameter,
+            x: hole.leading + hole.diameter / 2.0,
+            y: inset + hole.diameter / 2.0,
+            over: hole.collapse > 0.0 ? 0.0...hole.collapse : none,
+            scale: hole.scale,
+            dy: hole.drop,
+          )
+      } else {
+        CoverBand(image: image, cover: cover, actions: actions).frame(width: .full, height: height)
+      }
       VStack(alignment: .leading, spacing: .none) { content }
-        .padding(.top, coverHeaderInset(height: height, overlap: overlap))
+        .padding(.top, inset)
         .frame(width: .full)
     }
     .alignment(.topLeading)

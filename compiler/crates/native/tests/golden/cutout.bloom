@@ -1,0 +1,28 @@
+// Real gaps round avatars: a ring's middle cut out of its gradient, and a banner with the avatar's box cut out of it at a
+// declared place, following the avatar's collapse as the page scrolls; written or computed, the scroll link optional.
+
+let RING = 82.0
+let BAND = 170.0
+let CARD_BAND = 88.0
+
+public struct Cutouts: View {
+  var leading: Double = 16.0
+  var collapse: Double = 0.0
+
+  public var body: some View {
+    VStack {
+      LinearGradient(colors: [.primary, .secondary], startPoint: .bottomLeading, endPoint: .topTrailing)
+        .frame(width: RING, height: RING)
+        .corner(.full)
+        .cutout(diameter: 77)
+      ZStack {}
+        .frame(width: .full, height: BAND)
+        .background(.popover)
+        .clipped()
+        .cutout(diameter: 90, x: leading + 45.0, y: 170, over: 0...120, scale: 0.45, dy: 16)
+      ZStack {}
+        .frame(width: .full, height: CARD_BAND)
+        .cutout(diameter: 70.0, x: 51.0, y: 88.0, over: collapse > 0.0 ? 0.0...collapse : none, dx: 2)
+    }
+  }
+}

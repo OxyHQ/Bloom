@@ -1021,6 +1021,58 @@ fun Modifier.bloomScrollLinked(
 }
 
 /**
+ * `.cutout(diameter: 90, x: 61, y: 170, over: 0...120, scale: 0.45, dy: 16)`: a circle `diameter` across cleared out of the
+ * view, its background included, so what is behind the view shows through (a real gap round an avatar, never one painted in a
+ * fill): its centre `x`, `y` points from the view's top leading corner, the view's centre where either is null, and it may reach
+ * past the view's edges. With `over`, the circle follows a view's `.scrollLinked(over:scale:x:y:)` about its centre (the same
+ * progress `bloomScrollLinked` reads: linear, clamped, a step for an empty range), read in the draw, so a scroll redraws the
+ * view without composing it. The view draws in its own offscreen layer and the circle is drawn last with `BlendMode.Clear`.
+ */
+fun Modifier.bloomCutout(
+  diameter: Double,
+  x: Double? = null,
+  y: Double? = null,
+  over: ClosedRange<*>? = null,
+  scale: Double? = null,
+  dx: Double? = null,
+  dy: Double? = null,
+): Modifier = composed {
+  val scroll = LocalScrollOffset.current
+  val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+  this
+    .graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
+    .drawWithContent {
+      drawContent()
+      val t = if (over == null) {
+        0f
+      } else {
+        val from = (over.start as Number).toFloat()
+        val to = (over.endInclusive as Number).toFloat()
+        val px = scroll.px()
+        when {
+          px == null -> 0f
+          to <= from -> if (px / density >= from) 1f else 0f
+          else -> ((px / density - from) / (to - from)).coerceIn(0f, 1f)
+        }
+      }
+      val grown = 1f + ((scale ?: 1.0).toFloat() - 1f) * t
+      val radius = diameter.toFloat() * density / 2f * grown
+      val lead = if (x == null) size.width / 2f else x.toFloat() * density
+      val moveX = (dx ?: 0.0).toFloat() * t * density
+      val cx = if (rtl) size.width - lead - moveX else lead + moveX
+      val cy = (if (y == null) size.height / 2f else y.toFloat() * density) + (dy ?: 0.0).toFloat() * t * density
+      if (radius > 0f) {
+        drawCircle(
+          color = Color.Black,
+          radius = radius,
+          center = Offset(cx, cy),
+          blendMode = androidx.compose.ui.graphics.BlendMode.Clear,
+        )
+      }
+    }
+}
+
+/**
  * `.disabled(v)`: the view takes no input and is drawn at Bloom's disabled opacity
  * (`DISABLED_OPACITY`, 0.5); its semantics say disabled.
  */

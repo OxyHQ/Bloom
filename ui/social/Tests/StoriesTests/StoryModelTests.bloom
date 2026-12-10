@@ -216,3 +216,10 @@ test("a clip's length reads as minutes and seconds; only a clip the reader may s
   #expect(!storyHasSound(clip))
   #expect(storyPreload(StoryItem(id: "s", kind: .shared, shared: StoryShared(id: "p", image: "a.jpg"))) == "a.jpg")
 }
+
+test("a ring's gaps are cut out, not painted: the stroke is what the picture and its gap leave of the box") {
+  // 56 + 2.5 × 2 cut out of the 66 box leaves the 2.5 stroke on each side.
+  #expect((storyRingBox(56.0) - (56.0 + STORY_RING_GAP * 2.0)) / 2.0 == STORY_RING_WIDTH)
+  // The "+" badge's 16 disc and its 2 gap make its 20 box.
+  #expect(STORY_ADD_BADGE - STORY_ADD_BADGE_GAP * 2.0 == 16.0)
+}

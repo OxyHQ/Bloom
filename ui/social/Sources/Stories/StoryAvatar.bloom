@@ -2,17 +2,20 @@
 // thin grey ring once all is seen, the avatar alone with no stories. "LIVE" sits on the ring's foot while they are live, and the
 // reader's own avatar carries the blue "+" that adds a story.
 //
-// The ring is three layers of one square stack, in flow: the gradient filling the square, the page's colour as the gap, and the
-// picture inside it; each is the one before padded inward, so nothing is measured, offset or drawn over by number.
+// The ring is two layers of one square stack, in flow: the gradient filling the square with its middle cut out (`.cutout`), and
+// the picture centred in it. The gaps are real: the one between the stroke and the picture, and the one round the "+" badge, are
+// cut out of what is drawn, so whatever is behind the avatar shows through them; nothing paints the page's colour to fake one.
 
 /// The picture's diameter in the tray: 56.
 public let STORY_AVATAR = 56.0
 /// The ring's stroke: 2.5.
 public let STORY_RING_WIDTH = 2.5
-/// The gap between the ring and the picture, in the page's colour: 2.5.
+/// The gap between the ring and the picture, cut out of the ring so what is behind shows through: 2.5.
 public let STORY_RING_GAP = 2.5
-/// The "+" badge's diameter on the reader's own avatar: 20, with its 2 of page colour round it.
+/// The "+" badge's box on the reader's own avatar: 20, a 16 disc and the 2 gap round it, cut out of the ring and the picture.
 public let STORY_ADD_BADGE = 20.0
+/// The gap round the "+" badge: 2.
+public let STORY_ADD_BADGE_GAP = 2.0
 
 /// The four colours of a ring's gradient, from its bottom-leading corner to its top-trailing one.
 public struct StoryRingColors: Equatable {
@@ -49,7 +52,7 @@ public func storyInitials(_ name: String) -> String {
 }
 
 /// The square a ring of `size` takes: the picture, its gap and the stroke on both sides, and an `outer` gap round the stroke (a
-/// profile's avatar, cut out of its banner by the same ring its plain avatar has).
+/// profile's avatar keeps the gap its plain avatar has, which its banner's cutout leaves).
 public func storyRingBox(_ size: Double, outer: Double = 0.0) -> Double {
   size + (STORY_RING_GAP + STORY_RING_WIDTH + outer) * 2.0
 }
@@ -71,14 +74,12 @@ public struct StoryAvatar: View {
   public var colors: StoryRingColors = STORY_RING_WARM
   /// The gradient of something unseen shared with close friends.
   public var closeFriendsColors: StoryRingColors = STORY_RING_CLOSE_FRIENDS
-  /// A gap round the ring, in `gapFill`: a profile's avatar keeps the ring its plain avatar has over the banner, so the ring
-  /// sits inside it and nothing moves when stories come and go.
+  /// Room round the ring, inside the avatar's box and drawn in nothing: a profile's avatar keeps the box and the gap its plain
+  /// avatar has (the banner's cutout makes the gap), so the ring sits inside it and nothing moves when stories come and go.
   public var outerGap: Double = 0.0
-  /// The colour of the gaps, round the ring and inside it: the page's, unless the avatar sits on another fill.
-  public var gapFill: Color = .background
 
-  public var body: some View {
-    let box = storyRingBox(size, outer: outerGap)
+  /// The ring and the picture in the room round them.
+  func ringed() -> View {
     ZStack {
       StoryRingFace(
         name: name,
@@ -87,9 +88,20 @@ public struct StoryAvatar: View {
         size: size,
         colors: colors,
         closeFriendsColors: closeFriendsColors,
-        outerGap: outerGap,
-        gapFill: gapFill,
       )
+    }
+    .padding(.all, outerGap)
+  }
+
+  public var body: some View {
+    let box = storyRingBox(size, outer: outerGap)
+    ZStack {
+      if adds && !live {
+        // The "+" badge and its gap cut out of the ring and the picture, at the box's bottom-trailing corner where it sits.
+        ringed().cutout(diameter: STORY_ADD_BADGE, x: box - STORY_ADD_BADGE / 2.0, y: box - STORY_ADD_BADGE / 2.0)
+      } else {
+        ringed()
+      }
       if live {
         Text(String(localized: "stories.live", defaultValue: "LIVE"))
         .font("9")
@@ -103,12 +115,14 @@ public struct StoryAvatar: View {
         .corner(.xs)
       }
       if adds && !live {
-        // A row the ring's width whose last child is the badge: the badge sits at the bottom-trailing corner by flow.
-        ZStack { Icon(.add).size("14").foregroundStyle(.white) }
+        // The badge's box at the bottom-trailing corner, the disc centred in it: the room round the disc is the gap cut above.
+        ZStack {
+          ZStack { Icon(.add).size("14").foregroundStyle(.white) }
+          .frame(width: STORY_ADD_BADGE - STORY_ADD_BADGE_GAP * 2.0, height: STORY_ADD_BADGE - STORY_ADD_BADGE_GAP * 2.0)
+          .background(.info)
+          .corner(.full)
+        }
         .frame(width: STORY_ADD_BADGE, height: STORY_ADD_BADGE)
-        .background(.info)
-        .corner(.full)
-        .border(.background, .thick)
         .layerAlignment(x: 1.0, y: 1.0)
       }
     }
@@ -117,8 +131,8 @@ public struct StoryAvatar: View {
   }
 }
 
-/// The ring and the picture, from the outside in: the outer gap (none in the tray), the gradient (or the grey ring) filling what
-/// it leaves, then the inner gap, then the picture or the person's initials; each the one before padded inward.
+/// The ring and the picture: the gradient filling the square with the picture and its gap cut out of its middle (or the grey
+/// ring, a stroke), and the picture or the person's initials centred in it.
 struct StoryRingFace: View {
   let name: String
   let image: String?
@@ -126,11 +140,11 @@ struct StoryRingFace: View {
   let size: Double
   let colors: StoryRingColors
   let closeFriendsColors: StoryRingColors
-  var outerGap: Double = 0.0
-  var gapFill: Color = .background
 
   var body: some View {
     let box = storyRingBox(size)
+    // The picture and the gap round it, cut out of the gradient: the stroke is what is left.
+    let hole = size + STORY_RING_GAP * 2.0
     ZStack {
       if ring == .unseen {
         LinearGradient(
@@ -140,6 +154,7 @@ struct StoryRingFace: View {
         )
         .frame(width: box, height: box)
         .corner(.full)
+        .cutout(diameter: hole)
       } else if ring == .closeFriends {
         LinearGradient(
           colors: [
@@ -153,19 +168,14 @@ struct StoryRingFace: View {
         )
         .frame(width: box, height: box)
         .corner(.full)
+        .cutout(diameter: hole)
       } else if ring == .seen {
         ZStack {}.frame(width: box, height: box).border(.border, .thin).corner(.full)
       }
       StoryPicture(name: name, image: image, size: size)
-      .padding(.all, STORY_RING_GAP)
-      .background(gapFill)
-      .corner(.full)
     }
     .alignment(.center)
     .frame(width: box, height: box)
-    .padding(.all, outerGap)
-    .background(gapFill)
-    .corner(.full)
   }
 }
 

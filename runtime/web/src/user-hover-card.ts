@@ -12,8 +12,7 @@
 // ```
 //
 // - **What it draws**, top to bottom and 12px apart in the flow: with a `cover`, the account's banner across the top (88px, to the card's
-//   edges, clipped to its top corners; `""` is the popover fill) with the avatar overlapping its bottom edge in a 3px ring of the card's
-//   surface and the action on the right under it; a row with the 64px avatar at the start and `action` at the far end, the name
+//   edges, clipped to its top corners; `""` is the popover fill) with the avatar overlapping its bottom edge, cut out of the band with a 3px gap the card shows through and the action on the right under it; a row with the 64px avatar at the start and `action` at the far end, the name
 //   (18, bold) with the verified tick and `badge` after it, `@username` (muted) under it, the bio (a string, clamped to three lines, or the
 //   app's own view: links, mentions and tags as the app draws them), the counts in one row ("461 Following   11M Followers": the value bold,
 //   the label muted, 16 apart) and the `footer` (a "Followed by" row, say).
@@ -90,7 +89,8 @@ const drawn = (child: Child | undefined): child is Child =>
 
 /** The banner band: its picture over the popover fill, or the fill alone. */
 function band(cover: string): HTMLElement {
-  const b = el('div', 'bl-user-card-cover');
+  // The avatar is cut out of it with its gap (`.bl-cutout`, the geometry `nodes.css` declares for the card).
+  const b = el('div', 'bl-user-card-cover bl-cutout');
   if (cover) {
     const img = el('img');
     img.alt = '';

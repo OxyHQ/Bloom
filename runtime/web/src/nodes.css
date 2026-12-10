@@ -6559,6 +6559,68 @@ a.bl-button[aria-disabled="true"] {
   }
 }
 /*end*/
+/* `.cutout(diameter:x:y:over:scale:dx:dy:)`: a circle `--bl-cut-d` across cut out of the view, background included, its centre
+   at (`--bl-cut-x`, `--bl-cut-y`) from the top leading corner (the view's centre without them), so what is behind shows through:
+   a mask, with nothing measured. Its edge is one px of antialiasing. `--bl-cut-s`, `--bl-cut-dx` and `--bl-cut-dy` are what a
+   scroll link moves (registered, so an animation interpolates them); `.bl-cutout-linked` follows the nearest scroll through
+   `over` as `.bl-linked` does, so a cutout round a collapsing avatar shrinks and moves with it. Without scroll-driven animations
+   it stays as at the range's start. */
+/*needs:bl-cutout*/
+@property --bl-cut-s {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+@property --bl-cut-dx {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --bl-cut-dy {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+.bl-cutout {
+  --bl-cut-r: calc(var(--bl-cut-d, 0px) * var(--bl-cut-s) / 2);
+  --bl-cut-cy: calc(var(--bl-cut-y, 50%) + var(--bl-cut-dy));
+  --bl-cut-at: left calc(var(--bl-cut-x, 50%) + var(--bl-cut-dx)) top var(--bl-cut-cy);
+  --bl-cut-mask: radial-gradient(
+    circle at var(--bl-cut-at),
+    transparent calc(var(--bl-cut-r) - 0.5px),
+    #000 calc(var(--bl-cut-r) + 0.5px)
+  );
+  -webkit-mask-image: var(--bl-cut-mask);
+  mask-image: var(--bl-cut-mask);
+}
+.bl-cutout:dir(rtl) {
+  --bl-cut-at: right calc(var(--bl-cut-x, 50%) + var(--bl-cut-dx)) top var(--bl-cut-cy);
+}
+@supports (animation-timeline: scroll()) {
+  @keyframes bl-cutout {
+    to {
+      --bl-cut-s: var(--bl-cut-to-s, 1);
+      --bl-cut-dx: var(--bl-cut-to-dx, 0px);
+      --bl-cut-dy: var(--bl-cut-to-dy, 0px);
+    }
+  }
+  .bl-cutout-linked {
+    animation: bl-cutout linear both;
+    animation-timeline: scroll(nearest);
+    animation-range: var(--bl-cut-from, 0px) var(--bl-cut-to, 0px);
+  }
+  /* A view that follows the scroll and cuts a circle that does: both animations, each over its own range. */
+  .bl-linked.bl-cutout-linked {
+    animation:
+      bl-linked linear both,
+      bl-cutout linear both;
+    animation-timeline: scroll(nearest), scroll(nearest);
+    animation-range:
+      var(--bl-linked-from, 0px) var(--bl-linked-to, 0px),
+      var(--bl-cut-from, 0px) var(--bl-cut-to, 0px);
+  }
+}
+/*end*/
 /* `IconCircle`: a glyph in the primary ink on the primary-subtle disc, 64 across (52 at `.size(.lg)`). */
 /*needs:bl-icon-circle*/
 .bl-icon-circle {
@@ -7966,7 +8028,7 @@ html:not(.bl-bounded, #root.bl-bounded)
 .bl-user-card-covered > :not(.bl-user-card-head) {
   padding-inline: 16px;
 }
-/* 88 of band; the 70 of the ringed avatar rises 35 into it. */
+/* 88 of band; the 70 of the avatar and its 3 gap rise 35 into it. */
 .bl-user-card-covered > .bl-user-card-head {
   display: grid;
   grid-template-columns: 16px auto minmax(0, 1fr) auto 16px;
@@ -7980,6 +8042,11 @@ html:not(.bl-bounded, #root.bl-bounded)
   overflow: hidden;
   border-radius: 15px 15px 0 0;
   background: var(--popover);
+  /* The avatar and its 3 gap cut out of the band (`.bl-cutout`): 70 across, centred 16 + 35 from the leading edge on the band's
+     foot, so the card shows through the gap, never a ring painted in its fill. */
+  --bl-cut-d: 70px;
+  --bl-cut-x: 51px;
+  --bl-cut-y: 88px;
 }
 .bl-user-card-cover > img {
   display: block;
@@ -7990,9 +8057,8 @@ html:not(.bl-bounded, #root.bl-bounded)
 .bl-user-card-covered .bl-user-card-avatar {
   grid-area: 2 / 2 / 4 / 3;
   align-self: start;
+  /* The gap the band's cutout leaves round the avatar: room, not paint. */
   padding: 3px;
-  border-radius: 9999px;
-  background: var(--bl-menu-surface, var(--card));
 }
 .bl-user-card-covered .bl-user-card-action {
   grid-area: 3 / 4 / 4 / 5;

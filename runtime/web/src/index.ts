@@ -61,7 +61,7 @@ export {
 export { Command, CommandGroup, CommandItem, type CommandRecord } from './command';
 export { Item, Menu, Section, Submenu } from './menu';
 export * from './modifiers';
-export { m$mask } from './mask';
+export { m$cutout, m$mask } from './mask';
 export { type LayoutChangeEvent, m$onLayout, m$onToolbarRoom, m$onVisible } from './geometry';
 export { HELP_DELAY, m$help } from './help';
 export { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from './accordion';

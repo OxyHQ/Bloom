@@ -240,6 +240,9 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "hidden",
     // A mask (`.mask(LinearGradient(…))`: the gradient as the view's `mask-image`, placed by its frame and offset).
     "mask",
+    // A circle cut out of the view, background included, at a declared place (`mask.ts`: a `mask-image`, a scroll-driven
+    // animation when it follows a `.scrollLinked` view).
+    "cutout",
     // The view's frame after each layout that changes it, and the room its toolbar action has (`geometry.ts`, measured
     // by the runtime).
     "onLayout",
