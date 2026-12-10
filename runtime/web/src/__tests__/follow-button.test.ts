@@ -2,7 +2,7 @@
 // `FollowButton` on the DOM: a switch on the app's own button, its two labels in one cell, the press writing the binding's
 // opposite and staying its own, and the busy and disabled states taking no press.
 
-import { $signal, FollowButton, m$loading, m$size, mount } from '../index';
+import { $r, $signal, FollowButton, m$loading, m$size, mount } from '../index';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 let dispose: (() => void) | undefined;
@@ -79,5 +79,28 @@ describe('FollowButton', () => {
     const disabled = draw(() => FollowButton([following, setFollowing], { disabled: true }));
     disabled.click();
     expect(following()).toBe(true);
+  });
+
+  it('reads each field through a record the compiler hands as a getter (a label in the app language, a name that reads state)', async () => {
+    const [following, setFollowing] = $signal(false);
+    const [pack, setPack] = $signal('Writers');
+    const button = draw(() =>
+      FollowButton(
+        [following, setFollowing],
+        $r(() => ({
+          label: 'Follow all',
+          followingLabel: 'Following all',
+          accessibilityLabel: `${pack()}, 12 accounts`,
+        })),
+      ),
+    );
+    expect([...button.querySelectorAll('.bl-follow-label')].map((l) => l.textContent)).toEqual([
+      'Follow all',
+      'Following all',
+    ]);
+    expect(button.getAttribute('aria-label')).toBe('Writers, 12 accounts');
+    setPack('Artists');
+    await settle();
+    expect(button.getAttribute('aria-label')).toBe('Artists, 12 accounts');
   });
 });

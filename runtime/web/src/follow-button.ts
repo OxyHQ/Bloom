@@ -9,10 +9,13 @@
 //   press     writes the binding's opposite; a disabled or loading one takes none. The press is the button's own: it never
 //             reaches a pressable around it (a row's `.onPress`), as the old kit's `preventParentActions`.
 //   a11y      a switch, checked while following, named by `accessibilityLabel` (else the label shown) and described by its hint.
+//
+// The record may itself be a getter: the compiler hands `$r(() => ({ label: …, accessibilityLabel: `${name}` }))` when a field reads
+// state or the locale, and each field is then read through it, so a label in the app's language is the one drawn, not `Follow`.
 
 import { bind, el } from './core';
 import { Button, own, type BloomElement } from './nodes';
-import type { Value } from './reactive';
+import { $r, $v, isGetter, type Value } from './reactive';
 
 /** What the record of `FollowButton` may hold, each a value or a getter. */
 export interface FollowButtonOptions {
@@ -21,6 +24,20 @@ export interface FollowButtonOptions {
   accessibilityLabel?: Value<string | null | undefined>;
   accessibilityHint?: Value<string | null | undefined>;
   disabled?: Value<boolean>;
+}
+
+/** The record's fields, each a value or a getter: a record handed as a getter has each field read through it. */
+function optionsOf(record: Value<FollowButtonOptions | null | undefined>): FollowButtonOptions {
+  if (!isGetter(record)) return record ?? {};
+  const field = <K extends keyof FollowButtonOptions>(key: K) =>
+    $r(() => $v($v(record)?.[key] as Value<unknown>)) as FollowButtonOptions[K];
+  return {
+    label: field('label'),
+    followingLabel: field('followingLabel'),
+    accessibilityLabel: field('accessibilityLabel'),
+    accessibilityHint: field('accessibilityHint'),
+    disabled: field('disabled'),
+  };
 }
 
 /** The label's slide (`translateY`) and the fade, as Android's. */
@@ -33,8 +50,9 @@ function reducedMotion(): boolean {
 
 export function FollowButton(
   binding: readonly [Value<boolean>, (on: boolean) => unknown],
-  options: FollowButtonOptions = {},
+  record: Value<FollowButtonOptions | null | undefined> = {},
 ): BloomElement {
+  const options = optionsOf(record);
   // One grid cell holding both labels: the cell is the wider one's, the stack is the old kit's.
   const stack = el('span', 'bl-follow-labels');
   stack.style.display = 'inline-grid';
