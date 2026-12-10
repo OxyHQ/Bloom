@@ -74,6 +74,14 @@ export function animate(
   let size: { width: number; height: number } | undefined;
   let from: { width: number; height: number } | undefined;
   let flight: Animation | undefined;
+  // While a resize plays the observer is not watching: the frames it writes are its own, never a layout to answer (an observer that
+  // saw them would answer each one in the frame it wrote it, the browser's "ResizeObserver loop", and every observer of the view, Alia's
+  // light round it, would follow each frame). It watches again once the resize ends, and its first report is where the view rests.
+  const land = (resize: Animation) => {
+    if (flight !== resize) return;
+    flight = undefined;
+    observer?.observe(e);
+  };
   const observer =
     typeof ResizeObserver === 'undefined'
       ? undefined
@@ -100,9 +108,9 @@ export function animate(
             fill: 'backwards',
           });
           flight = resize;
-          resize.onfinish = () => {
-            if (flight === resize) flight = undefined;
-          };
+          observer?.unobserve(e);
+          resize.onfinish = () => land(resize);
+          resize.oncancel = () => land(resize);
         });
   observer?.observe(e);
   bind(value, () => {
@@ -117,8 +125,9 @@ export function animate(
       from = borderBox
         ? { width: Number.parseFloat(shown.width), height: Number.parseFloat(shown.height) }
         : { width: e.offsetWidth, height: e.offsetHeight };
+      const playing = flight;
       flight.cancel();
-      flight = undefined;
+      land(playing);
     } else from = size;
     const wait =
       (Number.parseFloat(e.style.getPropertyValue('--bl-motion-delay')) || 0) + (play?.wait ?? 0);

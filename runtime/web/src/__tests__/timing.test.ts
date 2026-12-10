@@ -18,21 +18,37 @@ function draw(build: () => unknown): HTMLElement {
 }
 
 /** The observers jsdom lacks, each told its size by the test as the browser's layout would. */
-const observed: { target: Element; report: (width: number, height: number) => void }[] = [];
+const observed: {
+  target: Element;
+  watching: boolean;
+  report: (width: number, height: number) => void;
+}[] = [];
 class FakeResizeObserver {
   constructor(private readonly callback: ResizeObserverCallback) {}
   observe(target: Element) {
-    observed.push({
+    const known = observed.find((o) => o.target === target);
+    if (known) {
+      known.watching = true;
+      return;
+    }
+    const entry = {
       target,
-      report: (width, height) =>
+      watching: true,
+      report: (width: number, height: number) => {
+        if (!entry.watching) return;
         this.callback(
           [{ target, borderBoxSize: [{ inlineSize: width, blockSize: height }] } as never],
           this as never,
-        ),
-    });
+        );
+      },
+    };
+    observed.push(entry);
   }
   disconnect() {}
-  unobserve() {}
+  unobserve(target: Element) {
+    const known = observed.find((o) => o.target === target);
+    if (known) known.watching = false;
+  }
 }
 
 beforeAll(() => {
@@ -106,9 +122,13 @@ describe('.animation(Animation)', () => {
       ),
     );
     const played: { frames: Keyframe[]; options: KeyframeAnimationOptions }[] = [];
+    // The resize playing: what the runtime hears when it ends.
+    let running: Partial<Animation> | undefined;
     view.animate = ((frames: Keyframe[], options: KeyframeAnimationOptions) => {
       played.push({ frames, options });
-      return { cancel() {}, onfinish: null } as unknown as Animation;
+      const resize: Partial<Animation> = { cancel: () => resize.oncancel?.(null as never) };
+      running = resize;
+      return resize as Animation;
     }) as never;
     const ro = observed.find((o) => o.target === view)!;
     ro.report(96, 36);
@@ -126,8 +146,15 @@ describe('.animation(Animation)', () => {
       easing: 'cubic-bezier(0.45, 0, 0.55, 1)',
       delay: 0,
     });
-    // The frames that resize it as it plays are not a change.
+    // The frames that resize it as it plays are its own: the observer is not watching them (no ResizeObserver loop, nothing
+    // round the view follows each frame).
+    expect(ro.watching).toBe(false);
     ro.report(120, 36);
+    expect(played).toHaveLength(1);
+    // Once the resize ends it watches again, and where the view rests is no change.
+    running?.onfinish?.(null as never);
+    expect(ro.watching).toBe(true);
+    ro.report(171, 36);
     expect(played).toHaveLength(1);
   });
 
