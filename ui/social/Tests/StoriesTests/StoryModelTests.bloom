@@ -127,3 +127,9 @@ test("a press chooses a story or lets it go, never past the limit") {
   #expect(storyToggled(["a", "b"], "c", limit: 2) == ["a", "b"])
   #expect(storyToggled(["a", "b"], "b", limit: 2) == ["a"])
 }
+
+test("a card's day is short, the month by its name") {
+  let day = storyDay(86400.0 * 10.0 + 43200.0)
+  #expect(day.contains("11"))
+  #expect(day.contains("Jan"))
+}

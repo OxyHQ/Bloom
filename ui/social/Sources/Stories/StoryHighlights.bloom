@@ -150,30 +150,36 @@ public struct StoryHighlightCover: View {
   /// The picture's diameter; the ring adds its gap and stroke round it (`storyRingBox`).
   public var size: Double = STORY_AVATAR
 
-  public var body: some View {
-    let box = storyRingBox(size)
-    ZStack {
-      ZStack {}.frame(width: box, height: box).border(.border, .thin).corner(.full)
-      ZStack {
-        if let picture = highlight.cover {
-          Image(picture).contentFit(.cover).frame(width: size, height: size).background(.mutedFill)
-        } else {
-          ZStack {
-            Text(storyInitials(highlight.title))
-            .font(size > 40.0 ? .lg : .xs)
-            .weight(.semibold)
-            .foregroundStyle(highlight.background == none ? .muted : .white)
-          }
-          .frame(width: size, height: size)
-          .background(highlight.background ?? .mutedFill)
-        }
-      }
-      .corner(.full)
-      .clipped()
-      .padding(.all, STORY_RING_GAP)
-      .background(.background)
+  /// The picture, or the colour (else the muted fill) with the title's initials, cropped to its circle.
+  func face() -> View {
+    if let picture = highlight.cover {
+      Image(picture)
+      .contentFit(.cover)
+      .frame(width: size, height: size)
+      .background(.mutedFill)
       .corner(.full)
       .accessibilityHidden(true)
+    } else {
+      ZStack {
+        Text(storyInitials(highlight.title))
+        .font(size > 40.0 ? .lg : .xs)
+        .weight(.semibold)
+        .foregroundStyle(highlight.background == none ? .muted : .white)
+      }
+      .frame(width: size, height: size)
+      .background(highlight.background ?? .mutedFill)
+      .corner(.full)
+      .accessibilityHidden(true)
+    }
+  }
+
+  public var body: some View {
+    let box = storyRingBox(size)
+    // The grey ring filling the square, then the page's colour as the gap, then the face: each the one before padded inward,
+    // as the tray's ring is drawn.
+    ZStack {
+      ZStack {}.frame(width: box, height: box).border(.border, .thin).corner(.full)
+      face().padding(.all, STORY_RING_GAP).background(.background).corner(.full)
     }
     .alignment(.center)
     .frame(width: box, height: box)
