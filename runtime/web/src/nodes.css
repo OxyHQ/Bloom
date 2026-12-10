@@ -214,7 +214,11 @@
   backdrop-filter: var(--glass-filter);
 }
 :root .bl-glass[data-bl-lens] {
-  background-color: color-mix(in srgb, var(--glass-tint, var(--bl-fill)) var(--glass-clear), transparent);
+  background-color: color-mix(
+    in srgb,
+    var(--glass-tint, var(--bl-fill)) var(--glass-clear),
+    transparent
+  );
   -webkit-backdrop-filter: var(--glass-lens-filter) var(--bl-lens);
   backdrop-filter: var(--glass-lens-filter) var(--bl-lens);
 }
@@ -252,10 +256,10 @@
   background-color: var(--glass-solid, var(--bl-fill));
 }
 :root:is([data-bloom-transparency="reduced"], [data-bloom-contrast="more"]) .bl-glass::after {
+  border: 1px solid var(--border);
   border-image: none;
   border-radius: inherit;
   mix-blend-mode: normal;
-  border: 1px solid var(--border);
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   :root .bl-glass,
@@ -265,10 +269,10 @@
     background-color: var(--glass-solid, var(--bl-fill));
   }
   .bl-glass::after {
+    border: 1px solid var(--border);
     border-image: none;
     border-radius: inherit;
     mix-blend-mode: normal;
-    border: 1px solid var(--border);
   }
 }
 /* `.glass()` and `.blur()` in content: a capsule of glass. */
