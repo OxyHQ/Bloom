@@ -39,6 +39,7 @@ mod complete;
 mod deps;
 mod devweb;
 mod dom;
+mod edge_worker;
 mod files;
 mod illustrations;
 mod json;
@@ -350,6 +351,11 @@ fn run_package(platform: &str, args: &Args, check: &project::CheckOptions) -> Re
             };
             if !dom::build(&package, &options)? {
                 return Ok(false);
+            }
+            // The app's Worker (ADR 0013): its page per address at the edge. A single view's page (`--view`) is no app.
+            if options.view.is_none() {
+                let worker = edge_worker::write_worker(&package)?;
+                eprintln!("bloom: web: the Worker is {}", worker.display());
             }
             if run {
                 dom::serve(&package)?;

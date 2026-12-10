@@ -64,6 +64,37 @@
       "description": "Binding modules (`bloom bind`): a JS or native npm package with its version, by module name. The module's files are in bindings/<Name>/.",
       "type": "object",
       "additionalProperties": { "type": "string", "pattern": "^@?[^@]+@.+$" }
+    },
+    "web": {
+      "description": "The web app at the edge (ADR 0013): `bloom build web` writes a Cloudflare Worker (.bloom/dist/web-worker/index.js) that answers each address with the build's page, its status from the app's routes, and what these settings add.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "documents": {
+          "description": "The document origin: the server that knows each page (its head, its structured data, its status, its redirects, robots.txt and the sitemaps). The Worker asks it for every address that is no file of the build (`X-Bloom-Document: parts`) and merges its answer into the page.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["origin"],
+          "properties": {
+            "origin": {
+              "type": "string",
+              "pattern": "^https?://[^/]+$",
+              "description": "Where it is asked: a scheme and a host, no path (`https://api.mention.org`)."
+            },
+            "host": {
+              "type": "string",
+              "pattern": "^[a-z0-9.-]+(:\\d+)?$",
+              "description": "The host whose pages it is asked for (`X-Forwarded-Host`), and the edge cache's key; by default the request's own host."
+            }
+          }
+        },
+        "redirects": {
+          "description": "Addresses that moved, each to where it is now: 301, the query kept. Written as the file routes are (`/post/[id]`: one segment, `/docs/[...rest]`: the rest), the target naming the same values.",
+          "type": "object",
+          "propertyNames": { "pattern": "^/" },
+          "additionalProperties": { "type": "string", "pattern": "^(/|https://)" }
+        }
+      }
     }
   },
   "definitions": {

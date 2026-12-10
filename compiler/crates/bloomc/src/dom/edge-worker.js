@@ -1,0 +1,490 @@
+// The Worker of a Bloom web app (ADR 0013, docs/edge-documents.md), written by `bloom build web` into
+// `.bloom/dist/web-worker/index.js` with the app's settings (bloom.json's `web`) and its routes. The app keeps its own
+// `wrangler.toml` (its name, its custom domain) and points it here:
+//
+//   main = ".bloom/dist/web-worker/index.js"
+//   [assets]
+//   binding = "ASSETS"
+//   directory = ".bloom/dist/web"
+//   run_worker_first = true
+//   not_found_handling = "none"
+//
+// What it answers, in order, for a GET or a HEAD:
+//
+// 1. An address that moved (`web.redirects`): 301 to where it is now, the query kept.
+// 2. A file of the build: served as it is; a hashed chunk (`/chunk-<hash>.js`) for a year. An HTML page under a hashed
+//    name is a chunk this release does not have (an old tab asking for the last release's): 404, never cached.
+// 3. Every other address is a page: the build's own `index.html` (asked for as `/`, so `/@pepe` never reaches the asset
+//    server, which would answer `/%40pepe`), its status from the app's routes (404 for an address no route has; the
+//    not-found route counts for none). With a document origin (`web.documents`), the origin is asked for the page's
+//    document (`X-Bloom-Document: parts`) and its answer decides:
+//    - `application/vnd.bloom.document+json`: `{ document: "page" | "app", head, body, noscript, lang }`, merged into the
+//      page. "page" is the origin's own page and its status is the page's (a 404, a 410, a 503); "app" is a route of the
+//      app the origin has no page for, its status the routes'. Its head goes before `</head>` and takes the place of the
+//      build's description, robots, Open Graph, Twitter, canonical and structured data; its `<title>` replaces the build's,
+//      which it keeps as `data-bloom-static-title`. Its `Cache-Control`, `X-Robots-Tag` and `Retry-After` are the page's.
+//    - a redirect or a 304: relayed, a `Location` on the origin's host moved to the request's (a `beta.` host stays there);
+//    - HTML (an origin that does not speak this yet) or an API's JSON to a browser: the page with the routes' status;
+//    - the origin down, slow (5 s) or failing: the page, 503, `Retry-After: 30`, `noindex`, never cached;
+//    - anything else (robots.txt, a sitemap, ActivityPub, oEmbed…): relayed as it is.
+//    A page the origin says may be cached at the edge (`public, s-maxage`) is kept under its public address
+//    (`https://<documents.host><path>`), so purging that address purges it; it is served stale within
+//    `stale-while-revalidate` while it is asked for again.
+//
+// Every other method goes to the origin as it came (the build has no write surface), or to the assets without one.
+// A `beta.` host is `noindex, nofollow` on every answer: the beta is for people who were given the address.
+
+const PARTS = 'application/vnd.bloom.document+json';
+const HASHED = /^\/chunk-[a-z0-9]+\.js$/;
+const IMMUTABLE = 'public, max-age=31536000, immutable';
+const ORIGIN_TIMEOUT_MS = 5000;
+/** A 404 or a 410 of the origin is kept this long at the edge. */
+const GONE_SECONDS = 60;
+/** What the origin's page says of itself that the page served keeps. */
+const RELAYED = ['cache-control', 'x-robots-tag', 'retry-after'];
+
+function createWorker(config) {
+  const documents = config.documents ?? null;
+  const routes = Array.isArray(config.routes) ? config.routes.map(routeMatcher) : null;
+  const redirects = (config.redirects ?? []).map(([from, to]) => redirectRule(from, to));
+
+  /** Whether a route of the app answers `pathname`: an app with no route table is one page, which answers every address. */
+  function routed(pathname) {
+    if (!routes) return true;
+    const path = decodedPath(pathname);
+    return routes.some((matches) => matches(path));
+  }
+
+  async function answer(request, env, ctx, url) {
+    const reading = request.method === 'GET' || request.method === 'HEAD';
+    if (!reading) return documents ? forward(request, url) : env.ASSETS.fetch(request);
+
+    for (const rule of redirects) {
+      const to = rule(url.pathname);
+      if (to) return moved(withQuery(to, url.search));
+    }
+
+    if (!url.pathname.startsWith('/@')) {
+      const asset = await env.ASSETS.fetch(request);
+      if (asset.status !== 404) {
+        const html = isHtml(asset);
+        if (HASHED.test(url.pathname)) {
+          if (html) return text('Not found', 404, { 'cache-control': 'no-store' });
+          const served = new Response(asset.body, asset);
+          if (asset.status === 200 || asset.status === 304)
+            served.headers.set('cache-control', IMMUTABLE);
+          return served;
+        }
+        // The build's own page answers `/`: that address is a page like any other, with its document.
+        if (!(html && (url.pathname === '/' || url.pathname === '/index.html'))) return asset;
+      }
+    }
+    return page(request, env, ctx, url);
+  }
+
+  async function page(request, env, ctx, url) {
+    const shell = await (await env.ASSETS.fetch(new Request(new URL('/', url)))).text();
+    const status = routed(url.pathname) ? 200 : 404;
+    const appHeaders = (code) => ({
+      'cache-control': 'no-cache',
+      ...(code === 404 ? { 'x-robots-tag': 'noindex' } : {}),
+    });
+    if (!documents) return htmlPage(shell, status, appHeaders(status));
+
+    const found = await documentOf(request, url, ctx);
+    if (found.kind === 'relay') return found.response;
+    if (found.kind === 'failed') {
+      return htmlPage(shell, 503, {
+        'cache-control': 'no-store',
+        'retry-after': '30',
+        'x-robots-tag': 'noindex',
+      });
+    }
+    if (found.kind === 'shell') return htmlPage(shell, status, appHeaders(status));
+
+    const { parts, headers } = found;
+    const own = parts.document === 'page';
+    const code = own ? found.status : status;
+    const served = { 'cache-control': 'no-cache', ...headers };
+    if (!own && code === 404) served['x-robots-tag'] = 'noindex';
+    return htmlPage(merge(shell, parts), code, served, found.vary);
+  }
+
+  /** The page's document: the edge's copy while it is fresh (or stale and being asked for again), else the origin's answer. */
+  async function documentOf(request, url, ctx) {
+    const cache = globalThis.caches?.default;
+    const cacheable =
+      cache && !request.headers.has('authorization') && !request.headers.has('cookie');
+    const key = new Request(`https://${documents.host ?? url.host}${url.pathname}${url.search}`);
+    const ask = async () => {
+      const found = classify(await askOrigin(request, url), request, url);
+      if (cacheable && found.kind === 'parts') {
+        const keep = keeping(found);
+        if (keep) await cache.put(key, stored(found, keep));
+      }
+      return found;
+    };
+    if (cacheable) {
+      const hit = await cache.match(key);
+      if (hit) {
+        const age = (Date.now() - Number(hit.headers.get('x-bloom-stored-at'))) / 1000;
+        const fresh = Number(hit.headers.get('x-bloom-fresh'));
+        const stale = Number(hit.headers.get('x-bloom-stale'));
+        if (age <= fresh + stale) {
+          if (age > fresh) ctx?.waitUntil?.(ask().catch(() => undefined));
+          return { kind: 'parts', ...(await hit.json()) };
+        }
+      }
+    }
+    return ask();
+  }
+
+  /** How long the edge keeps a page: `[fresh, stale]` seconds, or none. */
+  function keeping(found) {
+    if (found.status === 404 || found.status === 410) return [GONE_SECONDS, 0];
+    if (found.status !== 200) return null;
+    const control = (found.headers['cache-control'] ?? '').toLowerCase();
+    const shared = /(?:^|,)\s*s-maxage=(\d+)/.exec(control);
+    if (!/(?:^|,)\s*public\b/.test(control) || !shared || /no-store|private/.test(control))
+      return null;
+    const stale = /(?:^|,)\s*stale-while-revalidate=(\d+)/.exec(control);
+    return [Number(shared[1]), stale ? Number(stale[1]) : 0];
+  }
+
+  function stored(found, [fresh, stale]) {
+    const { status, headers, vary, parts } = found;
+    return new Response(JSON.stringify({ status, headers, vary, parts }), {
+      headers: {
+        'content-type': 'application/json',
+        'cache-control': `public, max-age=${Math.max(1, fresh + stale)}`,
+        'x-bloom-stored-at': String(Date.now()),
+        'x-bloom-fresh': String(fresh),
+        'x-bloom-stale': String(stale),
+      },
+    });
+  }
+
+  async function askOrigin(request, url) {
+    const headers = new Headers({
+      'x-bloom-document': 'parts',
+      'x-forwarded-host': documents.host ?? url.host,
+      'x-forwarded-proto': 'https',
+    });
+    for (const name of ['accept', 'accept-language', 'user-agent']) {
+      const value = request.headers.get(name);
+      if (value) headers.set(name, value);
+    }
+    const client = request.headers.get('cf-connecting-ip');
+    if (client) headers.set('x-forwarded-for', client);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ORIGIN_TIMEOUT_MS);
+    try {
+      const response = await fetch(`${documents.origin}${url.pathname}${url.search}`, {
+        method: 'GET',
+        headers,
+        redirect: 'manual',
+        signal: controller.signal,
+      });
+      // The body is read under the same deadline: a page is never held by an origin that trickles.
+      const body = await response.arrayBuffer();
+      return { response, body };
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** What the origin's answer is for the page asked for. */
+  function classify(asked, request, url) {
+    if (!asked) return { kind: 'failed' };
+    const { response, body } = asked;
+    const type = (response.headers.get('content-type') ?? '').toLowerCase();
+    const location = response.headers.get('location');
+    if (response.status >= 300 && response.status < 400 && location) {
+      const headers = relayHeaders(response);
+      headers.set('location', ourLocation(location, url));
+      return { kind: 'relay', response: new Response(null, { status: response.status, headers }) };
+    }
+    if (response.status === 304)
+      return {
+        kind: 'relay',
+        response: new Response(null, { status: 304, headers: relayHeaders(response) }),
+      };
+    if (type.startsWith(PARTS)) {
+      let parts;
+      try {
+        parts = JSON.parse(new TextDecoder().decode(body));
+      } catch {
+        return { kind: 'failed' };
+      }
+      if (!parts || typeof parts !== 'object') return { kind: 'failed' };
+      const headers = {};
+      for (const name of RELAYED) {
+        const value = response.headers.get(name);
+        if (value) headers[name] = value;
+      }
+      const vary = (response.headers.get('vary') ?? '')
+        .split(',')
+        .map((v) => v.trim())
+        .filter((v) => v && v.toLowerCase() !== 'x-bloom-document');
+      return { kind: 'parts', status: response.status, headers, vary, parts };
+    }
+    if (type.startsWith('text/html'))
+      return response.status >= 500 ? { kind: 'failed' } : { kind: 'shell' };
+    const browser = (request.headers.get('accept') ?? '').toLowerCase().includes('text/html');
+    if (browser && /^application\/json\b/.test(type))
+      return response.status >= 500 ? { kind: 'failed' } : { kind: 'shell' };
+    if (response.status >= 500) return { kind: 'failed' };
+    return {
+      kind: 'relay',
+      response: new Response(body, { status: response.status, headers: relayHeaders(response) }),
+    };
+  }
+
+  /** A `Location` on the origin's host (or the documents host) is the request's own: a `beta.` host stays on beta. */
+  function ourLocation(location, url) {
+    const ours = documents.host ?? url.host;
+    let resolved;
+    try {
+      resolved = new URL(location, `https://${ours}`);
+    } catch {
+      return location;
+    }
+    const originHost = new URL(documents.origin).host;
+    if (resolved.host === ours || resolved.host === originHost) {
+      return `${url.origin}${resolved.pathname}${resolved.search}${resolved.hash}`;
+    }
+    return resolved.toString();
+  }
+
+  async function forward(request, url) {
+    const headers = new Headers(request.headers);
+    headers.set('x-forwarded-host', documents.host ?? url.host);
+    headers.set('x-forwarded-proto', 'https');
+    headers.delete('host');
+    const body =
+      request.method === 'GET' || request.method === 'HEAD'
+        ? undefined
+        : await request.arrayBuffer();
+    try {
+      const response = await fetch(`${documents.origin}${url.pathname}${url.search}`, {
+        method: request.method,
+        headers,
+        body,
+        redirect: 'manual',
+      });
+      const relayed = new Response(response.body, {
+        status: response.status,
+        headers: relayHeaders(response),
+      });
+      const location = response.headers.get('location');
+      if (location) relayed.headers.set('location', ourLocation(location, url));
+      return relayed;
+    } catch {
+      return text('Service unavailable', 503, { 'retry-after': '30', 'cache-control': 'no-store' });
+    }
+  }
+
+  return {
+    async fetch(request, env, ctx) {
+      const url = new URL(request.url);
+      const response = await answer(request, env, ctx, url);
+      return finish(response, request, url);
+    },
+  };
+}
+
+/** The headers of an answer that is passed on: all but the connection's own. */
+function relayHeaders(response) {
+  const headers = new Headers(response.headers);
+  for (const name of [
+    'connection',
+    'keep-alive',
+    'transfer-encoding',
+    'content-length',
+    'content-encoding',
+  ]) {
+    headers.delete(name);
+  }
+  return headers;
+}
+
+/** The page with `head`, `body`, `noscript` and `lang` of the origin's document in it. */
+function merge(shell, parts) {
+  let html = shell;
+  const head = typeof parts.head === 'string' ? parts.head : '';
+  if (head) {
+    html = html
+      .replace(/<meta\b[^>]*>/gi, (tag) => (supersededMeta(tag) ? '' : tag))
+      .replace(/<link\b[^>]*>/gi, (tag) =>
+        /\brel\s*=\s*(["']?)canonical\1[\s/>]/i.test(tag) ? '' : tag,
+      )
+      .replace(
+        /<script\b[^>]*\btype\s*=\s*(["'])application\/ld\+json\1[^>]*>[\s\S]*?<\/script>/gi,
+        '',
+      );
+    let addition = head;
+    const title = /<title\b([^>]*)>([\s\S]*?)<\/title>/i.exec(head);
+    if (title) {
+      addition = head.replace(title[0], '');
+      const own = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(html);
+      const keep = own ? ` data-bloom-static-title="${own[1].replace(/"/g, '&quot;')}"` : '';
+      const tag = `<title${title[1]}${keep}>${title[2]}</title>`;
+      html = own ? html.replace(own[0], () => tag) : beforeHeadClose(html, tag);
+    }
+    html = beforeHeadClose(html, addition);
+  }
+  if (typeof parts.lang === 'string' && /^[A-Za-z0-9-]{1,35}$/.test(parts.lang)) {
+    const lang = parts.lang;
+    html = /<html\b[^>]*\blang\s*=/i.test(html)
+      ? html.replace(
+          /(<html\b[^>]*\blang\s*=\s*)(["'])[^"']*\2/i,
+          (_m, lead, quote) => `${lead}${quote}${lang}${quote}`,
+        )
+      : html.replace(/<html\b/i, `<html lang="${lang}"`);
+  }
+  const bodyAt = /<body\b[^>]*>/i.exec(html);
+  if (typeof parts.noscript === 'string' && parts.noscript) {
+    const block = `<noscript>${parts.noscript}</noscript>`;
+    const start = bodyAt ? bodyAt.index : 0;
+    const rest = html.slice(start);
+    const found = /<noscript\b[^>]*>[\s\S]*?<\/noscript>/i.exec(rest);
+    html = found
+      ? html.slice(0, start) + rest.replace(found[0], () => block)
+      : afterBodyOpen(html, block);
+  }
+  if (typeof parts.body === 'string' && parts.body) html = afterBodyOpen(html, parts.body);
+  return html;
+}
+
+/** The build's head tags the origin's head takes the place of. */
+function supersededMeta(tag) {
+  const named = /\bname\s*=\s*(["'])([^"']*)\1/i.exec(tag)?.[2]?.toLowerCase();
+  if (named && (named === 'description' || named === 'robots' || named.startsWith('twitter:')))
+    return true;
+  const property = /\bproperty\s*=\s*(["'])([^"']*)\1/i.exec(tag)?.[2]?.toLowerCase();
+  return Boolean(property?.startsWith('og:'));
+}
+
+function beforeHeadClose(html, snippet) {
+  if (!snippet) return html;
+  return /<\/head>/i.test(html)
+    ? html.replace(/<\/head>/i, () => `${snippet}</head>`)
+    : snippet + html;
+}
+
+function afterBodyOpen(html, snippet) {
+  return /<body\b[^>]*>/i.test(html)
+    ? html.replace(/<body\b[^>]*>/i, (tag) => `${tag}${snippet}`)
+    : html + snippet;
+}
+
+function htmlPage(html, status, headers, vary = []) {
+  const served = new Headers({ 'content-type': 'text/html; charset=utf-8', ...headers });
+  const varies = ['Accept-Encoding', ...vary.filter((v) => v.toLowerCase() !== 'accept-encoding')];
+  served.set('vary', varies.join(', '));
+  return new Response(html, { status, headers: served });
+}
+
+function text(body, status, headers) {
+  return new Response(body, {
+    status,
+    headers: { 'content-type': 'text/plain; charset=utf-8', ...headers },
+  });
+}
+
+function moved(location) {
+  return new Response(null, {
+    status: 301,
+    headers: { location, 'cache-control': 'public, max-age=3600' },
+  });
+}
+
+function isHtml(response) {
+  return (response.headers.get('content-type') ?? '').toLowerCase().startsWith('text/html');
+}
+
+/** The answer as the request's host says it: `noindex` on a beta, no body for a HEAD. */
+function finish(response, request, url) {
+  let served = response;
+  if (url.hostname.startsWith('beta.')) {
+    served = new Response(served.body, served);
+    served.headers.set('x-robots-tag', 'noindex, nofollow');
+  }
+  if (request.method === 'HEAD' && served.body) {
+    served = new Response(null, { status: served.status, headers: served.headers });
+  }
+  return served;
+}
+
+/** The path with each segment decoded (`%40` is `@`), so a route is matched as the router reads the address. */
+function decodedPath(pathname) {
+  return pathname
+    .split('/')
+    .map((segment) => {
+      try {
+        return decodeURIComponent(segment);
+      } catch {
+        return segment;
+      }
+    })
+    .join('/');
+}
+
+function escapeRegex(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * A route's address as the navigators write it (`/p/:id`, `/@:username`, `/search/:query?` for an Optional value,
+ * `/docs/*rest` for the rest) as a test of a decoded path. A trailing slash is the same address.
+ */
+function routeMatcher(pattern) {
+  if (pattern === '/') return (path) => path === '/' || path === '';
+  let source = '^';
+  for (const segment of pattern.split('/').filter(Boolean)) {
+    if (segment.startsWith('*')) {
+      source += '(?:/.+)';
+      continue;
+    }
+    const optional = /^:[A-Za-z0-9_]+\?$/.test(segment);
+    const body = (optional ? segment.slice(0, -1) : segment)
+      .split(/(:[A-Za-z0-9_]+)/)
+      .map((part) => (part.startsWith(':') ? '[^/]+' : escapeRegex(part)))
+      .join('');
+    source += optional ? `(?:/${body})?` : `/${body}`;
+  }
+  const test = new RegExp(`${source}/?$`);
+  return (path) => test.test(path);
+}
+
+/** A redirect of `web.redirects` (`/post/[id]` → `/p/[id]`): the address it sends `pathname` to, or none. */
+function redirectRule(from, to) {
+  const names = [];
+  let source = '^';
+  for (const segment of from.split('/').filter(Boolean)) {
+    const value = /^\[(\.\.\.)?([A-Za-z0-9_]+)\]$/.exec(segment);
+    if (value) {
+      names.push(value[2]);
+      source += value[1] ? '/(.+)' : '/([^/]+)';
+    } else {
+      source += `/${escapeRegex(segment)}`;
+    }
+  }
+  if (source === '^') source = '^/?';
+  const test = new RegExp(`${source}/?$`);
+  return (pathname) => {
+    const match = test.exec(pathname);
+    if (!match) return null;
+    const values = Object.fromEntries(names.map((name, at) => [name, match[at + 1]]));
+    return to.replace(/\[(?:\.\.\.)?([A-Za-z0-9_]+)\]/g, (_m, name) => values[name] ?? '');
+  };
+}
+
+function withQuery(to, search) {
+  if (!search) return to;
+  return to.includes('?') ? `${to}&${search.slice(1)}` : `${to}${search}`;
+}
+
+export { createWorker }; // bloom:test-only

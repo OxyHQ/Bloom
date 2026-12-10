@@ -24,11 +24,17 @@
 //   `fb:`) is the `property` attribute and every other name the `name` attribute, as the formats say.
 // - **Structured data is one script for each claim.** `application/ld+json`, its JSON a string the app made; it is in the page while its
 //   view is, and a view may make several (a person and a breadcrumb).
+// - **The server's head of the first address is the server's** (ADR 0013). A page served with a document origin (`bloom build web`'s Worker)
+//   arrives with the head the server wrote for that address, its tags marked `data-bloom-head="server"`: the title, the description, robots,
+//   the canonical, the structured data. The server knows what the app does not (whether the page may be indexed, its canonical), so while the
+//   page is at that address a claim of something a server tag says is held, not shown. When the page goes to another address the server's
+//   tags go, the title becomes the newest claim's (else the app's own, kept as `data-bloom-static-title`), and the held claims show.
 // - **Where there is no document** (a server, a test with none) nothing happens.
 
 import { claimBrowserChrome } from './browser-chrome';
 import { bind } from './core';
 import { onCleanup, type Value } from './reactive';
+import { onServerHeadGone, STRUCTURED, serverSays } from './server-head';
 
 /** One thing of the head that views claim: how to read it, and how to write it (null is none). */
 interface Target {
@@ -43,16 +49,27 @@ interface Claim {
 
 /** A thing of the head with claims on it: what it was before the first claim, and the claims in the order they were made. */
 interface Slot {
+  readonly name: string;
   readonly target: Target;
-  readonly original: string | null;
+  /** What it was before the first claim; the server's value of it is not, once the server's head has gone. */
+  original: string | null;
   readonly claims: Claim[];
+  /** Whether the server's head said it when it was claimed: what shows once that head has gone. */
+  heldByServer: boolean;
 }
+
+/** What shows once the server's head has gone (a view's structured data). */
+const afterServer = new Set<() => void>();
 
 /** The things with claims on them now, by the head's name for them. */
 const slots = new Map<string, Slot>();
 
 /** The page shows the newest claim that has a value, else what it had before the first claim. */
 function settle(slot: Slot): void {
+  if (serverSays(slot.name)) {
+    slot.heldByServer = true;
+    return;
+  }
   for (let at = slot.claims.length - 1; at >= 0; at -= 1) {
     const value = slot.claims[at]?.value;
     if (value != null) {
@@ -69,7 +86,7 @@ function claim(name: string, target: () => Target, value: Value<string | null | 
   let slot = slots.get(name);
   if (!slot) {
     const made = target();
-    slot = { target: made, original: made.get(), claims: [] };
+    slot = { name, target: made, original: made.get(), claims: [], heldByServer: false };
     slots.set(name, slot);
   }
   const mine = slot;
@@ -204,21 +221,42 @@ export function documentStructuredData(value: Value<string | null | undefined>):
   const script = document.createElement('script');
   script.type = 'application/ld+json';
   script.setAttribute('data-bloom-head', '');
+  let wanted = false;
   let drawn = false;
+  // The server's structured data of this address is the page's while it is there; this view's goes in when it has gone.
+  const show = () => {
+    if (!wanted || drawn || serverSays(STRUCTURED)) return;
+    document.head.appendChild(script);
+    drawn = true;
+  };
   bind(value, (json) => {
     if (json == null) {
       script.remove();
+      wanted = false;
       drawn = false;
       return;
     }
     script.textContent = json;
-    if (!drawn) {
-      document.head.appendChild(script);
-      drawn = true;
-    }
+    wanted = true;
+    show();
   });
-  onCleanup(() => script.remove());
+  afterServer.add(show);
+  onCleanup(() => {
+    afterServer.delete(show);
+    script.remove();
+  });
 }
+
+// The server's head of the first address (`server-head.ts`): what it held shows once it has gone.
+onServerHeadGone((own) => {
+  for (const slot of slots.values()) {
+    if (!slot.heldByServer) continue;
+    slot.heldByServer = false;
+    slot.original = slot.name === 'title' ? own : null;
+    settle(slot);
+  }
+  for (const show of [...afterServer]) show();
+});
 
 /** How many things of the head have claims on them now (a test's view of the registry). */
 export function headClaims(): number {

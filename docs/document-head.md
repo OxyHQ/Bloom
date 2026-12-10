@@ -37,7 +37,14 @@ Any view takes them (the screen's root is the usual one); a `Group` takes them t
 - **Structured data is one script for each claim**, in the head while its view is drawn: a view may make several (a person, a breadcrumb), and a screen over another adds to it rather than replacing it.
 - **No document, nothing happens** (a render with none, a server).
 
-## The browser's chrome (`theme-color`, `color-scheme`)
+## The server's head of the first address
+
+A page served through a document origin ([ADR 0013](adr/0013-edge-documents.md)) arrives with the head the server wrote for its address, each tag marked `data-bloom-head="server"` (the Worker keeps the app's own title as `data-bloom-static-title`). The server knows what the app does not (whether the page may be indexed, its canonical), so:
+
+- **At that address the server's head is the page's.** A claim of something a server tag says (the title, a `meta` of the same name or property, a `link` of the same rel, structured data while the server's is there) is held, not shown. A claim of anything else shows at once.
+- **At another address it goes.** When a navigator writes another address, or the browser goes Back, every server tag is removed; the title is the newest claim's, else the app's own; the held claims show (`src/server-head.ts`, watched from the first navigator, so a page whose views claim nothing still lets them go). The address is compared as the router reads it: decoded, without a trailing slash.
+
+ (`theme-color`, `color-scheme`)
 
 The colour of the browser around the page (Chrome Android's address and status bar, Safari's tab bar, an installed app's title bar) is Bloom's, for every app, with nothing in the app (`src/dom/browser-chrome.ts`). It is the colour behind that chrome:
 
@@ -65,13 +72,14 @@ The colour of the browser around the page (Chrome Android's address and status b
 
 ## What is not here
 
-- **The server's copy.** A crawler that runs no script sees the static head; the prerender that hands the dynamic head to a crawler (`seo-server-handoff`) reads these claims in a later change. Social cards (Open Graph) are read by crawlers that run no script too, so the card's source is the prerender, not these modifiers.
+- **A server's copy of these claims.** The modifiers run in the browser. What a crawler that runs no script reads (the head, the Open Graph card, the structured data, the status) is the app's document origin's, merged into the page by the Worker `bloom build web` writes ([ADR 0013](adr/0013-edge-documents.md)); the claims are not rendered on the server.
 - **Titles in several languages and `dir`.** The words an app puts in a title are its own; `.documentLanguage` sets `lang` only.
 - **A per-scheme colour of a screen's own**: `.documentMeta("theme-color", c)` is one colour in both schemes.
 
 ## Tests
 
 - `src/dom/__tests__/browser-chrome.test.ts` (jsdom): the static head kept, the page's colour per scheme and as the preset changes, a chosen scheme, a toolbar over a video, `.documentMeta("theme-color")`, a dialog's backdrop and `dialog.css`'s dim. `bloomc`'s `site.rs` and `dom.rs` tests: the two tags, `color-scheme` and the prepaint's rewrite.
+- `src/__tests__/server-head.test.ts` (jsdom): the server's head held at its address and let go at the next, the app's own title, structured data, Back, a page with none.
 - `src/dom/__tests__/document-head.test.ts` (jsdom): the newest claim, a claim let go, the head as it was, the tags a claim makes and the ones it changes, Open Graph's `property`, the language, structured data, a value that reads state, a branch that ends.
 - `crates/lang/tests/dom_document_head.rs`: what the DOM emits. `crates/native/tests/golden/document_head.{bloom,kt}` and `golden-swift/document_head`: Android's title and what it and SwiftUI leave out.
 - Not run in a browser or on a device: the DOM runtime is driven in jsdom, and the Kotlin is the compiler's output (no emulator was run).

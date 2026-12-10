@@ -12,6 +12,8 @@
 // Every browser entry a navigator writes holds `{ seq, owner, tape }`: a number that grows with each entry (how far apart two entries are), the navigator that wrote it, and
 // its history at that point (paths and keys). A reload reads it back.
 import { type NavigationState, serializeHistory } from './navigation-history';
+import { addressChanged } from './page-address';
+import { watchServerHead } from './server-head';
 
 /** What the URL layer needs of a navigator. */
 export interface UrlClient {
@@ -66,6 +68,11 @@ export function urlOwner(): UrlClient | undefined {
 }
 
 const popstate = (event: PopStateEvent) => {
+  follow(event);
+  addressChanged();
+};
+
+function follow(event: PopStateEvent): void {
   const owner = urlOwner();
   if (!owner) return;
   const stamp = heldBy(event.state);
@@ -83,7 +90,7 @@ const popstate = (event: PopStateEvent) => {
   owner.move(delta);
   // The address shows the owner's entry in front, whatever the browser's entry said.
   write(owner, 'replace');
-};
+}
 
 function write(client: UrlClient, how: 'push' | 'replace'): void {
   const history = globalThis.history;
@@ -99,6 +106,7 @@ function write(client: UrlClient, how: 'push' | 'replace'): void {
   } catch {
     // an address the browser refuses (a file page, a sandbox) leaves the history as it was
   }
+  addressChanged();
 }
 
 /** A navigator is on the page: it can own the URL, and the browser's Back and Forward reach it. */
@@ -108,6 +116,8 @@ export function registerUrlClient(client: UrlClient): () => void {
     listening = true;
     seq = heldBy(globalThis.history?.state)?.seq ?? 0;
     globalThis.addEventListener?.('popstate', popstate);
+    // The head the server wrote for the first address is let go at the next (ADR 0013), whether or not a view claims any.
+    watchServerHead();
   }
   return () => {
     clients.splice(clients.indexOf(client), 1);

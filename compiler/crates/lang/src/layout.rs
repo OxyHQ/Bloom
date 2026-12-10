@@ -55,7 +55,11 @@ pub const APP_DIR: &str = "app";
 const NOT_SOURCES: &[&str] =
     &["app", "assets", "locales", "public", "bindings", "node_modules", "android", "ios"];
 
-const TOP_KEYS: &[&str] = &["$schema", "name", "platforms", "app", "dependencies", "bindings", "modules"];
+const TOP_KEYS: &[&str] =
+    &["$schema", "name", "platforms", "app", "dependencies", "bindings", "modules", "web"];
+/// What `web` says (ADR 0013).
+const WEB_KEYS: &[&str] = &["documents", "redirects"];
+const DOCUMENTS_KEYS: &[&str] = &["origin", "host"];
 /// What `modules` says of a module found in the folders.
 const MODULE_KEYS: &[&str] = &["native"];
 const DEPENDENCY_KEYS: &[&str] = &["from", "exact", "path", "npm"];
@@ -226,6 +230,9 @@ pub fn read(source: &str, filename: &str, root: &Path) -> Result<Manifest, Vec<D
                     .label(format!("this is {}", value.describe())),
             ),
         }
+    }
+    if let Some(value) = json.get("web") {
+        web_settings_of(value, &mut errors);
     }
     if !errors.is_empty() {
         return rendered(errors);
@@ -987,6 +994,205 @@ pub fn clear() {
 /// package laid out by convention (its folders are its modules, its imports their dependencies).
 pub fn watched(root: &Path) -> Vec<PathBuf> {
     walk(root)
+}
+
+/// `web` (ADR 0013): what the Worker `bloom build web` writes adds to the build's page.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WebSettings {
+    /// The document origin, asked for each address that is no file of the build.
+    pub documents: Option<Documents>,
+    /// Addresses that moved: (from, to), in file-route syntax (`/post/[id]` → `/p/[id]`), in the order written.
+    pub redirects: Vec<(String, String)>,
+}
+
+/// `web.documents`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Documents {
+    /// `https://api.mention.org`: a scheme and a host.
+    pub origin: String,
+    /// `mention.org`: the host whose pages are asked for; none is the request's own.
+    pub host: Option<String>,
+}
+
+/// The `web` settings of a `bloom.json` (`source`); the default when it says none. An error is the first problem, in words.
+pub fn web_settings(source: &str) -> Result<WebSettings, String> {
+    let json = jsonc::parse(source).map_err(|e| e.message)?;
+    let Some(value) = json.get("web") else { return Ok(WebSettings::default()) };
+    let mut errors = Vec::new();
+    let settings = web_settings_of(value, &mut errors);
+    match errors.first() {
+        Some(e) => Err(e.message.clone()),
+        None => Ok(settings),
+    }
+}
+
+/// The values of a route pattern written as the file routes are: `[id]` one segment, `[...rest]` the rest.
+fn pattern_values(pattern: &str) -> Result<Vec<String>, String> {
+    let mut values = Vec::new();
+    let segments: Vec<&str> = pattern.trim_start_matches('/').split('/').collect();
+    for (at, segment) in segments.iter().enumerate() {
+        if let Some(inner) = segment.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+            let (rest, name) = match inner.strip_prefix("...") {
+                Some(name) => (true, name),
+                None => (false, inner),
+            };
+            if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                return Err(format!("`{segment}` is not a value: write `[id]` or `[...rest]`"));
+            }
+            if rest && at + 1 != segments.len() {
+                return Err(format!("`{segment}` takes the rest of the address: it is the last segment"));
+            }
+            values.push(name.to_string());
+        } else if segment.contains('[') || segment.contains(']') {
+            return Err(format!("`{segment}`: a value is a whole segment, `[id]`"));
+        }
+    }
+    Ok(values)
+}
+
+fn web_settings_of(value: &Json, errors: &mut Vec<Diagnostic>) -> WebSettings {
+    let mut settings = WebSettings::default();
+    let Kind::Object(members) = &value.kind else {
+        errors.push(
+            error("B0811", value.span, "`web` is an object").label(format!("this is {}", value.describe())),
+        );
+        return settings;
+    };
+    unknown_keys(members, WEB_KEYS, "`web`", errors);
+    if let Some(documents) = value.get("documents") {
+        match &documents.kind {
+            Kind::Object(fields) => {
+                unknown_keys(fields, DOCUMENTS_KEYS, "`web.documents`", errors);
+                let origin = match documents.get("origin") {
+                    Some(o) => match o.as_str() {
+                        Some(text)
+                            if (text.starts_with("https://") || text.starts_with("http://"))
+                                && !text.split_once("://").map_or("", |(_, h)| h).is_empty()
+                                && !text.split_once("://").map_or("", |(_, h)| h).contains('/') =>
+                        {
+                            Some(text.to_string())
+                        }
+                        _ => {
+                            errors.push(
+                                error("B0811", o.span, "`web.documents.origin` is a scheme and a host")
+                                    .label(format!("this is {}", o.describe()))
+                                    .help("write `\"https://api.example.com\"`, with no path"),
+                            );
+                            None
+                        }
+                    },
+                    None => {
+                        errors.push(
+                            error("B0812", documents.span, "`web.documents` has no `origin`")
+                                .label("where each page's document is asked for")
+                                .help("add `\"origin\": \"https://api.example.com\"`"),
+                        );
+                        None
+                    }
+                };
+                let host = match documents.get("host") {
+                    Some(h) => match h.as_str() {
+                        Some(text)
+                            if !text.is_empty()
+                                && text.chars().all(|c| {
+                                    c.is_ascii_lowercase() || c.is_ascii_digit() || ".-:".contains(c)
+                                }) =>
+                        {
+                            Some(text.to_string())
+                        }
+                        _ => {
+                            errors.push(
+                                error("B0811", h.span, "`web.documents.host` is a host name")
+                                    .label(format!("this is {}", h.describe()))
+                                    .help("write `\"example.com\"`, lowercase, with no scheme"),
+                            );
+                            None
+                        }
+                    },
+                    None => None,
+                };
+                if let Some(origin) = origin {
+                    settings.documents = Some(Documents { origin, host });
+                }
+            }
+            _ => errors.push(
+                error("B0811", documents.span, "`web.documents` is an object")
+                    .label(format!("this is {}", documents.describe()))
+                    .help("write `{ \"origin\": \"https://api.example.com\", \"host\": \"example.com\" }`"),
+            ),
+        }
+    }
+    if let Some(redirects) = value.get("redirects") {
+        match &redirects.kind {
+            Kind::Object(entries) => {
+                for (from, span, to) in entries {
+                    let Some(target) = to.as_str() else {
+                        errors.push(
+                            error("B0811", to.span, format!("the redirect of `{from}` is an address"))
+                                .label(format!("this is {}", to.describe())),
+                        );
+                        continue;
+                    };
+                    let problem = if !from.starts_with('/') {
+                        Some("an address that moved starts with `/`".to_string())
+                    } else if !(target.starts_with('/') || target.starts_with("https://")) {
+                        Some(format!("`{target}` is where `{from}` is now: it starts with `/` or `https://`"))
+                    } else {
+                        match (pattern_values(from), pattern_values(target)) {
+                            (Err(e), _) | (_, Err(e)) => Some(e),
+                            (Ok(have), Ok(want)) => want
+                                .iter()
+                                .find(|v| !have.contains(v))
+                                .map(|v| format!("`{target}` names `{v}`, which `{from}` has not")),
+                        }
+                    };
+                    match problem {
+                        Some(message) => errors.push(error("B0811", *span, message).label("this redirect")),
+                        None => settings.redirects.push((from.clone(), target.to_string())),
+                    }
+                }
+            }
+            _ => errors.push(
+                error("B0811", redirects.span, "`web.redirects` is an object of addresses")
+                    .label(format!("this is {}", redirects.describe()))
+                    .help("write `{ \"/old\": \"/new\", \"/post/[id]\": \"/p/[id]\" }`"),
+            ),
+        }
+    }
+    settings
+}
+
+#[cfg(test)]
+mod web_tests {
+    use super::*;
+
+    #[test]
+    fn web_says_the_document_origin_and_the_redirects() {
+        let settings = web_settings(
+            r#"{ "name": "Shop", "web": { "documents": { "origin": "https://api.shop.example", "host": "shop.example" },
+                 "redirects": { "/post/[id]": "/p/[id]", "/docs/[...rest]": "https://docs.shop.example/[rest]" } } }"#,
+        )
+        .unwrap();
+        assert_eq!(
+            settings.documents,
+            Some(Documents { origin: "https://api.shop.example".into(), host: Some("shop.example".into()) })
+        );
+        assert_eq!(settings.redirects[0], ("/post/[id]".into(), "/p/[id]".into()));
+        assert_eq!(web_settings(r#"{ "name": "Shop" }"#).unwrap(), WebSettings::default());
+    }
+
+    #[test]
+    fn a_mistake_in_web_is_named() {
+        let said = |json: &str| web_settings(json).unwrap_err();
+        assert!(
+            said(r#"{ "web": { "documents": { "origin": "https://api.shop.example/v1" } } }"#)
+                .contains("a scheme and a host")
+        );
+        assert!(said(r#"{ "web": { "documents": {} } }"#).contains("has no `origin`"));
+        assert!(said(r#"{ "web": { "redirects": { "/a": "/p/[id]" } } }"#).contains("names `id`"));
+        assert!(said(r#"{ "web": { "redirects": { "/a/[...r]/b": "/" } } }"#).contains("the last segment"));
+        assert!(said(r#"{ "web": { "redirect": {} } }"#).contains("has no key \"redirect\""));
+    }
 }
 
 #[cfg(test)]

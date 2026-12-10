@@ -68,6 +68,7 @@ validation and completion.
 | `dependencies` | Bloom packages by name: a version (`from:`), or `{ "from" \| "exact" \| "path", "npm" }`; a `path` is relative to the package's real directory (symlinks followed), as Node and Cargo read it |
 | `bindings` | binding modules by name, `"pkg@x.y.z"`, their files in `bindings/<Name>/` |
 | `modules` | what a folder cannot say of its module, by name: `{ "FeedIsland": { "native": "island" } }` is `Package.bloom`'s `native: .island` (also compiled to the platform's own UI, hosted as a native island); a name no folder gives is B0816 |
+| `web` | the web app at the edge ([ADR 0013](./adr/0013-edge-documents.md)): `documents` (`{ "origin": "https://api.example.com", "host": "example.com" }`, the server asked for each page's head, status and first frame) and `redirects` (`{ "/post/[id]": "/p/[id]" }`, 301). `bloom build web` writes the Worker that uses them, `.bloom/dist/web-worker/index.js` |
 
 The values are checked by `Package.bloom`'s own evaluator, and each error points at its JSON value. Everything else is found:
 

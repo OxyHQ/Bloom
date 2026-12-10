@@ -1,0 +1,116 @@
+//! The Worker of a web build (ADR 0013): `bloom build web` writes `.bloom/dist/web-worker/index.js`, a Cloudflare Worker
+//! that answers each address with the build's page, its status from the app's routes, and what bloom.json's `web` adds
+//! (a document origin, redirects). Its logic is `dom/edge-worker.js`, with this app's settings and routes written in.
+//!
+//! It is written beside the assets, never among them (`dist/web` is the asset directory, served as it is).
+
+use std::path::{Path, PathBuf};
+
+use bloom_lang::layout::{WebSettings, web_settings};
+
+use crate::json::{Value, object, write};
+use crate::project::Package;
+
+const SOURCE: &str = include_str!("dom/edge-worker.js");
+/// The source's last line, which the tests import; the Worker's own last line takes its place.
+const TEST_EXPORT: &str = "export { createWorker }; // bloom:test-only";
+
+/// Where the Worker of the package at `dot` (its `.bloom`) is written.
+pub fn path(dot: &Path) -> PathBuf {
+    dot.join("dist").join("web-worker").join("index.js")
+}
+
+/// The Worker's source with `config` (the JSON `createWorker` takes) written in.
+pub fn source(config: &Value) -> String {
+    debug_assert!(SOURCE.contains(TEST_EXPORT));
+    SOURCE.replace(TEST_EXPORT, &format!("export default createWorker({});", write(config)))
+}
+
+/// The settings and routes the Worker takes: `documents` (or null), `redirects` as `[from, to]` pairs, `routes` the
+/// addresses the app answers (null: an app with no route table, one page that answers every address).
+pub fn config(settings: &WebSettings, routes: Option<Vec<String>>) -> Value {
+    let documents = match &settings.documents {
+        Some(d) => object([
+            ("origin", d.origin.as_str().into()),
+            ("host", d.host.as_deref().map_or(Value::Null, Value::from)),
+        ]),
+        None => Value::Null,
+    };
+    let redirects = settings
+        .redirects
+        .iter()
+        .map(|(from, to)| Value::Array(vec![from.as_str().into(), to.as_str().into()]))
+        .collect();
+    let routes = routes.map_or(Value::Null, |r| Value::Array(r.into_iter().map(Value::from).collect()));
+    object([("documents", documents), ("redirects", Value::Array(redirects)), ("routes", routes)])
+}
+
+/// The addresses the app at `root` answers, as the Worker matches them: each route's pattern with an Optional value's
+/// segment marked `?` (`/search/:query?`). The not-found route (`/*path`, `+not-found.bloom`) answers every address
+/// and so answers none: an address only it has is a 404.
+pub fn route_patterns(root: &Path) -> Option<Vec<String>> {
+    let (_, _, routes) = crate::routes::routes(root)?;
+    let mut patterns: Vec<String> = routes
+        .into_iter()
+        .filter(|r| !r.pattern.starts_with("/*"))
+        .map(|r| {
+            r.pattern
+                .split('/')
+                .map(|segment| {
+                    let optional = segment.strip_prefix(':').is_some_and(|label| {
+                        r.params.iter().any(|(name, ty)| name == label && ty.trim_end().ends_with('?'))
+                    });
+                    if optional { format!("{segment}?") } else { segment.to_string() }
+                })
+                .collect::<Vec<_>>()
+                .join("/")
+        })
+        .collect();
+    patterns.dedup();
+    Some(patterns)
+}
+
+/// Writes the Worker of `package`'s web build; its path.
+pub fn write_worker(package: &Package) -> Result<PathBuf, String> {
+    let manifest = package.root.join("bloom.json");
+    let settings = match std::fs::read_to_string(&manifest) {
+        Ok(source) => web_settings(&source).map_err(|e| format!("{}: web: {e}", manifest.display()))?,
+        Err(_) => WebSettings::default(),
+    };
+    let target = path(&package.dot());
+    let routes = route_patterns(&package.root);
+    std::fs::create_dir_all(target.parent().expect("a folder"))
+        .map_err(|e| format!("{}: {e}", target.display()))?;
+    std::fs::write(&target, source(&config(&settings, routes)))
+        .map_err(|e| format!("{}: {e}", target.display()))?;
+    Ok(target)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bloom_lang::layout::Documents;
+
+    #[test]
+    fn the_worker_is_the_source_with_the_settings_written_in() {
+        let settings = WebSettings {
+            documents: Some(Documents {
+                origin: "https://api.example.com".into(),
+                host: Some("example.com".into()),
+            }),
+            redirects: vec![("/post/[id]".into(), "/p/[id]".into())],
+        };
+        let worker = source(&config(&settings, Some(vec!["/".into(), "/p/:id".into()])));
+        assert!(!worker.contains("bloom:test-only"));
+        assert!(worker.trim_end().ends_with(
+            "export default createWorker({\"documents\":{\"host\":\"example.com\",\"origin\":\"https://api.example.com\"},\"redirects\":[[\"/post/[id]\",\"/p/[id]\"]],\"routes\":[\"/\",\"/p/:id\"]});"
+        ), "{}", &worker[worker.len().saturating_sub(300)..]);
+        assert!(worker.contains("function createWorker(config)"));
+    }
+
+    #[test]
+    fn an_app_without_settings_or_routes_is_one_page() {
+        let worker = source(&config(&WebSettings::default(), None));
+        assert!(worker.contains("createWorker({\"documents\":null,\"redirects\":[],\"routes\":null});"));
+    }
+}

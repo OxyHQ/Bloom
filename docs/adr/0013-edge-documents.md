@@ -1,0 +1,117 @@
+# ADR 0013: A page per address at the edge, from the app's document origin
+
+- **Status:** accepted 2026-12-10. Built: bloom.json's `web`, the Worker `bloom build web` writes, the DOM runtime's handoff of the server's head.
+  Not built: server rendering of Bloom screens, a `head(params)` of a route written in Bloom (below, Later).
+- **Resumen (es):** [0013-resumen-es.md](0013-resumen-es.md).
+- **Builds on:** [ADR 0004](0004-leaving-react.md) (the DOM renderer), [ADR 0010](0010-file-routes.md) (file routes), [ADR 0012](0012-bloom-json-and-folder-modules.md)
+  (bloom.json), [the document's head](../document-head.md).
+
+## Why
+
+`bloom build web` writes a static page: one `index.html`, the same for every address. Each app then put a hand-written Cloudflare Worker in front
+of it (Mention's and Gemies' `deploy/web/worker.js`, near copies) that added cache headers and `noindex` on a beta. A crawler asking for
+`/p/<id>` got that one page: the app's title, no description, no canonical, no structured data, a `200` for an address no route has, and no
+robots.txt or sitemap. What ranks Mention on `main` today (prerendered posts and profiles with their JSON-LD, `noindex` for thin, sensitive and
+opted-out pages, canonicals, real 404s and 410s, sitemaps, robots.txt, permanent redirects) is rendered by Mention's backend, which wraps the old
+app's shell. Moving the web to the Bloom page would have lost all of it.
+
+What decides those answers is data the app does not have and must not: whether a post's raw safety signals or its author's opt-out keep it out
+of search engines, whether a remote actor allows indexing, whether a page is thin. Mention's backend reads them on the request path and its
+public API does not expose them. A page cannot be decided at the edge from the app's API clients alone.
+
+## Decision
+
+**Every Bloom web app gets a generated Worker; an app with a server that knows its pages names it as its document origin, and the Worker merges
+that origin's document of each address into the build's own page.**
+
+### bloom.json's `web`
+
+```jsonc
+"web": {
+  // The document origin (optional): asked for every address that is no file of the build.
+  "documents": { "origin": "https://api.mention.org", "host": "mention.org" },
+  // Addresses that moved (optional): 301, the query kept; written as the file routes are.
+  "redirects": { "/videos": "/watch", "/post/[id]": "/p/[id]" }
+}
+```
+
+`host` is the host whose pages the origin is asked for (`X-Forwarded-Host`) and the edge cache's key; a `beta.` host asks for the apex's pages,
+so a beta shows production's documents (its canonicals name production) and stays `noindex`. `bloom check` names a mistake in it (B0811).
+
+### The Worker
+
+`bloom build web` writes `.bloom/dist/web-worker/index.js` (the logic: `compiler/crates/bloomc/src/dom/edge-worker.js`, with the app's `web` and
+its routes written in), beside the assets and never among them. The app keeps its `wrangler.toml`, which is its deployment (its Worker's name, its
+custom domain) and points at it:
+
+```toml
+main = ".bloom/dist/web-worker/index.js"
+[assets]
+binding = "ASSETS"
+directory = ".bloom/dist/web"
+run_worker_first = true
+not_found_handling = "none"
+```
+
+For a GET or a HEAD it answers, in order: a redirect of `web.redirects`; a file of the build (a hashed chunk for a year; HTML under a hashed name is
+a 404 never cached); else **a page**: the build's `index.html` (asked for as `/`: `/@pepe` never reaches the asset server, which answers
+`/%40pepe`), its status from the app's routes, a 404 with `noindex` for an address no route has (the not-found route counts for none). The routes
+are the file routes' `Route` enum (or a hand-written `Routable` one) at build time, an Optional value's segment optional.
+
+With a document origin, the origin is asked for the page (`GET <origin><path>`, `X-Bloom-Document: parts`, the request's `Accept`,
+`Accept-Language`, `User-Agent`, its client address as `X-Forwarded-For`), and its answer decides:
+
+| The origin answers | The Worker |
+| --- | --- |
+| `application/vnd.bloom.document+json`: `{ document: "page" \| "app", head, body, noscript, lang }` | Merges it into the page. `"page"` is the origin's page: its status is the page's (a 404, a 410, a 503). `"app"` is a route of the app the origin has no page for: the routes' status. `head` goes before `</head>` and takes the place of the build's description, robots, Open Graph, Twitter, canonical and structured data; its `<title>` replaces the build's, kept as `data-bloom-static-title`. `body` is the body's first child (the origin's first frame), `noscript` the page's `<noscript>`, `lang` the root's. Its `Cache-Control`, `X-Robots-Tag` and `Retry-After` are the page's; never its CSP or cookies |
+| A redirect, a 304 | Relays it; a `Location` on the origin's or the documents host is moved to the request's (a beta stays on beta) |
+| HTML, or an API's JSON to a browser | The page as the build has it, the routes' status: an origin that does not speak this yet (Mention's production before its backend did) changes nothing |
+| Nothing in 5 s, a network error, a 5xx | The page, `503`, `Retry-After: 30`, `noindex`, never cached: a person still gets the app; a crawler is told to come back, not that the page is empty |
+| Anything else: robots.txt, a sitemap, ActivityPub, oEmbed | Relays it as it is |
+
+The origin marks the head tags that describe the address `data-bloom-head="server"`. Every other method goes to the origin as it came (the build
+has no write surface: an ActivityPub inbox, say). A page whose origin answer says `public, s-maxage` is kept in the edge cache under its public
+address (`https://<host><path>`), served stale within `stale-while-revalidate` while it is asked for again; a 404 or 410 for 60 s; never for a
+request with a cookie or an `Authorization`. A purge of that address (Mention's post purge names `https://mention.org/p/<id>`) purges it. A `beta.`
+host answers `noindex, nofollow` on everything.
+
+Without a document origin (Gemies today) the Worker is the hand-written ones' behaviour plus real 404s from the routes.
+
+### The head after the first page (the runtime)
+
+The server's head is authoritative on the address it was asked for: it knows what the app's data does not. So while the page is at that address,
+a view's `.documentTitle`, `.documentMeta`, `.documentLink` or `.documentStructuredData` of something a server tag says is held, not shown. When the
+page goes to another address (a navigator writes one, the browser goes Back) the server's tags go, the title is the newest claim's or the app's own,
+and the held claims show (`runtime/web/src/server-head.ts`, watched from the first navigator, so a page whose views claim nothing still lets them go).
+
+## Why not
+
+- **Server rendering of Bloom screens now.** The DOM renderer builds nodes imperatively; it has no string renderer and no hydration that adopts
+  existing nodes, and an SSR that the client then repaints is the layout shift the first paint must not have. Mention's production on `main` paints
+  no server-rendered screen either: its first frame is hidden from every reader that runs JavaScript and is read by those that do not. The origin's
+  `body` keeps exactly that. Rendering a screen on the server is its own decision, after the renderer can hydrate.
+- **A `head(params)` of a route written in Bloom, run by the Worker.** Mention's would only ask its backend: the verdicts (thin, sensitive, opted out,
+  a remote actor's choice) cannot be made from the public API. When an app without such a server needs per-route heads, a Bloom `head` compiled into
+  the Worker can answer where the origin does not; the contract stays the same (`head`, status).
+- **The backend in front, wrapping the Bloom shell, as `main` wraps the old one.** It works and needs no Worker logic, but it keeps the app's own
+  release (its shell, its hashed chunks) behind a copy the backend fetches and caches (the stale-shell failures `webShellDocument.ts` records), puts
+  every asset through the API's servers, and gives every other Bloom app nothing. Here the page and its chunks are one release, served by one
+  Worker, and the origin only says what it knows.
+- **Copying the backend's rules into the Worker.** They read the database, Oxy and Redis; a second copy would drift from the sitemaps that use them.
+
+## Later
+
+- Server rendering of the indexable screens once the DOM renderer can hydrate (a post, a profile, a watch page, a clip).
+- A Bloom `head(params)` for apps without a document origin.
+- Before Mention's apex moves to its Worker: the backend reads the client address the Worker forwards for its rate limits, and the edge's
+  verified-crawler signal is forwarded too.
+
+## Tests
+
+- `compiler/test/edge-worker.test.mjs` (node): the merge, the statuses (the origin's 404, the routes' 404, a 503), redirects, an origin's redirect on
+  a beta, an origin that answers HTML, relayed robots.txt, sitemaps and ActivityPub, `/@` never asked of the assets, chunks, a beta, a HEAD, the edge
+  cache fresh and stale, other methods.
+- `compiler/crates/bloomc/tests/edge_worker.rs`: `bloom build web` writes the Worker with `web` and the routes (no not-found, an Optional segment),
+  and a bad redirect fails the build. `crates/lang` `layout::web_tests`: the settings and their errors.
+- `runtime/web/src/__tests__/server-head.test.ts` (jsdom): claims held at the first address, let go at the next, the app's own title, structured data,
+  Back, an address the router writes decoded or with a trailing slash, a page with no server head.
