@@ -1,5 +1,1389 @@
 # Changelog
 
+## 2.0.0
+
+### Breaking
+
+- `import BloomData`, `.package("BloomData", …)` and `import { … } from "bloom/data"` are gone: they named the deleted
+  `@oxy.so/bloom-data` package. The data layer (`@Model`, `@Query`, keyed queries) is the standard library's `Data.bloom`,
+  seen with no import. No app used them.
+- The TypeScript emitter keeps nothing of the React target. A Bloom view handed where TS takes a React element (it crossed
+  as `toElement(view)`), a function's `@State var` (a hook's `useState`), React's `lazy`, and a TS component, a `Screen`,
+  `Deferred` or `Redirect` built outside a view are B0961 on the web; a function's `UniqueID()` is the DOM's `$uniqueId()`.
+  A hook function (`func useX`) is a plain function: no `react/compiler-runtime` cache. No app used any of them.
+- A `.d.bloom.ts` declares a view as the DOM runtime's function, `(props: P) => Node` (a modifier `(content: Node) => Node`,
+  a screen the same), importing `Node` and `Value` from `@oxy.so/bloom-language/dom`; never `ComposedView`, `toElement` or
+  React's `ComponentType`.
+- The `react` target is gone: the web is the DOM renderer, Android and iOS the standalone application. `--renderer react`, `--target react-native`, `--with-expo`, `bloom init --adopt`, the Metro adapter (`./metro`, `./metro-transformer`) and the manifest's `adopt:`, `stopgaps:` and `reactNativeFromSource:` are removed; a TS component or hook in a view is B0961 in a web build. `--renderer dom` and `--target native` are still accepted. The package lives in `compiler/` of the repository.
+- There is no clear glass (ADR 0015): `clear` and `.dimmed()` are an error, `there is no clear glass`, whose help says to write `.glass()`
+  or `.glass(regular.tint(…))` (every glass is tinted and blurred and takes the colour of what is under it). `glassMaterial` is
+  `regular` alone and the glass value's methods are `.tint()` and `.interactive()`. Android's `GlassMaterial` and `GlassValue.clear` and
+  `.dimmed()`, and iOS's `BloomGlassKind.clear` and `dimmed:`, are gone. No app used them.
+- New Bloom web apps use the DOM renderer for `bloom build web` and `bloom run web`. Both commands use the package's .bloom entry point and build without installing React Native, Metro or Expo. Apps that declare an Expo host retain their existing build, and library builds can choose their renderer explicitly.
+
+### Added
+
+- Android: `AgentAvatar` takes a character built from parts (`shape`, `eyes`, `eyewear`, `eyeSpacing`, a preset that may be
+  none) and `.mood(…)`: a look that is a packed preset's own draws that preset (`AgentAvatarPresets.looks`, written by
+  `bake.ts`). Another look, eyes spaced their own way and the mood have no frames on Kotlin yet (the DOM draws them live): the
+  box stays empty and the character is drawn without its mood.
+- `.bottomToolbar(view, { keyboard: "follow", keyboardGap: 8 })`: the bar keeps a gap (8 points by default) from the keyboard it follows, on the native hosts.
+- Android: `Checkbox` is a node of the Kotlin backend (label, `.description`, `.size`, `.tint`, `.indeterminate()`, `.readOnly()`).
+- Android draws `Command` and `Kbd` as the DOM does (`Command.kt`, `Kbd.kt`). The palette is Bloom's dialog (a phone's sheet,
+  560 wide at most) with the 52 search row over a scrolling list of its groups and commands: an icon, the label over its
+  `.subtitle`, the `.shortcut`'s hint, a `.disabled` command shown at half and skipped. Typing hides what does not match (the
+  label, the subtitle and the `.keywords`, or the app's `.filter`; `.query` hands the text over) and the groups left empty,
+  starting over each time it opens; the group titles and the empty line are decided in the first frame. A press closes the
+  palette and runs the command once it has; the keyboard's search key runs the first command shown. `Kbd` draws a pill for
+  each chord of the text, `then` between the steps of a sequence, `.size(.sm)` a rung smaller. Before, a build that used them
+  stopped at an uncovered node.
+- Android: `ContextMenu(view, Item(…), …)` is a node of the Kotlin backend: a long press on the view opens its rows as the glass menu, growing out of the press.
+- Android: `Dialog(content).presented($open)` is `BloomDialog`, which a phone presents from the bottom as the `.sheet` does,
+  with its `.title` (heading its body), `.label`, `.padding`, `.frame(maxWidth:)`, `.maxHeightRatio`, `.scrollable()` and `.dismissOnBackdrop(false)`
+  (`BloomSheet` takes the last three too). A view held as a value presents a sheet (`content.sheet(open, { … })`) as a node does,
+  and a sheet's content may be any view (`{ AskAliaSheet() }`), as the DOM's: a `BottomSheet` there is only where its own
+  options are written.
+- `Menu(…).menuWidth(361)`: the panel's own width in points (the native hosts' glass menu and the DOM's panel take it). The host's glass menu draws Bloom's web measures (16 semibold titles, rows of 46, a 24 corner).
+- Android: the glyphs `.fileCopy` and `.checkboxBlankCircle` are in the runtime's set (they were `Unresolved reference`).
+- Two glyphs for a gemie's chat toolbar: `.phone` (the outlined handset, Remix `phone-line`; `.phoneFill` stays the end-call handset) and `.moreVertical` (the vertical three dots, Remix `more-2-line`: an alias, since Remix names it `more-2`) on the Kotlin and Swift glyph sets; the DOM already imports the same Remix components.
+- Android islands can place existing host views in a compiled layout through `BloomHostedSlot`. The Kotlin backend can emit typed layout modules, including grouped setting rows with leading views and trailing values.
+- An embedded Android island can report its natural Compose height at the width assigned by its parent. Set `measureContent` and handle `onIslandContentSizeChange` to lay out a panel inside a scrolling page, including after text size and available width change.
+- Grouped settings rows on Android respect line limits and move a trailing control below its label when the text needs more room.
+- Android: a node's own modifier in a `.when(…)` variant (`v.font("48")`, a stack's `v.spacing(.none)`) is the node's argument
+  while its condition holds, the last variant that holds deciding. A text's `.font(…)`s are one style: its size or role and
+  its face (`.font(.display)`, `.mono`), as the DOM's font size and family are two properties, where two `font =` arguments
+  did not compile. A size the spec names by its number (`.font("48")`, `.leading("48px")`) is that size (`fontOfSize`,
+  `leadingOf`), so no table has to list it.
+- Android renders a settings row’s bound single-choice field and opens its choices in a Bloom sheet. A view passed as a row's trailing control is drawn inside the row.
+- `BottomSheet(…).bleed()`, `.presentationCornerRadius(40)` and `.presentationBackground(.card)`: a sheet that is a panel across the whole width and to the edges, with its own corner and fill (Kotlin; with `.dragIndicator(.hidden)` for no handle).
+- Android: `.when(.hovered)` and `.when(.focused)` hold while a pointer is over the view or a key's focus is on it: the chain
+  is drawn in `bloomViewStates`, which follows the states outside it, and each variant applies in its place in the chain.
+  `.when(.dark)` and `.when(.light)` read the scheme the view is drawn in (`LocalDark`).
+  `.ring(color, width)` is drawn (`bloomRing`): a ring round the box that takes no room, in its corner's shape, as the DOM's
+  box shadow.
+- Android's `SuggestionList` takes the DOM's options: with no rows it says "Searching…" while `loading` and "No results" once done
+  with `showEmpty` (`loadingLabel` and `emptyLabel` in the app's words), caps its height at `maxHeight` (232 by default), is named by
+  `label`, and draws a mention's `avatar` (a URL or an Oxy file id) in its mark instead of the initial; `onActiveIndexChange` is taken
+  (a touch list has no arrows to report). A `ChatComposer`'s suggestions carry their avatars too.
+- `.tabBarStyle(.glass | .bare)` on a `NavigationStack(tabs:)` chooses the style of the tab bar the native hosts draw; `bare` is Codex's bar (no capsule, no labels, a plate on the tab in front, its name floating while dragged).
+- Android draws `Table` (`TableHeader`, `TableColumn`, `TableBody`, `TableRow`, `TableCell`), `Breadcrumb` and
+  `BreadcrumbItem`, and `Picker` (`Table.kt`, `Breadcrumb.kt`, `Picker.kt`) as the DOM does, instead of stopping at an
+  uncovered node. A table's columns are one set of tracks every row lays its cells on (a fixed `.width`, `.width(.fit)` its
+  widest cell, else its `.share` of what is left at least its `.minWidth`), `.alignment` reaches a column's cells,
+  `.sort(direction) { … }` makes its header a sort button with the chevron, `.emptyState` fills a 160 band, `.selected`
+  and a row's press take the muted fill, `Table(…).minWidth` scrolls it sideways; the header's hairlines and fill, the
+  `md`/`sm` insets and type are the DOM's. A breadcrumb leads each item with the 12 chevron (or `.separatorView`), opens
+  `.link` with the app's opener, runs `.onPress` in its place, takes `.active`, `.disabled`, `.icon`, `.prefix` and
+  `.size`, scrolls a long trail sideways, and with `.collapses()` folds its earliest ancestors into a `…` menu. A picker is
+  the select family's pill and list (`SettingsSelect`, which gains a placeholder, disabled choices and `presented`), with
+  `.placeholder`, `.size`, `.presented`, `.disabled`, `.label` and a disabled `Option`.
+- Android: `.underlay(view)` on a screen draws a layer behind the whole screen, its toolbars included (it was `Unresolved reference 'bloomUnderlay'`).
+- `Animation` in the standard library: `.animation(.timingCurve(0.3, 0, 0.38, 1, duration: 770), value)`,
+  `.linear(duration:)`, `.easeIn(duration:)`, `.easeOut(duration:)`, `.easeInOut(duration:)`, `.ease(duration:)` and
+  `.delay(_:)` (milliseconds), SwiftUI's timings, wherever a motion token goes in `.animation(_:_:)`; a chain from an
+  implicit static call (`.linear(duration: d).delay(1300)`) is typed from what is expected.
+- `bloom check` fails an app's view that writes a colour instead of reading the theme in scope (B0509): a string holding a colour
+  (`"#0095F6"`, `"rgb(…)"`) or `Color(red:…)` of written channels, in the app package's own files. A colour by name is allowed: an app
+  colour token (`defineTokens({ color })`), an illustration's `IllustrationColor`, a shadow, and a file that says its colours are data on
+  a line of its own, `// bloom:colour-data <why>`. Libraries (the theme engine, BloomUI) and dependencies are not an app's views.
+- `AudioRecorder` records the microphone to an m4a (the web's, a webm) with the voice's level as it goes (`onLevel`, 0 to 1), after asking for the permission; the build declares `RECORD_AUDIO` only for an app that uses it (Android and the DOM).
+- `BigInt`: exact integers of any size over the web's `bigint` and Android's `java.math.BigInteger`, for money in base units.
+  `+ - * / %`, `<`, `power`, `divided(by:rounding:)` (`BigIntRounding`: `down`, `up`, `floor`, `ceiling`, `halfUp`,
+  `halfEven`), `BigInt.parse(_:)`, `BigInt.parse(decimal:scale:rounding:)` (decimal text to base units),
+  `multiplied(byDecimal:rounding:)` (a rate given as text), `rescaled(from:to:rounding:)`, `decimalText(scale:)` and
+  `formatted(scale:locale:minimumFractionDigits:maximumFractionDigits:grouping:)`, exact for any size. `Codable` as a JSON
+  string of digits (a JSON integer is read too).
+- `bloom build android --check-only`: writes the Android project and compiles its Kotlin (`:app:compileDebugKotlin`), no APK. `bloom check --platform android` runs no kotlinc; this is what a CI job or a pre-push hook runs to know the app builds on Android. CI also compiles whole apps now (`compiler/crates/native/scripts/compile-apps.sh`: the examples and an app of every BloomUI and BloomSocial module), beside the goldens.
+- `bloom.json` takes `platforms` at the top: a library says the platforms it builds for (`"platforms": ["android", "web"]`) and stays a library; an app says them there or in `app.platforms`, not both. `bloomc build --lib --platform` refuses a platform the library does not list, and `bloom build <platform>` one a `path:` dependency does not. The schema (and the VS Code extension's copy) has it.
+- `bloom.json` takes `modules`, what a folder cannot say of its module: `{ "FeedIsland": { "native": "island" } }` marks a module a native island, as `Package.bloom`'s `native: .island` does. A name no folder gives is B0816, with the closest one; the schema has it. ADR 0012 adds the design of build variants (flags beyond `DEBUG`, modules a variant leaves out), not built yet.
+- BloomSocial (`ui/social`, an optional package an app adds by path), its first module `Stories`: `StoriesTray`, the row of
+  avatars in their story rings (the warm gradient while something is unseen, green for close friends, thin grey once seen,
+  "LIVE" on the ring's foot, the reader's own "Your story" first), scrolling sideways, its skeleton while loading; and
+  `StoryViewer`, full screen, unfolding from the avatar pressed: the segmented progress row, the author row (age, sound, menu,
+  close), a tap on the trailing two thirds steps on and on the leading third back, a hold pauses (and hides the chrome), a
+  downward drag closes, the people turn as a cube on a phone and slide on a wide window (a 9:16 card on the dark backdrop with
+  arrows, ← → Space). Pictures (cover, or whole over their blurred copy), videos (their own length) and words on a colour, with
+  overlays placed by fractions; the reply field with quick reactions, like and share, or "Seen by" on the reader's own. The app
+  passes `[StoryUser]` and hears back through `onSeen`, `onReply`, `onReact`, `onLike`, `onShare`, `onMenu`, `onViewers`,
+  `onOverlay` and `onClose`; nothing reaches the network. Making a story is native only (`STORY_CREATION`, a platform file): the
+  web views, replies and reacts. `examples/Stories` tries it out.
+- BloomUI's `Sidebar` takes what the kit's conversation sidebar gives it, so an app composes its own rows into the one sidebar instead of drawing a copy: `contentPadding` (the expanded inset, 7 for a conversation sidebar), `contextualTopToolbar` (a selection's bar in the header row's place), `toolbar` (the tools under the header), `content` (the app's own rows after the destinations, hidden on the rail), `SidebarLogo(wordmark:)` (the app's name beside the mark, in a slot that collapses), and the secondary rows (`SidebarNavItem(secondary: true)`) drawn in the foot over the `footer`.
+- `.blur(radius)`: the view's own pixels blurred by a Gaussian of that radius in points, past its bounds (the web's `filter: blur()`, Compose's `Modifier.blur`, SwiftUI's `.blur(radius:)`): a photo's blurred bands beside a reel. `.blur()` with no radius is still the island material.
+- `Browser.fragment`: the fragment of the page's address without its `#` (`location.hash` on the web, `none` on
+  Android), for a page handed a secret in its fragment (a hosted checkout's `#cs=…`), which no server's log sees.
+- `Browser.open(_:target: .sameTab)`: the web leaves the app for the address in this tab (a checkout handing the payer on to
+  the merchant's `success_url`); a script address never navigates. Android opens a Custom Tab, as `.newTab` does.
+- `EmbeddingPage`: a page drawn inside another page's frame talks to it (`isEmbedded`, `post(_:to:)` at exactly the origin
+  given, never `*`, and `next(from:cancellation:)`, which hears only the parent window and only the origins named), for an
+  embedded checkout's `ready`, `resize` and `complete` and the host's restyle. Off the web it is not embedded.
+- `bloom check` warns (B0500) on a button made by hand (`.onPress` on a stack, a text, an icon, a label or a group that also paints itself:
+  `.background`, `.glass`, `.corner`, `.border`, `.ring`, `.blur`, or says `.role(.button)`), on a repainted Button (`.background`, `.corner`,
+  `.padding`, `.border` or `.ring` on a Button or a FAB) and on a look chosen by the scheme (`.when(.dark)`), each naming the Button
+  configuration or the token to use instead (ADR 0015). A rule reads a member written by its name (`.role(.button)`, `.when(.dark)`).
+- One Button (ADR 0015, phase 2): `.size(.compact | .regular | .large)` (32; 36, 44 under touch; 44, 52 under touch), `regular` by default on
+  the web, Android and iOS, the older rungs (`xs` … `xl`) still drawn; `.shape(.squircle)` (CSS `corner-shape: squircle`, Bloom's superellipse
+  on Android, the continuous corner on iOS) and `.shape(.rounded)` (30 % of the height) beside `.pill` and `.circle`; `.selected(on)` (the
+  toggle's state, `.pressed` its older name), `.fullWidth()` and `.badge(…)` on a Button. A glass Button keeps the size it asks for (glass no
+  longer forces one). `FAB` is a Button configuration (the accent's tinted glass, `xl`, a squircle) and draws nothing of its own. A wider
+  token set takes an environment value (`.controlSize` reaches a Button's `buttonSize`). `ButtonGroup` stands at `regular` by default.
+- `Button(…).tint(.inverse)`: the theme's text colour as the fill and its background as the label, in the scheme in scope (a `.colorScope`
+  included), on the web (`.bl-inverted`), Android (`inverted`) and iOS: one Button where an app drew two and chose one by `.when(.dark)`.
+  A Button's tint is `buttonTint`, the tones and `inverse`.
+- `bloom check` holds a package to every platform its manifest lists (a library's `platforms`, all
+  three when it lists none): the web's files as the DOM build compiles them (B0960, B0961), and the
+  program the Compose and SwiftUI backends emit, as `bloom build android|ios` would before Gradle or
+  Xcode. Before, what a platform could not draw showed only in `bloom test`, `bloom build` and the
+  dev server, so a package that passed `check` broke its apps. `--platform web,android,ios` picks
+  the platforms; each one's result is cached.
+- BloomUI `CheckoutSheet`: a checkout's content, generic over who sells and how they are paid: the order's lines and totals
+  (already formatted by the host), the ways to pay (`CheckoutMethod`, a disabled one visible with why), the chosen way's own
+  content (a provider's fields in a `WebContent`, a wallet's hand-off) and the pay button, with the selection, the amounts
+  and the authorization the host's. It never holds a card number, computes a price or decides an outcome.
+- `.aliaLight(corner?, paused?)`: Alia's light, the spectrum of the "Ask Alia" button, drawn round any view by the Kotlin
+  backend (one AGSL shader in the draw phase, 30 frames a second, at rest when the system's animations are off, Android 13
+  and later) and by the DOM backend (a conic gradient turned by one Web Animations track behind an SVG mask of the outline,
+  at rest for reduced motion, `paused` and out of the viewport). SwiftUI reports it (B0960) and the React host draws nothing
+  for it.
+- `App(permissions:)` is written into the standalone Android manifest, and `App` takes
+  `declaredPermissions:` (`<permission android:protectionLevel="signature">`, what the app defines for
+  the apps of its signer) and `queries:` (`.package("…")` and `.provider("…")`, Android 11's package
+  visibility), in the standalone and the hybrid manifests alike. An app that declares permissions
+  needs `BLOOM_ANDROID_CERT_SHA256` to make a store release, so it cannot be released under a key
+  that would take the names from the apps signed with the right one.
+- `bloom build|run <android|ios> --target native|react-native` names the build (the standalone
+  application, or the hybrid over React Native) instead of leaving it to the manifest, so
+  `bloomc build android --target native --store`, the call of oxy's `android-release.yml`, works.
+- `bloom build android` of a standalone application copies the Kotlin of the package's `.native`
+  targets into the app's sources, so the bare calls an `extern native "…"` makes are answered by
+  them (before, the project compiled with an unresolved reference). A native target whose Kotlin
+  directory is missing is an error naming it.
+- Kotlin: `.restorationKey("feed")` on `ScrollArea`, `ScrollView`, `VirtualList` and `SuggestionStack`: the scroll state is saved under that key (`rememberSaveable(key = …)`), so a keyed scroller comes back with its screen, out of a composition the stack let go of, and across a restart of the process. See [scroll restoration](../docs/web-scroll-restoration.md).
+- `App(fonts: [...], resources: [...])` packs the app's own files: fonts (`.ttf`, `.otf`) go to the Android project's
+  assets as `fonts/<file name>`, where the runtime reads Bloom's faces (`InterVariable.ttf` or `Inter.ttf`, and
+  `BlomusModernus-Regular.ttf` with `-Bold.ttf` for the display steps), and images (`.png`, `.jpg`, `.webp`) as
+  `resources/<file name>`, which `Image("name")` draws by their name without the extension, before the app's image
+  resolver is asked. A file the package names that is not there stops the build by its path.
+- SwiftUI compiles `@Namespace` and connects a sheet's matched geometry transition to the bounds of its authored `.glassID` trigger. The native sheet keeps its content, actions and safe area while opening and closing. Reduce Motion skips the zoom.
+- `bloom.json` (ADR 0012): a package's manifest in JSONC with a published JSON Schema (`schema/bloom.schema.json`), holding only the app (`app`, with `platforms`) and its external `dependencies` and `bindings`. Its modules are its folders (`components/Feed` is `import Feed`, a source root's loose files the root's module), their dependencies their files' imports (a cycle is B0805 with the files), its routes `app/` (the `Route` enum in the module `Routes`, `RouteScreen` and `App` in the app, both under `.bloom/routes/`; a top `_layout.bloom` without `content` is the app's root view), its tests `*.test.bloom` beside the code, its fonts and pictures `assets/` and its catalogs `locales/<lang>.json` in i18next's form. `Package.bloom` keeps working; a package with both is B0817. `bloom new` writes the new layout.
+- File routes take `[[name]]`, a last segment the address may leave off (`app/@[username]/[[tab]].bloom` is `/@:username/:tab`, one case with `tab: String?`).
+- `bloom ir` and the Kotlin program read a target's own files: an app at the package's root no longer takes its nested modules' files too.
+- BloomGO's bundle (ADR 0005, D6): `bloom_ir::bloomgo` builds a whole project as Bloom IR under a
+  `bloom-go/1` manifest (canonical JSON, the SHA-256 of every module, the runtime catalog
+  `bloomGoRuntime`) and verifies one as a device does: shape, runtime, size, hash, IR decoding and
+  verification, with a refusal for a tampered or missing module, a path that is not its hash, a
+  newer runtime ("update BloomGO") and another format. The dev server and QR (`bloom run go`)
+  come next.
+- `bloom run go [--lan] [--port N] [--platform android|ios]` (ADR 0005, D4): compiles the package
+  to a BloomGO bundle, serves it from a dev server behind a per-run token, prints a QR code and the
+  `bloomgo://host:port/session#token` link, and recompiles on every save (the app long-polls
+  `/poll?rev=N`; a compile error is sent too). The server refuses a request with a browser
+  `Origin` or a `Host` it does not answer to, and listens on the loopback unless `--lan`.
+  `bloom ir --go --out <dir>` writes the bundle (`manifest.json`, `ir/<sha256>.blir`).
+  The QR encoder is in `bloomc` (byte mode, level L, versions 1 to 10), checked by decoding its
+  output for every mask and size with a reader.
+- `bloom run go` has Expo's terminal (ADR 0005, D4): a banner with the project and the runtime, the
+  QR code in half blocks (black on white on any theme; plain glyphs with `NO_COLOR`, `TERM=dumb` or
+  no terminal; left out, with the link, when the terminal is narrower than the code), the link and
+  the address, a status line of the connected phones (`● 1 device: Pixel 10 Pro (android)`, or
+  `◌ waiting for BloomGO to connect…`) and one line per rebuild (`› Rebuilt in 412 ms · 1 device`).
+  A compile error is shown with every diagnostic and the last good bundle stays (and the app's poll
+  now carries all of them, not only their count). On a terminal it reads keys (`a` opens BloomGO on
+  the Android device connected to adb, with `adb reverse` on the loopback and never an emulator; `r`
+  reloads; `c` clears; `?`; `q` or Ctrl-C) and puts the terminal back as it was; on a pipe, in CI or
+  with `--no-interactive` it prints plain lines. The poll may name its device and platform
+  (`device=`, `platform=`), kept in memory only. The bundle's manifest revision now follows the
+  server's own, also after a failed build.
+- `SidebarNavItem(href:)` and `SidebarLogo(href:)`: on the web a destination (docked panel, drawer and rail) and the logo are real links (the address on hover, a new tab on a middle click, a held modifier key or from the menu, crawlable), the selected one `aria-current="page"`; a plain click or tap is still the item's press, so the app navigates as it did.
+- `Bundle.main.version` and `Bundle.main.build` read the app's own `App(version:, build:)` of Package.bloom:
+  from the manifest on Android, from the entry the DOM build writes on the web. An app no longer keeps
+  a copy of its version that a script has to compare.
+- The standard library has `Permissions` (`status` and `request` for `.camera`, `.microphone`, `.photos`, `.location`,
+  `.contacts` and `.notifications`, answering `.undetermined`, `.granted`, `.denied` or `.blocked`), `PhotoPicker`, and the
+  live camera: `CameraController` (`facing`, `flash`, `torch`, `zoom`, `flip()`, `capture()` giving a `CapturedPhoto` with its
+  thumbnail) and `CameraPreview(camera:)`, on CameraX on Android and `getUserMedia` on the web. An Android app that uses the
+  camera gets the CAMERA permission, a non-required camera feature and CameraX in its build, and no other app does.
+- `DocumentPicker.pick` links on Android (the Storage Access Framework).
+- `BottomSheet` takes `.presentationCornerRadius(_:)` and `.bleed()`, on Kotlin and the DOM: an attached panel with the corner and
+  the edge-to-edge content of a camera.
+- `ChatComposer($draft, { onSend: send, onMicPress: dictate, placeholder: "Ask", maxLines: 4 })` is drawn by
+  the Kotlin backend as the one compiled composer (the same `PortableComposer` that `Composer` is), and
+  a `{ onMicrophone: … }` option of `Composer` or `ChatComposer` gives the send's slot a microphone
+  while the draft is empty, as the React Native composer does. The DOM draws `Composer`'s options too; its
+  `ChatComposer` is still reported.
+- One bar, one geometry: `ComposerBar.bloom` derives the outside disc from the control and the capsule's
+  inset (`outerDiscSize = controlSize + 2 * capsuleInset`), and every circular control of a bar
+  takes one edge (the control inside the field's capsule, the disc outside it) on Kotlin, the DOM and
+  React Native, so the main button is never larger than its neighbours.
+- `Color(mix: a, with: b, by: t)`: a colour mixed from two colours, `a` toward `b` by a fraction (`by: 0` is `a`, `1` is
+  `b`; SwiftUI's `Color.mix(with:by:)`). `a` and `b` are any colour (a role like `.muted`, `Color(hex:)`, another mix), so
+  the mix follows the theme and dark mode, and `t` may be computed (`(score - 1) / 99`). It is a `Color`, so it goes
+  wherever a colour goes. A literal `by:` outside 0 to 1 is B0502; the other labels are B0207. The DOM backend writes CSS
+  `color-mix(in srgb, …)` over the roles' theme variables, Kotlin interpolates in sRGB at draw time (`bloomColorMix`),
+  SwiftUI resolves it in the palette that paints it. The React renderer reports B0960: its colour tokens have no theme to
+  mix a role in.
+- `Color(light: a, dark: b)`: the colour of each scheme, `a` in light and `b` in dark. Both are any colour (a role, a
+  `Color(hex:)`, a mix), and it is a `Color`, so it goes wherever a colour goes. The DOM backend writes CSS
+  `light-dark(a, b)` (the page's `color-scheme`, set by the theme in scope, answers it), Kotlin chooses by `LocalDark`
+  where the view draws (`bloomColorPair`), SwiftUI by the palette that paints it. The React renderer reports B0960: its
+  colour tokens have no scheme to choose by. Other labels are B0207.
+- Compile the shared Composer into DOM, Jetpack Compose and SwiftUI, with one portable Bloom view for both layouts. Library builds also honor an explicit DOM renderer. Unsupported host integrations report their names during emission.
+- The folded pill (`Composer(layout: "pill", expandOnFocus: true)`) draws the add button (`leading`) and the mode
+  control's icon (`compactModeControl`) at the start of its line, as the React pill does; focus fades them out
+  while the card's toolbar row takes `leading` and `modeControl`. `ComposerFocusLayout` takes the folded
+  pill's start as an optional fourth view.
+- `Composer` and `ChatComposer` take the app's own parts of the bar as views, as the React composer's slots:
+  `modeControl` (the mode or power control, beside the add button and inside the card the field expands into on
+  focus), `leading` (an add button of the app's, in place of `onAccessory`), `trailing` (between the field and
+  the action) and `emptyAction` (drawn where send would be while the draft is empty, the microphone staying
+  beside it). One compiled composer draws them on Kotlin, Swift and the DOM. The microphone is its own view,
+  one disc of the bar's edge.
+- `bloom dev web [--port N] [--view Module/View] [--editor …]` (ADR 0006): the page in development. Every
+  module is served from memory as an ES module (no bundle), and a save compiles only the file that changed (and
+  the files that import it, when what they see of it, its interface, changed), tells the open page by
+  server-sent events and swaps the changed views in place: their `@State`, scroll and focus are kept, a
+  compiler error shows over the last good page with `file:line:column` and closes on the next save that
+  compiles, and what cannot be applied in place (the entry, `Package.bloom`, a resource, a font, a string
+  catalog) reloads the page back at its route, scroll and typed text. The production build is untouched
+  (the same bytes as before, checked on two apps) and holds none of it.
+- The inspector (`Alt+Shift+I`, Alt+click): every drawn node carries `data-bloom-src="file:line:column"` and
+  `data-bloom-view`; hover shows the view, its origin, size, padding and margin, click opens the file in the
+  editor (`--editor vscode|cursor|zed|idea|<URL template>`, `$BLOOM_EDITOR`), Shift+click copies its path, and a
+  panel lists the view tree with each view's state, props and environment. The origins come from the new
+  `bloom_lang::Options::devtools`, which only `bloom dev web` sets.
+- `bloom dev android [--device <serial>]`: `bloom run android` as a loop. It builds, installs and starts the app
+  on the running emulator, and again on every save of a source, resource or the manifest, coming back at the
+  screens it was at (a debug-only content provider records the route stack; a release build has none of it).
+- `.documentTitle`, `.documentMeta`, `.documentLink`, `.documentLanguage` and `.documentStructuredData` on the DOM. Android: `.documentTitle` sets the activity's title while the view is composed (`BloomDocumentTitle`) and puts the previous one back; the other four draw nothing there. SwiftUI drops all five (no document).
+- The DOM draws `.onScreenFocus` and `.onScreenBlur` (`$screenFocus`): the body each time the screen is in front, its cleanup when another
+  screen covers it, the page is hidden or the screen goes.
+- A pill `Composer` on the DOM draws its `attachments` (the tile row, with the picture, the file chip and the round remove), `suggestions` (rows of
+  50 with an emoji and a line of text) and `recording` with `levels` and the cancel, stop and send callbacks (a row of 44 with a wave and three
+  discs of 34), with the Compose runtime's measures. A `blob:` URL is a picture's `src`.
+- A class another module declares and a file constructs (`Dictation()`, with no `init`) is imported as a value, not as a type: the DOM and React
+  builds of such a file threw `Dictation is not defined`.
+- The DOM draws `ScrollArea`, `LinearGradient`, `Tabs`/`TabItem`, `AiChatUserMessage`/`AiChatAssistantMessage`/`AiChatMessageLine`,
+  `ContextMenu` (a right click or a long press), `AmbientField`, `SuggestionStack` (the welcome deck, on a CSS scroll timeline) and a
+  ZStack's `.alignment`.
+- `alert` and `confirm` have a DOM implementation (`system-dialogs.web.ts`, no React), so a DOM build of an app that asks the person
+  something bundles.
+- A DOM build follows the modules of a dependency package that live outside the package's directory
+  (`.module("Surfaces", path: "../src/ui")`), and the glyph table holds the social set's single-path icons (`ShareIcon`).
+- The DOM build draws `.colorPreset`, `.seed` and `.colorScope`: the view and what is inside it in a preset's or a
+  colour's palette (variables and baked paints, solved at run time by Bloom's engine) and a colour scheme of its own.
+  A theme on the root view is the page's.
+- The DOM build draws the display, chat and list nodes the native app uses (before each was `B0960`):
+  `Avatar`, `AgentAvatar` (the preset's still portrait), `Badge`, `Chip`, `EmptyState`, `Skeleton`,
+  `SkeletonGroup`, `Card`, `Image`, `MessageBubble`, `TypingBubble`, `Markdown` (Bloom's own parsers: tables,
+  task lists, streaming), `VirtualList` (a row closure, `.itemKey`, `.onEndReached`, `.scrollPosition(id:)`),
+  `Submenu`, `ChatComposer`, and `.underlay`, with the modifiers each takes. The same `.bloom` draws on Android
+  and the web.
+- The DOM build keeps the stylesheet rules of a node only for a page that draws it: the `/*needs:…*/ … /*end*/`
+  parts of `nodes.css` (the text field's, and each new node's) were minified away with their markers, so every page
+  carried them.
+- The DOM runtime the compiler embeds gains `dock.ts` (a pinned row tells its screen's top toolbar when it docks), and the stylesheet
+  keeps the dock's rules for a page whose bundle holds `bl-dock-mark`. A Rust test pins the Kotlin half (the 12dp lead, the scrim out
+  and the surface fill in as the list's first pinned row docks) to the DOM's lead.
+- The DOM draws `EmptyView()`: a view that draws nothing (hidden: no room, no gap in its stack).
+- The DOM renderer draws `ErrorBoundary`: the compiler gives its content to the runtime as one function, so the boundary builds it, catches an error thrown while it is built and builds it again on a retry. SwiftUI says B0960 for `ErrorBoundary` (a Swift view cannot fail while it draws) instead of calling a view the runtime does not have; Kotlin keeps drawing the content as it is, since Compose cannot catch what a subtree throws while it composes.
+- `--renderer dom` draws `HoverCard`, `UserHoverCard` and `ActivityHeatmap`: the trigger is built with the page and the card is one function the runtime calls when the
+  card opens (under the chain's environment), so a feed of posts builds no cards. Kotlin and Swift draw the trigger alone, never composing the card, with
+  the node's own modifiers saying nothing there (`tests/golden/hover_card_trigger.bloom`); any other modifier on a `HoverCard` is a problem on Kotlin.
+- The DOM draws `ImageMessage` (one photo fitted into 260 by 320 at its aspect ratio, or `MediaAlbum`'s packed grid with a "+N") and a
+  `MessageBubble`'s `.mediaFit(.bleed | .inset | .bare)`, as the Compose runtime does.
+- On the DOM, what a linked view says of itself to assistive technology (`.label`, `.hint`, `.accessibilityState`) is applied to its `<a>`, after `.link(href)`, whichever side of it they are written: on a link they describe the link.
+- The DOM backend accepts the `.aspectRatio`, `.tracking` and `.textCase` modifiers.
+- The DOM build draws `NavigationStack`, `push`, `replace`, `dismiss` and `href`: a stack of screens over the
+  browser's history, each at the path of its `Routable` case, with Back in the top toolbar of a pushed
+  screen that has a `.title`. `tabs:`, `sheets:` and `action:` are not drawn yet.
+- `.scrollEdge(.soft)` on the DOM: on a touch window the content is clear at the window's top (and a bottom toolbar's, bottom) edge and whole
+  from `env(safe-area-inset-*)` plus 40px, on the same 17-stop smoothstep as the Compose runtime; a desktop window (fine pointer, no safe
+  area) has no mask. It is the default of a top toolbar on a `.topToolbarPlacement(.overlay)` screen. `softToolbar` keeps the toolbar's veil.
+- The web DOM backend compiles the `.sheet(…)` presentation and `BottomSheet` body with their visible controls and dismiss actions.
+- The DOM build draws `NavigationStack(tabs:, action:)`: Bloom's tab bar under the page (a tab replaces the page,
+  the action is its button, a pushed screen covers it), with the glyphs of the tabs' icons imported from
+  Bloom's set at build time.
+- The DOM renderer supports logical text alignment and tabular digits in compiled text.
+- A `.bloom` page that calls `toast(…)` builds for the DOM: it was an unresolvable import of the language's React entry, and is now the DOM runtime's own `$toast` (no React, no router). `toast.dismiss(id)` (or `toast.dismiss()`) is a member of `toast` on every target, and `action:` with `onAction:` is an option of every toast; Kotlin's runtime takes both (`toast.dismiss`, a text button on the card). See [toast on the web](../docs/web-toast.md).
+- `.haptics(enabled)` on every backend that vibrates: the Kotlin runtime's long press, selection tick
+  and material press ask a `BloomHaptics` scope, SwiftUI sets `bloomHapticsEnabled`, and the DOM build
+  takes it as a no-op. An app turns haptics off by declaration (`.haptics(preferences.haptics)`) instead of
+  providing a silent `LocalHapticFeedback` from Kotlin of its own.
+- `HTTPClient.stream(…) { chunk in … }` and `.streamLines(…) { line in … }` read a response as it arrives
+  (a model's answer, server-sent events) on Kotlin and the web: the closure runs while the request is
+  open and the call returns when the body ends. A failing status is an `HTTPError` with its body,
+  a cancellation closes the connection, and a character is never split between two chunks.
+- `Task.signal` in a Kotlin `.task { }` compiles (the coroutine's cancellation is what stops the
+  request) and `await Task.cancellation` waits for it.
+- `scripts/jvm-programs.sh` runs one program with `PROGRAM=<name>`.
+- `.keyboardShortcut` takes a closure and the `.scoped` flag, and `Kbd` is a DOM node. On Kotlin a closure is the action in place of the press; a key sequence, a chord written in the key's text and `.scoped` are a named problem (not a shortcut that never fires). SwiftUI says B0960 for `.keyboardShortcut` instead of calling a `bloomKeyboardShortcut` the runtime does not have.
+- `.keyboardShortcut("k", .command, .textFields)` on Kotlin, for a physical keyboard: the compiler emits the runtime's `BloomShortcut(key, flags…, enabled =, action =)` beside the view, with the press the view already has (a button's action or its `.onPress`; `.disabled(cond)` is `enabled`), and the generated `MainActivity` hands every key to `BloomShortcuts.dispatch` before the views see it. `.command` is Ctrl or Meta; the modifiers are held exactly; a key typed while a text field has the keyboard is the field's unless `.textFields`; one press per key down. On the DOM the same modifier is the runtime's `m$keyboardShortcut`, and `Command`, `CommandGroup` and `CommandItem` are DOM nodes (Kotlin does not draw the palette yet and says so). See [keyboard shortcuts and the command palette](../docs/keyboard-shortcuts-and-command-palette.md).
+- The Kotlin backend draws `AgentAvatar({ preset: "blue_beret" })` as the preset's still portrait, from
+  Bloom's own renderer (`scripts/generate-agent-portraits.mjs`). A character that paints a part of its
+  own, `.mood`, `.paused` and `.interactive` are reported when the file is emitted.
+- The Kotlin backend draws the AI chat's own turns: `AiChatUserMessage` (the question on the neutral surface, end-aligned
+  with the web's bleed), `AiChatAssistantMessage` (the reply's blocks, no surface) and `AiChatMessageLine` (a paragraph, a
+  `.tint(.secondary)` status line, `.selectable(false)`, or a block), with the web's reveal (`animate`) and the app's own
+  `actions` and `feedback` rows as views.
+- `AmbientField({ entrance, paused, intensity, layout, state })`: the colour field behind the welcome and the chat, drawn on
+  one canvas in the draw phase (no recomposition per frame, no blur, redrawn at 30 Hz, still when the system's animations are
+  off), on Kotlin. The spec entry is hand-written until the TypeScript side lands.
+- The Kotlin backend draws `MessageBubble`, `TypingBubble` and `Markdown`: a bubble from each side with
+  its place in a run, three typing dots, and a reply as blocks (headings, lists, quotes, rules, code
+  blocks) and spans (strong, emphasis, strike, code, links), still-arriving text closed as it will close
+  with `.streaming()`, a link's action with `.onLinkPress`. `AgentAvatar`, `ChatEmptyState` and
+  `InlineMarkdown` are still reported.
+- The Kotlin backend draws `ChatEmptyState`, `ComposerBanner`, `SuggestionList`, a `ChatComposer`'s
+  `banner`, `attachments` and `suggestions` options (the app's own structs are the rows), and
+  `Text(InlineMarkdown(…))`. `CompactComposer` is still reported.
+- `.colorPreset(…)`, `.seed(…)` and `.colorScope(…)` draw a view in a `ColorScope` on Android, with
+  a literal token or a value the app computes (the person's accent and appearance). The root view of
+  the app's `App` also sets the system bars through the generated activity, so an app declares its
+  theme in `.bloom` and no Kotlin has to be written or the activity rewritten. The Kotlin runtime
+  has `ColorPreset` (generated from the spec) and `ColorScopeMode`.
+- Android compiles a BottomSheet and its menu inside the composition that owns the presentation. Dismissing or removing that presentation releases its controls.
+- The Kotlin backend draws `Skeleton`, `SkeletonGroup`, `Badge`, `Chip` and `EmptyState` (before, each
+  was `the … node is not supported by this backend yet`), in the page's own colours: a badge's
+  style, tint, size, glyph, `.dot()` and `.max()`; a chip's style, tint, size, `.toggle()`,
+  `.selected()` and `.onClose()`; an empty state's glyph, description, style, media, actions,
+  illustration and caption. A badge's `.color` and `.placement`, a chip's `.hue` and an empty state's
+  `.suggestions` are reported when the file is emitted.
+- A glyph is written by its name where a modifier takes one (`EmptyState("…").icon(.robot2)`,
+  `.trailingIcon(.arrowRight)`); the checker answered `B0212 which type's case is …`.
+- A package imports the modules of another by `path:` (`.package("OxyCore", path: "../core/bloom")`,
+  `import OxyCore`, a target lists the package in its `dependencies:`). The checker reads the
+  module's public declarations, the Kotlin backend compiles the modules the app imports into its
+  program (under the app's Kotlin package, `bloom.<app>.<module>`), and `bloom build android` copies the
+  Kotlin of the `.native` targets of every package it depends on. A module of one name in two
+  packages is B0807; a package the target does not depend on is B0802. The TypeScript library build
+  still has no place for a module outside its package (`npm:` on the dependency imports it from
+  the npm package's `bloom` entry, as before).
+- The names the toolbar rename retired (`.header`, `.footer`, `.headerPlacement`, `.initialHeaderHeight`,
+  `.initialFooterHeight`, `Header`, `ChatHeader`, `AiChatHeader`, `AiChatMobileHeader`, `PageFooter`) are B0952
+  with the new name as the fix-it, instead of "has no modifier" (B0501) or "cannot find" (B0202), and the call
+  is checked as the new name. `bloomc fmt --fix` now applies B0952's fix-its, and `bloomc migrate --from 0.x`
+  applies them after the syntax, so a project moves to `.topToolbar(TopToolbar(…))` and `.bottomToolbar(…)` in
+  one command (on Mention's 35 `.bloom` files that used them: 37 uses, none left, no new diagnostic).
+- A screen's route values are reactive reads: on the DOM the arm of a `switch` on a reactive value reads what its pattern binds through the value while the arm holds (`case let .watch(id)` gives the screen a getter of `id`), so `RouteScreen` hands a screen that stays for another address of its case the new values, and the arm is drawn again only when the case changes.
+- `@reuse` above a case of a `Routable` enum, and `@reuse struct WatchScreen: View` in file routes: a push of another address of the case over its screen is a new entry drawn by the same screen (the DOM's route table lists it as `reuses`, Kotlin's case says `routeReuses`).
+- File routes take a folder whose value the address may leave off when only such values are under it: `clips/[[postId]]/[[mediaIndex]].bloom` is one route at `/clips`, `/clips/42` and `/clips/42/1`; Optional values at the end of any `@route` are left off from the last one, on the DOM and in Kotlin's route table.
+- An `AppLayout`'s `.sidebar(value)` takes a `Sidebar` node, a `let`-bound one included: any other
+  view is B0502, its fix the view as the `Sidebar`'s content. A destination's `.sidebar(Bool)` is
+  unchanged.
+- A `Sidebar`'s `.bottomToolbar { collapsed in … }` is a builder of one `Bool` (each line a child), emitted
+  as a function of it; `.bottomToolbar { … }` is a builder, as a `Panel`'s. On Kotlin, `AppLayout` and
+  `Sidebar` stay reported as uncovered (the native host's, ADR 0004).
+- (A draft named the shell's sidebar `.navigationSidebar`; that name never shipped. The shell's
+  sidebar is `.sidebar`, as before.)
+- `AppLayout { content }`: a shell's builder is its one page; none, several or a `for` is B0507.
+  `Panel(.main)` names a panel by its id's token (`panelId`), never a string (B0502 with the
+  token as its fix): a node's token argument is checked as a modifier's. On Kotlin, `AppLayout`
+  outside an island is reported as the app's shell, the native host's (ADR 0004).
+- Standalone packages run `bloom test` using Bun and the embedded DOM compiler. Test discovery, name filters and assertion diagnostics work without installing host packages. Adopted Expo applications continue to use their Jest adapter.
+- The SwiftUI target compiles controlled bottom sheets, including nested presentations, accessibility labels, materials, and dismiss callbacks.
+- The Kotlin top toolbar draws the title block of the design's chat headers: `.titleVisual { … }` (an avatar or a
+  cluster of them), `.titleLayout(.stacked)` (the visual above the label, hung from the row's top) and
+  `.titleAppearance(.capsule)` (the label in a glass island 24 round that rises over the centred visual's foot),
+  with `.titleAlign(.center)`. `TopToolbar` takes the three as modifiers in the spec, the React host passes them to
+  Bloom's `TopToolbar`, and the typed views have them.
+- `Validatable` (ADR 0007): declarative validation in the language, derived at compile time like `Codable` and written as
+  plain Bloom for every backend. Constraints are attributes on the field (`@Min`, `@Max`, `@MinLength`, `@MaxLength`,
+  `@MinCount`, `@MaxCount`, `@Pattern`, `@Email`, `@Url`, `@Refine`, `@Valid`, each with `message:`).
+  `T.validate(value)` gives every `ValidationIssue { path, code, message }` of any value, and the `T.decode` of a `Decodable`
+  type reads every field and throws one `ValidationError` of all the problems, each with its path (`address.street`,
+  `tags[2]`). Messages are `String.localized` keys (`validation.<code>`). New diagnostics B0834 to B0839, among them a
+  `@Pattern` that is not a regular expression, checked at compile time.
+- `Viewport.shared.regular`: the window's size class, observed. A window 768 CSS pixels wide with a fine pointer on the web (600 dp on
+  Android) is regular; a phone or a touch screen is compact. A view that is one thing on each (a menu or a slider) reads it through a
+  member (`private let viewport = Viewport.shared`) and is drawn again when the window crosses.
+- `App(fonts:)` is the DOM build's too: the app's `.ttf` and `.otf` faces (`InterVariable.ttf` or `Inter.ttf`,
+  `BlomusModernus-Regular.ttf` and `-Bold.ttf`) are copied to `fonts/` in the build and declared as `@font-face`, the
+  display face only where the page names it, so the web draws the headline and the text in the app's own faces with no
+  Bloom install in `node_modules`.
+- The web build writes the whole favicon set from `App(icon:)`: `favicon.ico` (16, 32 and 48), `icons/icon-{32,192,512}.png`, `apple-touch-icon.png` (180) and, when `adaptiveIcon:` has a background, a maskable `icons/maskable-512.png` made of its layers (the adaptive icon's safe zone enlarged to a maskable icon's); the manifest lists the 192 and 512 icons Chrome asks of an installable app, and the page links them. The pictures are scaled by the code that scales Android's launcher icons (`bloom_android_res::Raster`, now also laying one layer over another and scaling up bilinearly), not a second image pipeline.
+- `App(title:socialImage:socialImageAlt:)` are new fields: the page's title where it says more than the app's name, and the link preview's picture (copied as it is, with its size and type in the head, `twitter:card` `summary_large_image`). The head also carries `application-name`, `mobile-web-app-capable`, `apple-mobile-web-app-capable` and `apple-mobile-web-app-title`.
+- `bloom dev web` serves the same head, manifest, icons and `public/` as the build; it used to serve a bare page, so a development page had no favicon and a 404 for its manifest. See [the web build's head and site files](../docs/web-site.md).
+- `bloom build web --renderer dom` writes the page's head and the site's files from `Package.bloom` instead of a fixed `index.html`: `App(description:lang:themeColor:themeColorDark:url:)` are new fields, and with `displayName:`, `splash:` and `icon:` they give `<html lang>`, the title, `description`, a `theme-color` for each colour scheme (by default the theme's own page background), `manifest.webmanifest`, the icon and touch-icon links, `favicon.ico` (the icon's PNG in an ICO), the canonical address and Open Graph and Twitter's basics. A `public/` folder at the package's root is copied into the build as it is (`robots.txt`, `.well-known/`, an app's own `sw.js`); no service worker is written unless the app brings one. See [the web build's head and site files](../docs/web-site.md).
+- The test server (`bloom run web`) serves every file of the build by its path, folders included, and answers an address with a file extension that no file answers (`/sw.js`, `/favicon.ico`, `/manifest.json`) with a real 404 instead of the page.
+- The standard library has `WebSocket`: `WebSocket.connect(url, headers:, protocols:, cancellation:, onOpen:,
+  onMessage:, onBinary:, onClose:, onError:)`, `send`, `sendBytes`, `close(code:reason:)` and `isOpen`, over
+  the platform's own `WebSocket` on the web and in Node and over OkHttp on Android (the app's build file takes
+  OkHttp only when the program uses the module). A connection that ends is over: reconnecting is the
+  program's, with the wait `WebSocketBackoff` gives (`WebSocketBackoff.realtime`: 1 s doubling to 30 s, ±50 %).
+  `cancellation: Task.signal` closes it when the `.task` leaves. A browser cannot send headers: `connect`
+  with any reports it as an error and does not connect.
+- `TaskSignal` on Android can be listened to (`onAbort`), as the web's `AbortSignal` is.
+- The pill `Composer` draws the files waiting to be sent (`attachments`, `onRemoveAttachment`), the suggestions over the card (`suggestions`, `onSelectSuggestion`) and a recording that takes the field's place (`recording`, `levels`, `onCancelRecording`, `onStopRecording`, `onSendRecording`) on Android; the placeholder is centred while the pill is folded.
+- `.size(.xl)`: the control scale's rung above `lg` (56 dp), a token of `controlSize` (xs 24, sm 32, md 36, lg 44, xl 56; `docs/control-sizing.mdx`). A `Button` draws it on Kotlin and the DOM (56 high, the large button's type, 16 of side room, a 24 glyph); other controls read it as `lg`. Swift's metrics take it as `lg` (a button 56).
+- BloomUI's `CoverHeader` (`import CoverHeader`): a profile's cover band (a photo, a view, or the popover fill) with the
+  content rising over its lower edge, the kit's geometry (a 170 band, 45 of overlap, the actions 12 in at its
+  bottom-trailing corner), written in Bloom as two layers of one `ZStack`, so the DOM, Compose and SwiftUI draw it from one
+  source.
+- `NavigationPanel(scroll:, onScroll:)`: a host that keeps a panel (a Deck's workspace) owns where each of its screens was scrolled to, by entry key. The DOM tells it each place as it is written (a screen left, the page hidden or put away) and restores from what it holds, so a reload, another device or another viewer's workspace comes back to them; a place a list cannot hold yet (rows still loading) is written again as the screen's tree changes, until it is held, the person takes the scroll or 8 s pass. Android's runtime takes and ignores them (its stacks keep each screen's saved state by entry).
+- `ColorPresets.bloom`: `colorPresets()`, `handleColorPresets()`, `premiumColorPresets()` (the theme's own lists, in the registry's order) and `namedColorPreset(_:)` (a persisted name as the token `.colorPreset` takes), for an app that lets a person choose a colour; the DOM reads the paint engine's registry, the React build `@oxy.so/bloom/theme`, Android `BloomPresets` (which now lists `handleNames` and `premiumNames`).
+- `.colorPreset(none)` is allowed: the view is drawn in the colour around it, as `.colorScope(none)` already was.
+- BloomUI's `Deck` keeps a panel's `colorPreset`, `options` (the app's own switches, `DeckState.setOption`) and each screen's places in its snapshot and `apply`; `Deck(colors:)` gives the panel settings a Base color row and draws the panel in its colour (a screen's own colour is laid over it), `Deck(more:)` adds groups of the app's rows after the first; the first group is one `GroupedSection` of titled rows as the original's.
+- `bloom dev web`'s page, in an editor's preview frame, loads a bridge (`/@dev/preview.ts`) the editor speaks with by
+  `postMessage`: it sets the colour scheme and the locale, outlines the nodes a line of a file drew, mounts one view of
+  a file by itself, toggles the inspector, and reports the page's address. The inspector's open-in-editor (its click
+  and Alt+click) asks that editor to reveal the line instead of opening an editor URL. Outside a frame nothing changes.
+- The VS Code extension's **Bloom: Open Preview** frames the page as a phone, a tablet or a desktop window, in light or
+  dark and a locale of the package, follows the active file (a route's screen, or a view drawn by itself), hot-reloads
+  on save, reveals the line a node was drawn by on Alt+click, and outlines what the cursor's line drew.
+- `choose(title:message:confirmLabel:alternateLabel:cancelLabel:destructiveAlternate:) async -> DialogChoice` in the standard library's
+  `Dialogs`: a three-way question (`.confirm`, `.alternate`, `.cancel`), as a composer's "Save draft?" asks Save draft, Discard and Keep
+  editing. The DOM draws the three buttons stacked in that order (the alternate in the negative colour when it destroys, and the dialog
+  opening on cancel then, so Enter never discards); Android's `DialogHost` draws them on its card (`BloomDialogs.choose`, whose default
+  for another host asks the confirm or cancel half); a React app, whose surfaces confirm with two buttons, is asked the confirm or
+  cancel half. Dismissing it is `.cancel` everywhere.
+- The DOM renderer draws `.animation`, `.animatesColors` and `.delay` (they were B0960); `.transition`, `.keyframes`, `.repeatForever`, `.phases` and `.matchedGeometry` still are.
+- `--renderer dom` draws the `"avatar"` tab icon (Mention's Profile tab: the reader's avatar in the glyph's place) as
+  Android does until there is a picture, a disc that is the primary when selected, instead of failing the build with
+  "not an icon of Bloom's set".
+- A DOM build resolves `@oxy.so/bloom-language/core` (`defineTokens`) to the runtime's own table of values, so a
+  package that declares app tokens (`defineTokens({ avatarSize: { member: 28 } })`) bundles.
+- The DOM renderer draws `@Environment(\.locale)`: the standard library's `Locale` of the language strings are
+  shown in (`Locale.prefer`, else the device's), observed as `String(localized:)` is, so a change of language
+  draws again the places that read it. It was B0960. Kotlin already drew it.
+- The DOM renderer draws an `@Observable` model bound where the view draws, not only one a member holds: a body
+  `let` (`let session = MentionSession.shared`), an `if let` and a `for` row's item subscribe to the fields the
+  view reads of it, where they are bound. A model only a handler or a method reads (`if let p = player { p.pause() }`
+  in a function) is read when it runs and needs no subscription: it no longer stops the build. It was B0960.
+- A web build lowers `Field`, `Label`, `Picker`, `RadioGroup`, `Table` and its parts, `Breadcrumb`, `BreadcrumbItem` and
+  `Fill` to the DOM runtime's nodes (and `.error`, `.multiple`, `.width`, `.share`, `.minWidth`, `.sort`, `.collapses`,
+  `.separatorView`) instead of refusing them (B0960). A breadcrumb item's `.link` is its own anchor, and `.link` on a
+  `ListItem` wraps the row in one.
+- The web DOM target can compile the `.onLongPress` modifier.
+- The DOM renderer draws `.link(href)` on a stack or a text (`m$link`): the compiler applies it after the rest of the chain, so every other modifier reaches the view whichever side of `.link` it is written. `.link` on a `Button` or a list row is B0960 for now. Kotlin already draws it on a stack and a text run.
+- `.scale(_:)` on the DOM (was B0960): CSS's own `scale` about the view's anchor, a token (`.swell`, `.pressed`…) or a computed factor, its layout the unscaled one's as SwiftUI's `scaleEffect` and Compose's `Modifier.scale` keep it; it composes with `.rotation` and plays under `.animation`.
+- `--renderer dom` draws `SuggestionList(kind, rows, options)`, as Android draws it: the app's structs as its rows (a mention's avatar or
+  initial, a command's `/`, an emoji itself; the label, the handle beside it, a second line; a heading where `group` changes), the active
+  row marked from `activeIndex` (an option or `.activeIndex`) and reported as the pointer rests on a row (`onActiveIndexChange`),
+  `onSelectSuggestion(row, index)` on a press, "Searching…" while `loading` and "No results" with `showEmpty` (`loadingLabel`,
+  `emptyLabel`), `maxHeight`, and listbox semantics. A press never takes the focus from the text being typed; inside a `.popover` the
+  panel is its surface. Mention's composer shows it over its text for `@mentions` and `#hashtags`.
+- `--renderer dom` draws `.underline`, `.strikethrough`, `.italic`, `.textShadow`, `.horizontalSpacing`,
+  `.verticalSpacing`, `.position`, `.cursor`, `.pressFade`, `.inverted`, `.onDoubleTap` and `.scrollLinked`
+  (B0960 before), and its `@Environment` value that is not drawn names the key it read instead of always `\.locale`.
+- The DOM draws `.onHover`, `.allowsHitTesting`, `.scrollEdge(.softToolbar)`, the chat shell's `sidebarCollapsed` option and a centred toolbar title over the panel; a right click runs `.onLongPress`; the focus composer stays open while its own menu holds the focus; the suggestion deck opens on the native spring. See `docs/dom-web-app/README.md`.
+- Markdown code blocks and tables scroll inside their box and no longer widen their container.
+- `--renderer dom` draws `.when(condition) { v in … }` (B0960 before): the closure's chain is the variant
+  recorder's methods (`v.frame({ width: "640" })`), not modifiers of a node. A scheme or a state (`.dark`,
+  `.hovered`, `.focused`, `.pressed`) is B0960 naming it.
+- `@Environment(\.isInButtonGroup)`: whether a view is drawn inside a `ButtonGroup` (one capsule, each button its segment), so a button of the app's own drops the fill or glass the group already paints. The group sets it on every target: on the DOM the compiler provides it around the group's content, on Kotlin `ButtonGroup`'s `LocalButtonGroup` is `Environment.isInButtonGroup`; SwiftUI has the key and reads `false` until it draws a group.
+- `FileData.dataURL(of:mimeType:maxSide:quality:)`, `CapturedPhoto.dataURL(maxSide:quality:)` and `PickedDocument.dataURL(maxSide:quality:)` read a picked or captured file into a `data:` URL, optionally scaled down and written as a JPEG (Android and the DOM).
+- File routes (ADR 0010): `routes: "app"` on an `.app` or `.module` makes the files of the target's `app/` folder its routes, as Expo Router's `app/` is. `index.bloom` is its folder's address, `p/[id].bloom` is `/p/:id`, `@[handle].bloom` is `/@:handle`, `docs/[...rest].bloom` is `/docs/*rest`, a group `(shop)/` adds no segment, `_layout.bloom` is the view around its folder's screens and `+not-found.bloom` any other address; `X.web.bloom` is the same route on one platform. Each file's one non-`private` view is its screen: it names the case (`PostScreen` is `Route.post`) and its stored properties are the case's values. The toolchain writes `Routes.generated.bloom` (the `Route` enum with its `@route`s and `RouteScreen`) whenever it reads the package, so typed navigation, `href`, deep links and the DOM's and Kotlin's route tables are the hand-written form's. Mistakes are `B0850` to `B0854`, each with the fix.
+- `bloom new` starts an app on file routes: a welcome `index.bloom` that says where to edit, a `+not-found.bloom` and an `_layout.bloom`.
+- `@route` takes a catch-all last segment, `*rest`, the rest of the path as a `[String]` value, tried after the other routes of its rank (one at the top after every other), on the DOM and on Kotlin.
+- The DOM draws `Redirect(to:)`: it puts the route the path names in place of the screen in front of its stack (it was `B0960`).
+- The media viewer on Android grows out of the picture that was pressed and shrinks back into it, as on the DOM: the view `.fullScreenCover($open, Gallery(items))` is chained on is drawn in the scope of its pictures (`GallerySourceScope`, `rememberGallerySources()`), every `Image` in it records where it was placed, and `GalleryCover` moves and scales the viewer onto the page's thumbnail (its `previewUri`, else its `uri`) and clips it to it at the gallery's corner (`GalleryFlight.kt`, held to the DOM's frames by `GalleryFlightConformance.kt`), on the kit's native springs, the thumbnail hidden while it stands in for it. Every close flies to where the current page's thumbnail is then, or fades at the centre; the predictive Back gesture shrinks the picture as it is drawn. With the system's animations off it only fades.
+- Home-screen widgets (docs/home-screen-widgets.mdx). `bloom.json`'s `app.widgets` declares each one, platform-neutral: its `name`, the `view` of the package's `Widgets` module (`widgets/`) it draws, the `data` function its entry comes from (`async throws`, a `Codable` result), its picker `label` and `description` (catalog keys), its `cells`, `minSize`, `minResize`, `maxResize` and `resizable`, its `refresh` (minutes) and `rotate` (seconds), its `colorPreset` and `dynamicColors`, and a `preview` picture. A widget view takes `entry` (`none` before the first read) and any of `width`, `height`, `tick` and `fontScale`; widgets naming one data function share its entry, its refresh and its rotation.
+- The Android build compiles them to Jetpack Glance (`glance-appwidget` 1.1.1, WorkManager): the widget module's views against the runtime's Glance subset of BloomUI (`so.oxy.bloom.widget`: `VStack`, `HStack`, `ZStack`, `Text`, `Image` by resource name or https address, `Button` with `.link`, and `.spacing`, `.padding`, `.frame`, `.grow`, `.background`, `.corner`, `.foreground`, `.font`, `.weight`, `.lines`, `.label`, `.link`), a `GlanceAppWidget` and a receiver per widget, a refresh worker and a rotation chain per data function (scheduled while a widget is placed, cancelled with the last, a failed read keeping the last entry, the rotation stepping only with the screen on), the manifest's providers with their `appwidget-provider` XML, and the picker's strings in every locale of the app's catalogs. Colours are the wallpaper's on Android 12+ and the preset's day/night pair below; a tap opens the app's route, never a browser.
+- `bloom_lang::widgets` holds a widget's views to that subset: a node, a modifier, state or an effect outside it is B0860–B0862, naming what a widget draws instead; a declaration whose view or data function `widgets/` lacks, or in the wrong shape, is B0863. iOS (WidgetKit) reads the same declaration later; the web has no widgets.
+- `HTTPClient.beacon` sends a request that outlives the page, for a report flushed as the page hides or closes (an analytics batch): `fetch`'s `keepalive` on the DOM, with the client's headers and its authorizer's `Authorization` (which `navigator.sendBeacon` cannot carry), and a request on the task scope on Android. Its answer is not read and a failure is dropped.
+- `HTTPClient` takes an authorizer and a 401 hook, so a bearer that expires no longer has to sit in `headers`
+  (Mention's G13): the chain
+  `.authorizing { request in await session.authorization() }` and `.whenUnauthorized { await session.refresh() }`.
+  The authorizer is asked for the `Authorization` value of every request (`HTTPRequestInfo`: its verb and URL); `none`
+  leaves the client's headers as they are, a value replaces the client's `Authorization` header. On a 401 the hook runs
+  once and, when it answers `true`, the request is sent again with the authorizer asked anew; `false`, or a second 401, is
+  the `HTTPError`. `send` and `stream` retry (a 401 has delivered no chunk), `upload` only authorizes. The refresh is single-flight per client authorization: when
+  several requests get a 401 together `whenUnauthorized` runs once, the others wait for that same answer (a `false` too) and each
+  sends again once, and a request sent before a refresh that has since succeeded does not start another. Both Kotlin and the
+  DOM compile the one `HTTPClient` in the standard library, held by a JVM conformance against a local server and by jest.
+  `HTTPClient` stays `Equatable`: two clients are equal when they share the same `HTTPAuthorization`
+  (a class, so a closure's identity). The Swift runtime's `HTTPClient` has neither yet.
+- `HTTPClient.download(_:query:name:type:cancellation:)`: a `GET` saved as a file the person keeps (a PDF, an export)
+  without its bytes crossing into Bloom as text. It goes with the client's headers and authorizer and refreshes once on a 401, as
+  `send` does; the web downloads the body as a `Blob` under `name`, Android streams it to the cache, asks where to keep it (the
+  Storage Access Framework's create-document) and copies it there. True once saved, false when the person backs out; a status
+  outside 200–299 throws its `HTTPError` and saves nothing. An Android app that compiles HTTP now registers the activity's results.
+- `HTTPClient.upload` sends a local file (a picked document, a captured photo, a recording) and text fields as `multipart/form-data`, streamed, with progress and cancellation (Android and the DOM).
+- `.cameraSwitch` and `.flashlight` are glyphs of the Android runtime (the camera's flip button and its torch).
+- `Keyframe` and `KeyframeTrack` in the standard library (SwiftUI's `LinearKeyframe`, `CubicKeyframe`, `KeyframeTrack`), what
+  `.keyframes(_:_:)` plays; `.onToolbarRoom` and `.aliaVoice` modifiers.
+- What a large upload and a video upload need, on the DOM and Android: `HTTPClient.putFileRange` PUTs bytes `start..<end` of a picked file straight to a presigned URL (a storage multipart part) with nothing of the caller's, no header and no credentials, streamed with the bytes sent reported, its status the caller's to read (a 403 is an expired URL); `FileDigest.sha256(of:)` hashes a file a slice at a time, never whole (an incremental SHA-256 on the web, `MessageDigest` on Android), as an upload addresses a file before it sends it; and `VideoProbe.metadata(of:)` reads a video file's upright frame and length before it is played or uploaded (a detached `<video>` reading only its metadata on the web, `MediaMetadataRetriever` on Android), what tells a vertical clip from a wide video.
+- `bloomc build --lib` builds a library that imports a module of a package it depends on by `path:`: the dependency's modules are compiled into `<out>/deps/<package name>/`, or imported from `<npm>/bloom` when the dependency names its npm package (`.package("OxyCore", path: …, npm: "@oxy.so/core")`). It stopped with "outside the package: a library's modules are its own".
+- A button that is a link: `Button(…).link(href)` draws on the DOM as the button on a real `<a href>`
+  (`LinkButton`: the address on hover, a new tab on a middle click, Tab and Enter; `none` is a button
+  again), where it was B0960, and `.linkTone(.primary | .secondary | .text)` draws on the DOM: a plain
+  button as Bloom's link action (no container, its views 4 apart, the tone's ink with no fill, the label
+  underlined under a pointer). On Android a button's and a text's `.link(href)` reach the runtime (a tap
+  opens it with the platform's opener; a text is the primary ink, underlined), a plain link button has no
+  container, and `Button(Icon(.link), Text(site))` lays its views in one row instead of failing to
+  compile.
+- `LiveAudioRoom` joins its rooms on Android: an app that compiles `LiveAudio` declares LiveKit's Android SDK (`io.livekit:livekit-android:2.31.0`, its audio routing read from JitPack for the `com.github.davidliu` group alone), `RECORD_AUDIO` and `MODIFY_AUDIO_SETTINGS`, and takes out the SDK's camera permission (unless the app's own `Camera` asks for it), its screen-capture permission and service, and keeps the JNI glue WebRTC loads by name from R8. The room connects with the token, plays every other participant, tells its state (`.disconnected` once and last), who is in it and who is speaking on the main thread, and publishes the microphone only when asked, as the web's does.
+- `bloom lsp` offers code actions beyond a diagnostic's fix-it: **Add `import X`** for a name of another module
+  (B0202), a B0508 `.margin` rewritten to the view's outer `.padding` when nothing after it paints or reads the box and
+  no press or gesture covers the view (`.zIndex` can be removed; `.offset` and `.position` have no mechanical rewrite),
+  a key added to the base catalog with its `defaultValue` (B0840) or to the locales that miss it with the base text
+  (B0842), and **Extract to locales/en.json**: a string literal becomes `String(localized: "home.goToTheFirst",
+  defaultValue: "…")` and its key is written into the catalog, nested as i18next writes it (the catalog is made when
+  there is none). The VS Code extension shows them as quick fixes and refactors.
+- `bloom lsp` serves colour swatches (`textDocument/documentColor`) for the colour roles written as tokens
+  (`.foregroundStyle(.primary)`, `.background(.card)`), in Bloom's own palette and the editor's scheme
+  (`initializationOptions.colorScheme`), and shows a token's value on the web in its hover and completion (`.md` of
+  `.padding` is 12 px, `.primary` its light and dark colours), read from the DOM runtime's generated scales and fallback
+  palette. The VS Code extension draws the swatches.
+- `bloom lsp` completes a modifier's or a stack's token after `.` (`.padding(.md)`, `.foregroundStyle(.muted)`,
+  `.frame(maxWidth: .full)`, `VStack(alignment: .leading, spacing: .sm)`) in the set's order with the token each compiles
+  to, the glyphs where an icon goes (`Icon(.heart)`, `.icon(…)`, `icon: "home"`), a `Routable` enum's cases with their
+  values as snippet placeholders (`Route.p(id: ▢)`, the file routes' generated enum too), the public names of the
+  package's other modules with the `import` they need, the package's pictures in `Image("…")` and its string keys in
+  `String(localized: "…")`. Lowered names (`Type$method`) are no longer offered.
+- The VS Code extension inserts the server's snippets and the edits a completion brings (an `import`), and shows its
+  documentation and order.
+- `bloom lsp`'s hover shows a declaration as written (`public func greeting(name: String) -> String`, `struct Card: View`)
+  and its `///` doc comment, read from the file that declares it (another module's, the standard library's); a modifier's
+  parameters, a token's set (`.md` of `space`, `.xxl` as `"2xl"`) and a node's kind, each linked to its section of the
+  language reference.
+- The VS Code extension renames across the package (F2, with the server's refusal as the message), shows signature help
+  inside a call, and follows a definition the server answers with several locations.
+- `bloom lsp` checks for one platform when the editor names it (`initializationOptions.platform`, the
+  `bloom/setPlatform` notification: `web`, `android`, `ios`, or none for each platform's): only its `#if os(…)`
+  branches are read, and a module's platform files resolve for it (`Row.web.bloom` on the web; `Row.android.bloom`,
+  then `Row.native.bloom`, then `Row.bloom` on Android), as the builds pick them; the checker resolves `./X` the same
+  way whenever `Options::platform` is set. The VS Code extension's status bar chooses it (kept per workspace,
+  `bloom.platform` until then).
+- `bloom lsp` answers `bloom/routes` (`{ uri }` of a package or one of its files): the app's routes from its `Routable`
+  enum, the file routes' generated one or a hand-written one, each with its case, values, address (`/`, `/p/:id`,
+  `/@:handle`, `/search/:query?`), redirect and where it is written (its file of `app/`, or its case's line). The VS
+  Code extension shows them in the **Bloom Routes** view: a click opens the file, its buttons open the route in the
+  browser through the dev server, in the preview, or copy its address.
+- `bloom lsp` serves inlay hints: a string key of the package's catalogs written in a `.bloom` file
+  (`String(localized: "home.title")`, `Text("home.title")`) shows its base text beside it, every locale's text and the
+  locales that miss it in its tooltip. The VS Code extension shows them, and marks in the catalogs themselves the base
+  keys a locale misses, how many a catalog misses, and the keys only a locale has.
+- `.mask(LinearGradient(…))`: the view drawn only where the gradient is opaque, the gradient's own frame and offset
+  placing it, so a mask moved under `.animation()` sweeps across the view. Drawn by the DOM backend. The opacity rung
+  `'22'` (0.22).
+- `.mediaScrim`, a colour role: the wash a press or a caption sits on over a picture, a video or a bubble (`spec.glass.media`'s scrim, the
+  same in every scheme): `--media-scrim` on the web, `GlassTokens.MediaScrimAlpha` on Android and iOS, where an app wrote
+  `.black.opacity(…)`.
+- **What a screen reader and a UI test read, on Kotlin.** These used to reach the node as arguments it doesn't take, so the file didn't compile. Each now does what React Native's prop does on Android:
+  - `.label(…)` is the view's content description (`accessibilityLabel`).
+  - `.testID(…)` is its resource id (`viewIdResourceName`), found by `By.res(id)`.
+  - `.liveRegion(.polite | .assertive)` announces the view's changes. `.none` emits nothing.
+  - `.hint(…)` is the click label of the view's own `.onPress` ("Double-tap to …"), Android's nearest to `accessibilityHint`. A view with no press of its own, `Button` among them, says nothing more.
+- Standalone Compose apps show a localized notice above the app when Android loses internet
+  access, including at offline startup. The notice briefly confirms recovery and preserves
+  the active screen, focused field and keyboard. Embedded views use their host's notice.
+- BloomGO's loader on Kotlin (ADR 0005, A2): `so.oxy.bloom.go` in the Android runtime fetches a
+  project from `bloom run go`'s dev server (the manifest, each module by its hash, ETags, the
+  long poll) behind the session's token, checks the manifest as the compiler's verifier does
+  (format, runtime catalog with "update BloomGO", paths that are the hash, sizes) and every module's
+  size and SHA-256, downloads only what a save changed, and parses `bloomgo://` links. Pure Kotlin
+  with no network beyond the link's host; held by `scripts/bloomgo-loader-conformance.sh` against a
+  local server, which `jvm-programs.sh` runs. No app build includes it yet: the BloomGO
+  host copies it.
+- `BloomGoLoader` can name its device (`BloomGoDevice(name, platform)`) in every poll, which is what
+  `bloom run go`'s terminal shows as the connected phone; without one the poll carries neither.
+- Android can draw the microphone, muted microphone and filled telephone handset used by voice call controls.
+- Compiled views support fixed rotation, UI test tags and live regions for accessibility. The call stage shares the 31-point glyph size, 422-point control width and on-error colour with Bloom UI.
+- The Kotlin backend draws `.environment(key, value)` and `.environment(\.key, value)` of an app's
+  `EnvironmentKey`: the view is wrapped in `CompositionLocalProvider(key.local provides value)`, and
+  `@Environment(\.key)` inside reads `key.current`. It was written as an `environment =` argument the runtime
+  does not have. Held by the `environment_key` golden (compiled with kotlinc).
+- Android host: `Submenu("Share") { Item(…) … }` compiles to a runtime composable. On the glass menu it is a row with a chevron
+  that opens its own rows in place of the menu's (the engine's submenu layer); elsewhere its rows are a section under its title.
+- On Kotlin, `.backLabel(…)` on a screen or on its `Header(…)` names the header's back button for accessibility; it was "Back" whatever the app said. A `Header(…).inPage()` compiles too: the native host's header is always Bloom's own, in the page. Mention's Search and Explore use both.
+- `IllustrationView(art, size:)` draws on Kotlin: the runtime's Compose Canvas paints the
+  illustration tree (paths parsed once per illustration, non-zero fills, round-joined strokes,
+  user-space linear gradients, group transforms and clips as the union of their outlines), fitted
+  and centred in its square and hidden from accessibility. Colours with a role blend towards the
+  theme's `primaryLight` (`surface`), `vivid` (else `tint`) and `secondary`, the host's when it hands
+  them over, else the palette's, rounded as on TS. A generated illustration (`bloom gen
+  illustrations`) is one source for React Native and Compose.
+- The Kotlin backend draws `ListItem(title)` as Bloom's React Native list row on a phone: `.prefix()`
+  in a 36 box, the title (`body-medium`, one line) over `.supporting()` (`body-2-regular`, the
+  secondary text, `.supportingLines()`, where `.adaptive` clamps at 3 as React Native does), or the caller's `.content()`, then `.trailing()`, kept when
+  it draws nothing so its gap stays; 10 apart, 10 across and 8 down, at least 56 tall
+  (`.density("compact")`: 8 apart, 6 across, 30 tall). The row is 28 round; its own `.onPress`
+  tints it with the selected fill while pressed, as `.active()` does; `.disabled()` dims it to half
+  and takes no press; `.label()` names it. `.link`, `.footnote`, `.attachments`, `.onPrefetch`, the
+  selection modifiers, `.rowActions`, `.swipeActions`, `.swipeEnabled` and `.contextMenu` are
+  reported as not drawn yet.
+- The Kotlin backend draws `StatBar`, `SplitBar`, `Sparkline` and `CappedChipRow` (Mention's G11, with
+  `Skeleton`, `SkeletonGroup`, `EmptyState` and `Chip`, which it already drew): `StatBar(label, value,
+  max)` with `.tint`, `.trackTint`, `.thickness`, `.trailing` and `.rangeLabels`; `SplitBar(label,
+  percent, left, right)`; `Sparkline(series, { width, height })` with `.tint`, `.shape` and `.filled`,
+  its curve d3's monotone one, as React's; and `CappedChipRow { … }` with `.lines` and `.spacing`, a
+  wrapping row that measures each pill once and keeps the "+N" pill on the last line. Device tests
+  (`tests/android/MetersTest.kt`) and the `meter_nodes` golden hold them; the DOM renderer draws them
+  too.
+- Kotlin: `.position(…)`, a view pinned to its parent's edges and out of its flow, as React Native
+  lays out an absolute view. Its edges are written as a record (`.position({ top: .none, leading:
+  .none })`, Mention's PostItem elbow) or as labels (`.position(right: .lg, top: insets.top + 8)`),
+  each a space token (`-sm` past the edge), a number, or points computed at render. `VStack`,
+  `HStack` and `ZStack` lay it out over their box: pinned to both sides of an axis it is as long as
+  the room between them; to neither, it sits where the stack puts its first child. It is drawn in
+  the order written. The emitter used to write an unknown `bloomPosition` call that did not compile.
+- On Kotlin, a screen's `.bottomToolbar { … }` draws at the screen's foot, and the content keeps its height clear. `.replacesBottomBar()` hides the app's bottom bar while that screen is in front. Mention uses them for its signed-out "Don't miss what's happening" banner.
+- On Kotlin, `.topToolbarPlacement(.overlay)` starts a screen's content under the floating top toolbar. A `VirtualList`'s `.topToolbarContent` rises under it, the way a profile's banner does.
+- On Kotlin, `Button(…).inverted()` takes the theme's text colour as its fill and the background as its label, as Bloom's `inverted` does: the banner's "Create account".
+- On Kotlin, a screen whose root is a `VStack` scrolls in its own viewport, as `.screenScroll(.auto)` (the default) does on React Native. The stack is drawn in a `ScrollView`, which keeps the floating header's and the bar's room at either end, so the content no longer starts under the header. `.screenScroll(.content)` and `.screenScroll(.none)` leave the root as it is. A list at the root still scrolls itself.
+- The Kotlin backend draws `Search($query)` as Bloom's React Native `Search` draws its field on
+  Android: the `TextField` shell as a pill, 44 tall under a finger, the magnifying glass first, and
+  the ✕ while the query has text, which calls `.onClearText` and keeps the focus. `.label()` is its
+  name and placeholder ("Search" by default) unless `.placeholder()` says otherwise; the return key
+  is the search key (`.submitLabel()` changes it) and runs `.onSubmit`, then leaves the field; no
+  autocorrect or capitals unless asked; a press that focuses it selects its text. `.autoFocus()`,
+  `.focused()`, `.maxLength()`, `.keyboard()`, `.inputMode()`, `.disabled()` and `.editable()` are
+  `TextField`'s. A collapsible search (`.collapsible`, `.presented`, `.trigger`), `.tokens` and
+  `.trailing` are reported as not drawn yet.
+- A Compose app can present a glass sheet from its matching control and return to that control when dismissed. A missing source or disabled animation uses the ordinary sheet presentation.
+- SwiftUI renders the sidebar in `AiChatShell` as compact navigation or a persistent desktop column. A bound `.navOpen` controls the drawer and receives dismissal actions.
+- `bloom-native emit --target swiftui` compiles supported Bloom views into a Swift package. Native hosts can register islands and exchange typed data and events through the generated entry points.
+- Bloom's toaster on Kotlin, `BloomToastStack`. While it is drawn it is the app's
+  `BloomToaster.show`, so every `toast(…)` and `toast.success(…)`-style call lands on it, not the
+  platform's plain toast. It draws the stack as Bloom's React Native toaster does on a phone:
+  - The notification card at its compact scale: radius 16, a 1 px outline, and a 28 status disc
+    with the success, error, warning or info glyph, or the spinner for `loading`.
+  - The newest toast is in front at the bottom edge, with up to three collapsed behind it.
+  - Each toast is dismissed after its duration (3 s; a `loading` toast stays) or with a swipe to
+    the left, unless it is `dismissible: false`.
+  - A toast with the `id` of one already on screen replaces it.
+
+  A `bloom-native --android-project` app draws the stack over its `App`.
+- On Kotlin, `Header(…).titleReveal(.onDock)` docks the floating header as Bloom's `ToolbarDockProvider` does. Over the last 12 before the screen's first sticky row reaches the header, the header's band turns opaque (the surface's fill, over the status bar too) and its title fades in. `.onScroll` fades the title in over the first 20 of scroll. A profile's name shows once its tab strip docks.
+- On Kotlin, `.scrollEdge(…)` on a screen or its header draws Bloom's scroll-edge scrim behind the floating header: the surface's colour solid over the status bar, then fading across the header's row. `.auto` fades it in over the first 20 of scroll, `.always` keeps it and `.none` draws none. A docking header's scrim gives way to its fill. A screen without the modifier is drawn as before.
+- `scripts/visual-parity`: a harness that draws a screen on the web (Chrome headless, or a capture) and on an Android
+  emulator at the same dp size and density, and reports the share of pixels that differ with a diff image; with a
+  device check of the reveal drawer. `docs/gemies-component-parity.md` is the inventory and the measured table.
+- Android draws `.when(.lg) { v in … }` (a breakpoint is the window's width in dp, `Environment.windowWidthDp`, the
+  web's min-width at the same rung) and `.hidden()`, on a node and on a view value: a view's `.hidden()` and the
+  `v.hidden()` / `v.hidden(false)` of its variants are one `.bloomHidden(…)`, the last that holds deciding. A
+  scheme or a state is still reported.
+- BloomUI's `AppShell` (`ui`, [ADR 0008](docs/adr/0008-app-shell.md)): one shell in `.bloom` for the
+  DOM and Android, `.docked` and `.centered`, whose bottom bar exists only below `lg`.
+- `push(href:)` and `replace(href:)` build for the DOM (were B0960), in a view and in a free function: the route the path names is pushed (or put in place of the screen in front); a URL with a scheme or a path no route names opens outside the app.
+- Kotlin: `push(href:)` and `replace(href:)` are callable outside a view (were reported): the runtime's `navigationAddress` opens the route the path names in the stack a bare `push(route)` goes to, a URL with a scheme outside the app. A `Routable` case's value the path does not hold comes from the address's query (`/search?q=x`, a deep link's too); it was always `none`.
+- `NavigationStack(leading:leadingOpen:)`: a page before the first tab on Android, as Instagram's camera before its Home. A swipe towards the start
+  on the first tab uncovers it as the pager's first page, following the finger, and a fling or the half way settles it; Back or a swipe towards the
+  end returns to the first tab; the tab bar fades with the first tab and is not drawn over it. `leadingOpen` turns true only once the page rests in
+  front (never while it is peeked at, so a camera there starts only then) and the app sets it to open or close the page. With a leading page the
+  first tab's swipe towards the start no longer reaches the shell's drawer, which its menu button opens. The web draws no leading page.
+- `NavigationLink(route) { content }`, which the standard library documented and did not have (B0202), is a link to a screen. On the DOM it is a real `<a href>` with the route's address (a case with `@route("/@:handle")` keeps its `@`), reached with the keyboard, opened in a new tab by a middle click or ⌘/Ctrl/Shift-click, and followed in place by a plain click with `pushState` and no reload; it takes a button's focus ring and press scale. On Android it is a pressable that pushes the route, with the press look of a toolbar control (a small scale and dimming drawn in the layer) and the role of a button. It takes any route, so a view of a library that does not know the app's enum takes a `Routable` parameter (`Logo(home: Route.feed)`); the DOM unboxes the existential the compiler passes it. The React renderer draws none (a clear error); not on SwiftUI. The reference's example compiles (a test holds it).
+- Navigation by panel: `NavigationPanel(id:, active:, source:, state:, onChange:, openPanel:) { NavigationStack … }` gives each panel a navigator of its own (stack, Back, Forward, `go(_:)`, scroll places) on the DOM and Android, with a serializable history (`NavigationHistory`, entries of `key` and `path`) a host can save and hand back, `goForward()`, `go(_:)`, `canGoForward()`, `navigationHistory()` and `openInNewPanel(route)`, and `NavigationLink(route, newPanel: true)` (a ⌘/Ctrl-click opens a new panel when the host gives `openPanel`). On the DOM the address bar is the active panel's alone and gets the browser's Back and Forward; on Android the system's Back goes to the active panel. A screen fades in per stack, a link to the screen in front is `aria-current`, and the stack announces the new screen. A page of one stack is unchanged, and now has Forward. [docs/panel-navigation.md](../docs/panel-navigation.md).
+- `Permissions.openSettings()` opens the app's page in the system's settings (Android), where a blocked permission can be allowed; it does nothing on the web.
+- `PhoneInput($number, title)` draws on the DOM and on Android, where it was B0960 and not covered: the number in Bloom's
+  text field (the phone keyboard, the `tel` autofill) with the country-code select in its leading slot (the country's 3:2
+  flag and `+dial`, an 8 corner, 6 by 4 in), the title with `.required()`'s asterisk and `.showsInfo()`'s glyph, and
+  `.description()` under it, the error's when invalid. `.country($iso)` holds the chosen country (`US` by default) and
+  `.countries([…])` narrows the list (the select's on the web, Bloom's sheet on Android: flag, name and calling code). The
+  countries and flags are one table both platforms draw. A text field's `.trailingIcon` on Android is Bloom's glyph.
+- `.popover($open, Popover { … })` draws on the DOM and on Android: a panel anchored on the view the modifier is chained on, presented
+  by its binding alone (a press of the view neither opens nor closes it), on `.side(.top | .bottom, .start | .center | .end)` of the view,
+  `.sideOffset` away and `.alignOffset` along it, flipped when it does not fit, clamped inside the window, as wide as the view unless
+  `.frame(width:)` gives it its own. It never takes focus from where it is: a text field under it keeps the keyboard and its typing (its
+  rows' presses do not blur it), Tab goes on, a press outside and Escape (Back on Android) write the binding false, a press on the view
+  leaves it open. On the DOM it is the menus' anchored surface (`popover.ts`, `floating.ts`'s anchored presentation), placed again as
+  the page scrolls; on Android a non-focusable `Popup` placed against the box the view records (`Popover.kt`: `bloomPopoverAnchor`,
+  `BloomPopover`), on the anchored menu's glass. A suggestion list over a composer's text is the use it was made for.
+- `present(route)` and `complete(value)` in the standard library's navigation: a screen opened to choose
+  something hands its choice back to the screen that awaited it (`let files: [FileRef]? = await
+  present(Route.filePicker)`), as SwiftUI's presented flows and Expo's awaited routes do. Any other way the
+  screen closes (Back, a drag, the backdrop, Escape, `dismiss()`, a replace) returns `none`. Drawn by the
+  DOM's navigator and Compose's navigation alike.
+- Realtime at the root: `SocketIOClient.shared(base)` is the app's one connection per server, its namespaces multiplexed over it
+  (`on(_:namespace:)`, `emit(_:_:namespace:ack:)`), each connected with a fresh `auth` (`client.auth`, asked again on every
+  connection and after a refusal), the server's heartbeat watched, reconnection with backoff and jitter, a pause after
+  `backgroundPause` seconds in the background and a wait while offline (`NetworkStatus.isOnline`), resumed at once.
+  Listeners, connection hooks (`onConnection(namespace:connected:disconnected:)`, told whether a connection is a resumption, the
+  moment to read again what the events missed) and rooms (`subscribe(SocketIORoom(…), settle:)`: one join for every view that
+  wants a key, left with the last, joined again after a reconnection, at most `roomLimit` per namespace) return the call that
+  stops them, so a `.task` ties them to a view's life. `decodeSocketIOFrame`, `encodeSocketIOConnect` and
+  `encodeSocketIODisconnect` read and write any namespace's frames; `SocketIOTransport` lets a test play the server.
+- `LiveCounters`, `LiveList` and `LivePresence`: the stores a live event lands in, ordered by the server's version
+  (`liveVersion`), so a snapshot read over HTTP and the events that cross it never double count; `examples/LiveChat` is a chat
+  over them (messages merged by id, typing, read receipts, catch-up after a drop).
+- `NetworkStatus.isOnline`, and `NetworkStatus.onChange` hears the browser's `online` and `offline`.
+- `@route("/@:handle")` above a case of a `Routable` enum gives it an address of its own, in place of its name in kebab-case: segments of literals, `:label` values and a literal prefix with a value (`@:handle`), so `/@pepe` is `gemie(handle: "pepe")`. A value is text, a number, `Bool` or an enum with raw values; an Optional last value may be left off. The cases are tried by how fixed their first segment is (a literal one, then a prefix and a value, then a bare value; fewer values first, then as declared), so a static route wins over a dynamic one and `/@pepe` is never a static route. The checker holds the pattern to the case's labels (`B0106`). Kotlin (`Navigation.open`, `href`, the back stack, `gemies://@pepe` and `https://gemies.ai/@pepe` links: `Uri.getAuthority`, `href` keeps the `@`) and the DOM (the address bar, `pushState`, `popstate`, a reload, `%40` accepted, an enum parameter checked against its raw values); the React router (`--with-expo`, React Native) refuses it with a message. tree-sitter's grammar takes the attribute before a case, and `bloom fmt` prints it. Not on SwiftUI yet.
+- The `/// path: /@[username]` doc-line convention of the web harness is replaced by `@route`.
+- A label the `@route` path does not name is the address's query (`@route("/feeds/view")` over `case feedView(descriptor: String)` is `/feeds/view?descriptor=trending`): `B0106` no longer asks for every label in the path. An Optional one may be left off; any other is required, so an address without it names no case. The DOM reads and writes the query; a Kotlin table is given a link's path alone, so it opens such a case only when its query values are all Optional (`null`), and `href` is the path.
+- `@redirect("/")` above a case of a `Routable` enum makes it an address and not a screen of its own: once its screen has appeared the DOM's navigator replaces its entry with the route the path names (expo-router's `Redirect`), and a page opened at it starts with that entry alone, so no tape is seeded in the browser and no entry of the redirecting case is left in the history. The case has no values (`B0106`). The route table carries `redirects`; `bloom fmt` prints it; the React router refuses it with a message; Android has no address bar and draws the case's own screen.
+- `seedColor(_:)`: a colour given as text (a merchant's brand colour from a server) as `.seed(…)` takes it, `#rrggbb` from
+  `#rrggbb`, `#rgb` or either without `#`, none for anything else, so a theme made at run time from a hex colour
+  (`.colorPreset(.oxy).seed(seedColor(brand))`) never reaches `.seed` with a colour it refuses.
+- `SessionStore(name:)`: values for this visit only, `KeyValueStore`'s interface over the tab's `sessionStorage` on the web
+  (a reload keeps them, another tab never sees them) and memory for the app's process on Android, never written to the device.
+- `BottomSheet(…).presentationDetents([.fraction(0.3), .medium, .large, .height(240)], selection: $detent)`: the heights a sheet rests at
+  (the standard library's `PresentationDetent`, SwiftUI's), on the DOM and Android. It opens at the selection (the smallest without one); a
+  drag moves it between its detents, a flick goes on to the next one its way and a slow release settles on the nearest; a drag below half
+  the smallest closes it (unless `.interactiveDismissDisabled()`); its content scrolls only at the largest, a drag that reaches it going on
+  as the content's scroll; the keyboard pushes it; reduced motion snaps it. The selection is written when a drag settles, and a write moves
+  the open sheet. On the web the panel is as tall as its tallest detent and moves by a transform alone (a registered `--bl-sheet-y`), its
+  content's room fitted once per rest; on Android, Compose's anchored drag of the existing sheet with the same anchors.
+- Every bottom sheet on the web sits above the on-screen keyboard (the visual viewport's inset).
+- `BottomSheet` takes `.maxHeightRatio(r)` (at most that share of the window's height: the original Ask Alia sheet's 0.83) and `.maxWidth(w)` (its widest, centred: 600 for a floating Ask Alia sheet, with `.presentationCornerRadius(40)`), and `.manualActivation()` builds for the DOM (the grip is the one handle there already).
+- A sidebar row can say that something is new there: `SidebarNavItem(badge:)` takes a `TabBadge` (a dot, or a number, `99+` past 99, in its tone), drawn on the row's glyph's top end in every form of the panel and said after the row's name ("Activity, 3 new"), on the accent's colour while the row is in front. It is the bottom bar's own mark, one implementation: the new universal modifier `.glyphBadge(_ badge: TabBadge?, _ selected: Bool = false)` puts it on any glyph, the web through `destinationMark` (`bottom-bar.ts`, the tab's mark and the glyph's, one look in `.bl-destination-badge`, seated as a layer of the glyph's own cell so a badge coming moves nothing) and Android through `Modifier.destinationMark` (`Chrome.kt`, which the tab's glyph box draws too).
+- `SocialButton(brand, title?)` on the DOM (was B0960) and Kotlin: a provider's sign-in button (Oxy's two-tone mark, Google, Apple, GitHub and the rest), "Continue with …", "Sign in with …" or "Sign up with …" (`.intent`), `colorful` (the provider's fill, the accent for Oxy and Google), `black` or `white` (outlined, with the full-colour mark), `md` 300 wide or `sm` 250, `.iconOnly()` and `.fullWidth()`; ported from the old kit's button with its marks.
+- BloomSocial's stories draw their overlays as Instagram's do, on the web and Android alike: words are a caption (18, medium, white over a soft shadow, kept off the card's edges and lined up by where they sit across it, `storyOverlayAlignment`), a link is its glyph and label on a white card, and two new kinds join them: `music`, the song's sticker (its cover, title and artist, `StoryOverlay.subtitle`, on a white card), and `reply`, a reply the story answers (its author's picture beside their words on a dark bubble); a screen reader says each one's title and artist or author and words (`storyOverlayLabel`). Only the page in front loads its next item ahead, a picture or a video's still (`storyPreload`), so a neighbour's page no longer loads what follows its own.
+- BloomSocial's stories can share a post or a clip, as Instagram shares a reel: `StoryKind.shared` with `StoryItem.shared` (`StoryShared`: its author, picture, clip, shape, length and words, and where its card sits: its height, its width share and its turn). The viewer draws the card over the story's colour, else over the post's own blurred, darkened picture; a clip plays inside it, muted as the viewer is (the sound button turns it on, `storyHasSound`), its author and its length at the top; "Watch full clip" (a post: "View post") under the author's name and a press on the card open it, its author's name opens them, through the app's `storySharedActions` (the viewer closes first); a post the reader may no longer see is "This clip isn't available". `StoryPreview` draws the card for an app's editor; `storyCardWidth`, `storyCardAspect`, `storyCardBias` and `storyClipLength` are its rules.
+- BloomSocial's stories draw Instagram's sticker set, the same in an app's editor and in the viewer (`StoryOverlayContent`):
+  styled words (`StoryTextStyle`: six faces, three backgrounds, alignment), a tag, a place, a picture or a print that develops
+  (`StoryPhotoFrame.polaroid`), a GIF, an emoji that reacts, the author's picture, a poll, an emoji slider, a question, a countdown,
+  "Add yours" and a reveal card, and a drawing (`StoryDrawingView`, `StoryStroke`). The reader's acts and the author's results go
+  through the app's `storyStickerActions` (its `state` read live). A story not revealed is drawn blurred until the reader writes
+  (`StoryItem.revealed`, `blur`), names its sticker in the author row (`attribution`), plays its song's snippet
+  (`StoryMusic.previewUrl`) and may fade its colour into a second (`backgroundEnd`); ✕ sits beside ⋯ on phones too.
+- An editor's canvas math (`StoryCanvas.bloom`): `storyCanvasMoved` (kept on the frame, snapped to the middle with its guide),
+  `storyCanvasPinched` (sized 0.2 to 5, square turns snapped), `storyCanvasOverTrash`, `storyStrokePath`, `storyStrokeCaps`,
+  `storyStrokeAppending`, `storyStrokesErased`.
+- The stories viewer holds still while the app keeps something open over it (`storyViewerHold`, `StoryViewerHold(held:)`, read
+  in the viewer's body: a question's answer sheet and its keyboard no longer run the story on under them), and a story's card opens
+  it full screen as the ring does (`StoryTileButton(user:content:label:)`, unfolding from the card).
+- `SocketIOClient` speaks Engine.IO's transports as the standard client does (`transports: ['websocket', 'polling']`, now its default `SocketIOTransport.engine()`): a WebSocket first and, where it closes before the server says anything (a server with no WebSocket upgrade, such as a local Bun dev server, or a network that blocks it), HTTP long-polling over `HTTPClient`, which probes a WebSocket on the same session (`2probe`, `3probe`) and moves to it (`5`) once the poll in flight has come back, the frames that waited sent after the move. After a WebSocket that failed, the transport's next connections start with polling. `.webSocket` keeps the WebSocket alone; `EngineIOSocket` and `EngineIOPolling` are what a test hands in. `HTTPClient.send` takes a plain `text:` body. Web and Android.
+- `SocketIOClient`: a Socket.IO client written in Bloom over `WebSocket` (Engine.IO v4 on the WebSocket transport, the default
+  namespace, events and acknowledgements, the heartbeat, reconnection with `WebSocketBackoff`), with its frames read and
+  written by `decodeSocketIOPacket` and `encodeSocketIOEvent`. It comes from PeablePay, where it was checked against
+  Peable's gateway.
+- `SortableChipRow` and `SortableChip` draw on the DOM and on Android (they were B0960 and not covered by the Compose
+  backend): chips wrapped 8 apart, a press that travels 6 is a drag (the chip, 0.85 opaque, follows the pointer and takes the
+  place of the chip whose centre is nearest), the arrow keys and the screen reader's "move earlier / later" actions move a
+  chip by one, `.onReorder { keys in … }` hands the new order as `[String]`, `.onDragChange { dragging in … }` a `Bool`,
+  `.trailing(…)` follows the chips and `.disabled()` stops the reordering while the chips keep their presses. On Android a
+  node's views spread from a list (`..items.map { … }`) are one content drawn in a loop, as a trailing builder's `for`.
+- A standalone web application built with the DOM renderer shows Bloom’s localized offline and connection-restored notice above the page. Network changes preserve focused fields and their drafts. Fixed headers can clear the notice with `var(--bloom-connection-notice-height, 0px)` as the document scrolls.
+- Build a new Bloom app directly into a Compose APK, a signed Android App Bundle with per-ABI APKs, or a SwiftUI application. The CLI can also generate projects for Android Studio and Xcode.
+- The standard library's web runtime loads a locale's catalog when it is preferred (`registerCatalogSources`, `loadCatalog`): while it loads, a key shows the catalog the page started with, and the views reading the locale are drawn again once it is in. The locale preferred last is remembered (`bloom.locale`) for the next visit's first file.
+- `AppLifecycle`: `isForeground`, `onForeground(_:)` and `onChange(_:)`, from the page's visibility on the web and the started activities on Android (no lifecycle library), for work that catches up when the app comes back (a token refresh). iOS is not written yet.
+- `Browser.origin` (Browser): the origin of the page the app runs in on the web (`location.origin`, such as `https://app.example.com`), for what must name it, as a sign-in bridge's redirect does; `none` off the web (Android, `bloom test`) and for an opaque origin (a `file:` page).
+- `Browser.open(_:)` and `PopupWindow` (Browser): a URL in a new tab on the web and a Custom Tab (or the browser) on Android; on the web a popup opened synchronously from a press (`PopupWindow.open(name:width:height:)`, centred, `none` when blocked), navigated later (`navigate(to:)`), whose own `postMessage`s and closing arrive in order through `next(cancellation:)` (`PopupEvent.message(origin:data:)`, `.closed` after the messages it posted). Android has no popups (`none`); iOS is not written yet.
+- `Geolocation.current(highAccuracy:timeout:) async throws -> GeoPosition` in the standard library: where the device is now, once (its latitude, longitude and accuracy in metres), after asking for the location permission when the person can still be asked, throwing `GeolocationError.denied`, `.unavailable` or `.timeout`. The web's `navigator.geolocation`, Android's `LocationManager` (no Play services; an app that uses it declares ACCESS_COARSE_LOCATION and ACCESS_FINE_LOCATION and registers the activity's permission request), and CoreLocation's Swift for the iOS lane (`Native/BloomGeolocation/ios`).
+- `Haptics.selection()` and `Haptics.impact(.light | .medium | .heavy)`: a short tap of the vibration motor (Android's predefined
+  effects with the app's `vibrate` permission, `navigator.vibrate` on the web where the browser has it), held off by
+  `Haptics.isEnabled`.
+- The camera records videos: `CameraController.startRecording(audio:)`, `stopRecording() -> RecordedVideo?` and `isRecording`
+  (CameraX's `VideoCapture` bound beside the photo use case where the device takes the three, `camera-video` added to an app
+  that compiles `Camera`; `MediaRecorder` over the preview's stream on the web, silent there).
+- BloomUI's `CameraShutter` (MediaParts): a tap takes a photo, a press held records, the disc becoming a red square and the ring
+  filling over the recording's limit (`cameraShutterFill`, `cameraShutterDone`).
+- `ImageManipulator` in the standard library, expo-image-manipulator's `manipulateAsync` in Bloom's shape and the same on every platform: `try await ImageManipulator.manipulate(url, [.crop(x:y:width:height:), .resize(width:height:), .fit(maxSide:), .rotate(degrees:), .flip(.horizontal)], format: .jpeg | .png | .webp, quality: 0.85)` reads an image from a URL (a picker's `content:`, `file:` or `blob:`, an `https:` or `data:` one), turns it upright by its EXIF orientation, applies each action in order and writes a file the app owns (`ManipulatedImage`: its `url`, `name`, `width`, `height`, `size` and `mimeType`, ready for `HTTPClient.upload(file:)`; `release()` lets it go). `ImageManipulator.size(of:)` reads an image's upright size. The web draws into a canvas (`createImageBitmap`, `OffscreenCanvas` or `<canvas>`, `toBlob`), Android into a `Bitmap` through a `Matrix` (`compress`), iOS through ImageIO and Core Graphics; the geometry (crops clamped to the image, a missing side keeping the aspect ratio, a turn growing to its bounds) is one table every platform checks (`runtime/ios/Tests/BloomTests/Fixtures/image-geometry.txt`). A JPEG lays what is clear on white, and where WebP cannot be written the image is a JPEG.
+- `Locale.localizedString(forRegionCode:)`: the name of a country or region in the locale's language (`Locale.current.localizedString(forRegionCode: "DE")` is "Alemania" in Spanish), `none` for a code that names none (`?? code` shows the code). Swift's own API: `Intl.DisplayNames` on the web, `java.util.Locale.getDisplayCountry` on Android, Foundation's on iOS. An ISO 3166-1 alpha-2 or UN M.49 code, in either case.
+- `QRCode.encode(_:correction:)` and `QRCodeView`: a QR code of a text in pure Bloom (byte mode over UTF-8, levels L/M/Q/H, versions 1 to 40, the mask of lowest penalty), checked against `bloom run go`'s encoder and node-qrcode, and a view that draws its modules in rows of boxes (flow layout only), black on white with the quiet zone.
+- `RawLocalStorage` (Storage): `string(_:)`, `set(_:for:)` and `remove(_:)` on the web's `localStorage` under the exact key, with none of the stores' `bloom.<kind>:<name>:` namespace, so a Bloom page shares a key with other code of its origin (a React app's `oxy.auth.v1`). A refused write stays in memory; Android and iOS keep the keys in the key-value store `bloom.raw`. The other stores are unchanged.
+- `SecureRandom` in the standard library: `bytes(_:)`, `string(length:alphabet:)` (uniform over the alphabet, RFC 7636's unreserved characters by default), `hex(byteCount:)` and `base64URL(byteCount:)`, and `base64URLEncoded(_:)`. The web, Bun and Node draw from `crypto.getRandomValues`, Android from `java.security.SecureRandom`, iOS from `SecRandomCopyBytes`; no weaker fallback.
+- `withTimeout(_:_:)` and `TimeoutError` (Concurrency): the work's result, or a `TimeoutError` once the deadline passes first; the work is then cancelled and the caller goes on at once, even when the work ignores its signal (a race over `Promise`s, `withTimeoutOrNull` on Kotlin, a task group on Swift).
+- The camera frames a story as it is shown: its preview and its photos are 16:9 (portrait 9:16), so a photo fills a story's frame
+  as it was framed, and a front camera's photo is mirrored as its preview is (Instagram's and the system camera's way), its
+  thumbnail too.
+- `PhotoLibrary.recent(limit:)`: the device's newest photos and videos, newest first, read in place (`MediaStore` on Android, with
+  the photos permission; none on the web): a camera's gallery tile, an in-app picker's grid.
+- `CameraShutter(onZoomDrag:)`: while a video records, a slide up from the shutter says how far (Instagram's zoom), and
+  `cameraShutterZoom(rise:)` turns it into a zoom from 1 to 8.
+- `TextEditor` is typed in as the words it makes (a story's text tool): `.font("28").font(.mono)` is one style as a text's is (its size
+  and face, the display face and monospace kept), and `.foregroundStyle`, `.textAlign` and `.textShadow` reach the words typed, the caret
+  in their ink, on the web (`--bl-tf-text`, `--bl-tf-align`, `--bl-tf-shadow`, the face's `--bl-text-face`) and on Android (the
+  runtime's `TextEditor` takes `foreground`, `textAlign`, `textShadow`). `.frame(width: .fit)` makes it as wide as its longest line, up to
+  its parent's width, so a plate behind it hugs the words. On Android it takes `.autocapitalize` and `.autocorrect` too.
+- The SwiftUI avatar accepts an exact diameter, explicit initials and their foreground and background colors, including when it is embedded in a shared contact.
+- SwiftUI stacks preserve the individual flex factors when a numeric flex shorthand is followed by a separate shrink modifier.
+- Generated SwiftUI apps display a localized notice below the status bar when connectivity changes. Embedded Bloom views share their host app’s connection handling.
+- SwiftUI chat rows can embed native text, portraits, and controls in their Bloom layout. Maximum widths keep short bubbles fitted, spacers align outgoing messages to the edge, and long presses reach the message action.
+- Hosted React Native views can occupy measured SwiftUI island slots, including settings placeholders, controls and portraits. Native settings rows and their controls use the registered Inter variable font.
+- Apple islands can report their intrinsic height at the width of the host panel. Wrapped text, content updates and Dynamic Type use the same visible SwiftUI layout.
+- SwiftUI compiles platform menus with their Bloom button trigger and native menu actions, including disabled, destructive and keep-open actions.
+- SwiftUI settings rows can present a compact choice field bound to application data. The iPhone displays its choices in a full-size Bloom sheet, including when the field is inside a small embedded view.
+- `Tab(...).badge(.dot)` and `.badge(TabBadge.count(3).tinted(.danger))` on a `NavigationStack`'s tabs: a mark on the tab that something new is there (ChatGPT's green dot on its dot tab). A dot is 6.5 dp across, a count a 16 dp pill (`99+` past 99), both in a tone (`TabBadgeTone`: accent, success, warning, danger, info) over a cut in the glyph; the tab is announced as `<title>, New activity` or `<title>, 3 new`. Kotlin and the DOM.
+- Tabs that are routes (ADR 0010): a routes folder's `_tabs.bloom` is the view around its screens that stays while the tab changes, and may take its folder's address values (`let username: String` in `@[username]/`). Each tab's case gets `@tab("/@:username")` (the address of the screen whose tab it is, checked like `@route`), the generated `RouteScreen` draws them in one arm around `TabContent(of: route) { tab in … }`, the DOM's route table carries `tabOf` and the Kotlin enum `routeTabOf`. B0853 also covers a `_tabs.bloom` without `content`, with a value its address does not hold, beside a `_layout.bloom` or inside another tabs folder.
+- `TopToolbar(...).subtitle(...)` and the screen's `.subtitle(...)` on Android and the DOM: a second line under the name in the capsule that opens and closes in height with a fade, polite live region, a status that changes recomposes the line alone.
+- A centred `TopToolbar` title on Android is the middle of three slots that weigh the same (the sides `weight(1f)`, the title its own size up to what two controls and a gap leave each side): at the screen's centre whatever the sides hold, nothing measured.
+- `TopToolbar(view).presentation(.content)`: the top toolbar is the app's own view across the row (a drawer's logo, title and row of buttons), with no capsule, no title and no islands. The room it measures is the band the screen's content starts below, and the content scrolls behind it; with `.scrollEdge(.softToolbar)` (or `none`, `soft`) it fades over 56 dp. Kotlin and the DOM.
+- `.bottomToolbar(view, { placement: "overlay", scrollEdge: "softToolbar" })` fades the content over 56 dp from the bar's top edge into the bar (the top's fade turned over); a screen whose top toolbar says `.scrollEdge(.softToolbar)` gives a foot that names no edge the same fade. Kotlin.
+- `TopToolbar(…).titleWeight(.bold)`: the bar's title in a weight of Text's `.weight` set (`light` to `extrabold`),
+  over its own 500 (a capsule's 600), written or computed (`strong ? .semibold : .regular`); a composer's "New post"
+  in bold. The DOM sets it on the title's name, Android on the label's `FontWeight`; the large title keeps its bold.
+- Android and iOS draw Bloom's video player under `Video(…).controls(.automatic)`, as the DOM does (`VideoControls.kt` over media3, the
+  picture moving to a window of its own in full screen with the same decoder and surface, the system bars hidden and a wide video turning
+  the phone on its side; `Video.swift` over AVPlayer, with picture in picture where the device has it). Android's video reports its buffered
+  position, waiting for data, a failure (a retry loads it again from where it was), its shape and its end, and plays at the controls' speed.
+  `.labels({ … })` is the runtime's `VideoLabels` on Kotlin and `.labels(play: …)` on SwiftUI; `.onTimeUpdate` and `.onEnded` are the
+  view's own. SwiftUI had no `Video` or `VideoPlayer` at all. The glyphs `replay10`, `forward10`, `volumeDown`, `expandDiagonalS`,
+  `collapseDiagonal` are in Android's set and `pictureInPicture`, `pictureInPictureExit` in Bloom's.
+- `.keyboardNavigation(.rows)` on a `VirtualList`: its rows are one roving focus group. On the DOM `j` and `k` move the focus to
+  the next and the previous row from anywhere in the page (not while typing, with a key held or behind a modal), `↓` and `↑` from
+  a row, and `Enter` opens the row; only the row holding the group's place is a tab stop, and a row the window gave back is drawn
+  and brought into view under the chrome before it is focused, its content kept while it holds the focus. On Android the same keys
+  and the D-pad step row by row, each row one stop, a row the lazy list has not composed scrolled to first.
+- The VS Code extension's **Convert to Bloom** turns a selection of a React file (a component or JSX, with the file's
+  imports) into `.bloom`: the Bloom codemod (`@oxy.so/bloom-language-codemod`) and then `bloom migrate`, which compiles
+  the result before it opens beside the file, with what did not convert said at its top. It is a command, an editor
+  context menu item and a refactor on the selection.
+- The VS Code extension runs `bloom dev web` for the workspace's app (**Bloom: Start Dev Server**), shows its address
+  in the status bar (its menu opens the page, the preview, the output, BloomGO, stop), puts the page's compile problems
+  (from `/@dev/events`) and the page errors the server forwards (`bloom dev: page error: …`, placed at the view their
+  stack names) in the Problems panel, and runs `bloom run go` in a terminal for the BloomGO QR code.
+- The VS Code extension is `.bloom`'s default formatter, so `editor.formatOnSave` (left as the user sets it) lays a file
+  out as `bloom fmt` does, and **Bloom: Format Package (bloom fmt)** formats the whole package. It also activates in a
+  workspace with a `bloom.json` or `Package.bloom`, and its tools keep working when the language server cannot start.
+- The VS Code extension makes new files where `bloom new`'s layout puts them: **New Route** (an address as `app/` writes
+  it, its screen and values), **New Screen** and **New Component** (`components/<module>/`, a component with a preview
+  view the live preview draws), from the command palette, a folder of the Explorer and the Routes view. `bloom.json` is
+  read as JSON with comments and validated by the schema the extension carries (the compiler's), so it works offline.
+- The VS Code extension lists each package's tests in the Test Explorer (`test("name")` in `*.test.bloom`, by file) and
+  runs them with `bloom test` (all, a package's, a file's, or one by its name as Bun's filter), each passed or failed
+  with its `#expect` message at its line and the run's output.
+- `WebContent(…, appPage: true)`: a page the app serves itself, from its own origin (the small page that mounts a payment
+  provider's fields), keeps that origin on the web instead of an opaque one, so its messages reach `onMessage`, it keeps its
+  storage and what needs the top page's origin runs inside it (a wallet's pay sheet in the provider's fields). Off by default:
+  a page of the app's origin is still framed opaque unless the app says it is its own.
+- `WebContent(url:channel:allowedOrigins:permissions:title:onMessage:onLoad:)` and `WebContentChannel`: a third party's page
+  inside the app (a payment provider's card fields, a hosted widget) with an origin-checked message line both ways
+  (`channel.post(message:)`, `onMessage`). The web draws a sandboxed `<iframe>` (scripts, forms and popups; its own origin only
+  when it is not the app's; no top navigation unless `.topNavigation`; `allow` scoped to the page's origin, `[.payment]` for a
+  wallet's sheet; nothing inline, so a CSP that lists the provider in `frame-src` hosts it); Android a platform `WebView` with
+  no JavaScript interface, no file or content access and the platform's web message channel. The line back is off until
+  `onMessage` is given; `https:` only (`http:` for this machine).
+- `bloom build web` writes the app's Cloudflare Worker, `.bloom/dist/web-worker/index.js` (ADR 0013): every address that is no file of the build is the page with its status from the app's routes (a real 404 for an address no route has), and with bloom.json's new `web.documents` the page carries the document origin's head, structured data, first frame and status, its redirects, robots.txt and sitemaps relayed, kept at the edge under its public address. `web.redirects` answers addresses that moved with a 301. The app's `wrangler.toml` points `main` at it.
+- The web's edge Worker tells the document origin who is asking (ADR 0013, "Edge identity"): with the Worker secret `BLOOM_EDGE_KEY`, each origin request carries `X-Bloom-Edge-Key`, `X-Bloom-Client-IP` (the reader's address) and `X-Bloom-Verified-Bot` (the zone's verified-bot header named by `BLOOM_EDGE_BOT_HEADER`, else `request.cf.verifiedBotCategory`), and a reader's own `X-Bloom-*` headers are dropped. A page served with its document says `X-Bloom-Edge-Cache: hit|stale|miss|bypass`, which is how a purge of its public address is confirmed.
+- The DOM draws `import lazy { X } from "./X"`, `Deferred { X(…) } placeholder: { … }` and `preload(X)`: the view's module is imported when it is first drawn or preloaded (`$lazy`), so the bundler puts it in a chunk of its own, and `Deferred` shows its placeholder until each lazy view in it has loaded (`$deferred`), its content in the same frame once they have. A sheet, a dialog or a settings page leaves the page's entry. `Deferred(after:)` is still refused on the DOM (B0960).
+
+### Changed
+
+- The bare tab bar (`.tabBarStyle(.bare)`) takes ChatGPT's measured look on Android: the plate behind the tab in front is opaque and neutral (`#1f1f1f`, a light grey in the light scheme) 76.5 x 50 dp, the tabs 118.5 dp apart, the plate 24.6 dp above the bar's gap, the room the content keeps over it 11.6 dp (a composer clears the plate by 30 px at 420 dpi, as ChatGPT's does), the glyph 24 dp and, in front, filled and in the foreground colour (not the accent). The numbers are `ChromeMetrics.bare*` tokens.
+- Android apps can discover a compiled Bloom host at startup and create its native view
+  manager when they first display a Bloom view.
+- On Android a menu is Bloom's one glass, as a control is: the same body (`GlassTokens`, spec.glass), veiled in the theme's background at the
+  scheme's veil, its blur growing to spec.glass.menuBlur (24 dp) as it opens; the menus' own white and black recipes are gone. The glass casts
+  no shadow any more (the restored renderer's shadow pass is gone), and a veil named without its share is a tinted glass's (72 %).
+- The Kotlin backend writes no `progressiveTopToolbar` and `ScreenChrome` takes none: the toolbars' edges are plain gradients of the
+  surface (ADR 0015) and read no backdrop, so a screen records its content for the islands' glass alone (Android 13+), never for an
+  edge on Android 12.
+- An Android build that is not a store release carries one ABI's native libraries, not all four's (and the obsolete ones some libraries still
+  ship): `bloom run android` and `bloom dev android` the device's (`ro.product.cpu.abilist`, asked before the build), `bloom build android` and
+  `--release` arm64-v8a, or what `BLOOM_ANDROID_ABIS` names. A live audio room's WebRTC is 7 to 17 MB of native code per ABI: Mention's APK
+  goes from 67 MB to 27 MB. `--store` still builds all four.
+- The pre-push hook compiles the example apps and an app of every BloomUI and BloomSocial module with kotlinc (`compile-apps.sh --hook`, about a minute warm) when a push changes the checker, the Kotlin backend, the CLI, the Android runtime, the standard library, BloomUI or the examples, where the Android toolchain is installed (else it skips with a warning): CI validates pull requests and main, not a push to `bloom`.
+- A `body` that is only a `for` is B0504 "a `for` alone is not a body", on the loop, with the fix
+  `Group { for … }` (no box of its own, nothing when the list is empty), instead of "this body draws
+  nothing" with a `Text` for the fix.
+- A `Menu`, `Submenu`'s panel and a select open on the DOM as one surface that goes from the trigger's rectangle and corner to their own (the
+  Compose runtime's `surfaceMorph`): 340ms open, 300ms close, the trigger fading in place over the first third, the rows entering over
+  0.45..0.85 and leaving first on close. Reduced motion keeps the fade and scale.
+- Removed what nothing used: the Android runtime's old `so.oxy.bloom.color` engine (`Hct.kt`, packed into every app; the theme engine's own is `bloom.bloomthemeengine`) with its broken conformance script, the DOM's empty list of React-only views, a stale `AppShell.bloom.bak`, `GEMINI.md`, the unreferenced `route-override-web.mjs`, `suggestion-deck-chrome.mjs`, `lsp-latency.py` and `bench40.sh`, and the example's React-era `Package.resolved`. The pre-push hook moved beside the pre-commit guard (`scripts/git-hooks`). Tests copy their fixture packages under `target/` before loading them, so a fixture gets no `.bloom/`.
+- Android: the top toolbar's edge effect (`.scrollEdge(.auto)` blur and `.always` scrim) is the band from the window's top to the foot of the toolbar's row, with no tail past it (the 12dp scrim tail and the 48dp blur tail are gone). Its ramp is a smoothstep of length `min(48dp, band)`, and the reading content comes back on the same curve. The bottom toolbar's edge is unchanged.
+- The chat's islands (`Composer` with `layout: "chat"`) take the pill's measures: a capsule 52 high with its controls 8 from the edge and the pill's corner, and a circle of that height for the action; the files, the suggestions and a recording are the pill's too. The only difference between the two layouts is the grouping.
+- `bloom dev web` draws nothing of its own over the app but a small pill of counts: the pill no longer carries the latest message
+  (a toast-wide bar that covered a menu's row and took its taps), it steps aside while the app shows a menu, a popover, a sheet or a
+  dialog, and the `Updated 2 views` line is said to assistive technology instead of drawn in the corner. The messages are in the list
+  the pill opens.
+- `bloom dev web` lists the page's problems in a corner panel instead of a full-screen overlay, as
+  Expo's LogBox does: a pill with the error and warning counts and the latest message leaves the app
+  usable; a click or `Alt+Shift+E` opens the list (a sheet on a phone, a card on a wider window), `Esc`
+  puts it away. It lists the compiler's errors and warnings (code, message, place, frame, help and docs
+  link), uncaught errors and unhandled rejections with their stack read back to the `.bloom` lines
+  (`/@dev/origin`), what an `ErrorBoundary` caught, `console.error` and `console.warn` (the same one
+  again is a count) and an update that could not be applied; each entry opens in the editor, copies
+  and is dismissed, and the compiler's leave when the next save compiles. The panel has Copy all
+  (Markdown), filters with counts (All, Errors, Warnings, Logs), a search, Reload, Pause logs, Clear,
+  Dismiss all, framework frames hidden by default, timestamps, the last build's line and the keyboard
+  (↑/↓, Enter, c, Esc); it fits a phone (a sheet, actions behind More, 44 px targets) and a desktop
+  (a card), and keeps its state across a reload. Shortcut labels follow the system (`⌥⇧E` on a Mac,
+  `Alt+Shift+E` elsewhere), in the page and the terminal. A build that cannot start
+  opens it by itself; a dev server that restarts with a failing build keeps the page running. Nothing
+  of it is in a production build.
+- `bloom build ios` and `bloom run ios` need only Xcode: Bloom writes the app's `<Name>.xcodeproj` (one app target
+  over the modules' and the runtime's local Swift packages, `App/Info.plist`, a shared scheme) instead of an XcodeGen
+  spec, and the SwiftUI runtime and its apps require iOS 17 (the runtime's `@Observable`). The runtime builds for the
+  simulator again (`Appearance` is main-actor, `BloomThemeData.colorPresetRegistry`), `.frame(minHeight: .full)` and
+  `NavigationLink(route) { … }` are drawn, and its test suite compiles.
+- Android: `Menu` and `SettingsSelect` open as a glass panel anchored to their control (grown from it, closed by Back, a
+  press outside or a row, the select's current choice checked) instead of a bottom sheet; a list of more than 12 choices is
+  still a sheet.
+- Android host: `Menu` is Bloom's glass menu (the lens engine's overlay: the panel grows out of the trigger, with its
+  refraction and jelly) on API 33 and up, and the anchored panel before; `Item`, `Section` and dividers are read as its rows.
+- Android host: `SettingsSelect` opens its choices on the glass menu, the current one checked, where the device draws it.
+- Android's and iOS's glass and scrim read `spec.glass` (ADR 0015), the numbers the web's `--glass-*` and `--scrim-*` are written from:
+  `runtime/web/scripts/dom/generate.ts` writes `GlassTokens.generated.kt` (the recipes, veils, rim and ring, blur, scrim) and
+  `GlassTokens.generated.swift`, checked by `--check`. On Android a glass is veiled in the theme's background (20 % light, 12 % dark; a
+  tinted glass in its colour at 72 %) instead of white, the ring and the rim's side light are the tokens', and the scrim is one colour at 73 %
+  over the window blurred 27.4 dp (the CSS 16 px), with no separate black dim (`bloomBackdrop(progress)`). On iOS the glass is never clear
+  (regular, veiled the same way) and `BloomBackdrop` is the same scrim, with no `dim`.
+- Kotlin: a paging `VirtualList` at rest also composes the page two away against the last swipe,
+  once the page two away in its direction is ready and the list has rested for a second. A swipe
+  back then finds its page composed. While the list moves, that work waits.
+- Kotlin: a paging list's videos are warm (their decoders prepared, paused) around the page it rests
+  on, not around the nearest page mid-swipe. Their decoders now change after a settle, never in a
+  frame of the swipe.
+- Kotlin: where a scrolling tab strip scrolls to show its chosen tab is `tabRevealOffset`
+  (`TabsReveal.kt`, no Compose), held on the JVM to Bloom's Tabs `revealTrigger` (centred, clamped
+  at 0 and at the scroll's end) by `scripts/tabs-reveal-conformance.sh`, which the JVM programs run.
+- The visual parity harness draws the app's root in a case's `preset` and `scheme`, so its toolbar and bottom bar are drawn in
+  them too (cases that agree share an app); `suggestion-deck` is measured against the design's current capture.
+- Bloom has one backdrop on Android (`bloomBackdrop` and the window's blur, a sheet's dim): the media viewer, a dialog's card (`DialogHost`) and a navigation sheet draw it in place of scrims of their own (0.92, 0.7 and 0.4 black), and a matched sheet's backdrop fades on its own (`SheetGeometry.FADE_MS`) instead of following the card's morph. `overlay_backdrop.rs` holds every overlay window to it.
+- A story's stickers are drawn at their author's pinched size and a styled text at its size (`StoryOverlay.scale`, scaled by the
+  card's width over 360 in the viewer and in `StoryPreview`), and a print develops when the phone is shaken (`.onShake`) as well
+  as on a press held; its hint says "Shake to reveal" on Android and iOS, "Press and hold to reveal" on the web.
+- A `VirtualList`'s rows are as wide as the list (the column the screen gives it) on the DOM, as on Android: the 664 px cap the
+  stylesheet put on every row is gone, so a grid of media spans a wide page. `.contentMaxWidth(n)` is a list's own reading column,
+  every row at most `n` and centred, on the DOM and Android (a chat's: `.contentMaxWidth(664)`).
+
+### Performance
+
+- `bloom check`, `bloom build`, `bloom test` and the dev server's compiles read each file's stamp, each package's manifest and each directory's `.bloom` files once (`bloom_lang::freeze_files`), not once per compile: every compile stat-ed every file of a package laid out by folders again. A check takes at most two threads (each thread reads every imported module's signatures into its own caches, so more threads repeated that read). Gemies' cold check went from 19 s to 11 s (its modules from 11.8 s to 6.1 s), Mention's from 32 s to 20 s (its modules from 20.1 s to 11.0 s), with a fraction of the CPU time.
+- The Android runtime no longer recomposes the screen for what its chrome measures. A bottom toolbar's height (a composer growing, the keyboard it rides) reaches the scroll's end through `ChromeInsets.reserve`, a function read in layout and draw blocks (`ScrollView`'s spacers and `safeAreaInset` slot, `VirtualList`'s content padding, the optical edge, the suggestion deck), instead of a state read while composing in a static composition local; a sheet reads the keyboard's and the navigation bar's room in layout instead of composing with them every frame of the keyboard's rise.
+- A skeleton's shimmer, the typing dots and the refresh arc read their animation in the layer or the draw scope, not while composing: they no longer recompose on every frame.
+- A message bubble, an AI chat user message and an avatar's initials disc are one layout modifier or a plain `Box`, not a `BoxWithConstraints` subcomposition each.
+- `RecomposeProbe` (`adb shell setprop log.tag.BloomRecompose VERBOSE`) logs each run of the chrome's and the scrolls' bodies, and `crates/native/scripts/perf-chrome-device.mjs` reports frames, janky frames and those recompositions for a chat-shaped screen.
+- `KeyboardOverlay` reads the keyboard's and the navigation bar's room in its frame's layout and draw instead of passing numbers read while composing; `ImageMessage` lays one photo or an album out in one `Layout` instead of a `BoxWithConstraints` per message. `Environment.safeArea` keeps its semantics (read while composing, the keyboard in it) and is documented; `Environment.safeAreaReader` gives the same insets read each time a property is asked for, so a layout or draw block follows the keyboard without the view recomposing.
+- `crates/native/scripts/perf-pixel/perf-pixel.sh` measures the same session's frame times (`dumpsys gfxinfo`) on a real phone for a base and a perf apk; it is ready and has not been run on one (its README says how to build the apks under their own applicationId).
+- The Cargo dev profile is optimized (the compiler's crates at opt-level 2, their dependencies at 3): the `bloom` of `cargo build` checks Gemies cold in 19 s instead of 73 and builds Mention's web page in 14 s instead of 55; `bloom dev web` starts Gemies in 9 s. An edit of the compiler still relinks in about 3 s.
+- `bloom build web` keeps what it compiled (`.bloom/cache/dom/`, with what `bloom check`'s web pass compiled): a module whose text and whose imports' texts are unchanged is not compiled again. A second build of Mention takes 1.2 s instead of 14 (55 s on an unoptimized compiler), Gemies' 0.9 s instead of 8; the page is byte for byte the one a clean build writes.
+- A binding module imports from its JS package only the names it reads (no more `import * as`)
+  and exports each binding, so a bundler's tree shaking drops the bindings nothing reads and the
+  package code behind them. A screen built from `Data.bloom`'s models alone no longer keeps Bloom
+  Data's query engine.
+- A web build writes each locale's strings to a file of its own (`locales/<locale>.<hash>.json`, `en`'s and the language's strings folded in) instead of every language in the entry. The page's head asks for its locale's file (the one the app last preferred, else the device's) while the entry loads, and the app is drawn once it is registered; `Locale.prefer` loads another on demand and redraws. Mention's entry went from 5.9 MB (1.13 MB in Brotli) to 2.3 MB (608 KB), Gemies' from 1.98 MB (421 KB) to 1.32 MB (322 KB).
+- A web build serves the faces an app packs (`App(fonts:)`, TrueType or OpenType) as WOFF2, encoded once with bun's Brotli into `.bloom/cache/fonts/` (the tables as they are; a collection is served as it is). Gemies' faces went from 1.39 MB to 541 KB, its Inter from 880 KB to 367 KB. The dev server serves them as they are.
+- The VS Code extension walks the workspace for its packages at most every few seconds, however many of its tools ask on
+  a save (the routes view, the tests, the catalogs).
+- A web build loads each `import lazy` view once the page is idle, after the route screens (`preloadViews`, not when the person asked to save data): a sheet, a dialog or a settings page leaves the first load and still opens on its content, never its placeholder. A view already drawn or preloaded is not asked for again.
+- `bloom build web` puts each route's screen of an app with file routes in a chunk of its own (`$lazyView`, `route-views.ts`): the entry loads the views of the routes the page's address draws with the string catalog and mounts once both are there (the first frame is the screen, as before), the other screens load once the page is idle, and a chunk a newer deploy took away reloads the page once. The page asks for the chunks its entry imports, and the root route's, with the entry (`<link rel="modulepreload">`), so none waits for the file that imports it. `bloom dev web` is unchanged.
+
+### Documented
+
+- The package description and keywords present Bloom as a declarative language for apps (Android and web today) and label the React Native kit and the `react` target as a legacy runtime. No name, version or export changes.
+- The toolbar contract (`docs/toolbar-contract.md`): Back is the router's on the DOM and Kotlin (a screen never declares it; `.onBack` intercepts, `dismiss()` leaves), a top button comes and goes with its context, the bottom island folds with the FAB (the DOM; Kotlin's tab bar does not fold yet), and the top toolbar and a docked strip read as one bar.
+
+### Fixed
+
+- On Android `.allowsHitTesting(false)` lets touches through to what is behind the view and to its parent's gestures, as SwiftUI's and
+  the DOM's `pointer-events: none`: it consumed every touch on its way down, so a full-size view that took none (a story's drawing over
+  the editor's canvas) blocked every view under it and its parent's drags. A child with presses of its own still takes them.
+- BloomSocial's emoji slider sticker takes a drag on its track only where the reader can slide it, so on an editor's canvas the canvas
+  moves the sticker.
+- Android: a `ButtonGroup` and the `ChromeButton`s in it share one control size (`chromeControl`: 44 in a top toolbar or a floating bottom
+  toolbar, 36 elsewhere). Outside a toolbar the group was 36 high around 44-wide glyph segments; a group of one is now the button alone.
+- Android renders the language button's `circle`, `pill` and `fit` shapes. Icon-only circles use the control's diameter and keep their accessible press target.
+- `compile-apps.sh` on the owner's machine runs one Android compile at a time: it takes the machine's lock (`.android-build/android-check.lock`, shared with Gemies' and Mention's `check-bloom-against-origin.sh --android`; a dead holder is reaped, a wait longer than `ANDROID_CHECK_LOCK_WAIT` minutes fails with who holds it), keeps its apps in `.android-build/android-check/Bloom-apps` so Gradle compiles incrementally, and uses one warm Gradle daemon with a fixed heap (`ANDROID_CHECK_GRADLE_HEAP` 4g, `ANDROID_CHECK_KOTLIN_HEAP` 6g). Concurrent pushes compiled at once in one shared Kotlin daemon and died with `GC overhead limit exceeded`. CI keeps a temporary folder and no daemon.
+- On Android, `TextEditor` measures explicit rows with the current font, grows to its `autoResize` limit and scrolls longer drafts without discarding line breaks. Placeholders and disabled editing are supported.
+- Android grouped sections draw the selected row separator, including an inset line and rows without spacing.
+- Android: Kotlin the backend wrote and kotlinc refused, found building Gemies: a trailing closure fills a view's `View` prop
+  (named, never positional after a named argument); a closure that returns a view is a composable lambda that draws it; a
+  field a parameter's label shadows (`collections filed:`) is written `this.collections`; an `if let` in a class's `init` is a
+  `when`, so its branches assign the `let` fields; a dictionary entry's looser operand (`a ?? ""`) is in parentheses beside
+  `to`; an `Int` passed for a `Double` is converted; a route that is a catch-all alone types its list; a standard library
+  view (`QRCodeView`) sees the UI runtime. `FollowButton`'s `.size` is its own `FollowButtonSize`, and the glyphs Oxy's
+  account menu, BloomUI's Sidebar and Gemies' message actions draw are in the Android set.
+- On Android a menu's corner sits on its trigger's matching corner even when the trigger is closer to the window's edge than the
+  16 dp margin (a toolbar button 12 dp from the edge): `glassMenuLeft` allows the trigger's own edge, so the morph grows out of the
+  button and closes back into it, as on the web. Its numbers run on the JVM (`scripts/glass-menu-placement-conformance.sh`).
+- Android: a `Menu` whose trigger is a glass button (a composer's `leading` slot, a toolbar) no longer stops the app with "layouts are not part of the same hierarchy".
+- Android: an `@Observable` class's `var` with no value of its own, which its `init` writes (`var collapsed: Bool`), is
+  snapshot state from that first write (`BloomInitState`), where the Kotlin backend reported it.
+- Android: a stack's screen is painted with the preset's `card` in the dark scheme (as React Native and the designs do), not its near-black `background`.
+- Android: the pull-to-refresh disc of a refreshable `ScrollView` or `VirtualList` comes down from the screen's top room
+  (`ChromeInsets.top`: the status bar and the floating top toolbar, the whole toolbar too when it overlays the content or a cover
+  runs under it), the room the list keeps its first row clear of, and rests 24 below the toolbar's foot; what of it is still
+  above that line is clipped, so it is never drawn under the toolbar's glass. It came down from the list's own top, under the
+  status bar and the toolbar, and was hidden (Mention's feed and profile). Its place is `refreshDiscTop` and `refreshDiscHidden`
+  (`RefreshPlacement.kt`, no Compose), held on the JVM by `scripts/refresh-placement-conformance.sh`. The web's `.refreshable` draws
+  no disc yet (the document does not stretch, and the modifier is kept but unused), so it has nothing under its toolbar.
+- On Android, what a list or a pager changes recomposes only what reads it. A `.task(id:)`'s id and a `.documentTitle`'s title are read in
+  scopes of their own (`BloomTask`, `BloomDocumentTitle { … }`), so a state they read (a pager's page in front) no longer recomposes the
+  whole view that declares them; a list's rows are handed equal, stable values when their items are equal (`VirtualListRow` and `KeyedRow`
+  are `@Immutable` data classes), so Compose skips the rows when the list recomposes; and a pager's page reads whether it is warm through a
+  derived state, not the page in front itself.
+- Android compiles what Mention's newer screens write, each form now a Kotlin golden that kotlinc builds: `if let _ = v` (a statement, a value, a clause); a `Dialog`'s `.buttons([{ label, color, onPress, disabled, loading, shouldCloseOnPress }])` (one under the other at its full width, the DOM's actions row); a glyph given to a method (`slot.icon(.quillPen)`); `self` in a class's `Task { }` (`this@Class`, not the coroutine's scope); a closure that gives nothing back keeps its `if` and `switch` as statements (a `Task` in one is no longer a `Job` value); `ScrollView`'s `.refreshable({ refreshing, onRefresh })`; `.accessibilityState({ checked })`; `Segmented($x) { Option… }`; `Text`'s `.italic()`; `TextField`'s `.prefix("@")`; `TextEditor`'s `.description(…)`; `.accessibilityHidden()` with no argument; `.animation(.fade, v)` (Bloom's named motions as timings, `Motion`); an app's `iconSize` token as an `Icon`'s size; another file's `defineTokens` table as a `.leading`; two files' views of one name called by their labels; `VirtualList`'s `.estimatedItemSize` and `.headerFitsContent` (nothing to do in a lazy column); a top-level `Color(light:dark:)` read in the composition; R8 told about LiveKit's `JniZeroJni`, which its AAR names and does not ship.
+- The checker reports a member a `JSONValue` does not have (`value.double`: B0205, with the read it meant), which read nothing on the web and was no member on Android.
+- `scripts/compile-goldens.sh` finds the repository again (and compiles the `Animation` module the goldens play), and `jvm-programs.sh` its Cargo manifest.
+- Android has the glyphs Mention's and Gemies' settings lists draw (`shoppingBag3`, `earth`, `palette`, `accessibility`, `listUnordered`, `heart`, `settings6`,
+  `bankCard`, `dashboard`, `database2`, `lightbulbFlash`, `terminalBox`, `computer`): each was `Unresolved reference` in the generated Kotlin of a settings list.
+- Every tab glyph of the Android set that has a filled twin in Bloom's icon sources selects as it (the bar swaps a tab's outline for its fill): `chat3`, `camera`, `gift`, `mapPin`, `megaphone`, `music2`, `pushpin`, `search`, `time` and `user` had no `*Fill` glyph in the set and drew the same outline selected; a test holds the rule.
+- On Android, `.textAlign`'s type written as a value's (`-> TextAlign`) and its tokens as values are the runtime's `TextAlignment`: a story
+  overlay's caption alignment (`storyOverlayAlignment`) failed the Android build.
+- Android renders a text view’s `.testID()` as a Compose semantics tag, including when the text grows or has padding.
+- Android: a screen's `.underlay(…)` is drawn across the whole window, under the status bar and the display cutout (a strip of the page colour showed there).
+- A `bloom.json` package: a top-level folder's loose files (`state/*.bloom`, `conformance/*.bloom`) are its folder's module, as ADR 0012 says, when the package's root also holds files (the app, or the library's own module). The root's directory, `.`, counted as deep as a top-level folder, so the root took those files.
+- A `path:` dependency resolves as Node and Cargo resolve one: from the real directory of the package that names it, symlinks followed. A package reached through a symlink (`Mention/.worktrees/oxy -> ~/OxyHQ/oxy`) finds its own relative dependencies (`"BloomUI": { "path": "../../../Bloom/ui" }`) beside where it really is, not beside the link, and the same package reached two ways (directly and through another package, or through two links) is one package.
+- A `BottomBar` tab's `.badge(…)` written from state (an unread count) follows it on the web: the mark comes when the badge does,
+  follows its count and goes at none, and the tab's spoken name with it. It was read once, so a badge that was none when the bar was
+  built never showed (Mention's Activity count).
+- A button in a `ButtonGroup` is drawn in the group's ink (the text colour) with no body of its own whatever its style and tone,
+  as Android's segment is: a Button with no style of its own drew the solid palette's white ink on the group's glass (Mention's
+  Share and Save faded to nothing), and the video controls' segments drew in the accent instead of white.
+- A button over a view of the program whose body is one icon (`Button(PhoneGlyph())`, or a view of such a view) is an icon-only button on Kotlin, as when it holds the `Icon`: the glyph follows the size table (24 at `xl`), not the text one. `Button` has an explicit `.iconOnly()` for any other content (an icon in a stack), on Kotlin and the DOM, where the table also reaches the icon at any depth.
+- `bloom build android` links the standard library's `Concurrency` into an app that names `Task`,
+  `TaskGroup`, `AsyncStream` or `sleep(for:)` (before, Gradle failed with `Unresolved reference
+  'Task'`), and the Kotlin backend calls a static function of an applied generic type
+  (`AsyncStream<Int>.make()`) by its lowered name.
+- Android text respects the system's nonlinear font size settings when resolving a type ramp's line height. Consecutive lines keep the leading specified by the ramp at larger accessibility sizes.
+- On Android, views inside a `ScrollView` now follow that scroll with `.scrollLinked`.
+  The scroll’s graphics layer updates throughout the gesture, including when scrolling back.
+- `bloom build android` links every standard-library module the app imports (`KeyValueStore` of
+  `Storage`, `Pasteboard`, `Data`, …) and what those need, not only JSON and HTTP: an app that read
+  `KeyValueStore` compiled in `.bloom` and failed in Gradle with an unresolved reference.
+- Android islands use the Lens engine selected by Expo autolinking, including when Bloom installs it
+  as a nested dependency. Standalone builds and apps that exclude Lens retain their compiled engine.
+- A native SwiftUI control applies interactive Liquid Glass to its complete face so its tint, label and shape follow a held press together. Older Apple systems, Reduce Transparency and increased contrast keep the solid theme material.
+- SwiftUI bottom sheets centre and cap their width and height in wide windows, reflow when resized, and scroll overflowing content. A downward drag dismisses from the handle or the top of a scroll, and an interrupted swipe restores the sheet.
+- A use of a deprecated or unavailable declaration (B0951, B0952) that names no replacement now carries a help line too: stop using it, or write what its `@available` message points to.
+- B0813 for a package dependency named like a target points at both and, for a package on disk, says to
+  name the dependency something else (its label is only for `dependencies:`).
+- Calendar day comparisons use the dates’ original year, month and day, including years before 100.
+- A screen with a top toolbar draws its content from the window's top: the stack's screen no longer pads the
+  status bar around it, so with `.scrollEdge(.none)` the rows scroll through the status bar and the transparent
+  toolbar, and with Bloom's scroll edge (the default) the page's colour is solid over the status bar. The first row
+  still starts below the toolbar (`ChromeInsets.status` is the status bar's part of the room), and
+  `Environment.contentInsets` does not count it twice. `crates/native/scripts/chrome-behind-device.mjs` measures
+  the rows behind the toolbar, the status bar, a composer in the bottom toolbar and the navigation bar's strip.
+- A web bundle with a `@Query` or `@Model` view no longer carries SQLite. The standard library's
+  `models.ts` required expo-sqlite and BloomData's SQLite persister itself (behind a runtime
+  check, which Metro cannot see), so they and expo-sqlite's devtools hook were in the web boot
+  chunk (+16.8 KiB on Mention with its `@Query` files). The durable store is now `data-store.ts`
+  on Android and iOS and `data-store.web.ts` (none) on the web; its SQL helpers are `data-sql.ts`.
+- A build registers the string catalogs of every package the app depends on by `path:`, not only the
+  app's own `locales/` or `Resources/Localizable`: a dependency's screens (oxy's sign-in dialog) show
+  their translations instead of falling back to English. The catalogs are merged by locale and key on
+  the web, Android and iOS; the app's entry wins over a dependency's, and a nearer dependency's over a
+  farther one's. `bloom dev web` rebuilds the page when a dependency's catalog changes. The iOS project
+  now carries the catalogs (`App/bloom-localizable-<locale>.json`) and registers them at launch, as the
+  Android project does.
+- `bloom dev web`'s modules are linked by a test: a named import a served module does not export (the break that stops a whole page in a browser) fails `crates/bloomc/tests/dev_web_links.rs`, with the importer, the name and the target.
+- Compile `.accessibilityHidden` on web views, including when its value changes with the view's state.
+- A file of a package the app depends on by path sees the standard library and BloomUI's nodes as the app's own do (it was checked
+  with neither, so `VStack(alignment:spacing:)` and `Codable` failed in a library's module), using the app's copy of the library.
+- A view with its own `init` is no view with a handle (`B0960 … a view with a handle` for `public init() {}`).
+- The DOM draws `.tabBarStyle`, `.replacesBottomBar`, `.navigationBarBackButtonHidden`, `.offset` and the top toolbar's `.titleVisual`,
+  `.titleLayout`, `.titleAppearance` and `.titleReveal`.
+- `Image("name")` draws the picture the app packs under that name (`App(resources:)`), served from `resources/<file name>`.
+- The DOM's page fills the window when the app's root is a ZStack of the shell and what floats over it, and the shell fills the stack.
+- A composer takes its column's width, a badge in a `VStack(alignment: .center)` is centred, and a stack laid over another view
+  takes no touch where it holds nothing (a full-size band no longer blocks the screen under it).
+- A plain button on the DOM draws no material (it painted the page's colour as a disc behind its glyph: every "…" of a chat row was a dark circle).
+- A message's own actions are drawn under a finger and appear under a fine pointer when the row is hovered or focused.
+- A top toolbar's `.titleAppearance(.capsule)` is a hairline pill round the title's text (not round the avatar above it); the title's text is
+  its own element and ends in an ellipsis.
+- A `VirtualList` row sits in a block named by its item's `id` (or key), so `.scrollPosition(id:)` finds it: a chat opens on its last message, on
+  the first show at once and afterwards by a smooth scroll, and a list under a floating bottom toolbar ends above it.
+- A chat's incoming bubble is the card in the light scheme and the popover in the dark one; the content card's dark fill is the theme's card.
+- The expanding pill composer's bar fills the card it is in on the DOM, so the field takes the room between the add button and the
+  actions (the microphone and send were against "Ask me" once the card became a column aligned to the start). Measured at 1280 and
+  390: the pill is 52 high with 36 controls and an 8 inset, radius 28 folded and expanded.
+- Floating chrome on the DOM is one size from one variable (`--bl-control-floating`: the scale's `md` under a fine pointer, `lg` under touch):
+  a toolbar's back button, search toggle and search field, and glass buttons, no longer mix 36 and constants of 44.
+- A composer's editor is at least the scale's `md` beside its buttons.
+- The control-sizing guide has the measured table of the DOM against Android.
+- `bloom dev web` served a page that died on `SyntaxError: Identifier 'RiLink' has already been declared` when a file named a
+  glyph by token (`let g: Glyph = .link`) and drew the same glyph by its component (`Icon(.link)`): both routes import it
+  from the DOM's glyph table, and a bundler forgives a name declared twice where the dev server's ES modules do not. A glyph
+  the file imports is now imported once.
+- The standard library's native-module bridges (`NativeBloomVideoBridge`, which imports `Embed` from the language's root and
+  `codegenNativeComponent` from React Native) bundle and serve on the DOM like React itself: stubs nothing calls.
+- The DOM runtime's own TypeScript is erasable (`bloom dev web` serves it through the eraser, which has no parameter
+  properties): `agent-avatar-bav.ts` and `video.ts` declare their fields.
+- A view whose props all have a default is drawn with `()` without crashing (`Cannot read properties of undefined (reading 'showBorder')`): its function takes `{}` when it is given nothing.
+- `deck-drop.ts` declares its fields (no parameter property), and a jest guard (`erasable.test.ts`) fails when any file of the DOM runtime has one: `bloom dev web` serves the runtime through an eraser that has none.
+- A text with `.lines(n)` / `.lineLimit(n)` on the DOM ends in an ellipsis inside a column that aligns its children to the start (it was
+  as wide as it was long and the sidebar cut it off); it is held to its column's width and may shrink in a flex row. A chip's label and a
+  badge truncate the same way.
+- On the DOM, a function that returns a view and is declared outside any view (`func mark(…) -> View { Avatar(…) }`) draws its nodes with the runtime's, as a view's body does. It imported the React kit's names from the language's `/core` entry, which the DOM answers with its token table, so the module did not link and the page did not load.
+- `bloom build web --renderer dom` builds an app in an empty directory: `@oxy.so/bloom-language/text` is the
+  compiler's own copy (no `node_modules`, no symlink), `KeyValueStore` and the other stores keep their
+  values in `localStorage` (the native modules' TurboModule specs are `null` on the web), a reached `X.bloom` is built from its `X.web.bloom` alternative, and
+  the `Resources/Localizable` catalogs are registered.
+- A view's own functions that give a value back (a view, a lookup in a model) read the `@Observable` models of its members through their
+  observation, so the screen is drawn again when the model changes (a gemie's chat opened by its address stayed a skeleton: the gemie was
+  looked up once, before the lists arrived). A member's model is observed right after the member that holds it.
+- A bubble beside a Spacer is as wide as it needs (up to its maximum) and the Spacer takes
+  the rest; a screen whose body is a ZStack is the screen's size, so a long list scrolls inside it; a bottom toolbar keeps 12px under it.
+- DOM: an `@Observable` model held in a `@State` is observed right after its member, so a view method the body draws (`func status() -> View` reading `model.loading`) reads it through the observation and what it drew follows the model. Mention's Clips stayed on its skeleton after its first page had landed.
+- `bloom dev web` resolves an import of a file that has only platform alternatives (`app/_layout.web.bloom` and `_layout.native.bloom`) to its web file.
+- A missing catalog key (B0840, B0841, B0843) names the folder the catalogs are read from (`locales/` or `Resources/Localizable/`).
+- On the DOM a pushed screen with `.title` and a view that is not a scroll draws its body under the toolbar,
+  not hidden by it, and the page has the window's height to fill; `.frame(maxWidth:)` leaves a column
+  centred on a wide page; a route enum whose cases hold no values reaches the program as names, as the compiler
+  emits it (`navigationPush("detail")`).
+- A collapsed search's toggle in a top toolbar draws its magnifier on the DOM (the glyph was 0 by 0: its size came from a variable set only
+  under a text field's own clear and reveal buttons).
+- The DOM's reveal drawer draws the web's panel layout: the page in the sidebar's colour, the content a rounded card (24px, 12px
+  margin) in a lighter fill, docked beside the 260px sidebar from 1024px and sliding over it below, the tab bar inside the card.
+- A scroll region fills its column, and a stack holding a view that fills the width or grows fills its column (a sidebar's rows and the
+  three buttons under its title now take its width).
+- A glass button that asks for `.size(.lg)` is the large button (44), so a row of glass and solid large buttons is one height.
+- The shell docks its sidebar from 768px (it was 1024px), and the bottom tab bar of a `NavigationStack` inside it is for the compact width only:
+  docked, the sidebar is the navigation and the card takes the space the bar left.
+- A view's own function that returns a view subscribes the view to the `@Observable` models it reads, so a sidebar built at load shows
+  what arrives later.
+- A bare tab bar floats over its screen, so the screen's underlay reaches the bottom edge, and what sits at the bottom of a screen keeps
+  clear of it; the drawer's card carries a shadow while it is slid over the sidebar.
+- The welcome deck's open card has the ornament over the title and a small outline action pill (the web's `alia-welcome`).
+- The web's emitted TypeScript type-checks again (the compiler's `tsc` gate over every emit fixture), and several of the
+  errors were wrong code at run time:
+  - `.accessibilityState(checked: on, …)` hands each state on its own, so a state read from a prop or a `@State` is set;
+    a whole-record getter set none.
+  - `VirtualList(people, renderRow)` calls the row function with the item, and `VirtualList(xs.enumerated()) { i, x in … }`
+    hands the runtime the list itself; both got the runtime's `{ item, index }` row or an `[i, x]` pair.
+  - A view's `if item.origin == "server" { … } else { … }` reads the narrowed TS union member in each branch (it read an
+    undeclared `item`), cast to that member; a narrowed `@State` (`selected != none`) and a `match` case's bindings are
+    cast the same way, since a branch is a function of its own where TS does not narrow.
+  - In a handler, a `.task`, `.onChange` or `effect`, an `if let`/`guard let`/`match` on a prop or a state binds the value
+    it read once (`const $t0 = props.id`), so a later read (after an `await`) is that value.
+  - `@Environment(\.contentInsets) var contentInsets` imports the runtime's getter under a name of its own; a view whose
+    body is one function call returns its nodes (`$nodes`); a prop whose default is `none` reads as it is; a view's props
+    default to `{}` only when every prop key is optional; a generic member function is not annotated with its
+    witness-less type; declarations import `Observable` and `EnvironmentKey` from the DOM runtime.
+- On the DOM, a ternary of two views as a child (`c ? Text("a") : Text("b")`) is the branch
+  `if c { … } else { … }` is: it switches when `c` changes. It was drawn once and kept its first
+  view.
+- On the DOM every closure names each wildcard parameter on its own: `.onChange(of:) { _, _ in … }` (and a builder's, a list row's or a tuple closure's `_, _`) was `(_, _) =>`, which JS refuses ("Duplicate parameter name not allowed in this context"), so the page or its hot update failed to load.
+- `if let` of a TS value Bloom does not map is tested for `null` in a view's body too:
+  `if let target = movedProfileHref(…) { Redirect(href: target) }` of a TS `Href | null` drew
+  `Redirect` with `href: null`. In Mention's `[username]/_layout.bloom` (a `Layout` hosting `Slot()`
+  in its profile frame) every federated profile redirected to nothing and never rendered on the web.
+- The Kotlin backend applies a modifier chain on a conditional view to each branch
+  (`(c ? Text(a) : Text(b)).font(.headline)`); before, it wrote the chain as Kotlin calls on the
+  conditional, which does not compile.
+- The Kotlin backend draws `ForEach(items) { item in … }` in a view builder as the `for` loop the
+  checker lowers it to; before, it reported `this expression as a view is not supported`.
+- A `VirtualList` inside a view that scrolls (under other views in a screen's stack) no longer crashes the
+  app on Android: it is a column as long as its rows there, and lazy only where it has a height.
+- A `let` of an optional type that a class's `init` assigns compiles on Kotlin; it was written with a `= null`
+  default and Gradle refused the assignment (`'val' cannot be reassigned`).
+- The Kotlin backend draws `.safeAreaInset(edge, view, spacing)` on a `ScrollView`: the view is pinned at the
+  edge and the content is inset by its measured height. Before, the call compiled and Gradle failed with
+  `No parameter with name 'safeAreaInset' found`; the same modifier on another scroll, and `.safeAreaBar`,
+  are now reported by the backend.
+- Building the compiler from source on macOS now installs the native Node addon and CLI from Cargo's release output.
+- A package on disk (`.package("Kit", path: …)`) is built by the web build and run by `bloom test`: each
+  file is written at its path from the nearest directory that holds the app and the library, so the relative
+  imports between them still resolve and nothing is written into the library.
+- `bloom-native emit` loads the library modules the program imports, not every module of the library.
+- The standalone page's root keeps `page.css`'s minimum height (the window's): the reset that lets it shrink inside the status line's grid applies only while the status line shows. Before, every page's root could be shorter than the window, so a short screen or a full-height one (Mention's Clips) stopped halfway.
+- SwiftUI preserves explicitly keyed scalar rows when reordered and draws fractional borders at their requested width around rounded controls.
+- SwiftUI views accept typed `Color` inputs for foregrounds, backgrounds and borders. Explicit sRGB and hex colours retain their alpha, and semantic roles follow the local theme.
+- A frame can combine a relative width with a measured height, or a measured width with a relative height.
+- On a press target with an optional long press, holding fires one action and VoiceOver activation fires the tap action.
+- Native text and controls resolve the PostScript name of Bloom’s bundled Inter face so their metrics match React Native when it registers the public font alias.
+- `bloom test` (and every DOM build) of a package that depends on another by `path:` resolves the DOM runtime in the
+  dependency's files too: the dependency's own `tsconfig.json` (a package that also ships TypeScript, oxy's core) is no
+  longer copied beside its files, where it hid the build's `paths` from them (`Cannot find module
+  '@oxy.so/bloom-language/dom'`).
+- `bloom test` loads React's packages and the language's React root (`@oxy.so/bloom-language`) as the DOM bundle does, as the module that throws only when called, instead of whatever an installed React package is: a test whose modules reach the standard library's native bridge (`NativeBloomVideoBridge`) no longer fails to start (`Cannot find module './confirmation-host'`, `Cannot find package 'react'`). The bundle and the test share the one stub.
+- `bloom build web --renderer dom`: the page's `index.html` loads its stylesheet and entry from the base (`<base href>` and absolute
+  `/bloom.css`, `/entry.js`), so reloading on a deep route (`/agents/p2`) no longer asks for `/agents/bloom.css` and gets the page back as
+  the script (a blank page). `--base /path/` (`/` by default) serves the whole app, its routes, fonts and pictures, under a subpath.
+- An address the app has no route for draws a "Page not found" screen (with a link to the start) and keeps the address.
+- A page whose entry fails to load or throws before anything is drawn shows a message, and the `#bloom-connection` live region says so,
+  where it was blank. `bloom run web` serves the page for any address that is not a file.
+- A web build (`bloom check`, `bloom build web`, `bloom dev web`) refuses (B0960) a modifier in a `.when(…)` variant the DOM's recorder does not record: one outside the spec's variant list (a settled condition's `v.accessibilityHidden()`), `.shadow` and `.childSpacing` (which the DOM draws on no chain), and a live condition (`.hovered`, `.md`) inside another variant. A variant inside a variant under a settled condition (`v.when(on) { w in … }`) compiles to the recorder, its trailing closure included.
+- `.when(c) { v in … }`: `v` is the view the variant is on, so the variant's modifiers are checked
+  as the chain's own. Their tokens are read (`v.opacity(.half)` no longer fails with B0212, and
+  `v.frame(minHeight: "384")` reaches Kotlin as `Space._384`, not the string `"384"`), and a value
+  a token parameter refuses outside a variant (`v.padding(4)`) is refused inside one too.
+- The pill composer that expands on focus keeps one add button docked at its foot (it was drawn twice, fading between two places), the mode control fades in after it, and the Android bottom toolbar that follows the keyboard no longer drops through the app's tab bar when the keyboard leaves.
+- The chat islands' action (the voice, send and stop buttons of `PortableMessageAction`, a glass circle `.frame`d to the capsule's height, 52) is a circle of that size on Kotlin in all three states: the glass followed a radius of its size's rung (a rounded square 13 px off the circle at 52). `composer-islands-device.mjs` reads the action's edge in the three states, and a jest test the DOM's 52 circle.
+- The pill composer is a capsule when folded and a 28 dp rounded rectangle when it has focus, on Kotlin, Swift and the DOM: its card took `.corner(.xl)` (20 dp), which read as a rounded rectangle at 52 dp high. `.corner(.xxxl)` clamps to half the height, so the radius follows the card's height with no step (React Native's is `9999` folded and `26` stacked).
+- A `Composer` holding files (`attachments`) with an empty draft draws send, not the microphone or the app's empty action, and send is enabled: the standalone bar takes `hasAttachments` from the option, in the pill and in the chat layout, on Kotlin and the DOM (removing the last file brings the microphone back). The iOS emitter reports `attachments` as before and passes `false`.
+- `bloom dev web` serves a member chain narrowed present (`if a?.id != none { … a?.id == b … }`, written `a()?.id! === b()`) as JavaScript: the type eraser drops a `!` that closes an optional chain (`a?.id!`, `a?.next?.code!`, `a?.f()!`, `a?.[0]!`), which it printed as written, so the page stopped at a SyntaxError.
+- `bloom dev web` serves a script of `public/` (`.js`, `.mjs`) as `text/javascript`, a `.txt` as `text/plain` and an `.xml` as
+  `application/xml`: under `nosniff`, a browser refused to run a `public/` script it was sent as `application/octet-stream`
+  (an app's own `sw.js`, a page the app frames).
+- DOM: a closure given to a call is read by it now, as a trailing one is: a view's prop like
+  `fullScreen: routes.contains(where: { pathname == $0 })` is a getter read where the view uses it, not a value read while its parent builds
+  it, which made the parent's region (Mention's whole shell) build again at each change of the pathname.
+- On the DOM, a closure that builds a view outside any view (a row's `icon: { _, size in Icon(glyph).size(size) }` built by a plain function, as BloomUI's `SidebarNavItem` takes it) draws the runtime's nodes: it imported the kit's `Icon` beside the runtime's, a duplicate import that stopped the page.
+- On the DOM, a `let` in a view's body computed by a closure called where it stands (`let loading: Bool = { if case .loading = load { return true } else { return false } }()`) follows what the closure reads, as one computed by a closure passed to a call does; it was read once, while the view was built.
+- On the DOM, the name an `if let x = v` binds keeps the value the arm was drawn with once `v` is none (`$unwrapped`): whatever still runs in the leaving arm (a cleanup, a task's cancellation, a closure called after) read `x` as `undefined`, so a child typed as holding a value crashed on its first field as the branch unmounted.
+- On the web, a view that reads an `@Observable` model through another model's member (oxy's `account.phase`, which reads `self.backend.session.isAuthResolved`) draws again when that inner model changes, as Swift's `@Observable` tracks it: such a read of a `var` is `model.$get(field)`, which subscribes the computation it runs in. The Oxy account button had stayed on its skeleton after the session resolved.
+- On the web, a view's `if` whose test needs a temp (an enum with a payload compared: `account.phase == OxyAccountPhase.resolving`) reads it inside the branch's own getter: the temp was read once before the branch, so the branch never changed.
+- The web draws again what reads an `@Observable` model no view local holds: `Store.shared.unread`, `Live.shared.inbox.unread`, `Store.shared.hasUnread` (a computed property) and `Store.shared.label(…)` (a method) read inline in a view's body, a modifier's argument or a body `let` are a reactive region, so the `$get` they read subscribes them, exactly as `let store = Store.shared; store.unread` does. Before, the region was decided by the view's own locals alone, and an inline singleton read was drawn once (an unread badge that never moved). Kotlin already recomposed them (snapshot reads); both have regression tests.
+- A function's declaration (`.d.ts`) declares a parameter with a default that comes before a required one as taking `undefined` (`apiURL: string | undefined, clock: () => number`), as tsc does. It was optional (`apiURL?: string`), which TypeScript refuses ("A required parameter cannot follow an optional parameter"), so `--lib` stopped at the standard library's `HTTP.d.ts` (`HTTPClient.stream`) and at oxy's `OxyWebHost.init`.
+- `.environment(\.k, value)` takes the environment key `k` the file declares or imports, as
+  `@Environment(\.k)` does: it was B0212 ("which struct is this key path into?"). The value is checked
+  against the type the key holds, and a `\.k` that is no key is B0202 with the way out (Mention).
+- The Kotlin build compiles one file of a set of platform alternatives (`X.android.bloom`, else `X.native.bloom`, else `X.bloom`) and leaves `X.web.bloom` and `X.ios.bloom` out, as the checker reads them; both were compiled and declared their names twice. A route file's Kotlin file name is plain (`app/p/[id].bloom` is `app_p__id_.kt`).
+- `items.count`, `.isEmpty`, `.first` and `.last` of a TS value Bloom could not type (`Foreign`) are
+  B0601 with the fix (annotate the value, or `items["count"]` for a TS field of that name). They
+  compiled to the TS field of the same name, `undefined` for an array, so `items.count > 0` was
+  always false and the list never drew (Mention's G6). `if let v = <TS ternary>` already tests the
+  value for `null` (#1593); a regression test now holds Mention's G4 shape.
+- A generic class built with its type arguments written, `LiveList<Message>(key: { $0.id })`, is the class's `init` (`LiveList$$init(…)`), as the inferred `LiveList(key: …)` is: the web emitted it as a struct's memberwise literal (`{ items: [], key: … }`, no `Observable`, no methods). Its closures are checked with the written arguments, and arguments that contradict them are a mismatch. Kotlin already built the class; both have regression tests.
+- A glass `Button(...).shape(.circle)` with a `.frame(width:, height:)` bigger than its size's rung (a 56 or a 64 on `lg`, a `Menu` trigger too) is a circle on Kotlin: its radius is a capsule of the box it is given, not half of the rung's height (it drew a rounded square, up to 16 px off the circle at 64). On the DOM a glass button asking for `xl` keeps it (it was the input's size).
+- An icon that names its size inside an icon-only button (`Button(Icon(.phone).size(.xl)).size(.xl)`) keeps it on Kotlin: the button's glyph size overrode it, so the glyph drew at the rung's (small next to the DOM, which already let an icon's own size win). The glyph of an icon-only button follows one table on both backends, 14, 16, 20, 20 and 24 at `xl` (the DOM drew 20 at every rung).
+- The TypeScript backend's `if let _ = optional` tests whether the optional holds a value; it was always true.
+- On Android `IllustrationView(art, size:)` keeps its square in a smaller room (SwiftUI's `.frame`), its top-leading corner where the
+  room's is and the rest past its trailing and bottom edges for the parent to clip: it shrank to the room, which scaled the art down and
+  moved it, so a story's drawing (a square as tall as the 9:16 frame) was drawn at 0.56 of where the finger went.
+- On Android an `Image` (and the pill composer's tiles) loads a `file:` or `content:` URL, and turns a photo upright by its EXIF orientation; a `file:` URL left the placeholder.
+- iOS: the runtime compiles again (`FAB` handed `Button.tint` a tone where it now takes a `ButtonTint`), the bottom tab
+  bar's band reaches the screen's edge and the bar rests on the home indicator's inset (the band stopped above it and
+  left the strip under it unpainted), and a `Label`'s glyph and text are centred on each other.
+- On iOS a `solid`, `subtle` or `outline` Button is the solid material, as on Android and the web (ADR 0015): `solid` the tone's colour
+  (a neutral one the card), `subtle` the tone's subtle colour (a neutral one the muted fill), `outline` no fill and the theme's border.
+  Only `glass` and `glassProminent` are glass; they were all tinted glass.
+- `bloom ir --out` writes the generated `Routes` module (`Routes.blir`): a module of types only lowered to no function, so it was left out while the app's modules name `Routes.Route` (a fresh `bloom new` app). Such a module now declares its types with their layouts.
+- A `JSONValue`'s lenient reads (`.string`, `.number`, `.int`, `.bool`, `.array`, `.object`) in a file checked outside a package (`bloom migrate`'s drafts) are the TS value's fields again, not B0205 "`JSONValue` has no member": the standard library's extension is not in scope there. Any other member is still B0205.
+- Android glass in screen headers and footers samples the actual content beneath each control. The title, Back button and composer share the same Lens renderer and preserve input focus.
+- On Android a `NavigationStack`'s leading page (`leading:`, a camera before Home) settled open is the page in front: the videos it
+  draws, and those of a sheet over it (a story's ground, a GIF in a sticker tray), play instead of being paused as a covered page's
+  are, and the tab under it is no longer in front (its feed's videos pause while the leading page is open).
+- `bloomc build --lib` leaves the tests out of the library: a `bloom.json` package's `*.test.bloom` files and a test target's files were compiled into the output.
+- `bloomc build --lib` builds a whole package that holds an Android or iOS `extern native` module (`modules/<Name>/`, oxy's OxyCore with `OxyPlatform`): the module's bridge is a stub in the TypeScript library (`isAvailable()` false, every call throws or rejects naming the module), where the build stopped at `cannot find the module ./Native<Name>Bridge`. A native bridge's import no longer warns B0602: the `extern native` block types its names.
+- `--lib --platform` takes one file of a module's alternatives: the platform's (`AccountBackend.native.bloom` on Android) replaces the default `AccountBackend.bloom`, also where the compiler names the default file. Both were built, and the default's web-only imports stopped the Android build.
+- An enum's case declaration (`case confirm(String)`) is no use of a name: a module whose only `confirm` was its case imported the standard library's `confirm` (the web's dialogs, which bring `@oxy.so/bloom`) into a library.
+- `Locale.prefer` redraws every localized string and formatted date in place, in one flush and with nothing mounted again: on the web the
+  standard library's `localize`, `preferredLocale` and formats read one locale signal the DOM runtime owns (`locale.ts`, through
+  `locale-signal.web.ts`), so a helper's `String(localized:)` redraws too; a value a view places that a Bloom function, method or computed
+  property makes as a `String` (a helper that localizes, `date.formatted()`) is a getter. A locale whose catalog is not loaded changes once
+  it arrives, never through the fallback's words. The page's `<html lang>` and `dir` follow it (right to left for Arabic, Hebrew, Persian…).
+  On Android the formats and plural rules of `""` read the app's language (state, so they recompose), and the layout direction and the
+  configuration's locale follow it without rebuilding the screens.
+- A format given no locale (`date.formatted()`, `n.formatted()`, a relative date, a comparison of strings) is written in the app's language
+  (`Locale.prefer`), not the device's.
+- A function that draws a view keeps what it built when a value it is given changes, on the web: a module function that returns a view (a live view function: `NavigationStack`, `IllustrationView`, an app's `func chip(_ label: String) -> View`) takes its data as getters or values (`Value<T>`), read where its body uses them (`$v(tabs)`), and a view hands it each reactive argument as a getter (`$r(() => …)`) inside the call's region, so the region is built again only for what the body reads as it builds (an `if`, a `let`), never for what a node, a modifier or a closure reads. `NavigationStack` hands its stack functions that read its tabs, sheets and action, and the stack reads each tab's title, badge, picture and route where the bar draws them (a change of their shape draws the bar alone again): Gemies' Activity dot and a change of language no longer build the stack again, with its screens, a composer's text, the scroll places and the kept tabs. A closure, a view, a binding and a namespace stay as they are; an extern module's binding takes plain values.
+- `bloomc migrate` marks a `queryClient` call it has no form for (`setQueryData`, `invalidateQueries({
+  predicate })`…) in a file whose `useQuery` it makes Bloom's `@Query` with a `// bloom: review` note
+  (the file is "needs review", never a clean migration): the call still acts on TanStack's cache, where
+  nothing reads any more, so a list would not refresh (Mention's G12). Its draft's `.count` of a TS value
+  it could not type (B0601) is respelled `.length` as before, and a narrowed JSON member is typed through
+  `JSONValue` first.
+- Android: a field in a screen's `.bottomToolbar` (`TextField`, `Search`, `ChatComposer`) takes focus again. The
+  toolbar was removed while the keyboard was up, which took the field's focus with it; it now rides above the
+  keyboard while focus is inside it.
+- The Kotlin glyph set has `film` (`Icon(.film)`, Remix's film strip), which Mention's profile draws in an
+  empty video cell and which was `Unresolved reference 'film'` in the generated Kotlin. Every other glyph
+  Mention's `.bloom` sources name (78 of them, found by reading each `.name` against Remix's set) was
+  already there.
+- `icons.py` generates Android's `Icons.kt` and iOS's `Glyphs.generated.swift` from Bloom's glyph set
+  (`runtime/web/src/glyphs.generated.ts`) instead of the deleted kit's icon components, so a new icon can be added again
+  (the steps are in the native runtime API doc); the outputs are unchanged but for their header, and a test fails when
+  either is stale.
+- Android: `.headingLevel(n)` on a view is `semantics { heading() }` (`.bloomRole(AccessibilityRole.header)`; Compose has no level),
+  where the Kotlin backend passed a `headingLevel` argument `Text` does not take.
+- A Button whose only content is an icon (`Button(Icon(.more))`) is Bloom's square icon button on
+  Kotlin, as React Native draws it (`isSquare`): as wide as it is high, with no side padding (a
+  circle at the pill's radius) and the icon button's glyph (14, 16, 20 and 20 dp by size). It was
+  drawn as a text button, so Mention's profile "…" was a 106x94 px oval with a 16 dp glyph on the
+  Pixel 8a against React Native's 94x94 circle with a 20 dp glyph.
+- Android: the glyphs Gemies' menu draws (`plug`, `store2`, `shield`, `fileText`, `customerService`, `loginBox`,
+  `smartphone`, `gift`, `folder`, `folderOpen`, `settings4`, and Bloom's own `menu`) exist; `icons.py` reads a glyph that
+  is several paths.
+- On Kotlin `@Environment(\.openURL)` is a `(URL) -> Void` where one is taken: `BloomOpenURL` implements the
+  function type, so `Row(open: openURL)` needs no closure written around it, and `openURL(url) { accepted in … }`
+  keeps its completion. A string key built at run time (`String(localized: item.label)`) resolves through the
+  catalogs as a literal one does (a device test, `RuntimeKeyTest`, holds it).
+- Android: a screen pushed over a `NavigationStack` runs edge to edge like a tab's page: its content passes under the
+  system navigation bar and a scroll keeps its last row clear of it, instead of being cut at the bar's edge.
+- Android's `AiChatShell` reveal drawer looks like the web's: the menu on the page's background, the card dimmed a
+  tenth and 30 dp round, and a drag opens it from just past the system's Back strip. `navOpen` is accepted as an
+  option of the shell as well as a modifier.
+- Android: `.role(pressable ? .button : .none)` on a stack is the view's role, chosen by the condition, not an argument of
+  the stack's constructor.
+- On Kotlin, a screen's `.footer` is placed as Bloom's Screen places it (`inset`): the content's room ends 16 above it, so a list is cut there instead of running under it, and the footer clears the navigation bar.
+- On Kotlin, a screen's footer steps aside while the software keyboard is up, as Bloom's Screen hides it, and the room it kept is the content's again.
+- Android sheets follow the system back gesture and return to their starting position if it is cancelled. A downward drag at the start of a list or on the handle can close the sheet. Attached and detached sheets now observe a maximum width of 800 dp and cap their height on wide screens.
+- Detached native sheets use the same regular glass as other Bloom controls. Buttons move and disappear with their sheet, nested sheets cover the presenting viewport and reopening during dismissal restores the controls.
+- Android: a text `Skeleton` takes `.font(…)` and `.leading(…)`: its line is the font's, or the height it is given.
+- Text on Kotlin is set at React Native's size, a whole number of pixels with the font's size
+  rounded up, as `TextAttributeProps.setFontSize` does after the system font scale. Compose drew
+  the exact size, a fraction of a pixel smaller. At font scale 1.15 on the Pixel 8a, a title-2 was
+  60.375 px against React Native's 61, and the sign-in banner's title measured 667 px against 676.
+  A letter spacing in em keeps its pixels, as React Native works it out from the size before
+  rounding. A set line height is React Native's line box: the line height put through the font
+  scale on its own (`PixelUtil.toPixelFromSP`, Android 14's curve included) and rounded up
+  (`CustomLineHeightSpan`), where Compose kept an sp line height in proportion to the scaled font,
+  so the Profile stat labels' 18 sp line was too tall. A line box under the face's own height is
+  that box on the first and last lines too, as `CustomLineHeightSpan` cuts them: Compose padded a
+  shrunk first line's top and last line's bottom back to the face's, so the stat labels' 52 px box
+  at a 44 px Inter measured 54. The text editor's text is set the same way.
+- The Kotlin runtime's own labels (a `Button`'s, a tab's, a list row's, `GroupedSection`'s,
+  `FollowButton`'s, the text editor's) are set in Bloom's sans, Inter, as on React Native; they
+  were drawn in the platform's Roboto, narrower ("Create account" 324 px against 347 on the 8a).
+- Android: `ToolbarGroup(a, b)` of views a program holds as properties draws them instead of an empty group.
+- An explicit `none` given to a parameter with a default other than `none` is `none` on the web, as in Swift and on Android, never the default (#1730): the call writes `null` (an optional argument `x ?? null`), the function takes `null | undefined` for it and reads `null` as `none` at its start (`const key = key$ ?? undefined;`), so JS's default parameter still takes the default for an argument left out. Types stay what `bloom check --tsc` reads: the parameter is `T | undefined | null`, the body's name `T | undefined`.
+- A generic function's parameter of its type parameter given an explicit `none` is written with its type (`undefined as Item | undefined`), so TS infers the type parameter from it (`LiveChange<Item>`, not `LiveChange<undefined>`).
+- A mutating member with a result on a field (`waiting.removeValue(forKey: id)`) changes one copy once: the result is read from it and the copy is the field's new value, its arguments read outside any closure (a narrowed `frame.packet.id` stays narrowed). `$mutated` types a map's or a set's copy as a `Map` or a `Set`.
+- A modifier on a view the chain reads (`if let row = row { row.padding(…) }`, `source.sheet(…)` of a live view function) takes its nodes as a region (`$nodes($r(…))`), a `Node`, never a bare getter.
+- The JavaScript backend preserves arithmetic grouping inside widening numeric conversions such as `gap * Double(count - 1)`.
+- A `Routable` case whose last value is Optional and which an `@route` pattern does not name
+  (`@route("/people/:username")` over `person(username: String, tab: String?)`) is in the Kotlin
+  route table, its `tab` `none`: it was skipped, and no link opened it (Mention). A last value the
+  pattern does name keeps both addresses.
+- `bloom run web`'s server answers every address with no file behind it with the app's page, including one that ends like a file name (`/@john.doe`, a handle with a dot): it was a 404. Only a request that is not a page load for a missing asset of a kind the build writes is still one.
+- The DOM's bare bottom bar plate and the ambient background follow the scheme in scope (`.colorScope`, the page), not the system's: the plate is a
+  `light-dark()` of the bar's own `color-scheme`, and the ambient's blend is an inherited property each scheme scope sets, so a dark-scoped screen in a
+  light app (or the reverse) draws its own. `theme-cascade-guard.test.ts` fails a node rule keyed on `prefers-color-scheme`.
+- A screen's colour cascades from where it is set. On the DOM, a view that is its own screen (`.title(…).colorPreset(…)`, a profile's
+  connections or about page) claims the page and the shell, so the background, the sidebar and the bars are no longer the app's colour
+  under a screen drawn in the profile's; a screen whose colour is none (`.colorPreset(none)`, a profile with no colour) claims nothing
+  instead of the default preset, so the app's colour reaches it. On Android, a screen's `ColorScope` is a claim the app's root scope
+  takes while the screen is in front, outside a Deck panel and a sheet (`claim = true`), so the bars around it take its colour too.
+  `theme-cascade-guard.test.ts` holds the runtime to it: only the theme engine declares the theme's colour variables.
+- A screen whose root `VStack` holds a `ScrollView` or a list of its own (`VStack { Header(); ScrollView { … }.grow() }.bottomToolbar(…)`) is no longer wrapped in a second vertical scroll on Kotlin, which gave the list no height and drew nothing. `.screenScroll(.auto)` still asks for the wrapper by name.
+- On the DOM, Back and Forward (the app's own and the browser's buttons) and a reload put every scroller back where the person left it. The document in a single column was left to the browser, which restores for the entry it reaches while the screen that is leaving is still drawn, once and before a feed has arrived, so it never came back; the page's stack now takes it over (`history.scrollRestoration = 'manual'`) and keeps it with the places of its boxes, by entry, in memory and in `history.state`. A `VirtualList` is remembered by the row at its top and its offset from the edge, not by pixels, because its rows far from the top are only estimated until seen and a screen drawn again has all of them estimated: the same pixels landed on another row. A place the content cannot hold yet is written again when the screen's tree or the content's size changes (never polled) until it holds, the person takes the scroll or 8 s pass, and a list stays on its row until its layout has been still for 250 ms. Restorations are instant whatever the page's `scroll-behavior`, a screen with no place starts at the top, a carousel inside a row or a row of chips is no place of the screen, and the places of an entry the history dropped are dropped with it (a panel's, at most 32 panels in memory). A Deck wider than the window comes back to how far it was scrolled across after a reload.
+- A story's drawing lies where it was drawn: it fills the card as the viewer measures it (`StoryOverlayContent.frameHeight`, not
+  the width's 9:16), and its strokes are drawn into a square with the frame in its top-leading corner, not centred in one (on the
+  Pixel every stroke sat 39 % of the width to the right and too high).
+- A Frames print in a story is its own size again, a square picture over its caption and time: its undeveloped film was as tall
+  as its stack, which made the print as tall as the story on the web.
+- `ColorPresets.bloom`'s lists (`colorPresets()`, `handleColorPresets()`, `premiumColorPresets()`, `namedColorPreset(_:)`) are the runtime's own: the standard library's `colors.ts` re-exports them from `@oxy.so/bloom-language/dom` (the paint engine's registry, `theme.ts`), which every DOM build, `bloom dev web` and `bloom test` resolve to the copy embedded in the compiler. It imported `@oxy.so/bloom/color-presets`, a module of the React kit that is gone, so an app's `bloom test` failed wherever nothing stale was installed (Mention's beta deploy). The build's and the dev server's `./colors` redirects go.
+- The standard library's React forks of `system-dialogs.ts` (`@oxy.so/bloom/surfaces`) and `illustration-canvas.ts` (`@oxy.so/bloom/theme`, react-native-svg) go with the kit: the DOM's are the files themselves, and a `.web.ts` an older compiler wrote is removed. A test fails if anything the compiler embeds (the standard library, the DOM runtime, the text helpers) names `@oxy.so/bloom` or one of its entries.
+- `bloom check` reads the runtime's own specifiers (`@oxy.so/bloom-language/dom`, `/core`'s `defineTokens`, `/text`…) from the compiler's embedded copy (`.bloom/dom/` beside the standard library), as the build bundles them: with nothing installed every `defineTokens(…)` warned B0602 ("cannot find TS declarations"). `defineTokens` returns the table untyped, read as the foreign value it was written as in its file and in any file that imports it.
+- The web has a data layer again: `@Model` stores, sources, `Mutation`, `Realtime`, `QueryCache` and the DOM's keyed query
+  observations (`observeKeyedQuery`, `observePagedQuery`) run on the standard library's own TypeScript (`stdlib/Bloom/data`,
+  the React-free part of the deleted `@oxy.so/bloom-data`), which `models.ts` imported and no install provided. The React
+  hooks a web view cannot run (`@Query` of a model, record or source) throw a clear error instead of failing to load. The
+  data conformance runner (`test/data-conformance.test.ts`, against the Kotlin runtime's scenarios) and the persisted index
+  test run again.
+- `StoriesTray`'s skeleton is as tall as the tray: each tile's name bar is a line of the name's font (`Skeleton("text").font(.xs)`, 16) rather than a fixed 10, so the posts under it no longer move 6 when the people arrive.
+- BloomSocial's stories viewer shows the people as they were when it opened: `StoriesTray` and `StoryRingButton` hand it a copy
+  taken at the press, so an app's seen marks and hearts while it is open no longer draw the story in front again (its bar started
+  over at each mark and a held story was let go); the heart answers at once from the viewer itself (`storyLiked`). The reply field
+  takes what the reaction, heart and send buttons leave (it pushed them out of the row on a phone and in the wide card). The docs
+  say how to keep the tray in place: a branch on a value read anew each time draws a new tray and closes its viewer.
+- BloomSocial's `StoryDrawingView` draws every stroke over the strokes drawn before it, whatever its brush: the strokes are cut into
+  runs in their order (`storyStrokeRuns`: pens and markers, highlighters, neon), each run over the ones before it. Highlighters and
+  neon were drawn in layers of their own under every pen and marker, so a stroke drawn after a brush or colour change could lie
+  behind earlier ones.
+- Generated iPhone app targets link the runtime products used by their theme and connectivity notice.
+- Swift: a view-typed value handed to a slot of another view (`PortableMessageAction(…, emptyAction: emptyAction)`) is written as the content of the slot's `@ViewBuilder` closure (`{ emptyAction }`); the bare value matched no overload and the standalone iPhone check failed with `generic parameter 'EmptyAction' could not be inferred`.
+- SwiftUI: `Avatar(url, { name: n, initials: i })` passes the fallback disc's name and initials to the runtime's
+  `Avatar`, as the Kotlin backend does (it stopped the build at "a record literal not typed by a struct").
+- SwiftUI: `.blur()` with no radius is the island it is on Android and the web (the view on Bloom's glass in a
+  capsule); it did not compile, and Bloom's NativeBench now builds for iOS.
+- On iPhone, holding a view with both tap and long-press actions triggers the long-press action once. A quick tap still activates its primary action.
+- SwiftUI output permits file-local functions to construct a private record or view in the same source file. Explicitly private user-written members keep their declared visibility.
+- SwiftUI: `ForEach(xs) { x in … }` over values that are not `Identifiable` (an enum's cases) compiles, keyed by the
+  row's `.id(…)` or by position as a builder's `for` is, and `Label(text, icon:)` is drawn (the glyph and the text,
+  `xs` apart). Bloom's Demo builds for iOS.
+- Apple grouped sections now honor the shared line, space and hidden separator styles, including the logical leading inset in right-to-left layouts.
+- A SwiftUI host can pass an absent child to a compiled optional view slot. Conditional sections now remain absent when their hosted content is nil.
+- SwiftUI groups the contents of buttons and links before applying their accessible names. Composite controls now present a single activation target to VoiceOver.
+- SwiftUI transfers a matched control’s decoration and hit target when its sheet opens, restores the control on dismissal and respects Reduce Motion. The trigger stops drawing its animated decoration while fully covered. Sheets enter and leave without overshooting their bounds.
+- SwiftUI apps load their bundled fonts from the correct resource paths. Text, group labels, navigation actions and avatars use the embedded Inter face and its variable weights. Regular display text uses Blomus Modernus.
+- SwiftUI: a file route's optional parameter (`case agents(id: String?)`) is read and written (a segment only when it
+  holds a value), a route's readers compile (`params[…].map({ … })` in a `guard`), and `.role(…)` takes `.alert`,
+  `.tab`, `.tablist`, `.radio`, `.option`, `.checkbox`, `.switch`, `.progressbar` and a role chosen as the view draws
+  (`.role(openable ? .button : .none)`, the runtime's `bloomRole`).
+- SwiftUI renders settings sections, leading icons, values and multiline control rows. Chat text keeps its literal contents, point size and line height. Typed empty collections and view-valued records compile to native Swift values.
+- Native forms honor a field’s keyboard options and keep a button’s size and theme during loading. Calls to views with custom input slots keep their events bound to the right argument.
+- SwiftUI: a select's choices written as records (`SettingsSelect(title, binding, [{ value, label }, …])`, BloomUI's
+  preferences) are the runtime's `SettingsChoice`.
+- SwiftUI text preserves its line limit and per-run styling when transforming letter case. Named and explicit letter spacing resolve against the run's font size for em units and use points for pixel units.
+- Full-width media with an aspect ratio keeps its requested width in a leading-aligned column, including when it has an outer margin.
+- `Tab(...).badge(...)` on a `NavigationStack` whose routes are an enum with associated values no longer fails to compile on Kotlin ("type mismatch": a badge tab is a `Tab<Route.Notifications>`, which did not fit `List<Tab<Route>>`): the runtime's `Tab` is covariant in its route (`Tab<out T>`).
+- `bloom test` never loads an installed React or React Native: Bun's preload (`bunfig.toml`, written beside the test's build) stands the page's stand-in module in for React, React DOM, React Native, their entries a package imports by path and the language's React root, whoever imports them. The build's own aliases reached only its own files, so a package from `node_modules` that named React Native (`@oxy.so/bloom/theme`) loaded the installed one and Mention's tests failed before the first. A test of the CLI builds such a package and fails if the installed one loads. The stand-in also names `jsx`, `jsxs`, `jsxDEV` and `Fragment`.
+- The standard library's React-era files are gone: `router.ts` and `routing-expo.ts` (the React Native and Expo navigators, which no build installs since the DOM and the Kotlin runtime draw navigation) and the Expo fork of `native-storage.ts` (the one left requires no native module). `locale-hook.ts` reads the preferred locale with no React (the DOM draws the read as an observation). A test keeps the standard library's web path free of React, React Native and Expo imports.
+- `bloom test` and the DOM build find a module file that exists only as platform alternatives (`X.web.bloom`, `X.native.bloom`), which the compiler imports by its base name (`./X`): it failed with `Cannot find module './X'`.
+- `.navigationBarBackButtonHidden(true)` on the root of a pushed screen reaches the top toolbars inside it (`ScreenChrome(backHidden)`), so a screen that draws its own back arrow shows one, not two.
+- `WebContent` on the web is as tall as its `.frame(height:)`: its box took its content's height inside the view's frame, so
+  the page's `<iframe>` stayed at the browser's default 150 px whatever height the app gave it.
+- A production web build preloads the display face again: the head read the display family from the font rules alone, where `--bloom-font-display` is not, so only Inter was preloaded. It now preloads Inter and the display face's cuts the first screen draws (a top toolbar's title, the regular cut; its large title, the bold one), judged from the entry and the chunks preloaded with it, each file once; `bloom dev web` preloads every cut.
+- A module file written only for the native platforms (`X.native.bloom`, no `X.bloom` or `X.web.bloom`) is left out of the web's
+  graph: `bloom test`, `bloom dev web` and the web build read a `X.bloom` that was not there and stopped with "No such file or
+  directory" (oxy's `OxyNativeHost.native.bloom` stopped every Mention and Gemies push).
+- A `VirtualList` row keeps its `@State` when it is drawn again: the DOM writes each `@State` as `$state("name:Type", value)` (`row-state.ts`), and a row's build finds its cells again in a store the list keeps for the row's key, by name and order, so a "Show more" opened, a warning revealed or a poll read is as it was left once the row comes back near the screen. A row whose key leaves the list takes its cells with it; a state made after the row's build (a sheet it opens) is a plain signal. Outside a list nothing changes.
+- On the DOM, `.when(.dark)` holds where the scheme in scope is dark, as `color-scheme` cascades: a view with a scheme of its own (`.colorScope`) is an
+  `@scope` that stops at the next one, so a light-scoped view in a dark app (or a dark one in a light app) draws its own; the page's forced mode, else
+  the system's, holds only where no view says otherwise. Android already read the scope's `LocalDark`.
+- A class's field written through another class's field (`self.inner.count = 3`, `self.holder.inner.count = 6`, `local.inner.count = 7` with `inner` a class) is written in that object, through its store when it is observable, on the web and Android: it was a copy of the object put back in the field (`self.$set("inner", { ...self.inner, count: 3 })`, Kotlin's `this.inner.copy(…)`), which replaced the class with a plain value and lost the write. A `let` holding a class is written through, as Swift's is (it was B0403). The standard library's Engine.IO session writes `self.memory.webSocketFailed` directly again.
+- `body` names a closure's parameter (`{ body in … }`, `{ (body: String) in … }`), as the other keywords that never start an expression do.
+- A `private` type's members are its file's: lowered to `T$m` they are no longer offered to the module's other files, where a call of another type's member of the same name (`self.send(…)` of `HTTPClient`) imported the private one and failed (B0603). The Engine.IO session's `write` is `send` again.
+- A free function that reads an `@Observable` model through its type (`func hasUnread() -> Bool { Store.shared.unread > 0 }`), or calls one that does, of the file, the module or another module, is read in a reactive region where a view's body calls it (a node's or a modifier's argument, a branch, a body `let`), so it draws again when what it read changes; Kotlin already recomposed it.
+- Kotlin: `xs ?? []` and `table ?? [:]` take the empty value's type from the left side (or the whole) when the checker left the literal's unsolved, never `listOf<Any?>()`.
+- An optional field of an `@Observable` store compared with `none` (`Menu.shared.reporting != none`) in a view's body, a modifier and a function holds a regression test on both backends.
+
 ## 1.23.0
 
 ### Compatibility

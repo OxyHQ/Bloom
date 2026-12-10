@@ -1,6 +1,6 @@
 {
   "name": "@oxy.so/bloom-language",
-  "version": "2.15.0",
+  "version": "3.0.0",
   "description": "Bloom's web runtime: the DOM renderer the compiler's web output draws through (signals, nodes, modifiers, the stylesheet), its text helpers and design tokens. The compiler embeds it; this package publishes it at `@oxy.so/bloom-language/dom`.",
   "keywords": [
     "bloom",

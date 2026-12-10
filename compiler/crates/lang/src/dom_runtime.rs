@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 
 /// The `@oxy.so/bloom-language` release that publishes this runtime (`runtime/web/package.json`).
-pub const LANGUAGE_VERSION: &str = "2.15.0";
+pub const LANGUAGE_VERSION: &str = "3.0.0";
 
 /// Where emitted modules import the runtime from.
 pub const MODULE: &str = "@oxy.so/bloom-language/dom";
