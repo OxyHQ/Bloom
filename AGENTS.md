@@ -43,6 +43,7 @@ bun run lint                                        # Biome
 - Extend the existing Bloom component or owner; the consumer owns business data and actions. Why: a workaround in one place forks every other app.
 - Generated files are edited only by their generator (each has a `--check`). Why: the next run overwrites a hand edit.
 - Edit in a `.worktrees/<name>` worktree, not the shared checkout; the pre-commit hook in `scripts/git-hooks` blocks shared-checkout commits. Why: `git add -A` captured other people's work.
+- The shared checkout only fast-forwards to `origin/bloom`, plus the hunks someone is still working on; after you push, take your files there from `origin/bloom` (`git checkout origin/bloom -- <your files>`), never leave your old copy, and run `node scripts/check-stale-worktree.mjs` before rebuilding the shared dev binary from it (it fails on a hunk that puts back what a recent `origin/bloom` commit replaced). Why: the dev servers' binary is built from that tree, and stale copies left by agents who pushed from their worktrees silently undid committed fixes (`nodes.css` lost the Accordion rules and the `--bloom-font-*` names, `emit/dom.rs` lost Deferred). Never `git stash` there: the stash stack is everyone's.
 - Layout is flow (stacks, `gap`, padding, sticky bars); never margins, offsets, `position: absolute`, `z-index` or spacer boxes. Verify layout in a real browser (the Pixel over CDP), not jsdom.
 
 ## Boundaries
