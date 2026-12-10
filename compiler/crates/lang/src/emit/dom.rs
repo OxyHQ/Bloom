@@ -426,6 +426,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "titleAction",
     "safeAreaPadding",
     "bleed",
+    // A sheet the keyboard rises over (`sheet.ts`: a page's keyboard already overlays it).
+    "keyboardAvoiding",
     "interactiveDismissDisabled",
     "onDismissAttempt",
     "topToolbar",

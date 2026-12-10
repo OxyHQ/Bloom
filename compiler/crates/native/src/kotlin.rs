@@ -8285,6 +8285,9 @@ impl<'a> Emitter<'a> {
             Some(None) => args.push("bleed = true".to_string()),
             Some(Some(value)) => args.push(format!("bleed = {}", self.expr(value))),
         }
+        if let Some(Some(value)) = sheet.keyboard_avoiding {
+            args.push(format!("keyboardAvoiding = {}", self.expr(value)));
+        }
         if let Some(fill) = sheet.background {
             let fill = self.token_or_expr("Text", "foregroundStyle", fill);
             args.push(format!("background = {fill}"));

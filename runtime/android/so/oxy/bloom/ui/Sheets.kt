@@ -200,6 +200,8 @@ fun BloomSheet(
   cornerRadius: Dp = SheetGeometry.corner,
   /** `.bleed()`: the content runs to the window's edges: no body padding, no width limit, down under the navigation bar (a camera's panel, a map). */
   bleed: Boolean = false,
+  /** `.keyboardAvoiding(false)`: the keyboard rises over the sheet, which keeps its height (a story editor's card stays put). */
+  keyboardAvoiding: Boolean = true,
   /** `.sizing(.fill)`: the card is as tall as its room (a conversation's screen, its composer at the card's foot), not as its content. */
   fill: Boolean = false,
   /**
@@ -346,11 +348,11 @@ fun BloomSheet(
     val navigationBars = WindowInsets.navigationBars
     val edgeGapPx = with(density) { SheetGeometry.edgeGap.roundToPx() }
     val bottomGapPx: Density.() -> Int = {
-      val keyboard = ime.getBottom(this)
+      val keyboard = if (keyboardAvoiding) ime.getBottom(this) else 0
       if (detached && !fullScreen) maxOf(navigationBars.getBottom(this), keyboard) + edgeGapPx else keyboard
     }
     val navigationPaddingPx: Density.() -> Int = {
-      val keyboard = ime.getBottom(this)
+      val keyboard = if (keyboardAvoiding) ime.getBottom(this) else 0
       val navigation = navigationBars.getBottom(this)
       if (!detached && !bleed && !fullScreen && keyboard < navigation) navigation - keyboard else 0
     }

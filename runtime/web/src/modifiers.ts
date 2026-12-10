@@ -1941,6 +1941,8 @@ export const m$scrollable = /* @__PURE__ */ ownModifier('scrollable');
 export const m$sizing = /* @__PURE__ */ ownModifier('sizing');
 export const m$presentationCornerRadius = /* @__PURE__ */ ownModifier('presentationCornerRadius');
 export const m$bleed = /* @__PURE__ */ ownModifier('bleed');
+// `BottomSheet(…).keyboardAvoiding(false)`: the sheet's own (`sheet.ts`); a page's keyboard already overlays a sheet on the DOM.
+export const m$keyboardAvoiding = /* @__PURE__ */ ownModifier('keyboardAvoiding');
 export const m$interactiveDismissDisabled = /* @__PURE__ */ ownModifier(
   'interactiveDismissDisabled',
 );

@@ -3718,6 +3718,7 @@
         "scrollable",
         "sizing",
         "bleed",
+        "keyboardAvoiding",
         "interactiveDismissDisabled",
         "onDismissAttempt",
         "manualActivation",
@@ -3729,7 +3730,11 @@
         "label",
         "id"
       ],
-      "params": { "material": ["sheetMaterial"], "maxWidth": ["value"] }
+      "params": {
+        "material": ["sheetMaterial"],
+        "maxWidth": ["value"],
+        "keyboardAvoiding": ["value?"]
+      }
     },
     "sidebar": {
       "constructors": ["Sidebar"],

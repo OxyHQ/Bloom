@@ -19,6 +19,9 @@ pub(crate) struct Presentation<'a> {
     /// `.bleed()`: the content runs to the window's edges (no body padding, no width limit) and under the safe area (a camera's
     /// panel). An omitted argument means true.
     pub bleed: Option<Option<&'a Expr>>,
+    /// `.keyboardAvoiding(false)`: the keyboard rises over the sheet instead of lifting its foot (a story editor whose card stays put,
+    /// its own tools padding the keyboard). An omitted argument means true, the default.
+    pub keyboard_avoiding: Option<Option<&'a Expr>>,
     pub material: Option<&'a str>,
     pub glass_id: Option<(&'a Expr, &'a Expr)>,
     pub glass_transition: Option<&'a str>,
@@ -121,6 +124,7 @@ impl<'a> Presentation<'a> {
             show_drag_indicator: true,
             corner_radius: None,
             bleed: None,
+            keyboard_avoiding: None,
             material: None,
             glass_id: None,
             glass_transition: None,
@@ -182,6 +186,7 @@ impl<'a> Presentation<'a> {
                 "presentationCornerRadius" => sheet.corner_radius = first,
                 "presentationBackground" => sheet.background = first,
                 "bleed" => sheet.bleed = Some(first),
+                "keyboardAvoiding" => sheet.keyboard_avoiding = Some(first),
                 "sizing" => match first.and_then(token) {
                     Some("fill") => sheet.fill = true,
                     Some("content") => sheet.fill = false,
