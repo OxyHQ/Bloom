@@ -1,0 +1,181 @@
+name: iOS apps
+
+# Bloom's iOS output, built and launched: an app made by `bloom new`, the Demo and the NativeBench are built with `bloom build ios`
+# (Bloom's own Xcode project, nothing but Xcode), installed in an iPhone simulator, launched, checked to be still running
+# and photographed (scripts/ios-smoke.sh); a failure fails the job. Gemies and Mention (their `bloom` branches, laid out
+# as the owner's checkout, as their own android-kotlin-bloom.yml do) go through the same steps but only report while
+# their sources do not emit for SwiftUI yet: the summary counts what stops them, so the gap is seen to close. When an
+# app builds and launches, drop `continue-on-error` from its step to make it required.
+#
+# The screenshots are the run's artifact `ios-screenshots`.
+on:
+  push:
+    branches: [bloom]
+    paths:
+      - 'compiler/crates/native/src/swift/**'
+      - 'compiler/crates/native/build.rs'
+      - 'compiler/crates/native/templates/ios/**'
+      - 'compiler/crates/bloomc/src/standalone.rs'
+      - 'runtime/ios/**'
+      - 'runtime/assets/fonts/**'
+      - 'examples/Demo/**'
+      - 'examples/NativeBench/**'
+      - 'scripts/ios-smoke.sh'
+      - '.github/workflows/ios-apps.yml'
+  pull_request:
+    paths:
+      - 'compiler/crates/native/src/swift/**'
+      - 'compiler/crates/native/build.rs'
+      - 'compiler/crates/native/templates/ios/**'
+      - 'compiler/crates/bloomc/src/standalone.rs'
+      - 'runtime/ios/**'
+      - 'runtime/assets/fonts/**'
+      - 'examples/Demo/**'
+      - 'examples/NativeBench/**'
+      - 'scripts/ios-smoke.sh'
+      - '.github/workflows/ios-apps.yml'
+  # The apps change in their own repositories: once a day against their heads.
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-apps-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_TOOLCHAIN: 1.100.1
+
+jobs:
+  smoke:
+    name: Build, launch and photograph the iOS apps
+    if: github.repository == 'OxyHQ/Bloom'
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      # The apps read Bloom, oxy and the Gemies SDK by the paths of the owner's checkout (`../../../Bloom/ui` from
+      # Gemies/packages/native, `../../../../../Bloom/ui` from Mention/.worktrees/<name>/packages/frontend).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: Bloom
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: OxyHQ/oxy
+          ref: bloom
+          path: oxy
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: OxyHQ/Gemies
+          ref: bloom
+          path: Gemies
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: OxyHQ/Mention
+          ref: bloom
+          path: Mention/.worktrees/app
+          persist-credentials: false
+      - name: Lay out the owner's tree and record what is built
+        run: |
+          set -euo pipefail
+          ln -s ../../oxy Mention/.worktrees/oxy
+          {
+            echo "### iOS apps"
+            echo
+            echo "| repository | commit |"
+            echo "| --- | --- |"
+            echo "| OxyHQ/Bloom | \`$(git -C Bloom rev-parse HEAD)\` |"
+            echo "| OxyHQ/oxy | \`$(git -C oxy rev-parse HEAD)\` |"
+            echo "| OxyHQ/Gemies | \`$(git -C Gemies rev-parse HEAD)\` |"
+            echo "| OxyHQ/Mention | \`$(git -C Mention/.worktrees/app rev-parse HEAD)\` |"
+            echo
+            echo "Xcode: $(xcodebuild -version | head -1)"
+          } >>"$GITHUB_STEP_SUMMARY"
+      - name: Restore cargo's cache
+        id: cargo-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            Bloom/target
+          key: ios-apps-cargo-${{ runner.os }}-${{ env.RUST_TOOLCHAIN }}-${{ hashFiles('Bloom/Cargo.lock') }}
+          restore-keys: ios-apps-cargo-${{ runner.os }}-${{ env.RUST_TOOLCHAIN }}-
+      - name: Build the Bloom compiler
+        working-directory: Bloom
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+          cargo build -p bloomc --bin bloom --locked --release
+          echo "BLOOM=$PWD/target/release/bloom" >>"$GITHUB_ENV"
+      - name: Save cargo's cache
+        if: github.event_name != 'pull_request' && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            Bloom/target
+          key: ios-apps-cargo-${{ runner.os }}-${{ env.RUST_TOOLCHAIN }}-${{ hashFiles('Bloom/Cargo.lock') }}
+      # One iPhone of the newest iOS runtime the image has, booted once for every app.
+      - name: Boot an iPhone simulator
+        run: |
+          set -euo pipefail
+          runtime=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable)] | last | .identifier')
+          devicetype=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.productFamily == "iPhone" and (.name | test("Pro$")))] | last | .identifier')
+          udid=$(xcrun simctl create "Bloom iOS apps" "$devicetype" "$runtime")
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          echo "SIMULATOR=$udid" >>"$GITHUB_ENV"
+          echo "Simulator: $devicetype on $runtime" >>"$GITHUB_STEP_SUMMARY"
+      - name: An app made by bloom new
+        run: |
+          set -euo pipefail
+          dir=$(mktemp -d)
+          (cd "$dir" && "$BLOOM" new Travel)
+          Bloom/scripts/ios-smoke.sh "$dir/Travel" so.bloom.travel "$RUNNER_TEMP/screenshots/travel.png" "$SIMULATOR"
+      - name: Bloom's Demo
+        run: |
+          set -euo pipefail
+          dir=$(mktemp -d)
+          cp -R Bloom/examples/Demo "$dir/Demo"
+          Bloom/scripts/ios-smoke.sh "$dir/Demo" so.bloom.demo "$RUNNER_TEMP/screenshots/demo.png" "$SIMULATOR"
+      # The native bench: lists, settings, glass on cards and an island.
+      - name: Bloom's NativeBench
+        run: |
+          set -euo pipefail
+          dir=$(mktemp -d)
+          cp -R Bloom/examples/NativeBench "$dir/NativeBench"
+          Bloom/scripts/ios-smoke.sh "$dir/NativeBench" so.bloom.nativebench.rn "$RUNNER_TEMP/screenshots/nativebench.png" "$SIMULATOR"
+      # Reported, not required, while their sources do not emit for SwiftUI (see the step's log for what stops them).
+      - name: Gemies
+        continue-on-error: true
+        env:
+          BLOOM_IOS_REPORT: '1'
+        run: |
+          set -euo pipefail
+          Bloom/scripts/ios-smoke.sh Gemies/packages/native ai.gemies.app "$RUNNER_TEMP/screenshots/gemies.png" "$SIMULATOR" 2>&1 | tee "$RUNNER_TEMP/gemies.log"
+          echo "Gemies: $(grep -m1 'ios-smoke: ' "$RUNNER_TEMP/gemies.log" | sed 's/^ios-smoke: //')" >>"$GITHUB_STEP_SUMMARY"
+      - name: Mention
+        continue-on-error: true
+        env:
+          BLOOM_IOS_REPORT: '1'
+        run: |
+          set -euo pipefail
+          Bloom/scripts/ios-smoke.sh Mention/.worktrees/app/packages/frontend org.mention.app "$RUNNER_TEMP/screenshots/mention.png" "$SIMULATOR" 2>&1 | tee "$RUNNER_TEMP/mention.log"
+          echo "Mention: $(grep -m1 'ios-smoke: ' "$RUNNER_TEMP/mention.log" | sed 's/^ios-smoke: //')" >>"$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ios-screenshots
+          path: ${{ runner.temp }}/screenshots
+          retention-days: 14
+          if-no-files-found: ignore
