@@ -129,3 +129,22 @@ test("the stickers a reader acts on take the press, the rest let it through") {
   #expect(!storyStickerTakesPress(.text))
   #expect(!storyStickerTakesPress(.drawing))
 }
+
+test("a drawing's strokes are drawn in the order they were drawn, whatever their brush") {
+  let a = StoryStroke(brush: .pen, color: "#EF4444", points: [0.1, 0.1, 0.2, 0.2])
+  let b = StoryStroke(brush: .marker, color: "#3B82F6", points: [0.1, 0.2, 0.2, 0.1])
+  let c = StoryStroke(brush: .pen, color: "#FFFFFF", points: [0.15, 0.1, 0.15, 0.2])
+  // Pens and markers are one opaque run: one layer, drawn in order (C over B over A).
+  let opaque = storyStrokeRuns([a, b, c])
+  #expect(opaque.count == 1)
+  #expect(opaque[0].strokes == [a, b, c])
+  // A highlighter or a neon stroke between them is its own run, between the runs before and after it: the pen after it is over it.
+  let h = StoryStroke(brush: .highlighter, color: "#FACC15", width: 0.05, points: [0.1, 0.15, 0.2, 0.15])
+  let n = StoryStroke(brush: .neon, color: "#22C55E", points: [0.12, 0.1, 0.12, 0.2])
+  let runs = storyStrokeRuns([a, h, n, b, c])
+  #expect(runs.map { $0.brush } == [StoryBrush.pen, StoryBrush.highlighter, StoryBrush.neon, StoryBrush.pen])
+  #expect(runs[0].strokes == [a])
+  #expect(runs[3].strokes == [b, c])
+  #expect(runs.map { $0.id } == ["0", "1", "2", "3"])
+  #expect(storyStrokeRuns([]).isEmpty)
+}

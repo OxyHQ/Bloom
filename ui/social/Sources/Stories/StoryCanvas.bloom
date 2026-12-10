@@ -202,8 +202,36 @@ func storyStrokesArt(_ strokes: [StoryStroke], brushes: [StoryBrush], glow: Bool
   return Illustration(width: side, height: side, nodes: nodes)
 }
 
-/// A drawing over the whole frame, `width` × `height` points: pens and markers opaque, highlighters see-through (one layer, so
-/// their crossings do not darken), a neon stroke a white core in a soft glow of its colour.
+/// Strokes drawn one after another with one kind of brush: pens and markers (opaque), highlighters (see-through) or neon.
+public struct StoryStrokeRun: Equatable, Identifiable {
+  /// Its place in the drawing's order.
+  public let id: String
+  /// `.pen` for pens and markers, `.highlighter` or `.neon`.
+  public let brush: StoryBrush
+  public let strokes: [StoryStroke]
+}
+
+/// A drawing's strokes cut into runs in the order they were drawn: each run is drawn over every run before it, so a stroke always lies
+/// over the strokes drawn before it whatever its brush; a run of highlighters is one see-through layer (their crossings do not darken).
+public func storyStrokeRuns(_ strokes: [StoryStroke]) -> [StoryStrokeRun] {
+  var runs: [StoryStrokeRun] = []
+  var current: [StoryStroke] = []
+  var brush: StoryBrush = .pen
+  for stroke in strokes {
+    let kind = stroke.brush == .marker ? StoryBrush.pen : stroke.brush
+    if !current.isEmpty && kind != brush {
+      runs.append(StoryStrokeRun(id: "\(runs.count)", brush: brush, strokes: current))
+      current = []
+    }
+    brush = kind
+    current.append(stroke)
+  }
+  if !current.isEmpty { runs.append(StoryStrokeRun(id: "\(runs.count)", brush: brush, strokes: current)) }
+  return runs
+}
+
+/// A drawing over the whole frame, `width` × `height` points, each stroke over the ones drawn before it: pens and markers opaque,
+/// highlighters see-through, a neon stroke a white core in a soft glow of its colour.
 public struct StoryDrawingView: View {
   public let strokes: [StoryStroke]
   public let width: Double
@@ -215,13 +243,20 @@ public struct StoryDrawingView: View {
 
   public var body: some View {
     ZStack {
-      if strokes.contains(where: { $0.brush == .highlighter }) {
-        layer(storyStrokesArt(strokes, brushes: [.highlighter], glow: false, width: width, height: height)).opacity("half")
+      for run in storyStrokeRuns(strokes) {
+        if run.brush == .highlighter {
+          layer(storyStrokesArt(run.strokes, brushes: [.highlighter], glow: false, width: width, height: height)).opacity("half").id(run.id)
+        } else if run.brush == .neon {
+          ZStack {
+            layer(storyStrokesArt(run.strokes, brushes: [.neon], glow: true, width: width, height: height)).opacity("60").blur(6.0)
+            layer(storyStrokesArt(run.strokes, brushes: [.neon], glow: false, width: width, height: height))
+          }
+          .frame(width: width, height: height)
+          .id(run.id)
+        } else {
+          layer(storyStrokesArt(run.strokes, brushes: [.pen, .marker], glow: false, width: width, height: height)).id(run.id)
+        }
       }
-      if strokes.contains(where: { $0.brush == .neon }) {
-        layer(storyStrokesArt(strokes, brushes: [.neon], glow: true, width: width, height: height)).opacity("60").blur(6.0)
-      }
-      layer(storyStrokesArt(strokes, brushes: [.pen, .marker, .neon], glow: false, width: width, height: height))
     }
     .frame(width: width, height: height)
     .allowsHitTesting(false)
