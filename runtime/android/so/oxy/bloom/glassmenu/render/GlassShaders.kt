@@ -1,6 +1,66 @@
-// The lens's shaders. The material's lens, dispersion and rim adapt Kyant's Backdrop (AndroidLiquidGlass,
-// https://github.com/Kyant0/AndroidLiquidGlass, Copyright 2025 Kyant, Apache License 2.0; see NOTICE).
+/*
+   Copyright 2025 Kyant
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+ */
+
+// The glass's shaders. Kyant's AGSL from AndroidLiquidGlass (https://github.com/Kyant0/AndroidLiquidGlass, commit e09a0cb,
+// `backdrop/src/commonMain/kotlin/com/kyant/backdrop/internal/Shaders.kt`; see NOTICE) is copied verbatim: `RoundedRectSDF`
+// (`radiusAt`, `sdRoundedRect`, `gradSdRoundedRect`), `circleMap`, and the bodies of `RoundedRectRefractionShaderString`,
+// `RoundedRectRefractionWithDispersionShaderString` and `DefaultHighlightShaderString`. Bloom changed (Apache-2.0 §4(b)):
+// his three `main`s are functions of one program, named after his shaders, taking Bloom's field (and the highlight its
+// colour, a uniform in his: this program's `color`s are locals); `content.eval` is `glassContent`, the same read kept inside
+// this node's pixels; and where the glass is not one rounded rectangle (a menu growing out of its trigger, a group of
+// glasses) his formulas read Bloom's field for `sd` and the normal, the lines marked `bloomFieldShape()`. Everything else
+// here (the field, coverage, the face, the menu's outer band, the press, the highlight's stroke) is Bloom's.
 package so.oxy.bloom.glassmenu.render
+
+// Kyant's `RoundedRectSDF`, verbatim.
+private const val RoundedRectSDF = """
+float radiusAt(float2 centeredCoord, float4 radii) {
+    if (centeredCoord.x >= 0.0) {
+        if (centeredCoord.y <= 0.0) return radii.y;
+        else return radii.z;
+    } else {
+        if (centeredCoord.y <= 0.0) return radii.x;
+        else return radii.w;
+    }
+}
+
+float sdRoundedRect(float2 coord, float2 halfSize, float radius) {
+    float2 cornerCoord = abs(coord) - (halfSize - float2(radius));
+    float outside = length(max(cornerCoord, 0.0)) - radius;
+    float inside = min(max(cornerCoord.x, cornerCoord.y), 0.0);
+    return outside + inside;
+}
+
+float2 gradSdRoundedRect(float2 coord, float2 halfSize, float radius) {
+    float2 cornerCoord = abs(coord) - (halfSize - float2(radius));
+    if (cornerCoord.x >= 0.0 || cornerCoord.y >= 0.0) {
+        return sign(coord) * normalize(max(cornerCoord, 0.0));
+    } else {
+        float gradX = step(cornerCoord.y, cornerCoord.x);
+        return sign(coord) * float2(gradX, 1.0 - gradX);
+    }
+}"""
+
+// Kyant's `circleMap` (both refraction shaders'), verbatim.
+private const val CircleMap = """
+
+float circleMap(float x) {
+    return 1.0 - sqrt(1.0 - x * x);
+}
+"""
 
 private const val SdfFunctions = """
 float2 nativeGlassSafeNormal(float2 v) {
@@ -47,10 +107,12 @@ float3 nativeGlassRoundedField(float2 point, float2 halfExtent, float2 radii, fl
     return float3(distance, normal * inverseAxis);
 }
 """
+// The glass's own outline (Bloom's continuous corners, what Kyant clips his layer to): `fieldHalfSize` and `fieldRadii`, not
+// `halfSize` and `cornerRadii`, which name Kyant's local and his per-corner uniform in the material.
 private const val FieldFunctions = SdfFunctions + """
 uniform float2 center;
-uniform float2 halfSize;
-uniform float2 cornerRadii;
+uniform float2 fieldHalfSize;
+uniform float2 fieldRadii;
 uniform float4 physicalCorners;
 uniform float secondaryEnabled;
 uniform float2 secondaryCenter;
@@ -88,14 +150,14 @@ float3 liquidMemberField(float2 point, float3 first) {
 // trigger's other shapes, if it has any, are drawn where the trigger is: the secondary in a morph, else the incoming.
 float3 liquidAnalyticFieldGradient(float2 point) {
     float2 local = point - center;
-    float2 radii = cornerRadii;
+    float2 radii = fieldRadii;
     if (physicalCorners.x >= 0.0) {
         float r = local.y < 0.0
             ? (local.x < 0.0 ? physicalCorners.x : physicalCorners.y)
             : (local.x < 0.0 ? physicalCorners.z : physicalCorners.w);
-        radii = float2(min(r, min(halfSize.x, halfSize.y)));
+        radii = float2(min(r, min(fieldHalfSize.x, fieldHalfSize.y)));
     }
-    float3 a = nativeGlassRoundedField(local, halfSize, radii, 0.5);
+    float3 a = nativeGlassRoundedField(local, fieldHalfSize, radii, 0.5);
     if (secondaryEnabled < 0.5) return liquidMemberField(point, a);
     float3 b = liquidMemberField(point,
         nativeGlassRoundedField(point - secondaryCenter, secondaryHalfSize, secondaryRadii, 0.5));
@@ -133,61 +195,179 @@ float3 liquidFieldGradient(float2 point) {
 }
 """
 private const val EdgeFunctions = """
-float nativeGaussianTail(float value) {
-    float x = clamp(value, -2.0, 2.0);
-    float q = x * x;
-    return (((0.00295448 * q - 0.03445430) * q + 0.168213) * q - 0.560546) * x + 0.5;
-}
 float nativeGlassShapeCoverage(float3 field) {
     float aa = max(abs(field.y) + abs(field.z), 0.0001);
     return clamp(.5 - field.x / aa, 0.0, 1.0);
 }
+// The normal distribution's CDF (Abramowitz and Stegun's 7.1.26 erf): how much of a Gaussian blur of an edge lies on
+// one side, for Kyant's highlight stroke under Android's `BlurMaskFilter`.
+float gaussianCdf(float x) {
+    float z = abs(x) * 0.7071067811865476;
+    float t = 1.0 / (1.0 + 0.3275911 * z);
+    float tail = ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(-z * z);
+    return 0.5 + 0.5 * sign(x) * (1.0 - tail);
+}
 """
-// The glass, Kyant's lens (AndroidLiquidGlass, Apache-2.0, © 2025 Kyant: `RoundedRectRefractionWithDispersionShaderString`
-// and `DefaultHighlightShaderString`, rewritten here over Bloom's own field): what is behind is sampled shifted along the
-// shape's normal by `circleMap(1 - depth / lensHeight) · lensAmount` inside the rim's bevel, the colour channels spread a
-// little where the rim curves (dispersion), then the vibrancy (saturation) and the tint; the rim is a thin specular line of
-// added light, `|dot(normal, 45°)|`, full at the top left and at the bottom right. No frost veil, no dark ring, no sweep:
-// the body is the backdrop, clear.
+
+// The glass: Kyant's lens and highlight over Bloom's outline. His `lens(refractionHeight, refractionAmount, depthEffect,
+// chromaticAberration)` bends what is behind (vibrancy and a blur come first, `GlassRenderer`); the face (his vibrancy's
+// saturation matrix, a menu's levels, the surface's tint) colours it; the coverage clips it to the outline, as his layer is
+// clipped; his highlight is added on top: a stroke `2 · ceil(0.5 dp)` px wide centred on the outline, blurred by Android's
+// mask filter (σ = 0.57735 · 0.25 dp + 0.5), clipped inside, `|dot(normal, 45°)|` of white at the paint's alpha 0.5,
+// `BlendMode.Plus`. No frost veil, no dark ring, no sweep: the body is the backdrop, clear.
 const val GlassMaterialShader = """
 uniform shader content;
+
+uniform float2 size;
+uniform float2 offset;
+uniform float4 cornerRadii;
+uniform float refractionHeight;
+uniform float refractionAmount;
+uniform float depthEffect;
+uniform float chromaticAberration;
+uniform float angle;
+uniform float falloff;
+
 uniform float2 nodeOrigin;
 uniform float2 sampleExtent;
 uniform float density;
-uniform float lensHeight;
-uniform float lensAmount;
 uniform float outerHeight;
 uniform float outerAmount;
-uniform float dispersion;
 uniform float4 face;
 uniform float4 faceFill;
 uniform float4 tint;
-uniform float rimAlpha;
-uniform float rimWidth;
+uniform float highlightAlpha;
+uniform float highlightWidth;
+uniform float highlightSigma;
 uniform float surfaceOpacity;
 uniform float4 press;
 uniform float pressLift;
 uniform float rimLift;
-uniform float magnify;
-""" + FieldFunctions + EdgeFunctions + """
-float circleMap(float x) {
-    return 1.0 - sqrt(max(1.0 - x * x, 0.0));
+""" + RoundedRectSDF + CircleMap + FieldFunctions + EdgeFunctions + """
+// Bloom: Kyant's `content.eval`, kept inside this node's pixels. Outside them the recorded backdrop is transparent (his
+// layer is padded by the blur instead).
+half4 glassContent(float2 coord) {
+    return content.eval(clamp(coord, float2(0.5), sampleExtent - float2(0.5)));
 }
+// Bloom: a menu growing out of its trigger or a group of glasses is not one rounded rectangle; there Kyant's formulas read
+// the distance and the normal of Bloom's field.
+bool bloomFieldShape() {
+    return secondaryEnabled > 0.5 || memberCount > 0.5 || smoothedFieldEnabled > 0.5;
+}
+
+// Kyant's `RoundedRectRefractionShaderString` `main`.
+half4 refraction(float2 coord, float3 field) {
+    float2 halfSize = size * 0.5;
+    float2 centeredCoord = (coord + offset) - halfSize;
+    float radius = radiusAt(centeredCoord, cornerRadii);
+
+    float sd = sdRoundedRect(centeredCoord, halfSize, radius);
+    if (bloomFieldShape()) sd = field.x;
+    if (-sd >= refractionHeight) {
+        return glassContent(coord);
+    }
+    sd = min(sd, 0.0);
+
+    float d = circleMap(1.0 - -sd / refractionHeight) * refractionAmount;
+    float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
+    float2 grad = normalize(gradSdRoundedRect(centeredCoord, halfSize, gradRadius) + depthEffect * normalize(centeredCoord));
+    if (bloomFieldShape()) grad = field.yz;
+
+    float2 refractedCoord = coord + d * grad;
+    return glassContent(refractedCoord);
+}
+
+// Kyant's `RoundedRectRefractionWithDispersionShaderString` `main`.
+half4 refractionWithDispersion(float2 coord, float3 field) {
+    float2 halfSize = size * 0.5;
+    float2 centeredCoord = (coord + offset) - halfSize;
+    float radius = radiusAt(centeredCoord, cornerRadii);
+
+    float sd = sdRoundedRect(centeredCoord, halfSize, radius);
+    if (bloomFieldShape()) sd = field.x;
+    if (-sd >= refractionHeight) {
+        return glassContent(coord);
+    }
+    sd = min(sd, 0.0);
+
+    float d = circleMap(1.0 - -sd / refractionHeight) * refractionAmount;
+    float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
+    float2 grad = normalize(gradSdRoundedRect(centeredCoord, halfSize, gradRadius) + depthEffect * normalize(centeredCoord));
+    if (bloomFieldShape()) grad = field.yz;
+
+    float2 refractedCoord = coord + d * grad;
+    float dispersionIntensity = chromaticAberration * ((centeredCoord.x * centeredCoord.y) / (halfSize.x * halfSize.y));
+    float2 dispersedCoord = d * grad * dispersionIntensity;
+
+    half4 color = half4(0.0);
+
+    half4 red = glassContent(refractedCoord + dispersedCoord);
+    color.r += red.r / 3.5;
+    color.a += red.a / 7.0;
+
+    half4 orange = glassContent(refractedCoord + dispersedCoord * (2.0 / 3.0));
+    color.r += orange.r / 3.5;
+    color.g += orange.g / 7.0;
+    color.a += orange.a / 7.0;
+
+    half4 yellow = glassContent(refractedCoord + dispersedCoord * (1.0 / 3.0));
+    color.r += yellow.r / 3.5;
+    color.g += yellow.g / 3.5;
+    color.a += yellow.a / 7.0;
+
+    half4 green = glassContent(refractedCoord);
+    color.g += green.g / 3.5;
+    color.a += green.a / 7.0;
+
+    half4 cyan = glassContent(refractedCoord - dispersedCoord * (1.0 / 3.0));
+    color.g += cyan.g / 3.5;
+    color.b += cyan.b / 3.0;
+    color.a += cyan.a / 7.0;
+
+    half4 blue = glassContent(refractedCoord - dispersedCoord * (2.0 / 3.0));
+    color.b += blue.b / 3.0;
+    color.a += blue.a / 7.0;
+
+    half4 purple = glassContent(refractedCoord - dispersedCoord);
+    color.r += purple.r / 7.0;
+    color.b += purple.b / 3.0;
+    color.a += purple.a / 7.0;
+
+    return color;
+}
+
+// Kyant's `DefaultHighlightShaderString` `main`: `coord` is the rounded rect's own, as on his highlight layer.
+half4 defaultHighlight(float2 coord, float3 field, half4 color) {
+    float2 halfSize = size * 0.5;
+    float2 centeredCoord = coord - halfSize;
+    float radius = radiusAt(centeredCoord, cornerRadii);
+
+    float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
+    float2 grad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
+    if (bloomFieldShape()) grad = field.yz;
+    float2 normal = float2(cos(angle), sin(angle));
+    float d = dot(grad, normal);
+    float intensity = pow(abs(d), falloff);
+    return color * intensity;
+}
+
 float glassDisplacement(float signedDistance, float height, float amount) {
     float u = clamp(-signedDistance / height, 0.0, 1.0);
     return circleMap(1.0 - u) * amount;
 }
 float3 glassSample(float2 coord) {
-    half4 color = content.eval(clamp(coord, float2(0.5), sampleExtent - float2(0.5)));
+    half4 color = glassContent(coord);
     return float3(color.rgb) / max(float(color.a), 0.000001);
 }
+// The face: Kyant's vibrancy (`colorControls(saturation)`, his luma weights 0.213 / 0.715 / 0.072), a menu's levels and
+// roll-off, the surface's fill and tint.
 float3 glassFace(float3 sampled) {
     float3 color = sampled;
-    float luminance = dot(color, float3(.2126, .7152, .0722));
+    float luminance = dot(color, float3(0.213, 0.715, 0.072));
     if (face.w > 0.0) {
         float gain = clamp(1.0 - luminance * face.w, 0.0, 1.0);
         color = mix(float3(luminance * gain), color * gain, 1.0 + .3 * (1.0 - gain));
-        luminance = dot(color, float3(.2126, .7152, .0722));
+        luminance = dot(color, float3(0.213, 0.715, 0.072));
     }
     color = (luminance * (face.z - face.y) + face.y) + (color - luminance) * face.x;
     color = mix(color, faceFill.rgb, faceFill.a);
@@ -195,34 +375,25 @@ float3 glassFace(float3 sampled) {
 }
 half4 main(float2 coord) {
     float2 p = coord + nodeOrigin;
-    float2 magOffset = float2(0.0);
-    if (magnify != 1.0) magOffset = (center + (p - center) / magnify) - p;
     float3 field = liquidFieldGradient(p);
     float depth = -field.x;
     float coverage = nativeGlassShapeCoverage(field);
     if (coverage <= 0.0) return half4(0.0);
 
-    float2 at = coord + magOffset;
-    float3 filtered = float3(0.0);
-    float2 grad = field.yz;
-    if (lensHeight > 0.0 && depth < lensHeight) {
-        float d = glassDisplacement(field.x, lensHeight, lensAmount);
-        float2 refracted = at + d * grad;
-        if (dispersion > 0.0) {
-            // Kyant's dispersion: strongest where the rim turns (the corners), red and blue either side of green.
-            float2 local = p - center;
-            float spread = dispersion * abs(local.x * local.y) / max(halfSize.x * halfSize.y, 1.0);
-            float2 shift = d * grad * spread;
-            filtered = float3(glassSample(refracted + shift).r, glassSample(refracted).g, glassSample(refracted - shift).b);
-        } else {
-            filtered = glassSample(refracted);
-        }
+    // Kyant's `lens`: none without a height or an amount (his returns before adding the effect), the amount negated as his
+    // sets it; his plain refraction without dispersion, else the seven reads.
+    half4 lensed = half4(0.0);
+    if (refractionHeight > 0.0 && refractionAmount < 0.0) {
+        if (chromaticAberration > 0.0) lensed = refractionWithDispersion(coord, field);
+        else lensed = refraction(coord, field);
     } else {
-        filtered = glassSample(at);
+        lensed = glassContent(coord);
     }
+    float3 filtered = float3(lensed.rgb) / max(float(lensed.a), 0.000001);
+    // A menu as it opens: a wider band at its rim bends too (Bloom's).
     float weight = clamp((field.x + density) / density, 0.0, 1.0) * .6;
     if (outerHeight > 0.0 && weight > 0.0) {
-        float3 outer = glassSample(at + glassDisplacement(field.x, outerHeight, outerAmount) * grad);
+        float3 outer = glassSample(coord + glassDisplacement(field.x, outerHeight, outerAmount) * field.yz);
         filtered = mix(filtered, outer, weight);
     }
 
@@ -235,13 +406,16 @@ half4 main(float2 coord) {
         covered.rgb += (pressLift + pool * press.w) * coverage;
     }
 
-    // The rim: Kyant's highlight, `|dot(normal, 45°)|`: full at the top left and the bottom right, added light.
-    float aa = max(abs(field.y) + abs(field.z), .0001);
-    if (rimAlpha > 0.0 && depth < rimWidth + 2.0) {
-        float strip = clamp(depth / aa + 0.5, 0.0, 1.0) * clamp((rimWidth - depth) / aa + 0.5, 0.0, 1.0);
-        float lit = dot(nativeGlassSafeNormal(grad), float2(-.7071067811865476, -.7071067811865476));
-        float light = abs(lit);
-        covered.rgb += float3(rimAlpha * light * strip * coverage + rimLift * (.45 + .55 * pool) * strip);
+    // Kyant's highlight (`HighlightModifier`): his stroke `highlightWidth` px either side of the outline, blurred by
+    // `highlightSigma`, clipped inside (the coverage); his shader's white with its alpha 1, times the paint's alpha and the
+    // layer's (`highlightAlpha`), added (`BlendMode.Plus`).
+    if ((highlightAlpha > 0.0 || rimLift > 0.0) && depth < highlightWidth + 4.0 * highlightSigma) {
+        float stroke = gaussianCdf((highlightWidth - depth) / highlightSigma) -
+            gaussianCdf((-highlightWidth - depth) / highlightSigma);
+        float strip = stroke * coverage;
+        covered += float4(defaultHighlight(coord + offset, field, half4(1.0))) * highlightAlpha * strip;
+        covered.rgb += rimLift * (.45 + .55 * pool) * strip;
+        covered = min(covered, float4(1.0));
     }
     return half4(covered * surfaceOpacity);
 }

@@ -74,9 +74,10 @@ Unless required by applicable law or agreed to in writing, software
 distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
 WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
 License for the specific language governing permissions and limitations under
-the License. Bloom's GlassShaders.kt adapts its refraction, dispersion and
-highlight shaders (https://github.com/Kyant0/AndroidLiquidGlass) to Bloom's
-own rounded field.
+the License. Bloom's GlassShaders.kt carries its rounded-rect SDF and its
+refraction, dispersion and highlight shaders verbatim
+(https://github.com/Kyant0/AndroidLiquidGlass, internal/Shaders.kt), under
+its licence header, as functions of one program over Bloom's own field.
 
 ----------------------------------------------------------------------------
  Bootstrap Icons: MIT License

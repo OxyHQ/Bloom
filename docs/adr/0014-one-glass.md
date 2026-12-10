@@ -63,11 +63,25 @@ The flat material (`.bl-material`: a solid, subtle or outline button, a switch's
 
 ### Android
 
-The one Kotlin modifier (`Modifier.glass(value, corner, refraction, island, over)`, `Material.kt`) draws Kyant's lens in AGSL
-(`GlassShaders.kt`, attributed in `NOTICE`) over the screen's recorded backdrop, with the web's numbers: a control's bevel 12 dp bending 24, a
-bar's 16 bending 32, the bend twice the bevel, a 2 dp blur, saturation 1.5, Kyant's seven-tap dispersion, the rim `|dot(normal, 45°)|` at full
-strength, `ceil(0.5 dp)` px wide. No shadow (its renderer draws none). While the screen scrolls it blurs half as much and does not bend. Not
-yet seen on a device. Still to settle with the owner: Android's island sweep (a 650 ms strip on appearance), which the web no longer draws.
+The one Kotlin modifier (`Modifier.glass(value, corner, refraction, island, over)`, `Material.kt`) draws Kyant's AGSL over the screen's
+recorded backdrop. `GlassShaders.kt` keeps his licence header (and `NOTICE` credits him) because it carries his code verbatim, from
+AndroidLiquidGlass's `internal/Shaders.kt` (commit e09a0cb): `RoundedRectSDF` (`radiusAt`, `sdRoundedRect`, `gradSdRoundedRect`), `circleMap`,
+and the bodies of `RoundedRectRefractionShaderString`, `RoundedRectRefractionWithDispersionShaderString` and `DefaultHighlightShaderString`,
+line for line. What Bloom changed, and why: his three `main`s are functions of one program (Bloom draws the lens, the face, the outline and
+the highlight in one pass), named after his shaders, and the highlight takes its colour as a parameter (this program's `color`s are locals);
+`content.eval` is `glassContent`, the same read kept inside the node's pixels (his layer is padded, Bloom's node is not); and where the glass is
+not one rounded rectangle (a menu growing out of its trigger, a group of glasses), five marked lines read `sd` and the normal from Bloom's field
+(`bloomFieldShape()`). The renderer (`GlassRenderer.kt`) sets his uniforms as his `lens` and `HighlightStyle.Default` set them: the rect's
+`size`, `offset` (his `-padding`), per-corner `cornerRadii` clockwise from the top left capped at half the shorter side, `refractionHeight`,
+`refractionAmount` negated, `depthEffect` 0, `chromaticAberration`, `angle` 45° and `falloff` 1. His highlight's stroke (`HighlightModifier`) is
+drawn in the shader: `ceil(0.5 dp)` px either side of the outline, blurred as Android's `BlurMaskFilter` blurs it (σ = 0.57735 · 0.25 dp + 0.5),
+clipped inside, his white at the paint's alpha 0.5 (a paint's alpha scales its shader's output, so his rim is half strength, not full), added.
+The numbers: a control's bevel 12 dp bending 24 (his button), a bar's 16 bending 32 (his glass bottom bar), a 2 dp blur, vibrancy with his
+saturation matrix (1.5, luma 0.213 / 0.715 / 0.072). Bloom's own: the outline is Bloom's continuous-corner field (what his layer is clipped
+to), the bevel is kept no deeper than the corner, the vibrancy is applied after the lens (his comes before the blur; linear, so the same but
+for clipping), every refracting glass disperses at rest (his button and bar do not; his tabs, slider and toggle thumbs do), and a menu widens
+the band as it opens. No shadow, no press light, no sweep. While the screen scrolls it blurs half as much and does not bend. Not yet seen on a
+device (AGSL compiles there).
 
 ### iOS
 

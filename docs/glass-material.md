@@ -12,7 +12,7 @@ it (`.bl-glass` in `nodes.css`), its values are the theme's tokens (`--glass-*`,
 
 | | Web (DOM) | Android (Kotlin) | iOS (SwiftUI) |
 | --- | --- | --- | --- |
-| The material | the island's own `backdrop-filter`: `saturate(1.5) blur(1.5px)` then the lens (`--bl-lens`, an SVG displacement map per size, Chromium) under the surface's fill at 0.4; `::after` the rim (a nine-slice canvas picture, added light) | `Modifier.glass(value, corner, refraction, island, over)` (`Material.kt`): Kyant's lens in AGSL (`GlassShaders.kt`) over the screen's recorded backdrop, the same numbers | `MaterialPaint` (`Material.swift`): `.glassEffect(.regular…)`, the system's Liquid Glass on iOS 26+, an opaque theme colour before |
+| The material | the island's own `backdrop-filter`: `saturate(1.5) blur(1.5px)` then the lens (`--bl-lens`, an SVG displacement map per size, Chromium) under the surface's fill at 0.4; `::after` the rim (a nine-slice canvas picture, added light) | `Modifier.glass(value, corner, refraction, island, over)` (`Material.kt`): Kyant's AGSL verbatim (`GlassShaders.kt`: his SDF, `circleMap`, refraction, dispersion and highlight) over the screen's recorded backdrop, the same numbers | `MaterialPaint` (`Material.swift`): `.glassEffect(.regular…)`, the system's Liquid Glass on iOS 26+, an opaque theme colour before |
 | A group | one island: the group is the glass, its Buttons draw none | `ButtonGroup` draws `glass` once, `ChromeButton` none in a group | `ToolbarGroup`: one `glassEffect` capsule |
 | Panels (menu, sheet, dialog) | frost (`--glass-filter`) under the surface's fill, the same rim | the menu's material (`GlassRenderer`) | the system's |
 | Fallbacks | Safari, Firefox, a modest device: frost and rim; less transparency, more contrast, forced colours: the opaque body (`--glass-solid`) and a hairline | below API 33 or a software canvas: the semantic body | reduced transparency or more contrast: `.identity` glass over the solid fill |
@@ -23,8 +23,8 @@ it (`.bl-glass` in `nodes.css`), its values are the theme's tokens (`--glass-*`,
 ### Kyant's Backdrop and AndroidLiquidGlass
 
 `github.com/Kyant0/AndroidLiquidGlass` (Apache-2.0, © 2025 Kyant): the `backdrop` module is the library the gitbook
-(kyant.gitbook.io/backdrop) documents, `app/` its catalog. Bloom's lens and rim adapt its shaders (`internal/Shaders.kt`), attributed in
-`NOTICE` and in the files' headers.
+(kyant.gitbook.io/backdrop) documents, `app/` its catalog. Android's `GlassShaders.kt` carries his AGSL (`internal/Shaders.kt`) verbatim
+under his licence header (ADR 0014 lists what is his and what Bloom changed); the web's lens and rim port its formulas. `NOTICE` credits it.
 
 - **The backdrop.** `rememberLayerBackdrop()` + `Modifier.layerBackdrop(backdrop)` record the content once into a `GraphicsLayer` (a display
   list, with the background drawn first so no pixel is transparent); every glass's `Modifier.drawBackdrop(backdrop, shape, effects, …)` draws
@@ -46,8 +46,9 @@ it (`.bl-glass` in `nodes.css`), its values are the theme's tokens (`--glass-*`,
   `(x · y) / (hx · hy)`: strongest at the corners, none on the axes.
 - **The highlight** (`Highlight`, `DefaultHighlightShaderString`): an outline stroked `ceil(0.5 dp) · 2` px wide, centred on the edge and
   clipped inside (so `ceil(0.5 dp)` px show), blurred by a quarter dp, coloured white × `|dot(n, (cos 45°, sin 45°))|^falloff` (falloff 1)
-  and added (`BlendMode.Plus`). The style's colour is white at 0.5, but the shader is given it with its alpha set to 1: on API 33 the rim is
-  at full strength, brightest at the top-left and bottom-right corners, 0.7 along the sides, nothing at the other two corners.
+  and added (`BlendMode.Plus`). The style's colour is white at 0.5; the shader is given it with its alpha set to 1, but the paint keeps the
+  0.5 and a paint's alpha scales its shader's output: the rim is white × 0.5 × `|dot|`, brightest (0.5) at the top-left and bottom-right
+  corners, 0.35 along the sides, nothing at the other two corners. The blur is a `BlurMaskFilter` (σ = 0.57735 · radius + 0.5).
 - **Surface and tint** (`onDrawSurface`): the bar tutorials white at 0.5, the catalog's tabs `#FAFAFA` at 0.4 (`#121212` at 0.4 in the dark),
   a "surface button" white at 0.3, a tinted button the tint as `BlendMode.Hue` then at 0.75. "You must balance between beauty and readability."
 - **Shadow**: `Shadow(24 dp, 4 dp down, black 10 %)` by default, an optional inner shadow.
@@ -89,9 +90,9 @@ sample calls no `glassEffect` at all. Imitating it in Compose with AndroidLiquid
 | --- | --- | --- |
 | Backdrop | the browser's own: `backdrop-filter` on the island itself (nothing re-captured, nothing rasterised by Bloom). Android: the screen recorded once into a shared layer, Kyant's way | Kyant (Android); the web's own compositor |
 | Order | `saturate(1.5) blur(1.5px)` then the lens | Kyant: colour filter ⇒ blur ⇒ lens; vibrancy 1.5; a 2 dp blur radius is a deviation of about 1.5 |
-| Lens | Kyant's formula, ported from AGSL to a displacement map (`lensMap`): band 12 px and bend 24 for a control, 16 and 32 for a bar (shorter side ≥ 56), never deeper than the corner; Android the same numbers in its shader | Kyant's button and glass bottom bar |
+| Lens | Kyant's formula, ported from AGSL to a displacement map (`lensMap`): band 12 px and bend 24 for a control, 16 and 32 for a bar (shorter side ≥ 56), never deeper than the corner; Android his AGSL itself (`refraction`, `refractionWithDispersion`), the same numbers | Kyant's button and glass bottom bar |
 | Dispersion | web: red × 1.1, blue × 0.9 of the bend (three displacement maps, one per channel). Android: Kyant's seven reads, corner-weighted | Liquid Glass UI's three reads (web); Kyant (Android) |
-| Rim | Kyant's highlight exactly: `ceil(0.5 dp)` px inside the outline, white × `|dot(n, 45°)|` with his widened corner normal, added. Web: a canvas picture per corner radius at the device's pixels, drawn as a nine-slice | Kyant |
+| Rim | Kyant's highlight: `ceil(0.5 dp)` px inside the outline, white × `|dot(n, 45°)|` with his widened corner normal, added. Android: his `DefaultHighlightShaderString` verbatim, his stroke and mask blur drawn in the shader, at his paint's alpha 0.5. Web: a canvas picture per corner radius at the device's pixels, drawn as a nine-slice | Kyant |
 | Tint | the surface's fill at 0.4 (`--glass-clear` 55 % of a 0.72 fill); a prominent glass button its colour at 0.78 | Kyant's tabs (0.4) and tinted button (0.75) |
 | Panels | menus, sheets, dialogs frost under the same rim: their content comes first | Liquid Glass UI's frosted cards |
 | Shadow, press light, sweep | none: the owner's calls. The page sweep is not built | — |
