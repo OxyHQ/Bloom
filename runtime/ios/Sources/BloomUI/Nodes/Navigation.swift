@@ -58,6 +58,24 @@ public final class BloomRouter: ObservableObject {
   BloomRouter.current?.replace(AnyHashable(route))
 }
 
+/// `NavigationLink(Route.home) { Text("…") }`: its content, which pushes `route` when pressed (Android's
+/// `NavigationLink`: a button with no paint of its own, dimmed while held).
+public struct NavigationLink<R: Hashable, Label: View>: View {
+  let route: R
+  let label: Label
+
+  public init(_ route: R, @ViewBuilder label: () -> Label) {
+    self.route = route
+    self.label = label()
+  }
+
+  public var body: some View {
+    SwiftUI.Button(action: { push(route) }) { label }
+      .buttonStyle(.plain)
+      .accessibilityAddTraits(.isLink)
+  }
+}
+
 /// How a navigation's screen change is drawn (`NavigationTransition.kind`): Bloom's own, or a sweep.
 public enum NavigationTransitionKind: Sendable, Equatable { case automatic, sweep }
 

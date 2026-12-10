@@ -292,11 +292,6 @@ mod mapping_tests {
 
 fn ios(package: &Package, dir: &Path, dist: &Path, mode: &Mode, run: bool) -> Result<PathBuf, String> {
     let name = &package.manifest.name;
-    run_in(dir, "xcodegen", &["generate", "--spec", "project.yml"]).map_err(|e| {
-        format!(
-            "{e}\nInstall XcodeGen and select a full Xcode installation to build the generated SwiftUI app."
-        )
-    })?;
     let simulator = run || !mode.release || mode.device.is_some();
     let destination = match &mode.device {
         Some(id) => format!("platform=iOS Simulator,id={id}"),
@@ -326,7 +321,11 @@ fn ios(package: &Package, dir: &Path, dist: &Path, mode: &Mode, run: bool) -> Re
         args.push("CODE_SIGNING_ALLOWED=NO");
     }
     args.push("build");
-    run_in(dir, "xcodebuild", &args)?;
+    run_in(dir, "xcodebuild", &args).map_err(|e| {
+        format!(
+            "{e}\nBuilding the SwiftUI app needs a full Xcode installation (xcode-select or DEVELOPER_DIR)."
+        )
+    })?;
     let app = product_dir.join(format!("{name}.app"));
     if !app.join(name).is_file() {
         return Err(format!("xcodebuild did not produce {}", app.display()));

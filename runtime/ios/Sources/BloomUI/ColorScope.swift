@@ -36,7 +36,7 @@ public struct BloomRecipe: Sendable, Hashable {
     var secondary = secondarySeed
     var tertiary = tertiarySeed
     if seed == nil, variant != nil || contrast != nil,
-      let own = BloomTheme.colorPresetRegistry.first(where: { $0.name == preset })
+      let own = BloomThemeData.colorPresetRegistry.first(where: { $0.name == preset })
     {
       seed = own.hex
       variant = variant ?? own.variant

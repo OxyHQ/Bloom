@@ -18,7 +18,11 @@ private struct FocusComposerScreen: SwiftUI.View {
       PortableComposer(draft: $model.draft, layout: "pill", autoGrow: true, expandOnFocus: true,
                        maxLines: 3, placeholder: "Message", sendLabel: "Send", stopLabel: "Stop",
                        disabled: false, busy: false, onSubmit: { _ in }, onStop: nil,
-                       accessoryLabel: "Tools", onAccessory: {})
+                       accessoryLabel: "Tools", onAccessory: {}, microphoneLabel: "", onMicrophone: nil,
+                       hasAttachments: false, leading: { EmptyView?.none }, modeControl: { EmptyView?.none },
+                       compactModeControl: { EmptyView?.none }, trailing: { EmptyView?.none },
+                       emptyAction: { EmptyView?.none }, above: { EmptyView?.none }, outside: { EmptyView?.none },
+                       recordingRow: { EmptyView?.none })
         .background(GeometryReader { box in
           SwiftUI.Color.clear.onAppear { model.height = box.size.height }
             .onChange(of: box.size.height) { model.height = $0 }

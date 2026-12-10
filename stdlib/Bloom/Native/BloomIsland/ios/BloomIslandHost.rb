@@ -14,7 +14,7 @@ def bloom_island_podspec(host, pod_root = host, supporting_products: [])
     s.author = 'Oxy'
     s.license = 'SEE LICENSE IN LICENSE'
     s.source = { :git => 'https://github.com/OxyHQ/Bloom.git' }
-    s.ios.deployment_target = '16.4'
+    s.ios.deployment_target = '17.0'
     s.swift_version = '6.0'
     s.static_framework = true
     s.source_files = "#{sources}/*.{h,mm,swift}"

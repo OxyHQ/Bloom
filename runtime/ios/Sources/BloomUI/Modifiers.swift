@@ -294,8 +294,29 @@ extension View {
     }
   }
 
+  /// `.frame(minHeight: .full)`: at least the space offered (a screen's height), taller when the content is (a frame
+  /// whose minimum is unset and whose maximum is infinite is the larger of the offer and the content); a spacing token
+  /// is that many points.
+  public func bloomFrame(minWidth: Tokens.Length? = nil, minHeight: Tokens.Length? = nil) -> some View {
+    func points(_ l: Tokens.Length?) -> CGFloat? {
+      guard let l, let space = Tokens.Space(rawValue: l.rawValue) else { return nil }
+      return CGFloat(space.value)
+    }
+    return frame(
+      minWidth: points(minWidth), maxWidth: minWidth == .full ? .infinity : nil,
+      minHeight: points(minHeight), maxHeight: minHeight == .full ? .infinity : nil,
+      alignment: .topLeading)
+  }
+
   public func bloomRotation(_ token: Tokens.Rotation) -> some View { rotationEffect(.degrees(token.value)) }
   public func bloomRotation(_ degrees: Double) -> some View { rotationEffect(.degrees(degrees)) }
+
+  /// `.role(…)` whose role is known only as the view draws (`.role(row.openable ? .button : .none)`): the same traits
+  /// the compiler writes for a written role. VoiceOver has no alert, tab or radio of its own: an alert is read as one
+  /// element, a tab, radio or option is a button (its selection is the state's), a tab list is a tab bar.
+  public func bloomRole(_ role: String) -> some View {
+    modifier(BloomRole(role: role))
+  }
 
   public func bloomLiveRegion(_ policy: Tokens.LiveRegion) -> some View {
     environment(\.bloomLiveRegion, policy)
@@ -569,6 +590,33 @@ public struct BloomAspectRatioLayout: Layout {
   public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
     for child in subviews {
       child.place(at: CGPoint(x: bounds.minX, y: bounds.minY), anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+    }
+  }
+}
+#endif
+
+#if canImport(SwiftUI)
+/// `bloomRole(_:)`: a role's traits, chosen as the view draws.
+struct BloomRole: ViewModifier {
+  let role: String
+
+  func body(content: Content) -> some View {
+    switch role {
+    case "button", "tab", "radio", "option", "menuitem":
+      content.accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+    case "imagebutton":
+      content.accessibilityElement(children: .combine).accessibilityAddTraits([.isImage, .isButton])
+    case "link": content.accessibilityElement(children: .combine).accessibilityAddTraits(.isLink)
+    case "checkbox", "switch": content.accessibilityElement(children: .combine).accessibilityAddTraits(.isToggle)
+    case "header": content.accessibilityAddTraits(.isHeader)
+    case "image": content.accessibilityAddTraits(.isImage)
+    case "text": content.accessibilityAddTraits(.isStaticText)
+    case "summary": content.accessibilityAddTraits(.isSummaryElement)
+    case "progressbar": content.accessibilityElement(children: .combine).accessibilityAddTraits(.updatesFrequently)
+    case "alert": content.accessibilityElement(children: .combine)
+    case "tablist": content.accessibilityElement(children: .contain).accessibilityAddTraits(.isTabBar)
+    case "list", "listbox", "radiogroup", "region", "group", "menu": content.accessibilityElement(children: .contain)
+    default: content
     }
   }
 }

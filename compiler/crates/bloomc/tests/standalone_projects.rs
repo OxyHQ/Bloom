@@ -35,25 +35,41 @@ fn new_package_emits_real_application_projects_and_prunes_a_removed_source() {
     assert!(main.contains("setContent") && main.contains("App()"));
     assert_eq!(main.matches("ConnectionFrame(R.raw.bloom_connection_messages)").count(), 1);
     let catalog = fs::read(android.join("app/src/main/res/raw/bloom_connection_messages.json")).unwrap();
-    let spec = fs::read_to_string(ios.join("project.yml")).unwrap();
+    // The Xcode project is Bloom's own (no XcodeGen): one app target over the two local packages, and its scheme.
+    assert!(!ios.join("project.yml").exists());
+    let spec = fs::read_to_string(ios.join("Travel.xcodeproj/project.pbxproj")).unwrap();
     assert!(
-        spec.contains("type: application")
-            && spec.contains("iOS: \"17.0\"")
+        spec.contains("productType = \"com.apple.product-type.application\";")
+            && spec.contains("IPHONEOS_DEPLOYMENT_TARGET = 17.0;")
+            && spec.contains("relativePath = BloomRuntime;")
+            && spec.contains("productName = BloomUI;")
+            && spec.contains("INFOPLIST_FILE = App/Info.plist;")
             && !spec.contains("bundle.ui-testing")
     );
+    let scheme =
+        fs::read_to_string(ios.join("Travel.xcodeproj/xcshareddata/xcschemes/Travel.xcscheme")).unwrap();
+    // Xcode does not read a scheme with anything before its root element.
+    assert!(scheme.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Scheme "), "{scheme}");
+    let target =
+        spec.lines().find(|l| l.contains("/* Travel */ = {")).unwrap().trim().split(' ').next().unwrap();
+    assert!(scheme.contains(&format!("BlueprintIdentifier = \"{target}\"")));
     let entry = fs::read_to_string(ios.join("App/TravelApp.swift")).unwrap();
     assert!(entry.contains("Travel.App()") && entry.contains("BloomConnectionFrame(connection: connection)"));
     assert!(ios.join("App/BloomConnectionFrame.swift").is_file());
+    assert!(spec.contains("BloomConnectionFrame.swift in Sources"));
     assert_eq!(fs::read(ios.join("App/bloom-connection-messages.json")).unwrap(), catalog);
-    assert!(spec.contains("PRODUCT_MODULE_NAME: TravelAppHost"));
-    // XcodeGen copies resources to the bundle root even though sources are under App/Fonts.
+    assert!(spec.contains("PRODUCT_MODULE_NAME = TravelAppHost;"));
+    let plist = fs::read_to_string(ios.join("App/Info.plist")).unwrap();
+    assert!(plist.contains("<string>travel</string>"), "{plist}");
+    // Xcode copies each resource to the bundle root even though the fonts are under App/Fonts; the plist names them there.
     for name in [
         "InterVariable.ttf",
         "BlomusModernus-Regular.ttf",
         "BlomusModernus-Bold.ttf",
         "JetBrainsMono-Variable.ttf",
     ] {
-        assert!(spec.lines().any(|line| line.trim() == format!("- {name}")));
+        assert!(spec.contains(&format!("/* {name} in Resources */,")), "{name}");
+        assert!(plist.contains(&format!("<string>{name}</string>")), "{name}");
         assert!(ios.join("App/Fonts").join(name).is_file());
     }
     let kotlin = android.join("app/src/main/kotlin/bloom/travel/travelkit/Extra.kt");

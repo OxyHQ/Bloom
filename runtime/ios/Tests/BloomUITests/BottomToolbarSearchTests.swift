@@ -14,7 +14,11 @@ import Testing
     let bottomToolbar = BottomToolbar { search }.presentation(.floating)
     let composer = PortableComposer(draft: .constant(""), layout: "pill", autoGrow: true,
       expandOnFocus: false, maxLines: 3, placeholder: "Message", sendLabel: "Send", stopLabel: "Stop",
-      disabled: false, busy: false, onSubmit: { _ in }, onStop: nil, accessoryLabel: "", onAccessory: nil)
+      disabled: false, busy: false, onSubmit: { _ in }, onStop: nil, accessoryLabel: "", onAccessory: nil,
+      microphoneLabel: "", onMicrophone: nil, hasAttachments: false, leading: { EmptyView?.none },
+      modeControl: { EmptyView?.none }, compactModeControl: { EmptyView?.none }, trailing: { EmptyView?.none },
+      emptyAction: { EmptyView?.none }, above: { EmptyView?.none }, outside: { EmptyView?.none },
+      recordingRow: { EmptyView?.none })
     #expect(height(bottomToolbar) == 52)
     #expect(height(composer) == height(bottomToolbar))
     #expect(height(BottomToolbar { search }) < height(bottomToolbar))

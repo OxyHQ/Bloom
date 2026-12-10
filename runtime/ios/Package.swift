@@ -22,7 +22,7 @@ let tests: [Target] = FileManager.default.fileExists(atPath: testsDirectory.path
 
 let package = Package(
   name: "BloomRuntime",
-  platforms: [.iOS("16.4"), .macOS(.v13)],
+  platforms: [.iOS(.v17), .macOS(.v14)],
   products: [
     .library(name: "Bloom", targets: ["Bloom"]),
     .library(name: "BloomTheme", targets: ["BloomTheme"]),

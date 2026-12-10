@@ -27,7 +27,7 @@ import BloomTheme
     #expect(pinned.colors.primary == rotated.colors.primary)
   }
 
-  @Test func theAppearanceKeepsThePersonsChoice() {
+  @MainActor @Test func theAppearanceKeepsThePersonsChoice() {
     let store = KeyValueStore(name: "appearance-test-\(UUID().uuidString)")
     let appearance = Appearance(store: store)
     #expect(appearance.mode == .system && appearance.scheme == nil)

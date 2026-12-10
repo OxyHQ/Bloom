@@ -11,6 +11,8 @@ public enum AppearanceMode: String, Sendable {
   case dark
 }
 
+/// Read and changed on the main actor, where the views that draw it run (`shared` is one value for the whole app).
+@MainActor
 @Observable
 public final class Appearance {
   /// The app's one appearance, read from what the person chose last time.
