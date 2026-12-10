@@ -29,7 +29,8 @@ interface BloomDialogs {
     alternateLabel: String,
     cancelLabel: String?,
     destructiveAlternate: Boolean,
-  ): String = if (confirm(title, message, confirmLabel, cancelLabel, false)) "confirm" else "cancel"
+    destructiveConfirm: Boolean = false,
+  ): String = if (confirm(title, message, confirmLabel, cancelLabel, destructiveConfirm)) "confirm" else "cancel"
 }
 
 /** The installed dialogs (the host's activity sets it). */
@@ -54,4 +55,5 @@ internal suspend fun dialogChoose(
   alternateLabel: String,
   cancelLabel: String?,
   destructiveAlternate: Boolean,
-): String = bloomDialogs?.choose(title, message, confirmLabel, alternateLabel, cancelLabel, destructiveAlternate) ?: "cancel"
+  destructiveConfirm: Boolean,
+): String = bloomDialogs?.choose(title, message, confirmLabel, alternateLabel, cancelLabel, destructiveAlternate, destructiveConfirm) ?: "cancel"

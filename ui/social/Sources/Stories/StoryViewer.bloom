@@ -359,6 +359,11 @@ struct StoryPage: View {
         .layerAlignment(x: overlay.x, y: overlay.y)
         .id("\(shown.id):\(overlay.id)")
       }
+      // A picture's or a video's caption at the card's foot, over a shade (Instagram's), under the reply bar's room; a text story's
+      // words are its own.
+      if let caption = storyCaption(shown) {
+        StoryCaption(text: caption).layerAlignment(x: 0.5, y: 1.0).id("\(shown.id):caption")
+      }
       // The story's song, while it is in front, not held and its sound on.
       if active, let song = storyMusicPreview(shown), let url = URL.parse(song) {
         StoryMusicPlayer(url: url, playing: !paused && !muted).id("\(shown.id):music")

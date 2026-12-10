@@ -142,8 +142,8 @@ export async function dialogAlert(
 }
 
 /**
- * `choose(title:message:confirmLabel:alternateLabel:cancelLabel:destructiveAlternate:)`: `confirm`, `alternate` or `cancel`
- * (the cancel button, Escape, the backdrop). A destructive alternate opens on cancel: Enter must not discard.
+ * `choose(title:message:confirmLabel:alternateLabel:cancelLabel:destructiveAlternate:destructiveConfirm:)`: `confirm`, `alternate`
+ * or `cancel` (the cancel button, Escape, the backdrop). A destructive confirm or alternate opens on cancel: Enter must not discard.
  */
 export function dialogChoose(
   title: string,
@@ -152,16 +152,22 @@ export function dialogChoose(
   alternateLabel: string,
   cancelLabel: string | null | undefined,
   destructiveAlternate: boolean,
+  destructiveConfirm = false,
 ): Promise<string> {
   return ask<string>(
     title,
     message,
     [
-      { label: confirmLabel, result: 'confirm', primary: true },
+      {
+        label: confirmLabel,
+        result: 'confirm',
+        primary: !destructiveConfirm,
+        destructive: destructiveConfirm,
+      },
       { label: alternateLabel, result: 'alternate', destructive: destructiveAlternate },
       { label: cancelLabel ?? 'Cancel', result: 'cancel' },
     ],
     'cancel',
-    destructiveAlternate ? 2 : 0,
+    destructiveAlternate || destructiveConfirm ? 2 : 0,
   );
 }

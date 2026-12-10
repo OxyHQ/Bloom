@@ -1184,3 +1184,31 @@ struct StoryMusicPlayer: View {
     .onDisappear { player.pause() }
   }
 }
+
+/// A picture's or a video's caption (its `text`), trimmed; none for a text story, whose words are drawn as its own, and for none.
+public func storyCaption(_ item: StoryItem) -> String? {
+  if item.kind == .text || item.kind == .shared { return none }
+  guard let words = item.text?.trimmed(), !words.isEmpty else { return none }
+  return words
+}
+
+/// A story's caption at the card's foot, as Instagram's: its words over a shade, two lines at most, above the reply bar's room.
+struct StoryCaption: View {
+  let text: String
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .none) {
+      Text(text).font(.md).foregroundStyle(.white).textShadow("0 1px 2px rgb(0 0 0 / 0.8)").lineLimit(2)
+    }
+    .padding(.horizontal, .lg)
+    .padding(.top, .xl)
+    .padding(.bottom, STORY_CAPTION_ROOM)
+    .frame(width: .full)
+    // The shade as tall as the caption's room, behind its words.
+    .underlay(EdgeScrim(.bottom).color(.black.opacity(0.4)).frame(width: .full, height: .full))
+    .allowsHitTesting(false)
+  }
+}
+
+/// The room a caption keeps under it for the viewer's reply bar: 72.
+let STORY_CAPTION_ROOM = 72.0

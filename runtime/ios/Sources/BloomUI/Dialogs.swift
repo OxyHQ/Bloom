@@ -63,11 +63,11 @@ public enum DialogChoice: Sendable, Equatable {
 /// Asks between two answers and a cancel.
 @MainActor public func choose(
   title: String, message: String? = nil, confirmLabel: String, alternateLabel: String, cancelLabel: String? = nil,
-  destructiveAlternate: Bool = false
+  destructiveAlternate: Bool = false, destructiveConfirm: Bool = false
 ) async -> DialogChoice {
   #if canImport(UIKit)
   return await present(title, message, [
-    (confirmLabel, .default, .confirm),
+    (confirmLabel, destructiveConfirm ? .destructive : .default, .confirm),
     (alternateLabel, destructiveAlternate ? .destructive : .default, .alternate),
     (cancelLabel ?? "Cancel", .cancel, .cancel),
   ])

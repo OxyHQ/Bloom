@@ -14,6 +14,20 @@ export function mediaCapture(video: boolean): Promise<string[]> {
   return pickFiles(video ? 'video/*' : 'image/*', 1, 'environment');
 }
 
+/** `PhotoLibrary.save` on the web: the file downloaded as `name` (a link to it clicked); a browser keeps no photo library. */
+export function mediaSave(url: string, name: string, _mimeType: string): Promise<boolean> {
+  const document = (globalThis as { document?: Document }).document;
+  if (!document?.body) return Promise.resolve(false);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  return Promise.resolve(true);
+}
+
 /** `PhotoLibrary.recent` on the web: a browser reads no photo library, so none. */
 export function mediaRecent(_limit: number): Promise<string[]> {
   return Promise.resolve([]);

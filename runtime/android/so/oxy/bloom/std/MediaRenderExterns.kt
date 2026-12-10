@@ -604,9 +604,12 @@ internal suspend fun mediaJoin(
   starts: List<Double>,
   ends: List<Double>,
   speeds: List<Double>,
+  music: List<String>,
+  musicSpan: List<Double>,
   onProgress: (Double) -> Unit,
 ): List<String> {
   if (urls.isEmpty()) return emptyList()
+  val song = music.firstOrNull()?.takeIf { it.isNotEmpty() }
   // The clips' frame: the first clip's, upright, at most 1080 across (a phone's camera records the same size each time).
   val (width, height) = withContext(Dispatchers.IO) {
     val r = retriever(urls[0])
@@ -634,9 +637,21 @@ internal suspend fun mediaJoin(
       video.add(0, SpeedChangeEffect(speed))
       audio.add(SonicAudioProcessor().apply { setSpeed(speed) })
     }
-    EditedMediaItem.Builder(media).setEffects(Effects(audio, video)).build()
+    // With a song, the clips' own sound gives way to it.
+    EditedMediaItem.Builder(media).setEffects(Effects(if (song != null) emptyList() else audio, video)).setRemoveAudio(song != null).build()
   }
-  val composition = Composition.Builder(EditedMediaItemSequence.Builder(items).build()).build()
+  val sequences = mutableListOf(EditedMediaItemSequence.Builder(items).build())
+  if (song != null) {
+    val start = musicSpan.getOrElse(0) { 0.0 }
+    val length = musicSpan.getOrElse(1) { 0.0 }
+    val clipping = MediaItem.ClippingConfiguration.Builder()
+      .setStartPositionMs((start * 1000).toLong())
+      .apply { if (length > 0.0) setEndPositionMs(((start + length) * 1000).toLong()) }
+      .build()
+    val songItem = MediaItem.Builder().setUri(Uri.parse(song)).setClippingConfiguration(clipping).build()
+    sequences.add(EditedMediaItemSequence.Builder(listOf(EditedMediaItem.Builder(songItem).setRemoveVideo(true).build())).build())
+  }
+  val composition = Composition.Builder(sequences).build()
   val file = renderFile("CLIP", "mp4")
   export(across, down, onProgress) { it.start(composition, file.path) }
   onProgress(1.0)
@@ -656,6 +671,11 @@ internal suspend fun mediaBoomerang(url: String, seconds: Double, loops: Double)
   var fps = 30.0
   try {
     val count = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)?.toIntOrNull() ?: 0
+    // The recording's turn (a phone held upright records its frames on their side): frames read by index come as stored, so they are
+    // turned upright here, as the player and getFrameAtTime show them.
+    val turn = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+    val storedWidth = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+    val storedHeight = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
     val length = (r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toDoubleOrNull() ?: 0.0) / 1000.0
     if (count <= 1 || length <= 0.0) return@withContext emptyList()
     fps = (count / length).coerceIn(10.0, 60.0)
@@ -667,8 +687,13 @@ internal suspend fun mediaBoomerang(url: String, seconds: Double, loops: Double)
     while (index < wanted) {
       val chunk = min(8, wanted - index)
       val decoded = r.getFramesAtIndex(index, chunk)
-      for ((k, frame) in decoded.withIndex()) {
+      for ((k, read) in decoded.withIndex()) {
         if ((index + k) % step != 0) continue
+        // Turned only when it came as stored (its sides those of the stored frame).
+        val asStored = read.width == storedWidth && read.height == storedHeight
+        val frame = if (turn % 360 != 0 && asStored) {
+          Bitmap.createBitmap(read, 0, 0, read.width, read.height, Matrix().apply { postRotate(turn.toFloat()) }, true)
+        } else read
         val across = min(720, frame.width) and 1.inv()
         val down = (across.toLong() * frame.height / frame.width).toInt() and 1.inv()
         val sized = if (across == frame.width && down == frame.height) frame else Bitmap.createScaledBitmap(frame, across, down, true)

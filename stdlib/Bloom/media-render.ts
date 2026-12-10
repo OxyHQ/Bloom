@@ -570,6 +570,8 @@ export async function mediaJoin(
   _starts: readonly number[],
   _ends: readonly number[],
   _speeds: readonly number[],
+  _music: readonly string[],
+  _musicSpan: readonly number[],
   _onProgress: (share: number) => void,
 ): Promise<string[]> {
   return [];

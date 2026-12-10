@@ -15,6 +15,7 @@ extern module "./photo-picker" {
   private func mediaPick(_ limit: Int) async throws -> [String]
   private func mediaCapture(_ video: Bool) async throws -> [String]
   private func mediaRecent(_ limit: Int) async throws -> [String]
+  private func mediaSave(_ url: String, _ name: String, _ mimeType: String) async throws -> Bool
 }
 
 /// Where `PhotoPicker.pick` takes media from.
@@ -51,6 +52,14 @@ public enum PhotoLibrary {
   /// The newest `limit` photos and videos, newest first; none without the permission or where there is no library.
   public static func recent(limit: Int = 30) async -> [PickedDocument] {
     do { return pickedDocuments(try await mediaRecent(limit)) } catch { return [] }
+  }
+
+  /// Saves the picture or the video at `url` (a file the app made) into the device's photos, in an album named after the app (Android
+  /// 10 and later: no permission is asked), or downloads it as `name` on the web. False when it could not be saved.
+  ///
+  ///     if await PhotoLibrary.save(story.url, name: story.name, mimeType: story.mimeType) { toast("Saved") }
+  public static func save(_ url: URL, name: String, mimeType: String) async -> Bool {
+    do { return try await mediaSave(url.absoluteString, name, mimeType) } catch { return false }
   }
 }
 

@@ -2509,6 +2509,7 @@ The system's photo picker, and the system's camera.
 The device's own photos and videos, newest first, read in place (a camera's gallery tile, an in-app picker's grid). It needs the photos permission (`Permissions.request(.photos)`); without it, and on the web, it gives none.  if let last = (await PhotoLibrary.recent(limit: 1)).first { tile = last.url }
 
 - `static func recent(limit: Int = 30) async -> [PickedDocument]`: The newest `limit` photos and videos, newest first; none without the permission or where there is no library.
+- `static func save(_ url: URL, name: String, mimeType: String) async -> Bool`: Saves the picture or the video at `url` (a file the app made) into the device's photos, in an album named after the app (Android 10 and later: no permission is asked), or downloads it as `name` on the web. False when it could not be saved.  if await PhotoLibrary.save(story.url, name: story.name, mimeType: story.mimeType) { toast("Saved") }
 
 ### `struct VideoMetadata: Equatable`
 
@@ -2983,6 +2984,14 @@ One clip `MediaRender.join` plays: its file, the part kept (`start` to `end` sec
 - `var end: Double`
 - `var speed: Double`
 
+### `struct MediaMusic: Equatable`
+
+A song played under a joined clip in place of its own sound: its file or address, the second it starts at and how long it plays.
+
+- `let url: URL`
+- `var start: Double`
+- `var length: Double`
+
 ### `final class ViewSnapshot`
 
 Records what a `SnapshotView` draws, for `image(width:height:)`. Hold it in a `@State`.
@@ -3018,7 +3027,7 @@ Pictures and videos made on the device.
 - `static func probe(_ url: URL, video: Bool) async -> MediaProbe?`: The size and the top and foot colours of the picture or video at `url`; none where it cannot be read.
 - `static func compose(_ url: URL?, video: Bool, width: Double = 1080.0, height: Double = 1920.0, layout: MediaLayout = MediaLayout(), ground: [String] = ["#000000"], filter: ColorMatrix = ColorMatrix.identity, overlay: URL? = none, onProgress: (Double) -> Void = { _ in }) async -> RenderedMedia?`: A frame `width` × `height` pixels: `ground` (one colour, or a gradient top to bottom), the picture or video at `url` (none: the ground alone) placed by `layout` and filtered by `filter`, and the PNG at `overlay` (as big as the frame) over it. A picture is a JPEG; a video an MP4 (H.264, its sound kept; a WebM in a browser that records no MP4). `onProgress` hears a video's share done, 0 to 1. None when it cannot be made.
 - `static func boomerang(_ url: URL, seconds: Double = 1.0, loops: Int = 3) async -> RenderedMedia?`: A boomerang of the video at `url`: its first `seconds` forwards then backwards, `loops` times, silent. None when it cannot be made, and on the web.
-- `static func join(_ clips: [MediaClip], onProgress: (Double) -> Void = { _ in }) async -> RenderedMedia?`: `clips` one after another as one video (each cut to its part, at its speed), its sound kept. None when it cannot be made, and on the web.
+- `static func join(_ clips: [MediaClip], music: MediaMusic? = none, onProgress: (Double) -> Void = { _ in }) async -> RenderedMedia?`: `clips` one after another as one video (each cut to its part, at its speed), its sound kept, or `music` in its place. None when it cannot be made, and on the web.
 
 ## FileDrop
 
@@ -3655,7 +3664,7 @@ Which button of a three-way dialog (`choose`) the person pressed.
 - `case alternate`: The second button (`alternateLabel`): another way on, as "Discard" beside "Save draft".
 - `case cancel`: The cancel button, or the dialog dismissed (the backdrop, Escape, back).
 
-### `func choose(title: String, message: String? = none, confirmLabel: String, alternateLabel: String, cancelLabel: String? = none, destructiveAlternate: Bool = false) async -> DialogChoice`
+### `func choose(title: String, message: String? = none, confirmLabel: String, alternateLabel: String, cancelLabel: String? = none, destructiveAlternate: Bool = false, destructiveConfirm: Bool = false) async -> DialogChoice`
 
 Asks the person to choose between two ways on, or neither: the confirm button (primary), the alternate one (in the negative colour when `destructiveAlternate`), and cancel (the locale's "Cancel" without `cancelLabel`), stacked in that order. Dismissing the dialog is `.cancel`, and it opens on cancel when the alternate is destructive, so Enter never discards.
 

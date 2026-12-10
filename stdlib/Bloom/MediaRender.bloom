@@ -52,6 +52,8 @@ extern module "./media-render" {
     _ starts: [Double],
     _ ends: [Double],
     _ speeds: [Double],
+    _ music: [String],
+    _ musicSpan: [Double],
     _ onProgress: (Double) -> Void,
   ) async throws -> [String]
 }
@@ -176,6 +178,13 @@ public struct MediaClip: Equatable {
   public var speed: Double = 1.0
 }
 
+/// A song played under a joined clip in place of its own sound: its file or address, the second it starts at and how long it plays.
+public struct MediaMusic: Equatable {
+  public let url: URL
+  public var start: Double = 0.0
+  public var length: Double = 0.0
+}
+
 func renderedFrom(_ parts: [String]) -> RenderedMedia? {
   guard parts.count >= 4, let url = URL.parse(parts[0]) else { return none }
   return RenderedMedia(
@@ -269,9 +278,9 @@ public enum MediaRender {
     do { return renderedFrom(try await mediaBoomerang(url.absoluteString, seconds, Double(loops))) } catch { return none }
   }
 
-  /// `clips` one after another as one video (each cut to its part, at its speed), its sound kept. None when it cannot be made, and on
-  /// the web.
-  public static func join(_ clips: [MediaClip], onProgress: (Double) -> Void = { _ in }) async -> RenderedMedia? {
+  /// `clips` one after another as one video (each cut to its part, at its speed), its sound kept, or `music` in its place. None when it
+  /// cannot be made, and on the web.
+  public static func join(_ clips: [MediaClip], music: MediaMusic? = none, onProgress: (Double) -> Void = { _ in }) async -> RenderedMedia? {
     if clips.isEmpty { return none }
     do {
       return renderedFrom(
@@ -280,6 +289,8 @@ public enum MediaRender {
           clips.map { $0.start },
           clips.map { $0.end },
           clips.map { $0.speed },
+          music.map { [$0.url.absoluteString] } ?? [],
+          music.map { [$0.start, $0.length] } ?? [],
           onProgress,
         ),
       )

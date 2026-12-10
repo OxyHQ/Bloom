@@ -78,6 +78,39 @@ internal suspend fun videoMetadata(url: String, timeoutMs: Double): List<Double>
 }
 
 /**
+ * `PhotoLibrary.save`: the file at [url] copied into the device's photos (`MediaStore`, Pictures or Movies in an album named after the
+ * app, pending until written), which Android 10 and later allow without a permission; false on an older Android or a failed copy.
+ */
+internal suspend fun mediaSave(url: String, name: String, mimeType: String): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+  if (android.os.Build.VERSION.SDK_INT < 29) return@withContext false
+  val context = BloomPlatform.context
+  val resolver = context.contentResolver
+  val video = mimeType.startsWith("video/")
+  val album = context.applicationInfo.loadLabel(context.packageManager).toString().ifBlank { "Bloom" }
+  val values = android.content.ContentValues().apply {
+    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+    put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mimeType)
+    put(
+      android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+      "${if (video) android.os.Environment.DIRECTORY_MOVIES else android.os.Environment.DIRECTORY_PICTURES}/$album",
+    )
+    put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+  }
+  val collection = if (video) android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI else android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+  val target = resolver.insert(collection, values) ?: return@withContext false
+  try {
+    val source = android.net.Uri.parse(url)
+    val input = if (source.scheme == "file") java.io.File(source.path!!).inputStream() else resolver.openInputStream(source)
+    input?.use { from -> resolver.openOutputStream(target)?.use { to -> from.copyTo(to) } } ?: throw java.io.IOException("unreadable")
+    resolver.update(target, android.content.ContentValues().apply { put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+    true
+  } catch (error: Exception) {
+    resolver.delete(target, null, null)
+    false
+  }
+}
+
+/**
  * `PhotoLibrary.recent(limit:)`: the newest photos and videos of the device's library (`MediaStore`), newest first, four strings
  * each as `mediaPick`'s; none without the photos permission (`READ_MEDIA_IMAGES`, or the person's partial choice on Android 14).
  */
