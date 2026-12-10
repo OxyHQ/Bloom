@@ -21,6 +21,13 @@ const rect = (left: number, top: number, width: number, height: number) =>
     toJSON() {},
   }) as DOMRect;
 
+/** jsdom has no PointerEvent: a mouse event that says it is a finger's. */
+const touch = (type: string, init: MouseEventInit) => {
+  const e = new MouseEvent(type, init);
+  Object.defineProperty(e, 'pointerType', { value: 'touch' });
+  return e;
+};
+
 let runs: { el: Element; frames: Keyframe[] }[];
 beforeEach(() => {
   for (const old of document.querySelectorAll('.bl-floating')) old.remove();
@@ -47,9 +54,10 @@ beforeEach(() => {
 });
 
 /** A menu on a trigger at (352, `top`), its own rows `base` high, its submenu's `level` high (as laid out, under the panel's max height). */
-function open(top: number, base: number, level: number) {
+function open(top: number, base: number, level: number, around?: HTMLElement) {
   const host = document.createElement('div');
-  document.body.appendChild(host);
+  (around ?? document.body).appendChild(host);
+  if (around) document.body.appendChild(around);
   const dispose = mount(
     (() =>
       Menu(
@@ -138,5 +146,46 @@ describe('a menu fits the window', () => {
     expect(panel.style.top).toBe('8px');
     expect(fits()).toBe(true);
     done();
+  });
+
+  test('a press and release on the submenu’s row (a finger) opens its level in place and keeps the menu open', async () => {
+    const { panel, row, done } = open(821, 220, 462);
+    const target = row('Move to lane');
+    const r = target.getBoundingClientRect();
+    const at = { bubbles: true, cancelable: true, composed: true, clientX: 267, clientY: 735 };
+    target.dispatchEvent(touch('pointerdown', at));
+    target.dispatchEvent(new MouseEvent('mousedown', at));
+    target.dispatchEvent(touch('pointerup', at));
+    target.dispatchEvent(new MouseEvent('mouseup', at));
+    target.dispatchEvent(new MouseEvent('click', at));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(r).toBeDefined();
+    expect(document.querySelector('.bl-floating.bl-menu')).toBe(panel);
+    expect(panel.isConnected).toBe(true);
+    expect(panel.classList.contains('bl-floating-out')).toBe(false);
+    expect(panel.querySelector('.bl-menu-level')).not.toBeNull();
+    done();
+  });
+
+  test('a menu opened inside a pressable view with a theme of its own (a post card in its author’s colours): a press in the menu stays in it', async () => {
+    // The panel is mounted in the view that gives its trigger its theme (`mountSurface`), here a pressable card: its rows' clicks must not
+    // reach the card (an own post's ⋯ → "Move to lane" opened the post instead, and the menu went with the page).
+    const card = document.createElement('div');
+    card.setAttribute('data-bloom-scope', 'author');
+    const pressed = jest.fn();
+    card.addEventListener('click', pressed);
+    const { panel, row, done } = open(821, 220, 462, card);
+    expect(card.contains(panel)).toBe(true);
+    // (The trigger's own press is the trigger's business.)
+    pressed.mockClear();
+    row('Move to lane').click();
+    expect(panel.querySelector('.bl-menu-level')).not.toBeNull();
+    expect(panel.classList.contains('bl-floating-out')).toBe(false);
+    expect(pressed).not.toHaveBeenCalled();
+    // A row that runs its action closes the menu, and still presses nothing behind it.
+    (panel.querySelector('.bl-menu-level .bl-menu-item:not(.bl-menu-back)') as HTMLElement).click();
+    expect(pressed).not.toHaveBeenCalled();
+    done();
+    card.remove();
   });
 });

@@ -347,9 +347,24 @@ function swallowClickOf(): void {
   target.addEventListener('keydown', release, true);
 }
 
+/** Panels that keep their presses to themselves (`keepsPresses`), once each. */
+const pressesKept = new WeakSet<HTMLElement>();
+/**
+ * A panel is mounted in the view that gives its trigger its theme (`mountSurface`), which may be pressable content: a post card in its
+ * author's colours. A press in the panel is the panel's: its click goes no further up than the panel, so it presses nothing it sits in
+ * (an own post's ⋯ → "Move to lane" opened the post, and the menu left with the page). Keys still bubble: Escape and Tab are the
+ * document's (`onKey`).
+ */
+function keepsPresses(panel: HTMLElement): void {
+  if (pressesKept.has(panel)) return;
+  pressesKept.add(panel);
+  panel.addEventListener('click', (event) => event.stopPropagation());
+}
+
 /** Opens `o.panel` under `o.anchor`. */
 export function openFloating(o: FloatingOptions): Floating {
   const { panel } = o;
+  keepsPresses(panel);
   // A card's anchor and trigger move when another trigger of the same card takes it (`reanchor`).
   let anchor = o.anchor;
   let trigger = o.trigger;
