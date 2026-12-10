@@ -512,6 +512,18 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/BrowserExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/BrowserExterns.kt"),
     ),
+    // WebContent.bloom's: a third party's page in a platform `WebView` and the platform's web message channel.
+    (
+        "WebContent",
+        "so/oxy/bloom/std/WebContentExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/WebContentExterns.kt"),
+    ),
+    // BigInt.bloom's: exact integers over `java.math.BigInteger`, formatted from a `BigDecimal`.
+    (
+        "BigInt",
+        "so/oxy/bloom/std/BigIntExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/BigIntExterns.kt"),
+    ),
     // SecureRandom.bloom's generator: java.security.SecureRandom.
     (
         "SecureRandom",
@@ -974,9 +986,9 @@ pub fn links_std(module: &str) -> bool {
 /// that imports it, as `Storage` is, with no file of its own to add. `Validation` is Bloom through and
 /// through (no `extern` of its own): a `Validatable` struct's derived checks call it. `QRCode` is Bloom through and
 /// through too (the encoder and `QRCodeView`), and so are `Appearance` (the person's light, dark or system scheme, kept in a store)
-/// and `Presentation` (a sheet's `PresentationDetent`).
+/// and `Presentation` (a sheet's `PresentationDetent`). `SocketIO` is Bloom over `WebSocket`, whose externs it links (`std_closure`).
 const LINKED_BY_THE_BASE_RUNTIME: &[&str] =
-    &["Concurrency", "Validation", "QRCode", "Appearance", "Presentation"];
+    &["Concurrency", "Validation", "QRCode", "Appearance", "Presentation", "SocketIO"];
 
 /// Whether `program` compiles the standard library's `module` (`Dialogs`).
 fn compiles_std(program: &Program, module: &str) -> bool {

@@ -461,7 +461,8 @@ const navigators: Navigator[] = [];
 const [pathname, setPathname] = $signal<string>('/');
 const syncPathname = (): void => {
   const owner = urlOwner() as Navigator | undefined;
-  setPathname(owner ? withoutBase(owner.path()) : '/');
+  // The path only: an entry's fragment (`#cs=…`) is the address bar's, never the route's.
+  setPathname(owner ? withoutBase(owner.path().split('#')[0] ?? '/') : '/');
 };
 
 /** `@Environment(\.pathname)`: the path of the screen in front of the active panel (else the page's stack), a getter. It follows every push, replace, back and forward. */
@@ -563,9 +564,22 @@ function redirectOf(route: Route): Route | undefined {
   return routeOfPath(to) ?? { kind: NOT_FOUND, path: to };
 }
 
-/** The address of a route inside the app (no base): what a history entry holds. */
+/**
+ * The fragment an address pushed by `push(href:)` carried (`#cs=…` of `/c/1#cs=…`), held on its route under a key no route parameter
+ * can name: the entry's path keeps it, so the address bar and a reload (whose tape holds the paths) keep it too.
+ */
+const FRAGMENT = Symbol('fragment');
+
+/** The address of a route inside the app (no base): what a history entry holds, with the fragment it was pushed with. */
 function entryPath(route: Route): string {
-  return route.kind === NOT_FOUND ? String(route.path ?? '/') : routePathInApp(route);
+  const fragment = (route as { [FRAGMENT]?: string })[FRAGMENT] ?? '';
+  return (route.kind === NOT_FOUND ? String(route.path ?? '/') : routePathInApp(route)) + fragment;
+}
+
+/** The fragment of an entry's path, with its `#` (`''` for none). */
+function fragmentOf(entry: HistoryEntry | undefined): string {
+  const at = entry?.path.indexOf('#') ?? -1;
+  return entry && at >= 0 ? entry.path.slice(at) : '';
 }
 
 /** The route a history entry draws: the one it was opened with, else the one its path names, else the screen that says it is not found. */
@@ -576,9 +590,9 @@ function routeOfEntry(entry: HistoryEntry): Route {
   );
 }
 
-/** The browser's address of an entry: its path under the page's base. */
+/** The browser's address of an entry: its path under the page's base, with its fragment. */
 function addressOf(entry: HistoryEntry): string {
-  return routePath(routeOfEntry(entry));
+  return routePath(routeOfEntry(entry)) + fragmentOf(entry);
 }
 
 export function navigationPush<R>(route: R): void {
@@ -597,7 +611,13 @@ export function navigationReplace<R>(route: R): void {
 export function navigationAddress(href: string, replacing = false): void {
   if (!href) return;
   const outside = /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('//');
-  const route = outside || !table ? undefined : routeOfPath(withoutBase(href));
+  const named = outside || !table ? undefined : routeOfPath(withoutBase(href));
+  // A fragment (`/c/1#cs=…`, a secret handed to the page) stays on the entry's address.
+  const hashAt = href.indexOf('#');
+  const route =
+    named && hashAt >= 0 && hashAt < href.length - 1
+      ? ({ ...named, [FRAGMENT]: href.slice(hashAt) } as Route)
+      : named;
   if (route === undefined) {
     openURLAction({ absoluteString: href });
     return;

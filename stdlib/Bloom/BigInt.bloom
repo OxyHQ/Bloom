@@ -1,0 +1,205 @@
+// Bloom (numbers): `BigInt`, an exact integer of any size, for money in base units and any count a `Double` would round. The
+// web's is the platform's `bigint`, Android's `java.math.BigInteger`: no digit is ever lost, however large the number, and nothing
+// passes through a floating-point value.
+//
+//     let price = BigInt.parse("1999")!                            // base units: 19.99 in a currency of 2 decimals
+//     let total = price * BigInt(3) + BigInt(500)                  // 6497
+//     total.formatted(scale: 2, locale: "es-ES")                   // "64,97"
+//     total.decimalText(scale: 2)                                  // "64.97", for the wire or a field
+//     let fair = BigInt.parse(decimal: "12.5", scale: 8)           // 1250000000 base units of FAIR
+//     let shown = total.multiplied(byDecimal: "0.0912", rounding: .halfEven)   // a conversion at a rate given as text
+//
+// A `BigInt` is `Codable` as a JSON string of digits (a JSON integer is read too), the way a payments wire writes an amount
+// (`"amount": "1999"`), and `Comparable`. Division rounds toward zero as `Int`'s does; `divided(by:rounding:)` rounds as asked.
+// Dividing by zero stops the program, as `Int`'s does: check the divisor first.
+
+extern module "./big-integer" {
+  private func bigParse(_ text: String) -> String?
+  private func bigOfInt(_ n: Int) -> String
+  private func bigAdd(_ a: String, _ b: String) -> String
+  private func bigSub(_ a: String, _ b: String) -> String
+  private func bigMul(_ a: String, _ b: String) -> String
+  private func bigNeg(_ a: String) -> String
+  private func bigPow(_ a: String, _ exponent: Int) -> String
+  private func bigCompare(_ a: String, _ b: String) -> Int
+  private func bigRem(_ a: String, _ b: String) -> String
+  private func bigDiv(_ a: String, _ b: String, _ rounding: String) -> String
+  private func bigToInt(_ a: String) -> Int?
+  private func bigFormat(
+    _ units: String,
+    _ scale: Int,
+    _ locale: String,
+    _ minFraction: Int,
+    _ maxFraction: Int,
+    _ grouping: Bool,
+  ) -> String
+}
+
+/// How a division that does not come out even is rounded to a whole number.
+public enum BigIntRounding: String {
+  /// Toward zero (`7 / 2` is 3, `-7 / 2` is -3), as `Int`'s `/`.
+  case down = "down"
+  /// Away from zero.
+  case up = "up"
+  /// Toward negative infinity.
+  case floor = "floor"
+  /// Toward positive infinity.
+  case ceiling = "ceiling"
+  /// To the nearest, a half away from zero (2.5 is 3, -2.5 is -3): how a price is usually rounded.
+  case halfUp = "halfUp"
+  /// To the nearest, a half to the even neighbour (2.5 is 2, 3.5 is 4): a banker's rounding, with no drift over many sums.
+  case halfEven = "halfEven"
+}
+
+/// An exact integer of any size.
+public struct BigInt: Equatable, Comparable {
+  /// The value as canonical decimal text: an optional `-`, no leading zeros.
+  let digits: String
+
+  /// `value`.
+  public init(_ value: Int) {
+    self.digits = bigOfInt(value)
+  }
+
+  /// The integer `text` spells (`"1999"`, `"-42"`, `"+7"`, spaces around it allowed); none for anything else (`"1.5"`, `"1e3"`, `""`).
+  public static func parse(_ text: String) -> BigInt? { bigParse(text).map { BigInt(canonical: $0) } }
+
+  init(canonical: String) {
+    self.digits = canonical
+  }
+
+  /// The base units of decimal text in a unit of `scale` decimals (`BigInt.parse(decimal: "19.99", scale: 2)` is 1999): more decimals
+  /// than `scale` are rounded as `rounding` says. None for text that is not a decimal number (`"1,5"`, `"1e3"`, `""`).
+  public static func parse(decimal text: String, scale: Int, rounding: BigIntRounding = .halfUp) -> BigInt? {
+    guard let parts = decimalParts(text) else { return none }
+    let scaled = bigMul(parts.0, bigPow("10", max(scale, 0)))
+    return BigInt(canonical: bigDiv(scaled, bigPow("10", parts.1), rounding.rawValue))
+  }
+
+  /// Zero.
+  public static let zero: BigInt = BigInt(canonical: "0")
+
+  /// One.
+  public static let one: BigInt = BigInt(canonical: "1")
+
+  /// The value as decimal digits (`"-42"`).
+  public var description: String { digits }
+
+  /// Whether it is below zero.
+  public var isNegative: Bool { digits.hasPrefix("-") }
+
+  /// Whether it is zero.
+  public var isZero: Bool { digits == "0" }
+
+  /// -1, 0 or 1.
+  public var signum: Int { bigCompare(digits, "0") }
+
+  /// Its distance from zero.
+  public var magnitude: BigInt { isNegative ? BigInt(canonical: bigNeg(digits)) : self }
+
+  /// The value as an `Int` when an `Int` holds it exactly (within ±2^53 - 1 on the web), else none.
+  public var int: Int? { bigToInt(digits) }
+
+  /// `self` to the power `exponent` (0 or more).
+  public func power(_ exponent: Int) -> BigInt { BigInt(canonical: bigPow(digits, exponent)) }
+
+  /// `self / divisor`, rounded as `rounding` says. Dividing by zero stops the program.
+  public func divided(by divisor: BigInt, rounding: BigIntRounding) -> BigInt {
+    BigInt(canonical: bigDiv(digits, divisor.digits, rounding.rawValue))
+  }
+
+  /// `self` times a decimal written as text (a rate, `"1.0825"`, `"0.000123"`), exactly, then rounded to a whole number as
+  /// `rounding` says. None for text that is not a decimal number.
+  public func multiplied(byDecimal factor: String, rounding: BigIntRounding = .halfUp) -> BigInt? {
+    guard let parts = decimalParts(factor) else { return none }
+    return BigInt(canonical: bigDiv(bigMul(digits, parts.0), bigPow("10", parts.1), rounding.rawValue))
+  }
+
+  /// `self` (an amount of `from` decimals) in a unit of `to` decimals: exact when `to` has more, rounded as `rounding` says
+  /// when it has fewer (`BigInt(123456).rescaled(from: 4, to: 2)` is 1235).
+  public func rescaled(from: Int, to: Int, rounding: BigIntRounding = .halfUp) -> BigInt {
+    if to >= from { return BigInt(canonical: bigMul(digits, bigPow("10", to - from))) }
+    return BigInt(canonical: bigDiv(digits, bigPow("10", from - to), rounding.rawValue))
+  }
+
+  /// The value as plain decimal text in a unit of `scale` decimals, every decimal kept (`BigInt(-5).decimalText(scale: 2)` is
+  /// `"-0.05"`): what a wire or a text field takes. No grouping, `.` as the separator, whatever the locale.
+  public func decimalText(scale: Int) -> String {
+    if scale <= 0 { return digits }
+    let negative = isNegative
+    var padded = negative ? digits.dropFirst() : digits
+    while padded.count <= scale { padded = "0" + padded }
+    let whole = padded.prefix(padded.count - scale)
+    let fraction = padded.dropFirst(padded.count - scale)
+    return "\(negative ? "-" : "")\(whole).\(fraction)"
+  }
+
+  /// The value (an amount of `scale` decimals) as `locale` writes a number (the app's language when none): grouped, its decimal
+  /// separator, rounded half away from zero to `maximumFractionDigits` (`scale` by default) with at least
+  /// `minimumFractionDigits` kept. Exact for any size. A currency's symbol is the caller's to add, in its own words.
+  ///
+  ///     BigInt(123456789).formatted(scale: 2, locale: "en-US")                        // "1,234,567.89"
+  ///     BigInt(150000000).formatted(scale: 8, locale: "de-DE", minimumFractionDigits: 2, maximumFractionDigits: 2)   // "1,50"
+  public func formatted(
+    scale: Int,
+    locale: String? = none,
+    minimumFractionDigits: Int? = none,
+    maximumFractionDigits: Int? = none,
+    grouping: Bool = true,
+  ) -> String {
+    let most = maximumFractionDigits ?? max(scale, 0)
+    let least = min(minimumFractionDigits ?? most, most)
+    return bigFormat(digits, scale, locale ?? "", least, most, grouping)
+  }
+
+  public static func < (a: BigInt, b: BigInt) -> Bool { bigCompare(a.digits, b.digits) < 0 }
+
+  public static func + (a: BigInt, b: BigInt) -> BigInt { BigInt(canonical: bigAdd(a.digits, b.digits)) }
+
+  public static func - (a: BigInt, b: BigInt) -> BigInt { BigInt(canonical: bigSub(a.digits, b.digits)) }
+
+  public static func * (a: BigInt, b: BigInt) -> BigInt { BigInt(canonical: bigMul(a.digits, b.digits)) }
+
+  /// Truncating division, toward zero, as `Int`'s. Dividing by zero stops the program.
+  public static func / (a: BigInt, b: BigInt) -> BigInt { BigInt(canonical: bigDiv(a.digits, b.digits, "down")) }
+
+  /// The remainder of truncating division, its sign the dividend's, as `Int`'s `%`.
+  public static func % (a: BigInt, b: BigInt) -> BigInt { BigInt(canonical: bigRem(a.digits, b.digits)) }
+
+  public static prefix func - (a: BigInt) -> BigInt { BigInt(canonical: bigNeg(a.digits)) }
+}
+
+extension BigInt {
+  /// A JSON string of digits (`"1999"`), or a JSON integer.
+  public static func decode(_ value: JSONValue, _ at: String) -> BigInt {
+    if let text = value.string, let parsed = BigInt.parse(text) { return parsed }
+    if let whole = value.int { return BigInt(whole) }
+    return decodingFailure(value, at, "an integer as a string of digits")
+  }
+
+  /// As a JSON string of digits, the way a payments wire writes an amount.
+  public static func encode(_ value: BigInt) -> JSONValue { String.encode(value.digits) }
+
+  /// The codec of big integers.
+  public static let self: Codec<BigInt> = Codec(decode: BigInt.decode, encode: BigInt.encode)
+}
+
+/// A decimal number written as text (`"-12.034"`) as an integer and its count of decimals (`("-12034", 3)`); none for anything
+/// else. A `+` and spaces around it are allowed; an exponent, a grouping or a comma is not.
+private func decimalParts(_ text: String) -> (String, Int)? {
+  let trimmed = text.trimmed()
+  let parts = trimmed.split(".")
+  if parts.count > 2 || parts.isEmpty { return none }
+  let whole = parts[0]
+  let fraction = parts.count == 2 ? parts[1] : ""
+  if parts.count == 2 && fraction.isEmpty { return none }
+  let unsigned = whole.hasPrefix("-") || whole.hasPrefix("+") ? whole.dropFirst() : whole
+  if unsigned.isEmpty && fraction.isEmpty { return none }
+  let digitsOnly = "0123456789"
+  for char in (unsigned + fraction).characters {
+    if digitsOnly.firstIndex(of: char) == none { return none }
+  }
+  let sign = whole.hasPrefix("-") ? "-" : ""
+  guard let numerator = bigParse("\(sign)\(unsigned.isEmpty ? "0" : unsigned)\(fraction)") else { return none }
+  return (numerator, fraction.count)
+}

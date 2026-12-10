@@ -60,6 +60,120 @@ export function browserOpen(url: string): boolean {
   }
 }
 
+/** Sends this page to `url` (`location.assign`), leaving the app; false off the web or for an address it refuses. */
+export function browserNavigate(url: string): boolean {
+  const location = (globalThis as { location?: { assign?: (url: string) => void; href?: string } })
+    .location;
+  if (typeof location?.assign !== 'function') return false;
+  try {
+    const href = new URL(url, location.href).toString();
+    // Never a script: only a web address or a mail or phone link leaves the page.
+    if (!/^(https?|mailto|tel):/i.test(href)) return false;
+    location.assign(href);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+type ParentWindow = { postMessage(message: unknown, targetOrigin: string): void };
+
+/** The window around this page's frame; undefined off the web and for a page that is not framed. */
+function parentWindow(): ParentWindow | undefined {
+  const win = (globalThis as { window?: { parent?: unknown; self?: unknown } }).window;
+  if (!win) return undefined;
+  try {
+    return win.parent && win.parent !== win.self ? (win.parent as ParentWindow) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function pageIsFramed(): boolean {
+  return parentWindow() !== undefined;
+}
+
+/** An origin as a browser compares it, or undefined for anything else (`*` included). */
+function originOf(text: string): string | undefined {
+  try {
+    const origin = new URL(text).origin;
+    return origin === 'null' ? undefined : origin;
+  } catch {
+    return undefined;
+  }
+}
+
+export function embedderPost(json: string, origin: string): boolean {
+  const parent = parentWindow();
+  const target = originOf(origin);
+  if (!parent || !target) return false;
+  try {
+    parent.postMessage(JSON.parse(json), target);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** How many of the embedding page's messages wait to be read at most: older ones are dropped. */
+const EMBEDDER_QUEUE = 100;
+
+type Embedder = { queue: { origin: string; data: unknown }[]; wake: (() => void) | undefined };
+let embedder: Embedder | undefined;
+
+/** The parent window's messages, heard from the first ask on: only that window's, whatever their origin (read filters). */
+function hearEmbedder(): Embedder {
+  if (embedder) return embedder;
+  const state: Embedder = { queue: [], wake: undefined };
+  embedder = state;
+  const parent = parentWindow();
+  host()?.addEventListener?.('message', (event) => {
+    if (!parent || event.source !== (parent as unknown)) return;
+    state.queue.push({ origin: event.origin, data: event.data });
+    if (state.queue.length > EMBEDDER_QUEUE) state.queue.shift();
+    state.wake?.();
+  });
+  return state;
+}
+
+export function embedderNext(origins: string[], signal: AbortSignal | undefined): Promise<string> {
+  if (!parentWindow()) return Promise.resolve('');
+  const state = hearEmbedder();
+  const allowed = new Set(
+    origins.map((o) => originOf(o)).filter((o): o is string => o !== undefined),
+  );
+  const take = (): string | undefined => {
+    while (state.queue.length > 0) {
+      const next = state.queue.shift();
+      if (next && allowed.has(next.origin)) {
+        const text = messageText(next.origin, next.data);
+        return text.replace('{"kind":"message",', '{');
+      }
+    }
+    return undefined;
+  };
+  const ready = take();
+  if (ready !== undefined) return Promise.resolve(ready);
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(cancellation());
+      return;
+    }
+    const onAbort = () => {
+      state.wake = undefined;
+      reject(cancellation());
+    };
+    state.wake = () => {
+      const next = take();
+      if (next === undefined) return;
+      state.wake = undefined;
+      signal?.removeEventListener('abort', onAbort);
+      resolve(next);
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 /**
  * `share(url:title:text:)`: the browser's share sheet (`navigator.share`) where it has one and takes the link, else `text` and the link
  * copied (`navigator.clipboard`). `dismissed` when the person closes the sheet; a sheet that fails otherwise (no press around the call, a

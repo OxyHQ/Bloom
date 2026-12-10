@@ -654,6 +654,9 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("Appearance", &["Core", "Storage"]),
     ("AppLifecycle", &["Core"]),
     ("Browser", &["Core", "JSON", "URL", "Concurrency"]),
+    ("WebContent", &["Core", "JSON", "URL"]),
+    ("BigInt", &["Core", "JSON"]),
+    ("SocketIO", &["Core", "JSON", "WebSocket", "Concurrency", "Time"]),
 ];
 
 /// `std` and the standard library modules they depend on, in a stable order.

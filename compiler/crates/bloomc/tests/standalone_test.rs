@@ -143,6 +143,29 @@ fn the_sign_in_primitives_of_the_standard_library_run_in_bloom_test() {
     fs::remove_dir_all(&root).unwrap();
 }
 
+/// The standard library's commerce pieces run in `bloom test`: `BigInt`'s exact arithmetic, rounding, decimal text, locale
+/// formatting and coding as a string of digits; `seedColor`; `SessionStore` (memory off a browser); `EmbeddingPage` off a frame;
+/// `SocketIOClient`'s frames.
+#[test]
+fn the_commerce_pieces_of_the_standard_library_run_in_bloom_test() {
+    if Command::new("bun").arg("--version").output().is_err() {
+        eprintln!("Bun is unavailable; skipping the standalone runner integration");
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("bloom-standalone-commerce-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/commerce-package");
+    for file in ["Package.bloom", "Sources/Kit/Kit.bloom", "Tests/KitTests/KitTests.bloom"] {
+        let to = root.join(file);
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        fs::copy(fixture.join(file), &to).unwrap();
+    }
+    let tested = bloom(&root, &["test"]);
+    let report = log(&tested);
+    assert!(tested.status.success() && report.contains(" 0 fail"), "{report}");
+    fs::remove_dir_all(&root).unwrap();
+}
+
 /// No test loads an installed React or React Native: a module whose TypeScript imports a package from `node_modules` that imports
 /// them (a theme that names React Native's `Platform`) gets the page's stand-in, past the build's own aliases. Here the installed
 /// packages throw as they load, so a run that reached one fails before its first test (Mention's did, through `@oxy.so/bloom/theme`).

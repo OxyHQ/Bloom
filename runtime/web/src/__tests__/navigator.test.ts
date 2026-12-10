@@ -678,4 +678,29 @@ describe('push(href:) and replace(href:)', () => {
       open.mockRestore();
     }
   });
+
+  it('keeps the fragment an address is pushed with in the address bar and the tape a reload reads', async () => {
+    history.replaceState(null, '', '/');
+    const dispose = mount(() => navigationRoot([], [], undefined, screen), document.body);
+    try {
+      await settle();
+      navigationAddress('/c/9#cs=cs_9_secret');
+      await settle();
+      expect(location.pathname).toBe('/c/9');
+      expect(location.hash).toBe('#cs=cs_9_secret');
+      expect(shown()).toContain('c:9');
+      const tape = JSON.stringify(history.state);
+      expect(tape).toContain('/c/9#cs=cs_9_secret');
+      // Another screen without one writes no fragment, and Back brings the first one's back.
+      navigationAddress('/c/10');
+      await settle();
+      expect(location.hash).toBe('');
+      navigationBack();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(location.pathname).toBe('/c/9');
+      expect(location.hash).toBe('#cs=cs_9_secret');
+    } finally {
+      dispose();
+    }
+  });
 });

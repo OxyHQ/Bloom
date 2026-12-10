@@ -227,3 +227,52 @@ fn an_app_that_takes_a_photo_with_the_system_camera_shares_its_cache_with_it() {
     let plain = project("capture-none", PLAIN, &[]);
     assert!(!plain.manifest.contains("FileProvider"), "{}", plain.manifest);
 }
+
+const WEB: &str = "public struct App: View {\n  @State private var line = WebContentChannel()\n  @State private var height = 200.0\n  public var body: some View {\n    VStack {\n      if let url = URL.parse(\"https://js.provider.example/fields\") {\n        WebContent(url: url, channel: line, permissions: [.payment], title: \"Card\", onMessage: { message in height = message.data[\"height\"]?.number ?? height })\n          .frame(height: height)\n      }\n      Button(\"Pay\") { _ = line.post(message: jsonObject([\"type\": String.encode(\"confirm\")])) }\n    }\n  }\n}\n";
+
+#[test]
+fn an_app_that_hosts_a_page_links_the_web_view_and_nothing_else() {
+    let p = project("web-content", WEB, &["WebContent"]);
+    assert!(p.files.iter().any(|f| f.ends_with("std/WebContentExterns.kt")), "{:?}", p.files);
+    assert!(p.std.contains("webContentSurface("), "{}", p.std);
+    assert!(p.std.contains("webContentPost("), "{}", p.std);
+    // The platform's WebView only: no dependency, no permission beyond the network every app has, no JavaScript interface.
+    assert!(!p.gradle.contains("androidx.webkit"), "{}", p.gradle);
+    assert!(!p.activity.contains("BloomResults"), "{}", p.activity);
+    assert!(!include_str!("../../../../runtime/android/so/oxy/bloom/std/WebContentExterns.kt").contains("addJavascriptInterface("));
+    let plain = project("web-content-none", PLAIN, &[]);
+    assert!(!plain.files.iter().any(|f| f.ends_with("std/WebContentExterns.kt")), "{:?}", plain.files);
+}
+
+const SESSION: &str = "public struct App: View {\n  @State private var seen = false\n  public var body: some View {\n    Text(\"x\").task {\n      let visit = SessionStore(name: \"checkout\")\n      visit.setBool(true, for: \"seen\")\n      seen = visit.bool(\"seen\") ?? false\n      if EmbeddingPage.isEmbedded, let url = URL.parse(\"https://merchant.example/done\") { _ = Browser.open(url, target: .sameTab) }\n    }\n  }\n}\n";
+
+#[test]
+fn a_session_store_and_the_browser_s_same_tab_compile_on_android() {
+    let p = project("session", SESSION, &["Storage", "Browser"]);
+    assert!(p.files.iter().any(|f| f.ends_with("std/StorageExterns.kt")), "{:?}", p.files);
+    assert!(p.files.iter().any(|f| f.ends_with("std/BrowserExterns.kt")), "{:?}", p.files);
+    assert!(p.std.contains("\"session\""), "{}", p.std);
+    assert!(p.std.contains("browserNavigate("), "{}", p.std);
+}
+
+const BIG: &str = "public struct App: View {\n  @State private var shown = \"\"\n  public var body: some View {\n    Text(shown).task {\n      let total = (BigInt.parse(\"1999\") ?? BigInt.zero) * BigInt(3) + BigInt(500)\n      let rate = total.multiplied(byDecimal: \"0.0912\", rounding: .halfEven) ?? total\n      shown = \"\\(rate.formatted(scale: 2, locale: \"es-ES\")) \\(total.decimalText(scale: 2)) \\(total < rate)\"\n    }\n  }\n}\n";
+
+#[test]
+fn an_app_that_counts_big_integers_links_big_integer_only_then() {
+    let p = project("big-int", BIG, &["BigInt"]);
+    assert!(p.files.iter().any(|f| f.ends_with("std/BigIntExterns.kt")), "{:?}", p.files);
+    assert!(p.std.contains("bigMul("), "{}", p.std);
+    assert!(p.std.contains("bigFormat("), "{}", p.std);
+    let plain = project("big-int-none", PLAIN, &[]);
+    assert!(!plain.files.iter().any(|f| f.ends_with("std/BigIntExterns.kt")), "{:?}", plain.files);
+}
+
+const SOCKET_IO: &str = "public struct App: View {\n  @State private var status = \"\"\n  public var body: some View {\n    Text(status).task {\n      let socket = SocketIOClient(\"https://api.example.com\", path: \"/realtime/socket.io\")\n      socket.onConnect = { socket.emit(\"subscribe\", JSONValue.null, ack: { ack in status = \"ok\" }) }\n      socket.on(\"intent.updated\") { data in status = data[\"status\"]?.string ?? \"\" }\n      socket.connect()\n    }\n  }\n}\n";
+
+#[test]
+fn an_app_that_speaks_socket_io_links_the_web_socket_under_it() {
+    let p = project("socket-io", SOCKET_IO, &["SocketIO"]);
+    assert!(p.files.iter().any(|f| f.ends_with("std/WebSocketExterns.kt")), "{:?}", p.files);
+    assert!(p.gradle.contains("okhttp"), "{}", p.gradle);
+    assert!(p.std.contains("class SocketIOClient"), "{}", p.std);
+}

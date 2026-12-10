@@ -1066,7 +1066,7 @@ Whole lines out of the chunks of a body: the end of a chunk is not the end of a 
 
 ## Storage
 
-Bloom (I/O): `KeyValueStore`, `SecureStore` and `FileStore`.
+Bloom (I/O): `KeyValueStore`, `SecureStore`, `FileStore` and `SessionStore`.
 
 ```swift
 let prefs = KeyValueStore(name: "settings")
@@ -1105,6 +1105,12 @@ Secrets (tokens, keys): the platform's keychain or keystore where it has one.
 
 - `let name: String`
 
+### `struct SessionStore: Equatable`
+
+Small values for this visit only: the web's `sessionStorage`, which belongs to the tab (a reload keeps them, another tab never sees them, closing the tab ends them), and memory for the app's process on Android and iOS, never written to the device. A payment link's open session or an operation key written before its request, which must survive a reload of the tab but not outlive it, belong here. A browser that refuses storage (a sandboxed frame) keeps them in memory for the page's life.  let visit = SessionStore(name: "checkout") visit.setValue(OpenSession.self, open, for: "link:\(linkId)")
+
+- `let name: String`
+
 ### `struct FileStore: Equatable`
 
 Larger values (documents, caches of responses), by path within the app's storage.
@@ -1128,6 +1134,19 @@ The web's `localStorage` itself: each value under exactly the key given, with no
 - `func set(_ value: String, for key: String)`: Stores `value` at `key`.
 - `func setBool(_ value: Bool, for key: String)`: Stores a boolean at `key`.
 - `func setNumber(_ value: Double, for key: String)`: Stores a number at `key`.
+- `func value<T>(_ codec: Codec<T>, for key: String) -> T?`: The `T` stored at `key` (as JSON), or `none` when absent or no longer decodable.
+- `func setValue<T>(_ codec: Codec<T>, _ value: T, for key: String)`: Stores `value` at `key` as JSON.
+- `func remove(_ key: String)`: Removes `key`.
+- `var keys: [String]`: Every key of the store.
+- `func clear()`: Removes every key of the store.
+
+### `extension SessionStore`
+
+- `func string(_ key: String) -> String?`: The string at `key`, or `none`.
+- `func bool(_ key: String) -> Bool?`: The boolean at `key`, or `none`.
+- `func int(_ key: String) -> Int?`: The integer at `key`, or `none`.
+- `func set(_ value: String, for key: String)`: Stores `value` at `key`.
+- `func setBool(_ value: Bool, for key: String)`: Stores a boolean at `key`.
 - `func value<T>(_ codec: Codec<T>, for key: String) -> T?`: The `T` stored at `key` (as JSON), or `none` when absent or no longer decodable.
 - `func setValue<T>(_ codec: Codec<T>, _ value: T, for key: String)`: Stores `value` at `key` as JSON.
 - `func remove(_ key: String)`: Removes `key`.
@@ -1223,6 +1242,10 @@ A preset's name as people read it, for a picker's rows (`blue` is "Blue", `ameth
 ### `func namedColorPreset(_ name: String) -> ColorPreset?`
 
 The preset a persisted name stands for, or none when no preset has it.
+
+### `func seedColor(_ text: String) -> String?`
+
+A colour given as text (a merchant's brand colour from a server, a colour a person typed) as `.seed(…)` takes it: `#rrggbb` in lower case, from `#rrggbb`, `#rgb` or either without its `#` (surrounding spaces ignored). None for anything else, so a colour nobody checked never reaches the theme (`.seed` refuses a malformed one).  Page().colorPreset(.oxy).seed(seedColor(branding.primaryColor ?? ""))   // the brand's roles, Oxy's when it has none
 
 ## Appearance
 
@@ -1351,6 +1374,72 @@ A `QRCode` drawn as rows of square modules, `moduleSize` points each, black on w
 - `var moduleSize: Double`
 - `var body: some View`
 
+## BigInt
+
+Bloom (numbers): `BigInt`, an exact integer of any size, for money in base units and any count a `Double` would round. The
+web's is the platform's `bigint`, Android's `java.math.BigInteger`: no digit is ever lost, however large the number, and nothing
+passes through a floating-point value.
+
+```swift
+let price = BigInt.parse("1999")!                            // base units: 19.99 in a currency of 2 decimals
+let total = price * BigInt(3) + BigInt(500)                  // 6497
+total.formatted(scale: 2, locale: "es-ES")                   // "64,97"
+total.decimalText(scale: 2)                                  // "64.97", for the wire or a field
+let fair = BigInt.parse(decimal: "12.5", scale: 8)           // 1250000000 base units of FAIR
+let shown = total.multiplied(byDecimal: "0.0912", rounding: .halfEven)   // a conversion at a rate given as text
+
+```
+
+A `BigInt` is `Codable` as a JSON string of digits (a JSON integer is read too), the way a payments wire writes an amount
+(`"amount": "1999"`), and `Comparable`. Division rounds toward zero as `Int`'s does; `divided(by:rounding:)` rounds as asked.
+Dividing by zero stops the program, as `Int`'s does: check the divisor first.
+
+### `enum BigIntRounding: String`
+
+How a division that does not come out even is rounded to a whole number.
+
+- `case down`: Toward zero (`7 / 2` is 3, `-7 / 2` is -3), as `Int`'s `/`.
+- `case up`: Away from zero.
+- `case floor`: Toward negative infinity.
+- `case ceiling`: Toward positive infinity.
+- `case halfUp`: To the nearest, a half away from zero (2.5 is 3, -2.5 is -3): how a price is usually rounded.
+- `case halfEven`: To the nearest, a half to the even neighbour (2.5 is 2, 3.5 is 4): a banker's rounding, with no drift over many sums.
+
+### `struct BigInt: Equatable, Comparable`
+
+An exact integer of any size.
+
+- `init(_ value: Int)`: `value`.
+- `static func parse(_ text: String) -> BigInt?`: The integer `text` spells (`"1999"`, `"-42"`, `"+7"`, spaces around it allowed); none for anything else (`"1.5"`, `"1e3"`, `""`).
+- `static func parse(decimal text: String, scale: Int, rounding: BigIntRounding = .halfUp) -> BigInt?`: The base units of decimal text in a unit of `scale` decimals (`BigInt.parse(decimal: "19.99", scale: 2)` is 1999): more decimals than `scale` are rounded as `rounding` says. None for text that is not a decimal number (`"1,5"`, `"1e3"`, `""`).
+- `static let zero: BigInt`: Zero.
+- `static let one: BigInt`: One.
+- `var description: String`: The value as decimal digits (`"-42"`).
+- `var isNegative: Bool`: Whether it is below zero.
+- `var isZero: Bool`: Whether it is zero.
+- `var signum: Int`: -1, 0 or 1.
+- `var magnitude: BigInt`: Its distance from zero.
+- `var int: Int?`: The value as an `Int` when an `Int` holds it exactly (within ±2^53 - 1 on the web), else none.
+- `func power(_ exponent: Int) -> BigInt`: `self` to the power `exponent` (0 or more).
+- `func divided(by divisor: BigInt, rounding: BigIntRounding) -> BigInt`: `self / divisor`, rounded as `rounding` says. Dividing by zero stops the program.
+- `func multiplied(byDecimal factor: String, rounding: BigIntRounding = .halfUp) -> BigInt?`: `self` times a decimal written as text (a rate, `"1.0825"`, `"0.000123"`), exactly, then rounded to a whole number as `rounding` says. None for text that is not a decimal number.
+- `func rescaled(from: Int, to: Int, rounding: BigIntRounding = .halfUp) -> BigInt`: `self` (an amount of `from` decimals) in a unit of `to` decimals: exact when `to` has more, rounded as `rounding` says when it has fewer (`BigInt(123456).rescaled(from: 4, to: 2)` is 1235).
+- `func decimalText(scale: Int) -> String`: The value as plain decimal text in a unit of `scale` decimals, every decimal kept (`BigInt(-5).decimalText(scale: 2)` is `"-0.05"`): what a wire or a text field takes. No grouping, `.` as the separator, whatever the locale.
+- `func formatted(scale: Int, locale: String? = none, minimumFractionDigits: Int? = none, maximumFractionDigits: Int? = none, grouping: Bool = true) -> String`: The value (an amount of `scale` decimals) as `locale` writes a number (the app's language when none): grouped, its decimal separator, rounded half away from zero to `maximumFractionDigits` (`scale` by default) with at least `minimumFractionDigits` kept. Exact for any size. A currency's symbol is the caller's to add, in its own words.  BigInt(123456789).formatted(scale: 2, locale: "en-US")                        // "1,234,567.89" BigInt(150000000).formatted(scale: 8, locale: "de-DE", minimumFractionDigits: 2, maximumFractionDigits: 2)   // "1,50"
+- `static func < (a: BigInt, b: BigInt) -> Bool { bigCompare(a.digits, b.digits) < 0 }`
+- `static func + (a: BigInt, b: BigInt) -> BigInt`
+- `static func - (a: BigInt, b: BigInt) -> BigInt`
+- `static func * (a: BigInt, b: BigInt) -> BigInt`
+- `static func / (a: BigInt, b: BigInt) -> BigInt`: Truncating division, toward zero, as `Int`'s. Dividing by zero stops the program.
+- `static func % (a: BigInt, b: BigInt) -> BigInt`: The remainder of truncating division, its sign the dividend's, as `Int`'s `%`.
+- `static prefix func - (a: BigInt) -> BigInt`
+
+### `extension BigInt`
+
+- `static func decode(_ value: JSONValue, _ at: String) -> BigInt`: A JSON string of digits (`"1999"`), or a JSON integer.
+- `static func encode(_ value: BigInt) -> JSONValue`: As a JSON string of digits, the way a payments wire writes an amount.
+- `static let self: Codec<BigInt>`: The codec of big integers.
+
 ## AppLifecycle
 
 Bloom (app): whether the app is in front of the person, and the moment it comes back (a browser tab
@@ -1447,13 +1536,35 @@ What became of a `share(url:title:text:)`.
 
 Hands a link to the system's share sheet (SwiftUI's `ShareLink`, React Native's `Share.share`): the web's `navigator.share`, Android's `ACTION_SEND` in the system's chooser (`text` before the link, `title` as the subject). Where there is no sheet (a desktop browser without Web Share, a refused share), `text` and the link are copied instead and the answer is `.copied`, for the caller to say so.  if await share(url: permalink, title: "\(name) on Mention", text: message) == .copied { toast(linkCopied) }
 
+### `enum BrowserTarget`
+
+Where `Browser.open` shows an address.
+
+- `case newTab`: A new tab on the web (with no way back to this page), a Custom Tab on Android: the app stays where it was.
+- `case sameTab`: This tab on the web, which leaves the app for the address (a checkout handing the payer on to the merchant's `success_url`); a Custom Tab on Android, where the app has no tab to leave.
+
 ### `struct Browser`
 
 The system's browser.
 
-- `static func open(_ url: URL) -> Bool`: Shows `url` outside the app: a new tab on the web, a Custom Tab (or the browser) on Android. False when there is nothing to show it in.
+- `static func open(_ url: URL, target: BrowserTarget = .newTab) -> Bool`: Shows `url` outside the app: a new tab on the web (`.sameTab`: this one, leaving the app), a Custom Tab (or the browser) on Android. False when there is nothing to show it in.  if let next = session.successURL { _ = Browser.open(next, target: .sameTab) }
 - `static var origin: String?`: The origin of the page the app runs in (`https://app.example.com`: scheme, host and a port that is not the default), as a browser compares origins. `none` off the web, and for a page whose origin is opaque (a `file:` page).
 - `static var fragment: String?`: The fragment of the page's address, without its `#` (`cs=…` of `/c/cs_1#cs=…`), read as it is now. A page handed a secret in its fragment keeps it out of every server's and CDN's log, since a browser never sends the fragment. `none` off the web, and when the address has none.
+
+### `struct EmbedderMessage`
+
+A message the page around this one's frame posted.
+
+- `let origin: String`: The posting page's origin, one of those `EmbeddingPage.next(from:)` was given.
+- `let data: JSONValue`: The message, read as JSON (a message JSON cannot hold is `JSONValue.null`).
+
+### `struct EmbeddingPage`
+
+The page around this one, when this one is drawn inside its frame (the web only): an embedded checkout or widget tells the merchant's page it is ready, how tall it is and how it ended, and hears the page's restyle.  if EmbeddingPage.isEmbedded { _ = EmbeddingPage.post(jsonObject(["type": String.encode("ready")]), to: hostOrigin) } ... .onLayout { size in _ = EmbeddingPage.post(jsonObject(["type": String.encode("resize"), "height": Double.encode(size.height)]), to: hostOrigin) } .task { while let message = try? await EmbeddingPage.next(from: [hostOrigin], cancellation: Task.signal) { restyle(message.data) } }  Every message is origin-bound both ways: `post` sends to exactly the origin given (never `*`, so the message is dropped by a page of any other origin), and `next` hears only the parent window itself, only from an origin it is given. Off the web, and for a page that is not framed, there is no such page: `isEmbedded` is false, `post` false and `next` `none`.
+
+- `static var isEmbedded: Bool`: Whether this page is drawn inside another page's frame.
+- `static func post(_ message: JSONValue, to origin: String) -> Bool`: Posts `message` to the page around this one, only if that page's origin is exactly `origin`. False when there is no such page (or `origin` is not an origin).
+- `static func next(from origins: [String], cancellation: TaskSignal? = none) async throws -> EmbedderMessage?`: The next message the page around this one posts from one of `origins` (messages it posted since this page first asked, oldest first, then the next one). `none` when the page is not framed. Throws a cancellation when `cancellation` fires first.
 
 ### `enum PopupEvent`
 
@@ -1465,6 +1576,92 @@ What a popup did: posted this page a message, or closed.
 ### `final class PopupWindow`
 
 A window this page opened (the web only).
+
+## WebContent
+
+Bloom (UI): a third party's web page inside the app, and the messages it and the app send each other. A payment
+provider's card fields, a hosted widget or a consent page are someone else's page: the app places it, sizes it and talks
+to it, and never reaches into it.
+
+```swift
+@State private var fields = WebContentChannel()
+@State private var height = 220.0
+...
+WebContent(
+  url: providerFieldsURL,
+  channel: fields,
+  permissions: [.payment],
+  title: "Card details",
+  onMessage: { message in
+    if message.data["type"]?.string == "resize" { height = message.data["height"]?.number ?? height }
+  },
+)
+.frame(height: height)
+...
+_ = fields.post(message: jsonObject(["type": String.encode("confirm")]))
+
+```
+
+The web draws a sandboxed `<iframe>`: scripts, forms and popups run, the page keeps its own origin (its cookies and
+storage) only when that origin is not the app's, it never navigates the app's page (`.topNavigation` asks for that
+after a press), and the browser features it may use are the `permissions` (`allow="payment"`). Nothing inline is
+written (no `srcdoc`, no inline script or style), so a page whose Content Security Policy lists the provider in
+`frame-src` hosts it. Android draws a `WebView`: JavaScript on (a third party's page needs it), no JavaScript
+interface, no file or content access, no mixed content, and a link to an origin it was not given opens in the
+browser instead. iOS is not written yet.
+
+Messages are JSON both ways and are origin-checked both ways. `post(message:)` reaches the page as a `message` event
+whose origin is the app's, sent only to the page's own origin (never `*`); one posted before the page loaded waits
+for it. What the page sends reaches `onMessage` only from the frame itself and only from an allowed origin (the URL's
+own by default, `allowedOrigins` otherwise). The channel back is off until `onMessage` is given: with none, nothing
+the page posts is read. On the web the page posts to `window.parent`; on Android it has no parent window, so after
+each load the app posts it the text `{"bloom":"connect"}` with a `MessagePort` (`event.ports[0]`) to post through, which the
+web hands over too, so a page written for the port works on both. Android's channel carries text only: the app's
+message reaches the page as its JSON text, and a page posts `JSON.stringify(m)` (a string holding a JSON object or
+array reaches `onMessage` as that JSON on every platform):
+
+```swift
+let reply = (m) => window.parent.postMessage(JSON.stringify(m), appOrigin);
+addEventListener("message", (e) => { if (e.data === '{"bloom":"connect"}' && e.ports[0]) reply = (m) => e.ports[0].postMessage(JSON.stringify(m)); });
+```
+
+### `typealias WebContentHandle`
+
+The runtime's side of a channel: the frame or the `WebView` it reaches, and what waits for it to load.
+
+### `enum WebContentPermission: String`
+
+A browser feature a page inside the app may use, beyond running its scripts and forms.
+
+- `case payment`: The Payment Request API: a wallet's pay sheet (Apple Pay, Google Pay) from inside the frame.
+- `case publicKeyCredentials`: A passkey or security key (WebAuthn's `get`), for a provider's sign-in.
+- `case clipboardWrite`: Writing to the clipboard (a "copy" button of the page).
+- `case fullscreen`: Going full screen.
+- `case topNavigation`: Sending the app's page to another address after a press in the frame (a bank's page a payment hands over to). Off by default: a page inside the app never navigates it otherwise.
+
+### `struct WebContentMessage`
+
+One message a page inside the app posted.
+
+- `let origin: String`: The origin of the page that posted it (`https://js.provider.com`), already one the view allows.
+- `let data: JSONValue`: The message, read as JSON (a message JSON cannot hold is `JSONValue.null`).
+
+### `final class WebContentChannel`
+
+The app's end of the line to a `WebContent`: what it posts the page, and whether the page has loaded. Hold it in a `@State`; give it to one `WebContent`.
+
+### `struct WebContent: View`
+
+A third party's page, drawn in the app's layout: it fills the width it is given and is as tall as its frame (`.frame(height:)`; a page that says how tall it is sends a message the app sizes it from).
+
+- `let url: URL`: The page: `https:` (`http:` for `localhost` only, in development).
+- `var channel: WebContentChannel?`: The line to post the page through; none when the app only shows it.
+- `var allowedOrigins: [String]`: The origins whose messages are read: the URL's own when empty. A provider whose fields are served from another origin than the page names it here.
+- `var permissions: [WebContentPermission]`: The browser features the page may use (`[.payment]` for a wallet's pay sheet).
+- `var title: String`: What the page is, for a screen reader (the frame's `title`).
+- `var onMessage: ((WebContentMessage) -> Void)?`: Each message the page posts, from an allowed origin. With none, the page's messages are not read at all.
+- `var onLoad: (() -> Void)?`: Each time a page of the frame has loaded.
+- `var body: some View`
 
 ## PasteboardNative
 
@@ -1901,6 +2098,57 @@ How long to wait before connecting again after the `attempt`th failure in a row 
 ### `extension WebSocketBackoff`
 
 - `func delay(afterAttempt attempt: Int, unit: Double = 0.5) -> Double`: The wait after the `attempt`th failure in a row (0 is the first), in seconds. `unit` (0 to 1) places the wait within its jitter (0.5 is the exact wait); pass `Double.random(in: 0.0...1.0)` for a random one.
+
+## SocketIO
+
+Bloom (I/O): `SocketIOClient`, a Socket.IO client over `WebSocket`, with no JavaScript dependency: Engine.IO v4 on the
+WebSocket transport, the default namespace, events and their acknowledgements, the server's heartbeat and reconnection with
+a backoff (`WebSocketBackoff`). No polling transport, binary attachments or other namespaces.
+
+```swift
+let socket = SocketIOClient("https://api.example.com", path: "/realtime/socket.io")
+socket.onConnect = { socket.emit("subscribe", payload, ack: { answer in … }) }
+socket.on("intent.updated") { data in … }
+socket.connect()
+...
+socket.close()
+
+```
+
+`onConnect` runs on every connection the namespace accepts, so what joins a room belongs there (a server keeps no room across
+connections). The frames are read and written by `decodeSocketIOPacket` and `encodeSocketIOEvent`, pure functions a test
+reads without a server. The closures run where `WebSocket`'s do (the connection's thread on Android, the event loop on the
+web).
+
+### `enum SocketIOPacket`
+
+A frame of the Engine.IO v4 / Socket.IO v5 protocol, as the client reads it.
+
+- `case open(pingInterval: Int, pingTimeout: Int)`: Engine.IO's open (`0{…}`): the server's heartbeat, in milliseconds.
+- `case ping`: The server's heartbeat (`2`), answered with `3`.
+- `case close`: Engine.IO's close (`1`).
+- `case connect`: The namespace accepted the connection (`40{…}`).
+- `case connectError(message: String)`: The namespace refused the connection (`44{…}`), with the server's message.
+- `case disconnect`: The server left the namespace (`41`).
+- `case event(name: String, data: JSONValue, ack: Int?)`: An event (`42[id][name, …args]`): its name, its first argument (`null` without one) and the ack id it asks for.
+- `case ack(id: Int, data: JSONValue)`: The answer to an emit that asked for one (`43id[…args]`): its first argument.
+- `case other`: Anything else (a pong, an upgrade, a frame of another namespace): ignored.
+
+### `func socketIOURL(_ base: String, path: String = "/socket.io/") -> String?`
+
+The WebSocket URL of a Socket.IO server: `https://host` and `/socket.io/` become `wss://host/socket.io/?EIO=4&transport=websocket`. `none` for a base that is not http(s) or ws(s).
+
+### `func decodeSocketIOPacket(_ text: String) -> SocketIOPacket`
+
+Reads one text frame.
+
+### `func encodeSocketIOEvent(_ name: String, _ data: JSONValue, ack: Int? = none) -> String`
+
+An event frame: `42["name",data]`, or `42<ack>["name",data]` when it asks for an answer.
+
+### `final class SocketIOClient`
+
+One connection to a Socket.IO server's default namespace, reconnecting by itself until `close()`.  `onConnect` runs on every connection the namespace accepts, the first and each one after a drop: a server keeps no room across connections, so what joins a room belongs there. `onDisconnect` runs when an accepted connection is lost (never for `close()`). Emits made while not connected wait for the next connection; an ack whose connection is lost never answers.
 
 ## Permissions
 

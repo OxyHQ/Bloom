@@ -33,8 +33,12 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("SecureRandom.bloom", include_str!("../../../../stdlib/Bloom/SecureRandom.bloom")),
     // A QR code's modules and the view that draws them, pure Bloom (`QRCode`, `QRCodeView`).
     ("QRCode.bloom", include_str!("../../../../stdlib/Bloom/QRCode.bloom")),
+    // Exact integers of any size (`BigInt`): money in base units, over `bigint` and `BigInteger`.
+    ("BigInt.bloom", include_str!("../../../../stdlib/Bloom/BigInt.bloom")),
     ("AppLifecycle.bloom", include_str!("../../../../stdlib/Bloom/AppLifecycle.bloom")),
     ("Browser.bloom", include_str!("../../../../stdlib/Bloom/Browser.bloom")),
+    // A third party's page inside the app and its message line (`WebContent`, `WebContentChannel`).
+    ("WebContent.bloom", include_str!("../../../../stdlib/Bloom/WebContent.bloom")),
     // `Pasteboard`'s native interface, which no module imports (`system-clipboard.ts` calls its
     // bridge), so a web build carries no TurboModule.
     ("PasteboardNative.bloom", include_str!("../../../../stdlib/Bloom/PasteboardNative.bloom")),
@@ -47,6 +51,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Island.bloom", include_str!("../../../../stdlib/Bloom/Island.bloom")),
     ("Concurrency.bloom", include_str!("../../../../stdlib/Bloom/Concurrency.bloom")),
     ("WebSocket.bloom", include_str!("../../../../stdlib/Bloom/WebSocket.bloom")),
+    // A Socket.IO client over `WebSocket`, Bloom through and through (`SocketIOClient`).
+    ("SocketIO.bloom", include_str!("../../../../stdlib/Bloom/SocketIO.bloom")),
     ("Permissions.bloom", include_str!("../../../../stdlib/Bloom/Permissions.bloom")),
     ("Media.bloom", include_str!("../../../../stdlib/Bloom/Media.bloom")),
     ("Camera.bloom", include_str!("../../../../stdlib/Bloom/Camera.bloom")),
@@ -101,6 +107,11 @@ pub const SOURCES: &[(&str, &str)] = &[
     // `AppLifecycle`'s page visibility, and `Browser`'s `window.open` and popup messages (no React).
     ("app-lifecycle.ts", include_str!("../../../../stdlib/Bloom/app-lifecycle.ts")),
     ("browser-window.ts", include_str!("../../../../stdlib/Bloom/browser-window.ts")),
+    // `WebContent` on the web: a sandboxed `<iframe>` and its origin-checked `postMessage` line (no React).
+    ("web-content.ts", include_str!("../../../../stdlib/Bloom/web-content.ts")),
+    // `BigInt`'s arithmetic and formatting, the platform's `bigint` (not `bigint.ts`: a case-blind file system reads it as
+    // `BigInt.ts`).
+    ("big-integer.ts", include_str!("../../../../stdlib/Bloom/big-integer.ts")),
     // Its native store modules: none on the web (the stores keep their values in `localStorage`), and Android's are the Kotlin runtime's.
     ("native-storage.ts", include_str!("../../../../stdlib/Bloom/native-storage.ts")),
     // The pasteboard's (not `pasteboard.ts`, which a case-blind file system reads as

@@ -27,13 +27,33 @@ private object BloomStores {
 /** A native build holds every kind: there is no JavaScript backend to install one. */
 internal fun storageIsNative(kind: String): Boolean = true
 
-internal fun nativeGet(kind: String, name: String, key: String): String? = BloomStores.of(kind).get(name, key)
+/**
+ * `SessionStore`: the app's process is its session (the web's is the tab), so its values live in memory and end with the
+ * process, never written to the device.
+ */
+private object SessionValues {
+  private val stores = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap<String, String>>()
 
-internal fun nativeSet(kind: String, name: String, key: String, value: String?) {
-  BloomStores.of(kind).set(name, key, value)
+  private fun of(name: String) = stores.getOrPut(name) { java.util.concurrent.ConcurrentHashMap() }
+
+  fun get(name: String, key: String): String? = of(name)[key]
+
+  fun set(name: String, key: String, value: String?) {
+    if (value == null) of(name).remove(key) else of(name)[key] = value
+  }
+
+  fun keys(name: String): List<String> = of(name).keys.sorted()
 }
 
-internal fun nativeKeys(kind: String, name: String): List<String> = BloomStores.of(kind).keys(name)
+internal fun nativeGet(kind: String, name: String, key: String): String? =
+  if (kind == "session") SessionValues.get(name, key) else BloomStores.of(kind).get(name, key)
+
+internal fun nativeSet(kind: String, name: String, key: String, value: String?) {
+  if (kind == "session") SessionValues.set(name, key, value) else BloomStores.of(kind).set(name, key, value)
+}
+
+internal fun nativeKeys(kind: String, name: String): List<String> =
+  if (kind == "session") SessionValues.keys(name) else BloomStores.of(kind).keys(name)
 
 // The JavaScript backends' externs (`./stores`): unreachable here (`storageIsNative` holds), and the
 // same stores if a caller reaches them.

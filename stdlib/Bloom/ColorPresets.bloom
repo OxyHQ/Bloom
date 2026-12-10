@@ -88,3 +88,23 @@ public func colorPresetLabel(_ name: String) -> String {
 
 /// The preset a persisted name stands for, or none when no preset has it.
 public func namedColorPreset(_ name: String) -> ColorPreset? { colorPresetNamed(name) }
+
+/// A colour given as text (a merchant's brand colour from a server, a colour a person typed) as `.seed(…)` takes it: `#rrggbb`
+/// in lower case, from `#rrggbb`, `#rgb` or either without its `#` (surrounding spaces ignored). None for anything else, so a
+/// colour nobody checked never reaches the theme (`.seed` refuses a malformed one).
+///
+///     Page().colorPreset(.oxy).seed(seedColor(branding.primaryColor ?? ""))   // the brand's roles, Oxy's when it has none
+public func seedColor(_ text: String) -> String? {
+  let trimmed = text.trimmed().lowercased()
+  let digits = trimmed.hasPrefix("#") ? trimmed.dropFirst() : trimmed
+  let alphabet = "0123456789abcdef"
+  for char in digits.characters {
+    if alphabet.firstIndex(of: char) == none { return none }
+  }
+  if digits.count == 6 { return "#\(digits)" }
+  if digits.count == 3 {
+    let chars = digits.characters
+    return "#\(chars[0])\(chars[0])\(chars[1])\(chars[1])\(chars[2])\(chars[2])"
+  }
+  return none
+}

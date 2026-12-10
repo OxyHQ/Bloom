@@ -32,6 +32,15 @@
 
 extern module "./browser-window" {
   private func browserOpen(_ url: String) -> Bool
+  /// Sends this page to `url` (`location.assign`): false off the web, where `browserOpen` takes it.
+  private func browserNavigate(_ url: String) -> Bool
+  /// Whether the page runs inside another page's frame.
+  private func pageIsFramed() -> Bool
+  /// Posts `json` to the page around this one's frame, at exactly `origin`: false when there is none.
+  private func embedderPost(_ json: String, _ origin: String) -> Bool
+  /// The next message of the page around this one's frame from one of `origins` (any listed origin; none when empty) as
+  /// JSON (`{"origin":…,"data":…}`), or `""` when the page is not framed.
+  private func embedderNext(_ origins: [String], _ signal: TaskSignal?) async throws -> String
   /// The page's `location.origin`; `none` off the web or when it is opaque.
   private func pageOrigin() -> String?
   /// The fragment of the page's address, without its `#`; `none` off the web or when it has none.
@@ -67,11 +76,25 @@ public func share(url: String, title: String? = none, text: String? = none) asyn
   ShareOutcome(rawValue: (try? await shareOut(url, title ?? "", text ?? "")) ?? "failed") ?? .failed
 }
 
+/// Where `Browser.open` shows an address.
+public enum BrowserTarget {
+  /// A new tab on the web (with no way back to this page), a Custom Tab on Android: the app stays where it was.
+  case newTab
+  /// This tab on the web, which leaves the app for the address (a checkout handing the payer on to the merchant's
+  /// `success_url`); a Custom Tab on Android, where the app has no tab to leave.
+  case sameTab
+}
+
 /// The system's browser.
 public struct Browser {
-  /// Shows `url` outside the app: a new tab on the web, a Custom Tab (or the browser) on Android.
-  /// False when there is nothing to show it in.
-  public static func open(_ url: URL) -> Bool { browserOpen(url.absoluteString) }
+  /// Shows `url` outside the app: a new tab on the web (`.sameTab`: this one, leaving the app), a Custom Tab (or the
+  /// browser) on Android. False when there is nothing to show it in.
+  ///
+  ///     if let next = session.successURL { _ = Browser.open(next, target: .sameTab) }
+  public static func open(_ url: URL, target: BrowserTarget = .newTab) -> Bool {
+    if target == .sameTab, browserNavigate(url.absoluteString) { return true }
+    return browserOpen(url.absoluteString)
+  }
 
   /// The origin of the page the app runs in (`https://app.example.com`: scheme, host and a port that
   /// is not the default), as a browser compares origins. `none` off the web, and for a page whose
@@ -82,6 +105,51 @@ public struct Browser {
   /// handed a secret in its fragment keeps it out of every server's and CDN's log, since a browser never sends the
   /// fragment. `none` off the web, and when the address has none.
   public static var fragment: String? { pageFragment() }
+}
+
+/// A message the page around this one's frame posted.
+public struct EmbedderMessage {
+  /// The posting page's origin, one of those `EmbeddingPage.next(from:)` was given.
+  public let origin: String
+  /// The message, read as JSON (a message JSON cannot hold is `JSONValue.null`).
+  public let data: JSONValue
+}
+
+/// The page around this one, when this one is drawn inside its frame (the web only): an embedded checkout or widget
+/// tells the merchant's page it is ready, how tall it is and how it ended, and hears the page's restyle.
+///
+///     if EmbeddingPage.isEmbedded {
+///       _ = EmbeddingPage.post(jsonObject(["type": String.encode("ready")]), to: hostOrigin)
+///     }
+///     ...
+///     .onLayout { size in _ = EmbeddingPage.post(jsonObject(["type": String.encode("resize"), "height": Double.encode(size.height)]), to: hostOrigin) }
+///     .task {
+///       while let message = try? await EmbeddingPage.next(from: [hostOrigin], cancellation: Task.signal) { restyle(message.data) }
+///     }
+///
+/// Every message is origin-bound both ways: `post` sends to exactly the origin given (never `*`, so the message is
+/// dropped by a page of any other origin), and `next` hears only the parent window itself, only from an origin it is
+/// given. Off the web, and for a page that is not framed, there is no such page: `isEmbedded` is false, `post` false and
+/// `next` `none`.
+public struct EmbeddingPage {
+  /// Whether this page is drawn inside another page's frame.
+  public static var isEmbedded: Bool { pageIsFramed() }
+
+  /// Posts `message` to the page around this one, only if that page's origin is exactly `origin`. False when there is
+  /// no such page (or `origin` is not an origin).
+  public static func post(_ message: JSONValue, to origin: String) -> Bool {
+    embedderPost(JSON.encode(JSONValue.self, message), origin)
+  }
+
+  /// The next message the page around this one posts from one of `origins` (messages it posted since this page first
+  /// asked, oldest first, then the next one). `none` when the page is not framed. Throws a cancellation when
+  /// `cancellation` fires first.
+  public static func next(from origins: [String], cancellation: TaskSignal? = none) async throws -> EmbedderMessage? {
+    let text = try await embedderNext(origins, cancellation)
+    if text.isEmpty { return none }
+    let event = try JSON.decode(JSONValue.self, from: text).object ?? [:]
+    return EmbedderMessage(origin: event["origin"]?.string ?? "", data: event["data"] ?? JSONValue.null)
+  }
 }
 
 /// What a popup did: posted this page a message, or closed.

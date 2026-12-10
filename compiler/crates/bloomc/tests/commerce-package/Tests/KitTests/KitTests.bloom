@@ -1,0 +1,145 @@
+import Kit
+
+test("big integers are exact past a double") {
+  let huge = BigInt.parse("123456789012345678901234567890")!
+  #expect((huge + BigInt(1)).description == "123456789012345678901234567891")
+  #expect((huge * huge).description == "15241578753238836750495351562536198787501905199875019052100")
+  #expect((BigInt(-7) / BigInt(2)).description == "-3")
+  #expect((BigInt(-7) % BigInt(2)).description == "-1")
+  #expect((-BigInt(5)).description == "-5")
+  #expect(BigInt.parse("007")?.description == "7")
+  #expect(BigInt.parse("-0")?.description == "0")
+  #expect(BigInt.parse("1.5") == none)
+  #expect(BigInt.parse("1e3") == none)
+  #expect(BigInt.parse(" +42 ")?.description == "42")
+  #expect(BigInt(3) < BigInt(4))
+  #expect(BigInt.parse("99999999999999999999")! > BigInt(9007199254740991))
+  #expect(BigInt(10).power(20).description == "100000000000000000000")
+  #expect(BigInt(2).power(64).int == none)
+  #expect(BigInt(-12).magnitude == BigInt(12))
+  #expect(BigInt.zero.isZero && BigInt(-1).signum == -1)
+}
+
+test("division rounds as asked") {
+  let seven = BigInt(7)
+  let two = BigInt(2)
+  #expect(seven.divided(by: two, rounding: .down).description == "3")
+  #expect(seven.divided(by: two, rounding: .up).description == "4")
+  #expect(BigInt(-7).divided(by: two, rounding: .floor).description == "-4")
+  #expect(BigInt(-7).divided(by: two, rounding: .ceiling).description == "-3")
+  #expect(BigInt(5).divided(by: two, rounding: .halfEven).description == "2")
+  #expect(seven.divided(by: two, rounding: .halfEven).description == "4")
+  #expect(BigInt(-5).divided(by: two, rounding: .halfUp).description == "-3")
+}
+
+test("decimals become base units and back, exactly") {
+  #expect(BigInt.parse(decimal: "19.99", scale: 2)?.description == "1999")
+  #expect(BigInt.parse(decimal: "12.5", scale: 8)?.description == "1250000000")
+  #expect(BigInt.parse(decimal: "0.005", scale: 2)?.description == "1")
+  #expect(BigInt.parse(decimal: "0.005", scale: 2, rounding: .halfEven)?.description == "0")
+  #expect(BigInt.parse(decimal: "-1", scale: 2)?.description == "-100")
+  #expect(BigInt.parse(decimal: ".5", scale: 1)?.description == "5")
+  #expect(BigInt.parse(decimal: "1,5", scale: 2) == none)
+  #expect(BigInt.parse(decimal: "1.", scale: 2) == none)
+  #expect(BigInt(-5).decimalText(scale: 2) == "-0.05")
+  #expect(BigInt(1999).decimalText(scale: 2) == "19.99")
+  #expect(BigInt(1999).decimalText(scale: 0) == "1999")
+  #expect(BigInt(123456).rescaled(from: 4, to: 2).description == "1235")
+  #expect(BigInt(12).rescaled(from: 2, to: 8).description == "12000000")
+  #expect(BigInt(10000).multiplied(byDecimal: "0.0912")?.description == "912")
+  #expect(BigInt(1999).multiplied(byDecimal: "1.0825", rounding: .halfEven)?.description == "2164")
+  #expect(BigInt(1).multiplied(byDecimal: "abc") == none)
+  #expect(orderTotal("1999", 3, "500") == "64.97")
+}
+
+test("formatting is the locale's and exact") {
+  #expect(BigInt(123456789).formatted(scale: 2, locale: "en-US") == "1,234,567.89")
+  #expect(BigInt(6497).formatted(scale: 2, locale: "es-ES") == "64,97")
+  #expect(BigInt(150000000).formatted(scale: 8, locale: "de-DE", minimumFractionDigits: 2, maximumFractionDigits: 2) == "1,50")
+  #expect(BigInt(-5).formatted(scale: 2, locale: "en-US") == "-0.05")
+  #expect(BigInt(5).formatted(scale: 2, locale: "en-US", maximumFractionDigits: 1) == "0.1")
+  #expect(BigInt.parse("123456789012345678901234567890")!.formatted(scale: 2, locale: "en-US") == "1,234,567,890,123,456,789,012,345,678.90")
+  #expect(BigInt(1200).formatted(scale: 2, locale: "en-US", minimumFractionDigits: 0) == "12")
+}
+
+test("an amount is coded as a string of digits") {
+  let decoded = try? JSON.decode(Amount.self, from: "{\"amount\":\"123456789012345678901\",\"currency\":\"FAIR\"}")
+  #expect(decoded?.amount.description == "123456789012345678901")
+  #expect(JSON.encode(Amount.self, Amount(amount: BigInt(42), currency: "eur")) == "{\"amount\":\"42\",\"currency\":\"eur\"}")
+  let number = try? JSON.decode(Amount.self, from: "{\"amount\":12,\"currency\":\"eur\"}")
+  #expect(number?.amount == BigInt(12))
+  let broken = try? JSON.decode(Amount.self, from: "{\"amount\":\"1.5\",\"currency\":\"eur\"}")
+  #expect(broken == none)
+}
+
+test("a seed colour is read from text, anything else is none") {
+  #expect(seedColor("#1F6FEB") == "#1f6feb")
+  #expect(seedColor(" 1f6feb ") == "#1f6feb")
+  #expect(seedColor("#abc") == "#aabbcc")
+  #expect(seedColor("#12345") == none)
+  #expect(seedColor("#gggggg") == none)
+  #expect(seedColor("") == none)
+  #expect(seedColor("red") == none)
+}
+
+test("a session store keeps values for the visit") {
+  #expect(sessionRoundTrip() == "cs_1 none 0")
+}
+
+test("off a frame there is no embedding page") {
+  #expect(pageIsEmbedded() == false)
+}
+
+/// A frame as one line, so a test compares it whole.
+func socketFrame(_ text: String) -> String {
+  switch decodeSocketIOPacket(text) {
+  case .open(let interval, let timeout): return "open \(interval) \(timeout)"
+  case .ping: return "ping"
+  case .close: return "close"
+  case .connect: return "connect"
+  case .connectError(let message): return "refused \(message)"
+  case .disconnect: return "disconnect"
+  case .event(let name, let data, let ack): return "event \(name) \(JSON.stringify(data)) \(ack ?? -1)"
+  case .ack(let id, let data): return "ack \(id) \(JSON.stringify(data))"
+  case .other: return "other"
+  }
+}
+
+test("the WebSocket URL of a server and its path") {
+  #expect(socketIOURL("https://api.example.com", path: "/payer-socket.io") == "wss://api.example.com/payer-socket.io/?EIO=4&transport=websocket")
+  #expect(socketIOURL("http://localhost:4361/") == "ws://localhost:4361/socket.io/?EIO=4&transport=websocket")
+  #expect(socketIOURL("ftp://example.com") == none)
+}
+
+test("Engine.IO's open carries the heartbeat") {
+  #expect(socketFrame("0{\"sid\":\"a\",\"upgrades\":[],\"pingInterval\":25000,\"pingTimeout\":20000}") == "open 25000 20000")
+}
+
+test("a ping, a close, a connect, a refusal and a disconnect") {
+  #expect(socketFrame("2") == "ping")
+  #expect(socketFrame("1") == "close")
+  #expect(socketFrame("40{\"sid\":\"x\"}") == "connect")
+  #expect(socketFrame("44{\"message\":\"Not authorized\"}") == "refused Not authorized")
+  #expect(socketFrame("41") == "disconnect")
+}
+
+test("an event, with and without an ack id") {
+  #expect(socketFrame("42[\"intent.updated\",{\"id\":\"in_1\",\"status\":\"succeeded\"}]") == "event intent.updated {\"id\":\"in_1\",\"status\":\"succeeded\"} -1")
+  #expect(socketFrame("4212[\"hello\"]") == "event hello null 12")
+}
+
+test("an ack answers its id with its first argument") {
+  #expect(socketFrame("431[{\"ok\":true}]") == "ack 1 {\"ok\":true}")
+}
+
+test("another namespace's frame, a pong and an empty frame are not ours") {
+  #expect(socketFrame("42/admin,[\"x\"]") == "other")
+  #expect(socketFrame("3") == "other")
+  #expect(socketFrame("") == "other")
+}
+
+test("an event frame, with an ack id when it asks for an answer") {
+  let payload = JSON.parse("{\"subject_id\":\"in_1\"}")
+  #expect(encodeSocketIOEvent("subscribe", payload) == "42[\"subscribe\",{\"subject_id\":\"in_1\"}]")
+  #expect(encodeSocketIOEvent("subscribe", payload, ack: 3) == "423[\"subscribe\",{\"subject_id\":\"in_1\"}]")
+}

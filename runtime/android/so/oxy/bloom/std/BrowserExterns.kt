@@ -60,3 +60,16 @@ internal fun popupIsClosed(id: Long): Boolean = true
 
 @Suppress("UNUSED_PARAMETER")
 internal suspend fun popupNext(id: Long, signal: TaskSignal?): String = "{\"kind\":\"closed\"}"
+
+/** Android has no tab of the app's to leave: `Browser.open(_:target: .sameTab)` opens a Custom Tab, as `.newTab` does. */
+@Suppress("UNUSED_PARAMETER")
+internal fun browserNavigate(url: String): Boolean = false
+
+/** An app is never inside another page's frame on Android: `EmbeddingPage.isEmbedded` is false. */
+internal fun pageIsFramed(): Boolean = false
+
+@Suppress("UNUSED_PARAMETER")
+internal fun embedderPost(json: String, origin: String): Boolean = false
+
+@Suppress("UNUSED_PARAMETER")
+internal suspend fun embedderNext(origins: List<String>, signal: TaskSignal?): String = ""
