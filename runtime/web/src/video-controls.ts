@@ -223,14 +223,14 @@ const call = (e: Element, name: string, ...args: unknown[]) =>
   ((e as BloomElement).$own as Own | undefined)?.[name]?.(...(args as never[]));
 
 /**
- * A glyph button of the toolbar: Bloom's `Button` with an icon alone, round; `glass` is its own island, `plain` a segment of a
- * group (the group's glass is its body).
+ * A glyph button of the toolbar: Bloom's glass `Button` with an icon alone, round, the same button whether it is an island of its own or
+ * stands in a group (the group's island is then its body, `nodes.css`).
  */
-function glyphButton(glyph: Value<string>, className: string, style: 'glass' | 'plain') {
+function glyphButton(glyph: Value<string>, className: string) {
   const icon = Icon(glyph);
   const b = Button(icon);
   b.classList.add(className);
-  call(b, 'style', style);
+  call(b, 'style', 'glass');
   call(b, 'shape', 'circle');
   call(b, 'iconOnly', true);
   return b;
@@ -566,7 +566,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   toolbar.classList.add('bl-video-toolbar', 'bl-live');
 
   // play / pause, its own round island
-  const play = glyphButton('', 'bl-video-play', 'glass');
+  const play = glyphButton('', 'bl-video-play');
   // While it waits for data the island is a busy button (`.loading`): Bloom's spinner in its glyph's place, out of reach.
   const [busySignal, setBusySignal] = $signal(false);
   call(play, 'loading', busySignal);
@@ -574,7 +574,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   play.querySelector('.bl-button-label')?.replaceChildren(playShape);
 
   // the speaker and, under a mouse, its volume rail: one island
-  const mute = glyphButton(soundGlyph, 'bl-video-mute', 'plain');
+  const mute = glyphButton(soundGlyph, 'bl-video-mute');
   const level = volumeRail({
     step: 0.05,
     valueText: (v) => `${Math.round(v * 100)}%`,
@@ -633,10 +633,9 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   const captions = glyphButton(
     $r(() => (captionIndex() >= 0 ? RiClosedCaptioningFill : RiClosedCaptioningLine)),
     'bl-video-captions',
-    'plain',
   );
 
-  const settingsButton = glyphButton(RiSettings3Line, 'bl-video-settings', 'plain');
+  const settingsButton = glyphButton(RiSettings3Line, 'bl-video-settings');
   call(settingsButton, 'badge', badge);
   const autoRow = Item($r(() => words().autoplay));
   call(
@@ -701,8 +700,8 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   const settingsMenu = Menu(settingsButton, extras, Section(captionMenu, qualityMenu, rateMenu));
   settingsMenu.classList.add('bl-video-settings-menu');
 
-  const pip = glyphButton(pipGlyph, 'bl-video-pip', 'plain');
-  const full = glyphButton(fullGlyph, 'bl-video-full', 'plain');
+  const pip = glyphButton(pipGlyph, 'bl-video-pip');
+  const full = glyphButton(fullGlyph, 'bl-video-full');
   const tools = ButtonGroup(autoSwitch, captions, settingsMenu, pip, full);
   tools.classList.add('bl-video-tools');
   call(tools, 'size', 'floating');

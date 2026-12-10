@@ -6447,42 +6447,46 @@ a.bl-button[aria-disabled="true"] {
   height: 52px;
 }
 /*end*/
-/* `ButtonGroup`: buttons in one capsule of glass, each a segment with no body of its own, a hairline between them (60% of
-   the group's height). In a top toolbar the group is 44 high (the control's), else the control scale's `md`, 36. */
+/* `ButtonGroup`: Buttons side by side on one island of glass, a hairline between them (60% of the island's height). The group only arranges:
+   its Buttons are the Buttons they are alone (`docs/toolbar-contract.md` §7), each at the control size the group stands at (`--bl-group-h`,
+   the control scale's: `md` by default, the bar's control size in a top toolbar, as its glass buttons are), and the island is exactly that
+   high, with no room of its own around them: a group of one is the Button alone. */
 /*needs:bl-button-group*/
 .bl-button-group {
-  --bl-group-h: 36px;
+  --bl-group-h: var(--bl-control-md);
   display: inline-flex;
   flex: none;
   align-items: center;
   height: var(--bl-group-h);
   border-radius: 9999px;
 }
-.bl-top-toolbar .bl-button-group {
-  --bl-group-h: 44px;
-}
-.bl-group-xs {
-  --bl-group-h: 24px;
-}
-.bl-group-sm {
-  --bl-group-h: 32px;
-}
-.bl-group-lg {
-  --bl-group-h: 44px;
-}
-/* The floating chrome's size (a toolbar over content, a player's): 36 under a fine pointer, 44 under touch. */
+/* A top toolbar's controls are one height: a group in it stands at the floating size its glass buttons have (36 under a fine pointer,
+   44 under touch), never a size of its own. */
+.bl-top-toolbar .bl-button-group,
 .bl-group-floating {
   --bl-group-h: var(--bl-control-floating);
+}
+.bl-group-xs {
+  --bl-group-h: var(--bl-control-xs);
+}
+.bl-group-sm {
+  --bl-group-h: var(--bl-control-sm);
+}
+.bl-group-lg {
+  --bl-group-h: var(--bl-control-lg);
 }
 .bl-group-vertical {
   flex-direction: column;
   height: auto;
   width: var(--bl-group-h);
 }
-/* A segment's ink and body are the group's whatever the button's own style and tone: the palette's rule (`paint.ts`:
-   `.bl-button.bl-button-solid.bl-tone-accent`) would otherwise win, and a Button with no style of its own, solid, would draw its
-   white ink on the group's glass (Watch's Share and Save faded to nothing). Hence `:root` and the class twice, as the link tones. */
-:root .bl-button-group > .bl-button.bl-button {
+/* A Button in a group (a menu's button too) keeps everything that is its own (its width, its square or circle, its padding, its label, its
+   glyph, its states, a badge, a spinner) and takes from the group only what the group shares: the island is its body, so it draws none of
+   its own whatever its style and tone (the palette's rule, `.bl-button.bl-button-solid.bl-tone-accent`, would otherwise win: hence `:root`
+   and the class twice, as the link tones), and segments side by side share their edges, so none reaches past the island for a finger.
+   Its height is the group's control size, the one it would have alone where the group stands. */
+:root .bl-button-group > .bl-button.bl-button,
+:root .bl-button-group > .bl-menu-trigger > .bl-button.bl-button {
   --bl-fill: transparent;
   --bl-btn-bg: transparent;
   --bl-btn-bd: transparent;
@@ -6492,19 +6496,16 @@ a.bl-button[aria-disabled="true"] {
   --bl-btn-d: transparent;
   --bl-btn-dfg: color-mix(in srgb, var(--foreground) 38%, transparent);
   height: var(--bl-group-h);
+  min-width: 0;
+  min-height: 0;
   background: transparent;
   box-shadow: none;
 }
 .bl-button-group > .bl-button::before,
-.bl-button-group > .bl-button::after {
+.bl-button-group > .bl-button::after,
+.bl-button-group > .bl-menu-trigger > .bl-button::before,
+.bl-button-group > .bl-menu-trigger > .bl-button::after {
   display: none;
-}
-/* A labelled segment (not a circle, not a glyph alone) is its content and 12 on each side, as the original group's segment and the Kotlin runtime's
-   (`ChromeButton`) are: no label inset on top of it. */
-.bl-button-group
-  > .bl-button:has(> .bl-button-label > .bl-text):not(.bl-shape-circle, .bl-button-icon-only) {
-  padding-inline: 12px;
-  --bl-btn-label-pad: 0px;
 }
 .bl-button-group > * + * {
   position: relative;
@@ -6538,35 +6539,10 @@ a.bl-button[aria-disabled="true"] {
 .bl-group-separated {
   gap: 4px;
 }
-/* A glyph button in a group is a square of the group's height, so a group of one is a round island. */
-.bl-button-group
-  > :is(.bl-button, .bl-menu-trigger > .bl-button):is(.bl-shape-circle, .bl-button-icon-only) {
-  width: var(--bl-group-h);
-  min-width: var(--bl-group-h);
-  padding: 0;
-}
-/* A menu's button in a group is a segment like any other: the trigger's box is the segment, the button has no body of its own. */
+/* A menu's button in a group: the trigger's box is the segment. */
 .bl-button-group > .bl-menu-trigger {
   align-self: stretch;
   justify-content: center;
-}
-/* As a button segment's, over the palette's rule. */
-:root .bl-button-group > .bl-menu-trigger > .bl-button.bl-button {
-  --bl-fill: transparent;
-  --bl-btn-bg: transparent;
-  --bl-btn-bd: transparent;
-  --bl-btn-bw: 0px;
-  --bl-btn-sh: none;
-  --bl-btn-fg: var(--foreground);
-  --bl-btn-d: transparent;
-  --bl-btn-dfg: color-mix(in srgb, var(--foreground) 38%, transparent);
-  height: var(--bl-group-h);
-  background: transparent;
-  box-shadow: none;
-}
-.bl-button-group > .bl-menu-trigger > .bl-button::before,
-.bl-button-group > .bl-menu-trigger > .bl-button::after {
-  display: none;
 }
 /* A text in a group is a pill of words (a time, a count): 12 in from each side, the body's medium weight, figures of one width. */
 .bl-button-group > .bl-text {

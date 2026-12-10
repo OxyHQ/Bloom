@@ -116,12 +116,30 @@ A picture that is not a video (a thumbnail, a photo) does not count: the media i
 
 A toolbar's islands are glass buttons alone (a round island for a glyph, a capsule for words) and `ButtonGroup`s (one capsule, a hairline
 between segments). Every app's toolbars and Bloom's video player (`Video(…).controls(.automatic)`, a floating `BottomToolbar` over the
-picture) are built from the same pieces:
+picture) are built from the same pieces.
+
+**One size rule.** A `ButtonGroup` only arranges Buttons: it places them side by side, draws one island behind them and a hairline between
+them, and nothing else. A Button in it is the Button it is alone (one implementation: its width, its square or circle, its padding, its label,
+its glyph, its states), at the control size the group stands at, and the island is exactly that high, with no inset or padding of its own:
+
+- the control size is the place's: in a top toolbar the bar's floating size (36 under a fine pointer, 44 under touch), the one its glass
+  buttons have; in the video's floating toolbar the same (`.size(.floating)`); elsewhere the control scale's `md` (36), or the group's `.size`;
+- so a toolbar's islands, buttons alone and groups, are one outer height, and **a group of one is the button alone** (same size, same circle,
+  same glass). A group of one is not an error: a group whose other segments the context leaves out (Ask Alia's recent chats and new chat)
+  becomes one, and draws as the button would;
+- the group takes from a Button only what it shares: the body (one island for all, whatever the Button's style and tone) and the target's
+  edges (segments side by side share them, so none reaches past the island). Never a width, a padding, a label inset or a font.
+
+| Rule | DOM | Kotlin |
+| --- | --- | --- |
+| The control size where it stands | `--bl-group-h` (`.bl-button-group`: `var(--bl-control-md)`; a top toolbar's and `.bl-group-floating`: `var(--bl-control-floating)`) | `chromeControl` (`Chrome.kt`: 44 with `LocalTopToolbarControls`, else 36) |
+| A Button in a group | `:root .bl-button-group > .bl-button.bl-button` (and a menu's button): the body's variables, `height: var(--bl-group-h)`, no target past the island | the same `ChromeButton` as alone, no glass of its own in a group |
+| Held to it | `__tests__/button-group-segment.test.ts` (a rule for a Button in a group sets only the island's shares) | `tests/kotlin_toolbar_islands.rs`, golden `toolbar_island_of_one` |
 
 | Piece | DOM | Kotlin | SwiftUI |
 | --- | --- | --- | --- |
-| A group at the floating size (36 under a fine pointer, 44 under touch) | `ButtonGroup(…).size(.floating)` (`bl-group-floating`) | `ButtonGroup` (44 in floating chrome) | `ToolbarGroup` |
-| A glyph segment: a square of the group's height, so a group of one is a round island | `.bl-button-group > .bl-button.bl-shape-circle` | `ChromeButton` | a 44 square in `ToolbarGroup` |
+| A group at the floating size (36 under a fine pointer, 44 under touch) | `ButtonGroup(…).size(.floating)` (`bl-group-floating`), any group in a top toolbar | `ButtonGroup` (44 in floating chrome) | `ToolbarGroup` |
+| A glyph segment: the Button's own square or circle at the group's control size, so a group of one is a round island | `Button(Icon(…)).shape(.circle)` in the group (Button's own `aspect-ratio`) | `ChromeButton` | a 44 square in `ToolbarGroup` |
 | A menu's button as a segment (its trigger is the segment) | `.bl-button-group > .bl-menu-trigger` | `Menu(trigger = { ChromeButton(…) })` in the group | `Menu` in the group |
 | A pill of words (a time, a count) | a `Text` in a `ButtonGroup` (`.bl-button-group > .bl-text`: 12 in, 14/500, tabular figures) | `GroupText` | `ToolbarText` |
 | A switch as a segment, a glyph in its knob | `Toggle` in a `ButtonGroup` (36 by 20, knob 16), `.thumbIcon(glyph)` | `Toggle(…, thumbIcon = …)` in a group | the system switch |

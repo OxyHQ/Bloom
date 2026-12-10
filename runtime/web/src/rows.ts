@@ -33,15 +33,16 @@ export function IconCircle(glyph: Value<string>): BloomElement {
 
 // ---- ButtonGroup ------------------------------------------------------------------------------------
 
-/** The control scale's heights (`button/shared.ts`), in px, and `floating`: the floating chrome's (36 under a fine pointer, 44 under touch). */
+/** The control scale's sizes (`button/shared.ts`) and `floating`: the floating chrome's (36 under a fine pointer, 44 under touch). */
 const GROUP_SIZES = ['xs', 'sm', 'md', 'lg', 'floating'];
 
 /**
- * `ButtonGroup { … }`: Bloom's `Button.Group`, its buttons in one capsule of glass 36 high (44 in a top toolbar), each button a
- * segment of it with no body of its own, a hairline between them. `.axis(.vertical)` stacks them, `.dividers(false)` takes
- * the hairlines away, `.separated()` leaves a gap between flat segments, `.size` is the control scale's height (`floating`: the
- * floating chrome's, 36 or 44 under touch). A segment may be a button, a menu's button, a text (a pill of words: a time, a count)
- * or a switch (`nodes.css`).
+ * `ButtonGroup { … }`: Bloom's `Button.Group`, Buttons side by side on one island of glass, a hairline between them. It only arranges:
+ * each Button is the Button it is alone, at the control size the group stands at (`md`, the bar's control size in a top toolbar), and the
+ * island is exactly that high, so a group of one is the Button alone (`nodes.css`, `docs/toolbar-contract.md` §7). `.axis(.vertical)`
+ * stacks them, `.dividers(false)` takes the hairlines away, `.separated()` leaves a gap between them, `.size` is the control size its
+ * Buttons stand at (`floating`: the floating chrome's). Besides a Button, it may hold a menu's button, a text (a pill of words: a time, a
+ * count) or a switch.
  */
 export function ButtonGroup(...children: Child[]): BloomElement {
   const e: BloomElement = el('div', 'bl-button-group bl-surface bl-material bl-glass');

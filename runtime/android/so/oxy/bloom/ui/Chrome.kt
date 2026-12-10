@@ -908,6 +908,14 @@ internal val LocalBottomToolbarSearchControls = staticCompositionLocalOf { false
 internal val LocalButtonGroup = staticCompositionLocalOf { false }
 
 /**
+ * The control size where a toolbar button stands, the one height of a button alone and of a group's island (`docs/toolbar-contract.md` §7):
+ * the floating chrome's 44 in a top toolbar or a floating bottom toolbar, the control scale's `md` (36) elsewhere and in a search plate.
+ * [ChromeButton] is that high alone or grouped, and [ButtonGroup] is exactly that high around its buttons, with no room of its own.
+ */
+internal val chromeControl: Dp
+  @Composable get() = if (LocalTopToolbarControls.current && !LocalBottomToolbarSearchControls.current) ChromeMetrics.control else Space._36
+
+/**
  * Bloom's `TopToolbar`, its `floating` presentation: one row 6 below the screen's top (the status
  * bar's edge), the leading
  * controls from the start (12 in), the actions at the end (20 in), each an island of glass 44
@@ -1394,16 +1402,14 @@ fun BottomToolbar(
 }
 
 /**
- * `ButtonGroup { … }`: Bloom's `Button.Group`, its buttons in one capsule: in a floating top toolbar one
- * island of glass 44 high, each button a segment of it (its label at the body's medium weight, an
- * icon alone a 44 square), a hairline between them.
+ * `ButtonGroup { … }`: Bloom's `Button.Group`, buttons side by side on one island of glass, a hairline between them. It only arranges:
+ * each button is the [ChromeButton] it is alone, at the control size where the group stands ([chromeControl]), and the island is exactly
+ * that high, so a group of one is the button alone.
  */
 @Composable
 fun ButtonGroup(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-  val topToolbar = LocalTopToolbarControls.current
-  val h = if (topToolbar) ChromeMetrics.control else 36.dp
   Row(
-    modifier.height(h).bloomGlass(GlassValue.regular),
+    modifier.height(chromeControl).bloomGlass(GlassValue.regular),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     CompositionLocalProvider(LocalButtonGroup provides true) {
@@ -1446,13 +1452,12 @@ private fun GroupSegments(content: @Composable () -> Unit) {
 }
 
 /**
- * A button in a top toolbar or a group: its segment's look, no body of its own in a group (the island's
- * glass is its body), its own island of glass alone. A glyph alone is a 44 square; with a label,
- * 12 in from each side.
+ * A button in a top toolbar or a group: the same button alone or grouped, its own island of glass alone and no body of its own in a group
+ * (the island's glass is its body). It is [chromeControl] high: a glyph alone is a square of that side; with a label, 12 in from each side.
  */
 @Composable
 internal fun ChromeButton(content: @Composable () -> Unit, onPress: (() -> Unit)?, modifier: Modifier = Modifier, pressed: Boolean? = null, decoration: (@Composable () -> Unit)? = null, badge: String? = null) {
-  val m = ChromeMetrics
+  val control = chromeControl
   val grouped = LocalButtonGroup.current
   // Pressed (`.pressed(on)`): the segment's selected paint, the muted fill under the group's glass
   // (Profile's poke, pixel-checked against React Native on the 8a).
@@ -1480,7 +1485,7 @@ internal fun ChromeButton(content: @Composable () -> Unit, onPress: (() -> Unit)
     modifier = if (onPress == null) body else body.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onPress),
   ) { measurables, constraints ->
     val inner = measurables.last().measure(constraints.copy(minWidth = 0, minHeight = 0))
-    val side = m.control.roundToPx()
+    val side = control.roundToPx()
     val pad = 12.dp.roundToPx()
     // A glyph alone (no wider than a glyph and its room) sits in a square.
     val width = if (inner.width <= 24.dp.roundToPx()) side else inner.width + pad * 2
