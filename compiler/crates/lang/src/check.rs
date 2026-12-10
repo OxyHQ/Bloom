@@ -12411,14 +12411,19 @@ impl<'o> Checker<'o> {
             }
             // A `JSONValue` (TS's `unknown`) has no members of its own: only the standard library's reads (`string`, `number`,
             // `int`, `bool`, `array`, `object`), which `extension_property` took above. Any other name reads nothing on the web
-            // (TS's `unknown` has no properties) and is no member of the native backends' value either.
-            (Ty::Foreign(text), _) if is_json(text) && !self.in_standard_library() => {
-                const READS: [&str; 6] = ["string", "number", "int", "bool", "array", "object"];
+            // (TS's `unknown` has no properties) and is no member of the native backends' value either. A read reaches here only
+            // where its extension is not in scope (a file checked outside a package, as `bloom migrate` checks a draft): it is
+            // the TS value's field, as before.
+            (Ty::Foreign(text), _)
+                if is_json(text)
+                    && !self.in_standard_library()
+                    && !JSON_READS.contains(&name.name.as_str()) =>
+            {
                 let near = match name.name.as_str() {
                     "double" | "float" | "num" => Some("number"),
                     "boolean" => Some("bool"),
                     "str" | "text" => Some("string"),
-                    other => closest(other, READS.iter().copied()),
+                    other => closest(other, JSON_READS.iter().copied()),
                 };
                 self.report(
                     Diagnostic::error("B0205", name.span, format!("`JSONValue` has no member `{}`", name.name))
@@ -13399,6 +13404,9 @@ fn view_alias<'f>(file: &'f File, value: &Expr) -> Option<&'f ViewDecl> {
         _ => None,
     })
 }
+
+/// The standard library's lenient reads of a `JSONValue` (`JSON.bloom`'s extension).
+const JSON_READS: [&str; 6] = ["string", "number", "int", "bool", "array", "object"];
 
 /// A `JSONValue` (`Foreign<"unknown">`, TS's `unknown`).
 fn is_json(text: &str) -> bool {
