@@ -30,6 +30,7 @@ import android.graphics.SweepGradient
 import android.os.Build
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,6 +39,9 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -98,6 +102,9 @@ private val UnitCap = 44.dp
  * 60 a second, at half the cost of the shader (measured on an emulator: `scripts/alia-light-device.mjs`).
  */
 private const val Fps = 30
+
+/** How long the light moves once it wakes (it appears, or the person touches or hovers it): one lap, the DOM's `GLASS_AWAKE_MS`. */
+private const val AwakeMillis = OrbitMillis
 
 /** The reach of the light past the edge, in units: the last distance of the falloff, with the room for its anti-aliasing. */
 private const val Reach = 0.58f
@@ -241,8 +248,10 @@ internal fun edgePoint(turn: Float, width: Float, height: Float, radius: Float, 
 
 /**
  * `.aliaLight(corner)`: Alia's light round the view, which must have the outline of [corner] (`Corner.full`, the
- * default, is a pill: half the view's height). It travels while [paused] is false and the system's animations are on;
- * otherwise it rests. It is drawn over the view, round and into its edge, and takes no touch.
+ * default, is a pill: half the view's height). It travels for one lap ([AwakeMillis]) when it appears and when the person comes
+ * to it (a touch, a hover), then keeps its place and draws no frame, as on the DOM (`glass-motion.ts`); while [paused] is true
+ * or the system's animations are off it rests. It is drawn over the view, round and into its edge, and takes no touch (it
+ * watches the pointer without consuming it).
  */
 fun Modifier.bloomAliaLight(corner: Dp? = Corner.full, paused: Boolean = false): Modifier {
   // `.aliaLight(on ? .full : none)`: a corner written as `none` draws no light, as on the DOM.
@@ -256,17 +265,28 @@ fun Modifier.bloomAliaLight(corner: Dp? = Corner.full, paused: Boolean = false):
     val rim = remember(dark) { AliaRim(dark) }
     // The milliseconds into the orbit. A light that stops keeps its place and goes on from it.
     var elapsed by remember { mutableLongStateOf(RestMillis) }
+    // Each wake (the first composition is its appearance, then a touch or a hover) moves it for one lap from where it is.
+    var wakes by remember { mutableIntStateOf(1) }
     if (travelling) {
-      LaunchedEffect(Unit) {
+      LaunchedEffect(wakes) {
         val from = elapsed
         val begun = System.nanoTime()
         while (true) {
-          elapsed = from + (System.nanoTime() - begun) / 1_000_000L
+          val passed = (System.nanoTime() - begun) / 1_000_000L
+          elapsed = from + passed
+          if (passed >= AwakeMillis) break
           delay(1000L / Fps)
         }
       }
     }
-    Modifier.drawWithContent {
+    Modifier.pointerInput(Unit) {
+      awaitPointerEventScope {
+        while (true) {
+          val event = awaitPointerEvent(PointerEventPass.Initial)
+          if (event.type == PointerEventType.Press || event.type == PointerEventType.Enter) wakes++
+        }
+      }
+    }.drawWithContent {
       drawContent()
       val radius = min(corner.toPx(), min(size.width, size.height) / 2f)
       val unit = min(size.height, UnitCap.toPx())

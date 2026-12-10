@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 import { $r, $signal, m$aliaLight, m$corner, mount, ZStack } from '../index';
+import { GLASS_AWAKE_MS } from '../glass-motion';
 import {
   edgePoint,
   orbitKeyframes,
@@ -194,6 +195,9 @@ describe('`.aliaLight()` on the DOM', () => {
     const { node } = lit(() => m$aliaLight(ZStack()));
     expect(runs).toHaveLength(1);
     expect(runs[0]!.currentTime).toBe(SPECTRUM_REST_FRAME * 50);
+    // It waits at its frame until it comes into view, then travels.
+    expect(runs[0]!.paused).toBe(true);
+    observers.view[0]!(true);
     expect(runs[0]!.paused).toBe(false);
     stubLayout(260, 40);
     observers.resize.forEach((cb) => cb());
@@ -213,6 +217,7 @@ describe('`.aliaLight()` on the DOM', () => {
         $r(() => paused()),
       ),
     );
+    observers.view[0]!(true);
     expect(runs[0]!.paused).toBe(false);
     setPaused(true);
     await Promise.resolve();
@@ -247,8 +252,33 @@ describe('`.aliaLight()` on the DOM', () => {
     expect(rotor.style.transform).toBe(rest);
   });
 
+  it('moves for one lap as it comes into view and when the person comes to it, then keeps its place', () => {
+    jest.useFakeTimers();
+    try {
+      const { node } = lit(() => m$aliaLight(ZStack()));
+      observers.view[0]!(true);
+      expect(runs[0]!.paused).toBe(false);
+      jest.advanceTimersByTime(GLASS_AWAKE_MS);
+      // At rest: paused where it was (the look it had while moving), no frame drawn for it.
+      expect(runs[0]!.paused).toBe(true);
+      expect(runs[0]!.cancelled).toBe(false);
+      node.dispatchEvent(new Event('pointerenter'));
+      expect(runs[0]!.paused).toBe(false);
+      jest.advanceTimersByTime(GLASS_AWAKE_MS - 1);
+      node.dispatchEvent(new Event('pointerdown'));
+      jest.advanceTimersByTime(GLASS_AWAKE_MS - 1);
+      expect(runs[0]!.paused).toBe(false);
+      jest.advanceTimersByTime(1);
+      expect(runs[0]!.paused).toBe(true);
+      expect(runs).toHaveLength(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('keeps still while the view is out of the viewport', () => {
     lit(() => m$aliaLight(ZStack()));
+    observers.view[0]!(true);
     observers.view[0]!(false);
     expect(runs[0]!.paused).toBe(true);
     observers.view[0]!(true);

@@ -15,10 +15,14 @@
 // reach (`overflow: clip` with an `overflow-clip-margin`, which a browser without it ignores: the light shows inside the
 // edge only). A view lit first and clipped after (`.aliaLight(.xl).corner(.xl)`) clips the light too, as it reads.
 //
-// It rests (at the frame the web rests at) when the person asks for reduced motion, when `paused` says so, and while
-// the view is out of the viewport; the browser stops a page that is not visible by itself.
+// It moves only when there is a reason to: as it comes into view and when the person comes to it (a pointer over it, a press,
+// the focus), for one lap (`GLASS_AWAKE_MS`, the rule it shares with the glass's sweep, `glass-motion.ts`), then it keeps its
+// place, the look it had while moving, and no frame is drawn for it. It rests at its frame when the person asks for reduced
+// motion, keeps its place when `paused` says so and while the view is out of the viewport; the browser stops a page that is
+// not visible by itself.
 
 import { bind } from './core';
+import { wakeOnInteraction } from './glass-motion';
 import { onCleanup, type Value } from './reactive';
 import * as tokens from './tokens.generated';
 
@@ -508,6 +512,8 @@ export function mountAliaLight(
   const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   let reduced = Boolean(motion?.matches);
   let visible = true;
+  // Awake: it appeared or the person came to it in the last lap (`wakeOnInteraction`).
+  let awake = false;
   let outline: Outline | undefined;
   let running: Animation | undefined;
 
@@ -536,7 +542,7 @@ export function mountAliaLight(
       // It starts at the resting frame, where the native light starts.
       running.currentTime = SPECTRUM_REST_FRAME * SPECTRUM_FRAME_MS;
     }
-    if (stopped || !visible) running.pause();
+    if (stopped || !visible || !awake) running.pause();
     else running.play();
   };
   const place = () => {
@@ -573,20 +579,35 @@ export function mountAliaLight(
   });
   const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : undefined;
   resize?.observe(host);
+  const wake = () => {
+    awake = true;
+    settle();
+  };
+  const sleep = () => {
+    awake = false;
+    settle();
+  };
+  // Coming into view wakes it as a pointer does: the same lap, then rest.
+  const { wake: appear, stop: unwake } = wakeOnInteraction(host, wake, sleep);
   const view =
     typeof IntersectionObserver === 'function'
       ? new IntersectionObserver(([entry]) => {
+          const was = visible;
           visible = entry?.isIntersecting ?? true;
-          settle();
+          if (visible && !was) appear();
+          else settle();
         })
       : undefined;
+  visible = !view;
   view?.observe(host);
+  if (!view) appear();
   const follow = () => {
     reduced = Boolean(motion?.matches);
     settle();
   };
   motion?.addEventListener?.('change', follow);
   onCleanup(() => {
+    unwake();
     resize?.disconnect();
     view?.disconnect();
     motion?.removeEventListener?.('change', follow);
