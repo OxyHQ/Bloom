@@ -805,6 +805,10 @@ const OKHTTP: &str = "4.12.0";
 /// CameraX and the EXIF reader its photos are turned upright by (`CameraExterns.kt`): in an app that compiles `Camera` only.
 const CAMERAX: &str = "1.4.2";
 const EXIFINTERFACE: &str = "1.3.7";
+/// LiveKit's Android SDK, which `LiveAudioRoom` joins its rooms through (`LiveAudioExterns.kt`): in an app that compiles `LiveAudio` only.
+/// Its audio routing (`com.github.davidliu:audioswitch`) is published on JitPack only, so that app's build also reads JitPack, for that
+/// group alone.
+const LIVEKIT: &str = "2.31.0";
 
 /// The Kotlin runtime's sources, as files under a source root (`so/oxy/bloom/ui/Views.kt`).
 /// Bloom's colour engine, written once in Bloom (`runtime/theme-engine`) and emitted by this
@@ -1177,10 +1181,17 @@ val bloomSplitApks = providers.gradleProperty("bloomAbiSplits").orNull == "true"
             "  implementation(\"androidx.exifinterface:exifinterface:{EXIFINTERFACE}\")\n"
         ));
     }
+    let mut std_repositories = String::new();
+    if compiles_std(program, "LiveAudio") {
+        std_dependencies.push_str(&format!("  implementation(\"io.livekit:livekit-android:{LIVEKIT}\")\n"));
+        std_repositories.push_str(
+            "    maven(\"https://jitpack.io\") {\n      content { includeGroup(\"com.github.davidliu\") }\n    }\n",
+        );
+    }
     write(
         &dir.join("settings.gradle.kts"),
         &format!(
-            "{header}pluginManagement {{\n  repositories {{\n    google()\n    mavenCentral()\n    gradlePluginPortal()\n  }}\n}}\n\ndependencyResolutionManagement {{\n  repositories {{\n    google()\n    mavenCentral()\n  }}\n}}\n\nrootProject.name = \"{}Compose\"\ninclude(\":app\")\n",
+            "{header}pluginManagement {{\n  repositories {{\n    google()\n    mavenCentral()\n    gradlePluginPortal()\n  }}\n}}\n\ndependencyResolutionManagement {{\n  repositories {{\n    google()\n    mavenCentral()\n{std_repositories}  }}\n}}\n\nrootProject.name = \"{}Compose\"\ninclude(\":app\")\n",
             program.name
         ),
     )?;
@@ -1300,10 +1311,15 @@ dependencies {{
     if camera {
         base.push("android.permission.CAMERA");
     }
-    // An app that records the microphone declares it, and that a device without one still installs it.
-    let microphone = compiles_std(program, "Audio");
+    // An app that records the microphone, or speaks in a live audio room, declares it, and that a device without one still installs it.
+    let live_audio = compiles_std(program, "LiveAudio");
+    let microphone = compiles_std(program, "Audio") || live_audio;
     if microphone {
         base.push("android.permission.RECORD_AUDIO");
+    }
+    // A live room routes its audio (speaker, earpiece, headset): WebRTC's audio device sets the audio mode.
+    if live_audio {
+        base.push("android.permission.MODIFY_AUDIO_SETTINGS");
     }
     // An app that reads the device's location declares both of its permissions: the precise one is asked with the
     // approximate one, and a person may grant either.
@@ -1322,6 +1338,25 @@ dependencies {{
             "  <uses-feature android:name=\"android.hardware.microphone\" android:required=\"false\" />\n",
         );
     }
+    // LiveKit's SDK merges in what a room with video and screen sharing needs: an audio room asks for none of it (no camera, unless the
+    // app's own `Camera` does; no screen capture, its permission or its service).
+    let mut removed = String::new();
+    if live_audio {
+        if !camera {
+            removed.push_str(
+                "  <uses-permission android:name=\"android.permission.CAMERA\" tools:node=\"remove\" />\n",
+            );
+        }
+        removed.push_str(
+            "  <uses-permission android:name=\"android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION\" tools:node=\"remove\" />\n",
+        );
+    }
+    uses.push_str(&removed);
+    let removed_services = if live_audio {
+        "    <!-- LiveKit's screen sharing, which an audio room never starts. -->\n    <service android:name=\"io.livekit.android.room.track.screencapture.ScreenCaptureService\" tools:node=\"remove\" />\n"
+    } else {
+        ""
+    };
     // The app's baseline profile: Bloom's runtime and the app's own code (`bloom/<app>/`, the theme engine, the activity) are
     // hot, so ART compiles them ahead of time when the app is installed (`profileinstaller`, a store's install, `bloom run`'s
     // `cmd package compile`) instead of interpreting a screen's composables and JIT-compiling them while it scrolls. The
@@ -1335,9 +1370,18 @@ dependencies {{
     )?;
     // R8 renames and merges classes: an error's class name is what `JSError` reads as its name (`error.name`), so every throwable
     // keeps its own, and a route's class is its case (`sameCase`), so no two cases become one.
+    // A live audio room's WebRTC (LiveKit's prefixed build) loads `livekit.org.jni_zero.JniInit` by name from `JNI_OnLoad`, and neither its AAR nor
+    // LiveKit's keeps it: stripped, the release app aborts as it starts (Mention's Expo app kept it the same way).
+    let live_audio_rules = if compiles_std(program, "LiveAudio") {
+        "# A live audio room's WebRTC loads its JNI glue by name (LiveAudioExterns.kt): R8 keeps it.\n-keep class livekit.org.jni_zero.** { *; }\n"
+    } else {
+        ""
+    };
     write(
         &dir.join("app/proguard-rules.pro"),
-        "# Generated by bloom-native (target kotlin-compose). Do not edit.\n# An error's class name is its `JSError` name.\n-keepnames class * extends java.lang.Throwable\n# Two routes are the same case by their class (`sameCase`): R8 never merges two cases into one class.\n-keep,allowshrinking,allowobfuscation class * implements so.oxy.bloom.ui.Routable\n",
+        &format!(
+            "# Generated by bloom-native (target kotlin-compose). Do not edit.\n# An error's class name is its `JSError` name.\n-keepnames class * extends java.lang.Throwable\n# Two routes are the same case by their class (`sameCase`): R8 never merges two cases into one class.\n-keep,allowshrinking,allowobfuscation class * implements so.oxy.bloom.ui.Routable\n{live_audio_rules}"
+        ),
     )?;
     // A development build to try is profileable from the shell (Perfetto's app sections, simpleperf), though not debuggable: how
     // it scrolls can be measured as it runs. `bloom dev android` writes its own (debuggable, so profileable already).
@@ -1370,7 +1414,7 @@ dependencies {{
         &format!(
             r#"<?xml version="1.0" encoding="utf-8"?>
 <!-- Generated by bloom-native (target kotlin-compose). Do not edit. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
 {declared}{uses}{queries}  <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="false" android:supportsRtl="true" android:theme="@style/AppTheme" android:enableOnBackInvokedCallback="true">
     <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode|smallestScreenSize" android:windowSoftInputMode="adjustResize">
       <intent-filter>
@@ -1380,7 +1424,7 @@ dependencies {{
 {links}    </activity>
     <!-- BloomPlatform.context, set as the app starts (so/oxy/bloom/std/Platform.kt). -->
     <provider android:name="so.oxy.bloom.std.BloomPlatformInit" android:authorities="${{applicationId}}.bloom-platform" android:exported="false" />
-{files}  </application>
+{files}{removed_services}  </application>
 </manifest>
 "#
         ),

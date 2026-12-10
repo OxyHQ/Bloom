@@ -22,8 +22,9 @@
 // (the web) as `WebSocket`'s do. A room that ends is over: joining again is the program's decision (a new `join`, with a new token).
 // `cancellation: Task.signal` leaves it when the `.task` that joined it leaves.
 //
-// The web joins through livekit-client, loaded only when a room is joined. Android has no LiveKit client linked yet (its SDK,
-// `io.livekit:livekit-android`, is not among the build's dependencies): a room there reports `onError` and `.disconnected`.
+// The web joins through livekit-client, loaded only when a room is joined. Android joins through LiveKit's Android SDK
+// (`io.livekit:livekit-android`), which an app's build declares only when it compiles this module, with the microphone's permission
+// (and none of the SDK's camera or screen capture).
 
 extern module "./live-audio-room" {
   private func liveAudioOpen(

@@ -7,6 +7,8 @@ use std::path::PathBuf;
 struct Project {
     manifest: String,
     gradle: String,
+    settings: String,
+    proguard: String,
     activity: String,
     files: Vec<String>,
     /// What the program and the standard library's Bloom emit as Kotlin, all in one text.
@@ -40,6 +42,8 @@ fn project(tag: &str, view: &str, std: &[&str]) -> Project {
     let project = Project {
         manifest: read("app/src/main/AndroidManifest.xml"),
         gradle: read("app/build.gradle.kts"),
+        settings: read("settings.gradle.kts"),
+        proguard: read("app/proguard-rules.pro"),
         activity,
         files,
         std,
@@ -157,11 +161,43 @@ fn an_app_that_joins_a_live_audio_room_links_its_externs_and_permissions_only_th
         assert!(p.files.iter().any(|f| f.ends_with(file)), "{file} in {:?}", p.files);
     }
     assert!(p.activity.contains("so.oxy.bloom.std.BloomResults.register(this)"), "{}", p.activity);
-    // No LiveKit client is linked on Android yet, and the room asks for nothing it does not use.
-    assert!(!p.gradle.contains("livekit") && !p.gradle.contains("okhttp"), "{}", p.gradle);
+    // LiveKit's Android SDK is linked, its audio routing read from JitPack for that group alone, and nothing the room does not use.
+    assert!(p.gradle.contains("implementation(\"io.livekit:livekit-android:"), "{}", p.gradle);
+    assert!(!p.gradle.contains("androidx.camera"), "{}", p.gradle);
+    assert!(
+        p.settings.contains("maven(\"https://jitpack.io\")")
+            && p.settings.contains("includeGroup(\"com.github.davidliu\")"),
+        "{}",
+        p.settings
+    );
+    // The microphone is declared (a listener never opens it); the SDK's camera and screen capture are taken out.
+    for line in [
+        "android.permission.RECORD_AUDIO\"",
+        "android.permission.MODIFY_AUDIO_SETTINGS\"",
+        "android.permission.CAMERA\" tools:node=\"remove\"",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION\" tools:node=\"remove\"",
+        "io.livekit.android.room.track.screencapture.ScreenCaptureService\" tools:node=\"remove\"",
+        "android.hardware.microphone\" android:required=\"false\"",
+    ] {
+        assert!(p.manifest.contains(line), "{line} in {}", p.manifest);
+    }
+    // R8 keeps the JNI glue WebRTC loads by name, or the release app aborts as it starts.
+    assert!(p.proguard.contains("-keep class livekit.org.jni_zero.** { *; }"), "{}", p.proguard);
     assert!(p.std.contains("liveAudioOpen("), "{}", p.std);
     let plain = project("no-live-audio", PLAIN, &[]);
     assert!(!plain.files.iter().any(|f| f.contains("LiveAudio")), "{:?}", plain.files);
+    assert!(
+        !plain.gradle.contains("livekit")
+            && !plain.settings.contains("jitpack")
+            && !plain.proguard.contains("livekit"),
+        "{}",
+        plain.settings
+    );
+    assert!(
+        !plain.manifest.contains("RECORD_AUDIO") && !plain.manifest.contains("tools:node"),
+        "{}",
+        plain.manifest
+    );
 }
 
 #[test]
