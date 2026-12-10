@@ -1,0 +1,42 @@
+import Deck
+
+/// Counts what the Deck hands its sync.
+final class SaveCount {
+  var count: Int = 0
+}
+
+func twoPanels(_ key: String) -> DeckState {
+  DeckState(key: key, defaults: [DeckPanelState(id: "a", source: "/a"), DeckPanelState(id: "b", source: "/b")])
+}
+
+func counting(_ deck: DeckState) -> SaveCount {
+  let saves = SaveCount()
+  deck.onSave = { _ in saves.count = saves.count + 1 }
+  return saves
+}
+
+test("drawing the Deck writes nothing: a mutator that leaves it as it was saves and sends nothing") {
+  let deck = twoPanels("test.deck.unchanged")
+  let saves = counting(deck)
+  // A panel's scroller and navigator report what they were drawn with: the Deck is as it was.
+  deck.setScroll("a#0", deck.findPart("a#0")?.scroll ?? [:])
+  #expect(saves.count == 0)
+  deck.setOption("a", "live", true)
+  #expect(saves.count == 1)
+  deck.setOption("a", "live", true)
+  deck.resize("a", to: deck.find("a")?.width ?? 390.0)
+  #expect(saves.count == 1)
+}
+
+test("a snapshot applied from the account is not sent back, and the same value after it is no change") {
+  let deck = twoPanels("test.deck.applied")
+  let saves = counting(deck)
+  var received = deck.snapshot()
+  received.active = "b"
+  deck.apply(received)
+  #expect(saves.count == 0)
+  deck.activate("b")
+  #expect(saves.count == 0)
+  deck.activate("a")
+  #expect(saves.count == 1)
+}
