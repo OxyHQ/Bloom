@@ -1285,6 +1285,11 @@ fn content_type(path: &str) -> &'static str {
         "gif" => "image/gif",
         "json" => "application/json",
         "html" => "text/html; charset=utf-8",
+        // A script of `public/` (an app's own `sw.js`, a page it frames): served with `nosniff`, the browser runs it only
+        // under a JavaScript type.
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "txt" => "text/plain; charset=utf-8",
+        "xml" => "application/xml",
         _ => "application/octet-stream",
     }
 }
@@ -1562,6 +1567,16 @@ pub fn serve(package: &Package, options: DevOptions) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A script of `public/` runs: the server sends `nosniff`, so a script under `application/octet-stream` is refused.
+    #[test]
+    fn a_public_script_is_served_as_javascript() {
+        assert_eq!(content_type("/card-fields/fields.js"), "text/javascript; charset=utf-8");
+        assert_eq!(content_type("/sw.mjs"), "text/javascript; charset=utf-8");
+        assert_eq!(content_type("/robots.txt"), "text/plain; charset=utf-8");
+        assert_eq!(content_type("/sitemap.xml"), "application/xml");
+        assert_eq!(content_type("/blob.bin"), "application/octet-stream");
+    }
 
     fn env(name: &str, files: &[(&str, &str)]) -> (Env, PathBuf) {
         let base = std::env::temp_dir().join(format!("bloom-devweb-{name}-{}", std::process::id()));
