@@ -13,8 +13,8 @@ panels frost (`.bl-glass` in `nodes.css`, the theme's `--glass-*` tokens).
 
 | | Web (DOM) | Android (Kotlin) | iOS (SwiftUI) |
 | --- | --- | --- | --- |
-| The material | Liquid Glass UI's WebGL2 glass (their engine and shader, their button's numbers) over a picture of the page their snapshot paints, in a canvas inside the island (`.bl-glass-canvas`); the CSS frost and Kyant's rim until its first frame | `Modifier.glass(value, corner, refraction, island, over)` (`Material.kt`): Kyant's AGSL verbatim (`GlassShaders.kt`: his SDF, `circleMap`, refraction, dispersion and highlight) over the screen's recorded backdrop, the same numbers | `MaterialPaint` (`Material.swift`): `.glassEffect(.regular…)`, the system's Liquid Glass on iOS 26+, an opaque theme colour before |
-| A group | one island: the group is the glass, its Buttons draw none | `ButtonGroup` draws `glass` once, `ChromeButton` none in a group | `ToolbarGroup`: one `glassEffect` capsule |
+| The material | Liquid Glass UI's WebGL2 glass (their engine and shader, their button's numbers) over a picture of the page their snapshot paints, in a canvas inside the island (`.bl-glass-canvas`); the CSS frost and Kyant's rim until its first frame | `Modifier.bloomGlass` (`Material.kt`): the Lens, a RuntimeShader over the screen's recorded backdrop (vibrancy, blur, lens), as it was before 2026-12-10's rewrite (restored, ADR 0014) | `MaterialPaint` (`Material.swift`): `.glassEffect(.regular…)`, the system's Liquid Glass on iOS 26+, an opaque theme colour before |
+| A group | one island: the group is the glass, its Buttons draw none | `ButtonGroup` draws `bloomGlass` once, `ChromeButton` none in a group | `ToolbarGroup`: one `glassEffect` capsule |
 | Panels (menu, sheet, dialog) | frost (`--glass-filter`) under the surface's fill, Kyant's rim (a nine-slice of added light) | the menu's material (`GlassRenderer`) | the system's |
 | Fallbacks | a modest device: frost and rim; no WebGL2, less transparency, more contrast, forced colours: the opaque body (`--glass-solid`) and a hairline | below API 33 or a software canvas: the semantic body | reduced transparency or more contrast: `.identity` glass over the solid fill |
 | Shadow | none | none | none of Bloom's |
@@ -24,8 +24,8 @@ panels frost (`.bl-glass` in `nodes.css`, the theme's `--glass-*` tokens).
 ### Kyant's Backdrop and AndroidLiquidGlass
 
 `github.com/Kyant0/AndroidLiquidGlass` (Apache-2.0, © 2025 Kyant): the `backdrop` module is the library the gitbook
-(kyant.gitbook.io/backdrop) documents, `app/` its catalog. Android's `GlassShaders.kt` carries his AGSL (`internal/Shaders.kt`) verbatim
-under his licence header (ADR 0014 lists what is his and what Bloom changed); the web's lens and rim port its formulas. `NOTICE` credits it.
+(kyant.gitbook.io/backdrop) documents, `app/` its catalog. The web's panel rim ports his highlight; `NOTICE` credits it.
+Android's Lens follows his model (below) with its own shader: his AGSL, ported verbatim on 2026-12-10, was taken out again the same day (ADR 0014).
 
 - **The backdrop.** `rememberLayerBackdrop()` + `Modifier.layerBackdrop(backdrop)` record the content once into a `GraphicsLayer` (a display
   list, with the background drawn first so no pixel is transparent); every glass's `Modifier.drawBackdrop(backdrop, shape, effects, …)` draws
@@ -99,7 +99,7 @@ On the web, the glass that bends is Liquid Glass UI's, copied from its source, n
 | Panels | menus, sheets, dialogs frost (`--glass-filter`) under Kyant's rim: their content comes first | Kyant (rim) |
 | iOS | the system's glass | Kotlin's page and sample |
 
-On Android the glass is still Kyant's lens in AGSL (`GlassShaders.kt`), with the numbers of the earlier web lens (another piece of work).
+On Android the glass is the Lens as it was before 2026-12-10's rewrite (`Modifier.bloomGlass`, restored at the owner's call, ADR 0014).
 
 ## Side by side
 

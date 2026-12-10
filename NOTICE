@@ -41,12 +41,8 @@ derived source file names its origin in its header.
                                                      social-brands.ts,
                                                      runtime/android/so/oxy/
                                                      bloom/ui/SocialBrands.kt
-  Kyant Backdrop                Apache-2.0           runtime/android/so/oxy/
-  (AndroidLiquidGlass)                               bloom/glassmenu/render/
-                                                     GlassShaders.kt (the lens,
-                                                     its dispersion and rim),
-                                                     runtime/web/src/glass.ts
-                                                     (the panels' rim light,
+  Kyant Backdrop                Apache-2.0           runtime/web/src/glass.ts
+  (AndroidLiquidGlass)                               (the panels' rim light,
                                                      a canvas picture)
   Liquid Glass UI               MIT                  runtime/web/src/sweep.ts
   (incl. its port of glimm)                          (the page sweep: its band
@@ -82,10 +78,9 @@ Unless required by applicable law or agreed to in writing, software
 distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
 WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
 License for the specific language governing permissions and limitations under
-the License. Bloom's GlassShaders.kt carries its rounded-rect SDF and its
-refraction, dispersion and highlight shaders verbatim
-(https://github.com/Kyant0/AndroidLiquidGlass, internal/Shaders.kt), under
-its licence header, as functions of one program over Bloom's own field.
+the License. Bloom's glass.ts ports its highlight shader
+(https://github.com/Kyant0/AndroidLiquidGlass, internal/Shaders.kt) to a
+canvas picture: the panels' rim light, lit at 45 degrees.
 
 ----------------------------------------------------------------------------
  Liquid Glass UI: MIT License

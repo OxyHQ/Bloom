@@ -471,7 +471,7 @@ fun TextEditor(
   // A floating label's editor is the text field's shell (its fill, resting outline and focus ring) with the field's 14 on 16.8.
   val fieldShape = RoundedCornerShape(FIELD_RADIUS)
   val shell = if (!floats) Modifier else Modifier
-    .flatMaterial(fieldShape, if (isInvalid) palette.backgroundInvalid else palette.background)
+    .bloomMaterial(fieldShape, if (isInvalid) palette.backgroundInvalid else palette.background)
     .then(if (isInvalid) Modifier else Modifier.border(1.dp, palette.restBorder, fieldShape))
     .border(2.dp, if (!isInvalid && enabled && hasFocus) palette.ringFocus else Colors.transparent, fieldShape)
   // A background of its own (`.background(…)`, `useDefaultBackground = false`) draws no field chrome, and outside a composer's pill

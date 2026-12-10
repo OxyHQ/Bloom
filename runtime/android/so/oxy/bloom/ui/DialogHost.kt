@@ -110,7 +110,7 @@ private fun DialogCard(request: DialogRequest, onAlternate: () -> Unit, onAnswer
           .padding(horizontal = CARD_GUTTER)
           .widthIn(max = CARD_MAX_WIDTH)
           .fillMaxWidth()
-          .flatMaterial(shape, BloomTheme.palette.surface)
+          .bloomMaterial(shape, BloomTheme.palette.surface)
           .clip(shape)
           .semantics { paneTitle = request.title }
           .padding(CARD_PADDING),

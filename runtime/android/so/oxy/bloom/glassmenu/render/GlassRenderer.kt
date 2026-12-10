@@ -31,10 +31,12 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
   private val materialPaint = Paint().apply { shader = material }
   private var solidColor: Int? = null
   private var solidInput: Shader? = null
+  private val shadow = RuntimeShader(GlassShadowShader)
+  private val shadowPaint = Paint().apply { shader = shadow }
   private val shadowRect = RectF()
   private val foregroundRect = Rect()
-  // Where the last glass may have drawn (its rect with a guard: the material and the portal draw nothing outside the shape),
-  // and where its foreground was drawn, in window px.
+  // Where the last glass drew anything (its shadow's rect: the glass and its rim lie inside it, the material and the
+  // portal draw nothing outside the shape), and where its foreground was drawn, in window px.
   val shadowBounds: RectF get() = shadowRect
   val foregroundBounds: Rect get() = foregroundRect
   private val warmPaint = Paint().apply { color = Color.WHITE }
@@ -86,7 +88,10 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     texture.preallocate()
     texture.bindPrepared(material)
     texture.bindPrepared(portal)
+    texture.bindPrepared(shadow)
     material.setFloatUniform("surfaceOpacity", 0f)
+    shadow.setFloatUniform("surfaceOpacity", 0f)
+    canvas.drawRect(0f, 0f, WarmSize.toFloat(), WarmSize.toFloat(), shadowPaint)
     val clamp = RenderEffect.createBlurEffect(WarmSample, WarmSample, Shader.TileMode.CLAMP)
     val decal = RenderEffect.createBlurEffect(WarmSample, WarmSample, Shader.TileMode.DECAL)
     warm(canvas, RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(material, "content"), clamp))
@@ -118,6 +123,7 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     texture.update(if (active) field else null)
     bindField(material, state)
     bindField(portal, state)
+    bindField(shadow, state)
   }
 
   private fun bindField(shader: RuntimeShader, state: GlassSurfaceState) {
@@ -128,9 +134,9 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     val inSource = shapes.count > 0 && state.hasSource
     val a = if (inIncoming) shapes.rects[0] else state.incoming
     shader.setFloatUniform("center", a.centerX(), a.centerY())
-    shader.setFloatUniform("fieldHalfSize", a.width() / 2f, a.height() / 2f)
-    if (inIncoming) shader.setFloatUniform("fieldRadii", shapes.radii[0], shapes.radii[0])
-    else shader.setFloatUniform("fieldRadii", state.radiusX, state.radiusY)
+    shader.setFloatUniform("halfSize", a.width() / 2f, a.height() / 2f)
+    if (inIncoming) shader.setFloatUniform("cornerRadii", shapes.radii[0], shapes.radii[0])
+    else shader.setFloatUniform("cornerRadii", state.radiusX, state.radiusY)
     val corners = state.physicalCorners
     if (corners == null) shader.setFloatUniform("physicalCorners", -1f, 0f, 0f, 0f)
     else shader.setFloatUniform("physicalCorners", corners[0], corners[1], corners[2], corners[3])
@@ -184,14 +190,14 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     val trigger = state.trigger
     val clearing = min(t * 6f, 1f)
     val base = trigger.blur + (MorphBlur - trigger.blur) * clearing
-    // While the page scrolls the glass is cheaper (the DOM's `data-bl-scrolling`): half the blur, no lens, no dispersion.
-    val moving = GlassScroll.moving
-    val blurRadius = max(base + (config.blur - base) * t * t * t, .01f) * density * (if (moving) .5f else 1f)
+    val blurRadius = max(base + (config.blur - base) * t * t * t, .01f) * density
 
-    // No shadow (the owner's call, ADR 0014): the glass is its body and its rim. The rect is still where the glass may draw (its rim and
-    // the menu's reach), which the menu session reads.
-    val shadowGuard = 9f * density + state.smoothing
+    val shadowRadius = (4f + 20f * t) * density
+    val shadowGuard = shadowRadius * 2f + 9f * density + state.smoothing
     shadowRect.set(union.left - shadowGuard, union.top - shadowGuard, union.right + shadowGuard, union.bottom + shadowGuard)
+    shadow.setFloatUniform("shadowParams", shadowRadius, .04f + .56f * t, 8f * density, .3f)
+    shadow.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
+    canvas.drawRect(shadowRect, shadowPaint)
 
     val guard = max(2f * density, max(config.blur, trigger.blur) * density * BlurReach) + 2f
     windowLimits.set(limits)
@@ -234,56 +240,25 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
       channel(menuTint?.blue(), triggerTint?.blue()),
       triggerAlpha + (menuAlpha - triggerAlpha) * tintProgress,
     )
-    // refractionScale is 1 for the menu; the chrome sets 0 (ChromeMaterial): no lens, no outer displacement. A glass whose
-    // trigger does not bend (refraction 0: a sheet, a menu at rest, `.glass()`) has no lens until a menu opens out of it.
-    val refraction = if (moving) 0f else mix(trigger.refraction, config.refraction) * state.refractionScale
+    // refractionScale is 1 for the menu; the chrome sets 0 (ChromeMaterial): no lens, no outer displacement.
+    val refraction = mix(trigger.refraction, config.refraction) * state.refractionScale
     val extent = min(union.width(), union.height()) / density
-    // At rest Kyant's lens (AndroidLiquidGlass's `lens(height, amount)`): a control 12 dp of bevel bending 24 dp (his
-    // button's), a bar 16 bending 32 (his glass bottom bar's), the bend twice the bevel; Bloom keeps the bevel no deeper
-    // than the corner and widens the band as a menu opens.
-    val radius = min(state.radiusX, state.radiusY)
-    val restHeight = min(if (extent < BarExtent) ControlLensHeight else BarLensHeight, max(radius / density, 1f)) * density
-    val restAmount = restHeight * LensAmount
-    val menuHeight = min(extent * .25f, 20f) * density
-    val menuAmount = min(extent * .5f, 60f) * density
+    val innerHeight = min(extent * .25f, 20f) * density
+    val innerAmount = min(extent * .5f, 60f) * density
     val outerHeight = max(16f, extent * .2f) * density
-    val outerAmount = max(16f, extent * .25f) * density * t
-    val lensHeight = if (state.lensBand > 0f) state.lensBand * density else max(state.lensHeight, mix(restHeight, menuHeight))
-    // Kyant's shaders read the glass as his read their layer (`Lens.kt`, `HighlightStyle.kt`): the rounded rect's size, the
-    // offset from this node's pixels to the rect's own (his `-padding`), its corner radii from the top left clockwise, none
-    // past half the shorter side. A morph or a group reads Bloom's field instead (`bloomFieldShape`).
-    val inIncoming = state.members.count > 0 && !state.hasSource
-    val shape = if (inIncoming) state.members.rects[0] else state.incoming
-    val maxRadius = min(shape.width(), shape.height()) / 2f
-    val shapeRadius = min(if (inIncoming) state.members.radii[0] else min(state.radiusX, state.radiusY), maxRadius)
-    material.setFloatUniform("size", shape.width(), shape.height())
-    material.setFloatUniform("offset", nodeRect.left - shape.left, nodeRect.top - shape.top)
-    val corners = state.physicalCorners
-    if (corners == null) {
-      material.setFloatUniform("cornerRadii", shapeRadius, shapeRadius, shapeRadius, shapeRadius)
-    } else {
-      // Bloom's corners run by row (top left, top right, bottom left, bottom right); Kyant's clockwise.
-      material.setFloatUniform("cornerRadii", min(corners[0], maxRadius), min(corners[1], maxRadius),
-        min(corners[3], maxRadius), min(corners[2], maxRadius))
-    }
-    // His `lens` sets `-refractionAmount`: the amount comes in negated, the read inward. No depth effect (his button and bar).
-    material.setFloatUniform("refractionHeight", lensHeight)
-    material.setFloatUniform("refractionAmount", min(state.lensAmount, -mix(restAmount, menuAmount)) * refraction)
-    material.setFloatUniform("depthEffect", 0f)
-    material.setFloatUniform("chromaticAberration", refraction * (1f - t))
+    val outerAmount = max(16f, extent * .25f) * density
+    val lensHeight = if (state.lensBand > 0f) state.lensBand * density else max(state.lensHeight, innerHeight)
+    material.setFloatUniform("lensHeight", lensHeight)
+    material.setFloatUniform("lensAmount", min(state.lensAmount, -innerAmount) * refraction)
     material.setFloatUniform("outerHeight", outerHeight)
     material.setFloatUniform("outerAmount", -outerAmount * refraction)
-    // Kyant's `Highlight.Default`: 0.5 dp wide, blurred by half that, `HighlightStyle.Default` (white at 0.5, 45°, falloff
-    // 1). His paint's alpha 0.5 modulates the shader's white (given alpha 1); the layer's alpha is the glass's rim.
-    material.setFloatUniform("angle", Math.toRadians(HighlightAngle.toDouble()).toFloat())
-    material.setFloatUniform("falloff", HighlightFalloff)
-    material.setFloatUniform("highlightAlpha", (HighlightPaintAlpha * mix(trigger.rim, config.rim)).coerceIn(0f, 1f))
-    material.setFloatUniform("highlightWidth", ceil(min(HighlightWidth * density, maxRadius)))
-    material.setFloatUniform("highlightSigma", blurRadiusToSigma(HighlightWidth / 2f * density))
+    material.setFloatUniform("highlightAlpha", 1f)
+    material.setFloatUniform("rimAlpha", ((if (state.dark) RimAlphaDark else RimAlphaLight) * mix(trigger.rim, config.rim)).coerceIn(0f, 1f))
     material.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
     material.setFloatUniform("press", state.pressX, state.pressY, state.pressRadius, state.poolGain)
     material.setFloatUniform("pressLift", state.pressLift)
     material.setFloatUniform("rimLift", state.rimLift)
+    material.setFloatUniform("magnify", state.magnify)
 
     glassNode.setPosition(nodeRect)
     if (color != null) {
@@ -331,8 +306,7 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     for (corner in 0..3) put(state.physicalCorners?.get(corner) ?: -1f)
     put(state.radiusX); put(state.radiusY); put(state.sourceRadius); put(state.smoothing); put(state.lockedFieldStep)
     put(state.lensHeight); put(state.lensAmount); put(state.lensBand); put(state.materialProgress)
-    put(state.surfaceOpacity); put(state.refractionScale)
-    put(if (GlassScroll.moving) 1f else 0f)
+    put(state.surfaceOpacity); put(state.refractionScale); put(state.magnify)
     put(state.pressX); put(state.pressY); put(state.pressRadius); put(state.poolGain); put(state.pressLift); put(state.rimLift)
     val shapes = state.members
     put(shapes.count.toFloat()); put(shapes.blend)
@@ -409,7 +383,7 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     val fieldWarmed = AtomicBoolean(false)
     val pipelinesWarmed = AtomicBoolean(false)
     const val MorphBlur = 1.2f
-    const val SignatureSize = 44 + GlassShapes.Capacity * 5
+    const val SignatureSize = 42 + GlassShapes.Capacity * 5
     // The shader's member uniforms: a trigger's shapes beyond its first.
     const val MemberSlots = GlassShapes.Capacity - 1
     const val BlurReach = 2f
@@ -422,66 +396,7 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
       1f, 2f, 3f, 4f, 5f, 6f, 7f, 8f, 9f, 10f, 11f, 12f, 13f, 14f, 15f, 16f,
       20f, 24f, 28f, 32f, 36f, 40f, 48f, 56f, 64f,
     )
-    /** Kyant's `Highlight.Default` and `HighlightStyle.Default`: width (dp), angle (degrees), falloff, the paint's alpha. */
-    const val HighlightWidth = .5f
-    const val HighlightAngle = 45f
-    const val HighlightFalloff = 1f
-    const val HighlightPaintAlpha = .5f
-
-    /** Android's `BlurMaskFilter` radius as Skia's σ (`Blur::convertRadiusToSigma`), as Kyant's highlight paint blurs. */
-    fun blurRadiusToSigma(radius: Float) = if (radius > 0f) .57735f * radius + .5f else 0f
-    /** Kyant's lens: a control's bevel and a bar's (dp), the bend (dp), and the shorter side from which a glass is a bar. */
-    const val ControlLensHeight = 12f
-    const val BarLensHeight = 16f
-    /** The bend, × the bevel. */
-    const val LensAmount = 2f
-    const val BarExtent = 56f
-  }
-}
-
-/**
- * Whether the page is scrolling, for every glass (the DOM's `data-bl-scrolling`): the screen's content reports each scroll
- * ([connection], a nested scroll connection on the screen), and [REST_MS] after the last one the page is still again and
- * every glass that asked ([listen]) is drawn again at rest. While it moves a glass blurs half as much and does not bend.
- */
-object GlassScroll {
-  @Volatile var moving = false
-    private set
-  private const val REST_MS = 160L
-  private val handler = android.os.Handler(android.os.Looper.getMainLooper())
-  private val listeners = java.util.Collections.newSetFromMap(java.util.WeakHashMap<Runnable, Boolean>())
-  private val rest = Runnable {
-    moving = false
-    for (listener in listeners.toList()) listener.run()
-  }
-
-  /** A scroll came: the page moves until [REST_MS] pass without another. */
-  fun moved() {
-    if (!moving) {
-      moving = true
-      for (listener in listeners.toList()) listener.run()
-    }
-    handler.removeCallbacks(rest)
-    handler.postDelayed(rest, REST_MS)
-  }
-
-  /** [redraw] runs when the page starts and stops moving (held weakly: keep a reference while it should run). */
-  fun listen(redraw: Runnable) {
-    listeners.add(redraw)
-  }
-
-  fun forget(redraw: Runnable) {
-    listeners.remove(redraw)
-  }
-
-  /** Put on a screen's content: every scroll under it marks the page moving. */
-  val connection = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-    override fun onPreScroll(
-      available: androidx.compose.ui.geometry.Offset,
-      source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
-    ): androidx.compose.ui.geometry.Offset {
-      if (available != androidx.compose.ui.geometry.Offset.Zero) moved()
-      return androidx.compose.ui.geometry.Offset.Zero
-    }
+    const val RimAlphaDark = 1f
+    const val RimAlphaLight = .55f
   }
 }

@@ -110,7 +110,7 @@ internal fun AnchoredMenu(
         .onGloballyPositioned { glassOrigin = it.localToScreen(Offset.Zero) }
         .shadow(18.dp, shape, clip = false)
         .clip(shape)
-        .glass(corner = AnchoredMenuGeometry.corner, over = GlassOver(presenter, true) { glassOrigin })
+        .bloomSheetGlass(presenter, AnchoredMenuGeometry.corner, true) { glassOrigin }
         .semantics {
           if (label != null) contentDescription = label
           dismiss { onOpenChange(false); true }

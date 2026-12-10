@@ -389,7 +389,7 @@ private fun PickerTrigger(text: String, name: String, disabled: Boolean, onPress
   Row(
     modifier
       .height(TRIGGER_HEIGHT)
-      .flatMaterial(shape, fill)
+      .bloomMaterial(shape, fill)
       .clip(shape)
       .clickable(enabled = !disabled, interactionSource = press, indication = null, onClick = onPress)
       .semantics {
@@ -431,7 +431,7 @@ private fun FooterButton(label: String, accent: Boolean, enabled: Boolean, onPre
   Box(
     Modifier
       .height(36.dp)
-      .flatMaterial(shape, fill)
+      .bloomMaterial(shape, fill)
       .clip(shape)
       .clickable(enabled = enabled, interactionSource = press, indication = null, onClick = onPress)
       .semantics {
@@ -480,7 +480,7 @@ private fun CalendarMonthPanel(
   Column(
     Modifier
       .width(MONTH_PANEL_WIDTH)
-      .flatMaterial(shape, palette.panel)
+      .bloomMaterial(shape, palette.panel)
       .padding(PANEL_PADDING),
     verticalArrangement = Arrangement.spacedBy(HEADER_GAP),
   ) {
@@ -677,7 +677,7 @@ private fun DateChipInput(day: LocalDate, name: String, onCommit: (LocalDate) ->
       }),
       modifier = Modifier
         .size(width = 104.dp, height = 38.dp)
-        .flatMaterial(shape, palette.panel)
+        .bloomMaterial(shape, palette.panel)
         .border(1.dp, if (focused) palette.chipBorderFocused else palette.chipBorder, shape)
         .onFocusChanged {
           if (focused && !it.isFocused) commit()
@@ -846,7 +846,7 @@ fun TimeField(
       }),
       modifier = modifier
         .size(width = if (small) 96.dp else 104.dp, height = if (small) 32.dp else 38.dp)
-        .flatMaterial(shape, palette.panel)
+        .bloomMaterial(shape, palette.panel)
         .border(1.dp, if (focused) palette.chipBorderFocused else palette.chipBorder, shape)
         .alpha(if (disabled) 0.5f else 1f)
         .onFocusChanged {

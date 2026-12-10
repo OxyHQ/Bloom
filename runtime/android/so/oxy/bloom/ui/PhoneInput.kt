@@ -242,7 +242,7 @@ fun PhoneInput(
         Row(
           Modifier
             .clip(shape)
-            .flatMaterial(shape, surfaceFillOn(Colors.surfaceFill))
+            .bloomMaterial(shape, surfaceFillOn(Colors.surfaceFill))
             .border(1.dp, palette.border, shape)
             .clickable(enabled = !disabled, interactionSource = null, indication = null) { open = true }
             .semantics {
@@ -278,7 +278,7 @@ fun PhoneInput(
           Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .then(if (chosen) Modifier.flatMaterial(RoundedCornerShape(10.dp), palette.muted) else Modifier)
+            .then(if (chosen) Modifier.bloomMaterial(RoundedCornerShape(10.dp), palette.muted) else Modifier)
             .clickable(interactionSource = null, indication = null) {
               choose(c.iso2)
               open = false

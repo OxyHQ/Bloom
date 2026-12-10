@@ -84,25 +84,12 @@ button, a switch's track, a field, a chip, a card) is no glass.
 
 ### Android
 
-The one Kotlin modifier (`Modifier.glass(value, corner, refraction, island, over)`, `Material.kt`) draws Kyant's AGSL over the screen's
-recorded backdrop. `GlassShaders.kt` keeps his licence header (and `NOTICE` credits him) because it carries his code verbatim, from
-AndroidLiquidGlass's `internal/Shaders.kt` (commit e09a0cb): `RoundedRectSDF` (`radiusAt`, `sdRoundedRect`, `gradSdRoundedRect`), `circleMap`,
-and the bodies of `RoundedRectRefractionShaderString`, `RoundedRectRefractionWithDispersionShaderString` and `DefaultHighlightShaderString`,
-line for line. What Bloom changed, and why: his three `main`s are functions of one program (Bloom draws the lens, the face, the outline and
-the highlight in one pass), named after his shaders, and the highlight takes its colour as a parameter (this program's `color`s are locals);
-`content.eval` is `glassContent`, the same read kept inside the node's pixels (his layer is padded, Bloom's node is not); and where the glass is
-not one rounded rectangle (a menu growing out of its trigger, a group of glasses), five marked lines read `sd` and the normal from Bloom's field
-(`bloomFieldShape()`). The renderer (`GlassRenderer.kt`) sets his uniforms as his `lens` and `HighlightStyle.Default` set them: the rect's
-`size`, `offset` (his `-padding`), per-corner `cornerRadii` clockwise from the top left capped at half the shorter side, `refractionHeight`,
-`refractionAmount` negated, `depthEffect` 0, `chromaticAberration`, `angle` 45° and `falloff` 1. His highlight's stroke (`HighlightModifier`) is
-drawn in the shader: `ceil(0.5 dp)` px either side of the outline, blurred as Android's `BlurMaskFilter` blurs it (σ = 0.57735 · 0.25 dp + 0.5),
-clipped inside, his white at the paint's alpha 0.5 (a paint's alpha scales its shader's output, so his rim is half strength, not full), added.
-The numbers: a control's bevel 12 dp bending 24 (his button), a bar's 16 bending 32 (his glass bottom bar), a 2 dp blur, vibrancy with his
-saturation matrix (1.5, luma 0.213 / 0.715 / 0.072). Bloom's own: the outline is Bloom's continuous-corner field (what his layer is clipped
-to), the bevel is kept no deeper than the corner, the vibrancy is applied after the lens (his comes before the blur; linear, so the same but
-for clipping), every refracting glass disperses at rest (his button and bar do not; his tabs, slider and toggle thumbs do), and a menu widens
-the band as it opens. No shadow, no press light, no sweep. While the screen scrolls it blurs half as much and does not bend. Not yet seen on a
-device (AGSL compiles there).
+Restored on 2026-12-10, the owner's call: the Android glass is again the one it was before that day's rewrite (Bloom at 69dcd125e), while
+the surface and glass architecture is audited again. The one Kotlin modifier (`Modifier.bloomGlass`, `Material.kt`, the Lens: a RuntimeShader
+over the screen's recorded backdrop) records the backdrop once into a shared layer and draws it shifted under each island through the effect
+chain (vibrancy, blur, lens), rebuilt only when what it reads changes; a control's press shows no light (its pool, lift and rim glare are 0,
+`prepareLensState`). Kyant's lens, dispersion and highlight ported verbatim (`Modifier.glass`, `GlassScroll`) went with the rewrite and are
+not in the Android runtime; the web is unchanged.
 
 ### iOS
 

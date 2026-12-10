@@ -179,7 +179,7 @@ fun Search(
     if (focused != null && focused.get() != value) focused.set(value)
   }) else focused
   Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-    val plate = if (ownsPlate) Modifier.weight(1f).glass(GlassValue.regular).padding(vertical = Space.xs)
+    val plate = if (ownsPlate) Modifier.weight(1f).bloomGlass(GlassValue.regular).padding(vertical = Space.xs)
       else Modifier.weight(1f)
     CompositionLocalProvider(LocalButtonGroup provides (inGroup || ownsPlate), LocalBottomToolbarSearchControls provides ownsPlate) {
       Row(plate, verticalAlignment = Alignment.CenterVertically) {
@@ -748,7 +748,7 @@ internal fun FieldInput(
   if (bare) {
     shell = shell.heightIn(min = h)
   } else {
-    shell = (if (floats) shell.heightIn(min = h) else shell.height(h)).flatMaterial(shape, fill)
+    shell = (if (floats) shell.heightIn(min = h) else shell.height(h)).bloomMaterial(shape, fill)
     if (!isInvalid) shell = shell.border(1.dp, palette.restBorder, shape)
     shell = shell.border(2.dp, ring, shape)
   }
@@ -1149,7 +1149,7 @@ fun InputOtp(
               }
             }
             Box(
-              box.flatMaterial(shape, bg).border(1.dp, border, shape),
+              box.bloomMaterial(shape, bg).border(1.dp, border, shape),
               contentAlignment = Alignment.Center,
             ) {
               val ch = value.getOrNull(i)?.toString() ?: ""
@@ -1207,7 +1207,7 @@ fun Admonition(
   Box(
     modifier
       .fillMaxWidth()
-      .flatMaterial(shape, tint)
+      .bloomMaterial(shape, tint)
       .border(1.dp, solid.copy(alpha = solid.alpha * 0.3f), shape)
       .padding(g.padding),
   ) {

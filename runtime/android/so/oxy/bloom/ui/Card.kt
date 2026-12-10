@@ -57,7 +57,7 @@ fun Card(
     // runtime raises the card at elevation 4 in the meantime.
     CardElevation.floating -> card.shadow(4.dp, shape, clip = false)
   }
-  if (fill != null) card = card.flatMaterial(shape, fill)
+  if (fill != null) card = card.bloomMaterial(shape, fill, rim = border == CardBorder.none)
   val width = when (border) {
     CardBorder.none -> null
     CardBorder.hairline -> Dp.Hairline

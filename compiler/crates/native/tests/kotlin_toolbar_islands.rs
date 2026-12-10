@@ -29,7 +29,7 @@ fn a_group_is_exactly_as_high_as_a_button_alone() {
     let text = chrome();
     let group = function(&text, "fun ButtonGroup(");
     assert!(
-        group.contains("modifier.height(chromeControl).glass("),
+        group.contains("modifier.height(chromeControl).bloomGlass("),
         "the island is not the buttons' control size:\n{group}"
     );
     for own in [".padding(", "36.dp", "ChromeMetrics.control"] {
