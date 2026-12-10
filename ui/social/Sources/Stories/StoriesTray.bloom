@@ -8,9 +8,8 @@
 
 /// A tile's width: the ring and its name under it, 74.
 public let STORY_TILE = 74.0
-/// The skeleton's name bar: 48 by 10.
+/// The skeleton's name bar: 48 wide, on the name's own line (its `.xs` text), so the tray is as tall loading as loaded.
 let STORY_SKELETON_NAME_WIDTH = 48.0
-let STORY_SKELETON_NAME_HEIGHT = 10.0
 /// The tiles the skeleton draws.
 let STORY_SKELETON_TILES = 6
 
@@ -174,13 +173,15 @@ public struct StoriesTray: View {
   }
 }
 
-/// A tile while the tray loads: a grey ring and a grey name.
+/// A tile while the tray loads: a grey ring and a grey name, as tall as a tile.
 struct StoryTileSkeleton: View {
   var body: some View {
     let box = storyRingBox(STORY_AVATAR)
     VStack(alignment: .center, spacing: .xs) {
       Skeleton("circle").frame(width: box, height: box)
-      Skeleton("box").frame(width: STORY_SKELETON_NAME_WIDTH, height: STORY_SKELETON_NAME_HEIGHT)
+      // A line of the name's font (`Skeleton("text")`, 1lh with the bar in it), not a fixed 10: the name's line is 16, and a 10 bar left the
+      // skeleton 6 shorter than the tray, which the feed under it jumped by when the people came.
+      Skeleton("text").font(.xs).frame(width: STORY_SKELETON_NAME_WIDTH)
     }
     .frame(width: STORY_TILE)
     .accessibilityHidden(true)
