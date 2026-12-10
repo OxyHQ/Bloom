@@ -195,7 +195,9 @@ describe('AmbientField at rest', () => {
     const blob = /\.bl-ambient-blob \{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(blob).toContain('infinite');
     expect(blob).toContain('animation-play-state: running, paused');
-    expect(css).toContain('.bl-ambient[data-awake] .bl-ambient-blob { animation-play-state: running; }');
+    expect(css).toContain(
+      '.bl-ambient[data-awake] .bl-ambient-blob { animation-play-state: running; }',
+    );
   });
 });
 

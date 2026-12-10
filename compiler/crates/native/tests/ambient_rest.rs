@@ -14,8 +14,7 @@ fn constant(text: &str, name: &str) -> u64 {
         .lines()
         .find(|l| l.contains(&format!(" {name} =")))
         .unwrap_or_else(|| panic!("no constant {name}"));
-    let value: String =
-        line.split('=').nth(1).unwrap().chars().filter(char::is_ascii_digit).collect();
+    let value: String = line.split('=').nth(1).unwrap().chars().filter(char::is_ascii_digit).collect();
     value.parse().unwrap()
 }
 

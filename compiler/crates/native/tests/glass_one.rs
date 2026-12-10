@@ -63,5 +63,8 @@ fn every_glass_is_the_one_glass() {
     assert!(views.contains("ButtonStyle.glassProminent -> Modifier.glass(GlassValue.regular.tint(tint.color).interactive(), refraction = true)"));
     assert!(views.contains("else -> Modifier.flatMaterial(outline, bg)"));
     let chrome = std::fs::read_to_string(ui.join("Chrome.kt")).unwrap();
-    assert!(chrome.contains("modifier.height(chromeControl).glass(GlassValue.regular, refraction = true)"), "the group's island bends");
+    assert!(
+        chrome.contains("modifier.height(chromeControl).glass(GlassValue.regular, refraction = true)"),
+        "the group's island bends"
+    );
 }

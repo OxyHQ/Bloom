@@ -24,7 +24,9 @@ fn a_glass_circle_is_a_capsule_of_its_box() {
     let views = runtime("Views.kt");
     assert!(views.contains("val outline = RoundedCornerShape(50)"), "the button's outline follows its box");
     assert!(
-        views.contains("ButtonStyle.glass -> Modifier.glass(GlassValue.regular.interactive(), refraction = true)"),
+        views.contains(
+            "ButtonStyle.glass -> Modifier.glass(GlassValue.regular.interactive(), refraction = true)"
+        ),
         "the glass takes the capsule corner, not h / 2"
     );
     assert!(!views.contains("glass(GlassValue.regular.interactive(), h / 2"));
