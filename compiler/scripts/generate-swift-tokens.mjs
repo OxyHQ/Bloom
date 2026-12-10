@@ -182,6 +182,8 @@ const SWIFT_KEYWORDS = new Set([
 ]);
 const swiftCase = (name) => (SWIFT_KEYWORDS.has(name) ? `\`${name}\`` : name);
 const typeName = (set) => set[0].toUpperCase() + set.slice(1);
+/** The token sets a number of points may stand in for, drawn as a struct rather than an enum. */
+const LENGTH_SETS = new Set(['iconSize', 'avatarSize']);
 const scaleTables = Object.fromEntries(
   Object.entries(spec.scales).map(([name, table]) => [
     name,
@@ -251,6 +253,53 @@ ${arms.join('\n')}${total ? '' : '\n      default: nil'}
 ${arms.join('\n')}
       }
     }`;
+  }
+  // A length a number may stand in for (\`size: "22"\`, an app's \`defineTokens\` size): a struct of the token's text and its points, its
+  // tokens its static values, so \`.md\`, \`"md"\`, \`"22"\` and \`IconSize(points: 22)\` are each one.
+  if (LENGTH_SETS.has(set) && numeric) {
+    const statics = primary
+      .filter(([, token]) => typeof scale[token] === 'number')
+      .map(
+        ([name, token]) =>
+          `    public static let ${swiftCase(name)} = ${typeName(set)}(token: ${JSON.stringify(token)}, points: ${Number(scale[token])})`,
+      );
+    const all = primary
+      .filter(([, token]) => typeof scale[token] === 'number')
+      .map(([name]) => `.${swiftCase(name)}`);
+    swiftEnums.push(`  /// \`${set}\`: ${primary.length} token(s), or a number of points.
+  public struct ${typeName(set)}: RawRepresentable, Sendable, Hashable, CaseIterable, ExpressibleByStringLiteral {
+    /// The token as written (\`"md"\`, \`"22"\`).
+    public let rawValue: String
+    /// Its value in points (the spec's \`scales.${set}\`, or the number itself).
+    public let value: Double
+
+    init(token: String, points: Double) {
+      rawValue = token
+      value = points
+    }
+
+    /// A number of points.
+    public init(points: Double) { self.init(token: points.rounded() == points ? String(Int(points)) : String(points), points: points) }
+
+    /// A token by its text, or a number of points written as one.
+    public init?(rawValue: String) {
+      if let token = Self.allCases.first(where: { $0.rawValue == rawValue }) {
+        self = token
+      } else if let points = Double(rawValue) {
+        self.init(points: points)
+      } else {
+        return nil
+      }
+    }
+
+    /// A token written as its string (\`.size("md")\`, \`"22"\`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .${swiftCase(primary[0][0])} }
+
+${statics.join('\n')}
+
+    public static let allCases: [${typeName(set)}] = [${all.join(', ')}]
+  }`);
+    continue;
   }
   swiftEnums.push(`  /// \`${set}\`: ${primary.length} token(s).
   public enum ${typeName(set)}: String, Sendable, CaseIterable, ExpressibleByStringLiteral {

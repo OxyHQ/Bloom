@@ -26,7 +26,7 @@ struct InputForm<Field: View>: View {
 
   var body: some View {
     VStack {
-      field()
+      AnyView(field())
       Button(Text("Import"))
       .tint(.action)
       .bloomDisabled(busy)

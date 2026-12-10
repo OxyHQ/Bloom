@@ -2,6 +2,7 @@
 // src/loading draw them today on iOS.
 #if canImport(SwiftUI)
 import SwiftUI
+import Bloom
 
 // ---- Toggle ----------------------------------------------------------------------------
 
@@ -126,7 +127,16 @@ public struct Button<Label: View>: View {
   var cornerRadius: CGFloat?
   var fillOverride: BloomColor?
   var inkOverride: BloomColor?
+  /// `.fullWidth()`: as wide as the stack it is in.
+  var spansWidth = false
+  /// `.iconOnly()`: a square of its height, its glyph alone.
+  var iconOnlyFlag = false
+  /// `.badge(3)`, `.badge(.dot)`: the mark at its top end.
+  var badgeMark: TabBadge?
+  /// `.link(href)`: the address its press opens (a press of its own wins).
+  var href: String?
   @Environment(\.bloomPalette) private var palette
+  @Environment(\.openURL) private var openURL
 
   public init(action: @escaping @MainActor () -> Void, @ViewBuilder label: () -> Label) {
     self.label = label()
@@ -198,7 +208,7 @@ public struct Button<Label: View>: View {
       cornerRadius: cornerRadius ?? (buttonShape == .squircle || buttonShape == .rounded ? m.height * 0.274 : 9999),
       style: buttonShape == .squircle ? .continuous : .circular
     )
-    let iconShape = label is Text ? nil : buttonShape
+    let iconShape = label is Text ? nil : (iconOnlyFlag && buttonShape == nil ? .circle : buttonShape)
     let iconWidth: CGFloat? = switch iconShape { case .circle, .squircle: m.height; case .pill: m.height * 1.5; default: nil }
     let button = coloredLabel
       .bloomFont(m.font)
@@ -216,8 +226,11 @@ public struct Button<Label: View>: View {
       .padding(.horizontal, iconWidth == nil ? m.padding + m.labelPadding : 0)
       .frame(minWidth: buttonShape == .fit ? m.height : nil, minHeight: m.height)
       .frame(width: fixedWidth ?? iconWidth, height: fixedHeight ?? (iconWidth == nil ? nil : m.height))
+      .frame(maxWidth: spansWidth ? .infinity : nil)
       .background {
         if let fillOverride { shape.fill(palette.color(fillOverride)) }
+        // Chosen (`.selected`), a plain or glass Button sits on the theme's wash (ADR 0015's `.wash`).
+        else if isPressed && (appearance == .plain || appearance == .glass) { shape.fill(palette.color(BloomColor(.wash))) }
       }
       .background {
         if let decorationView, bloomSourceDecorationVisible {
@@ -226,7 +239,10 @@ public struct Button<Label: View>: View {
       }
       // An outline button is no fill and the theme's border (the solid material's hairline).
       .overlay { if appearance == .outline { shape.strokeBorder(palette.color(BloomColor(.border)), lineWidth: 1) } }
-      .bloomPress(material, in: shape, pressedFill: appearance == .plain ? "primarySubtle" : nil) { action?() }
+      .overlay(alignment: .topTrailing) { if let badgeMark { ButtonBadge(badge: badgeMark) } }
+      .bloomPress(material, in: shape, pressedFill: appearance == .plain ? "primarySubtle" : nil) {
+        if let action { action() } else if let href, let url = URL(string: href) { openURL(url) }
+      }
       // A custom ButtonStyle draws its own disabled face, including author-supplied colours.
       .opacity(isDisabled ? 0.5 : 1)
       .disabled(isDisabled || isLoading)
@@ -270,6 +286,59 @@ public struct Button<Label: View>: View {
     return b
   }
   public func bloomOnPress(_ action: @escaping @MainActor () -> Void) -> Self { var b = self; b.action = action; return b }
+
+  /// `.selected(on)`: chosen (`.pressed`'s name in ADR 0015): a plain or glass Button on the wash, announced as selected.
+  public func selected(_ value: Bool = true) -> Self { pressed(value) }
+  public func fullWidth(_ value: Bool = true) -> Self { var b = self; b.spansWidth = value; return b }
+  public func iconOnly(_ value: Bool = true) -> Self { var b = self; b.iconOnlyFlag = value; return b }
+  public func inverted(_ value: Bool = true) -> Self { value ? tint(.inverse) : self }
+  /// `.colors(fill, label)`: a fill and a label of the app's own over the style's.
+  public func colors(_ fill: BloomColor, _ ink: BloomColor) -> Self { var b = self; b.fillOverride = fill; b.inkOverride = ink; return b }
+  public func badge(_ count: Int) -> Self { var b = self; b.badgeMark = count > 0 ? .count(count) : nil; return b }
+  public func badge(_ mark: TabBadge?) -> Self { var b = self; b.badgeMark = mark; return b }
+  public func link(_ address: String) -> Self { var b = self; b.href = address; return b }
+  /// `.linkTone(.primary)`: a plain button drawn as a link, its label in the tone's ink.
+  public func linkTone(_ tone: Tokens.LinkTone) -> Self {
+    var b = self
+    b.explicitStyle = .plain
+    b.inkOverride = switch tone.rawValue { case "primary": BloomColor(.primary); case "secondary": BloomColor(.muted); default: BloomColor(.foreground) }
+    return b
+  }
+  /// What a fine pointer adds (a hover's ink, an underline on hover), a touch screen's pointer never sends: kept for the chain.
+  public func hoverForeground(_ ink: BloomColor) -> Self { self }
+  public func underline(_ value: Bool = true) -> Self { self }
+  public func stopPropagation(_ value: Bool = true) -> Self { self }
+}
+
+/// A Button's badge (`.badge`): a dot of 8, or the count (above 99 `99+`) on a capsule 16 high, in the badge's tone, at its top end.
+struct ButtonBadge: View {
+  let badge: TabBadge
+  @Environment(\.bloomPalette) private var palette
+
+  var body: some View {
+    let role: Tokens.Color = switch badge.tone {
+    case .accent: .primary
+    case .success: .success
+    case .warning: .warning
+    case .danger: .error
+    case .info: .info
+    }
+    Group {
+      if badge.count <= 0 {
+        Circle().fill(palette.color(BloomColor(role))).frame(width: 8, height: 8)
+      } else {
+        Text(badge.count > 99 ? "99+" : "\(badge.count)")
+          .bloomFont(.caption2)
+          .bloomWeight(.semibold)
+          .bloomForeground(BloomColor(.onPrimary))
+          .padding(.horizontal, 4)
+          .frame(minWidth: 16, minHeight: 16)
+          .background(Capsule().fill(palette.color(BloomColor(role))))
+      }
+    }
+    .offset(x: 4, y: -4)
+    .allowsHitTesting(false)
+  }
 }
 
 extension Button {

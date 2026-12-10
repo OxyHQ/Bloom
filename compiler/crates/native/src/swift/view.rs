@@ -606,6 +606,15 @@ impl Emitter<'_> {
             ExprKind::Field(object, _) => self.is_value(object),
             ExprKind::Call(call) => match &call.callee.kind {
                 ExprKind::Field(object, _) => self.is_value(object),
+                // A closure the view holds (`footer(true)` of a `footer: (Bool) -> View` prop, a row builder's parameter): not a
+                // function, view or node the program declares.
+                ExprKind::Name(n) => {
+                    n.chars().next().is_some_and(char::is_lowercase)
+                        && !self.decls.funcs.contains_key(n.as_str())
+                        && !self.decls.views.contains_key(n.as_str())
+                        && !nodes::is_node(n)
+                        && matches!(self.file.checked.types.get(&call.callee.id), Some(Ty::Fn(_)))
+                }
                 _ => false,
             },
             _ => false,
@@ -626,6 +635,12 @@ impl Emitter<'_> {
             )
         {
             return String::new();
+        }
+        // `.when(.hovered) { v in v.background(.popover) }`, `.when(isOn) { v in v.opacity(1) }`: the variant's modifiers while the
+        // condition holds (BloomUI's `bloomWhen`: a breakpoint is the window's width, `.dark` the scheme, `.hovered` a pointer over the
+        // view, `.disabled` the environment's; a platform is known here).
+        if name.name == "when" && !own {
+            return self.when_modifier(call, span, indent);
         }
         if name.name == "bottomToolbar" && !own && call.args.len() < 2 {
             let bar = if let Some(content) = &call.trailing {
@@ -824,6 +839,66 @@ impl Emitter<'_> {
             format!("({})", args.join(", "))
         };
         format!("\n{}.{}{parens}{trailing}", pad(indent), swift_modifier(&name.name, own))
+    }
+
+    fn when_modifier(&mut self, call: &Call, span: Span, indent: usize) -> String {
+        let Some(first) = call.args.first() else {
+            return self.unsupported(span, "a `.when` without its condition");
+        };
+        let token = match &first.value.kind {
+            ExprKind::ImplicitMember(n) => Some(n.name.clone()),
+            ExprKind::Str { parts, .. } => match parts.as_slice() {
+                [StrPart::Text(t)] => Some(t.clone()),
+                _ => None,
+            },
+            _ => None,
+        };
+        let condition = match token.as_deref() {
+            Some("sm") => "Viewport.shared.fits(640)".to_string(),
+            Some("md") => "Viewport.shared.fits(768)".to_string(),
+            Some("lg") => "Viewport.shared.fits(1024)".to_string(),
+            Some("xl") => "Viewport.shared.fits(1280)".to_string(),
+            Some("2xl" | "xxl") => "Viewport.shared.fits(1536)".to_string(),
+            Some("web" | "android") => "false".to_string(),
+            Some("native" | "ios") => "true".to_string(),
+            Some(state @ ("dark" | "light" | "hovered" | "focused" | "pressed" | "disabled")) => {
+                format!("BloomWhen.{state}")
+            }
+            Some(other) => return self.unsupported(span, format!("`.when(.{other})`")),
+            None => self.expr(&first.value),
+        };
+        let Some(variant) =
+            call.trailing.as_deref().or_else(|| match call.args.get(1).map(|a| &a.value.kind) {
+                Some(ExprKind::Closure(c)) => Some(c),
+                _ => None,
+            })
+        else {
+            return self.unsupported(span, "a `.when` without its variant");
+        };
+        let ([param], [Stmt { kind: StmtKind::Expr(body), .. }]) =
+            (variant.params.as_slice(), variant.body.as_slice())
+        else {
+            return self.unsupported(span, "a `.when` whose variant is not one chain on its parameter");
+        };
+        let p = kw(&param.name.name);
+        // The variant's chain on its parameter, innermost first.
+        let mut mods = Vec::new();
+        let mut at = body;
+        while let ExprKind::Call(c) = &at.kind
+            && let ExprKind::Field(inner, m) = &c.callee.kind
+        {
+            mods.push((m, c, at.span));
+            at = inner;
+        }
+        if !matches!(&at.kind, ExprKind::Name(n) if *n == param.name.name) {
+            return self.unsupported(span, "a `.when` whose variant is not one chain on its parameter");
+        }
+        mods.reverse();
+        let mut chain = String::new();
+        for (m, c, s) in mods {
+            chain.push_str(&self.modifier(m, c, s, indent + 1, false));
+        }
+        format!("\n{}.bloomWhen({condition}) {{ {p} in {p}{chain} }}", pad(indent))
     }
 
     /// The positional Bloom presentation drives a single native sheet. Its closure builds

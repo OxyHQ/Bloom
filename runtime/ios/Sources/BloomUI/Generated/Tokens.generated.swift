@@ -400,27 +400,42 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .count }
   }
 
-  /// `avatarSize`: 5 token(s).
-  public enum AvatarSize: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case xs = "xs"
-    case sm = "sm"
-    case md = "md"
-    case lg = "lg"
-    case xl = "xl"
+  /// `avatarSize`: 5 token(s), or a number of points.
+  public struct AvatarSize: RawRepresentable, Sendable, Hashable, CaseIterable, ExpressibleByStringLiteral {
+    /// The token as written (`"md"`, `"22"`).
+    public let rawValue: String
+    /// Its value in points (the spec's `scales.avatarSize`, or the number itself).
+    public let value: Double
 
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .xs }
+    init(token: String, points: Double) {
+      rawValue = token
+      value = points
+    }
 
-    /// The token's value in points (the spec's `scales.avatarSize`).
-    public var value: Double {
-      switch self {
-      case .xs: 20
-      case .sm: 24
-      case .md: 32
-      case .lg: 36
-      case .xl: 40
+    /// A number of points.
+    public init(points: Double) { self.init(token: points.rounded() == points ? String(Int(points)) : String(points), points: points) }
+
+    /// A token by its text, or a number of points written as one.
+    public init?(rawValue: String) {
+      if let token = Self.allCases.first(where: { $0.rawValue == rawValue }) {
+        self = token
+      } else if let points = Double(rawValue) {
+        self.init(points: points)
+      } else {
+        return nil
       }
     }
+
+    /// A token written as its string (`.size("md")`, `"22"`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .xs }
+
+    public static let xs = AvatarSize(token: "xs", points: 20)
+    public static let sm = AvatarSize(token: "sm", points: 24)
+    public static let md = AvatarSize(token: "md", points: 32)
+    public static let lg = AvatarSize(token: "lg", points: 36)
+    public static let xl = AvatarSize(token: "xl", points: 40)
+
+    public static let allCases: [AvatarSize] = [.xs, .sm, .md, .lg, .xl]
   }
 
   /// `axis`: 2 token(s).
@@ -1878,33 +1893,45 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .xxs }
   }
 
-  /// `iconSize`: 8 token(s).
-  public enum IconSize: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case xxs = "2xs"
-    case xs = "xs"
-    case sm = "sm"
-    case md = "md"
-    case lg = "lg"
-    case xl = "xl"
-    case xxl = "2xl"
-    case xxxl = "3xl"
+  /// `iconSize`: 8 token(s), or a number of points.
+  public struct IconSize: RawRepresentable, Sendable, Hashable, CaseIterable, ExpressibleByStringLiteral {
+    /// The token as written (`"md"`, `"22"`).
+    public let rawValue: String
+    /// Its value in points (the spec's `scales.iconSize`, or the number itself).
+    public let value: Double
 
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .xxs }
+    init(token: String, points: Double) {
+      rawValue = token
+      value = points
+    }
 
-    /// The token's value in points (the spec's `scales.iconSize`).
-    public var value: Double {
-      switch self {
-      case .xxs: 8
-      case .xs: 12
-      case .sm: 16
-      case .md: 20
-      case .lg: 24
-      case .xl: 28
-      case .xxl: 32
-      case .xxxl: 48
+    /// A number of points.
+    public init(points: Double) { self.init(token: points.rounded() == points ? String(Int(points)) : String(points), points: points) }
+
+    /// A token by its text, or a number of points written as one.
+    public init?(rawValue: String) {
+      if let token = Self.allCases.first(where: { $0.rawValue == rawValue }) {
+        self = token
+      } else if let points = Double(rawValue) {
+        self.init(points: points)
+      } else {
+        return nil
       }
     }
+
+    /// A token written as its string (`.size("md")`, `"22"`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .xxs }
+
+    public static let xxs = IconSize(token: "2xs", points: 8)
+    public static let xs = IconSize(token: "xs", points: 12)
+    public static let sm = IconSize(token: "sm", points: 16)
+    public static let md = IconSize(token: "md", points: 20)
+    public static let lg = IconSize(token: "lg", points: 24)
+    public static let xl = IconSize(token: "xl", points: 28)
+    public static let xxl = IconSize(token: "2xl", points: 32)
+    public static let xxxl = IconSize(token: "3xl", points: 48)
+
+    public static let allCases: [IconSize] = [.xxs, .xs, .sm, .md, .lg, .xl, .xxl, .xxxl]
   }
 
   /// `incomingCallAnswer`: 2 token(s).

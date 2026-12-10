@@ -27,7 +27,7 @@ public struct CompositeAccessibilityRole<Map: View>: View {
 
   public var body: some View {
     ZStack {
-      map()
+      AnyView(map())
       Icon(.mapPin2Fill)
     }
     .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)

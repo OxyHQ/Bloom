@@ -80,7 +80,7 @@ public struct Section<Rows: View>: View {
   public var body: some View {
     VStack {
       Text(title)
-      rows()
+      AnyView(rows())
     }
   }
 

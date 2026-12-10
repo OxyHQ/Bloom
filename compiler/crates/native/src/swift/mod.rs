@@ -781,7 +781,12 @@ impl<'a> Emitter<'a> {
                 };
                 let ident = token_ident(&key.name);
                 match (scale.name.as_str(), number, text) {
-                    ("space" | "iconSize" | "avatarSize" | "length" | "corner" | "leading", Some(n), _) => {
+                    // A size a token set takes (`.size(sizes.avatarSize.card)`): the set's value of those points.
+                    ("iconSize" | "avatarSize", Some(n), _) => {
+                        let set = if scale.name == "iconSize" { "IconSize" } else { "AvatarSize" };
+                        let _ = writeln!(out, "    {vis}static let {ident} = Tokens.{set}(points: {n:?})");
+                    }
+                    ("space" | "length" | "corner" | "leading", Some(n), _) => {
                         let _ = writeln!(out, "    {vis}static let {ident}: Double = {n:?}");
                     }
                     ("color", _, Some(t)) => {
