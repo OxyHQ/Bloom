@@ -682,6 +682,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "onDragEnded",
     "pinch",
     "onPinchEnded",
+    // The device shaken while the view is drawn (`gestures.ts`, `devicemotion`).
+    "onShake",
     // Whether the view is on screen past a share of it (`geometry.ts`, an `IntersectionObserver`).
     "onVisible",
     // What the view does, in a tooltip and its description (`help.ts`).

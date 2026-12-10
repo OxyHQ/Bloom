@@ -268,11 +268,11 @@ Tailwind's `space-x-*`/`space-y-*` exactly as NativeWind draws them: on the web 
 
 ### `scale`
 
-Drawn scaled about its centre, where it is laid out; its siblings keep their places.
+Drawn scaled about its centre, where it is laid out; its siblings keep their places. A token, or a factor the view computes as it renders (SwiftUI's `.scaleEffect(s)`: `.scale(sticker.scale)`, a sticker pinched to its size), on the web and Android.
 
 - Category: `motion`, transforms and animation: scale, rotation, transitions, matched geometry
-- Parameters: [scale](bloom-language-tokens.mdx#scale)
-- Signature: `.scale(value: ScaleName | MotionValue)`
+- Parameters: [scale](bloom-language-tokens.mdx#scale) or a computed number
+- Signature: `.scale(value: ScaleName | Double | MotionValue)`
 - Taken by: every node (universal)
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
 - `scale` tokens: `'dip'`, `'pressed'`, `'full'`, `'swell'`, `'95'`, `'99'`, `'103'`, `'105'`, `'110'`
@@ -2410,7 +2410,7 @@ SwiftUI's `safeAreaBar`: a `safeAreaInset` that is a bar, with Bloom's scroll ed
 
 ### `drag`
 
-`.drag { d in offset = d.x }` (SwiftUI's `DragGesture().onChanged`): as a finger (or the mouse) moves the view, `d` is how far it has gone since it went down (`d.x`, `d.y`) and how fast it goes (`d.velocityX`, `d.velocityY`, a second, over its last 100 ms), in px on the web and dp on Android. `.drag(.horizontal) { … }` (or `.vertical`) moves along that axis only, the other reading 0, and leaves a move along the other to the scroll around the view (the web's `touch-action: pan-y`). It starts past the platform's touch slop, and the click it ends with is the drag's, never the view's `.onPress`. Where it rests is [`.onDragEnded`](#ondragended)'s. Web (Pointer Events), Android (Compose's touch slop and `VelocityTracker`).
+`.drag { d in offset = d.x }` (SwiftUI's `DragGesture().onChanged`): as a finger (or the mouse) moves the view, `d` is how far it has gone since it went down (`d.x`, `d.y`), how fast it goes (`d.velocityX`, `d.velocityY`, a second, over its last 100 ms) and where it went down (`d.startX`, `d.startY`, from the view's top leading corner, SwiftUI's `startLocation`: a stroke drawn with a finger is that point plus the distance, on any axis), in px on the web and dp on Android. `.drag(.horizontal) { … }` (or `.vertical`) moves along that axis only, the other reading 0, and leaves a move along the other to the scroll around the view (the web's `touch-action: pan-y`). It starts past the platform's touch slop, and the click it ends with is the drag's, never the view's `.onPress`. Where it rests is [`.onDragEnded`](#ondragended)'s. Web (Pointer Events), Android (Compose's touch slop and `VelocityTracker`).
 
 ```swift
 Card()
@@ -2419,17 +2419,17 @@ Card()
 ```
 
 - Category: `interaction`, presses, hovers, gestures and hit testing
-- Parameters: [axis](bloom-language-tokens.mdx#axis) (optional); a closure of `(x: Double, y: Double, velocityX: Double, velocityY: Double)`
-- Signature: `.drag(_ axis: Axis? = none, _ action: ((x: Double, y: Double, velocityX: Double, velocityY: Double)) -> Void)`
+- Parameters: [axis](bloom-language-tokens.mdx#axis) (optional); a closure of `(x: Double, y: Double, velocityX: Double, velocityY: Double, startX: Double, startY: Double)`
+- Signature: `.drag(_ axis: Axis? = none, _ action: ((x: Double, y: Double, velocityX: Double, velocityY: Double, startX: Double, startY: Double)) -> Void)`
 - Taken by: every node (universal)
 
 ### `onDragEnded`
 
-What a drag is told where the finger lets go (SwiftUI's `DragGesture().onEnded`): the same `(x, y, velocityX, velocityY)` as [`.drag`](#drag), the velocity the one it let go at (0 when the browser or another gesture took the drag over). It works without a `.drag` too: a sheet closed by a pull past a distance or a flick. Web, Android.
+What a drag is told where the finger lets go (SwiftUI's `DragGesture().onEnded`): the same `(x, y, velocityX, velocityY, startX, startY)` as [`.drag`](#drag), the velocity the one it let go at (0 when the browser or another gesture took the drag over). It works without a `.drag` too: a sheet closed by a pull past a distance or a flick. Web, Android.
 
 - Category: `interaction`, presses, hovers, gestures and hit testing
-- Parameters: a closure of `(x: Double, y: Double, velocityX: Double, velocityY: Double)`
-- Signature: `.onDragEnded(_ action: ((x: Double, y: Double, velocityX: Double, velocityY: Double)) -> Void)`
+- Parameters: a closure of `(x: Double, y: Double, velocityX: Double, velocityY: Double, startX: Double, startY: Double)`
+- Signature: `.onDragEnded(_ action: ((x: Double, y: Double, velocityX: Double, velocityY: Double, startX: Double, startY: Double)) -> Void)`
 - Taken by: every node (universal)
 
 ### `swipe`
@@ -2444,20 +2444,33 @@ The view follows a swipe toward `direction` and, released past a quarter of the 
 
 ### `pinch`
 
-`.pinch { p in zoom = p.scale }` (SwiftUI's `MagnifyGesture`): as two fingers pinch the view, `p.scale` is their spread as a factor of where it began (2 is twice as far apart) and `p.velocity` how fast it changes (a second, over the last 100 ms). A trackpad's pinch on the web (a wheel with Ctrl held, as browsers send it) is one too. The view takes the pinch from the browser's zoom; a second finger on a view that drags ends the drag and starts the pinch. Where it rests is [`.onPinchEnded`](#onpinchended)'s. Web, Android.
+`.pinch { p in zoom = p.scale }` (SwiftUI's `MagnifyGesture`): as two fingers pinch the view, `p.scale` is their spread as a factor of where it began (2 is twice as far apart), `p.velocity` how fast it changes (a second, over the last 100 ms) and `p.rotation` the two fingers' turn since it began (degrees, clockwise, counting on past half a circle: a sticker turned with two fingers, SwiftUI's `RotateGesture` in the same hands). A trackpad's pinch on the web (a wheel with Ctrl held, as browsers send it) is one too, never turning. The view takes the pinch from the browser's zoom; a second finger on a view that drags ends the drag and starts the pinch. Where it rests is [`.onPinchEnded`](#onpinchended)'s. Web, Android.
 
 - Category: `interaction`, presses, hovers, gestures and hit testing
-- Parameters: a closure of `(scale: Double, velocity: Double)`
-- Signature: `.pinch(_ action: ((scale: Double, velocity: Double)) -> Void)`
+- Parameters: a closure of `(scale: Double, velocity: Double, rotation: Double)`
+- Signature: `.pinch(_ action: ((scale: Double, velocity: Double, rotation: Double)) -> Void)`
 - Taken by: every node (universal)
 
 ### `onPinchEnded`
 
-What a pinch is told once fewer than two fingers remain (a trackpad's, 150 ms after its last step): its last `(scale, velocity)`, where the view settles (`zoom = max(1, min(4, p.scale))`). Web, Android.
+What a pinch is told once fewer than two fingers remain (a trackpad's, 150 ms after its last step): its last `(scale, velocity, rotation)`, where the view settles (`zoom = max(1, min(4, p.scale))`). Web, Android.
 
 - Category: `interaction`, presses, hovers, gestures and hit testing
-- Parameters: a closure of `(scale: Double, velocity: Double)`
-- Signature: `.onPinchEnded(_ action: ((scale: Double, velocity: Double)) -> Void)`
+- Parameters: a closure of `(scale: Double, velocity: Double, rotation: Double)`
+- Signature: `.onPinchEnded(_ action: ((scale: Double, velocity: Double, rotation: Double)) -> Void)`
+- Taken by: every node (universal)
+
+### `onShake`
+
+`.onShake { developed = true }`: the device shaken while the view is drawn (a Frames photo that develops). Past 2.5 g of acceleration, gravity included, told once a second at most; listened to only while the view is drawn, nothing heard once it goes. Android reads the accelerometer (`SensorManager`, at the UI rate); the web the browser's `devicemotion` where it gives one (a phone's Chrome; a desktop never fires, nor Safari on iOS, which asks a permission first), so a web view offers another way (a press held). iOS not yet.
+
+```swift
+Polaroid(photo).onShake { withAnimation { developed = true } }
+```
+
+- Category: `interaction`, presses, hovers, gestures and hit testing
+- Parameters: a closure
+- Signature: `.onShake(_ action: () -> Void)`
 - Taken by: every node (universal)
 
 ### `help`

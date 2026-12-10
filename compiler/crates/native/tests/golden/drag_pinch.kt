@@ -13,6 +13,9 @@ import so.oxy.bloom.std.*
 fun Gestures(onIntent: (String) -> Unit, onHeart: (Double, Double) -> Unit, modifier: Modifier = Modifier) {
   var offset by remember { mutableStateOf<Double>(0.0) }
   var zoom by remember { mutableStateOf<Double>(1.0) }
+  var turn by remember { mutableStateOf<Double>(0.0) }
+  var pen by remember { mutableStateOf<Double>(0.0) }
+  var developed by remember { mutableStateOf<Boolean>(false) }
   VStack(spacing = Space.md, modifier = modifier) {
     Text("card", modifier = Modifier.bloomDrag(axis = "horizontal", onChange = { d -> 
     offset = d.first
@@ -26,8 +29,16 @@ fun Gestures(onIntent: (String) -> Unit, onHeart: (Double, Double) -> Unit, modi
 }))
     Text("photo", modifier = Modifier.bloomPinch(onChange = { p -> 
     zoom = p.first
+    turn = p.third
 }, onEnded = { p -> 
     zoom = maxOf((1L).toDouble(), minOf((4L).toDouble(), p.first))
+}))
+    Text("sticker", modifier = Modifier.bloomRotation((turn).toDouble()).bloomScale(zoom))
+    Text("canvas", modifier = Modifier.bloomDrag(onChange = { d -> 
+    pen = d.fifth + d.first + d.sixth + d.second
+}))
+    Text("frame", modifier = Modifier.bloomOnShake({ 
+    developed = true
 }))
     Text("reel", modifier = Modifier.bloomOnPress({ onIntent("pause") }, onDoubleTapAt = { point -> onHeart(point.first, point.second) }))
     Text("heart", modifier = Modifier.bloomOnDoubleTapAt({ point -> onHeart(point.first, point.second) }))

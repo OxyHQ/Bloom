@@ -1366,7 +1366,7 @@
     }
   },
   "points": {
-    "$comment": "The parameters that take points besides their tokens: a number the view computes as it renders (a size from a prop, a column's width from its container, an inset), as SwiftUI's .frame, .position and .zIndex take any CGFloat and Double. Geometry: a frame's lengths, a pinned view's edges, its stacking order, its offset from where it is laid out (a glyph nudged by a size's own amount), its turn in degrees (SwiftUI's .rotationEffect(.degrees(angle)), an angle the view computes); and a padding the view computes (a thread's indent times its depth, a bar's measured height plus a gap), the same rule. An aspect ratio is a number already (a literal 16 / 9 or a media's own ratio), not a token. Spacing between views, type and colour stay tokens, and a number written out is a token ('44'), never a literal (the compiler rejects one).",
+    "$comment": "The parameters that take points besides their tokens: a number the view computes as it renders (a size from a prop, a column's width from its container, an inset), as SwiftUI's .frame, .position and .zIndex take any CGFloat and Double. Geometry: a frame's lengths, a pinned view's edges, its stacking order, its offset from where it is laid out (a glyph nudged by a size's own amount), its turn in degrees (SwiftUI's .rotationEffect(.degrees(angle)), an angle the view computes), its scale (SwiftUI's .scaleEffect(s), a factor the view computes: a sticker pinched to its size); and a padding the view computes (a thread's indent times its depth, a bar's measured height plus a gap), the same rule. An aspect ratio is a number already (a literal 16 / 9 or a media's own ratio), not a token. Spacing between views, type and colour stay tokens, and a number written out is a token ('44'), never a literal (the compiler rejects one).",
     "params": [
       "flex",
       "tracking",
@@ -1376,6 +1376,7 @@
       "padding",
       "offset",
       "rotation",
+      "scale",
       "breakpoint",
       "panelWidth"
     ]
@@ -1491,6 +1492,7 @@
         "pinch",
         "onDoubleTap",
         "onPressingChanged",
+        "onShake",
         "layerAlignment"
       ]
     },
@@ -1909,6 +1911,7 @@
     "help": ["value"],
     "glyphBadge": ["value", "value?"],
     "onPressingChanged": ["value"],
+    "onShake": ["value"],
     "layerAlignment": ["layerAlignment"],
     "timer": ["value"],
     "pageTransition": ["pageTransition"],
@@ -2511,6 +2514,7 @@
     "help",
     "glyphBadge",
     "onPressingChanged",
+    "onShake",
     "layerAlignment",
     "keyboardShortcut",
     "screenKind",
@@ -2664,6 +2668,7 @@
         "onVisible",
         "help",
         "onPressingChanged",
+        "onShake",
         "keyboardShortcut",
         "disabled",
         "focusable"

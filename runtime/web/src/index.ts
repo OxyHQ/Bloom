@@ -118,6 +118,7 @@ export {
   m$onDragEnded,
   m$onPinchEnded,
   m$onPressingChanged,
+  m$onShake,
   m$pinch,
   type PinchValue,
 } from './gestures';

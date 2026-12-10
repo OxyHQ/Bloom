@@ -3,7 +3,16 @@
 // the pointers move and where they let go, the click a drag ends with, and what the browser keeps of a touch (`touch-action`). jsdom
 // has no layout: the views' boxes are stubbed where a point is read; the feel of a drag is checked on a device.
 
-import { m$drag, m$onDragEnded, m$onPinchEnded, m$pinch } from '../gestures';
+import {
+  m$drag,
+  m$onDragEnded,
+  m$onPinchEnded,
+  m$onShake,
+  m$pinch,
+  SHAKE_THRESHOLD,
+  shaken,
+  turnBetween,
+} from '../gestures';
 import { m$onDoubleTap, m$onPress } from '../modifiers';
 import { mount } from '../core';
 import { Text, VStack } from '../nodes';
@@ -86,6 +95,25 @@ describe('drag', () => {
     dispose();
   });
 
+  it('tells where the finger went down, from the view’s top leading corner, on any axis', () => {
+    const changes: (readonly number[])[] = [];
+    const ends: (readonly number[])[] = [];
+    const { view, dispose } = mounted(() =>
+      m$onDragEnded(
+        m$drag(VStack(Text('canvas')), 'vertical', (d: readonly number[]) => changes.push(d)),
+        (d: readonly number[]) => ends.push(d),
+      ),
+    );
+    view.getBoundingClientRect = () => ({ left: 20, top: 100 }) as DOMRect;
+    pointer(view, 'pointerdown', 50, 130);
+    pointer(document, 'pointermove', 52, 160);
+    expect(changes.at(-1)?.slice(4)).toEqual([30, 30]);
+    expect(changes.at(-1)?.slice(0, 2)).toEqual([0, 30]);
+    pointer(document, 'pointerup', 52, 160);
+    expect(ends[0]?.slice(4)).toEqual([30, 30]);
+    dispose();
+  });
+
   it('leaves a move across its axis to the scroll', () => {
     const changes: unknown[] = [];
     const { view, dispose } = mounted(() =>
@@ -128,7 +156,7 @@ describe('drag', () => {
     pointer(view, 'pointerdown', 0, 0);
     pointer(document, 'pointermove', 0, 40);
     pointer(document, 'pointercancel', 0, 40);
-    expect(ends).toEqual([[0, 40, 0, 0]]);
+    expect(ends).toEqual([[0, 40, 0, 0, 0, 0]]);
     dispose();
   });
 
@@ -173,6 +201,36 @@ describe('pinch', () => {
     dispose();
   });
 
+  it('tells the two fingers’ turn since it began, clockwise in degrees, past half a circle', () => {
+    const turns: number[] = [];
+    const ends: number[] = [];
+    const { view, dispose } = mounted(() =>
+      m$onPinchEnded(
+        m$pinch(VStack(Text('sticker')), (p: readonly number[]) => turns.push(p[2] ?? Number.NaN)),
+        (p: readonly number[]) => ends.push(p[2] ?? Number.NaN),
+      ),
+    );
+    pointer(view, 'pointerdown', 100, 100, { pointerId: 1 });
+    pointer(view, 'pointerdown', 200, 100, { pointerId: 2 });
+    // The second finger to straight below the first: a quarter turn clockwise (the screen's y grows down).
+    pointer(document, 'pointermove', 100, 200, { pointerId: 2 });
+    expect(turns.at(-1)).toBeCloseTo(90, 5);
+    // On to its left, then above: half a circle, then three quarters, never wrapping to -90.
+    pointer(document, 'pointermove', 0, 100, { pointerId: 2 });
+    expect(turns.at(-1)).toBeCloseTo(180, 5);
+    pointer(document, 'pointermove', 100, 0, { pointerId: 2 });
+    expect(turns.at(-1)).toBeCloseTo(270, 5);
+    pointer(document, 'pointerup', 100, 0, { pointerId: 2 });
+    expect(ends[0]).toBeCloseTo(270, 5);
+    dispose();
+  });
+
+  it('measures a turn the short way round', () => {
+    expect(turnBetween(170, -170)).toBeCloseTo(20, 5);
+    expect(turnBetween(-170, 170)).toBeCloseTo(-20, 5);
+    expect(turnBetween(10, 40)).toBeCloseTo(30, 5);
+  });
+
   it('takes a trackpad’s pinch (a wheel with Ctrl) and ends it once it rests', () => {
     const scales: number[] = [];
     const ends: number[] = [];
@@ -213,7 +271,7 @@ describe('pinch', () => {
     pointer(view, 'pointerdown', 0, 0, { pointerId: 1 });
     pointer(document, 'pointermove', 0, 30, { pointerId: 1 });
     pointer(view, 'pointerdown', 100, 30, { pointerId: 2 });
-    expect(ends).toEqual([[0, 30, 0, 0]]);
+    expect(ends).toEqual([[0, 30, 0, 0, 0, 0]]);
     pointer(document, 'pointermove', 50, 30, { pointerId: 2 });
     expect(scales.at(-1)).toBe(0.5);
     dispose();
@@ -235,5 +293,42 @@ describe('double tap', () => {
     );
     expect(points).toEqual([[40, 40]]);
     dispose();
+  });
+});
+
+describe('shake', () => {
+  /** A `devicemotion` with this acceleration, gravity included (jsdom has no DeviceMotionEvent of its own). */
+  function motion(x: number, y: number, z: number): Event {
+    const event = new Event('devicemotion');
+    Object.assign(event, { accelerationIncludingGravity: { x, y, z } });
+    return event;
+  }
+
+  it('is told past 2.5 g, once a second at most, and not once the view is gone', () => {
+    (window as unknown as { DeviceMotionEvent?: unknown }).DeviceMotionEvent = class {};
+    const shakes = jest.fn();
+    const { dispose } = mounted(() => m$onShake(VStack(Text('frame')), shakes));
+    // At rest: gravity alone.
+    window.dispatchEvent(motion(0, 0, 9.81));
+    expect(shakes).not.toHaveBeenCalled();
+    window.dispatchEvent(motion(20, 15, 9.81));
+    expect(shakes).toHaveBeenCalledTimes(1);
+    jest.advanceTimersByTime(500);
+    window.dispatchEvent(motion(20, 15, 9.81));
+    expect(shakes).toHaveBeenCalledTimes(1);
+    jest.advanceTimersByTime(600);
+    window.dispatchEvent(motion(-20, 15, 9.81));
+    expect(shakes).toHaveBeenCalledTimes(2);
+    dispose();
+    jest.advanceTimersByTime(2000);
+    window.dispatchEvent(motion(20, 15, 9.81));
+    expect(shakes).toHaveBeenCalledTimes(2);
+    delete (window as unknown as { DeviceMotionEvent?: unknown }).DeviceMotionEvent;
+  });
+
+  it('reads a reading past the threshold as a shake, and none as none', () => {
+    expect(shaken({ x: 0, y: 0, z: SHAKE_THRESHOLD + 0.1 })).toBe(true);
+    expect(shaken({ x: 0, y: 0, z: 9.81 })).toBe(false);
+    expect(shaken(null)).toBe(false);
   });
 });

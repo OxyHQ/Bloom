@@ -1,5 +1,5 @@
-// Two generic pieces of the DOM runtime: a press told as it goes down and comes up (`.onPressingChanged`), and a layer placed by
-// a fraction of its stack (`.layerAlignment(x:y:)`).
+// Generic pieces of the DOM runtime: a press told as it goes down and comes up (`.onPressingChanged`), a layer placed by a fraction
+// of its stack (`.layerAlignment(x:y:)`), a drag, a pinch and a shake of the device (`.onShake`).
 //
 // `.onPressingChanged { pressing in … }` (SwiftUI's `onLongPressGesture(…, onPressingChanged:)`): `true` when the primary
 // pointer goes down on the view, `false` when it comes up, is cancelled (the browser took the touch for a scroll), or the view
@@ -68,23 +68,33 @@ export function m$onPressingChanged(
 // ---- drag and pinch ---------------------------------------------------------------------------------------------------------------
 //
 // `.drag { d in … }` (SwiftUI's `DragGesture().onChanged`): as a finger (or the mouse) moves the view, `d` is how far it has gone
-// since it went down (`d.x`, `d.y`, px) and how fast it goes (`d.velocityX`, `d.velocityY`, px a second, over its last 100 ms).
+// since it went down (`d.x`, `d.y`, px), how fast it goes (`d.velocityX`, `d.velocityY`, px a second, over its last 100 ms) and
+// where it went down (`d.startX`, `d.startY`, px from the view's top leading corner, as SwiftUI's `startLocation`: a stroke drawn
+// with a finger is that point plus the distance).
 // `.drag(.horizontal) { … }` moves along one axis only (the other reads 0) and leaves the other to the scroll under the view: the
 // view's `touch-action` is `pan-y`, so a vertical swipe still scrolls the page. `.onDragEnded { d in … }` is told the same once the
 // finger lets go, where the view decides where it rests (a flick's velocity). A drag starts past 8 px (3 with a mouse); the click
 // that ends one is the drag's, never the view's `.onPress`.
 //
 // `.pinch { p in … }` (`MagnifyGesture`): two fingers' spread as a factor of where it began (`p.scale`, 2 twice as far apart) and
-// how fast it changes (`p.velocity`, a second); `.onPinchEnded { p in … }` once fewer than two remain. A trackpad's pinch (a wheel
-// with Ctrl, as browsers send it) is one too, ended 150 ms after its last step. The view takes the pinch from the browser's zoom.
+// how fast it changes (`p.velocity`, a second), and the two fingers' turn since it began (`p.rotation`, degrees, clockwise: a sticker
+// turned with two fingers); `.onPinchEnded { p in … }` once fewer than two remain. A trackpad's pinch (a wheel with Ctrl, as browsers
+// send it) is one too, never turning, ended 150 ms after its last step. The view takes the pinch from the browser's zoom.
 //
 // Both are one tracker per view (Pointer Events on the view, the moves and the release followed on the document), so a view that
 // drags and pinches has one set of listeners.
 
-/** `(x, y, velocityX, velocityY)`, the language's labelled tuple. */
-export type DragValue = readonly [x: number, y: number, velocityX: number, velocityY: number];
-/** `(scale, velocity)`, the language's labelled tuple. */
-export type PinchValue = readonly [scale: number, velocity: number];
+/** `(x, y, velocityX, velocityY, startX, startY)`, the language's labelled tuple. */
+export type DragValue = readonly [
+  x: number,
+  y: number,
+  velocityX: number,
+  velocityY: number,
+  startX: number,
+  startY: number,
+];
+/** `(scale, velocity, rotation)`, the language's labelled tuple. */
+export type PinchValue = readonly [scale: number, velocity: number, rotation: number];
 type Handler<T> = Value<((value: T) => unknown) | undefined | null>;
 
 interface Gestures {
@@ -124,6 +134,12 @@ function velocity(samples: Sample[]): readonly [number, number] {
   return dt > 0 ? [((last.x - first.x) / dt) * 1000, ((last.y - first.y) / dt) * 1000] : [0, 0];
 }
 
+/** The turn from angle `from` to `to` (degrees), the short way round: -180 to 180. */
+export function turnBetween(from: number, to: number): number {
+  const d = ((((to - from) % 360) + 540) % 360) - 180;
+  return d === -180 ? 180 : d;
+}
+
 function call<T>(handler: Handler<T> | undefined, value: T): void {
   const run = handler ? $v(handler) : undefined;
   if (run) void run(value);
@@ -139,10 +155,28 @@ function gestures(e: BloomElement): Gestures {
   const pointers = new Map<number, { x: number; y: number }>();
   // The drag of the first pointer down.
   let drag:
-    | { id: number; x0: number; y0: number; slop: number; moving: boolean; samples: Sample[] }
+    | {
+        id: number;
+        x0: number;
+        y0: number;
+        // Where it went down, from the view's top leading corner.
+        sx: number;
+        sy: number;
+        slop: number;
+        moving: boolean;
+        samples: Sample[];
+      }
     | undefined;
-  // The pinch of the first two pointers, or a trackpad's.
-  let pinch: { d0: number; samples: Sample[]; wheel?: ReturnType<typeof setTimeout> } | undefined;
+  // The pinch of the first two pointers, or a trackpad's: their spread as it began, their angle at the last move, and the turn so far.
+  let pinch:
+    | {
+        d0: number;
+        a0: number;
+        turn: number;
+        samples: Sample[];
+        wheel?: ReturnType<typeof setTimeout>;
+      }
+    | undefined;
   let swallowClick = false;
   const axis = () => {
     const a = $v(g.axis);
@@ -153,17 +187,28 @@ function gestures(e: BloomElement): Gestures {
     const [vx, vy] = still ? [0, 0] : velocity(drag?.samples ?? []);
     const dx = x - (drag?.x0 ?? x);
     const dy = y - (drag?.y0 ?? y);
+    const sx = drag?.sx ?? 0;
+    const sy = drag?.sy ?? 0;
     return a === 'horizontal'
-      ? [dx, 0, vx, 0]
+      ? [dx, 0, vx, 0, sx, sy]
       : a === 'vertical'
-        ? [0, dy, 0, vy]
-        : [dx, dy, vx, vy];
+        ? [0, dy, 0, vy, sx, sy]
+        : [dx, dy, vx, vy, sx, sy];
   };
   const spread = () => {
     const [a, b] = [...pointers.values()];
     return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
   };
-  const pinchValue = (scale: number): PinchValue => [scale, velocity(pinch?.samples ?? [])[0]];
+  // The line from the first finger to the second, in degrees (clockwise: the screen's y grows down).
+  const angle = () => {
+    const [a, b] = [...pointers.values()];
+    return a && b ? (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI : 0;
+  };
+  const pinchValue = (scale: number): PinchValue => [
+    scale,
+    velocity(pinch?.samples ?? [])[0],
+    pinch?.turn ?? 0,
+  ];
   // `still`: a drag the browser cancelled or a second finger took over ends where it is, at no speed.
   const endDrag = (x: number, y: number, still: boolean) => {
     if (!drag) return;
@@ -192,6 +237,10 @@ function gestures(e: BloomElement): Gestures {
     const t = performance.now();
     if (pinch && pointers.size >= 2) {
       const scale = pinch.d0 > 0 ? spread() / pinch.d0 : 1;
+      // Step by step, so a turn past half a circle keeps counting rather than wrapping.
+      const now = angle();
+      pinch.turn += turnBetween(pinch.a0, now);
+      pinch.a0 = now;
       pinch.samples.push({ t, x: scale, y: 0 });
       call(g.pinch, pinchValue(scale));
       return;
@@ -243,10 +292,13 @@ function gestures(e: BloomElement): Gestures {
     }
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (pointers.size === 1 && (g.drag || g.dragEnded)) {
+      const box = e.getBoundingClientRect();
       drag = {
         id: event.pointerId,
         x0: event.clientX,
         y0: event.clientY,
+        sx: event.clientX - box.left,
+        sy: event.clientY - box.top,
         slop: event.pointerType === 'mouse' ? DRAG_SLOP.mouse : DRAG_SLOP.touch,
         moving: false,
         samples: [{ t: performance.now(), x: event.clientX, y: event.clientY }],
@@ -257,7 +309,12 @@ function gestures(e: BloomElement): Gestures {
         const at = pointers.get(drag.id);
         endDrag(at?.x ?? drag.x0, at?.y ?? drag.y0, true);
       }
-      pinch = { d0: spread(), samples: [{ t: performance.now(), x: 1, y: 0 }] };
+      pinch = {
+        d0: spread(),
+        a0: angle(),
+        turn: 0,
+        samples: [{ t: performance.now(), x: 1, y: 0 }],
+      };
     }
   });
   // A trackpad's pinch: the browser sends it as a wheel with Ctrl held, its zoom kept for the view.
@@ -267,7 +324,7 @@ function gestures(e: BloomElement): Gestures {
       if (!event.ctrlKey || !(g.pinch || g.pinchEnded) || pointers.size > 0) return;
       event.preventDefault();
       const t = performance.now();
-      if (!pinch) pinch = { d0: 0, samples: [{ t, x: 1, y: 0 }] };
+      if (!pinch) pinch = { d0: 0, a0: 0, turn: 0, samples: [{ t, x: 1, y: 0 }] };
       const previous = pinch.samples[pinch.samples.length - 1]?.x ?? 1;
       const scale = previous * Math.exp(-event.deltaY / 100);
       pinch.samples.push({ t, x: scale, y: 0 });
@@ -364,6 +421,50 @@ export function m$onPinchEnded(node: Node, action: Handler<PinchValue>): BloomEl
   const g = gestures(e);
   g.pinchEnded = action;
   touchAction(e, g);
+  return e;
+}
+
+// ---- shake --------------------------------------------------------------------------------------------------------------------------
+//
+// `.onShake { … }`: the device shaken while the view is on screen (a Frames photo that develops). The browser's `devicemotion`, where
+// it gives one (a phone's Chrome; a desktop never fires), heard only while the view is drawn: past 2.5 g of acceleration, gravity
+// included, once a second at most. Safari on iOS asks a permission first, which a press must request: there it never fires.
+
+/** The acceleration past which a move of the device is a shake: 2.5 g. */
+export const SHAKE_THRESHOLD = 2.5 * 9.80665;
+/** A shake is told once a second at most. */
+const SHAKE_DEBOUNCE = 1000;
+
+/** Whether one `devicemotion` reading is a shake: its acceleration (gravity included) past {@link SHAKE_THRESHOLD}. */
+export function shaken(
+  a: { x?: number | null; y?: number | null; z?: number | null } | null | undefined,
+): boolean {
+  if (!a) return false;
+  const x = a.x ?? 0;
+  const y = a.y ?? 0;
+  const z = a.z ?? 0;
+  return Math.hypot(x, y, z) > SHAKE_THRESHOLD;
+}
+
+/** `.onShake { … }`: told when the device is shaken while the view is drawn. */
+export function m$onShake(
+  node: Node,
+  action: Value<(() => unknown) | undefined | null>,
+): BloomElement {
+  const e = element(node);
+  const win = e.ownerDocument.defaultView;
+  if (!win || !('DeviceMotionEvent' in win)) return e;
+  let last = Number.NEGATIVE_INFINITY;
+  const listener = (event: DeviceMotionEvent) => {
+    if (!shaken(event.accelerationIncludingGravity)) return;
+    const t = performance.now();
+    if (t - last < SHAKE_DEBOUNCE) return;
+    last = t;
+    const run = $v(action);
+    if (run) void run();
+  };
+  win.addEventListener('devicemotion', listener);
+  onCleanup(() => win.removeEventListener('devicemotion', listener));
   return e;
 }
 

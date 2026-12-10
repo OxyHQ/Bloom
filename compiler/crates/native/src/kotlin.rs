@@ -959,6 +959,8 @@ fn universal(name: &str) -> bool {
         || name == "allowsHitTesting"
         // A press told as it goes down and comes up (`LayerGestures.kt`), on any view.
         || name == "onPressingChanged"
+        // The device shaken while the view is drawn (`LayerGestures.kt`, the accelerometer), on any view.
+        || name == "onShake"
         // A pointer coming over the view and leaving it (a mouse or a stylus held above the screen), on any view.
         || name == "onHover"
         // SwiftUI's `.rotationEffect(_:anchor:)`, as written (the native tree's form).

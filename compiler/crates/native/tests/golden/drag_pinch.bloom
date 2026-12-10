@@ -1,9 +1,13 @@
-// A card dragged sideways and flung away past a speed, a photo pinched, a heart drawn where a reel was double-tapped, and a
-// hold on the nodes that press as themselves (a button, a list row, an engagement action).
+// A card dragged sideways and flung away past a speed, a photo pinched and turned, a stroke drawn from where a finger went down, a
+// heart drawn where a reel was double-tapped, a photo developed by a shake, and a hold on the nodes that press as themselves (a
+// button, a list row, an engagement action).
 
 public struct Gestures: View {
   @State var offset: Double = 0
   @State var zoom: Double = 1
+  @State var turn: Double = 0
+  @State var pen: Double = 0
+  @State var developed: Bool = false
   let onIntent: (String) -> Void
   let onHeart: (Double, Double) -> Void
 
@@ -14,8 +18,14 @@ public struct Gestures: View {
         .onDragEnded { d in if abs(d.velocityX) > 800 { onIntent("dismiss") } else { offset = 0 } }
       Text("sheet").onDragEnded { d in if d.y > 120 { onIntent("close") } }
       Text("photo")
-        .pinch { p in zoom = p.scale }
+        .pinch { p in
+          zoom = p.scale
+          turn = p.rotation
+        }
         .onPinchEnded { p in zoom = max(1, min(4, p.scale)) }
+      Text("sticker").scale(zoom).rotation(turn)
+      Text("canvas").drag { d in pen = d.startX + d.x + d.startY + d.y }
+      Text("frame").onShake { developed = true }
       Text("reel")
         .onPress { onIntent("pause") }
         .onDoubleTap { point in onHeart(point.x, point.y) }
