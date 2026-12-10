@@ -58,5 +58,5 @@
 // - `fatal()` traps (`fatalError`) instead of throwing.
 // - `refreshAction(_:_:)` (Concurrency.bloom) takes a SwiftUI `Binding`: it belongs to BloomUI
 //   (SwiftUI's `.refreshable` does it), not to this module.
-// - `JSON.parse`, `JSON.decode`, `HTTPResponse.json/decode`, `Regex.compile` and `orThrow` throw
-//   (`try`); `JSON.encode` and `JSON.stringify` do not.
+// - `JSON.decode`, `HTTPResponse.json/decode`, `Regex.compile` and `orThrow` throw
+//   (`try`); `JSON.parse` (as JSON.bloom: bad text is `.absent`), `JSON.encode` and `JSON.stringify` do not.

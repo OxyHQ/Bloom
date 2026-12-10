@@ -398,6 +398,17 @@ impl Emitter<'_> {
         {
             return format!("bloomOr({}, {})", self.expr(a), self.expr(b));
         }
+        // `a || await b`: Swift's `||` and `&&` take their right side as an autoclosure, which cannot await; the same choice as a
+        // conditional, which can.
+        if matches!(op, BinaryOp::Or | BinaryOp::And) && contains_await(b) {
+            let left = self.operand(a);
+            let right = self.operand(b);
+            return if op == BinaryOp::Or {
+                format!("({left} ? true : {right})")
+            } else {
+                format!("({left} ? {right} : false)")
+            };
+        }
         let (prec, right) = swift_precedence(op);
         let side = |this: &mut Self, child: &Expr, is_right: bool| -> String {
             let text = this.expr(child);
@@ -697,6 +708,14 @@ impl Emitter<'_> {
                 return self.view_expr(e, self.indent);
             }
         }
+        // A view of the program made where a value goes (`.environment(\.leading, { ShellMain(main: screen) })`): drawn as a view, so
+        // its slots are its builders.
+        if let ExprKind::Name(n) = &call.callee.kind
+            && self.decls.views.contains_key(n.as_str())
+            && self.program_witnesses_slots(n)
+        {
+            return self.view_expr(e, self.indent);
+        }
         if let Some(bloom_lang::backend::CallRes::With(def)) = self.file.checked.calls.get(&e.id)
             && let Some(text) = self.with_call(call, *def)
         {
@@ -722,6 +741,15 @@ impl Emitter<'_> {
                 });
             }
             return format!("Binding({})", items.join(", "));
+        }
+        // The standard library's dialogs (`alert(title:)`, `confirm(…)`, `choose(…)`): BloomUI's, by its name, since inside a view
+        // SwiftUI's `alert` modifier is the name's first meaning.
+        if let ExprKind::Name(n) = &call.callee.kind
+            && matches!(n.as_str(), "alert" | "confirm" | "choose")
+            && !self.decls.funcs.contains_key(n.as_str())
+            && call.args.iter().any(|a| a.label.as_ref().is_some_and(|l| l.name == "title"))
+        {
+            return format!("BloomUI.{n}({})", self.args(call));
         }
         let callee = match &call.callee.kind {
             ExprKind::Field(base, method) => {
@@ -840,4 +868,22 @@ fn is_choice_record(t: &str) -> bool {
     fields.len() == 2
         && fields.iter().any(|f| f.starts_with("value: "))
         && fields.iter().any(|f| *f == "label: String")
+}
+
+/// Whether `e` awaits somewhere outside a closure of its own.
+fn contains_await(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Await(_) => true,
+        ExprKind::Closure(_) => false,
+        ExprKind::Paren(inner)
+        | ExprKind::Unary(_, inner)
+        | ExprKind::Force(inner)
+        | ExprKind::Throwing(_, inner) => contains_await(inner),
+        ExprKind::Binary(_, a, b) => contains_await(a) || contains_await(b),
+        ExprKind::Call(call) => {
+            contains_await(&call.callee) || call.args.iter().any(|a| contains_await(&a.value))
+        }
+        ExprKind::Field(base, _) | ExprKind::OptField(base, _) => contains_await(base),
+        _ => false,
+    }
 }

@@ -627,3 +627,21 @@ final class JSONValueEncoder: Encoder {
     }
   }
 }
+
+// `Int.encode(n)` in a context Swift reads both ways (Bloom's static encoder, or `Int.encode(to:)` applied to `n`): the concrete
+// type's own static wins, as the protocol's does elsewhere.
+extension Int {
+  public static func encode(_ value: Int) -> JSONValue { encodeValue(value) }
+}
+
+extension Double {
+  public static func encode(_ value: Double) -> JSONValue { encodeValue(value) }
+}
+
+extension Bool {
+  public static func encode(_ value: Bool) -> JSONValue { encodeValue(value) }
+}
+
+extension String {
+  public static func encode(_ value: String) -> JSONValue { encodeValue(value) }
+}

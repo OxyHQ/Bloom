@@ -27,12 +27,12 @@ public struct EmbeddedRow<Content: View>: View {
   @ViewBuilder public var body: some View {
     let label = HStack {
       Text(title)
-      Embed(content)
+      Embed(AnyView(content))
     }
     .bloomPadding(.horizontal, .sm)
     HStack {
       Spacer(minLength: 0).bloomGrow()
-      label
+      AnyView(label)
       .bloomFrame(maxWidth: 240.0)
       .bloomOnLongPress { inspect() }
     }

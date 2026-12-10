@@ -72,6 +72,9 @@ public struct Text: View, TextRunConvertible {
   /// `.textShadow("0 1px 3px rgb(0 0 0 / 0.8)")`: the words' own shadow, for legibility over a picture (CSS's `text-shadow`,
   /// Android's TextStyle shadow): the one shadow Bloom draws (ADR 0015 allows a text's, as Android's).
   var textShadow: TextShadowPaint?
+  /// `.onPress { … }` on a text (a mention, a link drawn by the app): a press runs it, the text staying a text (a run of a
+  /// `Text([…])` keeps its look; the whole text takes the press).
+  var press: (@MainActor () -> Void)?
   @Environment(\.bloomLiveRegion) private var liveRegion
   @Environment(\.bloomInk) private var ink
   @Environment(\.bloomPalette) private var palette
@@ -150,6 +153,7 @@ public struct Text: View, TextRunConvertible {
       .truncationMode(truncation)
       .modifier(BloomTextBehaviour(selectable: isSelectable, href: href))
       .modifier(TextShadowModifier(paint: textShadow))
+      .modifier(TextPress(action: press))
     if liveRegion == .none {
       text
     } else {
@@ -320,5 +324,20 @@ struct TextShadowModifier: ViewModifier {
 extension Text {
   /// `.textShadow("0 1px 3px rgb(0 0 0 / 0.8)")`: a CSS text shadow under the words.
   public func textShadow(_ css: String) -> Text { var t = self; t.textShadow = TextShadowPaint(css: css); return t }
+}
+struct TextPress: ViewModifier {
+  let action: (@MainActor () -> Void)?
+  @ViewBuilder func body(content: Content) -> some View {
+    if let action {
+      content.contentShape(Rectangle()).onTapGesture { action() }.accessibilityAddTraits(.isButton)
+    } else {
+      content
+    }
+  }
+}
+
+extension Text {
+  /// `.onPress { … }`: the text, pressable.
+  public func bloomOnPress(_ action: @escaping @MainActor () -> Void) -> Text { var t = self; t.press = action; return t }
 }
 #endif

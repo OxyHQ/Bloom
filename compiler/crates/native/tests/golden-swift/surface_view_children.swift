@@ -27,7 +27,7 @@ public struct Card<Children: View>: View {
     VStack {
       Text(title)
       if let children = children {
-        children
+        AnyView(children)
       }
     }
   }
@@ -48,7 +48,7 @@ public struct Panel<Content: View>: View {
 
   public var body: some View {
     HStack {
-      content
+      AnyView(content)
     }
   }
 

@@ -43,12 +43,26 @@ public struct BloomMenuItem: View {
   private var destructiveRole = false
   private var unavailable = false
   private var glyph: Glyph?
+  /// `.checked(on)`: the row is the chosen one of its group (the system's checkmark).
+  private var isChecked: Bool?
+  /// `.subtitle(…)`: the line under the title.
+  private var detail: String?
 
   public init(_ title: String) { self.title = title }
 
   public var body: some View {
     let command = SwiftUI.Button(role: destructiveRole ? .destructive : nil, action: action) {
-      BloomMenuRowLabel(title: title, glyph: glyph)
+      if isChecked == true {
+        SwiftUI.Label { rowText } icon: { SwiftUI.Image(systemName: "checkmark") }
+      } else if detail != nil {
+        if let glyph, let image = bloomMenuGlyphImage(glyph) {
+          SwiftUI.Label { rowText } icon: { image }
+        } else {
+          rowText
+        }
+      } else {
+        BloomMenuRowLabel(title: title, glyph: glyph)
+      }
     }.disabled(unavailable)
     #if os(iOS)
     command.menuActionDismissBehavior(remainsOpen ? .disabled : .automatic)
@@ -65,5 +79,24 @@ public struct BloomMenuItem: View {
   public func bloomDisabled(_ value: Bool = true) -> Self { var row = self; row.unavailable = value; return row }
   /// `.icon(.camera)`: the row's glyph (Menus.swift's `BloomMenuRowLabel`).
   public func icon(_ value: Glyph) -> Self { var row = self; row.glyph = value; return row }
+  public func icon(_ value: Glyph?) -> Self { var row = self; row.glyph = value; return row }
+  public func checked(_ value: Bool = true) -> Self { var row = self; row.isChecked = value; return row }
+  public func bloomSubtitle(_ value: String?) -> Self { var row = self; row.detail = value; return row }
+  /// A native menu's rows draw their glyph at the system's size and tint, whatever these say.
+  public func iconSize(_ value: Tokens.IconSize) -> Self { self }
+  public func iconForeground(_ value: BloomColor) -> Self { self }
+  public func tag(_ value: String) -> Self { self }
+  public func shortcut(_ value: String) -> Self { self }
+  public func bloomTestID(_ value: String) -> Self { self }
+
+  /// The title, and the subtitle under it when there is one.
+  @ViewBuilder private var rowText: some View {
+    if let detail {
+      SwiftUI.Text(verbatim: title)
+      SwiftUI.Text(verbatim: detail)
+    } else {
+      SwiftUI.Text(verbatim: title)
+    }
+  }
 }
 #endif

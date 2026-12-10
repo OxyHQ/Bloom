@@ -278,8 +278,13 @@ extension View {
   public func bloomBackLabel(_ text: String) -> some View { self }
 
   /// `.onBack { }`: the top toolbar's back arrow runs `action` instead of popping (the system's own back hidden for it).
-  public func bloomOnBack(_ action: @escaping @MainActor () -> Void) -> some View {
-    modifier(OwnBack(action: action))
+  @ViewBuilder public func bloomOnBack(_ action: (() -> Void)?) -> some View {
+    if let action {
+      nonisolated(unsafe) let run = action
+      modifier(OwnBack(action: { run() }))
+    } else {
+      self
+    }
   }
 
   /// The system's back button hidden (a screen that draws its own way out).
@@ -545,5 +550,40 @@ extension Avatar {
 extension BloomColor {
   /// `.clear`: SwiftUI's name of the transparent colour.
   public static var clear: BloomColor { .transparent }
+}
+#endif
+
+#if canImport(SwiftUI)
+extension View {
+  /// `.toolbar { … }` on a screen: its controls at the trailing end of the top toolbar (the system bar's).
+  public func bloomToolbar<Items: View>(@ViewBuilder _ items: () -> Items) -> some View {
+    let content = items()
+    #if os(iOS)
+    return toolbar { ToolbarItemGroup(placement: .topBarTrailing) { content } }
+    #else
+    return toolbar { ToolbarItemGroup { content } }
+    #endif
+  }
+}
+#endif
+
+#if canImport(SwiftUI)
+extension Text {
+  /// `.lines(n)` of an optional count: that many lines, every line without one.
+  @_disfavoredOverload public func lines(_ count: Int?) -> Text { var t = self; t.maxLines = count; return t }
+}
+#endif
+
+#if canImport(SwiftUI)
+extension View {
+  /// `.frame(maxWidth: .full)`, `.frame(maxHeight: .full)`: as wide or tall as the room allows (a token's points otherwise).
+  public func bloomFrame(maxWidth: Tokens.Length? = nil, maxHeight: Tokens.Length? = nil) -> some View {
+    func points(_ l: Tokens.Length?) -> CGFloat? {
+      guard let l else { return nil }
+      if l == .full { return .infinity }
+      return Tokens.Space(rawValue: l.rawValue).map { CGFloat($0.value) }
+    }
+    return frame(maxWidth: points(maxWidth), maxHeight: points(maxHeight))
+  }
 }
 #endif

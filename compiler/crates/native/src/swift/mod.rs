@@ -604,6 +604,11 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// Whether the program's view `name` takes builders (view slots its `init` wants as closures).
+    pub(crate) fn program_witnesses_slots(&self, name: &str) -> bool {
+        self.program_witnesses.is_some_and(|w| w.builder_slots.contains_key(name))
+    }
+
     /// Whether the program declares a type named `name` (a struct, an enum, a class, a protocol, a view or an alias).
     pub(crate) fn declares_type(&self, name: &str) -> bool {
         self.decls.structs.contains_key(name)
@@ -761,8 +766,22 @@ impl<'a> Emitter<'a> {
                         _ => "",
                     },
                 };
-                // A module-level value is no actor's: Swift proves a `Sendable` one safe (`nonisolated`), the others are unchecked.
-                let unsafe_global = if unsafe_global.is_empty() { "nonisolated " } else { unsafe_global };
+                // A module-level value is no actor's: Swift proves a `Sendable` one safe (`nonisolated`), the others are unchecked;
+                // a model of the program's (a class's instance, the main actor's) stays the main actor's.
+                let written = c.ty.as_ref().map(|t| self.source_of(t.span).to_string());
+                let inferred =
+                    self.type_at(c.name.span).or_else(|| self.type_at(c.value.span)).map(str::to_string);
+                let names_model = [written, inferred].into_iter().flatten().any(|t| {
+                    self.program_witnesses
+                        .is_some_and(|w| w.main_types.iter().any(|m| mentions_word_in(&t, m)))
+                });
+                let unsafe_global = if names_model {
+                    ""
+                } else if unsafe_global.is_empty() {
+                    "nonisolated "
+                } else {
+                    unsafe_global
+                };
                 format!("{unsafe_global}{vis}{word} {}{ty} = {value}\n", kw(&c.name.name))
             }
             ItemKind::Extension(x) => self.extension(x),
@@ -791,6 +810,8 @@ impl<'a> Emitter<'a> {
     /// are points (`Double`), a `color` the colour its text names (`BloomColor(css:)`).
     fn define_tokens(&mut self, vis: &str, name: &str, scales: &[RecordEntry]) -> String {
         let mut out = format!("nonisolated {vis}enum {} {{\n", kw(name));
+        // Inside the namespace, a private one's members are the file's (Swift's `private` there would hide them from it).
+        let vis = if vis.trim() == "private" { "fileprivate " } else { vis };
         for entry in scales {
             let RecordEntry::Field { key: scale, value } = entry else {
                 self.unsupported(entry.value().span, "a spread in `defineTokens`");
@@ -1635,7 +1656,33 @@ impl<'a> Emitter<'a> {
 
     /// `func name<T: P>(_ x: T) async throws -> R`, without the body.
     pub(crate) fn signature(&mut self, f: &FnDecl, view_builder: bool) -> String {
-        let generics = self.generics(&f.generics, &f.constraints);
+        let mut generics = self.generics(&f.generics, &f.constraints);
+        // A type parameter a `Codec<T>` parameter names is a `T.Type` here, which `JSON.decode`/`encode` take for a `Codable` `T`.
+        for g in &f.generics {
+            let codec = f.params.iter().any(|p| {
+                matches!(&p.ty.kind, TypeKind::Named { name, args, .. }
+                    if name.name == "Codec" && matches!(args.as_slice(), [a] if matches!(&a.kind, TypeKind::Named { name: n, args: inner, .. } if n.name == g.name && inner.is_empty())))
+            });
+            if codec {
+                let bare = format!("{}", g.name);
+                generics = generics
+                    .trim_start_matches('<')
+                    .trim_end_matches('>')
+                    .split(", ")
+                    .map(|item| {
+                        if item == bare {
+                            format!("{bare}: Codable")
+                        } else if item.starts_with(&format!("{bare}: ")) {
+                            format!("{item} & Codable")
+                        } else {
+                            item.to_string()
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                generics = format!("<{generics}>");
+            }
+        }
         let params = self.params(&f.params, f.func);
         let asynchronous = if f.is_async { " async" } else { "" };
         let throws = self.throws(f);
@@ -1837,6 +1884,8 @@ pub(crate) struct Witnesses {
     /// The program's free functions that must run on the main actor (the module's default, ADR 0016): one whose text names a class
     /// or a protocol of the program (the main actor's) or a view, or that calls such a function. The others are `nonisolated`.
     pub(crate) main_actor_fns: HashSet<String>,
+    /// The program's classes, protocols and views: the main actor's.
+    pub(crate) main_types: HashSet<String>,
 }
 
 impl Witnesses {
@@ -1878,7 +1927,7 @@ impl Witnesses {
                         for m in &surface.members {
                             if m.modifiers.attrs.is_empty()
                                 && !m.modifiers.is_static
-                                && let TypeMemberKind::Stored { name, ty: Some(t), value: None, .. } = &m.kind
+                                && let TypeMemberKind::Stored { name, ty: Some(t), .. } = &m.kind
                             {
                                 if viewish(t) {
                                     children.push(name.name.clone());
@@ -1988,7 +2037,16 @@ impl Witnesses {
                 }
             }
         }
-        Witnesses { public_types, thrown, child_views, builder_slots, protocols, fn_aliases, main_actor_fns }
+        Witnesses {
+            public_types,
+            thrown,
+            child_views,
+            builder_slots,
+            protocols,
+            fn_aliases,
+            main_actor_fns,
+            main_types,
+        }
     }
 }
 

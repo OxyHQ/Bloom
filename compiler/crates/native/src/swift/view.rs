@@ -38,7 +38,29 @@ impl Emitter<'_> {
         let prop_names: Vec<String> = surface
             .members
             .iter()
+            .filter(|m| {
+                m.modifiers.attrs.is_empty() || m.modifiers.attrs.iter().any(|a| a.name.name == "Binding")
+            })
+            .filter_map(|m| match &m.kind {
+                TypeMemberKind::Stored { name, .. } => Some(name.name.clone()),
+                _ => None,
+            })
+            .collect();
+        let child_names: Vec<String> = surface
+            .members
+            .iter()
             .filter(|m| m.modifiers.attrs.is_empty())
+            .filter_map(|m| match &m.kind {
+                TypeMemberKind::Stored { name, ty: Some(t), .. } if view_prop(t).is_some() => {
+                    Some(name.name.clone())
+                }
+                _ => None,
+            })
+            .collect();
+        let binding_names: Vec<String> = surface
+            .members
+            .iter()
+            .filter(|m| m.modifiers.attrs.iter().any(|a| a.name.name == "Binding"))
             .filter_map(|m| match &m.kind {
                 TypeMemberKind::Stored { name, .. } => Some(name.name.clone()),
                 _ => None,
@@ -68,6 +90,25 @@ impl Emitter<'_> {
                                 .or_else(|| self.type_at(name.span).map(|t| self.swift_type_text(t)))
                                 .or_else(|| self.type_at(v.span).map(|t| self.swift_type_text(t)));
                             let made = self.expr_value(v, 2);
+                            // A `@Binding` prop it reads is the `init`'s binding: its value, by the same name.
+                            let text = self.source_of(v.span).to_string();
+                            let mut unwrapped: Vec<String> = binding_names
+                                .iter()
+                                .filter(|b| mentions_word(&text, b))
+                                .map(|b| format!("let {n} = {n}.wrappedValue; ", n = kw(b)))
+                                .collect();
+                            // A view prop it reads is the `init`'s builder: the view it makes.
+                            unwrapped.extend(
+                                child_names
+                                    .iter()
+                                    .filter(|c| mentions_word(&text, c))
+                                    .map(|c| format!("let {n} = {n}(); ", n = kw(c))),
+                            );
+                            let made = if unwrapped.is_empty() {
+                                made
+                            } else {
+                                format!("{{ {}return {made} }}()", unwrapped.concat())
+                            };
                             match rt {
                                 Some(rt) => {
                                     let _ = writeln!(out, "  @State {mvis}var {}: {rt}", kw(&name.name));
@@ -642,6 +683,8 @@ impl Emitter<'_> {
         }
         match &base.kind {
             ExprKind::Field(object, _) => self.is_value(object),
+            // A view held by a name (a function's `view: View` parameter, a local `let`): erased, whatever it is.
+            ExprKind::Name(_) => true,
             ExprKind::Call(call) => match &call.callee.kind {
                 ExprKind::Field(object, _) => self.is_value(object),
                 // A closure the view holds (`footer(true)` of a `footer: (Bool) -> View` prop, a row builder's parameter): not a

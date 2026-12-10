@@ -58,7 +58,7 @@ struct Post: Codable, Equatable, Sendable {
 @Suite struct JSONTests {
   @Test func stringifyAsJS() throws {
     for c in Fixtures.intl.json {
-      #expect(JSON.stringify(try JSON.parse(c.value), indent: c.indent) == c.text)
+      #expect(JSON.stringify(JSON.parse(c.value), indent: c.indent) == c.text)
     }
     #expect(JSON.stringify(.absent) == "null")
     #expect(JSON.stringify(.number(.nan)) == "null")
@@ -67,12 +67,14 @@ struct Post: Codable, Equatable, Sendable {
 
   @Test func parseIsStrict() throws {
     for bad in ["", "{", "[1,]", "{\"a\":1,}", "01", "1.", "'a'", "nul", "[1] x", "\"\u{01}\"", "NaN", "{a:1}"] {
-      #expect(throws: JSONSyntaxError.self, "\(bad)") { try JSON.parse(bad) }
+      #expect(throws: JSONSyntaxError.self, "\(bad)") { try JSON.parseStrict(bad) }
+      // JSON.bloom's `parse` does not throw: text that is not JSON reads as nothing.
+      #expect(JSON.parse(bad) == .absent, "\(bad)")
     }
-    #expect(try JSON.parse(#"{"a":1,"b":2,"a":3}"#) == ["a": 3, "b": 2])
-    #expect(try JSON.parse(#"{"a":1,"b":2,"a":3}"#).objectValue?.keys == ["a", "b"])
-    #expect(try JSON.parse(#""é😀\n""#) == .string("é😀\n"))
-    #expect(try JSON.parse(" [ 1e3 , -0.5 , true , null ] ") == [1000, -0.5, true, nil])
+    #expect(JSON.parse(#"{"a":1,"b":2,"a":3}"#) == ["a": 3, "b": 2])
+    #expect(JSON.parse(#"{"a":1,"b":2,"a":3}"#).objectValue?.keys == ["a", "b"])
+    #expect(JSON.parse(#""é😀\n""#) == .string("é😀\n"))
+    #expect(try JSON.parseStrict(" [ 1e3 , -0.5 , true , null ] ") == [1000, -0.5, true, nil])
   }
 
   @Test func codableWireFormat() throws {

@@ -87,7 +87,16 @@ public struct TopToolbar {
   }
 
   /// `.onBack { … }`: the screen's own back (a leading back button in place of the system's); `nil` keeps the system's.
-  public func bloomOnBack(_ action: (@MainActor () -> Void)?) -> Self { var copy = self; copy.backAction = action; return copy }
+  public func bloomOnBack(_ action: (() -> Void)?) -> Self {
+    var copy = self
+    if let action {
+      nonisolated(unsafe) let run = action
+      copy.backAction = { @MainActor in run() }
+    } else {
+      copy.backAction = nil
+    }
+    return copy
+  }
 
   /// `.backLabel("Back")`: the back button's accessible name.
   public func bloomBackLabel(_ text: String) -> Self { var copy = self; copy.backText = text; return copy }
@@ -107,6 +116,13 @@ public struct TopToolbar {
   @MainActor public func bloomToolbar<each Item: View>(_ items: repeat each Item) -> Self {
     var copy = self
     repeat copy.trailing.append(AnyView(each items))
+    return copy
+  }
+
+  /// `.toolbar { … }` as a builder (its controls chosen by `if`s): what it draws, at the trailing end.
+  @MainActor public func bloomToolbar<Items: View>(@ViewBuilder _ items: () -> Items) -> Self {
+    var copy = self
+    copy.trailing.append(AnyView(items()))
     return copy
   }
 }
