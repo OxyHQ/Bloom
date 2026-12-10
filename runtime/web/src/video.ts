@@ -229,6 +229,8 @@ interface Lease {
   kept: boolean;
   /** Told when another player starts with its sound while this one is kept and playing (`keepAlive`'s `onSuperseded`). */
   superseded: (() => unknown) | null;
+  /** Whether it was ever asked to play: a kept player paused since stays paused as its page shows it again. */
+  played: boolean;
 }
 
 const leases = new WeakMap<object, Lease>();
@@ -333,6 +335,7 @@ export function videoAttach(model: VideoModel, url?: string): void {
     warm: 0,
     kept: false,
     superseded: null,
+    played: false,
   });
 }
 
@@ -500,6 +503,7 @@ function acquire(lease: Lease, playing = true): PooledPlayer {
 export function videoPlay(model: VideoModel): void {
   const lease = leaseOf(model);
   lease.wantsPlay = true;
+  lease.played = true;
   // Another video with its sound supersedes the kept ones playing (a muted loop does not).
   if (!lease.kept && !(model.isMuted && model.loops))
     for (const other of [...keptLeases]) if (other.wantsPlay) void other.superseded?.();
@@ -1005,8 +1009,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
               // started (in the dock, or as its page left a narrow window) stays paused as its page shows it again.
               const kept = lease?.kept ?? false;
               if (entry.isIntersecting) {
-                if (!held && !(kept && !lease?.wantsPlay && model.currentTime > 0))
-                  videoPlay(model);
+                if (!held && !(kept && lease?.played && !lease.wantsPlay)) videoPlay(model);
               } else if (!kept) videoPause(model);
             }
           },
