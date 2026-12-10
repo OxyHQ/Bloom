@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -176,7 +177,45 @@ fun AiChatShell(
         } finally { if (grabbed) motion.settle(scope, open) }
       }
     }
-    Box(gesture.fillMaxSize()) {
+    // A horizontal swipe the content cannot take itself (the app's first tab dragged towards the start, a pager at its first page) reveals
+    // the drawer as the finger moves, and a fling or the half way settles it: the drawer is the page's start, as a pager's next page is its end.
+    val reveal = remember(travel, rtl, wide, width) {
+      object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+        var revealing = false
+        override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+          // Half revealed, a swipe back towards the end closes it before the content moves.
+          if (!revealing || wide || width == 0.dp || source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) return androidx.compose.ui.geometry.Offset.Zero
+          val dx = sign * available.x
+          if (dx >= 0f) return androidx.compose.ui.geometry.Offset.Zero
+          val before = motion.progress
+          motion.progress = (before + dx / travel).coerceIn(0f, 1f)
+          return androidx.compose.ui.geometry.Offset(sign * (motion.progress - before) * travel, 0f)
+        }
+        override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+          if (wide || width == 0.dp || open || source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) return androidx.compose.ui.geometry.Offset.Zero
+          val dx = sign * available.x
+          if (dx <= 0f && !revealing) return androidx.compose.ui.geometry.Offset.Zero
+          if (!revealing) {
+            revealing = true
+            entered = true
+            motion.interrupt()
+          }
+          val before = motion.progress
+          motion.progress = (before + dx / travel).coerceIn(0f, 1f)
+          return androidx.compose.ui.geometry.Offset(sign * (motion.progress - before) * travel, 0f)
+        }
+        override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+          if (!revealing) return androidx.compose.ui.unit.Velocity.Zero
+          revealing = false
+          val vx = sign * available.x
+          val next = if (abs(vx) > 500.dp.value * density.density) vx > 0f else motion.progress > .5f
+          if (next != open) commit(next)
+          motion.settle(scope, next)
+          return available
+        }
+      }
+    }
+    Box(gesture.fillMaxSize().nestedScroll(reveal)) {
       if (wide || open || prepared || showRows) {
         val available = wide || open
         val accessibility = if (available) Modifier.semantics { if (!wide) dismiss { close(); true } }

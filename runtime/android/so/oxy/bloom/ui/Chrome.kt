@@ -542,6 +542,8 @@ fun FloatingBottomBar(
   modifier: Modifier = Modifier,
   appearance: BottomBarStyle = BottomBarStyle.glass,
   folded: Boolean = false,
+  // Where the pages under the bar are while a finger moves them (the tab in front plus how far the next one has come): the plate follows it.
+  tracking: (() -> Float?)? = null,
 ) {
   val m = ChromeMetrics
   val bare = appearance == BottomBarStyle.bare
@@ -562,7 +564,7 @@ fun FloatingBottomBar(
         verticalAlignment = Alignment.Bottom,
       ) {
         if (items.isNotEmpty()) {
-          TabCapsule(items, selected, onSelect, Modifier.width(navWidth - m.foldNarrower * fold), appearance, fold)
+          TabCapsule(items, selected, onSelect, Modifier.width(navWidth - m.foldNarrower * fold), appearance, fold, tracking)
         }
         if (action != null) {
           androidx.compose.foundation.layout.Spacer(Modifier.width(m.actionGap * (1f - fold)))
@@ -599,6 +601,7 @@ internal fun TabCapsule(
   modifier: Modifier,
   appearance: BottomBarStyle,
   fold: Float = 0f,
+  tracking: (() -> Float?)? = null,
 ) {
   val m = ChromeMetrics
   val tick = rememberSelectionTick()
@@ -609,9 +612,10 @@ internal fun TabCapsule(
   val railHeight = if (bare) m.bareRailHeight else androidx.compose.ui.unit.lerp(m.barHeight, m.foldedBarHeight, fold)
   val highlightHeight = if (bare) m.bareHighlightHeight else androidx.compose.ui.unit.lerp(m.barHeight - m.highlightInset * 2, m.foldedHighlight, fold)
   var drag by remember(items.size) { mutableStateOf<Float?>(null) }
+  val follow = drag ?: tracking?.invoke()
   val slide by androidx.compose.animation.core.animateFloatAsState(
-    drag ?: selected.coerceAtLeast(0).toFloat(),
-    animationSpec = if (drag != null) androidx.compose.animation.core.snap()
+    follow ?: selected.coerceAtLeast(0).toFloat(),
+    animationSpec = if (follow != null) androidx.compose.animation.core.snap()
     else androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 520f),
     label = "tab selection",
   )

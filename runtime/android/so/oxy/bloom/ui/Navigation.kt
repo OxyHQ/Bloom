@@ -1142,8 +1142,6 @@ private fun <T : Any> TabPages(
   saved: @Composable (Any, @Composable () -> Unit) -> Unit,
   draw: @Composable (Any) -> Unit,
 ) {
-  val visited = remember { mutableStateListOf<Any>() }
-  if (nav.selected !in visited) visited.add(nav.selected)
   // Each page's `.replacesBottomBar()`, kept by route.
   val replaced = remember { mutableMapOf<Any, androidx.compose.runtime.MutableState<Boolean>>() }
   val base = LocalChromeInsets.current
@@ -1152,22 +1150,54 @@ private fun <T : Any> TabPages(
   val density = androidx.compose.ui.platform.LocalDensity.current.density
   val fold = remember(density) { BarFold(density) }
   LaunchedEffect(nav.selected) { fold.open() }
+  // The tabs are pages a horizontal swipe moves between, the content following the finger (a tab with an action of its own, the signed-out
+  // Profile's sign-in, is reached by its press only). Each page is composed the first time it is shown or comes beside the one in front, and is
+  // kept with its state and scroll from then on; a nested horizontal scroller (a carousel, a strip of chips, a gallery) moves first within
+  // its bounds, and a swipe the first page cannot take (towards the start) reaches the shell around it (the drawer's reveal).
+  val paged = remember(tabs) { tabs.filter { it.action == null } }
+  val pageOf = { route: Any -> paged.indexOfFirst { it.route == route } }
+  val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = pageOf(nav.selected).coerceAtLeast(0)) { paged.size }
+  // A tab chosen by its press (or by the app: a route of another tab) slides there; a page the finger settles on is the tab chosen.
+  LaunchedEffect(nav.selected) {
+    val target = pageOf(nav.selected)
+    if (target >= 0 && target != pager.currentPage && !pager.isScrollInProgress) pager.animateScrollToPage(target)
+  }
+  LaunchedEffect(pager) {
+    androidx.compose.runtime.snapshotFlow { pager.settledPage }.collect { page ->
+      val route = paged.getOrNull(page)?.route ?: return@collect
+      if (route != nav.selected && pager.pageCount == paged.size) nav.push(route)
+    }
+  }
+  val composed = remember { mutableStateListOf<Any>() }
+  // A screen pushed over the tabs (a post) takes the swipe: the tabs page only while one of them is in front.
+  val paging = nav.top() == null
   Box(Modifier.fillMaxSize().nestedScroll(fold)) {
-    for (route in visited) {
-      key(route) {
-        Layer(shown = { nav.selected == route }) {
-          val outer = LocalLayerVisible.current
-          val visible = remember(route, outer) { { outer() && nav.selected == route } }
-          val own = replaced.getOrPut(route) { mutableStateOf(false) }
-          CompositionLocalProvider(
-            LocalRouteInFront provides (LocalRouteInFront.current && nav.selected == route),
-            LocalChromeInsets provides (if (own.value) base else insets),
-            LocalLayerVisible provides visible,
-            LocalBarReplaced provides own,
-          ) {
-            saved("tab:$route") { Screen { draw(nav.shown(route)) } }
-          }
+    androidx.compose.foundation.pager.HorizontalPager(
+      state = pager,
+      modifier = Modifier.fillMaxSize(),
+      beyondViewportPageCount = (paged.size - 1).coerceAtLeast(0),
+      userScrollEnabled = paging && paged.size > 1,
+      key = { page -> paged[page].route!! },
+    ) { page ->
+      val route = paged[page].route!!
+      val near = kotlin.math.abs(page - pager.currentPage) <= 1 && (pager.isScrollInProgress || page == pager.currentPage)
+      val shown = route in composed || near || route == nav.selected
+      if (shown && route !in composed) androidx.compose.runtime.SideEffect { if (route !in composed) composed.add(route) }
+      if (shown) {
+        val outer = LocalLayerVisible.current
+        val inFront = route == nav.selected
+        val visible = remember(route, outer) { { outer() && nav.selected == route } }
+        val own = replaced.getOrPut(route) { mutableStateOf(false) }
+        CompositionLocalProvider(
+          LocalRouteInFront provides (LocalRouteInFront.current && inFront),
+          LocalChromeInsets provides (if (own.value) base else insets),
+          LocalLayerVisible provides visible,
+          LocalBarReplaced provides own,
+        ) {
+          saved("tab:$route") { Screen { draw(nav.shown(route)) } }
         }
+      } else {
+        Box(Modifier.fillMaxSize())
       }
     }
     val items = remember(tabs) { tabs.map { tab -> barItem(tab.title, tab.icon, tab.marker, tab.picture) } }
@@ -1186,6 +1216,19 @@ private fun <T : Any> TabPages(
         appearance = tabBarStyle,
         modifier = Modifier.align(Alignment.BottomCenter),
         folded = fold.folded,
+        // While the pages move under a finger, the plate follows them (the bar's index of the page, and how far the next has come).
+        tracking = {
+          if (!pager.isScrollInProgress) null
+          else {
+            val at = pager.currentPage + pager.currentPageOffsetFraction
+            val lower = paged.getOrNull(kotlin.math.floor(at).toInt().coerceIn(0, paged.lastIndex))?.route
+            val upper = paged.getOrNull(kotlin.math.ceil(at).toInt().coerceIn(0, paged.lastIndex))?.route
+            val a = tabs.indexOfFirst { it.route == lower }.toFloat()
+            val b = tabs.indexOfFirst { it.route == upper }.toFloat()
+            val f = at - kotlin.math.floor(at)
+            a + (b - a) * f
+          }
+        },
       )
     }
   }
